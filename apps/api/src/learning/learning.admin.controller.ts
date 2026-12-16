@@ -54,9 +54,7 @@ import {
   type LearningComplete,
   type LearningMediaReleased,
   type LearningRulesAuthority,
-  sniffAudioType,
 } from "@ds/learning/server";
-import type { LearningMediaDef } from "@ds/learning";
 import type { z } from "zod";
 import { Authz } from "../authz/index.js";
 import type { Role } from "../authz/authz.types.js";
@@ -890,7 +888,7 @@ export class LearningAdminController {
   }
 
   /**
-   * EARS-28 — a `download` or `podcast` step's file through the 012 upload pipeline:
+   * EARS-28 — a `download` step's file through the 012 upload pipeline:
    * multipart, one `file` part; the type's catalog rule bounds its content
    * type and size; stored write-once under a server-generated key; the
    * replaced object is queued for cleanup in the same transaction.
@@ -905,18 +903,19 @@ export class LearningAdminController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
     requireUuid(id);
-    // The step and its type's rule come first: a refused step buffers no body,
-    // and the rule is this request's own size limit (a podcast's is larger
-    // than the shared multipart cap).
-    const { step, media } = await adminCommand(() =>
-      this.admin.mediaRuleOf(id),
-    );
-    const file = await readMediaPart(req, media.maxBytes);
-    assertContentType(file, media, "this step");
-    if (step.type === "podcast") {
-      const audio = sniffAudioType(file.body);
-      if (!audio) throw fileRefused("the file is not MP3 or M4A audio");
-      file.contentType = audio;
+    const file = await readMediaPart(req);
+    const { media } = await adminCommand(() => this.admin.mediaRuleOf(id));
+    if (!media.contentTypes.includes(file.contentType)) {
+      throw new TaxonomyError(
+        "MEDIA_INVALID",
+        `this step accepts ${media.contentTypes.join(", ")}`,
+      );
+    }
+    if (file.body.length > media.maxBytes) {
+      throw new TaxonomyError(
+        "MEDIA_INVALID",
+        `the file exceeds the ${media.maxBytes}-byte limit`,
+      );
     }
     const sha256 = createHash("sha256").update(file.body).digest("hex");
     return this.run(
@@ -972,12 +971,23 @@ export class LearningAdminController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
     requireUuid(id);
+    const file = await readMediaPart(req);
+    const alt = imageAlt(file);
     const { media } = await adminCommand(() =>
       this.admin.questionMediaRuleOf(id),
     );
-    const file = await readMediaPart(req, media.maxBytes);
-    const alt = imageAlt(file);
-    assertContentType(file, media, "this question");
+    if (!media.contentTypes.includes(file.contentType)) {
+      throw new TaxonomyError(
+        "MEDIA_INVALID",
+        `this question accepts ${media.contentTypes.join(", ")}`,
+      );
+    }
+    if (file.body.length > media.maxBytes) {
+      throw new TaxonomyError(
+        "MEDIA_INVALID",
+        `the file exceeds the ${media.maxBytes}-byte limit`,
+      );
+    }
     const sha256 = createHash("sha256").update(file.body).digest("hex");
     return this.run(
       req,
@@ -1036,9 +1046,12 @@ export class LearningAdminController {
     const { media } = await adminCommand(() =>
       this.admin.cardImageRuleOf(id, cardId),
     );
-    const file = await readMediaPart(req, media.maxBytes);
+    const file = await readMediaPart(req);
     const alt = imageAlt(file);
-    assertContentType(file, media, "this card");
+    if (!media.contentTypes.includes(file.contentType))
+      throw fileRefused(`this card accepts ${media.contentTypes.join(", ")}`);
+    if (file.body.length > media.maxBytes)
+      throw fileRefused(`the file exceeds the ${media.maxBytes}-byte limit`);
     const sha256 = createHash("sha256").update(file.body).digest("hex");
     return this.run(
       req,
@@ -1403,20 +1416,11 @@ interface StepFile {
   fields: Record<string, string>;
 }
 
-/** A refused upload: the 012 media problem with the file named as its field. */
+/** A refused card image: the 012 media problem with the file named as its field. */
 function fileRefused(message: string): TaxonomyError {
   return new TaxonomyError("MEDIA_INVALID", message, [
     { path: LEARNING_STEP_MEDIA_PART, message },
   ]);
-}
-
-function assertContentType(
-  file: StepFile,
-  media: LearningMediaDef,
-  what: string,
-): void {
-  if (!media.contentTypes.includes(file.contentType))
-    throw fileRefused(`${what} accepts ${media.contentTypes.join(", ")}`);
 }
 
 /** The alt text beside an uploaded image. */
@@ -1429,29 +1433,8 @@ function imageAlt(file: StepFile): string {
   return alt.data;
 }
 
-/**
- * The part's bytes in ONE buffer: the request's declared length bounds it, so a
- * 100 MB podcast is never held twice (`toBuffer()` joins its chunks into a
- * second copy). Null = the part was cut at the size limit.
- */
-async function readPart(
-  stream: AsyncIterable<Buffer> & { truncated?: boolean },
-  capacity: number,
-): Promise<Buffer | null> {
-  const bytes = Buffer.allocUnsafeSlow(capacity);
-  let length = 0;
-  for await (const chunk of stream) length += chunk.copy(bytes, length);
-  return stream.truncated ? null : bytes.subarray(0, length);
-}
-
-/**
- * Exactly one `file` part of at most `maxBytes` (this request's own limit, in
- * place of the shared multipart cap); every part is drained even when refused.
- */
-async function readMediaPart(
-  req: FastifyRequest,
-  maxBytes: number,
-): Promise<StepFile> {
+/** Exactly one `file` part; every part is drained even when refused. */
+async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
   const isMultipart =
     typeof req.isMultipart === "function" && req.isMultipart();
   if (!isMultipart) {
@@ -1462,38 +1445,24 @@ async function readMediaPart(
   }
   let file: Omit<StepFile, "fields"> | undefined;
   let conflict: string | undefined;
-  let oversize = false;
   const fields: Record<string, string> = {};
-  const declared = Number(req.headers["content-length"]);
-  const capacity =
-    declared > 0 && declared < maxBytes ? declared : maxBytes;
-  // Cut at the limit instead of thrown on: the rest is drained and the refusal
-  // is a field error (the plugin reads the flag per request; its type omits it).
-  const options = { limits: { fileSize: maxBytes }, throwFileSizeLimit: false };
-  for await (const part of req.parts(options)) {
+  for await (const part of req.parts()) {
     if (part.type !== "file") {
       if (typeof part.value === "string") fields[part.fieldname] = part.value;
       continue;
     }
-    // A second file is drained, never held.
-    if (file || conflict) {
-      part.file.resume();
-      conflict ??= "more than one file part";
-      continue;
-    }
-    const body = await readPart(part.file, capacity);
+    const body = await part.toBuffer();
     if (part.fieldname !== LEARNING_STEP_MEDIA_PART) {
       conflict ??= `unexpected file part "${part.fieldname}"; a step accepts only "${LEARNING_STEP_MEDIA_PART}"`;
       continue;
     }
-    if (!body) {
-      oversize = true;
+    if (file) {
+      conflict ??= "more than one file part";
       continue;
     }
     file = { filename: part.filename, contentType: part.mimetype, body };
   }
   if (conflict) throw new TaxonomyError("MEDIA_INPUT_CONFLICT", conflict);
-  if (oversize) throw fileRefused(`the file exceeds the ${maxBytes}-byte limit`);
   if (!file) {
     throw new TaxonomyError(
       "UNSUPPORTED_MEDIA_TYPE",
@@ -1513,8 +1482,6 @@ const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/webp": "webp",
-  "audio/mpeg": "mp3",
-  "audio/mp4": "m4a",
 };
 
 function extensionOf(file: StepFile): string {

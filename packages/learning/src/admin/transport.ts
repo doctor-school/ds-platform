@@ -113,15 +113,11 @@ export interface LearningAdminTransport {
     body: SetLearningStepSourceRequest,
     version: number,
   ): Promise<LearningStepAdmin>;
-  /**
-   * `PUT …/steps/{id}/media` — multipart, one `file` part. `onShare` gets the
-   * whole-percent share of the file sent so far (a podcast's audio, EARS-28).
-   */
+  /** `PUT …/steps/{id}/media` — multipart, one `file` part. */
   setStepMedia(
     stepId: string,
     file: File,
     version: number,
-    onShare?: (percent: number) => void,
   ): Promise<LearningStepAdmin>;
   /** `PUT …/steps/{id}/cards/{cardId}/image` — a card's illustration and its alt text (EARS-2). */
   setCardImage(

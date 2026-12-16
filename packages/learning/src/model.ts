@@ -16,8 +16,6 @@ export interface LearningStepModel {
   durationMin: number;
   /** The stored payload (for `test`: `{ kind }`). */
   payload: Record<string, unknown>;
-  /** EARS-16 — the lesson's companion podcast, outside the lesson's step order. */
-  companion?: boolean;
 }
 
 export interface LearningLessonModel {

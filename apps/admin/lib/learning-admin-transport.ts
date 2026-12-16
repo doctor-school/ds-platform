@@ -181,8 +181,8 @@ export const learningAdminTransport: LearningAdminTransport = {
     const e = await call<ExpertAdminDetail>(expertsUrl.one(id), "get");
     return { id: e.id, name: e.name, photoUrl: e.photoUrl, initials: e.initials };
   },
-  setStepMedia: (id, file, version, onShare) =>
-    putLearningStepMedia<LearningStepAdmin>(id, file, version, onShare),
+  setStepMedia: (id, file, version) =>
+    putLearningStepMedia<LearningStepAdmin>(id, file, version),
   setCardImage: (id, cardId, file, alt, version) =>
     putLearningImage<LearningStepAdmin>(
       learningUrl.cardImage(id, cardId),

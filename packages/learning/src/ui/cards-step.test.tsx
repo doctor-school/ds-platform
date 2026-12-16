@@ -42,8 +42,8 @@ function open(s: ReturnType<typeof contentStep>) {
   return render(<StepScreen courseSlug="kardio" config={CONFIG} lesson={s.lesson} stepId={s.id} step={s.step} />);
 }
 
-describe("metas of the three step types (024 EARS-16)", () => {
-  it("024 EARS-16: the kicker and the path name the cards of a card step and the length of the other two", () => {
+describe("metas of the two step types (024 EARS-16)", () => {
+  it("024 EARS-16: the kicker and the path name the cards of a card step and the length of a case", () => {
     stubFacts({ now: null });
     const s = contentStep(cardsBody(6, 6));
     open(s);
@@ -55,14 +55,13 @@ describe("metas of the three step types (024 EARS-16)", () => {
     lesson.steps = [
       { ...own, type: "microlearning", cardCount: 6 },
       { ...own, type: "clinical-case" },
-      { ...own, type: "podcast" },
     ];
     path.modules = [{ ...path.modules[0]!, lessons: [lesson] }];
     const kickers = buildPathView(path)
       .sections.flatMap((s) => s.nodes)
       .filter((n) => n.kind === "step")
       .map((n) => n.kicker);
-    expect(kickers).toEqual(["Микрообучение · 6 карточек · 8 минут", "Клинический случай · 8 минут", "Подкаст · 8 минут"]);
+    expect(kickers).toEqual(["Микрообучение · 6 карточек · 8 минут", "Клинический случай · 8 минут"]);
   });
 });
 

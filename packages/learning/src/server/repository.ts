@@ -160,7 +160,6 @@ export function toStepModel(s: LearningStepRow): LearningStepModel {
     title: s.title,
     durationMin: s.durationMin,
     payload: (s.payload ?? {}) as Record<string, unknown>,
-    ...(s.companion ? { companion: true } : {}),
   };
 }
 

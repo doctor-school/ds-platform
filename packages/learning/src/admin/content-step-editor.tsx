@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Alert, Badge, Button } from "@ds/design-system";
+import { useMemo, useState, type ReactNode } from "react";
+import { Alert, Button } from "@ds/design-system";
 import type {
   LearningElementType,
   LearningStepAdmin,
@@ -9,10 +9,9 @@ import type {
   UpdateLearningStepRequest,
 } from "@ds/schemas";
 
-import { caseStages, videoDurationSec } from "../catalog/step-content";
+import { caseStages } from "../catalog/step-content";
 import { CardsBody } from "../ui/cards-step";
 import { CaseBody } from "../ui/case-step";
-import { ADMIN_COPY as C } from "./admin-copy";
 import {
   CardImageField,
   CardsFields,
@@ -29,15 +28,8 @@ import {
   type StageDraft,
 } from "./case-form";
 import { CONTENT_COPY as CC, type ContentErrors } from "./content-copy";
-import {
-  AudioUploadProgress,
-  PodcastFields,
-  audioTooLarge,
-  podcastDraftOf,
-  type PodcastDraft,
-} from "./podcast-form";
 
-// 024 EARS-28 — a saved card, case or podcast step on the lesson composition
+// 024 EARS-28 — a saved card or case step on the lesson composition
 // screen: its size, its form and its preview. A form holds a draft only while
 // it differs from the step: a save drops the draft, a refusal, a failed save or
 // another write of the same step (a card's image, a newer version) leaves it. A
@@ -47,7 +39,6 @@ import {
 const CONTENT_TYPES: readonly LearningElementType[] = [
   "microlearning",
   "clinical-case",
-  "podcast",
 ];
 export const isContentStep = (step: Pick<LearningStepAdmin, "type">): boolean =>
   CONTENT_TYPES.includes(step.type);
@@ -73,15 +64,6 @@ export interface ContentStepPort {
     no: number,
     image: { file: File; alt: string } | null,
   ) => Promise<boolean>;
-  onPodcast: (
-    changes: UpdateLearningStepRequest | null,
-    file: File | null,
-    base: number,
-  ) => Promise<boolean>;
-  /** The share of this step's audio file sent so far; null = no upload runs. */
-  uploadPercent: number | null;
-  /** The audio file a new step was saved without: its upload failed. */
-  keptFile: File | null;
 }
 
 export function ContentStepEditor(props: ContentStepPort) {
@@ -90,8 +72,6 @@ export function ContentStepEditor(props: ContentStepPort) {
       return <CardsEditor {...props} />;
     case "clinical-case":
       return <CaseEditor {...props} />;
-    case "podcast":
-      return <PodcastEditor {...props} />;
     default:
       return null;
   }
@@ -128,10 +108,8 @@ function useStepDraft<T>(
       }),
     drop: () => setHeld(null),
     /** A save stored `sent`; what was typed since it was sent stays. */
-    saved: (sent: T, rest: (now: T) => T = (now) => now) =>
-      setHeld((now) =>
-        !now || now.value === sent ? null : { ...now, value: rest(now.value) },
-      ),
+    saved: (sent: T) =>
+      setHeld((now) => (!now || now.value === sent ? null : now)),
     /** What the draft replaces stays unseen, whatever this screen writes of the step next. */
     keepStale: () => setHeld((now) => now && { ...now, base: 0 }),
   };
@@ -141,7 +119,6 @@ function EditorForm({
   stepId,
   saveLabel,
   busy,
-  blocked = false,
   dirty,
   pending = dirty,
   stale,
@@ -152,7 +129,6 @@ function EditorForm({
   stepId: string;
   saveLabel: string;
   busy: boolean;
-  blocked?: boolean;
   /** The form's own save has something to send. */
   dirty: boolean;
   /** Anything in the form is unsaved, a part with its own save button included. */
@@ -169,7 +145,7 @@ function EditorForm({
       data-testid={`content-form-${stepId}`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (dirty && !blocked && !busy) onSubmit();
+        if (dirty && !busy) onSubmit();
       }}
     >
       {children}
@@ -179,7 +155,7 @@ function EditorForm({
         </Alert>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy || blocked || !dirty}>
+        <Button type="submit" disabled={busy || !dirty}>
           {saveLabel}
         </Button>
         {pending ? (
@@ -422,77 +398,6 @@ function CaseEditor(port: ContentStepPort) {
             preview
           />
         </Preview>
-      ) : null}
-    </div>
-  );
-}
-
-function PodcastEditor(port: ContentStepPort) {
-  const { step, busy, editable, errors, onShift } = port;
-  const { onPodcast, uploadPercent, keptFile } = port;
-  const stored = useMemo(() => podcastDraftOf(step), [step]);
-  const draft = useStepDraft<PodcastDraft>(port, stored);
-  useEffect(() => {
-    if (keptFile) draft.change((now) => ({ ...now, file: keptFile }));
-    // Only a newly kept file is taken: a later save of the step does not bring it back.
-  }, [keptFile]);
-  const save = async () => {
-    if (!draft.held) return;
-    const { value: sent, base } = draft.held;
-    const changes: UpdateLearningStepRequest = {
-      ...(sent.lengthSec === stored.lengthSec
-        ? {}
-        : { payload: { durationSec: Number(sent.lengthSec) } }),
-      ...(sent.companion === stored.companion
-        ? {}
-        : { companion: sent.companion }),
-    };
-    const saved = await onPodcast(
-      Object.keys(changes).length > 0 ? changes : null,
-      sent.file,
-      base,
-    );
-    if (saved)
-      draft.saved(sent, (now) => ({
-        ...now,
-        file: now.file === sent.file ? null : now.file,
-      }));
-  };
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <SizeLine>{CC.podcastSize(videoDurationSec(step))}</SizeLine>
-        {step.companion ? (
-          <Badge variant="success" data-testid="step-companion">
-            {CC.companion}
-          </Badge>
-        ) : null}
-        {step.media ? null : <Badge variant="label">{C.noFile}</Badge>}
-      </div>
-      {uploadPercent === null ? null : (
-        <AudioUploadProgress percent={uploadPercent} />
-      )}
-      {editable ? (
-        <EditorForm
-          stepId={step.id}
-          saveLabel={CC.savePodcast}
-          busy={busy}
-          blocked={audioTooLarge(draft.held?.value.file ?? null)}
-          dirty={draft.held !== null}
-          stale={draft.stale}
-          onRevert={() => {
-            onShift();
-            draft.drop();
-          }}
-          onSubmit={() => void save()}
-        >
-          <PodcastFields
-            idPrefix={`step-${step.id}`}
-            draft={draft.held?.value ?? stored}
-            errors={errors}
-            onChange={(patch) => draft.change((now) => ({ ...now, ...patch }))}
-          />
-        </EditorForm>
       ) : null}
     </div>
   );

@@ -568,7 +568,7 @@ function VideoBody({
     onProgress: (p) => setWatched(p.watchedPercent),
   });
   const player = useRef<RecordingPlayerControl | null>(null);
-  useReaderGone(step.reader, () => void player.current?.pause());
+  useReaderGone(step.reader, () => player.current?.pause());
 
   return (
     <div className="flex flex-col gap-3">

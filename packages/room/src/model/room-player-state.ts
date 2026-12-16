@@ -380,7 +380,7 @@ export function providerClockHandshake(provider: StreamProvider): string | null 
 }
 
 /**
- * 024 EARS-16 (#4013) — the message that pauses a provider's frame and the one
+ * 024 EARS-10 (#4013) — the message that pauses a provider's frame and the one
  * origin it may be posted to, or `null` where the provider documents none.
  * Rutube documents `player:pause` (github.com/rutube/RutubePlayerJSAPI).
  * YouTube documents a pause only through its own script, not as a message; VK's

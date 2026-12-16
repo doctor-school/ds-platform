@@ -376,32 +376,6 @@ function mergeCase(
   };
 }
 
-/**
- * EARS-16, EARS-28 — only a podcast is the lesson's companion, and a lesson
- * has at most one. The caller holds the lesson lock.
- */
-async function assertCompanion(
-  tx: LearningTx,
-  lessonId: string,
-  type: string,
-  stepId: string | null,
-): Promise<void> {
-  if (type !== "podcast")
-    throw fieldError("companion", "only a podcast is a lesson's companion");
-  const marked = await tx
-    .select({ id: learningSteps.id })
-    .from(learningSteps)
-    .where(
-      and(
-        eq(learningSteps.lessonId, lessonId),
-        eq(learningSteps.companion, true),
-        isNull(learningSteps.removedAt),
-      ),
-    );
-  if (marked.some((s) => s.id !== stepId))
-    throw fieldError("companion", "the lesson already has a companion podcast");
-}
-
 /** The host hook that queues a released object's cleanup inside the command's transaction. */
 export type LearningMediaReleased = (
   tx: LearningTx,
@@ -1506,8 +1480,6 @@ export class LearningAdminService {
       } else if (input.type === "clinical-case") {
         payload = mergeCase(check.payload as LearningCasePayloadInput, null);
       }
-      if (input.companion)
-        await assertCompanion(tx, input.lessonId, input.type, null);
       const [{ last } = { last: null }] = await tx
         .select({ last: max(learningSteps.position) })
         .from(learningSteps)
@@ -1528,7 +1500,6 @@ export class LearningAdminService {
           position: (last ?? 0) + 1,
           payload: isTest ? { kind: check.payload["kind"] } : payload,
           partnerOrganisationId,
-          companion: input.companion ?? false,
         })
         .returning();
       if (isTest) await this.writeTest(tx, row!.id, check.payload, false);
@@ -1577,11 +1548,6 @@ export class LearningAdminService {
       if (patch.partnerOrganisationId !== undefined) {
         await assertStepPartner(tx, current.type, patch.partnerOrganisationId);
         set.partnerOrganisationId = patch.partnerOrganisationId;
-      }
-      if (patch.companion !== undefined) {
-        if (patch.companion)
-          await assertCompanion(tx, current.lessonId, current.type, stepId);
-        set.companion = patch.companion;
       }
       const released: string[] = [];
       if (patch.payload !== undefined) {
@@ -3004,7 +2970,6 @@ export class LearningAdminService {
           ? { provider: row.provider, embedRef: row.embedRef }
           : null,
       partnerOrganisationId: row.partnerOrganisationId,
-      companion: row.companion,
       playedPartIds,
       videoUpload:
         row.type === "video"

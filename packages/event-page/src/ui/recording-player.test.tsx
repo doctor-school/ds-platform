@@ -413,7 +413,7 @@ describe("014 EARS-7 / 024 EARS-52 — the Kinescope arm of the failure boundary
   });
 });
 
-describe("024 EARS-16 (#4013) — the host pauses the mounted player", () => {
+describe("024 EARS-10 (#4013) — the host pauses the mounted player", () => {
   const mountRutube = (onClock = vi.fn()) => {
     const controlRef = createRef<RecordingPlayerControl>();
     renderPlayer({ onClock, controlRef });
@@ -436,16 +436,16 @@ describe("024 EARS-16 (#4013) — the host pauses the mounted player", () => {
     delete (window as unknown as { Kinescope?: unknown }).Kinescope;
   });
 
-  it("024 EARS-16: a playing Rutube video gets its documented pause, posted to Rutube's origin only", () => {
+  it("024 EARS-10: a playing Rutube video gets its documented pause, posted to Rutube's origin only", () => {
     const { controlRef, sent, clock } = mountRutube();
     clock(3);
-    expect(controlRef.current!.pause()).toBe(true);
+    controlRef.current!.pause();
     expect(sent.mock.calls).toEqual([
       [JSON.stringify({ type: "player:pause", data: {} }), "https://rutube.ru"],
     ]);
   });
 
-  it("024 EARS-16: a video still loading is paused at its first second, and its own start later is heard", () => {
+  it("024 EARS-10: a video still loading is paused at its first second, and its own start later is heard", () => {
     vi.useFakeTimers();
     const { controlRef, sent, clock, onClock } = mountRutube();
     controlRef.current!.pause();
@@ -461,7 +461,7 @@ describe("024 EARS-16 (#4013) — the host pauses the mounted player", () => {
     expect(onClock).toHaveBeenCalledWith(0.8);
   });
 
-  it("024 EARS-16: a Kinescope video is paused through its IFrame API", async () => {
+  it("024 EARS-10: a Kinescope video is paused through its IFrame API", async () => {
     const pause = vi.fn(async () => undefined);
     const on = vi.fn();
     (window as unknown as { Kinescope: unknown }).Kinescope = {
@@ -477,16 +477,16 @@ describe("024 EARS-16 (#4013) — the host pauses the mounted player", () => {
     const controlRef = createRef<RecordingPlayerControl>();
     renderPlayer({ provider: "kinescope", embedRef: "5f3b8c2e-9a41-4d7e-8b20-6c1d2e3f4a5b", onClock: vi.fn(), controlRef });
     await vi.waitFor(() => expect(on).toHaveBeenCalled());
-    expect(controlRef.current!.pause()).toBe(true);
+    controlRef.current!.pause();
     expect(pause).toHaveBeenCalledTimes(1);
   });
 
-  it("024 EARS-16: a provider with no documented pause message is sent nothing and says so", () => {
+  it("024 EARS-10: a provider with no documented pause message is sent nothing", () => {
     const controlRef = createRef<RecordingPlayerControl>();
     renderPlayer({ provider: "youtube", embedRef: "dQw4w9WgXcQ", onClock: vi.fn(), controlRef });
     const own = (screen.getByTestId("recording-player-youtube") as HTMLIFrameElement).contentWindow!;
     const sent = vi.spyOn(own, "postMessage");
-    expect(controlRef.current!.pause()).toBe(false);
+    controlRef.current!.pause();
     expect(sent).not.toHaveBeenCalled();
   });
 });

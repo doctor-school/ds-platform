@@ -652,7 +652,7 @@ function SeriesPlayer({
     onEnd,
   });
   const player = useRef<RecordingPlayerControl | null>(null);
-  useReaderGone(reader, () => void player.current?.pause());
+  useReaderGone(reader, () => player.current?.pause());
   const onClock = useCallback(
     (sec: number) => {
       onTime(Math.min(Math.floor(sec), part.durationSec));

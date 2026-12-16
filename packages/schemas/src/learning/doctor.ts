@@ -113,8 +113,6 @@ export const LearningPathStepSchema = z.strictObject({
   file: LearningPathFileFactsSchema.nullable(),
   /** EARS-13 — a microlearning step's kicker fact («6 карточек»); absent on any other type. */
   cardCount: z.number().int().min(1).optional(),
-  /** EARS-16 — true on the podcast marked as its lesson's companion; absent on any other step. */
-  companion: z.literal(true).optional(),
   state: LearningNodeStateSchema,
 });
 export type LearningPathStep = z.infer<typeof LearningPathStepSchema>;
@@ -447,16 +445,6 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
     ),
   }),
   z.strictObject({
-    type: z.literal("podcast"),
-    /** A short-lived signed URL of the 012 media object (EARS-22: signed-in reads only). */
-    mediaUrl: z.string(),
-    /** The length the podcast is listened to (EARS-10). */
-    durationSec: z.number().int(),
-    /** The accepted position playback resumes from, capped at `durationSec`. */
-    positionSec: z.number().int().min(0),
-    listenedPercent: z.number().int().min(0).max(100),
-  }),
-  z.strictObject({
     type: z.literal("clinical-case"),
     stages: z.array(
       z.strictObject({
@@ -480,17 +468,6 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
 ]);
 export type LearningStepBody = z.infer<typeof LearningStepBodySchema>;
 
-/** EARS-16 — the lesson's companion podcast, playable beside the lesson's other steps. */
-export const LearningCompanionReadSchema = z.strictObject({
-  stepId: z.uuid(),
-  title: z.string(),
-  mediaUrl: z.string(),
-  durationSec: z.number().int(),
-  positionSec: z.number().int().min(0),
-  listenedPercent: z.number().int().min(0).max(100),
-});
-export type LearningCompanionRead = z.infer<typeof LearningCompanionReadSchema>;
-
 /** `GET /v1/me/learning/steps/{stepId}` — an openable step only. */
 export const LearningStepReadSchema = z.strictObject({
   courseSlug: z.string(),
@@ -502,8 +479,6 @@ export const LearningStepReadSchema = z.strictObject({
   body: LearningStepBodySchema,
   /** EARS-16 — the partner whose material the step is; null on a step without one. */
   partner: LearningStepPartnerSchema.nullable(),
-  /** EARS-16 — null without one, WHILE it is locked (a gating entry test) and on the podcast's own step. */
-  companion: LearningCompanionReadSchema.nullable(),
   /** EARS-23 — the doctor's current rating of the lesson, one to five; null = not rated. */
   lessonRating: LearningStarsSchema.nullable(),
   /** The next step WHEN the order allows it (it is not locked), else null. */
@@ -643,9 +618,8 @@ export const RecordLearningFactResponseSchema = z.strictObject({
   outcome: z.enum(["recorded", "duplicate"]),
   changed: z.array(LearningStatusChangeSchema),
   /**
-   * A video or podcast step's progress as the server holds it after this fact —
-   * the clamped position and the watched (listened) share the condition reads
-   * (EARS-10);
+   * A video step's progress as the server holds it after this fact — the
+   * clamped position and the watched share the condition reads (EARS-10);
    * null for a step that records no position.
    */
   progress: z

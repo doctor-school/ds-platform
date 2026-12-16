@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { REPORT_RETRY_FIRST_MS } from "./position-reporter";
 import { StepScreen } from "./step-screen";
 import { FACTS, type BodyOf, cardsBody, caseBody, contentStep, freshId, stepPath, stubFacts } from "./__tests__/content-steps";
 import { CONFIG, REFUSALS, bodiesOf, readerChanged, signedOut, videoStep } from "./__tests__/fixtures";
@@ -20,7 +21,7 @@ vi.mock("next/link", () => ({
 
 const player = vi.hoisted(() => ({
   onClock: undefined as ((sec: number) => void) | undefined,
-  pause: vi.fn(() => true),
+  pause: vi.fn(),
 }));
 vi.mock("@ds/event-page/recording-player", () => ({
   RecordingPlayer: ({
@@ -28,7 +29,7 @@ vi.mock("@ds/event-page/recording-player", () => ({
     controlRef,
   }: {
     onClock?: (sec: number) => void;
-    controlRef?: { current: { pause: () => boolean } | null };
+    controlRef?: { current: { pause: () => void } | null };
   }) => {
     player.onClock = onClock;
     if (controlRef) controlRef.current = { pause: player.pause };
@@ -241,6 +242,60 @@ describe("a step read for another person (024 EARS-10)", () => {
     expect(facts().map((f) => f.reader)).toEqual(["reader-a"]);
   });
 
+  it("024 EARS-10: a test whose screen has stopped starts no attempt", async () => {
+    const test: BodyOf<"test"> = {
+      type: "test",
+      testId: freshId(),
+      kind: "exit",
+      questionCount: 1,
+      threshold: 70,
+      counts: true,
+      attempts: 3,
+      pauseMin: 0,
+      attemptsLeft: 3,
+      lastResult: null,
+      everPassed: false,
+    };
+    const s = contentStep(test);
+    const attemptId = freshId();
+    const start = `POST /v1/me/learning/tests/${test.testId}/attempts`;
+    const question = {
+      format: "choice",
+      id: freshId(),
+      context: null,
+      text: "Нормальный интервал PQ?",
+      options: [
+        { id: freshId(), text: "120–200 мс" },
+        { id: freshId(), text: "300 мс" },
+      ],
+    };
+    const facts = open(s, readerChanged, { now: null }, {
+      ...reads(s),
+      [start]: { attemptId, testId: test.testId, questions: [question] },
+      [`POST /v1/me/learning/attempts/${attemptId}/submit`]: {
+        questions: [],
+        score: 0,
+        threshold: 70,
+        passed: false,
+        attemptsLeft: 2,
+        nextAt: null,
+        changed: [{ itemKind: "step", itemId: s.id, status: "current" }],
+      },
+    });
+    press("Начать тест");
+    await pass();
+    fireEvent.click(screen.getByRole("radio", { name: "300 мс" }));
+    press("Ответить");
+    await pass();
+    // The read after the result came back for another person; the result is an alert of its own.
+    expect(screen.getByRole("button", RELOAD).closest("[role=alert]")).toHaveTextContent(REFUSALS[0][2]);
+    const retry = screen.getByRole("button", { name: "Повторить тест" });
+    expect(retry).toBeDisabled();
+    fireEvent.click(retry);
+    await pass(LONG);
+    expect(bodiesOf(facts.fetchFn, start)).toHaveLength(1);
+  });
+
   it("024 EARS-10: nor is the re-read after the browser's «Назад»", async () => {
     const s = contentStep(cardsBody(2));
     const first = open(s, () => ({ outcome: "recorded", changed: [], progress: null }));
@@ -251,4 +306,25 @@ describe("a step read for another person (024 EARS-10)", () => {
     says(REFUSALS[0][2]);
     expect(facts().filter((f) => f.reader !== "reader-a")).toEqual([]);
   });
+});
+
+it("024 EARS-10: a server failure on a video is not another person: it plays on and the report is sent again", async () => {
+  const down: { now: number | null } = { now: 503 };
+  const facts = open(
+    contentStep(watchedVideo()),
+    () => ({ outcome: "recorded", changed: [], progress: { positionSec: 11, watchedPercent: 41 } }),
+    down,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Смотреть видео" }));
+  await clock(11);
+  expect(facts()).toHaveLength(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(player.pause).not.toHaveBeenCalled();
+  expect(screen.getByText("Просмотрено 35 %")).toBeInTheDocument();
+  down.now = null;
+  await pass(REPORT_RETRY_FIRST_MS);
+  expect(facts().map((f) => f.reader)).toEqual(["reader-a", "reader-a"]);
+  expect(screen.getByText("Просмотрено 41 %")).toBeInTheDocument();
+  // The browser asks nobody who is watching: the reports are all it sends.
+  expect(facts.fetchFn).toHaveBeenCalledTimes(2);
 });

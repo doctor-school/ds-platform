@@ -355,7 +355,7 @@ describe("024 EARS-10 provider playback clock", () => {
     expect(providerClockHandshake("vk")).toBeNull();
   });
 
-  it("024 EARS-16: only Rutube documents a pause message; it goes to Rutube's origin alone", () => {
+  it("024 EARS-10: only Rutube documents a pause message; it goes to Rutube's origin alone", () => {
     const command = providerPauseCommand("rutube")!;
     expect(JSON.parse(command.message)).toEqual({ type: "player:pause", data: {} });
     expect(command.origin).toBe("https://rutube.ru");

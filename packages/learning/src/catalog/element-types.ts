@@ -8,7 +8,7 @@ import {
 } from "@ds/schemas";
 import type { z } from "zod";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
-import { microlearningCards, videoDurationSec } from "./step-content.js";
+import { microlearningCards } from "./step-content.js";
 import { VIDEO_END_WINDOW_SEC } from "./video-end-window.js";
 import type { LearningStepModel } from "../model.js";
 import type { LearningEvalContext, LearningItemRef } from "../evaluator/context.js";
@@ -58,9 +58,10 @@ export interface LearningElementTypeDef {
   viewedPhrase(step: LearningStepModel, ctx: LearningEvalContext): string;
 }
 
-/** EARS-10 — the types a doctor plays from a position: one clamp, one target and one share for both. */
-export function isPlayedStep(step: Pick<LearningStepModel, "type">): boolean {
-  return step.type === "video" || step.type === "podcast";
+/** The media length a `video` payload declares, in seconds. */
+export function videoDurationSec(step: LearningStepModel): number {
+  const d = step.payload["durationSec"];
+  return typeof d === "number" && d > 0 ? d : 0;
 }
 
 /**
@@ -102,7 +103,7 @@ export function mediaLengthAtEnd(
     : undefined;
 }
 
-/** EARS-10 — {@link videoTargetSec} of a played step over the doctor's facts. */
+/** EARS-10 — {@link videoTargetSec} of a step over the doctor's facts. */
 export function videoStepTargetSec(
   step: LearningStepModel,
   ctx: LearningEvalContext,
@@ -140,7 +141,7 @@ export function clampReportedPosition(input: {
 }
 
 export { VIDEO_END_WINDOW_SEC } from "./video-end-window.js";
-export { caseStages, microlearningCards, videoDurationSec } from "./step-content.js";
+export { caseStages, microlearningCards } from "./step-content.js";
 
 /** EARS-10 — the watched share, positions capped at the media length watched to. */
 export function watchedShare(duration: number, maxPosition: number): number {
@@ -150,7 +151,6 @@ export function watchedShare(duration: number, maxPosition: number): number {
   return Math.floor((position / duration) * 100);
 }
 
-/** EARS-10 — the watched share of a video, the listened share of a podcast. */
 export function watchedPercent(
   step: LearningStepModel,
   ctx: LearningEvalContext,
@@ -288,18 +288,6 @@ export const LEARNING_ELEMENT_CATALOG: Readonly<
       return cards.length > 0 && cards.every((c) => ctx.facts.cardViewed(step.id, c.cardId));
     },
     viewedPhrase: () => LEARNING_COPY_RU.phrase.cardsViewed,
-  },
-  podcast: {
-    type: "podcast",
-    payloadSchema: LEARNING_STEP_PAYLOAD_SCHEMAS.podcast,
-    ...LEARNING_STEP_INPUTS.podcast,
-    clientFacts: ["position"],
-    viewed: (step, ctx) =>
-      watchedPercent(step, ctx) >= ctx.setting("viewed.podcast.percent", step),
-    viewedPhrase: (step, ctx) =>
-      LEARNING_COPY_RU.phrase.podcastListened(
-        ctx.setting("viewed.podcast.percent", step),
-      ),
   },
   "clinical-case": {
     type: "clinical-case",

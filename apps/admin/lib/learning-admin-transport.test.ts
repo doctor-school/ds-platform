@@ -154,55 +154,6 @@ describe("learningAdminTransport", () => {
     expect(headersOf(del)["if-match"]).toBe('W/"5"');
   });
 
-  it("024 EARS-28: reports the share of a step file sent, under the same headers, and throws a refusal's problem body", async () => {
-    const sent: Record<string, string> = {};
-    class FakeXhr {
-      static reply = { status: 200, body: { version: 3 } as unknown };
-      upload: { onprogress?: (e: unknown) => void } = {};
-      onload?: () => void;
-      status = 0;
-      responseText = "";
-      withCredentials = false;
-      open = vi.fn();
-      setRequestHeader = (name: string, value: string) => {
-        sent[name] = value;
-      };
-      getResponseHeader = () => "application/json";
-      send = () => {
-        this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 3 });
-        this.status = FakeXhr.reply.status;
-        this.responseText = JSON.stringify(FakeXhr.reply.body);
-        this.onload?.();
-      };
-    }
-    vi.stubGlobal("XMLHttpRequest", FakeXhr);
-    try {
-      const file = new File(["ID3"], "a.mp3", { type: "audio/mpeg" });
-      const onShare = vi.fn();
-      await expect(
-        learningAdminTransport.setStepMedia(ID, file, 2, onShare),
-      ).resolves.toEqual({ version: 3 });
-      expect(onShare).toHaveBeenCalledWith(33);
-      expect(sent["if-match"]).toBe('W/"2"');
-      expect(sent["idempotency-key"]).toBeDefined();
-      FakeXhr.reply = {
-        status: 422,
-        body: {
-          errorCode: "MEDIA_INVALID",
-          errors: [{ path: "file", message: "not audio" }],
-        },
-      };
-      await expect(
-        learningAdminTransport.setStepMedia(ID, file, 2, onShare),
-      ).rejects.toMatchObject({
-        errorCode: "MEDIA_INVALID",
-        fieldErrors: [{ path: "file", message: "not audio" }],
-      });
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
   it("EARS-29: applies a preset on a course layer still at version 0", async () => {
     const stub = stubFetch();
     await learningAdminTransport.applyPreset("course", ID, ID, 0);

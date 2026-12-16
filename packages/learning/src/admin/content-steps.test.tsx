@@ -1,21 +1,18 @@
 // @vitest-environment jsdom
 import {
-  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  LEARNING_PODCAST_MEDIA_MAX_BYTES,
   STREAM_PROVIDERS,
   type LearningLessonAdmin,
   type LearningStepAdmin,
 } from "@ds/schemas";
 
-import { readAudioLength } from "./audio-length";
 import { LessonCompositionScreen } from "./lesson-composition";
 import type { LearningAdminTransport } from "./transport";
 import {
@@ -26,14 +23,9 @@ import {
   step,
 } from "./__tests__/fixtures";
 
-// 024 EARS-28 — staff compose cards, a clinical case and a podcast on the
+// 024 EARS-28 — staff compose cards and a clinical case on the
 // lesson composition screen: what each form writes, every refusal on its field
 // with nothing typed lost, and the read-only state of a published lesson.
-
-vi.mock("./audio-length", () => ({ readAudioLength: vi.fn() }));
-beforeEach(() => {
-  vi.mocked(readAudioLength).mockReset().mockResolvedValue(125);
-});
 
 const PROVIDERS = Object.fromEntries(
   STREAM_PROVIDERS.map((p) => [p, p]),
@@ -87,15 +79,6 @@ const caseStep = (over: Partial<LearningStepAdmin> = {}) =>
     ...over,
   });
 
-const podcastStep = (over: Partial<LearningStepAdmin> = {}) =>
-  step({
-    type: "podcast",
-    title: "Беседа",
-    payload: { durationSec: 600 },
-    media: null,
-    ...over,
-  });
-
 /** The screen over a lesson the test can change under it, as the server would. */
 async function mount(
   initial: Partial<LearningLessonAdmin>,
@@ -123,8 +106,6 @@ const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 const pick = (label: string, file: File) =>
   fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
-const mp3 = (name = "beseda.mp3") =>
-  new File(["ID3"], name, { type: "audio/mpeg" });
 const png = () => new File(["png"], "p.png", { type: "image/png" });
 const newStep = (kind: string) => {
   type("Тип шага", kind);
@@ -225,17 +206,6 @@ describe("024 EARS-28: a draft over a version made in another window", () => {
     expect(vi.mocked(mounted.t.updateStep).mock.calls[0]![2]).toBe(2);
   });
 
-  it("024 EARS-28: the podcast draft stays and says at once what its save replaces", async () => {
-    const mounted = await mount({ steps: [podcastStep(), other()] });
-    type("Длина записи, секунд", "500");
-    await readsNewer(
-      mounted,
-      podcastStep({ version: 2, payload: { durationSec: 700 } }),
-    );
-    expect(screen.getByTestId("draft-stale")).toHaveTextContent(STALE_DRAFT);
-    expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(500);
-  });
-
   it("024 EARS-28: this screen's own write of the step raises no warning, another window's after it does", async () => {
     const { server } = await mount(
       { steps: [cardsStep()] },
@@ -260,27 +230,6 @@ describe("024 EARS-28: a draft over a version made in another window", () => {
     expect(screen.getByLabelText("Карточка 1: заголовок")).toHaveValue(
       "Моя правка",
     );
-  });
-
-  it("024 EARS-28: the podcast's fields saved without its file raise no warning over the kept file", async () => {
-    const { server } = await mount(
-      { steps: [podcastStep()] },
-      {
-        updateStep: vi.fn(async () => podcastStep({ version: 2 })),
-        setStepMedia: vi.fn().mockRejectedValue(new TypeError("network")),
-      },
-    );
-    pick("Аудиофайл", mp3());
-    await waitFor(() =>
-      expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(125),
-    );
-    server.lesson = lesson({
-      steps: [podcastStep({ version: 2, payload: { durationSec: 125 } })],
-    });
-    click("Сохранить подкаст");
-    await screen.findByTestId("write-refusal");
-    expect(screen.getByText(/Выбран файл: beseda\.mp3/)).toBeInTheDocument();
-    expect(screen.queryByTestId("draft-stale")).toBeNull();
   });
 });
 
@@ -615,254 +564,22 @@ describe("024 EARS-28: the clinical case form", () => {
   });
 });
 
-describe("024 EARS-28: the podcast form", () => {
-  it("024 EARS-28: prefills the length from the file, creates the step, then uploads with visible progress", async () => {
-    let share: ((percent: number) => void) | undefined;
-    let finish: (() => void) | undefined;
-    const created = podcastStep({ version: 1 });
-    const { t, server } = await mount(
-      { steps: [] },
-      {
-        createStep: vi.fn(async () => created),
-        setStepMedia: vi.fn(
-          (_id, _file, _version, onShare) =>
-            new Promise<LearningStepAdmin>((resolve) => {
-              share = onShare;
-              finish = () => resolve(created);
-            }),
-        ),
-      },
-    );
-    newStep("podcast");
-    pick("Аудиофайл", mp3());
-    await waitFor(() =>
-      expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(125),
-    );
-    type("Длина записи, секунд", "120");
-    fireEvent.click(screen.getByLabelText("Подкаст к уроку"));
-    server.lesson = lesson({ steps: [created] });
-    click("Добавить шаг");
-    await waitFor(() =>
-      expect(t.createStep).toHaveBeenCalledWith({
-        lessonId: AID.lesson,
-        type: "podcast",
-        title: "Новый",
-        durationMin: 5,
-        payload: { durationSec: 120 },
-        companion: true,
-      }),
-    );
-    await waitFor(() => expect(share).toBeDefined());
-    act(() => share!(42));
-    expect(screen.getByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      "42",
-    );
-    act(() => finish!());
-    await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
-  });
-
-  it("024 EARS-28: a length the browser cannot read is asked for", async () => {
-    vi.mocked(readAudioLength).mockResolvedValue(null);
-    await mount({ steps: [] });
-    newStep("podcast");
-    pick("Аудиофайл", mp3());
-    expect(
-      await screen.findByText(/Не удалось прочитать длину/),
-    ).toBeInTheDocument();
-  });
-
-  it("024 EARS-28: the form emptied after the step was added says nothing of the sent file's length", async () => {
-    vi.mocked(readAudioLength).mockResolvedValue(null);
-    const created = podcastStep({ version: 1 });
-    await mount(
-      { steps: [] },
-      {
-        createStep: vi.fn(async () => created),
-        setStepMedia: vi.fn(async () => created),
-      },
-    );
-    newStep("podcast");
-    pick("Аудиофайл", mp3());
-    await screen.findByText(/Не удалось прочитать длину/);
-    type("Длина записи, секунд", "120");
-    click("Добавить шаг");
-    await waitFor(() =>
-      expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(null),
-    );
-    expect(screen.queryByText(/Не удалось прочитать длину/)).toBeNull();
-  });
-
-  it("024 EARS-28: a file over the limit is refused on its field before anything is sent", async () => {
-    const { t } = await mount({ steps: [] });
-    newStep("podcast");
-    type("Длина записи, секунд", "60");
-    const big = mp3();
-    Object.defineProperty(big, "size", {
-      value: LEARNING_PODCAST_MEDIA_MAX_BYTES + 1,
-    });
-    pick("Аудиофайл", big);
-    expect(
-      await screen.findByText("Нужен файл MP3 или M4A до 100 МБ."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Добавить шаг" })).toBeDisabled();
-    expect(t.createStep).not.toHaveBeenCalled();
-  });
-
-  it("024 EARS-28: a second companion is refused on the mark; the file is not sent and stays picked", async () => {
-    const { t } = await mount(
-      { steps: [podcastStep()] },
-      {
-        updateStep: vi.fn(async () => {
-          throw refusal("VALIDATION_FAILED", [
-            { path: "companion", message: "already" },
-          ]);
-        }),
-      },
-    );
-    const row = within(screen.getByTestId("step-row-1"));
-    fireEvent.change(row.getByLabelText("Аудиофайл"), {
-      target: { files: [mp3()] },
-    });
-    fireEvent.click(row.getByLabelText("Подкаст к уроку"));
-    click("Сохранить подкаст");
-    expect(
-      await row.findByText(
-        "В уроке уже есть такой подкаст — сначала снимите отметку с него.",
-      ),
-    ).toBeInTheDocument();
-    expect(row.getByLabelText("Подкаст к уроку")).toBeChecked();
-    expect(row.getByText(/Выбран файл: beseda\.mp3/)).toBeInTheDocument();
-    expect(t.setStepMedia).not.toHaveBeenCalled();
-  });
-
-  it("024 EARS-28: a new step whose upload failed stays in the list with its file picked for another try", async () => {
-    const created = podcastStep({ version: 3 });
-    const setStepMedia = vi
-      .fn()
-      .mockRejectedValueOnce(new TypeError("network"))
-      .mockResolvedValue(created);
-    const { t, server } = await mount(
-      { steps: [] },
-      { createStep: vi.fn(async () => created), setStepMedia },
-    );
-    newStep("podcast");
-    pick("Аудиофайл", mp3());
-    await waitFor(() =>
-      expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(125),
-    );
-    server.lesson = lesson({ steps: [created] });
-    click("Добавить шаг");
-    const said = await screen.findByTestId("write-refusal");
-    expect(said).toHaveTextContent("Шаг добавлен, но файл не принят:");
-    expect(said).toHaveTextContent("Файл не загрузился");
-    const row = within(screen.getByTestId("step-row-1"));
-    // The refusal shows first, the kept file right after it.
-    expect(
-      await row.findByText(/Выбран файл: beseda\.mp3/),
-    ).toBeInTheDocument();
-    click("Сохранить подкаст");
-    await waitFor(() => expect(setStepMedia).toHaveBeenCalledTimes(2));
-    expect(t.createStep).toHaveBeenCalledTimes(1);
-    expect(t.updateStep).not.toHaveBeenCalled();
-    await waitFor(() => expect(row.queryByText(/Выбран файл/)).toBeNull());
-  });
-
-  it("024 EARS-28: a refused file says what was saved without it and what the file needs", async () => {
-    const created = podcastStep({ version: 3 });
-    const { server } = await mount(
-      { steps: [] },
-      {
-        createStep: vi.fn(async () => created),
-        updateStep: vi.fn(async () => podcastStep({ version: 4 })),
-        setStepMedia: vi.fn(async () => {
-          throw refusal("VALIDATION_FAILED", [
-            { path: "file", message: "not an audio file" },
-          ]);
-        }),
-      },
-    );
-    newStep("podcast");
-    pick("Аудиофайл", mp3());
-    await waitFor(() =>
-      expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(125),
-    );
-    server.lesson = lesson({ steps: [created] });
-    click("Добавить шаг");
-    const said = await screen.findByTestId("write-refusal");
-    const need = "Аудиофайл: нужен файл MP3 или M4A до 100 МБ";
-    expect(said).toHaveTextContent(`Шаг добавлен, но файл не принят:${need}`);
-    const row = within(screen.getByTestId("step-row-1"));
-    expect(
-      await row.findByText(/Выбран файл: beseda\.mp3/),
-    ).toBeInTheDocument();
-
-    // The file alone: nothing else was saved.
-    click("Сохранить подкаст");
-    await waitFor(() =>
-      expect(screen.getByTestId("write-refusal")).toHaveTextContent(
-        `Изменение не сохранено:${need}`,
-      ),
-    );
-    fireEvent.click(row.getByLabelText("Подкаст к уроку"));
-    click("Сохранить подкаст");
-    await waitFor(() =>
-      expect(screen.getByTestId("write-refusal")).toHaveTextContent(
-        `Шаг сохранён, но файл не принят:${need}`,
-      ),
-    );
-  });
-
-  it("024 EARS-28: the changed fields go first and the upload asserts the version they made", async () => {
-    const { t } = await mount(
-      { steps: [podcastStep({ version: 7 })] },
-      { updateStep: vi.fn(async () => podcastStep({ version: 8 })) },
-    );
-    const row = within(screen.getByTestId("step-row-1"));
-    const file = mp3();
-    fireEvent.change(row.getByLabelText("Аудиофайл"), {
-      target: { files: [file] },
-    });
-    await waitFor(() =>
-      expect(row.getByLabelText("Длина записи, секунд")).toHaveValue(125),
-    );
-    click("Сохранить подкаст");
-    await waitFor(() =>
-      expect(t.setStepMedia).toHaveBeenCalledWith(
-        AID.s1,
-        file,
-        8,
-        expect.any(Function),
-      ),
-    );
-    expect(t.updateStep).toHaveBeenCalledWith(
-      AID.s1,
-      { payload: { durationSec: 125 } },
-      7,
-    );
-  });
-});
-
 describe("024 EARS-28: a published lesson", () => {
-  it("024 EARS-28: the three types show their size, companion mark and preview, and take no edit", async () => {
+  it("024 EARS-28: both types show their size and preview, and take no edit", async () => {
     await mount({
       state: "published",
       steps: [
         cardsStep(),
         caseStep({ id: AID.s2, position: 2 }),
-        podcastStep({ id: AID.s3, position: 3, companion: true }),
       ],
     });
     expect(
       screen.getAllByTestId("step-size").map((e) => e.textContent),
-    ).toEqual(["2 карточки", "2 этапа", "Запись: 10 мин"]);
-    expect(screen.getByTestId("step-companion")).toHaveTextContent(
-      "Подкаст к уроку",
-    );
+    ).toEqual(["2 карточки", "2 этапа"]);
     expect(
       screen.getAllByRole("button", { name: "Предпросмотр" }),
     ).toHaveLength(2);
-    for (const id of [AID.s1, AID.s2, AID.s3])
+    for (const id of [AID.s1, AID.s2])
       expect(screen.queryByTestId(`content-form-${id}`)).toBeNull();
   });
 });

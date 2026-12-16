@@ -12,12 +12,6 @@ import type { LearningStepModel } from "../model.js";
 
 type Stored = Pick<LearningStepModel, "payload">;
 
-/** The media length a `video` or `podcast` payload declares, in seconds. */
-export function videoDurationSec(step: Stored): number {
-  const d = step.payload["durationSec"];
-  return typeof d === "number" && d > 0 ? d : 0;
-}
-
 /** EARS-2 — a stored microlearning step's cards, in the author's order. */
 export function microlearningCards(
   step: Stored,

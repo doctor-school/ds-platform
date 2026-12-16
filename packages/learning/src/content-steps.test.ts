@@ -13,19 +13,15 @@ import {
   type LearningStepModel,
 } from "./index.js";
 
-// 024 EARS-2, EARS-4, EARS-11, EARS-16 (#4013) — the `microlearning`,
-// `podcast` and `clinical-case` element types: payloads, «viewed» definitions,
-// the publish items and the companion's place outside the lesson's step order.
+// 024 EARS-2, EARS-4 (#4013) — the `microlearning` and `clinical-case` element
+// types: payloads, «viewed» definitions and the publish items.
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const COURSE = id(2);
 const LESSON = id(20);
 const LESSON_2 = id(21);
-const VIDEO = id(30);
 const MICRO = id(31);
-const PODCAST = id(32);
 const CASE = id(33);
-const ENTRY = id(34);
 const NEXT = id(35);
 const CARD = (n: number) => id(100 + n);
 const STAGE = (n: number) => id(200 + n);
@@ -35,10 +31,9 @@ const step = (
   stepId: string,
   type: LearningStepModel["type"],
   payload: Record<string, unknown>,
-  companion = false,
-): LearningStepModel => ({ id: stepId, type, title: type, durationMin: 5, payload, companion });
+): LearningStepModel => ({ id: stepId, type, title: type, durationMin: 5, payload });
 
-const video = (stepId = VIDEO) => step(stepId, "video", { durationSec: 100 });
+const video = (stepId: string) => step(stepId, "video", { durationSec: 100 });
 const micro = (cards = 2) =>
   step(MICRO, "microlearning", {
     cards: Array.from({ length: cards }, (_, i) => ({
@@ -48,7 +43,6 @@ const micro = (cards = 2) =>
       image: null,
     })),
   });
-const podcast = (companion = false) => step(PODCAST, "podcast", { durationSec: 100 }, companion);
 const clinicalCase = () =>
   step(CASE, "clinical-case", {
     stages: [
@@ -77,11 +71,7 @@ const layers = (values: LearningLayer["values"] = {}) =>
     },
   ]);
 
-const run = (
-  steps: LearningStepModel[],
-  facts: LearningFactModel[],
-  values: LearningLayer["values"] = {},
-) => {
+const run = (steps: LearningStepModel[], facts: LearningFactModel[]) => {
   const course: LearningCourseModel = {
     id: COURSE,
     schoolId: id(1),
@@ -96,18 +86,11 @@ const run = (
       },
     ],
   };
-  return evaluateCourse({ course, layers: layers(values), facts, now: new Date("2026-12-15T00:00:00Z") });
-};
-const strict: LearningLayer["values"] = {
-  order: "strict",
-  unlock: { kind: "after-previous" },
-  "completion.lesson": { condition: "all-steps-done" },
-  "test.entryRequired": false,
+  return evaluateCourse({ course, layers: layers(), facts, now: new Date("2026-12-15T00:00:00Z") });
 };
 const status = (r: ReturnType<typeof run>, itemId: string) => r.evaluation.states.get(itemId)?.status;
-const position = (stepId: string, positionSec: number): LearningFactModel => ({ kind: "position", stepId, positionSec });
 
-describe("024 EARS-2 — the microlearning, podcast and clinical-case element types", () => {
+describe("024 EARS-2 — the microlearning and clinical-case element types", () => {
   it("024 EARS-2: a microlearning step takes 1 to 30 cards, each with a title and a text", () => {
     const card = { title: "Признак", text: "Тезис" };
     const check = (cards: unknown) => validateStepPayload("microlearning", { cards }).ok;
@@ -142,16 +125,6 @@ describe("024 EARS-2 — the microlearning, podcast and clinical-case element ty
     expect(status(run([micro()], [viewed(1), viewed(0)]), MICRO)).toBe("done");
   });
 
-  it("024 EARS-2, EARS-3: a podcast is viewed at viewed.podcast.percent, and listened-at-least evaluates", () => {
-    expect(status(run([podcast()], [position(PODCAST, 89)]), PODCAST)).toBe("current");
-    expect(status(run([podcast()], [position(PODCAST, 90)]), PODCAST)).toBe("done");
-    const rule = { "completion.step": { condition: "listened-at-least", percent: 50 } };
-    expect(status(run([podcast()], [position(PODCAST, 49)], rule), PODCAST)).toBe("current");
-    expect(status(run([podcast()], [position(PODCAST, 50)], rule), PODCAST)).toBe("done");
-    // It is the podcast's condition, as watched-at-least is the video's.
-    expect(status(run([video()], [position(VIDEO, 100)], rule), VIDEO)).toBe("current");
-  });
-
   it("024 EARS-2: a clinical case is viewed once its end is reached", () => {
     const answered: LearningFactModel = { kind: "case-answered", stepId: CASE, stageId: STAGE(1), optionId: OPTION(1) };
     expect(status(run([clinicalCase()], [answered]), CASE)).toBe("current");
@@ -159,75 +132,33 @@ describe("024 EARS-2 — the microlearning, podcast and clinical-case element ty
   });
 
   it("024 EARS-17: each type names its «viewed» clause in the completion sentence", () => {
-    const r = run([micro(), podcast(), clinicalCase()], []);
+    const r = run([micro(), clinicalCase()], []);
     const sentence = (stepId: string) => r.evaluator.sentence({ kind: "step", id: stepId });
     expect(sentence(MICRO)).toContain("просмотрены все карточки");
-    expect(sentence(PODCAST)).toContain("подкаст прослушан на 90\u00a0%");
     expect(sentence(CASE)).toContain("случай пройден до конца");
   });
 });
 
-describe("024 EARS-16 — the lesson's companion podcast", () => {
-  it("024 EARS-16: the companion is open with its lesson and never locks the step after it", () => {
-    const r = run([video(), podcast(true), micro()], [], strict);
-    expect(status(r, VIDEO)).toBe("current");
-    expect(status(r, PODCAST)).toBe("open");
-    expect(status(r, MICRO)).toBe("locked");
-    const after = run([video(), podcast(true), micro()], [position(VIDEO, 100)], strict);
-    expect(status(after, MICRO)).toBe("current");
-    // Unmarked, the same podcast takes its place in the order.
-    const plain = run([video(), podcast(), micro()], [position(VIDEO, 100)], strict);
-    expect(status(plain, PODCAST)).toBe("current");
-    expect(status(plain, MICRO)).toBe("locked");
-  });
-
-  it("024 EARS-16: the companion waits for a gating entry test and for its lesson", () => {
-    const entry = step(ENTRY, "test", { kind: "entry" });
-    const gated = { ...strict, "test.entryRequired": true };
-    expect(status(run([entry, podcast(true), video()], [], gated), PODCAST)).toBe("locked");
-    const submitted: LearningFactModel = { kind: "attempt-submitted", stepId: ENTRY, score: 0 };
-    expect(status(run([entry, podcast(true), video()], [submitted], gated), PODCAST)).toBe("open");
-  });
-
-  it("024 EARS-11, EARS-16: «Вы здесь» reaches the companion only when it is all the lesson still needs", () => {
-    const first = run([podcast(true), video()], [], strict);
-    expect(first.evaluation.current?.stepId).toBe(VIDEO);
-    const last = run([podcast(true), video()], [position(VIDEO, 100)], strict);
-    expect(last.evaluation.current?.stepId).toBe(PODCAST);
-    expect(status(last, LESSON)).toBe("current");
-    // A rule that does not ask for it lets the doctor go on.
-    const optional = { ...strict, "completion.lesson": { condition: "viewed", step: VIDEO } };
-    const on = run([podcast(true), video()], [position(VIDEO, 100)], optional);
-    expect(on.evaluation.current?.stepId).toBe(NEXT);
-  });
-});
-
 describe("024 EARS-4 — what the new steps miss before a publish", () => {
-  const issues = (s: LearningStepModel, media: boolean) =>
+  const issues = (s: LearningStepModel) =>
     publishRequirements(
       { id: LESSON, title: "Урок", steps: [s] },
       layers({ "test.exitRequired": false, "test.entryRequired": false }),
       { course: COURSE, lesson: LESSON },
       () => s.payload,
-      () => media,
+      () => false,
       () => false,
     ).map((i) => i.path);
 
-  it("024 EARS-4: a podcast without audio, a step with no cards and a case with no stages are refused", () => {
-    expect(issues(podcast(), false)).toEqual(["steps.0.media"]);
-    expect(issues(podcast(), true)).toEqual([]);
-    expect(issues(micro(), false)).toEqual([]);
-    expect(issues(micro(0), false)).toEqual(["steps.0.payload.cards"]);
-    expect(issues(clinicalCase(), false)).toEqual([]);
-    expect(issues(step(CASE, "clinical-case", { stages: [] }), false)).toEqual(["steps.0.payload.stages"]);
+  it("024 EARS-4: a step with no cards and a case with no stages are refused", () => {
+    expect(issues(micro())).toEqual([]);
+    expect(issues(micro(0))).toEqual(["steps.0.payload.cards"]);
+    expect(issues(clinicalCase())).toEqual([]);
+    expect(issues(step(CASE, "clinical-case", { stages: [] }))).toEqual(["steps.0.payload.stages"]);
   });
 
-  it("024 EARS-2: only a podcast takes audio, up to 100 MB; a download stays at 25 MB", () => {
-    expect(elementType("podcast")?.media).toEqual({
-      contentTypes: ["audio/mpeg", "audio/mp4", "audio/x-m4a"],
-      maxBytes: 100 * 1024 * 1024,
-    });
-    expect(elementType("download")?.media?.maxBytes).toBe(25 * 1024 * 1024);
+  it("024 EARS-2: neither type takes a step file", () => {
     expect(elementType("microlearning")?.media).toBeNull();
+    expect(elementType("clinical-case")?.media).toBeNull();
   });
 });

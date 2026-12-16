@@ -171,17 +171,17 @@ export interface RecordingPlayerProps {
    * (`drm.auth.token`). Other providers ignore it.
    */
   drmAuthToken?: string | null;
-  /** 024 EARS-16 (#4013) — the host's hold on the mounted player: `pause` it. */
+  /** 024 EARS-10 (#4013) — the host's hold on the mounted player: `pause` it. */
   controlRef?: Ref<RecordingPlayerControl>;
 }
 
 export interface RecordingPlayerControl {
   /**
-   * Pauses the video through the provider's documented command; false when the
-   * provider has none, and then nothing was sent. A player that is still
-   * starting is paused at its first second.
+   * Pauses the video through the provider's documented command; a provider
+   * with none is sent nothing. A player that is still starting is paused at its
+   * first second.
    */
-  pause: () => boolean;
+  pause: () => void;
 }
 
 /** How long a provider may still report its clock after a pause was sent to it. */
@@ -272,9 +272,7 @@ export function RecordingPlayer({
     controlRef,
     () => ({
       pause: () => {
-        const sent = sendPause();
-        if (sent && !heard.current) hold.current = "first-second";
-        return sent;
+        if (sendPause() && !heard.current) hold.current = "first-second";
       },
     }),
     [sendPause],

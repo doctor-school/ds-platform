@@ -1455,22 +1455,16 @@ export const learningUrl = {
  * 024 EARS-28 — a `download` step's file through the 012 upload pipeline:
  * multipart with the one `file` part, under the step's `If-Match`, with a fresh
  * `Idempotency-Key` and the CSRF proof. A refusal is the same problem body
- * every other write throws. `onShare` gets the whole-percent share sent so far.
+ * every other write throws.
  */
 export function putLearningStepMedia<T>(
   stepId: string,
   file: File,
   version: number,
-  onShare?: (percent: number) => void,
 ): Promise<T> {
   const form = new FormData();
   form.append(LEARNING_STEP_MEDIA_PART, file);
-  return putLearningMultipart<T>(
-    learningUrl.stepMedia(stepId),
-    form,
-    version,
-    onShare,
-  );
+  return putLearningMultipart<T>(learningUrl.stepMedia(stepId), form, version);
 }
 
 /**
@@ -1494,55 +1488,18 @@ async function putLearningMultipart<T>(
   url: string,
   form: FormData,
   version: number,
-  onShare?: (percent: number) => void,
 ): Promise<T> {
-  const headers = {
-    accept: "application/json",
-    "idempotency-key": idempotencyKey(),
-    "if-match": `W/"${version}"`,
-    ...adminCsrfHeaders(),
-  };
-  const res = onShare
-    ? await putWithProgress(url, form, headers, onShare)
-    : await fetch(url, {
-        method: "PUT",
-        credentials: "include",
-        headers,
-        body: form,
-      });
+  const res = await fetch(url, {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      accept: "application/json",
+      "idempotency-key": idempotencyKey(),
+      "if-match": `W/"${version}"`,
+      ...adminCsrfHeaders(),
+    },
+    body: form,
+  });
   if (!res.ok) throw await toHttpError(res);
   return (await res.json()) as T;
-}
-
-/** `fetch` reports no upload progress, so a large file goes by `XMLHttpRequest`. */
-function putWithProgress(
-  url: string,
-  form: FormData,
-  headers: Record<string, string>,
-  onShare: (percent: number) => void,
-): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.withCredentials = true;
-    for (const [name, value] of Object.entries(headers))
-      xhr.setRequestHeader(name, value);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0)
-        onShare(Math.floor((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () =>
-      resolve(
-        new Response(xhr.responseText, {
-          status: xhr.status,
-          headers: {
-            "content-type":
-              xhr.getResponseHeader("content-type") ?? "application/json",
-          },
-        }),
-      );
-    xhr.onerror = () => reject(new TypeError("network"));
-    xhr.onabort = () => reject(new TypeError("aborted"));
-    xhr.send(form);
-  });
 }

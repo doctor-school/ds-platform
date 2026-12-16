@@ -46,12 +46,6 @@ import {
 import { CONTENT_COPY as CC, type ContentErrors } from "./content-copy";
 import type { PartnerField } from "./partner-field";
 import {
-  PodcastFields,
-  audioTooLarge,
-  emptyPodcast,
-  type PodcastDraft,
-} from "./podcast-form";
-import {
   FieldError,
   QuestionsEditor,
   draftOfQuestion,
@@ -98,7 +92,6 @@ function payloadOf(
     series: SeriesDraft;
     cards: CardDraft[];
     stages: StageDraft[];
-    podcast: PodcastDraft;
   },
 ): unknown {
   switch (type) {
@@ -114,8 +107,6 @@ function payloadOf(
       return cardsPayloadOf(fields.cards);
     case "clinical-case":
       return casePayloadOf(fields.stages);
-    case "podcast":
-      return { durationSec: Number(fields.podcast.lengthSec) };
     default:
       return unknownType(type);
   }
@@ -252,7 +243,7 @@ export function AddStepForm({
   contentErrors,
   onContentShift,
 }: {
-  /** The last refused write's errors on the card, case and podcast fields. */
+  /** The last refused write's errors on the card and case fields. */
   contentErrors: ContentErrors;
   /** A card or a stage moved: the position-keyed errors are stale. */
   onContentShift: () => void;
@@ -270,11 +261,7 @@ export function AddStepForm({
   questionErrors: QuestionErrors;
   /** A question was added or removed: the position-keyed errors are stale. */
   onQuestionsShift: () => void;
-  /** Resolves `true` once the step is created; `audio` is uploaded to it right after. */
-  onAdd: (
-    body: CreateLearningStepRequest,
-    audio: File | null,
-  ) => Promise<boolean>;
+  onAdd: (body: CreateLearningStepRequest) => Promise<boolean>;
 }) {
   const [type, setType] = useState<LearningElementType>(
     LEARNING_ELEMENT_TYPES[0],
@@ -292,8 +279,6 @@ export function AddStepForm({
   const [series, setSeries] = useState<SeriesDraft>(emptySeriesDraft);
   const [cards, setCards] = useState<CardDraft[]>(emptyCards);
   const [stages, setStages] = useState<StageDraft[]>(emptyCase);
-  const [podcast, setPodcast] = useState<PodcastDraft>(emptyPodcast);
-  const audioBlocked = type === "podcast" && audioTooLarge(podcast.file);
   const [partner, setPartner] = useState<string | null>(null);
   const partnerPicker = LEARNING_STEP_INPUTS[type].partner
     ? partnerField
@@ -301,32 +286,25 @@ export function AddStepForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (audioBlocked) return;
-    const added = await onAdd(
-      {
-        lessonId,
-        type,
-        title,
-        durationMin: Number(durationMin),
-        payload: payloadOf(type, {
-          videoSec,
-          fileName,
-          questions,
-          testKind,
-          series,
-          cards,
-          stages,
-          podcast,
-        }),
-        ...(partnerPicker ? { partnerOrganisationId: partner } : {}),
-        ...(type === "podcast" ? { companion: podcast.companion } : {}),
-      },
-      type === "podcast" ? podcast.file : null,
-    );
+    const added = await onAdd({
+      lessonId,
+      type,
+      title,
+      durationMin: Number(durationMin),
+      payload: payloadOf(type, {
+        videoSec,
+        fileName,
+        questions,
+        testKind,
+        series,
+        cards,
+        stages,
+      }),
+      ...(partnerPicker ? { partnerOrganisationId: partner } : {}),
+    });
     if (added) {
       setCards(emptyCards());
       setStages(emptyCase());
-      setPodcast(emptyPodcast());
       setTitle("");
       setDurationMin("");
       setVideoSec("");
@@ -463,17 +441,9 @@ export function AddStepForm({
             onShift={onContentShift}
           />
         ) : null}
-        {type === "podcast" ? (
-          <PodcastFields
-            idPrefix="new"
-            draft={podcast}
-            errors={contentErrors}
-            onChange={(patch) => setPodcast((now) => ({ ...now, ...patch }))}
-          />
-        ) : null}
       </FormSection>
       <FormActions>
-        <Button type="submit" disabled={busy || audioBlocked}>
+        <Button type="submit" disabled={busy}>
           {C.addStep}
         </Button>
       </FormActions>

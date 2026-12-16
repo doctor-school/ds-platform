@@ -17,7 +17,6 @@ import type {
   LearningAttemptQuestion,
   LearningAttemptResult,
   LearningAttemptResultQuestion,
-  LearningCompanionRead,
   LearningCoursePath,
   LearningFeedbackReceipt,
   LearningLessonRating,
@@ -64,7 +63,6 @@ import {
   elementType,
   entryTestCounts,
   isEntryTest,
-  isPlayedStep,
   mediaLengthAtEnd,
   microlearningCards,
   seriesPartOf,
@@ -85,7 +83,6 @@ import {
   type LearningRandom,
   type StoredQuestion,
 } from "../catalog/question-formats.js";
-import { nextWalkedStep, walkedSteps } from "../catalog/step-order.js";
 import {
   evaluateCourse,
   type LearningCourseEvaluator,
@@ -189,11 +186,8 @@ export interface LearningFeedSchool {
   courses: LearningSchoolCourse[];
 }
 
-/** A step node's kicker facts (EARS-13): a test's questions and pass mark, a download's file, a card count, the companion mark. */
-type KickerFacts = Pick<
-  LearningPathStep,
-  "test" | "file" | "cardCount" | "companion"
->;
+/** A step node's kicker facts (EARS-13): a test's questions and pass mark, a download's file, a card count. */
+type KickerFacts = Pick<LearningPathStep, "test" | "file" | "cardCount">;
 
 const stepPayloadRefused = (path: string, message: string) =>
   new LearningServerError(
@@ -414,11 +408,7 @@ export class LearningDoctorService {
           file: null,
           cardCount: microlearningCards(step).length,
         };
-      return {
-        test: null,
-        file: null,
-        ...(step.companion ? { companion: true as const } : {}),
-      };
+      return { test: null, file: null };
     };
   }
 
@@ -742,8 +732,7 @@ export class LearningDoctorService {
           id: lessonId,
         }),
         // 023 EARS-21 — the first step the path shows, so a lesson link opens the step route.
-        // EARS-16 — the companion opens only when the lesson shows no other step.
-        firstStepId: walkedSteps(steps)[0]?.id ?? null,
+        firstStepId: steps[0]?.id ?? null,
       },
       signedIn: personId !== null,
       steps: steps.map((s) => ({
@@ -769,12 +758,8 @@ export class LearningDoctorService {
     const state = this.stateOf(e, stepId);
     if (state.status === "locked") throw locked();
     const entry = e.evaluator.index.steps.get(stepId)!;
-    // EARS-16 — the companion plays beside the steps, so «next» passes over it.
-    const nextId =
-      nextWalkedStep(
-        [...e.evaluator.index.lessons.values()].map((l) => l.lesson.steps),
-        stepId,
-      )?.id ?? null;
+    const order = [...e.evaluator.index.steps.keys()];
+    const nextId = order[order.indexOf(stepId) + 1] ?? null;
     const nextOpen =
       nextId !== null && this.stateOf(e, nextId).status !== "locked"
         ? nextId
@@ -798,45 +783,8 @@ export class LearningDoctorService {
       }),
       body: await this.body(owner.step, e, personId),
       partner: await this.stepPartner(owner.step),
-      companion: await this.companion(entry.lesson.steps, stepId, e),
       lessonRating: await this.lessonRating(personId, owner.lesson.id),
       nextStepId: nextOpen,
-    };
-  }
-
-  /**
-   * EARS-16 — the lesson's companion podcast for any other step of it; null
-   * WHILE it is locked (a gating entry test not submitted yet).
-   */
-  private async companion(
-    steps: readonly LearningStepModel[],
-    openStepId: string,
-    e: Evaluated,
-  ): Promise<LearningCompanionRead | null> {
-    const step = steps.find((s) => s.companion);
-    if (!step || step.id === openStepId) return null;
-    if (this.stateOf(e, step.id).status === "locked") return null;
-    return {
-      stepId: step.id,
-      title: step.title,
-      ...(await this.podcastRead(step, e)),
-    };
-  }
-
-  /** EARS-10, EARS-22 — a podcast's audio, signed per read, and where the doctor stopped. */
-  private async podcastRead(step: LearningStepModel, e: Evaluated) {
-    const row = e.loaded.steps.find((r) => r.id === step.id);
-    // A published podcast always carries its audio (EARS-4).
-    if (!row?.mediaRef) throw notFound("step media");
-    const durationSec = videoStepTargetSec(step, e.evaluator);
-    return {
-      mediaUrl: await this.deps.media.signedUrl(row.mediaRef),
-      durationSec,
-      positionSec: Math.min(
-        e.evaluator.facts.maxPosition(step.id),
-        durationSec,
-      ),
-      listenedPercent: Math.min(100, watchedPercent(step, e.evaluator)),
     };
   }
 
@@ -985,8 +933,6 @@ export class LearningDoctorService {
       };
     }
     if (step.type === "interactive-series") return this.seriesBody(step, e);
-    if (step.type === "podcast")
-      return { type: "podcast", ...(await this.podcastRead(step, e)) };
     if (step.type === "microlearning")
       return {
         type: "microlearning",
@@ -1341,7 +1287,7 @@ export class LearningDoctorService {
             ),
           };
         }
-        if (!isPlayedStep(stepModel)) return null;
+        if (owner.step.type !== "video") return null;
         const step = evaluator.index.steps.get(fact.stepId)!.step;
         return {
           positionSec: Math.min(

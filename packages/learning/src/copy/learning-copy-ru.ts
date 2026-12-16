@@ -14,7 +14,6 @@ export const LEARNING_COPY_RU = {
     videoWatched: (percent: number) => `видео просмотрено на ${percent}\u00a0%`,
     videoWatchedAtLeast: (percent: number) =>
       `видео просмотрено не менее чем на ${percent}\u00a0%`,
-    podcastListened: (percent: number) => `подкаст прослушан на ${percent}\u00a0%`,
     podcastListenedAtLeast: (percent: number) =>
       `подкаст прослушан не менее чем на ${percent}\u00a0%`,
     downloadOpened: "материал открыт",

@@ -24,7 +24,6 @@ export const LEARNING_ELEMENT_TYPES = [
   "test",
   "interactive-series",
   "microlearning",
-  "podcast",
   "clinical-case",
 ] as const;
 export const LearningElementTypeSchema = z.enum(LEARNING_ELEMENT_TYPES);

@@ -86,8 +86,7 @@ export interface LessonCompositionScreenProps {
 }
 
 type Refusal =
-  | { kind: "publish"; items: string[] }
-  | { kind: "write"; title: string; lines: string[] };
+  { kind: "publish"; items: string[] } | { kind: "write"; lines: string[] };
 
 /** The format of each question a written test payload carries (none = `choice`). */
 function formatsOf(
@@ -129,16 +128,6 @@ export function LessonCompositionScreen({
     key: string;
     errors: ContentErrors;
   } | null>(null);
-  // EARS-28 — the audio file on its way to a podcast step, and the one a new
-  // step was created without because its upload failed.
-  const [audioUpload, setAudioUpload] = useState<{
-    stepId: string;
-    percent: number;
-  } | null>(null);
-  const [keptAudio, setKeptAudio] = useState<{
-    stepId: string;
-    file: File;
-  } | null>(null);
   // EARS-28 — the version each own write of a content step made of the versions
   // before it, by `<step>:<version>`: a draft started from one of those is not
   // behind another window's change.
@@ -147,10 +136,9 @@ export function LessonCompositionScreen({
     stepId: string,
     from: readonly number[],
     run: Promise<LearningStepAdmin>,
-  ): Promise<number> => {
+  ): Promise<void> => {
     const { version } = await run;
     for (const v of from) ownVersions.current.set(`${stepId}:${v}`, version);
-    return version;
   };
   const ownVersionAfter = (stepId: string) => (version: number) => {
     let last = version;
@@ -215,7 +203,7 @@ export function LessonCompositionScreen({
    * Run one write; `next` = the lesson the write answered, or reload. A write
    * of a step's form names that form (`target`) and the payload it sent, so a
    * refusal's field errors land on that form's fields; `form` tells the fields
-   * a path alone does not, `failed` the words for a failure that names none.
+   * a path alone does not.
    */
   async function write(
     run: () => Promise<LearningLessonAdmin | unknown>,
@@ -224,15 +212,11 @@ export function LessonCompositionScreen({
       key: string;
       payload?: unknown;
       form?: ContentForm;
-      failed?: string;
       /** A content form keeps its draft over the reloaded version and says so itself. */
       stale?: string;
-      /** What an earlier write of the same press has already saved. */
-      refused?: string;
     },
   ): Promise<boolean> {
     if (!lesson) return false;
-    const title = target?.refused ?? C.writeRefused;
     setBusy(true);
     setRefusal(null);
     setContentErrors(null);
@@ -247,10 +231,10 @@ export function LessonCompositionScreen({
       const items = publishRefusalItems(error, lesson.steps);
       if (items) setRefusal({ kind: "publish", items });
       else if (isPublishedRefusal(error)) {
-        setRefusal({ kind: "write", title, lines: [C.publishedReadOnly] });
+        setRefusal({ kind: "write", lines: [C.publishedReadOnly] });
         await load();
       } else if (isStale(error)) {
-        setRefusal({ kind: "write", title, lines: [target?.stale ?? C.stale] });
+        setRefusal({ kind: "write", lines: [target?.stale ?? C.stale] });
         await load();
       } else {
         const formatAt = formatsOf(target?.payload);
@@ -274,107 +258,13 @@ export function LessonCompositionScreen({
           await refreshCourseSteps();
         setRefusal({
           kind: "write",
-          title,
-          lines: lines.length > 0 ? lines : [target?.failed ?? C.failed],
+          lines: lines.length > 0 ? lines : [C.failed],
         });
       }
       return false;
     } finally {
       setBusy(false);
     }
-  }
-
-  async function uploadAudio(
-    stepId: string,
-    file: File,
-    version: number,
-    base: number,
-    refused?: string,
-  ): Promise<boolean> {
-    setAudioUpload({ stepId, percent: 0 });
-    const uploaded = await write(
-      () =>
-        ownWrite(
-          stepId,
-          [base, version],
-          transport.setStepMedia(stepId, file, version, (percent) =>
-            setAudioUpload({ stepId, percent }),
-          ),
-        ),
-      false,
-      {
-        key: stepId,
-        form: "podcast",
-        failed: CC.podcastUploadFailed,
-        stale: CC.staleStep,
-        ...(refused ? { refused } : {}),
-      },
-    );
-    setAudioUpload(null);
-    return uploaded;
-  }
-
-  /** The fields first: a refused one sends no file, and the upload asserts the version they made. */
-  async function savePodcast(
-    step: LearningStepAdmin,
-    changes: UpdateLearningStepRequest | null,
-    file: File | null,
-    base: number,
-  ): Promise<boolean> {
-    let { version } = step;
-    if (changes) {
-      const saved = await write(
-        async () => {
-          version = await ownWrite(
-            step.id,
-            [base, version],
-            transport.updateStep(step.id, changes, version),
-          );
-        },
-        false,
-        { key: step.id, form: "podcast", stale: CC.staleStep },
-      );
-      if (!saved) return false;
-    }
-    if (!file) return true;
-    return uploadAudio(
-      step.id,
-      file,
-      version,
-      base,
-      changes ? CC.savedWithoutFile : undefined,
-    );
-  }
-
-  /** A created step stays created: a failed upload leaves its file picked in the step's row. */
-  async function addStep(
-    body: CreateLearningStepRequest,
-    audio: File | null,
-  ): Promise<boolean> {
-    let created: LearningStepAdmin | undefined;
-    const added = await write(
-      async () => {
-        created = await transport.createStep(body);
-      },
-      false,
-      {
-        key: "new",
-        payload: body.payload,
-        ...(body.type === "podcast" ? { form: "podcast" as const } : {}),
-      },
-    );
-    if (added && created && audio) {
-      const { id, version } = created;
-      const sent = await uploadAudio(
-        id,
-        audio,
-        version,
-        version,
-        CC.addedWithoutFile,
-      );
-      if (!sent) setKeptAudio({ stepId: id, file: audio });
-    }
-    return added;
   }
 
   if (loadFailed)
@@ -464,7 +354,7 @@ export function LessonCompositionScreen({
       ) : null}
       {refusal?.kind === "write" ? (
         <Alert variant="danger" data-testid="write-refusal">
-          <p className="font-bold">{refusal.title}</p>
+          <p className="font-bold">{C.writeRefused}</p>
           <ul className="mt-1 list-disc pl-5">
             {refusal.lines.map((line) => (
               <li key={line}>{line}</li>
@@ -574,11 +464,6 @@ export function LessonCompositionScreen({
                       stale: CC.staleStep,
                     },
                   ),
-                onPodcast: (changes, file, base) =>
-                  savePodcast(step, changes, file, base),
-                uploadPercent:
-                  audioUpload?.stepId === step.id ? audioUpload.percent : null,
-                keptFile: keptAudio?.stepId === step.id ? keptAudio.file : null,
               }}
               rulesHref={rulesHref}
               no={i + 1}
@@ -674,7 +559,12 @@ export function LessonCompositionScreen({
           partnerError={partnerErrorFor("new")}
           contentErrors={contentErrorsFor("new")}
           onContentShift={clearContentErrors("new")}
-          onAdd={addStep}
+          onAdd={(body: CreateLearningStepRequest) =>
+            write(() => transport.createStep(body), false, {
+              key: "new",
+              payload: body.payload,
+            })
+          }
         />
       ) : null}
 
@@ -719,7 +609,7 @@ function StepRow({
   partnerError,
   onPartner,
 }: {
-  /** The card, case and podcast forms' share of the row. */
+  /** The card and case forms' share of the row. */
   content: ContentStepPort;
   partnerField: PartnerField | undefined;
   partnerError: string | null;
@@ -928,9 +818,7 @@ function StepRow({
                   providerLabels={providerLabels}
                   onSave={onSource}
                 />
-                {step.type === "podcast" ? null : (
-                  <StepFileForm step={step} busy={busy} onUpload={onUpload} />
-                )}
+                <StepFileForm step={step} busy={busy} onUpload={onUpload} />
               </>
             ) : null}
           </div>

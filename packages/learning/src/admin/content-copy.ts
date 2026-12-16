@@ -3,24 +3,14 @@ import {
   LEARNING_CASE_OPTIONS_MAX,
   LEARNING_CASE_OPTIONS_MIN,
   LEARNING_CASE_STAGES_MAX,
-  LEARNING_PODCAST_MEDIA_MAX_BYTES,
 } from "@ds/schemas";
 
 import { QUESTION_IMAGE } from "../catalog/question-formats";
 import { plural } from "../ui/learning-ui-copy";
 
-// 024 EARS-28 — the staff words of the card, case and podcast steps.
+// 024 EARS-28 — the staff words of the card and case steps.
 
 const mb = (bytes: number) => Math.round(bytes / 1024 ** 2);
-
-/** «12 мин 5 с» — a podcast's stored length. */
-const lengthText = (sec: number) =>
-  [
-    sec >= 60 ? `${Math.floor(sec / 60)} мин` : "",
-    sec % 60 ? `${sec % 60} с` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
 
 export const CONTENT_COPY = {
   charactersLeft: (left: number) =>
@@ -93,32 +83,9 @@ export const CONTENT_COPY = {
   stagesAtMost: `В случае не больше ${LEARNING_CASE_STAGES_MAX} этапов.`,
   stagesAtLeast: "В случае должен быть хотя бы один этап.",
   saveCase: "Сохранить случай",
-
-  // Podcast.
-  podcastSize: (sec: number) => `Запись: ${lengthText(sec)}`,
-  podcastFile: "Аудиофайл",
-  podcastFileHint: `MP3 или M4A, до ${mb(LEARNING_PODCAST_MEDIA_MAX_BYTES)} МБ. Файл можно загрузить и позже, но без него урок не опубликовать.`,
-  podcastPicked: (name: string, bytes: number) =>
-    `Выбран файл: ${name}, ${Math.max(1, mb(bytes))} МБ`,
-  podcastLength: "Длина записи, секунд",
-  podcastLengthHint:
-    "Подставится из файла, когда вы его выберете; число можно исправить.",
-  podcastLengthUnread:
-    "Не удалось прочитать длину из файла — укажите её сами.",
-  companion: "Подкаст к уроку",
-  companionHint:
-    "Такой подкаст врач слушает на любом шаге урока. В уроке он может быть только один.",
-  savePodcast: "Сохранить подкаст",
-  uploading: "Файл загружается",
-  uploaded: (pct: number) => `${pct}\u00a0%`,
-  podcastUploadFailed:
-    "Файл не загрузился. Он остался выбранным в шаге — загрузите его ещё раз.",
-  addedWithoutFile: "Шаг добавлен, но файл не принят:",
-  savedWithoutFile: "Шаг сохранён, но файл не принят:",
 } as const;
 
 const IMAGE_NEED = `нужна картинка PNG, JPEG или WebP до ${mb(QUESTION_IMAGE.maxBytes)} МБ`;
-const AUDIO_NEED = `нужен файл MP3 или M4A до ${mb(LEARNING_PODCAST_MEDIA_MAX_BYTES)} МБ`;
 const FOREIGN = "обновите страницу: состав шага изменили в другом окне";
 
 /** A refused field: its name on the form and what it needs. */
@@ -129,11 +96,6 @@ interface FieldNeed {
 
 function fieldNeed(path: string): FieldNeed | null {
   const c = CONTENT_COPY;
-  if (path === "companion")
-    return {
-      label: c.companion,
-      need: "в уроке уже есть такой подкаст — сначала снимите отметку с него",
-    };
   if (path === "payload.cards")
     return { label: c.cardsLegend, need: `нужно от одной до ${LEARNING_CARDS_MAX}` };
   const card = /^payload\.cards\.(\d+)(?:\.(\w+))?$/.exec(path);
@@ -171,20 +133,11 @@ function fieldNeed(path: string): FieldNeed | null {
   return null;
 }
 
-/** The form a refused write came from, where the path alone does not tell: a podcast, or a card's image. */
-export type ContentForm = "podcast" | { cardNo: number };
+/** The form a refused write came from, where the path alone does not tell: a card's image. */
+export type ContentForm = { cardNo: number };
 
 function formNeed(path: string, form: ContentForm): FieldNeed | null {
   const c = CONTENT_COPY;
-  if (form === "podcast") {
-    if (path === "file") return { label: c.podcastFile, need: AUDIO_NEED };
-    if (path === "payload.durationSec")
-      return {
-        label: c.podcastLength,
-        need: "укажите целое число секунд, от 1 до 86\u00a0400",
-      };
-    return null;
-  }
   if (path === "file")
     return { label: c.cardImageFile(form.cardNo), need: IMAGE_NEED };
   if (path === "alt")

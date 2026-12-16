@@ -69,11 +69,8 @@ export type LearningStepSource = z.infer<typeof LearningStepSourceSchema>;
 /** The one multipart file part the step-media upload accepts. */
 export const LEARNING_STEP_MEDIA_PART = "file";
 
-/** A `download` file's size cap — the API's shared multipart cap (012 upload pipeline). */
+/** The step-media size cap — the API's shared multipart cap (012 upload pipeline). */
 export const LEARNING_STEP_MEDIA_MAX_BYTES = 25 * 1024 * 1024;
-
-/** A `podcast` audio file's size cap, the upload's own multipart limit (EARS-28). */
-export const LEARNING_PODCAST_MEDIA_MAX_BYTES = 100 * 1024 * 1024;
 
 /** `video` — a series episode; `durationSec` is the media's real length (EARS-10 cap). */
 export const LearningVideoPayloadSchema = z.strictObject({
@@ -407,11 +404,6 @@ export type LearningMicrolearningCardAdmin = z.infer<
   typeof LearningMicrolearningCardAdminSchema
 >;
 
-/** EARS-2 — `podcast`: the audio's real length; the file is the step's 012 media. */
-export const LearningPodcastPayloadSchema = z.strictObject({
-  durationSec: z.number().int().min(1).max(86_400),
-});
-
 /**
  * EARS-2 — `clinical-case` as a staff member writes it: ordered stages, each a
  * text and optionally a question. No option is marked correct: the review of
@@ -482,7 +474,6 @@ export const LEARNING_STEP_PAYLOAD_SCHEMAS = {
   test: LearningTestPayloadSchema,
   "interactive-series": LearningSeriesPayloadInputSchema,
   microlearning: LearningMicrolearningPayloadInputSchema,
-  podcast: LearningPodcastPayloadSchema,
   "clinical-case": LearningCasePayloadInputSchema,
 } as const;
 
@@ -530,15 +521,6 @@ export const LEARNING_STEP_INPUTS: Readonly<
   "interactive-series": { media: null, providerSource: false, partner: false },
   // EARS-2 — a card's illustration has its own endpoint, the step no file.
   microlearning: { media: null, providerSource: false, partner: false },
-  podcast: {
-    media: {
-      // Browsers name an M4A file either way; it is stored as `audio/mp4`.
-      contentTypes: ["audio/mpeg", "audio/mp4", "audio/x-m4a"],
-      maxBytes: LEARNING_PODCAST_MEDIA_MAX_BYTES,
-    },
-    providerSource: false,
-    partner: false,
-  },
   "clinical-case": { media: null, providerSource: false, partner: false },
 };
 
@@ -727,8 +709,6 @@ export const CreateLearningStepRequestSchema = z.strictObject({
   payload: z.unknown(),
   /** EARS-28 — the 032 organisation whose material a `download` step is; refused on any other type. */
   partnerOrganisationId: z.uuid().nullable().optional(),
-  /** EARS-16 / EARS-28 — marks a `podcast` as the lesson's one companion; refused on any other type. */
-  companion: z.boolean().optional(),
 });
 export type CreateLearningStepRequest = z.infer<
   typeof CreateLearningStepRequestSchema
@@ -741,8 +721,6 @@ export const UpdateLearningStepRequestSchema = z
     payload: z.unknown().optional(),
     /** EARS-28 — as on create; `null` removes the partner, absent leaves it. */
     partnerOrganisationId: z.uuid().nullable().optional(),
-    /** EARS-28 — as on create; absent leaves the mark. */
-    companion: z.boolean().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: "nothing to change" });
 export type UpdateLearningStepRequest = z.infer<
@@ -964,14 +942,12 @@ export const LearningStepAdminSchema = z.strictObject({
    */
   payload: z.record(z.string(), z.unknown()),
   questions: z.array(LearningTestQuestionAdminSchema).nullable(),
-  /** The uploaded file of a `download` or `podcast` step; null = none yet (or another type). */
+  /** The uploaded file of a `download` step; null = none yet (or another type). */
   media: LearningStepMediaAdminSchema.nullable(),
   /** The provider source of a `video` step; null = none yet (or another type). */
   source: LearningStepSourceSchema.nullable(),
   /** EARS-28 — the partner of a `download` step; null = none (or another type). */
   partnerOrganisationId: z.uuid().nullable(),
-  /** EARS-28 — whether the podcast is the lesson's companion; false for any other type. */
-  companion: z.boolean(),
   /**
    * EARS-42 — the parts of an `interactive-series` step any doctor holds a
    * fact on (their options cannot be removed, EARS-35); null for any other type.

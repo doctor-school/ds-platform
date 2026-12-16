@@ -355,13 +355,13 @@ describe("#4490 change set of an account", () => {
         empty,
         knows(new Map([[full.id, { userId, modifiedAt }]])),
       );
-      return [c.tracesAdded.length, c.tracesUpdated.length, c.tracedElsewhere];
+      return [c.tracesAdded.length, c.tracesUpdated.length];
     };
-    expect(traced("u1", on("2024-01-01"))).toEqual([0, 0, []]);
-    expect(traced("u1", on("2024-02-01"))).toEqual([0, 0, []]);
-    expect(traced("u1", on("2023-12-01"))).toEqual([0, 1, []]);
-    expect(traced("u1", null)).toEqual([0, 1, []]);
-    expect(traced("u2", null)).toEqual([0, 0, ["u2"]]);
+    expect(traced("u1", on("2024-01-01"))).toEqual([0, 0]);
+    expect(traced("u1", on("2024-02-01"))).toEqual([0, 0]);
+    expect(traced("u1", on("2023-12-01"))).toEqual([0, 1]);
+    expect(traced("u1", null)).toEqual([0, 1]);
+    expect(traced("u2", null)).toEqual([0, 0]);
   });
 });
 
@@ -374,7 +374,11 @@ describe("#4607 workplaces of an account", () => {
   const crosswalk = (
     organisations: Record<
       string,
-      { id: string; regionId: string | null } | null
+      | { id: string; regionId: string | null }
+      | {
+          byRegion: ReadonlyMap<string, { id: string; onlyIn: string | null }>;
+        }
+      | null
     >,
   ) =>
     knows(new Map([[full.id, { userId: "u1", modifiedAt: full.modifiedAt }]]), {
@@ -518,6 +522,61 @@ describe("#4607 workplaces of an account", () => {
     const again = at("reg-1", listed, applied(stored, listed, c));
     expect(again.workplaceLinks).toEqual([]);
     expect(again.workplaceLinksRefused).toBe(1);
+  });
+
+  it("#4860 §2.20: a name the crosswalk leaves queued is linked by the doctor's region — new row and stored one; in another region or with none known it is not", () => {
+    const known = crosswalk({
+      Альфа: {
+        byRegion: new Map([["reg-1", { id: "org-a", onlyIn: null }]]),
+      },
+    });
+    const alpha = (c: ReturnType<typeof changesOf>) =>
+      c.workplaces.find((w) => w.sourceText === "Альфа")!.medOrganisationId;
+    // The settlement this very set writes: `set-1` of `reg-1`.
+    const c = changesOf(listed, empty, known);
+    expect(alpha(c)).toBe("org-a");
+    expect(isEmpty(changesOf(listed, applied(empty, listed, c), known))).toBe(
+      true,
+    );
+    const elsewhere = {
+      ...empty,
+      settlementId: "set-2",
+      settlementRegionId: "reg-2",
+    };
+    const away = changesOf(listed, elsewhere, known);
+    expect([alpha(away), away.workplaceLinksRefused]).toEqual([null, 0]);
+    const homeless = works(listed.workplaces, { settlement: null });
+    expect(alpha(changesOf(homeless, empty, known))).toBeNull();
+
+    const stored = (over: Partial<WorkplaceRow>) =>
+      changesOf(
+        listed,
+        { ...empty, workplaces: [row(over)] },
+        known,
+      ).workplaceLinks.map((l) => l.medOrganisationId);
+    expect(stored({})).toEqual(["org-a"]);
+    expect(stored({ medOrganisationId: "org-a" })).toEqual([]);
+    expect(stored({ source: "doctor" })).toEqual([]);
+  });
+
+  it("#4860 §2.20: a company is linked only for a doctor of its own town — by the settlement this set writes and by the stored one", () => {
+    const linked = (onlyIn: string, a: AccountState, p = listed) =>
+      changesOf(
+        p,
+        a,
+        crosswalk({
+          Альфа: { byRegion: new Map([["reg-1", { id: "org-a", onlyIn }]]) },
+        }),
+      ).workplaces.find((w) => w.sourceText === "Альфа")!.medOrganisationId;
+    expect(linked("set-1", empty)).toBe("org-a");
+    expect(linked("set-9", empty)).toBeNull();
+    const chosen = {
+      ...empty,
+      settlementId: "set-9",
+      settlementRegionId: "reg-1",
+    };
+    expect(linked("set-9", chosen)).toBe("org-a");
+    expect(linked("set-1", chosen)).toBeNull();
   });
 
   it("#4607: a position the crosswalk does not hold keeps the whole list back; an account that has a row waits for nothing", () => {

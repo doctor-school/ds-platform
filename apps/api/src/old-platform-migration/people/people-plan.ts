@@ -6,6 +6,7 @@ import {
   type FieldValue,
   type PeopleMatch,
   type PersonCandidate,
+  type PersonPair,
   type RowPair,
   type UndoneMerge,
 } from "../cleansing/people-level.js";
@@ -95,7 +96,7 @@ export type NamePart = (typeof NAME_PARTS)[number];
 export interface PlannedContact {
   readonly kind: "email" | "phone";
   readonly value: string;
-  /** The person's winning phone; an e-mail contact is never primary. */
+  /** The person's winning phone, or with no primary phone anywhere the first additional one; an e-mail contact is never primary. */
   readonly isPrimary: boolean;
 }
 
@@ -141,8 +142,16 @@ export interface PeoplePlan {
   readonly liveAccounts: number;
   /** `email-held` persons that hold another primary e-mail nobody owns. */
   readonly heldWithFreeEmail: number;
-  /** Persons whose records the crosswalk ties to more than one account. */
+  /** Groups of records that the crosswalk ties to more than one account: one person per account. */
   readonly severalTargets: number;
+  /** The accounts of one such group, by `users.id`: the first one and each other. */
+  readonly accountsApart: readonly (readonly [string, string])[];
+  /**
+   * An additional e-mail of one person is the sign-in e-mail of another, one
+   * pair per two persons, by candidate id. Found over the finished persons: it
+   * joins nobody and keeps nobody apart.
+   */
+  readonly additionalEmailPairs: readonly PersonPair[];
   /** Accounts that more than one person of this plan resolves to. */
   readonly sharedTargets: number;
 }
@@ -169,6 +178,7 @@ function recordCandidate(r: SourceRecord): PersonCandidate {
     phones: present(r.phone),
     name: r.name,
     birthDate: r.birthDate,
+    gender: r.gender,
     settlementId: r.settlement?.id ?? null,
     specialtyIds: r.specialtyIds,
     source: r.system,
@@ -191,6 +201,7 @@ export function liveCandidate(a: AccountRow): PersonCandidate {
     phones,
     name: fullName(a.displayName ?? "").result,
     birthDate: a.birthDate,
+    gender: null,
     settlementId: null,
     specialtyIds: [],
     source: "external",
@@ -370,7 +381,10 @@ function winners(records: readonly SourceRecord[]) {
         );
   return {
     emails: base.email,
-    phones: base.phone,
+    // A source may hold a phone only among the additional ones.
+    phone:
+      base.phone.winner?.value ??
+      records.flatMap((r) => r.extraPhones).find((v) => v !== ""),
     name,
     birthDate: base.birthDate.winner?.value ?? null,
     gender:
@@ -430,6 +444,66 @@ function reasonWithoutEmail(records: readonly SourceRecord[]): SkipReason {
   if (records.some((r) => r.invalidEmail)) return "invalid-email";
   if (records.some((r) => r.phone !== "")) return "phone-only";
   return "no-identifier";
+}
+
+/** The score of an additional e-mail that is another person's sign-in address: no rule of the matcher stands behind it. */
+export const ADDITIONAL_EMAIL_CONFIDENCE = 0.5;
+
+/**
+ * The persons, and the accounts outside the plan, whose sign-in e-mail is a
+ * contact of another person. A person with no account has neither.
+ */
+function additionalEmailPairs(
+  persons: readonly PersonPlan[],
+  accounts: readonly AccountRow[],
+  rejected: readonly RowPair[],
+): PersonPair[] {
+  interface Holder {
+    readonly id: string;
+    readonly userId: string | null;
+  }
+  const holderOf = (p: PersonPlan): Holder => ({
+    id: p.records[0]!.id,
+    userId: p.target.kind === "existing" ? p.target.userId : null,
+  });
+  const carried = persons.filter((p) => p.target.kind !== "skip");
+  const signIn = new Map<string, Holder>();
+  for (const a of accounts)
+    if (a.active)
+      for (const e of present(a.email))
+        signIn.set(emailKey(e), { id: `${LIVE_PREFIX}${a.id}`, userId: a.id });
+  for (const p of carried)
+    if (p.email !== null) signIn.set(emailKey(p.email), holderOf(p));
+
+  const key = (a: string, b: string) => JSON.stringify([a, b].sort(byCodeUnit));
+  const decided = new Set(rejected.map((r) => key(r.a, r.b)));
+  const pairs = new Map<string, PersonPair>();
+  for (const p of carried) {
+    const own = holderOf(p);
+    for (const c of p.contacts) {
+      const other = c.kind === "email" ? signIn.get(c.value) : undefined;
+      if (other === undefined || other.id === own.id) continue;
+      if (
+        own.userId !== null &&
+        other.userId !== null &&
+        (own.userId === other.userId ||
+          decided.has(key(own.userId, other.userId)))
+      )
+        continue;
+      const [a, b] = [own.id, other.id].sort(byCodeUnit) as [string, string];
+      pairs.set(key(a, b), {
+        a,
+        b,
+        rule: "same-email",
+        confidence: ADDITIONAL_EMAIL_CONFIDENCE,
+        decision: "queued",
+        held: "additional-email",
+      });
+    }
+  }
+  return [...pairs.values()].sort(
+    (x, y) => byCodeUnit(x.a, y.a) || byCodeUnit(x.b, y.b),
+  );
 }
 
 // ── the plan ──────────────────────────────────────────────────────────────────
@@ -517,6 +591,7 @@ export function planPeople(input: PlanInput): PeoplePlan {
   const persons: PersonPlan[] = [];
   const resolvedTo = new Map<string, number>();
   const heldGroups: Group[] = [];
+  const accountsApart: [string, string][] = [];
   let severalTargets = 0;
 
   const add = (
@@ -557,7 +632,7 @@ export function planPeople(input: PlanInput): PeoplePlan {
       ],
       workplaces: w.workplaces,
       associations: w.associations,
-      contacts: contactsOf(sources, email, w.phones.winner?.value),
+      contacts: contactsOf(sources, email, w.phone),
       consentSource: personConsentSource(records),
       registeredAt,
       blocked: records.some((r) => r.blocked),
@@ -565,18 +640,31 @@ export function planPeople(input: PlanInput): PeoplePlan {
     });
   };
 
-  for (const g of groups)
-    add(g.records, (email) => {
-      const targets = new Set(
-        g.records.flatMap((r) => crosswalk.get(r.id) ?? []),
-      );
-      if (g.liveUserId !== null) targets.add(g.liveUserId);
-      if (targets.size > 1) severalTargets++;
-      const userId = g.liveUserId ?? [...targets][0];
-      if (userId !== undefined) {
-        resolvedTo.set(userId, (resolvedTo.get(userId) ?? 0) + 1);
-        return { kind: "existing", userId };
+  const addExisting = (records: readonly SourceRecord[], userId: string) => {
+    resolvedTo.set(userId, (resolvedTo.get(userId) ?? 0) + 1);
+    add(records, () => ({ kind: "existing", userId }));
+  };
+  for (const g of groups) {
+    const targets = new Set([
+      ...present(g.liveUserId),
+      ...g.records.flatMap((r) => crosswalk.get(r.id) ?? []),
+    ]);
+    const [userId, ...others] = targets;
+    if (userId !== undefined) {
+      // Two accounts are never joined here, so each goes on with the records
+      // traced to it; a record traced to none goes to the first, and is traced
+      // to it from then on: the next run splits the group the same way.
+      if (others.length > 0) severalTargets++;
+      for (const other of others) accountsApart.push([userId, other]);
+      for (const target of targets) {
+        const own = g.records.filter(
+          (r) => (crosswalk.get(r.id) ?? userId) === target,
+        );
+        if (own.length > 0) addExisting(own, target);
       }
+      continue;
+    }
+    add(g.records, (email) => {
       const skip = (reason: SkipReason): PlanTarget => ({
         kind: "skip",
         reason,
@@ -600,6 +688,7 @@ export function planPeople(input: PlanInput): PeoplePlan {
       owned.add(email);
       return { kind: "create" };
     });
+  }
   for (const r of input.records)
     if (r.deleted) add([r], () => ({ kind: "skip", reason: "source-deleted" }));
 
@@ -613,6 +702,12 @@ export function planPeople(input: PlanInput): PeoplePlan {
       g.records.some((r) => r.email !== "" && !owned.has(r.email)),
     ).length,
     severalTargets,
+    accountsApart,
+    additionalEmailPairs: additionalEmailPairs(
+      persons,
+      input.accounts,
+      input.rejectedPairs ?? [],
+    ),
     sharedTargets: [...resolvedTo.values()].filter((n) => n > 1).length,
   };
 }

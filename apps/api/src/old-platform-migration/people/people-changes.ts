@@ -3,6 +3,7 @@ import {
   emailKey,
   patronymicIn,
 } from "../cleansing/value-rules.js";
+import type { RegionalOrganisation } from "../cleansing/reference-level.js";
 import type { PersonPlan } from "./people-plan.js";
 import type { PersonGender, SocialLinks } from "./source-fields.js";
 import { byCodeUnit, type SourceRecord } from "./source-records.js";
@@ -100,12 +101,16 @@ export interface Known {
   /** By source record id. */
   readonly traces: ReadonlyMap<string, Trace>;
   /**
-   * The medical organisation of a workplace title and the region it lies in;
-   * `null`: the crosswalk holds the title, but queued or rejected.
+   * The medical organisation of a workplace title and the region it lies in, or
+   * for a title the crosswalk leaves queued the one of each region
+   * (`medOrganisationByRegion`); `null`: the crosswalk holds the title, but
+   * rejected, or queued with none in any region.
    */
   readonly medOrganisations: ReadonlyMap<
     string,
-    { readonly id: string; readonly regionId: string | null } | null
+    | { readonly id: string; readonly regionId: string | null }
+    | { readonly byRegion: ReadonlyMap<string, RegionalOrganisation> }
+    | null
   >;
   /**
    * The organisation of an association title; `null`: the crosswalk holds the
@@ -182,8 +187,6 @@ export interface ChangeSet {
   readonly tracesAdded: readonly SourceRecord[];
   /** Traced records the source changed later than the crosswalk knows. */
   readonly tracesUpdated: readonly SourceRecord[];
-  /** The other accounts the person's records are traced to; never re-pointed. */
-  readonly tracedElsewhere: readonly string[];
   /** The account holds another name: no name part is written. */
   readonly nameConflict: boolean;
 }
@@ -205,7 +208,6 @@ const NOTHING: ChangeSet = {
   moved: null,
   tracesAdded: [],
   tracesUpdated: [],
-  tracedElsewhere: [],
   nameConflict: false,
 };
 
@@ -301,13 +303,17 @@ function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
  * touched.
  *
  * The doctor's region refuses a link to an organisation of another region; with
- * one of the two unknown nothing is refused.
+ * one of the two unknown nothing is refused. It also finds the link of a name
+ * the crosswalk leaves queued: the one organisation of that name in the region
+ * (#4860), a company only for a doctor of its own town; with no region known
+ * there is none.
  */
 function workplaceChange(
   p: PersonPlan,
   a: AccountState,
   medOrganisations: Known["medOrganisations"],
   doctorRegion: string | null,
+  doctorSettlement: string | null,
 ): Pick<
   ChangeSet,
   "workplaces" | "workplaceLinks" | "workplaceLinksRefused" | "workplacesHeld"
@@ -317,6 +323,14 @@ function workplaceChange(
   const linkOf = (text: string | null): string | null | undefined => {
     const found = text === null ? undefined : medOrganisations.get(text);
     if (found === undefined || found === null) return found;
+    if ("byRegion" in found) {
+      const local =
+        doctorRegion === null ? undefined : found.byRegion.get(doctorRegion);
+      return local === undefined ||
+        (local.onlyIn !== null && local.onlyIn !== doctorSettlement)
+        ? null
+        : local.id;
+    }
     if (
       doctorRegion !== null &&
       found.regionId !== null &&
@@ -488,12 +502,11 @@ export function changesOf(
 
   const tracesAdded: SourceRecord[] = [];
   const tracesUpdated: SourceRecord[] = [];
-  const tracedElsewhere: string[] = [];
   for (const r of p.records) {
     const t = traces.get(r.id);
     if (t === undefined) tracesAdded.push(r);
-    else if (t.userId !== a.id) tracedElsewhere.push(t.userId);
     else if (
+      t.userId === a.id &&
       r.modifiedAt !== null &&
       r.modifiedAt.getTime() > (t.modifiedAt?.getTime() ?? -Infinity)
     )
@@ -512,7 +525,15 @@ export function changesOf(
     settlementRegionId,
     contacts,
     specialties,
-    ...workplaceChange(p, a, medOrganisations, settlementRegionId),
+    ...workplaceChange(
+      p,
+      a,
+      medOrganisations,
+      settlementRegionId,
+      profile.settlementId === undefined
+        ? a.settlementId
+        : profile.settlementId,
+    ),
     ...associationChange(p, a, associations),
     moved:
       a.moved === null
@@ -522,7 +543,6 @@ export function changesOf(
           : null,
     tracesAdded,
     tracesUpdated,
-    tracedElsewhere,
     nameConflict: name.conflict,
   };
 }

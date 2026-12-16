@@ -5,6 +5,7 @@ import {
   type PeoplePlan,
   type PlanInput,
 } from "../../src/old-platform-migration/people/people-plan.js";
+import { accountPairs } from "../../src/old-platform-migration/people/people-pairs.js";
 import { peopleReport } from "../../src/old-platform-migration/people/people-report.js";
 import { Tally } from "../../src/old-platform-migration/people/source-fields.js";
 import {
@@ -771,5 +772,169 @@ describe("#4490 people report", () => {
     expect(() =>
       peopleReport(source(records, { [A]: 3 }), plan(records), true),
     ).toThrow(PeopleRefusal);
+  });
+});
+
+describe("#4861 person plan — duplicates the matcher does not join", () => {
+  it("#4861: with no primary phone anywhere the first additional one of the best record is the primary", () => {
+    const phones = (records: readonly SourceRecord[]) =>
+      plan(records).persons[0]!.contacts.filter((c) => c.kind === "phone");
+    const extra = [
+      record(A, "a1", { email: "a@x.example", extraPhones: ["+79160000001"] }),
+      record(B, "b1", {
+        email: "a@x.example",
+        extraPhones: ["+79160000003", "+79160000002"],
+      }),
+    ];
+    expect(phones(extra)).toEqual([
+      { kind: "phone", value: "+79160000001", isPrimary: false },
+      { kind: "phone", value: "+79160000002", isPrimary: false },
+      { kind: "phone", value: "+79160000003", isPrimary: true },
+    ]);
+    expect(
+      phones([
+        ...extra,
+        record(W, "w1", { email: "a@x.example", phone: "+79160000004" }),
+      ]).filter((c) => c.isPrimary),
+    ).toEqual([{ kind: "phone", value: "+79160000004", isPrimary: true }]);
+  });
+
+  const extraOf = (p: PeoplePlan) =>
+    p.additionalEmailPairs.map((x) => [x.a, x.b, x.held, x.decision]);
+
+  it("#4861: an additional e-mail that is another person's sign-in e-mail is a queued pair, whatever the names say, and joins nobody", () => {
+    const p = plan([
+      record(B, "b1", { email: "one@x.example", name: person("Пробова") }),
+      record(B, "b2", {
+        email: "two@x.example",
+        name: person("Другова"),
+        extraEmails: ["one@x.example"],
+      }),
+      // The address may stand in the intake payload, and in both directions.
+      record(A, "a3", {
+        email: "three@x.example",
+        payloads: [
+          record(A, "p3", { extraEmails: ["two@x.example", "nobody@x.example"] }),
+        ],
+      }),
+      record(B, "b4", { email: "four@x.example" }),
+    ]);
+    expect(targets(p).map(([, t]) => t)).toEqual(Array(4).fill("create"));
+    expect(extraOf(p)).toEqual([
+      ["bubble:users:b1", "bubble:users:b2", "additional-email", "queued"],
+      [
+        "bubble:users:b2",
+        "intake-2024:all_users:a3",
+        "additional-email",
+        "queued",
+      ],
+    ]);
+    expect(p.match.pairs).toEqual([]);
+  });
+
+  it("#4861: an additional e-mail of the person's own, of a person with no account and of a rejected pair makes no pair; an account outside the plan does", () => {
+    const records = [
+      record(B, "b1", {
+        email: "one@x.example",
+        extraEmails: ["own@x.example", "live@x.example"],
+      }),
+      record(A, "a1", { email: "own@x.example", oldIds: ["bubble:users:b1"] }),
+      record(B, "b2", { phone: "+79160000001", extraEmails: ["one@x.example"] }),
+    ];
+    const over = {
+      accounts: [
+        account("u1", { email: "one@x.example" }),
+        account("u2", { email: "live@x.example" }),
+      ],
+      crosswalk: new Map([["bubble:users:b1", "u1"]]),
+    };
+    expect(extraOf(plan(records, over))).toEqual([
+      ["bubble:users:b1", "ds:users:u2", "additional-email", "queued"],
+    ]);
+    expect(
+      extraOf(
+        plan(records, { ...over, rejectedPairs: [{ a: "u1", b: "u2" }] }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("#4861: one pair of accounts however many reasons it has; the stronger one names it", () => {
+    const name = person("Пробова", "Анна", "Ильинична");
+    const p = plan([
+      record(B, "b1", { email: "one@x.example", phone: "+79160304050", name }),
+      record(B, "b2", {
+        email: "two@x.example",
+        phone: "+79160304050",
+        name: person("Пробова", "Анна", "Львовна"),
+        extraEmails: ["one@x.example"],
+      }),
+    ]);
+    const { pairs, repeated } = accountPairs(
+      [...p.match.pairs, ...p.additionalEmailPairs],
+      [],
+      (id) => id,
+      () => false,
+    );
+    expect(pairs.map((x) => x.held)).toEqual(["phone-name-conflict"]);
+    expect(repeated).toBe(1);
+  });
+
+  it("#4861: a person resolved to two accounts is one plan per account — each gets the fields of its own records, a new record goes to the first; the two are a pair, and the next run says the same", () => {
+    const records = [
+      record(B, "b1", { email: "a@x.example", birthDate: "1980-01-02" }),
+      record(W, "w1", { email: "a@x.example", gender: "female" }),
+      record(A, "a1", {
+        email: "a@x.example",
+        settlement: { text: "Энск", id: "s1" },
+      }),
+    ];
+    const accounts = [
+      account("u1", { email: "a@x.example" }),
+      account("u2", { email: "b@x.example" }),
+    ];
+    const crosswalk = new Map([
+      ["bubble:users:b1", "u1"],
+      ["intake-2024:all_users:a1", "u2"],
+    ]);
+    const first = plan(records, { accounts, crosswalk });
+    expect(
+      first.persons.map((p) => [
+        p.target,
+        p.records.map((r) => r.sourceId),
+        p.birthDate,
+        p.gender,
+        p.settlement?.id ?? null,
+      ]),
+    ).toEqual([
+      [
+        { kind: "existing", userId: "u1" },
+        ["b1", "w1"],
+        "1980-01-02",
+        "female",
+        null,
+      ],
+      [{ kind: "existing", userId: "u2" }, ["a1"], null, null, "s1"],
+    ]);
+    expect(first.accountsApart).toEqual([["u1", "u2"]]);
+    expect(first.severalTargets).toBe(1);
+    expect(first.sharedTargets).toBe(0);
+    crosswalk.set("directual:webuser:w1", "u1");
+    const again = plan(records, { accounts, crosswalk });
+    expect(again.persons).toEqual(first.persons);
+    expect(again.accountsApart).toEqual(first.accountsApart);
+  });
+
+  it("#4861: a live account that meets a person moved to another account is only paired with it", () => {
+    const p = plan([record(B, "b1", { email: "a@x.example", gender: "male" })], {
+      accounts: [
+        account("u1", { email: "a@x.example", emailVerified: true }),
+        account("u2", { email: "b@x.example" }),
+      ],
+      crosswalk: new Map([["bubble:users:b1", "u2"]]),
+    });
+    expect(p.persons.map((x) => x.target)).toEqual([
+      { kind: "existing", userId: "u2" },
+    ]);
+    expect(p.accountsApart).toEqual([["u1", "u2"]]);
   });
 });

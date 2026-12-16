@@ -2,8 +2,8 @@ import type { PersonPair } from "../cleansing/people-level.js";
 import type { PairToQueue } from "../cleansing/merge-candidates.js";
 
 /**
- * #4490 — the held pairs of the matcher speak of source records and live
- * accounts; `merge_candidates` holds pairs of `users` rows. One row per two
+ * #4490 — the held pairs of the matcher and of the plan speak of source
+ * records and live accounts; `merge_candidates` holds pairs of `users` rows. One row per two
  * accounts, however many record pairs say it: the strongest one names the rule.
  */
 export interface AccountPairs {
@@ -18,8 +18,8 @@ export interface AccountPairs {
 
 export function accountPairs(
   held: readonly PersonPair[],
-  /** Accounts one old record is tied to both of. */
-  tracedApart: readonly (readonly [string, string])[],
+  /** Accounts the records of one person are traced to. */
+  accountsApart: readonly (readonly [string, string])[],
   accountOf: (candidateId: string) => string | undefined,
   retired: (userId: string) => boolean,
 ): AccountPairs {
@@ -42,7 +42,7 @@ export function accountPairs(
       confidence: p.confidence,
       held: p.held!,
     });
-  for (const [x, y] of tracedApart)
+  for (const [x, y] of accountsApart)
     add(x, y, { rule: "same-old-id", confidence: 1, held: "two-idp-subjects" });
   const text = (p: PairToQueue) =>
     JSON.stringify([p.a, p.b, 1 - p.confidence, p.rule, p.held]);

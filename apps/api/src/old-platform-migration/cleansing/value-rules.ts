@@ -244,10 +244,26 @@ export function email(value: string): RuleTrace {
 // ── phone ─────────────────────────────────────────────────────────────────────
 
 /**
+ * A `+` typed before a Russian number with no country code, told only where no
+ * country can have the number: the trunk 8 and ten digits, where the code it
+ * would open with is unassigned (83x, 884, 885, 887, 89x; not 84 Vietnam, 86
+ * China, 880, 881 …), or the ten digits themselves, where a full subscriber
+ * number of the code is longer (90–94, 98, 99x; not 95, 96x, 97x).
+ */
+const TRUNK_BEHIND_PLUS = /^8(?:[39]|8[457])/;
+const NATIONAL_BEHIND_PLUS = /^9[0-489]/;
+/** Twelve digits that are a whole number of BY, UA, RS, GE, KG or UZ without its `+`. */
+const NEIGHBOUR_WITHOUT_PLUS = /^(?:375|380|381|995|996|998)\d{9}$/;
+
+/**
  * A phone in E.164. Default country RU: a national 10-digit number (first
  * digit 3, 4, 8 or 9) and an 11-digit one starting with 8 or 7 become
- * `+7…`; an explicit `+` or `00` keeps its country (8–15 digits, no leading
- * 0; `+7` needs 11). Anything else is empty with the reason `unparseable`.
+ * `+7…`, and so does a Russian number behind a mistaken `+`
+ * (`TRUNK_BEHIND_PLUS`, `NATIONAL_BEHIND_PLUS`); any other explicit `+` or
+ * `00` keeps its country (8–15 digits, no leading 0; `+7` needs 11), and
+ * twelve digits of a neighbouring country get the `+` they lack
+ * (`NEIGHBOUR_WITHOUT_PLUS`). Anything else is empty with the reason
+ * `unparseable`.
  * A placeholder number (`isPlaceholderPhone`) keeps its value: it may be one
  * person's real number, so only the people matcher leaves it out of its keys.
  */
@@ -267,8 +283,13 @@ export function phone(value: string): RuleTrace {
     if (digits.length < 8 || digits.length > 15 || digits.startsWith("0"))
       return bad;
     if (digits.startsWith("7") && digits.length !== 11) return bad;
-    e164 = digits;
-  } else if (digits.length === 11 && (digits[0] === "8" || digits[0] === "7"))
+    if (digits.length === 11 && TRUNK_BEHIND_PLUS.test(digits))
+      e164 = `7${digits.slice(1)}`;
+    else if (digits.length === 10 && NATIONAL_BEHIND_PLUS.test(digits))
+      e164 = `7${digits}`;
+    else e164 = digits;
+  } else if (NEIGHBOUR_WITHOUT_PLUS.test(digits)) e164 = digits;
+  else if (digits.length === 11 && (digits[0] === "8" || digits[0] === "7"))
     e164 = `7${digits.slice(1)}`;
   else if (digits.length === 10 && "3489".includes(digits[0]!))
     e164 = `7${digits}`;

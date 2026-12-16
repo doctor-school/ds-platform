@@ -137,6 +137,46 @@ describe("#4604 cleansing — value rules", () => {
     expect(phone(" ")).toMatchObject({ result: "", reason: "empty" });
   });
 
+  it("#4861 phone: a Russian number behind a `+` with no country code is one +7 number, where no country can have it", () => {
+    for (const [v, e164] of [
+      ["+8 912 345-67-89", "+79123456789"],
+      ["+8 342 345-67-89", "+73423456789"],
+      ["+8 841 245-67-89", "+78412456789"],
+      ["+912 345 67 89", "+79123456789"],
+      ["+999 345 67 89", "+79993456789"],
+    ])
+      expect(phone(v!).result, v).toBe(e164);
+    // A country has the code, or the length proves nothing: as written.
+    for (const v of [
+      "+84951234567",
+      "+81312345678",
+      "+82212345678",
+      "+86123456789",
+      "+88012345678",
+      "+88122345678",
+      "+88622345678",
+      "+85212345678",
+      "+80012345678",
+      "+87012345678",
+      "+919123456789",
+      "+9601234567",
+      "+9611234567",
+      "+9771234567",
+      "+9512345678",
+      "+8912345678",
+    ])
+      expect(phone(v).result, v).toBe(v);
+  });
+
+  it("#4861 phone: twelve digits that open with a neighbouring country's code are an international number without its `+`", () => {
+    for (const code of ["375", "380", "381", "995", "996", "998"])
+      expect(phone(`${code} 29 123-45-67`).result, code).toBe(
+        `+${code}291234567`,
+      );
+    for (const v of ["374291234567", "999291234567", "37529123456"])
+      expect(phone(v).result, v).toBe("");
+  });
+
   it("#4604 phone: a placeholder number keeps its E.164 value (it may be one person's real number) and is recognised by isPlaceholderPhone", () => {
     for (const [v, e164] of [
       // ≤ 2 distinct digits in the significant (last ten) digits

@@ -27,6 +27,7 @@ import {
 } from "../../src/auth/idp/idp.types.js";
 import { PasswordlessAccounts } from "../../src/auth/passwordless-accounts.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
+import { domainKey } from "../../src/old-platform-migration/cleansing/reference-level.js";
 import { runPeopleCli } from "../../src/old-platform-migration/people/people.cli.js";
 import { OldPlatformPeopleModule } from "../../src/old-platform-migration/people/people.module.js";
 import {
@@ -389,7 +390,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(grant).not.toHaveBeenCalled();
     });
 
-    it("#4490: a later source date updates the crosswalk row's dates; a record traced to another account is not re-pointed and the two accounts are queued once", async () => {
+    it("#4490: a later source date updates the crosswalk row's dates; a record traced to another account is not re-pointed, that account gets its fields, and the two accounts are queued once", async () => {
       await load({ bubbleUsers: [full()] });
       await run();
       const other = await addUser("other", { email_verified: true });
@@ -407,16 +408,22 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             id: `${tag}-w`,
             bubble_id: bubbleId(`${tag}-full`),
             email: mail("full"),
+            gender: "Женщина",
           },
         ],
       });
       const report = await run();
+      expect(report.persons.severalTargets).toBe(1);
       expect(report.run).toMatchObject({
-        persons: { updated: 1 },
-        writes: { crosswalkUpdated: 1, crosswalkAdded: 0 },
-        recordsTracedElsewhere: 1,
+        persons: { updated: 2 },
+        writes: { crosswalkUpdated: 1, crosswalkAdded: 0, gender: 1 },
         pairs: { queued: 1 },
       });
+      const filled = await pool.query(
+        `SELECT gender::text AS gender FROM users WHERE id = $1`,
+        [other],
+      );
+      expect(filled.rows).toEqual([{ gender: "female" }]);
       const traced = await pool.query(
         `SELECT target_id, source_modified_at, first_run_at < last_run_at AS again
            FROM migration_crosswalk WHERE source_id LIKE $1 ORDER BY source_system`,
@@ -438,6 +445,40 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const [left_id, right_id] = [id, other].sort();
       expect(queued.rows).toEqual([{ left_id, right_id, status: "queued" }]);
       noWrites(await run());
+    });
+
+    it("#4861: an additional e-mail that is another person's sign-in e-mail queues the two accounts once, with its own reason", async () => {
+      await load({
+        bubbleUsers: [full()],
+        allUsers: [
+          {
+            id: `${tag}-add`,
+            email: mail("add"),
+            add_emails: mail("full"),
+            "@dateCreated": "2024-02-01T00:00:00Z",
+          },
+        ],
+      });
+      expect(await run({ dryRun: true })).toMatchObject({
+        additionalEmailPairs: 1,
+        run: { pairs: { queued: 1 } },
+      });
+      expect((await run()).run.pairs).toMatchObject({ queued: 1 });
+      const queued = await pool.query(
+        `SELECT rule, hold_reason, status FROM merge_candidates
+          WHERE $1 IN (left_id, right_id)`,
+        [(await userOf("add")).id],
+      );
+      expect(queued.rows).toEqual([
+        {
+          rule: "same-email",
+          hold_reason: "additional-email",
+          status: "queued",
+        },
+      ]);
+      const again = await run();
+      noWrites(again);
+      expect(again.run.pairs).toMatchObject({ queued: 0, registered: 1 });
     });
 
     it("#4490: 043 EARS-7 — a later run never changes a recorded consent source; the old registration date is filled only while empty", async () => {
@@ -676,7 +717,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await decide("position", lecturer, { value: `Доцент ${tag}` });
         const user = {
           ...full(),
-          work_places: `${alpha}, Нет, ${beta}`,
+          work_places: `${alpha} , Нет , ${beta}`,
           positions: `${doctor}, ${lecturer}`,
         };
         await load({ bubbleUsers: [user] });
@@ -720,7 +761,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
         // A longer list in the source adds nothing to an account that has one.
         await load({
-          bubbleUsers: [{ ...user, work_places: `${beta}, ${alpha}, Гамма` }],
+          bubbleUsers: [{ ...user, work_places: `${beta} , ${alpha} , Гамма` }],
         });
         noWrites(await run());
         expect(await contents()).toEqual(before);
@@ -835,6 +876,145 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         }
       });
 
+      it("#4860 §2.20: a name of several organisations links to the one of the doctor's region — a new row and a stored one; a second one in the region clears it; a re-run writes nothing and the doctor's row stays", async () => {
+        const title = `ООО Квазитёзка ${tag}`;
+        const key = domainKey("med-organisation", title).key;
+        const rename = (id: string, to: string) =>
+          pool.query(`UPDATE med_organisations SET title = $2 WHERE id = $1`, [
+            id,
+            to,
+          ]);
+        await pool.query(
+          `INSERT INTO value_crosswalk (domain, source_value, normalised_key, review_status)
+           VALUES ('med-organisation', $1, $2, 'queued')`,
+          [title, key],
+        );
+        await load({ bubbleUsers: [{ ...full(), work_places: title }] });
+        try {
+          await rename(orgs.near, title);
+          await rename(orgs.far, title);
+          expect((await run()).run).toMatchObject({
+            writes: { workplaceAdded: 1, workplaceAddedLinked: 1 },
+            workplaceLinksRefused: 0,
+          });
+          expect(await stored()).toMatchObject([
+            {
+              source_text: title,
+              med_organisation_id: orgs.near,
+              match_status: "matched",
+            },
+          ]);
+          const { id } = await userOf("full");
+          await pool.query(
+            `INSERT INTO doctor_workplaces
+               (doctor_id, med_organisation_id, source_text, source, match_status, status)
+             VALUES ($1, NULL, $2, 'doctor', 'unmatched', 'active')`,
+            [id, title],
+          );
+          noWrites(await run());
+
+          const settle = (settlement: string | null) =>
+            pool.query(
+              `UPDATE med_organisations SET settlement_id = $2 WHERE id = $1`,
+              [orgs.other, settlement],
+            );
+          await rename(orgs.other, title);
+          await settle(ids.settlement);
+          try {
+            expect((await run()).run.writes.workplaceUnlinked).toBe(1);
+            noWrites(await run());
+          } finally {
+            await settle(null);
+          }
+          // Its region is unknown now: it may still be the one meant.
+          noWrites(await run());
+          await rename(orgs.other, `t4607-${orgs.other}`);
+          expect((await run()).run.writes.workplaceLink).toBe(1);
+          noWrites(await run());
+          const rows = await pool.query(
+            `SELECT source, med_organisation_id, version FROM doctor_workplaces
+              WHERE doctor_id = $1 ORDER BY source`,
+            [id],
+          );
+          expect(rows.rows).toEqual([
+            { source: "doctor", med_organisation_id: null, version: 1 },
+            {
+              source: "migration",
+              med_organisation_id: orgs.near,
+              version: 3,
+            },
+          ]);
+        } finally {
+          for (const id of Object.values(orgs)) await rename(id, `t4607-${id}`);
+        }
+      });
+
+      it("#4860 §2.20: a settlement known only from the intake payload gives the region and the town — a state institution links in the region, a company only in that town", async () => {
+        const company = `ООО Квазитёзка ${tag}`;
+        const state = `ГБУЗ Квазибольница ${tag}`;
+        const place = (id: string, title: string, settlement: string | null) =>
+          pool.query(
+            `UPDATE med_organisations SET title = $2, settlement_id = $3 WHERE id = $1`,
+            [id, title, settlement],
+          );
+        for (const title of [company, state])
+          await pool.query(
+            `INSERT INTO value_crosswalk (domain, source_value, normalised_key, review_status)
+             VALUES ('med-organisation', $1, $2, 'queued')`,
+            [title, domainKey("med-organisation", title).key],
+          );
+        const { city: _, ...noCity } = full();
+        await load({
+          bubbleUsers: [{ ...noCity, work_places: `${company} , ${state}` }],
+          allUsers: [{ id: `a-${tag}`, email: mail("full") }],
+          exchange: [
+            {
+              id: `x-${tag}`,
+              ids: `a-${tag}`,
+              // No crosswalk row links to the village.
+              city: JSON.stringify({
+                name: "д Тестоград",
+                dadata_code: ids.village,
+              }),
+            },
+          ],
+        });
+        const links = async () =>
+          (await stored()).map((r) => [r.source_text, r.med_organisation_id]);
+        try {
+          await place(orgs.near, company, ids.settlement);
+          await place(orgs.far, company, far.settlement);
+          await place(orgs.other, state, ids.settlement);
+          const dry = await run({ dryRun: true });
+          const report = await run();
+          expect({ ...report, dryRun: true }).toEqual(dry);
+          expect(report.run.writes).toMatchObject({
+            workplaceAdded: 2,
+            workplaceAddedLinked: 1,
+          });
+          expect(await userOf("full")).toMatchObject({
+            settlement_id: ids.village,
+          });
+          expect(await links()).toEqual([
+            [company, null],
+            [state, orgs.other],
+          ]);
+          noWrites(await run());
+
+          await place(orgs.near, company, ids.village);
+          expect((await run()).run.writes.workplaceLink).toBe(1);
+          expect(await links()).toEqual([
+            [company, orgs.near],
+            [state, orgs.other],
+          ]);
+          noWrites(await run());
+        } finally {
+          await place(orgs.near, `t4607-${orgs.near}`, ids.settlement);
+          await place(orgs.far, `t4607-${orgs.far}`, far.settlement);
+          await place(orgs.other, `t4607-${orgs.other}`, null);
+        }
+      });
+
       it("#4607 §2.20: a retired organisation gives no link — a new row is unlinked, a link the import made is cleared", async () => {
         const retire = (id: string, at: string | null) =>
           pool.query(
@@ -878,7 +1058,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           bubbleUsers: [
             {
               ...full(),
-              work_places: `${alpha}, Клиника Бета`,
+              work_places: `${alpha} , Клиника Бета`,
               positions: `${doctor}, ${unknown}`,
             },
           ],

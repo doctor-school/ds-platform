@@ -909,6 +909,72 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         }
       });
 
+      it("#4860 §2.20: a settlement known only from the intake payload gives the region and the town — a state institution links in the region, a company only in that town", async () => {
+        const company = `ООО Квазитёзка ${tag}`;
+        const state = `ГБУЗ Квазибольница ${tag}`;
+        const place = (id: string, title: string, settlement: string | null) =>
+          pool.query(
+            `UPDATE med_organisations SET title = $2, settlement_id = $3 WHERE id = $1`,
+            [id, title, settlement],
+          );
+        for (const title of [company, state])
+          await pool.query(
+            `INSERT INTO value_crosswalk (domain, source_value, normalised_key, review_status)
+             VALUES ('med-organisation', $1, $2, 'queued')`,
+            [title, domainKey("med-organisation", title).key],
+          );
+        const { city: _, ...noCity } = full();
+        await load({
+          bubbleUsers: [{ ...noCity, work_places: `${company} , ${state}` }],
+          allUsers: [{ id: `a-${tag}`, email: mail("full") }],
+          exchange: [
+            {
+              id: `x-${tag}`,
+              ids: `a-${tag}`,
+              // No crosswalk row links to the village.
+              city: JSON.stringify({
+                name: "д Тестоград",
+                dadata_code: ids.village,
+              }),
+            },
+          ],
+        });
+        const links = async () =>
+          (await stored()).map((r) => [r.source_text, r.med_organisation_id]);
+        try {
+          await place(orgs.near, company, ids.settlement);
+          await place(orgs.far, company, far.settlement);
+          await place(orgs.other, state, ids.settlement);
+          const dry = await run({ dryRun: true });
+          const report = await run();
+          expect({ ...report, dryRun: true }).toEqual(dry);
+          expect(report.run.writes).toMatchObject({
+            workplaceAdded: 2,
+            workplaceAddedLinked: 1,
+          });
+          expect(await userOf("full")).toMatchObject({
+            settlement_id: ids.village,
+          });
+          expect(await links()).toEqual([
+            [company, null],
+            [state, orgs.other],
+          ]);
+          noWrites(await run());
+
+          await place(orgs.near, company, ids.village);
+          expect((await run()).run.writes.workplaceLink).toBe(1);
+          expect(await links()).toEqual([
+            [company, orgs.near],
+            [state, orgs.other],
+          ]);
+          noWrites(await run());
+        } finally {
+          await place(orgs.near, `t4607-${orgs.near}`, ids.settlement);
+          await place(orgs.far, `t4607-${orgs.far}`, far.settlement);
+          await place(orgs.other, `t4607-${orgs.other}`, null);
+        }
+      });
+
       it("#4607 §2.20: a retired organisation gives no link — a new row is unlinked, a link the import made is cleared", async () => {
         const retire = (id: string, at: string | null) =>
           pool.query(

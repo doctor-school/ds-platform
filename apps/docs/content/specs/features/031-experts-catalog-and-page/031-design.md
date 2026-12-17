@@ -55,7 +55,7 @@ The Academy adapter in `packages/events-storefront/src/adapters.ts` maps them on
 
 A broadcast still `published` more than 6 hours after its start is in no group: `still-to-come.ts` drops it, and `past` needs an ended state. The lists of both sites behave the same way.
 
-Equal start times are ordered by id. The groups do not overlap, because `upcoming` leaves the live state out. The person is joined through the active event–expert links of any programme role, with distinct events, so one who both speaks and moderates gives one item. The audience condition of `listingWhere` is not touched: the new query does not call it, and the test of V-2 proves that the lists of both sites still hold one audience.
+Equal start times are ordered by id. The groups do not overlap, because `upcoming` leaves the live state out. The person is joined through the active event–expert links of any programme role, with distinct events: a person has one link and one role per broadcast, so a broadcast with other people on its programme still gives one item. The audience condition of `listingWhere` is not touched: the new query does not call it, and the test of V-2 proves that the lists of both sites still hold one audience.
 
 ### Query plan
 

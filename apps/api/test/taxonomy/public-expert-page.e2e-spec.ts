@@ -336,36 +336,37 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
 
-    it("031 EARS-3: a past broadcast the person both speaks at and moderates shall stand once among the past ones and count once", async () => {
+    it("031 EARS-3: a past broadcast shall stand once among the past ones and count once — the person has one link to it, and another person on its programme adds no item", async () => {
       const { id, slug } = await insertExpert();
       const older = await insertEvent(id, "ended", -3 * DAY);
-      const twoRoles = await insertEvent(id, "ended", -2 * DAY);
-      const newer = await insertEvent(id, "ended", -DAY, {
+      const moderated = await insertEvent(id, "ended", -2 * DAY, {
         programRole: "moderator",
       });
-      // The person's two parts in one broadcast are one programme link: a
-      // second link of the same pair, in the other role, is refused.
+      const newer = await insertEvent(id, "ended", -DAY);
+      // A person has one programme link and one role per broadcast: a second
+      // link of the same pair, in the other role, is refused.
       await expect(
         insert("event_experts", {
-          event_id: twoRoles,
+          event_id: moderated,
           expert_id: id,
-          program_role: "moderator",
+          program_role: "speaker",
           position: 1,
         }),
       ).rejects.toMatchObject({
         code: "23505",
         constraint: "event_experts_event_expert_key",
       });
-      // Another person moderating the same broadcast adds no second item.
+      // Another person speaking at the broadcast the person moderates adds no
+      // second item.
       await insert("event_experts", {
-        event_id: twoRoles,
+        event_id: moderated,
         expert_id: (await insertExpert()).id,
-        program_role: "moderator",
+        program_role: "speaker",
         position: 1,
       });
 
       const page = await broadcasts(slug);
-      expect(idsOf(page.past.data)).toEqual([newer, twoRoles, older]);
+      expect(idsOf(page.past.data)).toEqual([newer, moderated, older]);
       expect(page.past.total).toBe(3);
       expect([page.live, page.upcoming]).toEqual([[], []]);
     });

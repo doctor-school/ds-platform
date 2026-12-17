@@ -73,11 +73,11 @@ Feature: 031 — Experts: the catalogue and the expert page
   Scenario: The broadcasts stand in three groups
     Given an expert with a congress on air for eight hours, two upcoming broadcasts and three past ones
     And the nearest upcoming broadcast has been cancelled
-    And the expert both speaks at and moderates one of the past ones
+    And the expert moderates one of the past ones, at which another expert speaks
     When a guest opens the expert page
     Then the congress stands under «Сейчас»
     And both upcoming broadcasts stand under «Предстоящие», the nearest first and marked «Отменено», with no offer to register
-    And three broadcasts stand under «Прошедшие», the one with two roles once
+    And three broadcasts stand under «Прошедшие», each once
     And no text says that the person spoke or moderated
 
   @rule @EARS-3 @proof:api

@@ -42,7 +42,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     When the guest presses «Присоединиться»
     Then the guest is on "/apply"
 
-  @rule @EARS-1 @EARS-10
+  @rule @EARS-1 @EARS-10 @proof:app-e2e @proof:api
   Scenario Outline: A person who is not public cannot be told from one who never existed
     Given the address of <expert>
     When a guest opens it
@@ -56,7 +56,7 @@ Feature: 031 — Experts: the catalogue and the expert page
       | an expert whose card is retired          |
       | an expert whose content has been removed |
 
-  @rule @EARS-2 @EARS-4 @EARS-7
+  @rule @EARS-2 @EARS-4 @EARS-7 @proof:app-e2e
   Scenario: A page with only a name known looks finished
     Given a published expert with a name and nothing else, no broadcasts and no projects
     When a guest opens the expert page
@@ -80,27 +80,27 @@ Feature: 031 — Experts: the catalogue and the expert page
     And three broadcasts stand under «Прошедшие», the one with two roles once
     And no text says that the person spoke or moderated
 
-  @rule @EARS-3
+  @rule @EARS-3 @proof:api
   Scenario: Hidden and cancelled broadcasts are not among the past ones
     Given an expert with one past broadcast, one draft, one retired broadcast and one cancelled broadcast whose start has passed
     When a guest opens the expert page
     Then only the past broadcast is shown
 
-  @rule @EARS-4
+  @rule @EARS-4 @proof:app-e2e
   Scenario: Nothing is said about a recording that is not there
     Given an expert with two past broadcasts, only one of which has a recording
     When a guest opens the expert page
     Then the card of the one with a recording shows «Запись» and its length
     And the other card has no recording line, no «Без записи» and no button to watch
 
-  @rule @EARS-5
+  @rule @EARS-5 @proof:unit @proof:app-e2e
   Scenario: A broadcast for doctors is opened on the doctors' site
     Given an expert with an upcoming broadcast for doctors and an upcoming Academy broadcast
     When a guest looks at the two cards on the expert page
     Then the card marked «Для врачей» links to the event on doctor.school
     And the other card links to the event on the Academy
 
-  @rule @EARS-6
+  @rule @EARS-6 @proof:app-e2e
   Scenario: Only the past broadcasts are paged
     Given an expert with 12 past broadcasts and 6 upcoming ones
     When a guest opens the expert page
@@ -108,7 +108,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     When the guest presses «Показать ещё» and reloads the page
     Then all 12 past and all 6 upcoming broadcasts are shown and the button is gone
 
-  @rule @EARS-7
+  @rule @EARS-7 @proof:app-e2e @proof:api
   Scenario: Every project names the person's role in it
     Given an expert who curates one public project and is a member of another that declares the outputs "курс" and "клуб"
     And the expert is a member of a draft project
@@ -116,7 +116,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     Then the two public projects are shown, one with «Куратор» and one with «Участник» and its outputs
     And each of them links to its project page
 
-  @rule @EARS-7
+  @rule @EARS-7 @proof:unit @proof:app-e2e
   Scenario: One project has a plain heading
     Given an expert who takes part in exactly one public project
     When a guest opens the expert page
@@ -133,7 +133,7 @@ Feature: 031 — Experts: the catalogue and the expert page
       | no public project has a published expert        | Другие эксперты Академии и их эфиры.            |
       | one public project has a published expert       | Другие эксперты Академии, их эфиры и проекты.   |
 
-  @rule @EARS-8
+  @rule @EARS-8 @proof:app-e2e
   Scenario: A failed section is not an empty one
     Given an expert with broadcasts and projects
     And the read of the broadcasts fails
@@ -142,7 +142,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     When the read works again and the guest presses «Повторить»
     Then the broadcasts are shown in their place
 
-  @rule @EARS-10
+  @rule @EARS-10 @proof:unit @proof:app-e2e
   Scenario: The metadata holds only what is known
     Given a published expert with a role and a photo and without an affiliation
     When the expert page is served
@@ -162,7 +162,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     Then the page says «Сообщество Академии только собирается» and offers «Присоединиться»
     And there is no search
 
-  @rule @EARS-18
+  @rule @EARS-18 @proof:api
   Scenario: Retiring a card takes the person off the site, and publishing again returns them
     Given a published expert shown in the catalogue, on the home and as a speaker on an event page
     When an operator retires the card
@@ -184,7 +184,7 @@ Feature: 031 — Experts: the catalogue and the expert page
       | the catalogue   |
       | an expert page  |
 
-  @rule @EARS-16 @EARS-20
+  @rule @EARS-16 @EARS-20 @proof:app-e2e
   Scenario: The doctors' site has no expert pages
     Given a published expert who speaks at a broadcast for doctors
     When a guest opens that event on doctor.school

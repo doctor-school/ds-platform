@@ -569,6 +569,15 @@
 030 | The home shows the first three projects of the catalog
 030 | The results block fails alone and retries
 030 | The scale line is computed from the platform
+031 | A visitor finds an expert by project and name | #4828
+031 | A visitor whom nobody matched is still invited to join | #4828
+031 | An empty catalogue invites the first experts | #4828
+031 | Both pages work on a phone and from the keyboard | #4828
+031 | The broadcasts stand in three groups | #4827
+031 | The closing block names projects only when there are some | #4828
+031 | The people on the Academy home lead to their pages and to the catalogue | #4828
+031 | The same text is not shown twice | #4828
+031 | Without projects to choose from there is no project field | #4828
 032 | A congress registrar cannot reach the registry
 032 | A look-alike organization is flagged but not blocked
 032 | A retired organization leaves the site and comes back only after a new publish

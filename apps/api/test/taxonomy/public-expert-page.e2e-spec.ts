@@ -498,16 +498,20 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     });
 
-    it("031 EARS-7: an expert's project shall carry its role and the line of its outputs, and a project without a result shall be absent", async () => {
+    it("031 EARS-7: an expert's project shall carry its role and the line of its outputs, and a draft project or one without a result shall be absent", async () => {
       const { id, slug } = await insertExpert();
-      const project = async (title: string, role: "curator" | "member") => {
+      const project = async (
+        title: string,
+        role: "curator" | "member",
+        status: "published" | "draft" = "published",
+      ) => {
         const projectId = await insert("projects", {
           slug: `p-4827-${randomUUID()}`,
           stage: "running",
           default_audience: "doctors",
           title,
-          status: "published",
-          first_published_at: new Date(),
+          status,
+          first_published_at: status === "published" ? new Date() : null,
         });
         projectIds.push(projectId);
         await insert("project_experts", {
@@ -541,6 +545,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const single = await project("Б проект", "member");
       await seedProjectResult(pool, single);
       await project("В проект", "member");
+      const draft = await project("Г проект", "member", "draft");
+      await seedProjectResult(pool, draft);
 
       const res = await get(`/v1/public/experts/${slug}/projects`);
       expect(res.statusCode, res.payload).toBe(200);

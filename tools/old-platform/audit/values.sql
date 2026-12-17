@@ -150,12 +150,18 @@ iso as (
 ),
 s as (
   select x.uid, 'birth_date' k, birthday v,
-    case when pg_input_is_valid(birthday, 'timestamp') then birthday::timestamp - z.off + interval '12 hours' end t,
+    case
+      when birthday ~ '^\d{4}-\d\d-\d\d$' then case when pg_input_is_valid(birthday, 'date') then birthday::date + interval '12 hours' end
+      when pg_input_is_valid(birthday, 'timestamp') then birthday::timestamp - z.off + interval '12 hours'
+    end t,
     null::jsonb place, null pn
   from raw_bubble.users t join x on se = 'users' and sid = t."unique id" cross join z
   union all
   select uid, k, v,
-    case when v ~ '^\d{4}-\d\d-\d\dT' then v::timestamptz at time zone 'UTC' + interval '12 hours' end, null, null
+    case
+      when v ~ '^\d{4}-\d\d-\d\d$' then case when pg_input_is_valid(v, 'date') then v::date + interval '12 hours' end
+      when v ~ '^\d{4}-\d\d-\d\dT' then v::timestamptz at time zone 'UTC' + interval '12 hours'
+    end, null, null
   from iso
   union all
   select uid, 'gender (payload body)', b->>'sex', null, null, null
@@ -265,7 +271,7 @@ group by k, c, expected
 order by 1;
 
 -- An empty patronymic is in neither N2 nor N3: the form of the surname alone proves nothing.
--- pay: the payload of the person states the very order that is stored, so «Абрамович» is the surname (N2).
+-- pay: the payload of the person states the very order that is stored, so N2 leaves that order out.
 -- gd: words that stand as a given name at least 20 times and 3 times more often than as a surname.
 -- N4 is split by why the import does not turn the pair: it never turns a patronymic into a surname, and a given
 -- name that 3 and more people of the raw tables carry as one is no proof (people traced to one account count once).

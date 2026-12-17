@@ -24,7 +24,13 @@ set work_mem = '96MB';
 -- (LOCAL_LEGAL_FORMS and FEDERAL_LEGAL_FORMS of apps/api/src/old-platform-migration/cleansing/med-organisation-key.ts).
 \set PLACE_TYPE '(^|[^а-я])(г|город|пос|п|с|д|пгт|рп|ст-ца)(?![а-я])[.]?'
 \set STATE_FORM '(^| )(гбуз|гауз|гкуз|гобуз|гуз|гбу|гау|гку|гу|гбоу|гаоу|гбпоу|гапоу|гуп|обуз|огбуз|огауз|огкуз|огуз|огбу|огку|огау|кгбуз|кгауз|кгкуз|кгуз|кгбу|кгку|когбуз|когкуз|спбгбуз|тогбуз|логбуз|бузоо|буз|ауз|бу|ку|ау|мбуз|мауз|мкуз|ммбуз|ммуз|муз|мбу|мау|мку|муп|мп|му|фгбу|фгау|фгку|фгу|фгбуз|фгкуз|фгуз|фгуп|фгбоу|фгаоу|фгбвоу|фгквоу|фгбну|фгану|фбу|фку|фбуз|фкуз|фбун)( |$)'
-\set PATR '(ович|евич|ьич|овна|евна|ична)$'
+\set PATR '(ович|евич|ьич|мич|нич|овна|евна|ична|шна|оглы|кызы|кизи|угли)$'
+-- isGeneralName of med-organisation-key.ts, word by word (digits after a word dropped for the first two): a word that
+-- is a legal form, a generic abbreviation, a region, a joining word (GENERIC_SET) or of a generic stem (GENERIC_WORD,
+-- with ENDINGS), or one of GENERAL_NAME_WORD, is no part of the name. Keep these lists equal to that file.
+\set GENERIC_SET '^(гбуз|гауз|гкуз|гобуз|гуз|гбу|гау|гку|гу|гбоу|гаоу|гбпоу|гапоу|гуп|обуз|огбуз|огауз|огкуз|огуз|огбу|огку|огау|кгбуз|кгауз|кгкуз|кгуз|кгбу|кгку|когбуз|когкуз|спбгбуз|тогбуз|логбуз|бузоо|буз|ауз|бу|ку|ау|мбуз|мауз|мкуз|ммбуз|ммуз|муз|мбу|мау|мку|муп|мп|му|фгбу|фгау|фгку|фгу|фгбуз|фгкуз|фгуз|фгуп|фгбоу|фгаоу|фгбвоу|фгквоу|фгбну|фгану|фбу|фку|фбуз|фкуз|фбун|ооо|оао|зао|пао|нао|ао|одо|тоо|ип|чп|нуз|чуз|чу|чоу|ноу|ано|анко|нко|нп|бсмп|гбсмп|ссмп|смп|ссп|гб|гкб|цгб|цгкб|дгб|дгкб|мб|кб|дб|дкб|об|окб|одб|одкб|рб|ркб|рдб|рдкб|ккб|кдкб|цкб|црб|црп|крб|уб|иб|гиб|икб|пб|опб|гп|дп|дгп|гдп|рп|кп|кдп|кдц|кдо|дц|лдц|мц|ммц|пц|опц|рц|цр|роддом|рд|жк|сп|гсп|од|окд|онкодиспансер|квд|кожвендиспансер|птд|пнд|нд|ркод|окод|вфд|мсч|медсанчасть|фап|ва|цовп|нии|нмиц|нкц|гвв|фмба|мвд|ржд|мз|рф|мо|ло|но|нсо|ро|со|то|уо|во|ко|по|яо|хмао|янао|чао|еао|югра|югры|кк|ск|пк|хк|ак|зк|рт|рк|рм|рх|ри|рс|рся|рмэ|рсо|ур|чр|кбр|кчр|днр|лнр|спб|мск|и|в|на|при|для|с|им|имени|обл|респ|гор|дом|врач|город|города|край|края)$'
+\set GENERIC_WORD '^(поликлиник|больниц|клиник|госпитал|диспансер|санатор|профилактори|центр|амбулатор|стационар|отделен|филиал|кабинет|практик|аптек|лаборатор|травмпункт|травмопункт|здравпункт|пункт|станци|подстанци|служб|консультаци|медцентр|медклиник|медпункт|медсанчаст|институт|медико|медикосанитарн|санитарн|санитарно|част|университет|академи|кафедр|колледж|факультет|комплекс|городск|областн|районн|краев|республиканск|окружн|межрайонн|участков|сельск|центральн|головн|област|район|республик|государственн|муниципальн|федеральн|национальн|частн|детск|взросл|женск|семейн|клиническ|медицинск|лечебн|лечебно|профилактическ|консультативн|консультативно|диагностическ|многопрофильн|специализированн|амбулаторн|амбулаторно|поликлиническ|научн|научно|исследовательск|образовательн|практическ|военн|ветеран|войн|ведомственн|врачебн|скор|неотложн|помощ|восстановительн|неврологическ|психоневрологическ|психиатрическ|наркологическ|стоматологическ|стоматологи|онкологическ|инфекционн|туберкулезн|противотуберкулезн|фтизиатрическ|кожн|кожно|венерологическ|дерматологическ|дерматовенерологическ|кардиологическ|эндокринологическ|офтальмологическ|глазн|ортопедическ|травматологическ|хирургическ|терапевтическ|педиатрическ|перинатальн|родильн|гинекологическ|акушерск|акушерско|фельдшерск|фельдшерско|урологическ|косметологическ|косметологи|реабилитационн|реабилитаци|физкультурн|врачебно|гериатрическ|паллиативн|министерств|минздрав|здравоохранен|департамент|управлен|российск|росси|федераци|бюджетн|казенн|автономн|унитарн|учрежден|предприяти|обществ|ограниченн|ответственност|акционерн|закрыт|открыт|публичн|некоммерческ|организаци|индивидуальн|ассоциаци|фонд|предпринимател|высш|образован|профессиональн)(а|я|ы|и|е|о|у|ю|ь|й|ая|яя|ое|ее|ые|ие|ый|ий|ой|ей|ого|его|ому|ему|ым|им|ом|ем|ых|их|ыми|ими|ую|юю|ия|ии|ию|ам|ами|ью|ов|ев)?$'
+\set GENERAL_NAME_WORD '^(доктор|доктора|медик|медикал|медицина|медицины|мед|здоровье|здоровья|семья|семьи|плюс|наш|наша|наше|ваш|ваша|ваше|мой|моя|мое)$'
 
 -- The moved people: a part shared by most queries.
 \set MP 'mp as materialized (select user_id from old_platform_people)'
@@ -207,7 +213,8 @@ order by 1;
 -- all_user_link, else of ids, else the loose_users rows of that ids. A payload row has no crosswalk row of its own.
 -- l: the settlement of the code, null when the book does not hold it. Such a place is linked by its code and never
 -- by the crosswalk, so I3.7 leaves it out, but only where the text stored is the place and the link is the one of
--- the code. I3.6 also leaves out a text that names the same place: the code says which of the namesakes it is.
+-- the code. I3.6 also leaves out a text that names the same place, but only where its crosswalk row gives no link
+-- (v_none, as namesPlace of people-plan.ts applies only then): the code says which of the namesakes it is.
 -- I3.5 leaves nothing out: a text the crosswalk applies should carry its link whoever wrote it.
 -- I3.9 and I3.10 compare known regions only; I3.13 counts the links they cannot judge.
 with :MP,
@@ -273,13 +280,15 @@ select 'I3.5 settlement: crosswalk applied, person not linked', count(*), '0'
 from u join va on va.domain = 'settlement' and va.source_value = t
 where l is null
 union all
-select 'I3.6 settlement: link differs from the crosswalk', count(*) filter (where not own and not same), '0'
+select 'I3.6 settlement: link differs from the crosswalk', count(*) filter (where not own and not (same and v_none)), '0'
 from us join v on v.domain = 'settlement' and v.source_value = t
+cross join lateral (select not (v.review_status in ('auto-applied', 'confirmed') and v.target_id is not null) v_none) n
 where l is not null and l is distinct from v.target_id
 union all
 select 'I3.6   left out, linked by the code of the payload: ' || x.c,
-  count(*) filter (where case when x.c = 'its own text' then own else same and not own end), 'track'
+  count(*) filter (where case when x.c = 'its own text' then own else same and v_none and not own end), 'track'
 from us join v on v.domain = 'settlement' and v.source_value = t
+cross join lateral (select not (v.review_status in ('auto-applied', 'confirmed') and v.target_id is not null) v_none) n
 cross join (values ('its own text'), ('another text of the same place')) x(c)
 where l is not null and l is distinct from v.target_id
 group by x.c
@@ -323,9 +332,9 @@ where og.reg is null or w.reg is null;
 -- I3.11: a title the crosswalk leaves queued is linked by the doctor's region (#4860), so a link that differs from the
 -- crosswalk is asked for its proof. Left out only where all of it holds: the row is queued with no target; the linked
 -- organisation is open, has the name by its key and is the only open one of the name in the doctor's region; and it is
--- a state or municipal institution, or it lies in the doctor's own settlement, has no closed namesake of another INN in
--- the region, and no open namesake of unknown region may be of it. Not asked: whether the name of a company is too
--- general (isGeneralName, covered by the unit tests).
+-- a state or municipal institution, or it lies in the doctor's own settlement, its name is not too general (isGeneralName:
+-- three letters or fewer are left without generic and general words), it has no closed namesake of another INN in the
+-- region, and no open namesake of unknown region may be of it.
 with :MP,
 d as materialized (
   select w.id, w.med_organisation_id m, v.normalised_key k, v.review_status::text rs, v.target_id vt,
@@ -356,6 +365,10 @@ q as materialized (
     coalesce(d.rs = 'queued' and d.vt is null and not l.ret and l.reg = d.reg
       and count(distinct n.id) filter (where not n.ret and n.reg = l.reg) = 1, false) only_one,
     coalesce(l.sett = d.sett
+      and length(regexp_replace(coalesce((
+        select string_agg(t, '') from unnest(string_to_array(d.k, ' ')) t
+        where regexp_replace(t, '[0-9]+$', '') !~ :'GENERIC_SET' and regexp_replace(t, '[0-9]+$', '') !~ :'GENERIC_WORD'
+          and t !~ :'GENERAL_NAME_WORD'), ''), '[^[:alpha:]]', '', 'g')) > 3
       and count(*) filter (where n.ret and n.reg = l.reg and n.inn is distinct from l.inn) = 0
       and count(*) filter (where not n.ret and n.reg is null and (n.inn is null or l.inn is null
         or (n.inn <> l.inn and left(n.inn, 2) = left(l.inn, 2)))) = 0, false) own_town

@@ -355,7 +355,9 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
                   city={city}
                   look="plate"
                   muted={past}
-                  className="mb-2"
+                  // Canvas spacing: the framed mark (in person, hybrid)
+                  // 2px above / 10px below, the bare online mark 6px below.
+                  className={format === "online" ? "mb-1.5" : "mt-0.5 mb-2.5"}
                 />
               ) : null}
               {/* 019 EARS-2 / EARS-17 — the KIND kicker, the canvas card's

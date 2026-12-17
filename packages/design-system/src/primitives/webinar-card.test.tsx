@@ -456,6 +456,24 @@ describe("019 EARS-2 WebinarCard — cost, sign-ups, offline city and seats", ()
     ).toContain("40");
   });
 
+  it("019 EARS-2: the format mark keeps the canvas spacing — framed 2px above and 10px below, online 6px below", () => {
+    const spacing = (format: "online" | "offline" | "hybrid") => {
+      const { container, unmount } = render(
+        <WebinarCard {...FEED} format={format} formatLabel="Формат" />,
+      );
+      const cls = container
+        .querySelector("[data-event-format-mark]")!
+        .className.split(/\s+/)
+        .filter((c) => /^m[tb]-/.test(c))
+        .sort();
+      unmount();
+      return cls;
+    };
+    expect(spacing("offline")).toEqual(["mb-2.5", "mt-0.5"]);
+    expect(spacing("hybrid")).toEqual(["mb-2.5", "mt-0.5"]);
+    expect(spacing("online")).toEqual(["mb-1.5"]);
+  });
+
   it("019 EARS-2.9: zero remaining seats reads «мест не осталось» in the chip row, with no seat count", () => {
     const { container } = render(
       <WebinarCard

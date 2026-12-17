@@ -21,7 +21,8 @@ interface PastBroadcast {
   title: string;
   startsAt: string;
   audience: "doctors" | "experts";
-  recording: { state: string } | null;
+  /** `primaryKind` is the cut a player would load; `null` — nothing to play. */
+  recording: { primaryKind: string | null } | null;
 }
 
 interface Walk {
@@ -76,7 +77,7 @@ Given(
     const opened = academy[0];
     const other = academy
       .slice(1)
-      .find((item) => item.recording?.state === "published");
+      .find((item) => item.recording?.primaryKind != null);
     const forDoctors = past.data.find((item) => item.audience === "doctors");
     expect(opened, "a past Academy broadcast").toBeDefined();
     expect(

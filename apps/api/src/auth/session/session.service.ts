@@ -242,7 +242,7 @@ export class SessionService {
    * still records the event (the reset did complete).
    */
   async revokeAllForSub(sub: string): Promise<Date | null> {
-    const fencedAt = await this.revokeAll(sub);
+    const fencedAt = await this.revokeSubject(sub);
     await this.audit.record({ type: "PasswordResetCompleted", sub });
     return fencedAt;
   }
@@ -253,7 +253,7 @@ export class SessionService {
    * row of that command is `auth.account.verified`, written by the caller.
    */
   async revokeAllBeforeVerification(sub: string): Promise<Date | null> {
-    return this.revokeAll(sub);
+    return this.revokeSubject(sub);
   }
 
   /**
@@ -261,10 +261,9 @@ export class SessionService {
    * every holder registered on the {@link SubjectRevocationHub} (the sign-in
    * host's fence and records, 003 EARS-64), then the storefront session store.
    * Both are attempted whatever the other does, then a failure is thrown, so no
-   * path can revoke one and leave the other live. Called directly, with no
-   * ledger row, for a reset whose outcome the IdP left unknown (#4883).
+   * path can revoke one and leave the other live.
    */
-  async revokeAll(sub: string): Promise<Date | null> {
+  private async revokeSubject(sub: string): Promise<Date | null> {
     let fencedAt: Date | null = null;
     await attemptAll([
       async () => {

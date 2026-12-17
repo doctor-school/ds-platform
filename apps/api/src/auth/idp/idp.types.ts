@@ -104,11 +104,7 @@ export class IdpDeadlineError extends IdpUnavailableError {
 /** #4883: the limits of one IdP call, in milliseconds; tests inject short ones. */
 export interface IdpCallLimits {
   readonly callMs: number;
-  /**
-   * For a write followed by work that must not be skipped (an accepted code or
-   * a changed password ends the older sessions) and for the bulk reads of the
-   * account sync.
-   */
+  /** For a user creation and the bulk reads of the account sync. */
   readonly longMs: number;
 }
 
@@ -440,15 +436,13 @@ export interface EmailCodeSubmission {
 }
 
 /**
- * 003 EARS-12: a reset the IdP accepted, or (`unanswered`, #4883) one whose
- * password write got no answer, so its outcome is unknown. Either way the
- * caller must end the older sessions of `sub`. `session` is `null` when no
- * checked session could be made; the caller then answers as unavailable.
+ * 003 EARS-12: the IdP accepted the new password of `sub`, so the caller must
+ * end the older sessions. `session` is `null` when no checked session could be
+ * made; the caller then answers as unavailable (#4883).
  */
 export interface PasswordResetSubmission {
   sub: string;
   session: IdpSession | null;
-  unanswered?: true;
 }
 
 /**

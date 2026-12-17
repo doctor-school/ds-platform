@@ -118,7 +118,6 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     const sessions = {
       revokeAllBeforeVerification: vi.fn().mockResolvedValue(new Date()),
       revokeAllForSub: vi.fn().mockResolvedValue(new Date()),
-      revokeAll: vi.fn().mockResolvedValue(new Date()),
     };
     const auth = new AuthService(
       idp,
@@ -250,24 +249,32 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     ]);
   });
 
-  it("EARS-41: no answer after an accepted verification code still revokes the older sessions, then is 503", async () => {
-    const { post, mirror, sessions, audit } = await appWith(
-      idpWith((url) => {
-        if (url.endsWith("/v2/users")) return Promise.resolve(user(false));
-        if (url.endsWith("/authentication_methods"))
-          return Promise.resolve(answer(200, { authMethodTypes: [] }));
-        if (url.endsWith("/email/verify"))
-          return Promise.resolve(answer(200, {}));
-        return SILENT();
-      }),
-    );
-    expect((await post("/code")).status).toBe(503);
-    expect(mirror.markEmailVerified).toHaveBeenCalledWith(USER_ID);
-    expect(sessions.revokeAllBeforeVerification).toHaveBeenCalledWith(USER_ID);
-    expect(audit.record).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: "LoginFailed" }),
-    );
-  });
+  it.each([
+    ["gets no answer", SILENT],
+    ["fails", () => Promise.reject(new TypeError("fetch failed"))],
+  ])(
+    "EARS-41: a session step that %s after an accepted verification code still revokes the older sessions, then is 503",
+    async (_case, sessionStep) => {
+      const { post, mirror, sessions, audit } = await appWith(
+        idpWith((url) => {
+          if (url.endsWith("/v2/users")) return Promise.resolve(user(false));
+          if (url.endsWith("/authentication_methods"))
+            return Promise.resolve(answer(200, { authMethodTypes: [] }));
+          if (url.endsWith("/email/verify"))
+            return Promise.resolve(answer(200, {}));
+          return sessionStep();
+        }),
+      );
+      expect((await post("/code")).status).toBe(503);
+      expect(mirror.markEmailVerified).toHaveBeenCalledWith(USER_ID);
+      expect(sessions.revokeAllBeforeVerification).toHaveBeenCalledWith(
+        USER_ID,
+      );
+      expect(audit.record).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: "LoginFailed" }),
+      );
+    },
+  );
 
   it("EARS-41: an unanswered password list before the code is spent is 503, and no code is spent", async () => {
     const urls: string[] = [];
@@ -283,68 +290,43 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     expect(urls.some((url) => url.endsWith("/email/verify"))).toBe(false);
   });
 
-  /** Zitadel whose verification call goes unanswered; `reread` is the later read by id. */
-  function silentVerification(reread: () => Promise<Answer>) {
-    const written: string[] = [];
-    const idp = idpWith((url, init) => {
-      if (url.endsWith("/v2/users")) return Promise.resolve(user(false));
-      if (url.endsWith("/authentication_methods"))
-        return Promise.resolve(
-          answer(200, {
-            authMethodTypes: ["AUTHENTICATION_METHOD_TYPE_PASSWORD"],
-          }),
-        );
-      if (url.endsWith("/email/verify")) return SILENT();
-      if (url.endsWith("/password")) {
-        written.push(String(init.body));
-        return Promise.resolve(answer(200, {}));
-      }
-      if (url.endsWith(`/v2/users/${USER_ID}`)) return reread();
-      throw new Error(`unexpected call ${init.method} ${url}`);
-    });
-    return { idp, written };
-  }
-  const readById = (isVerified: boolean) => () =>
-    Promise.resolve(
-      answer(200, {
-        user: {
-          userId: USER_ID,
-          state: "USER_STATE_ACTIVE",
-          human: { email: { email: EMAIL, isVerified } },
-        },
-      }),
-    );
-
-  it.each(["/code", "/registration-code"])(
-    "EARS-41: %s whose verification got no answer but took effect replaces the password, revokes, issues no session and is 503",
-    async (url) => {
-      const { idp, written } = silentVerification(readById(true));
-      const { post, mirror, sessions, accept } = await appWith(idp);
-      expect((await post(url)).status).toBe(503);
-      expect(written).toHaveLength(1);
-      expect(written[0]).not.toContain(PASSWORD);
-      expect(mirror.markEmailVerified).toHaveBeenCalledWith(USER_ID);
-      expect(sessions.revokeAllBeforeVerification).toHaveBeenCalledWith(
-        USER_ID,
+  it.each([
+    ["is wrong", () => Promise.resolve(answer(400, {}))],
+    ["is never proven", () => Promise.reject(new TypeError("fetch failed"))],
+  ])(
+    "EARS-41: a verification code that %s revokes no session and leaves the password alone",
+    async (_case, verify) => {
+      const written: string[] = [];
+      const { post, mirror, sessions, accept } = await appWith(
+        idpWith((url) => {
+          if (url.endsWith("/v2/users")) return Promise.resolve(user(false));
+          if (url.endsWith("/email/verify")) return verify();
+          if (url.endsWith("/password")) written.push(url);
+          return Promise.resolve(answer(200, {}));
+        }),
       );
+      expect((await post("/registration-code")).status).toBe(400);
+      expect(written).toEqual([]);
+      expect(mirror.markEmailVerified).not.toHaveBeenCalled();
+      expect(sessions.revokeAllBeforeVerification).not.toHaveBeenCalled();
       expect(accept).not.toHaveBeenCalled();
     },
   );
 
-  it.each([
-    ["is still not verified", readById(false)],
-    ["cannot be read", SILENT],
-  ])(
-    "EARS-41: an unanswered verification of an address that %s is 503 and changes nothing",
-    async (_case, reread) => {
-      const { idp, written } = silentVerification(reread);
-      const { post, mirror, sessions } = await appWith(idp);
-      expect((await post("/code")).status).toBe(503);
-      expect(written).toEqual([]);
-      expect(mirror.markEmailVerified).not.toHaveBeenCalled();
-      expect(sessions.revokeAllBeforeVerification).not.toHaveBeenCalled();
-    },
-  );
+  it("the two writes that take a code and cannot be undone have no limit of ours", async () => {
+    const late = (url: string) =>
+      url.endsWith("/v2/users")
+        ? Promise.resolve(user(false))
+        : new Promise<Answer>((done) =>
+            setTimeout(() => done(answer(400, {})), LIMITS.longMs * 2),
+          );
+    const idp = idpWith(late);
+    await expect(idp.verifyEmail(USER_ID, CODE)).resolves.toBe(false);
+    await expect(
+      idp.completePasswordReset(EMAIL, CODE, PASSWORD),
+    ).resolves.toBeNull();
+    expect(deadlines()).toEqual([]);
+  });
 
   it.each([
     ["gets no answer", SILENT],
@@ -368,30 +350,33 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     },
   );
 
-  it("EARS-12: a new password whose write got no answer revokes the older sessions without a completed row, then is 503", async () => {
-    const { post, sessions, audit } = await appWith(
-      idpWith((url) =>
-        url.endsWith("/v2/users") ? Promise.resolve(user(true)) : SILENT(),
-      ),
-    );
-    expect((await post("/reset")).status).toBe(503);
-    expect(sessions.revokeAll).toHaveBeenCalledWith(USER_ID);
-    expect(sessions.revokeAllForSub).not.toHaveBeenCalled();
-    expect(audit.record).not.toHaveBeenCalled();
-  });
-
-  it("EARS-12: a refused reset code revokes nothing and stays a 400", async () => {
-    const { post, sessions } = await appWith(
-      idpWith((url) =>
-        Promise.resolve(
-          url.endsWith("/v2/users") ? user(true) : answer(400, {}),
-        ),
-      ),
-    );
-    expect((await post("/reset")).status).toBe(400);
-    expect(sessions.revokeAll).not.toHaveBeenCalled();
-    expect(sessions.revokeAllForSub).not.toHaveBeenCalled();
-  });
+  it.each([
+    ["is wrong", () => Promise.resolve(answer(400, {})), 400],
+    [
+      "is never proven",
+      () => Promise.reject(new TypeError("fetch failed")),
+      500,
+    ],
+  ])(
+    "EARS-12: a reset code that %s revokes no session and makes none",
+    async (_case, write, status) => {
+      const urls: string[] = [];
+      const { post, sessions, accept } = await appWith(
+        idpWith((url) => {
+          urls.push(url);
+          return url.endsWith("/v2/users")
+            ? Promise.resolve(user(true))
+            : write();
+        }),
+      );
+      expect((await post("/reset")).status).toBe(status);
+      // The refused write is the last call: nothing else touches the password.
+      expect(urls.filter((url) => url.endsWith("/password"))).toHaveLength(1);
+      expect(urls.at(-1)).toMatch(/\/password$/);
+      expect(sessions.revokeAllForSub).not.toHaveBeenCalled();
+      expect(accept).not.toHaveBeenCalled();
+    },
+  );
 
   it("a refusal and an unreachable Zitadel answer as before", async () => {
     const refused = await appWith(

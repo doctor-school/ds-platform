@@ -335,6 +335,11 @@ function parseIdpClaims(idToken: string): IdpClaims {
 export class ZitadelIdpClient implements IdpClient {
   private readonly logger = new Logger(ZitadelIdpClient.name);
   private readonly fetchImpl: BoundedFetch;
+  /**
+   * No limit of ours (#4883), only for the two writes that take a person's code
+   * and cannot be undone: cut off, their outcome would be unknown.
+   */
+  private readonly unboundedFetch: FetchLike;
   private readonly limits: IdpCallLimits;
 
   /**
@@ -374,14 +379,12 @@ export class ZitadelIdpClient implements IdpClient {
     otpChallengeStore?: OtpChallengeStore,
   ) {
     this.limits = config.limits ?? IDP_CALL_LIMITS;
-    this.fetchImpl = boundedFetch(
-      config.fetchImpl ?? (globalThis.fetch as FetchLike),
-      {
-        dependency: "idp",
-        limitMs: this.limits.callMs,
-        onDeadline: (step, limitMs) => new IdpDeadlineError(step, limitMs),
-      },
-    );
+    this.unboundedFetch = config.fetchImpl ?? (globalThis.fetch as FetchLike);
+    this.fetchImpl = boundedFetch(this.unboundedFetch, {
+      dependency: "idp",
+      limitMs: this.limits.callMs,
+      onDeadline: (step, limitMs) => new IdpDeadlineError(step, limitMs),
+    });
     // Default to a private in-memory store — the exact pre-#410 instance-Map
     // behavior — so direct construction (unit specs) needs no wiring; the
     // module binding always passes the shared store explicitly.
@@ -921,16 +924,13 @@ export class ZitadelIdpClient implements IdpClient {
     // the send, but the verify path is corrected in the same change because the
     // round-trip the live test asserts (send → fetch code from Mailpit → verify)
     // is otherwise unprovable; the identical custom-verb→REST-verb rename applies.
-    const res = await this.fetchImpl(
+    const res = await this.unboundedFetch(
       this.url(`/v2/users/${sub}/email/verify`),
       {
         method: "POST",
         headers: this.headers(),
         body: JSON.stringify({ verificationCode: code }),
       },
-      // #4883: an accepted code is followed by the mirror flip and the
-      // revocation of the older sessions (EARS-41), so it is not cut off early.
-      this.limits.longMs,
     );
     return res.ok;
   }
@@ -1664,24 +1664,17 @@ export class ZitadelIdpClient implements IdpClient {
     // (EARS-16). The IdP owns the password and the code check (design §2).
     const userId = await this.resolveSignInUserId(identifier);
     if (!userId) return null;
-    let res;
-    try {
-      res = await this.fetchImpl(
-        this.url(`/v2/users/${userId}/password`),
-        {
-          method: "POST",
-          headers: this.headers(),
-          body: JSON.stringify({
-            newPassword: { password: newPassword },
-            verificationCode: code,
-          }),
-        },
-        this.limits.longMs,
-      );
-    } catch {
-      // #4883: the password may have changed, so the older sessions must end.
-      return { sub: userId, session: null, unanswered: true };
-    }
+    const res = await this.unboundedFetch(
+      this.url(`/v2/users/${userId}/password`),
+      {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({
+          newPassword: { password: newPassword },
+          verificationCode: code,
+        }),
+      },
+    );
     if (!res.ok) return null;
     // From here on the password has changed: whatever the session step does, the
     // caller learns the subject and ends its older sessions (#4883).
@@ -2113,30 +2106,12 @@ export class ZitadelIdpClient implements IdpClient {
         if (has === null) return null;
         invalidate = has;
       }
-      let accepted: boolean | "unknown";
-      try {
-        accepted = await this.verifyEmail(user.userId, code);
-      } catch (error) {
-        // #4883: no answer, yet the code may have been taken. One read by id
-        // settles whether the address is verified now.
-        const now = await this.getUserOrThrow(user.userId).catch(() => null);
-        if (!now?.emailVerified) throw error;
-        accepted = "unknown";
-      }
-      if (!accepted) return null;
+      if (!(await this.verifyEmail(user.userId, code))) return null;
       // Lead security decision (003 EARS-41): no pre-verification password
       // survives the first accepted code. Zitadel v4.15 serves no password
       // removal (DELETE on the password resource is 405, proven live #2556), so
       // invalidation is SetPassword with a random, never-recorded value.
       const verified = { sub: user.userId, verifiedNow: true };
-      if (accepted === "unknown") {
-        // Verified, but whether by this code is not known: another request may
-        // have done it. So nothing this request brought is trusted: no session,
-        // and the old password is invalidated, not replaced with the submitted.
-        if (submitted !== undefined || invalidate)
-          await this.replacePreVerificationPassword(user.userId, undefined);
-        return { ...verified, session: null, unanswered: true };
-      }
       if (submitted !== undefined || invalidate) {
         const outcome = await this.replacePreVerificationPassword(
           user.userId,
@@ -2149,10 +2124,9 @@ export class ZitadelIdpClient implements IdpClient {
       try {
         const session = await this.armAndCompleteEmailOtpSession(user.userId);
         return { ...verified, session };
-      } catch (error) {
+      } catch {
         // #4883: the address is verified already, so the caller must still flip
         // the mirror and revoke (EARS-41) before it answers as unavailable.
-        if (!isDeadlineFailure(error)) throw error;
         return { ...verified, session: null, unanswered: true };
       }
     } catch (error) {

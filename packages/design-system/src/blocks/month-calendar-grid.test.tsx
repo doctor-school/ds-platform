@@ -15,10 +15,16 @@ afterEach(cleanup);
  * that still supply a note.
  */
 const WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
-const LEGEND = { live: "В эфире", planned: "Запланирован", past: "Прошёл / пусто" };
+const LEGEND = {
+  live: "В эфире",
+  planned: "Запланирован",
+  past: "Прошёл / пусто",
+};
 
 function week(cells: MonthGridCell[]): MonthGridCell[] {
-  const pad = Array.from({ length: 7 - cells.length }, () => ({ dateLabel: "" }));
+  const pad = Array.from({ length: 7 - cells.length }, () => ({
+    dateLabel: "",
+  }));
   return [...cells, ...pad];
 }
 
@@ -33,7 +39,9 @@ describe("<MonthCalendarGrid>", () => {
           week([
             {
               dateLabel: "8",
-              pills: [{ href: "/webinars/x", time: "18:00", title: "Кардиология" }],
+              pills: [
+                { href: "/webinars/x", time: "18:00", title: "Кардиология" },
+              ],
             },
           ]),
         ]}
@@ -92,7 +100,14 @@ describe("<MonthCalendarGrid>", () => {
             {
               dateLabel: "7 · сегодня",
               today: true,
-              pills: [{ href: "/webinars/l", time: "19:00", title: "Эфир", live: true }],
+              pills: [
+                {
+                  href: "/webinars/l",
+                  time: "19:00",
+                  title: "Эфир",
+                  live: true,
+                },
+              ],
             },
           ]),
         ]}
@@ -108,7 +123,9 @@ describe("<MonthCalendarGrid>", () => {
         weekdays={WEEKDAYS}
         liveLabel="В эфире"
         legend={LEGEND}
-        weeks={[week([{ dateLabel: "1", note: "2 эфира · прошли", mutedDate: true }])]}
+        weeks={[
+          week([{ dateLabel: "1", note: "2 эфира · прошли", mutedDate: true }]),
+        ]}
       />,
     );
     expect(screen.getByText("2 эфира · прошли")).toBeInTheDocument();
@@ -128,7 +145,12 @@ describe("<MonthCalendarGrid>", () => {
               dateLabel: "8",
               pills: [
                 { href: "/webinars/x", time: "18:00", title: "Кардиология" },
-                { href: "/webinars/l", time: "19:00", title: "Эфир", live: true },
+                {
+                  href: "/webinars/l",
+                  time: "19:00",
+                  title: "Эфир",
+                  live: true,
+                },
               ],
             },
           ]),
@@ -160,8 +182,13 @@ describe("<MonthCalendarGrid>", () => {
           week([
             {
               dateLabel: "8",
-              pills: [{ href: "/webinars/x", time: "18:00", title: "Кардиология" }],
-              more: { href: "/webinars?month=2026-07#day-2026-07-08", label: "+2 ещё" },
+              pills: [
+                { href: "/webinars/x", time: "18:00", title: "Кардиология" },
+              ],
+              more: {
+                href: "/webinars?month=2026-07#day-2026-07-08",
+                label: "+2 ещё",
+              },
             },
             { dateLabel: "1", note: "2 эфира · прошли", mutedDate: true },
           ]),
@@ -187,7 +214,12 @@ describe("<MonthCalendarGrid>", () => {
               dateLabel: "8",
               pills: [
                 { href: "/webinars/x", time: "18:00", title: "Кардиология" },
-                { href: "/webinars/l", time: "19:00", title: "Эфир", live: true },
+                {
+                  href: "/webinars/l",
+                  time: "19:00",
+                  title: "Эфир",
+                  live: true,
+                },
               ],
             },
           ]),
@@ -264,5 +296,74 @@ describe("<MonthCalendarGrid>", () => {
     );
     expect(screen.queryByTestId("prev-month-link")).toBeNull();
     expect(screen.getByTestId("next-month-link")).toBeInTheDocument();
+  });
+});
+
+describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
+  const pills = [
+    {
+      href: "/e/a",
+      time: "10:00",
+      title: "Очная",
+      format: "offline" as const,
+      formatLabel: "Очно",
+    },
+    {
+      href: "/e/b",
+      time: "12:00",
+      title: "Гибридная",
+      format: "hybrid" as const,
+      formatLabel: "Очно и онлайн",
+    },
+    {
+      href: "/e/c",
+      time: "14:00",
+      title: "Онлайн",
+      format: "online" as const,
+      formatLabel: "Онлайн",
+    },
+  ];
+
+  it("019 EARS-2: an outline pin marks in person, a filled pin hybrid, none online — each with the word for screen readers", () => {
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={LEGEND}
+        weeks={[week([{ dateLabel: "8", pills }])]}
+      />,
+    );
+    const [offline, hybrid, online] = pills.map((pill) =>
+      screen.getByRole("link", { name: new RegExp(pill.title) }),
+    );
+    expect(offline!.querySelector("svg")!.getAttribute("fill")).toBe("none");
+    expect(hybrid!.querySelector("svg")!.getAttribute("fill")).toBe(
+      "currentColor",
+    );
+    expect(online!.querySelector("svg")).toBeNull();
+    expect(offline).toHaveAccessibleName(/^Очно, 10:00 · Очная/);
+    expect(hybrid).toHaveAccessibleName(/^Очно и онлайн, 12:00 · Гибридная/);
+    expect(online).toHaveAccessibleName(/^Онлайн, 14:00 · Онлайн/);
+  });
+
+  it("019 EARS-2: the legend adds the in-person and hybrid icons after the past entry", () => {
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={{ ...LEGEND, offline: "Очно", hybrid: "Очно и онлайн" }}
+        weeks={[week([{ dateLabel: "8" }])]}
+      />,
+    );
+    const legend = screen.getByTestId("grid-legend");
+    const entries = [...legend.children].map((entry) => entry.textContent);
+    expect(entries).toEqual([
+      LEGEND.live,
+      LEGEND.planned,
+      LEGEND.past,
+      "Очно",
+      "Очно и онлайн",
+    ]);
+    expect(legend.querySelectorAll("svg")).toHaveLength(2);
   });
 });

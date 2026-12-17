@@ -33,7 +33,7 @@ function resolveZoneAs(timeZone: string) {
 const row = (over: Partial<MyEventItem>): MyEventItem => ({
   eventId: "11111111-1111-4111-8111-111111111111",
   slug: "online-row",
-  title: "Онлайн",
+  title: "Онлайн-разбор",
   school: "Школа",
   // 19:00 МСК, 23:00 in Novosibirsk (UTC+7).
   startsAt: "2026-07-16T16:00:00.000Z",
@@ -50,7 +50,7 @@ const PROPS = {
     row({
       eventId: "22222222-2222-4222-8222-222222222222",
       slug: "offline-row",
-      title: "Очно",
+      title: "Очный разбор",
       participationFormat: "offline",
     }),
   ],
@@ -73,7 +73,7 @@ describe("004 EARS-12 «Мои события» times (gate row 26)", () => {
     const { container } = render(createElement(MyEventsList, PROPS));
     // Both rows share the instant: 23:00 can only be the online row in the
     // viewer zone, 19:00 МСК only the offline row (the server render had no 23:00).
-    expect(screen.getByText("Онлайн")).toBeTruthy();
+    expect(screen.getByText("Онлайн-разбор")).toBeTruthy();
     const text = container.textContent ?? "";
     expect(text).toContain("23:00");
     expect(text).toContain("GMT+7");

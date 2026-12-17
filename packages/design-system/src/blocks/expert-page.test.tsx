@@ -66,7 +66,12 @@ describe("ExpertHero", () => {
     expect(hero.getAllByText(same)).toHaveLength(1);
     hero.unmount();
     render(
-      <ExpertCard name="А" initials="А" role={same} credentials={` ${same} `} />,
+      <ExpertCard
+        name="А"
+        initials="А"
+        role={same}
+        credentials={` ${same} `}
+      />,
     );
     expect(screen.getAllByText(same)).toHaveLength(1);
   });

@@ -50,20 +50,19 @@ import { ParticipationService } from "./participation.service.js";
 import { EventsLiveService } from "./events-live.service.js";
 
 /**
- * 020 EARS-2 (#1765) — the ACADEMY host's «вокруг события» table. Every entry
- * is `null` because academy.doctor.school mounts none of these routes: there is
- * no public school page, no public expert page and no community screen on this
- * host today (`#d-school` / `#d-community` are unbuilt two-site-IA screens —
- * `specs/product/two-site-ia/functional-map-ru.md` L42, L46, L106, L123). A
- * `null` path drops the key, so the page renders the school and the speaker
- * names as plain text: absent, never dead (EARS-2 / EARS-19).
+ * 020 EARS-2 (#1765) — the ACADEMY host's «вокруг события» table. A speaker's
+ * name leads to the expert page (031 EARS-16). There is no public school page
+ * and no community screen on academy.doctor.school today (`#d-school` /
+ * `#d-community` are unbuilt two-site-IA screens —
+ * `specs/product/two-site-ia/functional-map-ru.md` L42, L46, L106, L123): a
+ * `null` path drops the key, so the school is plain text — absent, never dead
+ * (EARS-2 / EARS-19).
  */
-const ACADEMY_AROUND_ROUTES: AroundEventRoutes = {
+export const ACADEMY_AROUND_ROUTES: AroundEventRoutes = {
   // No public school page on academy.doctor.school yet (#d-school, unbuilt).
   schoolPath: () => null,
-  // No public expert page on this host yet — `apps/admin/app/experts` is
-  // operator CRUD, not a public surface.
-  expertPath: () => null,
+  // Speakers are already only public experts (012 EARS-8), so the page opens.
+  expertPath: ({ slug }) => `/experts/${slug}`,
   // No community screen on this host yet (#d-community, unbuilt).
   communityPath: () => null,
 };

@@ -1,9 +1,6 @@
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
-import {
-  EXPERT_PAST_BROADCASTS_FIRST,
-  type RawQueryRecord,
-} from "@ds/schemas";
+import { EXPERT_PAST_BROADCASTS_FIRST, type RawQueryRecord } from "@ds/schemas";
 import { ExpertSection } from "@ds/design-system/blocks";
 import { readShownCount } from "@ds/listing/server";
 

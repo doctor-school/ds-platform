@@ -147,8 +147,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(doctor.statusCode).toBe(200);
         // Deep-equal, not merely both-200: one read model means there is exactly
         // one body to return, and any storefront-local mapping would show up
-        // here as a divergence.
-        expect(doctor.json()).toEqual(academy.json());
+        // here as a divergence. Only `links` is each host's own (EARS-2).
+        const content = (res: typeof academy) => {
+          const { links: _links, ...body } = res.json() as { links: unknown };
+          return body;
+        };
+        expect(content(doctor)).toEqual(content(academy));
         expect((doctor.json() as { id: string }).id).toBe(id);
       },
     );
@@ -270,7 +274,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(body.seatsLeft).toBeNull();
     });
 
-    it("020 EARS-2.3: both hosts return links with every key absent today, and the body never varies with the viewer", async () => {
+    it("020 EARS-2.3: both hosts return links without a key for a screen they do not have, and the body never varies with the viewer", async () => {
       const { slug } = await seedEvent({ state: "published" });
 
       const academy = await app.inject({
@@ -282,10 +286,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         url: `/v1/storefront/doctor/events/${slug}`,
       });
 
-      // Neither storefront mounts a school page, an expert page or a community
-      // screen today, so every destination resolves ABSENT — no key, and above
-      // all no `null` href a client could render as a dead control (EARS-2 /
-      // EARS-19). The array is empty rather than a list of empty hrefs.
+      // Neither storefront mounts a school page or a community screen, so those
+      // destinations resolve ABSENT — no key, and above all no `null` href a
+      // client could render as a dead control (EARS-2 / EARS-19).
       for (const res of [academy, doctor]) {
         const body = res.json() as {
           links: {
@@ -295,10 +298,24 @@ describe.skipIf(!process.env.DATABASE_URL)(
           };
         };
         expect(res.statusCode).toBe(200);
-        expect(body.links).toEqual({ speakerPages: [] });
         expect("school" in body.links).toBe(false);
         expect("communityHref" in body.links).toBe(false);
       }
+      // 031 EARS-16 — a speaker's name leads to the expert page on the Academy
+      // and is plain text on doctor.school.
+      type Speakers = {
+        speakers: { expertSlug: string }[];
+        links: { speakerPages: unknown[] };
+      };
+      const onAcademy = academy.json() as Speakers;
+      expect(onAcademy.speakers.length).toBeGreaterThan(0);
+      expect(onAcademy.links.speakerPages).toEqual(
+        onAcademy.speakers.map(({ expertSlug }) => ({
+          speakerKey: expertSlug,
+          href: `/experts/${expertSlug}`,
+        })),
+      );
+      expect((doctor.json() as Speakers).links.speakerPages).toEqual([]);
       // The two hosts each hand the shared resolver their OWN table, and the
       // two tables agree today — so the bodies are still deep-equal.
       expect(doctor.json()).toEqual(academy.json());

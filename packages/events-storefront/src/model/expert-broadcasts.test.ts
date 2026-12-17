@@ -45,9 +45,7 @@ const recording = (state: "montage" | "preparing") => ({
   durationSec: state === "montage" ? 74 * 60 : null,
 });
 
-function page(
-  patch: Partial<ExpertBroadcastsPage> = {},
-): ExpertBroadcastsPage {
+function page(patch: Partial<ExpertBroadcastsPage> = {}): ExpertBroadcastsPage {
   return { live: [], upcoming: [], past: [], pastTotal: 0, ...patch };
 }
 const groupsOf = (value: ExpertBroadcastsPage) =>
@@ -160,9 +158,7 @@ describe("adaptExpertBroadcasts", () => {
       live: [dto(1, { state: "live" })],
       upcoming: [dto(2, { state: "cancelled", audience: "doctors" })],
       past: {
-        data: [
-          dto(3, { state: "ended", recording: recording("preparing") }),
-        ],
+        data: [dto(3, { state: "ended", recording: recording("preparing") })],
         total: 12,
       },
     });

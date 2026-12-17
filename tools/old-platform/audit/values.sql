@@ -17,8 +17,10 @@ set max_parallel_workers_per_gather = 0;
 \pset tuples_only on
 \pset fieldsep ' | '
 
--- An e-mail address or a URL; the type of a settlement written before or after its name.
+-- An e-mail address or a URL.
 \set ADDRESS '[^[:space:]]@[^[:space:]]|://|(^|[[:space:]])www[.]|[a-z0-9-][.](ru|su|com|net|org|info)(/|[[:space:]]|$)'
+-- The type of a settlement written before or after its name. A settlement name as a key: this type and every sign
+-- that is no letter or digit left out.
 \set PLACE_TYPE '(^|[^а-я])(г|город|пос|п|с|д|пгт|рп|ст-ца)(?![а-я])[.]?'
 
 -- Parts shared by several queries. A read-only session cannot create a view, so each part is a psql variable.
@@ -174,7 +176,6 @@ s as (
   select x.uid, 'specialty (bubble)', specialties, null, null, null
   from raw_bubble.users t join x on se = 'users' and sid = t."unique id"
 ),
--- A settlement name as a key: the type of the place and every sign that is no letter or digit left out.
 c as materialized (
   select domain::text d, source_value sv, target_id, review_status::text rs
   from value_crosswalk

@@ -5,7 +5,13 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Authenticated, useCustom, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Badge, Button, Link as DsLink } from "@ds/design-system";
+import {
+  Alert,
+  Badge,
+  Button,
+  Link as DsLink,
+  SaveRefusal,
+} from "@ds/design-system";
 import type {
   ProjectOutputKindAdminDetail,
   ProjectOutputKindAdminList,
@@ -14,7 +20,6 @@ import type {
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { ProjectOutputKindForm } from "@/components/project-output-kind-form";
-import { SaveRefusal } from "@/components/save-refusal";
 import {
   outputKindHolders,
   refusedFields,
@@ -106,10 +111,7 @@ export default function ProjectOutputKindDetailPage() {
             </p>
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="output-kind-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="output-kind-error">
                 <p>{t(errorKey)}</p>
                 {holders.length > 0 ? (
                   <ul

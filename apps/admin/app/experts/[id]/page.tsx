@@ -11,6 +11,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  SaveRefusal,
 } from "@ds/design-system";
 import type { ExpertAdminDetail, TaxonomyStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
@@ -20,7 +21,6 @@ import { ExpertLifecycleActions } from "@/components/expert-lifecycle-actions";
 import { EventExpertsPanel } from "@/components/event-experts-panel";
 import { ProjectExpertsPanel } from "@/components/project-experts-panel";
 import { PublishAction } from "@/components/publish-action";
-import { SaveRefusal } from "@/components/save-refusal";
 import { publishBlockers, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { expertsUrl, type UpdateExpertVars } from "@/providers/data-provider";
 
@@ -97,10 +97,7 @@ export default function ExpertDetailPage() {
             </div>
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="update-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="update-error">
                 {t(errorKey)}
               </SaveRefusal>
             ) : saved ? (

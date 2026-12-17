@@ -12,6 +12,7 @@ import {
   Checkbox,
   Input,
   Link as DsLink,
+  SaveRefusalLine,
 } from "@ds/design-system";
 import {
   Sheet,
@@ -40,7 +41,6 @@ import {
 } from "@ds/schemas";
 import { SettlementCombobox } from "@/components/settlement-combobox";
 import { SpecialtyCombobox } from "@/components/specialty-combobox";
-import { SaveRefusalLine } from "@/components/save-refusal";
 import { deskEntryFailure } from "@/lib/congress-roster";
 import {
   DeskRegistrationFormSchema,

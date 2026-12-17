@@ -11,6 +11,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  SaveRefusal,
 } from "@ds/design-system";
 import type { OrganisationAdminDetail, TaxonomyStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
@@ -18,7 +19,6 @@ import { BackToList } from "@/components/back-to-list";
 import { OrganisationForm } from "@/components/organisation-form";
 import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { PublishAction } from "@/components/publish-action";
-import { SaveRefusal } from "@/components/save-refusal";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import {
   organisationsUrl,
@@ -101,10 +101,7 @@ export default function OrganisationDetailPage() {
             </div>
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="update-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="update-error">
                 {t(errorKey)}
               </SaveRefusal>
             ) : saved ? (

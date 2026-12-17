@@ -28,11 +28,9 @@ import {
   Input,
   Label,
   NativeSelect,
+  SaveRefusal,
 } from "@ds/design-system";
-import type {
-  AppliedFilter,
-  DataTableColumn,
-} from "@ds/design-system/blocks";
+import type { AppliedFilter, DataTableColumn } from "@ds/design-system/blocks";
 import {
   Form,
   FormControl,
@@ -106,10 +104,9 @@ export function RecordingsPanel({
    * every admin list has (`q` / `status` / `includeRetired` / the page), and a
    * resource facet reaches the composition as `extraFilters` plus a chip.
    */
-  const [listQuery, setListQuery] =
-    useState<AdminDataListQueryState<RecordingStatus>>(
-      ADMIN_DATA_LIST_INITIAL_QUERY,
-    );
+  const [listQuery, setListQuery] = useState<
+    AdminDataListQueryState<RecordingStatus>
+  >(ADMIN_DATA_LIST_INITIAL_QUERY);
   const [kind, setKind] = useState<RecordingKind | "">("");
   // Server-backed, never a client-side filter over a full roster: the URL IS the
   // query, so what the operator sees is what the database matched and `total` is
@@ -133,7 +130,8 @@ export function RecordingsPanel({
      */
     queryOptions: { placeholderData: keepPreviousData },
   });
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  // An object, so a repeated refusal of the same kind is a new one (#4753).
+  const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
   /**
@@ -145,7 +143,7 @@ export function RecordingsPanel({
    * manual reload — the bar would be showing a precondition that no longer holds.
    */
   function announce(toastKey: string) {
-    setErrorKey(null);
+    setRefusal(null);
     setNoticeKey(toastKey);
     void query.refetch();
     onEventChanged();
@@ -153,7 +151,7 @@ export function RecordingsPanel({
 
   function fail(error: unknown, fallbackKey: string) {
     setNoticeKey(null);
-    setErrorKey(taxonomyErrorKey(error, fallbackKey));
+    setRefusal({ messageKey: taxonomyErrorKey(error, fallbackKey) });
   }
 
   // The QUERY is the source of presence, not `result`: Refine's `result.data`
@@ -307,10 +305,10 @@ export function RecordingsPanel({
         <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       )}
 
-      {errorKey ? (
-        <Alert variant="danger" data-testid="recordings-command-error">
-          {t(errorKey)}
-        </Alert>
+      {refusal ? (
+        <SaveRefusal attempt={refusal} data-testid="recordings-command-error">
+          {t(refusal.messageKey)}
+        </SaveRefusal>
       ) : noticeKey ? (
         <Alert variant="success" data-testid="recordings-notice">
           {t(noticeKey)}
@@ -525,7 +523,6 @@ function KindSlot({
     </section>
   );
 }
-
 
 function Fact({
   label,

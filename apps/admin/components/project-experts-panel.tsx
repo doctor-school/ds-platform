@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useCustom, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Badge, Button, Switch } from "@ds/design-system";
+import { Alert, Badge, Button, Switch, SaveRefusal } from "@ds/design-system";
 import { Combobox } from "@ds/design-system/blocks";
 import type {
   CreateProjectExpertRequest,
@@ -72,7 +72,8 @@ export function ProjectExpertsPanel({
 }) {
   const t = useTranslations();
   const [showRetired, setShowRetired] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  // An object, so a repeated refusal of the same kind is a new one (#4753).
+  const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
   const listUrl = projectExpertsUrl.list({
@@ -94,7 +95,7 @@ export function ProjectExpertsPanel({
   );
 
   function announce(toastKey: string) {
-    setErrorKey(null);
+    setRefusal(null);
     setNoticeKey(toastKey);
     void query.refetch();
     if (mode === "project") void curatorOccupancy.refetch();
@@ -106,7 +107,7 @@ export function ProjectExpertsPanel({
     context?: TaxonomyErrorContext,
   ) {
     setNoticeKey(null);
-    setErrorKey(taxonomyErrorKey(error, fallbackKey, context));
+    setRefusal({ messageKey: taxonomyErrorKey(error, fallbackKey, context) });
   }
 
   if (query.isLoading) {
@@ -137,10 +138,13 @@ export function ProjectExpertsPanel({
         {t(`projectExperts.description.${mode}`)}
       </p>
 
-      {errorKey ? (
-        <Alert variant="danger" data-testid="project-experts-command-error">
-          {t(errorKey)}
-        </Alert>
+      {refusal ? (
+        <SaveRefusal
+          attempt={refusal}
+          data-testid="project-experts-command-error"
+        >
+          {t(refusal.messageKey)}
+        </SaveRefusal>
       ) : noticeKey ? (
         <Alert variant="success" data-testid="project-experts-notice">
           {t(noticeKey)}

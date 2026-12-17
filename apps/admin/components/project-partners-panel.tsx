@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useCustom } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Badge, Button, Switch } from "@ds/design-system";
+import { Alert, Badge, Button, Switch, SaveRefusal } from "@ds/design-system";
 import type {
   OrganisationAdminDetail,
   ProjectAdminDetail,
@@ -66,7 +66,8 @@ export function ProjectPartnersPanel({
 }) {
   const t = useTranslations();
   const [showRetired, setShowRetired] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  // An object, so a repeated refusal of the same kind is a new one (#4753).
+  const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
   const listUrl = projectPartnersUrl.list({
@@ -93,7 +94,7 @@ export function ProjectPartnersPanel({
   }
 
   function announce(toastKey: string) {
-    setErrorKey(null);
+    setRefusal(null);
     setNoticeKey(toastKey);
     reload();
   }
@@ -104,7 +105,7 @@ export function ProjectPartnersPanel({
     context?: TaxonomyErrorContext,
   ) {
     setNoticeKey(null);
-    setErrorKey(taxonomyErrorKey(error, fallbackKey, context));
+    setRefusal({ messageKey: taxonomyErrorKey(error, fallbackKey, context) });
   }
 
   if (query.isLoading) {
@@ -147,10 +148,13 @@ export function ProjectPartnersPanel({
         {t(`projectPartners.description.${mode}`)}
       </p>
 
-      {errorKey ? (
-        <Alert variant="danger" data-testid="project-partners-command-error">
-          {t(errorKey)}
-        </Alert>
+      {refusal ? (
+        <SaveRefusal
+          attempt={refusal}
+          data-testid="project-partners-command-error"
+        >
+          {t(refusal.messageKey)}
+        </SaveRefusal>
       ) : noticeKey ? (
         <Alert variant="success" data-testid="project-partners-notice">
           {t(noticeKey)}

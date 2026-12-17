@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Authenticated } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Button, Input, Label } from "@ds/design-system";
+import { Button, Input, Label, SaveRefusal } from "@ds/design-system";
 import { FormActions, FormFieldGroup } from "@ds/design-system/blocks";
 import { FormError } from "@ds/design-system/form";
 import type { LearningSchoolAdmin } from "@ds/schemas";
@@ -12,7 +12,6 @@ import { FIELD_LABEL } from "@ds/learning/admin";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { LearningRelationPicker } from "@/components/learning-relation-picker";
-import { SaveRefusal } from "@/components/save-refusal";
 import { createLearningSchool } from "@/lib/learning-admin-transport";
 import {
   newSchoolFieldErrorKeys,

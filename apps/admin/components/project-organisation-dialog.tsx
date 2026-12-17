@@ -15,6 +15,7 @@ import {
   DialogTrigger,
   NativeSelect,
   Textarea,
+  SaveRefusal,
 } from "@ds/design-system";
 import {
   Form,
@@ -33,7 +34,6 @@ import {
   type UpdateProjectPartnerRequest,
 } from "@ds/schemas";
 import { RelationshipEndpointPicker } from "@/components/relationship-endpoint-picker";
-import { SaveRefusal } from "@/components/save-refusal";
 import {
   projectOrganisationRefusal,
   type ProjectOrganisationField,

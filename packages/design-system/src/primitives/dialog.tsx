@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 
+import { keepFocusOnSaveRefusal } from "../lib/reveal";
 import { cn } from "../lib/utils";
 
 /**
@@ -72,7 +73,14 @@ const DialogContent = React.forwardRef<
   }
 >(
   (
-    { className, children, showCloseButton = true, container, ...props },
+    {
+      className,
+      children,
+      showCloseButton = true,
+      container,
+      onCloseAutoFocus,
+      ...props
+    },
     ref,
   ) => (
     <DialogPortal {...(container ? { container } : {})}>
@@ -87,6 +95,10 @@ const DialogContent = React.forwardRef<
           "focus-visible:outline-none",
           className,
         )}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          keepFocusOnSaveRefusal(event);
+        }}
         {...props}
       >
         {children}

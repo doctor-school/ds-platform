@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import { Authenticated, useCustom, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Badge } from "@ds/design-system";
+import { Alert, Badge, SaveRefusal } from "@ds/design-system";
 import type {
   OrganisationRoleAdminDetail,
   OrganisationRoleAdminList,
@@ -13,7 +13,6 @@ import type {
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { OrganisationRoleForm } from "@/components/organisation-role-form";
-import { SaveRefusal } from "@/components/save-refusal";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { organisationRolesUrl } from "@/providers/data-provider";
 
@@ -91,10 +90,7 @@ export default function OrganisationRoleDetailPage() {
             </p>
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="update-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="update-error">
                 {t(errorKey)}
               </SaveRefusal>
             ) : saved ? (

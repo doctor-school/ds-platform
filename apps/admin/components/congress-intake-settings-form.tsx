@@ -13,6 +13,7 @@ import {
   CardTitle,
   Input,
   Switch,
+  SaveRefusal,
 } from "@ds/design-system";
 import {
   Form,
@@ -26,7 +27,6 @@ import type {
   CongressIntakeSettings,
   CongressSubmissionKind,
 } from "@ds/schemas";
-import { SaveRefusal } from "@/components/save-refusal";
 import {
   INTAKE_KIND_ORDER,
   formatIntakeDay,

@@ -11,6 +11,7 @@ import {
   Label,
   MediaDropzone,
   Textarea,
+  reveal,
 } from "@ds/design-system";
 import {
   Combobox,
@@ -37,7 +38,6 @@ import {
 } from "@ds/schemas";
 import { ExpertFormSchema, type ExpertFormFields } from "@/lib/form-schemas";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
-import { reveal } from "@/lib/reveal";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useAcademyPublicUrl } from "@/components/academy-origin-provider";
 import { useServerCombobox } from "@/lib/use-server-combobox";

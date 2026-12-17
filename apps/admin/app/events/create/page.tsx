@@ -5,12 +5,11 @@ import { useRouter } from "next/navigation";
 import { Authenticated, useCreate, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import NextLink from "next/link";
-import { Link } from "@ds/design-system";
+import { Link, SaveRefusal } from "@ds/design-system";
 import type { CreateEventProjectRequest, EventAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { EventForm } from "@/components/event-form";
-import { SaveRefusal } from "@/components/save-refusal";
 import { eventCreateVars } from "@/lib/event-create-vars";
 import { useAdminAccess } from "@/lib/use-admin-access";
 import {
@@ -59,10 +58,7 @@ export default function CreateEventPage() {
           </SaveRefusal>
         ) : null}
         {unlinked ? (
-          <SaveRefusal
-            className="mb-4"
-            data-testid="project-link-error"
-          >
+          <SaveRefusal className="mb-4" data-testid="project-link-error">
             <p>{t("events.errors.projectLinkFailed")}</p>
             <Link asChild>
               <NextLink href={`/events/${unlinked}`}>

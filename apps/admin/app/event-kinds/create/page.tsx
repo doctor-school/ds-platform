@@ -8,7 +8,7 @@ import type { EventKindAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { EventKindForm } from "@/components/event-kind-form";
-import { SaveRefusal } from "@/components/save-refusal";
+import { SaveRefusal } from "@ds/design-system";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { CreateEventKindVars } from "@/providers/data-provider";
 

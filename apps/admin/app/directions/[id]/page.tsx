@@ -10,6 +10,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  SaveRefusal,
 } from "@ds/design-system";
 import type { DirectionAdminDetail, TaxonomyStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
@@ -18,7 +19,6 @@ import { DirectionForm } from "@/components/direction-form";
 import { DirectionLifecycleActions } from "@/components/direction-lifecycle-actions";
 import { EventDirectionsPanel } from "@/components/event-directions-panel";
 import { StatusChip } from "@/components/status-chip";
-import { SaveRefusal } from "@/components/save-refusal";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { UpdateDirectionVars } from "@/providers/data-provider";
 
@@ -98,10 +98,7 @@ export default function DirectionDetailPage() {
             />
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="update-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="update-error">
                 {t(errorKey)}
               </SaveRefusal>
             ) : saved ? (

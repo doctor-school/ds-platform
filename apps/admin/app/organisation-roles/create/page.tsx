@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { OrganisationRoleForm } from "@/components/organisation-role-form";
-import { SaveRefusal } from "@/components/save-refusal";
+import { SaveRefusal } from "@ds/design-system";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { organisationRolesUrl } from "@/providers/data-provider";
 

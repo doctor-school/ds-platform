@@ -11,7 +11,7 @@ import type {
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { DirectionSpecialtyForm } from "@/components/direction-specialty-form";
-import { SaveRefusal } from "@/components/save-refusal";
+import { SaveRefusal } from "@ds/design-system";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { directionSpecialtiesUrl } from "@/providers/data-provider";
 import { useDirectionRelationOptions } from "@/lib/direction-relation-options";

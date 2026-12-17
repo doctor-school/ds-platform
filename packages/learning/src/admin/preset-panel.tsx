@@ -9,6 +9,7 @@ import {
   CardContent,
   CardHeader,
   Radio,
+  SaveRefusal,
 } from "@ds/design-system";
 import type {
   LearningEarnedProgress,
@@ -78,6 +79,7 @@ export function PresetPanel({
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refused, setRefused] = useState<string[] | null>(null);
   const [preview, setPreview] = useState<LearningRuleChangePreview | null>(
     null,
@@ -94,7 +96,7 @@ export function PresetPanel({
         // names it), so the choice on screen is the one in force.
         setChosen(p.find((x) => x.name === r.appliedPreset)?.id ?? null);
       })
-      .catch(() => live && setRefused([C.loadFailed]));
+      .catch(() => live && setLoadFailed(true));
     return () => {
       live = false;
     };
@@ -198,14 +200,21 @@ export function PresetPanel({
               </Alert>
             ) : null}
             {done ? <Alert variant="success">{done}</Alert> : null}
+            {loadFailed ? (
+              <Alert variant="danger" data-testid="preset-load-error">
+                <ul className="list-disc pl-5">
+                  <li>{C.loadFailed}</li>
+                </ul>
+              </Alert>
+            ) : null}
             {refused ? (
-              <Alert variant="danger" data-testid="write-refusal">
+              <SaveRefusal data-testid="write-refusal">
                 <ul className="list-disc pl-5">
                   {refused.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
-              </Alert>
+              </SaveRefusal>
             ) : null}
             {presets && presets.length === 0 ? (
               <p className="text-sm text-muted-foreground">{C.presetEmpty}</p>

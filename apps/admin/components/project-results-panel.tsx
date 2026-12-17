@@ -12,6 +12,7 @@ import {
   Input,
   NativeSelect,
   Textarea,
+  SaveRefusal,
 } from "@ds/design-system";
 import { FormActions } from "@ds/design-system/blocks";
 import {
@@ -30,7 +31,6 @@ import {
   type ProjectResults,
   type ReplaceProjectResultsRequestInput,
 } from "@ds/schemas";
-import { SaveRefusal } from "@/components/save-refusal";
 import {
   ProjectResultRowFormSchema,
   type ProjectResultRowFormFields,
@@ -125,7 +125,9 @@ export function ProjectResultsPanel({
 
   const activeKinds: ProjectOutputKindRef[] = kindsResult.data?.data ?? [];
   // The kinds the stored set holds — a retired one stays selectable on its row.
-  const heldKinds = new Map(results.map((r) => [r.outputKind.id, r.outputKind]));
+  const heldKinds = new Map(
+    results.map((r) => [r.outputKind.id, r.outputKind]),
+  );
 
   return (
     <ResultsEditor
@@ -272,9 +274,7 @@ function ResultsEditor({
         </div>
 
         {errorKey ? (
-          <SaveRefusal data-testid="results-error">
-            {t(errorKey)}
-          </SaveRefusal>
+          <SaveRefusal data-testid="results-error">{t(errorKey)}</SaveRefusal>
         ) : saved ? (
           <Alert variant="success" data-testid="results-saved">
             {t("projects.results.saved")}
@@ -420,7 +420,9 @@ function ResultsEditor({
                             id={`result-${index}-url`}
                             type="url"
                             inputMode="url"
-                            placeholder={t("projects.results.storefrontUrlPlaceholder")}
+                            placeholder={t(
+                              "projects.results.storefrontUrlPlaceholder",
+                            )}
                             data-testid={`result-url-${index}`}
                             {...field}
                           />

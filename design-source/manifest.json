@@ -178,15 +178,15 @@
       "remotePath": "project/doctor-docs.dc.html"
     },
     "doctor-feed.dc.html": {
-      "sha256": "261a0a1c53109f21ce961cb7fba7db5d497bed8931dd2b78a1057bb007893ee0",
-      "pulledSha256": "87856ef32589f9b739b5d6d29d96106e919721ebc80935047fbde34b1c75bb9d",
-      "pulledAt": "2026-12-17T04:31:57.777Z",
+      "sha256": "0c724a1e7e9bf13e972e2f801460e6c017cd5d40beb4d96cfbe05c18b62594e7",
+      "pulledSha256": "ac7c368ef885248d81a20244ef97b0099173b2f90c0e574e4749066dc245cdd2",
+      "pulledAt": "2026-12-17T04:44:47.110Z",
       "remotePath": "project/doctor-feed.dc.html"
     },
     "doctor-home.dc.html": {
-      "sha256": "c1bbba1bd7c04f3c09c62b690008babc41aa294853e97168284423993ab6767a",
-      "pulledSha256": "f032921376db916f87eebb207a7e7ef70435cddfb87963a5256a89c2e1320258",
-      "pulledAt": "2026-12-17T04:31:56.794Z",
+      "sha256": "5abc01dca05e7c4c4eadcc50de1a504bb1066a9e8d6606fae6b0c4d13eb56591",
+      "pulledSha256": "a62a0262f420f5f8b59cb0dbca8b9aab76e2274ea3b2d46a714a082d34d924c3",
+      "pulledAt": "2026-12-17T04:44:46.114Z",
       "remotePath": "project/doctor-home.dc.html"
     },
     "doctor-lesson.dc.html": {

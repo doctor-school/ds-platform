@@ -433,8 +433,23 @@ export {
   ExpertCard,
   ExpertCardSkeleton,
   EXPERT_CARD_COPY,
+  distinctCredentials,
 } from "./expert-card";
 export type { ExpertCardProps } from "./expert-card";
+// 031 EARS-2 / EARS-7 (#4827) — the header of the expert page and its sections
+// (`design-source/academy-expert.dc.html`).
+export { ExpertHero } from "./expert-hero";
+export type { ExpertHeroProps } from "./expert-hero";
+export {
+  ExpertProjects,
+  ExpertSection,
+  ExpertSectionSkeleton,
+  expertProjectsHeading,
+} from "./expert-sections";
+export type {
+  ExpertProjectsProps,
+  ExpertSectionProps,
+} from "./expert-sections";
 // 048 EARS-14 / EARS-15 / EARS-16 (#3516) — the Academy home rail
 // «Новости, блог и видео» (`design-source/academy-home.dc.html`).
 export { FeedRail, FEED_RAIL_COPY, FEED_RAIL_SIZES } from "./feed-rail";

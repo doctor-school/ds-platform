@@ -1,5 +1,5 @@
 ---
-"@ds/design-system": minor
+"@ds/design-system": major
 "@ds/events-storefront": minor
 "@ds/doctor": patch
 "@ds/portal": patch

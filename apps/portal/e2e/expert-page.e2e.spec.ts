@@ -154,6 +154,35 @@ test.describe("031 the expert page over the real API", () => {
     await expect(silent).not.toContainText(/запис/i);
   });
 
+  test("031 EARS-3, EARS-4: each broadcast stands once, the cancelled one offers no registration, and no text says who spoke or moderated", async ({
+    page,
+  }) => {
+    await page.goto(`${EXPERT}?count=15`);
+    const section = page.getByRole("region", { name: "Эфиры" });
+    await expect(titles(page, "past")).toHaveCount(12);
+    for (const key of ["live", "upcoming", "past"] as const) {
+      const shown = await titles(page, key).allTextContents();
+      expect(new Set(shown).size, key).toBe(shown.length);
+    }
+
+    const cancelled = group(page, "upcoming")
+      .locator("li")
+      .filter({ hasText: "Отменённый эфир эксперта (эталон)" });
+    await expect(cancelled.getByText("Отменено")).toBeVisible();
+    await expect(cancelled.getByRole("button")).toHaveCount(0);
+    await expect(cancelled).not.toContainText(/запис|регистр/i);
+    const hrefs = await cancelled
+      .getByRole("link")
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+    expect(hrefs.length).toBeGreaterThan(0);
+    for (const href of hrefs)
+      expect(href).toMatch(/golden-expert-page-cancelled/);
+
+    await expect(section).not.toContainText(
+      /спикер|модерат|выступа|модериров|ведущ/i,
+    );
+  });
+
   test("031 EARS-6: only the past broadcasts are paged, and the length survives a reload and «назад»", async ({
     page,
   }) => {

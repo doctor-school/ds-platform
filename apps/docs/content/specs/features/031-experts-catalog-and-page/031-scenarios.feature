@@ -69,7 +69,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     When a guest opens the catalogue and then the expert page
     Then the text stands once on the card and once in the page header
 
-  @rule @EARS-3 @EARS-4
+  @rule @EARS-3 @EARS-4 @proof:api @proof:app-e2e
   Scenario: The broadcasts stand in three groups
     Given an expert with a congress on air for eight hours, two upcoming broadcasts and three past ones
     And the nearest upcoming broadcast has been cancelled

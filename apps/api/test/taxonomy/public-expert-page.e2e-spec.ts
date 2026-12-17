@@ -336,6 +336,40 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
 
+    it("031 EARS-3: a past broadcast the person both speaks at and moderates shall stand once among the past ones and count once", async () => {
+      const { id, slug } = await insertExpert();
+      const older = await insertEvent(id, "ended", -3 * DAY);
+      const twoRoles = await insertEvent(id, "ended", -2 * DAY);
+      const newer = await insertEvent(id, "ended", -DAY, {
+        programRole: "moderator",
+      });
+      // The person's two parts in one broadcast are one programme link: a
+      // second link of the same pair, in the other role, is refused.
+      await expect(
+        insert("event_experts", {
+          event_id: twoRoles,
+          expert_id: id,
+          program_role: "moderator",
+          position: 1,
+        }),
+      ).rejects.toMatchObject({
+        code: "23505",
+        constraint: "event_experts_event_expert_key",
+      });
+      // Another person moderating the same broadcast adds no second item.
+      await insert("event_experts", {
+        event_id: twoRoles,
+        expert_id: (await insertExpert()).id,
+        program_role: "moderator",
+        position: 1,
+      });
+
+      const page = await broadcasts(slug);
+      expect(idsOf(page.past.data)).toEqual([newer, twoRoles, older]);
+      expect(page.past.total).toBe(3);
+      expect([page.live, page.upcoming]).toEqual([[], []]);
+    });
+
     it("031 EARS-3: the length shall cover the past broadcasts only, 5 without one, and the number shall count them all", async () => {
       const { id, slug } = await insertExpert();
       for (let i = 1; i <= 12; i += 1) await insertEvent(id, "ended", -i * DAY);

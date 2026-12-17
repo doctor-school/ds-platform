@@ -20,7 +20,9 @@ For repository work run `pnpm bootstrap` unless supplied and inspect the named t
 
 Keep authorization, readiness and execution separate. Reuse the owner's evidenced quote/source, action and conditions; a handoff claim or review verdict is not owner approval, and preparation is not cutover approval. Ask only for a decision outside existing authorization; routine diagnosis and fixes need no new go. Earlier approval does not cover a CI bypass or a destructive action outside its scope.
 
-Status and clarification questions steer ongoing work: answer briefly, then continue unless the task is canceled or replaced. A blocker holds only dependent actions; continue authorized diagnosis, preparation and independent work. Before asking for approval, prepare the decision and its evidence, and name what the owner must check that the agent could not; what the agent can verify itself is never asked. When authorized work is exhausted or an owner gate is reached inside a live session, post the request with evidence, state what remains and wait for the owner or the external event — time is not consent.
+Status and clarification questions steer ongoing work: answer briefly, then continue unless the task is canceled or replaced. A blocker holds only dependent actions; continue authorized diagnosis, preparation and independent work. Before asking for approval, prepare the decision and its evidence, and name what the owner must check that the agent could not; what the agent can verify itself is never asked. At an owner gate, post the request with evidence; time is not consent.
+
+**Session end.** When the requested work is done or only waits for something outside the session's control (a release, a stand, another session's merge, a date), the final message names one concrete next task — the track's next unclaimed, unblocked `## Tracks` item — and why: below the harness's first context tier as a proposal asking for the owner's word, at or past it as a `handoff-prompt` block. «Nothing is needed from you» alone is not an ending; the task starts only on the owner's word. A merge to `main` ends the agent's part of a change, unless the owner asked for the release itself or its automatic release was refused, failed or rolled back. A post-release check is a record on the Issue (what, from which SHA; open while acceptance needs production) and in the next step, never a session timer or a request to keep the session open. The session still waits for its own PR's CI through the merge.
 
 ## Capability mappings
 
@@ -41,25 +43,25 @@ Claude Design remains the design product; missing required live inventory/sync/c
 
 ## Dispatch, models and context
 
-Roles: `ds-explorer` scouts; `ds-implementer` authors in isolation; `ds-reviewer` independently reviews without fixing; `ds-lander` runs the main-tree tail. Codex inherits model/effort; Claude uses its overlay. Use a general agent with the same contract if a role is unavailable; without dispatch, required independent review is blocked rather than self-reviewed. Procedure scales with the change tier (`.claude/rules/change-tiers.md`): a Ship change (copy, existing data into an existing component, a small presentational tweak) is authored by the lead directly and needs no independent review; Show and Ask changes are dispatched and reviewed.
+Roles: `ds-explorer` scouts; `ds-implementer` authors in isolation; `ds-reviewer` independently reviews without fixing; `ds-lander` runs the main-tree tail. Codex inherits model/effort; Claude uses its overlay. Use a general agent with the same contract if a role is unavailable; without dispatch, required independent review is blocked rather than self-reviewed. Procedure scales with the change tier (`.claude/rules/change-tiers.md`): a Ship change is authored by the lead directly and needs no independent review; Show and Ask changes are dispatched and reviewed.
 
-Proportionate execution: the requested result sets scope and completion evidence — plans, specs, reviews and handoffs do not expand it. Keep valid facts, checks and approvals; repeat only what a relevant change, contradiction or missing proof invalidates. Security, privacy and data safeguards, required review, CI and owner gates stay in place at every scale. A merge, report or subagent return is intermediate while release or other requested work remains. A session ending before the outcome (owner defers, context tier fires, worktree-pinned tail) ends with skill `handoff-prompt` as the final message.
+Proportionate execution: the requested result sets scope and completion evidence — plans, specs, reviews and handoffs do not expand it. Keep valid facts, checks and approvals; repeat only what a relevant change, contradiction or missing proof invalidates. Security, privacy and data safeguards, required review, CI and owner gates stay in place at every scale. A merge, report or subagent return is intermediate while other requested work remains. A session stopping before the outcome (owner defers, context tier, worktree-pinned tail) ends with `handoff-prompt`.
 
-Briefs: `pnpm dispatch:brief <N>`, ownership/worktree, relevant sources, affected checks, outcome/proof/stop. Preserve others' edits. Returns carry the conclusion; details go to the PR or a scratchpad artifact. Redirected command output and temporary files go only to the session's own scratch directory (Claude: its scratchpad; Codex: its temp directory), never into the repository, a worktree or a directory outside them such as `..`. Waves: ≤4–5 Issues, ≤2 layers.
+Briefs: `pnpm dispatch:brief <N>`, ownership/worktree, relevant sources, affected checks, outcome/proof/stop. Redirected command output and temporary files go only to the session's own scratch directory (Claude: its scratchpad; Codex: its temp directory), never into the repository, a worktree or a directory outside them such as `..`. Waves: ≤4–5 Issues, ≤2 layers.
 
 Codex tiers: current observed input / reported `model_context_window` — at 70% finish and checkpoint; at 85% no new dispatch, rotate. Use observed input, not cumulative usage; telemetry missing or over 30 minutes old is advisory `unavailable`, not zero. Claude tiers: CLAUDE.md. Do not fabricate `<subagent_tokens>`.
 
 On ROTATE or exhausted budget: finish the atomic step, commit safe WIP, checkpoint done/remaining/files/branch+SHA/next command/questions, return `ROTATE: <path>`. Re-dispatch a fresh agent, not the exhausted child.
 
-Delegate large interactive browser payloads. The lead owns any Stage-B stand the change tier requires (`.claude/rules/change-tiers.md` → Stage-B and stands); a change with no render surface raises none. Stand briefs carry dev-stand.md's reset/destructive-SQL prohibition and command log; audit it on return. Probe progress with `pnpm dispatch:probe <N>` and returned artifacts.
+Delegate large interactive browser payloads. The lead owns any Stage-B stand the change tier requires. Stand briefs carry dev-stand.md's reset/destructive-SQL prohibition and command log; audit it on return. Probe progress with `pnpm dispatch:probe <N>` and returned artifacts.
 
 ## Shell, verification and evidence
 
-Worktree isolation: AGENTS.md §6. Stage explicit paths and preserve others' files and listeners.
+Stage explicit paths and preserve others' files and listeners.
 
 Use a literal UTF-8 `--body-file` for GitHub multiline text. On secret exposure stop repeating the value, record it and assess rotation within authorization. Post a non-repeatable investigation to its Issue as soon as it concludes.
 
-TDD: meaningful RED before production/guard logic, then GREEN; prose needs no new tests. Select local checks for the affected behavior and reuse valid evidence. Repository PRs still run full lint, applicable static guards and `pnpm pr:preflight <N>`; direct tasks need no install or repo checks. Cite unrelated baseline failures without absorbing their repair; required CI stays blocking. Independent review where applicable + fresh CI + owner evidence precede canonical landing.
+TDD: meaningful RED before production/guard logic, then GREEN; prose needs no new tests. Select local checks for the affected behavior and reuse valid evidence. Repository PRs still run full lint, applicable static guards and `pnpm pr:preflight <N>`; direct tasks need no install or repo checks. Cite unrelated baseline failures without absorbing their repair; required CI stays blocking.
 
 Capacity incidents (disk, quota, limit) close on the measured consumer, not the relief: measure what fills the resource and check each documented claim about that consumption against live data; a repeat of the same class means the previous fix was relief.
 
@@ -75,4 +77,4 @@ Approved repo instruction edits use worktree/PR; personal memory notes stay outs
 
 ## Instruction budget scope
 
-`pnpm lint:instruction-budget` checks both root startup sets, including this reference: Claude adds AGENTS.md + CLAUDE.md + path-less rules; Codex adds root AGENTS.override.md if present, otherwise AGENTS.md. Limits and scope: `tools/lint/instruction-budget-lint.ts` header. Codex never imports CLAUDE.md or Claude rules.
+`pnpm lint:instruction-budget` checks both root startup sets, including this reference; composition and limits: `tools/lint/instruction-budget-lint.ts` header. Codex never imports CLAUDE.md or Claude rules.

@@ -17,7 +17,7 @@ This is the **connective** lifecycle skill. It does not re-implement any step �
 
 ## Scope gate — before tracker or dispatch
 
-Answers, analysis, artifact exports and authorized standard operations run directly: provide the requested result and proportionate evidence, then stop. They do not require an Issue, worktree, PR, dispatch, package install or repository-wide checks merely because the session is in this repository. Preserve maintained sources and apply the operation’s actual safety/authorization gates. For an export use the requested destination (otherwise outside the repository), verify content/destination and return its link.
+Answers, analysis, artifact exports and authorized standard operations run directly: provide the requested result and proportionate evidence, then close per [portable discipline](../../agent-discipline.md) → Session end. They do not require an Issue, worktree, PR, dispatch, package install or repository-wide checks merely because the session is in this repository. Preserve maintained sources and apply the operation’s actual safety/authorization gates. For an export use the requested destination (otherwise outside the repository), verify content/destination and return its link.
 
 Changing a maintained spec, ADR, instruction or runtime source, or explicitly requesting repository integration/publication, enters the normal lifecycle below — first pick its change tier (`.claude/rules/change-tiers.md`). A Ship change takes the short path: the lead authors it inline in a worktree, opens the PR with `Change-tier: ship — <reason>`, records the owner's chat decision as Stage-B, and lands on green CI with no dispatch or Mode (a). Show and Ask run the full lifecycle; Show raises no staging slot, and a change with no render surface — a spec/ADR/test/tooling-only Ask included — has no Stage-B and no slot (`.claude/rules/change-tiers.md` → Stage-B and stands). A request to save text does not by itself request such a change. Preserve the text's language and distinguish review recommendations from accepted decisions.
 
@@ -91,18 +91,18 @@ With APPROVE + green CI, invoke the canonical **`merge-when-green`** skill; pref
 
 Run all four, in order, as part of the **same** merge step — not a separate human ask ("тогда почему ты закрыл задачу?" / "CI прошёл, но задача висит"):
 
-1. **Confirm the Issue closed** — `Closes #N` auto-closes it; verify with `gh issue view <N> --json state`. If it did not close (the keyword was missing), close it explicitly. The iteration summary / result comment on the Issue must carry the `surface-decision-debt` verdict (`[]` or the list) — a merge without it is incomplete, and on a multi-task batch this is per-task, not per-session.
+1. **Confirm the Issue closed** — `Closes #N` auto-closes it; verify with `gh issue view <N> --json state`. If it did not close (the keyword was missing), close it explicitly. An Issue whose acceptance needs production stays open instead (the PR says `Relates #N`, step 2 is skipped) with the post-release check recorded on it. The iteration summary / result comment on the Issue must carry the `surface-decision-debt` verdict (`[]` or the list) — a merge without it is incomplete, and on a multi-task batch this is per-task, not per-session.
 2. **Set board Status = Done** — `node tools/gh/set-board-status.mjs <N> "Done"`. `Closes #N` does **not** move the Projects v2 column (no closed→Done workflow is wired); this is the deterministic helper for the repo-conventions rule «On merge, set the board Status to Done by hand». This step is part of merge, not optional.
 3. **Re-sweep branches/PRs** — `gh pr list` + `git ls-remote --heads origin`; bot branches (`changeset-release/main`, `dependabot/*`, `codeql/*`) can appear post-merge (repo-conventions → _Post-merge inventory re-sweep_).
-4. **Report and stop.** Complete the requested outcome; adjacent work and WARNs do not extend it. Within an authorized continuing wave the next task is the track's next `## Tracks` item, with platform/debt ahead only when it blocks a queue head or is a production incident; `groom-backlog` runs only on an owner-requested triage or an empty queue.
+4. **Report and end the session** per [portable discipline](../../agent-discipline.md) → Session end: the next task is proposed, not started. Complete the requested outcome; adjacent work and WARNs do not extend it. Within an authorized continuing wave the next task is the track's next `## Tracks` item, with platform/debt ahead only when it blocks a queue head or is a production incident; `groom-backlog` runs only on an owner-requested triage or an empty queue.
 
 **Groom/triage deliverable — output contract.** When the groom is a **backlog-triage deliverable presented to the owner** (not just silently picking the next item), it opens with a **product-language synthesis** — current stage · what is burning to release and why · what defers · remaining tech-debt · open forks/contradictions — **then** a grouped full panorama of the backlog, **then** wave-chunking (≤3 PR-cycles per wave). Never lead with a thin wave plan (owner: «где сам триаж?»), and never dump a raw issue registry (owner: «список я вижу сам в GitHub») — the synthesis is the value the tracker cannot show itself.
 
 ## Output
 
-- Issue `#N` CLOSED, with every field complete (kind, milestone, native links, board Status = Done).
+- Issue `#N` CLOSED, with every field complete (kind, milestone, native links, board Status = Done) — or open with its post-release check recorded (step 7.1).
 - PR merged into `main`, head branch deleted, inventory re-swept clean.
-- Requested result reported; stop unless continued backlog work was authorized.
+- Requested result reported with the next step (step 7.4); the next task starts only if continued backlog work was authorized.
 
 ## Failure mode
 

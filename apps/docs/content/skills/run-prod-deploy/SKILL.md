@@ -150,7 +150,7 @@ The target is one of the latest 3 `release-*` Releases, strictly behind the live
 
 ### 5. After a release — the merged-not-deployed nudge
 
-`## Project reality` (bootstrap `pnpm bootstrap`, #939) derives the latest release, the deployed SHA (GitHub Deployment ⋈ `/v1/health`), and the **merged-not-deployed delta** at SessionStart. The delta is information — what the next release ships; when a feature is done, propose the release (§1). A requested release remains unfinished until deployment and required verification are evidenced. If a real gate prevents progress, record the remaining delta and the exact decision/event awaited; a merge, handoff or status report is not release completion.
+`## Project reality` (bootstrap `pnpm bootstrap`, #939) derives the latest release, the deployed SHA (GitHub Deployment ⋈ `/v1/health`), and the **merged-not-deployed delta** at SessionStart. The delta is information — what the next release ships; while auto-deploy is off, propose the release when a feature is done (§1). A release the owner asked for, or an automatic one that was refused, failed or rolled back, remains unfinished until deployment and required verification are evidenced. If a real gate prevents progress, record the remaining delta and the exact decision/event awaited; a merge, handoff or status report is not release completion.
 
 ### 6. Break-glass: `pnpm deploy:prod`
 

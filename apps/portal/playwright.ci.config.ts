@@ -75,6 +75,8 @@ export default defineConfig({
     // 033: «Подать заявку» — gate, form and its states against the session
     // double, the browser's `/v1/me/applications*` calls answered in-spec.
     /[\\/]e2e[\\/]apply\.e2e\.spec\.ts$/,
+    // 031: the expert page with one failed read, against the session double.
+    /[\\/]e2e[\\/]expert-page\.e2e\.spec\.ts$/,
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

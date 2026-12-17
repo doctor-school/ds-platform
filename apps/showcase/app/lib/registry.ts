@@ -163,6 +163,11 @@ export const SHOWCASE_REGISTRY: ShowcaseEntry[] = [
   // 029 EARS-14 (#4513) — the shared expert card (unit-expert-card.dc.html).
   { id: "ExpertCard", section: "blocks" },
   { id: "ExpertCardSkeleton", section: "blocks" },
+  // 031 (#4827) — the Academy expert page (academy-expert.dc.html).
+  { id: "ExpertHero", section: "blocks" },
+  { id: "ExpertSection", section: "blocks" },
+  { id: "ExpertSectionSkeleton", section: "blocks" },
+  { id: "ExpertProjects", section: "blocks" },
   // 048 EARS-13..16 / EARS-19 (#3516) — the shared feed card and the Academy
   //    home rail (unit-feed-card.dc.html, academy-home.dc.html «Новости»).
   { id: "FeedCard", section: "blocks" },

@@ -26,6 +26,11 @@ import {
   LifecycleStepper,
   ExpertCard,
   ExpertCardSkeleton,
+  ExpertHero,
+  ExpertProjects,
+  ExpertSection,
+  ExpertSectionSkeleton,
+  expertProjectsHeading,
   FeedCard,
   FeedCardSkeleton,
   FeedRail,
@@ -86,6 +91,8 @@ import {
   type PasswordRecoveryRequestValues,
   type PasswordRecoveryStage,
   type ExpertCardProps,
+  type ExpertHeroProps,
+  type ExpertProjectsProps,
   type FeedContentCardData,
 } from "@ds/design-system/blocks";
 import type { MyProfile } from "@ds/schemas";
@@ -4861,6 +4868,13 @@ const FEED_ACADEMY_LOGO = (
 
 const EXPERT_CARD_PROPS: PropRow[] = [
   {
+    name: "href",
+    type: "string",
+    required: false,
+    description:
+      "The expert's page. With it the whole card is one link named by the person and the participation line is underlined; without it the card is plain.",
+  },
+  {
     name: "name",
     type: "string",
     required: true,
@@ -4903,7 +4917,7 @@ const EXPERT_CARD_PROPS: PropRow[] = [
     type: "string | null",
     required: false,
     description:
-      "The first public project's title → «Проект «<title>»» as plain text; a title that starts with «Подкаст» or has its own «…» as it is; left out when null.",
+      "The first public project's title → «Проект «<title>»»; a title that starts with «Подкаст» or has its own «…» as it is; left out when null.",
   },
 ];
 
@@ -4945,16 +4959,41 @@ function ExpertCardSection() {
         project: "Подкаст «Кто стоит за брендом»",
       },
     ],
+    [
+      "linked to the expert's page",
+      {
+        href: "#expert",
+        name: "Мария Лебедева",
+        role: "Врач сборной по лёгкой атлетике",
+        credentials: "д.м.н.",
+        affiliation: "Независимый эксперт",
+        photoUrl: null,
+        initials: "МЛ",
+        project: "Школа спортивной медицины",
+      },
+    ],
+    [
+      "linked · photo · no project",
+      {
+        href: "#expert",
+        name: "Олег Синицын",
+        role: "Реабилитолог",
+        photoUrl: EXPERT_SAMPLE_PHOTO,
+        initials: "ОС",
+        project: null,
+      },
+    ],
   ];
   return (
     <BlockSection
       title="Карточка эксперта"
-      exportsLine="ExpertCard — props: name · role · credentials · affiliation · photoUrl · initials · project; ExpertCardSkeleton"
+      exportsLine="ExpertCard — props: href · name · role · credentials · affiliation · photoUrl · initials · project; ExpertCardSkeleton"
     >
       <p className="text-sm text-muted-foreground">
         The ONE shared expert card (029 EARS-14), canvas
-        unit-expert-card.dc.html: a person, never a profession. No link and no
-        figure in this slice; the participation line is plain text.
+        unit-expert-card.dc.html: a person, never a profession, and no figure.
+        With an address the whole card is one link to the expert&apos;s page
+        (031 EARS-15).
       </p>
       <SubRow label="State matrix">
         <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
@@ -4974,6 +5013,150 @@ function ExpertCardSection() {
       </SubRow>
       <SubRow label="Slots / props">
         <PropsTable rows={EXPERT_CARD_PROPS} />
+      </SubRow>
+    </BlockSection>
+  );
+}
+
+const EXPERT_PAGE_PROPS: PropRow[] = [
+  {
+    name: "ExpertHero · expert",
+    type: "PublicExpert (name · professionalRole · credentials · affiliation · bio · photoUrl · initials)",
+    required: true,
+    description:
+      "The person of the public read. An empty field leaves no line; credentials equal to the role are shown once; the biography is split into paragraphs at line breaks.",
+  },
+  {
+    name: "ExpertSection · kicker / heading / headingId / children",
+    type: "string / string / string / ReactNode",
+    required: true,
+    description:
+      "The frame of one section, labelled by its heading. The host mounts it only with content or with the failure of its read.",
+  },
+  {
+    name: "ExpertSectionSkeleton · label",
+    type: "string",
+    required: true,
+    description: "Read out while the section is loading, never drawn.",
+  },
+  {
+    name: "ExpertProjects · projects",
+    type: "PublicExpertProjectItem[] (slug · title · role · outputs)",
+    required: true,
+    description:
+      "One linked row per project: the role is «Куратор» or «Участник», the outputs line is left out when empty.",
+  },
+];
+
+const EXPERT_SAMPLE: ExpertHeroProps["expert"] = {
+  name: "Соколова Анна Викторовна",
+  professionalRole: "Главный врач баскетбольного клуба",
+  credentials: "Травматолог-ортопед, к.м.н.",
+  affiliation: "Независимый эксперт",
+  bio: "Пятнадцать лет работает с профессиональными спортсменами.\nВедёт разборы клинических случаев и отвечает на вопросы коллег.",
+  photoUrl: null,
+  initials: "СА",
+};
+
+const EXPERT_SAMPLE_PHOTO =
+  "data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 10 10%27%3E%3Crect width=%2710%27 height=%2710%27 fill=%27%23D3E8FD%27/%3E%3Ccircle cx=%275%27 cy=%274%27 r=%272%27 fill=%27%232D84F2%27/%3E%3Cpath d=%27M1 10a4 4 0 0 1 8 0z%27 fill=%27%232D84F2%27/%3E%3C/svg%3E";
+
+const EXPERT_PROJECTS_SAMPLE: ExpertProjectsProps["projects"] = [
+  {
+    slug: "sports-medicine-school",
+    title: "Школа спортивной медицины",
+    role: "curator",
+    outputs: ["Курс", "Эфиры"],
+  },
+  {
+    slug: "case-review",
+    title: "Клинический разбор",
+    role: "member",
+    outputs: [],
+  },
+];
+
+/** 031 EARS-2 / EARS-4 / EARS-7 / EARS-8 (#4827) — the expert page (academy-expert.dc.html). */
+function ExpertPageSection() {
+  const heroes: Array<[string, ExpertHeroProps["expert"]]> = [
+    ["all fields · initials", EXPERT_SAMPLE],
+    ["photo", { ...EXPERT_SAMPLE, photoUrl: EXPERT_SAMPLE_PHOTO }],
+    [
+      "role equal to credentials — shown once",
+      {
+        ...EXPERT_SAMPLE,
+        professionalRole: "Травматолог-ортопед",
+        credentials: "Травматолог-ортопед",
+        bio: "",
+      },
+    ],
+    [
+      "only the name",
+      {
+        ...EXPERT_SAMPLE,
+        name: "Петров Игорь Олегович",
+        initials: "ПИ",
+        professionalRole: "",
+        credentials: "",
+        affiliation: "",
+        bio: "",
+      },
+    ],
+  ];
+  return (
+    <BlockSection
+      title="Страница эксперта"
+      exportsLine="ExpertHero · ExpertSection · ExpertSectionSkeleton · ExpertProjects; expertProjectsHeading"
+    >
+      <p className="text-sm text-muted-foreground">
+        The blocks of the Academy expert page (031), canvas
+        academy-expert.dc.html. The broadcasts section mounts the shared event
+        card, and a failed section the plate of the list module, inside the same
+        ExpertSection frame.
+      </p>
+      <SubRow label="ExpertHero">
+        <div className="grid gap-6">
+          {heroes.map(([label, expert]) => (
+            <StateCase key={label} label={label}>
+              <ExpertHero expert={expert} />
+            </StateCase>
+          ))}
+        </div>
+      </SubRow>
+      <SubRow label="ExpertSection + ExpertProjects">
+        <div className="grid gap-6">
+          <StateCase
+            label="several projects"
+            note="with and without the outputs line; the role differs by project"
+          >
+            <div className="px-4">
+              <ExpertSection
+                kicker="Проекты"
+                heading={expertProjectsHeading(EXPERT_PROJECTS_SAMPLE.length)}
+                headingId="showcase-expert-projects"
+              >
+                <ExpertProjects projects={EXPERT_PROJECTS_SAMPLE} />
+              </ExpertSection>
+            </div>
+          </StateCase>
+          <StateCase label="one project">
+            <div className="px-4">
+              <ExpertSection
+                kicker="Проекты"
+                heading={expertProjectsHeading(1)}
+                headingId="showcase-expert-project"
+              >
+                <ExpertProjects projects={EXPERT_PROJECTS_SAMPLE.slice(0, 1)} />
+              </ExpertSection>
+            </div>
+          </StateCase>
+          <StateCase label="ExpertSectionSkeleton">
+            <ExpertSectionSkeleton label="Загружаем проекты" />
+          </StateCase>
+        </div>
+      </SubRow>
+      <SubRow label="Slots / props">
+        <PropsTable rows={EXPERT_PAGE_PROPS} />
       </SubRow>
     </BlockSection>
   );
@@ -5367,6 +5550,7 @@ export function BlocksView({ legalDocument, legalOthers }: BlocksViewProps) {
       <RichTextContentSection />
       <PointsPlateSection />
       <ExpertCardSection />
+      <ExpertPageSection />
       <FeedCardSection />
       <FeedRailSection />
       <AccountProfileCardSection />

@@ -56,6 +56,20 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
     expect(leaf).toHaveAttribute("tabindex", "-1");
   });
 
+  it("EARS-59: a long title has a taller row with air above and below it, and the line runs through that height", () => {
+    const g = snakeGeometry(false);
+    const height = (title: string) =>
+      sectionCurves(buildPathView(pathWith([lessonEvent({ title })])).sections[0]!.nodes, 0, g, null, null).height;
+    const [upTo60, longer] = ["а".repeat(60), "а".repeat(61)];
+    expect(height(longer!) - height(upTo60!)).toBe(88);
+    show(pathWith([lessonEvent({ slug: "a", title: upTo60 }), lessonEvent({ slug: "b", title: longer })]));
+    const [usual, tall] = events();
+    expect(usual!.style.minHeight).toBe("136px");
+    expect(usual).toHaveClass("py-2");
+    expect(tall!.style.minHeight).toBe("224px");
+    expect(tall).toHaveClass("py-10");
+  });
+
   it.each([
     ["live", { state: "live" }, "Идёт сейчас", "Идёт сейчас"],
     ["cancelled", { state: "cancelled" }, "Отменено", "Отменено"],

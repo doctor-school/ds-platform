@@ -67,6 +67,12 @@ routes:
     route: /projects/[slug]
     file: apps/portal/app/projects/[slug]/page.tsx
     status: product-ready
+  # 031 EARS-1…EARS-8, EARS-10 (#4827) — the Academy page of one expert, built
+  # from the Stage-A-approved canvas `design-source/academy-expert.dc.html`.
+  - app: portal
+    route: /experts/[slug]
+    file: apps/portal/app/experts/[slug]/page.tsx
+    status: product-ready
   # 048 EARS-12 (#3514) — the Academy reading page of a material, built from
   # the Stage-A-approved canvas `design-source/academy-material.dc.html`.
   - app: portal

@@ -58,7 +58,7 @@ Skipped vs `do-feature-iteration`:
 
 ## Output
 
-- PR merged, Issue `#N` closed, iteration summary published.
+- PR merged, Issue `#N` closed (reopened when acceptance still needs production: [run-task-lifecycle](../run-task-lifecycle/SKILL.md) step 7.1), iteration summary published.
 
 ## Failure mode
 

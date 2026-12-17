@@ -74,7 +74,7 @@ Never leave a known-broken PR on `main` without a revert or an applicable tracke
 
 ### 1. Pre-flight reads, then the proposal
 
-Run checklist items 1–11 (above); items 4, 6–8 and 11 are the ones the workflow's `preflight` job re-checks (`tools/deploy/release-runner.mjs preflight --sha <sha>`: SHA in `main` · `stage-suite` success · CI green · release gate · migrations non-contracting or carrying a valid register entry · live-broadcast gate · recorded `images-<sha>.json` · the registry still serves its digests). When a feature is done, report it and propose the release in chat — candidate SHA, range (PRs), evidence and each held migration's register verdict — once per feature, never per PR. Wait for the word; a held release ships on that same word when the hold clears.
+Run checklist items 1–11 (above); items 4, 6–8 and 11 are the ones the workflow's `preflight` job re-checks (`tools/deploy/release-runner.mjs preflight --sha <sha>`: SHA in `main` · `stage-suite` success · CI green · release gate · migrations non-contracting or carrying a valid register entry · live-broadcast gate · recorded `images-<sha>.json` · the registry still serves its digests). While auto-deploy is off, when a feature is done, report it and propose the release in chat — candidate SHA, range (PRs), evidence and each held migration's register verdict — once per feature, never per PR — and wait for the word; a held release ships on that same word when the hold clears.
 
 ### 2. Dispatch on the owner's word
 
@@ -150,7 +150,7 @@ The target is one of the latest 3 `release-*` Releases, strictly behind the live
 
 ### 5. After a release — the merged-not-deployed nudge
 
-`## Project reality` (bootstrap `pnpm bootstrap`, #939) derives the latest release, the deployed SHA (GitHub Deployment ⋈ `/v1/health`), and the **merged-not-deployed delta** at SessionStart. The delta is information — what the next release ships; when a feature is done, propose the release (§1). A requested release remains unfinished until deployment and required verification are evidenced. If a real gate prevents progress, record the remaining delta and the exact decision/event awaited; a merge, handoff or status report is not release completion.
+`## Project reality` (bootstrap `pnpm bootstrap`, #939) derives the latest release, the deployed SHA (GitHub Deployment ⋈ `/v1/health`), and the **merged-not-deployed delta** at SessionStart. The delta is information — what the next release ships; while auto-deploy is off, propose the release when a feature is done (§1). A release the owner asked for, or an automatic one that was refused, failed or rolled back, remains unfinished until deployment and required verification are evidenced. If a real gate prevents progress, record the remaining delta and the exact decision/event awaited; a merge, handoff or status report is not release completion.
 
 ### 6. Break-glass: `pnpm deploy:prod`
 

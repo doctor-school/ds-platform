@@ -35,6 +35,7 @@ import {
   OldPlatformPeople,
   PEOPLE_LOCK,
 } from "../../src/old-platform-migration/people/people.service.js";
+import { ACCOUNT_REPAIR_LIMIT } from "../../src/old-platform-migration/people/people-account-check.js";
 import type { PeopleReport } from "../../src/old-platform-migration/people/people-report.js";
 import {
   REPEATED_FAILURES_TO_STOP,
@@ -167,6 +168,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).rows;
       return out;
     };
+    /** A writing run's report as the dry run tells it: that run has no account check (#4894). */
+    const asDry = (r: PeopleReport): PeopleReport => ({
+      ...r,
+      dryRun: true,
+      run: { ...r.run, accounts: null },
+    });
     const noWrites = (r: PeopleReport) => {
       expect(Object.values(r.run.writes).every((n) => n === 0)).toBe(true);
       expect(r.run).toMatchObject({
@@ -297,7 +304,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const dry = await run({ dryRun: true });
       expect(await userOf("full")).toBeUndefined();
       const report = await run();
-      expect({ ...report, dryRun: true }).toEqual(dry);
+      expect(asDry(report)).toEqual(dry);
       expect(report.run).toMatchObject({
         persons: { created: 1, updated: 0, unchanged: 0, failed: 0 },
         failures: {},
@@ -723,7 +730,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await load({ bubbleUsers: [user] });
         const dry = await run({ dryRun: true });
         const report = await run();
-        expect({ ...report, dryRun: true }).toEqual(dry);
+        expect(asDry(report)).toEqual(dry);
         expect(report.run).toMatchObject({
           writes: {
             workplaceAdded: 3,
@@ -852,7 +859,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         });
         const dry = await run({ dryRun: true });
         const report = await run();
-        expect({ ...report, dryRun: true }).toEqual(dry);
+        expect(asDry(report)).toEqual(dry);
         expect(report.run.workplaceLinksRefused).toBe(1);
         expect(await userOf("full")).toMatchObject({
           settlement_id: far.settlement,
@@ -987,7 +994,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           await place(orgs.other, state, ids.settlement);
           const dry = await run({ dryRun: true });
           const report = await run();
-          expect({ ...report, dryRun: true }).toEqual(dry);
+          expect(asDry(report)).toEqual(dry);
           expect(report.run.writes).toMatchObject({
             workplaceAdded: 2,
             workplaceAddedLinked: 1,
@@ -1437,7 +1444,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       const dry = await run({ dryRun: true });
       const report = await run();
-      expect({ ...report, dryRun: true }).toEqual(dry);
+      expect(asDry(report)).toEqual(dry);
       expect(report.run).toMatchObject({
         persons: { created: 4, updated: 2, failed: 0 },
         nameConflicts: 1,
@@ -1450,6 +1457,179 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(await names(who)).toEqual(parts);
       expect(await names("live")).toEqual(["Абрамович", "Анна", "Ивановна"]);
       expect(await names("other")).toEqual([null, null, null]);
+    });
+
+    // ── accounts the IdP made and does not list (#4894) ─────────────────────
+
+    /** The CLI over this file's import, with no waits between the re-reads. */
+    const cli = async (argv: readonly string[]) => {
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+      const args = argv.includes("--check-accounts")
+        ? argv
+        : [`--raw-prefix=${PREFIX}`, ...argv];
+      const code = await runPeopleCli(args, {
+        open: async () => ({
+          people: {
+            run: (o) => people.run({ ...o, checkWaits: [] }),
+            checkAccounts: (o) =>
+              people.checkAccounts({ ...o, checkWaits: [] }),
+          },
+          close: async () => undefined,
+        }),
+        stdout: (s) => void stdout.push(s),
+        stderr: (s) => void stderr.push(s),
+      });
+      return { code, out: JSON.parse(stdout.join("")), err: stderr.join("") };
+    };
+    /** The IdP makes every user and never lists the first `times` it makes for `who`. */
+    const unlisted = (who: string, times = Infinity) => {
+      const create = idp.createUser.bind(idp);
+      let left = times;
+      vi.spyOn(idp, "createUser").mockImplementation(async (input) => {
+        const made = await create(input);
+        if (input.email === mail(who) && left-- > 0)
+          idp.hideFromSearch(made.sub);
+        return made;
+      });
+    };
+
+    it("4894: an account the IdP made and does not list, whose repair the IdP refuses, is reported and fails the exit", async () => {
+      await load({ bubbleUsers: [full()] });
+      unlisted("full");
+      vi.spyOn(idp, "deleteUser").mockRejectedValue(
+        new IdpInvalidArgumentError("not found", 404),
+      );
+      const { code, out, err } = await cli([]);
+      expect(code).toBe(1);
+      expect(err).toContain(
+        "1 accounts the import made are missing at the IdP, 1 not repaired",
+      );
+      const report = out as PeopleReport;
+      expect(report.run.persons).toMatchObject({ created: 1, failed: 0 });
+      expect(report.run.accounts).toEqual({
+        checked: 1,
+        missing: 1,
+        repaired: 0,
+        notRepaired: 1,
+        failures: { "delete:IdpInvalidArgumentError": 1 },
+      });
+    });
+
+    it("4894: a writing run that lost its run lock skips the account check: nothing is deleted at the IdP and the exit stays non-zero", async () => {
+      await load({ bubbleUsers: [full()] });
+      // The run lock is the first connection the run takes.
+      const connect = pool.connect.bind(pool);
+      let lock: pg.PoolClient | undefined;
+      vi.spyOn(pool, "connect").mockImplementationOnce((async () => {
+        lock = await connect();
+        return lock;
+      }) as never);
+      const create = idp.createUser.bind(idp);
+      vi.spyOn(idp, "createUser").mockImplementation(async (input) => {
+        const made = await create(input);
+        idp.hideFromSearch(made.sub);
+        lock?.emit("error", new Error("connection lost"));
+        return made;
+      });
+      const del = vi.spyOn(idp, "deleteUser");
+      const { code, out, err } = await cli([]);
+      expect(code).toBe(1);
+      expect(err).toContain("STOPPED (lock-lost)");
+      expect((out as PeopleReport).run).toMatchObject({
+        stopped: "lock-lost",
+        accounts: null,
+        failures: { "accounts:skipped": 1 },
+      });
+      expect(del).not.toHaveBeenCalled();
+    });
+
+    it("4894: --repair-limit on a writing run reaches the account check: a miss over the default limit is repaired", async () => {
+      // Every account is made and unlisted once, more than the default limit.
+      const n = ACCOUNT_REPAIR_LIMIT + 1;
+      await load({
+        bubbleUsers: [
+          bubble("kept"),
+          ...Array.from({ length: n }, (_, i) => bubble(`p${i}`)),
+        ],
+      });
+      const create = idp.createUser.bind(idp);
+      const hidden = new Set<string>();
+      vi.spyOn(idp, "createUser").mockImplementation(async (input) => {
+        const made = await create(input);
+        if (input.email !== mail("kept") && !hidden.has(input.email)) {
+          hidden.add(input.email);
+          idp.hideFromSearch(made.sub);
+        }
+        return made;
+      });
+      const refused = await cli([]);
+      expect(refused.code).toBe(1);
+      expect((refused.out as PeopleReport).run.accounts).toEqual({
+        checked: n + 1,
+        missing: n,
+        repaired: 0,
+        notRepaired: n,
+        failures: { "refused:over-limit": n },
+      });
+      expect(refused.err).toContain("REFUSED — ");
+      const repaired = await cli(["--check-accounts", `--repair-limit=${n}`]);
+      expect(repaired.code).toBe(0);
+      expect(repaired.out.accounts).toMatchObject({ missing: n, repaired: n });
+    });
+
+    it("4894: the run repairs it — a new IdP user, the account rebound to it, granted, registered once, found — and exits 0", async () => {
+      await load({ bubbleUsers: [full(), bubble("other")] });
+      unlisted("full", 1);
+      const { code, out } = await cli([]);
+      expect(code).toBe(0);
+      expect((out as PeopleReport).run.accounts).toEqual({
+        checked: 2,
+        missing: 1,
+        repaired: 1,
+        notRepaired: 0,
+        failures: {},
+      });
+      const sub = await subOf("full");
+      const account = await userOf("full");
+      expect(account).toMatchObject({ zitadel_sub: sub, deactivated_at: null });
+      expect(await idp.listUsersBySub([sub])).toHaveLength(1);
+      expect(idp.grantedRoles(sub)).toEqual(["doctor_guest"]);
+      expect(await ledger(sub)).toHaveLength(1);
+      // The repaired account is finished: the next run writes nothing to it.
+      vi.restoreAllMocks();
+      noWrites(await run({ checkWaits: [] }));
+    });
+
+    it("4894: --check-accounts repairs the account of an earlier run the sweep closed and opens it again; another closed account stays closed", async () => {
+      await load({ bubbleUsers: [full(), bubble("other")] });
+      expect((await run()).run.accounts).toMatchObject({ missing: 0 });
+      const lost = await userOf("full");
+      const closedOther = await userOf("other");
+      idp.hideFromSearch(lost.zitadel_sub as string);
+      await pool.query(
+        `UPDATE users SET deactivated_at = now() WHERE id = ANY($1::uuid[])`,
+        [[lost.id, closedOther.id]],
+      );
+      const write = vi.spyOn(
+        people as unknown as { write: () => void },
+        "write",
+      );
+      const { code, out } = await cli(["--check-accounts"]);
+      expect(write).not.toHaveBeenCalled();
+      // The database is shared: accounts other suites left, unknown to this
+      // file's IdP, are missing too, and the IdP refuses to delete them.
+      const { checked, missing, repaired, notRepaired } = out.accounts;
+      expect(checked).toBeGreaterThanOrEqual(2);
+      expect([repaired, missing - notRepaired]).toEqual([1, 1]);
+      expect(code).toBe(notRepaired > 0 ? 1 : 0);
+      const account = await userOf("full");
+      expect(account.id).toBe(lost.id);
+      expect(account.zitadel_sub).not.toBe(lost.zitadel_sub);
+      expect(account.zitadel_sub).toBe(await subOf("full"));
+      expect(account.deactivated_at).toBeNull();
+      expect((await userOf("other")).deactivated_at).not.toBeNull();
+      expect(await idp.getUser(lost.zitadel_sub as string)).toBeNull();
     });
 
     // ── interruption ──────────────────────────────────────────────────────────
@@ -1579,6 +1759,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
                 }
                 return people.run(o);
               },
+              checkAccounts: () => people.checkAccounts({ checkWaits: [] }),
             },
             close: async () => undefined,
           }),

@@ -3,6 +3,7 @@ import {
   type PeopleMatchCounts,
 } from "../cleansing/people-level.js";
 import type { OldPlatformConsentSource } from "./consent-source.js";
+import type { AccountCheckReport } from "./people-account-check.js";
 import type { WriteCounts } from "./people-changes.js";
 import {
   NAME_PARTS,
@@ -132,6 +133,11 @@ export interface PeopleRunReport {
     /** Persons remain: the run that leaves none queues the pairs. */
     readonly postponed: boolean;
   };
+  /**
+   * #4894: the accounts this run made or found at the IdP, looked up there again
+   * by their id after the last person; null in a dry run.
+   */
+  readonly accounts: AccountCheckReport | null;
   readonly failures: Readonly<Record<string, number>>;
   /** Why the run ended before its last person; null when it did not. */
   readonly stopped: string | null;

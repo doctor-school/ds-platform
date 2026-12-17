@@ -3284,6 +3284,33 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
     );
   });
 
+  it("4894: deleteUser deletes the user — DELETE /v2/users/{id}", async () => {
+    const { fetchImpl, calls } = recordingFetch();
+    const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
+    await client.deleteUser("u-1");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("http://idp.test:9080/v2/users/u-1");
+    expect(calls[0]!.method).toBe("DELETE");
+  });
+
+  it("4894: a deleteUser the IdP refuses throws — a 404 is no success, a 5xx is unavailable", async () => {
+    const notFound = new ZitadelIdpClient({
+      ...BASE_CONFIG,
+      fetchImpl: recordingFetch(404).fetchImpl,
+    });
+    await expect(notFound.deleteUser("u-1")).rejects.toMatchObject({
+      constructor: IdpInvalidArgumentError,
+      status: 404,
+    });
+    const down = new ZitadelIdpClient({
+      ...BASE_CONFIG,
+      fetchImpl: recordingFetch(500).fetchImpl,
+    });
+    await expect(down.deleteUser("u-1")).rejects.toBeInstanceOf(
+      IdpUnavailableError,
+    );
+  });
+
   it("EARS-13: password sign-in checks the email under the normalised identifier the per-user window keys on", async () => {
     const { fetchImpl, calls } = recordingFetch();
     const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });

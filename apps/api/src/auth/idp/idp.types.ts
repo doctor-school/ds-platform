@@ -481,6 +481,14 @@ export interface IdpClient {
   /** Create a user; a duplicate identifier returns `alreadyExisted: true`, not a throw. */
   createUser(input: CreateUserInput): Promise<CreatedUser>;
   /**
+   * #4894: delete one user at the IdP, for the people import's repair of an
+   * account the IdP made and never lists. Every refusal throws, a user the IdP
+   * does not know included: the caller reports it, it never reads it as done.
+   * A 4xx is {@link IdpInvalidArgumentError} with its status, anything else
+   * {@link IdpUnavailableError}.
+   */
+  deleteUser(sub: string): Promise<void>;
+  /**
    * #1304: re-establish, against the LIVE IdP, that the principal behind a
    * token-free admin session is still who and what the session record claims —
    * the session is still live and bound to `sub`, the account is still active,

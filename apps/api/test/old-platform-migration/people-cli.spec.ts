@@ -5,15 +5,21 @@ import {
   runPeopleCli,
 } from "../../src/old-platform-migration/people/people.cli.js";
 import type { PeopleRunOptions } from "../../src/old-platform-migration/people/people.service.js";
+import type { AccountCheckReport } from "../../src/old-platform-migration/people/people-account-check.js";
 import type { PeopleReport } from "../../src/old-platform-migration/people/people-report.js";
 import { PeopleRefusal } from "../../src/old-platform-migration/people/source-records.js";
 
 /** #4490 — the `old-platform:people` operator entry. */
-function io(run: (o: PeopleRunOptions) => Promise<PeopleReport>) {
+function io(
+  run: (o: PeopleRunOptions) => Promise<PeopleReport>,
+  checkAccounts: () => Promise<{
+    accounts: AccountCheckReport;
+  }> = async () => ({ accounts: accounts() }),
+) {
   const out: string[] = [];
   const err: string[] = [];
   const close = vi.fn(async () => undefined);
-  const open = vi.fn(async () => ({ people: { run }, close }));
+  const open = vi.fn(async () => ({ people: { run, checkAccounts }, close }));
   return {
     out,
     err,
@@ -26,11 +32,22 @@ function io(run: (o: PeopleRunOptions) => Promise<PeopleReport>) {
     },
   };
 }
+const accounts = (
+  over: Partial<AccountCheckReport> = {},
+): AccountCheckReport => ({
+  checked: 0,
+  missing: 0,
+  repaired: 0,
+  notRepaired: 0,
+  failures: {},
+  ...over,
+});
 const report = (run: Partial<PeopleReport["run"]> = {}) =>
   ({
     run: {
       persons: { failed: 0, remaining: 0 },
       closedUnfinished: 0,
+      accounts: accounts(),
       failures: {},
       stopped: null,
       ...run,
@@ -100,6 +117,64 @@ describe("#4490 old-platform:people CLI", () => {
     expect(await runPeopleCli([], t.io)).toBe(1);
     expect(t.err.join("")).toContain("2 unfinished accounts are deactivated");
     expect(t.err.join("")).not.toContain("failed");
+  });
+
+  it("4894: an account the IdP does not list and the repair could not mend makes the exit non-zero with its reason", async () => {
+    const missed = accounts({
+      checked: 3,
+      missing: 2,
+      repaired: 1,
+      notRepaired: 1,
+      failures: { "delete:IdpInvalidArgumentError": 1 },
+    });
+    const t = io(async () => report({ accounts: missed }));
+    expect(await runPeopleCli([], t.io)).toBe(1);
+    expect(t.err.join("")).toContain(
+      "INCOMPLETE — 2 accounts the import made are missing at the IdP, 1 not repaired",
+    );
+  });
+
+  it("4894: repaired accounts leave the exit 0; a dry run has no check", async () => {
+    const t = io(async () =>
+      report({ accounts: accounts({ checked: 2, missing: 2, repaired: 2 }) }),
+    );
+    expect(await runPeopleCli([], t.io)).toBe(0);
+    expect(t.err).toEqual([]);
+    const dry = io(async () => report({ accounts: null }));
+    expect(await runPeopleCli(["--dry-run"], dry.io)).toBe(0);
+  });
+
+  it("4894: --check-accounts checks and repairs the accounts of earlier runs, writes no person, and exits by the result", async () => {
+    expect(parsePeopleArgs(["--check-accounts"])).toEqual({
+      rawPrefix: "raw_",
+      dryRun: false,
+      checkAccounts: true,
+    });
+    for (const bad of [
+      ["--check-accounts", "--dry-run"],
+      ["--check-accounts", "--limit", "5"],
+      ["--check-accounts", "--check-accounts"],
+    ])
+      expect(() => parsePeopleArgs(bad)).toThrow(/usage/);
+    const run = vi.fn(async () => report());
+    const repaired = io(run, async () => ({
+      accounts: accounts({ checked: 9, missing: 2, repaired: 2 }),
+    }));
+    expect(await runPeopleCli(["--check-accounts"], repaired.io)).toBe(0);
+    expect(run).not.toHaveBeenCalled();
+    expect(JSON.parse(repaired.out.join(""))).toEqual({
+      accounts: accounts({ checked: 9, missing: 2, repaired: 2 }),
+    });
+    const not = io(run, async () => ({
+      accounts: accounts({
+        checked: 9,
+        missing: 2,
+        repaired: 1,
+        notRepaired: 1,
+      }),
+    }));
+    expect(await runPeopleCli(["--check-accounts"], not.io)).toBe(1);
+    expect(not.err.join("")).toContain("1 not repaired");
   });
 
   it("#4490: a refusal prints its reason; any other failure prints the error class only", async () => {

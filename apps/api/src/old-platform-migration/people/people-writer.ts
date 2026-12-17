@@ -48,6 +48,8 @@ export interface PersonTask {
 
 export interface PersonResult {
   readonly userId: string;
+  /** The IdP id of the account. */
+  readonly sub: string;
   /** `closed` — the account was deactivated or retired after the plan; nothing is written. */
   readonly outcome: "created" | "updated" | "unchanged" | "closed";
   readonly changes: ChangeSet;
@@ -104,6 +106,7 @@ export class PeopleWriter {
     if (found) await this.accounts.completePasswordlessAccount(account.sub, []);
     return {
       userId: account.userId,
+      sub: account.sub,
       outcome: found ? "updated" : "created",
       changes,
       foundAtIdp: found,
@@ -142,6 +145,7 @@ export class PeopleWriter {
     if (closed)
       return {
         userId,
+        sub: this.subOf(userId),
         outcome: "closed",
         changes,
         foundAtIdp: false,
@@ -151,6 +155,7 @@ export class PeopleWriter {
       await this.accounts.completePasswordlessAccount(this.subOf(userId), []);
     return {
       userId,
+      sub: this.subOf(userId),
       outcome:
         unfinished !== null || !isEmpty(changes) ? "updated" : "unchanged",
       changes,

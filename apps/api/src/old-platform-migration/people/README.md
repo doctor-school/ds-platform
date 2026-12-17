@@ -6,21 +6,22 @@ The run reads one `READ ONLY` snapshot, groups the source records into persons, 
 
 ## Files
 
-| File                                                    | What                                                                                                                                                                                                         |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `raw-people.ts`                                         | Which raw tables and columns are read; a missing one refuses the run before anything is read.                                                                                                                |
-| `source-fields.ts`                                      | One raw cell → one cleansed field (e-mail, phone, name, birth date, gender, social links, contact lists), counting corrections and unparsed cells in a `Tally`. The rules are `../cleansing/value-rules.ts`. |
-| `response-entries.ts`                                   | The JSON list of people inside `raw_directual.response`.                                                                                                                                                     |
-| `source-records.ts`                                     | `buildSourceRecords` — one `SourceRecord` per person row, id `<system>:<entity>:<source id>`; then the `name-order` rule (`../cleansing/name-order.ts`) over the whole input.                                |
-| `consent-source.ts`                                     | 043 EARS-7 — the consent source of a person.                                                                                                                                                                 |
-| `people-plan.ts`                                        | `planPeople` — live accounts, grouping (`matchPeople`), one `PersonPlan` per person: target, winning values, workplaces, association marks, contacts.                                                        |
-| `people-report.ts`                                      | `peopleReport` — the counts, and the identity every source table must satisfy.                                                                                                                               |
-| `people-changes.ts`                                     | `changesOf` — pure: a person's plan + the account as it stands → the change set; the counts of it.                                                                                                           |
-| `people-pairs.ts`                                       | `accountPairs` — pure: the held pairs of the matcher → pairs of accounts for `merge_candidates`.                                                                                                             |
-| `people-state.ts`                                       | The account rows the run reads and writes, and the two conditions of [Interruption](#interruption).                                                                                                          |
-| `people-writer.ts`                                      | `PeopleWriter` — one person in one audited transaction; the failure classes.                                                                                                                                 |
-| `people.service.ts`                                     | `OldPlatformPeople.run` — the lock, the reads, the order of the work, the report; `.plan` — the plan alone.                                                                                                  |
-| `people.cli.ts` / `people.main.ts` / `people.module.ts` | The operator entry `old-platform:people` and its Nest wiring.                                                                                                                                                |
+| File                                                    | What                                                                                                                                                                                                            |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `raw-people.ts`                                         | Which raw tables and columns are read; a missing one refuses the run before anything is read.                                                                                                                   |
+| `source-fields.ts`                                      | One raw cell → one cleansed field (e-mail, phone, name, birth date, gender, social links, contact lists), counting corrections and unparsed cells in a `Tally`. The rules are `../cleansing/value-rules.ts`.    |
+| `response-entries.ts`                                   | The JSON list of people inside `raw_directual.response`.                                                                                                                                                        |
+| `source-records.ts`                                     | `buildSourceRecords` — one `SourceRecord` per person row, id `<system>:<entity>:<source id>`; then the `name-order` rule (`../cleansing/name-order.ts`) over the whole input.                                   |
+| `consent-source.ts`                                     | 043 EARS-7 — the consent source of a person.                                                                                                                                                                    |
+| `people-plan.ts`                                        | `planPeople` — live accounts, grouping (`matchPeople`), one `PersonPlan` per person: target, winning values, workplaces, association marks, contacts.                                                           |
+| `people-report.ts`                                      | `peopleReport` — the counts, and the identity every source table must satisfy.                                                                                                                                  |
+| `people-changes.ts`                                     | `changesOf` — pure: a person's plan + the account as it stands → the change set; the counts of it.                                                                                                              |
+| `people-pairs.ts`                                       | `accountPairs` — pure: the held pairs of the matcher → pairs of accounts for `merge_candidates`.                                                                                                                |
+| `people-state.ts`                                       | The account rows the run reads and writes, and the two conditions of [Interruption](#interruption).                                                                                                             |
+| `people-writer.ts`                                      | `PeopleWriter` — one person in one audited transaction; the failure classes.                                                                                                                                    |
+| `people-account-check.ts`                               | `checkImportedAccounts` — the accounts looked up again at the IdP by id, and the repair of one it made and does not list ([Accounts the IdP made and does not list](#accounts-the-idp-made-and-does-not-list)). |
+| `people.service.ts`                                     | `OldPlatformPeople.run` — the lock, the reads, the order of the work, the account check, the report; `.checkAccounts` — the check alone; `.plan` — the plan alone.                                              |
+| `people.cli.ts` / `people.main.ts` / `people.module.ts` | The operator entry `old-platform:people` and its Nest wiring.                                                                                                                                                   |
 
 ## Which rows are persons
 
@@ -118,6 +119,24 @@ A run stopped at any point is finished by the next one: the account ends with on
 - an account put into the database by hand (seeded by SQL, unverified, with none of those rows);
 - the bare row of a registration that was killed, or is still running, between its IdP create and its transaction. Its IdP user holds a password somebody chose. This is safe: both sides hold the same address, the account stays unverified, and the first code entered from that mailbox replaces any password set before it (003 EARS-41), so only the owner of the mailbox reaches the data.
 
+## Accounts the IdP made and does not list
+
+The IdP can accept a create, answer with the new user's id, and never list that user: Zitadel v4.17.3 can skip the user's creation event in its users projection when two creates overlap. The user then exists only in the IdP's event store. Search, the look-up by address and sign-in do not find it, and the account sync closes the `users` row (`deactivated_at`). Only the creation event fills the projection row, so no later write mends it. After its last person a writing run therefore looks up again, by id (`listUsersBySub`, in batches of 500), every account it made and every IdP user it met that an earlier run had made (`people-account-check.ts`). A user that is still absent after the re-reads is a miss. The first re-read comes after 30 s, and three more follow over about 2 min (`ACCOUNT_CHECK_WAITS`).
+
+The repair of a miss takes five steps:
+
+1. The repair deletes the user at the IdP (`DELETE /v2/users/{id}`).
+2. It creates the user again with the account's address and name, exactly as the import does.
+3. It points the account's `users.zitadel_sub` at the new id, and only if the row still holds the old one. The same statement clears `deactivated_at`, so the account is open again.
+4. It gives the new user its `doctor_guest` grant and one `Registered` row.
+5. It looks the new id up the same way.
+
+`users.id` and every row keyed by it stay as they are. If any step fails, the account stays not repaired and its reason is counted in `run.accounts.failures`, for example `delete:IdpInvalidArgumentError` or `create:already-exists`, and the exit is 1. A delete the IdP refuses, a 404 included, is never read as done.
+
+**The ledger after a repair.** The ledger is append-only, so the old id's `auth.register` row stays, and no person holds that id any more. The new id gets its own `Registered` row. That row marks the account as finished (`UNFINISHED_SQL`), so the next run does not complete it a second time. A count of `auth.register` rows joined to `users` by `zitadel_sub` still counts each account once. A count of the bare ledger counts one more row for each repair.
+
+**Accounts of an earlier run.** `--check-accounts` runs the same check and repair over every active account the import owns (`migration_crosswalk` → `users`), closed ones included. It writes no person and takes the same lock. A repaired account is open again. A closed account whose IdP user is listed stays closed.
+
 One failing person is counted by its error class and the run goes on. Persons the IdP refuses as invalid (400, 422) or whose unique value is taken (`BadRequestException`) have nothing written in DS, never stop the run, and neither count nor end a row: they fail again in every run, and the persons behind them are still written. `UNAVAILABLE_FAILURES_TO_STOP` (5) failures in a row of an unreachable IdP or database stop it, and so do `REPEATED_FAILURES_TO_STOP` (25) of any other one class, such as a role grant refused to everyone or a service token the IdP rejects. `AccountClaimed` neither counts nor ends a row. A setting the IdP answers with 400 for everyone, such as a wrong `IDP_ORG_ID`, reads as refused persons: the run goes to the end, writes no account and exits 1. A person with a `blocked` record refuses the run before any write.
 
 ## Run
@@ -131,12 +150,13 @@ sudo docker compose run --rm --no-deps \
 pnpm --filter @ds/api old-platform:people -- [--raw-prefix <prefix>] --dry-run
 ```
 
-| Option                  | Meaning                                                                                 |
-| ----------------------- | --------------------------------------------------------------------------------------- |
-| `--dry-run`             | Report what would be written; write nothing. Without it the command writes.             |
-| `--limit <n>`           | Write only the first n persons that need a write; the rest are `run.persons.remaining`. |
-| `--concurrency <1..16>` | Persons written at once, 4 by default.                                                  |
-| `--raw-prefix <prefix>` | The raw schemas' prefix, `raw_` by default.                                             |
+| Option                  | Meaning                                                                                                                                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dry-run`             | Report what would be written; write nothing. Without it the command writes.                                                                                                                                             |
+| `--limit <n>`           | Write only the first n persons that need a write; the rest are `run.persons.remaining`.                                                                                                                                 |
+| `--concurrency <1..16>` | Persons written at once, 4 by default.                                                                                                                                                                                  |
+| `--raw-prefix <prefix>` | The raw schemas' prefix, `raw_` by default.                                                                                                                                                                             |
+| `--check-accounts`      | Only check and repair, at the IdP, every account the import owns (see «Accounts the IdP made and does not list»); alone, with no other option. One JSON line `{"accounts": …}`; exit 1 when an account is not repaired. |
 
 One run at a time: a second one is refused (a Postgres advisory lock). Progress goes to stderr, counts only.
 
@@ -144,7 +164,7 @@ The process boots `OldPlatformPeopleModule` alone — the database, the IdP clie
 
 The heap cap is required for a full-size run. Measured on a synthetic input of that size (122,241 records + 90,000 accounts, the pure steps without the database reads): about 36 s, peak memory about 1.2 GB; a 1.0 GB heap is too small, and without a cap the process grew to about 2.0 GB.
 
-Run `old-platform:cleanse` first: without its `value_crosswalk` rows every settlement is text only, every specialty unmatched, every association mark text only, and the workplaces of every person with a position wait for a later run. Exit 0 with one JSON line on stdout. Exit 1 with the same line when a person failed, the run stopped or an unfinished account is closed — run it again. Exit 1 with a reason on stderr only when nothing was written (a refusal names tables, columns and counts; any other failure prints the error class only).
+Run `old-platform:cleanse` first: without its `value_crosswalk` rows every settlement is text only, every specialty unmatched, every association mark text only, and the workplaces of every person with a position wait for a later run. Exit 0 with one JSON line on stdout. Exit 1 with the same line when a person failed, the run stopped, an unfinished account is closed or an account the IdP does not list is not repaired — run it again. Exit 1 with a reason on stderr only when nothing was written (a refusal names tables, columns and counts; any other failure prints the error class only).
 
 ## Report (`PeopleReport`)
 
@@ -177,6 +197,7 @@ Counts, rule ids and field names only.
 | `run.workplacesHeld`                                       | accounts whose workplaces are not written because the crosswalk does not hold one of the positions (cleansing not run) or holds it as `queued`; the same on every run until it is decided                                                                                                                                                                                                                                                                                                                                                                                             |
 | `run.membershipLinksTaken`                                 | association marks, just written or stored, with no link because another active membership of the doctor holds their organisation; the same on every run, closed accounts are not counted                                                                                                                                                                                                                                                                                                                                                                                              |
 | `run.pairs`                                                | `queued` now, `registered` before, `sameAccount`, `withoutAccount` (a side skipped, failed or retired), `repeated`; `postponed` when persons remain                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `run.accounts`                                             | `checked` accounts the run made or met at the IdP; `missing`: absent from the IdP on every read; of them `repaired` and `notRepaired`; `failures.<step>:<class>` per repair step; `null` in a dry run. A failed look-up is `run.failures["accounts:<class>"]`                                                                                                                                                                                                                                                                                                                         |
 | `run.failures.<class>`, `run.stopped`                      | failed persons per error class; why the run ended early (`unavailable`, `repeated:<class>`, `lock-lost`, `pairs`), else `null`                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 The same input gives the same plan and report whatever the row order.

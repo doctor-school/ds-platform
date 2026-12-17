@@ -1168,16 +1168,50 @@ export class FakeIdpClient implements IdpClient {
     return this.bySub.get(sub)?.password != null;
   }
 
+  /** #4894: subs the listings skip, and for how many more listings. */
+  private readonly hidden = new Map<string, number>();
+
+  /**
+   * #4894 test control: model a user the IdP made but its users projection does
+   * not hold (Zitadel skipped its `user.human.added`): {@link listUsers} and
+   * {@link listUsersBySub} skip it for the next `listings` reads, every read by
+   * default. It still exists: a create on its address meets it.
+   */
+  hideFromSearch(sub: string, listings = Infinity): void {
+    this.hidden.set(sub, listings);
+  }
+
+  /** Whether a listing shows `sub`; a limited hiding is spent by the read. */
+  private listed(sub: string): boolean {
+    const left = this.hidden.get(sub);
+    if (left === undefined) return true;
+    if (left <= 1) this.hidden.delete(sub);
+    else this.hidden.set(sub, left - 1);
+    return false;
+  }
+
+  deleteUser(sub: string): Promise<void> {
+    if (!this.bySub.has(sub))
+      return Promise.reject(
+        new IdpInvalidArgumentError("fake deleteUser: not found", 404),
+      );
+    this.hidden.delete(sub);
+    this.removeUser(sub);
+    return Promise.resolve();
+  }
+
   listUsers(): Promise<IdpUser[]> {
     return Promise.resolve(
-      [...this.bySub.values()].map((r) => ({
-        sub: r.sub,
-        email: r.email,
-        phone: r.phone,
-        emailVerified: r.emailVerified,
-        phoneVerified: r.phoneVerified,
-        active: r.active,
-      })),
+      [...this.bySub.values()]
+        .filter((r) => this.listed(r.sub))
+        .map((r) => ({
+          sub: r.sub,
+          email: r.email,
+          phone: r.phone,
+          emailVerified: r.emailVerified,
+          phoneVerified: r.phoneVerified,
+          active: r.active,
+        })),
     );
   }
 
@@ -1202,7 +1236,16 @@ export class FakeIdpClient implements IdpClient {
   }
 
   async listUsersBySub(subs: readonly string[]): Promise<IdpUser[]> {
-    return (await this.listUsers()).filter((user) => subs.includes(user.sub));
+    return [...this.bySub.values()]
+      .filter((r) => subs.includes(r.sub) && this.listed(r.sub))
+      .map((r) => ({
+        sub: r.sub,
+        email: r.email,
+        phone: r.phone,
+        emailVerified: r.emailVerified,
+        phoneVerified: r.phoneVerified,
+        active: r.active,
+      }));
   }
 
   /**

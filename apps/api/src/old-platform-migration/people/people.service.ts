@@ -1,8 +1,13 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { Inject, Injectable } from "@nestjs/common";
-import type { DrizzleHandle } from "@ds/db";
-import { sql } from "drizzle-orm";
+import { users, type DrizzleHandle } from "@ds/db";
+import { and, eq, sql } from "drizzle-orm";
 import type pg from "pg";
 
+import { auditContextStore } from "../../audit/audit-context.js";
+import { withRequestAuditContext } from "../../audit/audit-context.tx.js";
+import { IDP_CLIENT, type IdpClient } from "../../auth/idp/idp.types.js";
 import { PasswordlessAccounts } from "../../auth/passwordless-accounts.js";
 import { DRIZZLE_DB, DRIZZLE_POOL } from "../../database/database.tokens.js";
 import { queuePairs, type PairToQueue } from "../cleansing/merge-candidates.js";
@@ -29,6 +34,13 @@ import {
   type Known,
 } from "./people-changes.js";
 import { mergeSurvivors } from "../merge-survivors.js";
+import {
+  ACCOUNT_CHECK_WAITS,
+  checkImportedAccounts,
+  type AccountCheckDeps,
+  type AccountCheckReport,
+  type ImportedAccount,
+} from "./people-account-check.js";
 import { accountPairs } from "./people-pairs.js";
 import {
   planPeople,
@@ -83,7 +95,11 @@ export interface PeopleRunOptions extends PeoplePlanOptions {
   readonly concurrency?: number;
   /** Counts only, every `PROGRESS_EVERY` persons. */
   readonly progress?: (line: string) => void;
+  /** The waits of the account check (`ACCOUNT_CHECK_WAITS`); tests pass none. */
+  readonly checkWaits?: readonly number[];
 }
+
+export type AccountCheckOptions = Pick<PeopleRunOptions, "checkWaits">;
 
 /** Persons written at once, so the IdP is never flooded. */
 export const DEFAULT_CONCURRENCY = 4;
@@ -146,6 +162,11 @@ export class OldPlatformPeople {
     >,
     @Inject(MISSING_IDP_SETTINGS)
     private readonly missingIdp: readonly string[],
+    @Inject(IDP_CLIENT)
+    private readonly idp: Pick<
+      IdpClient,
+      "listUsersBySub" | "deleteUser" | "createUser"
+    >,
   ) {}
 
   /**
@@ -154,6 +175,34 @@ export class OldPlatformPeople {
    */
   async run(options: PeopleRunOptions): Promise<PeopleReport> {
     if (options.dryRun) return this.execute(options, () => null);
+    return this.exclusive((interrupted) => this.execute(options, interrupted));
+  }
+
+  /**
+   * #4894 — the account check of a writing run over every account the import
+   * owns (`migration_crosswalk` → `users`), with its repair: the accounts an
+   * earlier run made before the check existed. It writes no person.
+   */
+  async checkAccounts(
+    options: AccountCheckOptions = {},
+  ): Promise<{ accounts: AccountCheckReport }> {
+    return this.exclusive(async () => {
+      const { rows } = await this.pool.query<ImportedAccount>(
+        `SELECT u.id AS "userId", u.zitadel_sub AS sub
+           FROM users u
+          WHERE u.record_status = 'active'
+            AND EXISTS (SELECT 1 FROM migration_crosswalk x
+                         WHERE x.target_table = 'users' AND x.target_id = u.id)
+          ORDER BY u.id`,
+      );
+      return { accounts: await this.check(rows, options) };
+    });
+  }
+
+  /** One writing run at a time, under the session advisory lock. */
+  private async exclusive<T>(
+    fn: (interrupted: () => string | null) => Promise<T>,
+  ): Promise<T> {
     if (this.missingIdp.length > 0)
       throw new PeopleRefusal(
         `no IdP to write to, not set: ${this.missingIdp.join(", ")}`,
@@ -170,7 +219,7 @@ export class OldPlatformPeople {
       );
       if (!rows[0]!.taken)
         throw new PeopleRefusal("another people import is running");
-      return await this.execute(options, () => lost);
+      return await fn(() => lost);
     } finally {
       await lock
         .query(`SELECT pg_advisory_unlock_all()`)
@@ -328,6 +377,9 @@ export class OldPlatformPeople {
     let finished = 0;
     let closedUnfinished = work.closedUnfinished;
     let stopped: string | null = null;
+    // The IdP users this run made, or met where an earlier run had made them.
+    const made: ImportedAccount[] = [];
+    let accounts: AccountCheckReport | null = null;
 
     const done = (person: PersonPlan, userId: string, changes: ChangeSet) => {
       accountOf.set(person, userId);
@@ -367,6 +419,7 @@ export class OldPlatformPeople {
           if (r.outcome === "closed" && task.unfinished !== null)
             closedUnfinished++;
           if (r.foundAtIdp) foundAtIdp++;
+          if (task.userId === null) made.push({ userId: r.userId, sub: r.sub });
           if (r.finished) finished++;
           done(task.person, r.userId, r.changes);
         } catch (err) {
@@ -415,6 +468,12 @@ export class OldPlatformPeople {
           worker,
         ),
       );
+      try {
+        accounts = await this.check(made, options);
+      } catch (err) {
+        // The look-up itself failed: no account is known to be there.
+        failures.set(`accounts:${failureClass(err)}`, 1);
+      }
     }
 
     const postponed = persons.remaining > 0;
@@ -465,9 +524,55 @@ export class OldPlatformPeople {
       workplacesHeld: work.workplacesHeld,
       membershipLinksTaken: work.membershipLinksTaken,
       pairs,
+      accounts,
       failures: sorted(failures),
       stopped,
     } satisfies PeopleRunReport;
+  }
+
+  /** #4894 — `checkImportedAccounts` over the database and the IdP of this process. */
+  private check(
+    accounts: readonly ImportedAccount[],
+    options: AccountCheckOptions,
+  ): Promise<AccountCheckReport> {
+    const deps: AccountCheckDeps = {
+      idp: this.idp,
+      identity: async (userId) => {
+        const [row] = await this.db
+          .select({
+            email: users.email,
+            firstName: users.firstName,
+            surname: users.surname,
+          })
+          .from(users)
+          .where(eq(users.id, userId));
+        return row ?? null;
+      },
+      // Keyed by the old id too: an account somebody rebound meanwhile is left
+      // alone. Open again: the sweep closed it for the user the IdP did not list.
+      rebind: (userId, oldSub, newSub) =>
+        auditContextStore.run(
+          { actorSub: null, source: "migration" },
+          async () => {
+            const rows = await withRequestAuditContext(this.db, (tx) =>
+              tx
+                .update(users)
+                .set({
+                  zitadelSub: newSub,
+                  deactivatedAt: null,
+                  updatedAt: new Date(),
+                })
+                .where(and(eq(users.id, userId), eq(users.zitadelSub, oldSub)))
+                .returning({ id: users.id }),
+            );
+            return rows.length > 0;
+          },
+        ),
+      complete: (sub) => this.passwordless.completePasswordlessAccount(sub, []),
+      waits: options.checkWaits ?? ACCOUNT_CHECK_WAITS,
+      sleep: (ms) => delay(ms),
+    };
+    return checkImportedAccounts(deps, accounts);
   }
 
   private async queue(pairs: readonly PairToQueue[]): Promise<number> {

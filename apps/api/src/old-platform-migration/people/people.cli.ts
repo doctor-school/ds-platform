@@ -1,23 +1,33 @@
+import type { AccountCheckReport } from "./people-account-check.js";
 import type { PeopleReport } from "./people-report.js";
 import { MAX_CONCURRENCY, type PeopleRunOptions } from "./people.service.js";
 import { PeopleRefusal } from "./source-records.js";
 
-const USAGE = `usage: old-platform:people [--raw-prefix <prefix>] [--limit <n>] [--concurrency <1..${MAX_CONCURRENCY}>] [--dry-run]`;
+const USAGE = `usage: old-platform:people [--raw-prefix <prefix>] [--limit <n>] [--concurrency <1..${MAX_CONCURRENCY}>] [--dry-run] | --check-accounts`;
 const TAG = "[old-platform:people]";
 const PREFIX = /^[a-z_][a-z0-9_]*$/;
 const VALUES = ["--raw-prefix", "--limit", "--concurrency"] as const;
 
-export type PeopleCliOptions = Omit<PeopleRunOptions, "progress">;
+export type PeopleCliOptions = Omit<PeopleRunOptions, "progress"> & {
+  /** #4894: only the account check and repair over every account the import owns. */
+  readonly checkAccounts?: true;
+};
 
 /** A value flag is `--flag <v>` or `--flag=<v>`; pnpm's `--` is ignored. */
 export function parsePeopleArgs(argv: readonly string[]): PeopleCliOptions {
   const given = new Map<string, string>();
   let dryRun = false;
+  let checkAccounts = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
     if (arg === "--") continue;
     if (arg === "--dry-run") {
       dryRun = true;
+      continue;
+    }
+    if (arg === "--check-accounts") {
+      if (checkAccounts) throw new Error(USAGE);
+      checkAccounts = true;
       continue;
     }
     const flag = VALUES.find((f) => arg === f || arg.startsWith(`${f}=`));
@@ -36,17 +46,23 @@ export function parsePeopleArgs(argv: readonly string[]): PeopleCliOptions {
   };
   const limit = count("--limit", Infinity);
   const concurrency = count("--concurrency", MAX_CONCURRENCY);
+  // The check writes no person: a person option has no meaning beside it.
+  if (checkAccounts && (dryRun || given.size > 0)) throw new Error(USAGE);
   return {
     rawPrefix,
     dryRun,
     ...(limit === undefined ? {} : { limit }),
     ...(concurrency === undefined ? {} : { concurrency }),
+    ...(checkAccounts ? { checkAccounts: true as const } : {}),
   };
 }
 
 export interface PeopleCliIo {
   readonly open: () => Promise<{
-    people: { run(o: PeopleRunOptions): Promise<PeopleReport> };
+    people: {
+      run(o: PeopleRunOptions): Promise<PeopleReport>;
+      checkAccounts(): Promise<{ accounts: AccountCheckReport }>;
+    };
     close: () => Promise<void>;
   }>;
   readonly stdout: (s: string) => void;
@@ -74,12 +90,19 @@ export async function runPeopleCli(
   }
   const { people, close } = await io.open();
   try {
+    if (options.checkAccounts) {
+      const checked = await people.checkAccounts();
+      io.stdout(`${JSON.stringify(checked)}\n`);
+      return notRepaired(checked.accounts, io) ? 1 : 0;
+    }
+    const { checkAccounts: _, ...runOptions } = options;
     const report = await people.run({
-      ...options,
+      ...runOptions,
       progress: (line) => io.stderr(`${TAG} ${line}\n`),
     });
     io.stdout(`${JSON.stringify(report)}\n`);
-    const { persons, failures, stopped, closedUnfinished } = report.run;
+    const { persons, failures, stopped, closedUnfinished, accounts } =
+      report.run;
     const failed = stopped !== null || Object.keys(failures).length > 0;
     if (failed)
       io.stderr(
@@ -89,7 +112,8 @@ export async function runPeopleCli(
       io.stderr(
         `${TAG} INCOMPLETE — ${closedUnfinished} unfinished accounts are deactivated or retired; run it again when they are active\n`,
       );
-    return failed || closedUnfinished > 0 ? 1 : 0;
+    const lost = accounts !== null && notRepaired(accounts, io);
+    return failed || closedUnfinished > 0 || lost ? 1 : 0;
   } catch (err) {
     if (err instanceof PeopleRefusal)
       io.stderr(`${TAG} REFUSED — ${err.message}; nothing written\n`);
@@ -101,4 +125,13 @@ export async function runPeopleCli(
   } finally {
     await close();
   }
+}
+
+/** #4894: an account the IdP does not list and the repair did not mend; its reason on stderr. */
+function notRepaired(accounts: AccountCheckReport, io: PeopleCliIo): boolean {
+  if (accounts.notRepaired === 0) return false;
+  io.stderr(
+    `${TAG} INCOMPLETE — ${accounts.missing} accounts the import made are missing at the IdP, ${accounts.notRepaired} not repaired — failed at ${Object.keys(accounts.failures).join(", ")}\n`,
+  );
+  return true;
 }

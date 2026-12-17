@@ -57,10 +57,34 @@ prints `check | count | expected`, and a detail in `N1.*` and `J1.*`.
   nothing, for example because a JSON key has another name.
 - An empty value is never counted as a difference. Where that leaves people out, the
   output says how many (`N4`, `I3.13`, the `unknown region` row of `M1`).
+- A case that a rule of the import intends is left out of the number only where the query
+  proves it for that very row, and the rows left out are counted: in the detail
+  (`empty by a rule: …`) or in an indented `left out` row. A jump there is a finding too.
 - The labels are cited in Issues: do not renumber them. `N1.1` is absent because `N2`
   of `values.sql` asks the same question.
 - `ERROR: <code>` without a text is intended: the text of a failed cast quotes the
   stored value.
+
+## What is left out, and by which rule
+
+The rules are in `apps/api/src/old-platform-migration/{cleansing,people}/README.md`. A
+rule that changes there changes here.
+
+| Check                   | Left out of the number                                                                                                                           | The proof in the query                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `L1 birth_date`, both   | 1970-01-01, a year outside 1900-2026, under 16 at the registration                                                                               | every date the source holds for the person, read as the import reads it                                                                                                                      |
+| `L1 settlement`         | the person's own newer text names another place                                                                                                  | the text is queued or rejected; neither its key nor its candidate is the place of the payload                                                                                                |
+| `L1 surname`            | a label, service junk («нет», «тест», «test»), an address, a value with no letter; a word with a patronymic's ending and no patronymic beside it | the value itself, and the stored patronymic is the same word                                                                                                                                 |
+| `L1 specialty (bubble)` | a title that waits for a reviewer                                                                                                                | its row of `value_crosswalk` is `queued`                                                                                                                                                     |
+| `N1` surname            | «Доктор», «Врач»                                                                                                                                 | they exist as surnames                                                                                                                                                                       |
+| `N2`                    | a surname with a patronymic's ending whose order the person stated                                                                               | the intake payload states the same order                                                                                                                                                     |
+| `N1.2`                  | the payload is the one exchanged                                                                                                                 | its family name has a patronymic's ending and the stored surname has none                                                                                                                    |
+| `N1.3`                  | nothing proves the order                                                                                                                         | the same ending, and the payload has no patronymic                                                                                                                                           |
+| `I3.6`, `I3.7`          | a place linked by the code of the payload                                                                                                        | the payload is the person's, names the place, and the stored link is that of its code; for another text of the place, its crosswalk row gives no link                                        |
+| `I3.11`                 | a workplace linked by the doctor's region                                                                                                        | the only open organisation of the name in the region, derived again from the book; for a company, also its own town, a name not too general (`isGeneralName`) and no namesake that may be it |
+| `P1.5`                  | a placeholder phone number                                                                                                                       | the digits                                                                                                                                                                                   |
+
+`N4` and `I2.11` leave nothing out; they print a split by cause.
 
 ## What may be published
 

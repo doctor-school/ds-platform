@@ -93,6 +93,31 @@ export class IdpUnavailableError extends Error {
   }
 }
 
+/** #4883: the IdP did not answer within the limit of the call; the outcome is unknown. */
+export class IdpDeadlineError extends IdpUnavailableError {
+  constructor(step: string, limitMs: number) {
+    super(`IdP gave no answer within ${limitMs} ms: ${step}`);
+    this.name = "IdpDeadlineError";
+  }
+}
+
+/** #4883: the limits of one IdP call, in milliseconds; tests inject short ones. */
+export interface IdpCallLimits {
+  readonly callMs: number;
+  /**
+   * For a write followed by work that must not be skipped (an accepted code or
+   * a changed password ends the older sessions) and for the bulk reads of the
+   * account sync.
+   */
+  readonly longMs: number;
+}
+
+/** Ten seconds is about nine times the slowest production sign-in (1.13 s). */
+export const IDP_CALL_LIMITS: IdpCallLimits = {
+  callMs: 10_000,
+  longMs: 60_000,
+};
+
 /** The identifiers every create carries, whatever its credential mode. */
 interface CreateUserIdentity {
   email?: string | undefined;
@@ -404,12 +429,14 @@ export type EmailCodeRegistration =
  * unverified to verified at the IdP, so the caller mirrors the flip and writes
  * the one `auth.account.verified` row. `session` is `null` only when the flip
  * happened but the session could not be established — the caller still owes
- * the mirror flip and then answers with the generic failure.
+ * the mirror flip and then answers with the generic failure, or, when
+ * `unanswered` says the IdP gave no answer in time, as unavailable (#4883).
  */
 export interface EmailCodeSubmission {
   sub: string;
   verifiedNow: boolean;
   session: IdpSession | null;
+  unanswered?: true;
 }
 
 /**
@@ -672,8 +699,9 @@ export interface IdpClient {
    * branch `registration.password` is set only when the account has none
    * (fail-soft). Resolves `null` for every failure (unknown identifier, wrong /
    * expired / used code, password step failed before the flip) —
-   * indistinguishable to the caller (EARS-16). Never generates or compares a
-   * code itself.
+   * indistinguishable to the caller (EARS-16). Throws when the IdP or the
+   * challenge store gave no answer in time (#4883). Never generates or compares
+   * a code itself.
    */
   submitEmailCode(
     identifier: string,

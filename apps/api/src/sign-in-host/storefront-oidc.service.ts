@@ -384,12 +384,15 @@ export class StorefrontOidcService
     if (!spender) throw refused(null);
     const discarded =
       req.code && spender.verifier
-        ? await this.oidc.redeemCode({
-            clientId: spender.clientId,
-            code: req.code,
-            codeVerifier: spender.verifier,
-            redirectUri: this.callbackOf(spender.client),
-          })
+        ? await this.oidc
+            .redeemCode({
+              clientId: spender.clientId,
+              code: req.code,
+              codeVerifier: spender.verifier,
+              redirectUri: this.callbackOf(spender.client),
+            })
+            // No answer in time (#4883): the refusal and its audit row stand.
+            .catch(() => null)
         : null;
     this.logger.warn(
       "security: storefront callback state is not the browser's transaction; transaction spent, tokens discarded",

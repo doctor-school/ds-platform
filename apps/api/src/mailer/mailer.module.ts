@@ -6,6 +6,7 @@ import {
   type OnModuleDestroy,
 } from "@nestjs/common";
 import { Redis } from "ioredis";
+import { REDIS_CLIENT_OPTIONS } from "../outside-call/redis-options.js";
 import { loadEnv, type ApiEnv } from "../config/env.schema.js";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.tokens.js";
 import {
@@ -172,7 +173,7 @@ function resolveRealTransport(env: ApiEnv): SmtpTransportConfig | undefined {
         const env = loadEnv();
         const pepper = resolvePepper();
         if (env.REDIS_URL) {
-          const redis = new Redis(env.REDIS_URL, { lazyConnect: true });
+          const redis = new Redis(env.REDIS_URL, REDIS_CLIENT_OPTIONS);
           const logger = new Logger("RegisterNoticeThrottle");
           redis.on("error", (e: Error) =>
             logger.error(`redis connection error: ${e.message}`),

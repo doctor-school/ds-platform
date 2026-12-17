@@ -21,6 +21,7 @@ import {
   STOREFRONT_SILENT_CHECK_RATE_LIMIT_SCOPE,
   type RateLimitRefusal,
 } from "../auth/rate-limit/rate-limit.types.js";
+import { isDeadlineFailure } from "../outside-call/deadline-failure.js";
 import { SessionService } from "../auth/session/session.service.js";
 import {
   IDP_CLIENT,
@@ -592,10 +593,14 @@ export class SignInHostService {
       setCookies.push(
         recordCookie(cookieId, recordCookieMaxAgeSeconds(expiresAt, now)),
       );
-      const url = await this.hostIdp.finaliseWithSession(
-        form.state.authRequestId,
-        session,
-      );
+      // No answer in time ends as a refusal does (#4883): the credential was
+      // accepted and the record holds the session.
+      const url = await this.hostIdp
+        .finaliseWithSession(form.state.authRequestId, session)
+        .catch((error: unknown) => {
+          if (isDeadlineFailure(error)) return null;
+          throw error;
+        });
       // EARS-66: the auth request went stale while the person typed — the
       // record stands (they are signed in on the host), the browser goes back
       // to the storefront that started it.

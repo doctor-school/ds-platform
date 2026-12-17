@@ -451,6 +451,8 @@ export class AuthService {
       // the adapter issues no new one (fail-closed, EARS-41).
       revokedAt = await this.sessions.revokeAllBeforeVerification(result.sub);
     }
+    if (result.unanswered)
+      throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
     if (!result.session) return null;
     const established = await accept(
       result.session,

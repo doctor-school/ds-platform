@@ -1,5 +1,15 @@
 import type { FetchLike } from "../auth/idp/zitadel.idp.js";
-import type { IdpSession } from "../auth/idp/idp.types.js";
+import {
+  IDP_CALL_LIMITS,
+  IdpDeadlineError,
+  type IdpCallLimits,
+  type IdpSession,
+} from "../auth/idp/idp.types.js";
+import {
+  boundedFetch,
+  type BoundedFetch,
+} from "../outside-call/bounded-fetch.js";
+import { isDeadlineFailure } from "../outside-call/deadline-failure.js";
 
 /**
  * 003 EARS-5 (amended) / 60 / 64 / 68 — the three Zitadel calls the sign-in host
@@ -31,9 +41,16 @@ export interface AuthRequestView {
 export type SignInHostFinaliseError = "access_denied" | "login_required";
 
 export interface SignInHostIdp {
-  /** `null` for an unknown, expired, already-handled or unreadable auth request. */
+  /**
+   * `null` for an unknown, expired, already-handled or unreadable auth request;
+   * throws when Zitadel gave no answer in time (#4883).
+   */
   readAuthRequest(id: string): Promise<AuthRequestView | null>;
-  /** The callback URL carrying the code, or `null` if Zitadel refused the link. */
+  /**
+   * The callback URL carrying the code, or `null` if Zitadel refused the link;
+   * throws when Zitadel gave no answer in time (#4883), which says nothing
+   * about the session.
+   */
   finaliseWithSession(id: string, session: IdpSession): Promise<string | null>;
   /** The callback URL carrying `error=…`, or `null` if Zitadel refused. */
   finaliseWithError(
@@ -75,13 +92,21 @@ export interface ZitadelSignInHostIdpConfig {
   readonly baseUrl: string;
   readonly serviceToken: string;
   readonly fetchImpl?: FetchLike;
+  readonly limits?: IdpCallLimits;
 }
 
 export class ZitadelSignInHostIdp implements SignInHostIdp {
-  private readonly fetchImpl: FetchLike;
+  private readonly fetchImpl: BoundedFetch;
 
   constructor(private readonly config: ZitadelSignInHostIdpConfig) {
-    this.fetchImpl = config.fetchImpl ?? (globalThis.fetch as FetchLike);
+    this.fetchImpl = boundedFetch(
+      config.fetchImpl ?? (globalThis.fetch as FetchLike),
+      {
+        dependency: "idp",
+        limitMs: (config.limits ?? IDP_CALL_LIMITS).callMs,
+        onDeadline: (step, limitMs) => new IdpDeadlineError(step, limitMs),
+      },
+    );
   }
 
   private url(path: string): string {
@@ -120,7 +145,8 @@ export class ZitadelSignInHostIdp implements SignInHostIdp {
         maxAgeSeconds: parseDurationSeconds(request.maxAge),
         loginHint: request.loginHint || undefined,
       };
-    } catch {
+    } catch (error) {
+      if (isDeadlineFailure(error)) throw error;
       return null;
     }
   }
@@ -141,7 +167,11 @@ export class ZitadelSignInHostIdp implements SignInHostIdp {
     id: string,
     error: SignInHostFinaliseError,
   ): Promise<string | null> {
-    return this.finalise(id, { error: { error: ERROR_REASONS[error] } });
+    // No answer in time takes the caller's fallback for a refusal: no session
+    // is decided on here.
+    return this.finalise(id, {
+      error: { error: ERROR_REASONS[error] },
+    }).catch(() => null);
   }
 
   private async finalise(id: string, body: unknown): Promise<string | null> {
@@ -153,7 +183,8 @@ export class ZitadelSignInHostIdp implements SignInHostIdp {
       if (!res.ok) return null;
       const data = (await res.json()) as { callbackUrl?: string };
       return data.callbackUrl || null;
-    } catch {
+    } catch (error) {
+      if (isDeadlineFailure(error)) throw error;
       return null;
     }
   }
@@ -164,7 +195,9 @@ export class ZitadelSignInHostIdp implements SignInHostIdp {
   ): Promise<IdpSession | null> {
     try {
       const res = await this.fetchImpl(
-        this.url(`/v2/sessions/${encodeURIComponent(session.zitadelSessionId)}`),
+        this.url(
+          `/v2/sessions/${encodeURIComponent(session.zitadelSessionId)}`,
+        ),
         {
           method: "PATCH",
           headers: this.headers(),

@@ -1,6 +1,7 @@
 import { Global, Logger, Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { Redis } from "ioredis";
+import { REDIS_CLIENT_OPTIONS } from "../../outside-call/redis-options.js";
 import { loadEnv } from "../../config/env.schema.js";
 import { resolveAuditPepper } from "../session/auth-audit.ledger.js";
 import { SessionModule } from "../session/session.module.js";
@@ -64,7 +65,7 @@ import {
         const env = loadEnv();
         if (!env.REDIS_URL) return new InMemoryRateLimitStore();
         // lazyConnect + error listener: the OTP-challenge store's discipline.
-        const redis = new Redis(env.REDIS_URL, { lazyConnect: true });
+        const redis = new Redis(env.REDIS_URL, REDIS_CLIENT_OPTIONS);
         const logger = new Logger("RedisRateLimitStore");
         redis.on("error", (e: Error) =>
           logger.error(`redis connection error: ${e.message}`),

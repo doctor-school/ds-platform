@@ -1,0 +1,5 @@
+---
+"@ds/api": patch
+---
+
+003 EARS-5/6/7/62/72 (#4883): an outside call of the sign-in path that gets no answer now ends within its limit: Zitadel 10 s (60 s for a write that must be followed by a revocation and for the bulk reads of the account sync, 5 s for e-mail codes as before), the captcha provider 5 s (fails closed as before), a Redis command 3 s. The person gets the existing 503 «Сервис временно недоступен», not a wrong password or a wrong code, and one `evt=outside_call.deadline` line names the dependency, the step and the limit, with no id, address or argument.

@@ -55,7 +55,7 @@ Exit `0` = the PR touches no user-facing render surface, OR it carries a recorde
 
 **Step 2 — close out from the MAIN tree via the single entry point.** Once step 1 is green, step 1a says `fresh`, and step 1b passed:
 
-**2.0 — return to the main tree FIRST.** If you are inside a worktree, leave it before the merge command (`ExitWorktree action:keep`, or `cd` to the primary tree). This is an ordered pre-merge step, not a preference: `--delete-branch`'s local cleanup fails from inside the worktree (it recurred on BOTH PRs of one session, 2026-07-12, and again on #1301), and the gate now refuses a `.claude/worktrees/*` cwd or a PR branch checked out in a registered worktree mechanically (exit `4`, remedy `pnpm worktree:teardown <N>`).
+**2.0 — return to the main tree FIRST.** If you are inside a worktree, return by yourself with a plain `cd` to the main tree before the merge command (canon: repo-conventions → Closeout). This is an ordered pre-merge step, not a preference: `--delete-branch`'s local cleanup fails from inside the worktree (#1301), and the gate now refuses a `.claude/worktrees/*` cwd or a PR branch checked out in a registered worktree mechanically (exit `4`, remedy `pnpm worktree:teardown <N>`).
 
 **2.1 — the command: `pnpm pr:land <N>` (#1026).** From the main tree, the complete closeout tail — the AGENTS.md §6 "Finish the PR tail" steps — runs as one command:
 

@@ -30,7 +30,7 @@ The script **refuses to run on a stale `main`** — fetch/pull first. Read the w
 Nothing new is picked while the tail is dirty. Per row token:
 
 - **READY-TO-LAND** — a head-pinned Mode (a) APPROVE with all checks green, still unmerged. Dispatch **`ds-lander`** with the PR number (`pnpm pr:land <N>` from the MAIN tree). This is the highest-value work in the whole report.
-- **MERGED-BUT-OPEN** — the PR merged with `Closes #N` but #N is still open. Confirm the merged PR actually delivered the Issue's acceptance criteria, then close the Issue with a `state_reason` and set board Status = Done. Never close on the token alone.
+- **MERGED-BUT-OPEN** — the PR merged with `Closes #N` but #N is still open. Confirm the merged PR actually delivered the Issue's acceptance criteria, then close the Issue with a `state_reason` and set board Status = Done. Never close on the token alone. An Issue open only for its post-release check is not drain work until that release is live; then do the check and close it.
 - **STALE-CLAIM** — a claim/worktree signal older than `--stalled-days` with no open PR. Either recover a stop-state (checkpoint/handoff exists → re-dispatch a FRESH agent from it) or release the claim with a comment saying what remains. Silence is not an option.
 
 ## Step 3 — Judge the surfaced-work sections

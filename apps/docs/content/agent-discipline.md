@@ -8,7 +8,7 @@ Read at entry and after compaction. AGENTS.md is the constitution; CLAUDE.md add
 
 ## Session plan and authorization
 
-For repository changes, open in RU with task kind, active artifact and skill. Direct tasks need only the explanation useful to the result.
+In RU, for repository changes (AGENTS.md §3.2). Direct tasks need only the explanation useful to the result.
 
 > **План сессии**
 > **Тип:** продуктовая | техническая | процессная
@@ -22,7 +22,7 @@ Keep authorization, readiness and execution separate. Reuse the owner's evidence
 
 Status and clarification questions steer ongoing work: answer briefly, then continue unless the task is canceled or replaced. A blocker holds only dependent actions; continue authorized diagnosis, preparation and independent work. Before asking for approval, prepare the decision and its evidence, and name what the owner must check that the agent could not; what the agent can verify itself is never asked. At an owner gate, post the request with evidence; time is not consent.
 
-**Session end.** When the requested repository work is done or only waits for something outside the session's control (a release, a stand, another session's merge, a date), the final message names one concrete next task — the track's next unclaimed, unblocked `## Tracks` item (none: say so and ask what is next) — and why: below the harness's first context tier as a proposal asking for the owner's word, at or past it as a `handoff-prompt` block. «Nothing is needed from you» alone is not an ending; the task starts only on the owner's word. A merge to `main` ends the agent's part of a change, unless the owner asked for the release itself or its automatic release was refused, failed or rolled back. A post-release check is a record on the Issue (what, from which SHA; open while acceptance needs production) and in the next step, never a session timer or a request to keep the session open. The session still waits for its own PR's CI through the merge.
+**Session end.** When the requested repository work is done or only waits for something outside the session's control (a release, a stand, another session's merge, a date), the final message names one concrete next task — the track's next unclaimed, unblocked `## Tracks` item (none: say so and ask what is next) — and why: below the harness's first context tier as a proposal asking for the owner's word, at or past it as a `handoff-prompt` block. «Nothing is needed from you» alone is not an ending; the task starts only on the owner's word. A merge to `main` ends the agent's part of a change, unless the owner asked for the release itself or its automatic release was refused, failed or rolled back. A post-release check is a record on the Issue (what, from which SHA; open while acceptance needs production) and in the next step, never a session timer or a request to keep the session open. An Issue waiting only for that check is not the next task until the release is live; then the check is done first, as a short step. The session still waits for its own PR's CI through the merge.
 
 ## Capability mappings
 
@@ -43,13 +43,13 @@ Claude Design remains the design product; missing required live inventory/sync/c
 
 ## Dispatch, models and context
 
-Roles: `ds-explorer` scouts; `ds-implementer` authors in isolation; `ds-reviewer` independently reviews without fixing; `ds-lander` runs the main-tree tail. Codex inherits model/effort; Claude uses its overlay. Use a general agent with the same contract if a role is unavailable; without dispatch, required independent review is blocked rather than self-reviewed. Procedure scales with the change tier (`.claude/rules/change-tiers.md`): a Ship change is authored by the lead directly and needs no independent review; Show and Ask changes are dispatched and reviewed.
+Roles: `ds-explorer` scouts; `ds-implementer` authors in isolation; `ds-reviewer` independently reviews without fixing; `ds-lander` runs the main-tree tail. Codex inherits model/effort; Claude uses its overlay. Use a general agent with the same contract if a role is unavailable; without dispatch, required independent review is blocked rather than self-reviewed.
 
-Proportionate execution: the requested result sets scope and completion evidence — plans, specs, reviews and handoffs do not expand it. Keep valid facts, checks and approvals; repeat only what a relevant change, contradiction or missing proof invalidates. Security, privacy and data safeguards, required review, CI and owner gates stay in place at every scale. A merge, report or subagent return is intermediate while other requested work remains. A session stopping before the outcome (owner defers, context tier, worktree-pinned tail) ends with `handoff-prompt`.
+Proportionate execution: the requested result sets scope and completion evidence — plans, specs, reviews and handoffs do not expand it. Keep valid facts, checks and approvals; repeat only what a relevant change, contradiction or missing proof invalidates. Security, privacy and data safeguards, required review, CI and owner gates stay in place at every scale. A merge, report or subagent return is intermediate while other requested work remains. A session stopping before the outcome (owner defers, context tier) ends with `handoff-prompt`.
 
 Briefs: `pnpm dispatch:brief <N>`, ownership/worktree, relevant sources, affected checks, outcome/proof/stop. Redirected command output and temporary files go only to the session's own scratch directory (Claude: its scratchpad; Codex: its temp directory), never into the repository, a worktree or a directory outside them such as `..`. Waves: ≤4–5 Issues, ≤2 layers.
 
-Codex tiers: current observed input / reported `model_context_window` — at 70% finish and checkpoint; at 85% no new dispatch, rotate. Use observed input, not cumulative usage; telemetry missing or over 30 minutes old is advisory `unavailable`, not zero. Claude tiers: CLAUDE.md. Do not fabricate `<subagent_tokens>`.
+Codex tiers: current observed input / reported `model_context_window` — at 70% finish and checkpoint; at 85% no new dispatch, rotate. Use observed input, not cumulative usage; telemetry missing or over 30 minutes old is advisory `unavailable`, not zero. Do not fabricate `<subagent_tokens>`.
 
 On ROTATE or exhausted budget: finish the atomic step, commit safe WIP, checkpoint done/remaining/files/branch+SHA/next command/questions, return `ROTATE: <path>`. Re-dispatch a fresh agent, not the exhausted child.
 

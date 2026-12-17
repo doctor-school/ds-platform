@@ -78,7 +78,7 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 - Both «Экспертам» entries lead to `/apply`; both partner entries lead to `/investors` (034); no entry leads to a dead link or an in-page placeholder.
 - The mission, the evolutionary goal and «Кто мы» use the owner's texts with no «готовится» mark and with no statement about money: «бесплатное» / «бесплатным» is removed from them (owner, chat 2026-11-10: «вообще убираем эти фразы… Просто убрать и всё»).
 - The 013 sections built on fixtures — «Что такое Doctor.School», «Зачем», the fixture experts, the fixture events, the fixture projects, «Выгоды», «Форматы» — and their fixture data are gone from the home.
-- Right after «Кто мы» the home shows «Кто стоит за Doctor.School»: only published experts, earliest community members first, as person cards — the role is a plain sentence, never a specialty label; the participation line names the expert's first public project or is absent; no invented counters. Up to seven cards and the invite on a desktop, up to four and a full-width invite on a phone; rows are filled whole whenever there are enough experts — only with one or two experts does the invite close a part-empty row on a desktop; «Присоединиться» leads to `/apply`. The cards are not links and there is no «Все эксперты» link until the 031 expert pages exist (#1801). _(Order, participation line and no-links: lead decisions, 2026-12-03.)_
+- Right after «Кто мы» the home shows «Кто стоит за Doctor.School»: only published experts, earliest community members first, as person cards — the role is a plain sentence, never a specialty label; the participation line names the expert's first public project or is absent; no invented counters. Up to seven cards and the invite on a desktop, up to four and a full-width invite on a phone; rows are filled whole whenever there are enough experts — only with one or two experts does the invite close a part-empty row on a desktop; «Присоединиться» leads to `/apply`. Every card opens the expert's page (031); a link to all experts appears together with the 031 catalogue page. _(Order and participation line: lead decisions, 2026-12-03.)_
 - At a phone width there is no horizontal page scroll, every action is keyboard-reachable, and the page passes the `playwright-axe` gate.
 
 ## Out of scope
@@ -87,7 +87,7 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 - The Academy navigation and the shell (`@ds/storefront-shell`, its Academy config): the nav items and their targets belong to the shell and to the features that ship the pages.
 - The background inscription «BBM: Академия смыслов» (REQ-123): the canvas does not draw it, and the canvas is the composition of record. `agent-proposed — UNCONFIRMED`; see Open questions.
 - The doctor storefront home (017).
-- The expert page and the experts catalog (031, [#1801](https://github.com/doctor-school/ds-platform/issues/1801)), and so the links from the experts block to them; 031 reuses the experts list read and the expert card of this delta.
+- The expert page and the experts catalog (031, [#1801](https://github.com/doctor-school/ds-platform/issues/1801)); the block's links to them arrive with each page. 031 reuses the experts list read and the expert card of this delta.
 - Final marketing copy beyond the canvas texts — a later owner pass; copy is content, not structure.
 
 ## Open questions

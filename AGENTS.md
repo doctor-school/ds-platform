@@ -148,4 +148,4 @@ Roles: Tech Lead — the single CODEOWNERS owner (ADR-0008 §2.7) and single hum
 
 ## 9. Stands
 
-Local dev stand — Compose via `pnpm dev:*`; endpoints from `~/.ds-platform/.env.local` (never hardcode); the AGENT's loop. Rules, DX, migrations, failures: `.claude/rules/dev-stand.md`. Per-PR slot on `stage.doctor.school` (`pnpm stage:slot up pr-<N>`) = the owner's Stage-B stand for an Ask change with a visible difference, and the agent's own check of environment-sensitive logic; never raised otherwise (`change-tiers.md` → Stage-B and stands): `tools/staging/README.md`.
+Local dev stand — Compose via `pnpm dev:*`; endpoints from `~/.ds-platform/.env.local` (never hardcode); the AGENT's loop. Rules, DX, migrations, failures: `.claude/rules/dev-stand.md`. Per-PR slot on `stage.doctor.school` (`pnpm stage:slot up pr-<N>`): raised only per `change-tiers.md` → Stage-B and stands; mechanics: `tools/staging/README.md`.

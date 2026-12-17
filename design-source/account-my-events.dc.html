@@ -68,7 +68,7 @@
             <span style="{{ dayRuleStyle }}"></span>
           </div>
           <sc-for list="{{ day.events }}" as="ev" hint-placeholder-count="1">
-            <div style="{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ dark }}" variant="{{ ev.variant }}" num="{{ ev.num }}" time="{{ ev.time }}" time-sub="{{ ev.timeSub }}" cta="{{ ev.cta }}" cta-href="{{ ev.ctaHref }}" href="{{ ev.href }}" school="{{ ev.school }}" title="{{ ev.title }}" chips="{{ ev.chips }}" speakers="{{ ev.speakers }}" hint-size="100%,220px"></dc-import></div>
+            <div style="{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ dark }}" variant="{{ ev.variant }}" format="{{ ev.format }}" city="{{ ev.city }}" num="{{ ev.num }}" time="{{ ev.time }}" time-sub="{{ ev.timeSub }}" cta="{{ ev.cta }}" cta-href="{{ ev.ctaHref }}" href="{{ ev.href }}" school="{{ ev.school }}" title="{{ ev.title }}" chips="{{ ev.chips }}" speakers="{{ ev.speakers }}" hint-size="100%,220px"></dc-import></div>
           </sc-for>
         </sc-for>
         </sc-if>
@@ -96,9 +96,9 @@
           <span style="{{ dayRuleStyle }}"></span>
         </div>
         <div style="{{ cardWrap }}">
-          <dc-import name="unit-event-card" dark="{{ dark }}" variant="past" num="Эфир № 038" time="88 мин" timeSub="12 июля · запись" href="archive-room-v1.dc.html" school="Школа неврологии" title="Мигрень: современная CGRP-терапия и разбор случаев" chips="{{ cr1 }}" speakers="{{ sr1 }}" hint-size="100%,200px"></dc-import>
-          <dc-import name="unit-event-card" dark="{{ dark }}" variant="past" num="Эфир № 035" time="76 мин" timeSub="9 июля · запись" href="archive-room-v1.dc.html" school="Школа пульмонологии" title="ХОБЛ: тройная терапия и ведение обострений" chips="{{ cr2 }}" speakers="{{ sr2 }}" hint-size="100%,200px"></dc-import>
-          <dc-import name="unit-event-card" dark="{{ dark }}" variant="past" num="Эфир № 031" time="94 мин" timeSub="4 июля · запись" href="archive-room-v1.dc.html" school="Школа гастроэнтерологии" title="ГЭРБ: тактика 2026 и рефрактерные формы" chips="{{ cr3 }}" speakers="{{ sr3 }}" hint-size="100%,200px"></dc-import>
+          <dc-import name="unit-event-card" dark="{{ dark }}" variant="past" format="онлайн" num="Эфир № 038" time="88 мин" timeSub="12 июля · запись" href="archive-room-v1.dc.html" school="Школа неврологии" title="Мигрень: современная CGRP-терапия и разбор случаев" chips="{{ cr1 }}" speakers="{{ sr1 }}" hint-size="100%,200px"></dc-import>
+          <dc-import name="unit-event-card" dark="{{ dark }}" variant="past" format="онлайн" num="Эфир № 035" time="76 мин" timeSub="9 июля · запись" href="archive-room-v1.dc.html" school="Школа пульмонологии" title="ХОБЛ: тройная терапия и ведение обострений" chips="{{ cr2 }}" speakers="{{ sr2 }}" hint-size="100%,200px"></dc-import>
+          <dc-import name="unit-event-card" dark="{{ dark }}" variant="past" format="онлайн" num="Эфир № 031" time="94 мин" timeSub="4 июля · запись" href="archive-room-v1.dc.html" school="Школа гастроэнтерологии" title="ГЭРБ: тактика 2026 и рефрактерные формы" chips="{{ cr3 }}" speakers="{{ sr3 }}" hint-size="100%,200px"></dc-import>
         </div>
         <div style="margin-top:32px;font-size:13px;font-weight:700;color:{{ accent }};text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;cursor:pointer">Показать все 12 записей</div>
       </div>
@@ -166,15 +166,15 @@ class Component extends DCLogic {
     const chipInk = d ? '#AED4FB' : '#114D9E';
     const chipBorder = d ? 'rgba(107,177,247,.45)' : '#AED4FB';
     const upcomingDays = [
-      { label:'Сегодня — 16 июля, среда', events:[ { variant:'live', num:'Эфир № 042', time:'19:00', timeSub:'идёт 24 мин · вы записаны', cta:'Войти в эфир ↗', ctaHref:'archive-room-v1.dc.html', href:'event-page.dc.html', school:'Школа травматологии и ортопедии', title:'Пластика ахиллова сухожилия: разбор клинических случаев', chips:['Травматология','Ортопедия','Спортивная медицина'], speakers:[{name:'Анна Соколова',org:'НМИЦ им. Пирогова'},{name:'Михаил Верещагин',org:'Сеченовский унив.'}] } ] },
-      { label:'Завтра — 17 июля, четверг', events:[ { variant:'registered', num:'Эфир № 044', time:'18:00', timeSub:'17 июля · напомним за час', href:'event-page.dc.html', school:'Школа кардиологии', title:'ХСН с сохранной фракцией выброса: амбулаторное ведение', chips:['Кардиология','Терапия'], speakers:[{name:'Пётр Малахов',org:'НМИЦ кардиологии'},{name:'Ирина Северова',org:'РНИМУ им. Пирогова'}] } ] },
-      { label:'18 июля, пятница', events:[ { variant:'registered', num:'Эфир № 046', time:'18:00', timeSub:'18 июля · напомним за час', href:'event-page.dc.html', school:'Школа эндокринологии', title:'Сахарный диабет 2 типа: старт инсулинотерапии', chips:['Эндокринология'], speakers:[{name:'Марат Гареев',org:'НМИЦ эндокринологии'}] } ] }
+      { label:'Сегодня — 16 июля, среда', events:[ { variant:'live', format:'онлайн', num:'Эфир № 042', time:'19:00', timeSub:'идёт 24 мин · вы записаны', cta:'Войти в эфир ↗', ctaHref:'archive-room-v1.dc.html', href:'event-page.dc.html', school:'Школа травматологии и ортопедии', title:'Пластика ахиллова сухожилия: разбор клинических случаев', chips:['Травматология','Ортопедия','Спортивная медицина'], speakers:[{name:'Анна Соколова',org:'НМИЦ им. Пирогова'},{name:'Михаил Верещагин',org:'Сеченовский унив.'}] } ] },
+      { label:'Завтра — 17 июля, четверг', events:[ { variant:'registered', format:'офлайн', city:'Казань', num:'Встреча клуба', time:'18:00', timeSub:'17 июля · напомним за час', href:'event-page.dc.html', school:'Школа кардиологии', title:'ХСН с сохранной фракцией выброса: амбулаторное ведение', chips:['Кардиология','Терапия'], speakers:[{name:'Пётр Малахов',org:'НМИЦ кардиологии'},{name:'Ирина Северова',org:'РНИМУ им. Пирогова'}] } ] },
+      { label:'18 июля, пятница', events:[ { variant:'registered', format:'гибрид', city:'Новосибирск', num:'Мастер-класс', time:'18:00', timeSub:'18 июля · напомним за час', href:'event-page.dc.html', school:'Школа эндокринологии', title:'Сахарный диабет 2 типа: старт инсулинотерапии', chips:['Эндокринология'], speakers:[{name:'Марат Гареев',org:'НМИЦ эндокринологии'}] } ] }
     ];
     // 020 EARS-31 (#4412): отменённое событие с записью врача остаётся в «Предстоящих» до своего начала,
     // с отметкой «Отменено» той же карточки (плашка, зачёркнутое время и приглушённая карточка вместе — выбор владельца 2026-12-02), без комнаты и календаря;
     // ссылка ведёт на отменённую страницу. Счётчик вкладки включает её; в «Записи» она не попадает.
     const cxOn = this.props.cancelled === true;
-    if (cxOn) upcomingDays.push({ label:'19 июля, суббота', events:[ { variant:'cancelled', num:'Эфир № 047', time:'12:00', timeSub:'19 июля · сб', href:'event-page.dc.html', school:'Школа неврологии', title:'Головная боль напряжения: что назначать в 2026 году', chips:['Неврология'], speakers:[{name:'Сергей Донцов',org:'НМИЦ неврологии'}] } ] });
+    if (cxOn) upcomingDays.push({ label:'19 июля, суббота', events:[ { variant:'cancelled', format:'онлайн', num:'Эфир № 047', time:'12:00', timeSub:'19 июля · сб', href:'event-page.dc.html', school:'Школа неврологии', title:'Головная боль напряжения: что назначать в 2026 году', chips:['Неврология'], speakers:[{name:'Сергей Донцов',org:'НМИЦ неврологии'}] } ] });
     const upCount = upcomingDays.reduce((n, g) => n + g.events.length, 0);
     const uniqSpecs = [];
     upcomingDays.forEach(g => g.events.forEach(e => e.chips.forEach(c => { if (uniqSpecs.indexOf(c) === -1) uniqSpecs.push(c); })));

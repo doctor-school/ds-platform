@@ -84,9 +84,9 @@
       "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633657-49ca"
     },
     "account-my-events.dc.html": {
-      "sha256": "b740199eec716dc25943d4ee317dc4cdc4e82c1391fea51af16c479f71932b0b",
-      "pulledSha256": "4fb3796cd44fba2ac76622e1b17ef0968df877a4683401fd671fe1d9ba7b1129",
-      "pulledAt": "2026-12-02T11:07:35.375Z",
+      "sha256": "01d34f8a56bdd0de65fcad8a9d252ff9a03165173c83abed2f6c1ad4a691cc52",
+      "pulledSha256": "ccb307ad1ce3394da11ee3547cb1c9d4b8de1933fab3a6ee0b31a330120ff2d0",
+      "pulledAt": "2026-12-17T04:33:27.689Z",
       "remotePath": "project/account-my-events.dc.html"
     },
     "account-profile.dc.html": {
@@ -148,9 +148,9 @@
       "remotePath": "project/auth.dc.html"
     },
     "doctor-cabinet.dc.html": {
-      "sha256": "2b964f35f0b4dc668a079ca5fb487ce01e5adfe76140f2d8f6e0ed321fc01e5b",
-      "pulledSha256": "3ab6504e32d795d8eb30a647408fb286103a61c98491219f20841e3b48913f83",
-      "pulledAt": "2026-12-02T11:07:35.911Z",
+      "sha256": "af91a5050bc49f6aa85d661cc2579f359d2d86f570ac207ce1bcfd923b08d09b",
+      "pulledSha256": "e784e6ec4d9f11e08abdd0303115bd39a8abc68a062ae634e3f58435e37466f8",
+      "pulledAt": "2026-12-17T04:31:58.815Z",
       "remotePath": "project/doctor-cabinet.dc.html"
     },
     "doctor-community.dc.html": {
@@ -178,15 +178,15 @@
       "remotePath": "project/doctor-docs.dc.html"
     },
     "doctor-feed.dc.html": {
-      "sha256": "e510874b72fd657b18c31727a8ff1d3e06465e050c1c9bd87f3e55037535c831",
-      "pulledSha256": "b09983b2a5668106f629378821b1279ff3d2aa0f83b2b06d4768063fe90cddec",
-      "pulledAt": "2026-12-15T02:07:30.941Z",
+      "sha256": "0c724a1e7e9bf13e972e2f801460e6c017cd5d40beb4d96cfbe05c18b62594e7",
+      "pulledSha256": "ac7c368ef885248d81a20244ef97b0099173b2f90c0e574e4749066dc245cdd2",
+      "pulledAt": "2026-12-17T04:44:47.110Z",
       "remotePath": "project/doctor-feed.dc.html"
     },
     "doctor-home.dc.html": {
-      "sha256": "c3b93626431f0143a7a994187d866f3be8e110d865eb07a15ead310b37ddfb08",
-      "pulledSha256": "257d17ba673be35b241c3a7bf1c7084cb838eaa1eb5a02d38341bc03a1fa2e74",
-      "pulledAt": "2026-12-02T11:07:37.186Z",
+      "sha256": "5abc01dca05e7c4c4eadcc50de1a504bb1066a9e8d6606fae6b0c4d13eb56591",
+      "pulledSha256": "a62a0262f420f5f8b59cb0dbca8b9aab76e2274ea3b2d46a714a082d34d924c3",
+      "pulledAt": "2026-12-17T04:44:46.114Z",
       "remotePath": "project/doctor-home.dc.html"
     },
     "doctor-lesson.dc.html": {
@@ -245,14 +245,14 @@
       "remotePath": "project/event-page.dc.html"
     },
     "events-feed-kit.js": {
-      "sha256": "24313dbd94a24368a5c9e5cb1e6fe5329f8e2873fde14254e78d4ec35773e355",
-      "pulledAt": "2026-12-02T11:07:41.625Z",
+      "sha256": "913dd876fddd842222c361d6a5c3decc4a39092dce9d757761f52ab3a62f191e",
+      "pulledAt": "2026-12-17T04:31:53.212Z",
       "remotePath": "project/events-feed-kit.js"
     },
     "events-feed.dc.html": {
-      "sha256": "dbc622c685c0743ae33f7169b32fd12d3a1b437766230969d83cabaab8ca14a3",
-      "pulledSha256": "470e8f9b278f967c308495c2138fa64c21430d04363ba37f05f5d59398c6f929",
-      "pulledAt": "2026-12-02T11:07:39.078Z",
+      "sha256": "95f8faa33c1de77428f71f3321b0cabbe85c0f372813d4cb6574e007db765999",
+      "pulledSha256": "69b9b104ff1a33c776c9b5d48e2671f924337603de0c7e3d924355959549505e",
+      "pulledAt": "2026-12-17T04:31:54.644Z",
       "remotePath": "project/events-feed.dc.html"
     },
     "public-post.dc.html": {
@@ -296,10 +296,15 @@
       "pulledAt": "2026-12-02T11:07:41.771Z",
       "remotePath": "project/unit-event-card-cancel.js"
     },
+    "unit-event-card-format.js": {
+      "sha256": "71be8094dc75f166c090510958781db615585681646f9dbbd32969889788b2a3",
+      "pulledAt": "2026-12-17T04:31:50.984Z",
+      "remotePath": "project/unit-event-card-format.js"
+    },
     "unit-event-card.dc.html": {
-      "sha256": "dd11d95ee5175bb4cb672cbd2789db513a97c1ca307302cf0be9113c1dca12ed",
-      "pulledSha256": "17ec6b1e97f71b381c1c0c2da56b3573a5dc2c2ab490a91a2cc7064807cb45ea",
-      "pulledAt": "2026-12-15T13:13:57.161Z",
+      "sha256": "7f3547d9fc77d083fa23b87e1228eb7359005315188e7fbfa9e042c0f1e2f8d8",
+      "pulledSha256": "695ac73b83bab0098fee57b12687a3f597ddb79f9d5bd297ea99d8dd511aaa4f",
+      "pulledAt": "2026-12-17T04:31:51.973Z",
       "remotePath": "project/unit-event-card.dc.html"
     },
     "unit-events-filter.dc.html": {

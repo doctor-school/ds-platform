@@ -214,7 +214,7 @@
               <button style="font:inherit;font-size:12.5px;font-weight:700;color:{{ inkMuted }};background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px" style-hover="color:{{ danger }}">Отменить запись</button>
             </div>
 
-            <div style="margin-top:24px;{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ darkFlag }}" variant="registered" num="Doctor Club" time="18:30" time-sub="12 сентября · сб" href="event-page.dc.html" school="Офлайн · Казань" title="Doctor Club Казань: ортобиология вживую" chips="{{ chipsUp2 }}" speakers="{{ spUp2 }}" hint-size="100%,220px"></dc-import></div>
+            <div style="margin-top:24px;{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ darkFlag }}" variant="registered" format="офлайн" city="Казань" num="Doctor Club" time="18:30" time-sub="12 сентября · сб" href="event-page.dc.html" school="Doctor Club" title="Doctor Club Казань: ортобиология вживую" chips="{{ chipsUp2 }}" speakers="{{ spUp2 }}" hint-size="100%,220px"></dc-import></div>
 
             <!-- юнит «билет / QR» — анатомия в d-event (04), здесь как есть -->
             <div data-screen-label="d-lk · билет / QR" style="margin-top:14px;max-width:520px;border:2px solid {{ border }};background:#fff;box-shadow:{{ cardShadow }}">
@@ -573,7 +573,7 @@ class Component extends DCLogic {
       // события
       evError, evEmpty, evOk, hasUpcoming: evOk && !onlyPast, onlyPast,
       chipsUp1: ['Ортобиология', 'Травматология'], spUp1: [{ name: 'Анна Соколова', org: 'НМИЦ им. Пирогова' }],
-      chipsUp2: ['Ортобиология', 'Офлайн'], spUp2: [{ name: 'Михаил Страхов', org: 'РНИМУ им. Пирогова' }],
+      chipsUp2: ['Ортобиология'], spUp2: [{ name: 'Михаил Страхов', org: 'РНИМУ им. Пирогова' }],
       chipsPast: ['Ортобиология'], spPast: [{ name: 'Ильдар Сафин', org: 'КГМУ, Казань' }],
       ticketStatus: tKey, ticketBadgeStyle, ticketBodyStyle, ticketFoot,
       checkinOn, checkinOff: !checkinOn,

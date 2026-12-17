@@ -133,7 +133,7 @@
           <sc-if value="{{ eventsReady }}" hint-placeholder-val="{{ true }}">
             <div style="display:flex;flex-direction:column;gap:{{ evGap }}">
               <sc-for list="{{ eventCards }}" as="ev" hint-placeholder-count="3">
-                <dc-import name="unit-event-card" dark="{{ dark }}" variant="{{ ev.variant }}" num="{{ ev.num }}" time="{{ ev.time }}" time-sub="{{ ev.timeSub }}" school="{{ ev.school }}" title="{{ ev.title }}" chips="{{ ev.chips }}" speakers="{{ ev.speakers }}" cta="Участвовать ↗" hint-size="100%,220px"></dc-import>
+                <dc-import name="unit-event-card" dark="{{ dark }}" variant="{{ ev.variant }}" format="{{ ev.format }}" city="{{ ev.city }}" num="{{ ev.num }}" time="{{ ev.time }}" time-sub="{{ ev.timeSub }}" school="{{ ev.school }}" title="{{ ev.title }}" chips="{{ ev.chips }}" speakers="{{ ev.speakers }}" cta="Участвовать ↗" hint-size="100%,220px"></dc-import>
               </sc-for>
             </div>
           </sc-if>
@@ -191,7 +191,7 @@
                   <div style="display:flex;align-items:baseline;gap:14px;margin:10px 0 16px"><span style="font-size:15px;font-weight:800;letter-spacing:-.01em;color:{{ ink }};white-space:nowrap">{{ mx.day }}</span><span style="flex:1;border-top:2px solid {{ hairline }};transform:translateY(-4px)"></span></div>
                 </sc-if>
                 <sc-if value="{{ mx.isEvent }}" hint-placeholder-val="{{ false }}">
-                  <dc-import name="unit-event-card" dark="{{ dark }}" variant="{{ mx.variant }}" num="{{ mx.num }}" time="{{ mx.time }}" time-sub="{{ mx.timeSub }}" school="{{ mx.school }}" title="{{ mx.title }}" chips="{{ mx.chips }}" speakers="{{ mx.speakers }}" cta="Участвовать ↗" hint-size="100%,220px"></dc-import>
+                  <dc-import name="unit-event-card" dark="{{ dark }}" variant="{{ mx.variant }}" format="{{ mx.format }}" city="{{ mx.city }}" num="{{ mx.num }}" time="{{ mx.time }}" time-sub="{{ mx.timeSub }}" school="{{ mx.school }}" title="{{ mx.title }}" chips="{{ mx.chips }}" speakers="{{ mx.speakers }}" cta="Участвовать ↗" hint-size="100%,220px"></dc-import>
                 </sc-if>
                 <sc-if value="{{ mx.isContent }}" hint-placeholder-val="{{ true }}">
                   <dc-import name="unit-content-card" dark="{{ dark }}" variant="{{ listVariant }}" kicker="{{ mx.kicker }}" scope="{{ mx.scope }}" title="{{ mx.title }}" metric="{{ mx.metric }}" metric-label="{{ mx.metricLabel }}" counter="{{ mx.counter }}" state="{{ mx.state }}" progress="33" progress-label="Вы посмотрели 3 серии из 9" row-meta="{{ mx.rowMeta }}" hint-size="100%,180px"></dc-import>
@@ -354,17 +354,17 @@ class Component extends DCLogic {
     ];
 
     const eventCards = [
-      { variant: 'scheduled', num: 'Вебинар', time: '19:00', timeSub: '28 августа · пт', school: 'Школа ортобиологии', title: 'PRP при гонартрозе: показания, протокол, ошибки', chips: ['Онлайн', 'НМО · 1 ЗЕТ', '40 Pul', 'Уже записались 37 ортопедов'], speakers: [{ name: 'Дмитрий Ершов', org: 'ЦИТО им. Приорова' }] },
-      { variant: 'scheduled', num: 'Doctor Club', time: '18:30', timeSub: '12 сентября · сб', school: 'Встречи коллег · офлайн', title: 'Doctor Club Казань — встреча коллег по направлению', chips: ['Офлайн · Казань', 'Бесплатно', 'Уже записались 12 врачей'], speakers: [{ name: 'Анна Соколова', org: 'ведущая клуба' }] },
-      { variant: 'scheduled', num: 'Эфир № 091', time: '18:00', timeSub: '31 августа · пн', school: 'Смежное · Ревматология', title: 'Боль в суставе без травмы: когда направлять к ревматологу', chips: ['Онлайн', 'НМО · 1 ЗЕТ', 'Бесплатно', 'Смежная область'], speakers: [{ name: 'Мария Введенская', org: 'Клиника «Рассвет»' }] }
+      { variant: 'scheduled', num: 'Вебинар', time: '19:00', timeSub: '28 августа · пт', school: 'Школа ортобиологии', title: 'PRP при гонартрозе: показания, протокол, ошибки', chips: ['НМО · 1 ЗЕТ', '40 Pul', 'Уже записались 37 ортопедов'], speakers: [{ name: 'Дмитрий Ершов', org: 'ЦИТО им. Приорова' }] },
+      { variant: 'scheduled', format: 'офлайн', city: 'Казань', num: 'Doctor Club', time: '18:30', timeSub: '12 сентября · сб', school: 'Встречи коллег', title: 'Doctor Club Казань — встреча коллег по направлению', chips: ['Уже записались 12 врачей'], speakers: [{ name: 'Анна Соколова', org: 'ведущая клуба' }] },
+      { variant: 'scheduled', num: 'Эфир № 091', time: '18:00', timeSub: '31 августа · пн', school: 'Смежное · Ревматология', title: 'Боль в суставе без травмы: когда направлять к ревматологу', chips: ['НМО · 1 ЗЕТ', 'Смежная область'], speakers: [{ name: 'Мария Введенская', org: 'Клиника «Рассвет»' }] }
     ];
 
     const mixedFeed = [
       { isContent: true, day: 'Сегодня · 23 августа', kicker: 'Урок дня', scope: 'Школа травматологии и ортопедии', title: 'Клинический случай: разрыв ПКС у бегуньи', metric: '14 мин', metricLabel: 'урок дня', counter: '10 Pul · конспект прилагается', state: lessonState, rowMeta: '14 мин · 10 Pul' },
       { isContent: true, kicker: 'Курс-сериал', scope: 'Школа ортобиологии', title: 'Курс-сериал «Ортобиология», 9 серий', metric: '9', metricLabel: 'серий', counter: 'Уже записались 37 ортопедов', state: courseState, rowMeta: '9 серий · 40 Pul' },
-      { isEvent: true, day: '28 августа · пятница', variant: 'scheduled', num: 'Вебинар', time: '19:00', timeSub: '28 августа · пт', school: 'Школа ортобиологии', title: 'PRP при гонартрозе: показания, протокол, ошибки', chips: ['Онлайн', 'НМО · 1 ЗЕТ', '40 Pul', 'Уже записались 37 ортопедов'], speakers: [{ name: 'Дмитрий Ершов', org: 'ЦИТО им. Приорова' }] },
-      { isEvent: true, day: '31 августа · понедельник', variant: 'scheduled', num: 'Эфир № 091', time: '18:00', timeSub: '31 августа · пн', school: 'Смежное · Ревматология', title: 'Боль в суставе без травмы: когда направлять к ревматологу', chips: ['Онлайн', 'НМО · 1 ЗЕТ', 'Бесплатно', 'Смежная область'], speakers: [{ name: 'Мария Введенская', org: 'Клиника «Рассвет»' }] },
-      { isEvent: true, day: '12 сентября · суббота', variant: 'scheduled', num: 'Doctor Club', time: '18:30', timeSub: '12 сентября · сб', school: 'Встречи коллег · офлайн', title: 'Doctor Club Казань — встреча коллег по направлению', chips: ['Офлайн · Казань', 'Бесплатно', 'Уже записались 12 врачей'], speakers: [{ name: 'Анна Соколова', org: 'ведущая клуба' }] },
+      { isEvent: true, day: '28 августа · пятница', variant: 'scheduled', num: 'Вебинар', time: '19:00', timeSub: '28 августа · пт', school: 'Школа ортобиологии', title: 'PRP при гонартрозе: показания, протокол, ошибки', chips: ['НМО · 1 ЗЕТ', '40 Pul', 'Уже записались 37 ортопедов'], speakers: [{ name: 'Дмитрий Ершов', org: 'ЦИТО им. Приорова' }] },
+      { isEvent: true, day: '31 августа · понедельник', variant: 'scheduled', num: 'Эфир № 091', time: '18:00', timeSub: '31 августа · пн', school: 'Смежное · Ревматология', title: 'Боль в суставе без травмы: когда направлять к ревматологу', chips: ['НМО · 1 ЗЕТ', 'Смежная область'], speakers: [{ name: 'Мария Введенская', org: 'Клиника «Рассвет»' }] },
+      { isEvent: true, day: '12 сентября · суббота', variant: 'scheduled', format: 'офлайн', city: 'Казань', num: 'Doctor Club', time: '18:30', timeSub: '12 сентября · сб', school: 'Встречи коллег', title: 'Doctor Club Казань — встреча коллег по направлению', chips: ['Уже записались 12 врачей'], speakers: [{ name: 'Анна Соколова', org: 'ведущая клуба' }] },
       { isContent: true, day: 'Готовится', kicker: 'Школа', title: 'Школа артроскопии', metric: '—', metricLabel: 'готовится', state: 'скоро', rowMeta: 'готовится' }
     ];
 

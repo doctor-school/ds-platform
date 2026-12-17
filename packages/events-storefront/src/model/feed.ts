@@ -165,11 +165,16 @@ export const MY_EVENTS_CUT = 3;
 
 type Routes = Pick<EventsStorefrontHostConfig["routes"], "eventPage">;
 
-export interface FeedItemsContext {
+export interface FeedItemsContext<Card extends EventsFeedCard> {
   readonly tense: FeedTense;
   readonly viewerZone: string;
   readonly registeredSlugs: ReadonlySet<string>;
-  readonly routes: Routes;
+  /** The host's event route, or the one of each card where a list spans both sites. */
+  readonly routes: Routes | ((card: Card) => Routes);
+  /** One group for every card in place of its day or month. */
+  readonly group?: { readonly key: string; readonly label: string };
+  /** Leave the recording line out when there is nothing to play; by default it says «Без записи». */
+  readonly omitMissingRecording?: boolean;
   readonly copy: FeedCopy;
 }
 
@@ -179,9 +184,17 @@ export interface FeedItemsContext {
  * for online and hybrid events and МСК for offline ones (004 «Amendment —
  * 2026-10-02»), and so does the day a card groups under.
  */
-export function buildFeedItems(
-  cards: readonly EventsFeedCard[],
-  { tense, viewerZone, registeredSlugs, routes, copy }: FeedItemsContext,
+export function buildFeedItems<Card extends EventsFeedCard>(
+  cards: readonly Card[],
+  {
+    tense,
+    viewerZone,
+    registeredSlugs,
+    routes,
+    group,
+    omitMissingRecording = false,
+    copy,
+  }: FeedItemsContext<Card>,
 ): EventListItem[] {
   const past = tense === "past";
   return cards.map((card) => {
@@ -190,7 +203,11 @@ export function buildFeedItems(
       participationFormat: card.format,
       viewerZone,
     });
-    const href = eventPageHref({ routes }, card.slug);
+    const href = eventPageHref(
+      { routes: typeof routes === "function" ? routes(card) : routes },
+      card.slug,
+    );
+    const playable = isRecordingPlayable(card.recording);
     const isPast = past || card.state === "past";
     const live = !isPast && card.state === "live";
     const venue =
@@ -202,8 +219,10 @@ export function buildFeedItems(
         : null;
     return {
       id: card.id,
-      groupKey: isPast ? time.groupMonth : time.groupDay,
-      groupLabel: isPast ? time.monthLabel : `${time.date}, ${time.weekday}`,
+      groupKey: group?.key ?? (isPast ? time.groupMonth : time.groupDay),
+      groupLabel:
+        group?.label ??
+        (isPast ? time.monthLabel : `${time.date}, ${time.weekday}`),
       variant: isPast ? ("past" as const) : ("upcoming" as const),
       href,
       time: time.time,
@@ -235,14 +254,14 @@ export function buildFeedItems(
       // else — no recording, an offline event, a cut still being prepared —
       // reads «Без записи» with no action. One rule decides «published»:
       // `isRecordingPlayable`, so the line and the button never disagree.
-      ...(isPast
+      ...(isPast && (playable || !omitMissingRecording)
         ? {
-            recordingLabel: isRecordingPlayable(card.recording)
+            recordingLabel: playable
               ? copy.card.recording(card.recording?.durationSec ?? null)
               : copy.card.noRecording,
           }
         : {}),
-      ...(isPast && isRecordingPlayable(card.recording)
+      ...(isPast && playable
         ? { ctaHref: href, ctaLabel: copy.card.recordingCta }
         : {}),
       live,

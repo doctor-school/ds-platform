@@ -124,6 +124,12 @@ MAX_REPORT_BYTES=$(override DS_ENTRYPOINT_MAX_REPORT_BYTES $((512 * 1024 * 1024)
 MAX_REPORT_UNPACKED_BYTES=$(override DS_ENTRYPOINT_MAX_UNPACKED_BYTES $((2 * 1024 * 1024 * 1024))) # 2 GiB unpacked
 MAX_REPORT_ENTRIES=$(override DS_ENTRYPOINT_MAX_REPORT_ENTRIES 20000)                          # archive members
 REPORT_FREE_MARGIN_BYTES=$(override DS_ENTRYPOINT_FREE_MARGIN_BYTES $((1024 * 1024 * 1024)))   # left free after unpacking
+# The service logs kept beside a report: the `main` slot's api and the shared IdP, over
+# the longest a suite job may run (stage.yml's 120 min, plus its upload).
+RUN_LOG_CONTAINERS=(main-api stg-infra-idp-1)
+RUN_LOG_WINDOW=130m
+RUN_LOG_TIMEOUT=30
+MAX_RUN_LOG_BYTES=$((32 * 1024 * 1024))
 [[ $MAX_REPORT_BYTES =~ ^[0-9]+$ && $MAX_REPORT_UNPACKED_BYTES =~ ^[0-9]+$ &&
   $MAX_REPORT_ENTRIES =~ ^[0-9]+$ && $REPORT_FREE_MARGIN_BYTES =~ ^[0-9]+$ ]] ||
   { echo "ds-deploy-entrypoint: bad cap override" >&2; exit 2; }
@@ -483,6 +489,20 @@ observe() {
   esac
 }
 
+# The api and IdP logs of the run beside its report (#4883): the next converge
+# recreates the containers, and their logs go with them. Root-only and pruned with the
+# report; each is cut to the window and the last bytes of it. The logs may hold
+# personal data, so nothing is printed, and no failure here fails the upload.
+keep_run_logs() {
+  local dir=$1/service-logs name
+  sudo install -d -m 0700 -o root -g root "$dir" >/dev/null 2>&1 || return 0
+  for name in "${RUN_LOG_CONTAINERS[@]}"; do
+    sudo install -m 0600 -o root -g root /dev/null "$dir/$name.log" >/dev/null 2>&1 || continue
+    { sudo timeout "$RUN_LOG_TIMEOUT" docker logs --timestamps --since "$RUN_LOG_WINDOW" "$name" </dev/null 2>&1 |
+      tail -c "$MAX_RUN_LOG_BYTES" | sudo tee -- "$dir/$name.log" >/dev/null; } 2>/dev/null || true
+  done
+}
+
 upload_report() {
   local sha=$1 attempt=$2 role dest size reason rc
   role=$(sudo cat "$BOX_ROLE_FILE" 2>/dev/null || true)
@@ -514,6 +534,7 @@ upload_report() {
     ((rc == 2)) && reject "$reason"
     refuse "${reason:-the report could not be extracted}"
   fi
+  keep_run_logs "$dest"
   # Retention: the next upload removes SHA dirs older than the window. python sets
   # each member's mtime from the archive, so the attempt dir and its SHA dir are
   # touched to now: a SHA's attempts are kept together until 14 days after its

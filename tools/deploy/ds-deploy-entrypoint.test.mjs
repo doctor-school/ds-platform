@@ -685,6 +685,44 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.match(log("sudo"), /python3 -I -c /, "validated and extracted by tarfile");
   });
 
+  it("4883: the api and IdP logs of the run are kept beside the report, never printed", () => {
+    setRole("stage");
+    const docker = join(stubs, "docker");
+    writeFileSync(
+      docker,
+      '#!/usr/bin/env bash\necho "$*" >> "$STUB_DIR/docker.log"\necho "out of ${@: -1}"\necho "err of ${@: -1}" >&2\n',
+    );
+    chmodSync(docker, 0o755);
+    const r = run(`upload-report ${SHA} ${ATTEMPT}`, {
+      input: tarArchive([{ name: "results.json", body: "{}" }]),
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `ds-deploy-entrypoint: report ${SHA} ${ATTEMPT} stored\n`);
+    assert.equal(r.stderr, "");
+    const logs = join(root, "var/lib/ds-platform/e2e-reports", SHA, ATTEMPT, "service-logs");
+    for (const name of ["main-api", "stg-infra-idp-1"]) {
+      assert.equal(readFileSync(join(logs, `${name}.log`), "utf8"), `out of ${name}\nerr of ${name}\n`);
+      assert.equal(statSync(join(logs, `${name}.log`)).mode & 0o777, 0o600);
+    }
+    assert.equal(statSync(logs).mode & 0o777, 0o700);
+    for (const line of log("docker").trimEnd().split("\n"))
+      assert.match(line, /^logs --timestamps --since 130m \S+$/);
+    assert.match(log("sudo"), /^timeout 30 docker logs /m);
+  });
+
+  it("4883: a log that cannot be read does not fail the upload", () => {
+    setRole("stage");
+    const docker = join(stubs, "docker");
+    writeFileSync(docker, '#!/usr/bin/env bash\necho "No such container" >&2\nexit 1\n');
+    chmodSync(docker, 0o755);
+    const r = run(`upload-report ${SHA} ${ATTEMPT}`, {
+      input: tarArchive([{ name: "results.json", body: "{}" }]),
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `ds-deploy-entrypoint: report ${SHA} ${ATTEMPT} stored\n`);
+    assert.equal(r.stderr, "");
+  });
+
   it("4250: a re-run on the same SHA lands beside the failed attempt, and a stored attempt is never overwritten", () => {
     setRole("stage");
     const reports = join(root, "var/lib/ds-platform/e2e-reports");

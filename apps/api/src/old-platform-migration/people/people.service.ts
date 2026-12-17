@@ -36,6 +36,7 @@ import {
 import { mergeSurvivors } from "../merge-survivors.js";
 import {
   ACCOUNT_CHECK_WAITS,
+  ACCOUNT_REPAIR_LIMIT,
   checkImportedAccounts,
   type AccountCheckDeps,
   type AccountCheckReport,
@@ -97,9 +98,14 @@ export interface PeopleRunOptions extends PeoplePlanOptions {
   readonly progress?: (line: string) => void;
   /** The waits of the account check (`ACCOUNT_CHECK_WAITS`); tests pass none. */
   readonly checkWaits?: readonly number[];
+  /** The most misses the account check repairs (`ACCOUNT_REPAIR_LIMIT`); more is refused. */
+  readonly repairLimit?: number;
 }
 
-export type AccountCheckOptions = Pick<PeopleRunOptions, "checkWaits">;
+export type AccountCheckOptions = Pick<
+  PeopleRunOptions,
+  "checkWaits" | "repairLimit"
+>;
 
 /** Persons written at once, so the IdP is never flooded. */
 export const DEFAULT_CONCURRENCY = 4;
@@ -165,7 +171,7 @@ export class OldPlatformPeople {
     @Inject(IDP_CLIENT)
     private readonly idp: Pick<
       IdpClient,
-      "listUsersBySub" | "deleteUser" | "createUser"
+      "listUsersBySub" | "deleteUser" | "createUser" | "getUserOrThrow"
     >,
   ) {}
 
@@ -186,7 +192,7 @@ export class OldPlatformPeople {
   async checkAccounts(
     options: AccountCheckOptions = {},
   ): Promise<{ accounts: AccountCheckReport }> {
-    return this.exclusive(async () => {
+    return this.exclusive(async (interrupted) => {
       const { rows } = await this.pool.query<ImportedAccount>(
         `SELECT u.id AS "userId", u.zitadel_sub AS sub
            FROM users u
@@ -195,7 +201,7 @@ export class OldPlatformPeople {
                          WHERE x.target_table = 'users' AND x.target_id = u.id)
           ORDER BY u.id`,
       );
-      return { accounts: await this.check(rows, options) };
+      return { accounts: await this.check(rows, options, interrupted) };
     });
   }
 
@@ -468,12 +474,17 @@ export class OldPlatformPeople {
           worker,
         ),
       );
-      try {
-        accounts = await this.check(made, options);
-      } catch (err) {
-        // The look-up itself failed: no account is known to be there.
-        failures.set(`accounts:${failureClass(err)}`, 1);
-      }
+      // A run that stopped or lost its lock checks nothing: another run may
+      // hold the lock, and the next run or `--check-accounts` checks them.
+      stopped ??= interrupted();
+      if (stopped !== null) failures.set("accounts:skipped", 1);
+      else
+        try {
+          accounts = await this.check(made, options, interrupted);
+        } catch (err) {
+          // The look-up itself failed: no account is known to be there.
+          failures.set(`accounts:${failureClass(err)}`, 1);
+        }
     }
 
     const postponed = persons.remaining > 0;
@@ -534,6 +545,7 @@ export class OldPlatformPeople {
   private check(
     accounts: readonly ImportedAccount[],
     options: AccountCheckOptions,
+    interrupted: () => string | null,
   ): Promise<AccountCheckReport> {
     const deps: AccountCheckDeps = {
       idp: this.idp,
@@ -571,6 +583,8 @@ export class OldPlatformPeople {
       complete: (sub) => this.passwordless.completePasswordlessAccount(sub, []),
       waits: options.checkWaits ?? ACCOUNT_CHECK_WAITS,
       sleep: (ms) => delay(ms),
+      repairLimit: options.repairLimit ?? ACCOUNT_REPAIR_LIMIT,
+      interrupted,
     };
     return checkImportedAccounts(deps, accounts);
   }

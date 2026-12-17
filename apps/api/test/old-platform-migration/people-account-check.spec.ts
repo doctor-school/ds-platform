@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { IdpInvalidArgumentError } from "../../src/auth/idp/idp.types.js";
 import {
+  ACCOUNT_REPAIR_LIMIT,
   checkImportedAccounts,
   type AccountCheckDeps,
   type ImportedAccount,
@@ -40,6 +41,8 @@ function setup(emails: readonly string[]) {
         complete: vi.fn(async () => undefined),
         waits: [0, 0, 0],
         sleep: async () => undefined,
+        repairLimit: ACCOUNT_REPAIR_LIMIT,
+        interrupted: () => null,
         ...over,
       };
     },
@@ -157,6 +160,98 @@ describe("#4894 the check of the accounts the import made", () => {
       notRepaired: 1,
       failures: { "recheck:missing": 1 },
     });
+  });
+
+  it("4894: more misses than the repair limit is a search fault: nothing is deleted, the refusal is the reason", async () => {
+    const emails = Array.from(
+      { length: ACCOUNT_REPAIR_LIMIT + 2 },
+      (_, i) => `p${i}@example.test`,
+    );
+    const t = setup(emails);
+    await t.seed();
+    for (const a of t.accounts.slice(1)) t.idp.hideFromSearch(a.sub);
+    const del = vi.spyOn(t.idp, "deleteUser");
+    const deps = t.deps();
+    const missing = ACCOUNT_REPAIR_LIMIT + 1;
+    expect(await checkImportedAccounts(deps, t.accounts)).toEqual({
+      checked: ACCOUNT_REPAIR_LIMIT + 2,
+      missing,
+      repaired: 0,
+      notRepaired: missing,
+      failures: { "refused:over-limit": missing },
+    });
+    expect(del).not.toHaveBeenCalled();
+    expect(deps.rebind).not.toHaveBeenCalled();
+  });
+
+  it("4894: a raised repair limit repairs that many misses", async () => {
+    const emails = Array.from(
+      { length: ACCOUNT_REPAIR_LIMIT + 2 },
+      (_, i) => `p${i}@example.test`,
+    );
+    const t = setup(emails);
+    await t.seed();
+    for (const a of t.accounts.slice(1)) t.idp.hideFromSearch(a.sub);
+    const report = await checkImportedAccounts(
+      t.deps({ repairLimit: ACCOUNT_REPAIR_LIMIT + 1 }),
+      t.accounts,
+    );
+    expect(report).toMatchObject({
+      missing: ACCOUNT_REPAIR_LIMIT + 1,
+      repaired: ACCOUNT_REPAIR_LIMIT + 1,
+      failures: {},
+    });
+  });
+
+  it("4894: a search batch that lists none of its accounts is a search fault: nothing is deleted", async () => {
+    const t = setup(["a@example.test", "b@example.test"]);
+    await t.seed();
+    for (const a of t.accounts) t.idp.hideFromSearch(a.sub);
+    const del = vi.spyOn(t.idp, "deleteUser");
+    const deps = t.deps();
+    expect(await checkImportedAccounts(deps, t.accounts)).toEqual({
+      checked: 2,
+      missing: 2,
+      repaired: 0,
+      notRepaired: 2,
+      failures: { "refused:empty-batch": 2 },
+    });
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("4894: a user an earlier repair deleted and did not make again is made again: the delete's 404 and the read by id agree it is gone", async () => {
+    const t = setup(["a@example.test", "b@example.test"]);
+    await t.seed();
+    const [, lost] = t.accounts as [ImportedAccount, ImportedAccount];
+    // The earlier repair: deleted at the IdP, then its create failed.
+    await t.idp.deleteUser(lost.sub);
+    const deps = t.deps();
+    expect(await checkImportedAccounts(deps, t.accounts)).toEqual({
+      checked: 2,
+      missing: 1,
+      repaired: 1,
+      notRepaired: 0,
+      failures: {},
+    });
+    const [[userId, oldSub]] = vi.mocked(deps.rebind).mock.calls as unknown as [
+      [string, string, string],
+    ];
+    expect([userId, oldSub]).toEqual([lost.userId, lost.sub]);
+  });
+
+  it("4894: a check whose run lock is lost deletes nothing more", async () => {
+    const t = setup(["a@example.test", "b@example.test"]);
+    await t.seed();
+    t.idp.hideFromSearch(t.accounts[1]!.sub);
+    const del = vi.spyOn(t.idp, "deleteUser");
+    const deps = t.deps({ interrupted: () => "lock-lost" });
+    expect(await checkImportedAccounts(deps, t.accounts)).toMatchObject({
+      missing: 1,
+      repaired: 0,
+      notRepaired: 1,
+      failures: { "refused:lock-lost": 1 },
+    });
+    expect(del).not.toHaveBeenCalled();
   });
 
   it("4894: the look-ups go in batches under the IdP's page limit", async () => {

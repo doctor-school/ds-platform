@@ -131,7 +131,11 @@ The repair of a miss takes five steps:
 4. It gives the new user its `doctor_guest` grant and one `Registered` row.
 5. It looks the new id up the same way.
 
-`users.id` and every row keyed by it stay as they are. If any step fails, the account stays not repaired and its reason is counted in `run.accounts.failures`, for example `delete:IdpInvalidArgumentError` or `create:already-exists`, and the exit is 1. A delete the IdP refuses, a 404 included, is never read as done.
+`users.id` and every row keyed by it stay as they are. If any step fails, the account stays not repaired and its reason is counted in `run.accounts.failures`, for example `delete:IdpInvalidArgumentError` or `create:already-exists`, and the exit is 1. A delete the IdP refuses is not read as done, with one exception: a 404 for a user that the read by id (`getUserOrThrow`) does not find either. An earlier repair deleted that user and then its create failed, so the delete is done and the repair goes on to the create. A re-run therefore resumes a half-done repair.
+
+**A mass miss is a search fault.** The proven loss is 2 accounts in 144,690 creates. A search that fails for many users at once, such as a users-projection rebuild or a narrowed permission filter, answers 200 with rows left out, which looks like many lost users. The repair therefore refuses before any delete, and the exit is 1, in two cases: there are more misses than `--repair-limit` (10 by default), counted as `refused:over-limit`; or a batch of two or more accounts on the first read listed none of them, counted as `refused:empty-batch`. Nothing is deleted. Check the IdP search first (the users projection, the service user's permissions), then run it again. Raise `--repair-limit` only for an intentional run once the search is known to be sound.
+
+**A stopped run checks nothing.** A writing run that stopped or lost its run lock skips the check and counts `accounts:skipped`; its exit stays 1. The next run or `--check-accounts` checks those accounts. A check that loses the lock during its repair deletes nothing more and counts `refused:lock-lost`.
 
 **The ledger after a repair.** The ledger is append-only, so the old id's `auth.register` row stays, and no person holds that id any more. The new id gets its own `Registered` row. That row marks the account as finished (`UNFINISHED_SQL`), so the next run does not complete it a second time. A count of `auth.register` rows joined to `users` by `zitadel_sub` still counts each account once. A count of the bare ledger counts one more row for each repair.
 
@@ -150,13 +154,14 @@ sudo docker compose run --rm --no-deps \
 pnpm --filter @ds/api old-platform:people -- [--raw-prefix <prefix>] --dry-run
 ```
 
-| Option                  | Meaning                                                                                                                                                                                                                 |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--dry-run`             | Report what would be written; write nothing. Without it the command writes.                                                                                                                                             |
-| `--limit <n>`           | Write only the first n persons that need a write; the rest are `run.persons.remaining`.                                                                                                                                 |
-| `--concurrency <1..16>` | Persons written at once, 4 by default.                                                                                                                                                                                  |
-| `--raw-prefix <prefix>` | The raw schemas' prefix, `raw_` by default.                                                                                                                                                                             |
-| `--check-accounts`      | Only check and repair, at the IdP, every account the import owns (see «Accounts the IdP made and does not list»); alone, with no other option. One JSON line `{"accounts": …}`; exit 1 when an account is not repaired. |
+| Option                  | Meaning                                                                                                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dry-run`             | Report what would be written; write nothing. Without it the command writes.                                                                                                                                                           |
+| `--limit <n>`           | Write only the first n persons that need a write; the rest are `run.persons.remaining`.                                                                                                                                               |
+| `--concurrency <1..16>` | Persons written at once, 4 by default.                                                                                                                                                                                                |
+| `--raw-prefix <prefix>` | The raw schemas' prefix, `raw_` by default.                                                                                                                                                                                           |
+| `--check-accounts`      | Only check and repair, at the IdP, every account the import owns (see «Accounts the IdP made and does not list»); with no other option but `--repair-limit`. One JSON line `{"accounts": …}`; exit 1 when an account is not repaired. |
+| `--repair-limit <n>`    | The most misses the account check repairs in one run, 10 by default (`ACCOUNT_REPAIR_LIMIT`); more are refused and nothing is deleted. Raise it only for an intentional run, after the IdP search is checked; not with `--dry-run`.   |
 
 One run at a time: a second one is refused (a Postgres advisory lock). Progress goes to stderr, counts only.
 

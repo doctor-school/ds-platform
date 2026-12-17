@@ -35,6 +35,7 @@ import {
   OldPlatformPeople,
   PEOPLE_LOCK,
 } from "../../src/old-platform-migration/people/people.service.js";
+import { ACCOUNT_REPAIR_LIMIT } from "../../src/old-platform-migration/people/people-account-check.js";
 import type { PeopleReport } from "../../src/old-platform-migration/people/people-report.js";
 import {
   REPEATED_FAILURES_TO_STOP,
@@ -1471,7 +1472,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         open: async () => ({
           people: {
             run: (o) => people.run({ ...o, checkWaits: [] }),
-            checkAccounts: () => people.checkAccounts({ checkWaits: [] }),
+            checkAccounts: (o) =>
+              people.checkAccounts({ ...o, checkWaits: [] }),
           },
           close: async () => undefined,
         }),
@@ -1512,6 +1514,68 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         notRepaired: 1,
         failures: { "delete:IdpInvalidArgumentError": 1 },
       });
+    });
+
+    it("4894: a writing run that lost its run lock skips the account check: nothing is deleted at the IdP and the exit stays non-zero", async () => {
+      await load({ bubbleUsers: [full()] });
+      // The run lock is the first connection the run takes.
+      const connect = pool.connect.bind(pool);
+      let lock: pg.PoolClient | undefined;
+      vi.spyOn(pool, "connect").mockImplementationOnce((async () => {
+        lock = await connect();
+        return lock;
+      }) as never);
+      const create = idp.createUser.bind(idp);
+      vi.spyOn(idp, "createUser").mockImplementation(async (input) => {
+        const made = await create(input);
+        idp.hideFromSearch(made.sub);
+        lock?.emit("error", new Error("connection lost"));
+        return made;
+      });
+      const del = vi.spyOn(idp, "deleteUser");
+      const { code, out, err } = await cli([]);
+      expect(code).toBe(1);
+      expect(err).toContain("STOPPED (lock-lost)");
+      expect((out as PeopleReport).run).toMatchObject({
+        stopped: "lock-lost",
+        accounts: null,
+        failures: { "accounts:skipped": 1 },
+      });
+      expect(del).not.toHaveBeenCalled();
+    });
+
+    it("4894: --repair-limit on a writing run reaches the account check: a miss over the default limit is repaired", async () => {
+      // Every account is made and unlisted once, more than the default limit.
+      const n = ACCOUNT_REPAIR_LIMIT + 1;
+      await load({
+        bubbleUsers: [
+          bubble("kept"),
+          ...Array.from({ length: n }, (_, i) => bubble(`p${i}`)),
+        ],
+      });
+      const create = idp.createUser.bind(idp);
+      const hidden = new Set<string>();
+      vi.spyOn(idp, "createUser").mockImplementation(async (input) => {
+        const made = await create(input);
+        if (input.email !== mail("kept") && !hidden.has(input.email)) {
+          hidden.add(input.email);
+          idp.hideFromSearch(made.sub);
+        }
+        return made;
+      });
+      const refused = await cli([]);
+      expect(refused.code).toBe(1);
+      expect((refused.out as PeopleReport).run.accounts).toEqual({
+        checked: n + 1,
+        missing: n,
+        repaired: 0,
+        notRepaired: n,
+        failures: { "refused:over-limit": n },
+      });
+      expect(refused.err).toContain("REFUSED — ");
+      const repaired = await cli(["--check-accounts", `--repair-limit=${n}`]);
+      expect(repaired.code).toBe(0);
+      expect(repaired.out.accounts).toMatchObject({ missing: n, repaired: n });
     });
 
     it("4894: the run repairs it — a new IdP user, the account rebound to it, granted, registered once, found — and exits 0", async () => {

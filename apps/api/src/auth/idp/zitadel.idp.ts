@@ -843,7 +843,8 @@ export class ZitadelIdpClient implements IdpClient {
   async deleteUser(sub: string): Promise<void> {
     // #4894: Zitadel v2 DeleteUser — `DELETE /v2/users/{id}`. Unlike
     // removePhone a 404 is no success: the caller deletes a user it knows was
-    // made, so "not found" is a refusal it must report.
+    // made, so "not found" is a refusal; only the caller, with a read by id
+    // that agrees, may take it as an earlier delete.
     let res: { ok: boolean; status: number };
     try {
       res = await this.fetchImpl(

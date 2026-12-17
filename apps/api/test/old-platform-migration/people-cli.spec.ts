@@ -4,7 +4,10 @@ import {
   parsePeopleArgs,
   runPeopleCli,
 } from "../../src/old-platform-migration/people/people.cli.js";
-import type { PeopleRunOptions } from "../../src/old-platform-migration/people/people.service.js";
+import type {
+  AccountCheckOptions,
+  PeopleRunOptions,
+} from "../../src/old-platform-migration/people/people.service.js";
 import type { AccountCheckReport } from "../../src/old-platform-migration/people/people-account-check.js";
 import type { PeopleReport } from "../../src/old-platform-migration/people/people-report.js";
 import { PeopleRefusal } from "../../src/old-platform-migration/people/source-records.js";
@@ -12,7 +15,7 @@ import { PeopleRefusal } from "../../src/old-platform-migration/people/source-re
 /** #4490 — the `old-platform:people` operator entry. */
 function io(
   run: (o: PeopleRunOptions) => Promise<PeopleReport>,
-  checkAccounts: () => Promise<{
+  checkAccounts: (o: AccountCheckOptions) => Promise<{
     accounts: AccountCheckReport;
   }> = async () => ({ accounts: accounts() }),
 ) {
@@ -175,6 +178,51 @@ describe("#4490 old-platform:people CLI", () => {
     }));
     expect(await runPeopleCli(["--check-accounts"], not.io)).toBe(1);
     expect(not.err.join("")).toContain("1 not repaired");
+  });
+
+  it("4894: --repair-limit raises the misses a repair may mend, on a writing run and on --check-accounts; not on a dry run", async () => {
+    expect(
+      parsePeopleArgs(["--check-accounts", "--repair-limit", "40"]),
+    ).toEqual({
+      rawPrefix: "raw_",
+      dryRun: false,
+      checkAccounts: true,
+      repairLimit: 40,
+    });
+    expect(parsePeopleArgs(["--repair-limit=40"])).toMatchObject({
+      dryRun: false,
+      repairLimit: 40,
+    });
+    for (const bad of [
+      ["--repair-limit", "40", "--dry-run"],
+      ["--repair-limit", "0"],
+      ["--repair-limit"],
+    ])
+      expect(() => parsePeopleArgs(bad)).toThrow(/usage/);
+    const check = vi.fn(async () => ({ accounts: accounts() }));
+    const t = io(async () => report(), check);
+    expect(
+      await runPeopleCli(["--check-accounts", "--repair-limit", "40"], t.io),
+    ).toBe(0);
+    expect(check).toHaveBeenCalledExactlyOnceWith({ repairLimit: 40 });
+  });
+
+  it("4894: a refused mass miss exits 1 and says to check the IdP search first", async () => {
+    const t = io(
+      async () => report(),
+      async () => ({
+        accounts: accounts({
+          checked: 900,
+          missing: 400,
+          notRepaired: 400,
+          failures: { "refused:over-limit": 400 },
+        }),
+      }),
+    );
+    expect(await runPeopleCli(["--check-accounts"], t.io)).toBe(1);
+    expect(t.err.join("")).toContain(
+      "REFUSED — 400 accounts missing at the IdP is a search fault, not a loss (refused:over-limit); nothing deleted — check the IdP search first, then run it again",
+    );
   });
 
   it("#4490: a refusal prints its reason; any other failure prints the error class only", async () => {

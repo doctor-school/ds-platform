@@ -282,12 +282,12 @@ Then(
         (await card.locator("[data-event-format-label]").textContent()) ?? ""
       ).trim();
       const plate = card.locator("[data-time-plate]");
-      if (format === "Офлайн") {
+      if (format === "Очно") {
         // An offline event is attended at the venue: its time stays Moscow time.
         await expect(plate).toContainText("МСК");
       } else {
         // Online and hybrid re-format to the viewer's zone after hydration.
-        expect(["Онлайн", "Гибрид"]).toContain(format);
+        expect(["Онлайн", "Очно и онлайн"]).toContain(format);
         await expect(plate).toContainText(VIEWER_ZONE_LABEL);
         await expect(plate).not.toContainText("МСК");
       }

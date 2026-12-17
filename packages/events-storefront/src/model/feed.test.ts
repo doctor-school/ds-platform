@@ -54,7 +54,26 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
       "Междисциплинарная клинико-практическая конференция с разбором";
     const [item] = build([card({ kindTitle: long, format: "hybrid" })]);
     expect(item?.kindLabel).toBe(long);
-    expect(item?.formatLabel).toBe("Гибрид");
+    expect(item?.formatLabel).toBe("Очно и онлайн");
+  });
+
+  it("019 EARS-2: each card carries its format mark — the format, its word and the city inside it", () => {
+    const [offline, online, hybrid] = build([
+      card({ id: "a", format: "offline", city: "Казань" }),
+      card({ id: "b", format: "online" }),
+      card({ id: "c", format: "hybrid" }),
+    ]);
+    expect(offline).toMatchObject({
+      format: "offline",
+      formatLabel: "Очно",
+      city: "Казань",
+    });
+    expect(online).toMatchObject({ format: "online", formatLabel: "Онлайн" });
+    expect(hybrid).toMatchObject({
+      format: "hybrid",
+      formatLabel: "Очно и онлайн",
+    });
+    expect(hybrid?.city).toBeUndefined();
   });
 
   it("NEW: pulCost 0 ⇒ no cost line and no «бесплатно»; 250 ⇒ «250 Pul»", () => {
@@ -375,6 +394,28 @@ describe("myEventsCut — 019 EARS-11", () => {
     );
     expect(rows.map((r) => r.title)).toEqual(["Моё 2", "Моё 3", "Моё 4"]);
   });
+
+  it("019 EARS-2: each row carries its format mark — online included", () => {
+    const rows = myEventsCut(
+      [
+        {
+          ...row(1, "2026-10-21T10:00:00.000Z"),
+          participationFormat: "offline",
+        },
+        {
+          ...row(2, "2026-10-22T10:00:00.000Z"),
+          participationFormat: "hybrid",
+        },
+        row(3, "2026-10-23T10:00:00.000Z"),
+      ] as never,
+      { viewerZone: "Europe/Moscow", routes: ROUTES, copy: FEED_COPY },
+    );
+    expect(rows.map((r) => r.formatMark)).toEqual([
+      { format: "offline", label: "Очно" },
+      { format: "hybrid", label: "Очно и онлайн" },
+      { format: "online", label: "Онлайн" },
+    ]);
+  });
 });
 
 describe("emptyFeedState — 019 EARS-9, LD-9", () => {
@@ -415,9 +456,9 @@ describe("emptyFeedState — 019 EARS-9, LD-9", () => {
       { tense: "upcoming", format: ["offline"], city: ["Казань"] },
       { ...DOCTOR_EMPTY, matching },
     );
-    expect(state.title).toBe("Нет событий по фильтру «Формат: Офлайн»");
+    expect(state.title).toBe("Нет событий по фильтру «Формат: Очно»");
     expect(state.description).toBe("Без этого фильтра найдётся 3 события.");
-    expect(state.widen?.label).toBe("Убрать фильтр «Формат: Офлайн»");
+    expect(state.widen?.label).toBe("Убрать фильтр «Формат: Очно»");
     expect(state.widen?.href).toBe(
       "/events?city=%D0%9A%D0%B0%D0%B7%D0%B0%D0%BD%D1%8C",
     );
@@ -537,10 +578,10 @@ describe("emptyFeedState — 019 EARS-9, LD-9", () => {
       { specialty: undefined, format: ["offline"] },
       { specialty: ["osteopathy"], format: undefined },
     ]);
-    expect(state.title).toBe("Нет событий по фильтру «Формат: Офлайн»");
+    expect(state.title).toBe("Нет событий по фильтру «Формат: Очно»");
     expect(state.description).toBe("Без этого фильтра найдётся 3 события.");
     expect(state.widen).toEqual({
-      label: "Убрать фильтр «Формат: Офлайн»",
+      label: "Убрать фильтр «Формат: Очно»",
       href: "/events?specialty=osteopathy",
     });
     expect(JSON.stringify(state)).not.toMatch(/смежн/);

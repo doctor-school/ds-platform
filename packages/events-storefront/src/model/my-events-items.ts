@@ -19,6 +19,8 @@ export interface MyEventListCopy {
   readonly roomCta: string;
   /** 020 EARS-31 — the «Отменено» mark of a cancelled row. */
   readonly cancelled: string;
+  /** 019 EARS-2 — the format mark's word per format. */
+  readonly format: Readonly<Record<MyEventItem["participationFormat"], string>>;
 }
 
 /** What the projection reads besides the rows: copy, the host's routes, the zone. */
@@ -84,6 +86,9 @@ export function buildMyEventListItems(
       }),
       school: event.school,
       title: event.title,
+      // 019 EARS-2 (Amendment 2026-12-17) — the card's format mark.
+      format: event.participationFormat,
+      formatLabel: copy.format[event.participationFormat],
       live: !past && event.state === "live",
       liveLabel: copy.live,
       ...(event.recording

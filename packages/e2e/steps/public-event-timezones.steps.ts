@@ -379,9 +379,7 @@ Then(
     await expect(card.locator("[data-time-plate]")).toContainText(value.date);
     await expect(card.locator("[data-time-plate]")).toContainText("МСК");
     await expect(card.locator("[data-time-plate]")).not.toContainText("GMT+5");
-    await expect(card.locator("[data-event-format-label]")).toHaveText(
-      /офлайн/iu,
-    );
+    await expect(card.locator("[data-event-format-label]")).toHaveText("Очно");
     await expect(link).toHaveAttribute(
       "href",
       `${host.eventsPath}/${s.event.slug}`,

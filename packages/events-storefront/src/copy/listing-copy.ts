@@ -1,3 +1,5 @@
+import type { EventParticipationFormat } from "@ds/schemas";
+
 import {
   DEFAULT_EVENT_NOUN,
   type PluralNoun,
@@ -14,6 +16,18 @@ import {
  * catalogue in wave-2 PR 2.2 (zero behaviour change). PR 2.4 converges them on
  * the canvas for both hosts (wave-2 entry gate §4.4, recorded deviation).
  */
+
+/**
+ * 019 EARS-2 (Amendment 2026-12-17, #4803) — the ONE vocabulary of the
+ * participation format on both storefronts: the card's format mark, the agenda
+ * and «Мои события» rows, the month-grid words and legend, and the «Формат»
+ * filter. The event page says the same words (`event-page-view.ts`).
+ */
+export const EVENT_FORMAT_WORDS = {
+  online: "Онлайн",
+  offline: "Очно",
+  hybrid: "Очно и онлайн",
+} as const satisfies Record<EventParticipationFormat, string>;
 
 const RECORD_NOUN: PluralNoun = {
   one: "запись",
@@ -63,6 +77,9 @@ export const LISTING_COPY = {
     legendLive: "Идёт сейчас",
     legendPlanned: "Запланировано",
     legendPast: "Прошло",
+    /** 019 EARS-2 — the in-person and hybrid pill icons in the legend. */
+    legendOffline: EVENT_FORMAT_WORDS.offline,
+    legendHybrid: EVENT_FORMAT_WORDS.hybrid,
     agendaEmpty: (noun: PluralNoun) => `В этот день ${noun.many} нет`,
     dayEventsLabel: (count: number, noun: PluralNoun) =>
       formatEventCount(count, noun),

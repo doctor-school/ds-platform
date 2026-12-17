@@ -1,7 +1,7 @@
 import type { EventsFilterLabels } from "@ds/design-system/blocks";
-import type { EventParticipationFormat } from "@ds/schemas";
 
 import { type PluralNoun, formatEventCount } from "../model/event-count";
+import { EVENT_FORMAT_WORDS } from "./listing-copy";
 
 /**
  * The facet panel's copy — one module for both storefronts (wave-2 entry gate
@@ -45,7 +45,7 @@ export const FILTER_COPY = {
     kind: "Вид события",
     city: {
       label: "Город",
-      hint: "Только для офлайн-событий",
+      hint: "Только для очных событий",
       placeholder: "Любой город",
       addPlaceholder: "Добавить город",
       searchPlaceholder: "Начните вводить город",
@@ -72,11 +72,8 @@ export const FILTER_COPY = {
       searchPlaceholder: "Например, метрики",
     },
   } satisfies EventsFilterLabels,
-  format: {
-    online: "Онлайн",
-    offline: "Офлайн",
-    hybrid: "Гибрид",
-  } satisfies Record<EventParticipationFormat, string>,
+  /** 019 EARS-2 — the same words as the card's format mark. */
+  format: EVENT_FORMAT_WORDS,
   /** The doctor «Только с НМО» switch — rendered only when the read distinguishes НМО. */
   nmoOnly: "Только с НМО",
   sheetDescription: "Фасеты ленты событий",

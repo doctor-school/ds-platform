@@ -292,8 +292,9 @@ const FORMAT_KICKERS = [
 
 const FEED = {
   ...BASE,
-  formatLabel: "Вебинар",
-  venueLabel: "Онлайн",
+  kindLabel: "Вебинар",
+  format: "online" as const,
+  formatLabel: "Онлайн",
   nmoLabel: "НМО · 2 ЗЕТ",
   pulCost: 120,
   pulCostLabel: "120 Pul",
@@ -307,14 +308,13 @@ describe("019 EARS-2 WebinarCard — the five formats", () => {
 
     for (const kicker of FORMAT_KICKERS) {
       const { container } = render(
-        <WebinarCard {...FEED} formatLabel={kicker} />,
+        <WebinarCard {...FEED} kindLabel={kicker} />,
       );
       const el = container.querySelector("[data-event-format-kicker]");
       expect(el, `no kicker rendered for «${kicker}»`).not.toBeNull();
       expect(el!.textContent).toBe(kicker);
-      // The canvas card has no coloured format badge and no glyph vocabulary —
-      // the format is the kicker, everything else is a text chip.
-      expect(container.querySelector("[data-event-format]")).toBeNull();
+      // The participation format is its own mark (#4803), never part of the kind kicker.
+      expect(el!.querySelector("[data-event-format-mark]")).toBeNull();
       kickers.add(el!.textContent!);
       cleanup();
     }
@@ -407,17 +407,24 @@ describe("019 EARS-2 WebinarCard — cost, sign-ups, offline city and seats", ()
     const { container } = render(
       <WebinarCard
         {...FEED}
-        formatLabel="Doctor Club"
-        venueLabel="Офлайн"
+        kindLabel="Doctor Club"
+        format="offline"
+        formatLabel="Очно"
         city="Казань"
         seatsLeft={12}
         seatsLeftLabel="мест осталось"
       />,
     );
-    // The canvas venue chip carries the city inside it — «Офлайн · Казань».
+    // 019 EARS-2 (Amendment 2026-12-17) — the city stands inside the format
+    // mark («Очно · Казань»); there is no separate city chip any more.
+    const mark = container.querySelector("[data-event-format-mark]");
+    expect(mark?.textContent).toBe("Очно · Казань");
     const venue = container.querySelector("[data-event-city]");
     expect(venue?.getAttribute("data-event-city")).toBe("Казань");
-    expect(venue?.textContent).toBe("Офлайн · Казань");
+    expect(venue?.closest("[data-event-format-mark]")).toBe(mark);
+    expect(
+      container.querySelector("[data-event-chips]")?.textContent,
+    ).not.toContain("Казань");
     expect(
       container.querySelector("[data-event-seats]")?.textContent,
     ).toContain("12");
@@ -427,8 +434,9 @@ describe("019 EARS-2 WebinarCard — cost, sign-ups, offline city and seats", ()
     const { container } = render(
       <WebinarCard
         {...FEED}
-        formatLabel="Конгресс"
-        venueLabel="Гибрид"
+        kindLabel="Конгресс"
+        format="hybrid"
+        formatLabel="Очно и онлайн"
         // The date SPAN rides the time-plate sub-label (canvas «14–15 ноября»).
         dateLabel="14–15 ноября"
         city="Москва"
@@ -440,9 +448,9 @@ describe("019 EARS-2 WebinarCard — cost, sign-ups, offline city and seats", ()
     expect(
       container.querySelector("[data-event-format-kicker]")?.textContent,
     ).toBe("Конгресс");
-    expect(container.querySelector("[data-event-city]")?.textContent).toBe(
-      "Гибрид · Москва",
-    );
+    expect(
+      container.querySelector("[data-event-format-mark]")?.textContent,
+    ).toBe("Очно и онлайн · Москва");
     expect(
       container.querySelector("[data-event-seats]")?.textContent,
     ).toContain("40");
@@ -452,8 +460,9 @@ describe("019 EARS-2 WebinarCard — cost, sign-ups, offline city and seats", ()
     const { container } = render(
       <WebinarCard
         {...FEED}
-        formatLabel="Doctor Club"
-        venueLabel="Офлайн"
+        kindLabel="Doctor Club"
+        format="offline"
+        formatLabel="Очно"
         city="Казань"
         seatsLeft={0}
         seatsLeftLabel="мест осталось"
@@ -474,8 +483,9 @@ describe("019 EARS-2 WebinarCard — cost, sign-ups, offline city and seats", ()
     const { container } = render(
       <WebinarCard
         {...FEED}
-        formatLabel="Doctor Club"
-        venueLabel="Офлайн"
+        kindLabel="Doctor Club"
+        format="offline"
+        formatLabel="Очно"
         city="Казань"
         seatsLeft={5}
         seatsLeftLabel="мест осталось"
@@ -552,50 +562,79 @@ describe("004 EARS-12 WebinarCard — hybrid venue-local time slot", () => {
  * separate axes, so the card takes them as two props and renders them as two
  * parts of the time-plate label row («Мастер-класс · гибрид» on the canvas).
  */
-describe("019 EARS-2 WebinarCard — separate kind and format labels", () => {
-  it("019 EARS-2.11: kind and format render as two separate parts of the label row, kind first", () => {
+describe("019 EARS-2 WebinarCard — the kind kicker and the format mark", () => {
+  it("019 EARS-2.11: the format is its own mark under the time, above the kind kicker, which no longer carries it", () => {
     const { container } = render(
-      <WebinarCard {...BASE} kindLabel="Мастер-класс" formatLabel="гибрид" />,
+      <WebinarCard
+        {...BASE}
+        kindLabel="Мастер-класс"
+        format="hybrid"
+        formatLabel="Очно и онлайн"
+      />,
     );
     const row = container.querySelector("[data-event-format-kicker]");
-    expect(row).not.toBeNull();
-    expect(row!.textContent).toBe("Мастер-класс · гибрид");
-    const kind = row!.querySelector("[data-event-kind-label]");
-    const format = row!.querySelector("[data-event-format-label]");
-    expect(kind!.textContent).toBe("Мастер-класс");
-    expect(format!.textContent).toBe("гибрид");
+    expect(row!.textContent).toBe("Мастер-класс");
+    const mark = container.querySelector("[data-event-format-mark]");
+    expect(mark!.getAttribute("data-event-format-mark")).toBe("plate");
+    expect(mark!.getAttribute("data-format")).toBe("hybrid");
+    expect(mark!.querySelector("[data-event-format-label]")!.textContent).toBe(
+      "Очно и онлайн",
+    );
     expect(
-      kind!.compareDocumentPosition(format!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      mark!.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(mark!.closest("[data-time-plate]")).not.toBeNull();
   });
 
-  it("019 EARS-2.12: a kind without a format renders the kind alone, with no dangling separator", () => {
+  it("019 EARS-2.12: a kind without a format renders the kind alone, with no mark", () => {
     const { container } = render(
       <WebinarCard {...BASE} kindLabel="Конгресс" />,
     );
     const row = container.querySelector("[data-event-format-kicker]");
     expect(row!.textContent).toBe("Конгресс");
-    expect(row!.querySelector("[data-event-format-label]")).toBeNull();
+    expect(container.querySelector("[data-event-format-mark]")).toBeNull();
   });
 
-  it("019 EARS-2.13: a format-only caller renders exactly as before (back-compat)", () => {
-    const { container } = render(
-      <WebinarCard {...BASE} formatLabel="Вебинар" />,
-    );
-    const row = container.querySelector("[data-event-format-kicker]");
-    expect(row!.textContent).toBe("Вебинар");
-    expect(row!.querySelector("[data-event-kind-label]")).toBeNull();
+  it("019 EARS-2.13: a format without its catalog word renders no mark (no hardcoded copy)", () => {
+    const { container } = render(<WebinarCard {...BASE} format="offline" />);
+    expect(container.querySelector("[data-event-format-mark]")).toBeNull();
   });
 
   it("019 EARS-2.14: a long kind title wraps inside the time plate instead of overflowing it", () => {
     const longKind =
       "Межрегиональная научно-практическая конференция с международным участием";
     const { container } = render(
-      <WebinarCard {...BASE} kindLabel={longKind} formatLabel="офлайн" />,
+      <WebinarCard
+        {...BASE}
+        kindLabel={longKind}
+        format="offline"
+        formatLabel="Очно"
+      />,
     );
     const row = container.querySelector("[data-event-format-kicker]");
-    expect(row!.textContent).toBe(`${longKind} · офлайн`);
+    expect(row!.textContent).toBe(longKind);
     expect(row!.className).toContain("break-words");
+  });
+
+  it("019 EARS-2: past and cancelled cards keep the same mark in muted ink", () => {
+    for (const extra of [
+      { variant: "past" as const },
+      { cancelled: true, cancelledLabel: "Отменено" },
+    ]) {
+      const { container } = render(
+        <WebinarCard
+          {...BASE}
+          {...extra}
+          format="offline"
+          formatLabel="Очно"
+          city="Казань"
+        />,
+      );
+      const mark = container.querySelector("[data-event-format-mark]")!;
+      expect(mark.textContent).toBe("Очно · Казань");
+      expect(mark.className).toContain("text-muted-foreground");
+      cleanup();
+    }
   });
 });
 

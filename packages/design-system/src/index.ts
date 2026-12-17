@@ -126,6 +126,12 @@ export { SaveRefusal, SaveRefusalLine } from "./primitives/save-refusal";
 export { Skeleton } from "./primitives/skeleton";
 export { DayBand } from "./primitives/day-band";
 export {
+  EventFormatCalendarIcon,
+  EventFormatMark,
+  type EventFormat,
+  type EventFormatMarkProps,
+} from "./primitives/event-format-mark";
+export {
   WebinarCard,
   type WebinarCardProps,
   type WebinarCardSpeaker,

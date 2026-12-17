@@ -293,7 +293,7 @@ test.describe("at 390 px", () => {
 
     await sheet
       .getByRole("group", { name: "Формат" })
-      .getByRole("button", { name: "Офлайн" })
+      .getByRole("button", { name: "Очно", exact: true })
       .click();
     await expect(page).toHaveURL(
       /format=online&format=offline|format=offline&format=online/,

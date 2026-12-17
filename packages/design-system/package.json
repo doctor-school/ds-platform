@@ -37,6 +37,7 @@
     "./alert": "./src/primitives/alert.tsx",
     "./skeleton": "./src/primitives/skeleton.tsx",
     "./day-band": "./src/primitives/day-band.tsx",
+    "./event-format-mark": "./src/primitives/event-format-mark.tsx",
     "./webinar-card": "./src/primitives/webinar-card.tsx",
     "./webinar-page-content": "./src/primitives/webinar-page-content.tsx",
     "./webinar-status-card": "./src/primitives/webinar-status-card.tsx",

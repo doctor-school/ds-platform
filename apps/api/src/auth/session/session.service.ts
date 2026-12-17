@@ -17,7 +17,7 @@ import {
   type SessionStore,
 } from "./session.types.js";
 import { SharedSessionHub } from "./shared-session.js";
-import { SubjectRevocationHub } from "./subject-revocation.js";
+import { attemptAll, SubjectRevocationHub } from "./subject-revocation.js";
 
 /**
  * Outcome of a refresh attempt (EARS-9). `rotated` carries the (unchanged)
@@ -242,7 +242,7 @@ export class SessionService {
    * still records the event (the reset did complete).
    */
   async revokeAllForSub(sub: string): Promise<Date | null> {
-    const fencedAt = await this.revokeSubject(sub);
+    const fencedAt = await this.revokeAll(sub);
     await this.audit.record({ type: "PasswordResetCompleted", sub });
     return fencedAt;
   }
@@ -253,17 +253,25 @@ export class SessionService {
    * row of that command is `auth.account.verified`, written by the caller.
    */
   async revokeAllBeforeVerification(sub: string): Promise<Date | null> {
-    return this.revokeSubject(sub);
+    return this.revokeAll(sub);
   }
 
   /**
    * The one «every session of `sub` ends» step both revocations above share:
-   * the storefront session store, then every other holder registered on the
-   * {@link SubjectRevocationHub} (the sign-in host's records, 003 EARS-64), so
-   * no path can revoke one and leave the other live.
+   * every holder registered on the {@link SubjectRevocationHub} (the sign-in
+   * host's fence and records, 003 EARS-64), then the storefront session store.
+   * Both are attempted whatever the other does, then a failure is thrown, so no
+   * path can revoke one and leave the other live. Called directly, with no
+   * ledger row, for a reset whose outcome the IdP left unknown (#4883).
    */
-  private async revokeSubject(sub: string): Promise<Date | null> {
-    await this.store.deleteBySub(sub);
-    return this.revocations.revoke(sub);
+  async revokeAll(sub: string): Promise<Date | null> {
+    let fencedAt: Date | null = null;
+    await attemptAll([
+      async () => {
+        fencedAt = await this.revocations.revoke(sub);
+      },
+      () => this.store.deleteBySub(sub),
+    ]);
+    return fencedAt;
   }
 }

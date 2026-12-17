@@ -4,6 +4,9 @@ import {
   type Server,
   type Socket,
 } from "node:net";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   Controller,
   Logger,
@@ -27,6 +30,7 @@ import { SmartCaptchaProvider } from "../bot-protection/smart-captcha.provider.j
 import { SentryExceptionFilter } from "../observability/sentry-exception.filter.js";
 import { SubmittedDataFilter } from "../observability/submitted-data.filter.js";
 import { ZitadelSignInHostIdp } from "../sign-in-host/sign-in-host.idp.js";
+import { SignInHostSubjectRevocation } from "../sign-in-host/sign-in-host-subject-revocation.js";
 import { SignInHostService } from "../sign-in-host/sign-in-host.service.js";
 import { ZitadelStorefrontOidc } from "../sign-in-host/storefront-oidc.idp.js";
 import { stepOf } from "./bounded-fetch.js";
@@ -113,6 +117,8 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     const mirror = { markEmailVerified: vi.fn().mockResolvedValue(true) };
     const sessions = {
       revokeAllBeforeVerification: vi.fn().mockResolvedValue(new Date()),
+      revokeAllForSub: vi.fn().mockResolvedValue(new Date()),
+      revokeAll: vi.fn().mockResolvedValue(new Date()),
     };
     const auth = new AuthService(
       idp,
@@ -125,7 +131,7 @@ describe("#4883 sign-in with an outside call that never answers", () => {
       sessions as never,
       {} as never,
     );
-    const accept = () => Promise.resolve("accepted");
+    const accept = vi.fn(() => Promise.resolve("accepted"));
 
     @Controller()
     class Steps {
@@ -141,6 +147,22 @@ describe("#4883 sign-in with an outside call that never answers", () => {
           accept,
         );
         if (!done) throw new UnauthorizedException("invalid credentials");
+      }
+      @Post("registration-code")
+      async registrationCode() {
+        const done = await auth.verifyStep(
+          {
+            email: EMAIL,
+            code: CODE,
+            registration: { password: PASSWORD, consent: [] },
+          },
+          accept,
+        );
+        if (!done) throw new UnauthorizedException("invalid credentials");
+      }
+      @Post("reset")
+      async reset() {
+        await auth.resetCompleteStep(EMAIL, CODE, PASSWORD, accept);
       }
     }
     const module = await Test.createTestingModule({
@@ -161,7 +183,7 @@ describe("#4883 sign-in with an outside call that never answers", () => {
         ms: Date.now() - startedAt,
       };
     };
-    return { post, audit, mirror, sessions };
+    return { post, audit, mirror, sessions, accept };
   }
 
   it.each(["/password", "/code"])(
@@ -261,6 +283,116 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     expect(urls.some((url) => url.endsWith("/email/verify"))).toBe(false);
   });
 
+  /** Zitadel whose verification call goes unanswered; `reread` is the later read by id. */
+  function silentVerification(reread: () => Promise<Answer>) {
+    const written: string[] = [];
+    const idp = idpWith((url, init) => {
+      if (url.endsWith("/v2/users")) return Promise.resolve(user(false));
+      if (url.endsWith("/authentication_methods"))
+        return Promise.resolve(
+          answer(200, {
+            authMethodTypes: ["AUTHENTICATION_METHOD_TYPE_PASSWORD"],
+          }),
+        );
+      if (url.endsWith("/email/verify")) return SILENT();
+      if (url.endsWith("/password")) {
+        written.push(String(init.body));
+        return Promise.resolve(answer(200, {}));
+      }
+      if (url.endsWith(`/v2/users/${USER_ID}`)) return reread();
+      throw new Error(`unexpected call ${init.method} ${url}`);
+    });
+    return { idp, written };
+  }
+  const readById = (isVerified: boolean) => () =>
+    Promise.resolve(
+      answer(200, {
+        user: {
+          userId: USER_ID,
+          state: "USER_STATE_ACTIVE",
+          human: { email: { email: EMAIL, isVerified } },
+        },
+      }),
+    );
+
+  it.each(["/code", "/registration-code"])(
+    "EARS-41: %s whose verification got no answer but took effect replaces the password, revokes, issues no session and is 503",
+    async (url) => {
+      const { idp, written } = silentVerification(readById(true));
+      const { post, mirror, sessions, accept } = await appWith(idp);
+      expect((await post(url)).status).toBe(503);
+      expect(written).toHaveLength(1);
+      expect(written[0]).not.toContain(PASSWORD);
+      expect(mirror.markEmailVerified).toHaveBeenCalledWith(USER_ID);
+      expect(sessions.revokeAllBeforeVerification).toHaveBeenCalledWith(
+        USER_ID,
+      );
+      expect(accept).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["is still not verified", readById(false)],
+    ["cannot be read", SILENT],
+  ])(
+    "EARS-41: an unanswered verification of an address that %s is 503 and changes nothing",
+    async (_case, reread) => {
+      const { idp, written } = silentVerification(reread);
+      const { post, mirror, sessions } = await appWith(idp);
+      expect((await post("/code")).status).toBe(503);
+      expect(written).toEqual([]);
+      expect(mirror.markEmailVerified).not.toHaveBeenCalled();
+      expect(sessions.revokeAllBeforeVerification).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["gets no answer", SILENT],
+    ["is refused", () => Promise.resolve(answer(500, {}))],
+    ["cannot reach Zitadel", () => Promise.reject(new TypeError("down"))],
+  ])(
+    "EARS-12: after an accepted new password, a session step that %s still revokes the older sessions, then is 503",
+    async (_case, sessionStep) => {
+      const { post, sessions, audit, accept } = await appWith(
+        idpWith((url) => {
+          if (url.endsWith("/v2/users")) return Promise.resolve(user(true));
+          if (url.endsWith("/password"))
+            return Promise.resolve(answer(200, {}));
+          return sessionStep();
+        }),
+      );
+      expect((await post("/reset")).status).toBe(503);
+      expect(sessions.revokeAllForSub).toHaveBeenCalledWith(USER_ID);
+      expect(audit.record).not.toHaveBeenCalled();
+      expect(accept).not.toHaveBeenCalled();
+    },
+  );
+
+  it("EARS-12: a new password whose write got no answer revokes the older sessions without a completed row, then is 503", async () => {
+    const { post, sessions, audit } = await appWith(
+      idpWith((url) =>
+        url.endsWith("/v2/users") ? Promise.resolve(user(true)) : SILENT(),
+      ),
+    );
+    expect((await post("/reset")).status).toBe(503);
+    expect(sessions.revokeAll).toHaveBeenCalledWith(USER_ID);
+    expect(sessions.revokeAllForSub).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it("EARS-12: a refused reset code revokes nothing and stays a 400", async () => {
+    const { post, sessions } = await appWith(
+      idpWith((url) =>
+        Promise.resolve(
+          url.endsWith("/v2/users") ? user(true) : answer(400, {}),
+        ),
+      ),
+    );
+    expect((await post("/reset")).status).toBe(400);
+    expect(sessions.revokeAll).not.toHaveBeenCalled();
+    expect(sessions.revokeAllForSub).not.toHaveBeenCalled();
+  });
+
   it("a refusal and an unreachable Zitadel answer as before", async () => {
     const refused = await appWith(
       idpWith(() => Promise.resolve(answer(400, {}))),
@@ -274,16 +406,14 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     expect(deadlines()).toEqual([]);
   });
 
-  it("a Redis that accepts and never replies fails the command within the limit, and the code step is 503", async () => {
+  it("a Redis that accepts and never replies ends the code step with a 503 within the command limit", async () => {
     const silent = await silentServer();
-    const redis = new Redis(`redis://:pw@127.0.0.1:${silent.port}`, {
-      ...REDIS_CLIENT_OPTIONS,
-      commandTimeout: 100,
-    });
+    const redis = new Redis(
+      `redis://:pw@127.0.0.1:${silent.port}`,
+      REDIS_CLIENT_OPTIONS,
+    );
     redis.on("error", () => {});
     cleanup.push(silent.close, () => redis.disconnect());
-
-    await expect(redis.get("k")).rejects.toThrow("Command timed out");
 
     const { post, audit } = await appWith(
       idpWith(
@@ -294,19 +424,27 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     );
     const res = await post("/code");
     expect(res.status).toBe(503);
-    expect(res.ms).toBeLessThan(2_000);
+    expect(res.ms).toBeLessThan(5_000);
     expect(audit.record).not.toHaveBeenCalled();
     expect(deadlines()).toHaveLength(1);
     expect(deadlines()[0]).toContain('dep=redis step="command"');
     expect(lines.join("\n")).not.toContain(EMAIL);
   });
 
-  it("every Redis client of the API carries the limits", () => {
-    expect(REDIS_CLIENT_OPTIONS).toEqual({
-      lazyConnect: true,
-      connectTimeout: 5_000,
-      commandTimeout: 3_000,
-    });
+  it("every Redis client of the API is made with the limits", () => {
+    const src = fileURLToPath(new URL("..", import.meta.url));
+    const made = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts") && !file.endsWith("spec.ts"))
+      .flatMap((file) =>
+        [
+          ...readFileSync(join(src, file), "utf8").matchAll(
+            /new Redis\([\s\S]*?\);/g,
+          ),
+        ].map((match) => ({ file, call: match[0] })),
+      );
+    expect(made.length).toBeGreaterThan(0);
+    for (const { file, call } of made)
+      expect(call, file).toContain("REDIS_CLIENT_OPTIONS");
   });
 
   it("EARS-17: a captcha provider that never answers fails closed within the limit", async () => {
@@ -386,6 +524,30 @@ describe("#4883 sign-in with an outside call that never answers", () => {
       await expect(
         hostIdp().setSessionLifetime(session, 60),
       ).resolves.toBeNull();
+    });
+
+    it("EARS-12: a revocation fence that fails does not keep the records alive, and the failure is passed on", async () => {
+      const records = {
+        deleteBySubject: vi.fn().mockResolvedValue([session]),
+      };
+      const terminateSession = vi.fn().mockResolvedValue(undefined);
+      const revocation = new SignInHostSubjectRevocation(
+        {} as never,
+        {} as never,
+        records as never,
+        {
+          markSubjectRevoked: () =>
+            Promise.reject(new Error("Command timed out")),
+        } as never,
+        { terminateSession } as never,
+        () => new Date(),
+        {} as never,
+      );
+      await expect(revocation.revokeSubject(USER_ID)).rejects.toThrow(
+        "Command timed out",
+      );
+      expect(records.deleteBySubject).toHaveBeenCalledWith(USER_ID);
+      expect(terminateSession).toHaveBeenCalledWith(session);
     });
 
     it("EARS-66: an accepted credential whose finalisation gets no answer keeps its record and goes back to the storefront", async () => {

@@ -440,6 +440,18 @@ export interface EmailCodeSubmission {
 }
 
 /**
+ * 003 EARS-12: a reset the IdP accepted, or (`unanswered`, #4883) one whose
+ * password write got no answer, so its outcome is unknown. Either way the
+ * caller must end the older sessions of `sub`. `session` is `null` when no
+ * checked session could be made; the caller then answers as unavailable.
+ */
+export interface PasswordResetSubmission {
+  sub: string;
+  session: IdpSession | null;
+  unanswered?: true;
+}
+
+/**
  * #1304: the roles a high-stakes admin mutation may be revalidated against.
  *
  * Deliberately a closed set rather than the whole {@link Role} vocabulary: live
@@ -798,12 +810,14 @@ export interface IdpClient {
    */
   requestSmsPasswordReset(phone: string): Promise<SmsResetOutcome>;
   /**
-   * EARS-12: set a new password using a reset code and, on success, return a
+   * EARS-12: set a new password using a reset code and, on success, return the
+   * subject with a
    * **checked** Zitadel session — the same {@link IdpSession} shape `passwordLogin`
    * yields — so the BFF can revoke that user's prior sessions, emit the audit
    * event, AND mint a fresh authenticated session (auto-login, #221) by trading it
    * for tokens via {@link exchangeSessionForTokens}, exactly as login does
-   * (design §6 convergence). Resolves to `null` on an invalid/expired code or
+   * (design §6 convergence). See {@link PasswordResetSubmission} for a step
+   * after the code that fails (#4883). Resolves to `null` on an invalid/expired code or
    * unknown identifier — the two are indistinguishable so the caller answers with
    * the same generic failure (EARS-16). The IdP is the only party that sets the
    * password (design §2).
@@ -812,7 +826,7 @@ export interface IdpClient {
     identifier: string,
     code: string,
     newPassword: string,
-  ): Promise<IdpSession | null>;
+  ): Promise<PasswordResetSubmission | null>;
   /**
    * #157: authorize `sub` for the Zitadel **project role** `roleKey` (the v1
    * authenticated baseline is `doctor_guest`, {@link DOCTOR_GUEST_ROLE}). This is

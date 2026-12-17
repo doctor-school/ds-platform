@@ -599,7 +599,9 @@ export class AuthService {
    * the reset code and returns a checked session; every PRIOR session of the
    * subject is revoked (global force-logout, `PasswordResetCompleted`), the
    * email flipped verified, and the checked session handed to `accept` (see
-   * {@link passwordStep}). A bad/expired code or unknown identifier is the same
+   * {@link passwordStep}). When the IdP gives no session, or no answer to the
+   * password write, the prior sessions end all the same and the answer is 503
+   * (#4883). A bad/expired code or unknown identifier is the same
    * generic 400 (EARS-16), its reason only in the ledger (F6).
    */
   async resetCompleteStep<T>(
@@ -609,7 +611,7 @@ export class AuthService {
     accept: SessionAcceptor<T>,
   ): Promise<T> {
     const resetCode = issuedCode(code);
-    const session =
+    const reset =
       resetCode === null
         ? null
         : await this.idp.completePasswordReset(
@@ -617,7 +619,7 @@ export class AuthService {
             resetCode,
             newPassword,
           );
-    if (!session) {
+    if (!reset) {
       // #1112: record the rejected reset-complete (reason `invalid` — the
       // boolean-null port collapses a bad/expired code and an unknown identifier
       // into one, so no finer reason is observable). The client still gets the
@@ -638,7 +640,12 @@ export class AuthService {
     // Global force-logout of every PRIOR session (+ the PasswordResetCompleted
     // audit) BEFORE minting the new one, so the credential change leaves no stale
     // session behind and the fresh session is the only survivor.
-    const revokedAt = await this.sessions.revokeAllForSub(session.sub);
+    // An unknown outcome writes no PasswordResetCompleted row.
+    const revokedAt = reset.unanswered
+      ? await this.sessions.revokeAll(reset.sub)
+      : await this.sessions.revokeAllForSub(reset.sub);
+    const { session } = reset;
+    if (!session) throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
     // 003 EARS-35: verify only after the reset code succeeds, but before the
     // OIDC exchange; an unverified account cannot complete that exchange. An
     // SMS reset code is issued only to an account whose email is already

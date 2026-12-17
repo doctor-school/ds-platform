@@ -564,7 +564,7 @@ re-evaluated against its route's timing contract — see the read-time attempt-c
 note below, which keeps the write path to a single INSERT.
 
 **Port limitation (deliberate, not a stub).** The IdP port returns only a boolean
-(`verifyEmail → bool`) / a session-or-null (`completePasswordReset`), so the granular
+(`verifyEmail → bool`) / a submission-or-null (`completePasswordReset`), so the granular
 Zitadel reason (wrong / expired / superseded) is **not observable** at the BFF and
 collapses to `invalid`; `no-account` is the one distinction the BFF itself owns (no
 mirror row on the verify path). The `AuthFailureReason` union is intentionally narrow

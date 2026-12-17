@@ -5,6 +5,7 @@ import {
   type SharedSessionListener,
 } from "../auth/session/shared-session.js";
 import {
+  attemptAll,
   SubjectRevocationHub,
   type SubjectRevocationListener,
 } from "../auth/session/subject-revocation.js";
@@ -27,7 +28,7 @@ import {
  * sign-in-host records end too: the revocation instant is fenced first (a
  * record whose credential step precedes it is refused on every later use),
  * then every record of the subject is deleted and its Zitadel session
- * terminated. Registered on the auth layer's one {@link SubjectRevocationHub},
+ * terminated; a fence that fails does not keep the records (#4883). Registered on the auth layer's one {@link SubjectRevocationHub},
  * which runs before the step that asked for the revocation mints its own
  * session — so on the host the fresh record is the only survivor.
  */
@@ -70,11 +71,19 @@ export class SignInHostSubjectRevocation
 
   async revokeSubject(sub: string): Promise<Date> {
     const at = this.clock();
-    await this.state.markSubjectRevoked(
-      sub,
-      at,
-      SIGN_IN_HOST_SESSION_LIFETIME_SECONDS,
-    );
+    await attemptAll([
+      () =>
+        this.state.markSubjectRevoked(
+          sub,
+          at,
+          SIGN_IN_HOST_SESSION_LIFETIME_SECONDS,
+        ),
+      () => this.endRecords(sub),
+    ]);
+    return at;
+  }
+
+  private async endRecords(sub: string): Promise<void> {
     for (const session of await this.records.deleteBySubject(sub)) {
       // The row is gone and the fence refuses it anyway; a Zitadel session
       // that will not terminate now still expires on its own lifetime.
@@ -86,6 +95,5 @@ export class SignInHostSubjectRevocation
         );
       }
     }
-    return at;
   }
 }

@@ -1,6 +1,24 @@
 import { Injectable } from "@nestjs/common";
 
 /**
+ * Runs every step in order, whatever an earlier one did, then throws the first
+ * failure (#4883). One attempt each, no retry.
+ */
+export async function attemptAll(
+  steps: readonly (() => Promise<void>)[],
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+}
+
+/**
  * A holder of sessions for a subject outside the storefront session store —
  * the sign-in host's shared browser-session records (003 EARS-64) — that must
  * end with them whenever every session of that subject is revoked.
@@ -20,7 +38,8 @@ export interface SubjectRevocationListener {
  *
  * Fail-closed: a holder that throws fails the revocation, and with it the
  * credential step that asked for it — no fresh session is minted over a
- * revocation that did not happen.
+ * revocation that did not happen. Every holder is attempted first, so one that
+ * fails leaves no other holder's sessions alive (#4883).
  */
 @Injectable()
 export class SubjectRevocationHub {
@@ -37,10 +56,13 @@ export class SubjectRevocationHub {
    */
   async revoke(sub: string): Promise<Date | null> {
     let fencedAt: Date | null = null;
-    for (const listener of this.listeners) {
-      const at = await listener.revokeSubject(sub);
-      if (at && (!fencedAt || at.getTime() > fencedAt.getTime())) fencedAt = at;
-    }
+    await attemptAll(
+      this.listeners.map((listener) => async () => {
+        const at = await listener.revokeSubject(sub);
+        if (at && (!fencedAt || at.getTime() > fencedAt.getTime()))
+          fencedAt = at;
+      }),
+    );
     return fencedAt;
   }
 }

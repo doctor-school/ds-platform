@@ -28,6 +28,7 @@ import {
   type IdpClaims,
   type IdpClient,
   type IdpSession,
+  type PasswordResetSubmission,
   type IdpTokens,
   type IdpProjectGrant,
   type IdpProjectGrantHolder,
@@ -1050,12 +1051,10 @@ export class ZitadelIdpClient implements IdpClient {
    */
   private async fetchSessionUserId(
     zitadelSessionId: string,
-    limitMs = this.limits.callMs,
   ): Promise<string | undefined> {
     const res = await this.fetchImpl(
       this.url(`/v2/sessions/${zitadelSessionId}`),
       { method: "GET", headers: this.headers() },
-      limitMs,
     );
     if (!res.ok) return undefined;
     const data = (await res.json()) as {
@@ -1658,52 +1657,68 @@ export class ZitadelIdpClient implements IdpClient {
     identifier: string,
     code: string,
     newPassword: string,
-  ): Promise<IdpSession | null> {
+  ): Promise<PasswordResetSubmission | null> {
     // Zitadel User v2: POST /v2/users/{userId}/password with the verificationCode
     // from the reset flow sets the new password. A non-2xx (bad/expired code) or
     // an unknown identifier both resolve to `null` — indistinguishable, generic
     // (EARS-16). The IdP owns the password and the code check (design §2).
     const userId = await this.resolveSignInUserId(identifier);
     if (!userId) return null;
-    // #4883: the caller ends the older sessions only after the last of these
-    // calls, so from the password write on each gets the longer limit.
-    const res = await this.fetchImpl(
-      this.url(`/v2/users/${userId}/password`),
-      {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({
-          newPassword: { password: newPassword },
-          verificationCode: code,
-        }),
-      },
-      this.limits.longMs,
-    );
+    let res;
+    try {
+      res = await this.fetchImpl(
+        this.url(`/v2/users/${userId}/password`),
+        {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify({
+            newPassword: { password: newPassword },
+            verificationCode: code,
+          }),
+        },
+        this.limits.longMs,
+      );
+    } catch {
+      // #4883: the password may have changed, so the older sessions must end.
+      return { sub: userId, session: null, unanswered: true };
+    }
     if (!res.ok) return null;
+    // From here on the password has changed: whatever the session step does, the
+    // caller learns the subject and ends its older sessions (#4883).
+    return {
+      sub: userId,
+      session: await this.sessionAfterReset(
+        identifier,
+        userId,
+        newPassword,
+      ).catch(() => null),
+    };
+  }
+
+  private async sessionAfterReset(
+    identifier: string,
+    userId: string,
+    newPassword: string,
+  ): Promise<IdpSession | null> {
     // #221: auto-login after reset — create a CHECKED session for the subject by
     // running the same password check `passwordLogin` does, now with the
     // just-set password. `POST /v2/sessions` with a `user` + `password` check
     // returns `sessionId` + `sessionToken`; #143 threads that token through the
     // returned {@link IdpSession} handle (no adapter cache) so the BFF mints a
-    // fresh session via the shared establishment hop. A failure here falls through
-    // to a fresh login rather than a bare 500: we return null only if no session
+    // fresh session via the shared establishment hop. `null` only if no session
     // could be checked.
-    const sessionRes = await this.fetchImpl(
-      this.url("/v2/sessions"),
-      {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({
-          checks: {
-            user: isPhoneIdentifier(identifier)
-              ? { userId }
-              : { loginName: identifier },
-            password: { password: newPassword },
-          },
-        }),
-      },
-      this.limits.longMs,
-    );
+    const sessionRes = await this.fetchImpl(this.url("/v2/sessions"), {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify({
+        checks: {
+          user: isPhoneIdentifier(identifier)
+            ? { userId }
+            : { loginName: identifier },
+          password: { password: newPassword },
+        },
+      }),
+    });
     if (!sessionRes.ok) return null;
     const data = (await sessionRes.json()) as {
       sessionId?: string;
@@ -1713,8 +1728,7 @@ export class ZitadelIdpClient implements IdpClient {
     const zitadelSessionId = data.sessionId;
     if (!zitadelSessionId) return null;
     let sub = data.factors?.user?.id;
-    if (!sub)
-      sub = await this.fetchSessionUserId(zitadelSessionId, this.limits.longMs);
+    if (!sub) sub = await this.fetchSessionUserId(zitadelSessionId);
     if (!sub) return null;
     return { zitadelSessionId, sub, sessionToken: data.sessionToken ?? "" };
   }
@@ -2099,12 +2113,30 @@ export class ZitadelIdpClient implements IdpClient {
         if (has === null) return null;
         invalidate = has;
       }
-      if (!(await this.verifyEmail(user.userId, code))) return null;
+      let accepted: boolean | "unknown";
+      try {
+        accepted = await this.verifyEmail(user.userId, code);
+      } catch (error) {
+        // #4883: no answer, yet the code may have been taken. One read by id
+        // settles whether the address is verified now.
+        const now = await this.getUserOrThrow(user.userId).catch(() => null);
+        if (!now?.emailVerified) throw error;
+        accepted = "unknown";
+      }
+      if (!accepted) return null;
       // Lead security decision (003 EARS-41): no pre-verification password
       // survives the first accepted code. Zitadel v4.15 serves no password
       // removal (DELETE on the password resource is 405, proven live #2556), so
       // invalidation is SetPassword with a random, never-recorded value.
       const verified = { sub: user.userId, verifiedNow: true };
+      if (accepted === "unknown") {
+        // Verified, but whether by this code is not known: another request may
+        // have done it. So nothing this request brought is trusted: no session,
+        // and the old password is invalidated, not replaced with the submitted.
+        if (submitted !== undefined || invalidate)
+          await this.replacePreVerificationPassword(user.userId, undefined);
+        return { ...verified, session: null, unanswered: true };
+      }
       if (submitted !== undefined || invalidate) {
         const outcome = await this.replacePreVerificationPassword(
           user.userId,

@@ -21629,6 +21629,48 @@
         "tags": ["ExpertsPublic"]
       }
     },
+    "/v1/public/experts/{idOrSlug}": {
+      "get": {
+        "operationId": "ExpertsPublicController_expert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "idOrSlug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ExpertsPublic"]
+      }
+    },
+    "/v1/public/experts/{idOrSlug}/broadcasts": {
+      "get": {
+        "operationId": "ExpertBroadcastsPublicController_broadcasts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "idOrSlug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ExpertBroadcastsPublic"]
+      }
+    },
     "/v1/public/experts/{idOrSlug}/projects": {
       "get": {
         "operationId": "ExpertProjectsPublicController_projects",

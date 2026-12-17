@@ -34,7 +34,8 @@ const { ExpertProjectsSection } = await import("./expert-projects-section");
 const { ExpertBroadcastsSection } =
   await import("@ds/events-storefront/expert-broadcasts");
 const { broadcastsProps } = await import("./expert-broadcasts-props");
-const { retryProjects } = await import("./retry-section-actions");
+const { retryBroadcasts, retryProjects } =
+  await import("./retry-section-actions");
 
 const ORIGIN = new URL("https://academy.example");
 const expert = {
@@ -189,6 +190,21 @@ describe("the projects section", () => {
     // jsdom reports the selection of that focus on a timer of its own.
     await new Promise((done) => setTimeout(done, 0));
   });
+
+  it("031 EARS-8, EARS-19: when «Повторить» finds no project, system shall announce it and keep focus in the section's place", async () => {
+    fetchMock.mockImplementation(async () => json({}, 500));
+    render(await ExpertProjectsSection({ slug: "anna", retry }));
+    fetchMock.mockImplementation(async () =>
+      json({ data: [], pagination: { nextCursor: null, hasMore: false } }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("Проектов нет"),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("status"));
+    await new Promise((done) => setTimeout(done, 0));
+  });
 });
 
 describe("the broadcasts section", () => {
@@ -220,5 +236,25 @@ describe("the broadcasts section", () => {
     expect(document.body.textContent).toBe("");
     await section({ count: "15" });
     expect(fetchMock.mock.lastCall?.[0]).toContain("broadcasts?limit=15");
+  });
+
+  it("031 EARS-8, EARS-19: when «Повторить» finds no broadcast, system shall announce it and keep focus in the section's place", async () => {
+    fetchMock.mockImplementation(async () => json({}, 500));
+    render(
+      await ExpertBroadcastsSection({
+        ...broadcastsProps({ slug: "anna", raw: {} }),
+        retry: () => retryBroadcasts("anna", {}),
+      }),
+    );
+    fetchMock.mockImplementation(async () =>
+      json({ live: [], upcoming: [], past: { data: [], total: 0 } }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("Эфиров нет"),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("status"));
+    await new Promise((done) => setTimeout(done, 0));
   });
 });

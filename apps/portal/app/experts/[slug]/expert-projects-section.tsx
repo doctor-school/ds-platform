@@ -9,6 +9,7 @@ import {
 import {
   BlockFailed,
   BlockRetry,
+  EmptiedBlock,
   RecoveredBlock,
 } from "@ds/events-storefront/block";
 import {
@@ -68,17 +69,18 @@ export async function ExpertProjectsSection({ slug, retry }: SectionProps) {
   return sectionOf(await readProjects(slug), retry);
 }
 
-/** The section read again by «Повторить», with focus kept on it. */
+/** The section read again by «Повторить», with focus kept on it or in its place. */
 export async function retriedProjects({
   slug,
   retry,
 }: SectionProps): Promise<ReactNode> {
   const projects = await readProjects(slug);
-  const section = sectionOf(projects, retry);
-  return projects !== null && projects.length > 0 ? (
-    <RecoveredBlock labelledBy={HEADING_ID}>{section}</RecoveredBlock>
-  ) : (
-    section
+  if (projects === null) return sectionOf(projects, retry);
+  if (projects.length === 0) return <EmptiedBlock message="Проектов нет" />;
+  return (
+    <RecoveredBlock labelledBy={HEADING_ID}>
+      {sectionOf(projects, retry)}
+    </RecoveredBlock>
   );
 }
 

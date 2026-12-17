@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ListFailed } from "@ds/listing";
 
 import { useBlockRetry } from "./block-retry";
@@ -53,5 +53,29 @@ export function RecoveredBlock({
     >
       {children}
     </div>
+  );
+}
+
+/**
+ * The place of a section a retry found empty (031 EARS-8, EARS-19): the
+ * section is not drawn, as on a first read, but the pressed button is gone and
+ * the visitor asked for it, so the outcome is said once and focus stays where
+ * the section stood, in the reading order of the page. The text is written
+ * after the region is mounted, so a screen reader hears the change.
+ */
+export function EmptiedBlock({ message }: { message: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      ref.current?.focus({ preventScroll: true });
+    }
+    setSaid(message);
+  }, [message]);
+  return (
+    <p ref={ref} role="status" tabIndex={-1} className="sr-only">
+      {said}
+    </p>
   );
 }

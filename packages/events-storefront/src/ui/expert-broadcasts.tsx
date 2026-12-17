@@ -11,7 +11,7 @@ import type {
 import type { BlockRead } from "../model/feed";
 import { readRequestFrom } from "../server";
 import { fetchExpertBroadcasts } from "../server/expert-broadcasts";
-import { BlockFailed, RecoveredBlock } from "./block-failed";
+import { BlockFailed, EmptiedBlock, RecoveredBlock } from "./block-failed";
 import { BlockRetry } from "./block-retry";
 import { ExpertBroadcastGroups } from "./expert-broadcast-groups";
 
@@ -41,11 +41,12 @@ export async function retryExpertBroadcasts(
   props: ExpertBroadcastsProps,
 ): Promise<ReactNode> {
   const answer = await read(props);
-  const section = <Section {...props} read={answer} />;
-  return answer.ok && !isEmpty(answer.value) ? (
-    <RecoveredBlock labelledBy={HEADING_ID}>{section}</RecoveredBlock>
-  ) : (
-    section
+  if (!answer.ok) return <Section {...props} read={answer} />;
+  if (isEmpty(answer.value)) return <EmptiedBlock message="Эфиров нет" />;
+  return (
+    <RecoveredBlock labelledBy={HEADING_ID}>
+      <Section {...props} read={answer} />
+    </RecoveredBlock>
   );
 }
 

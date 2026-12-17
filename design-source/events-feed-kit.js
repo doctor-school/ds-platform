@@ -41,7 +41,8 @@
   var EV = {
     doctor: [
       { id: 'd-l1', msk: '2026-10-02 19:00', end: '20:30', kind: 'Эфир', format: 'онлайн', project: 'Школа ортобиологии', title: 'Вопросы по PRP после артроскопии', speakers: [S.strakhov], live: true, room: 412, spec: 'ortho', registered: true },
-      { id: 'd-l2', msk: '2026-10-02 18:30', end: '20:00', kind: 'Клинический разбор с пациентом', format: 'онлайн', project: 'Школа спортивной медицины', title: 'Боль в плече у пловца: три пациента', speakers: [S.lebedeva], live: true, room: 168, spec: 'sport', nmo: '1 ЗЕТ' },
+      { id: 'd-t1', msk: '2026-10-02 20:00', kind: 'Встреча клуба', format: 'офлайн', project: 'Doctor Club', title: 'Doctor Club: разбор сложных случаев', speakers: [S.sokolova], city: 'Петропавловск-Камчатский', cid: 'pkc', seats: 9, spec: 'ortho' },
+      { id: 'd-l2', msk: '2026-10-02 18:30', end: '20:00', kind: 'Клинический разбор с пациентом', format: 'гибрид', city: 'Александровск-Сахалинский', cid: 'asx', project: 'Школа спортивной медицины', title: 'Боль в плече у пловца: три пациента', speakers: [S.lebedeva], live: true, room: 168, spec: 'sport', nmo: '1 ЗЕТ' },
       { id: 'd-l3', msk: '2026-10-02 19:00', end: '21:00', kind: 'Вебинар', format: 'онлайн', project: 'Школа реабилитации', title: 'Ударно-волновая терапия при эпикондилите', speakers: [S.karimov], live: true, room: 96, spec: 'rehab' },
       { id: 'd-1', msk: '2026-10-06 19:00', kind: 'Вебинар', format: 'онлайн', project: 'Школа ортобиологии', title: 'PRP при гонартрозе', speakers: [S.strakhov, S.ershov], nmo: '2 ЗЕТ', registered: true, spec: 'ortho' },
       { id: 'd-2', msk: '2026-10-06 22:30', kind: 'Эфир', format: 'онлайн', project: 'Школа лучевой диагностики', title: 'Ночной разбор МРТ коленного сустава', speakers: [S.orlova], spec: 'rad' },
@@ -105,7 +106,7 @@
   var opt = function (a) { return a.map(function (x) { return { id: x[0], label: x[1] }; }); };
   var OPT = {
     doctor: {
-      format: opt([['online', 'Онлайн'], ['offline', 'Офлайн'], ['hybrid', 'Гибрид']]),
+      format: opt([['online', 'Онлайн'], ['offline', 'Очно'], ['hybrid', 'Очно и онлайн']]),
       kind: opt(KINDS), specialty: opt(SPEC),
       city: opt(CITY)
     },
@@ -118,7 +119,7 @@
         .map(function (n, i) { return ['x' + i, n]; })).sort(function (a, b) { return a[1].split(' ')[1].localeCompare(b[1].split(' ')[1], 'ru'); })),
       city: opt([['partner', 'Партнёрства'], ['program', 'Программа школ'], ['production', 'Продакшн эфиров'], ['metrics', 'Метрики и отчётность'], ['regul', 'Регуляторика'], ['experts', 'Работа с экспертами'],
         ['t1', 'Аккредитация НМО'], ['t2', 'Аудитория и сегменты врачей'], ['t3', 'Бюджет проекта'], ['t4', 'Дизайн программы'], ['t5', 'Digital-продвижение школы'], ['t6', 'Запись и монтаж'],
-        ['t7', 'Клинические разборы'], ['t8', 'Комплаенс фармкоммуникаций'], ['t9', 'Конгрессы и офлайн'], ['t10', 'Контент-стратегия'], ['t11', 'Медицинское письмо'], ['t12', 'Модерация дискуссии'],
+        ['t7', 'Клинические разборы'], ['t8', 'Комплаенс фармкоммуникаций'], ['t9', 'Конгрессы и очные события'], ['t10', 'Контент-стратегия'], ['t11', 'Медицинское письмо'], ['t12', 'Модерация дискуссии'],
         ['t13', 'Онлайн-трансляции'], ['t14', 'Опросы и обратная связь'], ['t15', 'Отчёт партнёру'], ['t16', 'Сценарий эфира'], ['t17', 'Спонсорские пакеты'], ['t18', 'Этика взаимодействия с врачами'],
         ['t19', 'Юридические вопросы'], ['t20', 'Вовлечённость слушателей']])
     }
@@ -242,6 +243,8 @@
     return (CXC[key] = r);
   }
   K.cancelLabel = 'Отменено';
+  function pillTime(x) { var t = x.c.time + ' ' + x.c.tzLabel; return window.EFM ? window.EFM.pillTime(x.e.format, t) : t; }
+  function withMark(school, city, x) { return window.EFM ? window.EFM.rowSchool(x.e.format, city === null ? null : x.e.city, school) : school; }
   // «Идёт сейчас» решает само событие (e.live), а не вид карточки: отменённая карточка рисует плашку
   // «Отменено» через live-пилюлю примитива (ECX), поэтому c.live — не признак эфира.
   function onAir(e) { return !!e.live && !e.past; }
@@ -262,6 +265,7 @@
     if (o.signedIn && e.registered && !e.past) { c.registered = true; c.registeredLabel = 'Вы записаны'; }
     var cx = !e.past && !!cxIds(o.host, o.cancel)[e.id];
     if (cx && typeof window !== 'undefined' && window.ECX) c = window.ECX.apply(c);
+    if (typeof window !== 'undefined' && window.EFM) c = window.EFM.apply(c, e.format, o.city === false ? null : e.city);
     return { e: e, c: c, p: p, utc: utc, cx: cx };
   }
   function listFor(o) {
@@ -283,7 +287,7 @@
     }).sort(function (a, b) { return a.utc - b.utc; });
     var my = !o.signedIn ? [] : all.filter(function (e) { return e.registered && !e.past && !e.live; }).map(function (e) { return card(e, o); })
       .sort(function (a, b) { return a.utc - b.utc; }).slice(0, 3)
-      .map(function (x) { return { href: 'event-page.dc.html', time: x.c.time + ' ' + x.c.tzLabel, school: x.p.d + ' ' + MG[x.p.m] + ', ' + DS[x.p.dow] + ' · ' + x.c.school, title: x.c.title }; });
+      .map(function (x) { return { href: 'event-page.dc.html', time: x.c.time + ' ' + x.c.tzLabel, school: withMark(x.p.d + ' ' + MG[x.p.m] + ', ' + DS[x.p.dow] + ' · ' + x.c.school, o.city === false ? null : 0, x), title: x.c.title }; });
     var up = all.filter(function (e) { return !e.past; });
     var schools = {}; up.forEach(function (e) { schools[e.project] = 1; });
     var ns = Object.keys(schools).length;
@@ -326,14 +330,14 @@
     return eachWeek(ym.y, ym.m, function (d, inM, k, mm, i) {
       var evs = inM ? (bd[d] || []) : [], t = isToday(ym.y, ym.m, d, inM);
       return { dateLabel: t ? d + ' · сегодня' : String(d), muted: !inM || k >= 5, mutedDate: !inM || dayNo(ym.y, ym.m, i) < TODAY_NO, today: t,
-        pills: evs.slice(0, 3).map(function (x) { return x.cx ? { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, title: K.cancelLabel + ' · ' + x.c.title, live: false, past: true } : { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, title: x.c.title, live: onAir(x.e), past: !!x.e.past }; }),
+        pills: evs.slice(0, 3).map(function (x) { return x.cx ? { href: x.c.href, time: pillTime(x), title: K.cancelLabel + ' · ' + x.c.title, live: false, past: true } : { href: x.c.href, time: pillTime(x), title: x.c.title, live: onAir(x.e), past: !!x.e.past }; }),
         more: evs.length > 3 ? { href: '#feed-day-' + ym.y + '-' + pad(ym.m + 1) + '-' + pad(d), label: '+' + (evs.length - 3) + ' ещё' } : undefined };
     });
   };
-  K.agenda = function (ym, d, xs) {
+  K.agenda = function (ym, d, xs, o) {
     var bd = byDay(xs, ym.y, ym.m), dow = new Date(Date.UTC(ym.y, ym.m, d)).getUTCDay();
     return { title: d + ' ' + MG[ym.m] + ', ' + DF[dow] + (isToday(ym.y, ym.m, d, true) ? ' · сегодня' : ''), emptyText: 'В этот день событий нет',
-      rows: (bd[d] || []).map(function (x) { return { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, school: x.c.school, title: x.cx ? K.cancelLabel + ' · ' + x.c.title : x.c.title, live: onAir(x.e), liveLabel: 'В эфире' }; }) };
+      rows: (bd[d] || []).map(function (x) { return { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, school: withMark(x.c.school, o && o.city === false ? null : 0, x), title: x.cx ? K.cancelLabel + ' · ' + x.c.title : x.c.title, live: onAir(x.e), liveLabel: 'В эфире' }; }) };
   };
   // ---------- state ----------
   K.initState = function (P) {

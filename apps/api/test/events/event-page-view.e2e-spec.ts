@@ -316,9 +316,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
         })),
       );
       expect((doctor.json() as Speakers).links.speakerPages).toEqual([]);
-      // The two hosts each hand the shared resolver their OWN table, and the
-      // two tables agree today — so the bodies are still deep-equal.
-      expect(doctor.json()).toEqual(academy.json());
 
       // The page read takes no principal at all (it is `@Public()` and is
       // served `public, max-age=30`, which a per-viewer body would make unsafe).

@@ -143,7 +143,7 @@ export function ExpertCard({
             lang="ru"
             title={affiliation}
             className={cn(
-              "m-0 line-clamp-2 text-xs font-bold text-muted-foreground",
+              "m-0 line-clamp-2 text-xs leading-normal font-bold text-muted-foreground",
               LONG_WORDS,
             )}
           >
@@ -154,7 +154,7 @@ export function ExpertCard({
           <p
             data-expert-project=""
             className={cn(
-              "m-0 mt-auto pt-2.5 text-xs font-bold",
+              "m-0 mt-auto pt-2.5 text-xs leading-normal font-bold",
               href === undefined
                 ? "text-muted-foreground"
                 : "text-primary-action underline underline-offset-4",

@@ -44,7 +44,7 @@ export function ExpertHero({ expert }: ExpertHeroProps) {
     >
       <Container>
         <div className="flex min-w-0 flex-wrap items-start gap-6 layout:gap-10">
-          <div className="flex aspect-square w-36 flex-none items-center justify-center overflow-hidden border-2 border-hero-foreground/55 bg-blue-800 layout:w-50">
+          <div className="flex aspect-square w-35 flex-none items-center justify-center overflow-hidden border-2 border-hero-foreground/55 bg-blue-800 layout:w-50">
             {expert.photoUrl ? (
               <img
                 src={expert.photoUrl}
@@ -62,7 +62,7 @@ export function ExpertHero({ expert }: ExpertHeroProps) {
             )}
           </div>
           <div className="min-w-70 flex-1">
-            <p className="m-0 mb-3 text-xs font-extrabold tracking-eyebrow text-hero-muted uppercase">
+            <p className="m-0 mb-3 text-xs leading-normal font-extrabold tracking-eyebrow text-hero-muted uppercase">
               {EXPERT_HERO_COPY.kicker}
             </p>
             <h1 className="m-0 text-2xl leading-none font-extrabold tracking-display text-balance wrap-break-word text-hero-foreground md:text-3xl layout:text-4xl">
@@ -87,7 +87,7 @@ export function ExpertHero({ expert }: ExpertHeroProps) {
             {affiliation ? (
               <p
                 data-expert-affiliation=""
-                className="m-0 mt-2.5 text-sm font-bold text-hero-foreground"
+                className="m-0 mt-2.5 text-sm leading-normal font-bold text-hero-foreground"
               >
                 {affiliation}
               </p>

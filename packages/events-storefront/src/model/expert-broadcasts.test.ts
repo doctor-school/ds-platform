@@ -139,6 +139,19 @@ describe("expertBroadcastGroups", () => {
     }
   });
 
+  it("031 EARS-4: when broadcasts of different years stand in one list, system shall write the year of each", () => {
+    const groups = groupsOf(
+      page({
+        upcoming: [card("next", { startsAt: "2027-01-21T16:00:00.000Z" })],
+        past: [card("old", { state: "past" })],
+      }),
+    );
+    expect(groups.map((g) => g.items[0]?.dateLabel)).toEqual([
+      "21 января 2027 · чт",
+      "26 ноября 2026 · чт",
+    ]);
+  });
+
   it("031 EARS-5: when a broadcast is opened, system shall lead to the site of its audience", () => {
     const [group] = groupsOf(
       page({

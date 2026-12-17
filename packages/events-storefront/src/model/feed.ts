@@ -175,6 +175,8 @@ export interface FeedItemsContext<Card extends EventsFeedCard> {
   readonly group?: { readonly key: string; readonly label: string };
   /** Leave the recording line out when there is nothing to play; by default it says «Без записи». */
   readonly omitMissingRecording?: boolean;
+  /** Write the year on each card, for a list no month heading dates. */
+  readonly dateWithYear?: boolean;
   readonly copy: FeedCopy;
 }
 
@@ -193,6 +195,7 @@ export function buildFeedItems<Card extends EventsFeedCard>(
     routes,
     group,
     omitMissingRecording = false,
+    dateWithYear = false,
     copy,
   }: FeedItemsContext<Card>,
 ): EventListItem[] {
@@ -227,7 +230,10 @@ export function buildFeedItems<Card extends EventsFeedCard>(
       href,
       time: time.time,
       tzLabel: time.zoneLabel,
-      dateLabel: copy.card.date(time.date, time.weekdayShort),
+      dateLabel: copy.card.date(
+        dateWithYear ? time.dateWithYear.replace(/\s*г\.$/u, "") : time.date,
+        time.weekdayShort,
+      ),
       school: card.school,
       title: card.title,
       speakers: card.speakers.map((name) => ({ name })),

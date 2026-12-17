@@ -26,7 +26,7 @@ function cardOf({
   groupLabel: _groupLabel,
   ...card
 }: EventListItem): ListCard {
-  return { key: id, card: <WebinarCard {...card} /> };
+  return { key: id, card: <WebinarCard {...card} singleTabStop /> };
 }
 
 /**

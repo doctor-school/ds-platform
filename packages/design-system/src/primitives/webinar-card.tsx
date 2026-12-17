@@ -180,6 +180,11 @@ export interface WebinarCardProps extends Omit<
    * so with no label no CTA element renders (no hardcoded copy).
    */
   ctaLabel?: string;
+  /**
+   * 031 EARS-19 — one tab stop per card: the CTA of a past card that leads where
+   * the title link already leads is left out of the tab order. Off by default.
+   */
+  singleTabStop?: boolean;
 }
 
 /** The canvas chip: pale tint plate, 12.5px/700 ink, `6px 13px` padding. */
@@ -232,6 +237,7 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
       cancelledLabel,
       ctaHref: ctaHrefProp,
       ctaLabel,
+      singleTabStop = false,
       ...props
     },
     ref,
@@ -531,7 +537,14 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
             {navigable && past && ctaHref && ctaLabel ? (
               <div className="relative z-10">
                 <Button asChild size="lg">
-                  <a href={ctaHref}>{ctaLabel}</a>
+                  <a
+                    href={ctaHref}
+                    tabIndex={
+                      singleTabStop && ctaHref === href ? -1 : undefined
+                    }
+                  >
+                    {ctaLabel}
+                  </a>
                 </Button>
               </div>
             ) : null}

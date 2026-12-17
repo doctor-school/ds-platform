@@ -1496,7 +1496,7 @@ function ThemePair({
         <div
           key={theme}
           className={
-            "flex flex-col items-start gap-4 border-2 border-border bg-background p-6 " +
+            "flex flex-col items-start gap-4 border-2 border-border bg-background p-6 text-foreground " +
             theme
           }
         >

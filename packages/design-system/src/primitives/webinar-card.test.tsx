@@ -634,6 +634,34 @@ describe("019 EARS-2 WebinarCard — the kind kicker and the format mark", () =>
     expect(row!.className).toContain("break-words");
   });
 
+  it("019 EARS-2: the online mark takes the kind kicker's ink, muted on past and cancelled cards", () => {
+    for (const extra of [
+      {},
+      { variant: "past" as const },
+      { cancelled: true, cancelledLabel: "Отменено" },
+    ]) {
+      const { container } = render(
+        <WebinarCard
+          {...BASE}
+          {...extra}
+          kindLabel="Вебинар"
+          format="online"
+          formatLabel="Онлайн"
+        />,
+      );
+      const ink = (el: Element | null) =>
+        el!.className
+          .split(/\s+/)
+          .filter((c) => /^text-(tint|muted)-foreground$/.test(c));
+      const kicker = ink(container.querySelector("[data-event-format-kicker]"));
+      expect(kicker).toHaveLength(1);
+      expect(ink(container.querySelector("[data-event-format-mark]"))).toEqual(
+        kicker,
+      );
+      cleanup();
+    }
+  });
+
   it("019 EARS-2: past and cancelled cards keep the same mark in muted ink", () => {
     for (const extra of [
       { variant: "past" as const },

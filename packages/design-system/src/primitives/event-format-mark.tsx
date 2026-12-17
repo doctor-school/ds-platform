@@ -17,7 +17,8 @@ import { cn } from "../lib/utils";
  *     layout on its own line without the dot, below 900px inline
  *     («Очно · Казань»), the WHOLE city moving to the next line when it does
  *     not fit.
- *   • `row` (agenda and «Мои события» rows): icon + word (+ city) on one line.
+ *   • `row` (agenda and «Мои события» rows): icon + word (+ city) on one line,
+ *     in the school eyebrow's ink.
  *
  * The primitive holds NO copy: the word is the caller's catalog string, and the
  * format value is the read's own (`online` / `offline` / `hybrid`). Icons are
@@ -85,13 +86,17 @@ const EventFormatMark = React.forwardRef<HTMLSpanElement, EventFormatMarkProps>(
           "max-w-full flex-wrap items-start gap-x-1.25 gap-y-0.5 text-caption leading-snug font-extrabold normal-case tracking-normal",
           look === "row" ? "flex" : "inline-flex",
           framed && "border-2 border-current bg-card p-1.25",
+          // Canvas ink: the framed plate is card ink on the card surface; the
+          // bare online plate sits in the kind line and takes the kind
+          // kicker's ink (`plateInk` of the time plate); the row mark sits in
+          // the school eyebrow and takes its ink.
           muted
             ? "text-muted-foreground"
             : framed
               ? "text-card-foreground"
               : look === "row"
-                ? "text-foreground"
-                : undefined,
+                ? "text-primary-action"
+                : "text-tint-foreground",
           className,
         )}
         {...props}

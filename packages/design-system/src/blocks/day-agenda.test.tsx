@@ -85,4 +85,30 @@ describe("<DayAgenda>", () => {
       "Онлайн",
     );
   });
+
+  it("019 EARS-2: the row mark takes the school eyebrow's ink", () => {
+    render(
+      <DayAgenda
+        title="7 июля"
+        emptyText=""
+        rows={[
+          {
+            href: "/e/b",
+            time: "12:00",
+            school: "Школа кардиологии",
+            title: "Онлайн-разбор",
+            liveLabel: "LIVE",
+            formatMark: { format: "online", label: "Онлайн" },
+          },
+        ]}
+      />,
+    );
+    const link = screen.getByRole("link", { name: /Онлайн-разбор/ });
+    const mark = link.querySelector("[data-event-format-mark]")!;
+    expect(mark.className).toContain("text-primary-action");
+    expect(mark.className).not.toContain("text-foreground");
+    expect(within(link).getByText("Школа кардиологии").className).toContain(
+      "text-primary-action",
+    );
+  });
 });

@@ -20,6 +20,12 @@ set work_mem = '96MB';
 \pset tuples_only on
 \pset fieldsep ' | '
 
+-- The type of a settlement written before or after its name; the legal forms of a state or municipal institution
+-- (LOCAL_LEGAL_FORMS and FEDERAL_LEGAL_FORMS of apps/api/src/old-platform-migration/cleansing/med-organisation-key.ts).
+\set PLACE_TYPE '(^|[^а-я])(г|город|пос|п|с|д|пгт|рп|ст-ца)(?![а-я])[.]?'
+\set STATE_FORM '(^| )(гбуз|гауз|гкуз|гобуз|гуз|гбу|гау|гку|гу|гбоу|гаоу|гбпоу|гапоу|гуп|обуз|огбуз|огауз|огкуз|огуз|огбу|огку|огау|кгбуз|кгауз|кгкуз|кгуз|кгбу|кгку|когбуз|когкуз|спбгбуз|тогбуз|логбуз|бузоо|буз|ауз|бу|ку|ау|мбуз|мауз|мкуз|ммбуз|ммуз|муз|мбу|мау|мку|муп|мп|му|фгбу|фгау|фгку|фгу|фгбуз|фгкуз|фгуз|фгуп|фгбоу|фгаоу|фгбвоу|фгквоу|фгбну|фгану|фбу|фку|фбуз|фкуз|фбун)( |$)'
+\set PATR '(ович|евич|ьич|овна|евна|ична)$'
+
 -- The moved people: a part shared by most queries.
 \set MP 'mp as materialized (select user_id from old_platform_people)'
 
@@ -134,6 +140,23 @@ from (
   having count(*) > 1
 ) z
 union all
+select 'I2.11   of them ' || x.c, count(distinct user_id) filter (where pair = x.c), 'track'
+from (
+  select user_id, case
+      when bool_or(value ~ '^\+7\d{10}$') and bool_or(value ~ '^\+8\d{10}$') then '+7 and +8 before the same ten digits'
+      when bool_or(value ~ '^\+7\d{10}$') and bool_or(value ~ '^\+\d{10}$') then '+7 and the bare ten digits behind a +'
+      else 'another country code'
+    end pair
+  from c
+  where kind = 'phone'
+  group by user_id, right(regexp_replace(value, '\D', '', 'g'), 10)
+  having count(*) > 1
+) z
+cross join (values
+  ('+7 and +8 before the same ten digits'), ('+7 and the bare ten digits behind a +'), ('another country code')
+) x(c)
+group by x.c
+union all
 select 'I2.12 contact e-mail repeats the sign-in e-mail', count(distinct c.user_id), '0'
 from c join u on u.id = c.user_id and u.em = lower(c.value)
 where kind = 'email'
@@ -180,8 +203,12 @@ group by d
 order by 1;
 
 -- v: every mapping, the queued ones included; va: the mappings the import applies.
--- pl: the place a person sent in the payload of the 2024 intake. It is linked by its own FIAS code,
--- never by the crosswalk, so I3.5-I3.7 do not ask the crosswalk about it.
+-- pl: the places a person sent in the payloads of the 2024 intake, by the owner of a payload: the all_users row of
+-- all_user_link, else of ids, else the loose_users rows of that ids. A payload row has no crosswalk row of its own.
+-- l: the settlement of the code, null when the book does not hold it. Such a place is linked by its code and never
+-- by the crosswalk, so I3.7 leaves it out, but only where the text stored is the place and the link is the one of
+-- the code. I3.6 also leaves out a text that names the same place: the code says which of the namesakes it is.
+-- I3.5 leaves nothing out: a text the crosswalk applies should carry its link whoever wrote it.
 -- I3.9 and I3.10 compare known regions only; I3.13 counts the links they cannot judge.
 with :MP,
 v as materialized (select * from value_crosswalk),
@@ -191,12 +218,42 @@ u as materialized (
   from users u join mp on user_id = u.id
   where settlement_source_text is not null
 ),
+cw as materialized (
+  select source_entity ent, source_id sid, target_id uid from migration_crosswalk where target_table = 'users'
+),
+pa as materialized (
+  select x.city::jsonb place, btrim(x.ids) ids, coalesce(a.id, i.id) owner
+  from raw_directual.exchange_datawebhookdata x
+  left join raw_directual.all_users a on a.id = btrim(x.all_user_link)
+  left join raw_directual.all_users i on i.id = btrim(x.ids)
+  where pg_input_is_valid(x.city, 'jsonb')
+),
 pl as materialized (
-  select distinct target_id id, btrim(city::jsonb ->> 'name') t
-  from migration_crosswalk
-  join raw_directual.exchange_datawebhookdata x on x.id = source_id
-  where source_entity = 'exchange_datawebhookdata' and target_table = 'users'
-    and pg_input_is_valid(city, 'jsonb')
+  select distinct z.uid, z.place ->> 'name' t, s.id l, array[
+      regexp_replace(regexp_replace(replace(lower(z.place ->> 'name_short'), 'ё', 'е'), :'PLACE_TYPE', '\1', 'g'),
+        '[^[:alnum:]]', '', 'g'), regexp_replace(regexp_replace(replace(lower(split_part(z.place ->> 'name', ',', -1)), 'ё', 'е'), :'PLACE_TYPE', '\1', 'g'),
+        '[^[:alnum:]]', '', 'g')
+    ] k
+  from (
+    select cw.uid, place from pa join cw on cw.ent = 'all_users' and cw.sid = owner
+    union all
+    select cw.uid, place
+    from pa
+    join raw_directual.loose_users lu on btrim(lu.ids) = pa.ids
+    join cw on cw.ent = 'loose_users' and cw.sid = lu.id
+    where owner is null and pa.ids <> ''
+  ) z
+  left join settlements s on s.fias_id::text = lower(z.place ->> 'dadata_code') and s.retired_at is null
+  where z.place ->> 'name' <> ''
+),
+-- us: own = the payload's place with the link of its code; same = another spelling of it with that link.
+us as materialized (
+  select u.id, u.t, u.l,
+    coalesce(bool_or(pl.t = u.t and pl.l is not distinct from u.l), false) own,
+    coalesce(bool_or(pl.l = u.l and regexp_replace(regexp_replace(replace(lower(u.t), 'ё', 'е'), :'PLACE_TYPE', '\1', 'g'),
+        '[^[:alnum:]]', '', 'g') = any (pl.k)), false) same
+  from u left join pl on pl.uid = u.id
+  group by 1, 2, 3
 ),
 w as materialized (
   select w.*, s.region_id reg
@@ -214,16 +271,29 @@ og as materialized (
 )
 select 'I3.5 settlement: crosswalk applied, person not linked', count(*), '0'
 from u join va on va.domain = 'settlement' and va.source_value = t
-where l is null and (u.id, t) not in (select id, pl.t from pl where pl.t is not null)
+where l is null
 union all
-select 'I3.6 settlement: link differs from the crosswalk', count(*), '0'
-from u join v on v.domain = 'settlement' and v.source_value = t
+select 'I3.6 settlement: link differs from the crosswalk', count(*) filter (where not own and not same), '0'
+from us join v on v.domain = 'settlement' and v.source_value = t
 where l is not null and l is distinct from v.target_id
-  and (u.id, t) not in (select id, pl.t from pl where pl.t is not null)
 union all
-select 'I3.7 settlement: text unknown to the crosswalk', count(*), '0'
-from u left join v on v.domain = 'settlement' and v.source_value = t
-where v.id is null and (u.id, t) not in (select id, pl.t from pl where pl.t is not null)
+select 'I3.6   left out, linked by the code of the payload: ' || x.c,
+  count(*) filter (where case when x.c = 'its own text' then own else same and not own end), 'track'
+from us join v on v.domain = 'settlement' and v.source_value = t
+cross join (values ('its own text'), ('another text of the same place')) x(c)
+where l is not null and l is distinct from v.target_id
+group by x.c
+union all
+select 'I3.7 settlement: text unknown to the crosswalk', count(*) filter (where not own), '0'
+from us left join v on v.domain = 'settlement' and v.source_value = t
+where v.id is null
+union all
+select 'I3.7   left out, the place of the payload: ' || x.c,
+  count(*) filter (where own and (l is null) = (x.c = 'code outside the book, no link')), 'track'
+from us left join v on v.domain = 'settlement' and v.source_value = t
+cross join (values ('link of its code'), ('code outside the book, no link')) x(c)
+where v.id is null
+group by x.c
 union all
 select 'I3.8 workplace: crosswalk applied, no link, regions equal or unknown', count(*), '0'
 from w
@@ -241,10 +311,6 @@ select 'I3.10 workplace: linked in another region than the settlement', count(*)
 from w join og on og.id = med_organisation_id
 where og.reg <> w.reg
 union all
-select 'I3.11 workplace: link differs from the crosswalk', count(*), '0'
-from w left join v on v.domain = 'med-organisation' and v.source_value = source_text
-where med_organisation_id is not null and med_organisation_id is distinct from v.target_id
-union all
 select 'I3.12 association: crosswalk applied, no link, organisation not held already', count(*), '0'
 from m join va on va.domain = 'association' and va.source_value = source_text
 where organisation_id is null
@@ -253,6 +319,62 @@ union all
 select 'I3.13 workplace: linked, region of the person or of the organisation unknown', count(*), 'track'
 from w join og on og.id = med_organisation_id
 where og.reg is null or w.reg is null;
+
+-- I3.11: a title the crosswalk leaves queued is linked by the doctor's region (#4860), so a link that differs from the
+-- crosswalk is asked for its proof. Left out only where all of it holds: the row is queued with no target; the linked
+-- organisation is open, has the name by its key and is the only open one of the name in the doctor's region; and it is
+-- a state or municipal institution, or it lies in the doctor's own settlement, has no closed namesake of another INN in
+-- the region, and no open namesake of unknown region may be of it. Not asked: whether the name of a company is too
+-- general (isGeneralName, covered by the unit tests).
+with :MP,
+d as materialized (
+  select w.id, w.med_organisation_id m, v.normalised_key k, v.review_status::text rs, v.target_id vt,
+    s.region_id reg, x.settlement_id sett
+  from doctor_workplaces w
+  join mp on user_id = w.doctor_id
+  join users x on x.id = w.doctor_id
+  left join settlements s on s.id = x.settlement_id
+  left join value_crosswalk v on v.domain = 'med-organisation' and v.source_value = w.source_text
+  where w.source_text is not null and w.med_organisation_id is not null
+    and w.med_organisation_id is distinct from v.target_id
+),
+b as materialized (
+  select distinct o.id, o.inn, o.retired_at is not null ret, s.region_id reg, o.settlement_id sett,
+    btrim(regexp_replace(
+      replace(
+        regexp_replace(replace(lower(nm), 'ё', 'е'), '(^|[^[:alnum:]])n\s*([0-9])', '\1 \2', 'g'),
+        '+', ' + '),
+      '[^[:alnum:]+]+', ' ', 'g')) k
+  from med_organisations o
+  cross join lateral (values (o.title), (o.short_title)) t(nm)
+  left join settlements s on s.id = o.settlement_id
+  where nm is not null
+),
+q as materialized (
+  select d.id,
+    coalesce(d.k ~ :'STATE_FORM', false) state,
+    coalesce(d.rs = 'queued' and d.vt is null and not l.ret and l.reg = d.reg
+      and count(distinct n.id) filter (where not n.ret and n.reg = l.reg) = 1, false) only_one,
+    coalesce(l.sett = d.sett
+      and count(*) filter (where n.ret and n.reg = l.reg and n.inn is distinct from l.inn) = 0
+      and count(*) filter (where not n.ret and n.reg is null and (n.inn is null or l.inn is null
+        or (n.inn <> l.inn and left(n.inn, 2) = left(l.inn, 2)))) = 0, false) own_town
+  from d
+  left join b l on l.id = d.m and l.k = d.k
+  left join b n on n.k = d.k
+  group by d.id, d.k, d.rs, d.vt, d.reg, d.sett, l.id, l.ret, l.reg, l.sett, l.inn
+)
+select 'I3.11 workplace: link differs from the crosswalk', count(*) filter (where not (only_one and (state or own_town))), '0'
+from q
+union all
+select 'I3.11   left out, proved by the region: state or municipal institution',
+  count(*) filter (where only_one and state), 'track'
+from q
+union all
+select 'I3.11   left out, proved by the region: company of the doctor''s own settlement',
+  count(*) filter (where only_one and own_town and not state), 'track'
+from q
+order by 1;
 
 \echo === M1 workplaces without a link, in rows, by what the book holds under the same name
 -- k: the name as a key: lower case, no punctuation, «N 5» = «5», «+» kept as a word of its own.
@@ -315,6 +437,8 @@ select 'P1.2 queued pair with a missing or retired side', count(*), '0'
 from mc
 where left_id not in (select id from u) or right_id not in (select id from u);
 
+-- pl: a placeholder number is no key of the matching (isPlaceholderPhone of value-rules.ts), so it ties nobody: at
+-- most two distinct digits, a block of three repeated, or digits that run up or down.
 -- pe: an additional e-mail of one account is the sign-in e-mail of the other; pp: one phone, surname, given name.
 with :MP,
 u as materialized (
@@ -332,8 +456,16 @@ pe as materialized (
   where c.kind = 'email'
 ),
 ph as materialized (select user_id, value from user_contacts join mp using (user_id) where kind = 'phone'),
+pl as materialized (
+  select value
+  from (select distinct value, right(regexp_replace(value, '\D', '', 'g'), 10) d from ph) q
+  where (select count(distinct z) from regexp_split_to_table(d, '') z) <= 2
+    or left(repeat(left(d, 3), 4), length(d)) = d
+    or strpos('01234567890123456789', d) > 0
+    or strpos('98765432109876543210', d) > 0
+),
 pp as materialized (
-  select x.user_id a, y.user_id b
+  select x.user_id a, y.user_id b, x.value in (select value from pl) placeholder
   from ph x
   join ph y on x.value = y.value and x.user_id < y.user_id
   join u ux on ux.id = x.user_id
@@ -348,32 +480,51 @@ select 'P1.4   of them with the same name parts, any order', count(*), '0'
 from pe left join mc using (a, b)
 where mc.a is null and same
 union all
-select 'P1.5 same phone, surname and given name, not in the register', count(distinct (pp.a, pp.b)), '0'
+select 'P1.5 same phone, surname and given name, not in the register',
+  count(distinct (pp.a, pp.b)) filter (where not placeholder), '0'
 from pp left join mc using (a, b)
-where mc.a is null;
+where mc.a is null
+union all
+select 'P1.5   left out, a placeholder number', count(*), 'track'
+from (
+  select 1 from pp left join mc using (a, b) where mc.a is null group by pp.a, pp.b having bool_and(placeholder)
+) z;
 
 \echo === N1 exchanged names proved by the intake payload, in people
--- N2 and N3 of values.sql judge by the form of the word alone; here a second source names the true surname.
+-- N2 and N3 of values.sql judge by the form of the word alone; here a second source names the true surname. It
+-- names one only where its family name can be one. Left out, each by its form: N1.2 - the family name of the payload
+-- and the stored patronymic are one word with a patronymic's ending and the stored surname has none, so the payload
+-- is the one exchanged; N1.3 - the same word with no patronymic beside it in the payload, which proves no order
+-- (payload-order in apps/api/src/old-platform-migration/people/README.md).
 with :MP,
 st as materialized (
   select id u, replace(lower(surname), 'ё', 'е') s, replace(lower(patronymic), 'ё', 'е') p
   from users join mp on user_id = id
 ),
 n as materialized (
-  select c.target_id u, lower(replace(btrim(family_name), 'ё', 'е')) f
+  select c.target_id u, lower(replace(btrim(family_name), 'ё', 'е')) f,
+    btrim(second_name) in ('', '{}') or btrim(second_name) ~* '^no_' alone
   from raw_directual.exchange_datawebhookdata e
   join migration_crosswalk c on c.source_entity = 'all_users' and c.source_id = e.ids
   where family_name not in ('', '{}') and family_name !~* '^no_'
+),
+h as materialized (
+  select st.u, st.s is null empty,
+    coalesce(bool_or(n.f = st.p and st.s is distinct from st.p), false) hit,
+    coalesce(bool_or(n.f = st.p and n.f ~ :'PATR' and case when st.s is null then n.alone else st.s !~ :'PATR' end), false) form
+  from st join n on n.u = st.u
+  where st.p is not null
+  group by 1, 2
 )
 select 'N1.2 intake family name = stored patronymic, surname filled',
-  count(distinct st.u) filter (where n.f = st.p and st.s <> st.p), '0', 'compared ' || count(distinct st.u)
-from st join n on n.u = st.u
-where st.s is not null and st.p is not null
+  count(*) filter (where hit and not form), '0',
+  'compared ' || count(*) || ', the payload is the one exchanged ' || count(*) filter (where hit and form)
+from h where not empty
 union all
 select 'N1.3 intake family name = stored patronymic, surname empty',
-  count(distinct st.u) filter (where n.f = st.p), '0', 'compared ' || count(distinct st.u)
-from st join n on n.u = st.u
-where st.s is null and st.p is not null;
+  count(*) filter (where hit and not form), '0',
+  'compared ' || count(*) || ', the order is not proved ' || count(*) filter (where hit and form)
+from h where empty;
 
 \echo === J1 people by records, and records of one person that contradict each other
 with cw as materialized (

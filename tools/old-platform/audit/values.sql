@@ -17,6 +17,10 @@ set max_parallel_workers_per_gather = 0;
 \pset tuples_only on
 \pset fieldsep ' | '
 
+-- An e-mail address or a URL; the type of a settlement written before or after its name.
+\set ADDRESS '[^[:space:]]@[^[:space:]]|://|(^|[[:space:]])www[.]|[a-z0-9-][.](ru|su|com|net|org|info)(/|[[:space:]]|$)'
+\set PLACE_TYPE '(^|[^а-я])(г|город|пос|п|с|д|пгт|рп|ст-ца)(?![а-я])[.]?'
+
 -- Parts shared by several queries. A read-only session cannot create a view, so each part is a psql variable.
 \set PATR '(ович|евич|ьич|мич|нич|овна|евна|ична|шна|оглы|кызы|кизи|угли)$'
 
@@ -114,17 +118,26 @@ order by k;
 
 \echo === 2. the source holds a value and DS does not
 -- The labels are listed apart from the rows, so a renamed JSON key shows as «compared 0», not as a missing row.
+-- why: the rule that leaves this very value out, proved from the value itself; null - DS should hold it. A person
+-- counts as a difference when at least one value has no such reason; the others are counted in the detail.
+-- z: the zone of the Bubble export from its own rows, as the import derives it; t: the instant of the birth date
+-- plus 12 hours, so its day is that of the nearest UTC midnight.
 with :P, :X, :EX,
 l(k) as (values
   ('birth_date'), ('birth_date (payload body)'), ('gender (payload body)'),
   ('settlement (payload, code in the book)'), ('surname (payload)'),
   ('specialty (webuser, text cell)'), ('specialty (bubble)')
 ),
-s as (
-  select x.uid, 'birth_date' k, birthday v
-  from raw_bubble.users t join x on se = 'users' and sid = t."unique id"
-  union all
-  select x.uid, 'birth_date', birth_date
+z as materialized (
+  select make_interval(mins => (15 * round(extract(epoch from mode() within group (
+    order by date_trunc('minute', "Creation Date"::timestamp)
+      - date_trunc('minute', to_timestamp(left("unique id", 13)::bigint / 1000.0) at time zone 'UTC')
+  )) / 900))::int) off
+  from raw_bubble.users
+  where "Creation Date" <> ''
+),
+iso as (
+  select x.uid, 'birth_date' k, birth_date v
   from raw_directual.webuser t join x on se = 'webuser' and sid = t.id
   union all
   select x.uid, 'birth_date', birthday
@@ -132,38 +145,95 @@ s as (
   union all
   select uid, 'birth_date (payload body)', b->>'birth_date'
   from ex where jsonb_typeof(b->'birth_date') = 'string'
+),
+s as (
+  select x.uid, 'birth_date' k, birthday v,
+    case when pg_input_is_valid(birthday, 'timestamp') then birthday::timestamp - z.off + interval '12 hours' end t,
+    null::jsonb place, null pn
+  from raw_bubble.users t join x on se = 'users' and sid = t."unique id" cross join z
   union all
-  select uid, 'gender (payload body)', b->>'sex'
+  select uid, k, v,
+    case when v ~ '^\d{4}-\d\d-\d\dT' then v::timestamptz at time zone 'UTC' + interval '12 hours' end, null, null
+  from iso
+  union all
+  select uid, 'gender (payload body)', b->>'sex', null, null, null
   from ex where b->>'sex' in ('MALE', 'FEMALE')
   union all
-  select uid, 'settlement (payload, code in the book)', b->'city'->>'dadata_code'
+  select uid, 'settlement (payload, code in the book)', b->'city'->>'dadata_code', null, b->'city', null
   from ex
   where lower(b->'city'->>'dadata_code') in (select fias_id::text from settlements)
     and b->'city'->>'name' <> ''
   union all
-  select uid, 'surname (payload)', family_name
+  select uid, 'surname (payload)', family_name, null, null, second_name
   from ex where family_name not in ('', '{}') and family_name !~* '^no_'
   union all
-  select x.uid, 'specialty (webuser, text cell)', specialties
+  select x.uid, 'specialty (webuser, text cell)', specialties, null, null, null
   from raw_directual.webuser t join x on se = 'webuser' and sid = t.id
   where specialties <> '' and specialties !~ '\d{13}x'
   union all
-  select x.uid, 'specialty (bubble)', specialties
+  select x.uid, 'specialty (bubble)', specialties, null, null, null
   from raw_bubble.users t join x on se = 'users' and sid = t."unique id"
+),
+-- A settlement name as a key: the type of the place and every sign that is no letter or digit left out.
+c as materialized (
+  select domain::text d, source_value sv, target_id, review_status::text rs
+  from value_crosswalk
+  where domain in ('settlement', 'specialty')
+),
+j as materialized (
+  select l.k, p.id,
+    case
+      when l.k like 'birth%' then birth_date is null
+      when l.k like 'gender%' then gender is null
+      when l.k like 'settlement%' then settlement_id is null
+      when l.k like 'surname%' then surname is null
+      else p.id not in (select doctor_id from doctor_specialties)
+    end missing,
+    case
+      when l.k like 'birth%' then case
+        when s.t is null or extract(year from s.t) not between 1900 and 2026 then 'no possible year'
+        when s.t::date = '1970-01-01' then '1970-01-01'
+        when (s.t::date + interval '16 years')::date > (reg at time zone 'Europe/Moscow')::date
+          then 'under 16 at the registration'
+      end
+      when l.k like 'settlement%' then case
+        when settlement_source_text is not null and cs.rs in ('queued', 'rejected')
+          and cs.target_id is distinct from sz.id
+          and not exists (
+            select 1 from (values (place->>'name_short'), (split_part(place->>'name', ',', -1))) q(n)
+            where regexp_replace(regexp_replace(replace(lower(n), 'ё', 'е'), :'PLACE_TYPE', '\1', 'g'),
+                '[^[:alnum:]]', '', 'g')
+              = regexp_replace(regexp_replace(replace(lower(settlement_source_text), 'ё', 'е'), :'PLACE_TYPE', '\1', 'g'),
+                '[^[:alnum:]]', '', 'g')
+          )
+          then 'a text of the person that does not name the place of the payload and is not decided'
+      end
+      when l.k like 'surname%' then case
+        when s.v !~ '[[:alpha:]]' or s.v ~* :'ADDRESS' or lower(btrim(s.v)) in (
+          'name', 'surname', 'user', 'имя', 'фамилия', 'отчество', 'пользователь', 'нет', 'тест', 'test'
+        ) then 'no name part'
+        when lower(btrim(s.v)) = lower(patronymic) and s.v ~* :'PATR' and (s.pn in ('', '{}') or s.pn ~* '^no_')
+          then 'form of a patronymic with none beside it, stored as one'
+      end
+      when l.k = 'specialty (bubble)' and ct.rs = 'queued' then 'title queued for a reviewer'
+    end why
+  from l
+  left join s on s.k = l.k and s.v <> ''
+  left join p on p.id = s.uid
+  left join c cs on cs.d = 'settlement' and cs.sv = p.settlement_source_text
+  left join settlements sz on s.place is not null and sz.fias_id::text = lower(s.v)
+  left join c ct on ct.d = 'specialty' and ct.sv = btrim(s.v)
+),
+o as (select k, id, bool_or(missing and why is null) bad, min(why) filter (where missing) why from j group by 1, 2),
+w as (
+  select k, string_agg(why || ' ' || n, ', ' order by n desc, why) why
+  from (select k, why, count(*) n from o where not bad and why is not null group by 1, 2) q
+  group by 1
 )
-select 'L1 ' || l.k,
-  count(distinct p.id) filter (where case
-    when l.k like 'birth%' then birth_date is null
-    when l.k like 'gender%' then gender is null
-    when l.k like 'settlement%' then settlement_id is null
-    when l.k like 'surname%' then surname is null
-    else p.id not in (select doctor_id from doctor_specialties)
-  end),
-  '0', 'compared ' || count(distinct p.id)
-from l
-left join s on s.k = l.k and s.v <> ''
-left join p on p.id = s.uid
-group by l.k
+select 'L1 ' || k, count(id) filter (where bad), '0',
+  'compared ' || count(id) || coalesce('; empty by a rule: ' || max(w.why), '')
+from o left join w using (k)
+group by k
 order by 2 desc, 1;
 
 \echo === 3. names: placeholders and the wrong field
@@ -179,8 +249,10 @@ select 'N1 ' || k || ': ' || c, count(*) filter (where hit), expected, ''
 from n, lateral (values
   ('placeholder no_name / no_lastname', '0', v ~* '\mno_(last)?name'),
   ('digits', 'track', v ~ '\d'),
+  -- «Доктор» and «Врач» exist as surnames: the import keeps them there and nowhere else.
   ('word that is no name', '0',
-    v ~* '^(доктор|врач|имя|фамилия|отчество|name|user|пользователь|тест|test|аноним)$'),
+    v ~* '^(имя|фамилия|отчество|name|user|пользователь|тест|test|аноним)$'
+      or k <> 'surname' and v ~* '^(доктор|врач)$'),
   ('markup, url or @', 'track', v ~ '[<>@\\]|http|&[a-z]+;'),
   ('encoding damage', '0', v ~ '[ÐÑÃ�]|\?\?'),
   ('two scripts in a word', 'track', v ~ '[а-яё][a-z]|[a-z][а-яё]|[А-ЯЁ][a-z]|[A-Z][а-яё]'),
@@ -192,11 +264,19 @@ group by k, c, expected
 order by 1;
 
 -- An empty patronymic is in neither N2 nor N3: the form of the surname alone proves nothing.
+-- pay: the payload of the person states the very order that is stored, so «Абрамович» is the surname (N2).
 -- gd: words that stand as a given name at least 20 times and 3 times more often than as a surname.
-with :P,
+-- N4 is split by why the import does not turn the pair: it never turns a patronymic into a surname, and a given
+-- name that 3 and more people of the raw tables carry as one is no proof (people traced to one account count once).
+with :P, :X, :EX,
 n as materialized (
   select id, replace(lower(surname), 'ё', 'е') s, replace(lower(first_name), 'ё', 'е') f, lower(patronymic) t
   from p
+),
+pay as materialized (
+  select distinct n.id
+  from n join ex on ex.uid = n.id
+  where replace(lower(btrim(ex.family_name)), 'ё', 'е') = n.s and lower(btrim(ex.second_name)) = n.t
 ),
 g as (select f w, count(*) c from n group by 1),
 u as (select s w, count(*) c from n group by 1),
@@ -204,19 +284,40 @@ gd as materialized (
   select g.w
   from g left join u using (w)
   where g.c >= 20 and g.c >= 3 * coalesce(u.c, 0) and g.w ~ '^[а-я]+$'
+),
+raw as (
+  select 'users' ent, "unique id" sid, "firstName" f from raw_bubble.users
+  union all select 'webuser', id, "firstName" from raw_directual.webuser
+  union all select 'all_users', id, name from raw_directual.all_users
+  union all select 'loose_users', id, "firstName" from raw_directual.loose_users
+),
+rg as materialized (
+  select replace(lower(btrim(f)), 'ё', 'е') w, count(distinct coalesce(x.uid::text, ent || raw.sid)) c
+  from raw left join x on x.se = ent and x.sid = raw.sid
+  group by 1
+),
+n4 as (
+  select n.f, f ~ :'PATR' patr, coalesce(rg.c, 0) c
+  from n left join rg on rg.w = n.f
+  where s in (select w from gd) and f not in (select w from gd)
 )
 select 'N2 surname holds the patronymic, patronymic holds the surname',
-  count(*) filter (where s ~ '(ович|евич|ьич|овна|евна|ична)$' and t !~ :'PATR'), '0', ''
-from n
+  count(*) filter (where hit and id not in (select id from pay)), '0',
+  'the payload confirms the order stored ' || count(*) filter (where hit and id in (select id from pay))
+from (select id, s ~ '(ович|евич|ьич|овна|евна|ична)$' and t !~ :'PATR' hit from n) q
 union all
 select 'N3 surname empty, patronymic is no patronymic',
-  count(*) filter (where s is null and t !~ :'PATR' and t !~ '^no_'), '0', ''
+  count(*) filter (where s is null and t !~ :'PATR' and t !~ '^no_'), '0',
+  'of them with no given name ' || count(*) filter (where s is null and f is null and t !~ :'PATR' and t !~ '^no_')
 from n
 union all
-select 'N4 surname is a given name, given name is none',
-  count(*) filter (where s in (select w from gd) and f not in (select w from gd)), '0',
-  'and with no given name at all ' || count(*) filter (where s in (select w from gd) and f is null)
-from n;
+select 'N4 surname is a given name, given name is none', count(*), '0',
+  'the given name is a patronymic ' || count(*) filter (where patr)
+    || ', 3 and more people carry it as a given name ' || count(*) filter (where not patr and c >= 3)
+    || ', other ' || count(*) filter (where not patr and c < 3)
+    || '; and with no given name at all '
+    || (select count(*) from n where s in (select w from gd) and f is null)
+from n4;
 
 \echo frequent names of 20 and more people: first letter ~ length; only the known placeholders as stored
 with :P,

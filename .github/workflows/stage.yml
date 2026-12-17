@@ -423,6 +423,10 @@ jobs:
           if [ "$rc" -eq 0 ]; then
             echo "report: $box_dir on the stage box"
             echo "- report shipped to the stage box: $box_dir" >> "$GITHUB_STEP_SUMMARY"
+            # #4883: the box names the service logs it could not keep, never their text.
+            if lost=$(grep -m 1 '^ds-deploy-entrypoint: service logs not saved' "$RUNNER_TEMP/upload.out"); then
+              echo "::warning::$lost"
+            fi
           else
             echo "::warning::report upload failed (rc=$rc): $first"
             echo "- **report upload FAILED** (rc=$rc): $first — the box holds no report of this run" >> "$GITHUB_STEP_SUMMARY"

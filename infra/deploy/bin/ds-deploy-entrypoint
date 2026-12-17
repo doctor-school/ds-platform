@@ -492,15 +492,22 @@ observe() {
 # The api and IdP logs of the run beside its report (#4883): the next converge
 # recreates the containers, and their logs go with them. Root-only and pruned with the
 # report; each is cut to the window and the last bytes of it. The logs may hold
-# personal data, so nothing is printed, and no failure here fails the upload.
+# personal data, so none of them is printed. A failure here does not fail the upload:
+# it leaves one line that names the containers.
 keep_run_logs() {
-  local dir=$1/service-logs name
-  sudo install -d -m 0700 -o root -g root "$dir" >/dev/null 2>&1 || return 0
-  for name in "${RUN_LOG_CONTAINERS[@]}"; do
-    sudo install -m 0600 -o root -g root /dev/null "$dir/$name.log" >/dev/null 2>&1 || continue
-    { sudo timeout "$RUN_LOG_TIMEOUT" docker logs --timestamps --since "$RUN_LOG_WINDOW" "$name" </dev/null 2>&1 |
-      tail -c "$MAX_RUN_LOG_BYTES" | sudo tee -- "$dir/$name.log" >/dev/null; } 2>/dev/null || true
-  done
+  local dir=$1/service-logs name lost=
+  if sudo install -d -m 0700 -o root -g root "$dir" >/dev/null 2>&1; then
+    for name in "${RUN_LOG_CONTAINERS[@]}"; do
+      {
+        sudo install -m 0600 -o root -g root /dev/null "$dir/$name.log" &&
+          sudo timeout "$RUN_LOG_TIMEOUT" docker logs --timestamps --since "$RUN_LOG_WINDOW" "$name" </dev/null 2>&1 |
+          tail -c "$MAX_RUN_LOG_BYTES" | sudo tee -- "$dir/$name.log" >/dev/null
+      } 2>/dev/null || lost+=" $name"
+    done
+  else
+    lost=" ${RUN_LOG_CONTAINERS[*]}"
+  fi
+  [[ -z $lost ]] || printf '%s: service logs not saved or incomplete:%s\n' "$TAG" "$lost" >&2
 }
 
 upload_report() {

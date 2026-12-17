@@ -91,7 +91,7 @@ With APPROVE + green CI, invoke the canonical **`merge-when-green`** skill; pref
 
 Run all four, in order, as part of the **same** merge step — not a separate human ask ("тогда почему ты закрыл задачу?" / "CI прошёл, но задача висит"):
 
-1. **Confirm the Issue closed** — `Closes #N` auto-closes it; verify with `gh issue view <N> --json state`. If it did not close (the keyword was missing), close it explicitly. An Issue whose acceptance needs production stays open instead (the PR says `Relates #N`, step 2 is skipped) with the post-release check recorded on it. The iteration summary / result comment on the Issue must carry the `surface-decision-debt` verdict (`[]` or the list) — a merge without it is incomplete, and on a multi-task batch this is per-task, not per-session.
+1. **Confirm the Issue closed** — `Closes #N` auto-closes it; verify with `gh issue view <N> --json state`. If it did not close (the keyword was missing), close it explicitly. The PR says `Closes #N` in every case; when acceptance still needs production, then after the land and step 2 reopen the Issue (`gh issue reopen <N>`), post the post-release check (what, from which SHA) as a stop-state comment in the fixed four-field shape (repo-conventions → _Issue conventions_; it releases the claim), and set the board back with `node tools/gh/set-board-status.mjs <N> "Todo"`. The iteration summary / result comment on the Issue must carry the `surface-decision-debt` verdict (`[]` or the list) — a merge without it is incomplete, and on a multi-task batch this is per-task, not per-session.
 2. **Set board Status = Done** — `node tools/gh/set-board-status.mjs <N> "Done"`. `Closes #N` does **not** move the Projects v2 column (no closed→Done workflow is wired); this is the deterministic helper for the repo-conventions rule «On merge, set the board Status to Done by hand». This step is part of merge, not optional.
 3. **Re-sweep branches/PRs** — `gh pr list` + `git ls-remote --heads origin`; bot branches (`changeset-release/main`, `dependabot/*`, `codeql/*`) can appear post-merge (repo-conventions → _Post-merge inventory re-sweep_).
 4. **Report and end the session** per [portable discipline](../../agent-discipline.md) → Session end: the next task is proposed, not started. Complete the requested outcome; adjacent work and WARNs do not extend it. Within an authorized continuing wave the next task is the track's next `## Tracks` item, with platform/debt ahead only when it blocks a queue head or is a production incident; `groom-backlog` runs only on an owner-requested triage or an empty queue.
@@ -100,7 +100,7 @@ Run all four, in order, as part of the **same** merge step — not a separate hu
 
 ## Output
 
-- Issue `#N` CLOSED, with every field complete (kind, milestone, native links, board Status = Done) — or open with its post-release check recorded (step 7.1).
+- Issue `#N` CLOSED, with every field complete (kind, milestone, native links, board Status = Done) — or, when acceptance still needs production, reopened at `Todo` with the post-release check recorded (step 7.1).
 - PR merged into `main`, head branch deleted, inventory re-swept clean.
 - Requested result reported with the next step (step 7.4); the next task starts only if continued backlog work was authorized.
 

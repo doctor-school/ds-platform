@@ -74,7 +74,7 @@ Never leave a known-broken PR on `main` without a revert or an applicable tracke
 
 ### 1. Pre-flight reads, then the proposal
 
-Run checklist items 1–11 (above); items 4, 6–8 and 11 are the ones the workflow's `preflight` job re-checks (`tools/deploy/release-runner.mjs preflight --sha <sha>`: SHA in `main` · `stage-suite` success · CI green · release gate · migrations non-contracting or carrying a valid register entry · live-broadcast gate · recorded `images-<sha>.json` · the registry still serves its digests). When a feature is done, report it and propose the release in chat — candidate SHA, range (PRs), evidence and each held migration's register verdict — once per feature, never per PR. Wait for the word; a held release ships on that same word when the hold clears.
+Run checklist items 1–11 (above); items 4, 6–8 and 11 are the ones the workflow's `preflight` job re-checks (`tools/deploy/release-runner.mjs preflight --sha <sha>`: SHA in `main` · `stage-suite` success · CI green · release gate · migrations non-contracting or carrying a valid register entry · live-broadcast gate · recorded `images-<sha>.json` · the registry still serves its digests). While auto-deploy is off, when a feature is done, report it and propose the release in chat — candidate SHA, range (PRs), evidence and each held migration's register verdict — once per feature, never per PR — and wait for the word; a held release ships on that same word when the hold clears.
 
 ### 2. Dispatch on the owner's word
 

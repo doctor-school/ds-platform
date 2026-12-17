@@ -53,7 +53,7 @@ Respect dependencies and mandatory gates; reuse still-applicable evidence instea
 ## Output
 
 - PR merged into `main`, branch deleted.
-- Issue `#N` closed (auto-close via `Closes #N`).
+- Issue `#N` closed (auto-close via `Closes #N`) — reopened when acceptance still needs production ([run-task-lifecycle](../run-task-lifecycle/SKILL.md) step 7.1).
 - Iteration summary comment URL recorded in the PR description.
 - Any decision-debt items routed per the AGENTS.md §6 significance threshold — above-threshold as follow-up Issues (`decision-debt` + one `source:*` label), below-threshold as `DEBT.md` lines.
 

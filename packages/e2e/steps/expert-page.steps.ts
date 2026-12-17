@@ -79,7 +79,10 @@ Given(
       .find((item) => item.recording?.state === "published");
     const forDoctors = past.data.find((item) => item.audience === "doctors");
     expect(opened, "a past Academy broadcast").toBeDefined();
-    expect(other, "another past Academy broadcast with a recording").toBeDefined();
+    expect(
+      other,
+      "another past Academy broadcast with a recording",
+    ).toBeDefined();
     expect(forDoctors, "a past broadcast for doctors").toBeDefined();
     walks.set(world, {
       expertName: expert.name,
@@ -157,11 +160,11 @@ When("the guest opens the other Academy broadcast", async ({ page, world }) => {
 
 Then(
   "its event page opens on the Academy showing {string}",
-  async ({ page, world, hostBaseUrl }, label: string) => {
+  async ({ page, world }, label: string) => {
     const { other } = walkOf(world);
     await expect(page).toHaveURL(
       (url) =>
-        url.origin === new URL(hostBaseUrl).origin &&
+        url.origin === new URL(world.hostBaseUrl).origin &&
         url.pathname === `/webinars/${other.slug}`,
     );
     await expect(

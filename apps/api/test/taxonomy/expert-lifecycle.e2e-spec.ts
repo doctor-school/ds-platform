@@ -1013,6 +1013,99 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await speakers()).toContain(expert.slug);
     });
 
+    it("031 EARS-18: when an expert is published, retired, restored and published again, the next read of the page, the list, the count, the facet and the speakers shall reflect it, at the same address", async () => {
+      const expert = await draftExpert();
+      const event = await insertEvent(expert.id, "published", "doctors");
+      const project = await insertProject(expert.id, "member");
+
+      /** Every public read that names the person, read afresh. */
+      const seen = async () => {
+        const page = `/v1/public/experts/${expert.slug}`;
+        const list = await publicJson<{
+          data: { slug: string }[];
+          listTotal: number;
+          facets: { project: { value: string }[] };
+        }>("/v1/public/experts?limit=1000");
+        return {
+          page: await publicStatus(page),
+          broadcasts: await publicStatus(`${page}/broadcasts`),
+          projects: await publicStatus(`${page}/projects`),
+          list: list.data.some((row) => row.slug === expert.slug),
+          facet: list.facets.project.some((o) => o.value === project.slug),
+          speakers: JSON.stringify(
+            await publicJson(`/v1/public/events/${event.slug}/speakers`),
+          ).includes(expert.slug),
+          listTotal: list.listTotal,
+          count: (
+            await publicJson<{ count: number }>("/v1/public/experts/count")
+          ).count,
+        };
+      };
+      const publish = async () => {
+        const { version } = await expertRow(expert.id);
+        const res = await app.inject({
+          method: "POST",
+          url: `/v1/admin/experts/${expert.id}/publish`,
+          headers: {
+            ...device,
+            ...adminHeaders(adminSid),
+            "content-type": "application/json",
+            "idempotency-key": key(),
+            "if-match": `W/"${version}"`,
+          },
+          payload: {},
+        });
+        expect(res.statusCode, res.payload).toBe(200);
+      };
+
+      const hidden = await seen();
+      expect(hidden).toMatchObject({
+        page: 404,
+        broadcasts: 404,
+        projects: 404,
+        list: false,
+        facet: false,
+        speakers: false,
+      });
+      const shown = {
+        page: 200,
+        broadcasts: 200,
+        projects: 200,
+        list: true,
+        facet: true,
+        speakers: true,
+        listTotal: hidden.listTotal + 1,
+        count: hidden.count + 1,
+      };
+
+      await publish();
+      expect(await seen()).toEqual(shown);
+      expect((await move(expert.id, "retire")).statusCode).toBe(200);
+      expect(await seen()).toEqual(hidden);
+      expect((await move(expert.id, "restore")).statusCode).toBe(200);
+      expect(await seen()).toEqual(hidden);
+      await publish();
+      expect(await seen()).toEqual(shown);
+
+      // EARS-18 — a retired project and a retired broadcast leave the page too.
+      await pool.query(
+        "UPDATE projects SET status = 'retired', deleted_at = now() WHERE id = $1",
+        [project.id],
+      );
+      await pool.query(
+        "UPDATE events SET record_status = 'retired', deleted_at = now() WHERE id = $1",
+        [event.id],
+      );
+      expect(
+        await publicJson<{ data: unknown[] }>(
+          `/v1/public/experts/${expert.slug}/projects`,
+        ),
+      ).toMatchObject({ data: [] });
+      expect(
+        await publicJson(`/v1/public/experts/${expert.slug}/broadcasts`),
+      ).toEqual({ live: [], upcoming: [], past: { data: [], total: 0 } });
+    });
+
     it("012 EARS-14: when the expert was editorially removed, the system shall refuse the restore with 409 CONTENT_REMOVED and change nothing", async () => {
       const { id } = await insertExpert({
         family_name: null,

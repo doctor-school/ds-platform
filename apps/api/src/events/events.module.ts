@@ -3,6 +3,7 @@ import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
 import { RecordingsModule } from "../recordings/recordings.module.js";
 import { EventsAdminController } from "./events.admin.controller.js";
 import { EventsPublicController } from "./events.public.controller.js";
+import { ExpertBroadcastsPublicController } from "./expert-broadcasts.public.controller.js";
 import { EventsRepository } from "./events.repository.js";
 import { EventsService } from "./events.service.js";
 import { LegacyBroadcastsAdminController } from "./legacy-broadcasts.admin.controller.js";
@@ -60,6 +61,8 @@ import { MailerModule } from "../mailer/mailer.module.js";
   controllers: [
     EventsAdminController,
     EventsPublicController,
+    // 031 EARS-3 (#4827) — `/v1/public/experts/:idOrSlug/broadcasts`.
+    ExpertBroadcastsPublicController,
     LegacyBroadcastsAdminController,
   ],
   providers: [

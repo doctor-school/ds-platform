@@ -65,6 +65,23 @@ export interface BroadcastFigures {
   firstYear: number | null;
 }
 
+/**
+ * 030 EARS-8 — a project's outputs: the titles of the distinct kinds of its
+ * results, in result order. Shared by the catalog card and by the projects of
+ * an expert (031 EARS-7).
+ */
+export function outputsByProject(
+  results: readonly { projectId: string; kindTitle: string }[],
+): Map<string, string[]> {
+  const outputs = new Map<string, string[]>();
+  for (const { projectId, kindTitle } of results) {
+    const list = outputs.get(projectId) ?? [];
+    if (!list.includes(kindTitle)) list.push(kindTitle);
+    outputs.set(projectId, list);
+  }
+  return outputs;
+}
+
 @Injectable()
 export class PublicProjectsRepository {
   constructor(@Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"]) {}

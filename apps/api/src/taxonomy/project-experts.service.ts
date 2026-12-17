@@ -24,7 +24,12 @@ import {
   ProjectExpertsRepository,
   type ProjectLifecycle,
 } from "./project-experts.repository.js";
+import { PublicExpertResolver } from "./public-expert.resolver.js";
 import { PublicProjectSummaryService } from "./public-project-summary.service.js";
+import {
+  outputsByProject,
+  PublicProjectsRepository,
+} from "./public-projects.repository.js";
 import { decodeCursor, encodeCursor } from "./public-cursor.js";
 import { markReplayable, TaxonomyError } from "./taxonomy.errors.js";
 
@@ -112,6 +117,10 @@ export class ProjectExpertsService {
     @Inject(PublicProjectSummaryService)
     private readonly summaries: PublicProjectSummaryService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(PublicExpertResolver)
+    private readonly publicExperts: PublicExpertResolver,
+    @Inject(PublicProjectsRepository)
+    private readonly projects: PublicProjectsRepository,
   ) {}
 
   /** `POST /v1/admin/project-experts` — list one expert on one project. */
@@ -227,22 +236,15 @@ export class ProjectExpertsService {
 
   /**
    * `GET /v1/public/experts/:key/projects` (§5.2) — exactly
-   * `PublicProjectSummary + { role }`, built through the ONE summary mapper so
-   * `primaryPartner` is populated here exactly as it is on every other route.
+   * `PublicProjectSummary + { role, outputs }`, built through the ONE summary
+   * mapper so `primaryPartner` is populated here exactly as it is on every other
+   * route; `outputs` is the line of the catalog card (031 EARS-7).
    */
   async publicProjectsForExpert(
-    key: PublicKey,
+    idOrSlug: string,
     query: PublicCursorQuery,
   ): Promise<PublicExpertProjectItemPage> {
-    const expert = await this.repo.findPublicExpert(key);
-    if (
-      !expert ||
-      expert.status !== "published" ||
-      expert.deletedAt ||
-      expert.contentRemovedAt
-    ) {
-      throw new TaxonomyError("RESOURCE_NOT_FOUND");
-    }
+    const expert = await this.publicExperts.resolve(idOrSlug);
     const after = decodeCursor(query.cursor, PROJECT_CURSOR_SHAPE);
     const rows = await this.repo.listProjectsForExpert(
       expert.id,
@@ -252,13 +254,16 @@ export class ProjectExpertsService {
     const page = rows.slice(0, query.limit);
     const hasMore = rows.length > query.limit;
     const last = page.at(-1);
-    const summaries = await this.summaries.summarize(
-      page.map((row) => row.project),
-    );
+    const [summaries, results] = await Promise.all([
+      this.summaries.summarize(page.map((row) => row.project)),
+      this.projects.resultsOf(page.map((row) => row.project.id)),
+    ]);
+    const outputs = outputsByProject(results);
     return {
       data: summaries.map((summary, index) => ({
         ...summary,
         role: page[index]!.role,
+        outputs: outputs.get(summary.id) ?? [],
       })),
       pagination: {
         nextCursor:

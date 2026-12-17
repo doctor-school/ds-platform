@@ -25,6 +25,7 @@ import { EventDirectionsService } from "./event-directions.service.js";
 import { ExpertsAdminController } from "./experts.admin.controller.js";
 import { ExpertsRepository } from "./experts.repository.js";
 import { ExpertsService } from "./experts.service.js";
+import { PublicExpertResolver } from "./public-expert.resolver.js";
 import { IdempotencyService } from "./idempotency.service.js";
 import { LifecycleImpactService } from "./lifecycle-impact.service.js";
 import { MediaCleanupService } from "./media/media-cleanup.service.js";
@@ -132,7 +133,7 @@ import { EventKindsService } from "./event-kinds.service.js";
     ProjectExpertsAdminController,
     ProjectCuratorAdminController,
     ProjectExpertsPublicController,
-    // 029 EARS-4 (#4242) — `/v1/public/experts/count` over the expert registry.
+    // 029 EARS-4 / EARS-16, 031 EARS-1 — `/v1/public/experts`, `/count`, `/:idOrSlug`.
     ExpertsPublicController,
     ExpertProjectsPublicController,
     // #1292 EARS-10 — the partner↔project JOIN surface and its two §5.2 reads.
@@ -167,6 +168,7 @@ import { EventKindsService } from "./event-kinds.service.js";
     ProjectsService,
     ExpertsRepository,
     ExpertsService,
+    PublicExpertResolver,
     DirectionsRepository,
     DirectionsService,
     EventKindsRepository,
@@ -217,6 +219,9 @@ import { EventKindsService } from "./event-kinds.service.js";
     // listing (events module) read speakers through THIS resolver. Exporting it
     // is what makes «one canonical resolver» enforceable rather than aspirational.
     SpeakerProjectionService,
+    // 031 EARS-1 (#4827) — the events module answers an expert's broadcasts
+    // behind the same eligibility check as the two taxonomy reads.
+    PublicExpertResolver,
     // Exported for the sibling relationship verticals (#1295 / #1296): they
     // adopt this exact envelope rather than re-deriving a token format.
     LifecycleImpactService,

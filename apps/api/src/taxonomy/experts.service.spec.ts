@@ -13,6 +13,7 @@ import type {
 import type { LifecycleImpactService } from "./lifecycle-impact.service.js";
 import type { MediaCleanupService } from "./media/media-cleanup.service.js";
 import type { StillImageNormalizer } from "./media/still-image-normalizer.js";
+import type { PublicExpertResolver } from "./public-expert.resolver.js";
 import { TaxonomyError } from "./taxonomy.errors.js";
 
 // 012 EARS-5 (#1287) — the unit half of the expert publish lock order.
@@ -100,6 +101,7 @@ function serviceWith(
     {} as unknown as MediaCleanupService,
     {} as unknown as ObjectStorage,
     {} as unknown as LifecycleImpactService,
+    {} as unknown as PublicExpertResolver,
   );
   return { service, repo, transitionVersioned };
 }

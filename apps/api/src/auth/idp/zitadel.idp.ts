@@ -2587,10 +2587,11 @@ export class ZitadelIdpClient implements IdpClient {
             `zitadel user-grant search incomplete: stopped after ${request - 1} pages (#4447)`,
           );
         }
-        const page = await this.searchUserGrantsPage(orgId, {
-          query: { offset, limit },
-          queries,
-        });
+        const page = await this.searchUserGrantsPage(
+          orgId,
+          { query: { offset, limit }, queries },
+          this.limits.longMs,
+        );
         total = page.total ?? total;
         if (total !== undefined) required = Math.min(required ?? total, total);
         for (const grant of page.grants) {
@@ -2626,6 +2627,7 @@ export class ZitadelIdpClient implements IdpClient {
   private async searchUserGrantsPage(
     orgId: string,
     body: Record<string, unknown>,
+    limitMs = this.limits.callMs,
   ): Promise<{ grants: ZitadelUserGrant[]; total: number | undefined }> {
     let res: Awaited<ReturnType<FetchLike>>;
     try {
@@ -2636,6 +2638,7 @@ export class ZitadelIdpClient implements IdpClient {
           headers: { ...this.headers(), "x-zitadel-orgid": orgId },
           body: JSON.stringify(body),
         },
+        limitMs,
       );
     } catch (cause) {
       throw new IdpUnavailableError(

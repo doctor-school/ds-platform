@@ -27,8 +27,8 @@ import {
  * completed reset, the first accepted code of an unverified account), its
  * sign-in-host records end too: the revocation instant is fenced first (a
  * record whose credential step precedes it is refused on every later use),
- * then every record of the subject is deleted and its Zitadel session
- * terminated; a fence that fails does not keep the records (#4883). Registered on the auth layer's one {@link SubjectRevocationHub},
+ * then every record of the subject is deleted, and its Zitadel session is
+ * terminated once every store is cleared; a fence that fails does not keep the records (#4883). Registered on the auth layer's one {@link SubjectRevocationHub},
  * which runs before the step that asked for the revocation mints its own
  * session — so on the host the fresh record is the only survivor.
  */
@@ -69,7 +69,10 @@ export class SignInHostSubjectRevocation
     if (session) await this.idp.terminateSession(session);
   }
 
-  async revokeSubject(sub: string): Promise<Date> {
+  async revokeSubject(
+    sub: string,
+    last: Array<() => Promise<void>>,
+  ): Promise<Date> {
     const at = this.clock();
     await attemptAll([
       () =>
@@ -78,13 +81,18 @@ export class SignInHostSubjectRevocation
           at,
           SIGN_IN_HOST_SESSION_LIFETIME_SECONDS,
         ),
-      () => this.endRecords(sub),
+      async () => {
+        const ended = await this.records.deleteBySubject(sub);
+        last.push(() => this.terminate(ended));
+      },
     ]);
     return at;
   }
 
-  private async endRecords(sub: string): Promise<void> {
-    for (const session of await this.records.deleteBySubject(sub)) {
+  private async terminate(
+    sessions: Awaited<ReturnType<SignInHostRecordStore["deleteBySubject"]>>,
+  ): Promise<void> {
+    for (const session of sessions) {
       // The row is gone and the fence refuses it anyway; a Zitadel session
       // that will not terminate now still expires on its own lifetime.
       try {

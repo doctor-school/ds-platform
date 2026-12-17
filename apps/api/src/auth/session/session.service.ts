@@ -259,17 +259,20 @@ export class SessionService {
   /**
    * The one «every session of `sub` ends» step both revocations above share:
    * every holder registered on the {@link SubjectRevocationHub} (the sign-in
-   * host's fence and records, 003 EARS-64), then the storefront session store.
-   * Both are attempted whatever the other does, then a failure is thrown, so no
+   * host's fence and records, 003 EARS-64), then the storefront session store,
+   * then the holders' slow last steps (the Zitadel sessions).
+   * All are attempted whatever the other does, then a failure is thrown, so no
    * path can revoke one and leave the other live.
    */
   private async revokeSubject(sub: string): Promise<Date | null> {
     let fencedAt: Date | null = null;
+    const last: Array<() => Promise<void>> = [];
     await attemptAll([
       async () => {
-        fencedAt = await this.revocations.revoke(sub);
+        fencedAt = await this.revocations.revoke(sub, last);
       },
       () => this.store.deleteBySub(sub),
+      () => attemptAll(last),
     ]);
     return fencedAt;
   }

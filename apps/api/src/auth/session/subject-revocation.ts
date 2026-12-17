@@ -24,8 +24,15 @@ export async function attemptAll(
  * end with them whenever every session of that subject is revoked.
  */
 export interface SubjectRevocationListener {
-  /** Ends the subject's sessions; answers the revocation instant it fenced, if any. */
-  revokeSubject(sub: string): Promise<Date | void>;
+  /**
+   * Ends the subject's sessions; answers the revocation instant it fenced, if
+   * any. A step that may wait long and that no revocation depends on goes to
+   * `last`, which the caller runs after every store is cleared (#4883).
+   */
+  revokeSubject(
+    sub: string,
+    last: Array<() => Promise<void>>,
+  ): Promise<Date | void>;
 }
 
 /**
@@ -54,11 +61,14 @@ export class SubjectRevocationHub {
    * fences), so the step that asked for the revocation can stamp its own fresh
    * session as made at that instant and survive only its own fence.
    */
-  async revoke(sub: string): Promise<Date | null> {
+  async revoke(
+    sub: string,
+    last: Array<() => Promise<void>>,
+  ): Promise<Date | null> {
     let fencedAt: Date | null = null;
     await attemptAll(
       this.listeners.map((listener) => async () => {
-        const at = await listener.revokeSubject(sub);
+        const at = await listener.revokeSubject(sub, last);
         if (at && (!fencedAt || at.getTime() > fencedAt.getTime()))
           fencedAt = at;
       }),

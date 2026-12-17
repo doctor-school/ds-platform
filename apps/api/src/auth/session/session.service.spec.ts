@@ -231,8 +231,12 @@ describe("SessionService — subject revocation hook", () => {
     const steps: string[] = [];
     const hub = new SubjectRevocationHub();
     hub.register({
-      revokeSubject: () => {
+      revokeSubject: (_sub, last) => {
         steps.push("fence");
+        last.push(() => {
+          steps.push("Zitadel sessions");
+          return Promise.resolve();
+        });
         return Promise.reject(new Error("Command timed out"));
       },
     });
@@ -252,7 +256,12 @@ describe("SessionService — subject revocation hook", () => {
     await expect(svc.revokeAllForSub("sub")).rejects.toThrow(
       "Command timed out",
     );
-    expect(steps).toEqual(["fence", "second holder", "storefront store"]);
+    expect(steps).toEqual([
+      "fence",
+      "second holder",
+      "storefront store",
+      "Zitadel sessions",
+    ]);
     expect(audit.events).toEqual([]);
   });
 

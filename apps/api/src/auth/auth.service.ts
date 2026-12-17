@@ -55,6 +55,7 @@ import {
   SessionService,
   type RefreshOutcome,
 } from "./session/session.service.js";
+import { attemptAll } from "./session/subject-revocation.js";
 
 type Db = DrizzleHandle["db"];
 
@@ -441,15 +442,25 @@ export class AuthService {
     if (!result) return null;
     let revokedAt: Date | null = null;
     if (result.verifiedNow) {
-      await this.mirror.markEmailVerified(result.sub);
-      await this.audit.record({
-        type: "IdentifierVerified",
-        sub: result.sub,
-        channel: "email",
-      });
       // Every session from before the first verification ends here, also when
-      // the adapter issues no new one (fail-closed, EARS-41).
-      revokedAt = await this.sessions.revokeAllBeforeVerification(result.sub);
+      // the adapter issues no new one (fail-closed, EARS-41). First, so that a
+      // failed mirror or audit write cannot skip it; those two are attempted
+      // even if it fails (#4883).
+      await attemptAll([
+        async () => {
+          revokedAt = await this.sessions.revokeAllBeforeVerification(
+            result.sub,
+          );
+        },
+        async () => {
+          await this.mirror.markEmailVerified(result.sub);
+          await this.audit.record({
+            type: "IdentifierVerified",
+            sub: result.sub,
+            channel: "email",
+          });
+        },
+      ]);
     }
     if (result.unanswered)
       throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);

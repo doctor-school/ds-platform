@@ -9,6 +9,10 @@ export const REDIS_COMMAND_LIMIT_MS = 3_000;
  * request. Only for a client none of whose commands block by design (`BLPOP`,
  * `XREAD BLOCK`, a subscription): ioredis cuts those off as well.
  *
+ * The command limit also covers the wait for a connection: while Redis restarts
+ * for longer than that, a command fails where it used to wait, and it stays
+ * queued, so it may still take effect after its caller gave up.
+ *
  * `lazyConnect` lets the API boot while Redis is briefly unreachable; it
  * connects on the first command.
  */

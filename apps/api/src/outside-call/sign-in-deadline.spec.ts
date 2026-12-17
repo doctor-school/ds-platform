@@ -13,7 +13,7 @@ import {
   Post,
   UnauthorizedException,
 } from "@nestjs/common";
-import { APP_FILTER } from "@nestjs/core";
+import { APP_FILTER, HttpAdapterHost } from "@nestjs/core";
 import {
   FastifyAdapter,
   type NestFastifyApplication,
@@ -26,6 +26,7 @@ import { IdpDeadlineError, type IdpCallLimits } from "../auth/idp/idp.types.js";
 import type { OtpChallengeStore } from "../auth/idp/otp-challenge-store.types.js";
 import { RedisOtpChallengeStore } from "../auth/idp/otp-challenge-store.redis.js";
 import { ZitadelIdpClient, type FetchLike } from "../auth/idp/zitadel.idp.js";
+import { SessionAuthHook } from "../auth/session/session-auth.hook.js";
 import { SmartCaptchaProvider } from "../bot-protection/smart-captcha.provider.js";
 import { SentryExceptionFilter } from "../observability/sentry-exception.filter.js";
 import { SubmittedDataFilter } from "../observability/submitted-data.filter.js";
@@ -378,6 +379,78 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     },
   );
 
+  it("EARS-41: a mirror write that fails after an accepted verification code does not skip the revocation", async () => {
+    const { post, mirror, sessions } = await appWith(
+      idpWith((url) =>
+        Promise.resolve(
+          url.endsWith("/v2/users") ? user(false) : answer(200, {}),
+        ),
+      ),
+    );
+    mirror.markEmailVerified.mockRejectedValue(new Error("postgres down"));
+    expect((await post("/code")).status).toBe(500);
+    expect(sessions.revokeAllBeforeVerification).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("a Redis timeout while the session hook reads the session is 503 through the global filter", async () => {
+    @Controller()
+    class Anything {
+      @Post("anything")
+      anything() {}
+    }
+    const module = await Test.createTestingModule({
+      controllers: [Anything],
+      providers: [
+        { provide: APP_FILTER, useClass: SentryExceptionFilter },
+        {
+          provide: SessionAuthHook,
+          inject: [HttpAdapterHost],
+          useFactory: (host: HttpAdapterHost) =>
+            new SessionAuthHook(
+              host,
+              {
+                getBySid: () => Promise.reject(new Error("Command timed out")),
+              } as never,
+              {} as never,
+            ),
+        },
+      ],
+    }).compile();
+    const app = module.createNestApplication<NestFastifyApplication>(
+      new FastifyAdapter(),
+    );
+    await app.init();
+    cleanup.push(() => app.close());
+    const res = await app.inject({
+      method: "POST",
+      url: "/anything",
+      headers: { cookie: "__Host-ds_session=sid" },
+    });
+    expect(res.statusCode).toBe(503);
+    expect(deadlines()[0]).toContain("dep=redis");
+  });
+
+  it("a page of the account sync's grant read has the longer limit", async () => {
+    const late = new ZitadelIdpClient({
+      baseUrl: "https://idp.test",
+      serviceToken: "service-token",
+      orgId: "org",
+      projectId: "project",
+      limits: { callMs: 30, longMs: 2_000 },
+      fetchImpl: () =>
+        new Promise<Answer>((done) =>
+          setTimeout(
+            () =>
+              done(answer(200, { details: { totalResult: "0" }, result: [] })),
+            100,
+          ),
+        ),
+    });
+    await expect(
+      late.listProjectGrantsWithRoles(["doctor_guest"]),
+    ).resolves.toEqual([]);
+  });
+
   it("a refusal and an unreachable Zitadel answer as before", async () => {
     const refused = await appWith(
       idpWith(() => Promise.resolve(answer(400, {}))),
@@ -528,10 +601,14 @@ describe("#4883 sign-in with an outside call that never answers", () => {
         () => new Date(),
         {} as never,
       );
-      await expect(revocation.revokeSubject(USER_ID)).rejects.toThrow(
+      const last: Array<() => Promise<void>> = [];
+      await expect(revocation.revokeSubject(USER_ID, last)).rejects.toThrow(
         "Command timed out",
       );
       expect(records.deleteBySubject).toHaveBeenCalledWith(USER_ID);
+      // The Zitadel sessions wait for the caller: they may be slow to end.
+      expect(terminateSession).not.toHaveBeenCalled();
+      for (const step of last) await step();
       expect(terminateSession).toHaveBeenCalledWith(session);
     });
 

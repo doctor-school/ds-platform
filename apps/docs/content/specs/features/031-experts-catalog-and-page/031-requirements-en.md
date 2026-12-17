@@ -2,7 +2,7 @@
 title: "031 — Experts: the catalogue and the expert page (Requirements)"
 description: "Requirements for the first version of feature 031 on academy.doctor.school: the public expert page /experts/{slug} with the person, their broadcasts for both audiences and their projects with the role in each, and the catalogue /experts on the shared list module of 050 with search by name, the «Проект» facet and the «Присоединиться» invitation. Covers the public reads behind them, the links from the Academy home, event pages, menu and footer, the metadata of both pages, and what publishing and retiring an expert does to them. Nothing empty is drawn."
 slug: 031-experts-catalog-and-page
-status: Draft
+status: In dev
 issues: [4827, 4828]
 surface: user-facing
 storefronts: academy-only

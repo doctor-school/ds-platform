@@ -155,9 +155,10 @@ has not been run in this form: check it before using it.
 ### 1. Stop releases
 
 Every release, redeploy and rollback runs `docker compose up -d` over the whole stack
-(`tools/deploy/prod.mjs`), and a release puts the compose file of `main` back first.
-While `main` pins 4.22.1, any of them can start it on the restored database and migrate
-it again.
+(`tools/deploy/prod.mjs`). A release and a redeploy first replace the compose file on
+the box with the one of the SHA they ship. If that SHA pins 4.22.1, they start it on the
+restored database and migrate it again. A rollback ships no compose file: it starts what
+the file on the box pins.
 
 1. On the owner's «стоп релизы»: `gh variable set AUTO_DEPLOY --body off`. Ask for this
    word together with the word for the upgrade, so that an outage does not wait for it.
@@ -166,9 +167,18 @@ it again.
    `Deploy prod release auto …` run only if its `deploy` job has not reached
    `Start the release driver` (`gh run view <run-id> --json status,jobs`). Past that
    step let it finish, its automatic rollback included (skill `run-prod-deploy` §4a).
-3. Until step 7 nobody dispatches `deploy-prod.yml` in any mode or `data-secret.yml`
-   with `box=api`. This includes the redeploy that a red health probe normally allows
-   without a fresh word: tell the other sessions.
+3. Wait out what an operator started too: every queued or running `deploy-prod.yml` run
+   in any mode, every unfinished `Box secret api …` run
+   (`gh run list --workflow data-secret.yml --limit 5`), and a break-glass
+   `pnpm deploy:prod` on a workstation, which no run list shows: ask the other sessions.
+   A step on the box can outlive its run, so finish on ds-api-prod with
+   `sudo ds-release check prod`: it names a step that still runs. Go to step 2 only when
+   nothing is left.
+4. **The ban.** Until step 7.3 is met nobody dispatches `deploy-prod.yml` in any mode or
+   `data-secret.yml` with `box=api`, and nobody runs break-glass `pnpm deploy:prod`,
+   with or without `--rollback`. The only exception is the release of step 7.2. The ban
+   includes the redeploy that a red health probe normally allows without a fresh word:
+   tell the other sessions.
 
 ### 2. Stop the writers
 
@@ -233,7 +243,9 @@ On ds-api-prod [unconfirmed as a whole; the rehearsal started the 4.17.3 core, *
 Login**]:
 
 1. In `/etc/ds-platform/zitadel.env` set `ZITADEL_DATABASE_POSTGRES_HOST` to the new
-   instance. Leave the masterkey as it is; the password must be that of its `ds` role.
+   instance. Leave the masterkey as it is. The file holds the password of the `ds` role
+   twice, `ZITADEL_DATABASE_POSTGRES_USER_PASSWORD` and
+   `ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD`: both must be that of the new instance.
    The port is fixed at 5432 in `compose.yml`, so an instance on another port needs that
    line changed too, here and in step 7.
 2. In the deployed `compose.yml` set both images back to `v4.17.3`: services `zitadel`
@@ -253,19 +265,73 @@ e-mail and an SMS code, and token refresh.
 
 1. Land a PR that sets `zitadel` and `zitadel-login` in
    `infra/deploy/compose/api-prod/compose.yml` back to `v4.17.3` (and the port, if
-   changed). With `AUTO_DEPLOY` off the merge releases nothing.
-2. On the owner's word release that commit by hand:
+   changed). With `AUTO_DEPLOY` off the merge releases nothing. The same PR writes the
+   lasting rule below into the skill `run-prod-deploy` and
+   `apps/docs/content/operations/prod-incident-response.md`, where a session reads how
+   to redeploy.
+2. Check the pin of that commit (command below), then on the owner's word release it by
+   hand:
    `gh workflow run deploy-prod.yml --ref main -f mode=release -f sha=<sha> -f owner_quote="<the owner's words>"`.
-3. Releases may go on again when all of this holds: that release succeeded;
+3. The ban of step 1 ends when all of this holds: in that run
+   (`gh run view <run-id> --json jobs`) `deploy` and `bake` succeeded and
+   `auto-rollback` was skipped; `/v1/health` answers that SHA as `version`;
    `sudo docker compose images zitadel zitadel-login` shows 4.17.3 [unconfirmed]; and a
-   retained account signs in. Then, on the owner's «включай релизы»:
+   retained account signs in. `bake` alone proves nothing: the job is also green when it
+   found production red. Then, on the owner's «включай релизы»:
    `gh variable set AUTO_DEPLOY --body on`.
 
 The new instance is outside the pgBackRest backup of ds-data-prod, and reads of the
 `zitadel` database there show the abandoned copy [inferred]. Arrange a backup of the new
 instance at once.
 
-**Stage.** `AUTO_DEPLOY` does not start `idp` there; an operator's `docker compose up -d`
+#### The lasting rule: never ship a SHA that pins 4.22.1
+
+**Never release, redeploy or roll back to a SHA that pins 4.22.1.** That is every SHA
+from the upgrade up to, but not including, the pin return, and any hotfix branch cut
+from one. It holds for `deploy-prod.yml`, for break-glass `pnpm deploy:prod`, for a
+redeploy on a red health probe, and for the release of the live SHA when a box is rebuilt
+(`infra/deploy/RECOVERY.md`). It ends only when a new upgrade replaces this recovery.
+
+Read the pin before acting, on any SHA:
+
+```bash
+git fetch origin
+git show <sha>:infra/deploy/compose/api-prod/compose.yml | grep -E 'image: ghcr.io/zitadel|POSTGRES_PORT'
+```
+
+Both images must say `v4.17.3`, and the port must be that of the restored instance. No
+output or an error is a refusal, not a pass.
+
+#### If the release of step 7.2 fails
+
+What the code does to Zitadel [read in the code, not observed]:
+
+- **It failed before the swap.** Nothing is rolled back and no container on ds-api-prod changed. The
+  compose file on the box is the one from step 5 or the new one; both pin 4.17.3.
+- **It failed after the swap, or its bake went red.** The workflow dispatches a rollback
+  to the SHA that was live before, which pins 4.22.1. The rollback ships no compose file
+  and runs `up -d` on the one the failed release left, which pins 4.17.3
+  (`rollback` in `tools/deploy/prod.mjs`). So **Zitadel stays on 4.17.3 on the restored
+  database**; only our own images go back.
+- **The workflow only notifies** (for example, a migration in the range is not marked
+  safe). The containers stay as the failed release left them, Zitadel on 4.17.3.
+
+After such a rollback the live SHA pins 4.22.1, and the usual answer to a red probe, a
+redeploy of the live SHA, would ship that pin and start it. So:
+
+1. Let the rollback run finish; do not cancel it. The ban of step 1 stays. Tell the other
+   sessions that the live SHA must not be redeployed.
+2. On ds-api-prod check that the box file still pins 4.17.3
+   (`grep 'image: ghcr.io/zitadel' compose.yml`) and that both containers run it
+   (`sudo docker compose ps`).
+3. If `api` has to be started again, do it from that file and for `api` only:
+   `sudo docker compose up -d --no-deps --force-recreate api` [unconfirmed].
+4. Go forward only: fix the cause on `main`, check the pin of the new commit, and repeat
+   from 7.2. If the cause was outside the code, release the same SHA again.
+
+### The same on stage
+
+`AUTO_DEPLOY` does not start `idp` there; an operator's `docker compose up -d`
 from the box checkout does. Services are `idp` and `idp-login`, every compose command
 needs the `stage.env` wrapper (`infra/deploy/compose/stg-infra/README.md` → «Bring-up
 order»), and the writers are also the `api` containers of the running slots. Put the old

@@ -4,6 +4,7 @@ import {
 } from "../../auth/idp/idp.types.js";
 import { sorted } from "./people-report.js";
 import { failureClass } from "./people-writer.js";
+import { PeopleRefusal } from "./source-records.js";
 
 /** An account the import made or owns, under the IdP id its `users` row holds. */
 export interface ImportedAccount {
@@ -25,9 +26,32 @@ export interface AccountCheckReport {
   readonly missing: number;
   /** Of `missing`: deleted at the IdP, made again, rebound, completed and found. */
   readonly repaired: number;
+  /** Of `missing`: deleted at the IdP before this run; left as they are (#4904). */
+  readonly removed: number;
   /** Of `missing`: the repair failed; `failures` says at which step. */
   readonly notRepaired: number;
   readonly failures: Readonly<Record<string, number>>;
+}
+
+export interface AccountRestoreReport {
+  readonly restored: boolean;
+  /** The step that failed and its error class; null once restored. */
+  readonly failure: string | null;
+}
+
+/**
+ * An account a repair or a restore did not bring back whole. A later check
+ * cannot tell it from one deleted on purpose, so the run that did it names it,
+ * with what mends it: `restore` — the account holds its old, deleted user;
+ * `check` — the account holds another user, and the IdP was not seen to list it;
+ * `unknown` — the delete got no answer, so the user may be lost still, deleted
+ * by this run, or removed on purpose before it: the IdP's events tell;
+ * `taken` — a user at the IdP holds the address, and it may be one the person
+ * made; `leftover` — the user this run made could not be deleted again.
+ */
+export interface HalfDoneRepair {
+  readonly userId: string;
+  readonly next: "restore" | "check" | "unknown" | "taken" | "leftover";
 }
 
 export interface AccountCheckDeps {
@@ -47,6 +71,10 @@ export interface AccountCheckDeps {
   ) => Promise<boolean>;
   /** The project-role grant and the `Registered` ledger row of the new IdP user. */
   readonly complete: (sub: string) => Promise<void>;
+  /** Told before the repair's delete: the only trace of it if the process dies there. */
+  readonly deleting: (userId: string) => void;
+  /** Told at once, before the next account: the operator's only trace of it. */
+  readonly halfDone: (repair: HalfDoneRepair) => void;
   /** The waits before each re-read of the accounts still missing, in ms. */
   readonly waits: readonly number[];
   readonly sleep: (ms: number) => Promise<void>;
@@ -74,7 +102,11 @@ export const ACCOUNT_CHECK_WAITS: readonly number[] = [
 export const ACCOUNT_CHECK_BATCH = 500;
 
 class RepairFailed extends Error {
-  constructor(readonly reason: string) {
+  constructor(
+    readonly reason: string,
+    /** Set once the account's old IdP user is, or may be, gone: what mends the account. */
+    readonly next: HalfDoneRepair["next"] | null = null,
+  ) {
     super(reason);
   }
 }
@@ -87,6 +119,10 @@ class RepairFailed extends Error {
  * it. Look every account up again by its id; a user still absent after the
  * re-reads is deleted at the IdP and made again from the same address and
  * name, and the account is pointed at the new id and opened again.
+ *
+ * #4904 — only a delete the IdP accepts proves the loss. A user that is not
+ * there to delete was removed on purpose, by staff or at the person's own
+ * request: it is counted and never made again.
  *
  * A search that fails for many users at once (a projection rebuild, a narrowed
  * permission filter) answers 200 with rows left out, like a lost user. Like the
@@ -109,6 +145,7 @@ export async function checkImportedAccounts(
         : null;
   if (refusal !== null) failures.set(refusal, missing.length);
   let repaired = 0;
+  let removed = 0;
   for (const account of refusal === null ? missing : []) {
     if (deps.interrupted() !== null) {
       failures.set(
@@ -118,13 +155,10 @@ export async function checkImportedAccounts(
       continue;
     }
     try {
-      await repair(deps, account);
-      repaired++;
+      if ((await repair(deps, account)) === "removed") removed++;
+      else repaired++;
     } catch (err) {
-      const name =
-        err instanceof RepairFailed
-          ? err.reason
-          : `repair:${failureClass(err)}`;
+      const name = failed(deps, account, err);
       failures.set(name, (failures.get(name) ?? 0) + 1);
     }
   }
@@ -132,9 +166,43 @@ export async function checkImportedAccounts(
     checked: accounts.length,
     missing: missing.length,
     repaired,
-    notRepaired: missing.length - repaired,
+    removed,
+    notRepaired: missing.length - repaired - removed,
     failures: sorted(failures),
   };
+}
+
+/**
+ * #4904 — bring back the one account the operator names: the steps of the
+ * repair after its delete. It deletes no user of the account, so a user the
+ * IdP has and does not list keeps its address and the create is refused.
+ */
+export async function restoreImportedAccount(
+  deps: AccountCheckDeps,
+  account: ImportedAccount,
+): Promise<AccountRestoreReport> {
+  if ((await unlisted(deps, [account])).missing.length === 0)
+    throw new PeopleRefusal(
+      "the IdP lists this account's user: there is nothing to restore",
+    );
+  try {
+    await remake(deps, account, await identityOf(deps, account));
+    return { restored: true, failure: null };
+  } catch (err) {
+    return { restored: false, failure: failed(deps, account, err) };
+  }
+}
+
+/** The reason to count; a half-done repair is told first. */
+function failed(
+  deps: AccountCheckDeps,
+  account: ImportedAccount,
+  err: unknown,
+): string {
+  if (!(err instanceof RepairFailed)) return `repair:${failureClass(err)}`;
+  if (err.next !== null)
+    deps.halfDone({ userId: account.userId, next: err.next });
+  return err.reason;
 }
 
 /** Of the accounts a read did not list, the ones no re-read after a wait lists either. */
@@ -171,67 +239,127 @@ async function unlisted(
   return { missing: accounts.filter((a) => !found.has(a.sub)), emptyBatch };
 }
 
+/** One step of a repair; its failure carries the step's name and `next`. */
+async function step<T>(
+  name: string,
+  fn: () => Promise<T>,
+  next: HalfDoneRepair["next"] | null = null,
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    throw err instanceof RepairFailed
+      ? err
+      : new RepairFailed(`${name}:${failureClass(err)}`, next);
+  }
+}
+
+async function identityOf(
+  deps: AccountCheckDeps,
+  account: ImportedAccount,
+): Promise<AccountIdentity & { readonly email: string }> {
+  const identity = await step("identity", () => deps.identity(account.userId));
+  if (identity === null) throw new RepairFailed("identity:gone");
+  if (identity.email === null) throw new RepairFailed("identity:no-email");
+  return { ...identity, email: identity.email };
+}
+
 /**
- * The delete of a user the IdP no longer has: an earlier repair deleted it and
- * its create failed. A 404 counts as done only when the read by id agrees.
+ * False — the user was removed at the IdP before: the delete answers 404 and
+ * the read by id finds nobody either. A 404 for a user the read finds is a
+ * refused delete.
  */
-async function deleteAtIdp(deps: AccountCheckDeps, sub: string): Promise<void> {
+async function deleteAtIdp(
+  deps: AccountCheckDeps,
+  sub: string,
+): Promise<boolean> {
   try {
     await deps.idp.deleteUser(sub);
+    return true;
   } catch (err) {
+    const refused = err instanceof IdpInvalidArgumentError;
     if (
-      err instanceof IdpInvalidArgumentError &&
+      refused &&
       err.status === 404 &&
-      (await deps.idp.getUserOrThrow(sub)) === null
+      (await step("read", () => deps.idp.getUserOrThrow(sub))) === null
     )
-      return;
-    throw err;
+      return false;
+    // Not a refusal: the IdP may have deleted the user and not answered.
+    throw new RepairFailed(
+      `delete:${failureClass(err)}`,
+      refused ? null : "unknown",
+    );
   }
 }
 
 async function repair(
   deps: AccountCheckDeps,
   account: ImportedAccount,
+): Promise<"repaired" | "removed"> {
+  // Before the delete: a lost account with no address could not be made again.
+  // A removed account with none fails here too: the read by id misses a lost
+  // user just as it misses a removed one, so only the delete tells them apart.
+  const identity = await identityOf(deps, account);
+  deps.deleting(account.userId);
+  if (!(await deleteAtIdp(deps, account.sub))) return "removed";
+  await remake(deps, account, identity);
+  return "repaired";
+}
+
+/**
+ * Make the user again and bind the account to it. The account is bound last:
+ * until then a failure leaves its row on the old id and deletes the user made
+ * here, the one state the restore starts from.
+ */
+async function remake(
+  deps: AccountCheckDeps,
+  account: ImportedAccount,
+  identity: AccountIdentity & { readonly email: string },
 ): Promise<void> {
-  const step = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
-    try {
-      return await fn();
-    } catch (err) {
-      throw err instanceof RepairFailed
-        ? err
-        : new RepairFailed(`${name}:${failureClass(err)}`);
-    }
-  };
-  const identity = await step("identity", () => deps.identity(account.userId));
-  if (identity === null) throw new RepairFailed("identity:gone");
-  if (identity.email === null) throw new RepairFailed("identity:no-email");
-  const email = identity.email;
-  await step("delete", () => deleteAtIdp(deps, account.sub));
   // The same create the import made: both name parts or the IdP's placeholder.
-  const created = await step("create", () =>
-    deps.idp.createUser({
-      email,
-      credential: "none",
-      ...(identity.firstName && identity.surname
-        ? {
-            profile: {
-              givenName: identity.firstName,
-              familyName: identity.surname,
-            },
-          }
-        : {}),
-    }),
+  const created = await step(
+    "create",
+    () =>
+      deps.idp.createUser({
+        email: identity.email,
+        credential: "none",
+        ...(identity.firstName && identity.surname
+          ? {
+              profile: {
+                givenName: identity.firstName,
+                familyName: identity.surname,
+              },
+            }
+          : {}),
+      }),
+    "restore",
   );
   if (created.alreadyExisted || created.sub === "")
-    throw new RepairFailed("create:already-exists");
-  const rebound = await step("rebind", () =>
-    deps.rebind(account.userId, account.sub, created.sub),
+    throw new RepairFailed("create:already-exists", "taken");
+  try {
+    await step("complete", () => deps.complete(created.sub), "restore");
+    const rebound = await step(
+      "rebind",
+      () => deps.rebind(account.userId, account.sub, created.sub),
+      "restore",
+    );
+    if (!rebound) throw new RepairFailed("rebind:changed", "check");
+  } catch (err) {
+    if (!(err instanceof RepairFailed)) throw err;
+    await step(
+      `${err.reason}+undo`,
+      () => deps.idp.deleteUser(created.sub),
+      "leftover",
+    );
+    throw err;
+  }
+  const lost = await step(
+    "recheck",
+    async () => {
+      const made = [{ userId: account.userId, sub: created.sub }];
+      return stillMissing(deps, (await unlisted(deps, made)).missing);
+    },
+    "check",
   );
-  if (!rebound) throw new RepairFailed("rebind:changed");
-  await step("complete", () => deps.complete(created.sub));
-  const lost = await step("recheck", async () => {
-    const made = [{ userId: account.userId, sub: created.sub }];
-    return stillMissing(deps, (await unlisted(deps, made)).missing);
-  });
-  if (lost.length > 0) throw new RepairFailed("recheck:missing");
+  if (lost.length > 0) throw new RepairFailed("recheck:missing", "check");
 }

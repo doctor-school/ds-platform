@@ -8,7 +8,10 @@ import type {
   AccountCheckOptions,
   PeopleRunOptions,
 } from "../../src/old-platform-migration/people/people.service.js";
-import type { AccountCheckReport } from "../../src/old-platform-migration/people/people-account-check.js";
+import type {
+  AccountCheckReport,
+  AccountRestoreReport,
+} from "../../src/old-platform-migration/people/people-account-check.js";
 import type { PeopleReport } from "../../src/old-platform-migration/people/people-report.js";
 import { PeopleRefusal } from "../../src/old-platform-migration/people/source-records.js";
 
@@ -18,11 +21,21 @@ function io(
   checkAccounts: (o: AccountCheckOptions) => Promise<{
     accounts: AccountCheckReport;
   }> = async () => ({ accounts: accounts() }),
+  restoreAccount: (
+    userId: string,
+    o: AccountCheckOptions,
+  ) => Promise<AccountRestoreReport> = async () => ({
+    restored: true,
+    failure: null,
+  }),
 ) {
   const out: string[] = [];
   const err: string[] = [];
   const close = vi.fn(async () => undefined);
-  const open = vi.fn(async () => ({ people: { run, checkAccounts }, close }));
+  const open = vi.fn(async () => ({
+    people: { run, checkAccounts, restoreAccount },
+    close,
+  }));
   return {
     out,
     err,
@@ -41,6 +54,7 @@ const accounts = (
   checked: 0,
   missing: 0,
   repaired: 0,
+  removed: 0,
   notRepaired: 0,
   failures: {},
   ...over,
@@ -204,25 +218,182 @@ describe("#4490 old-platform:people CLI", () => {
     expect(
       await runPeopleCli(["--check-accounts", "--repair-limit", "40"], t.io),
     ).toBe(0);
-    expect(check).toHaveBeenCalledExactlyOnceWith({ repairLimit: 40 });
+    expect(check).toHaveBeenCalledExactlyOnceWith({
+      deleting: expect.any(Function),
+      halfDone: expect.any(Function),
+      repairLimit: 40,
+    });
   });
 
-  it("4894: a refused mass miss exits 1 and says to check the IdP search first", async () => {
-    const t = io(
-      async () => report(),
-      async () => ({
-        accounts: accounts({
-          checked: 900,
-          missing: 400,
-          notRepaired: 400,
-          failures: { "refused:over-limit": 400 },
+  it("4904: a refused mass miss exits 1, names a failing search and removed accounts as its reasons, and offers --repair-limit only where it lifts the refusal", async () => {
+    const refused = async (failure: string) => {
+      const t = io(
+        async () => report(),
+        async () => ({
+          accounts: accounts({
+            checked: 900,
+            missing: 400,
+            notRepaired: 400,
+            failures: { [failure]: 400 },
+          }),
         }),
-      }),
+      );
+      expect(await runPeopleCli(["--check-accounts"], t.io)).toBe(1);
+      const err = t.err.join("");
+      expect(err).toContain(
+        `REFUSED (${failure}) — 400 accounts missing at the IdP; nothing deleted`,
+      );
+      expect(err).toMatch(/search is failing/);
+      expect(err).toMatch(/removed at the IdP/);
+      expect(err).toContain("user.removed");
+      return err;
+    };
+    expect(await refused("refused:over-limit")).toContain("--repair-limit");
+    expect(await refused("refused:empty-batch")).not.toContain(
+      "--repair-limit",
     );
-    expect(await runPeopleCli(["--check-accounts"], t.io)).toBe(1);
-    expect(t.err.join("")).toContain(
-      "REFUSED — 400 accounts missing at the IdP is a search fault, not a loss (refused:over-limit); nothing deleted — check the IdP search first, then run it again",
+  });
+
+  const ID = "0b9f6a52-3c1d-4e7a-9f00-5d2c8e1b7a34";
+  const COMMAND =
+    "sudo docker compose run --rm --no-deps api node dist/old-platform-migration/people/people.main.js";
+
+  it("4904: a run whose only misses are accounts removed at the IdP exits 0 and prints that count", async () => {
+    const removed = accounts({ checked: 9, missing: 2, removed: 2 });
+    for (const argv of [["--check-accounts"], []]) {
+      const t = io(
+        async () => report({ accounts: removed }),
+        async () => ({ accounts: removed }),
+      );
+      expect(await runPeopleCli(argv, t.io)).toBe(0);
+      expect(t.err.join("")).toContain("2 accounts were removed at the IdP");
+    }
+  });
+
+  it("4904: a repair that failed after its own delete prints the users.id with the command that mends it, and exits 1", async () => {
+    const failed = accounts({
+      checked: 9,
+      missing: 2,
+      notRepaired: 2,
+      failures: { "create:IdpUnavailableError": 1, "recheck:missing": 1 },
+    });
+    const broken = (o: AccountCheckOptions) => {
+      o.halfDone?.({ userId: ID, next: "restore" });
+      o.halfDone?.({ userId: ID, next: "check" });
+    };
+    for (const argv of [["--check-accounts"], []]) {
+      const t = io(
+        async (o) => {
+          broken(o);
+          return report({ accounts: failed });
+        },
+        async (o) => {
+          broken(o);
+          return { accounts: failed };
+        },
+      );
+      expect(await runPeopleCli(argv, t.io)).toBe(1);
+      const err = t.err.join("");
+      expect(err).toContain(`${COMMAND} --restore-account ${ID}\n`);
+      expect(err).toContain(`account ${ID}`);
+      expect(err).toContain(`${COMMAND} --check-accounts\n`);
+      expect(t.out.join("")).not.toContain(ID);
+    }
+  });
+
+  it("4904: --restore-account takes one users.id and no other option, and exits by the result", async () => {
+    expect(parsePeopleArgs(["--restore-account", ID])).toEqual({
+      rawPrefix: "raw_",
+      dryRun: false,
+      restoreAccount: ID,
+    });
+    for (const bad of [
+      ["--restore-account"],
+      ["--restore-account", "someone@example.test"],
+      ["--restore-account", `${ID},${ID}`],
+      ["--restore-account", ID, "--restore-account", ID],
+      ["--restore-account", ID, "--check-accounts"],
+      ["--restore-account", ID, "--dry-run"],
+      ["--restore-account", ID, "--repair-limit", "2"],
+      ["--restore-account", ID, "--limit", "2"],
+    ])
+      expect(() => parsePeopleArgs(bad)).toThrow(/usage/);
+    const run = vi.fn(async () => report());
+    const check = vi.fn(async () => ({ accounts: accounts() }));
+    const restore = vi.fn(async () => ({ restored: true, failure: null }));
+    const done = io(run, check, restore);
+    expect(await runPeopleCli(["--restore-account", ID], done.io)).toBe(0);
+    expect(restore).toHaveBeenCalledExactlyOnceWith(ID, {
+      halfDone: expect.any(Function),
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(check).not.toHaveBeenCalled();
+    const not = io(run, check, async () => ({
+      restored: false,
+      failure: "create:already-exists",
+    }));
+    expect(await runPeopleCli(["--restore-account", ID], not.io)).toBe(1);
+    expect(not.err.join("")).toContain("create:already-exists");
+  });
+
+  it("4904: a failed --restore-account never says that the run deleted the account, and a taken address never gets the restore command again", async () => {
+    const told = async (
+      argv: readonly string[],
+      next: Parameters<NonNullable<AccountCheckOptions["halfDone"]>>[0]["next"],
+    ) => {
+      const t = io(
+        async () => report(),
+        async (o) => {
+          o.halfDone?.({ userId: ID, next });
+          return { accounts: accounts({ missing: 1, notRepaired: 1 }) };
+        },
+        async (_id, o) => {
+          o.halfDone?.({ userId: ID, next });
+          return { restored: false, failure: "create:X" };
+        },
+      );
+      expect(await runPeopleCli(argv, t.io)).toBe(1);
+      const err = t.err.join("");
+      expect(err).toContain(`account ${ID}`);
+      return err;
+    };
+    for (const next of ["restore", "taken", "leftover", "check"] as const) {
+      const err = await told(["--restore-account", ID], next);
+      expect(err).not.toContain("this run deleted its IdP user");
+      expect(err).not.toContain("has no user at the IdP");
+      // The command is the repair's word that it deleted the user: a restore has none to give.
+      expect(err).not.toContain(`${COMMAND} --restore-account`);
+    }
+    expect(await told(["--restore-account", ID], "restore")).toContain(
+      "this run deleted no user of it",
     );
+    expect(await told(["--check-accounts"], "restore")).toContain(
+      "this run deleted its IdP user",
+    );
+    for (const argv of [["--check-accounts"], ["--restore-account", ID]])
+      for (const next of ["taken", "leftover"] as const) {
+        const err = await told(argv, next);
+        expect(err).not.toContain(`${COMMAND} --restore-account`);
+        expect(err).toContain("whose user");
+      }
+  });
+
+  it("4904: an account is named on stderr by its users.id when its delete starts, in both repairing modes", async () => {
+    for (const argv of [["--check-accounts"], []]) {
+      const t = io(
+        async (o) => {
+          o.deleting?.(ID);
+          return report();
+        },
+        async (o) => {
+          o.deleting?.(ID);
+          return { accounts: accounts() };
+        },
+      );
+      expect(await runPeopleCli(argv, t.io)).toBe(0);
+      expect(t.err.join("")).toContain(`account ${ID}: deleting`);
+      expect(t.out.join("")).not.toContain(ID);
+    }
   });
 
   it("#4490: a refusal prints its reason; any other failure prints the error class only", async () => {

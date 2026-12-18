@@ -1465,7 +1465,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const cli = async (argv: readonly string[]) => {
       const stdout: string[] = [];
       const stderr: string[] = [];
-      const args = argv.includes("--check-accounts")
+      const args = argv.some((a) => /^--(check|restore)-account/.test(a))
         ? argv
         : [`--raw-prefix=${PREFIX}`, ...argv];
       const code = await runPeopleCli(args, {
@@ -1474,13 +1474,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             run: (o) => people.run({ ...o, checkWaits: [] }),
             checkAccounts: (o) =>
               people.checkAccounts({ ...o, checkWaits: [] }),
+            restoreAccount: (id, o) =>
+              people.restoreAccount(id, { ...o, checkWaits: [] }),
           },
           close: async () => undefined,
         }),
         stdout: (s) => void stdout.push(s),
         stderr: (s) => void stderr.push(s),
       });
-      return { code, out: JSON.parse(stdout.join("")), err: stderr.join("") };
+      // A refusal prints no report line.
+      const out = stdout.length === 0 ? null : JSON.parse(stdout.join(""));
+      return { code, out, err: stderr.join("") };
     };
     /** The IdP makes every user and never lists the first `times` it makes for `who`. */
     const unlisted = (who: string, times = Infinity) => {
@@ -1511,6 +1515,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         checked: 1,
         missing: 1,
         repaired: 0,
+        removed: 0,
         notRepaired: 1,
         failures: { "delete:IdpInvalidArgumentError": 1 },
       });
@@ -1569,10 +1574,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         checked: n + 1,
         missing: n,
         repaired: 0,
+        removed: 0,
         notRepaired: n,
         failures: { "refused:over-limit": n },
       });
-      expect(refused.err).toContain("REFUSED — ");
+      expect(refused.err).toContain("REFUSED (refused:over-limit) — ");
       const repaired = await cli(["--check-accounts", `--repair-limit=${n}`]);
       expect(repaired.code).toBe(0);
       expect(repaired.out.accounts).toMatchObject({ missing: n, repaired: n });
@@ -1587,6 +1593,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         checked: 2,
         missing: 1,
         repaired: 1,
+        removed: 0,
         notRepaired: 0,
         failures: {},
       });
@@ -1618,10 +1625,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const { code, out } = await cli(["--check-accounts"]);
       expect(write).not.toHaveBeenCalled();
       // The database is shared: accounts other suites left, unknown to this
-      // file's IdP, are missing too, and the IdP refuses to delete them.
-      const { checked, missing, repaired, notRepaired } = out.accounts;
+      // file's IdP, are missing too, and count as removed there.
+      const { checked, missing, repaired, removed, notRepaired } = out.accounts;
       expect(checked).toBeGreaterThanOrEqual(2);
-      expect([repaired, missing - notRepaired]).toEqual([1, 1]);
+      expect([repaired, missing - removed - notRepaired]).toEqual([1, 1]);
       expect(code).toBe(notRepaired > 0 ? 1 : 0);
       const account = await userOf("full");
       expect(account.id).toBe(lost.id);
@@ -1630,6 +1637,91 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(account.deactivated_at).toBeNull();
       expect((await userOf("other")).deactivated_at).not.toBeNull();
       expect(await idp.getUser(lost.zitadel_sub as string)).toBeNull();
+    });
+
+    // ── accounts deleted at the IdP on purpose (#4904) ──────────────────────
+
+    /** An imported account whose IdP user is lost, beside a listed one. */
+    const lostAccount = async () => {
+      await load({ bubbleUsers: [full(), bubble("other")] });
+      await run({ checkWaits: [] });
+      const lost = await userOf("full");
+      await pool.query(
+        `UPDATE users SET deactivated_at = now() WHERE id = $1`,
+        [lost.id],
+      );
+      return { id: lost.id, sub: lost.zitadel_sub as string };
+    };
+
+    it("4904: --check-accounts does not create an account deleted at the IdP again; its users row stays as it is, closed", async () => {
+      const { sub } = await lostAccount();
+      await idp.deleteUser(sub);
+      const before = await userOf("full");
+      const create = vi.spyOn(idp, "createUser");
+      const { code, out, err } = await cli(["--check-accounts"]);
+      expect(out.accounts).toMatchObject({ repaired: 0, notRepaired: 0 });
+      expect(out.accounts.removed).toBeGreaterThanOrEqual(1);
+      expect(code).toBe(0);
+      expect(err).toContain("removed at the IdP");
+      expect(create).not.toHaveBeenCalled();
+      expect(before.deactivated_at).not.toBeNull();
+      expect(await userOf("full")).toEqual(before);
+    });
+
+    it("4904: a create that fails after the repair's delete names the users.id and exits 1; the printed command restores that one account", async () => {
+      const { id, sub } = await lostAccount();
+      idp.hideFromSearch(sub);
+      vi.spyOn(idp, "createUser").mockRejectedValueOnce(
+        new IdpUnavailableError("down"),
+      );
+      const failed = await cli(["--check-accounts"]);
+      expect(failed.code).toBe(1);
+      expect(failed.out.accounts.failures).toEqual({
+        "create:IdpUnavailableError": 1,
+      });
+      expect(failed.err).toContain(`account ${id}: deleting`);
+      expect(failed.err).toContain(`--restore-account ${id}\n`);
+      expect(failed.err).not.toContain(tag);
+      expect((await userOf("full")).deactivated_at).not.toBeNull();
+
+      const command = /--restore-account \S+/.exec(failed.err)![0].split(" ");
+      const restored = await cli(command);
+      expect(restored).toEqual({
+        code: 0,
+        out: { restored: true, failure: null },
+        err: "",
+      });
+      const made = await subOf("full");
+      expect(made).not.toBe(sub);
+      expect(await userOf("full")).toMatchObject({
+        id,
+        zitadel_sub: made,
+        deactivated_at: null,
+      });
+      expect(idp.grantedRoles(made)).toEqual(["doctor_guest"]);
+      expect(await ledger(made)).toHaveLength(1);
+
+      const again = await cli(command);
+      expect(again).toMatchObject({ code: 1, out: null });
+      expect(again.err).toContain("the IdP lists this account");
+    });
+
+    it("4904: --restore-account refuses an id that is no imported account, or one whose record is not active; nothing is made", async () => {
+      const { id, sub } = await lostAccount();
+      await idp.deleteUser(sub);
+      const create = vi.spyOn(idp, "createUser");
+      const own = await addUser("own");
+      await pool.query(
+        `UPDATE users SET record_status = 'retired', deleted_at = now()
+          WHERE id = $1`,
+        [id],
+      );
+      for (const refused of [randomUUID(), own, id]) {
+        const { code, out, err } = await cli(["--restore-account", refused]);
+        expect([code, out]).toEqual([1, null]);
+        expect(err).toContain("no active account the import owns");
+      }
+      expect(create).not.toHaveBeenCalled();
     });
 
     // ── interruption ──────────────────────────────────────────────────────────

@@ -38,8 +38,11 @@ import {
   ACCOUNT_CHECK_WAITS,
   ACCOUNT_REPAIR_LIMIT,
   checkImportedAccounts,
+  restoreImportedAccount,
   type AccountCheckDeps,
   type AccountCheckReport,
+  type AccountRestoreReport,
+  type HalfDoneRepair,
   type ImportedAccount,
 } from "./people-account-check.js";
 import { accountPairs } from "./people-pairs.js";
@@ -100,12 +103,21 @@ export interface PeopleRunOptions extends PeoplePlanOptions {
   readonly checkWaits?: readonly number[];
   /** The most misses the account check repairs (`ACCOUNT_REPAIR_LIMIT`); more is refused. */
   readonly repairLimit?: number;
+  /** Told of every account before a repair deletes its IdP user, by `users.id` alone. */
+  readonly deleting?: (userId: string) => void;
+  /** Told of every account a repair or a restore left half done, by `users.id` alone. */
+  readonly halfDone?: (repair: HalfDoneRepair) => void;
 }
 
 export type AccountCheckOptions = Pick<
   PeopleRunOptions,
-  "checkWaits" | "repairLimit"
+  "checkWaits" | "repairLimit" | "deleting" | "halfDone"
 >;
+
+/** SQL over `users u`: an active record the import owns, its account open or closed. */
+const IMPORTED_ACCOUNT_SQL = `u.record_status = 'active'
+  AND EXISTS (SELECT 1 FROM migration_crosswalk x
+               WHERE x.target_table = 'users' AND x.target_id = u.id)`;
 
 /** Persons written at once, so the IdP is never flooded. */
 export const DEFAULT_CONCURRENCY = 4;
@@ -196,12 +208,34 @@ export class OldPlatformPeople {
       const { rows } = await this.pool.query<ImportedAccount>(
         `SELECT u.id AS "userId", u.zitadel_sub AS sub
            FROM users u
-          WHERE u.record_status = 'active'
-            AND EXISTS (SELECT 1 FROM migration_crosswalk x
-                         WHERE x.target_table = 'users' AND x.target_id = u.id)
+          WHERE ${IMPORTED_ACCOUNT_SQL}
           ORDER BY u.id`,
       );
       return { accounts: await this.check(rows, options, interrupted) };
+    });
+  }
+
+  /**
+   * #4904 — make the IdP user of one imported account again, because the
+   * operator names it: a repair deleted the user and could not finish.
+   */
+  async restoreAccount(
+    userId: string,
+    options: AccountCheckOptions = {},
+  ): Promise<AccountRestoreReport> {
+    return this.exclusive(async (interrupted) => {
+      const { rows } = await this.pool.query<ImportedAccount>(
+        `SELECT u.id AS "userId", u.zitadel_sub AS sub
+           FROM users u
+          WHERE u.id = $1 AND ${IMPORTED_ACCOUNT_SQL}`,
+        [userId],
+      );
+      const [account] = rows;
+      if (account === undefined)
+        throw new PeopleRefusal(
+          "no active account the import owns has this users.id",
+        );
+      return restoreImportedAccount(this.deps(options, interrupted), account);
     });
   }
 
@@ -547,7 +581,14 @@ export class OldPlatformPeople {
     options: AccountCheckOptions,
     interrupted: () => string | null,
   ): Promise<AccountCheckReport> {
-    const deps: AccountCheckDeps = {
+    return checkImportedAccounts(this.deps(options, interrupted), accounts);
+  }
+
+  private deps(
+    options: AccountCheckOptions,
+    interrupted: () => string | null,
+  ): AccountCheckDeps {
+    return {
       idp: this.idp,
       identity: async (userId) => {
         const [row] = await this.db
@@ -581,12 +622,13 @@ export class OldPlatformPeople {
           },
         ),
       complete: (sub) => this.passwordless.completePasswordlessAccount(sub, []),
+      deleting: (userId) => options.deleting?.(userId),
+      halfDone: (repair) => options.halfDone?.(repair),
       waits: options.checkWaits ?? ACCOUNT_CHECK_WAITS,
       sleep: (ms) => delay(ms),
       repairLimit: options.repairLimit ?? ACCOUNT_REPAIR_LIMIT,
       interrupted,
     };
-    return checkImportedAccounts(deps, accounts);
   }
 
   private async queue(pairs: readonly PairToQueue[]): Promise<number> {

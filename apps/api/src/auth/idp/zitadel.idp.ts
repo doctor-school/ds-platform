@@ -336,8 +336,9 @@ export class ZitadelIdpClient implements IdpClient {
   private readonly logger = new Logger(ZitadelIdpClient.name);
   private readonly fetchImpl: BoundedFetch;
   /**
-   * No limit of ours (#4883), only for the two writes that take a person's code
-   * and cannot be undone: cut off, their outcome would be unknown.
+   * No limit of ours (#4883), only for two writes: the code check of
+   * {@link verifyEmail} and the password write of {@link completePasswordReset}.
+   * They cannot be undone, and cut off, their outcome would be unknown.
    */
   private readonly unboundedFetch: FetchLike;
   private readonly limits: IdpCallLimits;

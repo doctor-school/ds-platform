@@ -38,9 +38,9 @@ export interface SubjectRevocationListener {
 /**
  * The one hook every «revoke every session of this subject» path goes through
  * (003 EARS-12 reset, EARS-41 first verification): {@link SessionService}
- * revokes its own store and then every registered holder, in that one place,
- * so a new revocation path can never forget the sign-in host and the sign-in
- * host can never be forgotten by one. Holders register at module init (the
+ * revokes every registered holder, then its own store, then runs the holders'
+ * `last` steps, in that one place, so no revocation path can forget the
+ * sign-in host. Holders register at module init (the
  * sign-in-host module depends on the auth module, never the reverse).
  *
  * Fail-closed: a holder that throws fails the revocation, and with it the

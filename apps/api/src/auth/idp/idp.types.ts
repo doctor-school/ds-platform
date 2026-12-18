@@ -109,8 +109,9 @@ export interface IdpCallLimits {
 }
 
 /**
- * The stage IdP was measured answering successfully after up to 19 s; the edge
- * proxy cuts a request at 30 s.
+ * The stage IdP was measured answering successfully after up to 19 s; the Next
+ * rewrite of `/v1` on every web host gives up after 30 s (its default
+ * `proxyTimeout`) and answers 500.
  */
 export const IDP_CALL_LIMITS: IdpCallLimits = {
   callMs: 20_000,

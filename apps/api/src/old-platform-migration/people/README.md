@@ -127,11 +127,23 @@ The repair of a miss takes five steps:
 
 1. The repair deletes the user at the IdP (`DELETE /v2/users/{id}`).
 2. It creates the user again with the account's address and name, exactly as the import does.
-3. It points the account's `users.zitadel_sub` at the new id, and only if the row still holds the old one. The same statement clears `deactivated_at`, so the account is open again.
-4. It gives the new user its `doctor_guest` grant and one `Registered` row.
+3. It gives the new user its `doctor_guest` grant and one `Registered` row.
+4. It points the account's `users.zitadel_sub` at the new id, and only if the row still holds the old one. The same statement clears `deactivated_at`, so the account is open again.
 5. It looks the new id up the same way.
 
-`users.id` and every row keyed by it stay as they are. If any step fails, the account stays not repaired and its reason is counted in `run.accounts.failures`, for example `delete:IdpInvalidArgumentError` or `create:already-exists`, and the exit is 1. A delete the IdP refuses is not read as done, with one exception: a 404 for a user that the read by id (`getUserOrThrow`) does not find either. An earlier repair deleted that user and then its create failed, so the delete is done and the repair goes on to the create. A re-run therefore resumes a half-done repair.
+`users.id` and every row keyed by it stay as they are. If any step fails, the account stays not repaired and its reason is counted in `run.accounts.failures`, for example `delete:IdpInvalidArgumentError` or `create:already-exists`, and the exit is 1.
+
+**An account removed at the IdP stays removed.** The IdP accepts the delete of a lost user, because it still has that user. If the delete answers 404 and the read by id (`getUserOrThrow`) finds nobody either, the user was removed before, by staff or at the person's own request. The repair then creates nothing and leaves the `users` row as it is. It counts the account in `run.accounts.removed`. This is not a failure: a run whose only misses are removed accounts prints that count and exits 0. Removed accounts are still misses, so every later check counts them again, against `--repair-limit` too.
+
+**A half-done repair is named by the run that left it, and no later run resumes it.** To a later check, an account whose user the repair deleted looks the same as one removed on purpose. The run therefore prints the account's `users.id` on stderr, never an address or a name, with the command that mends it. Keep that output. There are three cases:
+
+- Step 2, 3 or 4 failed. The repair also deletes the user it had just made, and the `users` row keeps the old id. The command is `--restore-account <users.id>`.
+- Step 5 did not find the new user, or somebody changed the row during the repair. The command is `--check-accounts`.
+- The delete got no answer, for example because it timed out. The IdP may or may not have deleted the user. Read the user's events at the IdP first, and restore the account only if this run deleted it.
+
+A process killed between the delete and the rebind prints nothing. After such a kill, compare the IdP's removal events of that minute with the accounts of the import.
+
+**`--restore-account <users.id>`** brings back that one account: steps 2 to 5, under the same lock. It refuses an id that is not an active record the import owns, and an account whose user the IdP lists. It cannot tell why a user is gone, so use it only for an id that a run printed. It never deletes the account's old user. If it fails at `create:already-exists`, the address is taken at the IdP: the account is a lost one that was never deleted (`--check-accounts` repairs it), or an unanswered create made the user after all. In the second case, remove that unused user at the IdP and run the command again.
 
 **A mass miss is a search fault.** The proven loss is 2 accounts in 144,690 creates. A search that fails for many users at once, such as a users-projection rebuild or a narrowed permission filter, answers 200 with rows left out, which looks like many lost users. The repair therefore refuses before any delete, and the exit is 1, in two cases: there are more misses than `--repair-limit` (10 by default), counted as `refused:over-limit`; or a batch of two or more accounts on the first read listed none of them, counted as `refused:empty-batch`. Nothing is deleted. Check the IdP search first (the users projection, the service user's permissions), then run it again. Raise `--repair-limit` only for an intentional run once the search is known to be sound.
 
@@ -154,14 +166,15 @@ sudo docker compose run --rm --no-deps \
 pnpm --filter @ds/api old-platform:people -- [--raw-prefix <prefix>] --dry-run
 ```
 
-| Option                  | Meaning                                                                                                                                                                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--dry-run`             | Report what would be written; write nothing. Without it the command writes.                                                                                                                                                           |
-| `--limit <n>`           | Write only the first n persons that need a write; the rest are `run.persons.remaining`.                                                                                                                                               |
-| `--concurrency <1..16>` | Persons written at once, 4 by default.                                                                                                                                                                                                |
-| `--raw-prefix <prefix>` | The raw schemas' prefix, `raw_` by default.                                                                                                                                                                                           |
-| `--check-accounts`      | Only check and repair, at the IdP, every account the import owns (see «Accounts the IdP made and does not list»); with no other option but `--repair-limit`. One JSON line `{"accounts": …}`; exit 1 when an account is not repaired. |
-| `--repair-limit <n>`    | The most misses the account check repairs in one run, 10 by default (`ACCOUNT_REPAIR_LIMIT`); more are refused and nothing is deleted. Raise it only for an intentional run, after the IdP search is checked; not with `--dry-run`.   |
+| Option                         | Meaning                                                                                                                                                                                                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dry-run`                    | Report what would be written; write nothing. Without it the command writes.                                                                                                                                                                              |
+| `--limit <n>`                  | Write only the first n persons that need a write; the rest are `run.persons.remaining`.                                                                                                                                                                  |
+| `--concurrency <1..16>`        | Persons written at once, 4 by default.                                                                                                                                                                                                                   |
+| `--raw-prefix <prefix>`        | The raw schemas' prefix, `raw_` by default.                                                                                                                                                                                                              |
+| `--check-accounts`             | Only check and repair, at the IdP, every account the import owns (see «Accounts the IdP made and does not list»); with no other option but `--repair-limit`. One JSON line `{"accounts": …}`; exit 1 when an account is not repaired.                    |
+| `--restore-account <users.id>` | Only make the IdP user of this one imported account again, after a run printed this command for it (see «Accounts the IdP made and does not list»); with no other option. One JSON line `{"restored": …, "failure": …}`; exit 1 when it is not restored. |
+| `--repair-limit <n>`           | The most misses the account check repairs in one run, 10 by default (`ACCOUNT_REPAIR_LIMIT`); more are refused and nothing is deleted. Raise it only for an intentional run, after the IdP search is checked; not with `--dry-run`.                      |
 
 One run at a time: a second one is refused (a Postgres advisory lock). Progress goes to stderr, counts only.
 
@@ -169,7 +182,7 @@ The process boots `OldPlatformPeopleModule` alone — the database, the IdP clie
 
 The heap cap is required for a full-size run. Measured on a synthetic input of that size (122,241 records + 90,000 accounts, the pure steps without the database reads): about 36 s, peak memory about 1.2 GB; a 1.0 GB heap is too small, and without a cap the process grew to about 2.0 GB.
 
-Run `old-platform:cleanse` first: without its `value_crosswalk` rows every settlement is text only, every specialty unmatched, every association mark text only, and the workplaces of every person with a position wait for a later run. Exit 0 with one JSON line on stdout. Exit 1 with the same line when a person failed, the run stopped, an unfinished account is closed or an account the IdP does not list is not repaired — run it again. Exit 1 with a reason on stderr only when nothing was written (a refusal names tables, columns and counts; any other failure prints the error class only).
+Run `old-platform:cleanse` first: without its `value_crosswalk` rows every settlement is text only, every specialty unmatched, every association mark text only, and the workplaces of every person with a position wait for a later run. Exit 0 with one JSON line on stdout. Exit 1 with the same line when a person failed, the run stopped, an unfinished account is closed or an account the IdP does not list is not repaired — run the command stderr prints for an account, if any, then run it again. Exit 1 with a reason on stderr only when nothing was written (a refusal names tables, columns and counts; any other failure prints the error class only).
 
 ## Report (`PeopleReport`)
 

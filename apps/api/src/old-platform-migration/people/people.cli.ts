@@ -1,4 +1,8 @@
-import type { AccountCheckReport } from "./people-account-check.js";
+import type {
+  AccountCheckReport,
+  AccountRestoreReport,
+  HalfDoneRepair,
+} from "./people-account-check.js";
 import type { PeopleReport } from "./people-report.js";
 import {
   MAX_CONCURRENCY,
@@ -7,19 +11,29 @@ import {
 } from "./people.service.js";
 import { PeopleRefusal } from "./source-records.js";
 
-const USAGE = `usage: old-platform:people [--raw-prefix <prefix>] [--limit <n>] [--concurrency <1..${MAX_CONCURRENCY}>] [--repair-limit <n>] [--dry-run] | --check-accounts [--repair-limit <n>]`;
+const USAGE = `usage: old-platform:people [--raw-prefix <prefix>] [--limit <n>] [--concurrency <1..${MAX_CONCURRENCY}>] [--repair-limit <n>] [--dry-run] | --check-accounts [--repair-limit <n>] | --restore-account <users.id>`;
 const TAG = "[old-platform:people]";
+/** The box run of `./README.md`, «Run»: what the operator pastes to mend an account. */
+const COMMAND =
+  "sudo docker compose run --rm --no-deps api node dist/old-platform-migration/people/people.main.js";
 const PREFIX = /^[a-z_][a-z0-9_]*$/;
+const USER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const VALUES = [
   "--raw-prefix",
   "--limit",
   "--concurrency",
   "--repair-limit",
+  "--restore-account",
 ] as const;
 
-export type PeopleCliOptions = Omit<PeopleRunOptions, "progress"> & {
+export type PeopleCliOptions = Omit<
+  PeopleRunOptions,
+  "progress" | "halfDone"
+> & {
   /** #4894: only the account check and repair over every account the import owns. */
   readonly checkAccounts?: true;
+  /** #4904: only the restore of this one account, by its `users.id`. */
+  readonly restoreAccount?: string;
 };
 
 /** A value flag is `--flag <v>` or `--flag=<v>`; pnpm's `--` is ignored. */
@@ -62,6 +76,12 @@ export function parsePeopleArgs(argv: readonly string[]): PeopleCliOptions {
     throw new Error(USAGE);
   // A dry run repairs nothing.
   if (dryRun && repairLimit !== undefined) throw new Error(USAGE);
+  const restoreAccount = given.get("--restore-account");
+  if (
+    restoreAccount !== undefined &&
+    (dryRun || given.size > 1 || !USER_ID.test(restoreAccount))
+  )
+    throw new Error(USAGE);
   return {
     rawPrefix,
     dryRun,
@@ -69,6 +89,7 @@ export function parsePeopleArgs(argv: readonly string[]): PeopleCliOptions {
     ...(concurrency === undefined ? {} : { concurrency }),
     ...(repairLimit === undefined ? {} : { repairLimit }),
     ...(checkAccounts ? { checkAccounts: true as const } : {}),
+    ...(restoreAccount === undefined ? {} : { restoreAccount }),
   };
 }
 
@@ -79,6 +100,10 @@ export interface PeopleCliIo {
       checkAccounts(
         o: AccountCheckOptions,
       ): Promise<{ accounts: AccountCheckReport }>;
+      restoreAccount(
+        userId: string,
+        o: AccountCheckOptions,
+      ): Promise<AccountRestoreReport>;
     };
     close: () => Promise<void>;
   }>;
@@ -106,19 +131,29 @@ export async function runPeopleCli(
     return 1;
   }
   const { people, close } = await io.open();
+  const halfDone = (repair: HalfDoneRepair) => io.stderr(mendLine(repair));
   try {
-    if (options.checkAccounts) {
-      const checked = await people.checkAccounts(
-        options.repairLimit === undefined
+    const { checkAccounts, restoreAccount, ...runOptions } = options;
+    if (restoreAccount !== undefined) {
+      const result = await people.restoreAccount(restoreAccount, { halfDone });
+      io.stdout(`${JSON.stringify(result)}\n`);
+      if (result.restored) return 0;
+      io.stderr(`${TAG} NOT RESTORED — failed at ${result.failure}\n`);
+      return 1;
+    }
+    if (checkAccounts) {
+      const checked = await people.checkAccounts({
+        halfDone,
+        ...(options.repairLimit === undefined
           ? {}
-          : { repairLimit: options.repairLimit },
-      );
+          : { repairLimit: options.repairLimit }),
+      });
       io.stdout(`${JSON.stringify(checked)}\n`);
       return notRepaired(checked.accounts, io) ? 1 : 0;
     }
-    const { checkAccounts: _, ...runOptions } = options;
     const report = await people.run({
       ...runOptions,
+      halfDone,
       progress: (line) => io.stderr(`${TAG} ${line}\n`),
     });
     io.stdout(`${JSON.stringify(report)}\n`);
@@ -148,8 +183,28 @@ export async function runPeopleCli(
   }
 }
 
-/** #4894: an account the IdP does not list and the repair did not mend; its reason on stderr. */
+/** #4904: the account a repair left half done, by its `users.id` only, and the command that mends it. */
+function mendLine({ userId, next }: HalfDoneRepair): string {
+  const restore = `${COMMAND} --restore-account ${userId}\n`;
+  switch (next) {
+    case "restore":
+      return `${TAG} account ${userId} has no user at the IdP: this run deleted it and did not finish. Restore it: ${restore}`;
+    case "check":
+      return `${TAG} account ${userId} was not found at the IdP after its repair. Check it again: ${COMMAND} --check-accounts\n`;
+    case "unknown":
+      return `${TAG} account ${userId}: the IdP did not answer its delete. Read the user's events at the IdP first; only if this run deleted it, restore it: ${restore}`;
+  }
+}
+
+/**
+ * #4894: an account the IdP does not list and the repair did not mend; its
+ * reason on stderr. An account removed at the IdP (#4904) is told and is no failure.
+ */
 function notRepaired(accounts: AccountCheckReport, io: PeopleCliIo): boolean {
+  if (accounts.removed > 0)
+    io.stderr(
+      `${TAG} ${accounts.removed} accounts were removed at the IdP and stay as they are\n`,
+    );
   if (accounts.notRepaired === 0) return false;
   const refusal = Object.keys(accounts.failures).find(
     (f) => f === "refused:over-limit" || f === "refused:empty-batch",

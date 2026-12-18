@@ -28,6 +28,15 @@ const NAME_ONLY: Expert = {
 const textOf = (node: Element) => (node.textContent ?? "").replace(/\s+/g, " ");
 
 describe("ExpertHero", () => {
+  it("031 EARS-9: when the catalogue is open, system shall lead to it by «Эксперты» above the name", () => {
+    render(<ExpertHero expert={FULL} catalogHref="/experts" />);
+    const trail = screen.getByRole("navigation", { name: "Навигация" });
+    expect(trail.textContent).toBe(`Эксперты/${FULL.name}`);
+    expect(
+      screen.getByRole("link", { name: "Эксперты" }).getAttribute("href"),
+    ).toBe("/experts");
+  });
+
   it("031 EARS-2: when the person is known in full, system shall show every filled line and the biography by paragraphs", () => {
     const { container } = render(<ExpertHero expert={FULL} />);
     expect(

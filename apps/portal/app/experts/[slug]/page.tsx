@@ -1,6 +1,5 @@
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import type { paths } from "@ds/api-client";
@@ -13,15 +12,19 @@ import {
   type RawQueryRecord,
 } from "@ds/schemas";
 
+import { EXPERTS_PATH } from "../experts-list";
+import { requestOrigin } from "../request-origin";
 import { broadcastsProps } from "./expert-broadcasts-props";
+import { ExpertClosing } from "./expert-closing";
 import { expertJsonLd, expertMetadata } from "./expert-metadata";
 import { ExpertProjectsSection } from "./expert-projects-section";
 import { retryBroadcasts, retryProjects } from "./retry-section-actions";
 
 /**
- * 031 EARS-1…EARS-8, EARS-10 (#4827) — the Academy expert page
+ * 031 EARS-1…EARS-10 (#4827, #4828) — the Academy expert page
  * `/experts/{slug}`, built from `design-source/academy-expert.dc.html`: the
- * person in the header, then «Эфиры» and the projects, each over its own read.
+ * person in the header, then «Эфиры» and the projects, each over its own read,
+ * and the way to the catalogue, above the name and at the end.
  *
  * The expert is read per request and before anything is sent: a person who is
  * not public answers the site's ordinary 404, any other failure throws into
@@ -46,15 +49,6 @@ const readExpert = cache(async (slug: string): Promise<PublicExpert | null> => {
   if (!res.ok) throw new Error(`expert read failed: ${res.status}`);
   return PublicExpertSchema.parse(await res.json());
 });
-
-/** The address the visitor opened the site at; the proxy in front names the scheme. */
-async function requestOrigin(): Promise<URL> {
-  const request = await headers();
-  const scheme = request.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  return new URL(
-    `${scheme === "https" ? "https" : "http"}://${request.get("host") ?? "localhost"}`,
-  );
-}
 
 interface ExpertPageProps {
   params: Promise<{ slug: string }>;
@@ -87,7 +81,7 @@ export default async function ExpertPage({
           __html: expertJsonLd(expert, await requestOrigin()),
         }}
       />
-      <ExpertHero expert={expert} />
+      <ExpertHero expert={expert} catalogHref={EXPERTS_PATH} />
       <Container>
         <div className="flex min-w-0 flex-col gap-10 pt-8 pb-section-sm layout:gap-16 layout:pt-12 layout:pb-section">
           <Suspense
@@ -105,6 +99,9 @@ export default async function ExpertPage({
               slug={expert.slug}
               retry={retryProjects.bind(null, expert.slug)}
             />
+          </Suspense>
+          <Suspense>
+            <ExpertClosing />
           </Suspense>
         </div>
       </Container>

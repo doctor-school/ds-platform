@@ -1,9 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import Image from "next/image";
-import NextLink from "next/link";
 import { Link as DsLink } from "@ds/design-system/link";
 
 import type { ShellLink, StorefrontShellConfig } from "./config";
+import { FooterNavLink } from "./nav-link";
 import { VisibleOffPaths } from "./route-visibility";
 import styles from "./footer.module.css";
 
@@ -98,7 +98,7 @@ function FooterChrome({ config }: { config: StorefrontShellConfig }) {
         {/* «Разделы» repeats the header nav from the SAME config value — the
             two lists cannot drift apart, which is what 008 EARS-14 asks for. */}
         <FooterColumn testId="footer-sections" title={footer.navTitle}>
-          <FooterLinks items={nav} />
+          <FooterLinks items={nav} markCurrent={config.markCurrentSection} />
         </FooterColumn>
 
         <FooterColumn testId="footer-documents" title={footer.documentsTitle}>
@@ -162,14 +162,18 @@ function FooterColumn({
 }
 
 /** A configured link stack, rendered in order. */
-function FooterLinks({ items }: { items: readonly ShellLink[] }) {
+function FooterLinks({
+  items,
+  markCurrent,
+}: {
+  items: readonly ShellLink[];
+  markCurrent?: boolean | undefined;
+}) {
   return (
     <ul className="flex flex-col gap-2.5">
       {items.map((item) => (
         <li key={item.href}>
-          <DsLink asChild size="sm">
-            <NextLink href={item.href}>{item.label}</NextLink>
-          </DsLink>
+          <FooterNavLink item={item} markCurrent={markCurrent} />
         </li>
       ))}
     </ul>

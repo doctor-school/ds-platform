@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   ExpertsSection,
   ExpertsSectionSkeleton,
+  catalogLinkVisibility,
   expertCellVisibility,
   shownExperts,
 } from "./academy-experts-section";
@@ -111,9 +112,24 @@ describe("029 V-10 — the experts block", () => {
     expect(invite.className).toContain("layout:col-span-1");
   });
 
-  it("031 EARS-15: every card opens the page of its expert, and no link leads to the catalog", async () => {
+  it("031 EARS-15: «Все N экспертов» names everybody published and stands only on the widths that leave somebody out", async () => {
+    const { container } = await renderSection({ ...list(7), listTotal: 62 });
+    const all = within(container).getByRole("link", {
+      name: "Все 62 эксперта →",
+    });
+    expect(all.getAttribute("href")).toBe("/experts");
+    // Six people: a desktop shows 3, a medium width 5, a phone 4; seven fill a desktop.
+    expect(catalogLinkVisibility(6, 6)).toBe("inline layout:inline lg:inline");
+    expect(catalogLinkVisibility(7, 7)).toBe("inline layout:inline lg:hidden");
+    expect(catalogLinkVisibility(5, 5)).toBe("inline layout:hidden lg:inline");
+    expect(catalogLinkVisibility(1, 1)).toBe("hidden layout:hidden lg:hidden");
+  });
+
+  it("031 EARS-15: every card opens the page of its expert", async () => {
     const { container } = await renderSection(list(3));
-    const links = Array.from(container.querySelectorAll("a"));
+    const links = Array.from(
+      container.querySelectorAll("[data-experts-grid] a"),
+    );
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/experts/expert-0",
       "/experts/expert-1",

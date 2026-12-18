@@ -15,6 +15,7 @@ import {
   type EventAdminListQuery,
   type EventLifecycleState,
   type EventOrigin,
+  type ExpertBroadcasts,
   isNamedCancellationReplacement,
   isPublicEventPageReachable,
   type CancelledFrom,
@@ -82,6 +83,9 @@ export class InvalidEventListingCursorError extends Error {
     this.name = "InvalidEventListingCursorError";
   }
 }
+
+/** 031-design D10 — the technical bound of the running and of the upcoming group. */
+const EXPERT_CURRENT_BROADCASTS_CAP = 100;
 
 /**
  * The public listing cursor is the SHARED `(starts_at, id)` event tuple
@@ -1810,16 +1814,67 @@ export class EventsService {
     };
   }
 
+  /**
+   * 031 EARS-3 — the broadcasts of one expert, both audiences: the running and
+   * the upcoming ones whole, `limit` past ones and the number of all of them.
+   * The query plan is fixed (031-design «Query plan»): one batch builds the
+   * cards of the three groups, another reads the recordings of the past ones.
+   */
+  async listExpertBroadcasts(
+    expertId: string,
+    limit: number,
+    now: Date = new Date(),
+  ): Promise<ExpertBroadcasts> {
+    const { live, upcoming, past, pastTotal } =
+      await this.repo.listExpertBroadcasts(expertId, now, {
+        current: EXPERT_CURRENT_BROADCASTS_CAP,
+        past: limit,
+      });
+    for (const [group, rows] of Object.entries({ live, upcoming })) {
+      if (rows.length < EXPERT_CURRENT_BROADCASTS_CAP) continue;
+      this.logger.warn(
+        `expert ${expertId}: the ${group} broadcasts reached the cap of ${EXPERT_CURRENT_BROADCASTS_CAP}`,
+      );
+    }
+    const rows = [...live, ...upcoming, ...past];
+    const cards = await this.toUpcomingCards(rows);
+    const audiences = new Map(
+      rows.map(({ event }) => [event.id, event.audience]),
+    );
+    const withAudience = <Card extends { id: string }>(card: Card) => ({
+      ...card,
+      audience: audiences.get(card.id)!,
+    });
+    const pastFrom = live.length + upcoming.length;
+    const pastCards = await this.toPastCards(cards.slice(pastFrom));
+    return {
+      live: cards.slice(0, live.length).map((card) => withAudience(card)),
+      upcoming: cards
+        .slice(live.length, pastFrom)
+        .map((card) => withAudience(card)),
+      past: {
+        data: pastCards.map((card) => withAudience(card)),
+        total: pastTotal,
+      },
+    };
+  }
+
   /** One listing page → its cards; a past page carries each event's recording answer. */
   private async toListingCards(
     timeframe: PublicEventListingQuery["timeframe"],
     rows: EventAggregate[],
   ): Promise<PublicEventListingPage["data"]> {
     const cards = await this.toUpcomingCards(rows);
-    if (timeframe !== "past") return cards;
+    return timeframe === "past" ? this.toPastCards(cards) : cards;
+  }
+
+  /** The cards of past events with each one's recording answer, read in one batch. */
+  private async toPastCards(
+    cards: UpcomingBroadcastCard[],
+  ): Promise<PastBroadcastCard[]> {
     const recordings =
       await this.recordingsProjection.resolveRecordingProjections(
-        rows.map((row) => row.event.id),
+        cards.map((card) => card.id),
       );
     return cards.map((card): PastBroadcastCard => ({
       ...card,

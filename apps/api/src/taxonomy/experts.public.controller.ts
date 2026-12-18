@@ -3,10 +3,12 @@ import {
   Get,
   Header,
   Inject,
+  Param,
   Query,
   UseFilters,
 } from "@nestjs/common";
 import {
+  type PublicExpert,
   type PublicExpertCount,
   PUBLIC_EXPERT_LIST,
   type PublicExpertList,
@@ -17,8 +19,8 @@ import { ExpertsService } from "./experts.service.js";
 import { TaxonomyError } from "./taxonomy.errors.js";
 import { TaxonomyProblemFilter } from "./taxonomy.problem-filter.js";
 
-// 029 EARS-4 (#4242) / EARS-16 (#4512) — the public reads of the 012 expert REGISTRY itself, as
-// opposed to the project↔expert traversals in `project-experts.public.controller.ts`
+// 029 EARS-4 (#4242) / EARS-16 (#4512), 031 EARS-1 (#4827) — the public reads
+// of the 012 expert REGISTRY itself, as opposed to the project↔expert traversals in `project-experts.public.controller.ts`
 // that read the relationship. Same public surface pattern as the 032 EARS-12
 // organisation count: `@Public()` so the 003 authentication layer skips the
 // subject requirement, `@Authz({ access: "public" })` as the SSOT the global
@@ -79,5 +81,22 @@ export class ExpertsPublicController {
       );
     }
     return this.experts.publicList(parsed.data);
+  }
+
+  /**
+   * 031 EARS-1 — `GET /v1/public/experts/:idOrSlug`: one public expert with the
+   * biography. The literal segment `count` above keeps winning over the parameter.
+   */
+  @Get(":idOrSlug")
+  @Public()
+  @Header("Cache-Control", "public, max-age=30")
+  @Authz({
+    access: "public",
+    check: "none",
+    audit: "none",
+    tests: ["EARS-1"],
+  })
+  expert(@Param("idOrSlug") idOrSlug: string): Promise<PublicExpert> {
+    return this.experts.publicExpert(idOrSlug);
   }
 }

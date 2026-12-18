@@ -1166,9 +1166,11 @@ export type PublicProjectExpertItem = z.infer<
   typeof PublicProjectExpertItemSchema
 >;
 
-/** `/experts/:key/projects` → `PublicProjectSummary + { role }`. */
+/** `/experts/:key/projects` → `PublicProjectSummary + { role, outputs }`. */
 export const PublicExpertProjectItemSchema = PublicProjectSummarySchema.extend({
   role: ProjectExpertRoleSchema,
+  /** 031 EARS-7 — titles of the distinct kinds of the project's results, in result order (030 EARS-8). */
+  outputs: z.array(z.string()),
 });
 export type PublicExpertProjectItem = z.infer<
   typeof PublicExpertProjectItemSchema

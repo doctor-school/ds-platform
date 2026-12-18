@@ -111,13 +111,15 @@ describe("029 V-10 — the experts block", () => {
     expect(invite.className).toContain("layout:col-span-1");
   });
 
-  it("029 EARS-12: the block carries no link to an expert page or catalog; the only link is «Присоединиться»", async () => {
+  it("031 EARS-15: every card opens the page of its expert, and no link leads to the catalog", async () => {
     const { container } = await renderSection(list(3));
     const links = Array.from(container.querySelectorAll("a"));
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/apply"]);
-    for (const card of container.querySelectorAll("[data-expert-card]")) {
-      expect(card.closest("a")).toBeNull();
-    }
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/experts/expert-0",
+      "/experts/expert-1",
+      "/experts/expert-2",
+      "/apply",
+    ]);
   });
 
   it("029 EARS-14: a card shows the read's fields, initials with no photo and no participation line without a project", async () => {

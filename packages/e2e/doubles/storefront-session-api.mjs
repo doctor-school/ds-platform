@@ -4,7 +4,8 @@
 // `GET /v1/me/profile` (the Academy chip's initials, the applicant's email) —
 // from the forwarded `__Host-ds_session` cookie: present ⇒ a signed-in doctor,
 // absent ⇒ 401; the public specialty book `GET /v1/public/specialties`; and,
-// on request, the empty published-experts page `GET /v1/public/experts`.
+// on request, the empty published-experts page `GET /v1/public/experts`; and
+// the reads of one expert page (031), each of which a spec can make fail.
 //
 // Every other path drops the connection, exactly what the tier's absent API
 // did before this double existed (a refused connection), so a server read of
@@ -22,6 +23,78 @@ function json(res, status, body) {
 
 /** Whether `GET /v1/public/experts` answers the empty page (else it fails). */
 let expertsEmpty = false;
+
+/**
+ * 031 EARS-8 — the expert `double-expert`: the person, one past broadcast and
+ * one project. `PUT /__public-expert/fail/<read>` makes the read `expert`,
+ * `broadcasts` or `projects` answer 500, and `DELETE` brings it back.
+ */
+const EXPERT_PATH = "/v1/public/experts/double-expert";
+const expertFailures = new Set();
+const EXPERT_READS = {
+  expert: {
+    id: "00000000-0000-4000-8000-000000000201",
+    slug: "double-expert",
+    name: "Соколовская Вера Павловна",
+    professionalRole: "Врач-кардиолог",
+    credentials: "к.м.н.",
+    affiliation: "",
+    photoUrl: null,
+    initials: "СВ",
+    bio: "",
+  },
+  broadcasts: {
+    live: [],
+    upcoming: [],
+    past: {
+      data: [
+        {
+          id: "00000000-0000-4000-8000-000000000202",
+          slug: "double-past-broadcast",
+          title: "Боль в груди на амбулаторном приёме",
+          school: "Doctor.School",
+          startsAt: "2026-09-07T10:00:00.000Z",
+          specialties: ["Кардиология"],
+          speakers: [{ name: "Соколовская Вера Павловна" }],
+          state: "ended",
+          kind: {
+            id: "00460046-0000-4000-8000-000000000002",
+            slug: "efir",
+            title: "Эфир",
+          },
+          format: "online",
+          signUpCount: null,
+          recording: {
+            state: "montage",
+            primaryKind: "edited",
+            secondaryKind: null,
+            posterUrl: null,
+            durationSec: 3600,
+            expectedBy: null,
+          },
+          audience: "experts",
+        },
+      ],
+      total: 1,
+    },
+  },
+  projects: {
+    data: [
+      {
+        id: "00000000-0000-4000-8000-000000000203",
+        slug: "double-project",
+        title: "Школа кардиолога",
+        description: "",
+        coverUrl: null,
+        stage: "running",
+        primaryPartner: null,
+        role: "curator",
+        outputs: ["Школа"],
+      },
+    ],
+    pagination: { nextCursor: null, hasMore: false },
+  },
+};
 
 createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
@@ -85,6 +158,22 @@ createServer((req, res) => {
       listTotal: 0,
       facets: { project: [] },
     });
+  }
+  const failing =
+    /^\/__public-expert\/fail\/(expert|broadcasts|projects)$/.exec(
+      url.pathname,
+    );
+  if (failing) {
+    if (req.method === "PUT") expertFailures.add(failing[1]);
+    else expertFailures.delete(failing[1]);
+    return json(res, 200, { failing: [...expertFailures] });
+  }
+  for (const [read, body] of Object.entries(EXPERT_READS)) {
+    const path = read === "expert" ? EXPERT_PATH : `${EXPERT_PATH}/${read}`;
+    if (url.pathname !== path) continue;
+    return expertFailures.has(read)
+      ? json(res, 500, { status: 500 })
+      : json(res, 200, body);
   }
   req.socket.destroy();
 }).listen(PORT, "127.0.0.1");

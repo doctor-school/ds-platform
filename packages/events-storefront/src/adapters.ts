@@ -1,8 +1,11 @@
 import {
   DoctorEventsFeedSchema,
+  ExpertBroadcastsSchema,
   type DoctorEventCard,
   FeedEventsSchema,
   PublicEventListingPageSchema,
+  type UpcomingBroadcastCard,
+  type PastBroadcastCard,
 } from "@ds/schemas";
 
 import type {
@@ -10,6 +13,7 @@ import type {
   EventsFeedPage,
   EventsStorefrontAdapter,
 } from "./model/feed";
+import type { ExpertBroadcastsPage } from "./model/expert-broadcasts";
 
 /**
  * The closed adapter list of wave-2 entry gate §4.5 — one adapter per host read,
@@ -17,13 +21,14 @@ import type {
  * config names its adapter (`contentSet.adapt`); it writes none of its own.
  */
 
-/** The Academy read `GET /v1/public/events?timeframe=…&from=&to=`. */
-export const adaptPublicEventListing: EventsStorefrontAdapter = (
-  dto,
-  { tense },
-): EventsFeedPage => {
-  const page = PublicEventListingPageSchema.parse(dto);
-  const cards = page.data.map((card): EventsFeedCard => ({
+/**
+ * One listing card of the Academy onto the feed card model — the one mapping of
+ * the Academy feed and of the broadcasts of an expert (031 design).
+ */
+function adaptBroadcastCard(
+  card: UpcomingBroadcastCard | PastBroadcastCard,
+): EventsFeedCard {
+  return {
     id: card.id,
     slug: card.slug,
     startsAt: card.startsAt,
@@ -43,7 +48,34 @@ export const adaptPublicEventListing: EventsStorefrontAdapter = (
             : "upcoming",
     signUpCount: card.signUpCount,
     recording: "recording" in card ? card.recording : null,
-  }));
+  };
+}
+
+/** 031 EARS-3 — `GET /v1/public/experts/{slug}/broadcasts`. */
+export function adaptExpertBroadcasts(dto: unknown): ExpertBroadcastsPage {
+  const { live, upcoming, past } = ExpertBroadcastsSchema.parse(dto);
+  const withAudience = <
+    Card extends (UpcomingBroadcastCard | PastBroadcastCard) & {
+      audience: ExpertBroadcastsPage["live"][number]["audience"];
+    },
+  >(
+    card: Card,
+  ) => ({ ...adaptBroadcastCard(card), audience: card.audience });
+  return {
+    live: live.map(withAudience),
+    upcoming: upcoming.map(withAudience),
+    past: past.data.map(withAudience),
+    pastTotal: past.total,
+  };
+}
+
+/** The Academy read `GET /v1/public/events?timeframe=…&from=&to=`. */
+export const adaptPublicEventListing: EventsStorefrontAdapter = (
+  dto,
+  { tense },
+): EventsFeedPage => {
+  const page = PublicEventListingPageSchema.parse(dto);
+  const cards = page.data.map(adaptBroadcastCard);
   // The feed always reads the horizon form (D2, `feedReadQuery`). A page
   // without one is a cursor page — a read the feed never makes — and rendering
   // it would silently drop «Показать ещё», so it is refused: the block shows

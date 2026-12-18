@@ -5,6 +5,8 @@ import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
 import type { PublicExpertList, PublicExpertListItem } from "@ds/schemas";
 
+import { expertPath } from "./experts/[slug]/expert-metadata";
+
 /**
  * 029 EARS-12…EARS-15 — «Кто стоит за Doctor.School» on the Academy home,
  * built from `design-source/academy-home.dc.html` (switches expertsCopy «кто
@@ -117,6 +119,7 @@ function ExpertsGrid({
           className={`min-w-0 ${expertCellVisibility(index, available)}`}
         >
           <ExpertCard
+            href={expertPath(expert.slug)}
             name={expert.name}
             role={expert.professionalRole}
             credentials={expert.credentials}

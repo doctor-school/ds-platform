@@ -913,7 +913,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).toEqual([first, second]);
     });
 
-    it("012 EARS-9: the public expert→projects read shall answer exactly PublicProjectSummary + role", async () => {
+    it("012 EARS-9: the public expert→projects read shall answer exactly PublicProjectSummary + role + outputs", async () => {
       const projectId = await insertProject();
       const expertId = await insertExpert();
       await seedRelation(projectId, expertId, "curator");
@@ -935,6 +935,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "coverUrl",
         "description",
         "id",
+        "outputs",
         "primaryPartner",
         "role",
         "slug",

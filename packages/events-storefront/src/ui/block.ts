@@ -7,3 +7,5 @@
  */
 export { BlockError } from "./block-error";
 export { BlockRetry } from "./block-retry";
+/** The same mechanism on the list module's plate, for the sections of the expert page (031 EARS-8). */
+export { BlockFailed, EmptiedBlock, RecoveredBlock } from "./block-failed";

@@ -390,16 +390,6 @@ export class ProjectExpertsRepository {
     return row ?? null;
   }
 
-  /** Resolve an expert by canonical UUID or slug; eligibility is the caller's. */
-  async findPublicExpert(key: {
-    id?: string;
-    slug?: string;
-  }): Promise<Expert | null> {
-    const where = key.id ? eq(experts.id, key.id) : eq(experts.slug, key.slug!);
-    const [row] = await this.db.select().from(experts).where(where);
-    return row ?? null;
-  }
-
   /**
    * §5.2 — the publicly eligible experts of one project, keyset-paginated on
    * `(name, id)`. Only ACTIVE relations to PUBLISHED, non-retired, non-removed

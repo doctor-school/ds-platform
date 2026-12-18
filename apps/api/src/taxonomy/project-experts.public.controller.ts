@@ -109,8 +109,9 @@ export class ExpertProjectsPublicController {
   /**
    * §5.2 — `GET /v1/public/experts/:idOrSlug/projects`. The reverse traversal:
    * the published projects a publicly visible expert is listed on, as exactly
-   * `PublicProjectSummary + { role }` (so `primaryPartner` is populated here
-   * exactly as on every other summary route), cursor-paginated by title.
+   * `PublicProjectSummary + { role, outputs }` (so `primaryPartner` is populated
+   * here exactly as on every other summary route; `outputs` is 031 EARS-7),
+   * cursor-paginated by title.
    */
   @Get(":idOrSlug/projects")
   @Public()
@@ -126,7 +127,7 @@ export class ExpertProjectsPublicController {
     @Query() rawQuery: Record<string, string>,
   ): Promise<PublicExpertProjectItemPage> {
     return this.relations.publicProjectsForExpert(
-      publicKey(idOrSlug),
+      idOrSlug,
       parseCursorQuery(rawQuery),
     );
   }

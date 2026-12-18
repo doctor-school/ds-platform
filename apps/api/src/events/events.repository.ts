@@ -48,6 +48,7 @@ import {
   ilike,
   inArray,
   lt,
+  ne,
   or,
   type SQL,
   sql,
@@ -973,6 +974,64 @@ export class EventsRepository {
       startsAtCursor,
       streamConfig: null,
     }));
+  }
+
+  /**
+   * 031 EARS-3 — the broadcasts of one expert in the three groups of 031-design
+   * «Which broadcasts». The Academy listing predicate is not used: this read
+   * alone holds both audiences (012 «Amendment — 2026-12-15»).
+   */
+  async listExpertBroadcasts(
+    expertId: string,
+    now: Date,
+    limits: { current: number; past: number },
+  ): Promise<{
+    live: EventAggregate[];
+    upcoming: EventAggregate[];
+    past: EventAggregate[];
+    pastTotal: number;
+  }> {
+    const ofExpert = and(
+      ACTIVE_EVENT,
+      inArray(
+        events.id,
+        this.db
+          .select({ id: eventExperts.eventId })
+          .from(eventExperts)
+          .where(
+            and(
+              eq(eventExperts.expertId, expertId),
+              eq(eventExperts.status, "active"),
+            ),
+          ),
+      ),
+    );
+    const past = and(ofExpert, listedStateWhere(PAST_BROADCAST_STATES));
+    const group = (where: SQL | undefined, limit: number, direction = asc) =>
+      this.db
+        .select()
+        .from(events)
+        .where(where)
+        .orderBy(direction(events.startsAt), direction(events.id))
+        .limit(limit);
+    const [liveRows, upcomingRows, pastRows, totals] = await Promise.all([
+      group(and(ofExpert, eq(events.state, "live")), limits.current),
+      group(
+        and(ofExpert, ...stillToComeWhere(now), ne(events.state, "live")),
+        limits.current,
+      ),
+      group(past, limits.past, desc),
+      this.db.select({ value: count() }).from(events).where(past),
+    ]);
+    // A listing card does not read the stream config.
+    const aggregates = (rows: Event[]): EventAggregate[] =>
+      rows.map((event) => ({ event, streamConfig: null }));
+    return {
+      live: aggregates(liveRows),
+      upcoming: aggregates(upcomingRows),
+      past: aggregates(pastRows),
+      pastTotal: totals[0]!.value,
+    };
   }
 
   /** Counts backing the two controlled `/webinars` tabs. */

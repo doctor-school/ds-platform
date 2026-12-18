@@ -144,9 +144,9 @@ describe("020 EARS-31 / 004 EARS-21 WebinarCard — cancelled mark (canvas unit-
     expect(screen.getByText("19:00").className).toContain("line-through");
     // Muted card: the past plate and a muted title.
     expect(plate.className).toContain("bg-muted");
-    expect(
-      screen.getByRole("link", { name: BASE.title }).className,
-    ).toContain("text-muted-foreground");
+    expect(screen.getByRole("link", { name: BASE.title }).className).toContain(
+      "text-muted-foreground",
+    );
   });
 
   it("EARS-31: a cancelled card renders no live signal, CTA, sign-up proof, registered marker, cost or seats", () => {
@@ -208,7 +208,9 @@ describe("014 EARS-11 WebinarCard — archive variant", () => {
     const plate = card.querySelector("[data-time-plate]") as HTMLElement;
     expect(plate.className).toContain("bg-muted");
     expect(plate.className).not.toContain("bg-tint");
-    for (const ink of plate.querySelectorAll("[class*='text-tint-foreground']")) {
+    for (const ink of plate.querySelectorAll(
+      "[class*='text-tint-foreground']",
+    )) {
       throw new Error(`past plate still carries tint ink: ${ink.className}`);
     }
     expect(screen.getByText("Запись готовится").className).toContain(
@@ -594,5 +596,36 @@ describe("019 EARS-2 WebinarCard — separate kind and format labels", () => {
     const row = container.querySelector("[data-event-format-kicker]");
     expect(row!.textContent).toBe(`${longKind} · офлайн`);
     expect(row!.className).toContain("break-words");
+  });
+});
+
+describe("031 EARS-19 WebinarCard — one tab stop per card", () => {
+  const past = {
+    ...BASE,
+    variant: "past" as const,
+    ctaHref: BASE.href,
+    ctaLabel: "Смотреть запись",
+  };
+  const tabStops = () =>
+    screen.getAllByRole("link").filter((link) => link.tabIndex >= 0);
+
+  it("031 EARS-19: with singleTabStop the button to the card's own page leaves the tab order and stays a link", () => {
+    render(<WebinarCard {...past} singleTabStop />);
+    expect(screen.getByRole("link", { name: "Смотреть запись" }).tabIndex).toBe(
+      -1,
+    );
+    expect(tabStops()).toEqual([
+      screen.getByRole("link", { name: BASE.title }),
+    ]);
+  });
+
+  it("031 EARS-19: a button to another address keeps its tab stop, and so does every card without the option", () => {
+    const { unmount } = render(
+      <WebinarCard {...past} ctaHref="/webinars/x/room" singleTabStop />,
+    );
+    expect(tabStops()).toHaveLength(2);
+    unmount();
+    render(<WebinarCard {...past} />);
+    expect(tabStops()).toHaveLength(2);
   });
 });

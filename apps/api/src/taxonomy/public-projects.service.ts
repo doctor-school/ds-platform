@@ -11,7 +11,10 @@ import {
 } from "@ds/schemas";
 import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
 import { ProjectPartnersService } from "./project-partners.service.js";
-import { PublicProjectsRepository } from "./public-projects.repository.js";
+import {
+  outputsByProject,
+  PublicProjectsRepository,
+} from "./public-projects.repository.js";
 import { TaxonomyError } from "./taxonomy.errors.js";
 
 // 030 EARS-8 / EARS-9 / EARS-13 (#3505) — the Academy's public project reads.
@@ -49,12 +52,7 @@ export class PublicProjectsService {
       this.repo.investorsOf(ids),
     ]);
 
-    const outputs = new Map<string, string[]>();
-    for (const result of results) {
-      const list = outputs.get(result.projectId) ?? [];
-      if (!list.includes(result.kindTitle)) list.push(result.kindTitle);
-      outputs.set(result.projectId, list);
-    }
+    const outputs = outputsByProject(results);
     const investorOf = new Map(investors.map((row) => [row.projectId, row]));
 
     const data = await Promise.all(

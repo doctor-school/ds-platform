@@ -552,7 +552,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         url: (g) => `/v1/public/experts/${g.x1}/projects`,
         expected: (g) => [g.p1, g.p2],
         hidden: (g) => [g.pDraft, g.pRetired, g.pJoinRetired],
-        keys: sorted([...PROJECT_SUMMARY_KEYS, "role"]),
+        keys: sorted([...PROJECT_SUMMARY_KEYS, "role", "outputs"]),
         empty: (g) => `/v1/public/experts/${g.xJoinRetired}/projects`,
         ineligible: (g) => [
           `/v1/public/experts/${randomUUID()}/projects`,

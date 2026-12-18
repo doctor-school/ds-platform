@@ -12,6 +12,7 @@ import {
   type LifecycleImpact,
   type LifecycleImpactRow,
   OUTPUT_KIND_IN_USE_PATH_PREFIX,
+  type PublicExpert,
   type PublicExpertCount,
   type PublicExpertList,
   type PublicExpertListQuery,
@@ -46,6 +47,7 @@ import {
   StillImageNormalizer,
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
+import { PublicExpertResolver } from "./public-expert.resolver.js";
 import {
   markReplayable,
   TaxonomyError,
@@ -120,6 +122,8 @@ export class ExpertsService {
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(LifecycleImpactService)
     private readonly impact: LifecycleImpactService,
+    @Inject(PublicExpertResolver)
+    private readonly publicExperts: PublicExpertResolver,
   ) {}
 
   /**
@@ -604,28 +608,41 @@ export class ExpertsService {
     );
     return {
       data: await Promise.all(
-        list.rows.map(async (expert) => {
-          // The query excludes rows with no display name; the optional regalia
-          // become "" exactly as the 012 §5.2 public summary does.
-          const name = expertDisplayName(expert) ?? "";
-          return {
-            id: expert.id,
-            slug: expert.slug,
-            name,
-            professionalRole: expert.professionalRole ?? "",
-            credentials: expert.credentials ?? "",
-            affiliation: expert.affiliation ?? "",
-            photoUrl: expert.photoRef
-              ? await this.storage.urlFor(expert.photoRef)
-              : null,
-            initials: expertInitials(name),
-            firstProject: firstProjects.get(expert.id) ?? null,
-          };
-        }),
+        list.rows.map(async (expert) => ({
+          ...(await this.publicSummary(expert)),
+          firstProject: firstProjects.get(expert.id) ?? null,
+        })),
       ),
       total: list.total,
       listTotal: list.listTotal,
       facets: { project: list.projectOptions },
+    };
+  }
+
+  /** `GET /v1/public/experts/:idOrSlug` (031 EARS-1) — `PublicExpert` of 012 §5.2. */
+  async publicExpert(idOrSlug: string): Promise<PublicExpert> {
+    const expert = await this.publicExperts.resolve(idOrSlug);
+    return { ...(await this.publicSummary(expert)), bio: expert.bio ?? "" };
+  }
+
+  /** The 012 §5.2 public summary of one public expert, plus the `initials`. */
+  private async publicSummary(
+    expert: Expert,
+  ): Promise<Omit<PublicExpert, "bio">> {
+    // A public row has a display name by its query; the optional regalia
+    // become "" on every public read (012 §5.2).
+    const name = expertDisplayName(expert) ?? "";
+    return {
+      id: expert.id,
+      slug: expert.slug,
+      name,
+      professionalRole: expert.professionalRole ?? "",
+      credentials: expert.credentials ?? "",
+      affiliation: expert.affiliation ?? "",
+      photoUrl: expert.photoRef
+        ? await this.storage.urlFor(expert.photoRef)
+        : null,
+      initials: expertInitials(name),
     };
   }
 

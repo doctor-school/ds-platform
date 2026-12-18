@@ -105,6 +105,10 @@
       "status": "FULL",
       "gap": null
     },
+    "A8": {
+      "status": "FULL",
+      "gap": null
+    },
     "S1": {
       "status": "FULL",
       "gap": null
@@ -2450,6 +2454,22 @@
         [
           "029 — Academy home relaunch after the narrowing to backstage",
           "The home works on a phone"
+        ]
+      ]
+    },
+    {
+      "rows": ["A8"],
+      "leg": "live/academy/default",
+      "file": "e2e/expert-page.e2e.spec.ts",
+      "project": "e2e",
+      "titles": [
+        [
+          "031 the expert page over the real API",
+          "031 EARS-3, EARS-4, EARS-5, EARS-16 @journey: a visitor goes from a speaker's name to another recording of the same person"
+        ],
+        [
+          "031 the expert page over the real API",
+          "031 EARS-15, EARS-5: a card of the home opens the person's page, and a past broadcast for doctors opens on doctor.school"
         ]
       ]
     }

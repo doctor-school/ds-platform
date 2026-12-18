@@ -55,7 +55,16 @@ lines (`app/academy-home-counts.ts`) read `GET /v1/public/projects`,
 `GET /v1/public/experts/count` and `GET /v1/public/organisations/count` per
 request, each settled on its own: a failed or zero read drops only its own
 segment. The home carries no fixture data and no form; its expert entries lead
-to `/apply` (033) and its partner entries to `/investors` (034).
+to `/apply` (033), its expert cards to the expert pages and its partner entries
+to `/investors` (034).
+
+The expert page (Feature 031, `app/experts/[slug]/`) is built from the
+owner-approved `design-source/academy-expert.dc.html`. The person is read before
+anything is sent, so an expert who is not public answers the site's 404; no
+`loading.tsx` may stand at or above this route. The broadcasts
+(`@ds/events-storefront/expert-broadcasts`) and the projects each read on their
+own, with their own skeleton, failure and «Повторить»; a broadcast for doctors
+opens on doctor.school (`DOCTOR_PUBLIC_ORIGIN`), one for experts on the Academy.
 
 ## Commands
 

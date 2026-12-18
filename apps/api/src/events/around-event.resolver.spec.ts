@@ -5,6 +5,7 @@ import {
   type AroundEventRoutes,
   resolveAroundEvent,
 } from "./around-event.resolver.js";
+import { ACADEMY_AROUND_ROUTES } from "./events.public.controller.js";
 
 /**
  * A host whose school, expert and community screens all exist — the shape both
@@ -18,7 +19,7 @@ const FULL_ROUTES: AroundEventRoutes = {
   communityPath: (event) => `/community/${event.slug}`,
 };
 
-/** The table BOTH hosts run today: no school, no expert page, no community. */
+/** The doctor host's table: no school, no expert page, no community. */
 const NO_ROUTES: AroundEventRoutes = {
   schoolPath: () => null,
   expertPath: () => null,
@@ -99,6 +100,14 @@ describe("resolveAroundEvent", () => {
       speakerPages: [],
     });
     expect(resolveAroundEvent(VIEW, NO_ROUTES)).toEqual({ speakerPages: [] });
+  });
+
+  it("031 EARS-16: when the Academy names a speaker, system shall link the expert's page there", () => {
+    expect(resolveAroundEvent(VIEW, ACADEMY_AROUND_ROUTES)).toEqual({
+      speakerPages: [
+        { speakerKey: "mihail-strahov", href: "/experts/mihail-strahov" },
+      ],
+    });
   });
 
   it("020 EARS-2.2: an event with no speakers yields an empty page list, never a null entry", () => {

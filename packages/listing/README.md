@@ -20,15 +20,16 @@ row: «List module» in
 rendered by the server page and the settings module carries no `"use client"`.
 
 A section that only pages its records mounts `PagedSection` and reads its length
-with `readShownCount`; it has no bar.
+with `readShownCount`; it has no bar. When such a section cannot be read it shows
+`ListFailed` with its own `retry`; without one «Повторить» reads the page again.
 
 ## Entry points
 
-| Import               | Holds                                                                                   |
-| -------------------- | --------------------------------------------------------------------------------------- |
-| `@ds/listing`        | `PublicList`, `ListSkeleton`, `PagedSection`, `FilterSheet`, `useListNavigation`, model |
-| `@ds/listing/model`  | pure rules: the URL of a change, applied facets, the count line; no React, no router    |
-| `@ds/listing/server` | `readPublicList`, `listMetadata`, `readShownCount`                                      |
+| Import               | Holds                                                                                                 |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `@ds/listing`        | `PublicList`, `ListSkeleton`, `PagedSection`, `ListFailed`, `FilterSheet`, `useListNavigation`, model |
+| `@ds/listing/model`  | pure rules: the URL of a change, applied facets, the count line; no React, no router                  |
+| `@ds/listing/server` | `readPublicList`, `listMetadata`, `readShownCount`                                                    |
 
 It imports `@ds/schemas` and `@ds/design-system` only. The fields themselves are
 `@ds/design-system/facet-fields`, shared with `EventsFilter` until #4822 moves the

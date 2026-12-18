@@ -52,10 +52,18 @@ export function ListNoMatch(copy: ListMessageCopy) {
 /**
  * A failed read (050 EARS-15): the cause and «Повторить», which reads the same
  * address again. A retry in flight is marked busy and ignores a second press;
- * the native `disabled` would dim the one control of the plate.
+ * the native `disabled` would dim the one control of the plate. A section that
+ * reads on its own passes its `retry`, which then runs in place of the page's.
  */
-export function ListFailed(copy: ListMessageCopy) {
-  const { pending, refresh } = useListNavigation();
+export function ListFailed({
+  retry: own,
+  ...copy
+}: ListMessageCopy & {
+  retry?: { readonly retry: () => void; readonly pending: boolean };
+}) {
+  const page = useListNavigation();
+  const pending = own?.pending ?? page.pending;
+  const retry = own?.retry ?? page.refresh;
   return (
     <MessagePlate
       {...copy}
@@ -65,7 +73,7 @@ export function ListFailed(copy: ListMessageCopy) {
           variant="outline"
           aria-busy={pending || undefined}
           aria-disabled={pending || undefined}
-          onClick={pending ? undefined : refresh}
+          onClick={pending ? undefined : retry}
         >
           Повторить
         </Button>

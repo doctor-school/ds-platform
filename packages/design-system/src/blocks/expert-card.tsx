@@ -14,10 +14,11 @@ import { Skeleton } from "../primitives/skeleton";
  * never an uppercase specialty eyebrow. The photo stands at 3:4, or the
  * expert's initials (012) fill the tinted frame when there is no photo.
  * Role, credentials and affiliation (canvas `org`) render only when non-empty,
- * a text equal in role and credentials once. The participation line is plain
- * text — the canvas underlines it in the accent colour only because the canvas
- * card is a link, and in this slice the card is no link and shows no figure
- * (029 design §3a).
+ * a text equal in role and credentials once ({@link distinctCredentials}).
+ *
+ * With `href` (031 EARS-15) the whole card is one link named by the person, and
+ * the participation line is underlined in the accent colour as on the canvas;
+ * without it the card is plain and so is the line.
  */
 
 export const EXPERT_CARD_COPY = {
@@ -29,6 +30,8 @@ export const EXPERT_CARD_COPY = {
 } as const;
 
 export interface ExpertCardProps {
+  /** The expert's page; the whole card links to it. Absent — no link. */
+  href?: string | undefined;
   /** The full display name. */
   name: string;
   /** `professional_role` — who the expert is, in their own words; empty renders no line. */
@@ -49,10 +52,24 @@ function present(value: string | null | undefined): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
 
+/**
+ * 031 EARS-2 — the credentials line beside a role: `null` when there is nothing
+ * to say or the role already says it word for word. The card and the header of
+ * the expert page both take the line from here.
+ */
+export function distinctCredentials(
+  role: string | null | undefined,
+  credentials: string | null | undefined,
+): string | null {
+  const text = credentials?.trim();
+  return text && text !== role?.trim() ? text : null;
+}
+
 /** The canvas wrapping of every line but the name: long words hyphenate. */
 const LONG_WORDS = "break-words hyphens-auto [hyphenate-limit-chars:16_6_6]";
 
 export function ExpertCard({
+  href,
   name,
   role,
   credentials,
@@ -62,11 +79,10 @@ export function ExpertCard({
   project,
   className,
 }: ExpertCardProps) {
-  return (
-    <Card
-      data-expert-card=""
-      className={cn("flex h-full min-w-0 flex-col shadow-md", className)}
-    >
+  const nameId = React.useId();
+  const credentialsLine = distinctCredentials(role, credentials);
+  const body = (
+    <>
       <div
         data-expert-photo=""
         className="relative flex aspect-3/4 flex-none items-center justify-center overflow-hidden border-b-2 border-border bg-tint"
@@ -89,6 +105,7 @@ export function ExpertCard({
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 px-4 pt-4 pb-5">
         <p
+          id={nameId}
           lang="ru"
           className="m-0 text-lead leading-title font-extrabold tracking-tight text-balance break-words text-card-foreground"
         >
@@ -107,17 +124,17 @@ export function ExpertCard({
             {role}
           </p>
         ) : null}
-        {present(credentials) && credentials.trim() !== role?.trim() ? (
+        {credentialsLine ? (
           <p
             data-expert-credentials=""
             lang="ru"
-            title={credentials}
+            title={credentialsLine}
             className={cn(
               "m-0 line-clamp-3 text-caption leading-relaxed text-muted-foreground",
               LONG_WORDS,
             )}
           >
-            {credentials}
+            {credentialsLine}
           </p>
         ) : null}
         {present(affiliation) ? (
@@ -126,7 +143,7 @@ export function ExpertCard({
             lang="ru"
             title={affiliation}
             className={cn(
-              "m-0 line-clamp-2 text-xs font-bold text-muted-foreground",
+              "m-0 line-clamp-2 text-xs leading-normal font-bold text-muted-foreground",
               LONG_WORDS,
             )}
           >
@@ -136,13 +153,39 @@ export function ExpertCard({
         {present(project) ? (
           <p
             data-expert-project=""
-            className="m-0 mt-auto pt-2.5 text-xs font-bold text-muted-foreground"
+            className={cn(
+              "m-0 mt-auto pt-2.5 text-xs leading-normal font-bold",
+              href === undefined
+                ? "text-muted-foreground"
+                : "text-primary-action underline underline-offset-4",
+            )}
           >
             {EXPERT_CARD_COPY.project(project)}
           </p>
         ) : null}
       </div>
-    </Card>
+    </>
+  );
+  const frame = cn("flex h-full min-w-0 flex-col shadow-md", className);
+  if (href === undefined) {
+    return (
+      <Card data-expert-card="" className={frame}>
+        {body}
+      </Card>
+    );
+  }
+  return (
+    <a
+      data-expert-card=""
+      href={href}
+      aria-labelledby={nameId}
+      className={cn(
+        "border-2 border-border bg-card text-card-foreground no-underline transition-all hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-base focus-visible:shadow-focus focus-visible:outline-none",
+        frame,
+      )}
+    >
+      {body}
+    </a>
   );
 }
 

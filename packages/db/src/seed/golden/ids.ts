@@ -280,6 +280,11 @@ export const golden = Object.freeze({
       id: goldenUuid(GOLDEN_GROUP.experts, 2),
       slug: "golden-expert-draft",
     }),
+    /** #4827 — a published expert with a name and nothing else: no photo, role, text, эфир or project. */
+    nameOnly: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.experts, 3),
+      slug: "golden-expert-name-only",
+    }),
   }),
   projects: Object.freeze({
     publishedSchool: Object.freeze({
@@ -338,6 +343,14 @@ export const golden = Object.freeze({
     archived: Object.freeze({
       id: goldenUuid(GOLDEN_GROUP.events, 6),
       slug: "golden-event-archived",
+    }),
+  }),
+  /** #4827 — the named эфир of the expert page (`expert-page.ts`). */
+  expertPage: Object.freeze({
+    /** `cancelled` after its publication, planned ahead of the pin. */
+    cancelled: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.events, 100),
+      slug: "golden-expert-page-cancelled",
     }),
   }),
   materials: Object.freeze({

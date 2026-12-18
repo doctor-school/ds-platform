@@ -65,6 +65,7 @@ import {
   buildGoldenApplicationsVolume,
   type GoldenApplicationsVolume,
 } from "./applications-volume.js";
+import { buildGoldenExpertPage } from "./expert-page.js";
 import { buildGoldenFeedVolume, type GoldenFeedVolume } from "./feed-volume.js";
 import { buildGoldenLearners } from "./learning-results.js";
 import {
@@ -268,6 +269,8 @@ export function buildGoldenDataset(
   // scenario compiled against the named dataset sees exactly what it saw before.
   const volume = buildGoldenVolume(now);
   const learners = buildGoldenLearners(now);
+  // #4827 — the states of an Academy expert page.
+  const expertPage = buildGoldenExpertPage(now, created);
   // #4172 — the congresses at volume, their registrants, submissions and marks.
   const congressVolume = buildGoldenCongressVolume(now, volume);
   // 033 (#4030) — the application queue, filed by volume doctors and learners.
@@ -385,6 +388,7 @@ export function buildGoldenDataset(
       createdAt: created,
       updatedAt: created,
     },
+    ...expertPage.experts,
     ...volume.experts,
   ];
 
@@ -553,6 +557,7 @@ export function buildGoldenDataset(
       durationMin: 480,
       venue: "Москва, тестовая площадка (эталон)",
     },
+    ...expertPage.events,
     ...volume.events,
   ];
 
@@ -683,6 +688,7 @@ export function buildGoldenDataset(
       createdAt: created,
       updatedAt: created,
     },
+    ...expertPage.eventExperts,
     ...volume.eventExperts,
   ];
 
@@ -796,6 +802,7 @@ export function buildGoldenDataset(
       createdAt: at({ days: -29 }),
       updatedAt: at({ days: -29 }),
     },
+    ...expertPage.eventRecordings,
     ...volume.eventRecordings,
   ];
 
@@ -888,6 +895,7 @@ export function buildGoldenDataset(
       createdAt: created,
       updatedAt: created,
     })),
+    ...expertPage.eventDirections,
     ...volume.eventDirections,
   ];
 

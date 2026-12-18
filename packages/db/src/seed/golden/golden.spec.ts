@@ -386,7 +386,15 @@ describe("#2063 golden dataset", () => {
     // A set, not the row list: since #2213 the dataset carries dozens of events
     // per state, so what this locks is coverage of the enum, not a census.
     expect([...new Set(dataset.events.map((e) => e.state))].sort()).toEqual(
-      ["draft", "ended", "hidden", "in_archive", "live", "published"].sort(),
+      [
+        "cancelled",
+        "draft",
+        "ended",
+        "hidden",
+        "in_archive",
+        "live",
+        "published",
+      ].sort(),
     );
   });
 
@@ -1073,6 +1081,89 @@ describe("#2063 golden step execution", () => {
 // dataset with the SHAPE of production — dozens of rows, several pages, a
 // schedule that fills a week view and a month view, an archive that paginates.
 // A one-row-per-state fixture hides exactly the defects a walk is looking for.
+describe("#4827 golden states of the expert page", () => {
+  const dataset = buildGoldenDataset(now, subjects);
+  const bySlug = (slug: string) =>
+    dataset.experts.find((e) => e.slug === slug)!;
+  const broadcastsOf = (expertId: string) => {
+    const ids = new Set(
+      dataset.eventExperts
+        .filter((l) => l.expertId === expertId && l.status === "active")
+        .map((l) => l.eventId as string),
+    );
+    return dataset.events.filter((e) => ids.has(e.id as string));
+  };
+  /** The projects a public read shows: published, with a result. */
+  const publicProjectsOf = (expertId: string) => {
+    const shown = new Set(dataset.projectResults.map((r) => r.projectId));
+    return dataset.projectExperts.filter(
+      (l) =>
+        l.expertId === expertId &&
+        l.status === "active" &&
+        shown.has(l.projectId),
+    );
+  };
+
+  it("031 EARS-2: one published expert has a name and nothing else", () => {
+    const expert = bySlug(golden.experts.nameOnly.slug);
+    expect(expert.status).toBe("published");
+    for (const key of [
+      "photoRef",
+      "bio",
+      "professionalRole",
+      "credentials",
+      "affiliation",
+    ] as const) {
+      expect(expert[key], key).toBeUndefined();
+    }
+    expect(broadcastsOf(expert.id as string)).toEqual([]);
+    expect(
+      dataset.projectExperts.filter((l) => l.expertId === expert.id),
+    ).toEqual([]);
+  });
+
+  it("031 EARS-2: one published expert has the same role and credentials", () => {
+    const expert = bySlug("golden-volume-expert-5");
+    expect(expert.professionalRole).toBeTruthy();
+    expect(expert.credentials).toBe(expert.professionalRole);
+  });
+
+  it("031 EARS-3: one expert has running, upcoming, cancelled and 12 past broadcasts, on both sites, one past without a recording", () => {
+    const events = broadcastsOf(golden.experts.published.id);
+    const inState = (state: string) => events.filter((e) => e.state === state);
+    const past = inState("ended");
+    expect(inState("live").length).toBeGreaterThanOrEqual(1);
+    expect(inState("published")).toHaveLength(1);
+    expect(inState("cancelled")).toHaveLength(1);
+    expect(inState("cancelled")[0]).toMatchObject({
+      slug: golden.expertPage.cancelled.slug,
+      cancelledFrom: "published",
+    });
+    expect(
+      (inState("cancelled")[0]!.startsAt as Date).getTime(),
+    ).toBeGreaterThan(now.getTime());
+    expect(past).toHaveLength(12);
+    for (const group of [inState("live"), past]) {
+      expect(new Set(group.map((e) => e.audience))).toEqual(
+        new Set(["doctors", "experts"]),
+      );
+    }
+    const recorded = new Set(
+      dataset.eventRecordings
+        .filter((r) => r.status === "published")
+        .map((r) => r.eventId),
+    );
+    expect(past.filter((e) => !recorded.has(e.id as string))).toHaveLength(1);
+  });
+
+  it("031 EARS-7: one expert has one public project and another has several", () => {
+    expect(publicProjectsOf(golden.experts.published.id)).toHaveLength(1);
+    expect(
+      publicProjectsOf(bySlug("golden-volume-expert-1").id as string),
+    ).toHaveLength(3);
+  });
+});
+
 describe("#2213 golden dataset at volume", () => {
   const dataset = buildGoldenDataset(now, subjects);
 
@@ -2726,8 +2817,10 @@ describe("#2213 golden volume content and media", () => {
     );
     expect(named.length).toBeGreaterThanOrEqual(2);
     for (const expert of named) {
-      expect(expert.photoRef).toBeTruthy();
-      expect(expert.bio).toBeTruthy();
+      // #4827: this row exists to be empty (031 EARS-2, a name and nothing else).
+      if (expert.slug === golden.experts.nameOnly.slug) continue;
+      expect(expert.photoRef, expert.slug).toBeTruthy();
+      expect(expert.bio, expert.slug).toBeTruthy();
     }
     expect(named[0]?.photoRef).toBe(expertPhotoKey(1));
   });

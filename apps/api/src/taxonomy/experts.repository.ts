@@ -349,6 +349,22 @@ export class ExpertsRepository {
     return Number(row?.value ?? 0);
   }
 
+  /** 031 EARS-1 — one public expert by id or slug: the same rows the list holds. */
+  async findPublic(
+    key: { id: string } | { slug: string },
+  ): Promise<Expert | null> {
+    const [row] = await this.db
+      .select()
+      .from(experts)
+      .where(
+        and(
+          "id" in key ? eq(experts.id, key.id) : eq(experts.slug, key.slug),
+          ...publicExpertFilters(),
+        ),
+      );
+    return row ?? null;
+  }
+
   /**
    * 029 EARS-16 / 050 EARS-19 — the public experts list: the first `limit`
    * matches by `first_published_at`, then slug; both totals; the options of the

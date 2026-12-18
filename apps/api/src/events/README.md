@@ -65,7 +65,10 @@ The webinar event module. It hosts two surfaces over one aggregate:
   with the public allow-list at every hop by `academy-facets.ts`; one facet's
   values OR, the facets AND, an unknown slug reads empty and a malformed one is
   a 400. A horizon listing page also carries the facet `options` block
-  (`facets`, each option counted under the other facets' selections). All are
+  (`facets`, each option counted under the other facets' selections). The
+  broadcasts of one expert (`GET /v1/public/experts/:idOrSlug/broadcasts` →
+  `ExpertBroadcasts`, 031 EARS-3) are the one read here that holds both
+  audiences; it reuses the listing cards and does not touch `listingWhere`. All are
   unauthenticated, cacheable, with no per-session variation (004 EARS-10). The
   page's **non-public visibility policy** (004 EARS-6 + EARS-20: `draft`/unknown
   → 404, byte-for-byte indistinguishable so a hidden draft leaks no oracle; hidden →

@@ -91,7 +91,7 @@ Feature: 029 — Academy home relaunch after the narrowing to backstage
     Then right after "Кто мы" the block "Кто стоит за Doctor.School" shows 7 expert cards and the cell "Здесь может быть ваше имя"
     And the first card shows that expert's name, role, credentials, affiliation and "Проект «Школа спортивной медицины»"
     And no draft expert is shown
-    And no expert card is a link
+    And every expert card links to that expert's page
     When the guest taps "Присоединиться" in the cell "Здесь может быть ваше имя"
     Then the guest is on "/apply"
 

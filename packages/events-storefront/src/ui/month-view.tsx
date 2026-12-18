@@ -314,6 +314,8 @@ export async function MonthGridBlock({
               live: t.legendLive,
               planned: t.legendPlanned,
               past: t.legendPast,
+              offline: t.legendOffline,
+              hybrid: t.legendHybrid,
             }}
             nextMonthLink={{
               href: at(next),

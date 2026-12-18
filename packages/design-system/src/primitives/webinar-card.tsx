@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { cn } from "../lib/utils";
 import { Button } from "./button";
+import { EventFormatMark, type EventFormat } from "./event-format-mark";
 
 /**
  * Neo-brutalist webinar listing card (004 EARS-8, source
@@ -118,17 +119,20 @@ export interface WebinarCardProps extends Omit<
    * 019 EARS-2 / EARS-17 (LD-12) — the event KIND, the title of an entry of
    * the editor-managed kind dictionary («Мастер-класс», «Конгресс», «Встреча
    * клуба»). The first part of the time-plate label row (the canvas card's
-   * `num` slot), followed by {@link formatLabel}; the two are separate axes and
-   * the card joins them, the host never pre-concatenates them.
+   * `num` slot). The participation format is NOT part of it — it is the
+   * {@link EventFormatMark} above the kind (019 EARS-2, Amendment 2026-12-17).
    */
   kindLabel?: string;
   /**
-   * 019 EARS-2 — the participation FORMAT part of the time-plate label row
-   * («онлайн», «офлайн», «гибрид»), rendered after {@link kindLabel}. A caller
-   * passing only this prop gets the single-part kicker as before. Pure catalog
-   * copy — the card holds NO format or kind vocabulary of its own, so it
-   * carries no dependency on the read contract in `@ds/schemas` and cannot
-   * drift from it. With neither label the row simply does not render.
+   * 019 EARS-2 (Amendment 2026-12-17, #4803) — the event's participation
+   * format; with {@link formatLabel} it renders the format mark under the time
+   * (icon + word, framed for in-person and hybrid), the city inside it.
+   */
+  format?: EventFormat;
+  /**
+   * The format mark's word from the caller's catalog — «Онлайн» / «Очно» /
+   * «Очно и онлайн». The card holds no format vocabulary of its own; without
+   * the word no mark renders.
    */
   formatLabel?: string;
   /**
@@ -136,8 +140,6 @@ export interface WebinarCardProps extends Omit<
    * never a heading, never the card's primary emphasis).
    */
   nmoLabel?: string;
-  /** Venue chip copy — «Онлайн» / «Офлайн» / «Гибрид»; joined with {@link city} when present. */
-  venueLabel?: string;
   /**
    * Cost in Pul attention points. `0` renders NO cost chip — the interface
    * makes no statement about money (#2534); any other value renders
@@ -151,7 +153,10 @@ export interface WebinarCardProps extends Omit<
   signUpCount?: number;
   /** Catalog label preceding the count after a colon, e.g. «Коллег записались» → «Коллег записались: 128». */
   signUpLabel?: string;
-  /** Offline city — required by EARS-2 wherever an offline event is rendered. */
+  /**
+   * The venue city of an in-person or hybrid event — rendered inside the
+   * format mark (019 EARS-2), never as a chip of its own.
+   */
   city?: string;
   /** Remaining seats for an offline event; `0` is the «мест не осталось» state. */
   seatsLeft?: number;
@@ -222,9 +227,9 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
       registered: registeredProp = false,
       registeredLabel,
       kindLabel,
+      format,
       formatLabel,
       nmoLabel,
-      venueLabel,
       pulCost,
       pulCostLabel,
       signUpCount: signUpCountProp,
@@ -261,13 +266,8 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
     const costLabel = cancelled || pulCost === 0 ? undefined : pulCostLabel;
     // «мест не осталось» is the seat count reaching zero — one state, one source.
     const soldOut = seatsLeft === 0;
-    // The canvas venue chip carries the city inside it («Офлайн · Казань»); the
-    // city stays a STRUCTURED prop so the host never pre-concatenates copy.
-    const venueChipLabel =
-      venueLabel && city ? `${venueLabel} · ${city}` : (venueLabel ?? city);
     const hasChipRow =
       specialties.length > 0 ||
-      Boolean(venueChipLabel) ||
       Boolean(nmoLabel) ||
       Boolean(costLabel) ||
       typeof signUpCount === "number" ||
@@ -345,13 +345,25 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
               {time}
             </span>
             <div className="text-left">
-              {/* 019 EARS-2 — the kind · format label row, the canvas card's
-                `num` slot on the time plate (NOT a badge of its own):
-                «Мастер-класс · гибрид». Kind and format are two parts so each
-                axis stays its own value; a long kind title wraps inside the
-                plate (EARS-17). Pure catalog copy, so no vocabulary lives in
-                the primitive. */}
-              {kindLabel || formatLabel ? (
+              {/* 019 EARS-2 (Amendment 2026-12-17) — the format mark, its
+                own line under the time and above the kind: icon + word, the
+                city inside it. Muted on a past or cancelled card. */}
+              {format && formatLabel ? (
+                <EventFormatMark
+                  format={format}
+                  label={formatLabel}
+                  city={city}
+                  look="plate"
+                  muted={past}
+                  // Canvas spacing: the framed mark (in person, hybrid)
+                  // 2px above / 10px below, the bare online mark 6px below.
+                  className={format === "online" ? "mb-1.5" : "mt-0.5 mb-2.5"}
+                />
+              ) : null}
+              {/* 019 EARS-2 / EARS-17 — the KIND kicker, the canvas card's
+                `num` slot on the time plate (NOT a badge of its own). A long
+                kind title wraps inside the plate. Pure catalog copy. */}
+              {kindLabel ? (
                 <div
                   data-event-format-kicker=""
                   className={cn(
@@ -359,17 +371,7 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
                     plateInk,
                   )}
                 >
-                  {kindLabel ? (
-                    <span data-event-kind-label="">{kindLabel}</span>
-                  ) : null}
-                  {kindLabel && formatLabel ? " · " : null}
-                  {formatLabel ? (
-                    kindLabel ? (
-                      <span data-event-format-label="">{formatLabel}</span>
-                    ) : (
-                      formatLabel
-                    )
-                  ) : null}
+                  <span data-event-kind-label="">{kindLabel}</span>
                 </div>
               ) : null}
               <div
@@ -458,8 +460,7 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
             )}
           </h3>
 
-          {/* The ONE chip row of the canvas card. Venue (with the offline city
-            inside it), НМО, cost in Pul, the sign-up count and the seat state
+          {/* The ONE chip row of the canvas card. НМО, cost in Pul, the sign-up count and the seat state
             are all plain text chips here — the canvas has no second badge row,
             no glyph vocabulary and no separate facts strip. The row sits
             OUTSIDE every state branch on purpose: the sign-up count is required
@@ -471,14 +472,6 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
               data-event-chips=""
               className="mb-5 flex flex-wrap items-center gap-2"
             >
-              {venueChipLabel ? (
-                <span
-                  data-event-city={city ?? undefined}
-                  className={CHIP_CLASS}
-                >
-                  {venueChipLabel}
-                </span>
-              ) : null}
               {nmoLabel ? (
                 <span data-event-nmo="" className={CHIP_CLASS}>
                   {nmoLabel}

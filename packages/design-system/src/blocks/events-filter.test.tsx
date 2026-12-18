@@ -54,7 +54,7 @@ const EMPTY: AppliedFacets = defaultAppliedFacets();
 const OPTIONS: EventsFilterOptions = {
   format: [
     { id: "online", label: "Онлайн" },
-    { id: "offline", label: "Офлайн" },
+    { id: "offline", label: "Очно" },
     { id: "hybrid", label: "Гибрид" },
   ],
   kind: [
@@ -124,7 +124,7 @@ const LABELS: EventsFilterLabels = {
   kind: "Вид события",
   city: {
     ...combo("Город", "Любой город", "Добавить город", "Начните вводить город"),
-    hint: "Только для офлайн-событий",
+    hint: "Только для очных событий",
   },
   nmoOnly: "Только с НМО",
   direction: combo(
@@ -228,7 +228,7 @@ describe("EventsFilter — the doctor facet set (EARS-7, filterSet)", () => {
   it("EARS-7.1: city states its offline-only hint", () => {
     renderPanel();
     expect(
-      within(group("Город")).getByText("Только для офлайн-событий"),
+      within(group("Город")).getByText("Только для очных событий"),
     ).toBeInTheDocument();
   });
 
@@ -238,7 +238,7 @@ describe("EventsFilter — the doctor facet set (EARS-7, filterSet)", () => {
       applied: { ...EMPTY, kind: ["webinar"] },
     });
     await user.click(
-      within(group("Формат")).getByRole("button", { name: "Офлайн" }),
+      within(group("Формат")).getByRole("button", { name: "Очно" }),
     );
     expect(onChange).toHaveBeenLastCalledWith({
       ...EMPTY,

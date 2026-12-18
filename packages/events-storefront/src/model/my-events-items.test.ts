@@ -23,6 +23,7 @@ const COPY = {
   recordingCta: "Смотреть запись ↗",
   roomCta: "Войти в эфир",
   cancelled: "Отменено",
+  format: { online: "Онлайн", offline: "Очно", hybrid: "Очно и онлайн" },
 } as const;
 
 /** The server render and the first client render: the Moscow zone (gate row 26). */
@@ -292,5 +293,27 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
   it("014 EARS-9.6: an empty tab yields no items (the surface renders that tab's empty-state)", () => {
     expect(buildMyEventListItems([], "upcoming", CTX)).toEqual([]);
     expect(buildMyEventListItems([], "recordings", CTX)).toEqual([]);
+  });
+});
+
+describe("019 EARS-2 — the «Мои события» card carries its format mark", () => {
+  it("019 EARS-2: every row states its format with the catalog word", () => {
+    const rows = (["online", "offline", "hybrid"] as const).map(
+      (format, i) => ({
+        ...upcoming[1]!,
+        eventId: `4444444${i}-4444-4444-8444-444444444444`,
+        participationFormat: format,
+      }),
+    );
+    expect(
+      buildMyEventListItems(rows, "upcoming", CTX).map((item) => [
+        item.format,
+        item.formatLabel,
+      ]),
+    ).toEqual([
+      ["online", "Онлайн"],
+      ["offline", "Очно"],
+      ["hybrid", "Очно и онлайн"],
+    ]);
   });
 });

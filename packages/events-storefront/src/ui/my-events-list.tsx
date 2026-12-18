@@ -2,6 +2,7 @@
 
 import type { MyEventItem, MyEventsCounts, MyEventsTab } from "@ds/schemas";
 
+import { EVENT_FORMAT_WORDS } from "../copy/listing-copy";
 import { MY_EVENTS_COPY as COPY } from "../copy/my-events-copy";
 import type { EventsStorefrontHostConfig } from "../host-config";
 import { buildMyEventListItems } from "../model/my-events-items";
@@ -41,6 +42,7 @@ export function MyEventsList({
       recordingCta: COPY.recordingCta,
       roomCta: COPY.roomCta,
       cancelled: COPY.cancelled,
+      format: EVENT_FORMAT_WORDS,
     },
     routes,
     viewerZone,

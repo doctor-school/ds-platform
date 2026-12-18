@@ -239,6 +239,9 @@ export function buildFeedItems<Card extends EventsFeedCard>(
       speakers: card.speakers.map((name) => ({ name })),
       ...(card.specialties ? { specialties: card.specialties } : {}),
       kindLabel: card.kindTitle,
+      // 019 EARS-2 (Amendment 2026-12-17) — the format mark; the city rides
+      // inside it on the card, never as a chip of its own.
+      format: card.format,
       formatLabel: copy.card.format[card.format],
       ...(card.nmo ? { nmoLabel: copy.card.nmo } : {}),
       ...(card.pulCost
@@ -388,6 +391,11 @@ export function myEventsCut(
         time: `${time.time} ${time.zoneLabel}`,
         school: `${time.date}, ${time.weekdayShort} · ${event.school}`,
         title: event.title,
+        // 019 EARS-2 — the row's format mark (the read carries no city).
+        formatMark: {
+          format: event.participationFormat,
+          label: copy.card.format[event.participationFormat],
+        },
         liveLabel: copy.card.live,
       };
     });

@@ -11,8 +11,9 @@
 # compact month and the facet panel sit in a sticky column at 1024 px and wider.
 # Read under «— 2026-10-06» (no card action, no guest band), «— 2026-10-08» (the
 # colleagues' count on upcoming and live cards only), «— 2026-10-12» («Прошедшие»
-# pages by ten events), «— 2026-10-13» («Будущие» page by ten events too) and
-# «— 2026-10-13 — the live strip follows the applied scope» (#2907).
+# pages by ten events), «— 2026-10-13» («Будущие» page by ten events too),
+# «— 2026-10-13 — the live strip follows the applied scope» (#2907) and «— 2026-12-17»
+# (the format mark: Онлайн / Очно / Очно и онлайн, an icon with every word, #4803).
 # Route-level scenarios tagged EARS-2/3/4/7/8/9 are integration obligations of
 # EARS-1 / #1516. Their predecessor Issues prove route-independent components,
 # the API contract, query state, or state matrix and do not publish `/events`.
@@ -137,6 +138,19 @@ Feature: A doctor opens one screen and sees what is on now, what is on this week
       When the visitor presses the browser back button
       Then the previous feed state is rendered rather than the visitor leaving the feed
 
+    @EARS-2 @happy @rule
+    Scenario Outline: In-person, online and hybrid events read apart on the feed by an icon and a word
+      Given a visitor with no account
+      And the viewport is 1440 wide
+      When the visitor opens «События» with the format «<format>» applied
+      Then every card in the feed carries the format mark «<format>» drawn with <icons>
+
+      Examples:
+        | format        | icons              |
+        | Онлайн        | a camera           |
+        | Очно          | a pin              |
+        | Очно и онлайн | a pin and a camera |
+
     @EARS-10 @EARS-2 @happy
     Scenario: «Прошедшие» groups past events by month and leads to a recording
       Given a visitor with no account
@@ -174,7 +188,7 @@ Feature: A doctor opens one screen and sees what is on now, what is on this week
     Scenario: At 390 the facet panel sits behind a counted «Фильтры» control
       Given a visitor with no account
       And the viewport is 390 wide
-      When the visitor opens «События» with the formats «Онлайн» and «Гибрид» applied
+      When the visitor opens «События» with the formats «Онлайн» and «Очно и онлайн» applied
       Then the facet panel is collapsed behind a «Фильтры» control showing the count 2
       When the visitor opens that control
       Then the panel opens as a sheet whose facets are operable, closing on «Показать N событий»

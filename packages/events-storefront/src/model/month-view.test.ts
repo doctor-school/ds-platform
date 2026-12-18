@@ -52,8 +52,16 @@ describe("the month view (rows 53–55)", () => {
     const cells = gridWeeksOf(grid, links, MSK).flat();
     const day20 = cells.find((cell) => cell.dateLabel === "20")!;
     expect(day20.pills).toHaveLength(3);
-    expect(day20.pills![0]).toMatchObject({ live: true, time: "15:00 МСК", title: "Событие 4", href: "/events/e4" });
-    expect(day20.more).toEqual({ href: "/events?day=2026-10-20", label: "+2 ещё" });
+    expect(day20.pills![0]).toMatchObject({
+      live: true,
+      time: "15:00 МСК",
+      title: "Событие 4",
+      href: "/events/e4",
+    });
+    expect(day20.more).toEqual({
+      href: "/events?day=2026-10-20",
+      label: "+2 ещё",
+    });
     const todayCell = cells.find((cell) => cell.today)!;
     expect(todayCell.dateLabel).toBe("8 · сегодня");
     const first = cells.find((cell) => cell.dateLabel === "1" && cell.pills)!;
@@ -71,16 +79,23 @@ describe("the month view (rows 53–55)", () => {
       today,
     });
     const zone = "Asia/Yekaterinburg";
-    const day20 = gridWeeksOf(grid, links, zone).flat().find((cell) => cell.dateLabel === "20")!;
+    const day20 = gridWeeksOf(grid, links, zone)
+      .flat()
+      .find((cell) => cell.dateLabel === "20")!;
     // Online follows the viewer; offline keeps МСК — the feed card rule (004).
-    expect(day20.pills!.map((pill) => pill.time)).toEqual(["14:00 GMT+5", "13:00 МСК"]);
+    expect(day20.pills!.map((pill) => pill.time)).toEqual([
+      "14:00 GMT+5",
+      "13:00 МСК",
+    ]);
     const rows = agendaDaysOf(grid, links, EVENT, zone)[20]!.rows;
     expect(rows.map((row) => row.time)).toEqual(["14:00 GMT+5", "13:00 МСК"]);
   });
 
   it("NEW: below 1024 — dots per day and the agenda of the tapped day, its aria label in the host noun (row 55)", () => {
     const grid = buildMonthGrid({ month: "2026-10", entries: busyDay, today });
-    const day20 = dotWeeksOf(grid, EFIR).flat().find((cell) => cell.inMonth && cell.day === 20)!;
+    const day20 = dotWeeksOf(grid, EFIR)
+      .flat()
+      .find((cell) => cell.inMonth && cell.day === 20)!;
     expect(day20.dots).toEqual(["live", "event", "event"]);
     expect(day20.ariaLabel).toMatch(/, 5 эфиров$/);
     const agenda = agendaDaysOf(grid, links, EVENT, MSK);
@@ -88,21 +103,45 @@ describe("the month view (rows 53–55)", () => {
     expect(agenda[20]!.rows.find((row) => row.live)?.liveLabel).toBe("В эфире");
     expect(agenda[21]!.emptyText).toBe("В этот день событий нет");
     expect(defaultAgendaDay(grid)).toBe(8);
-    expect(defaultAgendaDay(buildMonthGrid({ month: "2026-12", entries: [entry(7, "2026-12-03T09:00:00.000Z")], today }))).toBe(3);
+    expect(
+      defaultAgendaDay(
+        buildMonthGrid({
+          month: "2026-12",
+          entries: [entry(7, "2026-12-03T09:00:00.000Z")],
+          today,
+        }),
+      ),
+    ).toBe(3);
   });
 
   it("NEW: the picker states each month's count, «архив» for an empty past month, and links every other month (row 54)", () => {
     const years = pickerYearsOf(
-      [["2026", [{ month: 10, count: 2 }, { month: 11, count: 0 }]]],
+      [
+        [
+          "2026",
+          [
+            { month: 10, count: 2 },
+            { month: 11, count: 0 },
+          ],
+        ],
+      ],
       "2026-10",
       EFIR,
       (month) => `/webinars?view=month&month=${month}`,
       today,
     );
     const months = years[0]!.months;
-    expect(months[9]).toMatchObject({ note: "2 эфира", current: true, muted: false });
+    expect(months[9]).toMatchObject({
+      note: "2 эфира",
+      current: true,
+      muted: false,
+    });
     expect(months[9]!.href).toBeUndefined();
-    expect(months[10]).toMatchObject({ note: "нет эфиров", muted: true, href: "/webinars?view=month&month=2026-11" });
+    expect(months[10]).toMatchObject({
+      note: "нет эфиров",
+      muted: true,
+      href: "/webinars?view=month&month=2026-11",
+    });
     expect(months[0]!.note).toBe("архив");
   });
 });
@@ -116,12 +155,18 @@ describe("NEW: defaultDisplayedMonth — the month the view opens on without an 
 
   it("«Прошедшие» opens on the month of the latest past event the (faceted) feed read holds", () => {
     expect(
-      defaultDisplayedMonth(read(["2026-08-03T09:00:00.000Z", "2026-07-30T09:00:00.000Z"]), "past", today),
+      defaultDisplayedMonth(
+        read(["2026-08-03T09:00:00.000Z", "2026-07-30T09:00:00.000Z"]),
+        "past",
+        today,
+      ),
     ).toBe("2026-08");
   });
 
   it("the latest event's month is the МСК month: 31 July 22:00 UTC is already August", () => {
-    expect(defaultDisplayedMonth(read(["2026-07-31T22:00:00.000Z"]), "past", today)).toBe("2026-08");
+    expect(
+      defaultDisplayedMonth(read(["2026-07-31T22:00:00.000Z"]), "past", today),
+    ).toBe("2026-08");
   });
 
   it("«Прошедшие» with no past event, or a failed read, opens on the current month", () => {
@@ -130,7 +175,13 @@ describe("NEW: defaultDisplayedMonth — the month the view opens on without an 
   });
 
   it("«Будущие» keeps opening on the current month", () => {
-    expect(defaultDisplayedMonth(read(["2026-12-01T09:00:00.000Z"]), "upcoming", today)).toBe("2026-10");
+    expect(
+      defaultDisplayedMonth(
+        read(["2026-12-01T09:00:00.000Z"]),
+        "upcoming",
+        today,
+      ),
+    ).toBe("2026-10");
   });
 });
 
@@ -139,7 +190,11 @@ describe("004 EARS-21 — a cancelled event on the month grid, dot grid and agen
     entry(1, "2026-10-21T09:00:00.000Z", "cancelled"),
     entry(2, "2026-10-21T12:00:00.000Z"),
   ];
-  const grid = buildMonthGrid({ month: "2026-10", today, entries: cancelledDay });
+  const grid = buildMonthGrid({
+    month: "2026-10",
+    today,
+    entries: cancelledDay,
+  });
 
   it("004 EARS-21: the grid keeps the cancelled pill on its day, muted, «Отменено · title», linking its page", () => {
     const cell = gridWeeksOf(grid, links, MSK)
@@ -171,5 +226,38 @@ describe("004 EARS-21 — a cancelled event on the month grid, dot grid and agen
       live: false,
       href: "/events/e1",
     });
+  });
+});
+
+describe("019 EARS-2 — the format on the month grid and the agenda", () => {
+  it("019 EARS-2: pills carry the format and its word; agenda rows its mark", () => {
+    const grid = buildMonthGrid({
+      month: "2026-10",
+      entries: [
+        entry(1, "2026-10-20T09:00:00.000Z", "published", "offline"),
+        entry(2, "2026-10-20T10:00:00.000Z", "published", "hybrid"),
+        entry(3, "2026-10-20T11:00:00.000Z"),
+      ],
+      today,
+    });
+    const day20 = gridWeeksOf(grid, links, MSK)
+      .flat()
+      .find((cell) => cell.dateLabel === "20")!;
+    expect(day20.pills!.map((pill) => [pill.format, pill.formatLabel])).toEqual(
+      [
+        ["offline", "Очно"],
+        ["hybrid", "Очно и онлайн"],
+        ["online", "Онлайн"],
+      ],
+    );
+    expect(
+      agendaDaysOf(grid, links, EVENT, MSK)[20]!.rows.map(
+        (row) => row.formatMark,
+      ),
+    ).toEqual([
+      { format: "offline", label: "Очно" },
+      { format: "hybrid", label: "Очно и онлайн" },
+      { format: "online", label: "Онлайн" },
+    ]);
   });
 });

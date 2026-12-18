@@ -4,6 +4,7 @@ import * as React from "react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ActionPlate,
   EmptyState,
   FeedCard,
   FeedCardSkeleton,
@@ -131,28 +132,19 @@ function ProjectsRetry() {
 
 function ProjectsPlate() {
   return (
-    <div
+    <ActionPlate
       data-projects-plate=""
-      className="mt-10 flex flex-wrap items-center justify-between gap-5 border-2 border-border bg-card p-6 shadow-lg layout:mt-16 layout:p-8"
+      title="Не нашли нужное направление?"
+      text="Проекты запускаются вместе с экспертами и партнёрами индустрии. Расскажите, какого направления не хватает."
+      className="mt-10 layout:mt-16"
     >
-      <div className="min-w-0 flex-1 basis-search">
-        <h2 className="text-lg font-extrabold tracking-title text-foreground">
-          Не нашли нужное направление?
-        </h2>
-        <p className="mt-2 max-w-panel-assurance text-sm leading-assurance text-muted-foreground">
-          Проекты запускаются вместе с экспертами и партнёрами индустрии.
-          Расскажите, какого направления не хватает.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <Button asChild variant="secondary">
-          <NextLink href={APPLY_HREF}>Предложить проект</NextLink>
-        </Button>
-        <Button asChild>
-          <NextLink href={INVESTORS_HREF}>Стать партнёром</NextLink>
-        </Button>
-      </div>
-    </div>
+      <Button asChild variant="secondary">
+        <NextLink href={APPLY_HREF}>Предложить проект</NextLink>
+      </Button>
+      <Button asChild>
+        <NextLink href={INVESTORS_HREF}>Стать партнёром</NextLink>
+      </Button>
+    </ActionPlate>
   );
 }
 

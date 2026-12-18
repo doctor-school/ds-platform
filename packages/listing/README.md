@@ -15,13 +15,19 @@ row: «List module» in
    `@ds/listing/server`, and take `alternates.canonical` from `listMetadata`.
 3. Render `PublicList` with the answer, the page's `ListSettings` and its own
    empty state. `ListSkeleton` draws the first load from the same settings.
+   A card that leads to its own page opens it through the router's link: after a
+   full page load «назад» meets the skeleton and loses the place in the list.
+
+The experts catalogue `apps/portal/app/experts/(catalog)/page.tsx` is the first
+page built this way.
 
 `ListSettings` holds functions (`renderItem`, `copy.noMatch`), so `PublicList` is
 rendered by the server page and the settings module carries no `"use client"`.
 
 A section that only pages its records mounts `PagedSection` and reads its length
 with `readShownCount`; it has no bar. When such a section cannot be read it shows
-`ListFailed` with its own `retry`; without one «Повторить» reads the page again.
+`ListFailed` with its own `retry`; without one «Повторить» reads the page again and
+`PublicList` then hands focus to the bar of the list it brought.
 
 ## Entry points
 

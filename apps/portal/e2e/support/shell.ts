@@ -33,6 +33,9 @@ export const NAV_BROADCASTS = "Эфиры";
 /** The Academy's second nav item, «Проекты» → the 030 catalog (030 EARS-10). */
 export const NAV_PROJECTS = "Проекты";
 export const PROJECTS_HREF = "/projects";
+/** The third one, «Эксперты» → the 031 catalogue (031 EARS-17). */
+export const NAV_EXPERTS = "Эксперты";
+export const EXPERTS_HREF = "/experts";
 
 /** The signed-in auth cluster's own link — canvas `user.links` line 209 (#2243). */
 export const MY_EVENTS_LABEL = "Мои события";

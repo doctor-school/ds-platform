@@ -246,9 +246,22 @@ test.describe("031 the expert page over the real API", () => {
     ).toBeVisible();
     await expect(page.locator("[data-expert-initials]")).toHaveText("СВ");
     await expect(page.locator("[data-expert-section]")).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Все эксперты" }),
+    ).toBeVisible();
     expect(
       (await page.getByRole("main").innerText()).split(/\n+/).filter(Boolean),
-    ).toEqual(["СВ", "ЭКСПЕРТ АКАДЕМИИ", "Соколовская Вера"]);
+    ).toEqual([
+      "Эксперты",
+      "/",
+      "Соколовская Вера",
+      "СВ",
+      "ЭКСПЕРТ АКАДЕМИИ",
+      "Соколовская Вера",
+      "Кто ещё стоит за Doctor.School",
+      "Другие эксперты Академии, их эфиры и проекты.",
+      "Все эксперты",
+    ]);
 
     await page.goto("/experts/golden-volume-expert-5");
     await expect(

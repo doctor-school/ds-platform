@@ -24,6 +24,7 @@ import {
   EmailConfirmCard,
   EmptyState,
   LifecycleStepper,
+  ActionPlate,
   ExpertCard,
   ExpertCardSkeleton,
   ExpertHero,
@@ -4866,6 +4867,61 @@ const FEED_ACADEMY_LOGO = (
   <span className="text-2xs font-extrabold text-tint-foreground">DS</span>
 );
 
+const ACTION_PLATE_PROPS: PropRow[] = [
+  {
+    name: "title / text",
+    type: "string / string",
+    required: true,
+    description: "What else there is, in a heading and one line.",
+  },
+  {
+    name: "children",
+    type: "ReactNode",
+    required: true,
+    description:
+      "One or more buttons; on a narrow plate they go under the text.",
+  },
+];
+
+/** 030 / 031 EARS-9, EARS-14 (#4828) — the plate that closes a page. */
+function ActionPlateSection() {
+  return (
+    <BlockSection
+      title="Закрывающий блок страницы"
+      exportsLine="ActionPlate — props: title · text · children; any div attribute"
+    >
+      <p className="text-sm text-muted-foreground">
+        The one plate that closes an Academy catalogue and the expert page
+        (academy-projects, academy-experts and academy-expert canvases).
+      </p>
+      <SubRow label="State matrix">
+        <div className="grid gap-6">
+          <StateCase label="one button">
+            <ActionPlate
+              title="Здесь может быть ваше имя"
+              text="Поделитесь опытом — в эфире, советом, идеей или своим проектом. Мы расскажем о вас здесь."
+            >
+              <Button>Присоединиться</Button>
+            </ActionPlate>
+          </StateCase>
+          <StateCase label="two buttons">
+            <ActionPlate
+              title="Участвуйте в проектах"
+              text="Предложите свой проект или поддержите идущий."
+            >
+              <Button>Подать заявку</Button>
+              <Button variant="outline">Инвесторам</Button>
+            </ActionPlate>
+          </StateCase>
+        </div>
+      </SubRow>
+      <SubRow label="Slots / props">
+        <PropsTable rows={ACTION_PLATE_PROPS} />
+      </SubRow>
+    </BlockSection>
+  );
+}
+
 const EXPERT_CARD_PROPS: PropRow[] = [
   {
     name: "href",
@@ -4873,6 +4929,13 @@ const EXPERT_CARD_PROPS: PropRow[] = [
     required: false,
     description:
       "The expert's page. With it the whole card is one link named by the person and the participation line is underlined; without it the card is plain.",
+  },
+  {
+    name: "linkComponent",
+    type: "ElementType",
+    required: false,
+    description:
+      "The link element of the host's router, so «назад» returns to the same place in a list; a plain <a> without it.",
   },
   {
     name: "name",
@@ -4987,7 +5050,7 @@ function ExpertCardSection() {
   return (
     <BlockSection
       title="Карточка эксперта"
-      exportsLine="ExpertCard — props: href · name · role · credentials · affiliation · photoUrl · initials · project; ExpertCardSkeleton"
+      exportsLine="ExpertCard — props: href · linkComponent · name · role · credentials · affiliation · photoUrl · initials · project; ExpertCardSkeleton"
     >
       <p className="text-sm text-muted-foreground">
         The ONE shared expert card (029 EARS-14), canvas
@@ -5025,6 +5088,13 @@ const EXPERT_PAGE_PROPS: PropRow[] = [
     required: true,
     description:
       "The person of the public read. An empty field leaves no line; credentials equal to the role are shown once; the biography is split into paragraphs at line breaks.",
+  },
+  {
+    name: "ExpertHero · catalogHref",
+    type: "string",
+    required: false,
+    description:
+      "The experts catalogue: draws the breadcrumb «Эксперты / name» above the person.",
   },
   {
     name: "ExpertSection · kicker / heading / headingId / children",
@@ -5121,6 +5191,9 @@ function ExpertPageSection() {
               <ExpertHero expert={expert} />
             </StateCase>
           ))}
+          <StateCase label="breadcrumb to the catalogue">
+            <ExpertHero expert={EXPERT_SAMPLE} catalogHref="#experts" />
+          </StateCase>
         </div>
       </SubRow>
       <SubRow label="ExpertSection + ExpertProjects">
@@ -5551,6 +5624,7 @@ export function BlocksView({ legalDocument, legalOthers }: BlocksViewProps) {
       <PointsPlateSection />
       <ExpertCardSection />
       <ExpertPageSection />
+      <ActionPlateSection />
       <FeedCardSection />
       <FeedRailSection />
       <AccountProfileCardSection />

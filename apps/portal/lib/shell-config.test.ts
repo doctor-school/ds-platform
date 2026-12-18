@@ -63,6 +63,7 @@ describe("§6.3: the academy chrome and the navigation model are one list", () =
     expect(config.nav).toEqual([
       { label: portalNav.discovery.label, href: portalNav.discovery.href },
       { label: portalNav.projects.label, href: portalNav.projects.href },
+      { label: portalNav.experts.label, href: portalNav.experts.href },
     ]);
     expect(LOGIN_HREF).toBe(portalNav.login.href);
     expect(PROFILE_HREF).toBe(portalNav.profile.href);
@@ -99,12 +100,13 @@ describe("008 EARS-2/12/13/14: the academy host config", () => {
     expect(ru.logo.href).toBe("/webinars");
   });
 
-  it("EARS-10: the nav and the footer sections carry «Проекты» → /projects after «Эфиры»", () => {
+  it("030 EARS-10, 031 EARS-17: the nav and the footer sections carry «Проекты» → /projects and «Эксперты» → /experts after «Эфиры», and the open section is marked", () => {
     expect(ru.nav).toEqual([
       { label: catalog.shell.navBroadcasts, href: "/webinars" },
       { label: "Проекты", href: "/projects" },
+      { label: "Эксперты", href: "/experts" },
     ]);
-    expect(catalog.shell.navProjects).toBe("Проекты");
+    expect(ru.markCurrentSection).toBe(true);
   });
 
   it("008 EARS-14 (#3733): the documents column lists documents, the privacy policy, then contacts — the doctor host's order and label", () => {

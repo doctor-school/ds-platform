@@ -130,7 +130,11 @@ function HeaderChrome({
           className="ml-auto hidden items-center gap-7 text-sm layout:flex"
         >
           {nav.map((item) => (
-            <HeaderNavLink key={item.href} item={item} />
+            <HeaderNavLink
+              key={item.href}
+              item={item}
+              markCurrent={config.markCurrentSection}
+            />
           ))}
           {/* …followed by the signed-in destinations, in the SAME nav group
               and the same link shape the canvas draws them in (line 33) — so
@@ -185,7 +189,11 @@ function HeaderChrome({
                 className="flex flex-col layout:hidden"
               >
                 {nav.map((item) => (
-                  <MobileNavRow key={item.href} item={item} />
+                  <MobileNavRow
+                    key={item.href}
+                    item={item}
+                    markCurrent={config.markCurrentSection}
+                  />
                 ))}
                 {/* …followed by the signed-in cluster's links (canvas line 50).
                     Rows, not a second cluster: 017 EARS-1 allows exactly ONE

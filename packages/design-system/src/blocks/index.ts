@@ -436,6 +436,9 @@ export {
   distinctCredentials,
 } from "./expert-card";
 export type { ExpertCardProps } from "./expert-card";
+// 030 / 031 — the closing plate of the Academy catalogues and the expert page.
+export { ActionPlate } from "./action-plate";
+export type { ActionPlateProps } from "./action-plate";
 // 031 EARS-2 / EARS-7 (#4827) — the header of the expert page and its sections
 // (`design-source/academy-expert.dc.html`).
 export { ExpertHero } from "./expert-hero";

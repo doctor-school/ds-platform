@@ -24,7 +24,7 @@ import { cn } from "../lib/utils";
  * colour to full-strength `primary-surface-foreground` and the active delta to
  * AA-safe `primary-surface-muted`; hover underline and focus ring stay intact.
  *
- * Five `variant` shapes:
+ * Six `variant` shapes:
  *  - `standalone` (default) — a nav/footer link: NO resting underline, relies on
  *    brand colour + hover-underline + focus ring (NN/g + WCAG: a standalone link
  *    may drop the resting underline when colour + hover + focus distinguish it);
@@ -32,6 +32,7 @@ import { cn } from "../lib/utils";
  *    against surrounding text (the WCAG "don't rely on colour alone" default);
  *  - `wrapper` — the link wraps non-text content (the storefront wordmark), so the
  *    hover underline has nothing to decorate and is suppressed;
+ *  - `footer-nav` — a standalone link that marks the open section;
  *  - `mobile-nav-row` — one full-bleed row of the mobile nav sheet;
  *  - `chip` — one bordered entry of a wrapping row of navigation chips.
  *
@@ -44,6 +45,10 @@ import { cn } from "../lib/utils";
  * of them is backed by a canvas (`design-source/ds-shell.dc.html`,
  * `design-source/doctor-lk-congress.dc.html`); the storefront chrome
  * composes them instead of re-styling this primitive at the call site (#2180).
+ *
+ * A nav link with `aria-current` (the open section) keeps its hover look at rest:
+ * on the navy band the underline at full-strength ink, in the mobile sheet the
+ * row's tint. No state of its own is invented.
  *
  * `asChild` (Radix `Slot`, same contract as `Button`) lets it wrap `next/link`:
  * `<Link asChild><NextLink href="…">…</NextLink></Link>` so routing stays with
@@ -71,7 +76,7 @@ const linkVariants = cva(
         // `primary-action` IS the band colour and painted the label invisible
         // (#1007).
         "header-nav":
-          "text-header-foreground no-underline opacity-80 active:text-header-foreground active:opacity-60",
+          "text-header-foreground no-underline opacity-80 active:text-header-foreground active:opacity-60 aria-[current]:underline aria-[current]:opacity-100",
         // Page ink: a link that reads as a ROW of a surface (the mobile nav
         // sheet, canvas line 46) rather than as an inline action.
         neutral: "text-foreground",
@@ -89,9 +94,13 @@ const linkVariants = cva(
         // A link that WRAPS non-text content (the wordmark, canvas line 19):
         // there is no text to underline, so the hover affordance is suppressed.
         wrapper: "hover:no-underline",
+        // A link of the footer's sections list (`ds-shell.dc.html` line 85); the
+        // open section keeps the hover underline.
+        "footer-nav": "aria-[current]:underline",
         // One row of the mobile nav sheet (canvas line 46): a full-bleed target
         // with the surface tint on hover instead of an underline.
-        "mobile-nav-row": "px-4 py-3 hover:bg-muted hover:no-underline",
+        "mobile-nav-row":
+          "px-4 py-3 hover:bg-muted hover:no-underline aria-[current]:bg-muted",
         // A navigation chip — one entry of a wrapping row of links
         // (`design-source/doctor-feed.dc.html` «d-feed · смежные области»): the
         // filter chip's resting look (2px `chip-border` frame, `tint-foreground`

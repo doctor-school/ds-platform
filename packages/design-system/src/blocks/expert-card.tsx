@@ -32,6 +32,8 @@ export const EXPERT_CARD_COPY = {
 export interface ExpertCardProps {
   /** The expert's page; the whole card links to it. Absent — no link. */
   href?: string | undefined;
+  /** The link element of the host's router; a plain `<a>` without it. */
+  linkComponent?: React.ElementType<React.ComponentProps<"a">> | undefined;
   /** The full display name. */
   name: string;
   /** `professional_role` — who the expert is, in their own words; empty renders no line. */
@@ -70,6 +72,7 @@ const LONG_WORDS = "break-words hyphens-auto [hyphenate-limit-chars:16_6_6]";
 
 export function ExpertCard({
   href,
+  linkComponent: CardLink = "a",
   name,
   role,
   credentials,
@@ -175,7 +178,7 @@ export function ExpertCard({
     );
   }
   return (
-    <a
+    <CardLink
       data-expert-card=""
       href={href}
       aria-labelledby={nameId}
@@ -185,7 +188,7 @@ export function ExpertCard({
       )}
     >
       {body}
-    </a>
+    </CardLink>
   );
 }
 

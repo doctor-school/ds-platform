@@ -93,6 +93,11 @@ export interface StorefrontShellConfig {
   search: { placeholder: string; action: string } | null;
   /** The top nav, in order. Rendered verbatim on desktop and in the mobile menu. */
   nav: readonly ShellLink[];
+  /**
+   * Mark the nav item whose section is open, in the header and in the footer
+   * (031 EARS-17, Academy). Absent — no mark and no client-navigation hook.
+   */
+  markCurrentSection?: true;
   footer: {
     /** Column heading over the {@link StorefrontShellConfig.nav} repeat («Разделы»). */
     navTitle: string;
@@ -210,6 +215,9 @@ export type ShellProductDifference = {
  * shell canvas (`design-source/ds-shell.dc.html`, `search: true` / `false`),
  * which the owner accepted when the shared shell shipped (#2180, Stage-B on PR
  * #2198); 017 EARS-1 names the search target as a host value.
+ *
+ * `markCurrentSection`: the Academy marks the open section in the menu and the
+ * footer (031 EARS-17); the doctor storefront has no such requirement.
  */
 export const SHELL_PRODUCT_DIFFERENCE_FIELDS: readonly ShellProductDifference[] =
   [
@@ -219,5 +227,11 @@ export const SHELL_PRODUCT_DIFFERENCE_FIELDS: readonly ShellProductDifference[] 
       clauses: ["017 EARS-1"],
       decision:
         "design-source/ds-shell.dc.html host map (search: doctor true, academy false), accepted at #2180 (owner Stage-B on PR #2198)",
+    },
+    {
+      field: "markCurrentSection",
+      spec: "apps/docs/content/specs/features/017-doctor-shell-specialties/017-requirements-en.md",
+      clauses: ["031 EARS-17"],
+      decision: "spec 031 for the Academy alone, #1801",
     },
   ];

@@ -166,9 +166,9 @@
       "remotePath": "project/doctor-congress.dc.html"
     },
     "doctor-course.dc.html": {
-      "sha256": "0f7ff57892ffd40fc891d944d7ab8063bd0d31b845d6281c4d560e4c1cc5beb2",
-      "pulledSha256": "b04d2df5d7a43c4704ce7eb2ac0a12eb94c84994a0458619f470ed9cd250ba77",
-      "pulledAt": "2026-12-16T06:59:48.138Z",
+      "sha256": "56d1341077b81d4b3bf35e65ef438b185a8258ce50f4419d599bf9660b0ddf77",
+      "pulledSha256": "b663c38ab0c99de5cdde2ed571b6e52e13db91eb2d59f0585427323df5de7833",
+      "pulledAt": "2026-12-18T06:58:10.493Z",
       "remotePath": "project/doctor-course.dc.html"
     },
     "doctor-docs.dc.html": {

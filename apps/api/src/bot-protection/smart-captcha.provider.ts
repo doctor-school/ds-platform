@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 
+import { boundedFetch } from "../outside-call/bounded-fetch.js";
 import type {
   BotProtection,
   BotProtectionAction,
@@ -9,7 +10,12 @@ import type {
 /** Subset of `fetch` the adapter needs — narrowed so the spec can inject a fake. */
 export type FetchLike = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body: string },
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body: string;
+    signal?: AbortSignal;
+  },
 ) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 
 export interface SmartCaptchaConfig {
@@ -40,7 +46,12 @@ export interface SmartCaptchaConfig {
   testToken?: string | undefined;
   /** Injected for tests; defaults to the global `fetch`. */
   fetchImpl?: FetchLike | undefined;
+  /** Injected for tests; defaults to {@link CAPTCHA_LIMIT_MS}. */
+  limitMs?: number | undefined;
 }
+
+/** The longest one validation may take (#4883); past it the check fails closed. */
+export const CAPTCHA_LIMIT_MS = 5_000;
 
 /** Shape of the Yandex SmartCaptcha validation response. */
 interface YandexValidateResponse {
@@ -66,7 +77,16 @@ export class SmartCaptchaProvider implements BotProtection {
   private readonly fetchImpl: FetchLike;
 
   constructor(private readonly config: SmartCaptchaConfig) {
-    this.fetchImpl = config.fetchImpl ?? (globalThis.fetch as FetchLike);
+    this.fetchImpl = boundedFetch(
+      (config.fetchImpl ?? globalThis.fetch) as Parameters<
+        typeof boundedFetch
+      >[0],
+      {
+        dependency: "captcha",
+        limitMs: config.limitMs ?? CAPTCHA_LIMIT_MS,
+        onDeadline: () => new Error("no answer in time"),
+      },
+    );
   }
 
   async verify(

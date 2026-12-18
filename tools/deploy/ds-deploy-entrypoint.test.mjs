@@ -685,6 +685,69 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.match(log("sudo"), /python3 -I -c /, "validated and extracted by tarfile");
   });
 
+  it("4883: the api and IdP logs of the run are kept beside the report, never printed", () => {
+    setRole("stage");
+    const docker = join(stubs, "docker");
+    writeFileSync(
+      docker,
+      '#!/usr/bin/env bash\necho "$*" >> "$STUB_DIR/docker.log"\necho "out of ${@: -1}"\necho "err of ${@: -1}" >&2\n',
+    );
+    chmodSync(docker, 0o755);
+    const r = run(`upload-report ${SHA} ${ATTEMPT}`, {
+      input: tarArchive([{ name: "results.json", body: "{}" }]),
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `ds-deploy-entrypoint: report ${SHA} ${ATTEMPT} stored\n`);
+    assert.equal(r.stderr, "");
+    const logs = join(root, "var/lib/ds-platform/e2e-reports", SHA, ATTEMPT, "service-logs");
+    for (const name of ["main-api", "stg-infra-idp-1"]) {
+      assert.equal(readFileSync(join(logs, `${name}.log`), "utf8"), `out of ${name}\nerr of ${name}\n`);
+      assert.equal(statSync(join(logs, `${name}.log`)).mode & 0o777, 0o600);
+    }
+    assert.equal(statSync(logs).mode & 0o777, 0o700);
+    for (const line of log("docker").trimEnd().split("\n"))
+      assert.match(line, /^logs --timestamps --since 130m \S+$/);
+    const sudo = log("sudo").split("\n");
+    assert.ok(sudo.includes(`install -d -m 0700 -o root -g root ${logs}`), "the dir is root's");
+    for (const name of ["main-api", "stg-infra-idp-1"]) {
+      assert.ok(sudo.includes(`install -m 0600 -o root -g root /dev/null ${logs}/${name}.log`), "the file is root's");
+      assert.ok(sudo.includes(`timeout 30 docker logs --timestamps --since 130m ${name}`));
+    }
+  });
+
+  it("4883: a log that cannot be saved leaves one line without its content, and the upload succeeds", () => {
+    setRole("stage");
+    const docker = join(stubs, "docker");
+    const upload = (attempt) =>
+      run(`upload-report ${SHA} ${attempt}`, { input: tarArchive([{ name: "results.json", body: "{}" }]) });
+    const dest = (attempt) => join(root, "var/lib/ds-platform/e2e-reports", SHA, attempt);
+    const check = (attempt, r, lost) => {
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout, `ds-deploy-entrypoint: report ${SHA} ${attempt} stored\n`);
+      assert.equal(r.stderr, `ds-deploy-entrypoint: service logs not saved or incomplete: ${lost}\n`);
+      assert.equal(readFileSync(join(dest(attempt), "results.json"), "utf8"), "{}");
+    };
+
+    // One container is gone: the other one's log is still kept.
+    writeFileSync(
+      docker,
+      '#!/usr/bin/env bash\n[[ ${@: -1} == main-api ]] && { echo "typed.person@example.test" >&2; exit 1; }\necho "idp line"\n',
+    );
+    chmodSync(docker, 0o755);
+    check(ATTEMPT, upload(ATTEMPT), "main-api");
+    assert.equal(readFileSync(join(dest(ATTEMPT), "service-logs/stg-infra-idp-1.log"), "utf8"), "idp line\n");
+
+    // The dir itself cannot be made.
+    const second = "attempt-2-run-4883";
+    writeFileSync(
+      join(stubs, "install"),
+      '#!/usr/bin/env bash\n[[ ${@: -1} == */service-logs ]] && exit 1\nPATH=${PATH#*:} exec install "$@"\n',
+    );
+    chmodSync(join(stubs, "install"), 0o755);
+    check(second, upload(second), "main-api stg-infra-idp-1");
+    assert.equal(existsSync(join(dest(second), "service-logs")), false);
+  });
+
   it("4250: a re-run on the same SHA lands beside the failed attempt, and a stored attempt is never overwritten", () => {
     setRole("stage");
     const reports = join(root, "var/lib/ds-platform/e2e-reports");

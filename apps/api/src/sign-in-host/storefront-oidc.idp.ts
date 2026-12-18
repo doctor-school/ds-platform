@@ -1,5 +1,15 @@
 import { Logger } from "@nestjs/common";
 import type { FetchLike } from "../auth/idp/zitadel.idp.js";
+import {
+  IDP_CALL_LIMITS,
+  IdpDeadlineError,
+  type IdpCallLimits,
+} from "../auth/idp/idp.types.js";
+import {
+  boundedFetch,
+  type BoundedFetch,
+} from "../outside-call/bounded-fetch.js";
+import { isDeadlineFailure } from "../outside-call/deadline-failure.js";
 import type { LinkedRefreshResult } from "../auth/session/shared-session.js";
 import {
   buildClientAssertion,
@@ -42,7 +52,11 @@ export interface StorefrontTokens {
 export interface StorefrontOidcIdp {
   /** Zitadel's authorize endpoint (`<issuer>/oauth/v2/authorize`), the storefront entry's redirect target. */
   authorizeEndpoint(): string;
-  /** `null` on any refusal: the code is spent, foreign, expired, the verifier wrong, the ID token invalid. */
+  /**
+   * `null` on any refusal: the code is spent, foreign, expired, the verifier
+   * wrong, the ID token invalid. Throws when Zitadel gave no answer in time
+   * (#4883).
+   */
   redeemCode(input: CodeRedemption): Promise<StorefrontTokens | null>;
   /**
    * 003 EARS-8 (amended) / EARS-9 — rotate a linked session's refresh token
@@ -87,7 +101,7 @@ interface TokenResponse {
 type TokenCallResult =
   | { kind: "ok"; data: TokenResponse }
   | { kind: "invalid_grant" }
-  | { kind: "failed" };
+  | { kind: "failed"; deadline?: IdpDeadlineError };
 
 export interface ZitadelStorefrontOidcConfig {
   /** The Zitadel issuer — the token endpoint's base, the assertion `aud` and the ID token `iss`. */
@@ -96,11 +110,12 @@ export interface ZitadelStorefrontOidcConfig {
   readonly keys: ReadonlyMap<string, ClientKey>;
   readonly fetchImpl?: FetchLike;
   readonly clock?: () => Date;
+  readonly limits?: IdpCallLimits;
 }
 
 export class ZitadelStorefrontOidc implements StorefrontOidcIdp {
   private readonly logger = new Logger(ZitadelStorefrontOidc.name);
-  private readonly fetchImpl: FetchLike;
+  private readonly fetchImpl: BoundedFetch;
   private readonly clock: () => Date;
   private readonly issuer: string;
   private jwks: Jwks | null = null;
@@ -109,7 +124,14 @@ export class ZitadelStorefrontOidc implements StorefrontOidcIdp {
   private lastJwksFetchAtMs = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly config: ZitadelStorefrontOidcConfig) {
-    this.fetchImpl = config.fetchImpl ?? (globalThis.fetch as FetchLike);
+    this.fetchImpl = boundedFetch(
+      config.fetchImpl ?? (globalThis.fetch as FetchLike),
+      {
+        dependency: "idp",
+        limitMs: (config.limits ?? IDP_CALL_LIMITS).callMs,
+        onDeadline: (step, limitMs) => new IdpDeadlineError(step, limitMs),
+      },
+    );
     this.clock = config.clock ?? (() => new Date());
     this.issuer = config.issuer.replace(/\/$/, "");
   }
@@ -125,6 +147,7 @@ export class ZitadelStorefrontOidc implements StorefrontOidcIdp {
       redirect_uri: input.redirectUri,
       code_verifier: input.codeVerifier,
     });
+    if (call.kind === "failed" && call.deadline) throw call.deadline;
     const data = call.kind === "ok" ? call.data : null;
     if (!data?.access_token || !data.refresh_token || !data.id_token)
       return null;
@@ -201,11 +224,14 @@ export class ZitadelStorefrontOidc implements StorefrontOidcIdp {
         `storefront token call refused with HTTP ${res.status}; not a reuse verdict`,
       );
       return { kind: "failed" };
-    } catch {
+    } catch (error) {
       this.logger.warn(
         "storefront token call failed in transport; not a reuse verdict",
       );
-      return { kind: "failed" };
+      return {
+        kind: "failed",
+        ...(error instanceof IdpDeadlineError ? { deadline: error } : {}),
+      };
     }
   }
 
@@ -221,7 +247,7 @@ export class ZitadelStorefrontOidc implements StorefrontOidcIdp {
     // reaches the key fetch.
     const pre = precheckLogoutToken(token, opts);
     if (!pre) return null;
-    const jwks = await this.keysFor(pre.kid);
+    const jwks = await this.keysFor(pre.kid).catch(() => null);
     return jwks ? verifyLogoutToken(token, { ...opts, jwks }) : null;
   }
 
@@ -279,7 +305,8 @@ export class ZitadelStorefrontOidc implements StorefrontOidcIdp {
       return Array.isArray(data.keys)
         ? { keys: data.keys as Jwks["keys"] }
         : null;
-    } catch {
+    } catch (error) {
+      if (isDeadlineFailure(error)) throw error;
       return null;
     }
   }

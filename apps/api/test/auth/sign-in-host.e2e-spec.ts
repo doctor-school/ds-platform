@@ -6365,8 +6365,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           FAKE_VALID_CODE,
           "Bb2!another-long-pw",
         );
-        const firstSession = await complete.mock.results[0]!.value;
-        const lastSession = await complete.mock.results[1]!.value;
+        const firstSession = (await complete.mock.results[0]!.value)?.session;
+        const lastSession = (await complete.mock.results[1]!.value)?.session;
         expect(firstSession?.sub).toBe(oldRecords[0]!.session.sub);
         expect(lastSession?.sub).toBe(firstSession!.sub);
         expect(lastSession!.zitadelSessionId).not.toBe(

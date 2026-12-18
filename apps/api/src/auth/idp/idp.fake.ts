@@ -16,6 +16,7 @@ import {
   type IdpProjectGrant,
   type IdpProjectGrantHolder,
   type IdpSession,
+  type PasswordResetSubmission,
   type IdpTokens,
   type IdpUser,
   type IdpUserChange,
@@ -1133,7 +1134,7 @@ export class FakeIdpClient implements IdpClient {
     identifier: string,
     code: string,
     newPassword: string,
-  ): Promise<IdpSession | null> {
+  ): Promise<PasswordResetSubmission | null> {
     const record =
       this.byEmail.get(identifier.toLowerCase()) ??
       this.confirmedPhoneRecord(identifier);
@@ -1149,7 +1150,10 @@ export class FakeIdpClient implements IdpClient {
     // shape passwordLogin yields) so the BFF mints a fresh session via the shared
     // establishment hop. The fake is no more permissive than the real adapter,
     // which likewise mints a post-reset session only after the password is set.
-    return Promise.resolve(this.checkedSession(record.sub));
+    return Promise.resolve({
+      sub: record.sub,
+      session: this.checkedSession(record.sub),
+    });
   }
 
   /** Test accessor: how many failed password checks the fake recorded for `identifier`. */

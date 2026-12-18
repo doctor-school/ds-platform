@@ -2,9 +2,16 @@ import { randomBytes } from "node:crypto";
 import { Logger } from "@nestjs/common";
 import { DrizzleQueryError } from "drizzle-orm";
 import type { Mailer } from "../../mailer/mailer.types.js";
+import {
+  boundedFetch,
+  type BoundedFetch,
+} from "../../outside-call/bounded-fetch.js";
+import { isDeadlineFailure } from "../../outside-call/deadline-failure.js";
 import { describeSyncFailure } from "../sync-failure.js";
 import {
+  IDP_CALL_LIMITS,
   IdpAmbiguousEmailError,
+  IdpDeadlineError,
   IdpInvalidArgumentError,
   IdpPasswordPolicyError,
   IdpUnavailableError,
@@ -17,9 +24,11 @@ import {
   type EmailCodeSubmission,
   type EmailCodeTrigger,
   type EmailLoginOutcome,
+  type IdpCallLimits,
   type IdpClaims,
   type IdpClient,
   type IdpSession,
+  type PasswordResetSubmission,
   type IdpTokens,
   type IdpProjectGrant,
   type IdpProjectGrantHolder,
@@ -137,6 +146,8 @@ export interface ZitadelConfig {
   registeredEmails?: RegisteredEmailDirectory | undefined;
   /** Injected for tests; defaults to the global `fetch`. */
   fetchImpl?: FetchLike | undefined;
+  /** Injected for tests; defaults to {@link IDP_CALL_LIMITS}. */
+  limits?: IdpCallLimits | undefined;
 }
 
 /**
@@ -211,7 +222,8 @@ function codeSendFailureLine(
   // The account mirror is a store as well: its lookup fails as a query error.
   if (step === "store" || error instanceof DrizzleQueryError)
     return line("store", detail);
-  if (deadlinePassed) return line("deadline");
+  if (deadlinePassed || error instanceof IdpDeadlineError)
+    return line("deadline");
   // A 2xx whose body is not JSON carries no code either.
   if (step === "issue" && error instanceof SyntaxError)
     return line("no_code", detail);
@@ -322,7 +334,14 @@ function parseIdpClaims(idToken: string): IdpClaims {
  */
 export class ZitadelIdpClient implements IdpClient {
   private readonly logger = new Logger(ZitadelIdpClient.name);
-  private readonly fetchImpl: FetchLike;
+  private readonly fetchImpl: BoundedFetch;
+  /**
+   * No limit of ours (#4883), only for two writes: the code check of
+   * {@link verifyEmail} and the password write of {@link completePasswordReset}.
+   * They cannot be undone, and cut off, their outcome would be unknown.
+   */
+  private readonly unboundedFetch: FetchLike;
+  private readonly limits: IdpCallLimits;
 
   /**
    * Shared store for the live OTP-login challenges captured between the two
@@ -360,7 +379,13 @@ export class ZitadelIdpClient implements IdpClient {
     private readonly config: ZitadelConfig,
     otpChallengeStore?: OtpChallengeStore,
   ) {
-    this.fetchImpl = config.fetchImpl ?? (globalThis.fetch as FetchLike);
+    this.limits = config.limits ?? IDP_CALL_LIMITS;
+    this.unboundedFetch = config.fetchImpl ?? (globalThis.fetch as FetchLike);
+    this.fetchImpl = boundedFetch(this.unboundedFetch, {
+      dependency: "idp",
+      limitMs: this.limits.callMs,
+      onDeadline: (step, limitMs) => new IdpDeadlineError(step, limitMs),
+    });
     // Default to a private in-memory store — the exact pre-#410 instance-Map
     // behavior — so direct construction (unit specs) needs no wiring; the
     // module binding always passes the shared store explicitly.
@@ -542,11 +567,15 @@ export class ZitadelIdpClient implements IdpClient {
 
     let res;
     try {
-      res = await this.fetchImpl(this.url("/v2/users/new"), {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify(body),
-      });
+      res = await this.fetchImpl(
+        this.url("/v2/users/new"),
+        {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify(body),
+        },
+        this.limits.longMs,
+      );
     } catch (err) {
       // A network/transport failure (fetch rejects) is an infra fault, not a
       // deterministic rejection — surface it as {@link IdpUnavailableError} so the
@@ -896,7 +925,7 @@ export class ZitadelIdpClient implements IdpClient {
     // the send, but the verify path is corrected in the same change because the
     // round-trip the live test asserts (send → fetch code from Mailpit → verify)
     // is otherwise unprovable; the identical custom-verb→REST-verb rename applies.
-    const res = await this.fetchImpl(
+    const res = await this.unboundedFetch(
       this.url(`/v2/users/${sub}/email/verify`),
       {
         method: "POST",
@@ -1629,29 +1658,48 @@ export class ZitadelIdpClient implements IdpClient {
     identifier: string,
     code: string,
     newPassword: string,
-  ): Promise<IdpSession | null> {
+  ): Promise<PasswordResetSubmission | null> {
     // Zitadel User v2: POST /v2/users/{userId}/password with the verificationCode
     // from the reset flow sets the new password. A non-2xx (bad/expired code) or
     // an unknown identifier both resolve to `null` — indistinguishable, generic
     // (EARS-16). The IdP owns the password and the code check (design §2).
     const userId = await this.resolveSignInUserId(identifier);
     if (!userId) return null;
-    const res = await this.fetchImpl(this.url(`/v2/users/${userId}/password`), {
-      method: "POST",
-      headers: this.headers(),
-      body: JSON.stringify({
-        newPassword: { password: newPassword },
-        verificationCode: code,
-      }),
-    });
+    const res = await this.unboundedFetch(
+      this.url(`/v2/users/${userId}/password`),
+      {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({
+          newPassword: { password: newPassword },
+          verificationCode: code,
+        }),
+      },
+    );
     if (!res.ok) return null;
+    // From here on the password has changed: whatever the session step does, the
+    // caller learns the subject and ends its older sessions (#4883).
+    return {
+      sub: userId,
+      session: await this.sessionAfterReset(
+        identifier,
+        userId,
+        newPassword,
+      ).catch(() => null),
+    };
+  }
+
+  private async sessionAfterReset(
+    identifier: string,
+    userId: string,
+    newPassword: string,
+  ): Promise<IdpSession | null> {
     // #221: auto-login after reset — create a CHECKED session for the subject by
     // running the same password check `passwordLogin` does, now with the
     // just-set password. `POST /v2/sessions` with a `user` + `password` check
     // returns `sessionId` + `sessionToken`; #143 threads that token through the
     // returned {@link IdpSession} handle (no adapter cache) so the BFF mints a
-    // fresh session via the shared establishment hop. A failure here falls through
-    // to a fresh login rather than a bare 500: we return null only if no session
+    // fresh session via the shared establishment hop. `null` only if no session
     // could be checked.
     const sessionRes = await this.fetchImpl(this.url("/v2/sessions"), {
       method: "POST",
@@ -1937,7 +1985,8 @@ export class ZitadelIdpClient implements IdpClient {
           trigger === "re-registration"
             ? async (to: string, code: string) => {
                 const passwordKept =
-                  (await this.hasPassword(user.userId)) ?? true;
+                  (await this.hasPassword(user.userId).catch(() => null)) ??
+                  true;
                 await this.requireMailer().sendReRegistrationCodeEmail(
                   to,
                   code,
@@ -2063,22 +2112,35 @@ export class ZitadelIdpClient implements IdpClient {
       // survives the first accepted code. Zitadel v4.15 serves no password
       // removal (DELETE on the password resource is 405, proven live #2556), so
       // invalidation is SetPassword with a random, never-recorded value.
-      if (
-        (submitted !== undefined || invalidate) &&
-        !(await this.replacePreVerificationPassword(user.userId, submitted))
-      ) {
-        return { sub: user.userId, verifiedNow: true, session: null };
+      const verified = { sub: user.userId, verifiedNow: true };
+      if (submitted !== undefined || invalidate) {
+        const outcome = await this.replacePreVerificationPassword(
+          user.userId,
+          submitted,
+        );
+        if (outcome === "unanswered")
+          return { ...verified, session: null, unanswered: true };
+        if (outcome === "failed") return { ...verified, session: null };
       }
-      const session = await this.armAndCompleteEmailOtpSession(user.userId);
-      return { sub: user.userId, verifiedNow: true, session };
-    } catch {
+      try {
+        const session = await this.armAndCompleteEmailOtpSession(user.userId);
+        return { ...verified, session };
+      } catch {
+        // #4883: the address is verified already, so the caller must still flip
+        // the mirror and revoke (EARS-41) before it answers as unavailable.
+        return { ...verified, session: null, unanswered: true };
+      }
+    } catch (error) {
+      // #4883: no answer in time is not a wrong code.
+      if (isDeadlineFailure(error)) throw error;
       return null;
     }
   }
 
   /**
    * `true`/`false` when Zitadel lists (or does not list) a password method for
-   * the user; `null` when the list could not be read.
+   * the user; `null` when the list could not be read. Throws when the IdP gave
+   * no answer in time (#4883).
    */
   private async hasPassword(userId: string): Promise<boolean | null> {
     try {
@@ -2091,7 +2153,8 @@ export class ZitadelIdpClient implements IdpClient {
       return (data.authMethodTypes ?? []).includes(
         "AUTHENTICATION_METHOD_TYPE_PASSWORD",
       );
-    } catch {
+    } catch (error) {
+      if (isDeadlineFailure(error)) throw error;
       return null;
     }
   }
@@ -2103,14 +2166,16 @@ export class ZitadelIdpClient implements IdpClient {
    * the replacement is retried: the submitted password twice, then a random,
    * never-recorded value twice — the registrant can always set a password later
    * through reset (EARS-11/12), but a squatter's password must not outlive the
-   * owner's first code. `false` only when every attempt failed: the caller then
-   * issues no session, and the error log names the account so an operator can
-   * force a reset.
+   * owner's first code. `failed` (`unanswered` when the last attempt got no
+   * answer in time) only when every attempt failed: the caller then issues no
+   * session, and the error log names the account so an operator can force a
+   * reset.
    */
   private async replacePreVerificationPassword(
     userId: string,
     submitted: string | undefined,
-  ): Promise<boolean> {
+  ): Promise<"replaced" | "failed" | "unanswered"> {
+    let unanswered = false;
     const attempts = [
       ...(submitted === undefined ? [] : [submitted, submitted]),
       ZitadelIdpClient.unrecordedPassword(),
@@ -2118,15 +2183,17 @@ export class ZitadelIdpClient implements IdpClient {
     ];
     for (const password of attempts) {
       try {
-        if (await this.setPassword(userId, password)) return true;
-      } catch {
+        unanswered = false;
+        if (await this.setPassword(userId, password)) return "replaced";
+      } catch (error) {
         // A network fault is one more failed attempt.
+        unanswered = isDeadlineFailure(error);
       }
     }
     this.logger.error(
       `003 EARS-41: the pre-verification password of Zitadel user ${userId} could not be replaced after its first email verification; no session was issued — force a password reset for this account`,
     );
-    return false;
+    return unanswered ? "unanswered" : "failed";
   }
 
   /** Management SetPassword (no current password, no code) — `true` on 2xx. */
@@ -2521,10 +2588,11 @@ export class ZitadelIdpClient implements IdpClient {
             `zitadel user-grant search incomplete: stopped after ${request - 1} pages (#4447)`,
           );
         }
-        const page = await this.searchUserGrantsPage(orgId, {
-          query: { offset, limit },
-          queries,
-        });
+        const page = await this.searchUserGrantsPage(
+          orgId,
+          { query: { offset, limit }, queries },
+          this.limits.longMs,
+        );
         total = page.total ?? total;
         if (total !== undefined) required = Math.min(required ?? total, total);
         for (const grant of page.grants) {
@@ -2560,6 +2628,7 @@ export class ZitadelIdpClient implements IdpClient {
   private async searchUserGrantsPage(
     orgId: string,
     body: Record<string, unknown>,
+    limitMs = this.limits.callMs,
   ): Promise<{ grants: ZitadelUserGrant[]; total: number | undefined }> {
     let res: Awaited<ReturnType<FetchLike>>;
     try {
@@ -2570,6 +2639,7 @@ export class ZitadelIdpClient implements IdpClient {
           headers: { ...this.headers(), "x-zitadel-orgid": orgId },
           body: JSON.stringify(body),
         },
+        limitMs,
       );
     } catch (cause) {
       throw new IdpUnavailableError(
@@ -3247,13 +3317,17 @@ export class ZitadelIdpClient implements IdpClient {
           `zitadel listUsers incomplete: stopped after ${request - 1} pages with ${bySub.size} of ${total ?? "an unreported number of"} users (#4447)`,
         );
       }
-      const res = await this.fetchImpl(this.url("/v2/users"), {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({
-          query: { offset: String(offset), limit: PAGE_LIMIT, asc: true },
-        }),
-      });
+      const res = await this.fetchImpl(
+        this.url("/v2/users"),
+        {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify({
+            query: { offset: String(offset), limit: PAGE_LIMIT, asc: true },
+          }),
+        },
+        this.limits.longMs,
+      );
       if (!res.ok) {
         throw new Error(
           `zitadel listUsers failed: HTTP ${res.status} (enumeration must not be read as an empty user set — #753)`,
@@ -3287,14 +3361,18 @@ export class ZitadelIdpClient implements IdpClient {
   }
 
   async listUsersBySub(subs: readonly string[]): Promise<IdpUser[]> {
-    const res = await this.fetchImpl(this.url("/v2/users"), {
-      method: "POST",
-      headers: this.headers(),
-      body: JSON.stringify({
-        query: { limit: USER_SEARCH_LIMIT },
-        queries: [{ inUserIdsQuery: { userIds: [...subs] } }],
-      }),
-    });
+    const res = await this.fetchImpl(
+      this.url("/v2/users"),
+      {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({
+          query: { limit: USER_SEARCH_LIMIT },
+          queries: [{ inUserIdsQuery: { userIds: [...subs] } }],
+        }),
+      },
+      this.limits.longMs,
+    );
     if (!res.ok) {
       throw new Error(`zitadel user search failed: HTTP ${res.status}`);
     }
@@ -3314,20 +3392,24 @@ export class ZitadelIdpClient implements IdpClient {
     const bySub = new Map<string, IdpUserChange>();
     let from = since.getTime();
     for (;;) {
-      const res = await this.fetchImpl(this.url("/admin/v1/events/_search"), {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({
-          asc: true,
-          limit: EVENT_SEARCH_LIMIT,
-          range: {
-            since: new Date(from - 1).toISOString(),
-            until: until.toISOString(),
-          },
-          aggregateTypes: ["user"],
-          eventTypes: [...USER_CHANGE_EVENTS, USER_REMOVED_EVENT],
-        }),
-      });
+      const res = await this.fetchImpl(
+        this.url("/admin/v1/events/_search"),
+        {
+          method: "POST",
+          headers: this.headers(),
+          body: JSON.stringify({
+            asc: true,
+            limit: EVENT_SEARCH_LIMIT,
+            range: {
+              since: new Date(from - 1).toISOString(),
+              until: until.toISOString(),
+            },
+            aggregateTypes: ["user"],
+            eventTypes: [...USER_CHANGE_EVENTS, USER_REMOVED_EVENT],
+          }),
+        },
+        this.limits.longMs,
+      );
       if (!res.ok) {
         throw new Error(`zitadel event search failed: HTTP ${res.status}`);
       }

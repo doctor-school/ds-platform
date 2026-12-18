@@ -93,6 +93,31 @@ export class IdpUnavailableError extends Error {
   }
 }
 
+/** #4883: the IdP did not answer within the limit of the call; the outcome is unknown. */
+export class IdpDeadlineError extends IdpUnavailableError {
+  constructor(step: string, limitMs: number) {
+    super(`IdP gave no answer within ${limitMs} ms: ${step}`);
+    this.name = "IdpDeadlineError";
+  }
+}
+
+/** #4883: the limits of one IdP call, in milliseconds; tests inject short ones. */
+export interface IdpCallLimits {
+  readonly callMs: number;
+  /** For a user creation and the bulk reads of the account sync. */
+  readonly longMs: number;
+}
+
+/**
+ * The stage IdP was measured answering successfully after up to 19 s; the Next
+ * rewrite of `/v1` on every web host gives up after 30 s (its default
+ * `proxyTimeout`) and answers 500.
+ */
+export const IDP_CALL_LIMITS: IdpCallLimits = {
+  callMs: 20_000,
+  longMs: 60_000,
+};
+
 /** The identifiers every create carries, whatever its credential mode. */
 interface CreateUserIdentity {
   email?: string | undefined;
@@ -404,11 +429,23 @@ export type EmailCodeRegistration =
  * unverified to verified at the IdP, so the caller mirrors the flip and writes
  * the one `auth.account.verified` row. `session` is `null` only when the flip
  * happened but the session could not be established — the caller still owes
- * the mirror flip and then answers with the generic failure.
+ * the mirror flip and then answers with the generic failure, or, when
+ * `unanswered` says the IdP gave no answer in time, as unavailable (#4883).
  */
 export interface EmailCodeSubmission {
   sub: string;
   verifiedNow: boolean;
+  session: IdpSession | null;
+  unanswered?: true;
+}
+
+/**
+ * 003 EARS-12: the IdP accepted the new password of `sub`, so the caller must
+ * end the older sessions. `session` is `null` when no checked session could be
+ * made; the caller then answers as unavailable (#4883).
+ */
+export interface PasswordResetSubmission {
+  sub: string;
   session: IdpSession | null;
 }
 
@@ -672,8 +709,9 @@ export interface IdpClient {
    * branch `registration.password` is set only when the account has none
    * (fail-soft). Resolves `null` for every failure (unknown identifier, wrong /
    * expired / used code, password step failed before the flip) —
-   * indistinguishable to the caller (EARS-16). Never generates or compares a
-   * code itself.
+   * indistinguishable to the caller (EARS-16). Throws when the IdP or the
+   * challenge store gave no answer in time (#4883). Never generates or compares
+   * a code itself.
    */
   submitEmailCode(
     identifier: string,
@@ -770,12 +808,14 @@ export interface IdpClient {
    */
   requestSmsPasswordReset(phone: string): Promise<SmsResetOutcome>;
   /**
-   * EARS-12: set a new password using a reset code and, on success, return a
+   * EARS-12: set a new password using a reset code and, on success, return the
+   * subject with a
    * **checked** Zitadel session — the same {@link IdpSession} shape `passwordLogin`
    * yields — so the BFF can revoke that user's prior sessions, emit the audit
    * event, AND mint a fresh authenticated session (auto-login, #221) by trading it
    * for tokens via {@link exchangeSessionForTokens}, exactly as login does
-   * (design §6 convergence). Resolves to `null` on an invalid/expired code or
+   * (design §6 convergence). See {@link PasswordResetSubmission} for a step
+   * after the code that fails (#4883). Resolves to `null` on an invalid/expired code or
    * unknown identifier — the two are indistinguishable so the caller answers with
    * the same generic failure (EARS-16). The IdP is the only party that sets the
    * password (design §2).
@@ -784,7 +824,7 @@ export interface IdpClient {
     identifier: string,
     code: string,
     newPassword: string,
-  ): Promise<IdpSession | null>;
+  ): Promise<PasswordResetSubmission | null>;
   /**
    * #157: authorize `sub` for the Zitadel **project role** `roleKey` (the v1
    * authenticated baseline is `doctor_guest`, {@link DOCTOR_GUEST_ROLE}). This is

@@ -3,12 +3,15 @@ import type { ArgumentsHost } from "@nestjs/common";
 import { BaseExceptionFilter } from "@nestjs/core";
 import * as Sentry from "@sentry/node";
 
+import { deadlineAsUnavailable } from "../outside-call/deadline-failure.js";
 import { withoutCallArguments } from "./submitted-data.js";
 
 /**
  * Global exception filter that forwards server-side and unexpected errors to
  * Sentry/GlitchTip (DSO-125), then defers to Nest's default response handling
- * (`BaseExceptionFilter`) so client-facing behaviour is entirely unchanged.
+ * (`BaseExceptionFilter`), so client-facing behaviour is unchanged but for one
+ * case: a call to Zitadel or Redis that got no answer in time is answered 503
+ * ({@link deadlineAsUnavailable}, #4883).
  *
  * Reporting policy — signal, not noise:
  * - a non-`HttpException` (an unexpected fault) is ALWAYS reported;
@@ -26,7 +29,7 @@ import { withoutCallArguments } from "./submitted-data.js";
 @Catch()
 export class SentryExceptionFilter extends BaseExceptionFilter {
   override catch(exception: unknown, host: ArgumentsHost): void {
-    const safe = withoutCallArguments(exception);
+    const safe = withoutCallArguments(deadlineAsUnavailable(exception));
     if (SentryExceptionFilter.shouldReport(safe)) {
       Sentry.captureException(safe);
     }

@@ -1,6 +1,7 @@
 import { Catch } from "@nestjs/common";
 import type { ArgumentsHost } from "@nestjs/common";
 
+import { deadlineAsUnavailable } from "../outside-call/deadline-failure.js";
 import { SentryExceptionFilter } from "./sentry-exception.filter.js";
 import { withoutSubmittedData } from "./submitted-data.js";
 
@@ -14,6 +15,6 @@ import { withoutSubmittedData } from "./submitted-data.js";
 @Catch()
 export class SubmittedDataFilter extends SentryExceptionFilter {
   override catch(exception: unknown, host: ArgumentsHost): void {
-    super.catch(withoutSubmittedData(exception), host);
+    super.catch(withoutSubmittedData(deadlineAsUnavailable(exception)), host);
   }
 }

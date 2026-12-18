@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FakeIdpClient } from "../idp/idp.fake.js";
 import type { IdpSession } from "../idp/idp.types.js";
 import { InMemorySessionStore } from "./session-store.fake.js";
@@ -225,6 +225,44 @@ describe("SessionService — subject revocation hook", () => {
       hub,
     );
     await expect(svc.revokeAllForSub("sub")).rejects.toThrow("down");
+  });
+
+  it("EARS-12: one holder that fails does not stop the others; the fence is written first and the failure is passed on", async () => {
+    const steps: string[] = [];
+    const hub = new SubjectRevocationHub();
+    hub.register({
+      revokeSubject: (_sub, last) => {
+        steps.push("fence");
+        last.push(() => {
+          steps.push("Zitadel sessions");
+          return Promise.resolve();
+        });
+        return Promise.reject(new Error("Command timed out"));
+      },
+    });
+    hub.register({
+      revokeSubject: () => {
+        steps.push("second holder");
+        return Promise.resolve();
+      },
+    });
+    const store = new InMemorySessionStore();
+    vi.spyOn(store, "deleteBySub").mockImplementation(() => {
+      steps.push("storefront store");
+      return Promise.reject(new Error("store down"));
+    });
+    const audit = new InMemoryAuthAuditLog();
+    const svc = new SessionService(store, audit, hub);
+    await expect(svc.revokeAllForSub("sub")).rejects.toThrow(
+      "Command timed out",
+    );
+    expect(steps).toEqual([
+      "fence",
+      "second holder",
+      "storefront store",
+      "Zitadel sessions",
+    ]);
+    expect(audit.events).toEqual([]);
   });
 
   it("EARS-65: refresh-token reuse detected on a linked session revokes the whole linked set on both storefronts", async () => {

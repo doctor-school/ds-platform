@@ -32,11 +32,7 @@ export const EXPERT_CARD_COPY = {
 export interface ExpertCardProps {
   /** The expert's page; the whole card links to it. Absent — no link. */
   href?: string | undefined;
-  /**
-   * The link element of the host's router; a plain `<a>` without it. A list with
-   * a streamed skeleton needs it: after a full page load «назад» meets the
-   * skeleton first, and the visitor's place in the list is lost.
-   */
+  /** The link element of the host's router; a plain `<a>` without it. */
   linkComponent?: React.ElementType<React.ComponentProps<"a">> | undefined;
   /** The full display name. */
   name: string;

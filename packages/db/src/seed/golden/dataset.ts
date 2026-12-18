@@ -29,6 +29,11 @@ import {
   type GoldenLearningOwnLayer,
   type GoldenLearningVolume,
 } from "./learning-volume.js";
+import {
+  buildGoldenLessonEvents,
+  buildGoldenLessonOnlyEvents,
+  type GoldenLessonEvent,
+} from "./learning-lesson-events.js";
 import type { NewEvent, NewStreamConfigRow } from "../../schema/events.js";
 import type { NewRegistration } from "../../schema/registrations.js";
 import type {
@@ -178,6 +183,8 @@ export interface GoldenDataset {
   learningCourses: GoldenLearning["learningCourses"];
   learningModules: GoldenLearning["learningModules"];
   learningLessons: GoldenLearning["learningLessons"];
+  /** 024 EARS-56 (#4839) — the events of the long paths' lessons. */
+  learningLessonEvents: GoldenLessonEvent[];
   learningSteps: GoldenLearning["learningSteps"];
   learningTests: GoldenLearning["learningTests"];
   learningQuestions: GoldenLearning["learningQuestions"];
@@ -558,6 +565,7 @@ export function buildGoldenDataset(
       venue: "Москва, тестовая площадка (эталон)",
     },
     ...expertPage.events,
+    ...buildGoldenLessonOnlyEvents(now, created),
     ...volume.events,
   ];
 
@@ -884,6 +892,9 @@ export function buildGoldenDataset(
     [golden.events.archived.id, "general-practice"],
     [golden.events.academyLive.id, "cardiology"],
     [golden.events.doctorCongress.id, "cardiology"],
+    [golden.lessonEvents.passedPublished.id, "cardiology"],
+    [golden.lessonEvents.cancelled.id, "cardiology"],
+    [golden.lessonEvents.longTitle.id, "cardiology"],
   ];
   const eventDirections: NewEventDirection[] = [
     ...namedEventDirections.map(([eventId, slug], index) => ({
@@ -1072,6 +1083,7 @@ export function buildGoldenDataset(
       ),
       at({ days: -75 }),
     ),
+    learningLessonEvents: buildGoldenLessonEvents(events, created),
   };
 }
 

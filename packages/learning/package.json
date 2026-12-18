@@ -34,6 +34,7 @@
     "@ds/db": "workspace:*",
     "@ds/design-system": "workspace:*",
     "@ds/event-page": "workspace:*",
+    "@ds/events-storefront": "workspace:*",
     "@ds/schemas": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "zod": "4.4.3"

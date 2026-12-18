@@ -40,12 +40,15 @@ import {
   isContentStep,
   type ContentStepPort,
 } from "./content-step-editor";
+import type { EventField } from "./event-field";
+import { LessonEventsSection } from "./lesson-events-section";
 import { LessonFeedback } from "./lesson-feedback";
 import type { PartnerField } from "./partner-field";
 import { questionErrorsOf, type QuestionErrors } from "./question-editor";
 import {
   isPublishedRefusal,
   isStale,
+  lessonEventRefusal,
   partnerRefusal,
   publishRefusalItems,
   refusedFieldLines,
@@ -84,6 +87,8 @@ export interface LessonCompositionScreenProps {
    * screen's; absent, a step's partner is left as it is.
    */
   partnerField?: PartnerField;
+  /** EARS-61 — the host's event picker and words; absent, the lesson's events are not shown. */
+  eventField?: EventField;
 }
 
 type Refusal =
@@ -109,6 +114,7 @@ export function LessonCompositionScreen({
   courseHref,
   rulesHref,
   partnerField,
+  eventField,
 }: LessonCompositionScreenProps) {
   const [lesson, setLesson] = useState<LearningLessonAdmin | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -125,6 +131,7 @@ export function LessonCompositionScreen({
     key: string;
     text: string;
   } | null>(null);
+  const [eventError, setEventError] = useState<string | null>(null);
   const [contentErrors, setContentErrors] = useState<{
     key: string;
     errors: ContentErrors;
@@ -223,6 +230,7 @@ export function LessonCompositionScreen({
     setContentErrors(null);
     setQuestionErrors(null);
     setPartnerError(null);
+    setEventError(null);
     try {
       const body = await run();
       if (answersLesson) setLesson(body as LearningLessonAdmin);
@@ -253,6 +261,7 @@ export function LessonCompositionScreen({
           const partner = partnerRefusal(error);
           if (partner) setPartnerError({ key: target.key, text: partner });
         }
+        setEventError(lessonEventRefusal(error));
         // EARS-28 — a corrective step refused because it left the course: the
         // picker re-reads the course's steps, keeping the open form's draft.
         if (fieldErrors.some((f) => f.path.endsWith(".correctiveStepId")))
@@ -565,6 +574,40 @@ export function LessonCompositionScreen({
               key: "new",
               payload: body.payload,
             })
+          }
+        />
+      ) : null}
+
+      {eventField ? (
+        <LessonEventsSection
+          events={lesson.events}
+          field={eventField}
+          busy={busy}
+          error={eventError}
+          onErrorClear={() => {
+            if (eventError === null) return;
+            setEventError(null);
+            setRefusal(null);
+          }}
+          onAdd={(eventId) =>
+            write(
+              () =>
+                transport.addLessonEvent(lesson.id, eventId, lesson.version),
+              true,
+            )
+          }
+          onOrder={(ids) =>
+            void write(
+              () =>
+                transport.reorderLessonEvents(lesson.id, ids, lesson.version),
+              true,
+            )
+          }
+          onRemove={(id) =>
+            void write(
+              () => transport.removeLessonEvent(id, lesson.version),
+              true,
+            )
           }
         />
       ) : null}

@@ -15,6 +15,7 @@
     "./server": "./src/server/index.ts",
     "./retry": "./src/ui/events-block-retry.tsx",
     "./feed": "./src/ui/events-feed.tsx",
+    "./event-cards": "./src/ui/event-cards.ts",
     "./block": "./src/ui/block.ts",
     "./expert-broadcasts": "./src/ui/expert-broadcasts.tsx",
     "./month-grid": "./src/model/month-grid.ts"

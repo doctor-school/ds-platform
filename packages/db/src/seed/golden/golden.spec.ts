@@ -96,6 +96,7 @@ import {
   GOLDEN_CONTENT_STEPS_COURSE,
   GOLDEN_FORMAT_COURSE,
   GOLDEN_LEARNING_PATH_COURSES,
+  GOLDEN_LESSON_EVENT_DEMO,
   GOLDEN_LEARNERS,
   goldenCardsOf,
   GOLDEN_LEARNING_PATH_PASS_MARK,
@@ -3921,6 +3922,120 @@ describe("#4172 golden volume covers the schema", () => {
     for (const [name, reason] of Object.entries(EXEMPT)) {
       expect(reason.trim(), name).not.toBe("");
     }
+  });
+});
+
+describe("#4839 golden events inside lessons (024 EARS-56, EARS-58)", () => {
+  // Monday to Sunday and both ends of a day: the grid is anchored on the pin's
+  // Monday, and a relation must keep its event and its state at every one.
+  const pins = [
+    PINNED_NOW,
+    "2026-12-31T23:30:00.000Z",
+    "2027-01-03T20:00:00.000Z",
+    "2027-01-04T01:00:00.000Z",
+    "2028-02-29T09:00:00.000Z",
+  ];
+  const at = (pin: string) => {
+    const pinned = new Date(pin);
+    const dataset = buildGoldenDataset(pinned, subjects);
+    const [path] = GOLDEN_LEARNING_PATH_COURSES;
+    const eventsOfLesson = (lessonId: string) =>
+      dataset.learningLessonEvents
+        .filter((r) => r.lessonId === lessonId)
+        .sort((a, b) => a.position - b.position)
+        .map((r) => dataset.events.find((e) => e.id === r.eventId)!);
+    const demo = (key: keyof typeof GOLDEN_LESSON_EVENT_DEMO) => {
+      const { module, lesson } = GOLDEN_LESSON_EVENT_DEMO[key];
+      const m = dataset.learningModules.find(
+        (x) => x.courseId === path!.id && x.position === module,
+      )!;
+      const l = dataset.learningLessons.find(
+        (x) => x.moduleId === m.id && x.position === lesson,
+      )!;
+      return eventsOfLesson(l.id!).map((e) => {
+        const recorded = dataset.eventRecordings.some(
+          (r) => r.eventId === e.id && r.status === "published",
+        );
+        const tense = e.startsAt < pinned ? "past" : "ahead";
+        return `${e.audience} ${e.participationFormat} ${e.state} ${tense}${recorded ? " recorded" : ""}`;
+      });
+    };
+    return { dataset, demo };
+  };
+
+  it.each(pins)(
+    "shows every state of an event on the demo path at %s",
+    (pin) => {
+      const { dataset, demo } = at(pin);
+      expect(demo("none")).toEqual([]);
+      expect(demo("three")).toEqual([
+        "doctors online published ahead",
+        "doctors offline published ahead",
+        "doctors online ended past recorded",
+      ]);
+      expect(demo("live")).toEqual(["doctors online live past"]);
+      expect(demo("congress")).toEqual(["doctors offline published ahead"]);
+      const many = demo("many");
+      expect(many).toHaveLength(12);
+      expect(many.slice(0, 4)).toEqual([
+        "doctors online ended past recorded",
+        "doctors hybrid ended past recorded",
+        "doctors hybrid ended past",
+        "doctors offline ended past recorded",
+      ]);
+      for (const line of many.slice(4))
+        expect(line).toMatch(/^doctors \w+ published ahead$/);
+      expect(demo("unseen")).toEqual([
+        "doctors online draft ahead",
+        "doctors offline hidden ahead",
+        "experts online published ahead",
+      ]);
+      expect(demo("overtaken")).toEqual([
+        "doctors online published past",
+        "doctors hybrid cancelled ahead",
+      ]);
+      const title = dataset.events.find(
+        (e) => e.id === golden.lessonEvents.longTitle.id,
+      )!.title;
+      expect(title.length).toBeGreaterThan(200);
+    },
+  );
+
+  it("keeps every relation's lesson, event and order at every pin, so a re-seed moves none", () => {
+    const pairs = pins.map((pin) =>
+      at(pin).dataset.learningLessonEvents.map((r) => [
+        r.id,
+        r.lessonId,
+        r.eventId,
+        r.position,
+      ]),
+    );
+    for (const other of pairs.slice(1)) expect(other).toEqual(pairs[0]);
+    const keys = pairs[0]!.map(([, lesson, event]) => `${lesson}/${event}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("carries lessons with none, one, three, twelve and 22 events, most with none, all optional", () => {
+    const { dataset } = at(PINNED_NOW);
+    const modules = dataset.learningModules.filter((m) =>
+      GOLDEN_LEARNING_PATH_COURSES.some((c) => c.id === m.courseId),
+    );
+    const counts = dataset.learningLessons
+      .filter((l) => modules.some((m) => m.id === l.moduleId))
+      .map(
+        (l) =>
+          dataset.learningLessonEvents.filter((r) => r.lessonId === l.id)
+            .length,
+      );
+    expect([...new Set(counts)].sort((a, b) => a - b)).toEqual([
+      0, 1, 2, 3, 12, 22,
+    ]);
+    expect(counts.filter((n) => n === 0).length).toBeGreaterThan(
+      counts.length / 2,
+    );
+    expect(
+      new Set(dataset.learningLessonEvents.map((r) => r.participation)),
+    ).toEqual(new Set(["optional"]));
   });
 });
 

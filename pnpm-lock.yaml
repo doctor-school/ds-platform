@@ -1293,6 +1293,9 @@ importers:
       '@ds/event-page':
         specifier: workspace:*
         version: link:../event-page
+      '@ds/events-storefront':
+        specifier: workspace:*
+        version: link:../events-storefront
       '@ds/schemas':
         specifier: workspace:*
         version: link:../schemas

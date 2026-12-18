@@ -1,10 +1,13 @@
 import { z } from "zod";
 import {
   EmbedRefSchema,
+  EventKindRefSchema,
+  EventLifecycleStateSchema,
   refineEmbedRefForProvider,
   StreamProviderSchema,
   TypedStreamProviderSchema,
 } from "../events/events.schema.js";
+import { EventParticipationFormatSchema } from "../events/participation.schema.js";
 import {
   LearningElementTypeSchema,
   LearningResolvedSettingSchema,
@@ -735,6 +738,51 @@ export type ReorderLearningStepsRequest = z.infer<
   typeof ReorderLearningStepsRequestSchema
 >;
 
+/** EARS-56 — how an event of a lesson counts; `required` is refused until #4880 (EARS-62). */
+export const LEARNING_EVENT_PARTICIPATIONS = ["optional", "required"] as const;
+export const LearningEventParticipationSchema = z.enum(
+  LEARNING_EVENT_PARTICIPATIONS,
+);
+export type LearningEventParticipation = z.infer<
+  typeof LearningEventParticipationSchema
+>;
+
+/**
+ * EARS-57, EARS-62 — the field-error messages of a refused event of a lesson:
+ * on `eventId`, and `requiredUnavailable` on `participation`. The admin keys
+ * its own sentence on them, as on {@link LEARNING_SCHOOL_DIRECTION_RETIRED}.
+ */
+export const LEARNING_LESSON_EVENT_REFUSALS = {
+  unknown: "the event does not exist",
+  removed: "the event is removed",
+  expertsOnly: "the event is for experts only",
+  hidden: "the event is hidden",
+  cancelled: "the event is cancelled",
+  alreadyInLesson: "the event already stands in the lesson",
+  requiredUnavailable: "an event cannot be required yet",
+} as const;
+
+/** EARS-57 — add an existing event to a lesson, placed last (the lesson's `If-Match`). */
+export const AddLearningLessonEventRequestSchema = z.strictObject({
+  eventId: z.uuid(),
+  participation: LearningEventParticipationSchema.default("optional"),
+});
+export type AddLearningLessonEventRequest = z.infer<
+  typeof AddLearningLessonEventRequestSchema
+>;
+
+/**
+ * EARS-61 — the lesson's events in their new order (every one exactly once), by
+ * the relation's id. No upper bound: a lesson takes any number of events
+ * (EARS-56) and adding sets no limit, so the order must name them all.
+ */
+export const ReorderLearningLessonEventsRequestSchema = z.strictObject({
+  lessonEventIds: z.array(z.uuid()).min(1),
+});
+export type ReorderLearningLessonEventsRequest = z.infer<
+  typeof ReorderLearningLessonEventsRequestSchema
+>;
+
 /**
  * EARS-31, owner D16 — what a rule change on a published course does to a
  * doctor's earned completion: «keep» (the default) stores a `completion-kept`
@@ -976,6 +1024,43 @@ export type LearningCourseStepChoice = z.infer<
   typeof LearningCourseStepChoiceSchema
 >;
 
+/** EARS-61 — why doctors do not see an event of a lesson (024-design §13.1). */
+export const LEARNING_LESSON_EVENT_HIDDEN_REASONS = [
+  "draft",
+  "hidden",
+  "cancelled-before-publication",
+  "removed",
+  "experts-only",
+] as const;
+export const LearningLessonEventHiddenReasonSchema = z.enum(
+  LEARNING_LESSON_EVENT_HIDDEN_REASONS,
+);
+export type LearningLessonEventHiddenReason = z.infer<
+  typeof LearningLessonEventHiddenReasonSchema
+>;
+
+/** EARS-61 — one event of a lesson as the staff see it; `id` is the relation's. */
+export const LearningLessonEventAdminSchema = z.strictObject({
+  id: z.uuid(),
+  position: z.number().int(),
+  participation: LearningEventParticipationSchema,
+  /** Computed at read time; null WHILE doctors see the event. */
+  hiddenReason: LearningLessonEventHiddenReasonSchema.nullable(),
+  event: z.strictObject({
+    id: z.uuid(),
+    slug: z.string(),
+    title: z.string(),
+    startsAt: z.iso.datetime(),
+    durationMin: z.number().int(),
+    format: EventParticipationFormatSchema,
+    kind: EventKindRefSchema,
+    state: EventLifecycleStateSchema,
+  }),
+});
+export type LearningLessonEventAdmin = z.infer<
+  typeof LearningLessonEventAdminSchema
+>;
+
 export const LearningLessonAdminSchema = z.strictObject({
   id: z.uuid(),
   moduleId: z.uuid(),
@@ -990,6 +1075,8 @@ export const LearningLessonAdminSchema = z.strictObject({
   steps: z.array(LearningStepAdminSchema),
   /** EARS-28 — the course's live steps a question may name as its corrective step. */
   courseSteps: z.array(LearningCourseStepChoiceSchema),
+  /** EARS-61 — the lesson's events in the staff's order; never steps (EARS-56). */
+  events: z.array(LearningLessonEventAdminSchema),
   version: z.number().int(),
 });
 export type LearningLessonAdmin = z.infer<typeof LearningLessonAdminSchema>;
@@ -1030,7 +1117,11 @@ export const LearningCourseCompositionSchema = LearningCourseAdminSchema.extend(
     modules: z.array(
       LearningModuleAdminSchema.extend({
         lessons: z.array(
-          LearningLessonAdminSchema.omit({ steps: true, courseSteps: true }),
+          LearningLessonAdminSchema.omit({
+            steps: true,
+            courseSteps: true,
+            events: true,
+          }),
         ),
       }),
     ),

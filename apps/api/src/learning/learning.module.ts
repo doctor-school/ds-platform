@@ -24,6 +24,8 @@ import {
   OBJECT_STORAGE,
   type ObjectStorage,
 } from "../storage/storage.types.js";
+import { DoctorEventsModule } from "../storefront/doctor-events.module.js";
+import { DoctorEventsService } from "../storefront/doctor-events.service.js";
 import { MediaSlotRegistry } from "../taxonomy/index.js";
 import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
 import { LearningAdminController } from "./learning.admin.controller.js";
@@ -57,11 +59,18 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
  * audit-attributed transaction (010), the 025 `PointsEngine` (facts recorded
  * inside the causing transaction), the 012 media signer for `download` files,
  * the in-process event bus and the 023 school-opened product notice
- * (`Mailer`). `TaxonomyModule` gives the shared 012 idempotency record, problem
+ * (`Mailer`). `DoctorEventsModule` gives the feed's cards of a lesson's events
+ * (EARS-58). `TaxonomyModule` gives the shared 012 idempotency record, problem
  * filter and media pipeline.
  */
 @Module({
-  imports: [TaxonomyModule, PointsModule, MailerModule, KinescopeModule],
+  imports: [
+    TaxonomyModule,
+    PointsModule,
+    MailerModule,
+    KinescopeModule,
+    DoctorEventsModule,
+  ],
   controllers: [
     LearningAdminController,
     LearningPublicController,
@@ -78,6 +87,7 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
         OBJECT_STORAGE,
         MAILER,
         KINESCOPE_CONFIG,
+        DoctorEventsService,
       ],
       useFactory: (
         db: DrizzleHandle["db"],
@@ -85,6 +95,7 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
         storage: ObjectStorage,
         mailer: Mailer,
         kinescope: KinescopeConfig | null,
+        doctorEvents: DoctorEventsService,
       ): LearningServerDeps => ({
         db,
         transaction: (fn) => withRequestAuditContext(db, fn),
@@ -102,6 +113,9 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
               : null,
         },
         events: new LearningEventBus(),
+        eventCards: {
+          cardsByIds: (ids, now) => doctorEvents.cardsByIds(ids, now),
+        },
         readerOf,
         notices: learningNoticeSender(
           db,

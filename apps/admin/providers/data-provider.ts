@@ -23,6 +23,7 @@ import type {
   CreateProjectRequestInput,
   EventAdminDetail,
   EventAdminListItem,
+  EventLifecycleState,
   EventExpertAdminList,
   ExpertAdminDetail,
   ExpertAdminListItem,
@@ -360,6 +361,9 @@ export interface RelationshipEndpointOption {
   name?: string | null;
   /** The endpoint's own publication status, on the resources that have one. */
   status?: string;
+  /** An event's start and lifecycle state. */
+  startsAt?: string;
+  state?: EventLifecycleState;
 }
 
 /**
@@ -1424,6 +1428,12 @@ export const learningUrl = {
     `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/feedback?page=${page}`,
   stepOrder: (lessonId: string) =>
     `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/step-order`,
+  lessonEvents: (lessonId: string) =>
+    `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/events`,
+  lessonEventOrder: (lessonId: string) =>
+    `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/event-order`,
+  lessonEvent: (id: string) =>
+    `${LEARNING_BASE}/lesson-events/${encodeURIComponent(id)}`,
   steps: () => `${LEARNING_BASE}/steps`,
   step: (id: string) => `${LEARNING_BASE}/steps/${encodeURIComponent(id)}`,
   stepSource: (id: string) =>

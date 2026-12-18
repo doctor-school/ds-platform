@@ -107,6 +107,23 @@ export interface LearningAdminTransport {
     stepIds: string[],
     version: number,
   ): Promise<LearningLessonAdmin>;
+  /** EARS-61 — `POST …/lessons/{id}/events`: an existing event, placed last, optional. */
+  addLessonEvent(
+    lessonId: string,
+    eventId: string,
+    version: number,
+  ): Promise<LearningLessonAdmin>;
+  /** EARS-61 — `PUT …/lessons/{id}/event-order`, by the relations' ids. */
+  reorderLessonEvents(
+    lessonId: string,
+    lessonEventIds: string[],
+    version: number,
+  ): Promise<LearningLessonAdmin>;
+  /** EARS-61 — `DELETE …/lesson-events/{id}`, under the lesson's version. */
+  removeLessonEvent(
+    lessonEventId: string,
+    version: number,
+  ): Promise<LearningLessonAdmin>;
   createStep(body: CreateLearningStepRequest): Promise<LearningStepAdmin>;
   setStepSource(
     stepId: string,

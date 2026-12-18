@@ -264,6 +264,45 @@ export const learningSteps = pgTable(
   ],
 );
 
+/** EARS-56 — how an event of a lesson counts; `required` is refused until #4880 (EARS-62). */
+export const learningEventParticipation = pgEnum(
+  "learning_event_participation",
+  ["optional", "required"],
+);
+
+/**
+ * EARS-56 — an existing event as a part of a lesson, never a step: no field of
+ * the event is copied and its visibility to doctors is computed on each read
+ * (EARS-58). A write checks and bumps the lesson's `version`. Ownership `doctor`.
+ */
+export const learningLessonEvents = pgTable(
+  "learning_lesson_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    lessonId: uuid("lesson_id")
+      .notNull()
+      .references(() => learningLessons.id),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "restrict" }),
+    /** The order among the lesson's events; the lesson's version serialises its writes. */
+    position: integer("position").notNull(),
+    participation: learningEventParticipation("participation")
+      .notNull()
+      .default("optional"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("learning_lesson_events_lesson_event_key").on(t.lessonId, t.eventId),
+    index("learning_lesson_events_event_idx").on(t.eventId),
+  ],
+);
+
 /** A test attached to its `test` step (024-design §2 «Tests»). Ownership `doctor`. */
 export const learningTests = pgTable(
   "learning_tests",

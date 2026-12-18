@@ -1,5 +1,7 @@
 import type {
+  DoctorEventCard,
   LearningCoursePath,
+  LearningLessonEvent,
   LearningLessonRead,
   LearningStepRead,
 } from "@ds/schemas";
@@ -11,7 +13,8 @@ import type { LearningHostConfig } from "../host-config";
 // one module, three lessons — done · «Вы здесь» · locked behind the previous.
 
 export const CONFIG: LearningHostConfig = {
-  routes: { courses: "/courses", schools: "/schools", register: "/register" },
+  routes: { courses: "/courses", schools: "/schools", register: "/register", eventPage: "/events" },
+  myEventsPath: "/v1/storefront/doctor/me/events",
 };
 
 export const ID = {
@@ -72,6 +75,7 @@ export function coursePath(over: Partial<LearningCoursePath> = {}): LearningCour
             stepCount: 1,
             state: { status: "done" },
             steps: [{ id: ID.s1, type: "video", title: "Сбор анамнеза", durationMin: 12, test: null, file: null, state: { status: "done" } }],
+            events: [],
           },
           {
             id: ID.l2,
@@ -84,6 +88,7 @@ export function coursePath(over: Partial<LearningCoursePath> = {}): LearningCour
               { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "current" } },
               { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, state: { status: "open" } },
             ],
+            events: [],
           },
           {
             id: ID.l3,
@@ -101,6 +106,7 @@ export function coursePath(over: Partial<LearningCoursePath> = {}): LearningCour
                 state: { status: "locked", reason: { kind: "previous" } },
               },
             ],
+            events: [],
           },
         ],
       },
@@ -138,6 +144,7 @@ export function lessonRead(over: Partial<LearningLessonRead> = {}): LearningLess
       { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "current" }, completionSentence: "Досмотрите видео до конца." },
       { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, state: { status: "open" }, completionSentence: "Откройте материал." },
     ],
+    events: [],
     ...over,
   };
 }
@@ -242,6 +249,7 @@ export function multiModulePath(modules: number, lessonsPer: number, hereLesson:
         stepCount: 3,
         state: done ? { status: "done" } : here ? { status: "current" } : locked,
         steps,
+        events: [],
       });
     }
     mods.push({
@@ -257,4 +265,30 @@ export function multiModulePath(modules: number, lessonsPer: number, hereLesson:
     modules: mods,
     current: hereStep ? { stepId: hereStep, lessonId: hereLessonId } : null,
   });
+}
+
+/** EARS-58 — an event of a lesson as the read carries it: an offline seminar on 13 September, 10:00 МСК. */
+export function lessonEvent(over: Partial<DoctorEventCard> = {}): LearningLessonEvent {
+  const slug = over.slug ?? "knee-seminar";
+  return {
+    id: `70000000-0000-4000-8000-${[...slug].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1e12, 7).toString().padStart(12, "0")}`,
+    participation: "optional",
+    card: {
+      id: `event-${slug}`,
+      slug,
+      href: `/events/${slug}`,
+      startsAt: "2025-09-13T07:00:00.000Z",
+      endsAt: "2025-09-13T12:00:00.000Z",
+      format: "offline",
+      kind: { id: "kind-seminar", slug: "seminar", title: "Семинар" },
+      title: "Осмотр коленного сустава",
+      speaker: "",
+      source: "Школа ортобиологии",
+      nmo: false,
+      pulCost: 0,
+      signUpCount: 24,
+      state: "normal",
+      ...over,
+    },
+  };
 }

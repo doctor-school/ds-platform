@@ -16,6 +16,7 @@ import {
   cn,
 } from "@ds/design-system";
 import { EmptyState, EventSpeakerCard, PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
+import { useViewerZone } from "@ds/events-storefront/ui";
 
 import { createLearningClient } from "../client/index";
 import {
@@ -27,6 +28,7 @@ import {
 import { CourseHeader } from "./course-header";
 import { NodeSummary, summaryAction } from "./node-summary";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
+import { PathEvent } from "./path-event";
 import {
   type NodeTone,
   type OutlineLesson,
@@ -220,14 +222,17 @@ export interface CoursePathProps {
    * (dashes); absent when the read failed — no plate rather than a number.
    */
   points?: PointsPlateBalances | null;
+  /** EARS-59 — the doctor's registered events («Вы записаны»); none for a guest or a failed read. */
+  registeredSlugs?: readonly string[];
 }
 
-export function CoursePath({ courseSlug, config, initial, points }: CoursePathProps) {
+export function CoursePath({ courseSlug, config, initial, points, registeredSlugs = [] }: CoursePathProps) {
   const [path, setPath] = useState(initial);
   const [state, setState] = useState<"ready" | "loading" | "error">(
     initial ? "ready" : "error",
   );
   const narrow = useNarrow();
+  const viewerZone = useViewerZone();
 
   const retry = useCallback(async () => {
     setState("loading");
@@ -423,15 +428,26 @@ export function CoursePath({ courseSlug, config, initial, points }: CoursePathPr
                       )}
                       <SnakeTrack nodes={sec.nodes} start={start} prev={prev} next={next} narrow={narrow}>
                         {sec.nodes.map((n, i) => (
-                          <SnakeNode
-                            key={n.id}
-                            node={n}
-                            index={start + i}
-                            narrow={narrow}
-                            selected={selected?.id === n.id}
-                            flash={flash && selected?.id === n.id}
-                            onSelect={() => select(n)}
-                          />
+                          <Fragment key={n.id}>
+                            <SnakeNode
+                              node={n}
+                              index={start + i}
+                              narrow={narrow}
+                              selected={selected?.id === n.id}
+                              flash={flash && selected?.id === n.id}
+                              onSelect={() => select(n)}
+                            />
+                            {n.events.map((event) => (
+                              <PathEvent
+                                key={event.id}
+                                event={event}
+                                narrow={narrow}
+                                config={config}
+                                viewerZone={viewerZone}
+                                registeredSlugs={registeredSlugs}
+                              />
+                            ))}
+                          </Fragment>
                         ))}
                       </SnakeTrack>
                     </div>
@@ -637,6 +653,7 @@ function SnakeTrack({
         <path d={curves.locked} fill="none" strokeWidth={4} strokeLinecap="square" strokeDasharray="8 8" className="stroke-muted-2" />
         <path d={curves.open} fill="none" strokeWidth={4} strokeLinecap="square" strokeDasharray="8 8" className="stroke-primary-action" />
         <path d={curves.done} fill="none" strokeWidth={4} strokeLinecap="square" className="stroke-primary-action" />
+        <path d={curves.branch} fill="none" strokeWidth={2} strokeLinecap="square" className="stroke-border" />
       </svg>
       {children}
     </div>

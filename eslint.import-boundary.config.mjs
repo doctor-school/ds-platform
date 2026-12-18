@@ -65,7 +65,17 @@ export const PACKAGE_GRAPH = {
   // The learning path (024): the doctor screens play a video step through the
   // one recording player (`event-page`) and read the provider clock from the
   // shared player signals (`room`); the model and server halves need no node.
-  learning: ["schemas", "design-system", "listing", "room", "event-page"],
+  // The events of a lesson (024 EARS-59, EARS-60) are the events feed's own card
+  // and projection (`events-storefront`, already below `event-page`), which
+  // never imports `learning`.
+  learning: [
+    "schemas",
+    "design-system",
+    "listing",
+    "room",
+    "event-page",
+    "events-storefront",
+  ],
   // The congress-submissions section (046): primitives, the shared schemas and
   // the auth-flow server helpers its route mount decides a guest with.
   "congress-submissions": ["schemas", "design-system", "auth-flow"],

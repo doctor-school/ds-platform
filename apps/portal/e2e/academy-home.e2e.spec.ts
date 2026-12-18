@@ -565,7 +565,8 @@ test.describe("Academy home at / — experts block over the real API", () => {
     // The real read the block mounts (029 EARS-16), through the portal rewrite.
     const read = await page.request.get("/v1/public/experts?limit=7");
     expect(read.ok()).toBe(true);
-    const { data } = (await read.json()) as {
+    const { data, listTotal } = (await read.json()) as {
+      listTotal: number;
       data: Array<{
         slug: string;
         name: string;
@@ -609,8 +610,10 @@ test.describe("Academy home at / — experts block over the real API", () => {
         ),
       ),
     ).toEqual(data.slice(0, shown).map((e) => `/experts/${e.slug}`));
-    // Those and the invite's «Присоединиться» are the block's only links.
-    await expect(block.getByRole("link")).toHaveCount(shown + 1);
+    // Those, «Все N экспертов» when somebody is left out (031 EARS-15) and the
+    // invite's «Присоединиться» are the block's only links.
+    const links = listTotal > shown ? shown + 2 : shown + 1;
+    await expect(block.getByRole("link")).toHaveCount(links);
 
     const invite = block.locator("[data-experts-invite]");
     await expect(invite).toContainText("Здесь может быть ваше имя");

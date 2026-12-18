@@ -394,6 +394,38 @@ function LinkSection() {
           />
         </span>
       </SubRow>
+      <SubRow label="nav links — the open section (aria-current)">
+        <span className="inline-flex gap-7 bg-header p-4 text-sm">
+          <Link href="#" tone="header-nav">
+            Проекты
+          </Link>
+          <Link href="#" tone="header-nav" aria-current="page">
+            Эксперты
+          </Link>
+        </span>
+        <span className="flex w-64 flex-col border-2 border-border text-foreground">
+          <Link href="#" tone="neutral" variant="mobile-nav-row" size="sm">
+            Проекты
+          </Link>
+          <Link
+            href="#"
+            tone="neutral"
+            variant="mobile-nav-row"
+            size="sm"
+            aria-current="page"
+          >
+            Эксперты
+          </Link>
+        </span>
+        <span className="inline-flex flex-col gap-2.5">
+          <Link href="#" variant="footer-nav" size="sm">
+            Проекты
+          </Link>
+          <Link href="#" variant="footer-nav" size="sm" aria-current="page">
+            Эксперты
+          </Link>
+        </span>
+      </SubRow>
     </PrimitiveSection>
   );
 }

@@ -27,6 +27,22 @@ const NAME_ONLY: Expert = {
 };
 const textOf = (node: Element) => (node.textContent ?? "").replace(/\s+/g, " ");
 
+describe("ExpertCard", () => {
+  it("031 EARS-11: when the host passes its router's link, system shall open the page through it", () => {
+    render(
+      <ExpertCard
+        href="/experts/anna"
+        name="Анна"
+        initials="А"
+        linkComponent={(props) => <a data-router-link="" {...props} />}
+      />,
+    );
+    const link = screen.getByRole("link", { name: "Анна" });
+    expect(link.hasAttribute("data-router-link")).toBe(true);
+    expect(link.getAttribute("href")).toBe("/experts/anna");
+  });
+});
+
 describe("ExpertHero", () => {
   it("031 EARS-9: when the catalogue is open, system shall lead to it by «Эксперты» above the name", () => {
     render(<ExpertHero expert={FULL} catalogHref="/experts" />);

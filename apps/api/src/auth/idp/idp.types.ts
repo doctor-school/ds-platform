@@ -108,9 +108,12 @@ export interface IdpCallLimits {
   readonly longMs: number;
 }
 
-/** Ten seconds is about nine times the slowest production sign-in (1.13 s). */
+/**
+ * The stage IdP was measured answering successfully after up to 19 s; the edge
+ * proxy cuts a request at 30 s.
+ */
 export const IDP_CALL_LIMITS: IdpCallLimits = {
-  callMs: 10_000,
+  callMs: 20_000,
   longMs: 60_000,
 };
 

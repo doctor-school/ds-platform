@@ -451,6 +451,30 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     ).resolves.toEqual([]);
   });
 
+  it("the default limit takes a session that Zitadel makes after 19.1 s and ends a silent call before the proxy's 30 s", async () => {
+    const signIn = (fetchImpl: FetchLike) =>
+      new ZitadelIdpClient({
+        baseUrl: "https://idp.test",
+        serviceToken: "service-token",
+        fetchImpl,
+      }).passwordLogin(EMAIL, PASSWORD);
+    vi.useFakeTimers();
+    cleanup.push(() => vi.useRealTimers());
+    const made = { sessionId: "s", factors: { user: { id: USER_ID } } };
+    const late = signIn(
+      () =>
+        new Promise<Answer>((done) =>
+          setTimeout(() => done(answer(201, made)), 19_100),
+        ),
+    ).catch((err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(19_100);
+    expect(await late).toMatchObject({ outcome: "authenticated" });
+
+    const silent = signIn(SILENT).catch((err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(await silent).toBeInstanceOf(IdpDeadlineError);
+  });
+
   it("a refusal and an unreachable Zitadel answer as before", async () => {
     const refused = await appWith(
       idpWith(() => Promise.resolve(answer(400, {}))),

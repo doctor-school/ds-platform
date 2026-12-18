@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZitadelIdpClient } from "../../src/auth/idp/zitadel.idp.js";
+import { firstPasswordLogin } from "../support/zitadel-projection.js";
 
 /**
  * 003 EARS-65 (lock clause), ADR-0015 §4 req. 11 — what a lock does to a
@@ -75,13 +76,11 @@ describe.skipIf(!LIVE_OIDC)(
     });
 
     it("003 EARS-65: a lock deletes every Zitadel session of the person and the IdP refuses their refresh as not active", async () => {
-      await client.createUser({ email, password });
-      const login = await client.passwordLogin(email, password);
-      expect(login.outcome).toBe("authenticated");
-      if (login.outcome !== "authenticated") return;
-      sub = login.session.sub;
-      const zitadelSessionId = login.session.zitadelSessionId;
-      const tokens = await client.exchangeSessionForTokens(login.session);
+      ({ sub } = await client.createUser({ email, password }));
+      const session = await firstPasswordLogin(client, email, password);
+      expect(session.sub).toBe(sub);
+      const zitadelSessionId = session.zitadelSessionId;
+      const tokens = await client.exchangeSessionForTokens(session);
 
       const sessionLive = async () =>
         (
@@ -129,6 +128,8 @@ describe.skipIf(!LIVE_OIDC)(
         error: "invalid_request",
         error_description: "Errors.User.NotActive",
       });
-    });
+      // The first sign-in and `eventually` may wait 15 s and 10 s: past vitest's
+      // 5 s default.
+    }, 45_000);
   },
 );

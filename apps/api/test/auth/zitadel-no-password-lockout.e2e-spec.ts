@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZitadelIdpClient } from "../../src/auth/idp/zitadel.idp.js";
+import { firstPasswordLogin } from "../support/zitadel-projection.js";
 
 /**
  * 003 EARS-15 (#3539) against a **running** Zitadel: wrong passwords neither
@@ -74,12 +75,10 @@ describe.skipIf(!LIVE_OIDC)(
     });
 
     it("EARS-15: 12 wrong passwords leave the person's live session signed in and the correct password still signs in", async () => {
-      await client.createUser({ email, password });
-      const login = await client.passwordLogin(email, password);
-      expect(login.outcome).toBe("authenticated");
-      if (login.outcome !== "authenticated") return;
-      sub = login.session.sub;
-      const liveSessionId = login.session.zitadelSessionId;
+      ({ sub } = await client.createUser({ email, password }));
+      const session = await firstPasswordLogin(client, email, password);
+      expect(session.sub).toBe(sub);
+      const liveSessionId = session.zitadelSessionId;
 
       for (let i = 0; i < WRONG_ATTEMPTS; i++) {
         const wrong = await client.passwordLogin(email, `wrong-${i}-password`);
@@ -97,10 +96,10 @@ describe.skipIf(!LIVE_OIDC)(
       expect(state.state).toBe("USER_STATE_ACTIVE");
 
       // … their session from before the guessing is still live …
-      const session = await fetch(`${issuer}/v2/sessions/${liveSessionId}`, {
+      const live = await fetch(`${issuer}/v2/sessions/${liveSessionId}`, {
         headers: serviceHeaders(),
       });
-      expect(session.ok).toBe(true);
+      expect(live.ok).toBe(true);
 
       // … and the correct password signs in.
       const again = await client.passwordLogin(email, password);

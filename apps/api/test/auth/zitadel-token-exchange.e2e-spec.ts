@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZitadelIdpClient } from "../../src/auth/idp/zitadel.idp.js";
+import { firstPasswordLogin } from "../support/zitadel-projection.js";
 
 /**
  * EARS-8 real-adapter integration spec (design §3, §11): the live
@@ -55,18 +56,18 @@ describe.skipIf(!LIVE_OIDC)("Zitadel OIDC token exchange (integration)", () => {
     const created = await client.createUser({ email, password });
     expect(created.alreadyExisted).toBe(false);
 
-    const login = await client.passwordLogin(email, password);
-    expect(login.outcome).toBe("authenticated");
-    if (login.outcome !== "authenticated") return;
+    const session = await firstPasswordLogin(client, email, password);
+    expect(session.sub).toBe(created.sub);
 
-    const tokens = await client.exchangeSessionForTokens(login.session);
+    const tokens = await client.exchangeSessionForTokens(session);
     expect(tokens.accessToken).toBeTruthy();
     expect(tokens.refreshToken).toBeTruthy();
     expect(tokens.expiresInSeconds).toBeGreaterThan(0);
-    expect(tokens.claims.sub).toBe(login.session.sub);
+    expect(tokens.claims.sub).toBe(session.sub);
     expect(Array.isArray(tokens.claims.roles)).toBe(true);
     expect(typeof tokens.claims.mfa).toBe("boolean");
-  });
+    // The first sign-in may wait 15 s: past vitest's 5 s default.
+  }, 30_000);
 
   // #157: the live proof that the project-role grant is what makes the token's
   // `urn:zitadel:iam:org:project:roles` claim carry `doctor_guest`. Gated
@@ -88,13 +89,13 @@ describe.skipIf(!LIVE_OIDC)("Zitadel OIDC token exchange (integration)", () => {
       // token then asserts.
       await client.grantProjectRole(created.sub, "doctor_guest");
 
-      const login = await client.passwordLogin(grantEmail, password);
-      expect(login.outcome).toBe("authenticated");
-      if (login.outcome !== "authenticated") return;
+      const session = await firstPasswordLogin(client, grantEmail, password);
+      expect(session.sub).toBe(created.sub);
 
-      const tokens = await client.exchangeSessionForTokens(login.session);
+      const tokens = await client.exchangeSessionForTokens(session);
       // The grant is the reason the claim carries the role.
       expect(tokens.claims.roles).toContain("doctor_guest");
     },
+    30_000,
   );
 });

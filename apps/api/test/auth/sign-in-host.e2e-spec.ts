@@ -78,6 +78,7 @@ import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
 } from "../setup/rate-limit.js";
+import { firstPasswordLogin } from "../support/zitadel-projection.js";
 // A fresh in-memory window store per app: these boundary suites count from
 // zero, whatever store REDIS_URL would bind (#3539).
 import { InMemoryRateLimitStore } from "../../src/auth/rate-limit/rate-limit.store.fake.js";
@@ -7444,13 +7445,12 @@ describe.skipIf(!LIVE)("Sign-in host — live Zitadel adapter (e2e)", () => {
     });
     const address = `sih-live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@ds.test`;
     const password = `Sih-${Date.now()}-aA1!`;
-    await client.createUser({ email: address, password });
-    const login = await client.passwordLogin(address, password);
-    expect(login.outcome).toBe("authenticated");
-    if (login.outcome !== "authenticated") return;
+    const created = await client.createUser({ email: address, password });
+    const checked = await firstPasswordLogin(client, address, password);
+    expect(checked.sub).toBe(created.sub);
 
     const session = await adapter().setSessionLifetime(
-      login.session,
+      checked,
       SIGN_IN_HOST_SESSION_LIFETIME_SECONDS,
     );
     expect(session).not.toBeNull();
@@ -7473,5 +7473,6 @@ describe.skipIf(!LIVE)("Sign-in host — live Zitadel adapter (e2e)", () => {
     );
     expect(url).toContain("code=");
     await client.terminateSession(session!);
-  });
+    // The first sign-in may wait 15 s: past vitest's 5 s default.
+  }, 30_000);
 });

@@ -185,6 +185,14 @@ sudo install -m 400 -o 1001 /etc/ds-platform/idp-bootstrap-pat.txt /etc/ds-platf
 sudo stat -c '%a %u %n' /etc/ds-platform/idp-login-client.pat
 # MUST print: 400 1001 /etc/ds-platform/idp-login-client.pat
 
+#    Give the Login its own cookie-signing secret (once per box; the value stays here).
+#    Too short is worse than absent — infra/deploy/stage.env.example says why.
+sudo sed -i '/^IDP_LOGIN_SESSION_COOKIE_SECRET=/d' /etc/ds-platform/stage.env
+printf '\nIDP_LOGIN_SESSION_COOKIE_SECRET=%s\n' "$(openssl rand -base64 32)" | sudo tee -a /etc/ds-platform/stage.env >/dev/null
+#    /healthy does not test the secret, /ready does — once step 3 has started idp-login:
+#      sudo docker exec stg-infra-idp-login-1 node -e \
+#        "fetch('http://localhost:3000/ui/v2/login/ready').then(r=>console.log(r.status))"   # 200
+
 # 3. Unset IDP_BOOTSTRAP in /etc/ds-platform/stage.env (so a restart never re-inits),
 #    then start the rest.
 #

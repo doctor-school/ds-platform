@@ -257,7 +257,7 @@ services:
   # so the edge reads values, not this file.
   idp:
     logging: *default-logging
-    image: ghcr.io/zitadel/zitadel:v4.17.3
+    image: ghcr.io/zitadel/zitadel:v4.22.1
     restart: unless-stopped
     command:
       - start-from-init
@@ -329,12 +329,16 @@ services:
   # browser login. Tag PINNED to the running core version so UI and core never skew.
   idp-login:
     logging: *default-logging
-    image: ${IDP_LOGIN_IMAGE:-ghcr.io/zitadel/zitadel-login:v4.17.3}
+    image: ${IDP_LOGIN_IMAGE:-ghcr.io/zitadel/zitadel-login:v4.22.1}
     restart: unless-stopped
     environment:
       ZITADEL_API_URL: http://idp:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
       ZITADEL_SERVICE_USER_TOKEN_FILE: /pat/login-client.pat
+      # Optional on purpose (`:-`, not `:?`): a stand without it still starts and Login
+      # derives a key from the PAT. Under 32 characters, every hosted login fails while
+      # the healthcheck below stays green.
+      ZITADEL_SESSION_COOKIE_SECRET: ${IDP_LOGIN_SESSION_COOKIE_SECRET:-}
       CUSTOM_REQUEST_HEADERS: Host:${IDP_EXTERNAL_DOMAIN:-id.stage.doctor.school}
     expose:
       - "3000"

@@ -122,6 +122,17 @@ export function ListScope({
     if (lost) barRef.current?.focus();
     if (lost || !navigation.pending) focusBar.current = false;
   });
+  // «Показать ещё» hands focus to the first added card (`ListItems`). A step over
+  // a facet still being read may end in a list too short for one, or in none:
+  // the link is gone and focus goes to the bar, whose count states the result.
+  const stepped = useRef(false);
+  useLayoutEffect(() => {
+    if (!stepped.current || navigation.pending) return;
+    stepped.current = false;
+    const active = document.activeElement;
+    const lost = active === null || active === document.body;
+    if (lost && more === null) barRef.current?.focus();
+  });
 
   return (
     <ListScopeContext.Provider
@@ -142,6 +153,7 @@ export function ListScope({
         moreHref,
         showMore() {
           if (more === null) return;
+          stepped.current = true;
           navigation.go(moreHref, {
             before: () => setAsked({ applied, count: more }),
           });

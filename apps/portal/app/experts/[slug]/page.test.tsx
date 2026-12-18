@@ -30,6 +30,7 @@ vi.mock("next/headers", () => ({
 
 const { default: ExpertPage, generateMetadata } = await import("./page");
 const { expertJsonLd } = await import("./expert-metadata");
+const { ExpertClosing } = await import("./expert-closing");
 const { ExpertProjectsSection } = await import("./expert-projects-section");
 const { ExpertBroadcastsSection } =
   await import("@ds/events-storefront/expert-broadcasts");
@@ -130,6 +131,34 @@ describe("metadata", () => {
       description: "Пишет </script><b>",
     });
   });
+});
+
+describe("the closing block", () => {
+  const LONG = "Другие эксперты Академии, их эфиры и проекты.";
+  const SHORT = "Другие эксперты Академии и их эфиры.";
+  const list = (project: object[]) =>
+    json({ data: [], total: 9, listTotal: 9, facets: { project } });
+
+  it.each([
+    [
+      "a public project has a published expert",
+      () => list([{ value: "orto", label: "Ортобиология", count: 1 }]),
+      LONG,
+    ],
+    ["no public project has one", () => list([]), SHORT],
+    ["that cannot be read", () => json({}, 500), SHORT],
+  ])(
+    "031 EARS-9: when %s, system shall offer «Все эксперты» and name projects only if there are some",
+    async (_, read, text) => {
+      fetchMock.mockImplementation(async () => read());
+      render(await ExpertClosing());
+      expect(fetchMock.mock.lastCall?.[0]).toContain("/experts?limit=1");
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(
+        screen.getByRole("link", { name: "Все эксперты" }).getAttribute("href"),
+      ).toBe("/experts");
+    },
+  );
 });
 
 describe("the projects section", () => {

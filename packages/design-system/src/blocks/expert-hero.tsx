@@ -9,10 +9,12 @@ import { distinctCredentials } from "./expert-card";
  * page, built from `design-source/academy-expert.dc.html`. The photo, or the
  * initials without one; the name; role, credentials, affiliation and biography
  * only when filled in — an absent one leaves no line, label or placeholder.
+ * `catalogHref` draws the breadcrumb «Эксперты» above it (EARS-9).
  */
 
 export const EXPERT_HERO_COPY = {
   kicker: "Эксперт Академии",
+  catalog: "Эксперты",
   photoAlt: "Фото эксперта",
 } as const;
 
@@ -27,9 +29,11 @@ export interface ExpertHeroProps {
     | "photoUrl"
     | "initials"
   >;
+  /** The experts catalogue; absent — no breadcrumb. */
+  catalogHref?: string | undefined;
 }
 
-export function ExpertHero({ expert }: ExpertHeroProps) {
+export function ExpertHero({ expert, catalogHref }: ExpertHeroProps) {
   const role = expert.professionalRole.trim();
   const credentials = distinctCredentials(role, expert.credentials);
   const affiliation = expert.affiliation.trim();
@@ -43,6 +47,25 @@ export function ExpertHero({ expert }: ExpertHeroProps) {
       className="bg-hero pt-6 pb-10 layout:pt-8 layout:pb-16"
     >
       <Container>
+        {catalogHref === undefined ? null : (
+          <nav
+            aria-label="Навигация"
+            className="mb-6 flex min-w-0 flex-wrap gap-2 text-caption font-bold layout:mb-8"
+          >
+            <a
+              href={catalogHref}
+              className="text-blue-200 underline underline-offset-4 transition-colors hover:text-hero-foreground focus-visible:shadow-focus focus-visible:outline-none active:opacity-60"
+            >
+              {EXPERT_HERO_COPY.catalog}
+            </a>
+            <span aria-hidden="true" className="text-hero-muted opacity-50">
+              /
+            </span>
+            <span aria-current="page" className="wrap-anywhere text-hero-muted">
+              {expert.name}
+            </span>
+          </nav>
+        )}
         <div className="flex min-w-0 flex-wrap items-start gap-6 layout:gap-10">
           <div className="flex aspect-square w-35 flex-none items-center justify-center overflow-hidden border-2 border-hero-foreground/55 bg-blue-800 layout:w-50">
             {expert.photoUrl ? (

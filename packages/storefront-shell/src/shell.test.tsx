@@ -631,6 +631,42 @@ describe("StorefrontHeader", () => {
     expect(screen.getByTestId("storefront-header")).toBeInTheDocument();
   });
 
+  it("031 EARS-17: where the host asks for it, the open section is marked in the menu and the footer, on its own page and on the pages inside it", () => {
+    const config: StorefrontShellConfig = {
+      ...ACADEMY,
+      nav: [
+        { label: "Проекты", href: "/projects" },
+        { label: "Эксперты", href: "/experts" },
+      ],
+      markCurrentSection: true,
+    };
+    const marks = () =>
+      ["shell-nav-desktop", "shell-nav-mobile", "footer-sections"].map((id) =>
+        within(screen.getByTestId(id))
+          .getAllByRole("link", { hidden: true })
+          .map((link) => link.getAttribute("aria-current")),
+      );
+    for (const [at, mark] of [
+      ["/experts", "page"],
+      ["/experts/anna", "true"],
+      ["/expertise", null],
+    ] as const) {
+      pathname = at;
+      const page = render(
+        <>
+          <StorefrontHeader config={config} auth={LOADING} />
+          <StorefrontFooter config={config} />
+        </>,
+      );
+      expect(marks(), at).toEqual([
+        [null, mark],
+        [null, mark],
+        [null, mark],
+      ]);
+      page.unmount();
+    }
+  });
+
   it("008 EARS-12: a config without hiddenOnPaths adds no client route boundary", () => {
     render(<StorefrontHeader config={DOCTOR} auth={LOADING} />);
     render(<StorefrontFooter config={DOCTOR} />);
@@ -756,9 +792,7 @@ describe("host neutrality", () => {
     );
     expect(document.body).toHaveTextContent("Врачам");
     expect(document.body).not.toHaveTextContent("Экспертам и партнёрам");
-    expect(document.body).not.toHaveTextContent(
-      "Образование для врачей.",
-    );
+    expect(document.body).not.toHaveTextContent("Образование для врачей.");
   });
 });
 

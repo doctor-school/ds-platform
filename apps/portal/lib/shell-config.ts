@@ -47,6 +47,7 @@ export type ShellConfigKey =
   | "topbar"
   | "navBroadcasts"
   | "navProjects"
+  | "navExperts"
   | "footerSections"
   | "footerDocumentsTitle"
   | "footerDocuments"
@@ -115,8 +116,8 @@ export function academyShellConfig(
     search: null,
 
     /**
-     * «Эфиры» and «Проекты» (030 EARS-10, #3506), in the order of the
-     * academy-home canvas nav; the nav grows with each delivered section. The
+     * «Эфиры», «Проекты» (030 EARS-10, #3506) and «Эксперты» (031 EARS-17,
+     * #4828), in the order of the `ds-shell` canvas nav; the nav grows with each delivered section. The
      * footer's «Разделы» lists the same items. The doctor host carries its own
      * set («Эфиры» + «Моя лента», 017 EARS-1, #3674).
      */
@@ -124,6 +125,7 @@ export function academyShellConfig(
       label: t(item.label),
       href: item.href,
     })),
+    markCurrentSection: true,
 
     footer: {
       navTitle: t("footerSections"),

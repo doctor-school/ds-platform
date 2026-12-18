@@ -6,6 +6,7 @@ import { Container } from "@ds/design-system/container";
 import type { PublicExpertList, PublicExpertListItem } from "@ds/schemas";
 
 import { expertPath } from "./experts/[slug]/expert-metadata";
+import { EXPERTS_PATH, expertsTotal } from "./experts/experts-list";
 
 /**
  * 029 EARS-12…EARS-15 — «Кто стоит за Doctor.School» on the Academy home,
@@ -61,11 +62,49 @@ export function expertCellVisibility(index: number, available: number): string {
   ].join(" ");
 }
 
+/**
+ * 031 EARS-15 — «Все N экспертов» stands on the widths that leave somebody out:
+ * `available` experts were read for the block, `total` are published.
+ */
+export function catalogLinkVisibility(
+  available: number,
+  total: number,
+): string {
+  const leavesOut = (columns: Columns) =>
+    total > shownExperts(available, columns);
+  return [
+    leavesOut(2) ? "inline" : "hidden",
+    leavesOut(3) ? "layout:inline" : "layout:hidden",
+    leavesOut(4) ? "lg:inline" : "lg:hidden",
+  ].join(" ");
+}
+
+function CatalogLink({
+  available,
+  total,
+}: {
+  available: number;
+  total: number;
+}) {
+  return (
+    <NextLink
+      href={EXPERTS_PATH}
+      data-experts-all=""
+      className={`text-sm font-extrabold whitespace-nowrap text-primary-action underline decoration-2 underline-offset-4 ${catalogLinkVisibility(available, total)}`}
+    >
+      {`Все ${expertsTotal(total)} →`}
+    </NextLink>
+  );
+}
+
 function ExpertsFrame({
   busy = false,
+  catalogLink,
   children,
 }: {
   busy?: boolean;
+  /** Beside the heading: the way to everybody the block does not show. */
+  catalogLink?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -76,19 +115,22 @@ function ExpertsFrame({
       className="mt-section-sm layout:mt-section"
     >
       <Container>
-        <div className="mb-5 max-w-3xl layout:mb-8">
-          <p className={`mb-2.5 ${KICKER}`}>Эксперты</p>
-          <h2
-            id={HEADING_ID}
-            className="text-title-xl font-extrabold leading-display tracking-display text-balance text-foreground layout:text-3xl"
-          >
-            Кто стоит за Doctor.School
-          </h2>
-          <p className="mt-3 text-pretty text-body-compact leading-reading-list text-muted-foreground layout:text-lead">
-            Люди, которых вы могли не знать по имени, но результат их работы
-            видели все. Здесь они открыто делятся опытом — и ваш опыт здесь тоже
-            нужен.
-          </p>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4 layout:mb-8">
+          <div className="min-w-0 max-w-3xl">
+            <p className={`mb-2.5 ${KICKER}`}>Эксперты</p>
+            <h2
+              id={HEADING_ID}
+              className="text-title-xl font-extrabold leading-display tracking-display text-balance text-foreground layout:text-3xl"
+            >
+              Кто стоит за Doctor.School
+            </h2>
+            <p className="mt-3 text-pretty text-body-compact leading-reading-list text-muted-foreground layout:text-lead">
+              Люди, которых вы могли не знать по имени, но результат их работы
+              видели все. Здесь они открыто делятся опытом — и ваш опыт здесь
+              тоже нужен.
+            </p>
+          </div>
+          {catalogLink}
         </div>
         {children}
       </Container>
@@ -181,7 +223,11 @@ export async function ExpertsSection({
   const page = await experts;
   if (page === null) return null;
   return (
-    <ExpertsFrame>
+    <ExpertsFrame
+      catalogLink={
+        <CatalogLink available={page.data.length} total={page.listTotal} />
+      }
+    >
       {page.data.length === 0 ? (
         <ExpertsEmpty />
       ) : (

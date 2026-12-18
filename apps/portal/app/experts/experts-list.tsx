@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import NextLink from "next/link";
 import {
   ActionPlate,
@@ -34,6 +34,15 @@ const EXPERTS_NOUN = { one: "эксперт", few: "эксперта", many: "э
 export const expertsTotal = (total: number): string =>
   formatCount(total, EXPERTS_NOUN);
 
+/**
+ * The router's link of a card: «назад» then returns to the same place in the
+ * list. Without prefetch — a screen of cards would ask for every page on it.
+ */
+function ExpertLink(props: ComponentProps<"a">) {
+  const { href = "", ...rest } = props;
+  return <NextLink {...rest} href={href} prefetch={false} />;
+}
+
 export const EXPERTS_LIST: ListSettings<PublicExpertListItem> = {
   path: EXPERTS_PATH,
   search: { label: "Имя", placeholder: "Поиск по имени" },
@@ -60,6 +69,7 @@ export const EXPERTS_LIST: ListSettings<PublicExpertListItem> = {
   renderItem: (expert) => (
     <ExpertCard
       href={expertPath(expert.slug)}
+      linkComponent={ExpertLink}
       name={expert.name}
       role={expert.professionalRole}
       credentials={expert.credentials}
@@ -110,7 +120,7 @@ export function ExpertsFrame({
               <h1 className="text-2xl leading-none font-extrabold tracking-display text-hero-foreground md:text-3xl layout:text-4xl">
                 Кто стоит за Doctor.School
               </h1>
-              <p className="mt-4 max-w-panel-assurance text-body-compact leading-assurance font-semibold text-hero-muted">
+              <p className="mt-4 max-w-140 text-body-compact leading-assurance font-semibold text-hero-muted">
                 {EXPERTS_LEAD}
               </p>
             </div>

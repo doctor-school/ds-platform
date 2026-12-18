@@ -119,6 +119,26 @@ function LiveDot() {
   );
 }
 
+const NBSP = "\u00a0";
+
+/**
+ * The pill's visible run, `time · title`. A pin leaves line 1 of the narrowest
+ * pill (the grid's `min-w`) room for the time alone, so a plain «·» would open
+ * line 2 by itself and push a long first word of the title to the clamped line
+ * 3. A no-break space ties «·» to that word: the pair opens line 2 and
+ * `break-words` splits it there. Where the zone does not fit beside the pin
+ * either (any «GMT±N», or «МСК» after the live dot), the zone opens line 2 and
+ * is tied to the title too. Without a pin the run is plain text.
+ */
+function pillRun({ time, title, live, format, formatLabel }: MonthGridPill) {
+  if (!format || !formatLabel || format === "online") {
+    return `${time} · ${title}`;
+  }
+  const zone = time.split(" ")[1] ?? "";
+  const zoneWraps = live || zone.length > "МСК".length;
+  return `${time}${zoneWraps ? NBSP : " "}·${NBSP}${title}`;
+}
+
 function LegendSwatch({ className }: { className?: string }) {
   return (
     <span aria-hidden="true" className={cn("size-3 shrink-0", className)} />
@@ -219,22 +239,27 @@ const MonthCalendarGrid = React.forwardRef<
                           padding/bg); the live dot + sr-only label stay IN the
                           run so wrapped text flows around the glyph. */}
                         <span className="line-clamp-2 break-words">
+                          {/* The hidden words come first: the spaces that part
+                            them for a screen reader then stand at the line's
+                            start, where they collapse and widen no gap. */}
                           {pill.live ? (
                             <>
-                              <LiveDot />
-                              <span className="sr-only">{liveLabel}</span>
+                              <span className="sr-only">{liveLabel}</span>{" "}
                             </>
                           ) : null}
                           {pill.format && pill.formatLabel ? (
                             <>
-                              <EventFormatCalendarIcon
-                                format={pill.format}
-                                className="mr-1"
-                              />
                               <span className="sr-only">{`${pill.formatLabel},`}</span>{" "}
                             </>
                           ) : null}
-                          {pill.time} · {pill.title}
+                          {pill.live ? <LiveDot /> : null}
+                          {pill.format && pill.formatLabel ? (
+                            <EventFormatCalendarIcon
+                              format={pill.format}
+                              className="mr-1"
+                            />
+                          ) : null}
+                          {pillRun(pill)}
                         </span>
                       </a>
                     ))}

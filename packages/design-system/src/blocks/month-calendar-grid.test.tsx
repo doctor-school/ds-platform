@@ -341,9 +341,67 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
       "currentColor",
     );
     expect(online!.querySelector("svg")).toBeNull();
-    expect(offline).toHaveAccessibleName(/^Очно, 10:00 · Очная/);
-    expect(hybrid).toHaveAccessibleName(/^Очно и онлайн, 12:00 · Гибридная/);
+    expect(offline).toHaveAccessibleName(/^Очно, 10:00 ·\sОчная/);
+    expect(hybrid).toHaveAccessibleName(/^Очно и онлайн, 12:00 ·\sГибридная/);
     expect(online).toHaveAccessibleName(/^Онлайн, 14:00 · Онлайн/);
+  });
+
+  it("019 EARS-2: when a pill carries a pin, its title cannot drop to the clamped third line, and an online pill keeps its plain text", () => {
+    const pill = (
+      href: string,
+      time: string,
+      format: "offline" | "hybrid" | "online",
+      live = false,
+    ) => ({
+      href,
+      time,
+      title: "Нейрохирургия позвоночника",
+      format,
+      formatLabel: "Формат",
+      live,
+    });
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={LEGEND}
+        weeks={[
+          week([
+            {
+              dateLabel: "8",
+              pills: [
+                pill("/msk", "19:00 МСК", "offline"),
+                pill("/gmt", "23:00 GMT+7", "hybrid"),
+                pill("/live", "19:00 МСК", "offline", true),
+                pill("/online", "23:00 GMT+7", "online"),
+              ],
+            },
+          ]),
+        ]}
+      />,
+    );
+    const visibleText = (href: string) =>
+      document.querySelector(`a[href="${href}"] > span`)!.lastChild!
+        .textContent;
+    // «\u00a0» is the bond.
+    expect(visibleText("/msk")).toBe(
+      "19:00 МСК ·\u00a0Нейрохирургия позвоночника",
+    );
+    // A zone that itself wraps to line 2 is bonded to the title as well.
+    expect(visibleText("/gmt")).toBe(
+      "23:00 GMT+7\u00a0·\u00a0Нейрохирургия позвоночника",
+    );
+    expect(visibleText("/live")).toBe(
+      "19:00 МСК\u00a0·\u00a0Нейрохирургия позвоночника",
+    );
+    expect(visibleText("/online")).toBe(
+      "23:00 GMT+7 · Нейрохирургия позвоночника",
+    );
+    // A text space between the pin and the time would widen the pin's own gap;
+    // the words for screen readers stay parted from the time all the same.
+    const live = document.querySelector('a[href="/live"]')!;
+    expect(live.querySelector("svg")!.nextSibling!.textContent).toMatch(/^19/);
+    expect(live).toHaveAccessibleName(/^В эфире Формат, 19:00 МСК\s·/);
   });
 
   it("019 EARS-2: the legend adds the in-person and hybrid icons after the past entry", () => {

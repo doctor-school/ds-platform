@@ -103,13 +103,15 @@ export interface PeopleRunOptions extends PeoplePlanOptions {
   readonly checkWaits?: readonly number[];
   /** The most misses the account check repairs (`ACCOUNT_REPAIR_LIMIT`); more is refused. */
   readonly repairLimit?: number;
-  /** Told of every account a repair left without its IdP user, by `users.id` alone. */
+  /** Told of every account before a repair deletes its IdP user, by `users.id` alone. */
+  readonly deleting?: (userId: string) => void;
+  /** Told of every account a repair or a restore left half done, by `users.id` alone. */
   readonly halfDone?: (repair: HalfDoneRepair) => void;
 }
 
 export type AccountCheckOptions = Pick<
   PeopleRunOptions,
-  "checkWaits" | "repairLimit" | "halfDone"
+  "checkWaits" | "repairLimit" | "deleting" | "halfDone"
 >;
 
 /** SQL over `users u`: an active record the import owns, its account open or closed. */
@@ -620,6 +622,7 @@ export class OldPlatformPeople {
           },
         ),
       complete: (sub) => this.passwordless.completePasswordlessAccount(sub, []),
+      deleting: (userId) => options.deleting?.(userId),
       halfDone: (repair) => options.halfDone?.(repair),
       waits: options.checkWaits ?? ACCOUNT_CHECK_WAITS,
       sleep: (ms) => delay(ms),

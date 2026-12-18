@@ -1578,7 +1578,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         notRepaired: n,
         failures: { "refused:over-limit": n },
       });
-      expect(refused.err).toContain("REFUSED — ");
+      expect(refused.err).toContain("REFUSED (refused:over-limit) — ");
       const repaired = await cli(["--check-accounts", `--repair-limit=${n}`]);
       expect(repaired.code).toBe(0);
       expect(repaired.out.accounts).toMatchObject({ missing: n, repaired: n });
@@ -1679,6 +1679,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(failed.out.accounts.failures).toEqual({
         "create:IdpUnavailableError": 1,
       });
+      expect(failed.err).toContain(`account ${id}: deleting`);
       expect(failed.err).toContain(`--restore-account ${id}\n`);
       expect(failed.err).not.toContain(tag);
       expect((await userOf("full")).deactivated_at).not.toBeNull();

@@ -43,6 +43,7 @@ function setup(emails: readonly string[]) {
         }),
         rebind: vi.fn(async () => true),
         complete: vi.fn(async () => undefined),
+        deleting: vi.fn(),
         halfDone: vi.fn(),
         waits: [0, 0, 0],
         sleep: async () => undefined,
@@ -437,5 +438,80 @@ describe("#4904 the repair never brings back an account deleted at the IdP", () 
     });
     expect(del).not.toHaveBeenCalled();
     expect(deps.rebind).not.toHaveBeenCalled();
+    expect(deps.deleting).not.toHaveBeenCalled();
+    expect(deps.halfDone).toHaveBeenCalledExactlyOnceWith({
+      userId: account.userId,
+      next: "taken",
+    });
   });
+
+  it("4904: the account is named before its IdP user is deleted, so a run killed there has named it", async () => {
+    const t = setup(["a@example.test", "b@example.test"]);
+    await t.seed();
+    const lost = t.accounts[1]!;
+    t.idp.hideFromSearch(lost.sub);
+    const order: string[] = [];
+    const del = t.idp.deleteUser.bind(t.idp);
+    vi.spyOn(t.idp, "deleteUser").mockImplementation(async (sub) => {
+      order.push(`delete ${sub}`);
+      return del(sub);
+    });
+    const deps = t.deps({ deleting: (id) => void order.push(`name ${id}`) });
+    await checkImportedAccounts(deps, t.accounts);
+    expect(order).toEqual([`name ${lost.userId}`, `delete ${lost.sub}`]);
+  });
+
+  it("4904: an account somebody changed during its repair keeps that change: the user made here is deleted, and the next check is named", async () => {
+    const t = setup(["a@example.test"]);
+    await t.seed();
+    t.idp.hideFromSearch(t.accounts[0]!.sub);
+    const deps = t.deps({ rebind: vi.fn(async () => false) });
+    expect(await checkImportedAccounts(deps, t.accounts)).toMatchObject({
+      repaired: 0,
+      notRepaired: 1,
+      failures: { "rebind:changed": 1 },
+    });
+    expect(deps.halfDone).toHaveBeenCalledExactlyOnceWith({
+      userId: "user-0",
+      next: "check",
+    });
+    expect(await t.idp.findUserByEmail("a@example.test")).toBeNull();
+  });
+
+  it.each([
+    ["complete:IdpUnavailableError", "complete"],
+    ["rebind:changed", "rebind"],
+  ])(
+    "4904: after %s, an undo delete that fails too is counted with both reasons and names the account as leaving a user behind",
+    async (reason, failing) => {
+      const t = setup(["a@example.test"]);
+      await t.seed();
+      const lost = t.accounts[0]!;
+      t.idp.hideFromSearch(lost.sub);
+      const del = t.idp.deleteUser.bind(t.idp);
+      vi.spyOn(t.idp, "deleteUser").mockImplementation(async (sub) => {
+        if (sub !== lost.sub) throw new IdpUnavailableError("down");
+        return del(sub);
+      });
+      const deps = t.deps(
+        failing === "rebind"
+          ? { rebind: vi.fn(async () => false) }
+          : {
+              complete: vi.fn(async () => {
+                throw new IdpUnavailableError("down");
+              }),
+            },
+      );
+      expect(await checkImportedAccounts(deps, t.accounts)).toMatchObject({
+        repaired: 0,
+        notRepaired: 1,
+        failures: { [`${reason}+undo:IdpUnavailableError`]: 1 },
+      });
+      expect(deps.halfDone).toHaveBeenCalledExactlyOnceWith({
+        userId: lost.userId,
+        next: "leftover",
+      });
+      expect(await t.idp.findUserByEmail("a@example.test")).not.toBeNull();
+    },
+  );
 });

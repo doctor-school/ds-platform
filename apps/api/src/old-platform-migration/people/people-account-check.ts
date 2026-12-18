@@ -40,16 +40,18 @@ export interface AccountRestoreReport {
 }
 
 /**
- * An account whose IdP user a repair deleted and did not bring back whole. A
- * later check cannot tell it from one deleted on purpose, so the run that did
- * it names it, with what mends it: `restore` — the IdP has no user for it;
+ * An account a repair or a restore did not bring back whole. A later check
+ * cannot tell it from one deleted on purpose, so the run that did it names it,
+ * with what mends it: `restore` — the account holds its old, deleted user;
  * `check` — the account holds another user, and the IdP was not seen to list it;
  * `unknown` — the delete got no answer, so the user may be lost still, deleted
- * by this run, or removed on purpose before it: the IdP's events tell.
+ * by this run, or removed on purpose before it: the IdP's events tell;
+ * `taken` — a user at the IdP holds the address, and it may be one the person
+ * made; `leftover` — the user this run made could not be deleted again.
  */
 export interface HalfDoneRepair {
   readonly userId: string;
-  readonly next: "restore" | "check" | "unknown";
+  readonly next: "restore" | "check" | "unknown" | "taken" | "leftover";
 }
 
 export interface AccountCheckDeps {
@@ -69,6 +71,8 @@ export interface AccountCheckDeps {
   ) => Promise<boolean>;
   /** The project-role grant and the `Registered` ledger row of the new IdP user. */
   readonly complete: (sub: string) => Promise<void>;
+  /** Told before the repair's delete: the only trace of it if the process dies there. */
+  readonly deleting: (userId: string) => void;
   /** Told at once, before the next account: the operator's only trace of it. */
   readonly halfDone: (repair: HalfDoneRepair) => void;
   /** The waits before each re-read of the accounts still missing, in ms. */
@@ -100,7 +104,7 @@ export const ACCOUNT_CHECK_BATCH = 500;
 class RepairFailed extends Error {
   constructor(
     readonly reason: string,
-    /** Set once the account's IdP user is gone: what mends the account. */
+    /** Set once the account's old IdP user is, or may be, gone: what mends the account. */
     readonly next: HalfDoneRepair["next"] | null = null,
   ) {
     super(reason);
@@ -292,7 +296,11 @@ async function repair(
   deps: AccountCheckDeps,
   account: ImportedAccount,
 ): Promise<"repaired" | "removed"> {
+  // Before the delete: a lost account with no address could not be made again.
+  // A removed account with none fails here too: the read by id misses a lost
+  // user just as it misses a removed one, so only the delete tells them apart.
   const identity = await identityOf(deps, account);
+  deps.deleting(account.userId);
   if (!(await deleteAtIdp(deps, account.sub))) return "removed";
   await remake(deps, account, identity);
   return "repaired";
@@ -327,7 +335,7 @@ async function remake(
     "restore",
   );
   if (created.alreadyExisted || created.sub === "")
-    throw new RepairFailed("create:already-exists", "restore");
+    throw new RepairFailed("create:already-exists", "taken");
   try {
     await step("complete", () => deps.complete(created.sub), "restore");
     const rebound = await step(
@@ -341,7 +349,7 @@ async function remake(
     await step(
       `${err.reason}+undo`,
       () => deps.idp.deleteUser(created.sub),
-      err.next,
+      "leftover",
     );
     throw err;
   }

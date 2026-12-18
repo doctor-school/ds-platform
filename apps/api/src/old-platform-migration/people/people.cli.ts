@@ -1,7 +1,8 @@
-import type {
-  AccountCheckReport,
-  AccountRestoreReport,
-  HalfDoneRepair,
+import {
+  ACCOUNT_REPAIR_LIMIT,
+  type AccountCheckReport,
+  type AccountRestoreReport,
+  type HalfDoneRepair,
 } from "./people-account-check.js";
 import type { PeopleReport } from "./people-report.js";
 import {
@@ -28,7 +29,7 @@ const VALUES = [
 
 export type PeopleCliOptions = Omit<
   PeopleRunOptions,
-  "progress" | "halfDone"
+  "progress" | "deleting" | "halfDone"
 > & {
   /** #4894: only the account check and repair over every account the import owns. */
   readonly checkAccounts?: true;
@@ -131,9 +132,14 @@ export async function runPeopleCli(
     return 1;
   }
   const { people, close } = await io.open();
-  const halfDone = (repair: HalfDoneRepair) => io.stderr(mendLine(repair));
+  const { checkAccounts, restoreAccount, ...runOptions } = options;
+  const deleting = (userId: string) =>
+    io.stderr(
+      `${TAG} account ${userId}: deleting its IdP user to make it again\n`,
+    );
+  const halfDone = (repair: HalfDoneRepair) =>
+    io.stderr(mendLine(repair, restoreAccount !== undefined));
   try {
-    const { checkAccounts, restoreAccount, ...runOptions } = options;
     if (restoreAccount !== undefined) {
       const result = await people.restoreAccount(restoreAccount, { halfDone });
       io.stdout(`${JSON.stringify(result)}\n`);
@@ -143,6 +149,7 @@ export async function runPeopleCli(
     }
     if (checkAccounts) {
       const checked = await people.checkAccounts({
+        deleting,
         halfDone,
         ...(options.repairLimit === undefined
           ? {}
@@ -153,6 +160,7 @@ export async function runPeopleCli(
     }
     const report = await people.run({
       ...runOptions,
+      deleting,
       halfDone,
       progress: (line) => io.stderr(`${TAG} ${line}\n`),
     });
@@ -183,18 +191,43 @@ export async function runPeopleCli(
   }
 }
 
-/** #4904: the account a repair left half done, by its `users.id` only, and the command that mends it. */
-function mendLine({ userId, next }: HalfDoneRepair): string {
+/**
+ * #4904: the account a repair or a restore left half done, by its `users.id`
+ * only, and what mends it. A restore deletes no user the account had.
+ */
+function mendLine(
+  { userId, next }: HalfDoneRepair,
+  restoring: boolean,
+): string {
+  const account = `${TAG} account ${userId}`;
   const restore = `${COMMAND} --restore-account ${userId}\n`;
+  const did = restoring
+    ? "is not restored; this run deleted no user of it"
+    : "is not repaired; this run deleted its IdP user";
+  const whose =
+    "Remove no user before you establish whose user holds the address: the people README, «The address is taken»";
   switch (next) {
     case "restore":
-      return `${TAG} account ${userId} has no user at the IdP: this run deleted it and did not finish. Restore it: ${restore}`;
+      return restoring
+        ? `${account} ${did}. Run the same command again only if a repair named this account as one to restore\n`
+        : `${account} ${did}. Restore it: ${restore}`;
+    case "taken":
+      return `${account} ${did}. Its address is taken at the IdP. ${whose}\n`;
+    case "leftover":
+      return `${account} is not ${restoring ? "restored" : "repaired"}: the delete of the new IdP user this run made for it failed, so that user may still be there. ${whose}\n`;
     case "check":
-      return `${TAG} account ${userId} was not found at the IdP after its repair. Check it again: ${COMMAND} --check-accounts\n`;
+      return `${account} was not confirmed at the IdP after its new user was made. Check it again: ${COMMAND} --check-accounts\n`;
     case "unknown":
-      return `${TAG} account ${userId}: the IdP did not answer its delete. Read the user's events at the IdP first; only if this run deleted it, restore it: ${restore}`;
+      return `${account}: the IdP did not answer its delete. Read the user's events at the IdP first; only if this run deleted it, restore it: ${restore}`;
   }
 }
+
+/** #4904: a mass miss has two reasons; only the IdP's events tell which. */
+const REFUSALS = {
+  "refused:over-limit": `If such events explain all but ${ACCOUNT_REPAIR_LIMIT} or fewer of the missing accounts, the search is sound: run it again with --repair-limit set to the missing count above. If not, mend the IdP search first`,
+  "refused:empty-batch":
+    "If such events do not explain all the missing accounts, mend the IdP search first, then run it again. If they do, stop and escalate: no option lifts this refusal",
+} as const;
 
 /**
  * #4894: an account the IdP does not list and the repair did not mend; its
@@ -206,12 +239,12 @@ function notRepaired(accounts: AccountCheckReport, io: PeopleCliIo): boolean {
       `${TAG} ${accounts.removed} accounts were removed at the IdP and stay as they are\n`,
     );
   if (accounts.notRepaired === 0) return false;
-  const refusal = Object.keys(accounts.failures).find(
-    (f) => f === "refused:over-limit" || f === "refused:empty-batch",
+  const refusal = (Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]).find(
+    (f) => f in accounts.failures,
   );
   if (refusal !== undefined) {
     io.stderr(
-      `${TAG} REFUSED — ${accounts.missing} accounts missing at the IdP is a search fault, not a loss (${refusal}); nothing deleted — check the IdP search first, then run it again\n`,
+      `${TAG} REFUSED (${refusal}) — ${accounts.missing} accounts missing at the IdP; nothing deleted. Either the IdP search is failing, or accounts removed at the IdP have added up: every check counts them again. A removed account has a user.removed event at the IdP. ${REFUSALS[refusal]}\n`,
     );
     return true;
   }

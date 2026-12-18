@@ -8,6 +8,7 @@ import {
   diagnosticFetch,
   mailboxSnapshot,
 } from "../support/otp-diagnostics.js";
+import { untilProjected } from "../support/zitadel-projection.js";
 
 /**
  * EARS-6/7 real-adapter integration spec (design §3, §6, §11 — passwordless
@@ -68,64 +69,6 @@ function livePassword(): string {
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Bound for {@link untilProjected}. Zitadel is event-sourced: a command
- * (`CreateUser`, `verifyEmail`, `verifyPhone`) returns as soon as the event is
- * written, while the User v2 READ surface these steps depend on is served from a
- * projection that catches up asynchronously. A fixed `sleep` before a one-shot
- * read is therefore a guess, and a guess that loses is a FLAKE that reads like a
- * genuine red — the one failure class this live-verify path must not ship
- * (#1200 review). So every projection-dependent step polls on a short interval
- * up to a hard deadline instead: the fast path costs one interval, the slow path
- * still converges, and a real stall fails with a message that NAMES projection
- * lag rather than surfacing 40 s later as an inexplicably missing OTP mail.
- *
- * The deadline is sized against the enclosing 45 s test timeout: the email test
- * spends at most 2 × 8 s here plus one 15 s Mailpit poll, so a genuine lag is
- * still reported by the assertion, never by an opaque suite-level timeout.
- */
-const PROJECTION_DEADLINE_MS = 8_000;
-const PROJECTION_INTERVAL_MS = 250;
-
-/**
- * Poll `read` until `accept` holds, or fail with a projection-lag message.
- *
- * `read` MUST be side-effect-free or idempotent — it is retried. Both callers
- * satisfy that: `getUser` is a pure read, and `markEmailVerified` is the
- * idempotent `returnCode`-regenerate + verify flip (a superseded code is simply
- * replaced, never consumed by anyone else). A throw is treated as
- * not-yet-converged and retried, so a transient 5xx during projection catch-up
- * does not fail the step either; the last error is reported if the deadline hits.
- */
-async function untilProjected<T>(
-  what: string,
-  read: () => Promise<T>,
-  accept: (value: T) => boolean,
-): Promise<T> {
-  const deadline = Date.now() + PROJECTION_DEADLINE_MS;
-  let last: T | undefined;
-  let lastError: unknown;
-  for (;;) {
-    try {
-      last = await read();
-      lastError = undefined;
-      if (accept(last)) return last;
-    } catch (err) {
-      lastError = err;
-    }
-    if (Date.now() >= deadline) {
-      const detail = lastError
-        ? `last error: ${lastError instanceof Error ? lastError.message : String(lastError)}`
-        : `last value: ${JSON.stringify(last)}`;
-      throw new Error(
-        `${what} did not converge within ${PROJECTION_DEADLINE_MS} ms — ` +
-          `Zitadel projection lag (${detail})`,
-      );
-    }
-    await sleep(PROJECTION_INTERVAL_MS);
-  }
-}
 
 /**
  * Extract a 6-ish-char OTP code from a Mailpit message.

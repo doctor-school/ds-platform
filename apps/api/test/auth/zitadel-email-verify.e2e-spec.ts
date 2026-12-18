@@ -9,6 +9,7 @@ import {
 } from "../../src/mailer/code-emails.js";
 import { SmtpMailer } from "../../src/mailer/smtp-mailer.js";
 import { NOTIFICATION_SUBJECTS } from "../support/notification-subjects.js";
+import { firstPasswordLogin } from "../support/zitadel-projection.js";
 
 /**
  * EARS-3/29 real-adapter integration spec (design §4/§14 — the email-verification
@@ -278,6 +279,10 @@ describe.skipIf(!LIVE_IDP)("Zitadel email verification (integration)", () => {
     const password = livePassword();
     const created = await client.createUser({ email, password });
     expect(created.alreadyExisted).toBe(false);
+    // The password signs in before the code, so the refusal asserted at the end
+    // is the password's removal, not a login name the IdP does not know yet.
+    const before = await firstPasswordLogin(client, email, password);
+    expect(before.sub).toBe(created.sub);
     // Let the create-side code generation settle (see EARS-3 above).
     await sleep(3000);
 
@@ -307,7 +312,7 @@ describe.skipIf(!LIVE_IDP)("Zitadel email verification (integration)", () => {
     await expect(client.passwordLogin(email, password)).resolves.toEqual({
       outcome: "rejected",
     });
-  }, 60_000);
+  }, 75_000);
 
   it("003 EARS-41: the code check reads a mirror-registered subject by id, never through the lagging user search (#3525)", async () => {
     const email = newEmail();

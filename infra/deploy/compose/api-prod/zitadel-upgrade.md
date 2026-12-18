@@ -1,128 +1,161 @@
-# Zitadel 4.17.3 preparation and recovery
+# Zitadel 4.17.3 → 4.22.1: upgrade and recovery
 
-Preparation: [#2165](https://github.com/doctor-school/ds-platform/issues/2165).
-Release gate: [#2166](https://github.com/doctor-school/ds-platform/issues/2166).
-This document authorizes no production or shared-service cutover.
+Issue: [#4898](https://github.com/doctor-school/ds-platform/issues/4898).
+**This document authorizes no production cutover.** The production pin is a separate
+change and needs the owner's word.
 
-The core and Login images move together from 4.15.0 to the unmodified upstream
-[4.17.3 release](https://github.com/zitadel/zitadel/releases/tag/v4.17.3).
-Dev/stage/CI core images now have an explicit pin instead of `latest`; existing
-Login image overrides remain available. ADR-0001 sections 7–8 and its companion
-sections 4.1–4.2 remain unchanged: credential flows use the headless Session API.
-The production HTTP client deny list matches dev/stage/CI's private IPv4 SMS
-adapter route while retaining `169.254.0.0/16,fe80::/10,fc00::/7` protections.
-This setting permits private IPv4 destinations generally, not only the adapter.
+| Where          | Core and Login pin | Home of the pin                                                       |
+| -------------- | ------------------ | --------------------------------------------------------------------- |
+| Dev stand      | 4.22.1             | `infra/dev-stand/compose.core.yml`, `.env.example`                    |
+| CI (core only) | 4.22.1             | `.github/workflows/ci.yml`, `.github/workflows/public-feed-entry.yml` |
+| Stage          | 4.22.1             | `infra/deploy/compose/stg-infra/compose.yml`                          |
+| Production     | 4.17.3             | `infra/deploy/compose/api-prod/compose.yml`                           |
 
-## Before an authorized release
+A pin in git is not a running container: stage and the dev stand change only when
+somebody recreates `idp` and `idp-login` there. The images are the unmodified upstream
+[4.22.1 release](https://github.com/zitadel/zitadel/releases/tag/v4.22.1), core and
+Login always together. An `IDP_LOGIN_IMAGE` set on a stand overrides its Login pin, so
+check it before the upgrade.
 
-Reuse the same-major isolated restore procedure already demonstrated below by the
-synthetic 4.15.0 → 4.17.3 → restored 4.15.0 proof. For the exact release, record
-its SHA, running core/Login digests and retained old images, configuration,
-Postgres version, roles/ownership requirements, and an explicit recovery
-destination and recovery point objective (RPO). Securely retain a consistent
-pre-upgrade backup of the **zitadel database** with the matching masterkey,
-database credentials, Login PAT and mounted configuration.
+Manifest digests of the `v4.22.1` tags (ghcr.io, read 2026-12-18):
 
-Check backup completion, integrity/checksum, capture time and readability by the
-recovery operator; check access to the matching keys, configuration and old images.
-Verify that the selected recovery destination can provide a new empty instance
-of the same Postgres major with the required roles and capacity. Record the
-accepted data-loss window and reconciliation plan. Keep secrets and database
-bytes out of Git and public evidence. The exact-release backup capture and
-recovery-destination verification remain open in #2166; this preparation does not
-claim they have happened.
+- Core: `sha256:51439038cac3dfeaf866581875ef38152538cc9068f66eed8066581f303cb228`
+- Login: `sha256:a2a4cf615afddd950d775678c3dcde034f627ffecbfe325f8c9659972703e209`
 
-The completed synthetic restore/auth proof establishes the recovery procedure;
-there is no blanket requirement to copy production data or repeat the complete
-auth suite before every minor update. Additional rehearsal must address a named
-uncovered risk, such as a changed recovery procedure, Postgres major or backup
-format, under the portable discipline's proportionality rule. When actual recovery
-is needed, use the procedure and service checks below before reopening traffic.
+Below, **[source]** means read in the Zitadel source at `v4.22.1`; **[inferred]** means
+concluded from it and not observed running.
 
-Core `start-from-init` performs IdP setup migrations. Replacing only the image tag
-with 4.15.0 does **not** reverse them. The application-only `deploy:prod --rollback`
-does not restore IdP state either. Whole-cluster pgBackRest recovery would also
-rewind unrelated application databases and is not an IdP-only rollback.
+## Why this upgrade
 
-If recovery is required, stop IdP writers under the authorized maintenance plan,
-retain the failed upgraded database for diagnosis, restore the pre-upgrade dump
-to the verified empty recovery destination, and point both old core and old Login
-at that restored state using the matching secrets/configuration. Verify discovery,
-retained-user password/session, email/SMS OTP, token issuance/refresh and Login
-before reopening traffic. Do not run old core against the migrated database or
-restore over a shared cluster. Any identities or changes after the snapshot need
-an explicit reconciliation decision before reopening.
+4.17.3 gives an event the start time of its transaction as its position. When two
+transactions overlap and the first to start commits last, the users projection skips
+its event: the account exists and is never listed (#4894). Upstream fixed this in two
+parts, and **one upgrade switches on only the first**:
 
-The exact-release recovery assets, supervised real SMS delivery through the
-production adapter/provider, and separate production authorization are mandatory
-open work in #2166. Synthetic SMS sink success does not satisfy that gate.
+1. **The position is the clock time of the write** (setup step 81 [source]). It is
+   active from the first start of 4.22.1. A push takes a shared lock first and the
+   projector waits for running writers, so this alone closes the overlap of #4894
+   [inferred].
+2. **The projection resumes by sort key instead of position plus offset.** The
+   repeatable step `projection_cursor_finalize` switches it on only when the recorded
+   Zitadel version **changes** [source]. The first run of 4.22.1 just records its
+   version, so this part starts with the next version bump. The step has no entry in
+   `cmd/setup/steps.yaml` [source], so an environment variable does not force it
+   [inferred].
 
-## Preparation evidence (2026-09-10)
+The upgrade brings no lost account back. The projection is not rebuilt, and rows that
+are missing stay missing.
 
-An isolated synthetic PostgreSQL 17 instance ran core/Login 4.15.0, upgraded to
-4.17.3, and restored a pre-upgrade `pg_dump --create` into a **new empty** PG17
-container using `psql -v ON_ERROR_STOP=1`. Old core with the matching masterkey/PAT
-then authenticated the retained users. The upgraded database was retained and
-isolated; no shared database was restored or reset.
+## What must be true before
 
-The actual repository `ZitadelIdpClient` passed 11 checks before upgrade and 12
-after upgrade and recovery (the latter runs add an explicit retained-user check):
-exact discovery issuer, password/session, wrong password, subject/role in issued
-tokens, refresh and invalid refresh, rejected email/SMS OTP, native email delivery
-to Mailpit and native HTTP SMS delivery to the existing sink, OTP-to-token exchange,
-and accepted session termination. This is direct-client compatibility evidence,
-not a full application test, production rehearsal, or resolution of #2085.
-The PR carries the final clean-candidate SHA and redacted verification results.
+1. **`ds-bootstrap` holds `IAM_LOGIN_CLIENT`.** 4.22.1 always checks the `session.link`
+   permission when a session is linked to an auth request, and by default only this
+   role has it; `IAM_OWNER` does not [source]. Without it every storefront sign-in
+   fails. Read the live role with `POST /admin/v1/members/_search`. Do not infer it
+   from a past `provision.sh` run: its step 5 only warns when the user is not found.
+2. **The login policy allows username and password** (`allowUsernamePassword: true`, on
+   the instance and on any organization policy). 4.22.1 checks it on every password
+   check, and a refusal looks like a wrong password in our API [source].
+3. **A dump of the `zitadel` database exists and is readable**, taken with IdP writes
+   stopped or with the data-loss window accepted. With it are kept the matching
+   masterkey, database credentials, Login PAT, mounted configuration and the 4.17.3
+   images. Record its checksum and capture time.
+4. **A recovery destination is named**: a new empty instance of the same Postgres major
+   with the required roles and enough space.
+5. **The Login has its own cookie secret**, at least 32 characters
+   (`openssl rand -base64 32`). On stage and dev it is `IDP_LOGIN_SESSION_COOKIE_SECRET`;
+   production has no home for it yet. A shorter value breaks every hosted login while
+   `/ui/v2/login/healthy` still answers 200; only `/ui/v2/login/ready` reports it
+   [source]. With no value Login derives the key from its PAT and logs a warning.
+6. **The release window covers a full sign-in outage** (next section).
 
-Target manifest digests observed during preparation:
+Keep secrets and database bytes out of Git and public evidence.
 
-- Core: `sha256:2ec2a42551862ca59dc752c321c7041358dea8b33b63ea5e021ec499ad5e2d9f`
-- Login: `sha256:07ae03bd1aa49dbc015617a0c1bc9e6abd956616856f0bb374269fae7da79059`
+## During the upgrade: sign-in is down
 
-## Current technical Console proof
+`start-from-init` runs all setup steps before the core serves a request [source], and
+each environment runs one core container. So **all sign-in, registration and token
+refresh are down for the whole setup**, not for a restart.
 
-The [2026-09-10 TLS staging verification](https://github.com/doctor-school/ds-platform/pull/2169#issuecomment-5616121502)
-completed the native `/ui/console/` → RU Login → password → authenticated Console
-round-trip with a representative operator. No extra factor/reset prerequisite
-arose for that account. No injected request headers or cookies were used; the
-observed core/Login manifests match the target digests above. Stage core was
-already at the target; only the existing Login was selected through the documented
-`IDP_LOGIN_IMAGE` override. This evidence supplements the existing 12-PASS
-headless-client proof and successful candidate API e2e checks.
+- The largest work is the owner backfill of `unique_constraints` with its index (steps
+  78 and 79) and the new indexes on the users projection (76 and 80). It grows with the
+  number of accounts. The rehearsal below supplies the measured time.
+- Compose calls the core unhealthy after about three minutes (60 s start period, then
+  12 checks 10 s apart), and Login waits for a healthy core. An `up` can therefore
+  report a failure while setup still runs [inferred]. Read the core's log before acting
+  on it, and do not stop a running setup.
+- Right after the start, a sign-in by login name no longer triggers the users
+  projection [source]. An account created a moment earlier can briefly read as a wrong
+  password.
 
-The [latest review](https://github.com/doctor-school/ds-platform/pull/2169#pullrequestreview-5165163960)
-identifies successful Console access plus headless token exchange as the bounded
-technical contract. Exhaustive upstream OTP/enrollment journeys and an authored
-canvas are not minimum requirements for this unmodified operator UI update.
-Technical Console proof is **PASS**. The [recorded owner scope decision](https://github.com/doctor-school/ds-platform/issues/2165#issuecomment-5616293469)
-accepts this unmodified operator UI update as technical maintenance without a
-separate product-design approval. This is limited to this update: platform UI
-approval requirements remain intact, upstream visible changes remain acknowledged,
-and no visual Stage-B GO or no-render-delta certification is claimed.
+Then check discovery, a password sign-in of a retained account, a storefront sign-in
+end to end, an e-mail and an SMS code, token refresh, the operator Console, and
+`/ui/v2/login/ready`. Check too that the hosted `/ui/v2/login/register` still refuses
+registration.
 
-Historical fixture limitations and adaptations:
+## After the upgrade: repair lost accounts before the next version bump
 
-- SSH local forwarding returned `administratively prohibited`; bounded probes
-  stopped. Authorized task-only LAN ports supplied the test transport, with no
-  SSH policy/firewall change. Native Node fetch did not preserve the synthetic
-  Host; native `http.request` preserved it and returned real response bytes/status.
-- Immediately after upgrade, discovery succeeded but the first password attempt
-  failed. Later retained-user readiness and the same credentials passed; the
-  initial failure's cause is unconfirmed. No production readiness fix is claimed.
-- Login health returned 200 while both old and target rendered `LOGIN ERROR` due
-  to the synthetic request-host mismatch. Identical task-only instance/public-host
-  headers corrected that mismatch for comparison; no product Host patch was made.
-- One stand-log row was reconstructed after a missed append; it does not prove
-  original command timing. The task command log and private artifacts remain
-  outside Git; the PR/checkpoint names their locations.
-- The earlier native HTTP LAN fixture could not retain its Secure session cookie
-  for OTP context; a local preview-proxy startup was rejected by tool policy and
-  was not retried. This was a historical fixture limitation, not an established
-  production or target-version regression. The TLS Console proof above supersedes
-  the earlier incomplete operator-access evidence.
-- [Upstream PR 12668](https://github.com/zitadel/zitadel/pull/12668) changes RU/EN
-  authentication-method labels, OTP challenge/verification fallback errors and
-  resend accessibility text. Those visible changes remain explicit under the
-  recorded operator-maintenance scope. The PR remains draft until its remaining
-  review/checks are handled; real SMS and production release remain gated by #2166.
-  An unchanged entry screenshot does not establish no render delta.
+**Order: this upgrade → the repair → any later Zitadel version.** On each environment
+that holds imported accounts, run the import with `--check-accounts` after this upgrade
+and before the next bump
+(`apps/api/src/old-platform-migration/people/README.md` → «Accounts the IdP made and
+does not list»).
+
+Why the order matters:
+
+- Step 79 writes an owner onto each reserved username by joining the users projection.
+  A lost account is not in that projection, so its username keeps no owner [source].
+- On the first run deletes still release a username by its key. The **second** version
+  that runs, or `ZITADEL_BACKFILLUNIQUECONSTRAINTOWNERS_FORCEFINALIZE=true`, makes
+  deletes release by owner only [source].
+- The repair deletes the lost user and creates it again with the same address. After
+  that switch the delete would leave the address reserved, the create would answer 409,
+  and the address would stay blocked [inferred].
+
+Never set that variable before the repair is done. `--check-accounts` covers only the
+accounts the import owns; an account lost from an ordinary registration needs its own
+look-up by id and must be repaired before the next bump as well.
+
+## Recovery: restore the dump
+
+Setup migrates the database. Going back to the 4.17.3 image does **not** undo that, and
+neither does an application rollback (`deploy-prod.yml` `mode=rollback`,
+`pnpm deploy:prod --rollback`). A whole-cluster pgBackRest recovery would also rewind
+the other databases of the cluster, so it is not an IdP-only rollback.
+
+1. Stop IdP writers. Keep the upgraded database for diagnosis.
+2. Restore the dump taken before the upgrade (`pg_dump --create`) into the **new empty**
+   instance of the same Postgres major with `psql -v ON_ERROR_STOP=1`. Never restore
+   over a shared cluster.
+3. Point core **and** Login 4.17.3 at the restored database, with the matching
+   masterkey, PAT and configuration. Never run the old core against the migrated
+   database.
+4. Check discovery, a retained account's password and session, e-mail and SMS codes,
+   token issue and refresh, and the hosted Login before traffic returns.
+5. Decide explicitly what happens to accounts and changes made after the dump.
+
+This procedure was proven on 2026-09-10 on synthetic data: PostgreSQL 17, 4.15.0
+upgraded to 4.17.3 and restored to 4.15.0, after which the old core authenticated the
+retained accounts and the repository's `ZitadelIdpClient` passed its 12 checks
+([PR #2169](https://github.com/doctor-school/ds-platform/pull/2169)). Two observations
+from it still help:
+
+- Right after the upgrade discovery answered while the first password attempt failed;
+  the same credentials passed later. The cause was not confirmed. Retry before calling
+  it a regression.
+- `/healthy` answered 200 while the Login page showed `LOGIN ERROR`, because of a wrong
+  request host. Look at the page itself.
+
+## Rehearsal evidence for 4.22.1
+
+<!-- REHEARSAL-EVIDENCE: the lead fills this section. Until then nothing below is proven. -->
+
+**Pending.** Nothing has been run yet. To be recorded here:
+
+- [ ] 4.17.3 → 4.22.1 → restored 4.17.3: date, Postgres version, account count, result.
+- [ ] Setup duration, which is the sign-in outage, and the account count it was
+      measured on.
+- [ ] Checks after the upgrade and after the restore.
+- [ ] Stage: running digests, role and login policy read before, sign-in journeys and
+      operator Console after.
+- [ ] Stage: result of `--check-accounts` after the upgrade.

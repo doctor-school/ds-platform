@@ -137,7 +137,8 @@ the one `${IDP_PORT:-9080}` origin:
   the Login V2 Next.js UI, served under `/ui/v2/login`. Authenticates to core with
   the `ds-bootstrap` PAT (which already carries `IAM_LOGIN_CLIENT`), mounted
   read-only from `IDP_LOGIN_PAT_FILE` — a path **outside** the synced stand dir so
-  `dev:up` never wipes it.
+  `dev:up` never wipes it. Its cookie-signing secret is
+  `IDP_LOGIN_SESSION_COOKIE_SECRET` (`openssl rand -base64 32`, `idp/bootstrap.md` §6).
 - **`idp-proxy`** (Caddy, pinned) — publishes `${IDP_PORT:-9080}` and
   single-origin-routes `/ui/v2/login/*` → `idp-login:3000`, everything else →
   `idp:8080` over h2c. Because it fronts the same origin, the OIDC **issuer is

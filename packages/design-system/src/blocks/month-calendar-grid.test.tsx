@@ -346,7 +346,7 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     expect(online).toHaveAccessibleName(/^Онлайн, 14:00 · Онлайн/);
   });
 
-  it("019 EARS-2: when a pill carries a pin, its title cannot drop to the clamped third line, and an online pill keeps its plain text", () => {
+  it("019 EARS-2: where a pin or the live dot narrows line 1, the title is bonded to what opens line 2, and the other pills keep their plain text", () => {
     const pill = (
       href: string,
       time: string,
@@ -374,6 +374,11 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
                 pill("/gmt", "23:00 GMT+7", "hybrid"),
                 pill("/live", "19:00 МСК", "offline", true),
                 pill("/online", "23:00 GMT+7", "online"),
+                pill("/online-live", "16:28 GMT+7", "online", true),
+                pill("/online-live-msk", "16:28 МСК", "online", true),
+                pill("/online-live-west", "16:28 GMT-5", "online", true),
+                pill("/live-west", "16:28 GMT-5", "hybrid", true),
+                pill("/west", "16:28 GMT-5", "hybrid"),
               ],
             },
           ]),
@@ -381,8 +386,11 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
       />,
     );
     const visibleText = (href: string) =>
-      document.querySelector(`a[href="${href}"] > span`)!.lastChild!
-        .textContent;
+      [...document.querySelector(`a[href="${href}"] > span`)!.childNodes]
+        .filter((node) => !(node as Element).classList?.contains("sr-only"))
+        .map((node) => node.textContent)
+        .join("")
+        .trim();
     // «\u00a0» is the bond.
     expect(visibleText("/msk")).toBe(
       "19:00 МСК ·\u00a0Нейрохирургия позвоночника",
@@ -396,6 +404,28 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     );
     expect(visibleText("/online")).toBe(
       "23:00 GMT+7 · Нейрохирургия позвоночника",
+    );
+    // The live dot alone pushes a «GMT±N» zone to line 2, but not «МСК».
+    expect(visibleText("/online-live")).toBe(
+      "16:28 GMT+7\u00a0·\u00a0Нейрохирургия позвоночника",
+    );
+    expect(visibleText("/online-live-msk")).toBe(
+      "16:28 МСК · Нейрохирургия позвоночника",
+    );
+    // A live pill keeps «GMT-5» whole: a break after its hyphen would send the
+    // bonded title to line 3. The characters, and so the name, stay as given.
+    for (const href of ["/online-live-west", "/live-west"]) {
+      expect(visibleText(href)).toBe(
+        "16:28 GMT-5\u00a0·\u00a0Нейрохирургия позвоночника",
+      );
+      const link = document.querySelector(`a[href="${href}"]`)!;
+      expect(link.querySelector(".whitespace-nowrap")).toHaveTextContent(
+        /^GMT-5$/,
+      );
+      expect(link).toHaveAccessibleName(/Формат, 16:28 GMT-5\s·\sНейро/);
+    }
+    expect(document.querySelector('a[href="/west"] .whitespace-nowrap')).toBe(
+      null,
     );
     // A text space between the pin and the time would widen the pin's own gap;
     // the words for screen readers stay parted from the time all the same.

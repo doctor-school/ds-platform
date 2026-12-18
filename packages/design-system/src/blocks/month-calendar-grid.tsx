@@ -122,21 +122,36 @@ function LiveDot() {
 const NBSP = "\u00a0";
 
 /**
- * The pill's visible run, `time · title`. A pin leaves line 1 of the narrowest
- * pill (the grid's `min-w`) room for the time alone, so a plain «·» would open
- * line 2 by itself and push a long first word of the title to the clamped line
- * 3. A no-break space ties «·» to that word: the pair opens line 2 and
- * `break-words` splits it there. Where the zone does not fit beside the pin
- * either (any «GMT±N», or «МСК» after the live dot), the zone opens line 2 and
- * is tied to the title too. Without a pin the run is plain text.
+ * The pill's visible run, `time · title`. A pin or the live dot narrows line 1
+ * of the narrowest pill (the grid's `min-w`), so a plain «·» can open line 2 by
+ * itself and push a long first word of the title to the clamped line 3. A
+ * no-break space ties «·» to that word: the pair opens line 2 and `break-words`
+ * splits it there. Where the zone can wrap too («GMT±N» beside a pin or the
+ * dot, «МСК» beside both), it is tied to the title as well; a live pill also
+ * keeps «GMT-N» whole, as a break after its hyphen would send the tied title to
+ * line 3. With neither pin nor dot, or with the dot and «МСК» alone, the run is
+ * plain text. Not covered: a half-hour zone («GMT+5:30»)
+ * can fill line 2 by itself, and a wide «GMT±NN» can leave a planned online
+ * pill's plain «·» alone there.
  */
 function pillRun({ time, title, live, format, formatLabel }: MonthGridPill) {
-  if (!format || !formatLabel || format === "online") {
+  const pin = format && formatLabel && format !== "online";
+  const [clock, zone = ""] = time.split(" ");
+  const longZone = zone.length > "МСК".length;
+  if (!pin && !(live && longZone)) {
     return `${time} · ${title}`;
   }
-  const zone = time.split(" ")[1] ?? "";
-  const zoneWraps = live || zone.length > "МСК".length;
-  return `${time}${zoneWraps ? NBSP : " "}·${NBSP}${title}`;
+  const tail = `${live || longZone ? NBSP : " "}·${NBSP}${title}`;
+  if (live && zone.includes("-")) {
+    return (
+      <>
+        {`${clock} `}
+        <span className="whitespace-nowrap">{zone}</span>
+        {tail}
+      </>
+    );
+  }
+  return `${time}${tail}`;
 }
 
 function LegendSwatch({ className }: { className?: string }) {

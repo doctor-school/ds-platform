@@ -40,34 +40,28 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
     expect(at("Семинар врача")).toBeLessThan(at("Итоговый тест"));
   });
 
-  it("EARS-59: an event has its calendar leaf, kicker, full title and a link named by them to the event page", () => {
+  it("EARS-59: an event has its calendar leaf, kicker, title and a link named by them to the event page", () => {
     show(pathWith([lessonEvent({ city: "Москва" })]));
     const [ev] = events();
     expect(ev).toHaveTextContent("сен13Семинар · Москва · сб, 10:00 МСКОсмотр коленного сустава");
     const link = within(ev!).getByRole("link");
     expect(link).toHaveAccessibleName("Семинар · Москва. Осмотр коленного сустава. 13 сентября, 10:00 МСК");
     expect(link).toHaveAttribute("href", "/events/knee-seminar");
-    // The block around the inline link sets its line height: on the link itself a long title takes the page's looser one.
-    expect(link.parentElement).toHaveClass("leading-tight");
-    // One focus ring around all its lines, not a stroke through each.
-    expect(link).toHaveClass("inline-block");
+    // The canvas's line height: a tighter one cuts the underline off the third line.
+    expect(link.parentElement).toHaveClass("leading-snug");
     const leaf = ev!.querySelector('a[aria-hidden="true"]');
     expect(leaf).toHaveAttribute("href", "/events/knee-seminar");
     expect(leaf).toHaveAttribute("tabindex", "-1");
   });
 
-  it("EARS-59: a long title has a taller row with air above and below it, and the line runs through that height", () => {
-    const g = snakeGeometry(false);
-    const height = (title: string) =>
-      sectionCurves(buildPathView(pathWith([lessonEvent({ title })])).sections[0]!.nodes, 0, g, null, null).height;
-    const [upTo60, longer] = ["а".repeat(60), "а".repeat(61)];
-    expect(height(longer!) - height(upTo60!)).toBe(88);
-    show(pathWith([lessonEvent({ slug: "a", title: upTo60 }), lessonEvent({ slug: "b", title: longer })]));
-    const [usual, tall] = events();
-    expect(usual!.style.minHeight).toBe("136px");
-    expect(usual).toHaveClass("py-2");
-    expect(tall!.style.minHeight).toBe("224px");
-    expect(tall).toHaveClass("py-10");
+  it("EARS-59: a title takes at most three lines, hyphenated; the link keeps all of it in its tooltip and name", () => {
+    const title = "Осмотр коленного сустава при острой травме: практический семинар с отработкой тестов Лахмана";
+    show(pathWith([lessonEvent({ title })]));
+    const link = within(events()[0]!).getByRole("link");
+    expect(link).toHaveClass("line-clamp-3");
+    expect(link.parentElement).toHaveClass("hyphens-auto");
+    expect(link).toHaveAttribute("title", title);
+    expect(link).toHaveAccessibleName(`Семинар. ${title}. 13 сентября, 10:00 МСК`);
   });
 
   it.each([

@@ -9,11 +9,11 @@ import { Badge, Link, cn } from "@ds/design-system";
 
 import type { LearningHostConfig } from "./host-config";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
-import { SNAKE, eventRowHeight, isLongEventTitle, snakeGeometry } from "./path-view";
+import { SNAKE, snakeGeometry } from "./path-view";
 
 // 024 EARS-59 — an event of a lesson on the course path, per
 // `design-source/doctor-course.dc.html`: a calendar leaf on a short branch
-// beside the line, the kicker, the full title and the event's state. It is a
+// beside the line, the kicker, the title and the event's state. It is a
 // link to the existing event page and nothing more: no step, no lock, no
 // registration here. The card is read through the events feed's own adapter.
 
@@ -67,8 +67,8 @@ export function PathEvent({
     <div
       data-snake-row=""
       data-course-event=""
-      className={cn("relative flex flex-col justify-center", isLongEventTitle(ev.title) ? "py-10" : "py-2")}
-      style={{ minHeight: eventRowHeight(ev.title) }}
+      className="relative flex flex-col justify-center py-2"
+      style={{ minHeight: SNAKE.eventPitch }}
     >
       <div
         className="absolute"
@@ -118,11 +118,11 @@ export function PathEvent({
       >
         <span className="text-xs font-bold tabular-nums text-muted-foreground">{ev.kicker}</span>
         <div
-          className="min-w-0 text-body-compact leading-tight wrap-anywhere"
+          className="min-w-0 text-body-compact leading-snug wrap-anywhere hyphens-auto"
           style={{ letterSpacing: "var(--font-letter-spacing-title)" }}
         >
-          <Link asChild variant="inline" tone={dim ? "muted" : "neutral"} weight="strong" className="inline-block">
-            <NextLink href={ev.href} aria-label={ev.label}>
+          <Link asChild variant="title" tone={dim ? "muted" : "neutral"} weight="strong">
+            <NextLink href={ev.href} aria-label={ev.label} title={ev.title}>
               {ev.title}
             </NextLink>
           </Link>

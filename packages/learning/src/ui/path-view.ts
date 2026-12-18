@@ -355,14 +355,6 @@ export function buildPathView(path: LearningCoursePath): PathView {
 /** `eventPitch` — an event's row; `pass` — how far left of the axis the line passes it (canvas `evH`, `ax`). */
 export const SNAKE = { pitch: 96, side: 56, eventPitch: 136, pass: 24 } as const;
 
-/** The canvas's `evH`: a title longer than this takes a taller row. */
-const LONG_EVENT_TITLE = 60;
-
-export const isLongEventTitle = (title: string): boolean => title.length > LONG_EVENT_TITLE;
-
-/** The least height of an event's row, by its title (canvas `evH`). */
-export const eventRowHeight = (title: string): number => SNAKE.eventPitch + (isLongEventTitle(title) ? 88 : 0);
-
 export interface SnakeGeometry {
   axis: number;
   offset: number;
@@ -404,7 +396,7 @@ export function sectionCurves(
   const pts = nodes.map((n, i) => {
     const sign = (startIndex + i) % 2 === 0 ? 1 : -1;
     const pt = { x: g.axis + sign * g.offset, y: nextRow(P), ls: n.line };
-    const pass = n.events.map((e) => ({ x: ax, y: nextRow(eventRowHeight(e.card.title)) }));
+    const pass = n.events.map(() => ({ x: ax, y: nextRow(SNAKE.eventPitch) }));
     for (const p of pass) branch += `M ${ax} ${p.y} L ${g.axis + g.offset - SNAKE.side / 2} ${p.y} `;
     return { ...pt, pass };
   });

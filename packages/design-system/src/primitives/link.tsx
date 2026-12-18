@@ -24,12 +24,14 @@ import { cn } from "../lib/utils";
  * colour to full-strength `primary-surface-foreground` and the active delta to
  * AA-safe `primary-surface-muted`; hover underline and focus ring stay intact.
  *
- * Five `variant` shapes:
+ * Six `variant` shapes:
  *  - `standalone` (default) — a nav/footer link: NO resting underline, relies on
  *    brand colour + hover-underline + focus ring (NN/g + WCAG: a standalone link
  *    may drop the resting underline when colour + hover + focus distinguish it);
  *  - `inline` — a link inside body copy: a resting underline so it reads as a link
  *    against surrounding text (the WCAG "don't rely on colour alone" default);
+ *  - `title` — a title of at most three lines, then «…» (024 EARS-59,
+ *    `design-source/doctor-course.dc.html`);
  *  - `wrapper` — the link wraps non-text content (the storefront wordmark), so the
  *    hover underline has nothing to decorate and is suppressed;
  *  - `mobile-nav-row` — one full-bleed row of the mobile nav sheet;
@@ -86,6 +88,9 @@ const linkVariants = cva(
       variant: {
         standalone: "",
         inline: "underline",
+        // Needs `leading-snug` or looser around it: the clamp hides what leaves
+        // the line box, the underline of the last line included.
+        title: "line-clamp-3 underline underline-offset-2",
         // A link that WRAPS non-text content (the wordmark, canvas line 19):
         // there is no text to underline, so the hover affordance is suppressed.
         wrapper: "hover:no-underline",

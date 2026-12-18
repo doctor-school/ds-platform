@@ -553,6 +553,26 @@ describe("050 EARS-18: keyboard and screen reader", () => {
     expect(screen.getByRole("link", { name: "Врач 4" })).toHaveFocus();
   });
 
+  it("050 EARS-18: «Показать ещё» pressed while a facet is read hands focus to the bar when the new list has no place for it", async () => {
+    for (const total of [2, 0]) {
+      let arrive = () => {};
+      const reading = new Promise<void>((resolve) => (arrive = resolve));
+      const page = open("/experts", [STAGE], (raw) => {
+        if (raw.stage === undefined) return {};
+        use(reading);
+        return { total };
+      });
+      await press("Завершён");
+      screen.getByTestId("list-show-more").focus();
+      await showMore();
+      expect(screen.getByTestId("list-show-more")).toHaveFocus();
+      await act(async () => arrive());
+      expect(screen.queryByTestId("list-show-more")).toBeNull();
+      expect(screen.getByTestId("list-bar")).toHaveFocus();
+      page.unmount();
+    }
+  });
+
   it("050 EARS-18: the count and the no-match text change inside live regions that were there before", () => {
     open("/experts", [STAGE], (raw) => ({ total: raw.stage ? 0 : 5 }));
     const regions = screen.getAllByRole("status");

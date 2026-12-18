@@ -91,6 +91,8 @@ export const routeParams: RouteParamsMap = Object.freeze({
     "/materials/[slug]": () => golden.materials.published.slug,
     /** 030 EARS-14 — the project page of the golden published project. */
     "/projects/[slug]": () => golden.projects.publishedSchool.slug,
+    /** 031 EARS-1 — the page of the golden published expert. */
+    "/experts/[slug]": () => golden.experts.published.slug,
     /** A file in `@ds/legal-content`, enumerated by the page itself. */
     "/documents/[slug]": firstPublishedDocumentSlug,
     /**

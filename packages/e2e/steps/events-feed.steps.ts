@@ -349,8 +349,12 @@ async function expectUpcomingCard(
     );
     const title = (await links.innerText()).trim();
     expect(title.length, "the card link has a title").toBeGreaterThan(0);
-    feedOf(world).card ??= { title, href: href! };
+    // A cancelled event keeps its card but offers no sign-up (004 EARS-21).
+    if ((await card.getByText("Отменено", { exact: true }).count()) === 0)
+      feedOf(world).card ??= { title, href: href! };
   }
+  if (!feedOf(world).card)
+    throw new Error("The feed shows no upcoming card that is not cancelled");
 }
 
 Then(

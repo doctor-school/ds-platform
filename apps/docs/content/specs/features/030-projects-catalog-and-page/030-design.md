@@ -251,7 +251,7 @@ The PRD's _agent-proposed — UNCONFIRMED_ items, specified as the PRD writes th
 8. **Storefront links only to the doctor-storefront origin** (EARS-2).
 9. **Since-year** = earliest public event of the project, else the first publish (EARS-13).
 10. **Scale-line partners** = 032 EARS-12 count of all published organisations, the counting rule the PRD defers to (EARS-9).
-11. **«Проекты» joins the Academy navigation** in slice 1 (canvas nav set А); «Эксперты» waits for 031 (EARS-10).
+11. **«Проекты» joins the Academy navigation** in slice 1 (canvas nav set А); «Эксперты» joins with 031 (EARS-10, 031 EARS-17).
 12. **The home's existing projects section is wired in slice 1** to the real read and the shared card, rather than waiting for 029, so the fixture never coexists with a real catalog (EARS-12).
 13. **Project retire / restore are owned by 012** (EARS-13 / EARS-14, delivered for projects by #4656); 030's lifecycle package is `blocked_by` that delivery instead of re-implementing the 012 transition protocol.
 14. **Sought expert** (canvas `academy-project.dc.html` «Войти в проект», Stage A approved): an optional plain-text project field «Кого ищет проект» (1–120 characters, empty ⇒ none), edited on the admin project form and projected by the project read; set, the expert card reads «Проект ищет <text>.» with the stored text verbatim; empty, the card shows no such sentence and keeps its heading and action (EARS-21). A free text, not a reference to the doctor-storefront specialty book: the Academy's experts need not have a doctor-storefront specialty.

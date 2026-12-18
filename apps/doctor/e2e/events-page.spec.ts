@@ -66,7 +66,7 @@ test.describe("at 1440 px", () => {
     await expect(grid).toBeVisible();
     await expect(
       grid.getByRole("link", {
-        name: /^Идёт сейчас \d\d:\d\d \S+ · Событие evt-1$/,
+        name: /^Идёт сейчас Онлайн, \d\d:\d\d \S+ · Событие evt-1$/,
       }),
     ).toHaveAttribute("href", "/events/evt-1");
     await expect(grid.getByText("Запланировано")).toBeVisible();
@@ -162,14 +162,14 @@ test.describe("at 1440 px", () => {
 
     await facets
       .getByRole("group", { name: "Формат" })
-      .getByRole("button", { name: "Онлайн" })
+      .getByRole("button", { name: "Онлайн", exact: true })
       .click();
     await expect(page).toHaveURL(/format=online/);
     await expect(facets.getByText("Применено: 1")).toBeVisible();
     await expect(
       facets
         .getByRole("group", { name: "Формат" })
-        .getByRole("button", { name: "Онлайн" }),
+        .getByRole("button", { name: "Онлайн", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     // The facet reached the read: the server narrowed the feed.
     await expect(page.locator('section[id^="day-"]')).toHaveCount(3);

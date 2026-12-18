@@ -230,7 +230,7 @@ The stack is driven by `pnpm dev:*` scripts — a cross-platform Node launcher
 
 | Command                      | Does                                                                                                                |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev:up`                | Start the stack (detached).                                                                                         |
+| `pnpm dev:up`                | Start the stack (detached). On a shared stand first read «Zitadel version» below.                                   |
 | `pnpm dev:down`              | Stop the stack; named volumes preserved.                                                                            |
 | `pnpm dev:status`            | List dev-stand containers (`docker compose ps`).                                                                    |
 | `pnpm dev:logs [service]`    | Follow logs — all services, or one (`pnpm dev:logs postgres`).                                                      |
@@ -243,6 +243,17 @@ The stack is driven by `pnpm dev:*` scripts — a cross-platform Node launcher
 | `pnpm dev:ports`             | Print the first free `(api, portal, doctor, login)` set — `3000/3001/3004/3005`, then `3100/…`. Never kills (#428). |
 | `pnpm dev:db:branch <N>`     | Create + migrate the per-branch database `ds_dev_<n>`; prints the `DATABASE_URL` to export (#428).                  |
 | `pnpm dev:db:drop <N>`       | Drop the `ds_dev_<n>` branch database. The shared `ds_dev` is structurally undroppable here.                        |
+
+**Zitadel version.** `dev:up` starts the `idp` version that your checkout pins
+(`compose.core.yml`), on the `zitadel` database that all sessions share. A newer version
+migrates that database, and there is no way back without a copy. Before `dev:up` compare
+your pin with the running image (`pnpm dev:status`):
+
+- **Your pin is older: do not run `dev:up`.** It would put the old version on the migrated
+  database, and nothing stops it. Rebase onto `main` first.
+- **Your pin is newer: you are the one who migrates.** Tell the running sessions, export
+  `DATABASE_URL` with `zitadel` as the database and run `pnpm dev:snapshot pre-idp-<version>`.
+  After `dev:up` tell them again that older checkouts must rebase.
 
 **Transport.** The launcher reads `DEV_SSH_HOST` / `DEV_DOCKER_SUDO` /
 `DEV_REMOTE_DIR` from `.env.local` (see `.env.example`). With `DEV_SSH_HOST` set

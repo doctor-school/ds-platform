@@ -548,14 +548,12 @@ printf '\nIDP_LOGIN_SESSION_COOKIE_SECRET=%s\n' "$(openssl rand -base64 32)" >> 
 
 It is optional: without it the Login derives a key from its PAT and logs a warning. A
 value under 32 characters is worse than none: every hosted login fails while the
-healthcheck (`/ui/v2/login/healthy`) stays green, and only `/ui/v2/login/ready`
-reports it.
+healthcheck (`/ui/v2/login/healthy`) stays green. `/ui/v2/login/ready` reports it, and
+the Login logs `ZITADEL_SESSION_COOKIE_SECRET is invalid` as an error when it starts.
 
 `IDP_LOGIN_IMAGE` in `.env.local` overrides the compose pin. After a core upgrade set
 it to the `.env.example` value, or the old Login keeps running against the new core.
-The first `dev:up` on a newer core migrates the shared `zitadel` database, and an
-older core must not run against it afterwards: run `dev:up` only from a checkout that
-carries the new pin.
+Before that `dev:up` read «Zitadel version» in [`../README.md`](../README.md#dx-commands).
 
 ### `baseUri` is set idempotently by `provision.sh` (no console click-path)
 

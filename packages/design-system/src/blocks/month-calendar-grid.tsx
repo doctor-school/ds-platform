@@ -178,7 +178,9 @@ const MonthCalendarGrid = React.forwardRef<
     ref,
   ) => (
     <div ref={ref} className={className} {...props}>
-      <div className="mt-7 overflow-x-auto border-2 border-border bg-card shadow-lg">
+      {/* `relative`: the pills' `sr-only` words are absolute; unless this scroll
+        box is their containing block they escape its clip and widen the page. */}
+      <div className="relative mt-7 overflow-x-auto border-2 border-border bg-card shadow-lg">
         <div className="min-w-[840px]">
           {/* Weekday header. Display-only calendar → NO ARIA grid roles: an
             incomplete grid/row/gridcell chain fails `aria-required-parent`, and

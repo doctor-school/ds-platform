@@ -346,6 +346,31 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     expect(online).toHaveAccessibleName(/^Онлайн, 14:00 · Онлайн/);
   });
 
+  it("019 EARS-2: the hidden words of a pill are positioned inside the grid's scroll box, so they never widen the page", () => {
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={LEGEND}
+        weeks={[
+          week([
+            { dateLabel: "8", pills: pills.map((p) => ({ ...p, live: true })) },
+          ]),
+        ]}
+      />,
+    );
+    const hidden = document.querySelectorAll("a .sr-only");
+    expect(hidden).toHaveLength(6);
+    for (const word of hidden) {
+      const scrollBox = word.closest(".overflow-x-auto");
+      // `sr-only` is absolute: a scroll box clips it only when its containing
+      // block is that box or sits inside it.
+      const containingBlock = word.parentElement!.closest(".relative");
+      expect(scrollBox).not.toBeNull();
+      expect(scrollBox!.contains(containingBlock)).toBe(true);
+    }
+  });
+
   it("019 EARS-2: where a pin or the live dot narrows line 1, the title is bonded to what opens line 2, and the other pills keep their plain text", () => {
     const pill = (
       href: string,

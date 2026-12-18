@@ -63,7 +63,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     Then the header shows the initials and the name
     And there is no broadcasts section, no projects section, no empty label and no dash
 
-  @rule @EARS-2 @EARS-11
+  @rule @EARS-2 @EARS-11 @proof:app-e2e
   Scenario: The same text is not shown twice
     Given a published expert whose role and credentials are equal word for word
     When a guest opens the catalogue and then the expert page
@@ -122,7 +122,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     When a guest opens the expert page
     Then the section is headed «Участие в проектах», without «роль в каждом своя»
 
-  @rule @EARS-9
+  @rule @EARS-9 @proof:unit @proof:app-e2e
   Scenario Outline: The closing block names projects only when there are some
     Given the catalogue is open and <projects>
     When a guest opens an expert page
@@ -149,13 +149,13 @@ Feature: 031 — Experts: the catalogue and the expert page
     Then its title, description, canonical address, Open Graph and structured data name the person and the role
     And they hold neither an affiliation nor the address of the photo
 
-  @rule @EARS-12
+  @rule @EARS-12 @proof:unit @proof:app-e2e
   Scenario: Without projects to choose from there is no project field
     Given published experts, none of whom takes part in a public project
     When a guest opens the catalogue
     Then the search by name is shown and the field «Проект» is not
 
-  @rule @EARS-14
+  @rule @EARS-14 @proof:unit @proof:app-e2e
   Scenario: An empty catalogue invites the first experts
     Given no published expert
     When a guest opens the catalogue
@@ -172,7 +172,7 @@ Feature: 031 — Experts: the catalogue and the expert page
     When the operator publishes the card again
     Then the same address shows the person again
 
-  @rule @EARS-19
+  @rule @EARS-19 @proof:app-e2e
   Scenario Outline: Both pages work on a phone and from the keyboard
     Given a screen 390 px wide
     When a visitor goes through <page> with the keyboard only

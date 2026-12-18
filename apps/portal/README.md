@@ -66,6 +66,11 @@ anything is sent, so an expert who is not public answers the site's 404; no
 own, with their own skeleton, failure and «Повторить»; a broadcast for doctors
 opens on doctor.school (`DOCTOR_PUBLIC_ORIGIN`), one for experts on the Academy.
 
+The experts catalogue (`app/experts/(catalog)/`, `/experts`) is the list module
+`@ds/listing` under the settings of `app/experts/experts-list.tsx`, built from
+`design-source/academy-experts.dc.html`. Its `loading.tsx` stands in the route
+group, beside the expert page and not above it.
+
 ## Commands
 
 ```bash

@@ -4,8 +4,9 @@
 // `GET /v1/me/profile` (the Academy chip's initials, the applicant's email) —
 // from the forwarded `__Host-ds_session` cookie: present ⇒ a signed-in doctor,
 // absent ⇒ 401; the public specialty book `GET /v1/public/specialties`; and,
-// on request, the empty published-experts page `GET /v1/public/experts`; and
-// the reads of one expert page (031), each of which a spec can make fail.
+// on request, the published-experts read `GET /v1/public/experts` of the home
+// and of the experts catalogue; and the reads of one expert page (031), each of
+// which a spec can make fail.
 //
 // Every other path drops the connection, exactly what the tier's absent API
 // did before this double existed (a refused connection), so a server read of
@@ -21,8 +22,55 @@ function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-/** Whether `GET /v1/public/experts` answers the empty page (else it fails). */
+/** Whether the home's experts read answers the empty page (else it fails). */
 let expertsEmpty = false;
+/** The home reads this many experts (`HOME_EXPERTS_LIMIT`); other reads of the
+ * same path are the catalogue's and the closing block's of an expert page. */
+const HOME_EXPERTS_LIMIT = "7";
+
+/**
+ * 031 EARS-9, EARS-12, EARS-14 — what the catalogue's read answers. `PUT
+ * /__experts-catalogue/<state>` switches it and `DELETE` drops the connection
+ * again (the FAILED state). Apart from the home's switch, so that the two spec
+ * files can run at once.
+ */
+const double = (n, name) => ({
+  id: `00000000-0000-4000-8000-00000000030${n}`,
+  slug: `double-expert-${n}`,
+  name,
+  professionalRole: "Врач-кардиолог",
+  credentials: "к.м.н.",
+  affiliation: "",
+  photoUrl: null,
+  initials: name.slice(0, 1),
+  firstProject: null,
+});
+const PEOPLE = [double(1, "Белова Анна"), double(2, "Громов Илья")];
+const CATALOGUE_PROJECT = { slug: "double-project", title: "Школа кардиолога" };
+const CATALOGUE = {
+  empty: { data: [], total: 0, listTotal: 0, facets: { project: [] } },
+  "no-projects": {
+    data: PEOPLE,
+    total: 2,
+    listTotal: 2,
+    facets: { project: [] },
+  },
+  list: {
+    data: [{ ...PEOPLE[0], firstProject: CATALOGUE_PROJECT }, PEOPLE[1]],
+    total: 2,
+    listTotal: 2,
+    facets: {
+      project: [
+        {
+          value: CATALOGUE_PROJECT.slug,
+          label: CATALOGUE_PROJECT.title,
+          count: 1,
+        },
+      ],
+    },
+  },
+};
+let catalogue = null;
 
 /**
  * 031 EARS-8 — the expert `double-expert`: the person, one past broadcast and
@@ -151,13 +199,17 @@ createServer((req, res) => {
     expertsEmpty = req.method === "PUT";
     return json(res, 200, { empty: expertsEmpty });
   }
-  if (url.pathname === "/v1/public/experts" && expertsEmpty) {
-    return json(res, 200, {
-      data: [],
-      total: 0,
-      listTotal: 0,
-      facets: { project: [] },
-    });
+  const state = /^\/__experts-catalogue\/(empty|no-projects|list)$/.exec(
+    url.pathname,
+  );
+  if (state) {
+    catalogue = req.method === "PUT" ? CATALOGUE[state[1]] : null;
+    return json(res, 200, { state: catalogue ? state[1] : null });
+  }
+  if (url.pathname === "/v1/public/experts") {
+    const home = url.searchParams.get("limit") === HOME_EXPERTS_LIMIT;
+    const answer = home ? (expertsEmpty ? CATALOGUE.empty : null) : catalogue;
+    if (answer) return json(res, 200, answer);
   }
   const failing =
     /^\/__public-expert\/fail\/(expert|broadcasts|projects)$/.exec(

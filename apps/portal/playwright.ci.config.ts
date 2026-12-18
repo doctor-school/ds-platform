@@ -77,6 +77,9 @@ export default defineConfig({
     /[\\/]e2e[\\/]apply\.e2e\.spec\.ts$/,
     // 031: the expert page with one failed read, against the session double.
     /[\\/]e2e[\\/]expert-page\.e2e\.spec\.ts$/,
+    // 031: the experts catalogue with a failed read, with nobody published and
+    // with no project to pick, and the closing block of an expert page.
+    /[\\/]e2e[\\/]experts-catalog\.e2e\.spec\.ts$/,
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

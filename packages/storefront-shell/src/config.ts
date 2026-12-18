@@ -230,7 +230,7 @@ export const SHELL_PRODUCT_DIFFERENCE_FIELDS: readonly ShellProductDifference[] 
     },
     {
       field: "markCurrentSection",
-      spec: "apps/docs/content/specs/features/031-experts-catalog-and-page/031-requirements-en.md",
+      spec: "apps/docs/content/specs/features/017-doctor-shell-specialties/017-requirements-en.md",
       clauses: ["031 EARS-17"],
       decision: "spec 031 for the Academy alone, #1801",
     },

@@ -399,6 +399,33 @@ describe("050 the length and the states", () => {
     expect(url).toBe(at);
   });
 
+  it.each([
+    [
+      "the bar of the list it brought",
+      {},
+      () => screen.getByTestId("list-bar"),
+    ],
+    [
+      "the place of a list that has no record",
+      { listTotal: 0, total: 0 },
+      () => screen.getByText("Каталог собирается").parentElement,
+    ],
+  ])(
+    "050 EARS-15, EARS-18: «Повторить» hands focus to %s",
+    async (_, brought, place) => {
+      const page = open("/experts", [PROJECT], () => null);
+      const retry = screen.getByRole("button", { name: "Повторить" });
+      await userEvent.click(retry);
+      page.rerender(<Page facets={[PROJECT]} />);
+      expect(retry).toHaveFocus();
+      await userEvent.click(retry);
+      answer = () => brought;
+      page.rerender(<Page facets={[PROJECT]} />);
+      expect(retry).not.toBeInTheDocument();
+      expect(place()).toHaveFocus();
+    },
+  );
+
   it("050 EARS-16: while a change is read the records stay, marked busy, and the next change builds on it", async () => {
     let arrive = () => {};
     const reading = new Promise<void>((resolve) => (arrive = resolve));

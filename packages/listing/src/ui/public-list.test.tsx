@@ -600,6 +600,40 @@ describe("050 EARS-18: keyboard and screen reader", () => {
     }
   });
 
+  // Safari gives a pressed link or button no focus: its nearest focusable
+  // ancestor takes it, or nothing does.
+  const pressInSafari = (control: HTMLElement) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    control.parentElement?.closest<HTMLElement>("[tabindex]")?.focus();
+    fireEvent.click(control);
+  };
+
+  it("050 EARS-18: in a browser that does not focus what the mouse presses, focus still reaches the first added record and the bar", () => {
+    open("/experts");
+    pressInSafari(screen.getByTestId("list-show-more"));
+    pressInSafari(screen.getByTestId("list-show-more"));
+    expect(screen.queryByTestId("list-show-more")).toBeNull();
+    expect(screen.getByRole("link", { name: "Врач 4" })).toHaveFocus();
+  });
+
+  it("050 EARS-15, EARS-18: there «Повторить» hands focus to the bar too, and the place of an empty list is focusable only while it has focus", () => {
+    const page = open("/experts", [PROJECT], () => null);
+    pressInSafari(screen.getByRole("button", { name: "Повторить" }));
+    answer = () => ({});
+    page.rerender(<Page facets={[PROJECT]} />);
+    expect(screen.getByTestId("list-bar")).toHaveFocus();
+    page.unmount();
+
+    const empty = open("/experts", [PROJECT], () => null);
+    pressInSafari(screen.getByRole("button", { name: "Повторить" }));
+    answer = () => ({ listTotal: 0, total: 0 });
+    empty.rerender(<Page facets={[PROJECT]} />);
+    const place = screen.getByText("Каталог собирается").parentElement!;
+    expect(place).toHaveFocus();
+    act(() => place.blur());
+    expect(place).not.toHaveAttribute("tabindex");
+  });
+
   it("050 EARS-18: the count and the no-match text change inside live regions that were there before", () => {
     open("/experts", [STAGE], (raw) => ({ total: raw.stage ? 0 : 5 }));
     const regions = screen.getAllByRole("status");

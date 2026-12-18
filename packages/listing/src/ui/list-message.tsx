@@ -6,6 +6,7 @@ import { Button } from "@ds/design-system/button";
 import type { ListMessageCopy } from "../model/settings";
 import { useListScope } from "./list-scope";
 import { ListLink, useListNavigation } from "./navigation";
+import { useRetryPressed } from "./retry-focus";
 
 /** The dashed plate of a list with nothing to show (the experts canvas). */
 function MessagePlate({
@@ -63,7 +64,13 @@ export function ListFailed({
 }) {
   const page = useListNavigation();
   const pending = own?.pending ?? page.pending;
-  const retry = own?.retry ?? page.refresh;
+  const pressed = useRetryPressed();
+  const retry =
+    own?.retry ??
+    (() => {
+      pressed();
+      page.refresh();
+    });
   return (
     <MessagePlate
       {...copy}

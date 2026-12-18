@@ -15,6 +15,7 @@ import { ListBar } from "./list-bar";
 import { ListBody } from "./list-body";
 import { ListFailed, ListNoMatch } from "./list-message";
 import { ListScope } from "./list-scope";
+import { RetryFocus } from "./retry-focus";
 
 /** The answer of a list read (050 «Read contract»). */
 export interface ListAnswer<Item> {
@@ -47,7 +48,15 @@ export interface PublicListProps<Item> {
  * count, the records, «Показать ещё» and the states. The page spreads into it
  * the answer of `readPublicList` (`@ds/listing/server`); all state is in the URL.
  */
-export function PublicList<Item>({
+export function PublicList<Item>(props: PublicListProps<Item>) {
+  return (
+    <RetryFocus>
+      <ListState {...props} />
+    </RetryFocus>
+  );
+}
+
+function ListState<Item>({
   settings,
   raw,
   state,
@@ -58,7 +67,7 @@ export function PublicList<Item>({
   const { path, search, facets, step, layout, copy } = settings;
   if (!read.ok) return <ListFailed {...copy.failed} />;
   const { data, total, listTotal, facets: options } = read.value;
-  if (listTotal === 0) return <>{empty}</>;
+  if (listTotal === 0) return empty;
 
   const facetKeys = facets.map((facet) => facet.key);
   const drawn = drawnFacets(facets, options);

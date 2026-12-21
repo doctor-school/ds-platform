@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, it, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 import { BOXES, SECRET_KEYS, SECRET_MAX_AGE_SEC, SECRET_VALUE } from "./data-secret.mjs";
 import { DATA_READ_VERBS, DATA_SECRET_VERBS, DATA_VERBS, POSTGRES_ARTIFACT_VERBS } from "./lib/data-prod.mjs";
@@ -701,18 +701,40 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(r.stderr, "");
     const logs = join(root, "var/lib/ds-platform/e2e-reports", SHA, ATTEMPT, "service-logs");
     for (const name of ["main-api", "stg-infra-idp-1"]) {
-      assert.equal(readFileSync(join(logs, `${name}.log`), "utf8"), `out of ${name}\nerr of ${name}\n`);
-      assert.equal(statSync(join(logs, `${name}.log`)).mode & 0o777, 0o600);
+      const file = join(logs, `${name}.log.gz`);
+      assert.equal(String(gunzipSync(readFileSync(file))), `out of ${name}\nerr of ${name}\n`);
+      assert.equal(statSync(file).mode & 0o777, 0o600);
     }
+    assert.deepEqual(readdirSync(logs).sort(), ["main-api.log.gz", "stg-infra-idp-1.log.gz"]);
     assert.equal(statSync(logs).mode & 0o777, 0o700);
     for (const line of log("docker").trimEnd().split("\n"))
       assert.match(line, /^logs --timestamps --since 130m \S+$/);
     const sudo = log("sudo").split("\n");
     assert.ok(sudo.includes(`install -d -m 0700 -o root -g root ${logs}`), "the dir is root's");
     for (const name of ["main-api", "stg-infra-idp-1"]) {
-      assert.ok(sudo.includes(`install -m 0600 -o root -g root /dev/null ${logs}/${name}.log`), "the file is root's");
+      assert.ok(sudo.includes(`install -m 0600 -o root -g root /dev/null ${logs}/${name}.log.gz`), "the file is root's");
       assert.ok(sudo.includes(`timeout 30 docker logs --timestamps --since 130m ${name}`));
     }
+  });
+
+  it("4883: a log of the size docker keeps (3 x 50 MB) is saved whole, its first line included", () => {
+    setRole("stage");
+    const docker = join(stubs, "docker");
+    writeFileSync(
+      docker,
+      "#!/usr/bin/env bash\necho 'first line'\nhead -c 150000000 /dev/zero | tr '\\0' x\nprintf '\\nlast line\\n'\n",
+    );
+    chmodSync(docker, 0o755);
+    const r = run(`upload-report ${SHA} ${ATTEMPT}`, {
+      input: tarArchive([{ name: "results.json", body: "{}" }]),
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "");
+    const logs = join(root, "var/lib/ds-platform/e2e-reports", SHA, ATTEMPT, "service-logs");
+    const text = gunzipSync(readFileSync(join(logs, "stg-infra-idp-1.log.gz")));
+    assert.equal(String(text.subarray(0, 12)), "first line\nx");
+    assert.equal(String(text.subarray(-11)), "\nlast line\n");
+    assert.equal(text.length, 11 + 150_000_000 + 11);
   });
 
   it("4883: a log that cannot be saved leaves one line without its content, and the upload succeeds", () => {
@@ -735,7 +757,9 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     );
     chmodSync(docker, 0o755);
     check(ATTEMPT, upload(ATTEMPT), "main-api");
-    assert.equal(readFileSync(join(dest(ATTEMPT), "service-logs/stg-infra-idp-1.log"), "utf8"), "idp line\n");
+    const saved = (name) => String(gunzipSync(readFileSync(join(dest(ATTEMPT), `service-logs/${name}.log.gz`))));
+    assert.equal(saved("stg-infra-idp-1"), "idp line\n");
+    assert.equal(saved("main-api"), "typed.person@example.test\n", "what came before the failure is kept, readable");
 
     // The dir itself cannot be made.
     const second = "attempt-2-run-4883";

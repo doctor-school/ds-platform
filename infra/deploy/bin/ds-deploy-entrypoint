@@ -125,11 +125,12 @@ MAX_REPORT_UNPACKED_BYTES=$(override DS_ENTRYPOINT_MAX_UNPACKED_BYTES $((2 * 102
 MAX_REPORT_ENTRIES=$(override DS_ENTRYPOINT_MAX_REPORT_ENTRIES 20000)                          # archive members
 REPORT_FREE_MARGIN_BYTES=$(override DS_ENTRYPOINT_FREE_MARGIN_BYTES $((1024 * 1024 * 1024)))   # left free after unpacking
 # The service logs kept beside a report: the `main` slot's api and the shared IdP, over
-# the longest a suite job may run (stage.yml's 120 min, plus its upload).
+# the longest a suite job may run (stage.yml's 120 min, plus its upload). No byte cap
+# here: docker's own rotation bounds each log (3 x 50 MB, compose `x-logging`), and a
+# lower one cut the start of the suite.
 RUN_LOG_CONTAINERS=(main-api stg-infra-idp-1)
 RUN_LOG_WINDOW=130m
 RUN_LOG_TIMEOUT=30
-MAX_RUN_LOG_BYTES=$((32 * 1024 * 1024))
 [[ $MAX_REPORT_BYTES =~ ^[0-9]+$ && $MAX_REPORT_UNPACKED_BYTES =~ ^[0-9]+$ &&
   $MAX_REPORT_ENTRIES =~ ^[0-9]+$ && $REPORT_FREE_MARGIN_BYTES =~ ^[0-9]+$ ]] ||
   { echo "ds-deploy-entrypoint: bad cap override" >&2; exit 2; }
@@ -491,17 +492,19 @@ observe() {
 
 # The api and IdP logs of the run beside its report (#4883): the next converge
 # recreates the containers, and their logs go with them. Root-only and pruned with the
-# report; each is cut to the window and the last bytes of it. The logs may hold
-# personal data, so none of them is printed. A failure here does not fail the upload:
-# it leaves one line that names the containers.
+# report; each is cut to the window and gzipped (level 1: the time limit matters more
+# than the size). A read that fails or times out ends gzip's input, not gzip, so what
+# came before stays a readable file. The logs may hold personal data, so none of them
+# is printed. A failure here does not fail the upload: it leaves one line that names
+# the containers.
 keep_run_logs() {
   local dir=$1/service-logs name lost=
   if sudo install -d -m 0700 -o root -g root "$dir" >/dev/null 2>&1; then
     for name in "${RUN_LOG_CONTAINERS[@]}"; do
       {
-        sudo install -m 0600 -o root -g root /dev/null "$dir/$name.log" &&
+        sudo install -m 0600 -o root -g root /dev/null "$dir/$name.log.gz" &&
           sudo timeout "$RUN_LOG_TIMEOUT" docker logs --timestamps --since "$RUN_LOG_WINDOW" "$name" </dev/null 2>&1 |
-          tail -c "$MAX_RUN_LOG_BYTES" | sudo tee -- "$dir/$name.log" >/dev/null
+          gzip -1 | sudo tee -- "$dir/$name.log.gz" >/dev/null
       } 2>/dev/null || lost+=" $name"
     done
   else

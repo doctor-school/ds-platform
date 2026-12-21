@@ -85,10 +85,11 @@ jobs:
           SHA: ${{ inputs.sha }}
           NUMBER: ${{ inputs.number }}
           TARGET: ${{ inputs.target }}
-          OWNER_QUOTE: ${{ inputs.owner_quote }}
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full sha"; exit 1; }
           [ "$ACTION" != status ] || exit 0
+          # From the event file: Actions prints a step's env into the public log.
+          OWNER_QUOTE=$(jq -r '.inputs.owner_quote // ""' "$GITHUB_EVENT_PATH")
           [ -n "${OWNER_QUOTE//[[:space:]]/}" ] || { echo "::error::owner_quote is empty"; exit 1; }
           echo "owner quote: present (${#OWNER_QUOTE} chars)"
           [[ "$NUMBER" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "::error::number is not 1 to 9999"; exit 1; }

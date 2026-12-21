@@ -960,6 +960,11 @@ For a Zitadel upgrade that must be undone (`compose/api-prod/zitadel-upgrade.md`
 boxes are alive; no break-glass key, all through Actions. The way back is a new database
 `zitadel_r<N>` in the same cluster: `zitadel` and `ds_prod` are never written.
 
+It covers one case: the state before the first start of 4.22.1. The source is always
+`zitadel`, and a copy that holds a setup step of 4.22.1 is refused. A later upgrade, or a
+second attempt after a recovery (Zitadel then runs on `zitadel_r<N>`), needs its own change
+of `restore-zitadel.py`.
+
 1. **What would be lost**, no owner's word needed:
 
    ```sh
@@ -980,7 +985,8 @@ boxes are alive; no break-glass key, all through Actions. The way back is a new 
 
    Green means that the copy stopped at the target, held no setup step of a newer Zitadel
    and equals the new database. The reason of a refusal is in the log. No release starts
-   while it runs.
+   while it runs. `an attempt of another step is open` means that a release or a secret
+   change of this SHA was not finished: finish that one first.
 
 3. **When the job died** or gave up after an hour, `action=status` with the same `sha`
    follows the restore and closes it. Until then the release of another SHA is refused.

@@ -72,6 +72,7 @@ REASONS = (
     "a release step is running",
     "a rehearsal is running",
     "a restore is running",
+    "an attempt of another step is open",
     "the database exists already",
     "the database does not exist",
     "the database was not made by this verb",
@@ -229,15 +230,21 @@ def unit_running(sha):
     return bool(words) and (words[0] in ("activating", "deactivating") or words == ["active", "running"])
 
 
-def attempt_open(sha):
-    """Whether the ds-release record is still this verb's: `finish` closes that one only,
-    never the record of a release or a redeploy of the same SHA."""
+def open_steps(sha):
+    """The step names of the SHA's open ds-release attempt, the newest last; none when it
+    has no open one. A step joins the attempt that is open, whoever opened it."""
     done = run(tool(ROOT + "/usr/local/bin/ds-release") + ["status", "prod", sha], timeout=30)
     try:
-        record = json.loads(done.stdout.decode("utf-8"))["release"] or {}
+        record = json.loads(done.stdout.decode("utf-8"))["release"]
+        return [s["name"] for s in record["steps"]] if record and record["state"] == "running" else []
     except (KeyError, TypeError, ValueError):
         raise Stop(1, "the read failed")
-    return record.get("state") == "running" and record.get("step") == STEP
+
+
+def attempt_open(sha):
+    """Whether the open attempt is still this verb's: `finish` closes that one only,
+    never the record of a release or a redeploy of the same SHA."""
+    return open_steps(sha)[-1:] == [STEP]
 
 
 def read_report():
@@ -291,6 +298,9 @@ def cmd_start(sha, number, stamp):
     if last and last["state"] == "succeeded" and (last["sha"], last["database"], last["target"]) == (sha, name, target):
         return answer(last)
     no_release_step()
+    # Its failed step would refuse this restore's `finish … succeeded` for good.
+    if set(open_steps(sha)) - {STEP}:
+        raise Stop(1, "an attempt of another step is open")
     with exclusive():
         remove_leftovers()
         if database_mark(name) is not None:

@@ -50,16 +50,31 @@ runs its setup, and the release waits until it is healthy** → our migrations �
 `start-from-init` runs all setup steps before the core serves a request [source], and
 production runs one core container. While it is not serving:
 
-| What                                                                 | State                                                                                                               |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Both storefronts, the admin app, the API                             | keep running on the previous release [observed with a model of this compose file, Compose 2.29, 2.40, 5.8]          |
-| Somebody already signed in                                           | stays signed in: the API reads the session from its own store (`apps/api/src/auth/session/session-auth.hook.ts:52`) |
-| Sign-in, registration, e-mail and SMS codes, password reset, Console | down                                                                                                                |
-| A call of `POST /v1/auth/refresh`                                    | **ends that session**, see below                                                                                    |
+| What                                                                 | State                                                                                                             |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Containers of the storefronts, the admin app and the API             | keep running on the previous release [observed with a model of this compose file, Compose 2.29, 2.40, 5.8]        |
+| Somebody signed in on that storefront                                | keeps working: the API reads the session from its own store (`apps/api/src/auth/session/session-auth.hook.ts:52`) |
+| **A signed-out visitor who opens a storefront page**                 | **gets a gateway error on `id.doctor.school` instead of the page**, see below [source]                            |
+| Admin app                                                            | pages open; changes marked `revalidate: "live"` answer 503 `IDP_REVALIDATION_UNAVAILABLE` [source]                |
+| Sign-in, registration, e-mail and SMS codes, password reset, Console | down                                                                                                              |
+| A call of `POST /v1/auth/refresh`                                    | **ends that session**, see below                                                                                  |
 
 Stage needed 53 s for the core start with setup, on a `zitadel` database of 10 GB and about
 145,000 accounts, far larger than production's; no account was lost [observed]. After it
 the app containers are replaced as in every release.
+
+**Signed-out visitors.** Both storefronts send the page load of a signed-out visitor
+through a silent check on `id.doctor.school` (`packages/auth-flow/src/server/silent-check.ts`).
+The API builds that address without asking the IdP, so the storefront does not notice that
+the core is down, and Caddy answers with a gateway error. Read in our code, not run:
+
+- **It also meets** somebody signed in on the other storefront only.
+- **These still get the page:** a guest checked in the last 10 minutes, search crawlers,
+  clients without `Sec-Fetch-*` headers, links followed inside an open page, and a second
+  try within 60 s of the failed one. A storefront probe can therefore stay green.
+- **Afterwards** nothing stays broken, but the error page does not reload itself. Once the
+  core is healthy, opening the address again works. A reload of the error page works too; more
+  than 60 s after the first try it ends on the storefront's landing page, not the page asked for.
 
 **Token refresh signs out.** When the IdP does not answer, the API counts the refresh as
 failed, deletes the session and clears the cookie
@@ -69,9 +84,10 @@ failed, deletes the session and clears the cookie
 calls that route, only the browser tests do, so nobody is expected to be signed out by the
 upgrade [inferred].
 
-Compose calls the core unhealthy after about three minutes (60 s start period, then 12
-checks 10 s apart), or as soon as its container exits, and the release then stops. Setup
-may still be running at that moment [inferred].
+The release stops when Compose calls the core unhealthy: after about three minutes (60 s
+start period, then 12 checks 10 s apart) if its container keeps running. A core that keeps
+crashing is restarted each time, which starts the health check anew, so that can take up to
+the 600 s limit. Setup may still be running when the release stops [inferred].
 
 ## If the release fails
 
@@ -89,8 +105,9 @@ the old core on the migrated database [not tested].
   right nobody runs either. Fix the cause and release again; if that is not soon, redeploy
   the live SHA (`mode=redeploy`), which ships its own compose file with 4.17.3. That is
   safe only while 4.17.3 is what runs.
-- **In `migrate`, the core is not healthy.** The previous app containers keep serving,
-  `ds_prod` is not migrated, sign-in is down. The automatic rollback is dispatched and the
+- **In `migrate`, the core is not healthy.** The previous app containers keep running and
+  `ds_prod` is not migrated. Everything the table above lists as down stays down, the first page
+  of signed-out visitors included, until a person acts. The automatic rollback is dispatched and the
   box refuses it, because the previous SHA is still the running one
   (`check_behind_live` in `infra/deploy/bin/release-driver`) [inferred]. Run no `up -d` of the whole
   stack: with the core unhealthy it ends with an error and leaves every container it had
@@ -98,7 +115,7 @@ the old core on the migrated database [not tested].
   `sudo docker logs --tail 100 ds-api-prod-zitadel-1`:
   - setup still runs: do not stop it. Wait for `healthy` in `sudo docker compose ps`, then
     release the same SHA again;
-  - the core fails: «Recovery». The storefronts can stay up until its step 5.
+  - the core fails: «Recovery». People who are signed in keep the site until its step 5.
 - **In `migrate`, after the core is healthy** (our own migration fails). 4.22.1 serves with
   the previous app. Go forward: fix it on `main` and release.
 - **After the swap, or the bake went red.** The rollback puts our previous images back.
@@ -201,7 +218,8 @@ the file on the box pins.
 
 On ds-api-prod: `sudo docker compose stop zitadel-login zitadel`. Stop a running account
 import as well. `api` may stay up until step 5: nothing reaches the IdP's database but the
-core, and people who are signed in keep the site [inferred]. If sign-in still works and only
+core, and people who are signed in keep the site [inferred]. Signed-out visitors get the
+gateway error for as long as the core is stopped. If sign-in still works and only
 something else is wrong, do step 4 first and stop these two after it, before step 3: the
 copy does not need them stopped.
 
@@ -340,9 +358,9 @@ password attempt can fail; retry before calling it a fault.
      `zitadel_r1`. Until then they show the abandoned database;
    - `infra/deploy/RECOVERY.md` §3.3: `zitadel_r1` in the list of databases a restore must
      hold, and in the PASS rule. Without it a restore that lacks the live database passes;
-   - the lasting rule below, in the skill `run-prod-deploy` and in
-     `apps/docs/content/operations/prod-incident-response.md`, where a session reads how
-     to redeploy.
+   - the lasting rule below, in place of the Zitadel rule in the skill `run-prod-deploy` and
+     in `apps/docs/content/operations/prod-incident-response.md` §5, where a session reads
+     how to redeploy.
 2. Check the pin and the name of that commit (command below), then on the owner's word
    release it by hand:
    `gh workflow run deploy-prod.yml --ref main -f mode=release -f sha=<sha> -f owner_quote="<the owner's words>"`.

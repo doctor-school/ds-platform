@@ -854,7 +854,8 @@ echo "retained ds-api tags:"; sudo docker images ds-api --format '  {{.Tag}} ({{
 /**
  * How long a release waits for the IdP core alone to turn healthy (#4898): longer than
  * the core's own healthcheck can take to call it unhealthy, so that verdict ends the
- * wait and this bound only stops a hang.
+ * wait for a core that keeps running. A crash loop restarts the healthcheck each time
+ * (`restart: unless-stopped`), so there this bound can be what ends it.
  */
 export const IDP_CORE_WAIT_S = 600;
 
@@ -863,7 +864,8 @@ export const IDP_CORE_WAIT_S = 600;
  * tagged with the same SHA, so nothing is (re)built: no `--build`.
  * #4898: the IdP core comes first and alone. A new core migrates its own database
  * before it is healthy, and `up -d` of the whole stack stops the api and the storefronts
- * before it waits for that. Alone, it leaves them serving; a core that does not turn
+ * before it waits for that. Alone, it leaves those containers running (what needs the
+ * IdP is down meanwhile: api-prod/zitadel-upgrade.md); a core that does not turn
  * healthy fails the step here, with ds_prod not migrated. An unchanged core is a no-op.
  * `</dev/null`: compose run attaches the container's stdin by default — never let
  * it read this shell's stdin (see REMOTE_BASH; defense in depth).

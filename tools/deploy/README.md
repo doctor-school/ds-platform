@@ -381,8 +381,10 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
    must then contain its manifest digest, or the deploy stops →
    **pre-swap boot verify (#1410)** → **IdP convergence/readback (#2149)** →
    `up -d --wait zitadel`, the IdP core alone (#4898: a new core migrates its own
-   database first, and the running api and storefronts serve meanwhile; one that does
-   not turn healthy fails the release here, before `migrate`; an unchanged core is a
+   database first, and the running containers stay up meanwhile, though signed-out
+   visitors, sign-in and admin changes need the core —
+   `infra/deploy/compose/api-prod/zitadel-upgrade.md`; one that does not turn healthy
+   within 600 s fails the release here, before `migrate`; an unchanged core is a
    no-op) → `migrate` (`compose run`, no `--build`: the migrate image is the recorded
    `api-migrate` digest of the same SHA) → `up -d`. The compose
    (`infra/deploy/compose/api-prod/compose.yml`) has no `build:` and tags every
@@ -594,7 +596,8 @@ spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
   gets the Mattermost notice «автооткат прода …» either way; the dispatched rollback
   then posts its own «откат прода» outcome. A `migrate` failure on a range with no
   migration leaves the previous release serving (`migrate` runs before `up -d`), and so
-  does an IdP core that does not turn healthy (#4898), so the box refuses the
+  does an IdP core that does not turn healthy (#4898; whatever needs the IdP stays down
+  until a person acts), so the box refuses the
   dispatched rollback as `identical` after its «запущен откат».
 - **No loop.** Only a release run reaches these jobs; a rollback run dispatches
   nothing, so a failed automatic rollback ends with its own notice. The dispatched

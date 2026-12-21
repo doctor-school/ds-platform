@@ -51,6 +51,7 @@ import {
   learningAttempts,
   learningFacts,
   learningFeedback,
+  learningLessonEvents,
   learningLessonRatings,
   learningLessons,
   learningModules,
@@ -213,6 +214,8 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "learning_courses",
   "learning_modules",
   "learning_lessons",
+  // 024 EARS-56 (#4839) — after the events (above) and the lessons.
+  "learning_lesson_events",
   "learning_steps",
   "learning_tests",
   "learning_questions",
@@ -524,6 +527,12 @@ export function buildGoldenSeedPlan(
     step("learning_courses", learningCourses, dataset.learningCourses, ["id"]),
     step("learning_modules", learningModules, dataset.learningModules, ["id"]),
     step("learning_lessons", learningLessons, dataset.learningLessons, ["id"]),
+    step(
+      "learning_lesson_events",
+      learningLessonEvents,
+      dataset.learningLessonEvents,
+      ["id"],
+    ),
     step("learning_steps", learningSteps, dataset.learningSteps, ["id"]),
     step("learning_tests", learningTests, dataset.learningTests, ["stepId"]),
     step("learning_questions", learningQuestions, dataset.learningQuestions, [
@@ -951,6 +960,18 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     idSet(dataset.learningModules),
   );
   check("learning_lessons", dataset.learningLessons, "projectId", projectIds);
+  check(
+    "learning_lesson_events",
+    dataset.learningLessonEvents,
+    "lessonId",
+    idSet(dataset.learningLessons),
+  );
+  check(
+    "learning_lesson_events",
+    dataset.learningLessonEvents,
+    "eventId",
+    eventIds,
+  );
   check(
     "learning_steps",
     dataset.learningSteps,

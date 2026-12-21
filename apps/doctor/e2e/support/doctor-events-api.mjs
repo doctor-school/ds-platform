@@ -665,6 +665,7 @@ function fixtureCoursePath(withDocument) {
         state,
       },
     ],
+    events: [],
   });
   return {
     course: {

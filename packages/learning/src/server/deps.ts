@@ -1,4 +1,5 @@
 import type { DrizzleHandle } from "@ds/db";
+import type { DoctorEventCard } from "@ds/schemas";
 import type { LearningRandom } from "../catalog/question-formats.js";
 import type { LearningFieldIssue } from "../rules/validate.js";
 
@@ -93,6 +94,18 @@ export interface LearningVideoTokenPort {
   drmAuthToken(kinescopeVideoId: string): string | null;
 }
 
+/**
+ * EARS-58 — the doctor events feed's own card builder, read by event ids
+ * (apps/api: `DoctorEventsService.cardsByIds`). An event doctors do not see
+ * has no entry; a passed one has the past card.
+ */
+export interface LearningEventCardsPort {
+  cardsByIds(
+    eventIds: readonly string[],
+    now: Date,
+  ): Promise<ReadonlyMap<string, DoctorEventCard>>;
+}
+
 export interface LearningServerDeps {
   db: LearningDb;
   media: LearningMediaPort;
@@ -101,6 +114,8 @@ export interface LearningServerDeps {
   transaction<T>(fn: (tx: LearningTx) => Promise<T>): Promise<T>;
   points: LearningPointsPort;
   events: LearningEventBus;
+  /** EARS-58 — the cards of a lesson's events. */
+  eventCards: LearningEventCardsPort;
   /** 023 EARS-7 — the school-opened product notice. */
   notices: LearningNoticePort;
   /**

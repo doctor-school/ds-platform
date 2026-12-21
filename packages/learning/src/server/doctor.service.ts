@@ -4,6 +4,7 @@ import {
   learningAttempts,
   learningFacts,
   learningFeedback,
+  learningLessonEvents,
   learningLessonRatings,
   learningTests,
   type LearningCourseRow,
@@ -19,6 +20,7 @@ import type {
   LearningAttemptResultQuestion,
   LearningCoursePath,
   LearningFeedbackReceipt,
+  LearningLessonEvent,
   LearningLessonRating,
   LearningLessonRead,
   LearningStatusReason,
@@ -620,40 +622,49 @@ export class LearningDoctorService {
       personId,
       e.loaded.lessons.map((l) => l.id),
     );
-    const modules = e.loaded.model.modules
-      .filter((m) => !this.hidden(e, "module", m.id))
-      .map((m) => {
-        const row = e.loaded.modules.find((r) => r.id === m.id)!;
-        const club = e.evaluation.clubs.get(m.id);
-        return {
-          id: m.id,
-          title: m.title,
-          position: row.position,
-          state: this.stateOf(e, m.id),
-          lessons: m.lessons
-            .filter((l) => !this.hidden(e, "lesson", l.id))
-            .map((l) => ({
-              id: l.id,
-              number: numbers.get(l.id)!,
-              title: l.title,
-              durationMin: l.steps.reduce((sum, s) => sum + s.durationMin, 0),
-              stepCount: l.steps.length,
-              state: this.stateOf(e, l.id),
-              ...withReason(reasons.get(l.id)),
-              steps: l.steps
-                .filter((s) => !this.hidden(e, "step", s.id))
-                .map((s) => ({
-                  id: s.id,
-                  type: s.type,
-                  title: s.title,
-                  durationMin: s.durationMin,
-                  ...facts(s.id),
-                  state: this.stateOf(e, s.id),
-                })),
-            })),
-          club: club ? { state: club } : null,
-        };
-      });
+    const shown = e.loaded.model.modules.filter(
+      (m) => !this.hidden(e, "module", m.id),
+    );
+    const lessonEvents = await this.lessonEvents(
+      shown.flatMap((m) =>
+        m.lessons
+          .filter((l) => !this.hidden(e, "lesson", l.id))
+          .map((l) => l.id),
+      ),
+    );
+    const modules = shown.map((m) => {
+      const row = e.loaded.modules.find((r) => r.id === m.id)!;
+      const club = e.evaluation.clubs.get(m.id);
+      return {
+        id: m.id,
+        title: m.title,
+        position: row.position,
+        state: this.stateOf(e, m.id),
+        lessons: m.lessons
+          .filter((l) => !this.hidden(e, "lesson", l.id))
+          .map((l) => ({
+            id: l.id,
+            number: numbers.get(l.id)!,
+            title: l.title,
+            durationMin: l.steps.reduce((sum, s) => sum + s.durationMin, 0),
+            stepCount: l.steps.length,
+            state: this.stateOf(e, l.id),
+            ...withReason(reasons.get(l.id)),
+            steps: l.steps
+              .filter((s) => !this.hidden(e, "step", s.id))
+              .map((s) => ({
+                id: s.id,
+                type: s.type,
+                title: s.title,
+                durationMin: s.durationMin,
+                ...facts(s.id),
+                state: this.stateOf(e, s.id),
+              })),
+            events: lessonEvents.get(l.id) ?? [],
+          })),
+        club: club ? { state: club } : null,
+      };
+    });
     const places = await coursePlaces(this.deps.db, course.schoolId);
     if (!places) throw notFound("course");
     const partners = await publicPartnerNames(
@@ -679,7 +690,9 @@ export class LearningDoctorService {
       signedIn: personId !== null,
       modules,
       document:
-        course.documentKind === "none" ? null : { state: e.evaluation.document },
+        course.documentKind === "none"
+          ? null
+          : { state: e.evaluation.document },
       current: e.evaluation.current,
     };
   }
@@ -744,7 +757,37 @@ export class LearningDoctorService {
         state: this.stateOf(e, s.id),
         completionSentence: e.evaluator.sentence({ kind: "step", id: s.id }),
       })),
+      events: (await this.lessonEvents([lessonId])).get(lessonId) ?? [],
     };
+  }
+
+  /**
+   * EARS-58 — the events of the lessons a read serves, in the staff's order.
+   * One card read for all of them; an event without a card is not shown.
+   */
+  private async lessonEvents(
+    lessonIds: string[],
+  ): Promise<Map<string, LearningLessonEvent[]>> {
+    const byLesson = new Map<string, LearningLessonEvent[]>();
+    if (lessonIds.length === 0) return byLesson;
+    const rows = await this.deps.db
+      .select()
+      .from(learningLessonEvents)
+      .where(inArray(learningLessonEvents.lessonId, lessonIds))
+      .orderBy(asc(learningLessonEvents.position));
+    if (rows.length === 0) return byLesson;
+    const cards = await this.deps.eventCards.cardsByIds(
+      [...new Set(rows.map((r) => r.eventId))],
+      this.now(),
+    );
+    for (const row of rows) {
+      const card = cards.get(row.eventId);
+      if (!card) continue;
+      const list = byLesson.get(row.lessonId) ?? [];
+      list.push({ id: row.id, participation: row.participation, card });
+      byLesson.set(row.lessonId, list);
+    }
+    return byLesson;
   }
 
   /**

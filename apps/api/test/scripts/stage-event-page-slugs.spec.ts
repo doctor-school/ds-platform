@@ -195,11 +195,12 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
   const MATERIAL_ENV = new Set(["E2E_MATERIAL_SLUG"]);
   // The seeded env names whose value addresses a learning course (024 EARS-14,
   // and EARS-16 for the ones with a partner's download and with the card and
-  // case steps), not an event.
+  // case steps, and V-32 for the one whose lessons hold events), not an event.
   const LEARNING_ENV = new Set([
     "E2E_LEARNING_COURSE_SLUG",
     "E2E_LEARNING_PARTNER_COURSE_SLUG",
     "E2E_LEARNING_CONTENT_COURSE_SLUG",
+    "E2E_LEARNING_EVENTS_COURSE_SLUG",
   ]);
   // …and the one whose value addresses a learning school (023 EARS-4).
   const SCHOOL_ENV = new Set(["E2E_LEARNING_SCHOOL_SLUG"]);
@@ -325,6 +326,7 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
       `live/doctor/learning E2E_LEARNING_COURSE_SLUG=${GOLDEN_LEARNING_COURSE_SLUG}`,
       `live/doctor/learning E2E_LEARNING_PARTNER_COURSE_SLUG=${GOLDEN_LEARNING_PARTNER_COURSE_SLUG}`,
       `live/doctor/learning E2E_LEARNING_CONTENT_COURSE_SLUG=${GOLDEN_LEARNING_CONTENT_COURSE_SLUG}`,
+      `live/doctor/learning E2E_LEARNING_EVENTS_COURSE_SLUG=${GOLDEN_LEARNING_PARTNER_COURSE_SLUG}`,
     ]);
   });
 
@@ -465,7 +467,9 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
         ),
       ).toEqual([]);
     }
-    expect(Object.values(slugs)).not.toContain(GOLDEN_LEARNING_SOON_SCHOOL_SLUG);
+    expect(Object.values(slugs)).not.toContain(
+      GOLDEN_LEARNING_SOON_SCHOOL_SLUG,
+    );
     const refs = LIVE_TIERS.flatMap((tier) =>
       Object.entries(tier.seededEnv ?? {})
         .filter(([name]) => SOON_SCHOOL_ENV.has(name))

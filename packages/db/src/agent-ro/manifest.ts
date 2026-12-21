@@ -412,6 +412,15 @@ export const AGENT_RO_VIEWS = {
     text_length: "text-shape",
     at: "timestamp",
   },
+  learning_lesson_events: {
+    id: "internal-id",
+    lesson_id: "internal-id",
+    event_id: "internal-id",
+    position: "number",
+    participation: "enum",
+    created_at: "timestamp",
+    updated_at: "timestamp",
+  },
   learning_lesson_ratings: {
     person_id: "internal-id",
     lesson_id: "internal-id",
@@ -1188,6 +1197,15 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     step_id: "internal-id",
     text: "text-shape",
     at: "timestamp",
+  },
+  learning_lesson_events: {
+    id: "internal-id",
+    lesson_id: "internal-id",
+    event_id: "internal-id",
+    position: "number",
+    participation: "enum",
+    created_at: "timestamp",
+    updated_at: "timestamp",
   },
   learning_lesson_ratings: {
     person_id: "internal-id",

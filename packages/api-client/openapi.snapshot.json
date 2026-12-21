@@ -6776,6 +6776,215 @@
                         "minimum": -9007199254740991,
                         "type": "integer"
                       },
+                      "events": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "card": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "city": {
+                                  "type": "string"
+                                },
+                                "endsAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "format": {
+                                  "enum": ["online", "offline", "hybrid"],
+                                  "type": "string"
+                                },
+                                "href": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "slug": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["id", "slug", "title"],
+                                  "type": "object"
+                                },
+                                "nmo": {
+                                  "type": "boolean"
+                                },
+                                "pulCost": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "recording": {
+                                  "properties": {
+                                    "durationSec": {
+                                      "anyOf": [
+                                        {
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 9007199254740991,
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "expectedBy": {
+                                      "anyOf": [
+                                        {
+                                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "posterUrl": {
+                                      "anyOf": [
+                                        {
+                                          "maxLength": 500,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "primaryKind": {
+                                      "anyOf": [
+                                        {
+                                          "enum": ["edited", "raw"],
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "secondaryKind": {
+                                      "anyOf": [
+                                        {
+                                          "enum": ["edited", "raw"],
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "montage",
+                                        "raw-only",
+                                        "preparing"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "primaryKind",
+                                    "secondaryKind",
+                                    "posterUrl",
+                                    "expectedBy",
+                                    "durationSec"
+                                  ],
+                                  "type": "object"
+                                },
+                                "seatsLeft": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "signUpCount": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "slug": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string"
+                                },
+                                "speaker": {
+                                  "type": "string"
+                                },
+                                "startsAt": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "enum": [
+                                    "normal",
+                                    "registered",
+                                    "soldOut",
+                                    "live",
+                                    "recorded",
+                                    "cancelled"
+                                  ],
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "slug",
+                                "href",
+                                "startsAt",
+                                "endsAt",
+                                "format",
+                                "kind",
+                                "title",
+                                "speaker",
+                                "source",
+                                "nmo",
+                                "pulCost",
+                                "signUpCount",
+                                "state"
+                              ],
+                              "type": "object"
+                            },
+                            "id": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "participation": {
+                              "enum": ["optional", "required"],
+                              "type": "string"
+                            }
+                          },
+                          "required": ["id", "participation", "card"],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
                       "id": {
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -7271,7 +7480,8 @@
                       "durationMin",
                       "stepCount",
                       "state",
-                      "steps"
+                      "steps",
+                      "events"
                     ],
                     "type": "object"
                   },
@@ -7570,6 +7780,122 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "events": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "event": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "durationMin": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "format": {
+                      "enum": ["online", "offline", "hybrid"],
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["id", "slug", "title"],
+                      "type": "object"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "state": {
+                      "enum": [
+                        "draft",
+                        "published",
+                        "live",
+                        "ended",
+                        "hidden",
+                        "cancelled",
+                        "in_archive"
+                      ],
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "title",
+                    "startsAt",
+                    "durationMin",
+                    "format",
+                    "kind",
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                "hiddenReason": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "draft",
+                        "hidden",
+                        "cancelled-before-publication",
+                        "removed",
+                        "experts-only"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "participation": {
+                  "enum": ["optional", "required"],
+                  "type": "string"
+                },
+                "position": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "position",
+                "participation",
+                "hiddenReason",
+                "event"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -8312,6 +8638,7 @@
           "durationMin",
           "steps",
           "courseSteps",
+          "events",
           "version"
         ],
         "type": "object"
@@ -8358,6 +8685,211 @@
             },
             "required": ["id", "slug", "title"],
             "type": "object"
+          },
+          "events": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "card": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    },
+                    "endsAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "format": {
+                      "enum": ["online", "offline", "hybrid"],
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["id", "slug", "title"],
+                      "type": "object"
+                    },
+                    "nmo": {
+                      "type": "boolean"
+                    },
+                    "pulCost": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "recording": {
+                      "properties": {
+                        "durationSec": {
+                          "anyOf": [
+                            {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "expectedBy": {
+                          "anyOf": [
+                            {
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "posterUrl": {
+                          "anyOf": [
+                            {
+                              "maxLength": 500,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "primaryKind": {
+                          "anyOf": [
+                            {
+                              "enum": ["edited", "raw"],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "secondaryKind": {
+                          "anyOf": [
+                            {
+                              "enum": ["edited", "raw"],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "state": {
+                          "enum": ["montage", "raw-only", "preparing"],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "primaryKind",
+                        "secondaryKind",
+                        "posterUrl",
+                        "expectedBy",
+                        "durationSec"
+                      ],
+                      "type": "object"
+                    },
+                    "seatsLeft": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "signUpCount": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "speaker": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "enum": [
+                        "normal",
+                        "registered",
+                        "soldOut",
+                        "live",
+                        "recorded",
+                        "cancelled"
+                      ],
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "href",
+                    "startsAt",
+                    "endsAt",
+                    "format",
+                    "kind",
+                    "title",
+                    "speaker",
+                    "source",
+                    "nmo",
+                    "pulCost",
+                    "signUpCount",
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "participation": {
+                  "enum": ["optional", "required"],
+                  "type": "string"
+                }
+              },
+              "required": ["id", "participation", "card"],
+              "type": "object"
+            },
+            "type": "array"
           },
           "lesson": {
             "additionalProperties": false,
@@ -8898,7 +9430,7 @@
             "type": "array"
           }
         },
-        "required": ["course", "lesson", "signedIn", "steps"],
+        "required": ["course", "lesson", "signedIn", "steps", "events"],
         "type": "object"
       },
       "LearningModuleAdminDto": {
@@ -17831,6 +18363,34 @@
         "tags": ["LearningAdmin"]
       }
     },
+    "/v1/admin/learning/lesson-events/{id}": {
+      "delete": {
+        "operationId": "LearningAdminController_removeLessonEvent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningLessonAdminDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
     "/v1/admin/learning/lessons": {
       "post": {
         "operationId": "LearningAdminController_createLesson",
@@ -17891,6 +18451,62 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningLessonAdminDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
+    "/v1/admin/learning/lessons/{id}/event-order": {
+      "put": {
+        "operationId": "LearningAdminController_reorderLessonEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningLessonAdminDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
+    "/v1/admin/learning/lessons/{id}/events": {
+      "post": {
+        "operationId": "LearningAdminController_addLessonEvent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {

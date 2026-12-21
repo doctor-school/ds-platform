@@ -3,8 +3,14 @@
 import { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { Combobox } from "@ds/design-system/blocks";
-import { fetchRelationshipEndpointOptions } from "@/providers/data-provider";
+import {
+  fetchRelationshipEndpointOptions,
+  type RelationshipEndpointOption,
+} from "@/providers/data-provider";
 import { useServerCombobox } from "@/lib/use-server-combobox";
+
+const titleOrName = (row: RelationshipEndpointOption): string =>
+  row.title ?? row.name ?? row.id;
 
 /**
  * 023 EARS-26, EARS-22 (#4018) — the one server-backed picker the learning
@@ -24,6 +30,7 @@ export function LearningRelationPicker({
   invalid = false,
   describedBy,
   labelledBy,
+  optionLabel = titleOrName,
 }: {
   id: string;
   resource: "directions" | "experts" | "projects" | "organisations" | "events";
@@ -37,6 +44,8 @@ export function LearningRelationPicker({
   describedBy?: string;
   /** The id of the visible label; without it the placeholder names the control. */
   labelledBy?: string;
+  /** Builds an option's label from its row; the row's title (or name) by default. */
+  optionLabel?: (row: RelationshipEndpointOption) => string;
 }) {
   const t = useTranslations();
   const fetchPage = useCallback(
@@ -46,7 +55,7 @@ export function LearningRelationPicker({
   );
   const picker = useServerCombobox({
     fetchPage,
-    toOption: (row) => ({ id: row.id, label: row.title ?? row.name ?? row.id }),
+    toOption: (row) => ({ id: row.id, label: optionLabel(row) }),
     selectedId: value,
     initialSelected:
       value && initialLabel ? { id: value, label: initialLabel } : null,

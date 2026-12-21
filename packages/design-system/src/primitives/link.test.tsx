@@ -36,6 +36,12 @@ describe("Link variant classes", () => {
     expect(cls).toMatch(/(?:^|\s)underline(?:\s|$)/);
   });
 
+  it("024 EARS-59: title keeps its underline inside the line, so a title cut after its last line is underlined there too", () => {
+    const cls = cn(linkVariants({ variant: "title" })).split(" ");
+    expect(cls).toEqual(expect.arrayContaining(["underline", "underline-offset-2", "line-clamp-3"]));
+    expect(cls).not.toContain("underline-offset-4");
+  });
+
   it("EARS-4: when an inline link sits on a primary surface, the system shall keep every interaction state readable", () => {
     const cls = linkVariants({ variant: "inline", tone: "on-primary" });
 

@@ -147,6 +147,12 @@ export {
   type GoldenLearningPathVolume,
 } from "./learning-path-volume.js";
 export {
+  buildGoldenLessonEvents,
+  buildGoldenLessonOnlyEvents,
+  GOLDEN_LESSON_EVENT_DEMO,
+  type GoldenLessonEvent,
+} from "./learning-lesson-events.js";
+export {
   buildGoldenLearners,
   buildGoldenLearningResults,
   GOLDEN_LEARNERS,

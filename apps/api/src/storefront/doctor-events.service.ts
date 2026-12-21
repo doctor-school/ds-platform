@@ -39,6 +39,7 @@ import {
   resolveEventHorizonFromData,
 } from "../events/event-horizon.js";
 import { EventsLiveService } from "../events/events-live.service.js";
+import { eventHasPassed } from "../events/still-to-come.js";
 import { denseMonthlyCounts, tallyMonths } from "../events/monthly-counts.js";
 import type { ParticipationRoutes } from "../events/participation-cta.resolver.js";
 import { RecordingsProjectionService } from "../recordings/recordings.projection.js";
@@ -630,11 +631,31 @@ export class DoctorEventsService {
     };
   }
 
-  private async toCards(rows: DoctorFeedRow[]): Promise<DoctorEventCard[]> {
+  /**
+   * 024 EARS-58 — the feed's own cards of the named events, for a read that
+   * refers to events instead of listing them (the events of a lesson). An
+   * event a doctor may not see has no entry. A passed event ({@link
+   * eventHasPassed}) has the past card — a `published` one included, which the
+   * feed lists in neither tense.
+   */
+  async cardsByIds(
+    eventIds: readonly string[],
+    now: Date,
+  ): Promise<Map<string, DoctorEventCard>> {
+    const cards = await this.toCards(
+      await this.repository.findRowsByIds(eventIds),
+      (row) => eventHasPassed(row, now),
+    );
+    return new Map(cards.map((card) => [card.id, card]));
+  }
+
+  /** `isPast` decides the past card and its recording; the feed's own reads go by the state alone. */
+  private async toCards(
+    rows: DoctorFeedRow[],
+    isPast: (row: DoctorFeedRow) => boolean = (row) => isEnded(row.state),
+  ): Promise<DoctorEventCard[]> {
     const ids = rows.map((row) => row.id);
-    const endedIds = rows
-      .filter((row) => isEnded(row.state))
-      .map((row) => row.id);
+    const pastIds = new Set(rows.filter(isPast).map((row) => row.id));
     const [speakers, projectTitles, signUps, recordings] = await Promise.all([
       this.repository.findLeadSpeakers(ids),
       this.repository.findProjectTitles(ids),
@@ -644,7 +665,7 @@ export class DoctorEventsService {
         rows.filter((row) => !row.hideSignUpCount).map((row) => row.id),
       ),
       // The batch form — ONE statement for the whole page, never per card.
-      this.recordings.resolveRecordingProjections(endedIds),
+      this.recordings.resolveRecordingProjections([...pastIds]),
     ]);
 
     return rows.map((row) => ({
@@ -680,13 +701,13 @@ export class DoctorEventsService {
           ? "live"
           : row.state === "cancelled"
             ? "cancelled"
-            : isEnded(row.state)
+            : pastIds.has(row.id)
               ? "recorded"
               : "normal",
       // Whether that recording is PLAYABLE is not this service's call: the card
       // carries the 014 projection and the shared package applies the one rule
       // (`isRecordingPlayable`) on both hosts (gate rows 10, 31).
-      ...(isEnded(row.state) ? { recording: recordings.get(row.id)! } : {}),
+      ...(pastIds.has(row.id) ? { recording: recordings.get(row.id)! } : {}),
     }));
   }
 }

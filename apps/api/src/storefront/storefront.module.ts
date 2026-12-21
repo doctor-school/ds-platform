@@ -9,12 +9,10 @@ import { AuthModule } from "../auth/auth.module.js";
 import { isRouteScan } from "../authz/route-scan.js";
 import { EventsModule } from "../events/events.module.js";
 import { LearningModule } from "../learning/learning.module.js";
-import { RecordingsModule } from "../recordings/recordings.module.js";
 import { RegistrationModule } from "../registration/registration.module.js";
 import { RoomModule } from "../room/room.module.js";
+import { DoctorEventsModule } from "./doctor-events.module.js";
 import { DoctorEventsPublicController } from "./doctor-events.public.controller.js";
-import { DoctorEventsRepository } from "./doctor-events.repository.js";
-import { DoctorEventsService } from "./doctor-events.service.js";
 import { DoctorMyEventsMeController } from "./doctor-my-events.me.controller.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { DoctorRegisterPublicController } from "./doctor-register.public.controller.js";
@@ -22,8 +20,6 @@ import { DoctorRegisterService } from "./doctor-register.service.js";
 import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
 import { SpecialtiesPublicController } from "./specialties.public.controller.js";
 import { SpecialtyProblemFilter } from "./specialties.problem-filter.js";
-import { SpecialtiesRepository } from "./specialties.repository.js";
-import { SpecialtiesService } from "./specialties.service.js";
 import { SpecialtyChoiceMeController } from "./specialty-choice.me.controller.js";
 import { SpecialtyChoicePublicController } from "./specialty-choice.public.controller.js";
 import { SpecialtyChoiceRepository } from "./specialty-choice.repository.js";
@@ -33,8 +29,6 @@ import { SpecialtyFeedService } from "./specialty-feed.service.js";
 import { StatisticsPublicController } from "./statistics.public.controller.js";
 import { StatisticsRepository } from "./statistics.repository.js";
 import { StatisticsService } from "./statistics.service.js";
-import { TargetingRepository } from "./targeting.repository.js";
-import { TargetingService } from "./targeting.service.js";
 
 /**
  * 017 — the doctor-storefront module (#1479 opens it with EARS-3: the closed
@@ -73,16 +67,15 @@ import { TargetingService } from "./targeting.service.js";
   // #1972 (wave-2 entry gate §4.3 D8): `RegistrationModule` exports the ONE
   // «Мои события» read (`RegistrationService.myEvents`) the doctor host's
   // `me/events` route serves over its own route table — never a second read.
-  // Wave-2 gate rows 10, 31: `RecordingsModule` exports the ONE 014 recording
-  // projection the Academy past card carries; the doctor's recorded card
-  // carries the same answer, never a second derivation.
+  // 024 EARS-58: `DoctorEventsModule` holds the doctor events read, the
+  // specialty book and the targeting, shared with `LearningModule`.
   imports: [
     TaxonomyModule,
     AuthModule,
     EventsModule,
     RoomModule,
     RegistrationModule,
-    RecordingsModule,
+    DoctorEventsModule,
     // 018 EARS-5 — the schools block reads 023's school read.
     LearningModule,
   ],
@@ -98,16 +91,10 @@ import { TargetingService } from "./targeting.service.js";
   ],
   providers: [
     DoctorRegisterService,
-    SpecialtiesRepository,
-    SpecialtiesService,
     SpecialtyChoiceRepository,
     SpecialtyChoiceService,
     StatisticsRepository,
     StatisticsService,
-    TargetingRepository,
-    TargetingService,
-    DoctorEventsRepository,
-    DoctorEventsService,
     SpecialtyFeedService,
     // Registered as a provider (not merely referenced in `@UseFilters`) so Nest
     // owns its lifecycle in this module's context.
@@ -120,10 +107,10 @@ import { TargetingService } from "./targeting.service.js";
     // The sign-in host's doctor registration door (003 EARS-24 amended) runs
     // this very command and code step, never a copy.
     DoctorRegisterService,
-    SpecialtiesService,
     SpecialtyChoiceService,
     StatisticsService,
-    TargetingService,
+    // The specialty book and the targeting, with the doctor events read.
+    DoctorEventsModule,
   ],
 })
 export class StorefrontModule implements OnModuleInit {

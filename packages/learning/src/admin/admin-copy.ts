@@ -1,5 +1,8 @@
+import { LEARNING_LESSON_EVENT_REFUSALS as EVENT_REFUSED } from "@ds/schemas";
 import type {
   LearningConditionType,
+  LearningEventParticipation,
+  LearningLessonEventHiddenReason,
   LearningQuestionFormat,
   LearningRuleNode,
   LearningScopeKind,
@@ -546,6 +549,54 @@ function moscowDateTime(iso: string): string {
   );
   return `${part.day} ${part.month} ${part.year}, ${part.hour}:${part.minute}`;
 }
+
+const EVENT_HIDDEN_REASON: Record<LearningLessonEventHiddenReason, string> = {
+  draft: "событие не опубликовано",
+  hidden: "событие скрыто",
+  "cancelled-before-publication": "событие отменено до публикации",
+  removed: "событие удалено",
+  "experts-only": "событие только для экспертов",
+};
+
+/** 024 EARS-61 — the events of a lesson on the composition screen. */
+export const LESSON_EVENT_COPY = {
+  heading: "События урока",
+  hint: "Врачи видят события после шагов урока. Изменения сразу видны и в опубликованном уроке.",
+  none: "В уроке пока нет событий.",
+  line: (no: number, title: string) => `${no} · ${title}`,
+  facts: (startsAt: string, kind: string, format: string) =>
+    `${moscowDateTime(startsAt)} МСК · ${kind} · ${format}`,
+  participation: {
+    optional: "Участие по желанию",
+    required: "Участие обязательно",
+  } satisfies Record<LearningEventParticipation, string>,
+  shown: "Врачи видят событие.",
+  /** Cancelled after publication: it stays in the lesson and its page opens. */
+  shownCancelled: "Врачи видят событие с пометкой «Отменено».",
+  hiddenFrom: (reason: LearningLessonEventHiddenReason) =>
+    `Врачи не видят событие: ${EVENT_HIDDEN_REASON[reason]}.`,
+  up: "Выше",
+  down: "Ниже",
+  remove: "Убрать",
+  upLabel: (no: number) => `Поднять событие ${no}`,
+  downLabel: (no: number) => `Опустить событие ${no}`,
+  removeLabel: (no: number) => `Убрать событие ${no} из урока`,
+  field: "Событие",
+  add: "Добавить событие",
+  /** EARS-57 — the server's refusal messages in staff words. */
+  refused: {
+    [EVENT_REFUSED.unknown]: "Такого события нет — выберите другое.",
+    [EVENT_REFUSED.removed]: "Событие удалено — выберите другое.",
+    [EVENT_REFUSED.expertsOnly]:
+      "Событие только для экспертов: врачам его показать нельзя.",
+    [EVENT_REFUSED.hidden]: "Событие скрыто — сначала верните его.",
+    [EVENT_REFUSED.cancelled]: "Событие отменено — выберите другое.",
+    [EVENT_REFUSED.alreadyInLesson]: "Это событие уже есть в уроке.",
+    [EVENT_REFUSED.requiredUnavailable]:
+      "Обязательное участие пока не поддерживается.",
+  } as Record<string, string>,
+  refusedOther: "Это событие нельзя добавить — выберите другое.",
+};
 
 /**
  * 023 EARS-26, EARS-27 — the school and course structure editor in staff

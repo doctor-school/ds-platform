@@ -342,6 +342,15 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, lesson_id, event_id, position, participation, created_at, updated_at) ON public.learning_lesson_events TO agent_ro_owner;
+  CREATE VIEW agent_ro.learning_lesson_events AS
+    SELECT id, lesson_id, event_id, position, participation, created_at, updated_at
+    FROM public.learning_lesson_events;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.learning_lesson_events is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (person_id, lesson_id, stars, at) ON public.learning_lesson_ratings TO agent_ro_owner;
   CREATE VIEW agent_ro.learning_lesson_ratings AS
     SELECT person_id, lesson_id, stars, at

@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import {
   ADMIN_COPY,
+  LESSON_EVENT_COPY,
   VIDEO_UPLOAD_COPY,
   FIELD_LABEL,
   questionFieldNeed,
@@ -34,6 +35,17 @@ export function partnerRefusal(error: unknown): string | null {
   );
   return refused ? ADMIN_COPY.partnerUnknown : null;
 }
+
+/** 024 EARS-57, EARS-61 — why an event was refused, in staff words; null for any other refusal. */
+export function lessonEventRefusal(error: unknown): string | null {
+  const refused = (asRefusal(error).fieldErrors ?? []).find(
+    ({ path }) => path === "eventId" || path === "participation",
+  );
+  return refused ? lessonEventLine(refused.message) : null;
+}
+
+const lessonEventLine = (message: string): string =>
+  LESSON_EVENT_COPY.refused[message] ?? LESSON_EVENT_COPY.refusedOther;
 
 /** The items of a refused publish, or null for any other refusal. */
 export function publishRefusalItems(
@@ -93,6 +105,8 @@ export function refusedFieldLines(
     }
     const series = seriesWriteLine(path, message);
     if (series) return series;
+    if (path === "eventId" || path === "participation")
+      return lessonEventLine(message);
     // EARS-18 — a lesson holds one entry test.
     if (path === "payload.kind") return ADMIN_COPY.secondEntryTest;
     // 023 EARS-22 / 024 EARS-28 — the picked partner left the 032 registry.

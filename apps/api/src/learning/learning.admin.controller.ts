@@ -19,6 +19,7 @@ import {
 import type { FastifyMultipartBaseOptions } from "@fastify/multipart";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import {
+  AddLearningLessonEventRequestSchema,
   ApplyLearningPresetRequestSchema,
   CANONICAL_UUID_REGEX,
   CreateLearningCourseRequestSchema,
@@ -37,6 +38,7 @@ import {
   UpdateLearningPresetRequestSchema,
   parseIfMatchVersion,
   ReorderLearningCoursesRequestSchema,
+  ReorderLearningLessonEventsRequestSchema,
   ReorderLearningModulesRequestSchema,
   ReorderLearningStepsRequestSchema,
   SetLearningSeriesPartSourceRequestSchema,
@@ -743,6 +745,89 @@ export class LearningAdminController {
       },
       (v, complete) =>
         this.admin.reorderSteps(id, payload.stepIds, v, complete),
+    );
+  }
+
+  // ── Events of a lesson (EARS-57, EARS-61) — under the lesson's `If-Match` ──
+
+  /** EARS-57 — an existing event added to the lesson, placed last. */
+  @Post("lessons/:id/events")
+  @HttpCode(201)
+  @Authz({ ...WRITE, tests: ["EARS-57", "EARS-61"] })
+  @ApiCreatedResponse({ type: LearningLessonAdminDto })
+  addLessonEvent(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const payload = parse(AddLearningLessonEventRequestSchema, readJson(req));
+    return this.run(
+      req,
+      reply,
+      {
+        method: "POST",
+        route: `${BASE}/lessons/:id/events`,
+        path: `${BASE}/lessons/${id}/events`,
+        payload,
+        versioned: true,
+      },
+      (v, complete) => this.admin.addLessonEvent(id, payload, v, complete),
+    );
+  }
+
+  /** EARS-61 — the lesson's events in a new order. */
+  @Put("lessons/:id/event-order")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-61"] })
+  @ApiOkResponse({ type: LearningLessonAdminDto })
+  reorderLessonEvents(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const payload = parse(
+      ReorderLearningLessonEventsRequestSchema,
+      readJson(req),
+    );
+    return this.run(
+      req,
+      reply,
+      {
+        method: "PUT",
+        route: `${BASE}/lessons/:id/event-order`,
+        path: `${BASE}/lessons/${id}/event-order`,
+        payload,
+        versioned: true,
+      },
+      (v, complete) =>
+        this.admin.reorderLessonEvents(id, payload.lessonEventIds, v, complete),
+    );
+  }
+
+  /** EARS-61 — the event leaves the lesson; `id` is the relation's. */
+  @Delete("lesson-events/:id")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-61"] })
+  @ApiOkResponse({ type: LearningLessonAdminDto })
+  removeLessonEvent(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    return this.run(
+      req,
+      reply,
+      {
+        method: "DELETE",
+        route: `${BASE}/lesson-events/:id`,
+        path: `${BASE}/lesson-events/${id}`,
+        payload: {},
+        versioned: true,
+      },
+      (v, complete) => this.admin.removeLessonEvent(id, v, complete),
     );
   }
 

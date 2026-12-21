@@ -1383,6 +1383,22 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/lessons/:id/step-order",
         `/v1/admin/learning/lessons/${ABSENT_ID}/step-order`,
       ],
+      // 024 EARS-57, EARS-61 (#4839) — the events of a lesson.
+      [
+        "POST",
+        "/v1/admin/learning/lessons/:id/events",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/events`,
+      ],
+      [
+        "PUT",
+        "/v1/admin/learning/lessons/:id/event-order",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/event-order`,
+      ],
+      [
+        "DELETE",
+        "/v1/admin/learning/lesson-events/:id",
+        `/v1/admin/learning/lesson-events/${ABSENT_ID}`,
+      ],
       ["POST", "/v1/admin/learning/steps", "/v1/admin/learning/steps"],
       [
         "PATCH",

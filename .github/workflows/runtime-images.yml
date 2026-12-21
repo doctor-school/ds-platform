@@ -79,6 +79,7 @@ env:
         out=$("$@" 2>&1) || rc=$?
         printf '%s\n' "$out"
         [ "$rc" -ne 0 ] || return 0
+        case $rc in 124 | 137) out="no answer within the time limit" ;; esac
         if [ "$n" -ge 4 ]; then
           echo "::error::$what failed $n times: $(printf '%s\n' "$out" | tail -n 1)"
           return "$rc"
@@ -354,10 +355,13 @@ jobs:
           eval "$REGISTRY_RETRY"
           images="$APP"
           if [ "$APP" = api ]; then images="api api-migrate"; fi
+          # A pull normally takes under a minute. 4 x 125 s and the pauses for each of
+          # the two `api` images, after the longest login, stay under 25 min: a registry
+          # that stays down ends here with its reason, not at the job's 30 min limit.
           for image in $images; do
             if [ "$PUSH" = true ]; then
               ref="$(cat "digests/$image")"
-              retry "docker pull of $image" timeout 300 docker pull "$ref"
+              retry "docker pull of $image" timeout -k 5 120 docker pull "$ref"
             else
               ref="$(docker load -i "tars/image-$image/image.tar" | sed -n 's/^Loaded image: //p' | tail -n1)"
             fi

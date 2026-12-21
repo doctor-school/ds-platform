@@ -132,7 +132,7 @@ const stepOf = (job, name) => workflow.jobs[job].steps.find((s) => s.name === na
  * Runs a step as GitHub does (`bash -e`) with `docker` failing its first `failures`
  * login / pull calls; `sleep` records its argument.
  */
-function runWithRegistry(step, { failures, env = {} }) {
+function runWithRegistry(step, { failures, env = {}, stubs: extra = {} }) {
   const dir = mkdtempSync(join(tmpdir(), "runtime-images-registry-"));
   try {
     const stubs = join(dir, "stubs");
@@ -146,6 +146,7 @@ function runWithRegistry(step, { failures, env = {} }) {
       chmodSync(join(stubs, name), 0o755);
     };
     stub("sleep", "true");
+    for (const [name, body] of Object.entries(extra)) stub(name, body);
     stub(
       "docker",
       [
@@ -202,6 +203,31 @@ for (const [name, step, env] of REGISTRY_STEPS) {
     assert.match(errors[0], /failed 4 times: net\/http: TLS handshake timeout/);
   });
 }
+
+it("4099: a registry that never answers fails the pull with that reason", () => {
+  const r = runWithRegistry(stepOf("verify", "Load the built images"), {
+    failures: 0,
+    env: LOAD,
+    stubs: { timeout: 'echo "x: Pulling fs layer"; exit 124' },
+  });
+  assert.notEqual(r.status, 0);
+  const errors = r.out.match(/^::error::.*$/gm);
+  assert.deepEqual(errors, [
+    "::error::docker pull of portal failed 4 times: no answer within the time limit",
+  ]);
+});
+
+it("4099: the longest login and pulls leave the verify job time for its checks", () => {
+  const login = Number(workflow.env.REGISTRY_RETRY.match(/timeout (\d+) docker login/)[1]);
+  const [, kill, pull] = stepOf("verify", "Load the built images")
+    .run.match(/timeout -k (\d+) (\d+) docker pull/)
+    .map(Number);
+  const pauses = 5 + 20 + 45;
+  // `api` pulls two images.
+  const worst = 4 * login + pauses + 2 * (4 * (pull + kill) + pauses);
+  // The other steps of verify (api) take about 2 min.
+  assert.ok(worst <= (workflow.jobs.verify["timeout-minutes"] - 5) * 60, `${worst} s`);
+});
 
 it("4099: each job holds only its own token and logs out whatever happened", () => {
   for (const [job, name, secret] of [

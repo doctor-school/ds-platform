@@ -669,14 +669,15 @@ jobs:
           ssh_failures=0
           from=-
           # A lost start call (#3219): the box's record must be this run's (`--since`),
-          # and no record with no running unit is a start still in flight for 8 polls
-          # (2 min: the driver's GitHub and registry checks precede the record), then a
-          # `not-started`: no rollback of this run was seen.
+          # and no record with no running unit is a start still in flight for 24
+          # polls (6 min), then a `not-started`: no rollback of this run was seen. The
+          # driver's checks precede the record and take up to about 4.6 min: three GitHub
+          # reads of 30 s, the 180 s registry budget and local reads (#4099).
           since_args=()
           absent_grace=0
           if [ "$START" = "ssh-lost" ]; then
             since_args=(--since "$SINCE")
-            absent_grace=8
+            absent_grace=24
           fi
           absent_polls=0
           start=$START

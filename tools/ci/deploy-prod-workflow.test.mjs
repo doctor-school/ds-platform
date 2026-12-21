@@ -621,7 +621,7 @@ describe("3219: deploy-prod.yml — the rollback's real outcome after lost conta
     assert.equal(poll.env.START, "${{ steps.rollback.outputs.outcome }}");
     assert.equal(poll.env.SINCE, "${{ steps.rollback.outputs.since }}");
     assert.match(poll.run, /since_args=\(--since "\$SINCE"\)/);
-    assert.match(poll.run, /absent_grace=8/);
+    assert.match(poll.run, /absent_grace=24/);
     for (const why of ["lost-contact", "timeout", "not-started"]) {
       assert.match(poll.run, new RegExp(`terminal unknown ${why}\n`), why);
     }
@@ -723,7 +723,7 @@ describe("3219: the rollback poll, run against a stubbed box", () => {
     assert.equal(r.status, 1);
     assert.equal(r.outputs.terminal, "unknown");
     assert.equal(r.outputs.reason, "not-started");
-    assert.equal(r.polls, 9);
+    assert.equal(r.polls, 25);
   });
 
   it("a lost start whose rollback did start is polled to its verdict", () => {
@@ -745,6 +745,27 @@ describe("3219: the rollback poll, run against a stubbed box", () => {
     });
     assert.equal(r.status, 0);
     assert.equal(r.outputs.terminal, "succeeded");
+  });
+
+  it("4099: a rollback that appears after the box's longest checks (over 4.5 min) is polled to its verdict", () => {
+    const record = { startedAt: "2026-10-28T10:04:40Z" };
+    const r = runPoll({
+      start: "ssh-lost",
+      replies: [
+        // 20 polls x 15 s = 5 min with nothing to see.
+        ...Array(20).fill(none),
+        reply("active", null, { ...record, state: "running", endedAt: null }),
+        reply("inactive", 0, {
+          ...record,
+          state: "succeeded",
+          endedAt: "2026-10-28T10:08:00Z",
+        }),
+      ],
+    });
+    assert.equal(r.status, 0);
+    assert.equal(r.outputs.terminal, "succeeded");
+    assert.equal(r.outputs.reason, "");
+    assert.equal(r.polls, 22);
   });
 
   it("a lost start reads an earlier attempt's failed record as no rollback of this run", () => {

@@ -1091,7 +1091,7 @@ describe("3219: the rollback's real outcome after lost contact", () => {
     });
     assert.match(
       unseen.status.description,
-      /no rollback of this run appeared within 2 min$/,
+      /no rollback of this run appeared within 6 min$/,
     );
     assert.match(
       buildRollbackNotice({
@@ -1109,7 +1109,7 @@ describe("3219: the rollback's real outcome after lost contact", () => {
         reason: "x",
         why: "not-started",
       }),
-      /за 2 минуты откат на прод-сервере не появился/,
+      /за 6 минут откат на прод-сервере не появился/,
     );
   });
 

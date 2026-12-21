@@ -249,7 +249,8 @@ gh workflow run deploy-prod.yml --ref main -f mode=rollback -f sha=<target sha> 
   continues into the poll: the call may or may not have reached the box. The poll
   then counts only a record that ended after this run's start call
   (`rollback-verdict --since`); no such record with no running unit is a start
-  still in flight for 8 polls (2 min), then `unknown` `not-started` — the start
+  still in flight for 24 polls (6 min: the driver's GitHub and registry checks
+  before the record take up to about 4.6 min), then `unknown` `not-started` — the start
   call was lost and no rollback of this run was seen within the grace (the box
   may still have refused it, or never received it). An earlier attempt's
   `succeeded` record while `rollback-status` names the target as the live SHA

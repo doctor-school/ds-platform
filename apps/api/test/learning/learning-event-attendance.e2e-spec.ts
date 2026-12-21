@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EventsService } from "../../src/events/events.service.js";
+import { PointsEngine } from "../../src/points/engine/points-engine.service.js";
 import { RegistrationRepository } from "../../src/registration/registration.repository.js";
 import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "../../src/room/room.tokens.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
@@ -104,7 +106,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const end = (event: string) => events.closeRoom(event, null);
 
     /** The person's attendance facts on an event, in recorded order. */
-    async function factsOf(personId: string, event: string): Promise<FactRow[]> {
+    async function factsOf(
+      personId: string,
+      event: string,
+    ): Promise<FactRow[]> {
       const { rows } = await h.pool.query<FactRow>(
         `SELECT id, event_id, kind, item_ref, data, source FROM learning_facts
           WHERE person_id = $1 AND (item_ref = $2 OR data->>'event' = $2::text)
@@ -342,16 +347,106 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await status(d.personId, c.moduleId)).not.toBe("done");
       expect(await status(d.personId, c.courseId)).not.toBe("done");
       expect(await pointsFacts(c.moduleId)).toBe(1);
-      const path = await call<{ modules: { club: { state: { status: string } } }[] }>(
-        h,
-        "GET",
-        `/learning/courses/${c.courseSlug}/path`,
-        d.headers,
-      );
+      const path = await call<{
+        modules: { club: { state: { status: string } } }[];
+      }>(h, "GET", `/learning/courses/${c.courseSlug}/path`, d.headers);
       expect(path.body.modules[0]!.club.state.status).toBe("open");
 
       await mark(event, reg);
       expect(await status(d.personId, c.moduleId)).toBe("done");
+    });
+
+    it("024 EARS-63: an event that is the club of two courses takes both course locks of the doctor before the first module's 025 fact", async () => {
+      const courses = [await buildCourse(h), await buildCourse(h)];
+      const event = await seedEvent();
+      const d = await doctor(h);
+      for (const c of courses) {
+        await setClub(c, event);
+        const rules = await setRules(h, "course", c.courseId, {
+          "course.clubInCompletion": true,
+        });
+        expect(rules.status, JSON.stringify(rules.body)).toBe(200);
+        await finishLesson(c, d.headers);
+      }
+      await beat(d.personId, event, 80);
+
+      // At every 025 fact of a completed module: the doctor's course locks the
+      // recording transaction itself holds. No second transaction, no timing.
+      const points = h.app.get(PointsEngine, { strict: false });
+      const record = points.record.bind(points);
+      const held: number[] = [];
+      const spy = vi
+        .spyOn(points, "record")
+        .mockImplementation(async (tx, fact) => {
+          if (
+            fact.type === "module.completed" &&
+            fact.personId === d.personId
+          ) {
+            const keys = courses.map(
+              (c) => sql`hashtext(${`learning:${d.personId}:${c.courseId}`})`,
+            );
+            const { rows } = await tx.execute<{ n: number }>(
+              sql`SELECT count(*)::int AS n FROM pg_locks
+                 WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid()
+                   AND ((classid::bigint << 32) | objid::bigint) IN (${sql.join(
+                     keys.map((k) => sql`${k}::bigint`),
+                     sql`, `,
+                   )})`,
+            );
+            held.push(rows[0]!.n);
+          }
+          return record(tx, fact);
+        });
+      try {
+        await end(event);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(held).toEqual([2, 2]);
+      for (const c of courses)
+        expect(await status(d.personId, c.moduleId)).toBe("done");
+    });
+
+    it("024 EARS-63: a rule saved while an event ends is read for the doctors that follow", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      await setClub(c, event);
+      await setRules(h, "course", c.courseId, {
+        "course.clubInCompletion": true,
+      });
+      const doctors = [await doctor(h), await doctor(h)];
+      for (const d of doctors) {
+        await finishLesson(c, d.headers);
+        await beat(d.personId, event, 60);
+      }
+      // The end goes doctor by doctor in ascending id; the first one's own 025
+      // fact comes after their evaluation and before the second doctor's.
+      const [first, second] = doctors.map((d) => d.personId).sort();
+      const points = h.app.get(PointsEngine, { strict: false });
+      const record = points.record.bind(points);
+      const spy = vi
+        .spyOn(points, "record")
+        .mockImplementation(async (tx, fact) => {
+          if (fact.type === "attendance.confirmed" && fact.personId === first) {
+            const saved = await setRules(h, "module", c.moduleId, {
+              "club.onlinePresenceShare": 50,
+            });
+            expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+          }
+          return record(tx, fact);
+        });
+      try {
+        await end(event);
+      } finally {
+        spy.mockRestore();
+      }
+      await ruleChangesSettled(h, c.moduleId);
+      const { rows } = await h.pool.query(
+        "SELECT status, cause_kind FROM learning_node_status WHERE person_id = $1 AND item_id = $2",
+        [second, c.moduleId],
+      );
+      // `fact`: the end itself completed it, not the save's recompute.
+      expect(rows).toEqual([{ status: "done", cause_kind: "fact" }]);
     });
 
     it("024 EARS-3: an online share below `club.onlinePresenceShare` records the club fact and does not meet the condition; 70 → 50 meets it with no new fact", async () => {
@@ -495,9 +590,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await doctor(h),
         await doctor(h),
       ];
-      await h.pool.query("UPDATE users SET role = 'platform_admin' WHERE id = $1", [
-        staff.personId,
-      ]);
+      await h.pool.query(
+        "UPDATE users SET role = 'platform_admin' WHERE id = $1",
+        [staff.personId],
+      );
       // Production's cadence: the migration's buckets are 60 seconds.
       await beat(d.personId, ended, 45, 60);
       await beat(d.personId, ended, 45, 60);

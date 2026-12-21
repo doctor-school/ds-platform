@@ -6,7 +6,6 @@ import {
 } from "@ds/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { evaluateCourse } from "../evaluator/evaluator.js";
-import type { LearningLayers } from "../rules/resolver.js";
 import {
   SERVER_EVENT_PREFIX,
   type LearningServerDeps,
@@ -33,8 +32,9 @@ import {
 //
 // Locks, in this order in every path: the event (shared by the writers of
 // attendance, exclusive for a module taking it as its club, so neither misses
-// the other), the doctor on the event (concurrent marks), then per doctor the
-// course (the projection) and the 025 accounts (the projector's points fact).
+// the other), the doctor on the event (concurrent marks), then per doctor every
+// course concerned, in ascending course id, and only after all of them the 025
+// accounts (the projector's points fact).
 
 /** Run after COMMIT: the 025 publications and the in-process events. */
 export type LearningAfterCommit = () => Promise<void>;
@@ -42,16 +42,11 @@ export type LearningAfterCommit = () => Promise<void>;
 export type LearningAttendanceHow = "offline" | "online";
 type AttendanceKind = "event-attended" | "club-attended";
 
-/** The attended event's club modules and, read once, the courses they belong to. */
+/** The attended event's club modules and, read once, the trees of their courses. */
 export interface LearningAttendedEvent {
   readonly eventId: string;
   readonly modules: ReadonlyArray<{ id: string; courseId: string }>;
-  readonly courses: Map<string, EvaluableCourse | null>;
-}
-
-interface EvaluableCourse {
-  loaded: LoadedCourse;
-  layers: LearningLayers;
+  readonly courses: Map<string, LoadedCourse | null>;
 }
 
 /** The nth fact of one attendance; the first carries no ordinal (migration 0101 writes the same ids). */
@@ -355,17 +350,23 @@ export class LearningAttendanceProducer {
     at: Date,
   ): Promise<LearningAfterCommit> {
     const causes = new Map(written.map((f) => [f.courseId, f.id]));
+    const courseIds = [...causes.keys()].sort();
+    // All of them before the first projection: it may take the 025 accounts,
+    // which another write of this doctor takes while holding a course.
+    for (const courseId of courseIds)
+      await lockPersonCourse(tx, personId, courseId);
     const publishes: LearningAfterCommit[] = [];
-    for (const courseId of [...causes.keys()].sort()) {
+    for (const courseId of courseIds) {
       if (!courses.has(courseId))
         courses.set(courseId, await evaluableCourse(tx, courseId));
       const course = courses.get(courseId);
       if (!course) continue;
-      await lockPersonCourse(tx, personId, courseId);
       const { evaluator, evaluation } = evaluateCourse({
-        course: course.loaded.model,
-        layers: course.layers,
-        facts: await loadFacts(tx, personId, course.loaded),
+        course: course.model,
+        // Read per doctor, under the lock: a rule saved while an event of many
+        // doctors ends holds for those still to come.
+        layers: await loadLayersFor(tx, scopesOf(course)),
+        facts: await loadFacts(tx, personId, course),
         now: at,
       });
       const projection = await project(this.deps, tx, {
@@ -400,11 +401,10 @@ function inOrder(
 async function evaluableCourse(
   tx: LearningTx,
   courseId: string,
-): Promise<EvaluableCourse | null> {
+): Promise<LoadedCourse | null> {
   const row = await courseById(tx, courseId);
   if (!row?.firstPublishedAt) return null;
-  const loaded = await loadCourseTree(tx, row, true);
-  return { loaded, layers: await loadLayersFor(tx, scopesOf(loaded)) };
+  return loadCourseTree(tx, row, true);
 }
 
 /** Append one system fact; null when its event id is already stored. */

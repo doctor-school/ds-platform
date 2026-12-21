@@ -1185,7 +1185,7 @@ export class RegistrationRepository {
   }
 
   /**
-   * 044 EARS-34 — set one registration's attendance on one congress day, inside
+   * 044 EARS-34 — set one registration's attendance on one day of the event, inside
    * the request audit context so the 010 trigger attributes the change to the
    * acting registrar (source `admin-ui`).
    *

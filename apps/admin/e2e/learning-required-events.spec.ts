@@ -659,7 +659,7 @@ test("024 V-36 EARS-65: each required event nobody can attend needs action with 
       "dialog-hidden-lesson",
       '[data-testid="rule-change-dialog"]',
     );
-    await h.dialog.getByRole("radio", { name: /Потребовать заново/ }).click();
+    await h.dialog.getByText("Потребовать заново", { exact: true }).click();
     expect(await confirm(editor, h.dialog)).toContain(
       '"earnedProgress":"require-again"',
     );

@@ -79,6 +79,9 @@ async function state(page: Page, name: string) {
     [DESKTOP, "1280"],
   ] as const) {
     await page.setViewportSize(size);
+    // The path takes the phone's geometry with the client, not before it.
+    await waitForClientReady(page);
+    await settleClientTurn(page);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -86,8 +89,6 @@ async function state(page: Page, name: string) {
     ).toBe(true);
     // Contrast is read on settled colours, after the hydration's own fades; the
     // pulse of an event on air never ends, so only finite animations are waited out.
-    await waitForClientReady(page);
-    await settleClientTurn(page);
     await page.evaluate(() =>
       Promise.all(
         document

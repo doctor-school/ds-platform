@@ -939,9 +939,10 @@ provisions them — without this command `slot up` refuses at its `seed:golden` 
 One run does four things, in order (plus the agent admin, below):
 
 1. **Converge the accounts** through `idp.mjs`: each `idpAccountExpected: true` account is
-   created when absent, then always has its password set from the `DS_GOLDEN_PASSWORD_*`
-   variable the owner placed in `/etc/ds-platform/stage.env` and its email-verified state
-   converged; the soft-deleted doctor is ensure-**absent** — probed first, deleted only
+   created when absent, has its password set from the `DS_GOLDEN_PASSWORD_*` variable the
+   owner placed in `/etc/ds-platform/stage.env` when it is not already that
+   ([below](#account-history-unchanged-passwords-and-replaced-accounts)) and its
+   email-verified state converged; the soft-deleted doctor is ensure-**absent** — probed first, deleted only
    when a live account carries that username. Its GRANT on the shared project is converged
    the same way: a created account is always granted its catalogue role, a live one only
    when its role keys drift (a re-grant on the existing authorization, never a second one),
@@ -995,6 +996,52 @@ golden seed omits both rows when the subject is absent.
 The TOTP factors of the golden `doctorMfa` and `admin` are NOT converged and never touched
 by this command: they are enrolled in the owner's authenticator. The command guarantees
 their existence, password and email state only.
+
+### Account history: unchanged passwords and replaced accounts
+
+Zitadel keeps every event of a user and sometimes reads all of them to answer one look-up,
+so a golden account with tens of thousands of events signs in slowly (#4914). Usernames and
+passwords never change because of what follows, and no account with an authenticator entry
+is ever deleted: nothing has to be saved or enrolled again.
+
+**An unchanged password is not written.** `/etc/ds-platform/golden-password-state.json`
+(root, `0600`, tool-owned) holds per account the user id, a salted scrypt digest of the
+password the tool last set, and the IdP's time of that write. The password is written only
+when the account is new, its configured value changed, or the IdP reports another change
+since. The log gives the reason, or `is unchanged — not written`. This covers the owner's
+and the staff accounts too. A missing or unreadable file means every password is written
+once; deleting it is safe.
+
+**An account past 2,000 events is replaced** (`GOLDEN_EVENT_LIMIT` in `idp.mjs`), only by a
+converge of slot `main` (`up`, `sync`, `reset` and `reset-identities`). It is deleted and
+created with the same username, password, email state and role, and gets a new Zitadel id.
+Only `golden.doctor.verified` and its workers `w1`…`w5` may be replaced
+(`GOLDEN_RECREATE_KEYS`). `golden.admin`, `golden.doctor.mfa`, `golden.admin.agent` and
+`golden.committee.agent` never are, and neither is an account on the list that has any
+second factor, email code included, or about which the IdP gives no clear answer. The log
+then says `kept`, with the reason, and the converge goes on.
+
+Right after that, `golden-subjects.mjs` moves the new id into `users.zitadel_sub` of
+`ds_golden` and of every `ds_main` / `ds_pr_<N>`; `users.id` stays, so the seeded data
+stays attached. In each database it drops the old id's sessions and sign-in records.
+`golden-subjects.env` is written last. The audit ledger keeps the old id: it is append-only.
+
+**What a run on a slot sees meanwhile.** Between the delete and the end of the alignment
+(seconds) a signed-in replaced doctor is signed out, and signing in again fails, because
+the slot's row still names the old id. Afterwards sign-in works without a restart. A suite
+run that loses its session this way is repeated, not investigated. The other accounts are
+not affected.
+
+**Recovery.** A converge that died half-way is finished by the next converge of any slot: a
+deleted account is absent, so it is created, and a `golden-subjects.env` that differs from
+the IdP starts the alignment again. To do it at once:
+
+```bash
+pnpm stage:slot reset-identities main
+```
+
+If one preview alone still refuses the golden doctor, `pnpm stage:slot sync pr-<N> --ref <sha>`
+clones and seeds its database again.
 
 ### Agent admin sign-in recipe
 

@@ -1807,7 +1807,7 @@ test("`reset` refuses without `--yes`, and only `main` is resettable", () => {
 // --- the command layer -------------------------------------------------------
 
 function staffEffectResult(step) {
-  if (step.op === "golden-identities") return SUBJECTS;
+  if (step.op === "golden-identities" || step.op === "golden-subjects") return SUBJECTS;
   if (step.op === "agent-admin" || step.op === "agent-committee") {
     return { subject: `${step.op}-subject` };
   }
@@ -1822,6 +1822,7 @@ test("`up` converges the golden identities FIRST — its subjects are the plan's
     write: async (path, contents) => seen.push([path, contents]),
     append: async () => {},
     probe: async () => ({ ok: true, stdout: `{"a":{"Name":"${CADDY_CONTAINER}"}}` }),
+    alignSubjects: async () => {},
     idp: async (step) => {
       seen.push(["idp", step.op]);
       if (step.op === "agent-committee") {
@@ -1866,6 +1867,7 @@ async function shippedStep(options, shaInMain) {
     append: async () => {},
     probe: async () => ({ ok: true, stdout: `{"a":{"Name":"${CADDY_CONTAINER}"}}` }),
     idp: async (step) => staffEffectResult(step),
+    alignSubjects: async () => {},
     ship: async (step) => {
       shipped = step;
     },
@@ -1921,6 +1923,7 @@ test("`reset-identities` converges the agent admin too (#2531)", async () => {
     sh: async () => {},
     write: async () => {},
     append: async () => {},
+    alignSubjects: async () => ops.push("align"),
     idp: async (step) => {
       ops.push(step.op);
       if (step.op === "agent-admin") assert.deepEqual(step.goldenSubjects, SUBJECTS);
@@ -1933,7 +1936,14 @@ test("`reset-identities` converges the agent admin too (#2531)", async () => {
     baseDomain: BASE,
     effects,
   });
-  assert.deepEqual(ops, ["golden-identities", "agent-admin", "agent-committee"]);
+  assert.deepEqual(ops, [
+    "golden-identities",
+    "align",
+    "agent-admin",
+    "agent-committee",
+    "golden-subjects",
+    "align",
+  ]);
 });
 
 test("`agent-admin-code` parses with an optional `--json` and nothing else", () => {
@@ -2556,6 +2566,7 @@ test("2982: a converge that fails closes its release as failed, then rethrows", 
     append: async () => {},
     probe: async () => ({ ok: true, stdout: "" }),
     idp: async (step) => staffEffectResult(step),
+    alignSubjects: async () => {},
     ship: async () => {},
     verifyImages: async () => {
       throw new SlotError("boot probe failed");

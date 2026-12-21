@@ -90,6 +90,7 @@ import {
 import {
   AGENT_ADMIN_SECRETS_PATH,
   GOLDEN_IDP_ACCOUNTS,
+  GOLDEN_PASSWORD_STATE_PATH,
   GOLDEN_SUBJECTS_PATH,
   GOLDEN_SUBJECT_ENV_VARS,
   IDP_PAT_FILE,
@@ -107,8 +108,10 @@ import {
   parsePinnedUris,
   renderStageStaffSecrets,
   renderGoldenSubjectsEnv,
+  readCurrentSubjects,
   unionUris,
 } from "./idp.mjs";
+import { alignGoldenSubjects } from "./golden-subjects.mjs";
 import { STG_INFRA_COMPOSE_PATH, applyStageEdgeConfig } from "./edge-config.mjs";
 import { HOLD_REFUSED_EXIT, convergeHoldCheck, readHoldScript } from "./slot-hold.mjs";
 
@@ -2260,6 +2263,8 @@ export async function runSlotCommand({
   effects,
   databaseExists: mainDatabaseExists,
   shaInMain: mainContainsSha,
+  // #4914: an operator suite holds slot `main` right now.
+  mainHeld = false,
 }) {
   if (options.command === "down") {
     // A teardown needs NO golden identities: it must stay possible on a box where the
@@ -2278,10 +2283,19 @@ export async function runSlotCommand({
   // The converge runs FIRST and its subjects are every plan's input: writing a slot env
   // (or the subjects file) before the IdP agrees with it would leave the box claiming
   // subject ids that the identity provider does not hold.
+  if (!effects.alignSubjects) {
+    throw new SlotError(
+      `\`${options.command}\` may move the golden subjects and so needs an \`alignSubjects\` effect`,
+    );
+  }
   const subjects = await effects.idp({
     op: "golden-identities",
     label: "converge the golden identities",
+    // #4914: one slot replaces accounts, so two converges never delete the same one.
+    replaceLongHistories: options.slot === "main" && !mainHeld,
   });
+  // Straight after the IdP: until it is done, every slot holds the replaced subject.
+  await effects.alignSubjects(subjects);
   // #2531: the stage-only agent admin and its TOTP factor, on every identity converge,
   // so a fresh box and a drifted one both end with an admin an agent can sign in as.
   const admin = await effects.idp({
@@ -2298,6 +2312,10 @@ export async function runSlotCommand({
   });
   if (!committee?.subject) throw new SlotError("the stage agent committee member did not resolve to a subject");
 
+  // #4914: this run seeded its database and wrote the subjects file from what the IdP
+  // held at its start; `main` may have replaced an account since.
+  const settleSubjects = () => effects.alignSubjects(subjects);
+
   if (options.command === "reset-identities") {
     const plan = planResetIdentities({
       slot: options.slot,
@@ -2306,6 +2324,7 @@ export async function runSlotCommand({
       actor: options.actor,
     });
     await runSlotPlan(plan, effects);
+    await settleSubjects();
     return (
       `golden identities converged: ${GOLDEN_SUBJECTS_PATH} rewritten and redis db ` +
       `${plan.redisDb} (slot ${plan.slot}) flushed`
@@ -2324,6 +2343,7 @@ export async function runSlotCommand({
       shaInMain: await mainContainsShaVerdict(options, mainContainsSha),
     });
     await runConverge(plan, effects);
+    await settleSubjects();
     return (
       `slot main was reset from ${GOLDEN_DB_BASE} and re-converged on ` +
       `${shortSha(plan.sha)}: ${plan.hosts.join(", ")}`
@@ -2351,6 +2371,7 @@ export async function runSlotCommand({
     shaInMain: await mainContainsShaVerdict(options, mainContainsSha),
   });
   await runConverge(plan, effects);
+  await settleSubjects();
   return (
     `slot ${plan.slot} converged on ${shortSha(plan.sha)} ` +
     `(redis db ${plan.redisDb}): ${plan.hosts.join(", ")}`
@@ -3208,6 +3229,10 @@ async function probeSlotHealth(url, headers, sha) {
   }
 }
 
+/** A root-owned file of the box, or "" when it is not there. */
+const readRootFile = (path) =>
+  sshCapture(STAGE_1, `if sudo test -e ${path}; then sudo cat ${path}; fi`);
+
 /**
  * The effects, all of them over ssh — except `health`, which must come in through the
  * public edge the way a reviewer does.
@@ -3240,6 +3265,12 @@ function realEffects(
     step?.durable
       ? runDurableStep(STAGE_1, { ...step.durable, script, label: step.label, retryFailed })
       : streamed(script, step);
+  const idpClient = async () =>
+    createIdpClient({
+      fetch: globalThis.fetch,
+      baseUrl: resolveIdpBaseUrl(boxEnv),
+      pat: await readIdpPat(),
+    });
   return {
     sql: (statement, step) =>
       run(
@@ -3386,12 +3417,31 @@ function realEffects(
         sourceDir: step.sourceDir,
         capture: (script) => sshCapture(STAGE_1, script),
       }),
+    alignSubjects: (subjects) =>
+      alignGoldenSubjects({
+        readSubjects: async () => readCurrentSubjects({ client: await idpClient(), subjects }),
+        readFile: () => readRootFile(GOLDEN_SUBJECTS_PATH),
+        writeFile: (contents) =>
+          sshScript(STAGE_1, remoteWriteScript(GOLDEN_SUBJECTS_PATH, contents, 0o644), {
+            label: `write ${GOLDEN_SUBJECTS_PATH}`,
+          }),
+        query: (database, statement) =>
+          sshCapture(
+            STAGE_1,
+            quoteCommand([
+              ...["sudo", "docker", "exec", "-i", POSTGRES_CONTAINER, "psql", "-U", "ds"],
+              ...["-d", database, "-v", "ON_ERROR_STOP=1", "-At", "-c", statement],
+            ]),
+          ),
+        redis: (args) =>
+          sshCapture(
+            STAGE_1,
+            quoteCommand(["sudo", "docker", "exec", REDIS_CONTAINER, "redis-cli", "-e", ...args]),
+          ),
+        log: (line) => console.log(line),
+      }),
     idp: async (step) => {
-      const client = createIdpClient({
-        fetch: globalThis.fetch,
-        baseUrl: resolveIdpBaseUrl(boxEnv),
-        pat: await readIdpPat(),
-      });
+      const client = await idpClient();
       const projectName = boxEnv.IDP_PROJECT_NAME || undefined;
       const appName = boxEnv.IDP_APP_NAME || undefined;
       const log = (line) => console.log(line);
@@ -3421,6 +3471,13 @@ function realEffects(
         });
         return undefined;
       }
+      const passwordState = {
+        read: () => readRootFile(GOLDEN_PASSWORD_STATE_PATH),
+        write: (contents) =>
+          sshScript(STAGE_1, remoteWriteScript(GOLDEN_PASSWORD_STATE_PATH, contents, 0o600), {
+            label: `write ${GOLDEN_PASSWORD_STATE_PATH}`,
+          }),
+      };
       if (step.op === "golden-identities") {
         // The BOX env is the password map: the five `DS_GOLDEN_PASSWORD_*` are
         // owner-placed in /etc/ds-platform/stage.env and read by name, never logged.
@@ -3430,6 +3487,8 @@ function realEffects(
           passwords: boxEnv,
           env: boxEnv,
           projectName,
+          passwordState,
+          replaceLongHistories: step.replaceLongHistories === true,
           log,
         });
       }
@@ -3442,6 +3501,7 @@ function realEffects(
           client,
           actor,
           goldenSubjects: step.goldenSubjects,
+          passwordState,
           adminSubject: step.adminSubject,
           readSecrets: async () =>
             parseStageStaffSecrets(
@@ -3608,6 +3668,14 @@ async function main() {
     }
     if (hold.note) console.log(hold.note);
   }
+  // #4914: `reset-identities main` stays possible under a hold, as before, but then
+  // it replaces no account under the running suite.
+  let mainHeld = false;
+  if (options.slot === "main" && options.command === "reset-identities") {
+    const text = await sshCapture(STAGE_1, readHoldScript());
+    mainHeld = Boolean(convergeHoldCheck({ text, now: Date.now(), command: options.command }).refusal);
+    if (mainHeld) console.log("# a suite holds slot main: accounts with a long history are kept this time");
+  }
   const boxEnv = await readBoxEnvFile(STAGE_ENV_FILE);
   const liveSlots = await readLiveSlots();
   const effects = realEffects(boxEnv, {
@@ -3665,6 +3733,7 @@ async function main() {
       databaseExists: () => boxDatabaseExists(slotDatabaseName("main")),
       // A THUNK too: asked only for slot `main` off the box (#3125).
       shaInMain: (sha) => shaInOriginMain(sha),
+      mainHeld,
     }),
   );
 }

@@ -12,7 +12,8 @@
  *
  * 2. **Golden identities.** The accounts (five named + the #2805 worker pool) of `packages/db/src/seed/golden/idp.ts`
  *    are the fixture every regression scenario signs in as. `reset-identities`
- *    guarantees their existence, their password and their email-verified state.
+ *    guarantees their existence, their password and their email-verified state, and on
+ *    slot `main` replaces a suite account whose event history grew too long (#4914).
  *
  * 3. **The agent admin** (#2531). A stage-only admin outside the golden catalogue whose
  *    password and TOTP factor this file converges, so an agent can pass the admin's
@@ -29,7 +30,7 @@
  * The PAT, the golden passwords and the `Authorization` header are NEVER logged and
  * never put into an error message — only presence flags are.
  */
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 /** Every failure this module raises. Never carries a credential in its message. */
@@ -195,6 +196,31 @@ export const GOLDEN_IDP_ACCOUNTS = Object.freeze([
   }),
 ]);
 
+/**
+ * #4914: a golden account with more events than this is replaced by a fresh one.
+ *
+ * Zitadel sometimes reads every event of a user to answer one look-up, so a long
+ * history makes a cold sign-in slow; the events belong to the user id.
+ */
+export const GOLDEN_EVENT_LIMIT = 2_000;
+
+/**
+ * The only accounts that may ever be deleted for their history: the suite's own.
+ * Everything a person has in an authenticator app (`admin`, `doctorMfa`) and the tool's
+ * staff accounts stay out of this list for good.
+ */
+export const GOLDEN_RECREATE_KEYS = Object.freeze([
+  "doctorVerified",
+  "doctorVerifiedW1",
+  "doctorVerifiedW2",
+  "doctorVerifiedW3",
+  "doctorVerifiedW4",
+  "doctorVerifiedW5",
+]);
+
+/** Root-only (0600), tool-owned: what the converge last set as each account's password. */
+export const GOLDEN_PASSWORD_STATE_PATH = "/etc/ds-platform/golden-password-state.json";
+
 /** Every `DS_GOLDEN_SUB_*` name — the five named accounts and the #2805 worker pool — in catalogue order. */
 export const GOLDEN_SUBJECT_ENV_VARS = Object.freeze(
   GOLDEN_IDP_ACCOUNTS.map((account) => account.subjectEnvVar),
@@ -335,14 +361,15 @@ export function planRedirectUriConverge({ current, desired }) {
 /**
  * The ordered converge steps for the golden fixture, plus the subject map.
  *
- * `existing` maps username → `{ userId, emailVerified, grant }` for the accounts the
- * IdP currently holds (absent ⇒ no entry); `grant` is that user's authorization on
- * the shared project, `{ id, roleKeys }` or `null`. Membership decides the verb:
+ * `existing` maps username → `{ userId, emailVerified, grant, passwordCurrent }` for the
+ * accounts the IdP currently holds (absent ⇒ no entry); `grant` is that user's
+ * authorization on the shared project, `{ id, roleKeys }` or `null`. Membership decides
+ * the verb:
  *
  * - `idpAccountExpected: true` — ensure-PRESENT. Created when absent; the password is
- *   set on EVERY run (the fixture's password is an input of the scenario runner, and a
- *   drifted one is indistinguishable from a broken login), and the email-verified
- *   state is converged.
+ *   set unless `passwordCurrent` proves the IdP already holds it (a drifted one is
+ *   indistinguishable from a broken login, a repeated write only grows the account's
+ *   history, #4914), and the email-verified state is converged.
  * - `idpAccountExpected: false` — ensure-ABSENT. Deleted only when a live account
  *   carries the username; never created.
  *
@@ -376,13 +403,15 @@ export function planGoldenIdentities({ accounts, existing }) {
     const mustRebuild = Boolean(live) && live.emailVerified === true && !account.emailVerified;
     if (live?.userId && !mustRebuild) {
       subjects[account.subjectEnvVar] = live.userId;
-      steps.push({
-        op: "set-password",
-        username: account.username,
-        userId: live.userId,
-        key: account.key,
-        passwordEnvVar: account.passwordEnvVar,
-      });
+      if (!live.passwordCurrent) {
+        steps.push({
+          op: "set-password",
+          username: account.username,
+          userId: live.userId,
+          key: account.key,
+          passwordEnvVar: account.passwordEnvVar,
+        });
+      }
       if (account.emailVerified && !live.emailVerified) {
         steps.push({
           op: "verify-email",
@@ -441,6 +470,51 @@ export function planGoldenIdentities({ accounts, existing }) {
     });
   }
   return { steps, subjects };
+}
+
+// --- the password state (#4914) ----------------------------------------------
+
+const SCRYPT = Object.freeze({ N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+
+const passwordDigest = (password, salt) =>
+  scryptSync(password, Buffer.from(salt, "base64"), 32, SCRYPT);
+
+/** What one password write leaves behind; `changedAt` is the IdP's own time of it. */
+export function passwordRecord({ userId, password, changedAt }) {
+  const salt = randomBytes(16).toString("base64");
+  return { userId, salt, digest: passwordDigest(password, salt).toString("base64"), changedAt };
+}
+
+/** Why the password must be written, or `null` when the IdP provably still holds it. */
+export function passwordWriteReason({ record, live, password }) {
+  const { salt, digest, changedAt } = record ?? {};
+  if ([salt, digest, changedAt].some((value) => typeof value !== "string" || !value)) {
+    return "no record of an earlier write";
+  }
+  if (record.userId !== live.userId) return "the account is new";
+  if (changedAt !== live.passwordChanged) return "it was changed at the IdP since";
+  const stored = Buffer.from(digest, "base64");
+  const wanted = passwordDigest(password, salt);
+  return stored.length === wanted.length && timingSafeEqual(stored, wanted)
+    ? null
+    : "its configured value changed";
+}
+
+export function renderPasswordState(records) {
+  return `${JSON.stringify({ version: 1, accounts: records }, null, 2)}\n`;
+}
+
+/** The records by username. Text that is not this file's format holds no record. */
+export function parsePasswordState(text) {
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed?.version === 1 && parsed.accounts && typeof parsed.accounts === "object") {
+      return parsed.accounts;
+    }
+  } catch {
+    // Falls through: without a record every password is simply set again.
+  }
+  return {};
 }
 
 // --- the tool-owned subjects file --------------------------------------------
@@ -971,8 +1045,10 @@ async function findUserByUsername(client, username, unique = false) {
     userId: hit.userId,
     emailVerified: Boolean(hit.human?.email?.isVerified),
     username: hit.username,
+    passwordChanged: hit.human?.passwordChanged,
     resourceOwner: hit.details?.resourceOwner,
     humanEmail: hit.human?.email?.email,
+    hasPhone: Boolean(hit.human?.phone?.phone),
   };
 }
 
@@ -1015,6 +1091,167 @@ async function resolveOrgId(client, env) {
 }
 
 /**
+ * Whether the account holds more than `limit` events.
+ *
+ * Asked through the API, not in Postgres: the bootstrap PAT may read events (the api's
+ * account sync uses the same route), and Zitadel's tables are its own business. The
+ * search caps a page at 1,000 events whatever `limit` says, so a page longer than the
+ * limit can never be read; an event's `sequence` numbers it within its own user, so one
+ * event past the limit answers the question.
+ */
+async function hasEventPast(client, userId, limit) {
+  const data = await client.request("POST", "/admin/v1/events/_search", {
+    asc: true,
+    limit: 1,
+    sequence: limit,
+    aggregateId: userId,
+    aggregateTypes: ["user"],
+  });
+  const event = data?.events?.[0];
+  if (!event) return false;
+  if (event.aggregate?.id !== userId || !(Number(event.sequence) > limit)) {
+    throw new IdpError(`the event search answered with something else than an event of ${userId}`);
+  }
+  return true;
+}
+
+/**
+ * What a replaceable account may be signed in to with. The code factors hold nothing a
+ * person would have to set up again: the api enrols them by itself when a code is asked
+ * for (`ensureOtpFactor` in `apps/api/src/auth/idp/zitadel.idp.ts`). Whatever is not
+ * named here, a method of a later Zitadel included, keeps the account.
+ */
+const REPLACEABLE_METHODS = Object.freeze([
+  "AUTHENTICATION_METHOD_TYPE_PASSWORD",
+  "AUTHENTICATION_METHOD_TYPE_OTP_EMAIL",
+  "AUTHENTICATION_METHOD_TYPE_OTP_SMS",
+]);
+/** The same code factors as the factor search names them: the type is the entry's key. */
+const REPLACEABLE_FACTORS = Object.freeze(["otpEmail", "otpSms"]);
+
+function factorName(factor) {
+  return (
+    Object.keys(factor ?? {})
+      .filter((key) => key !== "state")
+      .join("+") || "unnamed factor"
+  );
+}
+
+/**
+ * What stands between this account and a delete, or `null` when the IdP itself says it
+ * is signed in to with nothing but a password and one-time codes.
+ *
+ * Two reads, because each is blind alone: the factor search answers `{}` both for «no
+ * factor» and for an unknown user, and the method list names passkeys the factor search
+ * does not. The password in the method list is what makes the empty answer believable.
+ */
+async function deleteObstacle(client, account, live) {
+  if (!GOLDEN_RECREATE_KEYS.includes(account.key)) return "it is not on the list of replaceable accounts";
+  if (live.username !== account.username || live.humanEmail !== account.username) {
+    return "the account found is not exactly this one";
+  }
+  const id = encodeURIComponent(live.userId);
+  let factors;
+  let methods;
+  try {
+    factors = await client.request("POST", `/management/v1/users/${id}/auth_factors/_search`, {});
+    methods = await client.request("GET", `/v2/users/${id}/authentication_methods`);
+  } catch (err) {
+    return `the IdP did not say how it is signed in to (${err.message})`;
+  }
+  const names = methods?.authMethodTypes;
+  const found = factors?.result ?? [];
+  if (
+    !factors ||
+    !Array.isArray(found) ||
+    !Array.isArray(names) ||
+    !names.includes("AUTHENTICATION_METHOD_TYPE_PASSWORD")
+  ) {
+    return "the IdP did not say how it is signed in to";
+  }
+  const extra = [
+    ...names.filter((name) => !REPLACEABLE_METHODS.includes(name)),
+    ...found.map(factorName).filter((name) => !REPLACEABLE_FACTORS.includes(name)),
+  ];
+  return extra.length ? `it is signed in to in another way (${extra.join(", ")})` : null;
+}
+
+/**
+ * Whether this account is to be replaced now: its history is past
+ * {@link GOLDEN_EVENT_LIMIT} and nothing stands between it and a delete. A kept account
+ * past the limit is logged with the reason.
+ */
+async function isReplacedNow({ client, account, live, log }) {
+  if (!live || !GOLDEN_RECREATE_KEYS.includes(account.key)) return false;
+  try {
+    if (!(await hasEventPast(client, live.userId, GOLDEN_EVENT_LIMIT))) return false;
+  } catch (err) {
+    log(`  ⚠ ${account.username} kept: its events could not be counted (${err.message})`);
+    return false;
+  }
+  const obstacle = await deleteObstacle(client, account, live);
+  if (obstacle) {
+    log(`  ⚠ ${account.username} kept, though it holds over ${GOLDEN_EVENT_LIMIT} events: ${obstacle}`);
+  }
+  return !obstacle;
+}
+
+const ADOPT_ATTEMPTS = 10;
+const ADOPT_WAIT_MS = 500;
+
+/**
+ * The account another converge created first, after a create that answered 409. The user
+ * search follows the write with a delay, hence the bounded wait. Anything else that
+ * holds the name is an error.
+ */
+async function adoptCreatedAccount({ client, account, wait }) {
+  for (let attempt = 1; attempt <= ADOPT_ATTEMPTS; attempt += 1) {
+    const live = await findUserByUsername(client, account.username);
+    if (
+      live?.username === account.username &&
+      live.humanEmail === account.username &&
+      (await userHolds(client, live.userId, account.username))
+    ) {
+      return live;
+    }
+    if (attempt < ADOPT_ATTEMPTS) await wait(ADOPT_WAIT_MS);
+  }
+  throw new IdpError(`the IdP refuses to create ${account.username} as existing, but does not find it`);
+}
+
+/**
+ * Whether the IdP holds this very user under this username. Read by id, because that
+ * read is brought up to date first, while the search may still show a removed user.
+ */
+async function userHolds(client, userId, username) {
+  const data = await client.request("GET", `/v2/users/${encodeURIComponent(userId)}`, undefined, {
+    allowStatus: [404],
+  });
+  return data?.user?.userId === userId && data.user.username === username;
+}
+
+/**
+ * The golden subjects the IdP confirms at this moment (#4914): the given ones, or the
+ * account now found under the username when another converge replaced it meanwhile. An
+ * account that is not there, because it is being replaced right now, is left out: the
+ * run that replaces it carries its new subject on.
+ */
+export async function readCurrentSubjects({ client, subjects }) {
+  const current = { ...subjects };
+  for (const { idpAccountExpected, username, subjectEnvVar } of GOLDEN_IDP_ACCOUNTS) {
+    if (!idpAccountExpected) continue;
+    const given = subjects[subjectEnvVar];
+    if (given && (await userHolds(client, given, username))) continue;
+    delete current[subjectEnvVar];
+    const found = (await findUserByUsername(client, username))?.userId;
+    if (found && found !== given && (await userHolds(client, found, username))) {
+      current[subjectEnvVar] = found;
+    }
+  }
+  return current;
+}
+
+/**
  * Converge the golden fixture at the IdP and return the resolved subject map.
  *
  * Hard-failure everywhere: every create, password write, verification, grant and delete that
@@ -1035,6 +1272,11 @@ export async function convergeGoldenIdentities({
   // The box names its own project (`IDP_PROJECT_NAME` in stage.env — `ds-platform-stage`
   // on stage-1); the dev default is only for a stand that carries no name at all.
   projectName = env.IDP_PROJECT_NAME || DEFAULT_PROJECT_NAME,
+  // #4914: `{ read, write }` of the password state file. Without it every password is set.
+  passwordState,
+  // #4914: replace the accounts whose history is past the limit (slot `main` only).
+  replaceLongHistories = false,
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   log = () => {},
 }) {
   // Fail BEFORE the first write: a converge that creates two accounts and then dies
@@ -1079,12 +1321,25 @@ export async function convergeGoldenIdentities({
     validateAccount?.(existing[account.username], { live: true });
   }
 
-  const { steps, subjects } = planGoldenIdentities({ accounts, existing });
-  await beforeWrite?.();
+  const readRecords = async () => {
+    if (!passwordState) return {};
+    try {
+      return parsePasswordState(await passwordState.read());
+    } catch (err) {
+      // Fails to the safe side: every password is set again.
+      log(`  ⚠ the password state could not be read (${err.message}) — every password is written`);
+      return {};
+    }
+  };
+  const records = await readRecords();
+  const written = {};
+  // The staff accounts are never shared with a parallel create: there a conflict fails.
+  const adoptConflicts = !validateAccount;
   const byKey = new Map(accounts.map((account) => [account.key, account]));
   const granted = new Set();
+  const subjects = {};
   let orgId;
-  for (const step of steps) {
+  const runStep = async (step) => {
     const account = byKey.get(step.key);
     if (step.op === "delete") {
       await client.request("DELETE", `/v2/users/${step.userId}`);
@@ -1103,7 +1358,19 @@ export async function convergeGoldenIdentities({
             ? { email: account.username, isVerified: true }
             : { email: account.username, returnCode: {} },
         },
-      });
+      }, adoptConflicts ? { allowStatus: [409] } : {});
+      if (!created && adoptConflicts) {
+        // Another slot's converge found the account absent too, and was first.
+        const live = await adoptCreatedAccount({ client, account, wait });
+        const grant = await findUserGrant(client, {
+          userId: live.userId,
+          projectId: await projectIdOnce(),
+        });
+        existing[step.username] = { ...live, grant };
+        subjects[account.subjectEnvVar] = live.userId;
+        log(`  ↳ ${step.username} was created by another converge — taken over`);
+        return;
+      }
       // Zitadel's User v2 CreateUser answers `{ id, creationDate, emailCode }` — `id`,
       // NOT the `userId` the older AddHumanUser returned (proven live, #203; the same
       // read is in apps/api/src/auth/idp/zitadel.idp.ts:441-452). `userId` stays as a
@@ -1117,9 +1384,16 @@ export async function convergeGoldenIdentities({
     } else if (step.op === "set-password") {
       const userId = step.userId ?? existing[step.username]?.userId;
       if (!userId) throw new IdpError(`no user id to set the password of ${step.username} on`);
-      await client.request("POST", `/v2/users/${userId}/password`, {
-        newPassword: { password: passwords[step.passwordEnvVar], changeRequired: false },
+      const password = passwords[step.passwordEnvVar];
+      const answer = await client.request("POST", `/v2/users/${userId}/password`, {
+        newPassword: { password, changeRequired: false },
       });
+      if (passwordState) {
+        // The write's own time is what the user search then shows as `passwordChanged`.
+        const changedAt = answer?.details?.changeDate;
+        written[step.username] = passwordRecord({ userId, password, changedAt });
+      }
+      if (existing[step.username]) existing[step.username].passwordCurrent = true;
       log(`  ↳ password set for ${step.username} (from ${step.passwordEnvVar})`);
     } else if (step.op === "verify-email") {
       // The two-hop flip proven live in #1131: SetEmail with `isVerified` is rejected
@@ -1139,28 +1413,96 @@ export async function convergeGoldenIdentities({
       const userId = step.userId ?? existing[step.username]?.userId;
       if (!userId) throw new IdpError(`no user id to grant ${step.username} on`);
       const roles = step.roleKeys.join(", ");
-      if (step.grantId) {
+      const putRoles = async (grantId) => {
         // The authorization exists and carries the wrong roles: REPLACE its role
         // set rather than adding a second grant, which Zitadel would refuse and
         // which would leave the user holding the stale role either way.
-        await client.request(
-          "PUT",
-          `/management/v1/users/${userId}/grants/${step.grantId}`,
-          { roleKeys: step.roleKeys },
-        );
-        log(`  ↳ ${step.username} re-granted ${roles}`);
-      } else {
-        orgId ??= await resolveOrgId(client, env);
-        await client.request("POST", `/management/v1/users/${userId}/grants`, {
-          projectId: await projectIdOnce(),
-          organizationId: orgId,
+        await client.request("PUT", `/management/v1/users/${userId}/grants/${grantId}`, {
           roleKeys: step.roleKeys,
         });
+        log(`  ↳ ${step.username} re-granted ${roles}`);
+      };
+      const held = existing[step.username]?.grant;
+      if (step.grantId) {
+        await putRoles(step.grantId);
+      } else if (held && !sameSet(held.roleKeys, step.roleKeys)) {
+        await putRoles(held.id);
+      } else if (!held) {
+        orgId ??= await resolveOrgId(client, env);
+        const added = await client.request(
+          "POST",
+          `/management/v1/users/${userId}/grants`,
+          {
+            projectId: await projectIdOnce(),
+            organizationId: orgId,
+            roleKeys: step.roleKeys,
+          },
+          adoptConflicts ? { allowStatus: [409] } : {},
+        );
+        if (!added && adoptConflicts) {
+          // The converge that shares this new account granted it first.
+          const other = await findUserGrant(client, { userId, projectId: await projectIdOnce() });
+          if (!other) throw new IdpError(`the grant of ${step.username} exists, but is not found`);
+          if (!sameSet(other.roleKeys, step.roleKeys)) await putRoles(other.id);
+        }
         log(`  ↳ ${step.username} granted ${roles}`);
+      }
+      if (existing[step.username]) {
+        existing[step.username].grant = { ...held, roleKeys: [...step.roleKeys] };
       }
       granted.add(account.key);
     } else {
       throw new IdpError(`unknown golden identity step: ${step.op}`);
+    }
+  };
+
+  if (replaceLongHistories) {
+    // One account at a time, each created right after its own delete: a run that stops
+    // leaves at most one absent, and the next converge creates that one.
+    for (const account of accounts) {
+      const live = existing[account.username];
+      if (!(await isReplacedNow({ client, account, live, log }))) continue;
+      // What the create needs is resolved first, so a delete is never left without one.
+      orgId ??= await resolveOrgId(client, env);
+      await client.request("DELETE", `/v2/users/${encodeURIComponent(live.userId)}`);
+      delete existing[account.username];
+      log(`  ↳ removed ${account.username}: over ${GOLDEN_EVENT_LIMIT} events — created again`);
+      // Neither the seed nor a suite gives these accounts a phone, so none is created again.
+      if (live.hasPhone) log(`  ⚠ ${account.username} had a phone number: the new account has none`);
+      const replacement = planGoldenIdentities({ accounts: [account], existing: {} });
+      for (const step of replacement.steps) await runStep(step);
+    }
+  }
+
+  for (const account of accounts) {
+    const live = existing[account.username];
+    if (!live || !account.idpAccountExpected || !passwordState || live.passwordCurrent) continue;
+    const reason = passwordWriteReason({
+      record: records[account.username],
+      live,
+      password: passwords[account.passwordEnvVar],
+    });
+    live.passwordCurrent = reason === null;
+    log(
+      reason === null
+        ? `  ↳ password of ${account.username} is unchanged — not written`
+        : `  ↳ password of ${account.username} is written: ${reason}`,
+    );
+  }
+
+  const plan = planGoldenIdentities({ accounts, existing });
+  Object.assign(subjects, plan.subjects);
+  await beforeWrite?.();
+  for (const step of plan.steps) await runStep(step);
+
+  if (Object.keys(written).length) {
+    // Read again: another converge may have recorded other accounts meanwhile. A lost
+    // record costs one repeated write, never a wrong skip.
+    try {
+      await passwordState.write(renderPasswordState({ ...(await readRecords()), ...written }));
+    } catch (err) {
+      // Only an optimisation: without the record the next converge writes them again.
+      log(`  ⚠ the password state could not be written (${err.message}) — the next converge writes again`);
     }
   }
 
@@ -1366,6 +1708,7 @@ export async function convergeStageStaff({
   randomPassword = defaultRandomPassword,
   log = () => {},
   goldenSubjects = {},
+  passwordState,
   actor = "admin",
   adminSubject,
 }) {
@@ -1418,6 +1761,7 @@ export async function convergeStageStaff({
     passwords: { [account.passwordEnvVar]: secrets[account.passwordEnvVar] },
     env: committee ? { ...env, IDP_ORG_ID: committeeOrg } : env,
     projectName,
+    passwordState,
     log,
   });
   const userId = subjects[account.subjectEnvVar];

@@ -78,7 +78,7 @@ async function plannedCalls(options, shaInMain = () => true) {
     }
   };
   const effects = Object.fromEntries(
-    ["sql", "sh", "write", "append", "idp", "ship", "verifyImages", "verifyRunning", "health", "prune", "diskFloor", "edgeConfig"].map(
+    ["sql", "sh", "write", "append", "idp", "alignSubjects", "ship", "verifyImages", "verifyRunning", "health", "prune", "diskFloor", "edgeConfig"].map(
       (kind) => [kind, record(kind)],
     ),
   );

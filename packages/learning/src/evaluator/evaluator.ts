@@ -10,7 +10,7 @@ import type {
 import { conditionType, moduleClubAttended, requiredEventMet } from "../catalog/condition-types.js";
 import { isEntryTest } from "../catalog/element-types.js";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
-import type { LearningCourseModel, LearningFactModel, LearningStepModel } from "../model.js";
+import type { LearningCourseModel, LearningFactModel, LearningRequiredEventModel, LearningStepModel } from "../model.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
   LearningCourseIndex,
@@ -115,6 +115,7 @@ export class LearningCourseEvaluator implements LearningEvalContext {
   requiredEventsLeft(): number {
     const { course } = this.index;
     if (
+      course.modules.length === 0 ||
       this.done({ kind: "course", id: course.id }) ||
       !course.modules.every(
         (m) =>
@@ -123,7 +124,12 @@ export class LearningCourseEvaluator implements LearningEvalContext {
       )
     )
       return 0;
-    return this.index.requiredEvents.filter((r) => !requiredEventMet(r, this)).length;
+    return this.unmetRequiredEvents().length;
+  }
+
+  /** EARS-62 — the required events the doctor has not taken part in, whatever else is left. */
+  unmetRequiredEvents(): LearningRequiredEventModel[] {
+    return this.index.requiredEvents.filter((r) => !requiredEventMet(r, this));
   }
 
   /** EARS-17 — the completion sentence of an item from its resolved rule. */

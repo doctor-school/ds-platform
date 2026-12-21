@@ -15,7 +15,7 @@ import {
   Input,
   Label,
 } from "@ds/design-system";
-import type { LearningLessonEventMark } from "@ds/schemas";
+import { EmailIdentifierSchema, type LearningLessonEventMark } from "@ds/schemas";
 
 import { LESSON_EVENT_COPY } from "./admin-copy";
 
@@ -23,14 +23,14 @@ const C = LESSON_EVENT_COPY.mark;
 
 /**
  * 024 EARS-65 — one doctor's participation in a required event recorded by
- * hand: the account's exact email, one confirmation that names the doctor and
+ * hand: the account's exact email, checked for its shape on submit, one confirmation that names the doctor and
  * the event, then what the server did — a repeat changes nothing and says so.
  */
 export function LessonEventMarkForm({
   id,
   title,
   busy,
-  error,
+  error: refused,
   onErrorClear,
   onMark,
 }: {
@@ -44,9 +44,11 @@ export function LessonEventMarkForm({
 }) {
   const [email, setEmail] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [malformed, setMalformed] = useState(false);
   const [result, setResult] = useState<{ email: string; recorded: boolean } | null>(null);
   const field = `lesson-event-${id}-mark`;
   const doctor = email.trim();
+  const error = malformed ? C.malformed : refused;
 
   async function mark() {
     setConfirming(false);
@@ -63,7 +65,10 @@ export function LessonEventMarkForm({
       onSubmit={(e) => {
         e.preventDefault();
         setResult(null);
-        if (doctor) setConfirming(true);
+        // The confirmation promises a mark that cannot be undone: only for an address.
+        const valid = EmailIdentifierSchema.safeParse(doctor).success;
+        setMalformed(!valid);
+        if (valid) setConfirming(true);
       }}
     >
       <Label htmlFor={field}>{C.field}</Label>
@@ -79,6 +84,7 @@ export function LessonEventMarkForm({
             aria-describedby={error ? `${field}-error` : `${field}-hint`}
             onChange={(e) => {
               setEmail(e.target.value);
+              setMalformed(false);
               setResult(null);
               onErrorClear();
             }}

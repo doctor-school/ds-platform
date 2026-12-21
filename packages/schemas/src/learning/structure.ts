@@ -1220,6 +1220,12 @@ export const LearningLessonAdminSchema = z.strictObject({
    * once the course was ever published, then through the change dialog.
    */
   requirementsAuthority: LearningRulesAuthoritySchema,
+  /**
+   * EARS-62, EARS-65 — the lesson was published once, so its required events
+   * count, also WHILE it is unpublished: a change of them takes effect at once
+   * and asks about earned completions.
+   */
+  requirementsInForce: z.boolean(),
   version: z.number().int(),
 });
 export type LearningLessonAdmin = z.infer<typeof LearningLessonAdminSchema>;
@@ -1265,6 +1271,7 @@ export const LearningCourseCompositionSchema = LearningCourseAdminSchema.extend(
             courseSteps: true,
             events: true,
             requirementsAuthority: true,
+            requirementsInForce: true,
           }),
         ),
       }),

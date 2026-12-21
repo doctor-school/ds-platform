@@ -334,6 +334,8 @@ export async function buildCourse(
     course?: Record<string, unknown>;
     /** Lessons in the module, each built alike (default 1). */
     lessons?: number;
+    /** The first lesson stays a draft never published. */
+    firstDraft?: boolean;
   } = {},
 ): Promise<BuiltCourse> {
   const f = opts.into?.f ?? (await seedTaxonomy(h.pool));
@@ -395,7 +397,11 @@ export async function buildCourse(
     ...lessons[0]!,
     lessons,
   };
-  if (opts.publish !== false) await publish(h, built);
+  if (opts.publish !== false)
+    await publish(h, {
+      ...built,
+      lessons: opts.firstDraft ? lessons.slice(1) : lessons,
+    });
   return built;
 }
 
@@ -505,7 +511,10 @@ async function buildLesson(
   };
 }
 
-export async function publish(h: Harness, c: BuiltCourse): Promise<void> {
+export async function publish(
+  h: Harness,
+  c: Pick<BuiltCourse, "courseId" | "lessons">,
+): Promise<void> {
   for (const { lessonId } of c.lessons) {
     const lesson = await admin(h, "GET", `/lessons/${lessonId}`);
     const pl = await admin(h, "POST", `/lessons/${lessonId}/publish`, {

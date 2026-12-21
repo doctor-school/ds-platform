@@ -41,8 +41,8 @@ export interface LessonEventsSectionProps {
   requirements: {
     /** The course was ever published: a change of what it requires goes through the change dialog. */
     ruleChange: boolean;
-    /** Only a published lesson's events require anything now. */
-    lessonPublished: boolean;
+    /** The lesson was published once: a change takes effect at once and asks about earned completions. */
+    inForce: boolean;
     /** Why they may not change it; null = they may. */
     readOnly: string | null;
     canMark: boolean;
@@ -223,7 +223,7 @@ export function LessonEventsSection({
       </div>
       <RuleChangeDialog
         preview={pending?.preview ?? null}
-        {...(requirements.lessonPublished ? {} : { withoutChoice: C.withoutChoice })}
+        {...(requirements.inForce ? {} : { withoutChoice: C.withoutChoice })}
         onCancel={() => setPending(null)}
         onConfirm={(earned) => {
           if (!pending) return;

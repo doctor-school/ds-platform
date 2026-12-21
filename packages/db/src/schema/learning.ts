@@ -209,6 +209,12 @@ export const learningLessons = pgTable(
     description: text("description").notNull().default(""),
     teaser: text("teaser").notNull().default(""),
     state: learningState("state").notNull().default("draft"),
+    /**
+     * EARS-62 — when the lesson was first published. From then on its required
+     * events count toward the course, also WHILE it is unpublished for an edit.
+     * An unpublish on a course never published clears it: nobody saw the lesson.
+     */
+    firstPublishedAt: timestamp("first_published_at", { withTimezone: true }),
     ...versioned,
   },
   (t) => [index("learning_lessons_module_idx").on(t.moduleId, t.position)],

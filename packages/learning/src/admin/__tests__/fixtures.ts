@@ -149,6 +149,7 @@ export function lesson(
     moduleId: AID.module,
     projectId: AID.project,
     requirementsAuthority: "course-editor",
+    requirementsInForce: true,
     position: 1,
     title: "Основы ЭКГ",
     description: "Что видно на плёнке",

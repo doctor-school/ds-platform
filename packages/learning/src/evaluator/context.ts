@@ -190,16 +190,14 @@ export class LearningFactIndex {
 
 /** Where every item of a course sits, for path building and lookups. */
 export class LearningCourseIndex {
-  /** EARS-62 — the required events of every lesson of the tree. */
+  /** EARS-62 — the required events of the course. */
   readonly requiredEvents: readonly LearningRequiredEventModel[];
   readonly steps = new Map<string, { step: LearningStepModel; lesson: LearningLessonModel; module: LearningModuleModel }>();
   readonly lessons = new Map<string, { lesson: LearningLessonModel; module: LearningModuleModel }>();
   readonly modules = new Map<string, LearningModuleModel>();
 
   constructor(readonly course: LearningCourseModel) {
-    this.requiredEvents = course.modules.flatMap((m) =>
-      m.lessons.flatMap((l) => l.requiredEvents ?? []),
-    );
+    this.requiredEvents = course.requiredEvents ?? [];
     for (const module of course.modules) {
       this.modules.set(module.id, module);
       for (const lesson of module.lessons) {

@@ -27,9 +27,7 @@ const [EVENT, REPLACEMENT, REPLACED_AGAIN, SUBSTITUTE, OTHER] = [
   60, 61, 62, 63, 64,
 ].map(id) as [string, string, string, string, string];
 
-type Required = NonNullable<
-  LearningCourseModel["modules"][number]["lessons"][number]["requiredEvents"]
->;
+type Required = NonNullable<LearningCourseModel["requiredEvents"]>;
 const required = (onlineShare = 70): Required => [
   {
     id: ROW,
@@ -38,7 +36,7 @@ const required = (onlineShare = 70): Required => [
     onlineShare,
   },
 ];
-const lesson = (lessonId: string, stepId: string, requiredEvents?: Required) => ({
+const lesson = (lessonId: string, stepId: string) => ({
   id: lessonId,
   title: "Урок",
   steps: [
@@ -50,7 +48,6 @@ const lesson = (lessonId: string, stepId: string, requiredEvents?: Required) => 
       payload: { durationSec: 600 },
     },
   ],
-  ...(requiredEvents ? { requiredEvents } : {}),
 });
 const course = (events?: Required): LearningCourseModel => ({
   id: COURSE,
@@ -59,9 +56,10 @@ const course = (events?: Required): LearningCourseModel => ({
     {
       id: MODULE,
       title: "Модуль",
-      lessons: [lesson(LESSON_1, STEP_1, events), lesson(LESSON_2, STEP_2)],
+      lessons: [lesson(LESSON_1, STEP_1), lesson(LESSON_2, STEP_2)],
     },
   ],
+  ...(events ? { requiredEvents: events } : {}),
 });
 const layers = (values: LearningSettingValues = {}) =>
   new LearningLayers([
@@ -179,6 +177,26 @@ describe("024 required events of a course", () => {
     expect(one.evaluation.states.get(COURSE)!.status).toBe("open");
     expect(one.evaluator.requiredEventsLeft()).toBe(1);
     expect(courseStatus([...ALL_DONE, offline(OTHER), offline(EVENT)], two)).toBe("done");
+  });
+
+  it("024 EARS-62: counts WHILE its lesson is unpublished and so not in the tree; a course left without lessons waits for none", () => {
+    const edited = course(required());
+    const [open] = edited.modules;
+    const status = (modules: LearningCourseModel["modules"], facts: LearningFactModel[]) =>
+      evaluateCourse({
+        course: { ...edited, modules },
+        layers: layers(),
+        facts,
+        now: new Date("2026-12-21T10:00:00Z"),
+      });
+    const without = [{ ...open!, lessons: open!.lessons.slice(1) }];
+    const held = status(without, [watched(STEP_2)]);
+    expect(held.evaluation.states.get(COURSE)!.status).toBe("open");
+    expect(held.evaluator.requiredEventsLeft()).toBe(1);
+    expect(
+      status(without, [watched(STEP_2), offline(EVENT)]).evaluation.states.get(COURSE)!.status,
+    ).toBe("done");
+    expect(status([], ALL_DONE).evaluator.requiredEventsLeft()).toBe(0);
   });
 
   it("024 EARS-31: a kept credit of the course stands without the event", () => {

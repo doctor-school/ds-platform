@@ -7698,6 +7698,12 @@
           "notNull": true,
           "default": "'draft'"
         },
+        "first_published_at": {
+          "name": "first_published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "version": {
           "name": "version",
           "type": "integer",

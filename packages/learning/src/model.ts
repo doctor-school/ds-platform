@@ -19,8 +19,8 @@ export interface LearningStepModel {
 }
 
 /**
- * EARS-62, EARS-63 — a requirement of the course: an event of a published
- * lesson set to `required` that is no substitute (024-design §13.4).
+ * EARS-62, EARS-63 — a requirement of the course: an event set to `required`
+ * that is no substitute, of a lesson published now or before (024-design §13.4).
  */
 export interface LearningRequiredEventModel {
   /** The relation's id — a `manual-mark` names it. */
@@ -40,8 +40,6 @@ export interface LearningLessonModel {
   id: string;
   title: string;
   steps: LearningStepModel[];
-  /** Absent = the lesson requires no event. */
-  requiredEvents?: readonly LearningRequiredEventModel[];
 }
 
 export interface LearningModuleModel {
@@ -54,6 +52,12 @@ export interface LearningCourseModel {
   id: string;
   schoolId: string;
   modules: LearningModuleModel[];
+  /**
+   * EARS-62 — absent = the course requires no event. They are the course's, not
+   * its lessons': a lesson unpublished for an edit is not in the tree and its
+   * requirement still counts.
+   */
+  requiredEvents?: readonly LearningRequiredEventModel[];
 }
 
 /** The progress facts the evaluator reads (024-design §2 «Facts»). */

@@ -27,7 +27,17 @@ import type {
   LearningScopeKind,
   LearningSettingValues,
 } from "@ds/schemas";
-import { and, asc, count, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import {
   LEARNING_PLATFORM_SCOPE_ID,
   type LearningCourseModel,
@@ -61,9 +71,21 @@ export interface LoadedCourse {
   modules: LearningModuleRow[];
   lessons: LearningLessonRow[];
   steps: LearningStepRow[];
-  /** EARS-62 — what the events of its published lessons require (a doctor's view only). */
+  /** EARS-62 — what the events of its lessons in force require (a doctor's view only). */
   requirements: LearningRequirement[];
+  /** The module of every lesson whose requirements count, one hidden for an edit included. */
+  requiringLessons: ReadonlyMap<string, string>;
 }
+
+/**
+ * EARS-62 — whether what a lesson's events require counts: from its first
+ * publish on, also WHILE it is unpublished. `state` speaks for a lesson that
+ * code before migration 0102 published.
+ */
+export const requirementsInForce = (
+  lesson: Pick<LearningLessonRow, "state" | "firstPublishedAt">,
+): boolean =>
+  lesson.state === "published" || lesson.firstPublishedAt !== null;
 
 /**
  * The ONE server evaluation of a loaded course: its tree with the required
@@ -82,34 +104,24 @@ export function evaluateLoaded(input: {
       ? model
       : {
           ...model,
-          modules: model.modules.map((m) => {
-            const onlineShare = layers.value("club.onlinePresenceShare", {
+          requiredEvents: requirements.map((r) => ({
+            id: r.id,
+            metBy: metBy(r),
+            markedOn: markedOn(r),
+            onlineShare: layers.value("club.onlinePresenceShare", {
               school: model.schoolId,
               course: model.id,
-              module: m.id,
-            });
-            return {
-              ...m,
-              lessons: m.lessons.map((l) => ({
-                ...l,
-                requiredEvents: requirements
-                  .filter((r) => r.lessonId === l.id)
-                  .map((r) => ({
-                    id: r.id,
-                    metBy: metBy(r),
-                    markedOn: markedOn(r),
-                    onlineShare,
-                  })),
-              })),
-            };
-          }),
+              module: loaded.requiringLessons.get(r.lessonId)!,
+            }),
+          })),
         };
   return evaluateCourse({ course, layers, facts, now });
 }
 
 /**
  * The course tree. `doctorView` keeps only published lessons and the modules
- * that hold one (EARS-4: an unpublished lesson is on no doctor read); removed
+ * that hold one (EARS-4: an unpublished lesson is on no doctor read), but the
+ * requirements of one published before stay with the course (EARS-62); removed
  * steps never appear.
  */
 export async function loadCourseTree(
@@ -143,7 +155,7 @@ export async function loadCourseTrees(
     )
     .orderBy(asc(learningModules.position), asc(learningModules.createdAt));
   const moduleIds = modules.map((m) => m.id);
-  const lessons =
+  const inForce =
     moduleIds.length === 0
       ? []
       : await db
@@ -152,13 +164,21 @@ export async function loadCourseTrees(
           .where(
             and(
               inArray(learningLessons.moduleId, moduleIds),
-              doctorView ? eq(learningLessons.state, "published") : undefined,
+              doctorView
+                ? or(
+                    eq(learningLessons.state, "published"),
+                    isNotNull(learningLessons.firstPublishedAt),
+                  )
+                : undefined,
             ),
           )
           .orderBy(
             asc(learningLessons.position),
             asc(learningLessons.createdAt),
           );
+  const lessons = doctorView
+    ? inForce.filter((l) => l.state === "published")
+    : inForce;
   const lessonIds = lessons.map((l) => l.id);
   const steps =
     lessonIds.length === 0
@@ -175,7 +195,13 @@ export async function loadCourseTrees(
           .orderBy(asc(learningSteps.position), asc(learningSteps.createdAt));
 
   const requirements = doctorView
-    ? await requirementsOf(db, await lessonEventRows(db, lessonIds))
+    ? await requirementsOf(
+        db,
+        await lessonEventRows(
+          db,
+          inForce.map((l) => l.id),
+        ),
+      )
     : [];
 
   return courses.map((course) => {
@@ -183,6 +209,11 @@ export async function loadCourseTrees(
     const ownModuleIds = new Set(ownModules.map((m) => m.id));
     const ownLessons = lessons.filter((l) => ownModuleIds.has(l.moduleId));
     const ownLessonIds = new Set(ownLessons.map((l) => l.id));
+    const requiringLessons = new Map(
+      inForce
+        .filter((l) => ownModuleIds.has(l.moduleId))
+        .map((l) => [l.id, l.moduleId]),
+    );
     const ownSteps = steps.filter((s) => ownLessonIds.has(s.lessonId));
     const model: LearningCourseModel = {
       id: course.id,
@@ -209,7 +240,10 @@ export async function loadCourseTrees(
       modules: ownModules,
       lessons: ownLessons,
       steps: ownSteps,
-      requirements: requirements.filter((r) => ownLessonIds.has(r.lessonId)),
+      requirements: requirements.filter((r) =>
+        requiringLessons.has(r.lessonId),
+      ),
+      requiringLessons,
     };
   });
 }
@@ -474,6 +508,23 @@ export function scopeCovers(
 }
 
 /**
+ * EARS-31, EARS-65 — whether a change bears on an item's completion: one of the
+ * required events on the course's own alone, one of settings where its scope does.
+ */
+export const changeCovers = (
+  loaded: LoadedCourse,
+  change: {
+    subject: LearningRuleChangeSubject;
+    kind: LearningScopeKind;
+    scopeId: string;
+  },
+  itemId: string,
+): boolean =>
+  change.subject === "required-events"
+    ? itemId === loaded.row.id && change.scopeId === loaded.row.id
+    : scopeCovers(loaded, change, itemId);
+
+/**
  * EARS-31 — the facts that count: a `completion-kept` credit counts only while
  * no LATER «require again» rule change covers its item. No fact is changed or
  * removed; a re-judged credit is simply not handed to the evaluator.
@@ -490,9 +541,7 @@ export function countingFacts(
       changes.some(
         (c) =>
           c.at.getTime() > occurredAt.getTime() &&
-          (c.subject === "required-events"
-            ? fact.itemId === loaded.row.id && c.scopeId === loaded.row.id
-            : scopeCovers(loaded, c, fact.itemId)),
+          changeCovers(loaded, c, fact.itemId),
       )
     )
       continue;

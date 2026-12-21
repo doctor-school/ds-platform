@@ -55,6 +55,7 @@ const BOTH_ROLES = ["platform_admin", "learning_rules_editor"];
 interface Staff {
   authority: LearningLessonAdmin["requirementsAuthority"];
   roles: string[];
+  inForce: boolean;
 }
 
 /** The host's picker as one button that picks the new event. */
@@ -86,10 +87,12 @@ function mount(
   events: LearningLessonEventAdmin[],
   over: Partial<Parameters<typeof fakeTransport>[0]> = {},
   state: "draft" | "published" = "draft",
-  { authority = "course-editor", roles = BOTH_ROLES }: Partial<Staff> = {},
+  { authority = "course-editor", roles = BOTH_ROLES, inForce = true }: Partial<Staff> = {},
 ) {
   const transport = fakeTransport({
-    lesson: vi.fn(async () => lesson({ state, events, requirementsAuthority: authority })),
+    lesson: vi.fn(async () =>
+      lesson({ state, events, requirementsAuthority: authority, requirementsInForce: inForce }),
+    ),
     ...over,
   });
   render(
@@ -285,11 +288,22 @@ describe("024 EARS-65 — what the events of a lesson require", () => {
     expect(await participation(1)).toHaveValue("required");
   });
 
-  it("024 EARS-65: on an unpublished lesson of a published course the dialog has no choice and says why", async () => {
+  it("024 EARS-65: on a lesson unpublished for an edit the dialog asks as on a published one", async () => {
     const transport = mount([REQUIRED(1)], {}, "draft", RULES);
     fireEvent.click(await screen.findByRole("button", { name: "Убрать событие 1 из урока" }));
     const dialog = within(await screen.findByRole("alertdialog"));
-    expect(dialog.getByText(/^Урок не опубликован: /)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("radio", { name: "Потребовать заново" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Применить изменение" }));
+    await waitFor(() =>
+      expect(transport.removeLessonEvent).toHaveBeenCalledWith(RELATION(1), "require-again", VERSION),
+    );
+  });
+
+  it("024 EARS-65: on a lesson never published the dialog has no choice and says why", async () => {
+    const transport = mount([REQUIRED(1)], {}, "draft", { ...RULES, inForce: false });
+    fireEvent.click(await screen.findByRole("button", { name: "Убрать событие 1 из урока" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText(/начнут действовать после его публикации/)).toBeInTheDocument();
     expect(dialog.queryByRole("radio")).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "Применить изменение" }));
     await waitFor(() => expect(transport.removeLessonEvent).toHaveBeenCalledWith(RELATION(1), "keep", VERSION));
@@ -500,6 +514,19 @@ describe("024 EARS-65 — the mark by hand", () => {
     expect(await screen.findByText(`Участие врача ${EMAIL} в событии «Семинар 1» отмечено.`)).toBeInTheDocument();
     expect(transport.markLessonEvent).toHaveBeenCalledWith(RELATION(1), EMAIL);
     expect(await field()).toHaveValue("");
+  });
+
+  it("024 EARS-65: an address that is none is refused on the field before the confirmation", async () => {
+    const transport = mount([REQUIRED(1, PASSED)]);
+    fireEvent.change(await field(), { target: { value: "doctor@" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отметить участие" }));
+    expect(await field()).toHaveAccessibleDescription("Проверьте адрес почты.");
+    expect(await field()).toBeInvalid();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(transport.markLessonEvent).not.toHaveBeenCalled();
+    fireEvent.change(await field(), { target: { value: EMAIL } });
+    expect(await field()).toBeValid();
+    await ask();
   });
 
   it("024 EARS-65: a repeat says the mark already stands", async () => {

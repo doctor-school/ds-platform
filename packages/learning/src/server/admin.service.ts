@@ -150,6 +150,7 @@ import {
   loadCourseTree,
   loadLayersFor,
   loadQuestions,
+  requirementsInForce,
   scopesOf,
   toStepModel,
 } from "./repository.js";
@@ -171,7 +172,7 @@ import {
   previewRuleChange,
   governedCoursesUnder,
   finishRuleChange,
-  recordLessonStateChange,
+  recordFirstPublish,
   recordRuleChange,
   type LearningRuleChangeOf,
 } from "./rule-change.js";
@@ -1060,6 +1061,7 @@ export class LearningAdminService {
               courseSteps: _courseSteps,
               events: _events,
               requirementsAuthority: _authority,
+              requirementsInForce: _inForce,
               ...rest
             } = this.toLessonAdmin(
               l,
@@ -1573,13 +1575,23 @@ export class LearningAdminService {
             issues,
           );
       }
+      // EARS-62 — an unpublish before the course's first publish: nobody saw it.
+      const everOpen =
+        state === "published" || owner.course.firstPublishedAt !== null;
       const row = await this.bumpLesson(tx, lessonId, expectedVersion, {
         state,
+        firstPublishedAt: everOpen
+          ? (owner.lesson.firstPublishedAt ?? this.now())
+          : null,
       });
-      // EARS-62 — the lesson's required events count from its publish until its
-      // unpublish: on a course ever published both change what it requires.
+      // EARS-62 — the lesson's required events count from its first publish on:
+      // on a course ever published it changes what the course requires, a later
+      // unpublish or publish does not. Every publish holds the attendance that
+      // evaluates the course: it read the course without this lesson.
+      const first = state === "published" && !requirementsInForce(owner.lesson);
       let ruleChange: string | null = null;
-      const lessonEvents = await lessonEventRows(tx, [lessonId]);
+      const lessonEvents =
+        state === "published" ? await lessonEventRows(tx, [lessonId]) : [];
       if (lessonEvents.some((e) => e.participation === "required")) {
         const authority = await this.authorityIn(tx, "lesson", lessonId, true);
         const others = await this.otherEventRows(tx, owner.course.id, lessonId);
@@ -1587,18 +1599,13 @@ export class LearningAdminService {
           ...others,
           ...lessonEvents,
         ]);
-        if (authority === "rules-editor") {
-          const [without, withThem] = [
-            requirementsRecord(others),
-            requirementsRecord([...others, ...lessonEvents]),
-          ];
-          ruleChange = await recordLessonStateChange(tx, owner.course.id, {
-            before: state === "published" ? without : withThem,
-            after: state === "published" ? withThem : without,
+        if (first && authority === "rules-editor")
+          ruleChange = await recordFirstPublish(tx, owner.course.id, {
+            before: requirementsRecord(others),
+            after: requirementsRecord([...others, ...lessonEvents]),
             actorSub,
             now: this.now(),
           });
-        }
       }
       // Owner D16 — a lesson republished changed on a once-published course keeps
       // its doctors' earned completion: what was done and would no longer be
@@ -1609,6 +1616,7 @@ export class LearningAdminService {
           moduleId: owner.module.id,
           lessonId,
           lessonVersion: row.version,
+          first,
           now: this.now(),
         });
       }
@@ -1891,7 +1899,7 @@ export class LearningAdminService {
    * EARS-61, EARS-65 — the ONE write of what a lesson's events are. A change of
    * what a course ever published requires is a rule change: the rules editor's,
    * recorded with the choice about earned completions, applied with the save
-   * and recomputed after it. On an unpublished lesson, whose events require
+   * and recomputed after it. On a lesson never published, whose events require
    * nothing yet, the choice is always «keep»: its publish keeps them anyway.
    */
   private async changeLessonEvents(
@@ -1942,8 +1950,9 @@ export class LearningAdminService {
             change: await this.requirementChange(tx, lessonId, after),
             before: requirementsRecord([...others, ...before]),
             after: requirementsRecord([...others, ...after]),
-            earnedProgress:
-              lesson.state === "published" ? rule.earnedProgress : "keep",
+            earnedProgress: requirementsInForce(lesson)
+              ? rule.earnedProgress
+              : "keep",
             actorSub: rule.actorSub,
             // After the locks: a credit written while they were waited for is
             // earlier than the change.
@@ -2061,7 +2070,7 @@ export class LearningAdminService {
     return row;
   }
 
-  /** The course's requirements once this lesson has these rows (its published lessons only). */
+  /** The course's requirements once this lesson has these rows; those of a lesson never published do not count. */
   private async requirementChange(
     db: LearningServerDeps["db"] | LearningTx,
     lessonId: string,
@@ -2075,7 +2084,7 @@ export class LearningAdminService {
       courseId: owner.course.id,
       requirements: [
         ...requirements.filter((r) => r.lessonId !== lessonId),
-        ...(owner.lesson.state === "published"
+        ...(requirementsInForce(owner.lesson)
           ? await requirementsOf(db, after)
           : []),
       ],
@@ -3527,6 +3536,7 @@ export class LearningAdminService {
       courseSteps,
       events: lessonEvents,
       requirementsAuthority,
+      requirementsInForce: requirementsInForce(row),
       version: row.version,
     };
   }

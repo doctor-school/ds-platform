@@ -225,11 +225,31 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     async function setLessonState(
       lessonId: string,
       verb: "publish" | "unpublish",
+      sid?: string,
     ): Promise<void> {
       const r = await admin(h, "POST", `/lessons/${lessonId}/${verb}`, {
         ifMatch: (await lessonOf(lessonId)).etag!,
+        sid,
       });
       expect(r.status, JSON.stringify(r.body)).toBe(200);
+    }
+    /** What an edit of a published lesson is for: a step added to it WHILE it is unpublished. */
+    async function addStep(lessonId: string): Promise<void> {
+      const step = await admin<{ id: string }>(h, "POST", "/steps", {
+        payload: {
+          lessonId,
+          type: "video",
+          title: "Дополнение",
+          durationMin: 1,
+          payload: { durationSec: 60 },
+        },
+      });
+      expect(step.status, JSON.stringify(step.body)).toBe(201);
+      const source = await admin(h, "PUT", `/steps/${step.body.id}/source`, {
+        payload: { provider: "youtube", embedRef: "dQw4w9WgXcQ" },
+        ifMatch: step.etag!,
+      });
+      expect(source.status, JSON.stringify(source.body)).toBe(200);
     }
     const settled = (c: BuiltCourse) => ruleChangesSettled(h, c.courseId);
 
@@ -625,10 +645,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     });
 
-    it("024 EARS-65: on an unpublished lesson the change is recorded as «keep» and moves nobody; the lesson's publish puts it in effect and keeps the earned course", async () => {
-      const c = await buildCourse(h, { lessons: 2 });
-      const d = await finisher(c);
-      await setLessonState(c.lessonId, "unpublish");
+    it("024 EARS-65: on a lesson never published the change is recorded as «keep» and moves nobody; the lesson's first publish puts it in effect and keeps the earned course", async () => {
+      const c = await buildCourse(h, { lessons: 2, firstDraft: true });
+      const d = await doctor(h);
+      await finishLesson(h, c.lessons[1]!, d.headers);
+      expect(await status(d, c.courseId)).toBe("done");
+      expect((await lessonOf(c.lessonId)).body.requirementsInForce).toBe(false);
       const event = await seedEvent();
       expect(
         await previewed(c.lessonId, {
@@ -649,7 +671,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await kept(d)).toEqual([]);
 
       await setLessonState(c.lessonId, "publish");
-      expect(await kept(d)).toEqual([c.courseId]);
+      expect((await lessonOf(c.lessonId)).body.requirementsInForce).toBe(true);
+      expect(await kept(d)).toEqual([c.moduleId, c.courseId].sort());
       const late = await finisher(c);
       expect(await status(late, c.moduleId)).toBe("done");
       expect(await status(late, c.courseId)).not.toBe("done");
@@ -1319,9 +1342,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await kept(held)).toEqual([]);
     });
 
-    it("024 EARS-62: the publish of a lesson with a required event keeps the course a doctor finishes meanwhile", async () => {
-      const c = await buildCourse(h, { lessons: 2 });
-      await setLessonState(c.lessonId, "unpublish");
+    it("024 EARS-62: the first publish of a lesson with a required event keeps the course a doctor finishes meanwhile", async () => {
+      const c = await buildCourse(h, { lessons: 2, firstDraft: true });
       await added(c.lessonId, await seedEvent());
       await settled(c);
       const d = await doctor(h);
@@ -1341,22 +1363,163 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await status(d, c.courseId)).toBe("done");
     });
 
-    it("024 EARS-62: publishing the lesson completes the course of a doctor whose event took place while it was a draft, once", async () => {
-      const c = await buildCourse(h);
+    it("024 EARS-62: unpublishing, editing and republishing a lesson changes no requirement: a doctor without participation is done neither meanwhile nor after", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
       const event = await seedEvent();
       await added(c.lessonId, event);
       await settled(c);
-      const d = await finisher(c);
-      const completed = completions(c, d);
-      await setLessonState(c.lessonId, "unpublish");
+      const before = (await ruleChanges(c)).length;
+      const finished = await finisher(c);
+      const during = await doctor(h);
+      await finishLesson(h, c, during.headers);
+
+      await setLessonState(c.lessonId, "unpublish", courseEditor);
       await settled(c);
-      await attend(d, event);
+      await addStep(c.lessonId);
+      await finishLesson(h, c.lessons[1]!, during.headers);
+      for (const d of [finished, during]) {
+        expect(await status(d, c.courseId)).not.toBe("done");
+        const path = await pathOf(c, d);
+        // Counted, though its lesson and so the event itself are not shown.
+        expect(path.requiredEventsLeft).toBe(1);
+        expect(path.modules.flatMap((m) => m.lessons)).toMatchObject([
+          { id: c.lessons[1]!.lessonId, events: [] },
+        ]);
+      }
+
+      await setLessonState(c.lessonId, "publish", courseEditor);
+      await settled(c);
+      for (const d of [finished, during]) {
+        expect(await kept(d)).not.toContain(c.courseId);
+        expect(await status(d, c.courseId)).not.toBe("done");
+        expect((await pathOf(c, d)).document?.state).not.toBe("done");
+      }
+      // The republish keeps the lesson itself, as before (D16).
+      expect(await kept(finished)).toContain(c.lessonId);
+      expect(await ruleChanges(c)).toHaveLength(before);
+
+      // The event is held by an attendance writer: an unpublish waits for none.
+      const client = await h.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          "SELECT pg_advisory_xact_lock_shared(hashtext($1))",
+          [`learning:event:${event}`],
+        );
+        await setLessonState(c.lessonId, "unpublish", courseEditor);
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    });
+
+    it("024 EARS-62: a republish keeps no course projected done without the participation it requires", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      await added(c.lessonId, await seedEvent());
+      await settled(c);
+      const d = await finisher(c);
+      await setLessonState(c.lessonId, "unpublish");
+      // As a «require again» whose recompute was cut short leaves the row.
+      await h.pool.query(
+        "UPDATE learning_node_status SET status = 'done' WHERE person_id = $1 AND item_id = $2",
+        [d.personId, c.courseId],
+      );
+      await setLessonState(c.lessonId, "publish");
+      expect(await kept(d)).toEqual([]);
+      expect((await pathOf(c, d)).requiredEventsLeft).toBe(1);
+    });
+
+    it("024 EARS-62: a doctor with participation completes the course WHILE a lesson is edited, once, and its republish keeps it", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      const event = await seedEvent();
+      await added(c.lessonId, event);
+      await settled(c);
+      // One attends during the edit, the other took part before it.
+      const [ahead, behind] = [await doctor(h), await doctor(h)];
+      for (const l of c.lessons) await finishLesson(h, l, ahead.headers);
+      await finishLesson(h, c, behind.headers);
+      await attend(behind, event);
+      const counts = [completions(c, ahead), completions(c, behind)];
+      await setLessonState(c.lessonId, "unpublish");
+      expect(await status(ahead, c.courseId)).not.toBe("done");
+      await attend(ahead, event);
+      await finishLesson(h, c.lessons[1]!, behind.headers);
+      for (const d of [ahead, behind])
+        expect(await status(d, c.courseId)).toBe("done");
+      await addStep(c.lessonId);
+      await setLessonState(c.lessonId, "publish");
+      await settled(c);
+      for (const d of [ahead, behind]) {
+        expect(await kept(d)).toContain(c.courseId);
+        expect(await status(d, c.courseId)).toBe("done");
+      }
+      expect(counts.map((n) => n())).toEqual([1, 1]);
+    });
+
+    it("024 EARS-65: a requirement of a lesson published before changes at once WHILE the lesson is unpublished, with the count and the choice", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      const d = await finisher(c);
+      expect(await status(d, c.courseId)).toBe("done");
+      await setLessonState(c.lessonId, "unpublish");
+      expect((await lessonOf(c.lessonId)).body).toMatchObject({
+        state: "draft",
+        requirementsInForce: true,
+      });
+      const event = await seedEvent();
+      expect(
+        await previewed(c.lessonId, {
+          change: "add",
+          eventId: event,
+          participation: "required",
+        }),
+      ).toEqual({ affectedDoctors: 1, toDone: 0, toNotDone: 1 });
+      const row = await added(c.lessonId, event, {
+        earnedProgress: "require-again",
+      });
+      await settled(c);
+      expect((await ruleChanges(c)).at(-1)).toMatchObject({
+        subject: "required-events",
+        earned_progress: "require-again",
+        before: { requiredEvents: [] },
+        after: { requiredEvents: [{ eventId: event }] },
+      });
       expect(await status(d, c.courseId)).not.toBe("done");
-      expect(completed()).toBe(0);
+      expect((await pathOf(c, d)).requiredEventsLeft).toBe(1);
+
+      const res = await set(c.lessonId, row, { participation: "optional" });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+    });
+
+    it("024 EARS-62: a lesson unpublished before the course's first publish was open to nobody: its required event counts from the next publish", async () => {
+      const c = await buildCourse(h, { lessons: 2, publish: false });
+      await added(c.lessonId, await seedEvent());
+      await setLessonState(c.lessonId, "publish");
+      await setLessonState(c.lessonId, "unpublish");
+      expect((await lessonOf(c.lessonId)).body.requirementsInForce).toBe(false);
+      await publish(h, { ...c, lessons: c.lessons.slice(1) });
+      const d = await doctor(h);
+      await finishLesson(h, c.lessons[1]!, d.headers);
+      expect(await status(d, c.courseId)).toBe("done");
+    });
+
+    it("024 EARS-62: the first publish of a lesson completes the course of a doctor whose event took place while it was a draft, once", async () => {
+      const c = await buildCourse(h, { lessons: 2, firstDraft: true });
+      const [held, own] = [await seedEvent(), await seedEvent()];
+      await added(c.lessons[1]!.lessonId, held);
+      await added(c.lessonId, own);
+      await settled(c);
+      const d = await doctor(h);
+      await finishLesson(h, c.lessons[1]!, d.headers);
+      const completed = completions(c, d);
+      await attend(d, own);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      await attend(d, held);
+      expect(await status(d, c.courseId)).toBe("done");
       await setLessonState(c.lessonId, "publish");
       await settled(c);
       expect(await status(d, c.courseId)).toBe("done");
-      expect(completed()).toBe(1);
       // Neither a repeated recompute nor another round of publishing repeats it.
       await h.pool.query(
         "UPDATE learning_rule_changes SET recomputed_at = NULL WHERE scope_id = $1",
@@ -1369,25 +1532,53 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(completed()).toBe(1);
     });
 
-    it("024 EARS-62: unpublishing the lesson completes the course of the doctors its required event held; a lesson without one records no change", async () => {
-      const c = await buildCourse(h, { lessons: 2 });
-      await setLessonState(c.lessonId, "unpublish");
-      await setLessonState(c.lessonId, "publish");
-      expect(await ruleChanges(c)).toEqual([]);
-      const event = await seedEvent();
-      await added(c.lessonId, event);
-      await settled(c);
-      const d = await finisher(c);
-      const completed = completions(c, d);
-      expect(await status(d, c.courseId)).not.toBe("done");
-      await waitsFor(event, () => setLessonState(c.lessonId, "unpublish"));
-      await settled(c);
-      expect(await status(d, c.courseId)).toBe("done");
-      expect(completed()).toBe(1);
-      expect((await ruleChanges(c)).at(-1)).toMatchObject({
-        earned_progress: "keep",
-        after: { requiredEvents: [] },
-      });
+    it("024 EARS-31: a pending «require again» that does not cover an item takes no raced completion of it", async () => {
+      for (const by of ["the recompute", "the doctor's next fact"] as const) {
+        const c = await buildCourse(h);
+        // It covers the course's own credit alone, and its recompute was cut short.
+        await added(c.lessonId, await seedEvent(), {
+          earnedProgress: "require-again",
+        });
+        await settled(c);
+        const d = await doctor(h);
+        const transaction = deps.transaction.bind(deps);
+        const spy = vi.spyOn(deps, "transaction");
+        let between: string | undefined;
+        const res = await meanwhile(
+          async () => {
+            await finishLesson(h, c, d.headers);
+            expect(await status(d, c.lessonId)).toBe("done");
+            await h.pool.query(
+              "UPDATE learning_rule_changes SET recomputed_at = NULL WHERE scope_id = $1",
+              [c.courseId],
+            );
+            if (by === "the recompute") return;
+            spy.mockImplementationOnce(async (run) => {
+              await call(h, "POST", "/me/learning/facts", d.headers, {
+                eventId: eventId(),
+                source: "web",
+                stepId: c.videoId,
+                kind: "position",
+                data: { positionSec: 1 },
+              });
+              between = await status(d, c.lessonId);
+              return transaction(run);
+            });
+          },
+          () =>
+            setRules(h, "lesson", c.lessonId, {
+              "completion.lesson": { condition: "manual-mark" },
+            }),
+          "finishRules",
+        );
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        await ruleChangesSettled(h, c.lessonId);
+        spy.mockRestore();
+        if (by !== "the recompute") expect(between).toBe("done");
+        expect(await kept(d), by).toEqual([c.lessonId, c.moduleId].sort());
+        expect(await status(d, c.lessonId), by).toBe("done");
+        expect(await status(d, c.courseId), by).not.toBe("done");
+      }
     });
 
     it("024 EARS-65: a change is dated after its locks are taken, so «require again» covers every credit written before it", async () => {
@@ -1536,9 +1727,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     // ── a wait that ends in a refusal ───────────────────────────────────────
 
     it("024 EARS-65: a requirement change, a publish, a mark and the end of a room that wait too long answer 503 RESOURCE_BUSY, nothing changed", async () => {
-      const [changed, published] = [await buildCourse(h), await buildCourse(h)];
+      const [changed, published] = [
+        await buildCourse(h),
+        await buildCourse(h, { lessons: 2, firstDraft: true }),
+      ];
       const event = await seedEvent("live", -1);
-      await setLessonState(published.lessonId, "unpublish");
       await added(published.lessonId, event);
       await settled(published);
       const d = await doctor(h);

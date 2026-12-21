@@ -572,6 +572,8 @@ type EventNamed = Pick<LearningLessonEventAdmin["event"], "title" | "startsAt">;
 const eventNamed = ({ title, startsAt }: EventNamed): string =>
   `«${title}», ${moscowDateTime(startsAt)} МСК`;
 
+const MALFORMED_EMAIL = "Проверьте адрес почты.";
+
 /** 024 EARS-61, EARS-65 — the events of a lesson on the composition screen. */
 export const LESSON_EVENT_COPY = {
   heading: "События урока",
@@ -581,9 +583,9 @@ export const LESSON_EVENT_COPY = {
   /** EARS-65 — the staff member may not change what an ever-published course requires. */
   readOnly:
     "Обязательные события курса, который уже публиковали, меняет только редактор правил обучения.",
-  /** EARS-65 — an unpublished lesson: the dialog has no choice about earned completions. */
+  /** EARS-65 — a lesson never published: the dialog has no choice about earned completions. */
   withoutChoice:
-    "Урок не опубликован: его события пока ничего не требуют, а при публикации урока врачи, уже завершившие курс, сохранят завершение.",
+    "Обязательные события урока начнут действовать после его публикации. Врачи, которые к этому времени завершили курс, сохранят завершение.",
   none: "В уроке пока нет событий.",
   line: (no: number, title: string) => `${no} · ${title}`,
   facts: (startsAt: string, kind: string, format: string) =>
@@ -619,6 +621,8 @@ export const LESSON_EVENT_COPY = {
   mark: {
     field: "Отметить участие врача: почта его аккаунта",
     hint: "Точный адрес, с которым врач входит на сайт.",
+    /** Not the shape of an address; the server's refusal of one reads the same. */
+    malformed: MALFORMED_EMAIL,
     open: "Отметить участие",
     confirmTitle: "Отметить участие врача?",
     confirm: (email: string, title: string) =>
@@ -677,7 +681,7 @@ export const LESSON_EVENT_COPY = {
   refusedOther: {
     event: "Это событие нельзя добавить — выберите другое.",
     participation: "Такое участие сейчас нельзя задать — обновите страницу.",
-    email: "Проверьте адрес почты.",
+    email: MALFORMED_EMAIL,
   },
 };
 

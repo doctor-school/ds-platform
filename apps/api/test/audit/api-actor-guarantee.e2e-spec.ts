@@ -10,6 +10,10 @@ import { PointsEngine } from "../../src/points/engine/points-engine.service.js";
 import { PointsEventsPublisher } from "../../src/points/points-events.js";
 import { PointsLedgerService } from "../../src/points/points-ledger.service.js";
 import { RuleBookService } from "../../src/points/rule-book.service.js";
+import {
+  LearningAttendanceProducer,
+  LearningEventBus,
+} from "@ds/learning/server";
 import { eventClassification } from "../setup/event-classification.js";
 
 // 010 — Universal edit audit, EARS-5 (Issue #1088): the API-path actor
@@ -46,14 +50,19 @@ describe.skipIf(!process.env.DATABASE_URL)(
       meRepo = new MeRepository(handle.db);
       // 025 EARS-14 — the sign-up reports `registration.created` to the engine.
       const ledger = new PointsLedgerService(handle.db);
+      const points = new PointsEngine(
+        handle.db,
+        new RuleBookService(handle.db),
+        ledger,
+        new PointsEventsPublisher(),
+      );
       registrationRepo = new RegistrationRepository(
         handle.db,
-        new PointsEngine(
-          handle.db,
-          new RuleBookService(handle.db),
-          ledger,
-          new PointsEventsPublisher(),
-        ),
+        points,
+        new LearningAttendanceProducer({
+          points: { record: (tx, fact) => points.record(tx, fact) },
+          events: new LearningEventBus(),
+        }),
       );
     });
 

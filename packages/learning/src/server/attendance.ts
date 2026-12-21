@@ -1,0 +1,433 @@
+import {
+  learningFacts,
+  learningModules,
+  registrationAttendance,
+  registrations,
+} from "@ds/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { evaluateCourse } from "../evaluator/evaluator.js";
+import type { LearningLayers } from "../rules/resolver.js";
+import {
+  SERVER_EVENT_PREFIX,
+  type LearningServerDeps,
+  type LearningTx,
+} from "./deps.js";
+import { lockPersonCourse, project } from "./projector.js";
+import {
+  courseById,
+  loadCourseTree,
+  loadFacts,
+  loadLayersFor,
+  scopesOf,
+  type LoadedCourse,
+} from "./repository.js";
+
+// 024 EARS-3, EARS-63 (024-design §13.4 «The fact») — the one producer of the
+// attendance facts. `event-attended` is written for any event, whether a lesson
+// refers to it or not; `club-attended` from the same attendance for every
+// module whose club the event is. Online: once, at the event's end, whatever
+// the share — the evaluator compares it. Offline: while a `present` mark (044)
+// of the doctor on the event stands. Facts are append-only, so clearing the
+// last standing mark appends a `…-withdrawn` fact and a later mark the next
+// fact; a fact stands while its count exceeds the count of its withdrawals.
+//
+// Locks, in this order in every path: the event (shared by the writers of
+// attendance, exclusive for a module taking it as its club, so neither misses
+// the other), the doctor on the event (concurrent marks), then per doctor the
+// course (the projection) and the 025 accounts (the projector's points fact).
+
+/** Run after COMMIT: the 025 publications and the in-process events. */
+export type LearningAfterCommit = () => Promise<void>;
+
+export type LearningAttendanceHow = "offline" | "online";
+type AttendanceKind = "event-attended" | "club-attended";
+
+/** The attended event's club modules and, read once, the courses they belong to. */
+export interface LearningAttendedEvent {
+  readonly eventId: string;
+  readonly modules: ReadonlyArray<{ id: string; courseId: string }>;
+  readonly courses: Map<string, EvaluableCourse | null>;
+}
+
+interface EvaluableCourse {
+  loaded: LoadedCourse;
+  layers: LearningLayers;
+}
+
+/** The nth fact of one attendance; the first carries no ordinal (migration 0101 writes the same ids). */
+export function attendanceEventId(
+  kind: AttendanceKind | `${AttendanceKind}-withdrawn`,
+  how: LearningAttendanceHow,
+  ids: readonly string[],
+  n = 1,
+): string {
+  return `${SERVER_EVENT_PREFIX}${kind}:${how}:${ids.join(":")}${n > 1 ? `:${n}` : ""}`;
+}
+
+/** How often a fact was recorded and withdrawn. */
+interface Tally {
+  recorded: number;
+  withdrawn: number;
+}
+const stands = (t: Tally | undefined): boolean =>
+  t !== undefined && t.recorded > t.withdrawn;
+
+const how = sql<LearningAttendanceHow>`${learningFacts.data}->>'how'`;
+const recorded = (kind: AttendanceKind) =>
+  sql<number>`(count(*) FILTER (WHERE ${learningFacts.kind} = ${kind}))::int`;
+const withdrawn = (kind: AttendanceKind) =>
+  sql<number>`(count(*) FILTER (WHERE ${learningFacts.kind} = ${`${kind}-withdrawn`}))::int`;
+const kindsOf = (kind: AttendanceKind) => [kind, `${kind}-withdrawn`];
+
+const noop: LearningAfterCommit = async () => {};
+
+export class LearningAttendanceProducer {
+  constructor(
+    private readonly deps: Pick<LearningServerDeps, "points" | "events">,
+  ) {}
+
+  /** Enter an event for writing attendance: its club modules cannot change until COMMIT. */
+  async attendedEvent(
+    tx: LearningTx,
+    eventId: string,
+  ): Promise<LearningAttendedEvent> {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock_shared(hashtext(${eventLock(eventId)}))`,
+    );
+    const modules = await tx
+      .select({ id: learningModules.id, courseId: learningModules.courseId })
+      .from(learningModules)
+      .where(eq(learningModules.clubEventId, eventId));
+    return { eventId, modules, courses: new Map() };
+  }
+
+  /**
+   * EARS-63 — one doctor's presence in the room of an event that ends. Call it
+   * in ascending person id, before the doctor's own 025 facts.
+   */
+  async recordOnline(
+    tx: LearningTx,
+    event: LearningAttendedEvent,
+    attendance: { personId: string; share: number; at: Date },
+  ): Promise<LearningAfterCommit> {
+    const { personId, share, at } = attendance;
+    const { eventId } = event;
+    await append(tx, {
+      eventId: attendanceEventId("event-attended", "online", [personId, eventId]),
+      personId,
+      kind: "event-attended",
+      itemRef: eventId,
+      data: { how: "online", share },
+      at,
+    });
+    const written: ClubFact[] = [];
+    for (const module of event.modules) {
+      const id = await append(tx, {
+        eventId: attendanceEventId("club-attended", "online", [
+          personId,
+          module.id,
+          eventId,
+        ]),
+        personId,
+        kind: "club-attended",
+        itemRef: module.id,
+        data: { event: eventId, how: "online", share },
+        at,
+      });
+      if (id) written.push({ id, courseId: module.courseId });
+    }
+    return this.evaluate(tx, event.courses, personId, written, at);
+  }
+
+  /**
+   * EARS-3, EARS-63 — bring one doctor's offline facts on an event into
+   * agreement with the attendance marks as they stand now; call it after a mark
+   * was written, in its transaction. A repeated mark or clear adds nothing.
+   */
+  async syncOffline(
+    tx: LearningTx,
+    input: { eventId: string; personId: string; at: Date },
+  ): Promise<LearningAfterCommit> {
+    const { eventId, personId, at } = input;
+    const event = await this.attendedEvent(tx, eventId);
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`${eventLock(eventId)}:${personId}`}))`,
+    );
+    // After the lock, so the marks a concurrent writer committed are counted.
+    const [mark] = await tx
+      .select({ day: registrationAttendance.day })
+      .from(registrationAttendance)
+      .innerJoin(
+        registrations,
+        eq(registrations.id, registrationAttendance.registrationId),
+      )
+      .where(
+        and(
+          eq(registrations.userId, personId),
+          eq(registrations.eventId, eventId),
+          eq(registrationAttendance.present, true),
+        ),
+      )
+      .limit(1);
+    const present = mark !== undefined;
+
+    const [attended] = await tx
+      .select({
+        recorded: recorded("event-attended"),
+        withdrawn: withdrawn("event-attended"),
+      })
+      .from(learningFacts)
+      .where(
+        and(
+          eq(learningFacts.personId, personId),
+          inArray(learningFacts.kind, kindsOf("event-attended")),
+          eq(learningFacts.itemRef, eventId),
+          sql`${how} = 'offline'`,
+        ),
+      );
+    await this.toggle(tx, attended, present, {
+      kind: "event-attended",
+      personId,
+      itemRef: eventId,
+      ids: [personId, eventId],
+      data: { how: "offline" },
+      at,
+    });
+
+    // The modules whose club the event is now, and those it was the club of
+    // when it was attended: a replaced club keeps its credit (023 EARS-1), so
+    // a withdrawal takes it back there too and the next mark returns it.
+    const clubs = await tx
+      .select({
+        moduleId: learningModules.id,
+        courseId: learningModules.courseId,
+        recorded: recorded("club-attended"),
+        withdrawn: withdrawn("club-attended"),
+      })
+      .from(learningFacts)
+      .innerJoin(learningModules, eq(learningModules.id, learningFacts.itemRef))
+      .where(
+        and(
+          eq(learningFacts.personId, personId),
+          inArray(learningFacts.kind, kindsOf("club-attended")),
+          sql`${learningFacts.data}->>'event' = ${eventId}`,
+          sql`${how} = 'offline'`,
+        ),
+      )
+      .groupBy(learningModules.id, learningModules.courseId);
+    const tallies = new Map<string, { courseId: string; tally?: Tally }>();
+    for (const m of event.modules) tallies.set(m.id, { courseId: m.courseId });
+    for (const c of clubs)
+      tallies.set(c.moduleId, { courseId: c.courseId, tally: c });
+    const written: ClubFact[] = [];
+    for (const [moduleId, { courseId, tally }] of tallies) {
+      const id = await this.toggle(tx, tally, present, {
+        kind: "club-attended",
+        personId,
+        itemRef: moduleId,
+        ids: [personId, moduleId, eventId],
+        data: { event: eventId, how: "offline" },
+        at,
+      });
+      if (id) written.push({ id, courseId });
+    }
+    return this.evaluate(tx, event.courses, personId, written, at);
+  }
+
+  /**
+   * EARS-3 — a module takes an event as its club: every doctor whose attendance
+   * of the event already stands gets the missing `club-attended`.
+   */
+  async linkClub(
+    tx: LearningTx,
+    input: { moduleId: string; courseId: string; eventId: string; at: Date },
+  ): Promise<LearningAfterCommit> {
+    const { moduleId, courseId, eventId, at } = input;
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${eventLock(eventId)}))`,
+    );
+    const attended = await tx
+      .select({
+        personId: learningFacts.personId,
+        how,
+        share: sql<number | null>`max((${learningFacts.data}->>'share')::int)`,
+        recorded: recorded("event-attended"),
+        withdrawn: withdrawn("event-attended"),
+      })
+      .from(learningFacts)
+      .where(
+        and(
+          inArray(learningFacts.kind, kindsOf("event-attended")),
+          eq(learningFacts.itemRef, eventId),
+        ),
+      )
+      .groupBy(learningFacts.personId, how)
+      .orderBy(learningFacts.personId, how);
+    const standing = attended.filter(stands);
+    if (standing.length === 0) return noop;
+    const clubs = await tx
+      .select({
+        personId: learningFacts.personId,
+        how,
+        recorded: recorded("club-attended"),
+        withdrawn: withdrawn("club-attended"),
+      })
+      .from(learningFacts)
+      .where(
+        and(
+          inArray(learningFacts.kind, kindsOf("club-attended")),
+          eq(learningFacts.itemRef, moduleId),
+          sql`${learningFacts.data}->>'event' = ${eventId}`,
+        ),
+      )
+      .groupBy(learningFacts.personId, how);
+    const tallies = new Map(clubs.map((c) => [`${c.personId}:${c.how}`, c]));
+    const written = new Map<string, ClubFact[]>();
+    for (const a of standing) {
+      const id = await this.toggle(
+        tx,
+        tallies.get(`${a.personId}:${a.how}`),
+        true,
+        {
+          kind: "club-attended",
+          personId: a.personId,
+          itemRef: moduleId,
+          ids: [a.personId, moduleId, eventId],
+          data: {
+            event: eventId,
+            how: a.how,
+            ...(a.how === "online" ? { share: a.share ?? 0 } : {}),
+          },
+          at,
+        },
+      );
+      if (id)
+        written.set(a.personId, [
+          ...(written.get(a.personId) ?? []),
+          { id, courseId },
+        ]);
+    }
+    const courses: LearningAttendedEvent["courses"] = new Map();
+    const publishes: LearningAfterCommit[] = [];
+    // Map order is the query's: ascending person id.
+    for (const [personId, facts] of written)
+      publishes.push(await this.evaluate(tx, courses, personId, facts, at));
+    return inOrder(publishes);
+  }
+
+  /** Append the fact, or its withdrawal, that makes the tally agree with `wanted`; null when it already does. */
+  private async toggle(
+    tx: LearningTx,
+    tally: Tally | undefined,
+    wanted: boolean,
+    fact: {
+      kind: AttendanceKind;
+      personId: string;
+      itemRef: string;
+      ids: readonly string[];
+      data: Record<string, unknown> & { how: LearningAttendanceHow };
+      at: Date;
+    },
+  ): Promise<string | null> {
+    if (stands(tally) === wanted) return null;
+    const kind = wanted ? fact.kind : (`${fact.kind}-withdrawn` as const);
+    const n = (wanted ? tally?.recorded : tally?.withdrawn) ?? 0;
+    return append(tx, {
+      ...fact,
+      kind,
+      eventId: attendanceEventId(kind, fact.data.how, fact.ids, n + 1),
+    });
+  }
+
+  /**
+   * EARS-11 — recompute one doctor on every course the written club facts are
+   * of. A course never published has no learners: its fact waits, and a read
+   * computes from it once the course is published.
+   */
+  private async evaluate(
+    tx: LearningTx,
+    courses: LearningAttendedEvent["courses"],
+    personId: string,
+    written: readonly ClubFact[],
+    at: Date,
+  ): Promise<LearningAfterCommit> {
+    const causes = new Map(written.map((f) => [f.courseId, f.id]));
+    const publishes: LearningAfterCommit[] = [];
+    for (const courseId of [...causes.keys()].sort()) {
+      if (!courses.has(courseId))
+        courses.set(courseId, await evaluableCourse(tx, courseId));
+      const course = courses.get(courseId);
+      if (!course) continue;
+      await lockPersonCourse(tx, personId, courseId);
+      const { evaluator, evaluation } = evaluateCourse({
+        course: course.loaded.model,
+        layers: course.layers,
+        facts: await loadFacts(tx, personId, course.loaded),
+        now: at,
+      });
+      const projection = await project(this.deps, tx, {
+        personId,
+        evaluator,
+        evaluation,
+        cause: { kind: "fact", id: causes.get(courseId)! },
+        at,
+      });
+      publishes.push(projection.afterCommit);
+    }
+    return inOrder(publishes);
+  }
+}
+
+/** A `club-attended` fact, or its withdrawal, just written. */
+interface ClubFact {
+  id: string;
+  courseId: string;
+}
+
+const eventLock = (eventId: string): string => `learning:event:${eventId}`;
+
+function inOrder(publishes: readonly LearningAfterCommit[]): LearningAfterCommit {
+  return async () => {
+    for (const publish of publishes) await publish();
+  };
+}
+
+async function evaluableCourse(
+  tx: LearningTx,
+  courseId: string,
+): Promise<EvaluableCourse | null> {
+  const row = await courseById(tx, courseId);
+  if (!row?.firstPublishedAt) return null;
+  const loaded = await loadCourseTree(tx, row, true);
+  return { loaded, layers: await loadLayersFor(tx, scopesOf(loaded)) };
+}
+
+/** Append one system fact; null when its event id is already stored. */
+async function append(
+  tx: LearningTx,
+  fact: {
+    eventId: string;
+    personId: string;
+    kind: string;
+    itemRef: string;
+    data: Record<string, unknown>;
+    at: Date;
+  },
+): Promise<string | null> {
+  const [row] = await tx
+    .insert(learningFacts)
+    .values({
+      eventId: fact.eventId,
+      personId: fact.personId,
+      kind: fact.kind,
+      itemRef: fact.itemRef,
+      data: fact.data,
+      source: "system",
+      occurredAt: fact.at,
+    })
+    .onConflictDoNothing({
+      target: [learningFacts.personId, learningFacts.eventId],
+    })
+    .returning({ id: learningFacts.id });
+  return row?.id ?? null;
+}

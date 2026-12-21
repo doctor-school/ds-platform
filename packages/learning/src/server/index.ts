@@ -5,6 +5,7 @@
 export * from "./deps.js";
 export * from "./repository.js";
 export * from "./projector.js";
+export * from "./attendance.js";
 export * from "./admin.service.js";
 export * from "./doctor.service.js";
 export * from "./rule-change.js";

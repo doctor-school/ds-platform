@@ -472,7 +472,20 @@ function toFact(r: {
     case "test-out-passed":
       return r.itemRef ? { kind: r.kind, itemId: r.itemRef } : null;
     case "club-attended":
-      return r.itemRef ? { kind: "club-attended", moduleId: r.itemRef } : null;
+    case "club-attended-withdrawn": {
+      const how = data["how"];
+      return r.itemRef &&
+        typeof data["event"] === "string" &&
+        (how === "offline" || how === "online")
+        ? {
+            kind: r.kind,
+            moduleId: r.itemRef,
+            eventId: data["event"],
+            how,
+            share: typeof data["share"] === "number" ? data["share"] : null,
+          }
+        : null;
+    }
     default:
       return null;
   }

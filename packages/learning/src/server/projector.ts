@@ -46,7 +46,7 @@ export function completionEventId(
 }
 
 export async function project(
-  deps: LearningServerDeps,
+  deps: Pick<LearningServerDeps, "points" | "events">,
   tx: LearningTx,
   input: {
     personId: string;

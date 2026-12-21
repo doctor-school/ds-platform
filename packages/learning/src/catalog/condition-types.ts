@@ -66,6 +66,11 @@ function testGatedOff(node: LearningConditionNode, scope: LearningItemRef, ctx: 
   return (node.test === undefined || node.test === "exit") && !ctx.setting("test.exitRequired", scope);
 }
 
+/** EARS-3 — attendance of the module's club, the online share compared with the value resolved now. */
+export function moduleClubAttended(moduleId: string, ctx: LearningEvalContext): boolean {
+  return ctx.facts.clubAttended(moduleId, ctx.setting("club.onlinePresenceShare", { kind: "module", id: moduleId }));
+}
+
 function clubGatedOff(scope: LearningItemRef, ctx: LearningEvalContext): boolean {
   return !(ctx.setting("course.closingClub", scope) && ctx.setting("course.clubInCompletion", scope));
 }
@@ -146,7 +151,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
     evaluate: (node, scope, ctx) => {
       if (clubGatedOff(scope, ctx)) return "off";
       const moduleId = node.module ?? (scope.kind === "module" ? scope.id : undefined);
-      return moduleId !== undefined && ctx.facts.clubAttended(moduleId);
+      return moduleId !== undefined && moduleClubAttended(moduleId, ctx);
     },
     phrase: (_node, scope, ctx) => (clubGatedOff(scope, ctx) ? null : LEARNING_COPY_RU.phrase.clubAttended),
   },

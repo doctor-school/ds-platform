@@ -40,6 +40,7 @@ export const SETTING_LABEL: Record<LearningSettingKey, string> = {
   "course.moduleSize": "Уроков в модуле",
   "course.closingClub": "Закрывающий клуб",
   "course.clubInCompletion": "Клуб входит в прохождение",
+  "club.onlinePresenceShare": "Участие онлайн засчитывается от",
   "module.reward": "Награда за модуль",
 };
 
@@ -128,7 +129,11 @@ export function settingValueInWords(
   if (typeof value === "boolean") return yesNo(value);
   if (value === "unlimited") return "без ограничений";
   if (value === "all") return "все";
-  if (key.endsWith(".percent") || key === "test.threshold")
+  if (
+    key.endsWith(".percent") ||
+    key === "test.threshold" ||
+    key === "club.onlinePresenceShare"
+  )
     return percent(value);
   if (key.endsWith("pauseMin")) return minutes(value);
   if (key === "progress.slackSec") return `${String(value)} с`;
@@ -413,6 +418,7 @@ export const SETTING_SECTIONS: readonly {
       "course.moduleSize",
       "course.closingClub",
       "course.clubInCompletion",
+      "club.onlinePresenceShare",
       "module.reward",
     ],
   },

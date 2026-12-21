@@ -37,7 +37,8 @@ export class LearningFactIndex {
   private readonly endedCases = new Set<string>();
   private readonly scores = new Map<string, number>();
   private readonly marks = new Set<string>();
-  private readonly clubs = new Set<string>();
+  /** Module → each attended club event and way: its share and how often it stands. */
+  private readonly clubs = new Map<string, Map<string, { share: number | null; standing: number }>>();
   private readonly kept = new Set<string>();
 
   constructor(facts: Iterable<LearningFactModel>) {
@@ -79,8 +80,16 @@ export class LearningFactIndex {
           this.marks.add(f.itemId);
           break;
         case "club-attended":
-          this.clubs.add(f.moduleId);
+        case "club-attended-withdrawn": {
+          const clubs = this.clubs.get(f.moduleId) ?? new Map<string, { share: number | null; standing: number }>();
+          const key = `${f.how}:${f.eventId}`;
+          const club = clubs.get(key) ?? { share: null, standing: 0 };
+          club.standing += f.kind === "club-attended" ? 1 : -1;
+          // Only the online way has a share to compare; it is recorded once.
+          if (f.how === "online") club.share = f.share ?? 0;
+          this.clubs.set(f.moduleId, clubs.set(key, club));
           break;
+        }
         case "completion-kept":
         case "test-out-passed":
           this.kept.add(f.itemId);
@@ -132,8 +141,11 @@ export class LearningFactIndex {
   marked(itemId: string): boolean {
     return this.marks.has(itemId);
   }
-  clubAttended(moduleId: string): boolean {
-    return this.clubs.has(moduleId);
+  /** EARS-3 — a club of the module attended offline, or online for at least `onlineShare` percent. */
+  clubAttended(moduleId: string, onlineShare: number): boolean {
+    return [...(this.clubs.get(moduleId)?.values() ?? [])].some(
+      (c) => c.standing > 0 && (c.share === null || c.share >= onlineShare),
+    );
   }
   /** A `completion-kept` or `test-out-passed` fact satisfies the item directly (024-design §4). */
   keptDone(itemId: string): boolean {

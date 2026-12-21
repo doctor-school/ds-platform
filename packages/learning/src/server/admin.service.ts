@@ -133,6 +133,10 @@ import {
 } from "./deps.js";
 import type { LearningSchoolOpenedNotice } from "./deps.js";
 import {
+  type LearningAfterCommit,
+  LearningAttendanceProducer,
+} from "./attendance.js";
+import {
   courseById,
   courseOfLesson,
   courseOfModule,
@@ -862,7 +866,11 @@ async function finish<T>(
 }
 
 export class LearningAdminService {
-  constructor(private readonly deps: LearningServerDeps) {}
+  private readonly attendance: LearningAttendanceProducer;
+
+  constructor(private readonly deps: LearningServerDeps) {
+    this.attendance = new LearningAttendanceProducer(deps);
+  }
 
   // ── Schools and courses (EARS-1) ──────────────────────────────────────────
 
@@ -1259,7 +1267,8 @@ export class LearningAdminService {
     expectedVersion: number,
     complete: LearningComplete = noComplete,
   ): Promise<LearningCommandResult<LearningModuleAdmin>> {
-    return this.deps.transaction(async (tx) => {
+    let afterCommit: LearningAfterCommit | null = null;
+    const result = await this.deps.transaction(async (tx) => {
       const [current] = await tx
         .select()
         .from(learningModules)
@@ -1278,9 +1287,19 @@ export class LearningAdminService {
         })
         .where(eq(learningModules.id, moduleId))
         .returning();
+      // 024 EARS-3 — doctors who already attended the new club are credited.
+      if (row!.clubEventId && row!.clubEventId !== current.clubEventId)
+        afterCommit = await this.attendance.linkClub(tx, {
+          moduleId,
+          courseId: row!.courseId,
+          eventId: row!.clubEventId,
+          at: this.now(),
+        });
       const clubs = await clubEventsOf(tx, [row!]);
       return finish(tx, toModule(row!, clubs), row!.version, complete);
     });
+    await (afterCommit as LearningAfterCommit | null)?.();
+    return result;
   }
 
   // ── Modules and lessons (EARS-1, EARS-28) ─────────────────────────────────

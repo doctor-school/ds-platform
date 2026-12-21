@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
+import { LearningAttendanceProducer } from "@ds/learning/server";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   auditLedger,
@@ -340,6 +341,8 @@ export class RegistrationRepository {
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: Db,
     @Inject(PointsEngine) private readonly points: PointsEngine,
+    @Inject(LearningAttendanceProducer)
+    private readonly learning: LearningAttendanceProducer,
   ) {}
 
   /**
@@ -1196,6 +1199,10 @@ export class RegistrationRepository {
    *   value differs (`IS DISTINCT FROM`);
    * - `present = false` only UPDATEs an existing `true` row — a day nobody
    *   marked already reads «not present», so clearing it inserts nothing.
+   *
+   * 024 EARS-63 — the same transaction brings the doctor's offline attendance
+   * facts into agreement with the marks: the first `present` day writes them,
+   * clearing the last one withdraws them.
    */
   async setAttendance(
     eventId: string,
@@ -1203,16 +1210,16 @@ export class RegistrationRepository {
     day: string,
     present: boolean,
   ): Promise<boolean> {
-    return withRequestAuditContext(this.db, async (tx) => {
+    const publish = await withRequestAuditContext(this.db, async (tx) => {
       // #2466 — the registration must be one of this event's AND the event
       // must be active: a retired event's attendance is never written.
       const [owned] = await tx
-        .select({ id: registrations.id })
+        .select({ userId: registrations.userId })
         .from(registrations)
         .innerJoin(events, eq(events.id, registrations.eventId))
         .where(and(registrationOfEvent(eventId, registrationId), ACTIVE_EVENT))
         .limit(1);
-      if (!owned) return false;
+      if (!owned) return null;
 
       if (present) {
         await tx
@@ -1238,8 +1245,15 @@ export class RegistrationRepository {
             ),
           );
       }
-      return true;
+      return this.learning.syncOffline(tx, {
+        eventId,
+        personId: owned.userId,
+        at: new Date(),
+      });
     });
+    if (!publish) return false;
+    await publish();
+    return true;
   }
 
   /**

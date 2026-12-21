@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { CongressModule } from "../congress/congress.module.js";
+import { LearningAttendanceModule } from "../learning/learning-attendance.module.js";
 import { PointsModule } from "../points/points.module.js";
 import { RecordingsModule } from "../recordings/recordings.module.js";
 import { AttendanceAdminController } from "./attendance.admin.controller.js";
@@ -30,7 +31,13 @@ import { RegistrationService } from "./registration.service.js";
   // use-case itself (`CongressSignUpService`), never through a copy of it.
   // 025 EARS-14 — a sign-up reports `registration.created` to the points
   // engine inside the registration's transaction (`PointsEngine.record`).
-  imports: [RecordingsModule, CongressModule, PointsModule],
+  // 024 EARS-63 — an attendance mark writes the learning attendance facts.
+  imports: [
+    RecordingsModule,
+    CongressModule,
+    PointsModule,
+    LearningAttendanceModule,
+  ],
   // 044 EARS-18: the registrar's roster route is the third controller of this
   // module — the read model it serves is owned here, so the route lives beside
   // it rather than on the 007 `platform_admin` events surface (its own file

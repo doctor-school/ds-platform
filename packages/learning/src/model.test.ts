@@ -123,6 +123,39 @@ describe("024 learning model", () => {
     expect(issues).toEqual([{ path: "all.0.condition", message: expect.stringContaining("paid") }]);
   });
 
+  it("024 EARS-3: club-attended compares the online share with the module's resolved setting, takes any offline attendance and stops counting once withdrawn", () => {
+    const club = (over: Partial<Extract<LearningFactModel, { eventId: string }>>): LearningFactModel => ({
+      kind: "club-attended",
+      moduleId: M1,
+      eventId: id(90),
+      how: "offline",
+      share: null,
+      ...over,
+    });
+    const met = (facts: LearningFactModel[], share?: number) =>
+      run(
+        facts,
+        share === undefined
+          ? layers()
+          : layers({ scopeKind: "module", scopeId: M1, values: { "club.onlinePresenceShare": share }, preset: null }),
+      ).evaluation.clubs.get(M1)?.status === "done";
+    const online = (share: number) => club({ how: "online", share });
+    const withdrawn = club({ kind: "club-attended-withdrawn" });
+    expect(met([])).toBe(false);
+    expect(met([online(69)])).toBe(false);
+    expect(met([online(70)])).toBe(true);
+    expect(met([online(69)], 50)).toBe(true);
+    expect(met([online(70)], 71)).toBe(false);
+    expect(met([club({})])).toBe(true);
+    expect(met([club({}), withdrawn])).toBe(false);
+    // The order the facts are read in does not matter.
+    expect(met([withdrawn, club({}), club({})])).toBe(true);
+    // Withdrawing one club's mark leaves another club and the online way.
+    expect(met([club({}), withdrawn, club({ eventId: id(91) })])).toBe(true);
+    expect(met([club({}), withdrawn, online(90)])).toBe(true);
+    expect(met([club({ moduleId: M2 })])).toBe(false);
+  });
+
   it("EARS-5: system shall resolve each setting from the nearest layer holding it, skipping layers with no row, with its level and preset", () => {
     const l = layers(
       { scopeKind: "school", scopeId: SCHOOL, values: { "test.threshold": 70 }, preset: null },
@@ -212,7 +245,10 @@ describe("024 learning model", () => {
       "course.moduleSize": 6,
       "course.closingClub": true,
       "course.clubInCompletion": false,
+      "club.onlinePresenceShare": 70,
     });
+    expect(validateSettingValues({ "club.onlinePresenceShare": 50 }, "module", EMPTY_RULE_SCOPE)).toMatchObject({ ok: true });
+    expect(validateSettingValues({ "club.onlinePresenceShare": 50 }, "school", EMPTY_RULE_SCOPE)).toMatchObject({ ok: false });
     expect(validateSettingValues({ "course.deliveryMode": "online" }, "module", EMPTY_RULE_SCOPE)).toMatchObject({ ok: false });
     expect(validateSettingValues({ "test.threshold": 101 }, "lesson", EMPTY_RULE_SCOPE)).toMatchObject({ ok: false });
     expect(validateSettingValues({ "test.attempts": 3, "test.pauseMin": 30 }, "lesson", EMPTY_RULE_SCOPE)).toMatchObject({ ok: true });

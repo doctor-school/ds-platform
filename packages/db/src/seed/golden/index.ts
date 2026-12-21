@@ -150,6 +150,8 @@ export {
   buildGoldenLessonEvents,
   buildGoldenLessonOnlyEvents,
   GOLDEN_LESSON_EVENT_DEMO,
+  GOLDEN_REQUIRED_EVENT_DEMO,
+  GOLDEN_REQUIRED_EVENT_LEFT,
   type GoldenLessonEvent,
 } from "./learning-lesson-events.js";
 export {

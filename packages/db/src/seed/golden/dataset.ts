@@ -30,8 +30,11 @@ import {
   type GoldenLearningVolume,
 } from "./learning-volume.js";
 import {
+  buildGoldenAttendanceFacts,
+  buildGoldenAttendeeRegistrations,
   buildGoldenLessonEvents,
   buildGoldenLessonOnlyEvents,
+  buildGoldenReplacementMarks,
   type GoldenLessonEvent,
 } from "./learning-lesson-events.js";
 import type { NewEvent, NewStreamConfigRow } from "../../schema/events.js";
@@ -141,6 +144,8 @@ export interface GoldenDataset {
   experts: NewExpert[];
   projects: NewProject[];
   events: NewEvent[];
+  /** 024 EARS-63 (#4880) — the marks of the replaced events, and no other ledger row. */
+  replacementMarks: ReturnType<typeof buildGoldenReplacementMarks>;
   streamConfig: NewStreamConfigRow[];
   congressSubmissionSettings: (typeof congressSubmissionSettings.$inferInsert)[];
   congressSubmissionKindSettings: (typeof congressSubmissionKindSettings.$inferInsert)[];
@@ -779,6 +784,7 @@ export function buildGoldenDataset(
         recordStatus: "active" as const,
       })),
     ),
+    ...buildGoldenAttendeeRegistrations(now),
     ...volume.registrations,
     ...congressVolume.registrations,
   ];
@@ -895,6 +901,9 @@ export function buildGoldenDataset(
     [golden.lessonEvents.passedPublished.id, "cardiology"],
     [golden.lessonEvents.cancelled.id, "cardiology"],
     [golden.lessonEvents.longTitle.id, "cardiology"],
+    [golden.lessonEvents.attended.id, "cardiology"],
+    [golden.lessonEvents.replaced.id, "cardiology"],
+    [golden.lessonEvents.replacement.id, "cardiology"],
   ];
   const eventDirections: NewEventDirection[] = [
     ...namedEventDirections.map(([eventId, slug], index) => ({
@@ -1034,12 +1043,22 @@ export function buildGoldenDataset(
     throw new GoldenDatasetError(specialtyIssues.join("; "));
   }
 
+  const learning = withPointsLedger(
+    mergeGoldenLearning(
+      buildGoldenLearning(created),
+      // The past rule change was saved by the golden admin (its IdP subject).
+      buildGoldenLearningVolume(created, subjectOf("admin")),
+    ),
+    at({ days: -75 }),
+  );
+
   return {
     users,
     eventRoleGrants,
     experts,
     projects,
     events,
+    replacementMarks: buildGoldenReplacementMarks(subjectOf("admin")),
     streamConfig,
     congressSubmissionSettings: [
       ...congressSubmissionSettings,
@@ -1075,14 +1094,11 @@ export function buildGoldenDataset(
       buildMaterials(at({ days: -20 }), created),
       buildGoldenFeedVolume(now),
     ),
-    ...withPointsLedger(
-      mergeGoldenLearning(
-        buildGoldenLearning(created),
-        // The past rule change was saved by the golden admin (its IdP subject).
-        buildGoldenLearningVolume(created, subjectOf("admin")),
-      ),
-      at({ days: -75 }),
-    ),
+    ...learning,
+    learningFacts: [
+      ...learning.learningFacts,
+      ...buildGoldenAttendanceFacts(events),
+    ],
     learningLessonEvents: buildGoldenLessonEvents(events, created),
   };
 }

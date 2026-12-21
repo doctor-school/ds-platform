@@ -120,6 +120,8 @@ export const GOLDEN_GROUP = Object.freeze({
   learningCaseOptions: 0x002d,
   // 024 EARS-56 (#4839) — the events of the long paths' lessons.
   learningLessonEvents: 0x002e,
+  // 024 EARS-63 (#4880) — the one mark of a replaced event golden writes.
+  auditLedger: 0x002f,
 });
 
 /**
@@ -374,6 +376,20 @@ export const golden = Object.freeze({
     longTitle: Object.freeze({
       id: goldenUuid(GOLDEN_GROUP.events, 11),
       slug: "golden-lesson-event-seminar",
+    }),
+    /** 024 EARS-63 (#4880) — `ended`; the worker-pool doctors were in its room. */
+    attended: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.events, 12),
+      slug: "golden-lesson-event-attended",
+    }),
+    /** `cancelled`, with {@link golden.lessonEvents.replacement} marked in its place. */
+    replaced: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.events, 13),
+      slug: "golden-lesson-event-replaced",
+    }),
+    replacement: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.events, 14),
+      slug: "golden-lesson-event-replacement",
     }),
   }),
   materials: Object.freeze({

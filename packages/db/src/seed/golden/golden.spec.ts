@@ -31,6 +31,7 @@ import {
   GOLDEN_CONSENT_PURPOSES,
   GOLDEN_CONSENT_VERSION,
   goldenSpecialtyIssues,
+  type GoldenDataset,
 } from "./dataset.js";
 import {
   golden,
@@ -97,6 +98,8 @@ import {
   GOLDEN_FORMAT_COURSE,
   GOLDEN_LEARNING_PATH_COURSES,
   GOLDEN_LESSON_EVENT_DEMO,
+  GOLDEN_REQUIRED_EVENT_DEMO,
+  GOLDEN_REQUIRED_EVENT_LEFT,
   GOLDEN_LEARNERS,
   goldenCardsOf,
   GOLDEN_LEARNING_PATH_PASS_MARK,
@@ -335,6 +338,8 @@ describe("#2063 golden dataset", () => {
 
     let compared = 0;
     for (const [family, before] of rowFamilies(dataset)) {
+      // An append-only ledger row keyed by its instant: that one is fixed.
+      if (family === "replacementMarks") continue;
       const after = new Map(
         rowsByKey(shifted[family as keyof typeof shifted] as GoldenRow[]),
       );
@@ -3805,7 +3810,7 @@ describe("#4172 golden volume covers the schema", () => {
     media_cleanup_jobs:
       "storage-cleanup obligation leased by a worker, a feature-010 technical exclusion; no screen reads it",
     audit_ledger:
-      "written by the audit trigger for every seeded row (README «audit_ledger — build bookkeeping»), never by the seed",
+      "the audit trigger writes a row per seeded row (README «audit_ledger — build bookkeeping»); the seed itself writes only the `event.replacement_marked` row of its one replaced event, because the server reads replacements from the ledger alone (024 EARS-63)",
     sign_in_host_records:
       "one encrypted IdP session per browser cookie (003 EARS-64); a seeded row opens no session",
     presence_beats:
@@ -3926,6 +3931,24 @@ describe("#4172 golden volume covers the schema", () => {
 });
 
 describe("#4839 golden events inside lessons (024 EARS-56, EARS-58)", () => {
+  /** The event rows of a lesson of the 12-module path, in order; positions from 1. */
+  const lessonRows = (
+    dataset: GoldenDataset,
+    module: number,
+    lesson: number,
+  ) => {
+    const m = dataset.learningModules.find(
+      (x) =>
+        x.courseId === GOLDEN_LEARNING_PATH_COURSES[0]!.id &&
+        x.position === module,
+    )!;
+    const l = dataset.learningLessons.find(
+      (x) => x.moduleId === m.id && x.position === lesson,
+    )!;
+    return dataset.learningLessonEvents
+      .filter((r) => r.lessonId === l.id)
+      .sort((a, b) => a.position - b.position);
+  };
   // Monday to Sunday and both ends of a day: the grid is anchored on the pin's
   // Monday, and a relation must keep its event and its state at every one.
   const pins = [
@@ -4015,7 +4038,7 @@ describe("#4839 golden events inside lessons (024 EARS-56, EARS-58)", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("carries lessons with none, one, three, twelve and 22 events, most with none, all optional", () => {
+  it("carries lessons with none, one, three, twelve and 22 events, most with none", () => {
     const { dataset } = at(PINNED_NOW);
     const modules = dataset.learningModules.filter((m) =>
       GOLDEN_LEARNING_PATH_COURSES.some((c) => c.id === m.courseId),
@@ -4033,9 +4056,117 @@ describe("#4839 golden events inside lessons (024 EARS-56, EARS-58)", () => {
     expect(counts.filter((n) => n === 0).length).toBeGreaterThan(
       counts.length / 2,
     );
-    expect(
-      new Set(dataset.learningLessonEvents.map((r) => r.participation)),
-    ).toEqual(new Set(["optional"]));
+  });
+
+  it("024 EARS-56: the lessons the browser scenarios open stay optional", () => {
+    const { dataset } = at(PINNED_NOW);
+    const demo = Object.values(GOLDEN_LESSON_EVENT_DEMO).flatMap((d) =>
+      lessonRows(dataset, d.module, d.lesson),
+    );
+    expect(demo).toHaveLength(22);
+    expect(new Set(demo.map((r) => r.participation))).toEqual(
+      new Set(["optional"]),
+    );
+  });
+
+  it.each(pins)(
+    "024 EARS-62, EARS-63: module 4 shows every state of a required event at %s",
+    (pin) => {
+      const { dataset } = at(pin);
+      const pinned = new Date(pin);
+      const seen = (key: keyof typeof GOLDEN_REQUIRED_EVENT_DEMO) => {
+        const { module, lesson } = GOLDEN_REQUIRED_EVENT_DEMO[key];
+        const rows = lessonRows(dataset, module, lesson);
+        return rows.map((r) => {
+          const e = dataset.events.find((x) => x.id === r.eventId)!;
+          const substitute = rows.findIndex((x) => x.id === r.substituteForId);
+          return [
+            r.participation,
+            e.audience,
+            e.state,
+            e.startsAt < pinned ? "past" : "ahead",
+            ...(substitute < 0 ? [] : [`for ${substitute + 1}`]),
+            ...(e.replacementEventId ? ["replaced"] : []),
+          ].join(" ");
+        });
+      };
+      expect(seen("counted")).toEqual([
+        "required doctors published ahead",
+        "required doctors ended past",
+        "optional doctors ended past",
+      ]);
+      expect(seen("missed")).toEqual([
+        "required doctors ended past",
+        "required doctors ended past",
+        "required doctors published ahead for 2",
+      ]);
+      expect(seen("cancelled")).toEqual([
+        "required doctors cancelled ahead",
+        "required doctors cancelled ahead replaced",
+      ]);
+      const left = dataset.learningLessonEvents.filter(
+        (r) => r.eventId === GOLDEN_REQUIRED_EVENT_LEFT.eventId,
+      );
+      expect(
+        dataset.events.find((e) => e.id === GOLDEN_REQUIRED_EVENT_LEFT.eventId),
+      ).toMatchObject({ state: "published", audience: "doctors" });
+      expect(left.filter((r) => r.participation === "required")).toHaveLength(1);
+    },
+  );
+
+  it("024 EARS-63: the attended event stands in the facts of its registered doctors, no other one does", () => {
+    const { dataset } = at(PINNED_NOW);
+    const attended = golden.lessonEvents.attended.id;
+    const event = dataset.events.find((e) => e.id === attended)!;
+    const facts = dataset.learningFacts.filter(
+      (f) => f.kind === "event-attended",
+    );
+    expect(new Set(facts.map((f) => f.itemRef))).toEqual(new Set([attended]));
+    expect(facts.map((f) => f.personId).sort()).toEqual(
+      golden.workerPool.verifiedCardiologist.map((d) => d.id).sort(),
+    );
+    for (const f of facts) {
+      expect(f.eventId).toBe(
+        `learning:event-attended:online:${f.personId}:${attended}`,
+      );
+      expect(f.occurredAt!.getTime()).toBe(
+        event.startsAt.getTime() + event.durationMin! * 60_000,
+      );
+      const registration = dataset.registrations.filter(
+        (r) => r.userId === f.personId && r.eventId === attended,
+      );
+      expect(registration).toHaveLength(1);
+      expect(registration[0]!.registeredAt! < event.startsAt).toBe(true);
+    }
+  });
+
+  it("024 EARS-63: the replaced event carries the one ledger row the server reads, the same at every pin and inserted once", () => {
+    const { replaced, replacement } = golden.lessonEvents;
+    const [mark, ...others] = at(PINNED_NOW).dataset.replacementMarks;
+    expect(others).toEqual([]);
+    expect(mark).toMatchObject({
+      eventType: "event.replacement_marked",
+      metadata: {
+        aggregateId: replaced.id,
+        replacementEventId: replacement.id,
+      },
+    });
+    for (const pin of pins)
+      expect(at(pin).dataset.replacementMarks).toEqual([mark]);
+    const replacedBy = at(PINNED_NOW).dataset.events.filter(
+      (e) => e.replacementEventId != null,
+    );
+    expect(replacedBy.map((e) => [e.id, e.replacementEventId])).toEqual([
+      [replaced.id, replacement.id],
+    ]);
+    const step = buildGoldenSeedPlan(
+      at(PINNED_NOW).dataset,
+      specialtyIdByName,
+      learningPresetByName,
+      pointsContext,
+    ).find((s) => s.name === "audit_ledger")!;
+    expect(step.conflictKeys).toEqual(["id", "createdAt"]);
+    expect([...step.updateKeys, ...step.fillKeys]).toEqual([]);
   });
 });
 

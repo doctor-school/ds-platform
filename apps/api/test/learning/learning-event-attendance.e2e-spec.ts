@@ -11,15 +11,15 @@ import { eventClassificationSql } from "../setup/event-classification.js";
 import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 import {
   admin,
-  answersFor,
+  beatFor,
   bootHarness,
   buildCourse,
   call,
   doctor,
   eventId as clientEventId,
+  finishLesson,
   ruleChangesSettled,
   setRules,
-  VIDEO_SEC,
   type BuiltCourse,
   type Harness,
   type Problem,
@@ -93,21 +93,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return rows[0]!.id;
     }
 
-    /** Presence worth `percent` % of the event, on distinct heartbeat buckets. */
-    async function beat(
+    /** Presence worth `percent` % of the event. */
+    const beat = (
       personId: string,
       event: string,
       percent: number,
       seconds = intervalSeconds,
-    ): Promise<void> {
-      const n = Math.ceil((percent * EVENT_MIN * 60) / 100 / seconds);
-      const start = Math.floor(Date.now() / 1000 / seconds) - n - 1;
-      await h.pool.query(
-        `INSERT INTO presence_beats (user_id, event_id, beat_at)
-         SELECT $1, $2, to_timestamp(($3::bigint + i) * $4) FROM generate_series(1, $5::int) i`,
-        [personId, event, start, seconds, n],
-      );
-    }
+    ) => beatFor(h, { personId, event, percent, seconds, minutes: EVENT_MIN });
 
     const mark = (event: string, reg: string, present = true, day = DAY_1) =>
       marks.setAttendance(event, reg, day, present);
@@ -161,42 +153,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           )
         ).rows[0]!.n,
       );
-
-    async function finishLesson(
-      c: BuiltCourse,
-      headers: Record<string, string>,
-    ): Promise<void> {
-      const fact = async (body: Record<string, unknown>) => {
-        const r = await call(h, "POST", "/me/learning/facts", headers, {
-          eventId: clientEventId(),
-          source: "web",
-          ...body,
-        });
-        expect(r.status, JSON.stringify(r.body)).toBe(200);
-      };
-      for (const positionSec of [VIDEO_SEC / 2, VIDEO_SEC]) {
-        await fact({
-          stepId: c.videoId,
-          kind: "position",
-          data: { positionSec },
-        });
-        h.advanceClock(VIDEO_SEC / 2);
-      }
-      await fact({ stepId: c.downloadId, kind: "opened", data: {} });
-      const attempt = await call<{
-        attemptId: string;
-        questions: { id: string }[];
-      }>(h, "POST", `/me/learning/tests/${c.testId}/attempts`, headers);
-      expect(attempt.status, JSON.stringify(attempt.body)).toBe(201);
-      const submitted = await call(
-        h,
-        "POST",
-        `/me/learning/attempts/${attempt.body.attemptId}/submit`,
-        headers,
-        { answers: answersFor(c, attempt.body) },
-      );
-      expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
-    }
 
     it("024 EARS-63: a `present` mark on an event no lesson refers to writes one offline fact; the same mark again adds nothing; a registration alone writes none", async () => {
       const [d, other, event] = [
@@ -328,7 +284,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(rules.status, JSON.stringify(rules.body)).toBe(200);
       const d = await doctor(h);
       const reg = await register(d.personId, event);
-      await finishLesson(c, d.headers);
+      await finishLesson(h, c, d.headers);
       expect(await status(d.personId, c.lessonId)).toBe("done");
       expect(await status(d.personId, c.moduleId)).not.toBe("done");
 
@@ -374,7 +330,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "course.clubInCompletion": true,
         });
         expect(rules.status, JSON.stringify(rules.body)).toBe(200);
-        await finishLesson(c, d.headers);
+        await finishLesson(h, c, d.headers);
       }
       await beat(d.personId, event, 80);
 
@@ -424,7 +380,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       const doctors = [await doctor(h), await doctor(h)];
       for (const d of doctors) {
-        await finishLesson(c, d.headers);
+        await finishLesson(h, c, d.headers);
         await beat(d.personId, event, 60);
       }
       // The end goes doctor by doctor in ascending id; the first one's own 025
@@ -465,8 +421,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "course.clubInCompletion": true,
       });
       const [d, enough] = [await doctor(h), await doctor(h)];
-      await finishLesson(c, d.headers);
-      await finishLesson(c, enough.headers);
+      await finishLesson(h, c, d.headers);
+      await finishLesson(h, c, enough.headers);
       await beat(d.personId, event, 60);
       await beat(enough.personId, event, 70);
       await end(event);
@@ -500,7 +456,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const [d, cleared] = [await doctor(h), await doctor(h)];
       const reg = await register(d.personId, first);
       const clearedReg = await register(cleared.personId, first);
-      await finishLesson(c, d.headers);
+      await finishLesson(h, c, d.headers);
       await mark(first, reg);
       await mark(first, clearedReg);
       await mark(first, clearedReg, false);

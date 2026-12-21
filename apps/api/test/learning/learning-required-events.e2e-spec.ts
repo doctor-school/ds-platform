@@ -1,0 +1,1079 @@
+import { randomUUID } from "node:crypto";
+import {
+  LearningAttendanceProducer,
+  resumeRuleChanges,
+  type LearningServerDeps,
+} from "@ds/learning/server";
+import {
+  LEARNING_LESSON_EVENT_REFUSALS as REFUSED,
+  type EventLifecycleState,
+  type LearningCoursePath,
+  type LearningLessonAdmin,
+  type LearningLessonEvent,
+  type LearningRuleChangePreview,
+} from "@ds/schemas";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { EventsService } from "../../src/events/events.service.js";
+import { LEARNING_DEPS } from "../../src/learning/learning.module.js";
+import { PointsEngine } from "../../src/points/engine/points-engine.service.js";
+import { RegistrationRepository } from "../../src/registration/registration.repository.js";
+import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "../../src/room/room.tokens.js";
+import { eventClassificationSql } from "../setup/event-classification.js";
+import { deleteEventFixture } from "../setup/fixture-cleanup.js";
+import {
+  admin,
+  beatFor,
+  bootHarness,
+  buildCourse,
+  call,
+  doctor,
+  finishLesson,
+  publish,
+  ruleChangesSettled,
+  setRules,
+  staffSession,
+  type BuiltCourse,
+  type Harness,
+  type Problem,
+} from "./harness.js";
+
+// 024 EARS-62, EARS-63, EARS-65 (V-35, #4880) — required events of a course over
+// real attendance: what meets a requirement, who may change one and how, and the
+// change against attendance recorded meanwhile.
+
+const DAY = "2026-12-01";
+const EVENT_MIN = 100;
+const CANCELLED =
+  "state = 'cancelled', cancelled_from = 'published', cancellation_reason = 'other'";
+
+type Doctor = Awaited<ReturnType<typeof doctor>>;
+type Lesson = LearningLessonAdmin & Problem;
+interface Setting {
+  participation?: "optional" | "required";
+  substituteForId?: string | null;
+  earnedProgress?: "keep" | "require-again";
+}
+
+describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
+  "024 learning — required events (e2e)",
+  () => {
+    let h: Harness;
+    let events: EventsService;
+    let marks: RegistrationRepository;
+    let deps: LearningServerDeps;
+    /** Holds `platform_admin` alone, and `learning_rules_editor` alone. */
+    let courseEditor: string;
+    let rulesEditor: string;
+
+    beforeAll(async () => {
+      h = await bootHarness();
+      events = h.app.get(EventsService, { strict: false });
+      marks = h.app.get(RegistrationRepository, { strict: false });
+      deps = h.app.get<LearningServerDeps>(LEARNING_DEPS, { strict: false });
+      courseEditor = await staffSession(h, ["platform_admin"]);
+      rulesEditor = await staffSession(h, ["learning_rules_editor"]);
+    }, 120_000);
+
+    const made: string[] = [];
+
+    afterAll(async () => {
+      if (h) {
+        await h.pool.query(
+          "UPDATE learning_lesson_events SET substitute_for_id = NULL WHERE event_id = ANY($1)",
+          [made],
+        );
+        await h.pool.query(
+          "DELETE FROM learning_lesson_events WHERE event_id = ANY($1)",
+          [made],
+        );
+        await h.pool.query(
+          "UPDATE events SET replacement_event_id = NULL WHERE id = ANY($1)",
+          [made],
+        );
+        for (const id of made) await deleteEventFixture(h.pool, id);
+      }
+      await h?.close();
+    });
+
+    // ── events and attendance ───────────────────────────────────────────────
+
+    async function seedEvent(
+      state: EventLifecycleState = "published",
+      startsInH = 24,
+      id: string = randomUUID(),
+    ): Promise<string> {
+      made.push(id);
+      await h.pool.query(
+        `INSERT INTO events (id, slug, title, school, starts_at, duration_min, state, participation_format, kind_id, audience)
+         VALUES ($1, $2, 'Обязательное событие', 'Школа', now() + make_interval(hours => $3), $4, $5, 'hybrid', ${eventClassificationSql("doctors")})`,
+        [id, `required-${id}`, startsInH, EVENT_MIN, state],
+      );
+      return id;
+    }
+    const setEvent = (id: string, set: string) =>
+      h.pool.query(`UPDATE events SET ${set} WHERE id = $1`, [id]);
+
+    /** The staff cancel an event and copy it as its replacement, which goes public. */
+    async function replaced(id: string): Promise<string> {
+      await setEvent(id, CANCELLED);
+      const { rows } = await h.pool.query<{ version: number }>(
+        "SELECT version FROM events WHERE id = $1",
+        [id],
+      );
+      const copy = await events.copy(
+        id,
+        {
+          startsAt: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+          asReplacement: true,
+        },
+        null,
+        undefined,
+        rows[0]!.version,
+      );
+      made.push(copy!.id);
+      await setEvent(copy!.id, "state = 'published'");
+      return copy!.id;
+    }
+
+    async function register(d: Doctor, event: string): Promise<string> {
+      const { rows } = await h.pool.query<{ id: string }>(
+        "INSERT INTO registrations (user_id, event_id) VALUES ($1, $2) RETURNING id",
+        [d.personId, event],
+      );
+      return rows[0]!.id;
+    }
+    async function attend(d: Doctor, event: string): Promise<string> {
+      const reg = await register(d, event);
+      await marks.setAttendance(event, reg, DAY, true);
+      return reg;
+    }
+    const beat = (d: Doctor, event: string, percent: number) =>
+      beatFor(h, {
+        personId: d.personId,
+        event,
+        percent,
+        minutes: EVENT_MIN,
+        seconds: h.app.get<number>(ROOM_HEARTBEAT_INTERVAL_SECONDS, {
+          strict: false,
+        }),
+      });
+
+    // ── the staff's writes ──────────────────────────────────────────────────
+
+    const lessonOf = (lessonId: string) =>
+      admin<LearningLessonAdmin>(h, "GET", `/lessons/${lessonId}`);
+
+    async function add(
+      lessonId: string,
+      eventId: string,
+      setting: Setting = {},
+      sid?: string,
+    ) {
+      return admin<Lesson>(h, "POST", `/lessons/${lessonId}/events`, {
+        payload: { eventId, participation: "required", ...setting },
+        ifMatch: (await lessonOf(lessonId)).etag!,
+        sid,
+      });
+    }
+    async function added(
+      lessonId: string,
+      eventId: string,
+      setting: Setting = {},
+    ): Promise<string> {
+      const res = await add(lessonId, eventId, setting);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body.events.find((e) => e.event.id === eventId)!.id;
+    }
+    const set = async (
+      lessonId: string,
+      id: string,
+      setting: Setting,
+      sid?: string,
+    ) =>
+      admin<Lesson>(h, "PATCH", `/lesson-events/${id}`, {
+        payload: setting,
+        ifMatch: (await lessonOf(lessonId)).etag!,
+        sid,
+      });
+    const remove = async (
+      lessonId: string,
+      id: string,
+      sid?: string,
+      query = "",
+    ) =>
+      admin<Lesson>(h, "DELETE", `/lesson-events/${id}${query}`, {
+        ifMatch: (await lessonOf(lessonId)).etag!,
+        sid,
+      });
+    async function previewed(
+      lessonId: string,
+      change: Record<string, unknown>,
+    ): Promise<LearningRuleChangePreview> {
+      const r = await admin<LearningRuleChangePreview>(
+        h,
+        "POST",
+        `/lessons/${lessonId}/events/preview`,
+        { payload: change },
+      );
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body;
+    }
+    async function setLessonState(
+      lessonId: string,
+      verb: "publish" | "unpublish",
+    ): Promise<void> {
+      const r = await admin(h, "POST", `/lessons/${lessonId}/${verb}`, {
+        ifMatch: (await lessonOf(lessonId)).etag!,
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+    }
+    const settled = (c: BuiltCourse) => ruleChangesSettled(h, c.courseId);
+
+    // ── what the doctor and the database hold ───────────────────────────────
+
+    const status = async (d: Doctor, itemId: string) =>
+      (
+        await h.pool.query<{ status: string }>(
+          "SELECT status FROM learning_node_status WHERE person_id = $1 AND item_id = $2",
+          [d.personId, itemId],
+        )
+      ).rows[0]?.status;
+    const factsOf = async (d: Doctor, kind: string) =>
+      (
+        await h.pool.query<{ item_ref: string; id: string }>(
+          "SELECT id, item_ref FROM learning_facts WHERE person_id = $1 AND kind = $2 ORDER BY recorded_at",
+          [d.personId, kind],
+        )
+      ).rows;
+    const kept = async (d: Doctor) =>
+      (await factsOf(d, "completion-kept")).map((f) => f.item_ref).sort();
+    const ruleChanges = async (c: BuiltCourse) =>
+      (
+        await h.pool.query<{
+          subject: string;
+          scope_kind: string;
+          earned_progress: string;
+          before: { requiredEvents: { eventId: string }[] };
+          after: { requiredEvents: { eventId: string }[] };
+        }>(
+          "SELECT * FROM learning_rule_changes WHERE scope_id = $1 ORDER BY at",
+          [c.courseId],
+        )
+      ).rows;
+    async function pathOf(
+      c: BuiltCourse,
+      d?: Doctor,
+    ): Promise<LearningCoursePath> {
+      const r = await call<LearningCoursePath>(
+        h,
+        "GET",
+        `/learning/courses/${c.courseSlug}/path`,
+        d?.headers,
+      );
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body;
+    }
+    async function marksOf(
+      c: BuiltCourse,
+      d?: Doctor,
+    ): Promise<Record<string, Partial<LearningLessonEvent>>> {
+      const { events: list } = (await pathOf(c, d)).modules[0]!.lessons[0]!;
+      return Object.fromEntries(
+        list.map(({ id, card: _card, ...rest }) => [id, rest]),
+      );
+    }
+
+    async function finisher(c: BuiltCourse): Promise<Doctor> {
+      const d = await doctor(h);
+      for (const l of c.lessons) await finishLesson(h, l, d.headers);
+      return d;
+    }
+
+    /** Waits until `task` settled or a backend waits for an advisory lock; says which. */
+    async function settledOrBlocked(
+      task: Promise<unknown>,
+    ): Promise<"settled" | "blocked"> {
+      let done = false;
+      void task.then(
+        () => (done = true),
+        () => (done = true),
+      );
+      const deadline = Date.now() + 10_000;
+      while (Date.now() < deadline) {
+        if (done) return "settled";
+        const { rows } = await h.pool.query(
+          `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+        );
+        if (rows.length > 0) return "blocked";
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error("neither settled nor blocked");
+    }
+
+    // ── EARS-62, EARS-63 — what meets a requirement ─────────────────────────
+
+    it("024 EARS-62: a required event holds the course alone; attendance recorded later completes it, a withdrawn mark turns it back, and none of it reaches 025", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      await added(c.lessonId, event);
+      await settled(c);
+      const d = await finisher(c);
+      expect(await status(d, c.lessonId)).toBe("done");
+      expect(await status(d, c.moduleId)).toBe("done");
+      expect(await status(d, c.courseId)).not.toBe("done");
+
+      const reg = await register(d, event);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      const points = async () =>
+        (
+          await h.pool.query(
+            "SELECT 1 FROM points_facts WHERE person_id = $1",
+            [d.personId],
+          )
+        ).rows.length;
+      const before = await points();
+      await marks.setAttendance(event, reg, DAY, true);
+      expect(await status(d, c.courseId)).toBe("done");
+      const [fact] = await factsOf(d, "event-attended");
+      const { rows } = await h.pool.query(
+        "SELECT cause_kind, cause_id FROM learning_node_status WHERE person_id = $1 AND item_id = $2",
+        [d.personId, c.courseId],
+      );
+      expect(rows).toEqual([{ cause_kind: "fact", cause_id: fact!.id }]);
+
+      await marks.setAttendance(event, reg, DAY, false);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      expect(await status(d, c.moduleId)).toBe("done");
+      expect(await points()).toBe(before);
+    });
+
+    it("024 EARS-63: participation older than the requirement meets it; attending starts nobody on the course", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      const [d, stranger] = [await finisher(c), await doctor(h)];
+      await attend(d, event);
+      expect(
+        await previewed(c.lessonId, {
+          change: "add",
+          eventId: event,
+          participation: "required",
+        }),
+      ).toEqual({ affectedDoctors: 0, toDone: 0, toNotDone: 0 });
+      await added(c.lessonId, event, { earnedProgress: "require-again" });
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+      expect(await kept(d)).toEqual([]);
+
+      await attend(stranger, event);
+      expect(await status(stranger, c.courseId)).toBeUndefined();
+      // The participation is there once they learn.
+      await finishLesson(h, c, stranger.headers);
+      expect(await status(stranger, c.courseId)).toBe("done");
+    });
+
+    it("024 EARS-63: an online share below the module's `club.onlinePresenceShare` does not count; lowering it completes the course with no new fact", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent("live", -2);
+      await added(c.lessonId, event);
+      await settled(c);
+      const [less, enough] = [await finisher(c), await finisher(c)];
+      await beat(less, event, 60);
+      await beat(enough, event, 75);
+      await events.closeRoom(event, null);
+      expect(await status(less, c.courseId)).not.toBe("done");
+      expect(await status(enough, c.courseId)).toBe("done");
+      const facts = await factsOf(less, "event-attended");
+      expect(facts).toHaveLength(1);
+
+      const saved = await setRules(h, "module", c.moduleId, {
+        "club.onlinePresenceShare": 50,
+      });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      await ruleChangesSettled(h, c.moduleId);
+      expect(await status(less, c.courseId)).toBe("done");
+      expect(await factsOf(less, "event-attended")).toEqual(facts);
+    });
+
+    it("024 EARS-63: every event ever marked as a replacement counts, the first after a second one took its place and the replacement of a replacement", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      const row = await added(c.lessonId, event);
+      await settled(c);
+      const first = await replaced(event);
+      const second = await replaced(event);
+      const third = await replaced(second);
+      for (const id of [first, second, third]) {
+        const d = await finisher(c);
+        expect(await status(d, c.courseId)).not.toBe("done");
+        await attend(d, id);
+        expect(await status(d, c.courseId)).toBe("done");
+        // By its own replacement: the event's entry reads as attended.
+        expect((await marksOf(c, d))[row]!.attendance).toBe("recorded");
+      }
+      const other = await finisher(c);
+      await attend(other, await seedEvent());
+      expect(await status(other, c.courseId)).not.toBe("done");
+    });
+
+    // ── EARS-65 — a change of what the course requires ──────────────────────
+
+    it("024 EARS-65: on a once-published course only a rules editor changes what is required, a course editor its optional events; before the first publish both are the course editor's", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const event = await seedEvent();
+      const refused = (
+        res: { status: number; body: Problem },
+        code: string,
+      ) => {
+        expect(res.status, JSON.stringify(res.body)).toBe(403);
+        expect(res.body.errorCode).toBe(code);
+      };
+      const RULES = "LEARNING_RULES_EDITOR_REQUIRED";
+      const COURSE = "PLATFORM_ADMIN_REQUIRED";
+      const authority = async () =>
+        (await lessonOf(c.lessonId)).body.requirementsAuthority;
+
+      expect(await authority()).toBe("course-editor");
+      refused(await add(c.lessonId, event, {}, rulesEditor), COURSE);
+      const ok = await add(c.lessonId, event, {}, courseEditor);
+      expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+      expect(await ruleChanges(c)).toEqual([]);
+      const required = ok.body.events[0]!.id;
+
+      // Published and withdrawn again: still the rules editor's.
+      await publish(h, c);
+      await setLessonState(c.lessonId, "unpublish");
+      expect(await authority()).toBe("rules-editor");
+      const other = await seedEvent();
+      const optional: Setting = { participation: "optional" };
+      refused(await add(c.lessonId, other, {}, courseEditor), RULES);
+      refused(await set(c.lessonId, required, optional, courseEditor), RULES);
+      refused(await remove(c.lessonId, required, courseEditor), RULES);
+      refused(
+        await admin<Problem>(
+          h,
+          "POST",
+          `/lessons/${c.lessonId}/events/preview`,
+          {
+            payload: { change: "remove", lessonEventId: required },
+            sid: courseEditor,
+          },
+        ),
+        RULES,
+      );
+      refused(await add(c.lessonId, other, optional, rulesEditor), COURSE);
+      const plain = await add(c.lessonId, other, optional, courseEditor);
+      expect(plain.status, JSON.stringify(plain.body)).toBe(201);
+      const plainId = plain.body.events[1]!.id;
+      refused(await remove(c.lessonId, plainId, rulesEditor), COURSE);
+      expect(await ruleChanges(c)).toEqual([]);
+
+      const now = await set(
+        c.lessonId,
+        plainId,
+        { participation: "required" },
+        rulesEditor,
+      );
+      expect(now.status, JSON.stringify(now.body)).toBe(200);
+      expect(await ruleChanges(c)).toHaveLength(1);
+      expect((await remove(c.lessonId, plainId, rulesEditor)).status).toBe(200);
+      expect(await ruleChanges(c)).toHaveLength(2);
+      // The same setting again changes no requirement.
+      const same = await set(
+        c.lessonId,
+        required,
+        { participation: "required" },
+        courseEditor,
+      );
+      expect(same.status, JSON.stringify(same.body)).toBe(200);
+      expect(await ruleChanges(c)).toHaveLength(2);
+    });
+
+    it("024 EARS-65: the dialog counts what the save does; «keep» keeps the credit of the course alone", async () => {
+      const c = await buildCourse(h);
+      const [d, attended, learning] = [
+        await finisher(c),
+        await finisher(c),
+        await doctor(h),
+      ];
+      const started = await call(
+        h,
+        "POST",
+        "/me/learning/facts",
+        learning.headers,
+        {
+          eventId: `e2e-${randomUUID()}`,
+          stepId: c.videoId,
+          source: "web",
+          kind: "position",
+          data: { positionSec: 5 },
+        },
+      );
+      expect(started.status, JSON.stringify(started.body)).toBe(200);
+      const event = await seedEvent();
+      await attend(attended, event);
+      expect(
+        await previewed(c.lessonId, {
+          change: "add",
+          eventId: event,
+          participation: "required",
+        }),
+      ).toEqual({ affectedDoctors: 1, toDone: 0, toNotDone: 1 });
+      // The question writes nothing.
+      expect((await lessonOf(c.lessonId)).body.events).toEqual([]);
+      expect(await ruleChanges(c)).toEqual([]);
+
+      await added(c.lessonId, event);
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+      expect(await kept(d)).toEqual([c.courseId]);
+      expect(await kept(attended)).toEqual([]);
+      expect(await ruleChanges(c)).toMatchObject([
+        {
+          subject: "required-events",
+          scope_kind: "course",
+          earned_progress: "keep",
+          before: { requiredEvents: [] },
+          after: { requiredEvents: [{ eventId: event }] },
+        },
+      ]);
+    });
+
+    it("024 EARS-65: «require again» re-judges the course's own credit alone, an earlier kept one included; kept lessons stay done", async () => {
+      const c = await buildCourse(h);
+      const d = await finisher(c);
+      // Every credit of an earlier change: the lesson's, module's and course's.
+      for (const [kind, id] of [
+        ["lesson", c.lessonId],
+        ["module", c.moduleId],
+        ["course", c.courseId],
+      ] as const) {
+        const harder = await setRules(h, kind, id, {
+          [`completion.${kind}`]: { condition: "manual-mark" },
+        });
+        expect(harder.status, JSON.stringify(harder.body)).toBe(200);
+        await ruleChangesSettled(h, id);
+      }
+      const credits = await kept(d);
+      expect(credits).toEqual([c.lessonId, c.moduleId, c.courseId].sort());
+
+      const event = await seedEvent();
+      expect(
+        await previewed(c.lessonId, {
+          change: "add",
+          eventId: event,
+          participation: "required",
+        }),
+      ).toEqual({ affectedDoctors: 1, toDone: 0, toNotDone: 1 });
+      await added(c.lessonId, event, { earnedProgress: "require-again" });
+      await settled(c);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      expect(await status(d, c.lessonId)).toBe("done");
+      expect(await status(d, c.moduleId)).toBe("done");
+      expect(await kept(d)).toEqual(credits);
+    });
+
+    it("024 EARS-65: a required event taken out completes the course of the doctors it held", async () => {
+      const c = await buildCourse(h);
+      const row = await added(c.lessonId, await seedEvent());
+      await settled(c);
+      const d = await finisher(c);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      expect(
+        await previewed(c.lessonId, { change: "remove", lessonEventId: row }),
+      ).toEqual({ affectedDoctors: 1, toDone: 1, toNotDone: 0 });
+      const out = await remove(
+        c.lessonId,
+        row,
+        undefined,
+        "?earnedProgress=require-again",
+      );
+      expect(out.status, JSON.stringify(out.body)).toBe(200);
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+      expect((await ruleChanges(c)).at(-1)!.earned_progress).toBe(
+        "require-again",
+      );
+    });
+
+    it("024 EARS-65: on an unpublished lesson the change is recorded as «keep» and moves nobody; the lesson's publish puts it in effect and keeps the earned course", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      const d = await finisher(c);
+      await setLessonState(c.lessonId, "unpublish");
+      const event = await seedEvent();
+      expect(
+        await previewed(c.lessonId, {
+          change: "add",
+          eventId: event,
+          participation: "required",
+        }),
+      ).toEqual({ affectedDoctors: 0, toDone: 0, toNotDone: 0 });
+      await added(c.lessonId, event, { earnedProgress: "require-again" });
+      await settled(c);
+      expect(await ruleChanges(c)).toMatchObject([
+        {
+          subject: "required-events",
+          earned_progress: "keep",
+          after: { requiredEvents: [{ eventId: event }] },
+        },
+      ]);
+      expect(await kept(d)).toEqual([]);
+
+      await setLessonState(c.lessonId, "publish");
+      expect(await kept(d)).toEqual([c.courseId]);
+      const late = await finisher(c);
+      expect(await status(late, c.moduleId)).toBe("done");
+      expect(await status(late, c.courseId)).not.toBe("done");
+    });
+
+    it("024 EARS-31: a change of the required events whose recompute was cut short is finished by the resume", async () => {
+      const c = await buildCourse(h);
+      const d = await finisher(c);
+      await added(c.lessonId, await seedEvent(), {
+        earnedProgress: "require-again",
+      });
+      await settled(c);
+      await h.pool.query(
+        "UPDATE learning_node_status SET status = 'done' WHERE person_id = $1 AND item_id = $2",
+        [d.personId, c.courseId],
+      );
+      await h.pool.query(
+        "UPDATE learning_rule_changes SET recomputed_at = NULL WHERE scope_id = $1",
+        [c.courseId],
+      );
+      expect(await resumeRuleChanges(deps)).toBeGreaterThanOrEqual(1);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      await settled(c);
+      expect((await pathOf(c, d)).requiredEventsLeft).toBe(1);
+    });
+
+    // ── EARS-63 — substitutes ───────────────────────────────────────────────
+
+    it("024 EARS-63: a substitute is refused WHILE the required event or a substitute it has can still be attended, and on each wrong target, nothing changed", async () => {
+      const c = await buildCourse(h, { publish: false, lessons: 2 });
+      const ahead = await seedEvent();
+      const required = await added(c.lessonId, ahead);
+      const optional = await added(c.lessonId, await seedEvent(), {
+        participation: "optional",
+      });
+      const elsewhere = await added(
+        c.lessons[1]!.lessonId,
+        await seedEvent("ended", -48),
+      );
+      const stands = await seedEvent();
+      const refusal = async (substituteForId: string, message: string) => {
+        const before = await lessonOf(c.lessonId);
+        const res = await add(c.lessonId, stands, { substituteForId });
+        expect(res.status, message).toBe(400);
+        expect(res.body.errors).toEqual([{ path: "substituteForId", message }]);
+        expect((await lessonOf(c.lessonId)).body).toEqual(before.body);
+      };
+      await refusal(required, REFUSED.requiredStillAttendable);
+      for (const to of [
+        "state = 'draft'",
+        "state = 'live'",
+        // Long past its end: the staff close it first.
+        "starts_at = now() - interval '48 hours'",
+      ]) {
+        await setEvent(ahead, to);
+        await refusal(required, REFUSED.requiredStillAttendable);
+      }
+      await refusal(optional, REFUSED.substituteTargetOptional);
+      await refusal(elsewhere, REFUSED.substituteTargetUnknown);
+      await refusal(randomUUID(), REFUSED.substituteTargetUnknown);
+
+      await setEvent(ahead, "state = 'ended'");
+      const next = await seedEvent();
+      const substitute = await added(c.lessonId, next, {
+        substituteForId: required,
+      });
+      await refusal(required, REFUSED.substituteStillAttendable);
+      await refusal(substitute, REFUSED.substituteTargetIsSubstitute);
+
+      for (const over of [
+        CANCELLED,
+        "state = 'hidden', cancelled_from = NULL, cancellation_reason = NULL",
+        "state = 'published', starts_at = now() - interval '48 hours'",
+      ]) {
+        await setEvent(next, over);
+        const again = await add(c.lessonId, stands, {
+          substituteForId: required,
+        });
+        expect(again.status, JSON.stringify(again.body)).toBe(201);
+        const out = await remove(c.lessonId, again.body.events.at(-1)!.id);
+        expect(out.status, JSON.stringify(out.body)).toBe(200);
+      }
+    });
+
+    it("024 EARS-65: a required event with substitutes is neither made optional, removed nor attached to another; once they are detached it is", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const required = await added(c.lessonId, await seedEvent("ended", -48));
+      const other = await added(c.lessonId, await seedEvent("ended", -48));
+      const substitute = await added(c.lessonId, await seedEvent(), {
+        substituteForId: required,
+      });
+      const attached = [
+        { path: "participation", message: REFUSED.substitutesAttached },
+      ];
+      const optional: Setting = { participation: "optional" };
+      const made = await set(c.lessonId, required, optional);
+      expect(made.status).toBe(400);
+      expect(made.body.errors).toEqual(attached);
+      const removed = await remove(c.lessonId, required);
+      expect(removed.status).toBe(400);
+      expect(removed.body.errors).toEqual(attached);
+      const nested = await set(c.lessonId, required, {
+        participation: "required",
+        substituteForId: other,
+      });
+      expect(nested.body.errors).toEqual([
+        { path: "substituteForId", message: REFUSED.substituteHasSubstitutes },
+      ]);
+      const own = await set(c.lessonId, other, {
+        participation: "required",
+        substituteForId: other,
+      });
+      expect(own.body.errors).toEqual([
+        { path: "substituteForId", message: REFUSED.substituteOfItself },
+      ]);
+
+      const detached = await set(c.lessonId, substitute, optional);
+      expect(detached.status, JSON.stringify(detached.body)).toBe(200);
+      expect(
+        detached.body.events.find((e) => e.id === substitute),
+      ).toMatchObject({ participation: "optional", substituteForId: null });
+      expect((await remove(c.lessonId, required)).status).toBe(200);
+    });
+
+    it("024 EARS-63: participation in a substitute, or in its replacement, meets the requirement, and the reads say by which event", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent("ended", -48);
+      const required = await added(c.lessonId, event);
+      const stand = await seedEvent();
+      const substitute = await added(c.lessonId, stand, {
+        substituteForId: required,
+      });
+      await settled(c);
+      const [d, later, itself] = [
+        await finisher(c),
+        await finisher(c),
+        await finisher(c),
+      ];
+      const waiting = await marksOf(c, d);
+      expect(waiting[required]).toEqual({
+        participation: "required",
+        attendance: "not-recorded",
+        awaitingReplacement: false,
+        hasSubstitute: true,
+      });
+      expect(waiting[substitute]).toEqual({
+        participation: "required",
+        attendance: "not-recorded",
+        awaitingReplacement: false,
+        hasSubstitute: false,
+      });
+      // A guest reads the same.
+      expect(await marksOf(c)).toEqual(waiting);
+      expect((await pathOf(c, d)).requiredEventsLeft).toBe(1);
+      expect((await pathOf(c)).requiredEventsLeft).toBeUndefined();
+
+      await attend(d, stand);
+      await attend(itself, event);
+      await attend(later, await replaced(stand));
+      for (const [who, met, other] of [
+        [d, substitute, required],
+        [later, substitute, required],
+        [itself, required, substitute],
+      ] as const) {
+        expect(await status(who, c.courseId)).toBe("done");
+        const read = await marksOf(c, who);
+        expect(read[met]!.attendance).toBe("recorded");
+        expect(read[other]!.attendance).toBe("met-by-other");
+        expect((await pathOf(c, who)).requiredEventsLeft).toBeUndefined();
+      }
+    });
+
+    it("024 EARS-64: a cancelled required event awaits its replacement until doctors see one", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      const row = await added(c.lessonId, event);
+      const awaiting = async () => (await marksOf(c))[row]!.awaitingReplacement;
+      expect(await awaiting()).toBe(false);
+      await setEvent(event, CANCELLED);
+      expect(await awaiting()).toBe(true);
+      const replacement = await replaced(event);
+      expect(await awaiting()).toBe(false);
+      await setEvent(replacement, "state = 'draft'");
+      expect(await awaiting()).toBe(true);
+    });
+
+    // ── EARS-65 — needs action, the mark by hand ────────────────────────────
+
+    it("024 EARS-65: a required event needs action, with the reason and whether a substitute is allowed, WHILE nothing that meets it can be attended", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const event = await seedEvent();
+      const id = await added(c.lessonId, event);
+      const optional = await added(c.lessonId, await seedEvent("ended", -48), {
+        participation: "optional",
+      });
+      const action = async (row = id) =>
+        (await lessonOf(c.lessonId)).body.events.find((e) => e.id === row)!
+          .needsAction;
+      expect(await action()).toBeNull();
+      expect(await action(optional)).toBeNull();
+      const cases: [string, string, boolean][] = [
+        ["state = 'draft'", "draft", false],
+        [
+          "state = 'live', starts_at = now() - interval '48 hours'",
+          "still-on-air",
+          false,
+        ],
+        ["state = 'published'", "passed", true],
+        ["state = 'ended'", "passed", true],
+        ["state = 'hidden'", "hidden", true],
+        [CANCELLED, "cancelled", true],
+        ["audience = 'experts'", "experts-only", true],
+        ["record_status = 'retired', deleted_at = now()", "removed", true],
+      ];
+      for (const [to, reason, substituteAllowed] of cases) {
+        await setEvent(event, to);
+        expect(await action(), to).toEqual({ reason, substituteAllowed });
+      }
+      const stand = await seedEvent();
+      const substitute = await added(c.lessonId, stand, {
+        substituteForId: id,
+      });
+      expect(await action()).toBeNull();
+      await setEvent(stand, "state = 'ended'");
+      expect(await action()).toEqual({
+        reason: "passed",
+        substituteAllowed: true,
+      });
+      expect(await action(substitute)).toBeNull();
+    });
+
+    it("024 EARS-65: a rules editor records one doctor's participation by hand with one audit row; a repeat changes nothing; each refusal names its field", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent("ended", -48);
+      const row = await added(c.lessonId, event);
+      await settled(c);
+      const d = await finisher(c);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      const { rows: accounts } = await h.pool.query<{ email: string }>(
+        "SELECT email FROM users WHERE id = $1",
+        [d.personId],
+      );
+      const { email } = accounts[0]!;
+      const mark = (id: string, to: string, sid = rulesEditor) =>
+        admin<Problem & { recorded?: boolean }>(
+          h,
+          "POST",
+          `/lesson-events/${id}/marks`,
+          { payload: { email: to }, sid },
+        );
+      expect((await mark(row, email, courseEditor)).status).toBe(403);
+      const unknown = await mark(row, `nobody-${randomUUID()}@ds.test`);
+      expect(unknown.status).toBe(400);
+      expect(unknown.body.errors).toEqual([
+        { path: "email", message: REFUSED.accountUnknown },
+      ]);
+      const optional = await added(c.lessonId, await seedEvent(), {
+        participation: "optional",
+      });
+      const wrong = await mark(optional, email);
+      expect(wrong.status).toBe(400);
+      expect(wrong.body.errors).toEqual([
+        { path: "lessonEventId", message: REFUSED.markOfNotRequired },
+      ]);
+      expect((await mark(randomUUID(), email)).status).toBe(404);
+      expect(await factsOf(d, "manual-mark")).toEqual([]);
+
+      const first = await mark(row, email);
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      expect(first.body).toEqual({ lessonEventId: row, recorded: true });
+      expect(await status(d, c.courseId)).toBe("done");
+      expect((await marksOf(c, d))[row]!.attendance).toBe("recorded");
+      const again = await mark(row, email);
+      expect(again.status).toBe(200);
+      expect(again.body).toEqual({ lessonEventId: row, recorded: false });
+      expect(await factsOf(d, "manual-mark")).toHaveLength(1);
+      const audit = await h.pool.query<{
+        subject_id: string | null;
+        metadata: Record<string, unknown>;
+      }>(
+        `SELECT subject_id, metadata FROM audit_ledger
+          WHERE event_type = 'learning.event_participation_marked' AND metadata->>'aggregateId' = $1`,
+        [row],
+      );
+      expect(audit.rows).toEqual([
+        {
+          subject_id: expect.any(String),
+          metadata: expect.objectContaining({
+            personId: d.personId,
+            attendedEventId: event,
+          }),
+        },
+      ]);
+      expect(JSON.stringify(audit.rows)).not.toContain(email);
+    });
+
+    // ── a change against attendance recorded meanwhile ──────────────────────
+
+    it("024 EARS-65: an event ending through another requirement never completes the course by the requirements of before a change saved meanwhile", async () => {
+      const c = await buildCourse(h);
+      const ending = await seedEvent("live", -2);
+      await added(c.lessonId, ending);
+      await settled(c);
+      const doctors = [await finisher(c), await finisher(c)];
+      for (const d of doctors) await beat(d, ending, 90);
+      const next = await seedEvent();
+
+      // The end goes doctor by doctor; the first one's own 025 fact comes after
+      // their evaluation read the course, before the second doctor's.
+      const [first] = doctors.map((d) => d.personId).sort();
+      const points = h.app.get(PointsEngine, { strict: false });
+      const record = points.record.bind(points);
+      let change: ReturnType<typeof add> | undefined;
+      let met: string | undefined;
+      const spy = vi
+        .spyOn(points, "record")
+        .mockImplementation(async (tx, fact) => {
+          if (fact.type === "attendance.confirmed" && fact.personId === first) {
+            change = add(c.lessonId, next, { earnedProgress: "require-again" });
+            met = await settledOrBlocked(change);
+          }
+          return record(tx, fact);
+        });
+      try {
+        await events.closeRoom(ending, null);
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await change!).status).toBe(201);
+      await settled(c);
+      for (const d of doctors) {
+        expect((await pathOf(c, d)).requiredEventsLeft).toBe(1);
+        expect(await status(d, c.courseId)).not.toBe("done");
+      }
+      expect(met).toBe("blocked");
+    });
+
+    it("024 EARS-65: a change of the requirements, and the publish of a lesson with one, wait for the club events of the course too, a replaced one that credits a doctor included", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      const [replacedClub, club] = [await seedEvent(), await seedEvent()];
+      const setClub = async (clubEventId: string) => {
+        const course = await admin<{
+          modules: { id: string; version: number }[];
+        }>(h, "GET", `/courses/${c.courseId}`);
+        const r = await admin(h, "PATCH", `/modules/${c.moduleId}`, {
+          payload: { clubEventId },
+          ifMatch: `W/"${course.body.modules[0]!.version}"`,
+        });
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+      };
+      await setClub(replacedClub);
+      await attend(await doctor(h), replacedClub);
+      await setClub(club);
+
+      async function waitsFor<T>(
+        event: string,
+        run: () => Promise<T>,
+      ): Promise<T> {
+        const client = await h.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query(
+            "SELECT pg_advisory_xact_lock_shared(hashtext($1))",
+            [`learning:event:${event}`],
+          );
+          const task = run();
+          expect(await settledOrBlocked(task)).toBe("blocked");
+          await client.query("COMMIT");
+          return await task;
+        } finally {
+          await client.query("ROLLBACK");
+          client.release();
+        }
+      }
+      for (const event of [club, replacedClub]) {
+        const required = await seedEvent();
+        const res = await waitsFor(event, () => add(c.lessonId, required));
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+      }
+      await settled(c);
+      await setLessonState(c.lessonId, "unpublish");
+      await waitsFor(club, () => setLessonState(c.lessonId, "publish"));
+    });
+
+    it("024 EARS-65: a mark still being saved while its event becomes required keeps the doctor's completion", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      const d = await finisher(c);
+      const reg = await register(d, event);
+      const producer = h.app.get(LearningAttendanceProducer, { strict: false });
+      const sync = producer.syncOffline.bind(producer);
+      let change: ReturnType<typeof add> | undefined;
+      let met: string | undefined;
+      const spy = vi
+        .spyOn(producer, "syncOffline")
+        .mockImplementation(async (tx, input) => {
+          const afterCommit = await sync(tx, input);
+          change = add(c.lessonId, event, { earnedProgress: "require-again" });
+          met = await settledOrBlocked(change);
+          return afterCommit;
+        });
+      try {
+        await marks.setAttendance(event, reg, DAY, true);
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await change!).status).toBe(201);
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+      expect(met).toBe("blocked");
+    });
+
+    it("024 EARS-65: a mark arriving while its event becomes required waits for the change and completes the course by it", async () => {
+      const c = await buildCourse(h);
+      // The change takes its events in ascending id: held at the last one, it
+      // already has the first.
+      const [event, last] = [randomUUID(), randomUUID()].sort() as [
+        string,
+        string,
+      ];
+      await seedEvent("published", 24, event);
+      await seedEvent("published", 24, last);
+      await added(c.lessonId, last);
+      await settled(c);
+      const d = await finisher(c);
+      await attend(d, last);
+      const reg = await register(d, event);
+      const client = await h.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          "SELECT pg_advisory_xact_lock_shared(hashtext($1))",
+          [`learning:event:${last}`],
+        );
+        const change = add(c.lessonId, event, {
+          earnedProgress: "require-again",
+        });
+        expect(await settledOrBlocked(change)).toBe("blocked");
+        const mark = marks.setAttendance(event, reg, DAY, true);
+        const early = await Promise.race([
+          mark.then(() => "saved"),
+          new Promise((r) => setTimeout(() => r("waits"), 500)),
+        ]);
+        expect(early).toBe("waits");
+        await client.query("COMMIT");
+        expect((await change).status).toBe(201);
+        await mark;
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+    });
+  },
+);

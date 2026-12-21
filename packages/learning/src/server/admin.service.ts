@@ -139,6 +139,7 @@ import type { LearningSchoolOpenedNotice } from "./deps.js";
 import {
   type LearningAfterCommit,
   LearningAttendanceProducer,
+  lockCourseAttendance,
   lockEventsExclusive,
 } from "./attendance.js";
 import {
@@ -160,7 +161,6 @@ import {
 } from "./lesson-event-change.js";
 import {
   lessonEventRows,
-  metBy,
   requirementsOf,
   requirementsRecord,
   type LessonEventRow,
@@ -1320,6 +1320,13 @@ export class LearningAdminService {
         })
         .where(eq(learningModules.id, moduleId))
         .returning();
+      // The replaced club too: an end of it that credits this module is over
+      // before a change of the course's requirements looks for its events.
+      if (current.clubEventId && row!.clubEventId !== current.clubEventId)
+        await lockEventsExclusive(
+          tx,
+          [current.clubEventId, row!.clubEventId].flatMap((id) => id ?? []),
+        );
       // 024 EARS-3 — doctors who already attended the new club are credited.
       if (row!.clubEventId && row!.clubEventId !== current.clubEventId)
         afterCommit = await this.attendance.linkClub(tx, {
@@ -1568,6 +1575,15 @@ export class LearningAdminService {
       const row = await this.bumpLesson(tx, lessonId, expectedVersion, {
         state,
       });
+      // EARS-62 — the lesson's required events count from its publish on.
+      const lessonEvents = await lessonEventRows(tx, [lessonId]);
+      if (lessonEvents.some((e) => e.participation === "required")) {
+        await this.authorityIn(tx, "lesson", lessonId, true);
+        await lockCourseAttendance(tx, owner.course.id, [
+          ...(await this.otherEventRows(tx, owner.course.id, lessonId)),
+          ...lessonEvents,
+        ]);
+      }
       // Owner D16 — a lesson republished changed on a once-published course keeps
       // its doctors' earned completion: what was done and would no longer be
       // gets a `completion-kept` fact (EARS-31; no fact changed or removed).
@@ -1893,14 +1909,15 @@ export class LearningAdminService {
       );
       let ruleChange: LearningRecordedRuleChange | null = null;
       if (requires) {
+        const { course } = (await courseOfLesson(tx, lessonId))!;
+        const others = await this.otherEventRows(tx, course.id, lessonId);
         // Attendance recorded meanwhile is either read here or reads this change.
-        await lockEventsExclusive(
-          tx,
-          (await requirementsOf(tx, [...before, ...after])).flatMap(metBy),
-        );
+        await lockCourseAttendance(tx, course.id, [
+          ...others,
+          ...before,
+          ...after,
+        ]);
         if (authority === "rules-editor") {
-          const course = (await courseOfLesson(tx, lessonId))!.course;
-          const others = await this.otherEventRows(tx, course.id, lessonId);
           ruleChange = await recordRuleChange(tx, {
             change: await this.requirementChange(tx, lessonId, after),
             before: requirementsRecord([...others, ...before]),

@@ -21,7 +21,12 @@ import {
   scopesOf,
   type LoadedCourse,
 } from "./repository.js";
-import { rowsMetBy } from "./required-events.js";
+import {
+  metBy,
+  requirementsOf,
+  rowsMetBy,
+  type LessonEventRow,
+} from "./required-events.js";
 import { doctorsOnCourse } from "./rule-change.js";
 
 // 024 EARS-3, EARS-63 (024-design §13.4 «The fact») — the one producer of the
@@ -38,10 +43,11 @@ import { doctorsOnCourse } from "./rule-change.js";
 // requirement of. A change of those requirements holds the event exclusive too.
 //
 // Locks, in this order in every path: the event (shared by the writers of
-// attendance, exclusive for a module taking it as its club and for a lesson
-// changing what it requires, so neither misses the other), the doctor on the event (concurrent marks), then per doctor every
-// course concerned, in ascending course id, and only after all of them the 025
-// accounts (the projector's points fact).
+// attendance; exclusive for a module changing its club, and for a change of
+// what a course requires on every event that may evaluate the course, so
+// neither misses the other), the doctor on the event (concurrent marks), then
+// per doctor every course concerned, in ascending course id, and only after all
+// of them the 025 accounts (the projector's points fact).
 
 /** Run after COMMIT: the 025 publications and the in-process events. */
 export type LearningAfterCommit = () => Promise<void>;
@@ -477,6 +483,47 @@ export async function lockEventsExclusive(
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtext(${eventLock(eventId)}))`,
     );
+}
+
+/**
+ * EARS-62, EARS-65 — hold every event whose attendance may evaluate the course
+ * while what it requires changes: an event being ended keeps the course as it
+ * read it once, so one missed here would project from the old requirements.
+ * They are the events that meet a requirement of `rows` (the course's event
+ * rows before and after the change, whatever the state of their lesson) and
+ * the clubs of its modules, a replaced one too WHILE it credits a doctor. The
+ * caller holds the course row; the module rows held here keep their clubs.
+ */
+export async function lockCourseAttendance(
+  tx: LearningTx,
+  courseId: string,
+  rows: readonly LessonEventRow[],
+): Promise<void> {
+  const modules = await tx
+    .select({ id: learningModules.id, club: learningModules.clubEventId })
+    .from(learningModules)
+    .where(eq(learningModules.courseId, courseId))
+    .orderBy(learningModules.id)
+    .for("share");
+  const credited = await tx
+    .selectDistinct({
+      eventId: sql<string>`${learningFacts.data}->>'event'`,
+    })
+    .from(learningFacts)
+    .where(
+      and(
+        eq(learningFacts.kind, "club-attended"),
+        inArray(
+          learningFacts.itemRef,
+          modules.map((m) => m.id),
+        ),
+      ),
+    );
+  await lockEventsExclusive(tx, [
+    ...(await requirementsOf(tx, rows)).flatMap(metBy),
+    ...modules.flatMap((m) => m.club ?? []),
+    ...credited.map((c) => c.eventId),
+  ]);
 }
 
 function inOrder(

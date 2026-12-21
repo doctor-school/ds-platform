@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@ds/auth-flow": "workspace:*",
-    "next": "16.4.1",
+    "next": "16.4.5",
     "tsx": "^4.23.13",
     "vitest": "^4.1.12"
   }

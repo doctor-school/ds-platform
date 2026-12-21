@@ -457,7 +457,7 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
     }
   });
 
-  test("044 EARS-34: after the event is moved to another date the participant card shows the mark of the former day and clears it", async ({
+  test("044 EARS-34: after the event is moved to another date the participant card shows the mark of the former day, clears it and keeps its history", async ({
     page,
   }) => {
     test.skip(!eventId, "depends on the first-day marks above");
@@ -510,5 +510,29 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
     await former.getByText(DAY_1_SHORT).click();
     expect((await answered).status()).toBe(200);
     await expect(desk.getByTestId("attendance-former")).toHaveCount(0);
+
+    // EARS-36 — the cleared former day stays in the card's history.
+    const panel = desk.getByTestId("participant-card-panel");
+    const history = panel.getByTestId(`participant-card-history-${DAY_1}`);
+    for (const [name, width] of [
+      ["desktop", 1280],
+      ["mobile", 390],
+    ] as const) {
+      await desk.setViewportSize({ width, height: 900 });
+      await desk.reload();
+      await expect(panel.getByTestId("participant-card")).toBeVisible();
+      await expect(panel.getByTestId("attendance-former")).toHaveCount(0);
+      await panel.getByText(/^История отметок/).click();
+      await expect(history).toContainText("прежний день мероприятия");
+      await expect(
+        history.getByTestId("participant-card-history-entry").last(),
+      ).toContainText("снял");
+      await history.scrollIntoViewIfNeeded();
+      for (const palette of ["light", "dark"] as const) {
+        await setPalette(desk, palette);
+        await shot(desk, `attendance-former-history-${name}-${palette}`);
+      }
+      await setPalette(desk, "light");
+    }
   });
 });

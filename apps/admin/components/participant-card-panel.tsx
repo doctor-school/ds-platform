@@ -213,7 +213,7 @@ function ParticipantMeta({ card }: { card: CongressParticipantCard }) {
  * the questionnaire, the consent and the letter; the per-day mark history —
  * secondary — collapsed at the end.
  */
-function CardFacts({
+export function CardFacts({
   card,
   eventId,
   onMarked,
@@ -401,7 +401,9 @@ function DayHistory({ day }: { day: CongressParticipantDay }) {
       data-testid={`participant-card-history-${day.day}`}
     >
       <h4 className={SECONDARY}>
-        {day.former ? formatRosterDay(day.day) : congressDayLongLabel(day.day)}
+        {day.former
+          ? t("historyFormerDay", { date: formatRosterDay(day.day) })
+          : congressDayLongLabel(day.day)}
       </h4>
       {day.history.length === 0 ? (
         <p className="text-sm text-foreground">{t("historyEmpty")}</p>

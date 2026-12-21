@@ -894,7 +894,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await ledgerRows(moved)).toEqual(ledger);
     });
 
-    it("044 EARS-34.19: clearing one former day keeps the attendance fact while another mark stands; clearing the last withdraws it; a repeated clear changes nothing", async () => {
+    it("044 EARS-34.19: clearing one former day keeps the attendance fact while another mark stands; clearing the last withdraws it; the card keeps the history of both; a repeated clear changes nothing", async () => {
       expect(await attendedFacts(moved)).toEqual(["event-attended"]);
 
       const first = await mark(admin.headers, slugMoved, moved, JUNE_1, false);
@@ -917,6 +917,26 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await movedRow(moved)).attendance).toEqual([
         { day: JUNE_9, present: false },
       ]);
+      // EARS-36 — who cleared a former mark, and when, stays readable.
+      const opened = await card(admin.headers, slugMoved, moved);
+      expect(
+        opened.attendance.map(({ history, ...day }) => ({
+          ...day,
+          history: history.map((entry) => entry.present),
+        })),
+      ).toEqual([
+        { day: JUNE_9, present: null, history: [] },
+        { day: JUNE_1, present: false, former: true, history: [true, false] },
+        { day: JUNE_2, present: false, former: true, history: [true, false] },
+      ]);
+      const { rows: actors } = await pool.query<{ name: string }>(
+        "SELECT coalesce(nullif(trim(display_name), ''), email::text) AS name FROM users WHERE zitadel_sub = $1",
+        [admin.sub],
+      );
+      expect(opened.attendance[2]!.history[1]).toMatchObject({
+        actor: actors[0]!.name,
+        source: "admin-ui",
+      });
       const ledger = await ledgerRows(moved);
       expect(ledger.at(-1)).toEqual({
         event_type: "data.registration_attendance.update",

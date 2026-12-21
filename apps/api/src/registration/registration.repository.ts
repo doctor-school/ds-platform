@@ -1049,8 +1049,8 @@ export class RegistrationRepository {
    *   count a shared phone.
    * - Consents are the participant's congress sign-up consent rows.
    * - Attendance is the current `registration_attendance` value per configured
-   *   day (`null` = never marked) and per former day still marked (EARS-34),
-   *   plus the day's 010 audit history ({@link findAttendanceHistory}).
+   *   day (`null` = never marked) and per former day that has a stored mark,
+   *   cleared ones included (EARS-34), plus the day's 010 audit history ({@link findAttendanceHistory}).
    *
    * `account_created_by_intake` is deliberately never selected (EARS-36).
    */
@@ -1118,10 +1118,7 @@ export class RegistrationRepository {
       .from(registrationAttendance)
       .where(eq(registrationAttendance.registrationId, registrationId));
     const currentByDay = new Map(current.map((c) => [c.day, c.present]));
-    const markedFormerDays = formerDays(
-      current.filter((c) => c.present).map((c) => c.day),
-      congressDays,
-    );
+    const storedFormerDays = formerDays(currentByDay.keys(), congressDays);
     const history = await this.findAttendanceHistory(
       registrationId,
       row.registeredAt,
@@ -1158,9 +1155,9 @@ export class RegistrationRepository {
           present: currentByDay.get(day) ?? null,
           history: history.get(day) ?? [],
         })),
-        ...markedFormerDays.map((day): CongressParticipantDay => ({
+        ...storedFormerDays.map((day): CongressParticipantDay => ({
           day,
-          present: true,
+          present: currentByDay.get(day) ?? null,
           former: true,
           history: history.get(day) ?? [],
         })),

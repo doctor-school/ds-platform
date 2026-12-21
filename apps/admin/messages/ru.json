@@ -2534,6 +2534,7 @@
       "attendanceTitle": "Присутствие",
       "historySummary": "История отметок ({count})",
       "historyEmpty": "Отметок не было.",
+      "historyFormerDay": "{date} — прежний день мероприятия",
       "historyEntry": "{actor} — {at} МСК — {change}",
       "historyMarked": "отметил",
       "historyCleared": "снял",

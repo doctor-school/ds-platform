@@ -4,14 +4,14 @@ const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
 /**
- * 044 EARS-34 — the marked days the event no longer has (it was moved after
- * they were marked), ascending.
+ * 044 EARS-34 — of the given days, those the event no longer has (it was moved
+ * after they were marked), ascending.
  */
 export function formerDays(
-  marked: Iterable<string>,
+  days: Iterable<string>,
   eventDays: readonly string[],
 ): string[] {
-  return [...marked].filter((day) => !eventDays.includes(day)).sort();
+  return [...days].filter((day) => !eventDays.includes(day)).sort();
 }
 
 /**

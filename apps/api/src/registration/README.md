@@ -284,7 +284,8 @@ never a widening of the one above:
     and then narrowed to the row, exactly as the default roster list reads it)
     and, per day of
     the event, the current mark (`null` = never marked) plus its `history`
-    of changes.
+    of changes. A former day with a stored mark follows (`former: true`), a
+    cleared one included: its history is all that is left to read.
   - **History = the 010 audit.** The first reader of `audit_ledger`: the
     `data.registration_attendance.*` rows whose `metadata.pk.registration_id`
     is this registration, from `registeredAt` on (partition pruning), oldest

@@ -33,7 +33,7 @@ import { putCongressAttendance } from "@/providers/data-provider";
  * A mark on a day the event no longer has (`former`) stands in its own labelled
  * group below, with the year, since the event may have moved to the same date of
  * another one. Its box only clears: once unchecked it stays disabled until the
- * re-read list drops it.
+ * re-read drops it; a former day whose mark is cleared has no box.
  */
 export function AttendanceCell({
   eventId,
@@ -93,7 +93,7 @@ export function AttendanceCell({
   }
 
   const formerDays = attendance.flatMap((mark) =>
-    mark.former ? [mark.day] : [],
+    mark.former && mark.present ? [mark.day] : [],
   );
   const box = (
     day: string,

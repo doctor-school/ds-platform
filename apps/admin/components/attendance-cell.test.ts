@@ -52,12 +52,13 @@ describe("044 EARS-34 the «Присутствие» cell and former days", () =
     );
   });
 
-  it("044 EARS-34: a former day without a mark cannot be set", () => {
+  it("044 EARS-34: a former day whose mark is cleared has no box", () => {
     const html = render([
       { day: "2027-06-09", present: false },
       { day: "2027-06-01", present: false, former: true },
     ]);
-    expect(box(html, "2027-06-01")).toMatch(/ disabled=""/);
+    expect(box(html, "2027-06-01")).toBeUndefined();
+    expect(html).not.toContain("attendance-former");
   });
 
   it("044 EARS-34: a registrant with no former mark sees only the event's days", () => {

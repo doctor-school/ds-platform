@@ -106,8 +106,9 @@ export const CongressParticipantCardSchema = z.strictObject({
   confirmationMail: CongressParticipantMailSchema,
   possibleDuplicate: z.boolean(),
   /**
-   * One entry per day of the event, in day order, then the former days the
-   * participant is still marked on (`former: true`, EARS-34).
+   * One entry per day of the event, in day order, then the former days that
+   * have a stored mark (`former: true`, EARS-34); a cleared one is here for its
+   * history alone.
    */
   attendance: z.array(CongressParticipantDaySchema),
 });

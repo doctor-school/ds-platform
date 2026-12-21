@@ -85,7 +85,7 @@ const DARK_INIT = () => {
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-const NAMED = /участвовали в обязательн/;
+const NAMED = /участвовали (в|во всех) обязательн/;
 const MUST =
   "Без участия курс не завершится. Урок можно пройти и без него.";
 const MET = "Участие в событии засчитано для завершения курса.";
@@ -289,6 +289,13 @@ test("024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits
         `Все уроки пройдены. Курс завершится после участия в ${which} — тогда удостоверение станет доступно.`,
         { exact: true },
       );
+    // The outline row is where the path says the document's state in words.
+    const documentRow = (state: string) =>
+      doctor.getByRole("link", {
+        name: `Документ по итогам. ${state}`,
+        exact: true,
+      });
+    await expect(documentRow("Закрыт")).toBeVisible();
     await expect(left("обязательных событиях")).toBeVisible();
     await expect(doctor.getByText(NAMED).first()).toBeVisible();
     await screen(doctor, "path-several-left");
@@ -331,10 +338,12 @@ test("024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits
       .filter({ hasText: missed.title })
       .getByRole("button", { name: "Назначить другое событие" })
       .click();
+    // The way out leads to the picker: focus lands on it, the staff member opens it.
+    const picker = editor.locator("#lesson-event");
+    await expect(picker).toBeFocused();
+    await picker.press("Enter");
     await editor
-      .locator(
-        `[id="${await editor.locator("#lesson-event").getAttribute("aria-controls")}"]`,
-      )
+      .locator(`[id="${await picker.getAttribute("aria-controls")}"]`)
       .getByRole("combobox")
       .fill(substitute.title);
     await editor
@@ -363,9 +372,7 @@ test("024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits
     );
     await expect(eventRow(doctor, missed.title)).not.toContainText(/Участие/);
     await expect(doctor.getByText(/^Все уроки пройдены\. Курс/)).toHaveCount(0);
-    await expect(doctor.locator("#node-document")).toHaveAccessibleName(
-      /Пройден$/,
-    );
+    await expect(documentRow("Пройден")).toBeVisible();
     await screen(doctor, "path-done");
     await openLesson(j, 1);
     await screen(doctor, "step-met-by-substitute");

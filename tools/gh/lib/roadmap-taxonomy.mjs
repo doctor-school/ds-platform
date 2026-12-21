@@ -63,7 +63,9 @@ export const FALLBACK_MILESTONE = "Platform ops & hardening";
  * `track:migration` = moving the old Doctor.School platform's doctors onto DS
  * Platform, a track that closes with the move itself (#4289);
  * `track:requests` = a request from a colleague, partner or user that the owner
- * has accepted, wherever on the platform it lands (#4809).
+ * has accepted, wherever on the platform it lands (#4809);
+ * `track:dependencies` = component updates, vulnerability fixes and regular
+ * version checks (#4936).
  */
 export const TRACK_LABELS = [
   "track:academy",
@@ -71,12 +73,12 @@ export const TRACK_LABELS = [
   "track:platform",
   "track:migration",
   "track:requests",
+  "track:dependencies",
 ];
 
 /**
  * Track label ↔ the Russian milestone-name prefix of that track's releases.
- * `track:platform` and `track:requests` have no releases of their own — they
- * home on the fallback milestone — so they are deliberately absent.
+ * Tracks without releases of their own are deliberately absent here.
  */
 export const TRACK_MILESTONE_PREFIXES = Object.freeze({
   "track:academy": "Академия",

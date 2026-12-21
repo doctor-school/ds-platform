@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { GROOM_TRACKS } from "../../backlog-triage";
 import {
+  TRACK_QUEUES_PATH,
   parseTrackQueues,
   renderTracksSection,
   resolveTrackQueues,
@@ -61,6 +64,15 @@ const parsed = () => {
 };
 
 describe("track-queues reader (#3942)", () => {
+  it("keeps bootstrap queues aligned with the triage taxonomy (#4936)", () => {
+    const file = new URL(`../../../${TRACK_QUEUES_PATH}`, import.meta.url);
+    const parsed = parseTrackQueues(readFileSync(file, "utf8"));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.tracks.map((t) => t.label).sort()).toEqual(
+      [...GROOM_TRACKS].sort(),
+    );
+  });
+
   it("parses per-track goal + ordered Issue numbers, keyed by any track name", () => {
     const p = parseTrackQueues(FILE.replace("doctor:", "mobile:"));
     expect(p.ok).toBe(true);

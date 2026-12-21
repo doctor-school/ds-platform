@@ -434,7 +434,7 @@ END $agent_ro$;
 DO $agent_ro$ BEGIN
   GRANT SELECT (id, subject, earned_progress, at, recomputed_at) ON public.learning_rule_changes TO agent_ro_owner;
   CREATE VIEW agent_ro.learning_rule_changes AS
-    SELECT id, earned_progress, at, recomputed_at
+    SELECT id, subject, earned_progress, at, recomputed_at
     FROM public.learning_rule_changes;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.learning_rule_changes is not re-created: %', SQLERRM;

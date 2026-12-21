@@ -33,6 +33,8 @@ function eventRow(
     position: n * 10,
     participation: "optional",
     hiddenReason: null,
+    substituteForId: null,
+    needsAction: null,
     event: {
       id: `60000000-0000-4000-8000-00000000000${n}`,
       slug: `e-${n}`,

@@ -14,10 +14,9 @@ import type {
   LearningStatusReason,
 } from "@ds/schemas";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import {
-  evaluateCourse,
-  type LearningCourseEvaluator,
-  type LearningEvaluation,
+import type {
+  LearningCourseEvaluator,
+  LearningEvaluation,
 } from "../evaluator/evaluator.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
@@ -32,14 +31,17 @@ import {
   courseOfLesson,
   courseOfModule,
   courseOfStep,
+  evaluateLoaded,
   loadCourseTree,
   loadFactRecords,
   loadFacts,
   loadLayersFor,
   requireAgainChanges,
   scopesOf,
+  type LearningRuleChangeSubject,
   type LoadedCourse,
 } from "./repository.js";
+import type { LearningRequirement } from "./required-events.js";
 
 // 024 EARS-24, EARS-31 (024-design §5) — a rule change on a published course.
 // The preview evaluates every affected doctor's facts under the old and the new
@@ -103,10 +105,39 @@ export async function governedCoursesUnder(
   return opts.lock ? query.for("update") : query;
 }
 
-/** The doctors holding any fact on a course's items. */
+/**
+ * What a rule change replaces (EARS-31, EARS-65): the values of one scope, or
+ * the requirements the events of a course's published lessons make.
+ */
+export type LearningRuleChangeOf =
+  | {
+      subject: "settings";
+      kind: LearningScopeKind;
+      scopeId: string;
+      values: LearningSettingValues;
+    }
+  | {
+      subject: "required-events";
+      courseId: string;
+      requirements: LearningRequirement[];
+    };
+
+const scopeOf = (
+  change: LearningRuleChangeOf,
+): {
+  subject: LearningRuleChangeSubject;
+  kind: LearningScopeKind;
+  scopeId: string;
+} =>
+  change.subject === "settings"
+    ? { subject: "settings", kind: change.kind, scopeId: change.scopeId }
+    : { subject: change.subject, kind: "course", scopeId: change.courseId };
+
+/** The doctors holding any fact on a course's items (of `among`, when given). */
 export async function doctorsOnCourse(
   db: Handle,
   loaded: LoadedCourse,
+  among?: readonly string[],
 ): Promise<string[]> {
   const stepIds = loaded.steps.map((s) => s.id);
   const itemIds = [
@@ -119,9 +150,14 @@ export async function doctorsOnCourse(
     .selectDistinct({ personId: learningFacts.personId })
     .from(learningFacts)
     .where(
-      or(
-        stepIds.length > 0 ? inArray(learningFacts.stepId, stepIds) : undefined,
-        inArray(learningFacts.itemRef, itemIds),
+      and(
+        among ? inArray(learningFacts.personId, [...among]) : undefined,
+        or(
+          stepIds.length > 0
+            ? inArray(learningFacts.stepId, stepIds)
+            : undefined,
+          inArray(learningFacts.itemRef, itemIds),
+        ),
       ),
     );
   return rows.map((r) => r.personId);
@@ -212,44 +248,57 @@ interface DoctorAssessment extends LearningStatusDiff {
 }
 
 /**
- * Evaluate every affected doctor under the old and the new values of one
- * scope. With `rejudge` (a «require again» change, and the preview) the new
+ * Evaluate every affected doctor before and after one change. With `rejudge` (a «require again» change, and the preview) the new
  * side no longer counts the earlier kept credits this change covers (EARS-31);
  * without it («keep») the saved side also holds every item that would stop
  * being done, as its `completion-kept` fact will.
  */
 async function assess(
   db: Handle,
-  kind: LearningScopeKind,
-  scopeId: string,
-  values: LearningSettingValues,
+  change: LearningRuleChangeOf,
   now: Date,
   rejudge: boolean,
 ): Promise<DoctorAssessment[]> {
   const out: DoctorAssessment[] = [];
+  const scope = scopeOf(change);
+  const { kind, scopeId } = scope;
   for (const course of await governedCoursesUnder(db, kind, scopeId)) {
     const loaded = await loadCourseTree(db, course, true);
     const kinds = kindsOf(loaded);
     const oldLayers = await loadLayersFor(db, scopesOf(loaded));
-    const newLayers = oldLayers.withValues(kind, scopeId, values);
+    const old = { loaded, layers: oldLayers };
+    const next =
+      change.subject === "settings"
+        ? {
+            loaded,
+            layers: oldLayers.withValues(kind, scopeId, change.values),
+          }
+        : {
+            loaded: { ...loaded, requirements: change.requirements },
+            layers: oldLayers,
+          };
+    // The facts of both sides: an event only one of them requires counts there.
+    const read = {
+      ...loaded,
+      requirements: [...loaded.requirements, ...next.loaded.requirements],
+    };
     const changes = await requireAgainChanges(db, [loaded]);
     const changesAfter = rejudge
-      ? [...changes, { kind, scopeId, at: now }]
+      ? [...changes, { ...scope, at: now }]
       : changes;
     const doctors = await doctorsOnCourse(db, loaded);
     for (let i = 0; i < doctors.length; i += ASSESS_BATCH) {
       const batch = doctors.slice(i, i + ASSESS_BATCH);
-      const records = await loadFactRecords(db, batch, [loaded]);
+      const records = await loadFactRecords(db, batch, [read]);
       for (const personId of batch) {
         const own = records.get(personId)?.[0] ?? [];
         const run = (
-          layers: LearningLayers,
+          side: { loaded: LoadedCourse; layers: LearningLayers },
           counted: Parameters<typeof countingFacts>[2],
           kept: readonly string[] = [],
         ) =>
-          evaluateCourse({
-            course: loaded.model,
-            layers,
+          evaluateLoaded({
+            ...side,
             facts: [
               ...countingFacts(own, loaded, counted),
               ...kept.map((itemId) => ({
@@ -259,12 +308,12 @@ async function assess(
             ],
             now,
           }).evaluation;
-        const before = run(oldLayers, changes);
-        const after = run(newLayers, changesAfter);
+        const before = run(old, changes);
+        const after = run(next, changesAfter);
         const diff = diffEvaluations(before, after);
         const saved =
           !rejudge && diff.lostDone.length > 0
-            ? run(newLayers, changesAfter, diff.lostDone)
+            ? run(next, changesAfter, diff.lostDone)
             : after;
         out.push({
           personId,
@@ -292,15 +341,13 @@ async function assess(
  */
 export async function previewRuleChange(
   db: Handle,
-  kind: LearningScopeKind,
-  scopeId: string,
-  values: LearningSettingValues,
+  change: LearningRuleChangeOf,
   now: Date,
 ): Promise<LearningRuleChangePreview> {
   const affected = new Set<string>();
   const toDone = new Set<string>();
   const toNotDone = new Set<string>();
-  for (const d of await assess(db, kind, scopeId, values, now, true)) {
+  for (const d of await assess(db, change, now, true)) {
     if (d.changed) affected.add(d.personId);
     if (d.gainedDone) toDone.add(d.personId);
     if (d.lostDone.length > 0) toNotDone.add(d.personId);
@@ -320,7 +367,7 @@ export interface LearningRecordedRuleChange {
 }
 
 /**
- * EARS-31 — inside the saving transaction, BEFORE the layer is written: the
+ * EARS-31 — inside the saving transaction, BEFORE the change is written: the
  * `learning_rule_changes` row, under «keep» the `completion-kept` facts, and
  * the status-reason anchor (EARS-24) of every item the saved change moves off
  * done or locks again. A change that moves no doctor's status is recorded
@@ -329,30 +376,25 @@ export interface LearningRecordedRuleChange {
 export async function recordRuleChange(
   tx: LearningTx,
   input: {
-    kind: LearningScopeKind;
-    scopeId: string;
-    before: LearningSettingValues;
-    after: LearningSettingValues;
+    change: LearningRuleChangeOf;
+    /** The values, or the course's requirements, as the row records them. */
+    before: object;
+    after: object;
     earnedProgress: LearningEarnedProgress;
     actorSub: string | null;
     now: Date;
   },
 ): Promise<LearningRecordedRuleChange> {
   const keep = input.earnedProgress === "keep";
-  const assessed = await assess(
-    tx,
-    input.kind,
-    input.scopeId,
-    input.after,
-    input.now,
-    !keep,
-  );
+  const assessed = await assess(tx, input.change, input.now, !keep);
+  const scope = scopeOf(input.change);
   const recompute = assessed.some((d) => d.moves);
   const [change] = await tx
     .insert(learningRuleChanges)
     .values({
-      scopeKind: input.kind,
-      scopeId: input.scopeId,
+      subject: scope.subject,
+      scopeKind: scope.kind,
+      scopeId: scope.scopeId,
       before: input.before,
       after: input.after,
       earnedProgress: input.earnedProgress,
@@ -449,8 +491,8 @@ export async function recomputeRuleChange(
       const records = await loadFactRecords(deps.db, batch, [loaded]);
       const projected = await projectionOf(deps.db, batch, kindsOf(loaded));
       for (const personId of batch) {
-        const live = evaluateCourse({
-          course: loaded.model,
+        const live = evaluateLoaded({
+          loaded,
           layers,
           facts: countingFacts(
             records.get(personId)?.[0] ?? [],
@@ -464,8 +506,8 @@ export async function recomputeRuleChange(
           await lockPersonCourse(tx, personId, course.id);
           const facts = await loadFacts(tx, personId, loaded);
           const at = now();
-          const { evaluator, evaluation } = evaluateCourse({
-            course: loaded.model,
+          const { evaluator, evaluation } = evaluateLoaded({
+            loaded,
             layers,
             facts,
             now: at,
@@ -620,7 +662,9 @@ export async function keepRepublishedCompletion(
     input.lessonId,
     input.moduleId,
     input.course.id,
-    ...loaded.steps.filter((s) => s.lessonId === input.lessonId).map((s) => s.id),
+    ...loaded.steps
+      .filter((s) => s.lessonId === input.lessonId)
+      .map((s) => s.id),
   ];
   const rows = await tx
     .select({
@@ -644,8 +688,8 @@ export async function keepRepublishedCompletion(
   const layers = await loadLayersFor(tx, scopesOf(loaded));
   for (const [personId, done] of donePerPerson) {
     const facts = await loadFacts(tx, personId, loaded);
-    const { evaluation } = evaluateCourse({
-      course: loaded.model,
+    const { evaluation } = evaluateLoaded({
+      loaded,
       layers,
       facts,
       now: input.now,
@@ -719,6 +763,8 @@ export async function lessonStatusReasons(
       and(
         eq(learningNodeStatus.personId, personId),
         inArray(learningNodeStatus.itemId, [...lessonIds]),
+        // EARS-62 — a change of the required events moves no lesson.
+        eq(learningRuleChanges.subject, "settings"),
       ),
     );
   for (const { itemId, whileLocked, change } of rows) {

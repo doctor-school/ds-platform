@@ -13,6 +13,7 @@ import {
   LearningLessonReadSchema,
   LearningModuleAdminSchema,
   LearningPresetListSchema,
+  LearningLessonEventMarkSchema,
   LearningPresetSchema,
   LearningRuleChangePreviewSchema,
   LearningSchoolAdminDetailSchema,
@@ -103,6 +104,9 @@ export class LearningScopeRulesDto extends createZodDto(
   LearningScopeRulesSchema,
 ) {}
 export class LearningPresetDto extends createZodDto(LearningPresetSchema) {}
+export class LearningLessonEventMarkDto extends createZodDto(
+  LearningLessonEventMarkSchema,
+) {}
 export class LearningRuleChangePreviewDto extends createZodDto(
   LearningRuleChangePreviewSchema,
 ) {}

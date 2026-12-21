@@ -1264,6 +1264,7 @@ export const LearningCourseCompositionSchema = LearningCourseAdminSchema.extend(
             steps: true,
             courseSteps: true,
             events: true,
+            requirementsAuthority: true,
           }),
         ),
       }),

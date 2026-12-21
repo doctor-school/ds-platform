@@ -110,7 +110,10 @@ export async function registerSchoolInterest(
       .insert(learningSchoolInterests)
       .values({ personId, schoolId, state: "active", registeredAt: now })
       .onConflictDoUpdate({
-        target: [learningSchoolInterests.personId, learningSchoolInterests.schoolId],
+        target: [
+          learningSchoolInterests.personId,
+          learningSchoolInterests.schoolId,
+        ],
         set: { state: "active", registeredAt: now, withdrawnAt: null },
         setWhere: ne(learningSchoolInterests.state, "active"),
       })
@@ -153,8 +156,7 @@ export async function withdrawSchoolInterest(
         ),
       )
       .returning();
-    if (!row)
-      throw new LearningServerError("NOT_FOUND", "no active interest");
+    if (!row) throw new LearningServerError("NOT_FOUND", "no active interest");
     return toInterest(row);
   });
 }
@@ -208,7 +210,10 @@ export async function claimSchoolOpenedNotices(
       schoolState: learningSchools.state,
     })
     .from(learningCourses)
-    .innerJoin(learningSchools, eq(learningSchools.id, learningCourses.schoolId))
+    .innerJoin(
+      learningSchools,
+      eq(learningSchools.id, learningCourses.schoolId),
+    )
     .where(eq(learningCourses.id, courseId));
   if (!course || course.schoolState !== "published") return [];
   const [other] = await tx

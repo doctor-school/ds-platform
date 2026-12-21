@@ -25,6 +25,7 @@ import {
   type ObjectStorage,
 } from "../storage/storage.types.js";
 import { DoctorEventsModule } from "../storefront/doctor-events.module.js";
+import { eventHasPassed, eventIsStillOnAir } from "../events/still-to-come.js";
 import { DoctorEventsService } from "../storefront/doctor-events.service.js";
 import { MediaSlotRegistry } from "../taxonomy/index.js";
 import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
@@ -119,6 +120,10 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
         events,
         eventCards: {
           cardsByIds: (ids, now) => doctorEvents.cardsByIds(ids, now),
+        },
+        eventClock: {
+          hasPassed: eventHasPassed,
+          isStillOnAir: eventIsStillOnAir,
         },
         readerOf,
         notices: learningNoticeSender(

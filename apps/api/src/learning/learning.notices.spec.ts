@@ -21,7 +21,9 @@ function fakeDb(rows: Promise<Array<{ id: string; email: string | null }>>) {
   } as unknown as Parameters<typeof learningNoticeSender>[0];
 }
 
-const env = { DOCTOR_PUBLIC_ORIGIN: "https://doctor.ds.test" } as NodeJS.ProcessEnv;
+const env = {
+  DOCTOR_PUBLIC_ORIGIN: "https://doctor.ds.test",
+} as NodeJS.ProcessEnv;
 
 function logger() {
   return { warn: vi.fn(), error: vi.fn() };

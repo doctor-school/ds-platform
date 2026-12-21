@@ -2263,6 +2263,8 @@ export async function runSlotCommand({
   effects,
   databaseExists: mainDatabaseExists,
   shaInMain: mainContainsSha,
+  // #4914: an operator suite holds slot `main` right now.
+  mainHeld = false,
 }) {
   if (options.command === "down") {
     // A teardown needs NO golden identities: it must stay possible on a box where the
@@ -2290,7 +2292,7 @@ export async function runSlotCommand({
     op: "golden-identities",
     label: "converge the golden identities",
     // #4914: one slot replaces accounts, so two converges never delete the same one.
-    replaceLongHistories: options.slot === "main",
+    replaceLongHistories: options.slot === "main" && !mainHeld,
   });
   // Straight after the IdP: until it is done, every slot holds the replaced subject.
   await effects.alignSubjects(subjects);
@@ -2312,14 +2314,7 @@ export async function runSlotCommand({
 
   // #4914: this run seeded its database and wrote the subjects file from what the IdP
   // held at its start; `main` may have replaced an account since.
-  const settleSubjects = async () =>
-    effects.alignSubjects(
-      await effects.idp({
-        op: "golden-subjects",
-        label: "read the golden subjects again",
-        goldenSubjects: subjects,
-      }),
-    );
+  const settleSubjects = () => effects.alignSubjects(subjects);
 
   if (options.command === "reset-identities") {
     const plan = planResetIdentities({
@@ -3270,6 +3265,12 @@ function realEffects(
     step?.durable
       ? runDurableStep(STAGE_1, { ...step.durable, script, label: step.label, retryFailed })
       : streamed(script, step);
+  const idpClient = async () =>
+    createIdpClient({
+      fetch: globalThis.fetch,
+      baseUrl: resolveIdpBaseUrl(boxEnv),
+      pat: await readIdpPat(),
+    });
   return {
     sql: (statement, step) =>
       run(
@@ -3418,7 +3419,7 @@ function realEffects(
       }),
     alignSubjects: (subjects) =>
       alignGoldenSubjects({
-        subjects,
+        readSubjects: async () => readCurrentSubjects({ client: await idpClient(), subjects }),
         readFile: () => readRootFile(GOLDEN_SUBJECTS_PATH),
         writeFile: (contents) =>
           sshScript(STAGE_1, remoteWriteScript(GOLDEN_SUBJECTS_PATH, contents, 0o644), {
@@ -3440,11 +3441,7 @@ function realEffects(
         log: (line) => console.log(line),
       }),
     idp: async (step) => {
-      const client = createIdpClient({
-        fetch: globalThis.fetch,
-        baseUrl: resolveIdpBaseUrl(boxEnv),
-        pat: await readIdpPat(),
-      });
+      const client = await idpClient();
       const projectName = boxEnv.IDP_PROJECT_NAME || undefined;
       const appName = boxEnv.IDP_APP_NAME || undefined;
       const log = (line) => console.log(line);
@@ -3473,9 +3470,6 @@ function realEffects(
           log,
         });
         return undefined;
-      }
-      if (step.op === "golden-subjects") {
-        return readCurrentSubjects({ client, subjects: step.goldenSubjects });
       }
       const passwordState = {
         read: () => readRootFile(GOLDEN_PASSWORD_STATE_PATH),
@@ -3674,6 +3668,14 @@ async function main() {
     }
     if (hold.note) console.log(hold.note);
   }
+  // #4914: `reset-identities main` stays possible under a hold, as before, but then
+  // it replaces no account under the running suite.
+  let mainHeld = false;
+  if (options.slot === "main" && options.command === "reset-identities") {
+    const text = await sshCapture(STAGE_1, readHoldScript());
+    mainHeld = Boolean(convergeHoldCheck({ text, now: Date.now(), command: options.command }).refusal);
+    if (mainHeld) console.log("# a suite holds slot main: accounts with a long history are kept this time");
+  }
   const boxEnv = await readBoxEnvFile(STAGE_ENV_FILE);
   const liveSlots = await readLiveSlots();
   const effects = realEffects(boxEnv, {
@@ -3731,6 +3733,7 @@ async function main() {
       databaseExists: () => boxDatabaseExists(slotDatabaseName("main")),
       // A THUNK too: asked only for slot `main` off the box (#3125).
       shaInMain: (sha) => shaInOriginMain(sha),
+      mainHeld,
     }),
   );
 }

@@ -1024,10 +1024,18 @@ an external IdP, an unknown method or no clear answer keeps the account: the log
 `kept`, with the reason, and the converge goes on. Neither the seed nor a suite gives these
 accounts a phone; one added by hand is not carried over, and the log says so.
 
+One account at a time is deleted and created again. When a parallel converge creates it
+first, that account is taken over. While an operator suite holds slot `main`
+(`e2e:stage main`), `reset-identities main` replaces nothing and says so; `up`, `sync` and
+`reset` refuse altogether.
+
 Right after that, `golden-subjects.mjs` moves the new id into `users.zitadel_sub` of
 `ds_golden` and of every `ds_main` / `ds_pr_<N>`; `users.id` stays, so the seeded data
-stays attached. In each database it drops the old id's sessions and sign-in records.
-`golden-subjects.env` is written last. The audit ledger keeps the old id: it is append-only.
+stays attached. In each database it drops the old id's sessions and, where the table
+exists (`ds_golden` may be older than it), its sign-in records. Every converge of any slot
+asks each database whether it is current, after the accounts and again at its end, and
+moves only to ids the IdP confirms at that moment. `golden-subjects.env` is an output, not
+a proof: older branches write it too. The audit ledger keeps the old id: it is append-only.
 
 **What a run on a slot sees meanwhile.** Between the delete and the end of the alignment
 (seconds) a signed-in replaced doctor is signed out, and signing in again fails, because
@@ -1035,9 +1043,9 @@ the slot's row still names the old id. Afterwards sign-in works without a restar
 run that loses its session this way is repeated, not investigated. The other accounts are
 not affected.
 
-**Recovery.** A converge that died half-way is finished by the next converge of any slot: a
-deleted account is absent, so it is created, and a `golden-subjects.env` that differs from
-the IdP starts the alignment again. To do it at once:
+**Recovery.** A converge that died half-way is finished by the next converge, of any slot,
+that has this code: a deleted account is absent, so it is created, and a database that
+still holds an old id is moved. To do it at once:
 
 ```bash
 pnpm stage:slot reset-identities main

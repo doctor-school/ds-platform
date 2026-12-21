@@ -1177,54 +1177,76 @@ async function deleteObstacle(client, account, live) {
 }
 
 /**
- * Delete the replaceable accounts past {@link GOLDEN_EVENT_LIMIT}. Deleting is all it
- * does: the ordinary converge that follows finds the account absent and creates it, and
- * so does any later converge when this one dies in between.
+ * Whether this account is to be replaced now: its history is past
+ * {@link GOLDEN_EVENT_LIMIT} and nothing stands between it and a delete. A kept account
+ * past the limit is logged with the reason.
  */
-async function removeLongHistories({ client, accounts, existing, env, log }) {
-  for (const account of accounts) {
-    const live = existing[account.username];
-    if (!live || !GOLDEN_RECREATE_KEYS.includes(account.key)) continue;
-    let past;
-    try {
-      past = await hasEventPast(client, live.userId, GOLDEN_EVENT_LIMIT);
-    } catch (err) {
-      log(`  ⚠ ${account.username} kept: its events could not be counted (${err.message})`);
-      continue;
-    }
-    if (!past) continue;
-    // What the create needs is resolved first, so a delete is never left without one.
-    await resolveOrgId(client, env);
-    const obstacle = await deleteObstacle(client, account, live);
-    if (obstacle) {
-      log(`  ⚠ ${account.username} kept, though it holds over ${GOLDEN_EVENT_LIMIT} events: ${obstacle}`);
-      continue;
-    }
-    await client.request("DELETE", `/v2/users/${encodeURIComponent(live.userId)}`);
-    delete existing[account.username];
-    log(`  ↳ removed ${account.username}: over ${GOLDEN_EVENT_LIMIT} events — created again below`);
-    // Neither the seed nor a suite gives these accounts a phone, so none is created again.
-    if (live.hasPhone) log(`  ⚠ ${account.username} had a phone number: the new account has none`);
+async function isReplacedNow({ client, account, live, log }) {
+  if (!live || !GOLDEN_RECREATE_KEYS.includes(account.key)) return false;
+  try {
+    if (!(await hasEventPast(client, live.userId, GOLDEN_EVENT_LIMIT))) return false;
+  } catch (err) {
+    log(`  ⚠ ${account.username} kept: its events could not be counted (${err.message})`);
+    return false;
   }
+  const obstacle = await deleteObstacle(client, account, live);
+  if (obstacle) {
+    log(`  ⚠ ${account.username} kept, though it holds over ${GOLDEN_EVENT_LIMIT} events: ${obstacle}`);
+  }
+  return !obstacle;
+}
+
+const ADOPT_ATTEMPTS = 10;
+const ADOPT_WAIT_MS = 500;
+
+/**
+ * The account another converge created first, after a create that answered 409. The user
+ * search follows the write with a delay, hence the bounded wait. Anything else that
+ * holds the name is an error.
+ */
+async function adoptCreatedAccount({ client, account, wait }) {
+  for (let attempt = 1; attempt <= ADOPT_ATTEMPTS; attempt += 1) {
+    const live = await findUserByUsername(client, account.username);
+    if (
+      live?.username === account.username &&
+      live.humanEmail === account.username &&
+      (await userHolds(client, live.userId, account.username))
+    ) {
+      return live;
+    }
+    if (attempt < ADOPT_ATTEMPTS) await wait(ADOPT_WAIT_MS);
+  }
+  throw new IdpError(`the IdP refuses to create ${account.username} as existing, but does not find it`);
 }
 
 /**
- * The live golden subjects as the IdP holds them now, over `subjects` (#4914). Another
- * slot's converge may replace an account while this one runs. An account that is not
- * there exactly once is being replaced this very moment and keeps the given subject; the
- * run that replaces it aligns it.
+ * Whether the IdP holds this very user under this username. Read by id, because that
+ * read is brought up to date first, while the search may still show a removed user.
+ */
+async function userHolds(client, userId, username) {
+  const data = await client.request("GET", `/v2/users/${encodeURIComponent(userId)}`, undefined, {
+    allowStatus: [404],
+  });
+  return data?.user?.userId === userId && data.user.username === username;
+}
+
+/**
+ * The golden subjects the IdP confirms at this moment (#4914): the given ones, or the
+ * account now found under the username when another converge replaced it meanwhile. An
+ * account that is not there, because it is being replaced right now, is left out: the
+ * run that replaces it carries its new subject on.
  */
 export async function readCurrentSubjects({ client, subjects }) {
   const current = { ...subjects };
-  for (const account of GOLDEN_IDP_ACCOUNTS) {
-    if (!account.idpAccountExpected) continue;
-    const data = await client.request("POST", "/v2/users", {
-      queries: [{ emailQuery: { emailAddress: account.username } }],
-    });
-    const ids = (data?.result ?? [])
-      .filter((user) => user.username === account.username && user.userId)
-      .map((user) => user.userId);
-    if (ids.length === 1) current[account.subjectEnvVar] = ids[0];
+  for (const { idpAccountExpected, username, subjectEnvVar } of GOLDEN_IDP_ACCOUNTS) {
+    if (!idpAccountExpected) continue;
+    const given = subjects[subjectEnvVar];
+    if (given && (await userHolds(client, given, username))) continue;
+    delete current[subjectEnvVar];
+    const found = (await findUserByUsername(client, username))?.userId;
+    if (found && found !== given && (await userHolds(client, found, username))) {
+      current[subjectEnvVar] = found;
+    }
   }
   return current;
 }
@@ -1254,6 +1276,7 @@ export async function convergeGoldenIdentities({
   passwordState,
   // #4914: replace the accounts whose history is past the limit (slot `main` only).
   replaceLongHistories = false,
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   log = () => {},
 }) {
   // Fail BEFORE the first write: a converge that creates two accounts and then dies
@@ -1298,8 +1321,6 @@ export async function convergeGoldenIdentities({
     validateAccount?.(existing[account.username], { live: true });
   }
 
-  if (replaceLongHistories) await removeLongHistories({ client, accounts, existing, env, log });
-
   const readRecords = async () => {
     if (!passwordState) return {};
     try {
@@ -1312,28 +1333,13 @@ export async function convergeGoldenIdentities({
   };
   const records = await readRecords();
   const written = {};
-  for (const account of accounts) {
-    const live = existing[account.username];
-    if (!live || !account.idpAccountExpected || !passwordState) continue;
-    const reason = passwordWriteReason({
-      record: records[account.username],
-      live,
-      password: passwords[account.passwordEnvVar],
-    });
-    live.passwordCurrent = reason === null;
-    log(
-      reason === null
-        ? `  ↳ password of ${account.username} is unchanged — not written`
-        : `  ↳ password of ${account.username} is written: ${reason}`,
-    );
-  }
-
-  const { steps, subjects } = planGoldenIdentities({ accounts, existing });
-  await beforeWrite?.();
+  // The staff accounts are never shared with a parallel create: there a conflict fails.
+  const adoptConflicts = !validateAccount;
   const byKey = new Map(accounts.map((account) => [account.key, account]));
   const granted = new Set();
+  const subjects = {};
   let orgId;
-  for (const step of steps) {
+  const runStep = async (step) => {
     const account = byKey.get(step.key);
     if (step.op === "delete") {
       await client.request("DELETE", `/v2/users/${step.userId}`);
@@ -1352,7 +1358,19 @@ export async function convergeGoldenIdentities({
             ? { email: account.username, isVerified: true }
             : { email: account.username, returnCode: {} },
         },
-      });
+      }, adoptConflicts ? { allowStatus: [409] } : {});
+      if (!created && adoptConflicts) {
+        // Another slot's converge found the account absent too, and was first.
+        const live = await adoptCreatedAccount({ client, account, wait });
+        const grant = await findUserGrant(client, {
+          userId: live.userId,
+          projectId: await projectIdOnce(),
+        });
+        existing[step.username] = { ...live, grant };
+        subjects[account.subjectEnvVar] = live.userId;
+        log(`  ↳ ${step.username} was created by another converge — taken over`);
+        return;
+      }
       // Zitadel's User v2 CreateUser answers `{ id, creationDate, emailCode }` — `id`,
       // NOT the `userId` the older AddHumanUser returned (proven live, #203; the same
       // read is in apps/api/src/auth/idp/zitadel.idp.ts:441-452). `userId` stays as a
@@ -1375,6 +1393,7 @@ export async function convergeGoldenIdentities({
         const changedAt = answer?.details?.changeDate;
         written[step.username] = passwordRecord({ userId, password, changedAt });
       }
+      if (existing[step.username]) existing[step.username].passwordCurrent = true;
       log(`  ↳ password set for ${step.username} (from ${step.passwordEnvVar})`);
     } else if (step.op === "verify-email") {
       // The two-hop flip proven live in #1131: SetEmail with `isVerified` is rejected
@@ -1394,35 +1413,97 @@ export async function convergeGoldenIdentities({
       const userId = step.userId ?? existing[step.username]?.userId;
       if (!userId) throw new IdpError(`no user id to grant ${step.username} on`);
       const roles = step.roleKeys.join(", ");
-      if (step.grantId) {
+      const putRoles = async (grantId) => {
         // The authorization exists and carries the wrong roles: REPLACE its role
         // set rather than adding a second grant, which Zitadel would refuse and
         // which would leave the user holding the stale role either way.
-        await client.request(
-          "PUT",
-          `/management/v1/users/${userId}/grants/${step.grantId}`,
-          { roleKeys: step.roleKeys },
-        );
-        log(`  ↳ ${step.username} re-granted ${roles}`);
-      } else {
-        orgId ??= await resolveOrgId(client, env);
-        await client.request("POST", `/management/v1/users/${userId}/grants`, {
-          projectId: await projectIdOnce(),
-          organizationId: orgId,
+        await client.request("PUT", `/management/v1/users/${userId}/grants/${grantId}`, {
           roleKeys: step.roleKeys,
         });
+        log(`  ↳ ${step.username} re-granted ${roles}`);
+      };
+      const held = existing[step.username]?.grant;
+      if (step.grantId) {
+        await putRoles(step.grantId);
+      } else if (held && !sameSet(held.roleKeys, step.roleKeys)) {
+        await putRoles(held.id);
+      } else if (!held) {
+        orgId ??= await resolveOrgId(client, env);
+        const added = await client.request(
+          "POST",
+          `/management/v1/users/${userId}/grants`,
+          {
+            projectId: await projectIdOnce(),
+            organizationId: orgId,
+            roleKeys: step.roleKeys,
+          },
+          adoptConflicts ? { allowStatus: [409] } : {},
+        );
+        if (!added && adoptConflicts) {
+          // The converge that shares this new account granted it first.
+          const other = await findUserGrant(client, { userId, projectId: await projectIdOnce() });
+          if (!other) throw new IdpError(`the grant of ${step.username} exists, but is not found`);
+          if (!sameSet(other.roleKeys, step.roleKeys)) await putRoles(other.id);
+        }
         log(`  ↳ ${step.username} granted ${roles}`);
+      }
+      if (existing[step.username]) {
+        existing[step.username].grant = { ...held, roleKeys: [...step.roleKeys] };
       }
       granted.add(account.key);
     } else {
       throw new IdpError(`unknown golden identity step: ${step.op}`);
     }
+  };
+
+  if (replaceLongHistories) {
+    // One account at a time, each created right after its own delete: a run that stops
+    // leaves at most one absent, and the next converge creates that one.
+    for (const account of accounts) {
+      const live = existing[account.username];
+      if (!(await isReplacedNow({ client, account, live, log }))) continue;
+      // What the create needs is resolved first, so a delete is never left without one.
+      orgId ??= await resolveOrgId(client, env);
+      await client.request("DELETE", `/v2/users/${encodeURIComponent(live.userId)}`);
+      delete existing[account.username];
+      log(`  ↳ removed ${account.username}: over ${GOLDEN_EVENT_LIMIT} events — created again`);
+      // Neither the seed nor a suite gives these accounts a phone, so none is created again.
+      if (live.hasPhone) log(`  ⚠ ${account.username} had a phone number: the new account has none`);
+      const replacement = planGoldenIdentities({ accounts: [account], existing: {} });
+      for (const step of replacement.steps) await runStep(step);
+    }
   }
+
+  for (const account of accounts) {
+    const live = existing[account.username];
+    if (!live || !account.idpAccountExpected || !passwordState || live.passwordCurrent) continue;
+    const reason = passwordWriteReason({
+      record: records[account.username],
+      live,
+      password: passwords[account.passwordEnvVar],
+    });
+    live.passwordCurrent = reason === null;
+    log(
+      reason === null
+        ? `  ↳ password of ${account.username} is unchanged — not written`
+        : `  ↳ password of ${account.username} is written: ${reason}`,
+    );
+  }
+
+  const plan = planGoldenIdentities({ accounts, existing });
+  Object.assign(subjects, plan.subjects);
+  await beforeWrite?.();
+  for (const step of plan.steps) await runStep(step);
 
   if (Object.keys(written).length) {
     // Read again: another converge may have recorded other accounts meanwhile. A lost
     // record costs one repeated write, never a wrong skip.
-    await passwordState.write(renderPasswordState({ ...(await readRecords()), ...written }));
+    try {
+      await passwordState.write(renderPasswordState({ ...(await readRecords()), ...written }));
+    } catch (err) {
+      // Only an optimisation: without the record the next converge writes them again.
+      log(`  ⚠ the password state could not be written (${err.message}) — the next converge writes again`);
+    }
   }
 
   // Say so out loud when a grant was already right. «Nothing in the log» and «the

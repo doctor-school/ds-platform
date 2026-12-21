@@ -17,6 +17,7 @@ import {
 } from "./idp.mjs";
 import {
   LIST_DATABASES_STATEMENT,
+  SIGN_IN_RECORDS_STATEMENT,
   alignGoldenSubjects,
   dropSessionsArgs,
   moveSubjectsStatement,
@@ -85,10 +86,15 @@ function fakeIdp({ accounts = LIVE, events = {}, methods = {}, factors = {}, pho
     }
     if (path.endsWith("/auth_factors/_search")) return keyOf(id) in factors ? factors[keyOf(id)] : {};
     if (path.endsWith("/authentication_methods")) return { authMethodTypes: methods[keyOf(id)] ?? [PASSWORD_METHOD] };
+    if (method === "GET") {
+      const user = users.get(id);
+      return user ? { user: { userId: id, username: user.username } } : 404;
+    }
     if (method === "DELETE") {
       users.delete(id);
       return {};
     }
+    if (path === "/v2/users/new" && [...users.values()].some((u) => u.username === body.username)) return 409;
     if (path === "/v2/users/new") return { id: add(body.username, body.human.email.isVerified === true) };
     if (path.endsWith("/password")) {
       const user = users.get(id);
@@ -97,6 +103,7 @@ function fakeIdp({ accounts = LIVE, events = {}, methods = {}, factors = {}, pho
       return { details: { changeDate: user.passwordChanged } };
     }
     if (path.endsWith("/grants")) {
+      if (users.get(id).roleKeys) return 409;
       users.get(id).roleKeys = body.roleKeys;
       return {};
     }
@@ -111,18 +118,22 @@ function fakeIdp({ accounts = LIVE, events = {}, methods = {}, factors = {}, pho
       calls.push({ method: init.method, path, body });
       const failing = Object.entries(fail).find(([part]) => `${init.method} ${path}`.includes(part));
       if (failing) return { ok: false, status: failing[1] };
+      idp.before?.(init.method, path);
       const json = answer(init.method, path, body);
+      if (typeof json === "number") return { ok: false, status: json };
       return { ok: true, status: 200, json: async () => json };
     },
   });
-  return {
+  const idp = {
     client,
     users,
     calls,
+    add,
     fail,
     of: (account) => [...users.values()].find((u) => u.username === account.username),
     sent: (method, part) => calls.filter((c) => c.method === method && c.path.includes(part)),
   };
+  return idp;
 }
 
 function stateFile(text = "") {
@@ -145,6 +156,7 @@ async function converge(idp, { file, passwords = PASSWORDS, accounts = LIVE, rep
     passwords,
     passwordState: file?.state,
     replaceLongHistories,
+    wait: async () => {},
     log: (line) => lines.push(line),
   });
   return { subjects, log: lines.join("\n") };
@@ -368,14 +380,75 @@ test("a run that died between the delete and the create is finished by any next 
   assert.equal(idp.of(VERIFIED).password, PASSWORDS[VERIFIED.passwordEnvVar]);
 });
 
-test("the subjects read again follow a replacement and ignore an account not there once", async () => {
+test("each account is created right after its own delete", async () => {
+  const events = Object.fromEntries(GOLDEN_RECREATE_KEYS.map((key) => [key, 50_000]));
+  const idp = fakeIdp({ events });
+  await converge(idp, { replaceLongHistories: true });
+  const order = idp.calls
+    .filter((c) => c.method === "DELETE" || c.path === "/v2/users/new")
+    .map((c) => c.method);
+  assert.deepEqual(order, GOLDEN_RECREATE_KEYS.flatMap(() => ["DELETE", "POST"]));
+
+  // A delete that fails leaves nobody absent.
+  const failing = fakeIdp({ events });
+  const third = LIVE.find((account) => account.key === GOLDEN_RECREATE_KEYS[2]);
+  failing.fail[`DELETE /v2/users/${failing.of(third).id}`] = 500;
+  await assert.rejects(converge(failing, { replaceLongHistories: true }), IdpError);
+  assert.equal(failing.users.size, LIVE.length);
+});
+
+test("an account a parallel converge created first is taken over", async () => {
+  const idp = fakeIdp({ events: { doctorVerified: 50_000 } });
+  let other;
+  idp.before = (method, path) => {
+    if (path !== "/v2/users/new" || other) return;
+    other = idp.add(VERIFIED.username, true);
+    idp.users.get(other).roleKeys = VERIFIED.roleKeys;
+  };
+  const { subjects, log } = await converge(idp, { replaceLongHistories: true });
+  assert.equal(subjects[VERIFIED.subjectEnvVar], other);
+  assert.equal(idp.of(VERIFIED).password, PASSWORDS[VERIFIED.passwordEnvVar]);
+  assert.match(log, /was created by another converge — taken over/);
+});
+
+test("a grant the parallel converge writes in between is accepted", async () => {
+  const idp = fakeIdp({ events: { doctorVerified: 50_000 } });
+  idp.before = (method, path) => {
+    if (method === "POST" && /id-\d+\/grants$/.test(path)) idp.of(VERIFIED).roleKeys = VERIFIED.roleKeys;
+  };
+  const { subjects } = await converge(idp, { replaceLongHistories: true });
+  assert.equal(subjects[VERIFIED.subjectEnvVar], idp.of(VERIFIED).id);
+});
+
+test("a create refused for a name nobody is found under fails", async () => {
+  const idp = fakeIdp({ events: { doctorVerified: 50_000 }, fail: { "POST /v2/users/new": 409 } });
+  await assert.rejects(converge(idp, { replaceLongHistories: true }), /refuses to create .* as existing/);
+});
+
+test("a password state that cannot be written does not stop the converge", async () => {
+  const idp = fakeIdp();
+  const file = stateFile();
+  file.state.write = async () => {
+    throw new Error("disk full");
+  };
+  const { subjects, log } = await converge(idp, { file });
+  assert.equal(subjects[VERIFIED.subjectEnvVar], idp.of(VERIFIED).id);
+  assert.match(log, /could not be written \(disk full\)/);
+});
+
+test("the subjects read again are only those the IdP confirms", async () => {
   const idp = fakeIdp();
   const { subjects } = await converge(idp);
-  const moved = { ...subjects, [VERIFIED.subjectEnvVar]: "id-old", DS_GOLDEN_SUB_ADMIN: "id-kept" };
-  idp.users.delete(subjects.DS_GOLDEN_SUB_ADMIN);
-  const current = await readCurrentSubjects({ client: idp.client, subjects: moved });
-  assert.equal(current[VERIFIED.subjectEnvVar], subjects[VERIFIED.subjectEnvVar]);
-  assert.equal(current.DS_GOLDEN_SUB_ADMIN, "id-kept");
+  assert.deepEqual(await readCurrentSubjects({ client: idp.client, subjects }), subjects);
+  // Replaced by another converge: the given id is gone, the new one is found.
+  idp.users.delete(subjects[VERIFIED.subjectEnvVar]);
+  const fresh = idp.add(VERIFIED.username, true);
+  // Being replaced right now: nobody is there.
+  idp.users.delete(subjects.DS_GOLDEN_SUB_DOCTOR_VERIFIED_W1);
+  const current = await readCurrentSubjects({ client: idp.client, subjects });
+  assert.equal(current[VERIFIED.subjectEnvVar], fresh);
+  assert.ok(!("DS_GOLDEN_SUB_DOCTOR_VERIFIED_W1" in current));
+  assert.equal(current.DS_GOLDEN_SUB_ADMIN, subjects.DS_GOLDEN_SUB_ADMIN);
 });
 
 // --- the subjects on the box ----------------------------------------------------
@@ -385,10 +458,16 @@ const subjectsWith = (over = {}) => ({
   ...over,
 });
 
-/** Databases as `{ name: Set of stale subjects }` plus a record of what ran. */
-function fakeBox({ databases, file = renderGoldenSubjectsEnv(subjectsWith()), failOn = {} }) {
-  const box = { file, ran: [], databases };
-  box.effects = {
+/**
+ * Databases as `{ name: { users, signInRecords } }`: `users` maps a username to the
+ * subject its row holds (`null`: no `users` table), `signInRecords` says whether that
+ * table is there (it is not in the older `ds_golden`). A statement that names a missing
+ * table fails, as in Postgres.
+ */
+function fakeBox({ databases, idp = subjectsWith(), file = renderGoldenSubjectsEnv(subjectsWith()), failOn = {} }) {
+  const box = { idp, file, ran: [], asked: [], databases };
+  const effects = {
+    readSubjects: async () => box.idp,
     readFile: async () => box.file,
     writeFile: async (text) => {
       box.ran.push("write");
@@ -400,27 +479,47 @@ function fakeBox({ databases, file = renderGoldenSubjectsEnv(subjectsWith()), fa
     },
     query: async (database, statement) => {
       if (statement === LIST_DATABASES_STATEMENT) return Object.keys(databases).join("\r\n");
-      if (failOn[database]) {
-        failOn[database](databases);
-        throw new Error("connection lost");
+      box.asked.push(database);
+      failOn[database]?.(databases);
+      const { users, signInRecords } = databases[database];
+      if (statement === SIGN_IN_RECORDS_STATEMENT) return signInRecords ? "t\n" : "f\n";
+      if (!users) throw new Error('relation "users" does not exist');
+      if (statement.includes("sign_in_host_records") && !signInRecords) {
+        throw new Error('relation "sign_in_host_records" does not exist');
       }
-      if (statement.startsWith("SELECT")) return [...databases[database]].join("\n");
+      const wanted = [...statement.matchAll(/\('([^']+@[^']+)', '([^']+)'\)/g)];
+      const stale = [...new Map(wanted.map(([, email, sub]) => [email, sub]))].filter(
+        ([email, sub]) => users[email] && users[email] !== sub,
+      );
+      if (statement.startsWith("SELECT")) return stale.map(([email]) => users[email]).join("\n");
       box.ran.push(`update ${database}`);
-      databases[database].clear();
+      for (const [email, sub] of stale) users[email] = sub;
       return "";
     },
   };
+  box.align = () => alignGoldenSubjects({ ...effects, log: () => {} });
   return box;
 }
 
-const NEW = subjectsWith({ [VERIFIED.subjectEnvVar]: "sub-fresh" });
-const stale = () => new Set(["sub-doctorVerified"]);
+const FRESH = "sub-fresh";
+const NEW = subjectsWith({ [VERIFIED.subjectEnvVar]: FRESH });
+/** A migrated slot database, and `ds_golden` as it is on stage: no table, no worker rows. */
+const slotDb = (sub = "sub-doctorVerified") => ({
+  signInRecords: true,
+  users: Object.fromEntries(LIVE.map((a) => [a.username, a === VERIFIED ? sub : `sub-${a.key}`])),
+});
+const oldTemplate = (sub = "sub-doctorVerified") => ({
+  signInRecords: false,
+  users: { [VERIFIED.username]: sub, "golden.admin@example.test": "sub-admin" },
+});
+const held = (box, database) => box.databases[database].users[VERIFIED.username];
 
-test("a new subject reaches the template and every slot database, then the file", async () => {
+test("a new subject reaches the old template and every slot database, then the file", async () => {
   const box = fakeBox({
-    databases: { ds_golden: stale(), ds_golden_prev: stale(), ds_main: stale(), ds_pr_7: stale(), ds_pr_12: new Set(), postgres: stale(), zitadel: stale() },
+    idp: NEW,
+    databases: { ds_golden: oldTemplate(), ds_golden_prev: slotDb(), ds_main: slotDb(), ds_pr_7: slotDb(), ds_pr_12: slotDb(FRESH), ds_stage: { users: null }, postgres: { users: null }, zitadel: { users: null } },
   });
-  assert.deepEqual(await alignGoldenSubjects({ subjects: NEW, ...box.effects }), { aligned: true });
+  assert.deepEqual(await box.align(), { moved: ["ds_golden", "ds_main", "ds_pr_7"] });
   // The sessions go first: once the row has moved, nothing names the old subject.
   assert.deepEqual(box.ran, [
     "redis sub-doctorVerified",
@@ -431,46 +530,92 @@ test("a new subject reaches the template and every slot database, then the file"
     "update ds_pr_7",
     "write",
   ]);
+  for (const database of ["ds_golden", "ds_main", "ds_pr_7", "ds_pr_12"]) assert.equal(held(box, database), FRESH);
+  assert.equal(held(box, "ds_golden_prev"), "sub-doctorVerified");
+  assert.ok(!box.asked.includes("ds_stage"));
   assert.deepEqual(parseGoldenSubjectsEnv(box.file), NEW);
   box.ran.length = 0;
-  assert.deepEqual(await alignGoldenSubjects({ subjects: NEW, ...box.effects }), { aligned: false });
+  assert.deepEqual(await box.align(), { moved: [] });
   assert.deepEqual(box.ran, []);
 });
 
-test("a database that fails leaves the others done and the file old; the next run finishes", async () => {
-  const failOn = { ds_main: () => {} };
-  const box = fakeBox({ databases: { ds_golden: stale(), ds_main: stale(), ds_pr_7: stale() }, failOn });
-  const old = box.file;
-  await assert.rejects(
-    alignGoldenSubjects({ subjects: NEW, ...box.effects }),
-    /not aligned in ds_main \(connection lost\)/,
-  );
-  assert.ok(box.ran.includes("update ds_pr_7"));
-  assert.equal(box.file, old);
-  delete failOn.ds_main;
-  box.ran.length = 0;
-  await alignGoldenSubjects({ subjects: NEW, ...box.effects });
-  assert.deepEqual(box.ran, ["redis sub-doctorVerified", "update ds_main", "write"]);
+test("a replaced worker without a row in the old template is nothing to do there", async () => {
+  const idp = subjectsWith({ DS_GOLDEN_SUB_DOCTOR_VERIFIED_W1: "sub-w1-fresh" });
+  const box = fakeBox({ idp, databases: { ds_golden: oldTemplate(), ds_main: slotDb() } });
+  assert.deepEqual(await box.align(), { moved: ["ds_main"] });
 });
 
-test("a preview dropped meanwhile is not a failure, and a missing file starts an alignment", async () => {
+test("a selected database without a `users` table is an error", async () => {
+  const box = fakeBox({ idp: NEW, databases: { ds_golden: { users: null }, ds_main: slotDb() } });
+  await assert.rejects(box.align(), /not aligned in ds_golden \(relation "users" does not exist\)/);
+  assert.equal(held(box, "ds_main"), FRESH);
+});
+
+test("an interrupted alignment is finished though an older branch rewrote the file", async () => {
+  const failOn = {
+    ds_golden: () => {
+      throw new Error("connection lost");
+    },
+  };
+  const databases = { ds_golden: oldTemplate(), ds_main: slotDb(), ds_pr_7: slotDb() };
+  const box = fakeBox({ idp: NEW, databases, failOn });
+  await assert.rejects(box.align(), /not aligned in ds_golden \(connection lost\)/);
+  assert.equal(held(box, "ds_pr_7"), FRESH);
+  // The converge of an older branch: the file is current, no database is asked.
+  box.file = renderGoldenSubjectsEnv(NEW);
+  delete failOn.ds_golden;
+  databases.ds_main = slotDb();
+  assert.deepEqual(await box.align(), { moved: ["ds_golden", "ds_main"] });
+  assert.equal(held(box, "ds_golden"), FRESH);
+});
+
+test("a late run never moves a database back to a removed subject", async () => {
+  const box = fakeBox({ databases: { ds_golden: oldTemplate(), ds_main: slotDb(FRESH) }, file: renderGoldenSubjectsEnv(NEW) });
+  // Read before the replacement, moved after it: the second read is the one that counts.
+  const reads = [subjectsWith(), NEW];
+  Object.defineProperty(box, "idp", { get: () => (reads.length > 1 ? reads.shift() : reads[0]) });
+  await box.align();
+  assert.equal(held(box, "ds_main"), FRESH);
+  assert.deepEqual(parseGoldenSubjectsEnv(box.file), NEW);
+});
+
+test("an account the IdP does not confirm is left alone, and the file is not written", async () => {
+  const { [VERIFIED.subjectEnvVar]: gone, ...rest } = subjectsWith({ DS_GOLDEN_SUB_ADMIN: "sub-admin-2" });
+  assert.ok(gone);
+  const box = fakeBox({ idp: rest, databases: { ds_main: slotDb("sub-other") } });
+  const { file } = box;
+  await box.align();
+  assert.equal(held(box, "ds_main"), "sub-other");
+  assert.equal(box.databases.ds_main.users["golden.admin@example.test"], "sub-admin-2");
+  assert.equal(box.file, file);
+});
+
+test("a database that fails once is tried again; one dropped meanwhile is no failure", async () => {
+  let failures = 1;
   const box = fakeBox({
-    file: "",
-    databases: { ds_main: new Set(), ds_pr_7: stale() },
-    failOn: { ds_pr_7: (databases) => delete databases.ds_pr_7 },
+    idp: NEW,
+    databases: { ds_golden: oldTemplate(), ds_pr_7: slotDb() },
+    failOn: {
+      ds_golden: () => {
+        if (failures-- > 0) throw new Error("terminating connection");
+      },
+      ds_pr_7: (databases) => delete databases.ds_pr_7,
+    },
   });
-  assert.deepEqual(await alignGoldenSubjects({ subjects: NEW, ...box.effects }), { aligned: true });
+  assert.deepEqual(await box.align(), { moved: ["ds_golden"] });
+  assert.deepEqual(parseGoldenSubjectsEnv(box.file), NEW);
 });
 
 test("the statements move the subject and nothing else of the row's identity", () => {
   assert.match(staleSubjectsStatement(NEW), /^SELECT u\.zitadel_sub FROM users u JOIN/);
-  const move = moveSubjectsStatement(NEW);
+  const move = moveSubjectsStatement(NEW, { signInRecords: true });
   assert.match(move, /DELETE FROM sign_in_host_records .*r\.subject = u\.zitadel_sub; UPDATE users/);
   assert.match(move, /SET zitadel_sub = wanted\.sub, deactivated_at = NULL, updated_at = now\(\) FROM/);
   assert.ok(move.includes("('golden.doctor.verified@example.test', 'sub-fresh')"));
+  assert.match(moveSubjectsStatement(NEW, { signInRecords: false }), /^UPDATE users/);
   // The synthetic subject of the deleted doctor belongs to no IdP account.
   assert.ok(!move.includes("golden.doctor.deleted@example.test"));
-  assert.throws(() => moveSubjectsStatement({ ...NEW, DS_GOLDEN_SUB_ADMIN: "x'; --" }), IdpError);
+  assert.throws(() => staleSubjectsStatement({ ...NEW, DS_GOLDEN_SUB_ADMIN: "x'; --" }), IdpError);
 });
 
 test("the session drop covers every slot's logical database", () => {
@@ -478,14 +623,15 @@ test("the session drop covers every slot's logical database", () => {
   assert.deepEqual(args.slice(2), ["0", "sub-old", String(REDIS_DB_MAX + 1)]);
 });
 
-test("only `main` asks for replacements, and every run settles on what the IdP holds at its end", async () => {
-  for (const slot of ["main", "pr-7"]) {
+test("only `main` replaces accounts, not under a hold, and every run aligns again at its end", async () => {
+  for (const [slot, mainHeld, replaces] of [["main", false, true], ["main", true, false], ["pr-7", false, false]]) {
     const seen = [];
     const aligned = [];
     await runSlotCommand({
       options: { command: "reset-identities", slot, actor: "x" },
       liveSlots: { [slot]: { images: [] } },
       baseDomain: "stage.example.test",
+      mainHeld,
       effects: {
         sh: async () => {},
         write: async () => {},
@@ -493,13 +639,11 @@ test("only `main` asks for replacements, and every run settles on what the IdP h
         alignSubjects: async (subjects) => aligned.push(subjects),
         idp: async (step) => {
           seen.push(step);
-          if (step.op === "golden-identities") return subjectsWith();
-          if (step.op === "golden-subjects") return NEW;
-          return { subject: step.op };
+          return step.op === "golden-identities" ? NEW : { subject: step.op };
         },
       },
     });
-    assert.equal(seen[0].replaceLongHistories, slot === "main");
-    assert.deepEqual(aligned, [subjectsWith(), NEW]);
+    assert.equal(seen[0].replaceLongHistories, replaces);
+    assert.deepEqual(aligned, [NEW, NEW]);
   }
 });

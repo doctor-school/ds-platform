@@ -1807,7 +1807,7 @@ test("`reset` refuses without `--yes`, and only `main` is resettable", () => {
 // --- the command layer -------------------------------------------------------
 
 function staffEffectResult(step) {
-  if (step.op === "golden-identities" || step.op === "golden-subjects") return SUBJECTS;
+  if (step.op === "golden-identities") return SUBJECTS;
   if (step.op === "agent-admin" || step.op === "agent-committee") {
     return { subject: `${step.op}-subject` };
   }
@@ -1941,7 +1941,6 @@ test("`reset-identities` converges the agent admin too (#2531)", async () => {
     "align",
     "agent-admin",
     "agent-committee",
-    "golden-subjects",
     "align",
   ]);
 });

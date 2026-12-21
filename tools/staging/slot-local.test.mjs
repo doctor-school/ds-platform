@@ -68,7 +68,6 @@ async function plannedCalls(options, shaInMain = () => true) {
     if (kind !== "idp") return undefined;
     switch (args[0].op) {
       case "golden-identities":
-      case "golden-subjects":
         return SUBJECTS;
       case "agent-admin":
         return { subject: "slot-agent-admin" };

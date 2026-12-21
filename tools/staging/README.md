@@ -507,10 +507,12 @@ Every successful `runtime-images.yml` run of a push to `main` triggers
    same SHA keeps the failed attempt's report beside its own; the box refuses an
    attempt dir that already exists (#4250). The latest attempt is the highest run id,
    then the highest attempt (`latestReportAttempt`); a SHA dir is pruned 14 days after
-   its newest attempt. The box adds `service-logs/` to the attempt dir: the last
-   130 minutes (at most 32 MiB each) of the `main` slot's api log and of the shared
-   IdP's, which the next converge would otherwise take away with the containers
-   (#4883). They are root-only, pruned with the report and never printed; a log that
+   its newest attempt. The box adds `service-logs/` to the attempt dir:
+   `main-api.log.gz` and `stg-infra-idp-1.log.gz`, the last 130 minutes of the `main`
+   slot's api log and of the shared IdP's as far back as docker still holds them (3 files
+   of 50 MB per container), which the next converge would otherwise take away with the
+   containers (#4883). Read one on the box with
+   `sudo zcat <attempt dir>/service-logs/stg-infra-idp-1.log.gz`. They are root-only, pruned with the report and never printed; a log that
    cannot be saved does not fail the upload and is named in a warning of the run.
    The axe legs write their own JSON + HTML + traces under `axe-<host>/` in the same dir.
    A failed upload is a warning and a step-summary line, never the suite verdict.

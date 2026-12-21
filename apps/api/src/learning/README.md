@@ -5,6 +5,7 @@ Spec: `apps/docs/content/specs/features/024-learning-module-path/` (design §1�
 ## Files
 
 - `learning.module.ts` — `LearningModule`: builds `LearningServerDeps` (Drizzle database, the audit-attributed transaction via `withRequestAuditContext`, the 025 `PointsEngine.record(tx, fact)` port, the 012 media signer, the doctor event cards of `DoctorEventsModule`, the in-process event bus) and provides `LearningAdminService` / `LearningDoctorService`; registers the `learning_steps.media_ref` and `learning_questions.media_ref` (the 024 `image-choice` question image) media slots.
+- `learning-attendance.module.ts` — `LearningAttendanceModule`: the producer of the attendance facts (024 EARS-3, EARS-63) and the process's one `LearningEventBus`. It imports only `PointsModule`, so `RoomModule` and `RegistrationModule` can write through it while `LearningModule` depends on both.
 - `learning.public.controller.ts` — public reads: `GET /v1/learning/courses/:courseSlug/path`, `GET /v1/learning/lessons/:lessonId`.
 - `learning.me.controller.ts` — the doctor's routes (`doctor_guest` | `platform_admin`): `GET /v1/me/learning/steps/:stepId`, `POST /v1/me/learning/facts`, `POST /v1/me/learning/tests/:testId/attempts` (201), `POST /v1/me/learning/attempts/:attemptId/submit`.
 - `learning.admin.controller.ts` — `/v1/admin/learning/*` (`platform_admin`), the 012 command envelope (`Idempotency-Key` on every write, `If-Match` on versioned writes, replay returns the stored response): schools, courses (publish / unpublish), modules, lessons (publish / unpublish, step order), events of a lesson (`POST …/lessons/:id/events`, `PUT …/lessons/:id/event-order`, `DELETE …/lesson-events/:id`), steps (`PUT …/source` for `video` — the 006 provider + embed ref; `PUT …/media` multipart for `download`), questions (`PUT /v1/admin/learning/questions/:id/media` multipart — the `image-choice` image and its alt text), presets, rules per scope and apply-preset.
@@ -13,4 +14,4 @@ Spec: `apps/docs/content/specs/features/024-learning-module-path/` (design §1�
 
 ## Tests
 
-API e2e under `apps/api/test/learning/` (`learning-doctor`, `learning-admin`, `learning-audit`, `learning-lesson-events`), built on `harness.ts` — every course is built through the admin API.
+API e2e under `apps/api/test/learning/` (`learning-doctor`, `learning-admin`, `learning-audit`, `learning-lesson-events`, `learning-event-attendance`), built on `harness.ts` — every course is built through the admin API.

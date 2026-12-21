@@ -163,7 +163,8 @@ evaluates the resource-scoped rule and refuses server-side. See
 
 - `RoomModule` — the Nest module (controller + service + repositories + the
   `ROOM_HEARTBEAT_INTERVAL_SECONDS` config binding). Imports `RegistrationModule`
-  (the 005 `EventRoster` read) and `PointsModule` (025 `PointsEngine.record`).
+  (the 005 `EventRoster` read), `PointsModule` (025 `PointsEngine.record`) and
+  `LearningAttendanceModule` (the 024 attendance facts).
 - `AttendanceFactsProducer` — 025 EARS-9 (#3845): `recordEventEnd(tx, event)`
   reports one `attendance.confirmed` per doctor with presence when the event
   ends, inside the end's transaction (`PresenceRepository.attendanceAtEnd` —
@@ -172,7 +173,9 @@ evaluates the resource-scoped rule and refuses server-side. See
   the after-COMMIT publish. Run by every move into `ended` — 007 `CloseRoom`
   and the generic admin `transition` alike; it reports facts only, the seeded
   rules decide the award (`accrual.participation`) and the settle of a held
-  price (`spend.settle`, 025 EARS-19).
+  price (`spend.settle`, 025 EARS-19). From the same rows and share it writes the
+  024 learning facts (`LearningAttendanceProducer.recordOnline`: `event-attended`
+  and, for the modules whose club the event is, `club-attended`; 024 EARS-63).
 - `RoomService` — the admission gate (`admit`, reused by both operations),
   `roomConfig(idOrSlug, sub)` issuing the `RoomConfig` grant, and
   `recordHeartbeat(idOrSlug, sub)` appending one beat + returning the ack. Domain

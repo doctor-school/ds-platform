@@ -28,6 +28,7 @@ import { DoctorEventsModule } from "../storefront/doctor-events.module.js";
 import { DoctorEventsService } from "../storefront/doctor-events.service.js";
 import { MediaSlotRegistry } from "../taxonomy/index.js";
 import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
+import { LearningAttendanceModule } from "./learning-attendance.module.js";
 import { LearningAdminController } from "./learning.admin.controller.js";
 import { LearningProblemFilter } from "./learning.errors.js";
 import { LearningMeController } from "./learning.me.controller.js";
@@ -58,8 +59,8 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
  * (framework-free); this module only supplies its seams: the database, the
  * audit-attributed transaction (010), the 025 `PointsEngine` (facts recorded
  * inside the causing transaction), the 012 media signer for `download` files,
- * the in-process event bus and the 023 school-opened product notice
- * (`Mailer`). `DoctorEventsModule` gives the feed's cards of a lesson's events
+ * the in-process event bus of `LearningAttendanceModule` and the 023
+ * school-opened product notice (`Mailer`). `DoctorEventsModule` gives the feed's cards of a lesson's events
  * (EARS-58). `TaxonomyModule` gives the shared 012 idempotency record, problem
  * filter and media pipeline.
  */
@@ -70,6 +71,7 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
     MailerModule,
     KinescopeModule,
     DoctorEventsModule,
+    LearningAttendanceModule,
   ],
   controllers: [
     LearningAdminController,
@@ -88,6 +90,7 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
         MAILER,
         KINESCOPE_CONFIG,
         DoctorEventsService,
+        LearningEventBus,
       ],
       useFactory: (
         db: DrizzleHandle["db"],
@@ -96,6 +99,7 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
         mailer: Mailer,
         kinescope: KinescopeConfig | null,
         doctorEvents: DoctorEventsService,
+        events: LearningEventBus,
       ): LearningServerDeps => ({
         db,
         transaction: (fn) => withRequestAuditContext(db, fn),
@@ -112,7 +116,7 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
                 )
               : null,
         },
-        events: new LearningEventBus(),
+        events,
         eventCards: {
           cardsByIds: (ids, now) => doctorEvents.cardsByIds(ids, now),
         },

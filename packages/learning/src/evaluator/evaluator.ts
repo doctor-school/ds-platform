@@ -6,7 +6,7 @@ import type {
   LearningSettingKey,
   LearningSettings,
 } from "@ds/schemas";
-import { conditionType } from "../catalog/condition-types.js";
+import { conditionType, moduleClubAttended } from "../catalog/condition-types.js";
 import { isEntryTest } from "../catalog/element-types.js";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
 import type { LearningCourseModel, LearningFactModel, LearningStepModel } from "../model.js";
@@ -266,7 +266,7 @@ export class LearningCourseEvaluator implements LearningEvalContext {
         const lessonsDone = module.lessons.every((l) => this.done({ kind: "lesson", id: l.id }));
         clubs.set(
           module.id,
-          this.facts.clubAttended(module.id)
+          moduleClubAttended(module.id, this)
             ? { status: "done" }
             : lessonsDone
               ? { status: "open" }

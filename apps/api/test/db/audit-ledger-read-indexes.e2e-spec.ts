@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@ds/db/schema";
+import type { LearningAttendanceProducer } from "@ds/learning/server";
 
 import { CongressSubmissionsAdminService } from "../../src/congress/congress-submissions.admin.service.js";
 import { FakeMailer } from "../../src/mailer/mailer.fake.js";
@@ -187,7 +188,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         [registrationId, day],
       );
       // The participant card only reads; the points engine is never called.
-      const repository = new RegistrationRepository(db, {} as PointsEngine);
+      const repository = new RegistrationRepository(
+        db,
+        {} as PointsEngine,
+        {} as LearningAttendanceProducer,
+      );
       const card = await repository.findParticipantCard(
         eventId,
         registrationId,

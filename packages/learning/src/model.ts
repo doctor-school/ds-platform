@@ -57,7 +57,18 @@ export type LearningFactModel =
   | { kind: "case-end"; stepId: string }
   | { kind: "attempt-submitted"; stepId: string; score: number }
   | { kind: "manual-mark"; itemId: string }
-  | { kind: "club-attended"; moduleId: string }
+  /**
+   * EARS-3 — the doctor attended an event that was the module's club; `share`
+   * (percent of its duration) is online only. It counts while it was recorded
+   * more often than withdrawn.
+   */
+  | {
+      kind: "club-attended" | "club-attended-withdrawn";
+      moduleId: string;
+      eventId: string;
+      how: "offline" | "online";
+      share: number | null;
+    }
   | { kind: "completion-kept"; itemId: string }
   | { kind: "test-out-passed"; itemId: string };
 

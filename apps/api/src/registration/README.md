@@ -243,6 +243,10 @@ never a widening of the one above:
     `present: false` updates only an existing `true` row. Writing the value the
     day already holds answers 200 and touches nothing — so the ledger records
     changes, not clicks.
+  - **Learning facts (024 EARS-63).** The mark's transaction then calls
+    `LearningAttendanceProducer.syncOffline`: the doctor's first standing mark on
+    the event writes `event-attended` (and `club-attended` for the modules whose
+    club it is), clearing the last one withdraws them.
   - **Days source.** The allowed days are the deployment's
     `CONGRESS_SIGNUP_EVENT_DAYS` (read per call through the congress module's
     env reader, `apps/api/src/congress/README.md`), not a DB CHECK. Any other

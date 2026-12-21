@@ -6,6 +6,7 @@ import {
   resolveRoomChatConfig,
   type RoomChatConfig,
 } from "./chat.gateway.js";
+import { LearningAttendanceModule } from "../learning/learning-attendance.module.js";
 import { PointsModule } from "../points/points.module.js";
 import { AttendanceFactsProducer } from "./attendance-facts.producer.js";
 import { PresenceDerivationService } from "./presence-derivation.service.js";
@@ -58,7 +59,8 @@ import {
 @Module({
   // 025 EARS-9 (#3845): the room reports attendance at the event's end
   // through `PointsEngine.record` ({@link AttendanceFactsProducer}).
-  imports: [RegistrationModule, PointsModule],
+  // 024 EARS-63 (#4198): the same end writes the learning attendance facts.
+  imports: [RegistrationModule, PointsModule, LearningAttendanceModule],
   controllers: [RoomController],
   providers: [
     RoomService,

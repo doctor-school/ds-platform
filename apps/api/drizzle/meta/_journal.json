@@ -701,6 +701,13 @@
       "when": 1797432572941,
       "tag": "0100_4839_lesson_events",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797826333178,
+      "tag": "0101_4198_event_attendance_facts",
+      "breakpoints": true
     }
   ]
 }

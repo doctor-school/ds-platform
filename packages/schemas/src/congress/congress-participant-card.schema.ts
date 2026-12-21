@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { CongressDaySchema } from "./congress-attendance.schema.js";
+import {
+  CongressDaySchema,
+  CongressFormerDaySchema,
+} from "./congress-attendance.schema.js";
 
 /**
  * 044 EARS-36 — the contract of the participant card
@@ -72,6 +75,7 @@ export type CongressAttendanceHistoryEntry = z.infer<
 export const CongressParticipantDaySchema = z.strictObject({
   day: CongressDaySchema,
   present: z.boolean().nullable(),
+  former: CongressFormerDaySchema,
   history: z.array(CongressAttendanceHistoryEntrySchema),
 });
 export type CongressParticipantDay = z.infer<
@@ -101,7 +105,10 @@ export const CongressParticipantCardSchema = z.strictObject({
   consents: z.array(CongressParticipantConsentSchema),
   confirmationMail: CongressParticipantMailSchema,
   possibleDuplicate: z.boolean(),
-  /** One entry per day of the event, in day order. */
+  /**
+   * One entry per day of the event, in day order, then the former days the
+   * participant is still marked on (`former: true`, EARS-34).
+   */
   attendance: z.array(CongressParticipantDaySchema),
 });
 export type CongressParticipantCard = z.infer<

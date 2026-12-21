@@ -59,7 +59,7 @@ export class AttendanceAdminController {
    * 200 with the day's value after the write — also when the write changed
    * nothing (idempotent; no ledger row then). 400 for a malformed id, date or
    * body; 422 `CONGRESS_DAY_UNKNOWN` for a date that is not one of the
-   * event's days; 404 for a registration that is not one of this event's.
+   * event's days, unless the write clears a mark stored on it; 404 for a registration that is not one of this event's.
    */
   @Put(":idOrSlug/registrations/:registrationId/attendance/:day")
   @HttpCode(200)

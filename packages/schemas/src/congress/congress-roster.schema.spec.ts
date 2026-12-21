@@ -49,9 +49,9 @@ describe("CongressRosterQuerySchema", () => {
   });
 
   it("044 EARS-18.6.1: the string values a URL carries are coerced to numbers", () => {
-    expect(CongressRosterQuerySchema.parse({ page: "3", pageSize: "50" })).toEqual(
-      { page: 3, pageSize: 50 },
-    );
+    expect(
+      CongressRosterQuerySchema.parse({ page: "3", pageSize: "50" }),
+    ).toEqual({ page: 3, pageSize: 50 });
   });
 
   it("044 EARS-18.6.2: a page size above the ceiling is refused rather than clamped — the 400 branch of the route", () => {
@@ -116,9 +116,9 @@ describe("CongressRosterRowSchema", () => {
     expect(
       CongressRosterRowSchema.safeParse({ ...ROW, fullName: null }).success,
     ).toBe(false);
-    expect(CongressRosterRowSchema.parse({ ...ROW, fullName: "" }).fullName).toBe(
-      "",
-    );
+    expect(
+      CongressRosterRowSchema.parse({ ...ROW, fullName: "" }).fullName,
+    ).toBe("");
   });
 
   it("044 EARS-18.7.3: the confirmation-letter outcome is the EARS-27 pair or nothing — no free-form status leaks onto the row", () => {
@@ -226,6 +226,22 @@ describe("044 EARS-34 — attendance on the roster contract", () => {
   });
 });
 
+describe("044 EARS-34 — a mark on a former day of the event", () => {
+  it("044 EARS-34.12: `former` is carried only as true", () => {
+    const former = { day: "2027-04-22", present: true, former: true };
+    expect(
+      CongressRosterRowSchema.parse({ ...ROW, attendance: [former] })
+        .attendance,
+    ).toEqual([former]);
+    expect(
+      CongressRosterRowSchema.safeParse({
+        ...ROW,
+        attendance: [{ ...former, former: false }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe("044 EARS-34 — the attendance mark contract", () => {
   it("044 EARS-34.11: the body is exactly { present: boolean } and the path day is an ISO date", () => {
     expect(CongressAttendanceRequestSchema.parse({ present: false })).toEqual({
@@ -267,7 +283,9 @@ describe("044 EARS-22 — the roster sort on the list query", () => {
       sort: "registeredAt",
       dir: "asc",
     });
-    for (const sort of CONGRESS_ROSTER_SORT_KEYS.filter((k) => k !== "presence")) {
+    for (const sort of CONGRESS_ROSTER_SORT_KEYS.filter(
+      (k) => k !== "presence",
+    )) {
       for (const dir of ["asc", "desc"] as const) {
         expect(CongressRosterQuerySchema.parse({ sort, dir })).toMatchObject({
           sort,
@@ -308,7 +326,11 @@ describe("044 EARS-22 — the roster sort on the list query", () => {
         dir: "desc",
         attendanceDay: "2027-04-24",
       }),
-    ).toMatchObject({ sort: "presence", dir: "desc", attendanceDay: "2027-04-24" });
+    ).toMatchObject({
+      sort: "presence",
+      dir: "desc",
+      attendanceDay: "2027-04-24",
+    });
   });
 });
 
@@ -353,7 +375,8 @@ describe("044 EARS-23 — the roster filters on the list query", () => {
 
   it("044 EARS-23.13: specialtyId is a directory uuid; mailStatus is sent, failed or none", () => {
     expect(
-      CongressRosterQuerySchema.safeParse({ specialtyId: "cardiology" }).success,
+      CongressRosterQuerySchema.safeParse({ specialtyId: "cardiology" })
+        .success,
     ).toBe(false);
     for (const mailStatus of ["sent", "failed", "none"]) {
       expect(CongressRosterQuerySchema.parse({ mailStatus })).toMatchObject({
@@ -371,7 +394,10 @@ describe("044 EARS-23 — the roster filters on the list query", () => {
         registeredFrom: "2027-03-02",
         registeredTo: "2027-03-02",
       }),
-    ).toMatchObject({ registeredFrom: "2027-03-02", registeredTo: "2027-03-02" });
+    ).toMatchObject({
+      registeredFrom: "2027-03-02",
+      registeredTo: "2027-03-02",
+    });
     expect(
       CongressRosterQuerySchema.safeParse({ registeredTo: "2027-03-01" })
         .success,
@@ -393,7 +419,9 @@ describe("044 EARS-23 — the roster filters on the list query", () => {
 
 describe("044 EARS-31 — «возможный дубль» on the roster contract", () => {
   it("044 EARS-31.5: the query takes possibleDuplicate as yes or no; absent is no filter, anything else is refused", () => {
-    expect(CongressRosterQuerySchema.parse({}).possibleDuplicate).toBeUndefined();
+    expect(
+      CongressRosterQuerySchema.parse({}).possibleDuplicate,
+    ).toBeUndefined();
     for (const possibleDuplicate of ["yes", "no"]) {
       expect(
         CongressRosterQuerySchema.parse({ possibleDuplicate }),
@@ -414,7 +442,8 @@ describe("044 EARS-31 — «возможный дубль» on the roster contra
     ).toBe(true);
     for (const possibleDuplicate of [undefined, null, "yes"]) {
       expect(
-        CongressRosterRowSchema.safeParse({ ...ROW, possibleDuplicate }).success,
+        CongressRosterRowSchema.safeParse({ ...ROW, possibleDuplicate })
+          .success,
       ).toBe(false);
     }
   });
@@ -423,9 +452,9 @@ describe("044 EARS-31 — «возможный дубль» on the roster contra
 describe("003 EARS-26 — the roster's hide-staff filter (#2518)", () => {
   it("EARS-26: hideStaff is a URL boolean — absent shows staff, true hides them, false shows them, anything else is refused", () => {
     expect(CongressRosterQuerySchema.parse({}).hideStaff).toBeUndefined();
-    expect(CongressRosterQuerySchema.parse({ hideStaff: "true" }).hideStaff).toBe(
-      true,
-    );
+    expect(
+      CongressRosterQuerySchema.parse({ hideStaff: "true" }).hideStaff,
+    ).toBe(true);
     expect(
       CongressRosterQuerySchema.parse({ hideStaff: "false" }).hideStaff,
     ).toBe(false);

@@ -349,6 +349,14 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
     await desk.goto(`/events/${eventId}/roster`);
     await desk.getByRole("searchbox", { name: "Поиск участника" }).fill(MARKED);
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 1");
+    // Two others are marked on the second day before it goes.
+    for (const name of OTHERS) {
+      await desk.getByRole("searchbox", { name: "Поиск участника" }).fill(name);
+      await expect(nameCells(desk)).toHaveText([name]);
+      await mark(desk, DAY_2_LABEL, DAY_2);
+    }
+    await desk.getByRole("searchbox", { name: "Поиск участника" }).fill(MARKED);
+    await expect(nameCells(desk)).toHaveText([MARKED]);
 
     // The administrator shortens the event to its first day while the desk
     // still has the two-day list open.
@@ -395,5 +403,112 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
       visible(desk.getByRole("checkbox", { name: DAY_2_LABEL })),
     ).toHaveCount(0);
     await shot(desk, "attendance-one-day");
+  });
+
+  test("044 EARS-34: a mark on a former day of the event is shown under its own label and can only be cleared", async () => {
+    test.skip(!eventId, "depends on the marks and the shortened event above");
+    test.setTimeout(120_000);
+    const former = () => visible(desk.getByTestId("attendance-former"));
+    const formerBox = () =>
+      former().getByRole("checkbox", { name: /прежний день мероприятия/ });
+    for (const [name, width, height, person] of [
+      ["desktop", 1280, 900, OTHERS[0]!],
+      ["mobile", 390, 844, OTHERS[1]!],
+    ] as const) {
+      await desk.setViewportSize({ width, height });
+      await desk.goto(`/events/${eventId}/roster`);
+      await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 3");
+      // Only the rows still marked on the former day show it.
+      await expect(former()).toHaveCount(name === "desktop" ? 2 : 1);
+      await expect(former().first()).toContainText("Прежние дни мероприятия");
+      expect(
+        await desk.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+        "the roster does not scroll sideways",
+      ).toBe(0);
+      await shot(desk, `attendance-former-${name}-light`);
+      await setPalette(desk, "dark");
+      await shot(desk, `attendance-former-${name}-dark`);
+      await setPalette(desk, "light");
+
+      await desk
+        .getByRole("searchbox", { name: "Поиск участника" })
+        .fill(person);
+      await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 1");
+      await expect(formerBox()).toBeChecked();
+      const [, month, date] = DAY_2.split("-");
+      const answered = desk.waitForResponse(
+        (res) =>
+          res.request().method() === "PUT" &&
+          res.url().endsWith(`/attendance/${DAY_2}`),
+      );
+      await former()
+        .getByText(`${date}.${month}.${DAY_2.slice(0, 4)}`)
+        .click();
+      expect((await answered).status()).toBe(200);
+      await expect(former()).toHaveCount(0);
+      await expect(desk.getByTestId("attendance-error")).toHaveCount(0);
+      await desk.reload();
+      await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 3");
+      await expect(former()).toHaveCount(name === "desktop" ? 1 : 0);
+    }
+  });
+
+  test("044 EARS-34: after the event is moved to another date the participant card shows the mark of the former day and clears it", async ({
+    page,
+  }) => {
+    test.skip(!eventId, "depends on the first-day marks above");
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInAsAdmin(page);
+    await page.goto(`/events/${eventId}`);
+    await page.locator("#startsAtMsk").fill(`${DAY_2}T12:00`);
+    await page.getByTestId("submit-event").click();
+    await expect(page.getByTestId("edit-ok")).toBeVisible({ timeout: 20_000 });
+
+    await desk.setViewportSize({ width: 1280, height: 900 });
+    await desk.goto(`/events/${eventId}/roster`);
+    await desk.getByRole("searchbox", { name: "Поиск участника" }).fill(MARKED);
+    await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 1");
+    await expect(dayBox(desk, DAY_2_LABEL)).not.toBeChecked();
+    await visible(
+      desk.getByRole("button", { name: MARKED, exact: true }),
+    ).click();
+    const former = desk
+      .getByTestId("participant-card-panel")
+      .getByTestId("attendance-former");
+    const box = former.getByRole("checkbox", {
+      name: /прежний день мероприятия/,
+    });
+    await expect(box).toBeChecked();
+    const results = await new AxeBuilder({ page: desk })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      results.violations.map((v) => v.id),
+      "axe violations with a former day on screen",
+    ).toEqual([]);
+    for (const [name, width] of [
+      ["desktop", 1280],
+      ["mobile", 390],
+    ] as const) {
+      await desk.setViewportSize({ width, height: 900 });
+      for (const palette of ["light", "dark"] as const) {
+        await setPalette(desk, palette);
+        await shot(desk, `attendance-former-card-${name}-${palette}`);
+      }
+      await setPalette(desk, "light");
+    }
+    const answered = desk.waitForResponse(
+      (res) =>
+        res.request().method() === "PUT" &&
+        res.url().endsWith(`/attendance/${DAY_1}`),
+    );
+    await former.getByText(DAY_1_SHORT).click();
+    expect((await answered).status()).toBe(200);
+    await expect(desk.getByTestId("attendance-former")).toHaveCount(0);
   });
 });

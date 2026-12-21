@@ -57,6 +57,7 @@ import {
 } from "../audit/audit-context.tx.js";
 import { PointsEngine } from "../points/engine/points-engine.service.js";
 import { registrationCreatedFact } from "../points/registration-facts.js";
+import { formerDays } from "./event-days.js";
 
 type Db = DrizzleHandle["db"];
 
@@ -254,6 +255,24 @@ function registrationOfEvent(eventId: string, registrationId: string): SQL {
     eq(registrations.id, registrationId),
     eq(registrations.eventId, eventId),
   )!;
+}
+
+/**
+ * 044 EARS-34 — one roster row's attendance: every day of the event, then the
+ * former days the registration is still marked on.
+ */
+function rowAttendance(
+  marked: ReadonlySet<string> | undefined,
+  eventDays: readonly string[],
+): CongressDayAttendance[] {
+  return [
+    ...eventDays.map((day) => ({ day, present: marked?.has(day) ?? false })),
+    ...formerDays(marked ?? [], eventDays).map((day) => ({
+      day,
+      present: true,
+      former: true as const,
+    })),
+  ];
 }
 
 /** 044 EARS-18, EARS-34 — what the registrar's desk reads of an event. */
@@ -767,10 +786,7 @@ export class RegistrationRepository {
         registeredAt: r.registeredAt.toISOString(),
         confirmationMailStatus: r.confirmationMailStatus ?? null,
         possibleDuplicate: r.possibleDuplicate,
-        attendance: congressDays.map((day): CongressDayAttendance => ({
-          day,
-          present: marks.get(r.registrationId)?.has(day) ?? false,
-        })),
+        attendance: rowAttendance(marks.get(r.registrationId), congressDays),
       })),
       total: counted?.total ?? 0,
     };
@@ -1033,8 +1049,8 @@ export class RegistrationRepository {
    *   count a shared phone.
    * - Consents are the participant's congress sign-up consent rows.
    * - Attendance is the current `registration_attendance` value per configured
-   *   day (`null` = never marked) plus the day's 010 audit history
-   *   ({@link findAttendanceHistory}).
+   *   day (`null` = never marked) and per former day still marked (EARS-34),
+   *   plus the day's 010 audit history ({@link findAttendanceHistory}).
    *
    * `account_created_by_intake` is deliberately never selected (EARS-36).
    */
@@ -1102,6 +1118,10 @@ export class RegistrationRepository {
       .from(registrationAttendance)
       .where(eq(registrationAttendance.registrationId, registrationId));
     const currentByDay = new Map(current.map((c) => [c.day, c.present]));
+    const markedFormerDays = formerDays(
+      current.filter((c) => c.present).map((c) => c.day),
+      congressDays,
+    );
     const history = await this.findAttendanceHistory(
       registrationId,
       row.registeredAt,
@@ -1132,11 +1152,19 @@ export class RegistrationRepository {
         at: row.confirmationMailAt?.toISOString() ?? null,
       },
       possibleDuplicate: row.possibleDuplicate,
-      attendance: congressDays.map((day): CongressParticipantDay => ({
-        day,
-        present: currentByDay.get(day) ?? null,
-        history: history.get(day) ?? [],
-      })),
+      attendance: [
+        ...congressDays.map((day): CongressParticipantDay => ({
+          day,
+          present: currentByDay.get(day) ?? null,
+          history: history.get(day) ?? [],
+        })),
+        ...markedFormerDays.map((day): CongressParticipantDay => ({
+          day,
+          present: true,
+          former: true,
+          history: history.get(day) ?? [],
+        })),
+      ],
     };
   }
 
@@ -1191,6 +1219,32 @@ export class RegistrationRepository {
       byDay.set(r.day, entries);
     }
     return byDay;
+  }
+
+  /**
+   * 044 EARS-34 — whether a mark, standing or already cleared, is stored for
+   * this registration of `eventId` on `day`.
+   */
+  async hasAttendanceMark(
+    eventId: string,
+    registrationId: string,
+    day: string,
+  ): Promise<boolean> {
+    const rows = await this.db
+      .select({ day: registrationAttendance.day })
+      .from(registrationAttendance)
+      .innerJoin(
+        registrations,
+        eq(registrations.id, registrationAttendance.registrationId),
+      )
+      .where(
+        and(
+          registrationOfEvent(eventId, registrationId),
+          eq(registrationAttendance.day, day),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 
   /**

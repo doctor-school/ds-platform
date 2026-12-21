@@ -12,7 +12,8 @@ import { z } from "zod";
  * `CONGRESS_SIGNUP_EVENT_DAYS` for the configured congress, the event's own
  * Moscow calendar days for any other. This schema checks only that `day` IS a
  * calendar date; a date the event does not have is refused by the service (422
- * `CONGRESS_DAY_UNKNOWN`).
+ * `CONGRESS_DAY_UNKNOWN`), except that a mark standing on a former day of the
+ * event can be cleared.
  */
 
 /** An ISO calendar date (`YYYY-MM-DD`) — a day of the event, never an instant. */
@@ -45,10 +46,18 @@ export type CongressAttendanceResponse = z.infer<
   typeof CongressAttendanceResponseSchema
 >;
 
-/** One event day's attendance of one roster row. */
+/**
+ * 044 EARS-34 — set on a day the event no longer has (it was moved after the
+ * mark was made); absent on a day of the event. Such a day is listed only while
+ * its mark stands, and the mark can only be cleared.
+ */
+export const CongressFormerDaySchema = z.literal(true).optional();
+
+/** One day's attendance of one roster row. */
 export const CongressDayAttendanceSchema = z.object({
   day: CongressDaySchema,
   present: z.boolean(),
+  former: CongressFormerDaySchema,
 });
 export type CongressDayAttendance = z.infer<typeof CongressDayAttendanceSchema>;
 

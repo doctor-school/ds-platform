@@ -256,15 +256,16 @@ never a widening of the one above:
     reason). Any other event has its own Moscow calendar days, from `starts_at`
     to the last instant before `starts_at + duration_min` (`event-days.ts`),
     and never reads the congress days. Any other date is 422
-    `CONGRESS_DAY_UNKNOWN`; a malformed date, id or body is 400. A mark stored
-    on a day the event no longer has (it was rescheduled) stays in the table
-    and is not shown.
+    `CONGRESS_DAY_UNKNOWN`; a malformed date, id or body is 400. The
+    exception is a mark stored on a day the event no longer has (it was
+    rescheduled): it can be cleared, never set.
   - **Scope.** The registration must belong to the route's event — another
     event's registration (or an unknown id / event) is 404, never revealed.
     Authorization is the desk registration's row: `check: "policy"` +
     `assertEventAccess` first, `audit: "high-stakes"`, `revalidate: "live"`.
   - **Roster.** `GET …/roster` returns `congressDays` (the event's days) and
-    each row's `attendance: [{ day, present }]` for those days, and filters by
+    each row's `attendance: [{ day, present }]` for those days, then the former
+    days the row is still marked on (`former: true`), and filters by
     `attendanceDay=<day>&present=marked|unmarked` — an `EXISTS` over
     `registration_attendance` composed with `q` and paging. `present` without
     `attendanceDay` is 400; an `attendanceDay` the event does not have is 422.

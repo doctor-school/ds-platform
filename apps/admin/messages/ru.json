@@ -2492,7 +2492,9 @@
       }
     },
     "attendance": {
-      "dayLabel": "{short} — присутствие {day}"
+      "dayLabel": "{short} — присутствие {day}",
+      "formerDays": "Прежние дни мероприятия",
+      "formerDayLabel": "{date} — прежний день мероприятия, отметку можно только снять"
     },
     "participantCard": {
       "title": "Карточка участника",

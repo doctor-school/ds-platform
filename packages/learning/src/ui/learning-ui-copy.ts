@@ -439,7 +439,7 @@ export const LEARNING_UI_COPY = {
     /** EARS-64 — every lesson is done and `n` required events are not; `document` — the course leads to one. */
     left: (n: number, document: boolean) =>
       `Все уроки пройдены. Курс завершится после участия в ${n > 1 ? "обязательных событиях" : "обязательном событии"}${
-        document ? " — тогда удостоверение станет доступно" : ""
+        document ? " — тогда документ станет доступен" : ""
       }.`,
   },
   /** «Шаг 2 из 3 · Тест · 10 вопросов · порог 80 %» (`doctor-lesson.dc.html` `sv.kicker`). */

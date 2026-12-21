@@ -171,8 +171,8 @@ describe("024 EARS-64 — the document block of a course that waits for a requir
   const TEXT = "Все уроки пройдены. Курс завершится после участия в";
 
   it.each([
-    [1, `${TEXT} обязательном событии — тогда удостоверение станет доступно.`],
-    [2, `${TEXT} обязательных событиях — тогда удостоверение станет доступно.`],
+    [1, `${TEXT} обязательном событии — тогда документ станет доступен.`],
+    [2, `${TEXT} обязательных событиях — тогда документ станет доступен.`],
   ])("024 EARS-64: %i left — says what the document waits for", (requiredEventsLeft, text) => {
     showPath(pathWith([required({}, PASSED)], { requiredEventsLeft, current: null }));
     const block = screen.getByRole("region", { name: "Документ по итогам" });
@@ -188,7 +188,7 @@ describe("024 EARS-64 — the document block of a course that waits for a requir
   it("024 EARS-64: a course that leads to no document says only what it waits for", () => {
     showPath(pathWith([required({}, PASSED)], { requiredEventsLeft: 1, current: null, document: null }));
     expect(screen.getByText(`${TEXT} обязательном событии.`)).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/удостоверение станет/);
+    expect(document.body).not.toHaveTextContent(/документ станет/);
     expect(screen.queryByRole("region", { name: "Документ по итогам" })).toBeNull();
   });
 

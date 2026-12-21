@@ -285,7 +285,7 @@ test("024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits
     // Every lesson is done, the course is not; its document waits for several events.
     const left = (which: string) =>
       doctor.getByText(
-        `Все уроки пройдены. Курс завершится после участия в ${which} — тогда удостоверение станет доступно.`,
+        `Все уроки пройдены. Курс завершится после участия в ${which} — тогда документ станет доступен.`,
         { exact: true },
       );
     // The outline row is where the path says the document's state in words.
@@ -417,7 +417,9 @@ test("024 V-36 EARS-17, EARS-64: a course names its required events only while i
         { exact: true },
       ),
     ).toBeVisible();
-    await expect(doctor.getByText(/удостоверени|сертификат/i)).toHaveCount(0);
+    await expect(
+      doctor.getByText(/удостоверени|сертификат|документ станет/i),
+    ).toHaveCount(0);
     await screen(doctor, "path-no-document");
 
     await takePart(j, required);

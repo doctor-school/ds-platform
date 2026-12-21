@@ -241,6 +241,12 @@ describe("4932: restore-zitadel.py's verbs on a test root", { skip: SKIP }, () =
       assert.equal(existsSync(join(work(), "scratch")), false);
       assert.equal(report().state, "failed");
     });
+    it("a run that ends while status asks keeps its own verdict", () => {
+      started();
+      box({ endsNow: true });
+      assert.equal(answer(["status", SHA]).state, "succeeded");
+      assert.equal(report().state, "succeeded");
+    });
     it("only this step's running attempt is open, so nothing else is closed", () => {
       started();
       assert.equal(verb(["run", SHA]).status, 0);

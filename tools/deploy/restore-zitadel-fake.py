@@ -72,6 +72,13 @@ if tool == "systemctl":
     if args[0] == "list-units":
         out("".join(u + " loaded active running x\n" for u in st.get("rehearsals", [])))
     if args[0] == "show":
+        if st.get("endsNow"):  # the run writes its report and ends as it is asked about
+            path = os.environ["DS_REHEARSE_ROOT"] + "/var/lib/ds-platform/zitadel-restore/report.json"
+            with open(path, encoding="utf-8") as f:
+                report = json.load(f)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({**report, "state": "succeeded"}, f)
+            st["units"] = []
         out("active\nrunning\n" if args[-1] in st["units"] else "inactive\ndead\n")
 if tool == "docker" and args[:2] == ["compose", "exec"]:
     if "info" in args:

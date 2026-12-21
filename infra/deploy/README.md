@@ -629,7 +629,7 @@ The names the box accepts, each pinned to its file and value shape (`BOXES.api` 
 | `api.env`      | `ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL` (033's team channel; empty turns the notice off)                                                                                                                                                                                                     |
 | `api.env`      | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE` (the uploads bucket, RECOVERY.md §3.7)                                                                                                                                             |
 | `api.env`      | `KINESCOPE_API_TOKEN`, `KINESCOPE_PROJECT_ID`, `KINESCOPE_WEBHOOK_LOGIN`, `KINESCOPE_WEBHOOK_PASSWORD`, `KINESCOPE_DRM_CALLBACK_URL`, `KINESCOPE_DRM_AUTH_LOGIN`, `KINESCOPE_DRM_AUTH_PASSWORD`, `KINESCOPE_DRM_JWT_KEY`, `KINESCOPE_ACCOUNT_SETTINGS` (024 lesson video, 024-design §10.5) |
-| compose `.env` | `SMARTCAPTCHA_SITE_KEY` (may be empty), `IDP_LOGIN_SESSION_COOKIE_SECRET` (the hosted Login's cookie key, [`zitadel-upgrade.md`](./compose/api-prod/zitadel-upgrade.md))                                                                                                                    |
+| compose `.env` | `SMARTCAPTCHA_SITE_KEY` (may be empty)                                                                                                                                                                                                                                                      |
 
 A name off this list is refused; it joins the list in the PR that needs it (both
 tables and the test that pins them equal). The box checks against its installed
@@ -654,8 +654,7 @@ never carry whitespace or quotes: `api.env` is sourced by bash.
    ```
 
    `NAME=<generate>` has the box generate the value of a generatable name
-   (`AUDIT_IDENTIFIER_PEPPER`, `LIFECYCLE_IMPACT_TOKEN_SECRET`, `SIGN_IN_RECORD_KEY`,
-   `IDP_LOGIN_SESSION_COOKIE_SECRET`)
+   (`AUDIT_IDENTIFIER_PEPPER`, `LIFECYCLE_IMPACT_TOKEN_SECRET`, `SIGN_IN_RECORD_KEY`)
    that is absent or empty; the value is never printed. A
    name that already has a value is refused — to replace it, pass the new value. It
    prints one base64 line and the dispatch command; the line is good once, for that

@@ -400,11 +400,6 @@ services:
       ZITADEL_API_URL: http://zitadel:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
       ZITADEL_SERVICE_USER_TOKEN_FILE: /pat/login-client.pat
-      # Optional on purpose (`:-`, not `:?`): without it Login derives a key from the
-      # PAT. Under 32 characters, every hosted login fails while the healthcheck below
-      # stays green. Set on the box through data-secret.yml (deploy README → «Changing
-      # an api.env or compose .env line»).
-      ZITADEL_SESSION_COOKIE_SECRET: ${IDP_LOGIN_SESSION_COOKIE_SECRET:-}
       # Core resolves the request host to its ExternalDomain or 404s "Instance not
       # found"; the login container talks to core by service name, so pin the Host.
       CUSTOM_REQUEST_HEADERS: Host:id.doctor.school

@@ -66,6 +66,16 @@ are missing stay missing [observed].
    `zitadel` database: at least the headroom of `RECOVERY.md` §3.2 step 2 plus the size
    of `zitadel`. About 67 GB was free on 2026-12-21.
 
+**Production sets no cookie secret for the Login.** Without
+`ZITADEL_SESSION_COOKIE_SECRET` the Login derives its cookie key from its PAT, which is
+already a root-provisioned 0400 file. `/ui/v2/login/ready` answers 200 and a hosted
+sign-in works that way [observed]. The warning `ZITADEL_SESSION_COOKIE_SECRET is not set`
+at its start is expected. Changing the PAT signs people out of the hosted Login. Upstream
+calls this fallback deprecated and will remove it: once a version requires the secret, it
+goes into its own root:root 0600 file under `/etc/ds-platform`, loaded by `env_file` on
+`zitadel-login` only, never into the compose `.env`, which every release rewrites without
+keeping it root-only. Stage and dev keep their `IDP_LOGIN_SESSION_COOKIE_SECRET`.
+
 Production held 1 and 2 on 2026-12-21: the IdP converge of the 05:33Z release logged
 `IAM_LOGIN_CLIENT already granted to ds-bootstrap` and
 `login-policy sweep: allowUsernamePassword=true`. The converge runs in every release,
@@ -135,36 +145,17 @@ the address just entered, without waiting for the user list [inferred].
    Write both lines on #4898. The time of the first `initialization started` line with
    `version=v4.22.1` is the restore target of the recovery. In the second,
    `unmatched_by_type=map[usernames:N]` gives N, the number of accounts to repair («After
-   the upgrade: repair lost accounts»); no `usernames` means none. A few `user_grant` are harmless: on stage
-   the one belonged to a removed account.
+   the upgrade: repair lost accounts»); no `usernames` means none. On stage the one
+   `user_grant` was harmless: it belonged to a removed account.
 
 2. **Sign-in.** A password sign-in of an account that existed before, on both
    storefronts; a wrong password is refused; an e-mail code and an SMS code arrive and
    work; a session survives a token refresh.
 3. **Operators.** `https://id.doctor.school/ui/v2/login/ready` answers 200 (`/healthy`
-   says nothing about the configuration), the Console opens after a sign-in, and
-   `/ui/v2/login/register` still refuses registration.
+   answers 200 even when the configuration is broken [source]), the
+   Console opens after a sign-in, and `/ui/v2/login/register` still refuses registration.
 4. **From now on no SHA that pins 4.17.3 is released**, a hotfix branch cut before the
    upgrade included: it would start the old core on the migrated database [not tested].
-
-### Then the Login's cookie secret
-
-Without `IDP_LOGIN_SESSION_COOKIE_SECRET` the Login derives its cookie key from its PAT and
-logs a warning, so the upgrade does not depend on it. Set it once the upgrade release is
-live: only then does the box know the name. It is tracked on #4898, and the apply needs
-the owner's word (`infra/deploy/README.md` → «Changing an api.env or compose .env line»)
-[unconfirmed for this name]:
-
-```bash
-printf 'IDP_LOGIN_SESSION_COOKIE_SECRET=<generate>\n' | pnpm prod:api-secret <live sha>
-# then the data-secret.yml dispatch it prints, with the owner's words
-```
-
-The box generates the value (44 characters) and recreates every container, so sign-in is
-down for one restart of the core: choose a quiet hour again. Operators may have to sign in
-to the Console again. Afterwards `/ui/v2/login/ready` answers 200. A value under 32
-characters breaks every hosted login while `/healthy` still answers 200; `/ready` answers
-503 and the Login logs `ZITADEL_SESSION_COOKIE_SECRET is invalid` [source].
 
 ## After the upgrade: repair lost accounts before the next version bump
 
@@ -474,16 +465,17 @@ All observed:
 second database beside `zitadel`. The point-in-time copy was made with `pg_basebackup` and
 a WAL archive in place of pgBackRest, whose own restore the prod drill proves. All observed:
 
-| Step                                | Result                                                                                                                                                                                  |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 4.17.3 with accounts, base backup   | 60 accounts before the backup, 25 after it                                                                                                                                              |
-| Upgrade to 4.22.1, core and Login   | ready in 2.3 s; old accounts sign in; one account made after the swap                                                                                                                   |
-| Copy at the first 4.22.1 log line   | recovery stops before the first setup write; 1,162 events, as many as just before the swap                                                                                              |
-| Dump → `zitadel_r1`, same cluster   | restored in 2.9 s; same event count; a role without the grant cannot connect                                                                                                            |
-| 4.17.3 core and Login on it         | ready in 2.3 s; accounts from before and after the base backup sign in; a wrong password is refused; a new account can be made and signs in; the account made after the swap is unknown |
-| Hosted Login 4.17.3 in a browser    | wrong password refused; right password opens the Console                                                                                                                                |
-| The migrated `zitadel` and the rest | event count and last position unchanged; the other database unchanged                                                                                                                   |
-| A database name that does not exist | 4.17.3 creates it empty, with no accounts, and reports ready                                                                                                                            |
+| Step                                                        | Result                                                                                                                                                                                  |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4.17.3 with accounts, base backup                           | 60 accounts before the backup, 25 after it                                                                                                                                              |
+| Upgrade to 4.22.1, core and Login                           | ready in 2.3 s; old accounts sign in; one account made after the swap                                                                                                                   |
+| Copy at the first 4.22.1 log line                           | recovery stops before the first setup write; 1,162 events, as many as just before the swap                                                                                              |
+| Dump → `zitadel_r1`, same cluster                           | restored in 2.9 s; same event count; a role without the grant cannot connect                                                                                                            |
+| 4.17.3 core and Login on it                                 | ready in 2.3 s; accounts from before and after the base backup sign in; a wrong password is refused; a new account can be made and signs in; the account made after the swap is unknown |
+| Login 4.22.1 without a cookie secret (second run, same day) | `/ready` 200, one warning at start; in a browser a wrong password is refused, the right one opens the Console                                                                           |
+| Hosted Login 4.17.3 in a browser                            | wrong password refused; right password opens the Console                                                                                                                                |
+| The migrated `zitadel` and the rest                         | event count and last position unchanged; the other database unchanged                                                                                                                   |
+| A database name that does not exist                         | 4.17.3 creates it empty, with no accounts, and reports ready                                                                                                                            |
 
 **Not covered:** the `pgbackrest restore --type=time` command itself, the box commands
 marked [unconfirmed], codes by e-mail and SMS after the way back, restore time at

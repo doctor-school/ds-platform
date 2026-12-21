@@ -120,6 +120,13 @@ export async function deleteUserFixture(
     ]);
     for (const table of USER_CHILDREN)
       await pool.query(`DELETE FROM ${table} WHERE user_id = $1`, [row.id]);
-    await pool.query("DELETE FROM users WHERE id = $1", [row.id]);
+    // 024 EARS-10, EARS-63 (#4198) — an attended event leaves the doctor
+    // learning facts, and that table refuses every DELETE. Such a user stays,
+    // as the doctors of the learning suites do.
+    await pool.query(
+      `DELETE FROM users WHERE id = $1
+         AND NOT EXISTS (SELECT 1 FROM learning_facts WHERE person_id = $1)`,
+      [row.id],
+    );
   }
 }

@@ -7164,6 +7164,7 @@
                                     "course.moduleSize",
                                     "course.closingClub",
                                     "course.clubInCompletion",
+                                    "club.onlinePresenceShare",
                                     "module.reward"
                                   ],
                                   "type": "string"
@@ -9096,6 +9097,7 @@
                             "course.moduleSize",
                             "course.closingClub",
                             "course.clubInCompletion",
+                            "club.onlinePresenceShare",
                             "module.reward"
                           ],
                           "type": "string"
@@ -9527,6 +9529,11 @@
           "values": {
             "additionalProperties": false,
             "properties": {
+              "club.onlinePresenceShare": {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
               "completion.course": {
                 "$ref": "#/components/schemas/LearningPresetDto__schema0"
               },
@@ -9821,6 +9828,11 @@
                 "values": {
                   "additionalProperties": false,
                   "properties": {
+                    "club.onlinePresenceShare": {
+                      "maximum": 100,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
                     "completion.course": {
                       "$ref": "#/components/schemas/LearningPresetListDto__schema0"
                     },
@@ -10903,6 +10915,7 @@
                     "course.moduleSize",
                     "course.closingClub",
                     "course.clubInCompletion",
+                    "club.onlinePresenceShare",
                     "module.reward"
                   ],
                   "type": "string"
@@ -10957,6 +10970,11 @@
           "values": {
             "additionalProperties": false,
             "properties": {
+              "club.onlinePresenceShare": {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
               "completion.course": {
                 "$ref": "#/components/schemas/LearningScopeRulesDto__schema0"
               },

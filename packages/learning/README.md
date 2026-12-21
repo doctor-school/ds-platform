@@ -23,6 +23,8 @@ No completion / unlock / order / visibility / test / progress value is a constan
 
 `learning_facts` is append-only (a trigger refuses UPDATE / DELETE). A client event id is unique per person; the `learning:` prefix is the server's (`422 EVENT_ID_RESERVED`). The server sets `occurred_at` (the client time is kept as `data.clientOccurredAt`), and a reported video position is clamped by `progress.maxPlaybackRate` and `progress.slackSec`.
 
+`LearningAttendanceProducer` (`server/attendance.ts`, 024 EARS-3, EARS-63) writes the attendance facts: `event-attended` for any event (`item_ref` = the event) and `club-attended` for each module whose club the event is (`item_ref` = the module). `recordOnline` runs at the event's end with the doctor's share of presence, `syncOffline` after an attendance mark was written, `linkClub` when a module takes an event as its club. Clearing the last mark appends a `…-withdrawn` fact; a fact stands while it was recorded more often than withdrawn. The evaluator compares an online share with the module's `club.onlinePresenceShare`. Each call runs in the caller's transaction, evaluates and projects the club modules' courses there, and returns the publish to run after COMMIT.
+
 ## Endpoints (`apps/api`)
 
 - Public: `GET /v1/learning/courses/:courseSlug/path`, `GET /v1/learning/lessons/:lessonId`. Both carry `events` beside `steps` of a lesson: `{ id, participation, card }`, the card of the doctor events feed; an event doctors do not see is left out (024 EARS-58).

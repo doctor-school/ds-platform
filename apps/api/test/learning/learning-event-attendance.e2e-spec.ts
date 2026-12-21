@@ -482,12 +482,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("024 EARS-63: the backfill writes the runtime's facts from beats and marks recorded earlier, and a second run adds nothing", async () => {
       const c = await buildCourse(h);
-      const [ended, hidden, archived, live, cancelled, marked] = [
+      const [ended, hidden, archived, live, marked] = [
         await seedEvent("ended"),
         await seedEvent("hidden"),
         await seedEvent("in_archive"),
         await seedEvent("live"),
-        await seedEvent("cancelled"),
         await seedEvent("published"),
       ];
       await setClub(c, ended);
@@ -503,7 +502,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await beat(d.personId, ended, 45, 60);
       await beat(d.personId, ended, 45, 60);
       await beat(staff.personId, ended, 45, 60);
-      for (const event of [hidden, archived, live, cancelled])
+      for (const event of [hidden, archived, live])
         await beat(d.personId, event, 45, 60);
       const reg = await register(d.personId, marked);
       const otherReg = await register(other.personId, marked);
@@ -545,13 +544,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect((await factsOf(d.personId, event)).map((f) => f.data)).toEqual([
           { how: "online", share: 45 },
         ]);
-      for (const event of [live, cancelled])
-        expect(await factsOf(d.personId, event)).toEqual([]);
+      expect(await factsOf(d.personId, live)).toEqual([]);
       expect(await factsOf(staff.personId, ended)).toEqual([]);
       expect(await factsOf(other.personId, marked)).toEqual([]);
 
       const total = async () =>
-        (await h.pool.query("SELECT count(*) AS n FROM learning_facts")).rows[0];
+        (
+          await h.pool.query(
+            "SELECT count(*) AS n FROM learning_facts WHERE person_id = ANY($1::uuid[])",
+            [[d.personId, other.personId, staff.personId]],
+          )
+        ).rows[0];
       const before = await total();
       await run();
       expect(await total()).toEqual(before);

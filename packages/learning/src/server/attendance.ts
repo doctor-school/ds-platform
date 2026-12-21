@@ -113,7 +113,10 @@ export class LearningAttendanceProducer {
     const { personId, share, at } = attendance;
     const { eventId } = event;
     await append(tx, {
-      eventId: attendanceEventId("event-attended", "online", [personId, eventId]),
+      eventId: attendanceEventId("event-attended", "online", [
+        personId,
+        eventId,
+      ]),
       personId,
       kind: "event-attended",
       itemRef: eventId,
@@ -386,7 +389,9 @@ interface ClubFact {
 
 const eventLock = (eventId: string): string => `learning:event:${eventId}`;
 
-function inOrder(publishes: readonly LearningAfterCommit[]): LearningAfterCommit {
+function inOrder(
+  publishes: readonly LearningAfterCommit[],
+): LearningAfterCommit {
   return async () => {
     for (const publish of publishes) await publish();
   };

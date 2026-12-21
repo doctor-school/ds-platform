@@ -574,6 +574,40 @@ describe("RulesEditorScreen", () => {
     await waitFor(() => expect(t.rules).toHaveBeenCalledTimes(2));
   });
 
+  it("024 EARS-3: the online attendance share of a module's club shows as an inherited percent and is saved as the module's own number", async () => {
+    const t = mount(
+      fakeTransport({
+        rules: async () =>
+          moduleRules({
+            effective: [
+              {
+                key: "club.onlinePresenceShare",
+                value: 70,
+                level: "platform",
+                preset: null,
+              },
+            ],
+          }),
+      }),
+    );
+    const share = await row("club.onlinePresenceShare");
+    expect(share).toHaveTextContent("70 %");
+    expect(share).toHaveTextContent("Унаследовано от: платформа");
+    fireEvent.click(within(share).getByRole("button", { name: /^Изменить/ }));
+    fireEvent.change(within(share).getByRole("spinbutton"), {
+      target: { value: "50" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить правила" }));
+    await waitFor(() =>
+      expect(t.setRules).toHaveBeenCalledWith(
+        "module",
+        AID.module,
+        { values: { order: "free", "club.onlinePresenceShare": 50 } },
+        2,
+      ),
+    );
+  });
+
   // 023 EARS-2 / EARS-27 / EARS-28 (#4282) — a module's reward and the course's
   // club in completion are 024 rule settings: their «Унаследовано от» source,
   // a choice in words, and the change dialog on a once-published course.

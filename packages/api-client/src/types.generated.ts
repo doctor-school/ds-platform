@@ -5784,7 +5784,7 @@ export interface components {
                             after: unknown;
                             before: unknown;
                             /** @enum {string} */
-                            key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "module.reward";
+                            key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward";
                         }[];
                         needed: {
                             completionSentence: string;
@@ -6200,7 +6200,7 @@ export interface components {
                         after: unknown;
                         before: unknown;
                         /** @enum {string} */
-                        key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "module.reward";
+                        key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward";
                     }[];
                     needed: {
                         completionSentence: string;
@@ -6301,6 +6301,7 @@ export interface components {
             id: string;
             name: string;
             values: {
+                "club.onlinePresenceShare"?: number;
                 "completion.course"?: components["schemas"]["LearningPresetDto__schema0"];
                 "completion.lesson"?: components["schemas"]["LearningPresetDto__schema0"];
                 "completion.module"?: components["schemas"]["LearningPresetDto__schema0"];
@@ -6373,6 +6374,7 @@ export interface components {
                 id: string;
                 name: string;
                 values: {
+                    "club.onlinePresenceShare"?: number;
                     "completion.course"?: components["schemas"]["LearningPresetListDto__schema0"];
                     "completion.lesson"?: components["schemas"]["LearningPresetListDto__schema0"];
                     "completion.module"?: components["schemas"]["LearningPresetListDto__schema0"];
@@ -6589,7 +6591,7 @@ export interface components {
             authority: "rules-editor" | "course-editor";
             effective: {
                 /** @enum {string} */
-                key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "module.reward";
+                key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward";
                 /** @enum {string} */
                 level: "platform" | "school" | "course" | "module" | "lesson" | "step";
                 preset: string | null;
@@ -6600,6 +6602,7 @@ export interface components {
             /** @enum {string} */
             scopeKind: "platform" | "school" | "course" | "module" | "lesson" | "step";
             values: {
+                "club.onlinePresenceShare"?: number;
                 "completion.course"?: components["schemas"]["LearningScopeRulesDto__schema0"];
                 "completion.lesson"?: components["schemas"]["LearningScopeRulesDto__schema0"];
                 "completion.module"?: components["schemas"]["LearningScopeRulesDto__schema0"];

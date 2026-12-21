@@ -11,6 +11,7 @@
 // No exemption: `data-prod/compose.yml` is a PostgreSQL source-hash input, but the
 // v2 hash leaves `logging` out (#3419, RUNTIME_ONLY_SERVICE_KEYS in
 // tools/deploy/postgres-guard.mjs), so its bound needs no artifact certification.
+// One service has its own limit instead of the shared one: LARGER_BOUNDS below.
 
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -21,6 +22,20 @@ import { parse } from "yaml";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const COMPOSE_ROOT = join(REPO_ROOT, "infra", "deploy", "compose");
+
+const MIB = 1024 ** 2;
+const DEFAULT_MAX_BYTES = 256 * MIB;
+
+/**
+ * The only services over the shared 256 MiB limit, each with its own floor and ceiling
+ * (raw bytes) and reason. Rotated files must be gzipped, so the disk use stays near the
+ * shared bound.
+ */
+const LARGER_BOUNDS = {
+  // #4883: two suites at once write about 5 MB a minute, and `upload-report` saves the
+  // last 130 minutes: 650 MB must survive a rotation, which drops the oldest file.
+  "stg-infra/compose.yml idp": { minKept: 650 * MIB, max: 750 * MIB },
+};
 
 /** Every `compose.yml` under `infra/deploy/compose/`, at any depth. */
 function composeFiles(dir) {
@@ -61,6 +76,17 @@ test("3386: the walk finds the five deploy compose files", () => {
   }
 });
 
+test("4883: every larger bound names a stage service that exists", () => {
+  for (const key of Object.keys(LARGER_BOUNDS)) {
+    const [name, service] = key.split(" ");
+    assert.match(name, /^stg-infra\//, `${key}: not a stage file`);
+    const { services } = parse(readFileSync(join(COMPOSE_ROOT, name), "utf8"), {
+      merge: true,
+    });
+    assert.ok(services[service], `${key}: no such service`);
+  }
+});
+
 for (const file of files) {
   const name = relative(COMPOSE_ROOT, file).replaceAll("\\", "/");
   const services = Object.entries(
@@ -94,9 +120,22 @@ for (const file of files) {
       // The bound per container: max-size × max-file. 256 MiB keeps the stage
       // box's whole service set (stg-infra + every live slot) well under its
       // 10 GB free-disk floor.
+      const size = sizeBytes(options["max-size"]);
+      const larger = LARGER_BOUNDS[`${name} ${service}`];
+      const max = larger?.max ?? DEFAULT_MAX_BYTES;
       assert.ok(
-        sizeBytes(options["max-size"]) * files <= 256 * 1024 ** 2,
-        `${name} ${service}: ${options["max-size"]} × ${files} exceeds 256 MiB`,
+        size * files <= max,
+        `${name} ${service}: ${options["max-size"]} × ${files} exceeds ${max / MIB} MiB`,
+      );
+      if (!larger) return;
+      assert.ok(
+        size * (files - 1) >= larger.minKept,
+        `${name} ${service}: ${options["max-size"]} × ${files} keeps less than ${larger.minKept / MIB} MiB after a rotation`,
+      );
+      assert.equal(
+        options.compress,
+        "true",
+        `${name} ${service}: rotated files are not gzipped`,
       );
     });
   }

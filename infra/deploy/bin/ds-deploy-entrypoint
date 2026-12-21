@@ -126,8 +126,8 @@ MAX_REPORT_ENTRIES=$(override DS_ENTRYPOINT_MAX_REPORT_ENTRIES 20000)           
 REPORT_FREE_MARGIN_BYTES=$(override DS_ENTRYPOINT_FREE_MARGIN_BYTES $((1024 * 1024 * 1024)))   # left free after unpacking
 # The service logs kept beside a report: the `main` slot's api and the shared IdP, over
 # the longest a suite job may run (stage.yml's 120 min, plus its upload). No byte cap
-# here: docker's own rotation bounds each log (3 x 50 MB, compose `x-logging`), and a
-# lower one cut the start of the suite.
+# here: docker's own rotation bounds each log (api 3 x 50 MB, IdP 15 x 50 MB: `logging`
+# in the slot and stg-infra compose files), and a lower one cut the start of the suite.
 RUN_LOG_CONTAINERS=(main-api stg-infra-idp-1)
 RUN_LOG_WINDOW=130m
 RUN_LOG_TIMEOUT=30

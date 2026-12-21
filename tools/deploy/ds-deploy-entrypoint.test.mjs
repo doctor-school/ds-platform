@@ -717,7 +717,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     }
   });
 
-  it("4883: a log of the size docker keeps (3 x 50 MB) is saved whole, its first line included", () => {
+  it("4883: a log of 150 MB is saved whole, its first line included", () => {
     setRole("stage");
     const docker = join(stubs, "docker");
     writeFileSync(

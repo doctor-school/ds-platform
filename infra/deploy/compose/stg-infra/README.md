@@ -805,7 +805,14 @@ for n in $(sudo docker network ls --format '{{.Name}}' | grep '^slot-'); do
   sudo docker network connect "$n" stg-infra-caddy-1
 done
 srv up -d --build postgres   # after a postgres/Dockerfile change
+srv up -d --no-deps idp      # after an `idp` change in compose.yml; between suites
 ```
+
+A merged `compose.yml` change does not reach the box by itself: the `main` converge
+installs only the Caddyfile. Copy the file into this compose dir first. `--no-deps` keeps
+`up` from recreating the shared postgres as well. Recreating `idp` stops every sign-in on
+the stand until it is healthy and deletes its docker log: save the log first if it is
+needed.
 
 `stg-infra` is never brought down to recycle a slot; slot lifecycle is
 `tools/staging/slot.mjs` (step 4, #2064).

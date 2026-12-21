@@ -324,12 +324,14 @@
       "surfacePaths": [
         "apps/admin/app/events/[id]/roster/page.tsx",
         "apps/admin/components/attendance-cell.tsx",
+        "apps/admin/components/participant-card-panel.tsx",
         "apps/admin/lib/congress-roster.ts",
         "apps/admin/messages/ru.json"
       ],
       "states": ["attendance-cell", "attendance-filter"],
       "approvalProvenance": [
-        "https://github.com/doctor-school/ds-platform/issues/2377#issuecomment-5864685824"
+        "https://github.com/doctor-school/ds-platform/issues/2377#issuecomment-5864685824",
+        "https://github.com/doctor-school/ds-platform/issues/2377#issuecomment-5864702497"
       ]
     },
     "feature-044-event-venue-v1": {

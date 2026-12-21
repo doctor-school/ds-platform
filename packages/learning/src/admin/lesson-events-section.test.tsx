@@ -508,6 +508,8 @@ describe("024 EARS-65 — the mark by hand", () => {
     });
     fireEvent.click((await ask()).getByRole("button", { name: "Отметить" }));
     expect(await screen.findByText(/уже было отмечено вручную\. Ничего не изменилось\./)).toBeInTheDocument();
+    // One live region, so a screen reader says it once.
+    expect(screen.getByRole("status")).toHaveTextContent(/Ничего не изменилось\./);
   });
 
   it("024 EARS-65: a declined confirmation marks nobody and keeps the address", async () => {

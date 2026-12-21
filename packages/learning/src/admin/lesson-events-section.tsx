@@ -373,7 +373,7 @@ function LessonEventRow({
                   />
                 </div>
                 {value !== current ? (
-                  <div className="flex-none sm:pt-6">
+                  <div className="flex-none sm:pt-4.5">
                     <Button
                       type="button"
                       size="field"

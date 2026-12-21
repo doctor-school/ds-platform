@@ -99,7 +99,7 @@ export function LessonEventMarkForm({
       )}
       <div role="status">
         {result ? (
-          <Alert variant={result.recorded ? "success" : "info"}>
+          <Alert role="note" variant={result.recorded ? "success" : "info"}>
             {result.recorded ? C.recorded(result.email, title) : C.already(result.email, title)}
           </Alert>
         ) : null}

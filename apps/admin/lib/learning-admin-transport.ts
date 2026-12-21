@@ -9,6 +9,7 @@ import type {
   LearningCourseList,
   LearningFeedbackList,
   LearningLessonAdmin,
+  LearningLessonEventMark,
   LearningModuleAdmin,
   LearningPreset,
   LearningPresetList,
@@ -155,11 +156,11 @@ export const learningAdminTransport: LearningAdminTransport = {
       { stepIds },
       version,
     ),
-  addLessonEvent: (lessonId, eventId, version) =>
+  addLessonEvent: (lessonId, body, version) =>
     call<LearningLessonAdmin>(
       learningUrl.lessonEvents(lessonId),
       "post",
-      { eventId },
+      body,
       version,
     ),
   reorderLessonEvents: (lessonId, lessonEventIds, version) =>
@@ -169,9 +170,15 @@ export const learningAdminTransport: LearningAdminTransport = {
       { lessonEventIds },
       version,
     ),
-  removeLessonEvent: (id, version) =>
+  setLessonEvent: (id, body, version) =>
+    call<LearningLessonAdmin>(learningUrl.lessonEvent(id), "patch", body, version),
+  previewLessonEvent: (lessonId, body) =>
+    call<LearningRuleChangePreview>(learningUrl.lessonEventsPreview(lessonId), "post", body),
+  markLessonEvent: (id, email) =>
+    call<LearningLessonEventMark>(learningUrl.lessonEventMarks(id), "post", { email }),
+  removeLessonEvent: (id, earnedProgress, version) =>
     call<LearningLessonAdmin>(
-      learningUrl.lessonEvent(id),
+      learningUrl.lessonEventRemoval(id, earnedProgress),
       "delete",
       undefined,
       version,

@@ -1,4 +1,8 @@
 import type {
+  AddLearningLessonEventRequest,
+  LearningLessonEventMark,
+  PreviewLearningLessonEventRequest,
+  SetLearningLessonEventRequest,
   CreateLearningCourseRequest,
   CreateLearningLessonRequest,
   CreateLearningModuleRequest,
@@ -47,7 +51,10 @@ export interface LearningAdminTransport {
     body: UpdateLearningSchoolRequest,
     version: number,
   ): Promise<LearningSchoolAdmin>;
-  publishSchool(schoolId: string, version: number): Promise<LearningSchoolAdmin>;
+  publishSchool(
+    schoolId: string,
+    version: number,
+  ): Promise<LearningSchoolAdmin>;
   unpublishSchool(
     schoolId: string,
     version: number,
@@ -70,7 +77,10 @@ export interface LearningAdminTransport {
     body: UpdateLearningCourseRequest,
     version: number,
   ): Promise<LearningCourseAdmin>;
-  publishCourse(courseId: string, version: number): Promise<LearningCourseAdmin>;
+  publishCourse(
+    courseId: string,
+    version: number,
+  ): Promise<LearningCourseAdmin>;
   unpublishCourse(
     courseId: string,
     version: number,
@@ -107,10 +117,10 @@ export interface LearningAdminTransport {
     stepIds: string[],
     version: number,
   ): Promise<LearningLessonAdmin>;
-  /** EARS-61 — `POST …/lessons/{id}/events`: an existing event, placed last, optional. */
+  /** EARS-61, EARS-65 — `POST …/lessons/{id}/events`: an existing event, placed last. */
   addLessonEvent(
     lessonId: string,
-    eventId: string,
+    body: AddLearningLessonEventRequest,
     version: number,
   ): Promise<LearningLessonAdmin>;
   /** EARS-61 — `PUT …/lessons/{id}/event-order`, by the relations' ids. */
@@ -119,11 +129,28 @@ export interface LearningAdminTransport {
     lessonEventIds: string[],
     version: number,
   ): Promise<LearningLessonAdmin>;
+  /** EARS-65 — `PATCH …/lesson-events/{id}`: optional, required or a substitute. */
+  setLessonEvent(
+    lessonEventId: string,
+    body: SetLearningLessonEventRequest,
+    version: number,
+  ): Promise<LearningLessonAdmin>;
   /** EARS-61 — `DELETE …/lesson-events/{id}`, under the lesson's version. */
   removeLessonEvent(
     lessonEventId: string,
+    earnedProgress: LearningEarnedProgress,
     version: number,
   ): Promise<LearningLessonAdmin>;
+  /** EARS-65 — `POST …/lessons/{id}/events/preview`: the change dialog's count; writes nothing. */
+  previewLessonEvent(
+    lessonId: string,
+    body: PreviewLearningLessonEventRequest,
+  ): Promise<LearningRuleChangePreview>;
+  /** EARS-65 — `POST …/lesson-events/{id}/marks`: one doctor, by the account's exact email. */
+  markLessonEvent(
+    lessonEventId: string,
+    email: string,
+  ): Promise<LearningLessonEventMark>;
   createStep(body: CreateLearningStepRequest): Promise<LearningStepAdmin>;
   setStepSource(
     stepId: string,

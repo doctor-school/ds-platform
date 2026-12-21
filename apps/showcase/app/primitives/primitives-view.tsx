@@ -75,6 +75,10 @@ import { Skeleton } from "@ds/design-system/skeleton";
 import { ContactChip } from "@ds/design-system/contact-chip";
 import { DayBand } from "@ds/design-system/day-band";
 import { WebinarCard } from "@ds/design-system/webinar-card";
+import {
+  EventFormatCalendarIcon,
+  EventFormatMark,
+} from "@ds/design-system/event-format-mark";
 import { WebinarPageContent } from "@ds/design-system/webinar-page-content";
 import { WebinarStatusCard } from "@ds/design-system/webinar-status-card";
 import { RecordingSpoiler } from "@ds/design-system/recording-spoiler";
@@ -1524,7 +1528,7 @@ function ThemePair({
         <div
           key={theme}
           className={
-            "flex flex-col items-start gap-4 border-2 border-border bg-background p-6 " +
+            "flex flex-col items-start gap-4 border-2 border-border bg-background p-6 text-foreground " +
             theme
           }
         >
@@ -1735,8 +1739,8 @@ function CheckboxSection() {
       <SubRow label="Wrapped label — the box stays square (#2027)">
         <div className="max-w-64">
           <Checkbox className="items-start">
-            Согласие на передачу данных партнёрам платформы. Без этого
-            согласия часть материалов недоступна.
+            Согласие на передачу данных партнёрам платформы. Без этого согласия
+            часть материалов недоступна.
           </Checkbox>
         </div>
       </SubRow>
@@ -2035,8 +2039,8 @@ const opts = (rows: ReadonlyArray<readonly [string, string]>) =>
 const EVENTS_FILTER_DOCTOR_OPTIONS: EventsFilterOptions = {
   format: opts([
     ["online", "Онлайн"],
-    ["offline", "Офлайн"],
-    ["hybrid", "Гибрид"],
+    ["offline", "Очно"],
+    ["hybrid", "Очно и онлайн"],
   ]),
   kind: opts([
     ["webinar", "Вебинар"],
@@ -2153,7 +2157,7 @@ const EVENTS_FILTER_LABELS: Record<EventsFilterHost, EventsFilterLabels> = {
     kind: "Вид события",
     city: {
       label: "Город",
-      hint: "Только для офлайн-событий",
+      hint: "Только для очных событий",
       placeholder: "Любой город",
       addPlaceholder: "Добавить город",
       searchPlaceholder: "Начните вводить город",
@@ -2271,11 +2275,11 @@ function EventsFilterSection() {
         <code className="font-mono text-xs">host</code> prop picks the facet set
         of the 019 <code className="font-mono text-xs">filterSet</code> row —
         the doctor gets поиск по названию, специальность («Моя и смежные» / «Все
-        специальности» + поиск конкретных), формат, вид события, город для
-        офлайн-событий, направление и «Только с НМО»; the Академия gets проект,
-        эксперт и тема. Every picked combobox value stays visible as a removable
-        chip under its facet; once anything is applied the header states
-        «Применено: N» and offers «Сбросить».
+        специальности» + поиск конкретных), формат, вид события, город для очных
+        событий, направление и «Только с НМО»; the Академия gets проект, эксперт
+        и тема. Every picked combobox value stays visible as a removable chip
+        under its facet; once anything is applied the header states «Применено:
+        N» and offers «Сбросить».
       </p>
       <p className="text-sm text-muted-foreground">
         The panel declares no width or chrome of its own — the desktop column or
@@ -2384,12 +2388,15 @@ function WebinarCardSection() {
       </p>
       <p className="text-sm text-muted-foreground">
         019 EARS-2 widens the same unit for the doctor feed exactly as the
-        approved canvas draws it: the format/kind reads from the time-plate{" "}
+        approved canvas draws it: the kind reads from the time-plate{" "}
         <span className="font-medium text-foreground">kicker</span> («Вебинар»,
-        «Разбор», «Doctor Club», «Подкаст», «Конгресс»), and the one chip row
-        carries the venue with the offline city, НМО, the Pul cost (no chip at zero, never roubles), the sign-up count — present in every
-        card state — and the seats. Zero seats re-words that chip to «мест не
-        осталось». A congress date span rides the time-plate sub-label.
+        «Разбор», «Doctor Club», «Подкаст», «Конгресс»), the format from its own{" "}
+        <span className="font-medium text-foreground">mark</span> under the time
+        («Онлайн», «Очно», «Очно и онлайн») with the city inside it, and the one
+        chip row carries НМО, the Pul cost (no chip at zero, never roubles), the
+        sign-up count — present in every card state — and the seats. Zero seats
+        re-words that chip to «мест не осталось». A congress date span rides the
+        time-plate sub-label.
       </p>
       {(
         [
@@ -2470,18 +2477,17 @@ function WebinarCardSection() {
       ))}
 
       <p className="text-sm text-muted-foreground">
-        019 EARS-2 / 004 EARS-12 (amendments 2026-10-01/02) split the label row
-        into two separate props:{" "}
-        <code className="font-mono text-xs">kindLabel</code> (the event kind)
-        and <code className="font-mono text-xs">formatLabel</code> (онлайн /
-        офлайн / гибрид), joined by the card as «Мастер-класс · гибрид». A
-        hybrid event adds its venue-local start{" "}
+        019 EARS-2 (Amendment 2026-12-17): the participation format is its own
+        mark under the time — <code className="font-mono text-xs">format</code>{" "}
+        + <code className="font-mono text-xs">formatLabel</code> (Онлайн / Очно
+        / Очно и онлайн), the <code className="font-mono text-xs">city</code>{" "}
+        inside it — above the{" "}
+        <code className="font-mono text-xs">kindLabel</code> kicker. A hybrid
+        event adds its venue-local start{" "}
         <code className="font-mono text-xs">venueTimeLabel</code> on its own
         line under the date; the{" "}
         <code className="font-mono text-xs">recordingLabel</code> line renders
-        only on a past card. A caller passing{" "}
-        <code className="font-mono text-xs">formatLabel</code> alone keeps the
-        single-part kicker unchanged.
+        only on a past card.
       </p>
       {KIND_FORMAT_CARDS.map((variant) => (
         <SubRow key={variant.label} label={variant.label}>
@@ -2508,26 +2514,138 @@ function WebinarCardSection() {
           />
         </SubRow>
       ))}
+
+      <EventFormatMarkMatrix />
     </PrimitiveSection>
   );
 }
 
 /**
- * 019 EARS-2 / 004 EARS-12 — the kind · format label row and the hybrid
+ * 019 EARS-2 (Amendment 2026-12-17, #4803) — the format mark on its own and on
+ * the card: every format × with/without a city × upcoming/past/cancelled, the
+ * row look, the calendar icon, and the longest city names of the register.
+ */
+const MARK_FORMATS = [
+  { format: "online", label: "Онлайн" },
+  { format: "offline", label: "Очно" },
+  { format: "hybrid", label: "Очно и онлайн" },
+] as const;
+const MARK_STATES = [
+  { state: "upcoming", props: {} },
+  { state: "past", props: { variant: "past" } },
+  {
+    state: "cancelled",
+    props: { cancelled: true, cancelledLabel: "Отменено" },
+  },
+] as const;
+const LONGEST_CITIES = [
+  "Александровск-Сахалинский",
+  "Петропавловск-Камчатский",
+  "Северобайкальск",
+] as const;
+
+function EventFormatMarkMatrix() {
+  return (
+    <>
+      <SubRow label="EventFormatMark — plate / row looks, muted, calendar icon">
+        <ThemePair
+          render={() => (
+            <div className="flex flex-col gap-4">
+              {MARK_FORMATS.map((mark) => (
+                <div
+                  key={mark.format}
+                  className="flex flex-wrap items-start gap-4"
+                >
+                  <EventFormatMark {...mark} />
+                  <EventFormatMark {...mark} city="Казань" />
+                  <EventFormatMark {...mark} city="Казань" muted />
+                  <EventFormatMark {...mark} city="Казань" look="row" />
+                  <EventFormatCalendarIcon format={mark.format} size={14} />
+                </div>
+              ))}
+            </div>
+          )}
+        />
+      </SubRow>
+      {MARK_FORMATS.flatMap((mark) =>
+        [undefined, "Казань"].flatMap((city) =>
+          MARK_STATES.map(({ state, props }) => (
+            <SubRow
+              key={`${mark.format}-${city ?? "none"}-${state}`}
+              label={`format mark — ${mark.label} · ${city ?? "без города"} · ${state}`}
+            >
+              <ThemePair
+                render={() => (
+                  <div className="w-full">
+                    <WebinarCard
+                      href="#"
+                      time="19:00"
+                      tzLabel="МСК"
+                      dateLabel="16 июля · ср"
+                      school="Школа травматологии и ортопедии"
+                      title="Мастер-класс: артроскопия плечевого сустава"
+                      kindLabel="Мастер-класс"
+                      format={mark.format}
+                      formatLabel={mark.label}
+                      {...(city ? { city } : {})}
+                      signUpCount={56}
+                      signUpLabel="Коллег записались"
+                      {...props}
+                    />
+                  </div>
+                )}
+              />
+            </SubRow>
+          )),
+        ),
+      )}
+      {LONGEST_CITIES.map((city) => (
+        <SubRow
+          key={city}
+          label={`longest city — «${city}» stays inside the plate`}
+        >
+          <ThemePair
+            render={() => (
+              <div className="w-full">
+                <WebinarCard
+                  href="#"
+                  time="10:00"
+                  tzLabel="МСК"
+                  dateLabel="14–15 ноября"
+                  school="Школа травматологии и ортопедии"
+                  title="Конгресс «Ортобиология-2026»"
+                  kindLabel="Конгресс"
+                  format="hybrid"
+                  formatLabel="Очно и онлайн"
+                  city={city}
+                  seatsLeft={40}
+                  seatsLeftLabel="мест осталось"
+                />
+              </div>
+            )}
+          />
+        </SubRow>
+      ))}
+    </>
+  );
+}
+
+/**
+ * 019 EARS-2 / 004 EARS-12 — the kind kicker, the format mark and the hybrid
  * venue-local time slot. Kind and format are separate props; the venue line
  * is host-formatted copy; the recording line belongs to past cards only.
  */
 const KIND_FORMAT_CARDS = [
   {
-    label: "kindLabel + formatLabel — «Вебинар · онлайн»",
+    label: "kindLabel «Вебинар» + format mark «Онлайн» (camera, no frame)",
     title: "Пластика ахиллова сухожилия: разбор клинических случаев",
     time: "19:00",
     tzLabel: "МСК",
     dateLabel: "16 июля · ср",
     props: {
       kindLabel: "Вебинар",
-      formatLabel: "онлайн",
-      venueLabel: "Онлайн",
+      format: "online",
+      formatLabel: "Онлайн",
       pulCost: 120,
       pulCostLabel: "120 Pul",
       signUpCount: 128,
@@ -2535,16 +2653,16 @@ const KIND_FORMAT_CARDS = [
   },
   {
     label:
-      "hybrid upcoming — «Мастер-класс · гибрид» + venueTimeLabel «На площадке 16:00 GMT+7»",
+      "hybrid upcoming — mark «Очно и онлайн · Новосибирск» + venueTimeLabel «На площадке 16:00 GMT+7»",
     title: "Мастер-класс: артроскопия плечевого сустава",
     time: "12:00",
     tzLabel: "GMT+3",
     dateLabel: "14 ноября · пт",
     props: {
       kindLabel: "Мастер-класс",
-      formatLabel: "гибрид",
       venueTimeLabel: "На площадке 16:00 GMT+7",
-      venueLabel: "Гибрид",
+      format: "hybrid",
+      formatLabel: "Очно и онлайн",
       city: "Новосибирск",
       signUpCount: 56,
       seatsLeft: 14,
@@ -2560,23 +2678,23 @@ const KIND_FORMAT_CARDS = [
     props: {
       variant: "past",
       kindLabel: "Мастер-класс",
-      formatLabel: "гибрид",
       venueTimeLabel: "На площадке 16:00 GMT+7",
       recordingLabel: "Есть запись",
-      venueLabel: "Гибрид",
+      format: "hybrid",
+      formatLabel: "Очно и онлайн",
       city: "Новосибирск",
     },
   },
   {
-    label: "offline — «Конгресс · офлайн» · МСК · city + seats",
+    label: "in person — mark «Очно · Москва» · МСК · seats",
     title: "Конгресс «Ортобиология-2026»",
     time: "10:00",
     tzLabel: "МСК",
     dateLabel: "14–15 ноября",
     props: {
       kindLabel: "Конгресс",
-      formatLabel: "офлайн",
-      venueLabel: "Офлайн",
+      format: "offline",
+      formatLabel: "Очно",
       city: "Москва",
       pulCost: 450,
       pulCostLabel: "450 Pul",
@@ -2592,23 +2710,11 @@ const KIND_FORMAT_CARDS = [
     dateLabel: "3 декабря · ср",
     props: {
       kindLabel: "Межрегиональная научно-практическая встреча клуба",
-      formatLabel: "офлайн",
-      venueLabel: "Офлайн",
+      format: "offline",
+      formatLabel: "Очно",
       city: "Казань",
       signUpCount: 18,
       seatsLeft: 12,
-    },
-  },
-  {
-    label: "legacy — formatLabel only «Вебинар» (unchanged single-part kicker)",
-    title: "Разбор клинического случая с экспертом",
-    time: "19:00",
-    tzLabel: "МСК",
-    dateLabel: "16 июля · ср",
-    props: {
-      formatLabel: "Вебинар",
-      venueLabel: "Онлайн",
-      signUpCount: 42,
     },
   },
 ] as const;
@@ -2616,20 +2722,22 @@ const KIND_FORMAT_CARDS = [
 /**
  * 019 EARS-2 — the widened doctor-feed states of the SAME shared unit, staged
  * exactly as the approved canvas (`design-source/doctor-events.dc.html`) draws
- * them: the format is the time-plate KICKER («Вебинар», «Разбор», «Doctor
- * Club», «Подкаст», «Конгресс») and everything else — venue with the offline
- * city, НМО, cost in Pul, the sign-up count, the seat state — is a text chip in
- * the one chip row. No coloured format badge, no separate facts strip. No
+ * them: the kind is the time-plate KICKER («Вебинар», «Разбор», «Doctor
+ * Club», «Подкаст», «Конгресс»), the participation format its mark above it
+ * (019 EARS-2, #4803, the city inside), and everything else — НМО, cost in
+ * Pul, the sign-up count, the seat state — is a text chip in the one chip
+ * row. No separate facts strip. No
  * screen-local card exists anywhere; the doctor feed supplies data and copy,
  * never JSX.
  */
 const DOCTOR_FEED_CARDS = [
   {
-    label: "kicker «Вебинар» · онлайн · НМО · 120 Pul",
+    label: "kicker «Вебинар» · mark «Онлайн» · НМО · 120 Pul",
     title: "Пластика ахиллова сухожилия: разбор клинических случаев",
     props: {
-      formatLabel: "Вебинар",
-      venueLabel: "Онлайн",
+      kindLabel: "Вебинар",
+      format: "online",
+      formatLabel: "Онлайн",
       pulCost: 120,
       signUpCount: 128,
     },
@@ -2638,18 +2746,20 @@ const DOCTOR_FEED_CARDS = [
     label: "kicker «Разбор» · zero Pul cost — no cost chip",
     title: "Разбор клинического случая с экспертом",
     props: {
-      formatLabel: "Разбор",
-      venueLabel: "Онлайн",
+      kindLabel: "Разбор",
+      format: "online",
+      formatLabel: "Онлайн",
       pulCost: 0,
       signUpCount: 42,
     },
   },
   {
-    label: "kicker «Doctor Club» · офлайн · city + seatsLeft",
+    label: "kicker «Doctor Club» · mark «Очно · Казань» + seatsLeft",
     title: "Doctor Club Казань — встреча коллег по направлению",
     props: {
-      formatLabel: "Doctor Club",
-      venueLabel: "Офлайн",
+      kindLabel: "Doctor Club",
+      format: "offline",
+      formatLabel: "Очно",
       pulCost: 0,
       signUpCount: 18,
       city: "Казань",
@@ -2660,8 +2770,9 @@ const DOCTOR_FEED_CARDS = [
     label: "kicker «Doctor Club» · seatsLeft=0 → «мест не осталось»",
     title: "Doctor Club: вечер травматологии",
     props: {
-      formatLabel: "Doctor Club",
-      venueLabel: "Офлайн",
+      kindLabel: "Doctor Club",
+      format: "offline",
+      formatLabel: "Очно",
       pulCost: 0,
       signUpCount: 60,
       city: "Новосибирск",
@@ -2669,12 +2780,14 @@ const DOCTOR_FEED_CARDS = [
     },
   },
   {
-    label: "kicker «Конгресс» · гибрид, дата-спан на плите, registered",
+    label:
+      "kicker «Конгресс» · mark «Очно и онлайн · Москва», дата-спан на плите, registered",
     title: "Конгресс «Ортобиология-2026»",
     dateLabel: "14–15 ноября",
     props: {
-      formatLabel: "Конгресс",
-      venueLabel: "Гибрид",
+      kindLabel: "Конгресс",
+      format: "hybrid",
+      formatLabel: "Очно и онлайн",
       pulCost: 450,
       pulCostLabel: "450 Pul",
       signUpCount: 314,
@@ -2687,8 +2800,9 @@ const DOCTOR_FEED_CARDS = [
     label: "kicker «Подкаст» · live",
     title: "Подкаст «Разбор»: эфир о боли в плече",
     props: {
-      formatLabel: "Подкаст",
-      venueLabel: "Онлайн",
+      kindLabel: "Подкаст",
+      format: "online",
+      formatLabel: "Онлайн",
       pulCost: 0,
       signUpCount: 9,
       live: true,

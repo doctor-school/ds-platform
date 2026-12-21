@@ -35,7 +35,7 @@ export interface ComboFacetLabels {
   /** The combobox copy once something is picked («Добавить город»). */
   addPlaceholder: string;
   searchPlaceholder?: string;
-  /** A line under the caption («Только для офлайн-событий»). */
+  /** A line under the caption («Только для очных событий»). */
   hint?: string;
 }
 

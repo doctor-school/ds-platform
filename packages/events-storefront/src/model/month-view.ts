@@ -12,7 +12,7 @@ import {
   formatEventTime,
 } from "@ds/schemas";
 
-import { LISTING_COPY } from "../copy/listing-copy";
+import { EVENT_FORMAT_WORDS, LISTING_COPY } from "../copy/listing-copy";
 import type { PluralNoun } from "./event-count";
 import type { BlockRead, EventsFeedPage, FeedTense } from "./feed";
 import {
@@ -62,7 +62,9 @@ export function gridWeeksOf(
       }
       const { visible, overflow } = capDayEntries(cell.entries);
       return {
-        dateLabel: cell.isToday ? `${cell.day}${t.todaySuffix}` : String(cell.day),
+        dateLabel: cell.isToday
+          ? `${cell.day}${t.todaySuffix}`
+          : String(cell.day),
         today: cell.isToday,
         muted: column >= 5,
         mutedDate: cell.isPast,
@@ -73,13 +75,21 @@ export function gridWeeksOf(
                 time: pillTime(entry, viewerZone),
                 title: entryTitle(entry),
                 live: entry.state === "live",
+                // 019 EARS-2 — the pill's format icon and its read-out word.
+                format: entry.participationFormat,
+                formatLabel: EVENT_FORMAT_WORDS[entry.participationFormat],
                 // 004 EARS-21 — a cancelled pill is the muted past pill.
                 past: cell.isPast || isEnded(entry) || isCancelled(entry),
               })),
             }
           : {}),
         ...(overflow > 0
-          ? { more: { href: links.day(cell.isoDay), label: t.moreLink(overflow) } }
+          ? {
+              more: {
+                href: links.day(cell.isoDay),
+                label: t.moreLink(overflow),
+              },
+            }
           : {}),
       };
     }),
@@ -125,7 +135,9 @@ export function dotWeeksOf(grid: MonthGrid, noun: PluralNoun): DotGridCell[][] {
             ? String(cell.day)
             : [
                 formatAgendaDayTitle(cell.isoDay),
-                entries.length > 0 ? t.dayEventsLabel(entries.length, noun) : null,
+                entries.length > 0
+                  ? t.dayEventsLabel(entries.length, noun)
+                  : null,
                 cancelledCount(entries) > 0
                   ? t.dayCancelledLabel(cancelledCount(entries))
                   : null,
@@ -163,6 +175,11 @@ export function agendaDaysOf(
         title: entryTitle(entry),
         live: entry.state === "live",
         liveLabel: t.agendaLive,
+        // 019 EARS-2 — the row's format mark (the month read carries no city).
+        formatMark: {
+          format: entry.participationFormat,
+          label: EVENT_FORMAT_WORDS[entry.participationFormat],
+        },
       })),
     };
   }

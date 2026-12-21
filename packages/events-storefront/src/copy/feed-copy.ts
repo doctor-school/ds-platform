@@ -1,5 +1,4 @@
-import type { EventParticipationFormat } from "@ds/schemas";
-import { LISTING_COPY } from "./listing-copy";
+import { EVENT_FORMAT_WORDS, LISTING_COPY } from "./listing-copy";
 
 /**
  * The events feed view's copy — one module for both storefronts (wave-2 entry
@@ -15,11 +14,8 @@ export const FEED_COPY = {
   },
   card: {
     date: (date: string, weekday: string) => `${date} · ${weekday}`,
-    format: {
-      online: "Онлайн",
-      offline: "Офлайн",
-      hybrid: "Гибрид",
-    } satisfies Record<EventParticipationFormat, string>,
+    /** 019 EARS-2 — the format mark's word (the one vocabulary). */
+    format: EVENT_FORMAT_WORDS,
     live: "В эфире",
     /** 004 EARS-21 — the cancelled card's badge. */
     cancelled: LISTING_COPY.cancelled,

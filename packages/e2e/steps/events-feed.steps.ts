@@ -51,8 +51,8 @@ const EXPERTS_UPCOMING = {
 };
 const FORMAT_IDS: Readonly<Record<string, string>> = {
   Онлайн: "online",
-  Офлайн: "offline",
-  Гибрид: "hybrid",
+  Очно: "offline",
+  "Очно и онлайн": "hybrid",
 };
 const DAY_WITH_EVENTS = /, \d+ событи[йея]$/u;
 /** The facet parameters of the doctor set (019 LD-1). */
@@ -182,9 +182,53 @@ When(
 );
 
 When(
-  "the {word} opens «События» with the formats «Онлайн» and «Гибрид» applied",
+  "the {word} opens «События» with the formats «Онлайн» and «Очно и онлайн» applied",
   async ({ page, host }, _actor: string) => {
     await openFeed(page, `${host.eventsPath}?format=online&format=hybrid`);
+  },
+);
+
+When(
+  "the {word} opens «События» with the format «{}» applied",
+  async ({ page, host }, _actor: string, label: string) => {
+    const format = FORMAT_IDS[label];
+    expect(format, `unknown format «${label}»`).toBeDefined();
+    await openFeed(page, `${host.eventsPath}?format=${format}`);
+  },
+);
+
+// ── EARS-2 (Amendment 2026-12-17): the format mark of every card ─────────────
+
+const FORMAT_MARK_ICONS: Readonly<Record<string, readonly string[]>> = {
+  "a camera": ["camera"],
+  "a pin": ["pin"],
+  "a pin and a camera": ["pin", "camera"],
+};
+
+Then(
+  "every card in the feed carries the format mark «{}» drawn with {}",
+  async ({ page }, label: string, drawn: string) => {
+    const icons = FORMAT_MARK_ICONS[drawn];
+    expect(icons, `unknown icon set «${drawn}»`).toBeDefined();
+    const cards = feedCards(page);
+    await expect(cards.first()).toBeVisible();
+    const count = await cards.count();
+    for (let index = 0; index < count; index += 1) {
+      const mark = cards
+        .nth(index)
+        .locator("[data-time-plate] [data-event-format-mark]");
+      await expect(mark).toHaveCount(1);
+      await expect(mark.locator("[data-event-format-label]")).toHaveText(label);
+      // The icon goes with the word: colour is never the only cue.
+      await expect(mark.locator("[data-format-icon]")).toHaveCount(
+        icons!.length,
+      );
+      for (const [at, icon] of icons!.entries()) {
+        await expect(
+          mark.locator("[data-format-icon]").nth(at),
+        ).toHaveAttribute("data-format-icon", icon);
+      }
+    }
   },
 );
 
@@ -943,11 +987,11 @@ Then("every card in the feed reads the format «Онлайн»", async ({ page }
   const cards = feedCards(page);
   await expect(cards.first()).toBeVisible();
   const count = await cards.count();
+  // 019 EARS-2 — the card's format mark carries the word (#4803).
   for (let index = 0; index < count; index += 1) {
-    await expect(cards.nth(index)).toContainText("Онлайн");
-  }
-  for (const other of ["Офлайн", "Гибрид"]) {
-    await expect(cards.filter({ hasText: other })).toHaveCount(0);
+    await expect(
+      cards.nth(index).locator("[data-event-format-label]"),
+    ).toHaveText("Онлайн");
   }
 });
 
@@ -1360,7 +1404,7 @@ Then(
     await expect(sheet).toBeVisible();
     const hybrid = sheet
       .getByRole("group", { name: "Формат" })
-      .getByRole("button", { name: "Гибрид", exact: true });
+      .getByRole("button", { name: "Очно и онлайн", exact: true });
     await expect(hybrid).toHaveAttribute("aria-pressed", "true");
     await hybrid.click();
     await expect(hybrid).toHaveAttribute("aria-pressed", "false");
@@ -2867,7 +2911,7 @@ Then(
 async function expectMobileFacetsOperable(page: Page): Promise<void> {
   const sheet = page.getByTestId("events-filter-sheet");
   await expect(sheet).toBeVisible();
-  for (const label of ["Онлайн", "Гибрид"]) {
+  for (const label of ["Онлайн", "Очно и онлайн"]) {
     const option = sheet
       .getByRole("group", { name: "Формат", exact: true })
       .getByRole("button", { name: label, exact: true });

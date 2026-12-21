@@ -15,10 +15,16 @@ afterEach(cleanup);
  * that still supply a note.
  */
 const WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
-const LEGEND = { live: "В эфире", planned: "Запланирован", past: "Прошёл / пусто" };
+const LEGEND = {
+  live: "В эфире",
+  planned: "Запланирован",
+  past: "Прошёл / пусто",
+};
 
 function week(cells: MonthGridCell[]): MonthGridCell[] {
-  const pad = Array.from({ length: 7 - cells.length }, () => ({ dateLabel: "" }));
+  const pad = Array.from({ length: 7 - cells.length }, () => ({
+    dateLabel: "",
+  }));
   return [...cells, ...pad];
 }
 
@@ -33,7 +39,9 @@ describe("<MonthCalendarGrid>", () => {
           week([
             {
               dateLabel: "8",
-              pills: [{ href: "/webinars/x", time: "18:00", title: "Кардиология" }],
+              pills: [
+                { href: "/webinars/x", time: "18:00", title: "Кардиология" },
+              ],
             },
           ]),
         ]}
@@ -92,7 +100,14 @@ describe("<MonthCalendarGrid>", () => {
             {
               dateLabel: "7 · сегодня",
               today: true,
-              pills: [{ href: "/webinars/l", time: "19:00", title: "Эфир", live: true }],
+              pills: [
+                {
+                  href: "/webinars/l",
+                  time: "19:00",
+                  title: "Эфир",
+                  live: true,
+                },
+              ],
             },
           ]),
         ]}
@@ -108,7 +123,9 @@ describe("<MonthCalendarGrid>", () => {
         weekdays={WEEKDAYS}
         liveLabel="В эфире"
         legend={LEGEND}
-        weeks={[week([{ dateLabel: "1", note: "2 эфира · прошли", mutedDate: true }])]}
+        weeks={[
+          week([{ dateLabel: "1", note: "2 эфира · прошли", mutedDate: true }]),
+        ]}
       />,
     );
     expect(screen.getByText("2 эфира · прошли")).toBeInTheDocument();
@@ -128,7 +145,12 @@ describe("<MonthCalendarGrid>", () => {
               dateLabel: "8",
               pills: [
                 { href: "/webinars/x", time: "18:00", title: "Кардиология" },
-                { href: "/webinars/l", time: "19:00", title: "Эфир", live: true },
+                {
+                  href: "/webinars/l",
+                  time: "19:00",
+                  title: "Эфир",
+                  live: true,
+                },
               ],
             },
           ]),
@@ -160,8 +182,13 @@ describe("<MonthCalendarGrid>", () => {
           week([
             {
               dateLabel: "8",
-              pills: [{ href: "/webinars/x", time: "18:00", title: "Кардиология" }],
-              more: { href: "/webinars?month=2026-07#day-2026-07-08", label: "+2 ещё" },
+              pills: [
+                { href: "/webinars/x", time: "18:00", title: "Кардиология" },
+              ],
+              more: {
+                href: "/webinars?month=2026-07#day-2026-07-08",
+                label: "+2 ещё",
+              },
             },
             { dateLabel: "1", note: "2 эфира · прошли", mutedDate: true },
           ]),
@@ -187,7 +214,12 @@ describe("<MonthCalendarGrid>", () => {
               dateLabel: "8",
               pills: [
                 { href: "/webinars/x", time: "18:00", title: "Кардиология" },
-                { href: "/webinars/l", time: "19:00", title: "Эфир", live: true },
+                {
+                  href: "/webinars/l",
+                  time: "19:00",
+                  title: "Эфир",
+                  live: true,
+                },
               ],
             },
           ]),
@@ -264,5 +296,187 @@ describe("<MonthCalendarGrid>", () => {
     );
     expect(screen.queryByTestId("prev-month-link")).toBeNull();
     expect(screen.getByTestId("next-month-link")).toBeInTheDocument();
+  });
+});
+
+describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
+  const pills = [
+    {
+      href: "/e/a",
+      time: "10:00",
+      title: "Очная",
+      format: "offline" as const,
+      formatLabel: "Очно",
+    },
+    {
+      href: "/e/b",
+      time: "12:00",
+      title: "Гибридная",
+      format: "hybrid" as const,
+      formatLabel: "Очно и онлайн",
+    },
+    {
+      href: "/e/c",
+      time: "14:00",
+      title: "Онлайн",
+      format: "online" as const,
+      formatLabel: "Онлайн",
+    },
+  ];
+
+  it("019 EARS-2: an outline pin marks in person, a filled pin hybrid, none online — each with the word for screen readers", () => {
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={LEGEND}
+        weeks={[week([{ dateLabel: "8", pills }])]}
+      />,
+    );
+    const [offline, hybrid, online] = pills.map((pill) =>
+      screen.getByRole("link", { name: new RegExp(pill.title) }),
+    );
+    expect(offline!.querySelector("svg")!.getAttribute("fill")).toBe("none");
+    expect(hybrid!.querySelector("svg")!.getAttribute("fill")).toBe(
+      "currentColor",
+    );
+    expect(online!.querySelector("svg")).toBeNull();
+    expect(offline).toHaveAccessibleName(/^Очно, 10:00 ·\sОчная/);
+    expect(hybrid).toHaveAccessibleName(/^Очно и онлайн, 12:00 ·\sГибридная/);
+    expect(online).toHaveAccessibleName(/^Онлайн, 14:00 · Онлайн/);
+  });
+
+  it("019 EARS-2: the hidden words of a pill are positioned inside the grid's scroll box, so they never widen the page", () => {
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={LEGEND}
+        weeks={[
+          week([
+            { dateLabel: "8", pills: pills.map((p) => ({ ...p, live: true })) },
+          ]),
+        ]}
+      />,
+    );
+    const hidden = document.querySelectorAll("a .sr-only");
+    expect(hidden).toHaveLength(6);
+    for (const word of hidden) {
+      const scrollBox = word.closest(".overflow-x-auto");
+      // `sr-only` is absolute: a scroll box clips it only when its containing
+      // block is that box or sits inside it.
+      const containingBlock = word.parentElement!.closest(".relative");
+      expect(scrollBox).not.toBeNull();
+      expect(scrollBox!.contains(containingBlock)).toBe(true);
+    }
+  });
+
+  it("019 EARS-2: where a pin or the live dot narrows line 1, the title is bonded to what opens line 2, and the other pills keep their plain text", () => {
+    const pill = (
+      href: string,
+      time: string,
+      format: "offline" | "hybrid" | "online",
+      live = false,
+    ) => ({
+      href,
+      time,
+      title: "Нейрохирургия позвоночника",
+      format,
+      formatLabel: "Формат",
+      live,
+    });
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={LEGEND}
+        weeks={[
+          week([
+            {
+              dateLabel: "8",
+              pills: [
+                pill("/msk", "19:00 МСК", "offline"),
+                pill("/gmt", "23:00 GMT+7", "hybrid"),
+                pill("/live", "19:00 МСК", "offline", true),
+                pill("/online", "23:00 GMT+7", "online"),
+                pill("/online-live", "16:28 GMT+7", "online", true),
+                pill("/online-live-msk", "16:28 МСК", "online", true),
+                pill("/online-live-west", "16:28 GMT-5", "online", true),
+                pill("/live-west", "16:28 GMT-5", "hybrid", true),
+                pill("/west", "16:28 GMT-5", "hybrid"),
+              ],
+            },
+          ]),
+        ]}
+      />,
+    );
+    const visibleText = (href: string) =>
+      [...document.querySelector(`a[href="${href}"] > span`)!.childNodes]
+        .filter((node) => !(node as Element).classList?.contains("sr-only"))
+        .map((node) => node.textContent)
+        .join("")
+        .trim();
+    // «\u00a0» is the bond.
+    expect(visibleText("/msk")).toBe(
+      "19:00 МСК ·\u00a0Нейрохирургия позвоночника",
+    );
+    // A zone that itself wraps to line 2 is bonded to the title as well.
+    expect(visibleText("/gmt")).toBe(
+      "23:00 GMT+7\u00a0·\u00a0Нейрохирургия позвоночника",
+    );
+    expect(visibleText("/live")).toBe(
+      "19:00 МСК\u00a0·\u00a0Нейрохирургия позвоночника",
+    );
+    expect(visibleText("/online")).toBe(
+      "23:00 GMT+7 · Нейрохирургия позвоночника",
+    );
+    // The live dot alone pushes a «GMT±N» zone to line 2, but not «МСК».
+    expect(visibleText("/online-live")).toBe(
+      "16:28 GMT+7\u00a0·\u00a0Нейрохирургия позвоночника",
+    );
+    expect(visibleText("/online-live-msk")).toBe(
+      "16:28 МСК · Нейрохирургия позвоночника",
+    );
+    // A live pill keeps «GMT-5» whole: a break after its hyphen would send the
+    // bonded title to line 3. The characters, and so the name, stay as given.
+    for (const href of ["/online-live-west", "/live-west"]) {
+      expect(visibleText(href)).toBe(
+        "16:28 GMT-5\u00a0·\u00a0Нейрохирургия позвоночника",
+      );
+      const link = document.querySelector(`a[href="${href}"]`)!;
+      expect(link.querySelector(".whitespace-nowrap")).toHaveTextContent(
+        /^GMT-5$/,
+      );
+      expect(link).toHaveAccessibleName(/Формат, 16:28 GMT-5\s·\sНейро/);
+    }
+    expect(document.querySelector('a[href="/west"] .whitespace-nowrap')).toBe(
+      null,
+    );
+    // A text space between the pin and the time would widen the pin's own gap;
+    // the words for screen readers stay parted from the time all the same.
+    const live = document.querySelector('a[href="/live"]')!;
+    expect(live.querySelector("svg")!.nextSibling!.textContent).toMatch(/^19/);
+    expect(live).toHaveAccessibleName(/^В эфире Формат, 19:00 МСК\s·/);
+  });
+
+  it("019 EARS-2: the legend adds the in-person and hybrid icons after the past entry", () => {
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={{ ...LEGEND, offline: "Очно", hybrid: "Очно и онлайн" }}
+        weeks={[week([{ dateLabel: "8" }])]}
+      />,
+    );
+    const legend = screen.getByTestId("grid-legend");
+    const entries = [...legend.children].map((entry) => entry.textContent);
+    expect(entries).toEqual([
+      LEGEND.live,
+      LEGEND.planned,
+      LEGEND.past,
+      "Очно",
+      "Очно и онлайн",
+    ]);
+    expect(legend.querySelectorAll("svg")).toHaveLength(2);
   });
 });

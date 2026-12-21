@@ -99,6 +99,21 @@ describe("expertBroadcastGroups", () => {
     expect(groupsOf(page())).toEqual([]);
   });
 
+  it("019 EARS-2: when a broadcast is held in person, system shall give its card the format mark with the city", () => {
+    const [group] = groupsOf(
+      page({
+        past: [
+          card("old", { state: "past", format: "offline", city: "Казань" }),
+        ],
+      }),
+    );
+    expect(group?.items[0]).toMatchObject({
+      format: "offline",
+      formatLabel: "Очно",
+      city: "Казань",
+    });
+  });
+
   it("031 EARS-4: when a broadcast is for doctors, system shall mark it «Для врачей» and no other", () => {
     const [group] = groupsOf(
       page({

@@ -8,8 +8,8 @@ const opts = (pairs: ReadonlyArray<readonly [string, string]>) => pairs.map(([id
 const doctorOptions: EventsFilterOptions = {
   format: opts([
     ['online', 'Онлайн'],
-    ['offline', 'Офлайн'],
-    ['hybrid', 'Гибрид'],
+    ['offline', 'Очно'],
+    ['hybrid', 'Очно и онлайн'],
   ]),
   kind: opts([
     ['webinar', 'Вебинар'],
@@ -95,7 +95,7 @@ const labels: Record<EventsFilterHost, EventsFilterLabels> = {
     kind: 'Вид события',
     city: {
       label: 'Город',
-      hint: 'Только для офлайн-событий',
+      hint: 'Только для очных событий',
       placeholder: 'Любой город',
       addPlaceholder: 'Добавить город',
       searchPlaceholder: 'Начните вводить город',

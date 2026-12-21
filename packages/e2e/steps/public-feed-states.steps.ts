@@ -216,7 +216,7 @@ Then(
     ).toBeVisible();
     await expect(
       card(page, "offline").locator("[data-event-format-label]"),
-    ).toContainText(/очно|офлайн/i);
+    ).toHaveText("Очно");
   },
 );
 Then("no separate card kind is introduced for it", async ({ page }) => {

@@ -1,6 +1,10 @@
 import * as React from "react";
 
 import { cn } from "../lib/utils";
+import {
+  EventFormatMark,
+  type EventFormat,
+} from "../primitives/event-format-mark";
 
 /**
  * Neo-brutalist selected-day agenda — mobile pane (004 EARS-19, source
@@ -27,6 +31,15 @@ export interface DayAgendaRow {
   live?: boolean;
   /** «LIVE» badge copy (from the catalog); rendered only on a `live` row. */
   liveLabel: string;
+  /**
+   * 019 EARS-2 (Amendment 2026-12-17) — the row's format mark, on its own line
+   * above the school: icon + the catalog word (+ the city when the read has it).
+   */
+  formatMark?: {
+    format: EventFormat;
+    label: string;
+    city?: string | null | undefined;
+  };
 }
 
 export interface DayAgendaProps {
@@ -47,7 +60,10 @@ const DayAgenda = React.forwardRef<
       <span className="text-caption font-extrabold uppercase tracking-micro whitespace-nowrap text-foreground">
         {title}
       </span>
-      <span aria-hidden="true" className="flex-1 border-t-2 border-foreground" />
+      <span
+        aria-hidden="true"
+        className="flex-1 border-t-2 border-foreground"
+      />
     </div>
 
     {rows.length > 0 ? (
@@ -83,6 +99,15 @@ const DayAgenda = React.forwardRef<
                 </span>
               </span>
               <span className="min-w-0">
+                {row.formatMark ? (
+                  <EventFormatMark
+                    look="row"
+                    format={row.formatMark.format}
+                    label={row.formatMark.label}
+                    city={row.formatMark.city}
+                    className="mb-1.5"
+                  />
+                ) : null}
                 <span className="mb-1 block text-eyebrow font-extrabold uppercase tracking-micro text-primary-action">
                   {row.school}
                 </span>

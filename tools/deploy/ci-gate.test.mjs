@@ -16,6 +16,7 @@ import {
   AUTO_DEPLOY_WORKFLOW_PATH,
   PROD_OBSERVE_WORKFLOW_PATH,
   DATA_SECRET_WORKFLOW_PATH,
+  ZITADEL_RESTORE_WORKFLOW_PATH,
   RELEASE_DIGEST_WORKFLOW_PATH,
   RELEASE_PUBLIC_POST_WORKFLOW_PATH,
   NON_CI_WORKFLOW_PATHS,
@@ -438,6 +439,7 @@ test("4761: a red or running prod read, box-secret operation or release announce
   for (const [path, file] of [
     [PROD_OBSERVE_WORKFLOW_PATH, "prod-observe.yml"],
     [DATA_SECRET_WORKFLOW_PATH, "data-secret.yml"],
+    [ZITADEL_RESTORE_WORKFLOW_PATH, "zitadel-restore.yml"],
     [RELEASE_DIGEST_WORKFLOW_PATH, "release-digest.yml"],
     [RELEASE_PUBLIC_POST_WORKFLOW_PATH, "release-public-post.yml"],
   ]) {
@@ -547,6 +549,7 @@ test("3662: the non-CI workflow set is exactly the release, its announcements, b
       AUTO_DEPLOY_WORKFLOW_PATH,
       PROD_OBSERVE_WORKFLOW_PATH,
       DATA_SECRET_WORKFLOW_PATH,
+  ZITADEL_RESTORE_WORKFLOW_PATH,
       RELEASE_DIGEST_WORKFLOW_PATH,
       RELEASE_PUBLIC_POST_WORKFLOW_PATH,
     ].sort(),

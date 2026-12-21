@@ -2,7 +2,7 @@
 # restore-zitadel.py — the state of the `zitadel` database at a past moment, restored
 # into a NEW database `zitadel_r<N>` of the same cluster on ds-data-prod (Issue #4932;
 # tech spec apps/docs/content/specs/tech/2026-10-16-release-pipeline-off-workstation-en.md
-# §5 «Data-prod verbs.» → `zitadel-restore`; runbook infra/deploy/RECOVERY.md §3.7).
+# §5 «Data-prod verbs.» → `zitadel-restore`; runbook infra/deploy/RECOVERY.md §3.8).
 #
 # The restore is the throw-away one of rehearse-migration.py, whose helpers this file
 # loads from beside itself, with a time target added. Installed root-owned as

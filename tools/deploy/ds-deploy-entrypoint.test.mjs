@@ -1612,7 +1612,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     const sql = read("boundary.sql");
     assert.match(sql, /ALTER ROLE agent_ro NOLOGIN;/);
     assert.match(sql, /REVOKE CONNECT ON DATABASE %I FROM PUBLIC/);
-    assert.match(sql, /GRANT CONNECT ON DATABASE zitadel TO ds;/);
+    assert.match(sql, /GRANT CONNECT ON DATABASE %I TO ds/);
     assert.doesNotMatch(sql, /@LOGIN@|ALTER ROLE agent_ro LOGIN/);
     assert.match(r.stdout, /pg boundary: pg_hba\.conf installed and reloaded; .* agent_ro NOLOGIN$/m);
     assert.match(r.stdout, /pg boundary: agent_ro marker absent$/m);
@@ -4804,7 +4804,18 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
         ].join("\n") + "\n",
       );
       chmodSync(join(stubs, "docker"), 0o755);
+      psql("postgres", "CREATE DATABASE zitadel");
+      psql("zitadel", [
+        "CREATE SCHEMA eventstore",
+        "CREATE TABLE eventstore.events2 (aggregate_type text, aggregate_id text, event_type text, created_at timestamptz)",
+        "INSERT INTO eventstore.events2 SELECT 'user', 'old' || i, 'user.human.added', '2026-12-01' FROM generate_series(1, 40) i",
+        "INSERT INTO eventstore.events2 SELECT 'user', 'new' || i, t, '2026-12-21 09:00+00' FROM generate_series(1, 12) i, unnest(ARRAY['user.human.selfregistered', 'user.human.email.verified']) t",
+        "INSERT INTO eventstore.events2 SELECT 'user', 'old' || i, 'user.human.password.changed', '2026-12-21 09:00+00' FROM generate_series(1, 11) i",
+        "INSERT INTO eventstore.events2 SELECT 'user', 'old' || i, t, '2026-12-21 10:00+00' FROM generate_series(12, 40) i, unnest(ARRAY['user.human.password.check.succeeded', 'user.human.email.code.added', 'user.token.added', 'user.human.refresh.token.added']) t",
+      ].join(";\n"));
       const cases = [
+        ["idp-accounts-since", { since: "2026-12-21T08:17:59.510Z" }, { created: 12, changed: 11, noneCreated: false, noneChanged: false }],
+        ["idp-accounts-since", { since: "2026-12-21T09:30:00Z" }, { created: "<10", changed: "<10", noneCreated: true, noneChanged: true }],
         ["table-rows", { table: "users" }, { rows: 25 }],
         ["table-rows", { table: "consent_records" }, { rows: "<10" }],
         ["table-rows", { table: "registrations" }, { rows: 26 }],

@@ -652,7 +652,7 @@ API_PROD_COMPOSE_FILE=$ROOT/home/deploy/ds-platform/infra/deploy/compose/api-pro
 
 # <verb> <sha> [<N or verdict> [<target>]]: the words both boxes accept.
 zitadel_words() {
-  local verb=$1 sha=$2 number=${3-} target=${4-}
+  local verb=$1 number=${3-} target=${4-}
   case $verb in
     *zitadel-restore) [[ $# == 4 && $number =~ $ZITADEL_NUMBER_RE && $target =~ $ZITADEL_TARGET_RE ]] ;;
     *zitadel-drop) [[ $# == 3 && $number =~ $ZITADEL_NUMBER_RE ]] ;;
@@ -2513,6 +2513,7 @@ def stop(code, reason):
 # membership oracle for one person; the test fails a pattern that admits either).
 UUID = re.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 DATE = re.compile("20[0-9]{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])")
+MOMENT = re.compile(DATE.pattern + "T[0-2][0-9]:[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,6})?Z")
 
 # A parameter: ("value", psql variable, pattern) reaches the SQL as :'var', or
 # ("identifier", psql variable, names) — one of the entry's own enumerated names —
@@ -2522,7 +2523,8 @@ def value(var, pattern):
 def identifier(var, *names):
     return ("identifier", var, names)
 
-# name -> {params, sql, result}. `result` is {column: "count" | "distinct" | "flag"}
+# name -> {params, sql, result[, database]}: ds_prod unless `database` names the IdP's
+# `zitadel`. `result` is {column: "count" | "distinct" | "flag"}
 # for one row — a count or a distinct count an integer, a flag exactly true or false —
 # or "bucket" for rows {bucket, count}, every count an integer.
 PROD_OBSERVATIONS = {
@@ -2557,6 +2559,23 @@ PROD_OBSERVATIONS = {
         "sql": "SELECT coalesce(confirmation_mail_status::text, 'none') AS bucket, count(*)::int AS count"
                " FROM registrations WHERE event_id = :'event_id'::uuid AND deleted_at IS NULL GROUP BY 1",
         "result": "bucket",
+    },
+    # #4932: what a restore of the IdP to `since` would lose: the accounts created since,
+    # and the older ones changed since (a sign-in, a sent code or a token is no change).
+    # `zitadel` by name: after a recovery it is the abandoned database, the one asked about.
+    "idp-accounts-since": {
+        "database": "zitadel",
+        "params": {"since": value("since", MOMENT)},
+        "sql": "SELECT count(*) FILTER (WHERE created)::int AS created,"
+               " count(*) FILTER (WHERE changed AND NOT created)::int AS changed,"
+               " count(*) FILTER (WHERE created) = 0 AS \"noneCreated\","
+               " count(*) FILTER (WHERE changed AND NOT created) = 0 AS \"noneChanged\""
+               " FROM (SELECT aggregate_id,"
+               " bool_or(event_type IN ('user.human.added', 'user.human.selfregistered')) AS created,"
+               " bool_or(event_type !~ '[.](check|code|token|signed)[.]') AS changed"
+               " FROM eventstore.events2 WHERE aggregate_type = 'user'"
+               " AND created_at >= :'since'::timestamptz GROUP BY aggregate_id) a",
+        "result": {"created": "distinct", "changed": "distinct", "noneCreated": "flag", "noneChanged": "flag"},
     },
 }
 
@@ -2614,8 +2633,8 @@ def shape(result, rows):
         return None
     return {k: rows[0][k] if kind == "flag" else small(rows[0][k]) for k, kind in result.items()}
 
-def envelope_sql(select):
-    # The rows are built only inside a read-only transaction on ds_prod; the check
+def envelope_sql(select, database):
+    # The rows are built only inside a read-only transaction on `database`; the check
     # travels with them and is verified before they are used.
     return (
         "BEGIN READ ONLY;\n"
@@ -2624,7 +2643,7 @@ def envelope_sql(select):
         "SET LOCAL timezone = 'UTC';\n"
         "SELECT json_build_object('database', current_database(), 'readOnly',"
         " current_setting('transaction_read_only') = 'on', 'rows', CASE WHEN current_database() = '"
-        + DATABASE + "' AND current_setting('transaction_read_only') = 'on' THEN"
+        + database + "' AND current_setting('transaction_read_only') = 'on' THEN"
         " (SELECT coalesce(json_agg(row_to_json(observed)), '[]'::json) FROM (\n"
         + select + "\n) observed) END);\n"
         "ROLLBACK;\n"
@@ -2636,6 +2655,7 @@ def main(compose, name, max_params):
     if name not in PROD_OBSERVATIONS:
         stop(2, "unknown observation")
     entry = PROD_OBSERVATIONS[name]
+    database = entry.get("database", DATABASE)
     raw = sys.stdin.buffer.read(max_params + 1)
     if len(raw) > max_params:
         stop(2, "the parameters exceed " + str(max_params) + " bytes")
@@ -2659,8 +2679,8 @@ def main(compose, name, max_params):
     try:
         done = subprocess.run(
             ["docker", "compose", "exec", "-T", "-e", "PGCLIENTENCODING=UTF8", "postgres", "psql", "-X",
-             "-qAt", "-v", "ON_ERROR_STOP=1", *variables, "-U", "ds", "-d", DATABASE, "-f", "-"],
-            cwd=compose, input=envelope_sql(entry["sql"]).encode("utf-8"),
+             "-qAt", "-v", "ON_ERROR_STOP=1", *variables, "-U", "ds", "-d", database, "-f", "-"],
+            cwd=compose, input=envelope_sql(entry["sql"], database).encode("utf-8"),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
     except subprocess.TimeoutExpired:
         stop(1, "the read timed out")
@@ -2673,7 +2693,7 @@ def main(compose, name, max_params):
         envelope = json.loads(done.stdout.decode("utf-8"))
     except ValueError:
         stop(1, "the read failed")
-    if (not isinstance(envelope, dict) or envelope.get("database") != DATABASE
+    if (not isinstance(envelope, dict) or envelope.get("database") != database
             or envelope.get("readOnly") is not True or not isinstance(envelope.get("rows"), list)):
         stop(1, "the read-only transaction check failed")
     result = shape(entry["result"], envelope["rows"])

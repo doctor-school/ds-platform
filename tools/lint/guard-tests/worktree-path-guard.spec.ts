@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The hook is plain ESM JS (runs under bare `node` from settings.json), so the
 // spec imports its pure seams directly — same construct as
@@ -124,7 +124,9 @@ describe("worktree-path-guard messages", () => {
   const target = join(OTHER, "apps", "docs", "spec.md");
 
   it("prescribes exactly EnterWorktree path:<target worktree>", () => {
+    vi.stubEnv("DS_HOOK_HARNESS", "claude");
     const msg = wrongWorktreeMessage(target, OTHER, SELF);
+    vi.unstubAllEnvs();
     expect(msg).toContain("wrong-worktree");
     expect(msg).toContain("EnterWorktree path:.claude/worktrees/1435");
     expect(msg).toContain(OTHER);
@@ -158,7 +160,7 @@ describe("worktree-path-guard messages", () => {
       SELF,
     );
     expect(msg).toContain("targets the SHARED main tree");
-    expect(msg).toContain("feedback_worktree_absolute_paths_escape_isolation");
+    expect(msg).toContain("AGENTS.md §6");
     expect(msg).toContain("Use the worktree path instead");
     expect(msg).not.toContain("wrong-worktree");
   });

@@ -24,10 +24,11 @@ if (args[0] === "--prepare") {
   cpSync(resolve(source, "tools/hooks"), resolve(fixture, "tools/hooks"), {
     recursive: true,
   });
-  cpSync(
-    resolve(source, "tools/agent/ensure-codex-skills.mjs"),
-    resolve(fixture, "tools/agent/ensure-codex-skills.mjs"),
-  );
+  for (const file of ["ensure-codex-skills.mjs", "session-activity.mjs"])
+    cpSync(
+      resolve(source, "tools/agent", file),
+      resolve(fixture, "tools/agent", file),
+    );
   const hooks = JSON.parse(
     readFileSync(resolve(source, ".codex/hooks.json"), "utf8"),
   );

@@ -2,13 +2,25 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  utimesSync,
   writeFileSync,
   rmSync,
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { mainTreeIsolationDirective } from "../../agent-bootstrap";
+import { nextStepsLines, claimGate } from "../../dev/task-worktree.mjs";
+import {
+  readObservations,
+  OBSERVATION_REL,
+} from "../../hooks/observations.mjs";
+import {
+  wrongWorktreeMessage,
+  mainTreeEscapeMessage,
+  writeWarnMessage,
+} from "../../hooks/worktree-path-guard.mjs";
 import { patchPaths, actorIdentity } from "../../hooks/hook-compat.mjs";
 import {
   contextTokensFromJsonl,
@@ -47,6 +59,58 @@ const token = (n: number) =>
       },
     },
   });
+
+describe("Codex project guidance and diagnostics #4915", () => {
+  it("reads the newest 100 actor files even when the newest hash sorts first", () => {
+    const logs = join(dir, OBSERVATION_REL);
+    mkdirSync(logs, { recursive: true });
+    for (let i = 0; i <= 100; i++) {
+      const path = join(logs, String(i).padStart(3, "0") + ".jsonl");
+      writeFileSync(path, JSON.stringify({ actor: i }));
+      utimesSync(path, 1700000000, 1700000000 - i);
+    }
+    const rows = readObservations(dir);
+    expect(rows).toHaveLength(100);
+    expect(rows).toContainEqual({ actor: 0 });
+    expect(rows).not.toContainEqual({ actor: 100 });
+  });
+
+  it.each(["DS_HOOK_HARNESS", "CODEX_THREAD_ID", "CODEX_SESSION_ID"])(
+    "gives Codex usable worktree instructions via %s",
+    (key) => {
+      try {
+        for (const id of [
+          "DS_HOOK_HARNESS",
+          "CODEX_THREAD_ID",
+          "CODEX_SESSION_ID",
+        ])
+          vi.stubEnv(id, undefined);
+        vi.stubEnv(key, key === "DS_HOOK_HARNESS" ? "codex" : "abc");
+        const path = ".claude/worktrees/4915";
+        const steps = nextStepsLines(path).join("\n");
+        expect(steps).toContain(resolve(path));
+        expect(steps).toContain("pnpm install");
+        const claim = claimGate({ n: 4915, verdict: { ok: false } });
+        expect(claim.action).toBe("refuse");
+        const guidance = [
+          mainTreeIsolationDirective(2),
+          steps,
+          claim.action === "refuse" ? claim.message : "",
+          writeWarnMessage(2),
+          mainTreeEscapeMessage("target", "main", path),
+          wrongWorktreeMessage("target", "another", path),
+        ].join("\n");
+        expect(guidance).not.toMatch(
+          /EnterWorktree|feedback_|ListAgents|SendMessage/,
+        );
+        expect(guidance).toMatch(/git -C/);
+        expect(guidance).toMatch(/absolute/i);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+});
 
 describe("Codex hook regression #1919", () => {
   it("extracts canonical, object patch and defensive freeform payloads; rejects malformed input", () => {

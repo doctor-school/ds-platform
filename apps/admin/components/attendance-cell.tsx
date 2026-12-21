@@ -13,7 +13,7 @@ import {
 import { putCongressAttendance } from "@/providers/data-provider";
 
 /**
- * 044 EARS-34 — the roster's «Присутствие» cell: one `Checkbox` per congress
+ * 044 EARS-34 — the roster's «Присутствие» cell: one `Checkbox` per event
  * day, visible label «23.04», accessible name «23.04 — присутствие 23 апреля»
  * (the visible text leads the name — WCAG 2.5.3 label-in-name). A click
  * is the whole act — no save button: the box flips at once, the PUT follows,

@@ -10,6 +10,7 @@ import type pg from "pg";
 import {
   CongressAttendanceResponseSchema,
   CongressDeskRegistrationResponseSchema,
+  CongressParticipantCardSchema,
   CongressRosterListSchema,
 } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
@@ -61,6 +62,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const eventB = randomUUID();
     const slugA = `congress-att-a-${eventA.slice(0, 8)}`;
     const slugB = `congress-att-b-${eventB.slice(0, 8)}`;
+    /** Ordinary events: one runs over Moscow midnight, one ends exactly at it. */
+    const eventNight = randomUUID();
+    const eventMidnight = randomUUID();
+    const slugNight = `att-night-${eventNight.slice(0, 8)}`;
+    const slugMidnight = `att-midnight-${eventMidnight.slice(0, 8)}`;
     const createdEmails: string[] = [];
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -184,15 +190,25 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return rows;
     }
 
-    async function roster(headers: Record<string, string>, query: string) {
+    async function roster(
+      headers: Record<string, string>,
+      query: string,
+      event: string = slugA,
+    ) {
       return app.inject({
         method: "GET",
-        url: `/v1/admin/events/${slugA}/roster?${query}`,
+        url: `/v1/admin/events/${event}/roster?${query}`,
         headers,
       });
     }
 
-    async function insertEvent(id: string, slug: string, title: string) {
+    async function insertEvent(
+      id: string,
+      slug: string,
+      title: string,
+      startsAt = "2027-04-23T09:00:00.000Z",
+      durationMin = 480,
+    ) {
       await pool.query(
         `INSERT INTO events
            (id, slug, title, school, starts_at, duration_min, description,
@@ -204,8 +220,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           slug,
           title,
           "Конгресс",
-          "2027-04-23T09:00:00.000Z",
-          480,
+          startsAt,
+          durationMin,
           "Ежегодный конгресс.",
           ["cardiology"],
           "sponsor:congress",
@@ -244,6 +260,21 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
       await insertEvent(eventA, slugA, "Конгресс А");
       await insertEvent(eventB, slugB, "Конгресс Б");
+      // 23:00 to 01:00 and 21:00 to 00:00, Moscow time.
+      await insertEvent(
+        eventNight,
+        slugNight,
+        "Ночной эфир",
+        "2027-05-10T20:00:00.000Z",
+        120,
+      );
+      await insertEvent(
+        eventMidnight,
+        slugMidnight,
+        "Вечерний семинар",
+        "2027-05-12T18:00:00.000Z",
+        180,
+      );
 
       registrarA = await adminPrincipal(
         "att-registrar-a",
@@ -268,6 +299,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           await deleteUserFixture(pool, "email", email);
         await deleteEventFixture(pool, eventA);
         await deleteEventFixture(pool, eventB);
+        await deleteEventFixture(pool, eventNight);
+        await deleteEventFixture(pool, eventMidnight);
       }
       if (app) await app.close();
       if (daysBefore === undefined)
@@ -589,6 +622,164 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       expect(await attendanceRows(petrov)).toEqual(before);
       expect(await ledgerRows(petrov)).toEqual(ledgerBefore);
+    });
+
+    // #4921 — an event that is not the configured congress has its own days.
+    async function card(
+      headers: Record<string, string>,
+      event: string,
+      registrationId: string,
+    ) {
+      const res = await app.inject({
+        method: "GET",
+        url: `/v1/admin/events/${event}/registrations/${registrationId}`,
+        headers,
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      return CongressParticipantCardSchema.parse(res.json());
+    }
+
+    it("044 EARS-34.12: a registrar bound to an ordinary event marks, filters and clears on its one own day", async () => {
+      const orlova = await deskEntry(registrarB.headers, slugB, "Орлова");
+
+      const list = CongressRosterListSchema.parse(
+        (await roster(registrarB.headers, "", slugB)).json(),
+      );
+      expect(list.congressDays).toEqual([DAY_1]);
+      expect(
+        list.items.find((r) => r.registrationId === orlova)?.attendance,
+      ).toEqual([{ day: DAY_1, present: false }]);
+
+      const set = await mark(registrarB.headers, slugB, orlova, DAY_1, true);
+      expect(set.statusCode, set.body).toBe(200);
+      const marked = CongressRosterListSchema.parse(
+        (
+          await roster(
+            registrarB.headers,
+            `attendanceDay=${DAY_1}&present=marked`,
+            slugB,
+          )
+        ).json(),
+      );
+      expect(marked.items.map((r) => r.registrationId)).toEqual([orlova]);
+      const opened = await card(registrarB.headers, slugB, orlova);
+      expect(opened.attendance).toMatchObject([{ day: DAY_1, present: true }]);
+
+      const clear = await mark(registrarB.headers, slugB, orlova, DAY_1, false);
+      expect(clear.statusCode, clear.body).toBe(200);
+      expect(await attendanceRows(orlova)).toEqual([
+        { day: DAY_1, present: false },
+      ]);
+    });
+
+    it("044 EARS-34.13: a congress day that is not a day of the ordinary event is refused with 422 by the mark and the filter, and nothing is stored", async () => {
+      const refused = await mark(
+        registrarB.headers,
+        slugB,
+        otherEvent,
+        DAY_2,
+        true,
+      );
+      expect(refused.statusCode, refused.body).toBe(422);
+      expect(refused.json()).toMatchObject({ code: "CONGRESS_DAY_UNKNOWN" });
+      expect(await attendanceRows(otherEvent)).toEqual([]);
+
+      const filtered = await roster(
+        registrarB.headers,
+        `attendanceDay=${DAY_2}&present=marked`,
+        slugB,
+      );
+      expect(filtered.statusCode, filtered.body).toBe(422);
+      expect(filtered.json()).toMatchObject({ code: "CONGRESS_DAY_UNKNOWN" });
+    });
+
+    it("044 EARS-34.14: an event over Moscow midnight has both days; one that ends exactly at midnight has one", async () => {
+      const night = await deskEntry(admin.headers, slugNight, "Ночная");
+      const evening = await deskEntry(admin.headers, slugMidnight, "Вечерняя");
+
+      const nightList = CongressRosterListSchema.parse(
+        (await roster(admin.headers, "", slugNight)).json(),
+      );
+      expect(nightList.congressDays).toEqual(["2027-05-10", "2027-05-11"]);
+      const second = await mark(
+        admin.headers,
+        slugNight,
+        night,
+        "2027-05-11",
+        true,
+      );
+      expect(second.statusCode, second.body).toBe(200);
+      const opened = await card(admin.headers, slugNight, night);
+      expect(opened.attendance).toMatchObject([
+        { day: "2027-05-10", present: null },
+        { day: "2027-05-11", present: true },
+      ]);
+
+      const midnightList = CongressRosterListSchema.parse(
+        (await roster(admin.headers, "", slugMidnight)).json(),
+      );
+      expect(midnightList.congressDays).toEqual(["2027-05-12"]);
+      const nextDay = await mark(
+        admin.headers,
+        slugMidnight,
+        evening,
+        "2027-05-13",
+        true,
+      );
+      expect(nextDay.statusCode, nextDay.body).toBe(422);
+      expect(await attendanceRows(evening)).toEqual([]);
+    });
+
+    it("044 EARS-34.15: without any congress configuration an ordinary event's list, card and mark still work", async () => {
+      const guest = await deskEntry(registrarB.headers, slugB, "Гостева");
+      const configured = {
+        CONGRESS_SIGNUP_EVENT_ID: process.env.CONGRESS_SIGNUP_EVENT_ID,
+        CONGRESS_SIGNUP_EVENT_DAYS: process.env.CONGRESS_SIGNUP_EVENT_DAYS,
+      };
+      delete process.env.CONGRESS_SIGNUP_EVENT_ID;
+      delete process.env.CONGRESS_SIGNUP_EVENT_DAYS;
+      try {
+        const list = await roster(registrarB.headers, "", slugB);
+        expect(list.statusCode, list.body).toBe(200);
+        expect(
+          CongressRosterListSchema.parse(list.json()).congressDays,
+        ).toEqual([DAY_1]);
+        const set = await mark(registrarB.headers, slugB, guest, DAY_1, true);
+        expect(set.statusCode, set.body).toBe(200);
+        const opened = await card(registrarB.headers, slugB, guest);
+        expect(opened.attendance).toMatchObject([
+          { day: DAY_1, present: true },
+        ]);
+      } finally {
+        Object.assign(process.env, configured);
+      }
+    });
+
+    it("044 EARS-34.16: an unknown event is the administrator's 404 on the list and the mark; a registrar bound elsewhere gets the 403 before any day check", async () => {
+      const unknown = randomUUID();
+      const list = await roster(
+        admin.headers,
+        "attendanceDay=2027-05-01&present=marked",
+        unknown,
+      );
+      expect(list.statusCode, list.body).toBe(404);
+      const byAdmin = await mark(
+        admin.headers,
+        unknown,
+        otherEvent,
+        "2027-05-01",
+        true,
+      );
+      expect(byAdmin.statusCode, byAdmin.body).toBe(404);
+
+      const elsewhere = await mark(
+        registrarA.headers,
+        slugB,
+        otherEvent,
+        "2027-05-01",
+        true,
+      );
+      expect(elsewhere.statusCode, elsewhere.body).toBe(403);
     });
 
     // #2466 — a retired event is absent from every write path, the registrar's

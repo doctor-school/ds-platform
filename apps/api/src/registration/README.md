@@ -229,11 +229,11 @@ never a widening of the one above:
 
 - `PUT /v1/admin/events/:idOrSlug/registrations/:registrationId/attendance/:day`
   (`AttendanceAdminController` → `CongressAttendanceService.mark`, 044 EARS-34)
-  — the registrar marks one participant present on one congress day, or clears
-  the mark. Body `{ present: boolean }`; response
+  — the registrar marks one participant present on one of the event's days, or
+  clears the mark. Body `{ present: boolean }`; response
   `{ registrationId, day, present }` (`CongressAttendance*Schema`).
   - **Storage.** `registration_attendance(registration_id, day, present)`,
-    PK `(registration_id, day)` — 23 April and 24 April are independent rows,
+    PK `(registration_id, day)` — two days of one event are independent rows,
     and a day nobody marked has no row (it reads «not present»). No author or
     time column: who marked it, and when, is the 010 ledger's
     `data.registration_attendance.insert|update` row (actor = the registrar,
@@ -247,21 +247,27 @@ never a widening of the one above:
     `LearningAttendanceProducer.syncOffline`: the doctor's first standing mark on
     the event writes `event-attended` (and `club-attended` for the modules whose
     club it is), clearing the last one withdraws them.
-  - **Days source.** The allowed days are the deployment's
-    `CONGRESS_SIGNUP_EVENT_DAYS` (read per call through the congress module's
-    env reader, `apps/api/src/congress/README.md`), not a DB CHECK. Any other
-    date is 422 `CONGRESS_DAY_UNKNOWN`; a malformed date, id or body is 400; the
-    key unset or malformed is 503 `CONGRESS_DAYS_UNCONFIGURED` (server log
-    names the reason).
+  - **Days source.** `CongressAttendanceService.findEventWithDays` is the one
+    answer for the list, its presence filter, the card and the mark. The
+    configured congress (`CONGRESS_SIGNUP_EVENT_ID`) has the days of
+    `CONGRESS_SIGNUP_EVENT_DAYS`, read per call through the congress module's
+    env reader (`apps/api/src/congress/README.md`); that key unset or
+    malformed is 503 `CONGRESS_DAYS_UNCONFIGURED` (server log names the
+    reason). Any other event has its own Moscow calendar days, from `starts_at`
+    to the last instant before `starts_at + duration_min` (`event-days.ts`),
+    and never reads the congress days. Any other date is 422
+    `CONGRESS_DAY_UNKNOWN`; a malformed date, id or body is 400. A mark stored
+    on a day the event no longer has (it was rescheduled) stays in the table
+    and is not shown.
   - **Scope.** The registration must belong to the route's event — another
     event's registration (or an unknown id / event) is 404, never revealed.
     Authorization is the desk registration's row: `check: "policy"` +
     `assertEventAccess` first, `audit: "high-stakes"`, `revalidate: "live"`.
-  - **Roster.** `GET …/roster` returns `congressDays` (the configured days) and
+  - **Roster.** `GET …/roster` returns `congressDays` (the event's days) and
     each row's `attendance: [{ day, present }]` for those days, and filters by
     `attendanceDay=<day>&present=marked|unmarked` — an `EXISTS` over
     `registration_attendance` composed with `q` and paging. `present` without
-    `attendanceDay` is 400; a non-congress `attendanceDay` is 422.
+    `attendanceDay` is 400; an `attendanceDay` the event does not have is 422.
 
 - `GET /v1/admin/events/:idOrSlug/registrations/:registrationId`
   (`EventRosterAdminController.card`) — 044 EARS-36 (#2383): the participant
@@ -275,8 +281,8 @@ never a widening of the one above:
     read from `eventDuplicates` — computed over every registration of the
     event, staff accounts' included (the roster's default population, #2518),
     and then narrowed to the row, exactly as the default roster list reads it)
-    and, per configured
-    congress day, the current mark (`null` = never marked) plus its `history`
+    and, per day of
+    the event, the current mark (`null` = never marked) plus its `history`
     of changes.
   - **History = the 010 audit.** The first reader of `audit_ledger`: the
     `data.registration_attendance.*` rows whose `metadata.pk.registration_id`

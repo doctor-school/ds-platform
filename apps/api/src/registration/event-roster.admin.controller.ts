@@ -26,10 +26,7 @@ import {
 import type { AdminSessionPrincipal } from "../auth/admin-session/admin-session.service.js";
 import { Authz, EventGrantPolicy } from "../authz/index.js";
 import { CongressAttendanceService } from "./congress-attendance.service.js";
-import {
-  RegistrationEventNotFoundError,
-  RegistrationService,
-} from "./registration.service.js";
+import { RegistrationService } from "./registration.service.js";
 
 /** Paged response of `GET /v1/admin/events/:idOrSlug/roster` (044 EARS-18). */
 export class CongressRosterListDto extends createZodDto(
@@ -219,26 +216,17 @@ export class EventRosterAdminController {
         issues: parsed.error.issues,
       });
     }
-    // EARS-34 — the presence filter asks about a configured congress day only.
-    const congressDays = this.attendance.congressDays();
+    const found = await this.attendance.findEventWithDays(eventKey);
+    if (!found) throw new NotFoundException("event not found");
+    // EARS-34 — the presence filter asks about one of this event's days only.
     if (parsed.data.attendanceDay !== undefined) {
-      this.attendance.assertCongressDay(
-        parsed.data.attendanceDay,
-        congressDays,
-      );
+      this.attendance.assertEventDay(parsed.data.attendanceDay, found.days);
     }
-    try {
-      return await this.registrations.eventRosterPage(
-        eventKey,
-        parsed.data,
-        congressDays,
-      );
-    } catch (err) {
-      if (err instanceof RegistrationEventNotFoundError) {
-        throw new NotFoundException("event not found");
-      }
-      throw err;
-    }
+    return this.registrations.eventRosterPage(
+      found.event,
+      parsed.data,
+      found.days,
+    );
   }
 
   /**
@@ -282,20 +270,13 @@ export class EventRosterAdminController {
         issues: params.error.issues,
       });
     }
-    const congressDays = this.attendance.congressDays();
-    let card: CongressParticipantCard | undefined;
-    try {
-      card = await this.registrations.participantCard(
-        eventKey,
-        params.data.registrationId,
-        congressDays,
-      );
-    } catch (err) {
-      if (err instanceof RegistrationEventNotFoundError) {
-        throw new NotFoundException("event not found");
-      }
-      throw err;
-    }
+    const found = await this.attendance.findEventWithDays(eventKey);
+    if (!found) throw new NotFoundException("event not found");
+    const card = await this.registrations.participantCard(
+      found.event.id,
+      params.data.registrationId,
+      found.days,
+    );
     if (!card) throw new NotFoundException("registration not found");
     return card;
   }

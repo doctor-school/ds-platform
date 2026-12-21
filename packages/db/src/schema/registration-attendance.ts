@@ -4,7 +4,7 @@ import { registrations } from "./registrations.js";
 
 /**
  * `registration_attendance` — 044 EARS-34 (#2381): whether a registered
- * participant was present on ONE congress day (044-design §«Data model»).
+ * participant was present on ONE day of the event (044-design §«Data model»).
  *
  * One row per `(registration, day)`: marking 23 April never touches 24 April,
  * and a day nobody has marked has no row at all (the roster reads a missing row
@@ -17,8 +17,10 @@ import { registrations } from "./registrations.js";
  * registrar's `sub` and source `admin-ui`. Copying that fact into columns here
  * would be a second, unaudited history of the same change.
  *
- * The set of allowed days is NOT a CHECK: it is per-deployment configuration
- * (`CONGRESS_SIGNUP_EVENT_DAYS`), validated by the service before the write.
+ * The set of allowed days is NOT a CHECK: an event has its own Moscow calendar
+ * days, and the configured congress event the days of
+ * `CONGRESS_SIGNUP_EVENT_DAYS` (#4921). The service validates the day before
+ * the write.
  *
  * `ON DELETE restrict`, like every retained child of `registrations` (#1278):
  * application data is retained logically, never swept by a physical cascade,

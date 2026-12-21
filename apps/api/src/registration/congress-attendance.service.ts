@@ -15,19 +15,24 @@ import {
   CONGRESS_SIGN_UP_ENV,
   type CongressSignUpEnvReader,
 } from "../congress/congress-signup.tokens.js";
-import { RegistrationRepository } from "./registration.repository.js";
+import { eventMoscowDays } from "./event-days.js";
+import {
+  type EventHeader,
+  RegistrationRepository,
+} from "./registration.repository.js";
 
 /** The machine code of the «congress days not configured» refusal. */
 export const CONGRESS_DAYS_UNCONFIGURED = "CONGRESS_DAYS_UNCONFIGURED" as const;
 
 /**
- * 044 EARS-34 — the registrar's per-day attendance: the configured congress
- * days, the day check, and the mark itself.
+ * 044 EARS-34 — the registrar's per-day attendance: the days of an event, the
+ * day check, and the mark itself.
  *
- * The days are read from configuration PER CALL through the congress module's
- * own env reader (`CONGRESS_SIGN_UP_ENV`) with the same validation the intake
- * applies — one reader, one rule, so the days the desk marks are exactly the
- * days the deployment declares.
+ * The configured congress event (`CONGRESS_SIGNUP_EVENT_ID`) has the days its
+ * deployment declares; any other event has its own Moscow calendar days. The
+ * configuration is read PER CALL through the congress module's own env reader
+ * (`CONGRESS_SIGN_UP_ENV`) with the same validation the intake applies — one
+ * reader, one rule.
  *
  * Who marked a participant, and when, is not stored here: the write runs in the
  * request audit context and the 010 trigger on `registration_attendance`
@@ -47,15 +52,29 @@ export class CongressAttendanceService {
   ) {}
 
   /**
-   * The configured congress days, ascending. A deployment without a usable
-   * `CONGRESS_SIGNUP_EVENT_DAYS` cannot answer «which days are there», so the
-   * desk's attendance surfaces refuse (503) rather than render a roster with no
-   * day to mark; the reason goes to the server log.
+   * The event `eventKey` addresses together with its days, ascending;
+   * `undefined` when there is no such event.
    */
-  congressDays(): readonly string[] {
-    const resolved = resolveCongressEventDays(
-      this.readEnv().CONGRESS_SIGNUP_EVENT_DAYS,
-    );
+  async findEventWithDays(
+    eventKey: string,
+  ): Promise<{ event: EventHeader; days: readonly string[] } | undefined> {
+    const event = await this.repo.findEventHeader(eventKey);
+    return event && { event, days: this.daysOf(event) };
+  }
+
+  /**
+   * The one answer to «which days does this event have». An ordinary event
+   * never depends on the congress configuration. For the configured congress a
+   * deployment without a usable `CONGRESS_SIGNUP_EVENT_DAYS` cannot answer, so
+   * the desk's attendance surfaces refuse (503) rather than render a roster
+   * with no day to mark; the reason goes to the server log.
+   */
+  private daysOf(event: EventHeader): readonly string[] {
+    const env = this.readEnv();
+    if (env.CONGRESS_SIGNUP_EVENT_ID?.toLowerCase() !== event.id) {
+      return eventMoscowDays(event.startsAt, event.durationMin);
+    }
+    const resolved = resolveCongressEventDays(env.CONGRESS_SIGNUP_EVENT_DAYS);
     if (!resolved.ok) {
       this.logger.error(
         `congress attendance refused: configuration problem (${resolved.reason})`,
@@ -68,20 +87,20 @@ export class CongressAttendanceService {
     return resolved.days;
   }
 
-  /** 422 `CONGRESS_DAY_UNKNOWN` unless `day` is one of `days`. */
-  assertCongressDay(day: string, days: readonly string[]): void {
+  /** 422 `CONGRESS_DAY_UNKNOWN` unless `day` is one of the event's `days`. */
+  assertEventDay(day: string, days: readonly string[]): void {
     if (!days.includes(day)) {
       throw new UnprocessableEntityException({
         code: CONGRESS_DAY_UNKNOWN,
-        message: "Эта дата не является днём конгресса.",
+        message: "Эта дата не является днём мероприятия.",
       });
     }
   }
 
   /**
-   * Set `registrationId`'s attendance on `day`. The day is checked first (no
-   * DB read for an off-calendar date); a registration that is not one of
-   * `eventKey`'s — or an event that does not exist — is the same 404.
+   * Set `registrationId`'s attendance on `day`, one of the event's days. A
+   * registration that is not one of `eventKey`'s — or an event that does not
+   * exist — is the same 404.
    */
   async mark(
     eventKey: string,
@@ -89,12 +108,16 @@ export class CongressAttendanceService {
     day: string,
     present: boolean,
   ): Promise<CongressAttendanceResponse> {
-    this.assertCongressDay(day, this.congressDays());
-    const event = await this.repo.findEventHeader(eventKey);
-    const found =
-      event !== undefined &&
-      (await this.repo.setAttendance(event.id, registrationId, day, present));
+    const found = await this.findEventWithDays(eventKey);
     if (!found) throw new NotFoundException("registration not found");
+    this.assertEventDay(day, found.days);
+    const stored = await this.repo.setAttendance(
+      found.event.id,
+      registrationId,
+      day,
+      present,
+    );
+    if (!stored) throw new NotFoundException("registration not found");
     return { registrationId, day, present };
   }
 }

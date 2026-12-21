@@ -10,21 +10,23 @@ import {
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
 import { registerDoctorThroughPlatform } from "./support/congress-roster";
+import { twoDayEvent } from "./support/event-days";
 import { bindRegistrarToEvent } from "./support/event-grants";
 import { expectRosterFits } from "./support/roster-fit";
 import { visible } from "./support/visible";
 
 /**
  * 044 EARS-34 / EARS-38 — the roster's «Присутствие» column and presence filter,
- * driven by a congress registrar bound to one event against the real admin →
+ * driven by a registrar bound to one event against the real admin →
  * api → Postgres chain (V-25). The marks are written by the real
  * `PUT …/attendance/:day` route and read back through the roster route; nothing
  * is mocked. The event is authored through the 007 admin form, the rows by the
  * platform registration path (EARS-16), the binding by the tech-lead SQL
  * runbook (`support/event-grants.ts`, until #2378).
  *
- * The api must run with `CONGRESS_SIGNUP_EVENT_DAYS=2027-04-23,2027-04-24` (the
- * `admin-e2e` CI job's value). Dev-stand-gated like the rest of the flows tier:
+ * The event is an ordinary one held on two Moscow days, so its boxes are its own
+ * days, not the configured congress's (#4921). Dev-stand-gated like the rest of
+ * the flows tier:
  *
  *   E2E_ADMIN_URL=http://localhost:3200 IDP_ISSUER=… IDP_SERVICE_TOKEN=… \
  *   IDP_PROJECT_ID=… DATABASE_URL=… pnpm --filter @ds/admin exec playwright test \
@@ -36,11 +38,11 @@ import { visible } from "./support/visible";
  * ships no theme toggle; the `congress-roster.spec.ts` recipe).
  */
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
-const DAY_1 = "2027-04-23";
-const DAY_2 = "2027-04-24";
-
-const DAY_1_LABEL = "23.04 — присутствие 23 апреля";
-const DAY_2_LABEL = "24.04 — присутствие 24 апреля";
+const SCHEDULE = twoDayEvent();
+const [
+  { day: DAY_1, short: DAY_1_SHORT, label: DAY_1_LABEL },
+  { day: DAY_2, short: DAY_2_SHORT, label: DAY_2_LABEL },
+] = SCHEDULE.days;
 
 const MARKED = "Абрамова Анна Ильинична";
 const OTHERS = ["Борисова Вера Павловна", "Власова Галина Олеговна"];
@@ -66,6 +68,7 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({
     path: path.join(SHOT_DIR, `${name}.png`),
     fullPage: true,
+    animations: "disabled",
   });
 }
 
@@ -86,7 +89,7 @@ async function mark(page: Page, label: string, day: string) {
       res.url().endsWith(`/attendance/${day}`),
   );
   await visible(page.getByTestId("attendance-cell"))
-    .getByText(label === DAY_1_LABEL ? "23.04" : "24.04")
+    .getByText(label === DAY_1_LABEL ? DAY_1_SHORT : DAY_2_SHORT)
     .click();
   expect((await answered).status()).toBe(200);
 }
@@ -101,7 +104,7 @@ function nameCells(page: Page) {
 
 test.describe.configure({ mode: "serial" });
 
-test.describe("044 EARS-34 — attendance per congress day on the roster", () => {
+test.describe("044 EARS-34 — attendance per event day on the roster", () => {
   let eventId = "";
   let deskContext: BrowserContext | undefined;
   let desk: Page;
@@ -119,7 +122,8 @@ test.describe("044 EARS-34 — attendance per congress day on the roster", () =>
     await signInAsAdmin(page);
     eventId = await createPublishedEvent(
       page,
-      `Конгресс-присутствие ${Date.now()}`,
+      `Семинар-присутствие ${Date.now()}`,
+      { startsAtMsk: SCHEDULE.startsAtMsk, durationMin: SCHEDULE.durationMin },
     );
     const slug = await eventSlugFromRoster(page, eventId);
     for (const name of [MARKED, ...OTHERS]) {
@@ -136,7 +140,7 @@ test.describe("044 EARS-34 — attendance per congress day on the roster", () =>
     await desk.waitForURL(new RegExp(`/events/${eventId}/roster$`));
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 3");
 
-    // The column exists and every row carries one box per congress day.
+    // The column exists and every row carries one box per day of this event.
     await expect(
       desk.getByTestId("roster-table").locator("thead th").last(),
     ).toHaveText("Присутствие");
@@ -164,7 +168,7 @@ test.describe("044 EARS-34 — attendance per congress day on the roster", () =>
     await expect(dayBox(desk, DAY_1_LABEL)).toBeChecked();
     await desk.setViewportSize({ width: 1440, height: 900 });
 
-    // The mark is the server's: a fresh read shows 23.04 set, 24.04 untouched.
+    // The mark is the server's: a fresh read shows the first day set, the second untouched.
     await desk.reload();
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 3");
     await expect(
@@ -231,6 +235,9 @@ test.describe("044 EARS-34 — attendance per congress day on the roster", () =>
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 1");
     await expect(nameCells(desk)).toHaveText([MARKED]);
     await shot(desk, "attendance-filter");
+    await desk.setViewportSize({ width: 390, height: 844 });
+    await shot(desk, "attendance-filter-mobile");
+    await desk.setViewportSize({ width: 1440, height: 900 });
 
     await presence.selectOption("unmarked");
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 2");
@@ -264,7 +271,7 @@ test.describe("044 EARS-34 — attendance per congress day on the roster", () =>
   test("044 EARS-22: «Присутствие» sorts by the chosen day's mark — only while a day is chosen — in both directions", async () => {
     test.skip(!eventId, "depends on the event and desk seeded above");
     test.setTimeout(120_000);
-    // After the filter test: Абрамова and Борисова are marked on 23.04,
+    // After the filter test: Абрамова and Борисова are marked on the first day,
     // Власова is not.
     await desk.goto(`/events/${eventId}/roster`);
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 3");
@@ -277,13 +284,13 @@ test.describe("044 EARS-34 — attendance per congress day on the roster", () =>
 
     await desk.getByTestId("roster-attendance-day").selectOption(DAY_1);
     const presence = table.getByRole("button", {
-      name: "Присутствие · день 23.04",
+      name: `Присутствие · день ${DAY_1_SHORT}`,
       exact: true,
     });
-    // S1-3: «Присутствие» over a smaller «день 23.04», one sort button.
+    // S1-3: «Присутствие» over a smaller «день ДД.ММ», one sort button.
     await expect(presence).toBeVisible();
     await expect(
-      presence.getByText("день 23.04", { exact: true }),
+      presence.getByText(`день ${DAY_1_SHORT}`, { exact: true }),
     ).toBeVisible();
     await expectRosterFits(desk, table);
     await presence.click();
@@ -332,5 +339,61 @@ test.describe("044 EARS-34 — attendance per congress day on the roster", () =>
       nodes: v.nodes.map((n) => n.target).flat(),
     }));
     expect(summary, "axe violations on the roster").toEqual([]);
+  });
+
+  test("044 EARS-34: a mark for a day the event no longer has is refused — the box goes back and says so, and a fresh read offers only the event's day", async ({
+    page,
+  }) => {
+    test.skip(!eventId, "depends on the event and desk seeded above");
+    test.setTimeout(120_000);
+    await desk.goto(`/events/${eventId}/roster`);
+    await desk.getByRole("searchbox", { name: "Поиск участника" }).fill(MARKED);
+    await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 1");
+
+    // The administrator shortens the event to its first day while the desk
+    // still has the two-day list open.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInAsAdmin(page);
+    await page.goto(`/events/${eventId}`);
+    await page.locator("#durationMin").fill("90");
+    await page.getByTestId("submit-event").click();
+    await expect(page.getByTestId("edit-ok")).toBeVisible({ timeout: 20_000 });
+
+    // The table row and the phone card each hold their own refusal, so the
+    // mark is refused at both widths.
+    for (const [name, width, height] of [
+      ["desktop", 1440, 900],
+      ["mobile", 390, 844],
+    ] as const) {
+      await desk.setViewportSize({ width, height });
+      const answered = desk.waitForResponse(
+        (res) =>
+          res.request().method() === "PUT" &&
+          res.url().endsWith(`/attendance/${DAY_2}`),
+      );
+      await visible(desk.getByTestId("attendance-cell"))
+        .getByText(DAY_2_SHORT)
+        .click();
+      expect((await answered).status()).toBe(422);
+      const error = visible(desk.getByTestId("attendance-error"));
+      await expect(error).toContainText("Не удалось сохранить отметку.");
+      await expect(error).toBeInViewport({ ratio: 1 });
+      await expect(dayBox(desk, DAY_2_LABEL)).not.toBeChecked();
+      await shot(desk, `attendance-refused-${name}-light`);
+      await setPalette(desk, "dark");
+      await shot(desk, `attendance-refused-${name}-dark`);
+      await setPalette(desk, "light");
+    }
+    await desk.setViewportSize({ width: 1440, height: 900 });
+
+    await desk.reload();
+    await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 3");
+    await expect(
+      visible(desk.getByRole("checkbox", { name: DAY_1_LABEL })),
+    ).toHaveCount(3);
+    await expect(
+      visible(desk.getByRole("checkbox", { name: DAY_2_LABEL })),
+    ).toHaveCount(0);
+    await shot(desk, "attendance-one-day");
   });
 });

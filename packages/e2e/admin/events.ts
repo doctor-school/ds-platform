@@ -25,6 +25,8 @@ function mskInput(offsetMs: number): string {
 
 interface DraftEventOptions {
   startsInMs?: number;
+  startsAtMsk?: string;
+  durationMin?: number;
   kindTitle?: string;
   audience?: "experts" | "doctors";
   venue?: string | null;
@@ -37,6 +39,8 @@ interface DraftEventOptions {
  * @param options.startsInMs When the event starts, relative to now (default: a
  *   week ahead). A spec that opens the event `live` passes a start inside the
  *   air window, e.g. a few minutes ahead.
+ * @param options.startsAtMsk The exact Moscow start (`YYYY-MM-DDTHH:mm`) instead
+ *   of `startsInMs`; options.durationMin The length in minutes (default: 90).
  * @param options.kindTitle / options.audience The 012 classification
  *   (default: the Academy «Эфир» for experts, {@link chooseEventClassification}).
  * @param options.venue «Место проведения» (default: a test place; `null` leaves
@@ -54,8 +58,8 @@ export async function createDraftEvent(
   await page.locator("#school").fill("Кардиология");
   await page
     .locator("#startsAtMsk")
-    .fill(mskInput(options.startsInMs ?? 7 * DAY_MS));
-  await page.locator("#durationMin").fill("90");
+    .fill(options.startsAtMsk ?? mskInput(options.startsInMs ?? 7 * DAY_MS));
+  await page.locator("#durationMin").fill(String(options.durationMin ?? 90));
   const venue =
     options.venue === undefined ? "Москва, тестовая площадка" : options.venue;
   if (venue !== null) await page.locator("#venue").fill(venue);

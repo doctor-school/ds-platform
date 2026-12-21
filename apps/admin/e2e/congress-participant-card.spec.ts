@@ -17,6 +17,7 @@ import {
   addDeskParticipant,
   registerDoctorThroughPlatform,
 } from "./support/congress-roster";
+import { twoDayEvent } from "./support/event-days";
 import { expectOneLineValue } from "./support/one-line-value";
 import { visible } from "./support/visible";
 
@@ -28,8 +29,8 @@ import { visible } from "./support/visible";
  * desk entries (EARS-35) carrying ONE phone in two spellings — the «возможный
  * дубль» pair (EARS-29/30, V-20 for the card).
  *
- * The api must run with `CONGRESS_SIGNUP_EVENT_DAYS=2027-04-23,2027-04-24` (the
- * `admin-e2e` CI job's value). Dev-stand-gated like the rest of the flows tier:
+ * The event is an ordinary one held on two Moscow days (#4921).
+ * Dev-stand-gated like the rest of the flows tier:
  *
  *   E2E_ADMIN_URL=http://localhost:3200 IDP_ISSUER=… IDP_SERVICE_TOKEN=… \
  *   IDP_PROJECT_ID=… pnpm --filter @ds/admin exec playwright test \
@@ -42,8 +43,8 @@ import { visible } from "./support/visible";
  * design-system `.dark` token block on the document root.
  */
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
-const DAY_1 = "2027-04-23";
-const DAY_1_LABEL = "23.04 — присутствие 23 апреля";
+const SCHEDULE = twoDayEvent();
+const [{ day: DAY_1, short: DAY_1_SHORT, label: DAY_1_LABEL }] = SCHEDULE.days;
 
 const COLUMNS = [
   "№",
@@ -184,6 +185,7 @@ test.describe("044 EARS-36/37 — the participant card and the seven-column rost
     eventId = await createPublishedEvent(
       page,
       `Конгресс-карточка ${Date.now()}`,
+      { startsAtMsk: SCHEDULE.startsAtMsk, durationMin: SCHEDULE.durationMin },
     );
     const slug = await eventSlugFromRoster(page, eventId);
     for (const name of PLATFORM) {
@@ -467,7 +469,7 @@ test.describe("044 EARS-36/37 — the participant card and the seven-column rost
         res.request().method() === "PUT" &&
         res.url().endsWith(`/attendance/${DAY_1}`),
     );
-    await panel.getByTestId("attendance-cell").getByText("23.04").click();
+    await panel.getByTestId("attendance-cell").getByText(DAY_1_SHORT).click();
     expect((await answered).status()).toBe(200);
     await expect(
       panel.getByRole("checkbox", { name: DAY_1_LABEL }),

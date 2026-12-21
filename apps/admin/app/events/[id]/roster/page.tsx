@@ -94,7 +94,7 @@ import { congressRosterUrl } from "@/providers/data-provider";
  *
  * EARS-22/EARS-37 — the server sort (owner Stage-A pick S1, #2316). Every
  * visible column but № is a sort header of `DataTable`; «Присутствие» sorts by
- * the chosen congress day's mark, so it is a sort header only while a day is
+ * the chosen event day's mark, so it is a sort header only while a day is
  * chosen. One sort is always active — registration date ascending until the
  * operator picks another — and it lives in the address (`?sort=&dir=`), so a
  * sorted roster is linkable; any sort change returns to page 1. A header cycles
@@ -110,7 +110,7 @@ import { congressRosterUrl } from "@/providers/data-provider";
  * desk's «Открыть запись» for an already-registered participant lands on it.
  *
  * EARS-34 — the other write on this screen: the «Присутствие» column carries a
- * box per congress day (`AttendanceCell`), and the server-side presence filter
+ * box per event day (`AttendanceCell`), and the server-side presence filter
  * (day + «Присутствовал» / «Не отмечен») sits in the same filter bar, composing
  * with search, paging and the sort — whose «Присутствие» header orders by the
  * chosen day's mark.

@@ -33,7 +33,7 @@ export class CongressAttendanceResponseDto extends createZodDto(
 
 /**
  * 044 EARS-34 — the registrar marks (or clears) one participant's attendance on
- * one congress day, on the desk-route family the roster opened
+ * one of the event's days, on the desk-route family the roster opened
  * (`event-roster.admin.controller.ts`).
  *
  * The authorization row is the desk registration's: `check: "policy"` +
@@ -58,8 +58,8 @@ export class AttendanceAdminController {
    *
    * 200 with the day's value after the write — also when the write changed
    * nothing (idempotent; no ledger row then). 400 for a malformed id, date or
-   * body; 422 `CONGRESS_DAY_UNKNOWN` for a date that is not a configured
-   * congress day; 404 for a registration that is not one of this event's.
+   * body; 422 `CONGRESS_DAY_UNKNOWN` for a date that is not one of the
+   * event's days; 404 for a registration that is not one of this event's.
    */
   @Put(":idOrSlug/registrations/:registrationId/attendance/:day")
   @HttpCode(200)

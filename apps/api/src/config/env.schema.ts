@@ -509,8 +509,8 @@ export const ApiEnvSchema = z.looseObject({
   // 044 EARS-34 — the congress DAYS the registrar marks attendance on, as
   // comma-separated ascending ISO dates (`2027-04-23,2027-04-24`). Optional
   // here so every runtime that merely shares this schema still boots; the
-  // intake refuses every submission without it, and the desk's attendance
-  // mark and roster refuse to run on it unset.
+  // intake refuses every submission without it, and the congress's own
+  // attendance mark and roster refuse to run on it unset.
   CONGRESS_SIGNUP_EVENT_DAYS: z.string().optional(),
 
   CONGRESS_SIGNUP_TIMING_FLOOR_MS: z.string().optional(),

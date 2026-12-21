@@ -256,6 +256,15 @@ function registrationOfEvent(eventId: string, registrationId: string): SQL {
   )!;
 }
 
+/** 044 EARS-18, EARS-34 — what the registrar's desk reads of an event. */
+export interface EventHeader {
+  id: string;
+  slug: string;
+  title: string;
+  startsAt: Date;
+  durationMin: number;
+}
+
 /**
  * The registration-gating view of an event: its id, the single lifecycle state,
  * and the two seat facts the 020 participation policy decides «мест нет» by —
@@ -865,7 +874,7 @@ export class RegistrationRepository {
    * day, `unmarked` every other row (never marked, or cleared). It is one more
    * conjunct of the roster's WHERE, so it composes with the search, the paging
    * and the count by construction. The day itself was checked against the
-   * configured congress days by the service.
+   * event's days by the service.
    */
   private rosterAttendancePredicate(
     query: CongressRosterQuery,
@@ -1300,18 +1309,16 @@ export class RegistrationRepository {
    * 044 EARS-18 — the event header the roster page titles itself with. Read
    * separately from the rows because it must answer for an event with NO
    * registrations too: an empty roster is a valid page of a real event, not a 404.
+   * The start and the duration also give the event its days (EARS-34).
    */
-  async findEventHeader(
-    idOrSlug: string,
-  ): Promise<
-    { id: string; slug: string; title: string; startsAt: Date } | undefined
-  > {
+  async findEventHeader(idOrSlug: string): Promise<EventHeader | undefined> {
     const [row] = await this.db
       .select({
         id: events.id,
         slug: events.slug,
         title: events.title,
         startsAt: events.startsAt,
+        durationMin: events.durationMin,
       })
       .from(events)
       .where(

@@ -18,6 +18,7 @@ import {
 import { RecordingsProjectionService } from "../recordings/index.js";
 import {
   type EventForRegistration,
+  type EventHeader,
   type MyEventRow,
   OfflineSeatsExhaustedError,
   RegistrationRepository,
@@ -289,29 +290,21 @@ export class RegistrationService {
    * answers the desk needs, paged and instant-searched, plus the event header the
    * screen and the printed sheet title themselves with.
    *
-   * An unknown event is a {@link RegistrationEventNotFoundError}, never a silent
-   * empty page — the same refusal {@link eventRoster} makes, so a mistyped slug
-   * cannot read as «этот конгресс никто не зарегистрировался». An event that
-   * exists with no registrations is the opposite case and is an ordinary empty
-   * page.
-   *
-   * Unlike {@link eventRoster} it resolves the event through the roster header
-   * read rather than the registration-eligibility read: the registrar opens the
-   * roster of an event in ANY lifecycle state (a finished congress is exactly when
-   * the roster is consulted), so gating this on registrability would be a rule
-   * from a different feature.
+   * The caller has resolved the event and its days
+   * (`CongressAttendanceService.findEventWithDays`), so an unknown event is
+   * refused before this read and never looks like an event nobody registered
+   * for. The event resolves in ANY lifecycle state: a finished event is exactly
+   * when its roster is consulted, so registrability does not gate this read.
    */
   async eventRosterPage(
-    idOrSlug: string,
+    event: EventHeader,
     query: CongressRosterQuery,
-    congressDays: readonly string[],
+    eventDays: readonly string[],
   ): Promise<CongressRosterList> {
-    const event = await this.repo.findEventHeader(idOrSlug);
-    if (!event) throw new RegistrationEventNotFoundError(idOrSlug);
     const { items, total } = await this.repo.findEventRosterPage(
       event.id,
       query,
-      congressDays,
+      eventDays,
     );
     return {
       items,
@@ -324,28 +317,21 @@ export class RegistrationService {
         title: event.title,
         startsAt: event.startsAt.toISOString(),
       },
-      congressDays: [...congressDays],
+      congressDays: [...eventDays],
     };
   }
 
   /**
    * 044 EARS-36 — the participant card of `registrationId` inside the event
-   * `idOrSlug`. An unknown event is a {@link RegistrationEventNotFoundError}
-   * (as for the roster); a registration that is not one of that event's is
-   * `undefined` — the caller answers 404 and reads nothing (EARS-38).
+   * `eventId`, over that event's days. A registration that is not one of that
+   * event's is `undefined` — the caller answers 404 and reads nothing (EARS-38).
    */
   async participantCard(
-    idOrSlug: string,
+    eventId: string,
     registrationId: string,
-    congressDays: readonly string[],
+    eventDays: readonly string[],
   ): Promise<CongressParticipantCard | undefined> {
-    const event = await this.repo.findEventHeader(idOrSlug);
-    if (!event) throw new RegistrationEventNotFoundError(idOrSlug);
-    return this.repo.findParticipantCard(
-      event.id,
-      registrationId,
-      congressDays,
-    );
+    return this.repo.findParticipantCard(eventId, registrationId, eventDays);
   }
 
   private async resolveUser(sub: string): Promise<string> {

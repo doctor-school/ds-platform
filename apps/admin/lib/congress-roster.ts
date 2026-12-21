@@ -32,7 +32,7 @@ export const CONGRESS_ROSTER_COLUMNS = [
   "city",
   "phone",
   "registeredAt",
-  // 044 EARS-34 — one presence box per congress day.
+  // 044 EARS-34 — one presence box per event day.
   "attendance",
 ] as const;
 export type CongressRosterColumn = (typeof CONGRESS_ROSTER_COLUMNS)[number];
@@ -74,7 +74,7 @@ export function congressRosterCells(
 }
 
 /**
- * 044 EARS-34 — a congress day is a calendar DATE (`YYYY-MM-DD`), not an
+ * 044 EARS-34 — an event day is a calendar DATE (`YYYY-MM-DD`), not an
  * instant: it is labelled from its own parts, never shifted through a timezone.
  * The box shows the short «23.04»; its accessible name carries «23 апреля».
  */
@@ -112,7 +112,7 @@ export const ROSTER_SORT_DEFAULT: RosterSort = {
 
 /**
  * The route's sort key a visible column carries (EARS-37): № none, and
- * «Присутствие» only while a congress day is chosen — its order is that day's mark.
+ * «Присутствие» only while an event day is chosen — its order is that day's mark.
  */
 export function rosterSortKeyOf(
   column: CongressRosterColumn,

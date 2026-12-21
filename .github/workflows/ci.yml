@@ -2250,16 +2250,13 @@ jobs:
           RATE_LIMIT_PER_USER_15MIN: "100000"
           RATE_LIMIT_PER_ASN_1H: "1000000"
           # 044 — the congress settings, the same set and values the Vitest
-          # runner supplies (apps/api/test/setup/test-env.ts). EARS-34: the
-          # roster of every event carries the congress day columns, and the
-          # roster answers 503 CONGRESS_DAYS_UNCONFIGURED without
-          # CONGRESS_SIGNUP_EVENT_DAYS, so this tier cannot read a roster
-          # without it. EARS-35: the registrar's desk entry runs through the
+          # runner supplies (apps/api/test/setup/test-env.ts). EARS-35: the registrar's desk entry runs through the
           # congress intake use-case, which refuses every submission (422)
           # unless its settings are configured and valid. The desk addresses its
-          # event by the route and ignores the window, so the event id here is
-          # only the PUBLIC door's binding, which this tier never drives: any
-          # well-formed id serves. The consent version follows the
+          # event by the route and ignores the window, so the event id here only
+          # binds the PUBLIC door and names whose roster has the configured
+          # EVENT_DAYS (EARS-34), and this tier drives neither: any well-formed
+          # id serves. The consent version follows the
           # published-text shape.
           CONGRESS_SIGNUP_TIMING_FLOOR_MS: "5"
           CONGRESS_SIGNUP_EVENT_ID: 00000000-0000-4000-8000-000000000044

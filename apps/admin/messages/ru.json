@@ -2546,7 +2546,7 @@
     "filters": {
       "search": "Поиск участника",
       "searchPlaceholder": "ФИО, email, телефон, город…",
-      "attendanceDay": "День конгресса",
+      "attendanceDay": "День мероприятия",
       "attendanceDayAny": "—",
       "presence": {
         "label": "Присутствие",

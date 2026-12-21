@@ -85,9 +85,9 @@ export interface CongressSignUpSettings {
   windowClosesAt: string;
   /**
    * 044 EARS-34 — the congress days, ascending ISO `YYYY-MM-DD` dates. The
-   * registrar marks attendance per day, and only on these days: a mark for any
-   * other date is refused. Configuration rather than an `events` column: the
-   * catalogue's other events are single-session webinars.
+   * registrar marks attendance at the congress per day, and only on these days:
+   * a mark for any other date is refused. Every other event has its own days,
+   * from its start and duration (`registration/event-days.ts`).
    */
   eventDays: readonly string[];
 }

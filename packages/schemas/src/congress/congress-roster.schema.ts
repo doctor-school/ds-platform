@@ -39,7 +39,7 @@ export const CONGRESS_ROSTER_PAGE_SIZE_DEFAULT = 20;
 /**
  * 044 EARS-22 as narrowed by EARS-37 — the roster columns the sort applies to:
  * ФИО, специальность, город, телефон, дата регистрации, and присутствие on a
- * chosen congress day. № is a row counter; workplace, region, email and the
+ * chosen event day. № is a row counter; workplace, region, email and the
  * mail status left the table for the card and are filterable, never sortable.
  */
 export const CONGRESS_ROSTER_SORT_KEYS = [
@@ -89,7 +89,10 @@ export type CongressRosterMailStatusFilter = z.infer<
  * 044 EARS-31 — the «возможный дубль» filter values: `yes` keeps the rows the
  * EARS-30 marker flags, `no` every other row; absent is no filter.
  */
-export const CONGRESS_ROSTER_POSSIBLE_DUPLICATE_FILTERS = ["yes", "no"] as const;
+export const CONGRESS_ROSTER_POSSIBLE_DUPLICATE_FILTERS = [
+  "yes",
+  "no",
+] as const;
 export const CongressRosterPossibleDuplicateFilterSchema = z.enum(
   CONGRESS_ROSTER_POSSIBLE_DUPLICATE_FILTERS,
 );
@@ -132,9 +135,9 @@ export const CongressRosterQuerySchema = z
       .max(CONGRESS_ROSTER_PAGE_SIZE_MAX)
       .default(CONGRESS_ROSTER_PAGE_SIZE_DEFAULT),
     /**
-     * 044 EARS-34 — the presence filter: the congress day it asks about. Must be
-     * one of the configured congress days; the service refuses any other date
-     * (422 `CONGRESS_DAY_UNKNOWN`), because the configuration lives there.
+     * 044 EARS-34 — the presence filter: the day it asks about. Must be one of
+     * the event's days; the service, which resolves them, refuses any other
+     * date (422 `CONGRESS_DAY_UNKNOWN`).
      */
     attendanceDay: CongressDaySchema.optional(),
     /**
@@ -271,7 +274,7 @@ export const CongressRosterRowSchema = z.object({
    */
   possibleDuplicate: z.boolean(),
   /**
-   * 044 EARS-34 — one entry per configured congress day, in day order; a day
+   * 044 EARS-34 — one entry per day of the event, in day order; a day
    * nobody marked reads `present: false`.
    */
   attendance: z.array(CongressDayAttendanceSchema),
@@ -296,7 +299,7 @@ export const CongressRosterListSchema = z.object({
   total: z.number().int().min(0),
   event: CongressRosterEventSchema,
   /**
-   * 044 EARS-34 — the configured congress days (ascending), so the screen can
+   * 044 EARS-34 — the event's days (ascending), so the screen can
    * render one attendance box per day without a second call.
    */
   congressDays: z.array(CongressDaySchema),

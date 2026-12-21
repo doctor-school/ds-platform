@@ -66,7 +66,7 @@ export type CongressAttendanceHistoryEntry = z.infer<
 >;
 
 /**
- * One configured congress day: its current mark (`null` = never marked) and
+ * One day of the event: its current mark (`null` = never marked) and
  * the history of changes, oldest first.
  */
 export const CongressParticipantDaySchema = z.strictObject({
@@ -101,7 +101,7 @@ export const CongressParticipantCardSchema = z.strictObject({
   consents: z.array(CongressParticipantConsentSchema),
   confirmationMail: CongressParticipantMailSchema,
   possibleDuplicate: z.boolean(),
-  /** One entry per configured congress day, in day order. */
+  /** One entry per day of the event, in day order. */
   attendance: z.array(CongressParticipantDaySchema),
 });
 export type CongressParticipantCard = z.infer<

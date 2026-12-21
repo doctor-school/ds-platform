@@ -531,6 +531,7 @@ export const DATA_BOX_ENTRYPOINTS = [
   ...BOX_ENTRYPOINTS.filter(({ dest }) => dest !== DS_READ_ENTRYPOINT_BIN),
   { dest: REHEARSE_MIGRATION_BIN, path: "infra/deploy/bin/rehearse-migration.py" },
   { dest: REHEARSE_CLEANUP_BIN, path: "infra/deploy/bin/rehearse-cleanup" },
+  { dest: "/usr/local/lib/ds-platform/restore-zitadel.py", path: "infra/deploy/bin/restore-zitadel.py" },
   { dest: REHEARSAL_TMPFILES, path: "infra/deploy/tmpfiles.d/ds-rehearsal.conf" },
 ];
 export const RELEASE_STATE_ROOT = "/var/lib/ds-platform/release";

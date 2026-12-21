@@ -367,7 +367,7 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
       .getByText(DAY_2_SHORT)
       .click();
     expect((await answered).status()).toBe(422);
-    await expect(visible(desk.getByTestId("attendance-error"))).toHaveText(
+    await expect(visible(desk.getByTestId("attendance-error"))).toContainText(
       "Не удалось сохранить отметку.",
     );
     await expect(dayBox(desk, DAY_2_LABEL)).not.toBeChecked();

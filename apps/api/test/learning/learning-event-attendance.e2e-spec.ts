@@ -8,6 +8,7 @@ import { PointsEngine } from "../../src/points/engine/points-engine.service.js";
 import { RegistrationRepository } from "../../src/registration/registration.repository.js";
 import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "../../src/room/room.tokens.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
+import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 import {
   admin,
   answersFor,
@@ -63,12 +64,19 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
+    // Every suite of this database reads the events and the attendance marks, so
+    // they go with their registrations and beats; a module's club unlinks by its
+    // FK. The facts are append-only: they stay, and so do their doctors.
+    const made: string[] = [];
+
     afterAll(async () => {
+      if (h) for (const id of made) await deleteEventFixture(h.pool, id);
       await h?.close();
     });
 
     async function seedEvent(state = "live"): Promise<string> {
       const id = randomUUID();
+      made.push(id);
       await h.pool.query(
         `INSERT INTO events (id, slug, title, school, starts_at, duration_min, state, participation_format, kind_id, audience)
          VALUES ($1, $2, 'Событие', 'Школа', now() - interval '2 hours', $3, $4, 'hybrid', ${eventClassificationSql("doctors")})`,

@@ -178,19 +178,21 @@ test.describe("031 the experts catalogue over the real API", () => {
     await expect(page).toHaveURL(/\/apply$/);
   });
 
-  test("031 EARS-12, EARS-11: the next 24 are added with focus on the first of them, and the length and the place survive a reload and «назад»", async ({
+  test("031 EARS-12, EARS-11: the next 24 are added and focus is not lost, and the length and the place survive a reload and «назад»", async ({
     page,
   }) => {
     await page.goto(CATALOGUE);
     const first = await names(page).allTextContents();
     await more(page).click();
     await expect(page).toHaveURL(/\?count=48$/);
-    // A long-lived stand holds more than 48 experts, so a further portion may follow.
     await expect(cards(page).nth(24)).toBeVisible();
     const all = await cards(page).count();
     expect(all).toBeLessThanOrEqual(48);
     expect((await names(page).allTextContents()).slice(0, 24)).toEqual(first);
-    await expect(cards(page).nth(24)).toBeFocused();
+    // A long-lived stand holds more than 48 experts: the link then stays and keeps
+    // focus; it goes to the first added card once the whole list is in.
+    const last = (await more(page).count()) === 0;
+    await expect(last ? cards(page).nth(24) : more(page)).toBeFocused();
 
     await page.reload();
     await expect(cards(page)).toHaveCount(all);

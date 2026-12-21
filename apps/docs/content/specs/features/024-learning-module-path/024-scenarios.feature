@@ -851,7 +851,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And a doctor is registered for it, did not take part, and has done every lesson of the course
     When the doctor opens "/courses/ortho-basic" after the event has passed
     Then the event stands on the path line with «Участие не отмечено» and «Курс завершится после участия.»
-    And the document block says «Все уроки пройдены. Курс завершится после участия в обязательном событии — тогда удостоверение станет доступно.»
+    And the document block says «Все уроки пройдены. Курс завершится после участия в обязательном событии — тогда документ станет доступен.»
     When a learning_rules_editor attaches "Конгресс по ортобиологии" as its substitute and confirms the change dialog
     And the doctor's participation in the congress is recorded
     Then the congress on the path reads «Вы участвовали» and the seminar carries no participation mark

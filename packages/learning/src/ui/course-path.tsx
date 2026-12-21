@@ -39,9 +39,11 @@ import {
   keepTokensWhole,
   lessonInView,
   sectionCurves,
+  sideOf,
   snakeGeometry,
 } from "./path-view";
 import { StepIcon } from "./step-icon";
+import { useClamped } from "./use-clamped";
 
 // 024 EARS-14 — the course path block per `design-source/doctor-course.dc.html`
 // v16: the «snake» of step nodes in module sections, the «Вы здесь» step with
@@ -403,9 +405,6 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
             >
               <div className="relative mx-auto flex w-full max-w-160 flex-col">
                 {view.sections.map((sec, si) => {
-                  const start = view.sections
-                    .slice(0, si)
-                    .reduce((n, s) => n + s.nodes.length, 0);
                   const prev = view.sections[si - 1]?.nodes.at(-1)?.line ?? null;
                   const next = view.sections[si + 1]?.nodes[0]?.line ?? null;
                   return (
@@ -426,21 +425,22 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
                         ) : null}
                       </div>
                       )}
-                      <SnakeTrack nodes={sec.nodes} start={start} prev={prev} next={next} narrow={narrow}>
-                        {sec.nodes.map((n, i) => (
+                      <SnakeTrack nodes={sec.nodes} prev={prev} next={next} narrow={narrow}>
+                        {sec.nodes.map((n) => (
                           <Fragment key={n.id}>
                             <SnakeNode
                               node={n}
-                              index={start + i}
                               narrow={narrow}
                               selected={selected?.id === n.id}
                               flash={flash && selected?.id === n.id}
                               onSelect={() => select(n)}
                             />
-                            {n.events.map((event) => (
+                            {n.events.map(({ event, place }) => (
                               <PathEvent
                                 key={event.id}
                                 event={event}
+                                place={place}
+                                signedIn={path?.signedIn ?? false}
                                 narrow={narrow}
                                 config={config}
                                 viewerZone={viewerZone}
@@ -562,6 +562,10 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
         </div>
       </section>
 
+      {path?.requiredEventsLeft ? (
+        <RequiredEventsLeft left={path.requiredEventsLeft} document={path.document !== null} />
+      ) : null}
+
       {path?.author ? (
         <section className="px-gutter pt-section">
           <div className="mx-auto max-w-content">
@@ -616,6 +620,34 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
 }
 
 /**
+ * EARS-64 — every lesson is done and a required event is not: what the course,
+ * and the document it leads to, wait for (canvas `certEvents`). A course that
+ * leads to no document has the sentence without the document's heading.
+ */
+function RequiredEventsLeft({ left, document }: { left: number; document: boolean }) {
+  return (
+    <section {...(document ? { "aria-labelledby": "course-document-heading" } : {})} className="px-gutter pt-section">
+      <div className="mx-auto max-w-content">
+        {document ? (
+          <div className="mb-6 flex items-baseline gap-4">
+            <h2
+              id="course-document-heading"
+              className="m-0 whitespace-nowrap text-2xl font-extrabold leading-display tracking-tight"
+            >
+              {C.document.title}
+            </h2>
+            <span aria-hidden="true" className="flex-1 border-t-2 border-border" />
+          </div>
+        ) : null}
+        <p className="m-0 border-2 border-border bg-tint px-6 py-4 text-body-compact font-extrabold leading-normal text-tint-foreground shadow-lg">
+          {C.event.left(left, document)}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/**
  * The rows of one section and the snake drawn through them. A row is one
  * pitch (the canvas) and grows with a taller label (a wrapped kicker, a
  * two-line title, «Вы здесь», a note), so no label runs into the next row;
@@ -624,14 +656,12 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
  */
 function SnakeTrack({
   nodes,
-  start,
   prev,
   next,
   narrow,
   children,
 }: {
   nodes: PathNode[];
-  start: number;
   prev: PathNode["line"] | null;
   next: PathNode["line"] | null;
   narrow: boolean;
@@ -640,7 +670,7 @@ function SnakeTrack({
   const g = snakeGeometry(narrow);
   const track = useRef<HTMLDivElement>(null);
   const heights = useRowHeights(track, nodes);
-  const curves = sectionCurves(nodes, start, g, prev, next, heights);
+  const curves = sectionCurves(nodes, g, prev, next, heights);
   return (
     <div ref={track} className="relative">
       <svg
@@ -690,14 +720,12 @@ function useRowHeights(track: React.RefObject<HTMLElement | null>, key: unknown)
 
 function SnakeNode({
   node,
-  index,
   narrow,
   selected,
   flash,
   onSelect,
 }: {
   node: PathNode;
-  index: number;
   narrow: boolean;
   selected: boolean;
   /** «Продолжить» just jumped here: the ring stands off further (canvas `flash`). */
@@ -706,7 +734,7 @@ function SnakeNode({
 }) {
   const g = snakeGeometry(narrow);
   const S = SNAKE.side;
-  const off = (index % 2 === 0 ? 1 : -1) * g.offset;
+  const off = sideOf(node.place) * g.offset;
   const right = narrow || off > 0;
   const edge = S / 2 + 16;
   const titleRef = useRef<HTMLSpanElement>(null);
@@ -816,42 +844,6 @@ function SnakeNode({
       </div>
     </div>
   );
-}
-
-/** A clamped box hides lines: its content is taller than its box. */
-function isClamped(el: HTMLElement): boolean {
-  return el.scrollHeight > el.clientHeight + 1;
-}
-
-/**
- * Whether the line-clamped element is actually clamped, measured after layout
- * and again whenever its text, its size, the viewport or the loaded fonts change.
- * Alignment never changes the line count, so the flag cannot oscillate.
- */
-function useClamped(ref: React.RefObject<HTMLElement | null>, enabled: boolean, text: string): boolean {
-  const [clamped, setClamped] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!enabled || !el) {
-      setClamped(false);
-      return;
-    }
-    const measure = () => setClamped(isClamped(el));
-    measure();
-    window.addEventListener("resize", measure);
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(el);
-    let live = true;
-    void document.fonts?.ready.then(() => {
-      if (live) measure();
-    });
-    return () => {
-      live = false;
-      window.removeEventListener("resize", measure);
-      observer?.disconnect();
-    };
-  }, [ref, enabled, text]);
-  return clamped;
 }
 
 /**

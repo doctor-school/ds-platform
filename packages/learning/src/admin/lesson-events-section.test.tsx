@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   LEARNING_LESSON_EVENT_REFUSALS,
   STREAM_PROVIDERS,
+  type LearningLessonAdmin,
   type LearningLessonEventAdmin,
 } from "@ds/schemas";
 
@@ -50,6 +51,12 @@ function eventRow(
   };
 }
 
+const BOTH_ROLES = ["platform_admin", "learning_rules_editor"];
+interface Staff {
+  authority: LearningLessonAdmin["requirementsAuthority"];
+  roles: string[];
+}
+
 /** The host's picker as one button that picks the new event. */
 const eventField: EventField = {
   stateLabels: {
@@ -79,9 +86,10 @@ function mount(
   events: LearningLessonEventAdmin[],
   over: Partial<Parameters<typeof fakeTransport>[0]> = {},
   state: "draft" | "published" = "draft",
+  { authority = "course-editor", roles = BOTH_ROLES }: Partial<Staff> = {},
 ) {
   const transport = fakeTransport({
-    lesson: vi.fn(async () => lesson({ state, events })),
+    lesson: vi.fn(async () => lesson({ state, events, requirementsAuthority: authority })),
     ...over,
   });
   render(
@@ -90,6 +98,7 @@ function mount(
       transport={transport}
       providerLabels={PROVIDERS}
       eventField={eventField}
+      staffRoles={roles}
     />,
   );
   return transport;
@@ -107,8 +116,6 @@ describe("LessonCompositionScreen — the events of a lesson", () => {
     expect(item).toHaveTextContent("Опубликовано");
     expect(item).toHaveTextContent("Участие по желанию");
     expect(item).toHaveTextContent("Врачи видят событие.");
-    // #4880 owns the required setting: no control offers it.
-    expect(within(await section()).queryByText(/обязательн/i)).toBeNull();
   });
 
   it.each([
@@ -143,7 +150,11 @@ describe("LessonCompositionScreen — the events of a lesson", () => {
       fireEvent.click(root.getByRole("button", { name: "Событие" }));
       fireEvent.click(add);
       expect(await root.findByRole("listitem")).toHaveTextContent("Новое событие");
-      expect(transport.addLessonEvent).toHaveBeenCalledWith(AID.lesson, NEW_EVENT, VERSION);
+      expect(transport.addLessonEvent).toHaveBeenCalledWith(
+        AID.lesson,
+        { eventId: NEW_EVENT, participation: "optional", substituteForId: null, earnedProgress: "keep" },
+        VERSION,
+      );
       expect(root.getByRole("button", { name: "Событие" })).toHaveAttribute("data-value", "");
     },
   );
@@ -162,7 +173,7 @@ describe("LessonCompositionScreen — the events of a lesson", () => {
   it("EARS-61: removes an event from the lesson", async () => {
     const transport = mount([eventRow(1, "Первое")]);
     fireEvent.click(within(await section()).getByRole("button", { name: "Убрать событие 1 из урока" }));
-    await waitFor(() => expect(transport.removeLessonEvent).toHaveBeenCalledWith(RELATION(1), VERSION));
+    await waitFor(() => expect(transport.removeLessonEvent).toHaveBeenCalledWith(RELATION(1), "keep", VERSION));
     expect(await screen.findByText("В уроке пока нет событий.")).toBeInTheDocument();
   });
 
@@ -203,5 +214,330 @@ describe("LessonCompositionScreen — the events of a lesson", () => {
     fireEvent.click(within(await section()).getByRole("button", { name: "Убрать событие 1 из урока" }));
     expect(await screen.findByTestId("write-refusal")).toHaveTextContent(/в другом окне/);
     expect(transport.lesson).toHaveBeenCalledTimes(2);
+  });
+});
+
+const RULES = { authority: "rules-editor" } as const;
+const REQUIRED = (n: number, over: Partial<LearningLessonEventAdmin> = {}) =>
+  eventRow(n, `Семинар ${n}`, { participation: "required", ...over });
+const PASSED = { needsAction: { reason: "passed", substituteAllowed: true } } as const;
+const participation = (no: number) => screen.findByRole("combobox", { name: `Участие в событии ${no}` });
+const choose = (control: HTMLElement, value: string) => fireEvent.change(control, { target: { value } });
+const refused = (path: string, message: string) =>
+  vi.fn(async () => {
+    throw refusal("VALIDATION_FAILED", [{ path, message }], 422);
+  });
+
+describe("024 EARS-65 — what the events of a lesson require", () => {
+  it.each([
+    ["optional", "required", { participation: "required", substituteForId: null }],
+    ["required", "optional", { participation: "optional", substituteForId: null }],
+  ] as const)("024 EARS-65: on a course never published %s becomes %s with no dialog", async (from, to, body) => {
+    const transport = mount([eventRow(1, "Семинар", { participation: from })]);
+    const control = await participation(1);
+    expect(control).toHaveValue(from);
+    expect(screen.queryByRole("button", { name: "Изменить участие в событии 1" })).toBeNull();
+    choose(control, to);
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 1" }));
+    await waitFor(() =>
+      expect(transport.setLessonEvent).toHaveBeenCalledWith(RELATION(1), { ...body, earnedProgress: "keep" }, VERSION),
+    );
+    expect(transport.previewLessonEvent).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("024 EARS-65: on a published course the change asks through the dialog, with the server's count and the choice", async () => {
+    const transport = mount(
+      [eventRow(1, "Семинар")],
+      { previewLessonEvent: vi.fn(async () => ({ affectedDoctors: 3, toDone: 0, toNotDone: 3 })) },
+      "published",
+      RULES,
+    );
+    choose(await participation(1), "required");
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 1" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(transport.previewLessonEvent).toHaveBeenCalledWith(AID.lesson, {
+      change: "set",
+      lessonEventId: RELATION(1),
+      participation: "required",
+      substituteForId: null,
+    });
+    expect(transport.setLessonEvent).not.toHaveBeenCalled();
+    expect(dialog.getByText("Изменится статус у 3 врачей.")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("radio", { name: "Потребовать заново" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Применить изменение" }));
+    await waitFor(() =>
+      expect(transport.setLessonEvent).toHaveBeenCalledWith(
+        RELATION(1),
+        { participation: "required", substituteForId: null, earnedProgress: "require-again" },
+        VERSION,
+      ),
+    );
+  });
+
+  it("024 EARS-65: a cancelled dialog changes nothing and keeps the choice on the control", async () => {
+    const transport = mount([eventRow(1, "Семинар")], {}, "published", RULES);
+    choose(await participation(1), "required");
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 1" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Отмена" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(transport.setLessonEvent).not.toHaveBeenCalled();
+    expect(await participation(1)).toHaveValue("required");
+  });
+
+  it("024 EARS-65: on an unpublished lesson of a published course the dialog has no choice and says why", async () => {
+    const transport = mount([REQUIRED(1)], {}, "draft", RULES);
+    fireEvent.click(await screen.findByRole("button", { name: "Убрать событие 1 из урока" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText(/^Урок не опубликован: /)).toBeInTheDocument();
+    expect(dialog.queryByRole("radio")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Применить изменение" }));
+    await waitFor(() => expect(transport.removeLessonEvent).toHaveBeenCalledWith(RELATION(1), "keep", VERSION));
+  });
+
+  it("024 EARS-65: an event is added as required through the dialog, an optional one at once", async () => {
+    const transport = mount([], {}, "published", RULES);
+    fireEvent.click(await screen.findByRole("button", { name: "Событие" }));
+    choose(screen.getByRole("combobox", { name: "Участие в новом событии" }), "required");
+    fireEvent.click(screen.getByRole("button", { name: "Добавить событие" }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Применить изменение" }),
+    );
+    await waitFor(() =>
+      expect(transport.addLessonEvent).toHaveBeenCalledWith(
+        AID.lesson,
+        { eventId: NEW_EVENT, participation: "required", substituteForId: null, earnedProgress: "keep" },
+        VERSION,
+      ),
+    );
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Участие в новом событии" })).toHaveValue("optional"));
+    fireEvent.click(screen.getByRole("button", { name: "Событие" }));
+    fireEvent.click(screen.getByRole("button", { name: "Добавить событие" }));
+    await waitFor(() => expect(transport.addLessonEvent).toHaveBeenCalledTimes(2));
+    expect(transport.previewLessonEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("024 EARS-63, EARS-65: a substitute is attached to an event that needs one, named with its date", async () => {
+    const transport = mount([REQUIRED(1, PASSED), eventRow(2, "Другой семинар")]);
+    const control = await participation(2);
+    expect(within(control).getByRole("option", { name: /^Вместо события «Семинар 1», 13 сентября 2026, 10:00 МСК$/ })).toBeInTheDocument();
+    // An event never stands in for itself, and one still ahead takes no substitute.
+    expect(within(await participation(1)).queryByRole("option", { name: /^Вместо/ })).toBeNull();
+    choose(control, RELATION(1));
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 2" }));
+    await waitFor(() =>
+      expect(transport.setLessonEvent).toHaveBeenCalledWith(
+        RELATION(2),
+        { participation: "required", substituteForId: RELATION(1), earnedProgress: "keep" },
+        VERSION,
+      ),
+    );
+  });
+
+  it("024 EARS-65: «Назначить другое событие» prepares the new event as the substitute", async () => {
+    const transport = mount([REQUIRED(1, PASSED)]);
+    fireEvent.click(await screen.findByRole("button", { name: "Назначить другое событие" }));
+    expect(screen.getByRole("combobox", { name: "Участие в новом событии" })).toHaveValue(RELATION(1));
+    const picker = screen.getByRole("button", { name: "Событие" });
+    expect(picker).toHaveFocus();
+    fireEvent.click(picker);
+    fireEvent.click(screen.getByRole("button", { name: "Добавить событие" }));
+    await waitFor(() =>
+      expect(transport.addLessonEvent).toHaveBeenCalledWith(
+        AID.lesson,
+        { eventId: NEW_EVENT, participation: "required", substituteForId: RELATION(1), earnedProgress: "keep" },
+        VERSION,
+      ),
+    );
+  });
+
+  it("024 EARS-65: an attached substitute names the event it stands in for and is detached", async () => {
+    const transport = mount([REQUIRED(1), REQUIRED(2, { substituteForId: RELATION(1) })]);
+    const rows = within(await section()).getAllByRole("listitem");
+    expect(rows[1]).toHaveTextContent("Назначено вместо события «Семинар 1», 13 сентября 2026, 10:00 МСК");
+    const control = await participation(2);
+    expect(control).toHaveValue(RELATION(1));
+    choose(control, "optional");
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 2" }));
+    await waitFor(() =>
+      expect(transport.setLessonEvent).toHaveBeenCalledWith(
+        RELATION(2),
+        { participation: "optional", substituteForId: null, earnedProgress: "keep" },
+        VERSION,
+      ),
+    );
+  });
+
+  it.each([
+    ["draft", false, "Событие не опубликовано."],
+    ["cancelled", true, "Событие отменено"],
+    ["hidden", true, "Событие скрыто."],
+    ["removed", true, "Событие удалено."],
+    ["experts-only", true, "Событие только для экспертов."],
+    ["passed", true, "Событие прошло."],
+    ["still-on-air", false, "всё ещё в эфире"],
+  ] as const)(
+    "024 EARS-65: needs action (%s) says why and offers exactly the ways out the server allows",
+    async (reason, substituteAllowed, text) => {
+      mount([REQUIRED(1, { needsAction: { reason, substituteAllowed } })]);
+      const block = within(await screen.findByTestId("lesson-event-needs-action"));
+      expect(block.getByRole("note")).toHaveTextContent(text);
+      expect(block.queryByRole("button", { name: "Назначить другое событие" }) !== null).toBe(substituteAllowed);
+      expect(block.getByRole("button", { name: "Отметить участие" })).toBeInTheDocument();
+    },
+  );
+
+  it("024 EARS-65: a required event doctors can attend needs no action and offers no mark by hand", async () => {
+    mount([REQUIRED(1)]);
+    await participation(1);
+    expect(screen.queryByTestId("lesson-event-needs-action")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Отметить участие" })).toBeNull();
+  });
+
+  it("024 EARS-65: without the rules editor's role what a published course requires is read-only, with the reason", async () => {
+    const transport = mount([REQUIRED(1, PASSED), eventRow(2, "Другой")], {}, "published", {
+      ...RULES,
+      roles: ["platform_admin"],
+    });
+    expect(await screen.findByTestId("lesson-events-read-only")).toHaveTextContent(/только редактор правил обучения/);
+    expect(within(await section()).queryByRole("combobox")).toBeNull();
+    for (const name of ["Назначить другое событие", "Отметить участие"])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByTestId("lesson-event-needs-action")).toHaveTextContent("Событие прошло.");
+    expect(screen.getByRole("button", { name: "Убрать событие 1 из урока" })).toBeDisabled();
+    // An optional event is still theirs.
+    fireEvent.click(screen.getByRole("button", { name: "Убрать событие 2 из урока" }));
+    await waitFor(() => expect(transport.removeLessonEvent).toHaveBeenCalledWith(RELATION(2), "keep", VERSION));
+    expect(transport.previewLessonEvent).not.toHaveBeenCalled();
+  });
+
+  it("024 EARS-65: a role taken away meanwhile is refused in staff words", async () => {
+    mount([eventRow(1, "Семинар")], {
+      previewLessonEvent: vi.fn(async () => {
+        throw refusal("LEARNING_RULES_EDITOR_REQUIRED", [], 403);
+      }),
+    }, "published", RULES);
+    choose(await participation(1), "required");
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 1" }));
+    expect(await screen.findByTestId("write-refusal")).toHaveTextContent(/только редактор правил обучения/);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("024 EARS-65: a count that failed says so and opens no dialog", async () => {
+    mount([eventRow(1, "Семинар")], {
+      previewLessonEvent: vi.fn(async () => {
+        throw refusal("INTERNAL", [], 500);
+      }),
+    }, "published", RULES);
+    choose(await participation(1), "required");
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 1" }));
+    expect(await screen.findByTestId("write-refusal")).toHaveTextContent("Не удалось посчитать");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  const R = LEARNING_LESSON_EVENT_REFUSALS;
+  it.each([
+    ["substituteForId", R.substituteTargetUnknown, "в уроке уже нет"],
+    ["substituteForId", R.substituteOfItself, "не может заменять само себя"],
+    ["substituteForId", R.substituteTargetOptional, "замена ему не нужна"],
+    ["substituteForId", R.substituteTargetIsSubstitute, "само назначено вместо другого"],
+    ["substituteForId", R.substituteHasSubstitutes, "сначала открепите их"],
+    ["substituteForId", R.requiredStillAttendable, "В обязательном событии ещё можно участвовать"],
+    ["substituteForId", R.substituteStillAttendable, "В назначенной замене ещё можно участвовать"],
+    ["participation", R.substitutesAttached, "сначала открепите их"],
+    ["participation", "something new", "обновите страницу"],
+  ])("024 EARS-65: a refusal on %s (%s) stands on the row's control until it is changed", async (path, message, text) => {
+    mount([REQUIRED(1)], { setLessonEvent: refused(path, message) });
+    const control = await participation(1);
+    choose(control, "optional");
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 1" }));
+    await waitFor(() => expect(control).toHaveAccessibleDescription(expect.stringContaining(text)));
+    expect(control).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("write-refusal")).not.toHaveTextContent(/[a-z]{4}/);
+    choose(control, "required");
+    expect(control).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByTestId("write-refusal")).toBeNull();
+  });
+
+  it("024 EARS-65: removing an event that has substitutes is refused on its row", async () => {
+    mount([REQUIRED(1), REQUIRED(2, { substituteForId: RELATION(1) })], {
+      removeLessonEvent: refused("participation", R.substitutesAttached),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Убрать событие 1 из урока" }));
+    const control = await participation(1);
+    await waitFor(() => expect(control).toHaveAccessibleDescription(/сначала открепите их/));
+    expect(await participation(2)).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("024 EARS-65: a substitute refused while it is added stands on the participation, not on the picker", async () => {
+    mount([REQUIRED(1, PASSED)], { addLessonEvent: refused("substituteForId", R.requiredStillAttendable) });
+    fireEvent.click(await screen.findByRole("button", { name: "Назначить другое событие" }));
+    fireEvent.click(screen.getByRole("button", { name: "Событие" }));
+    fireEvent.click(screen.getByRole("button", { name: "Добавить событие" }));
+    const control = screen.getByRole("combobox", { name: "Участие в новом событии" });
+    await waitFor(() => expect(control).toHaveAccessibleDescription(/ещё можно участвовать/));
+    expect(screen.getByRole("button", { name: "Событие" })).toHaveAttribute("data-invalid", "false");
+  });
+});
+
+describe("024 EARS-65 — the mark by hand", () => {
+  const EMAIL = "doctor@example.test";
+  const field = () => screen.findByLabelText("Отметить участие врача: почта его аккаунта");
+  const ask = async () => {
+    fireEvent.change(await field(), { target: { value: ` ${EMAIL} ` } });
+    fireEvent.click(screen.getByRole("button", { name: "Отметить участие" }));
+    return within(await screen.findByRole("alertdialog"));
+  };
+
+  it("024 EARS-65: one confirmation names the doctor and the event; then the result is said", async () => {
+    const transport = mount([REQUIRED(1, PASSED)]);
+    expect(await field()).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Отметить участие" })).toBeDisabled();
+    const dialog = await ask();
+    expect(dialog.getByText(new RegExp(`${EMAIL}.*«Семинар 1»`))).toBeInTheDocument();
+    expect(transport.markLessonEvent).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Отметить" }));
+    expect(await screen.findByText(`Участие врача ${EMAIL} в событии «Семинар 1» отмечено.`)).toBeInTheDocument();
+    expect(transport.markLessonEvent).toHaveBeenCalledWith(RELATION(1), EMAIL);
+    expect(await field()).toHaveValue("");
+  });
+
+  it("024 EARS-65: a repeat says the mark already stands", async () => {
+    mount([REQUIRED(1, PASSED)], {
+      markLessonEvent: vi.fn(async (lessonEventId: string) => ({ lessonEventId, recorded: false })),
+    });
+    fireEvent.click((await ask()).getByRole("button", { name: "Отметить" }));
+    expect(await screen.findByText(/уже было отмечено вручную\. Ничего не изменилось\./)).toBeInTheDocument();
+    // One live region, so a screen reader says it once.
+    expect(screen.getByRole("status")).toHaveTextContent(/Ничего не изменилось\./);
+  });
+
+  it("024 EARS-65: a declined confirmation marks nobody and keeps the address", async () => {
+    const transport = mount([REQUIRED(1, PASSED)]);
+    fireEvent.click((await ask()).getByRole("button", { name: "Отмена" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(transport.markLessonEvent).not.toHaveBeenCalled();
+    expect((await field() as HTMLInputElement).value.trim()).toBe(EMAIL);
+  });
+
+  it.each([
+    ["email", LEARNING_LESSON_EVENT_REFUSALS.accountUnknown, "Аккаунта с такой почтой нет — проверьте адрес."],
+    ["email", "Too small", "Проверьте адрес почты."],
+    ["lessonEventId", LEARNING_LESSON_EVENT_REFUSALS.markOfNotRequired, "Участие отмечают вручную только у обязательного события."],
+  ])("024 EARS-65: a refused mark (%s: %s) says why on the address and keeps it", async (path, message, text) => {
+    mount([REQUIRED(1, PASSED)], { markLessonEvent: refused(path, message) });
+    fireEvent.click((await ask()).getByRole("button", { name: "Отметить" }));
+    const input = await field();
+    await waitFor(() => expect(input).toHaveAccessibleDescription(text));
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect((input as HTMLInputElement).value.trim()).toBe(EMAIL);
+    fireEvent.change(input, { target: { value: "other@example.test" } });
+    expect(input).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("024 EARS-65: a rules editor's right alone: on a draft course a platform admin without it has no mark", async () => {
+    mount([REQUIRED(1, PASSED)], {}, "draft", { roles: ["platform_admin"] });
+    await participation(1);
+    expect(screen.queryByRole("button", { name: "Отметить участие" })).toBeNull();
   });
 });

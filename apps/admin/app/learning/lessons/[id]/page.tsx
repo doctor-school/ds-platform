@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { Authenticated } from "@refinedev/core";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import {
   EVENT_LIFECYCLE_STATES,
@@ -16,6 +17,7 @@ import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { LearningPartnerField } from "@/components/learning-partner-field";
 import { LearningRelationPicker } from "@/components/learning-relation-picker";
+import { adminQueryClient, adminSessionQuery } from "@/lib/admin-session-cache";
 import { learningAdminTransport } from "@/lib/learning-admin-transport";
 import { formatMskDateTime } from "@/lib/msk";
 
@@ -30,6 +32,8 @@ export default function LearningLessonPage() {
   const t = useTranslations();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
+  // As on the rules page: the roles only decide what is drawn, the server refuses.
+  const session = useQuery(adminSessionQuery, adminQueryClient);
   const providerLabels = Object.fromEntries(
     STREAM_PROVIDERS.map((provider) => [
       provider,
@@ -54,6 +58,7 @@ export default function LearningLessonPage() {
             lessonId={id}
             transport={learningAdminTransport}
             providerLabels={providerLabels}
+            staffRoles={session.data?.roles ?? []}
             rulesHref={(kind, scopeId) => `/learning/rules/${kind}/${scopeId}`}
             eventField={{
               stateLabels,

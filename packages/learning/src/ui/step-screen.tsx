@@ -355,7 +355,12 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
         </div>
       </section>
 
-      <LessonEvents events={lesson.events} config={config} registeredSlugs={registeredSlugs} />
+      <LessonEvents
+        events={lesson.events}
+        signedIn={lesson.signedIn}
+        config={config}
+        registeredSlugs={registeredSlugs}
+      />
 
       {points !== undefined ? (
         <section className="px-gutter pt-section">

@@ -8,14 +8,18 @@ WHERE "scope_kind" = 'platform' AND "scope_id" = 'platform' AND NOT ("values" ? 
 -- 024 EARS-63 (#4198) - the attendance recorded before the facts existed. The
 -- event ids are the runtime's (packages/learning/src/server/attendance.ts), so
 -- a second run adds nothing. Online: every participant with presence on an
--- event that ended, by the minutes and the rounding of the event's end
+-- event whose broadcast ended, hidden or archived since included (only an ended
+-- event leaves for those states; one with no beats gives no row), by the minutes and the rounding of the event's end
 -- (PresenceRepository.attendanceAtEnd, presenceSharePercent) at the production
--- heartbeat of 60 seconds; the fact's time is the event's scheduled end.
+-- heartbeat of 60 seconds; the fact's time is the event's scheduled end. The
+-- state is compared as text: 0035 adds `in_archive` to the enum, and a fresh
+-- database runs every migration in one transaction, where the new label cannot
+-- be used yet.
 WITH presence AS (
 	SELECT b."event_id", b."user_id",
 		count(DISTINCT floor(extract(epoch FROM b."beat_at") / 60)) AS minutes
 	FROM "presence_beats" b
-	JOIN "events" e ON e."id" = b."event_id" AND e."state" IN ('ended', 'archived')
+	JOIN "events" e ON e."id" = b."event_id" AND e."state"::text IN ('ended', 'hidden', 'in_archive')
 	JOIN "users" u ON u."id" = b."user_id" AND u."role" = 'doctor_guest'
 	GROUP BY b."event_id", b."user_id"
 )

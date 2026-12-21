@@ -482,9 +482,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("024 EARS-63: the backfill writes the runtime's facts from beats and marks recorded earlier, and a second run adds nothing", async () => {
       const c = await buildCourse(h);
-      const [ended, live, marked] = [
+      const [ended, hidden, archived, live, cancelled, marked] = [
         await seedEvent("ended"),
+        await seedEvent("hidden"),
+        await seedEvent("in_archive"),
         await seedEvent("live"),
+        await seedEvent("cancelled"),
         await seedEvent("published"),
       ];
       await setClub(c, ended);
@@ -500,7 +503,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await beat(d.personId, ended, 45, 60);
       await beat(d.personId, ended, 45, 60);
       await beat(staff.personId, ended, 45, 60);
-      await beat(d.personId, live, 45, 60);
+      for (const event of [hidden, archived, live, cancelled])
+        await beat(d.personId, event, 45, 60);
       const reg = await register(d.personId, marked);
       const otherReg = await register(other.personId, marked);
       await h.pool.query(
@@ -536,7 +540,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           data: { how: "offline" },
         }),
       ]);
-      expect(await factsOf(d.personId, live)).toEqual([]);
+      // An ended event hidden or archived since keeps its participation.
+      for (const event of [hidden, archived])
+        expect((await factsOf(d.personId, event)).map((f) => f.data)).toEqual([
+          { how: "online", share: 45 },
+        ]);
+      for (const event of [live, cancelled])
+        expect(await factsOf(d.personId, event)).toEqual([]);
       expect(await factsOf(staff.personId, ended)).toEqual([]);
       expect(await factsOf(other.personId, marked)).toEqual([]);
 

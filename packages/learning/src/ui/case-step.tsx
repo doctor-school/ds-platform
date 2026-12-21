@@ -168,7 +168,7 @@ export function CaseBody({
       />
       {last && ended ? <Alert variant="success">{C.caseEnded}</Alert> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" size="sm" disabled={at === 0} onClick={() => show(at - 1)}>
+        <Button type="button" variant="outline" size="sm" disabled={!hydrated || at === 0} onClick={() => show(at - 1)}>
           {C.casePrev}
         </Button>
         {/* One element through its three roles: the focus stays on it when the case ends. */}

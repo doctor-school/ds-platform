@@ -121,14 +121,14 @@ describe("024 EARS-14 — node labels wrap at word and separator boundaries", ()
 describe("024 EARS-14 — a label taller than the 96 px row grows its row", () => {
   it("EARS-14: the snake runs through rows of their own heights — each node at its row's middle, the section as tall as its rows", () => {
     const nodes = buildPathView(coursePath()).sections[0]!.nodes.slice(0, 3);
-    const curves = sectionCurves(nodes, 0, snakeGeometry(false), null, null, [96, 160, 96]);
+    const curves = sectionCurves(nodes, snakeGeometry(false), null, null, [96, 160, 96]);
     expect(curves.height).toBe(352);
     const d = curves.done + curves.open + curves.locked;
     // Node 0 at (176, 48), node 1 at (64, 96 + 80), node 2 at (176, 256 + 48).
     expect(d).toContain("M 176 48 C 176 112, 64 112, 64 176 ");
     expect(d).toContain("M 64 176 C 64 240, 176 240, 176 304 ");
     // Without measured heights every row is one pitch (the canvas).
-    expect(sectionCurves(nodes, 0, snakeGeometry(false), null, null).height).toBe(288);
+    expect(sectionCurves(nodes, snakeGeometry(false), null, null).height).toBe(288);
   });
 
   it("EARS-14: a node row is at least one pitch tall and grows with its label; the line follows the measured rows", () => {

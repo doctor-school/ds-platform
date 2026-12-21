@@ -418,6 +418,29 @@ export const LEARNING_UI_COPY = {
     },
     heading: (n: number) => (n > 1 ? "События к уроку" : "Событие к уроку"),
     optional: "Участие по желанию: в зачёт урока не входит.",
+    /** EARS-64 — the mark of a required event. */
+    mark: {
+      must: "Участие обязательно",
+      done: "Вы участвовали",
+      missed: "Участие не отмечено",
+    },
+    /** EARS-64 — what the event means for the course, beside its mark on the step screen. */
+    note: {
+      must: "Без участия курс не завершится. Урок можно пройти и без него.",
+      met: "Участие в событии засчитано для завершения курса.",
+      missed: "Курс завершится после участия. Урок можно пройти и без него.",
+      awaiting: "Вместо отменённого события назначат другое. Урок можно пройти и без него.",
+    },
+    /** The notes the path shows, shorter. */
+    pathNote: {
+      missed: "Курс завершится после участия.",
+      awaiting: "Вместо него назначат другое событие.",
+    },
+    /** EARS-64 — every lesson is done and `n` required events are not; `document` — the course leads to one. */
+    left: (n: number, document: boolean) =>
+      `Все уроки пройдены. Курс завершится после участия в ${n > 1 ? "обязательных событиях" : "обязательном событии"}${
+        document ? " — тогда удостоверение станет доступно" : ""
+      }.`,
   },
   /** «Шаг 2 из 3 · Тест · 10 вопросов · порог 80 %» (`doctor-lesson.dc.html` `sv.kicker`). */
   stepKicker: (

@@ -73,12 +73,20 @@ export interface PathNode {
   /** A step the doctor may open (not locked). */
   openable: boolean;
   line: LineState;
+  /** Its place on the line of the whole course, from 0: the sides alternate by it ({@link sideOf}). */
+  place: number;
   /**
-   * EARS-59 — the lesson's events, on the lesson's last step: they stand after
-   * it, beside the line. Never nodes: the summary, the outline, «Вы здесь» and
-   * the sides of the steps know nothing of them.
+   * EARS-59, EARS-64 — the lesson's events, on the lesson's last step: they
+   * stand after it. Never steps: the summary, the outline and «Вы здесь» know
+   * nothing of them.
    */
-  events: readonly LearningLessonEvent[];
+  events: readonly PathEventAt[];
+}
+
+/** An event on the path: `place` WHILE it is required and so stands on the line, null beside it. */
+export interface PathEventAt {
+  event: LearningLessonEvent;
+  place: number | null;
 }
 
 export interface PathSection {
@@ -170,6 +178,11 @@ export function buildPathView(path: LearningCoursePath): PathView {
   let doneLessons = 0;
   let current: PathView["current"] = null;
   let lockNoted = false;
+  let places = 0;
+  const eventAt = (event: LearningLessonEvent): PathEventAt => ({
+    event,
+    place: event.participation === "required" ? places++ : null,
+  });
 
   const sections: PathSection[] = path.modules.map((mod, mi) => {
     const nodes: PathNode[] = [];
@@ -231,7 +244,8 @@ export function buildPathView(path: LearningCoursePath): PathView {
           here,
           openable: step.state.status !== "locked",
           line: guest ? "open" : line(step.state),
-          events: si === lesson.steps.length - 1 ? lesson.events : [],
+          place: places++,
+          events: si === lesson.steps.length - 1 ? lesson.events.map(eventAt) : [],
         });
       });
     }
@@ -256,6 +270,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         here: false,
         openable: false,
         line: guest ? "open" : line(mod.club.state),
+        place: places++,
         events: [],
       });
     }
@@ -280,6 +295,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         here: false,
         openable: false,
         line: guest ? "open" : line(path.document.state),
+        place: places++,
         events: [],
       });
     }
@@ -352,8 +368,15 @@ export function buildPathView(path: LearningCoursePath): PathView {
 
 // ── The snake geometry of the canvas (P = row pitch, S = node side, px) ─────
 
-/** `eventPitch` — an event's row; `pass` — how far left of the axis the line passes it (canvas `evH`, `ax`). */
-export const SNAKE = { pitch: 96, side: 56, eventPitch: 136, pass: 24 } as const;
+/**
+ * `eventPitch` — an optional event's row; `requiredPitch` — a required one's,
+ * which holds more marks; `pass` — how far left of the axis the line passes an
+ * optional one (canvas `evH`, `ax`).
+ */
+export const SNAKE = { pitch: 96, side: 56, eventPitch: 136, requiredPitch: 160, pass: 24 } as const;
+
+/** The side of the axis a place on the line is on: 1 right, -1 left. */
+export const sideOf = (place: number): 1 | -1 => (place % 2 === 0 ? 1 : -1);
 
 export interface SnakeGeometry {
   axis: number;
@@ -370,12 +393,12 @@ export const snakeGeometry = (mobile: boolean): SnakeGeometry =>
  * measured height (`heights`, by node) is given — a label taller than the
  * pitch grows its row, and the line runs through the grown rows unbroken.
  * EARS-59 — the events after a node have rows of their own (`heights` counts
- * them in order); the line runs past each on the axis's left, in the colour the
- * steps around give it, and `branch` leads from it to the event.
+ * them in order): the line runs through a required one (EARS-64) and past an
+ * optional one on the axis's left, where `branch` leads to it. Its colour is
+ * the one the steps around give it.
  */
 export function sectionCurves(
   nodes: PathNode[],
-  startIndex: number,
   g: SnakeGeometry,
   prevLine: LineState | null,
   nextLine: LineState | null,
@@ -393,11 +416,14 @@ export function sectionCurves(
     y += h;
     return y - h / 2;
   };
-  const pts = nodes.map((n, i) => {
-    const sign = (startIndex + i) % 2 === 0 ? 1 : -1;
-    const pt = { x: g.axis + sign * g.offset, y: nextRow(P), ls: n.line };
-    const pass = n.events.map(() => ({ x: ax, y: nextRow(SNAKE.eventPitch) }));
-    for (const p of pass) branch += `M ${ax} ${p.y} L ${g.axis + g.offset - SNAKE.side / 2} ${p.y} `;
+  const pts = nodes.map((n) => {
+    const pt = { x: g.axis + sideOf(n.place) * g.offset, y: nextRow(P), ls: n.line };
+    const pass = n.events.map(({ place }) => {
+      if (place !== null) return { x: g.axis + sideOf(place) * g.offset, y: nextRow(SNAKE.requiredPitch) };
+      const y = nextRow(SNAKE.eventPitch);
+      branch += `M ${ax} ${y} L ${g.axis + g.offset - SNAKE.side / 2} ${y} `;
+      return { x: ax, y };
+    });
     return { ...pt, pass };
   });
   const height = y;

@@ -38,7 +38,7 @@ export async function adminCall<T = { id: string; version: number }>(
         headers["idempotency-key"] = crypto.randomUUID();
       }
       if (version !== undefined) headers["if-match"] = `W/"${version}"`;
-      let sent: BodyInit | undefined;
+      let sent: BodyInit | null = null;
       if (multipart) {
         const form = new FormData();
         form.append("payload", JSON.stringify(body));
@@ -90,11 +90,7 @@ async function command(
 }
 
 export type JourneyEventState =
-  | "draft"
-  | "published"
-  | "live"
-  | "ended"
-  | "cancelled";
+  "draft" | "published" | "live" | "ended" | "cancelled";
 
 export interface JourneyEvent {
   id: string;
@@ -313,7 +309,11 @@ export async function addJourneyLessonEvent(
   event: JourneyEvent,
   participation: "optional" | "required" = "required",
 ): Promise<void> {
-  const { version } = await done(page, "GET", `${LEARNING}/lessons/${lessonId}`);
+  const { version } = await done(
+    page,
+    "GET",
+    `${LEARNING}/lessons/${lessonId}`,
+  );
   await done(page, "POST", `${LEARNING}/lessons/${lessonId}/events`, {
     version,
     body: { eventId: event.id, participation },

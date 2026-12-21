@@ -86,8 +86,7 @@ const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
 const NAMED = /участвовали (в|во всех) обязательн/;
-const MUST =
-  "Без участия курс не завершится. Урок можно пройти и без него.";
+const MUST = "Без участия курс не завершится. Урок можно пройти и без него.";
 const MET = "Участие в событии засчитано для завершения курса.";
 
 /** Both widths: nothing scrolls sideways, axe is clean, a picture when asked for. */
@@ -401,7 +400,9 @@ test("024 V-36 EARS-17, EARS-64: a course names its required events only while i
     await addJourneyLessonEvent(editor, lesson, optional, "optional");
     await openPath(j);
     await expect(
-      doctor.getByText(/Курс засчитывается, когда пройдены все уроки\./).first(),
+      doctor
+        .getByText(/Курс засчитывается, когда пройдены все уроки\./)
+        .first(),
     ).toBeVisible();
     await expect(doctor.getByText(/обязательн/i)).toHaveCount(0);
     await screen(doctor, "path-no-required");

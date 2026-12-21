@@ -18,15 +18,25 @@ const id = (n: number) =>
 const [SCHOOL, COURSE, MODULE, LESSON_1, LESSON_2, STEP_1, STEP_2] = [
   1, 2, 10, 20, 21, 30, 31,
 ].map(id) as [string, string, string, string, string, string, string];
-const [ROW, ROW_2, EVENT, REPLACEMENT, REPLACED_AGAIN, SUBSTITUTE, OTHER] = [
-  50, 51, 60, 61, 62, 63, 64,
-].map(id) as [string, string, string, string, string, string, string];
+const [ROW, ROW_2, ROW_SUBSTITUTE] = [50, 51, 52].map(id) as [
+  string,
+  string,
+  string,
+];
+const [EVENT, REPLACEMENT, REPLACED_AGAIN, SUBSTITUTE, OTHER] = [
+  60, 61, 62, 63, 64,
+].map(id) as [string, string, string, string, string];
 
 type Required = NonNullable<
   LearningCourseModel["modules"][number]["lessons"][number]["requiredEvents"]
 >;
 const required = (onlineShare = 70): Required => [
-  { id: ROW, metBy: [EVENT, REPLACEMENT, REPLACED_AGAIN, SUBSTITUTE], onlineShare },
+  {
+    id: ROW,
+    metBy: [EVENT, REPLACEMENT, REPLACED_AGAIN, SUBSTITUTE],
+    markedOn: [ROW, ROW_SUBSTITUTE],
+    onlineShare,
+  },
 ];
 const lesson = (lessonId: string, stepId: string, requiredEvents?: Required) => ({
   id: lessonId,
@@ -154,14 +164,15 @@ describe("024 required events of a course", () => {
     for (const eventId of [EVENT, REPLACEMENT, REPLACED_AGAIN, SUBSTITUTE])
       expect(courseStatus([...ALL_DONE, offline(eventId)])).toBe("done");
     expect(courseStatus([...ALL_DONE, offline(OTHER)])).toBe("open");
-    expect(courseStatus([...ALL_DONE, { kind: "manual-mark", itemId: ROW }])).toBe("done");
+    for (const itemId of [ROW, ROW_SUBSTITUTE])
+      expect(courseStatus([...ALL_DONE, { kind: "manual-mark", itemId }])).toBe("done");
     expect(courseStatus([...ALL_DONE, { kind: "manual-mark", itemId: ROW_2 }])).toBe("open");
   });
 
   it("024 EARS-62: every required event of the course is needed, and the count names those left", () => {
     const two: Required = [
       ...required(),
-      { id: ROW_2, metBy: [OTHER], onlineShare: 70 },
+      { id: ROW_2, metBy: [OTHER], markedOn: [ROW_2], onlineShare: 70 },
     ];
     expect(run(ALL_DONE, two).evaluator.requiredEventsLeft()).toBe(2);
     const one = run([...ALL_DONE, offline(OTHER)], two);

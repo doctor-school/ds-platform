@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  LearningAdminService,
   LearningAttendanceProducer,
   resumeRuleChanges,
   type LearningServerDeps,
@@ -18,6 +19,7 @@ import { LEARNING_DEPS } from "../../src/learning/learning.module.js";
 import { PointsEngine } from "../../src/points/engine/points-engine.service.js";
 import { RegistrationRepository } from "../../src/registration/registration.repository.js";
 import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "../../src/room/room.tokens.js";
+import { adminHeaders } from "../setup/admin-session.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 import {
@@ -26,6 +28,7 @@ import {
   bootHarness,
   buildCourse,
   call,
+  DEVICE,
   doctor,
   finishLesson,
   publish,
@@ -309,6 +312,30 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await new Promise((r) => setTimeout(r, 50));
       }
       throw new Error("neither settled nor blocked");
+    }
+
+    /** Runs a write WHILE an attendance writer holds the event: it waits for it. */
+    async function waitsFor<T>(
+      event: string,
+      run: () => Promise<T>,
+      whileWaiting: () => void = () => {},
+    ): Promise<T> {
+      const client = await h.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          "SELECT pg_advisory_xact_lock_shared(hashtext($1))",
+          [`learning:event:${event}`],
+        );
+        const task = run();
+        expect(await settledOrBlocked(task)).toBe("blocked");
+        whileWaiting();
+        await client.query("COMMIT");
+        return await task;
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
     }
 
     // ── EARS-62, EARS-63 — what meets a requirement ─────────────────────────
@@ -975,26 +1002,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await attend(await doctor(h), replacedClub);
       await setClub(club);
 
-      async function waitsFor<T>(
-        event: string,
-        run: () => Promise<T>,
-      ): Promise<T> {
-        const client = await h.pool.connect();
-        try {
-          await client.query("BEGIN");
-          await client.query(
-            "SELECT pg_advisory_xact_lock_shared(hashtext($1))",
-            [`learning:event:${event}`],
-          );
-          const task = run();
-          expect(await settledOrBlocked(task)).toBe("blocked");
-          await client.query("COMMIT");
-          return await task;
-        } finally {
-          await client.query("ROLLBACK");
-          client.release();
-        }
-      }
       for (const event of [club, replacedClub]) {
         const required = await seedEvent();
         const res = await waitsFor(event, () => add(c.lessonId, required));
@@ -1074,6 +1081,444 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
       await settled(c);
       expect(await status(d, c.courseId)).toBe("done");
+    });
+
+    // ── a change against a doctor's own progress meanwhile ──────────────────
+
+    /** Runs `act` inside the change `run` makes, after it judged the doctors and before its COMMIT. */
+    async function meanwhile<T>(
+      act: () => Promise<unknown>,
+      run: () => Promise<T>,
+      last: "finishLesson" | "finishRules" = "finishLesson",
+    ): Promise<T> {
+      const service = h.app.get(LearningAdminService, {
+        strict: false,
+      }) as unknown as Record<
+        typeof last,
+        (...args: unknown[]) => Promise<unknown>
+      >;
+      const original = service[last].bind(service);
+      const spy = vi
+        .spyOn(service, last)
+        .mockImplementationOnce(async (...args) => {
+          await act();
+          return original(...args);
+        });
+      try {
+        return await run();
+      } finally {
+        spy.mockRestore();
+      }
+    }
+    const HARDER = { "completion.course": { condition: "manual-mark" } };
+    /** How often `CourseCompleted` was published for the doctor. */
+    function completions(c: BuiltCourse, d: Doctor): () => number {
+      let n = 0;
+      deps.events.subscribe((e) => {
+        if (
+          e.type === "CourseCompleted" &&
+          e.courseId === c.courseId &&
+          e.personId === d.personId
+        )
+          n += 1;
+      });
+      return () => n;
+    }
+
+    it("024 EARS-31: «keep» keeps the course a doctor finishes while a settings change is being saved", async () => {
+      const c = await buildCourse(h);
+      const d = await doctor(h);
+      const completed = completions(c, d);
+      const res = await meanwhile(
+        () => finishLesson(h, c, d.headers),
+        () => setRules(h, "course", c.courseId, HARDER),
+        "finishRules",
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      await settled(c);
+      expect(await kept(d)).toEqual([c.courseId]);
+      expect(await status(d, c.courseId)).toBe("done");
+      expect((await pathOf(c, d)).requiredEventsLeft).toBeUndefined();
+      expect(completed()).toBe(1);
+    });
+
+    it("024 EARS-65: «keep» keeps the course a doctor finishes while an event is being made required; «require again» does not", async () => {
+      for (const earnedProgress of ["keep", "require-again"] as const) {
+        const c = await buildCourse(h);
+        const d = await doctor(h);
+        const event = await seedEvent();
+        const res = await meanwhile(
+          () => finishLesson(h, c, d.headers),
+          () => add(c.lessonId, event, { earnedProgress }),
+        );
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        await settled(c);
+        const keeps = earnedProgress === "keep";
+        expect(await kept(d)).toEqual(keeps ? [c.courseId] : []);
+        expect((await status(d, c.courseId)) === "done").toBe(keeps);
+      }
+    });
+
+    it("024 EARS-65: a last step still being saved when the change commits is waited for and kept", async () => {
+      const c = await buildCourse(h);
+      const d = await doctor(h);
+      const event = await seedEvent();
+      const points = h.app.get(PointsEngine, { strict: false });
+      const record = points.record.bind(points);
+      let met: string | undefined;
+      const spy = vi
+        .spyOn(points, "record")
+        .mockImplementation(async (tx, fact) => {
+          if (
+            fact.type === "lesson.completed" &&
+            fact.personId === d.personId
+          ) {
+            expect((await add(c.lessonId, event)).status).toBe(201);
+            met = await settledOrBlocked(settled(c));
+          }
+          return record(tx, fact);
+        });
+      try {
+        await finishLesson(h, c, d.headers);
+      } finally {
+        spy.mockRestore();
+      }
+      await settled(c);
+      expect(met).toBe("blocked");
+      expect(await kept(d)).toEqual([c.courseId]);
+      expect(await status(d, c.courseId)).toBe("done");
+    });
+
+    it("024 EARS-31: «keep» returns no completion lost for another reason — a mark withdrawn meanwhile, an earlier «require again» not finished yet", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      await added(c.lessonId, event);
+      await settled(c);
+      const d = await finisher(c);
+      const reg = await attend(d, event);
+      expect(await status(d, c.courseId)).toBe("done");
+      const share = (value: number) =>
+        setRules(h, "course", c.courseId, {
+          "club.onlinePresenceShare": value,
+        });
+      await meanwhile(
+        () => marks.setAttendance(event, reg, DAY, false),
+        () => share(60),
+        "finishRules",
+      );
+      await settled(c);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      expect(await kept(d)).toEqual([]);
+
+      const other = await buildCourse(h);
+      const held = await finisher(other);
+      await added(other.lessonId, await seedEvent(), {
+        earnedProgress: "require-again",
+      });
+      await settled(other);
+      // As its recompute cut short leaves them.
+      await h.pool.query(
+        "UPDATE learning_node_status SET status = 'done' WHERE person_id = $1 AND item_id = $2",
+        [held.personId, other.courseId],
+      );
+      await h.pool.query(
+        "UPDATE learning_rule_changes SET recomputed_at = NULL WHERE scope_id = $1",
+        [other.courseId],
+      );
+      await setRules(h, "course", other.courseId, {
+        "club.onlinePresenceShare": 60,
+      });
+      await settled(other);
+      expect(await status(held, other.courseId)).not.toBe("done");
+      expect(await kept(held)).toEqual([]);
+    });
+
+    it("024 EARS-62: the publish of a lesson with a required event keeps the course a doctor finishes meanwhile", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      await setLessonState(c.lessonId, "unpublish");
+      await added(c.lessonId, await seedEvent());
+      await settled(c);
+      const d = await doctor(h);
+      await meanwhile(
+        () => finishLesson(h, c.lessons[1]!, d.headers),
+        () => setLessonState(c.lessonId, "publish"),
+      );
+      await settled(c);
+      expect((await ruleChanges(c)).at(-1)).toMatchObject({
+        subject: "required-events",
+        earned_progress: "keep",
+        before: { requiredEvents: [] },
+        after: { requiredEvents: [{}] },
+      });
+      expect(await kept(d)).toEqual([c.courseId]);
+      expect(await status(d, c.courseId)).toBe("done");
+    });
+
+    it("024 EARS-62: publishing the lesson completes the course of a doctor whose event took place while it was a draft, once", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      await added(c.lessonId, event);
+      await settled(c);
+      const d = await finisher(c);
+      const completed = completions(c, d);
+      await setLessonState(c.lessonId, "unpublish");
+      await settled(c);
+      await attend(d, event);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      expect(completed()).toBe(0);
+      await setLessonState(c.lessonId, "publish");
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+      expect(completed()).toBe(1);
+      // Neither a repeated recompute nor another round of publishing repeats it.
+      await h.pool.query(
+        "UPDATE learning_rule_changes SET recomputed_at = NULL WHERE scope_id = $1",
+        [c.courseId],
+      );
+      await resumeRuleChanges(deps);
+      await setLessonState(c.lessonId, "unpublish");
+      await setLessonState(c.lessonId, "publish");
+      await settled(c);
+      expect(completed()).toBe(1);
+    });
+
+    it("024 EARS-62: unpublishing the lesson completes the course of the doctors its required event held; a lesson without one records no change", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      await setLessonState(c.lessonId, "unpublish");
+      await setLessonState(c.lessonId, "publish");
+      expect(await ruleChanges(c)).toEqual([]);
+      const event = await seedEvent();
+      await added(c.lessonId, event);
+      await settled(c);
+      const d = await finisher(c);
+      const completed = completions(c, d);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      await waitsFor(event, () => setLessonState(c.lessonId, "unpublish"));
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+      expect(completed()).toBe(1);
+      expect((await ruleChanges(c)).at(-1)).toMatchObject({
+        earned_progress: "keep",
+        after: { requiredEvents: [] },
+      });
+    });
+
+    it("024 EARS-65: a change is dated after its locks are taken, so «require again» covers every credit written before it", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      let waited = 0;
+      await waitsFor(
+        event,
+        () => add(c.lessonId, event, { earnedProgress: "require-again" }),
+        () => {
+          h.advanceClock(60);
+          waited = deps.now!().getTime();
+        },
+      );
+      const { rows } = await h.pool.query<{ at: Date }>(
+        "SELECT at FROM learning_rule_changes WHERE scope_id = $1",
+        [c.courseId],
+      );
+      expect(rows[0]!.at.getTime()).toBeGreaterThanOrEqual(waited);
+      await settled(c);
+    });
+
+    // ── several requirements ────────────────────────────────────────────────
+
+    it("024 EARS-62: the required events of two lessons are all needed, and a change of one waits for the event of the other", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      const [one, two] = [await seedEvent(), await seedEvent()];
+      await added(c.lessonId, one);
+      await waitsFor(one, () => added(c.lessons[1]!.lessonId, two));
+      await settled(c);
+      expect((await ruleChanges(c)).at(-1)).toMatchObject({
+        before: { requiredEvents: [{ eventId: one }] },
+      });
+      expect(
+        (await ruleChanges(c))
+          .at(-1)!
+          .after.requiredEvents.map((e) => e.eventId)
+          .sort(),
+      ).toEqual([one, two].sort());
+      const d = await finisher(c);
+      expect((await pathOf(c, d)).requiredEventsLeft).toBe(2);
+      await attend(d, two);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      expect((await pathOf(c, d)).requiredEventsLeft).toBe(1);
+      await attend(d, one);
+      expect(await status(d, c.courseId)).toBe("done");
+    });
+
+    it("024 EARS-63: one event required by two courses completes both; its end locks and evaluates only the attendees who learn there", async () => {
+      const courses = [await buildCourse(h), await buildCourse(h)];
+      const event = await seedEvent("live", -2);
+      for (const c of courses) {
+        await added(c.lessonId, event);
+        await settled(c);
+      }
+      const both = await finisher(courses[0]!);
+      await finishLesson(h, courses[1]!, both.headers);
+      const single = await finisher(courses[1]!);
+      const stranger = await doctor(h);
+      const doctors = [both, single, stranger];
+      for (const d of doctors) await beat(d, event, 90);
+      const completed = courses.map((c) => completions(c, both));
+
+      const lockedPairs = async () => {
+        const held: string[] = [];
+        for (const [i, d] of doctors.entries())
+          for (const [j, c] of courses.entries()) {
+            const { rowCount } = await h.pool.query(
+              `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted
+                 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                 AND objid::bigint = (hashtext($1)::bigint & 4294967295)`,
+              [`learning:${d.personId}:${c.courseId}`],
+            );
+            if (rowCount) held.push(`${i}:${j}`);
+          }
+        return held;
+      };
+      const points = h.app.get(PointsEngine, { strict: false });
+      const record = points.record.bind(points);
+      const last = doctors.map((d) => d.personId).sort().at(-1);
+      let held: string[] = [];
+      const spy = vi
+        .spyOn(points, "record")
+        .mockImplementation(async (tx, fact) => {
+          if (fact.type === "attendance.confirmed" && fact.personId === last)
+            held = await lockedPairs();
+          return record(tx, fact);
+        });
+      try {
+        await events.closeRoom(event, null);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(held).toEqual(["0:0", "0:1", "1:1"]);
+      for (const c of courses)
+        expect(await status(both, c.courseId)).toBe("done");
+      expect(await status(single, courses[1]!.courseId)).toBe("done");
+      expect(await status(single, courses[0]!.courseId)).toBeUndefined();
+      expect(await status(stranger, courses[0]!.courseId)).toBeUndefined();
+      expect(completed.map((n) => n())).toEqual([1, 1]);
+    });
+
+    it("024 EARS-63: a mark by hand on an event that became a substitute counts for the requirement it now serves", async () => {
+      const c = await buildCourse(h);
+      const first = await seedEvent("ended", -72);
+      const second = await seedEvent("ended", -48);
+      const required = await added(c.lessonId, first);
+      const later = await added(c.lessonId, second);
+      await settled(c);
+      const d = await finisher(c);
+      const { rows } = await h.pool.query<{ email: string }>(
+        "SELECT email FROM users WHERE id = $1",
+        [d.personId],
+      );
+      const mark = await admin(h, "POST", `/lesson-events/${later}/marks`, {
+        payload: { email: rows[0]!.email },
+      });
+      expect(mark.status, JSON.stringify(mark.body)).toBe(201);
+      expect((await pathOf(c, d)).requiredEventsLeft).toBe(1);
+      const res = await set(c.lessonId, later, {
+        participation: "required",
+        substituteForId: required,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      await settled(c);
+      expect(await status(d, c.courseId)).toBe("done");
+      const read = await marksOf(c, d);
+      expect(read[later]!.attendance).toBe("recorded");
+      expect(read[required]!.attendance).toBe("met-by-other");
+    });
+
+    it("024 EARS-64: a cancelled event awaits no replacement WHENEVER its requirement has another substitute, a past one included", async () => {
+      const c = await buildCourse(h);
+      const required = await added(c.lessonId, await seedEvent("ended", -96));
+      const past = await seedEvent();
+      await added(c.lessonId, past, { substituteForId: required });
+      await setEvent(past, "state = 'ended'");
+      const event = await seedEvent();
+      const cancelled = await added(c.lessonId, event, {
+        substituteForId: required,
+      });
+      await setEvent(event, CANCELLED);
+      expect((await marksOf(c))[cancelled]!.awaitingReplacement).toBe(false);
+    });
+
+    // ── a wait that ends in a refusal ───────────────────────────────────────
+
+    it("024 EARS-65: a requirement change, a publish, a mark and the end of a room that wait too long answer 503 RESOURCE_BUSY, nothing changed", async () => {
+      const [changed, published] = [await buildCourse(h), await buildCourse(h)];
+      const event = await seedEvent("live", -1);
+      await setLessonState(published.lessonId, "unpublish");
+      await added(published.lessonId, event);
+      await settled(published);
+      const d = await doctor(h);
+      const reg = await register(d, event);
+      const { rows } = await h.pool.query<{ version: number; day: string }>(
+        `SELECT version, to_char(starts_at AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS day
+           FROM events WHERE id = $1`,
+        [event],
+      );
+      const { version, day } = rows[0]!;
+      const etags = await Promise.all(
+        [changed, published].map((c) => lessonOf(c.lessonId)),
+      );
+      const onEvent = (method: "POST" | "PUT", path: string, payload?: object) =>
+        h.app.inject({
+          method,
+          url: `/v1/admin/events/${event}/${path}`,
+          headers: {
+            ...DEVICE,
+            ...adminHeaders(h.adminSid),
+            "if-match": `W/"${version}"`,
+          },
+          ...(payload ? { payload } : {}),
+        });
+      const client = await h.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          `learning:event:${event}`,
+        ]);
+        const [change, publishing, mark] = await Promise.all([
+          admin<Problem>(h, "POST", `/lessons/${changed.lessonId}/events`, {
+            payload: { eventId: event, participation: "required" },
+            ifMatch: etags[0]!.etag!,
+          }),
+          admin<Problem>(h, "POST", `/lessons/${published.lessonId}/publish`, {
+            ifMatch: etags[1]!.etag!,
+          }),
+          onEvent("PUT", `registrations/${reg}/attendance/${day}`, {
+            present: true,
+          }),
+        ]);
+        // After the change: both hold the event's row.
+        const close = await onEvent("POST", "close");
+        for (const r of [change, publishing])
+          expect(r).toMatchObject({
+            status: 503,
+            body: { errorCode: "RESOURCE_BUSY" },
+          });
+        for (const r of [mark, close]) {
+          expect(r.statusCode, r.payload).toBe(503);
+          expect(JSON.parse(r.payload)).toMatchObject({
+            code: "RESOURCE_BUSY",
+          });
+        }
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+      expect((await lessonOf(changed.lessonId)).body.events).toEqual([]);
+      expect((await lessonOf(published.lessonId)).body.state).toBe("draft");
+      expect(await factsOf(d, "event-attended")).toEqual([]);
+      const { rows: after } = await h.pool.query(
+        "SELECT state FROM events WHERE id = $1",
+        [event],
+      );
+      expect(after).toEqual([{ state: "live" }]);
     });
   },
 );

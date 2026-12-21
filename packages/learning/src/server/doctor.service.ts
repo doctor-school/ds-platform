@@ -180,7 +180,7 @@ function requirementMarks(
     sources
       .filter(
         (s) =>
-          (s === requirement && evaluator.facts.marked(s.id)) ||
+          evaluator.facts.marked(s.id) ||
           s.events.some((id) => evaluator.facts.eventAttended(id, onlineShare)),
       )
       .map((s) => s.id),
@@ -209,7 +209,9 @@ function requirementMarks(
             ? "met-by-other"
             : "not-recorded",
         awaitingReplacement:
-          cancelled(s.eventId) && !hasSubstitute && !replacementShown,
+          cancelled(s.eventId) &&
+          !requirement.substitutes.some((o) => o !== s) &&
+          !replacementShown,
         hasSubstitute,
       },
     ];

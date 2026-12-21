@@ -26,14 +26,38 @@ export interface LearningProjection {
   afterCommit: () => Promise<void>;
 }
 
-/** Serialise one doctor's writes on one course (the projection diff is read-modify-write). */
+const courseLock = (courseId: string): string => `learning:course:${courseId}`;
+
+/**
+ * Serialise one doctor's writes on one course (the projection diff is
+ * read-modify-write), and hold the course shared for {@link awaitCourseWrites}.
+ */
 export async function lockPersonCourse(
   tx: LearningTx,
   personId: string,
   courseId: string,
 ): Promise<void> {
   await tx.execute(
+    sql`SELECT pg_advisory_xact_lock_shared(hashtext(${courseLock(courseId)}))`,
+  );
+  await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext(${`learning:${personId}:${courseId}`}))`,
+  );
+}
+
+/**
+ * EARS-31 — after a rule change committed: wait for every write on the course
+ * that may have read the rules of before it. A later write reads the new ones,
+ * so what is projected once this returns is complete.
+ */
+export async function awaitCourseWrites(
+  deps: Pick<LearningServerDeps, "transaction">,
+  courseId: string,
+): Promise<void> {
+  await deps.transaction((tx) =>
+    tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${courseLock(courseId)}))`,
+    ),
   );
 }
 

@@ -30,6 +30,8 @@ export interface LearningRequiredEventModel {
    * as its replacement and theirs in turn, its substitutes and theirs.
    */
   metBy: readonly string[];
+  /** The relation rows a mark by hand on which counts: its own and its substitutes'. */
+  markedOn: readonly string[];
   /** `club.onlinePresenceShare` resolved for the lesson's module. */
   onlineShare: number;
 }

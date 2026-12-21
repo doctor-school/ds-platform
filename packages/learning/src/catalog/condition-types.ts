@@ -75,7 +75,7 @@ export function moduleClubAttended(moduleId: string, ctx: LearningEvalContext): 
 /** EARS-63 — whether one required event is met: a mark by hand, or participation in any event that meets it. */
 export function requiredEventMet(required: LearningRequiredEventModel, ctx: LearningEvalContext): boolean {
   return (
-    ctx.facts.marked(required.id) ||
+    required.markedOn.some((rowId) => ctx.facts.marked(rowId)) ||
     required.metBy.some((eventId) => ctx.facts.eventAttended(eventId, required.onlineShare))
   );
 }

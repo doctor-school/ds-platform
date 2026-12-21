@@ -41,6 +41,12 @@ export const metBy = (r: LearningRequirement): string[] => [
   ...new Set([...r.events, ...r.substitutes.flatMap((s) => s.events)]),
 ];
 
+/** The rows a mark by hand on which meets the requirement: its own and its substitutes'. */
+export const markedOn = (r: LearningRequirement): string[] => [
+  r.id,
+  ...r.substitutes.map((s) => s.id),
+];
+
 /** The event rows of these lessons, in the staff's order. */
 export function lessonEventRows(
   db: Handle,

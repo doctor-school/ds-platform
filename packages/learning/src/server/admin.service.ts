@@ -171,8 +171,8 @@ import {
   previewRuleChange,
   governedCoursesUnder,
   finishRuleChange,
+  recordLessonStateChange,
   recordRuleChange,
-  type LearningRecordedRuleChange,
   type LearningRuleChangeOf,
 } from "./rule-change.js";
 
@@ -1489,8 +1489,9 @@ export class LearningAdminService {
     state: "draft" | "published",
     expectedVersion: number,
     complete: LearningComplete = noComplete,
+    actorSub: string | null = null,
   ): Promise<LearningCommandResult<LearningLessonAdmin>> {
-    return this.deps.transaction(async (tx) => {
+    const { result, ruleChange } = await this.deps.transaction(async (tx) => {
       // Lesson row first (the lock order of every step write), so no step
       // changes between the requirements check and the state change.
       await this.lockLesson(tx, lessonId);
@@ -1575,14 +1576,29 @@ export class LearningAdminService {
       const row = await this.bumpLesson(tx, lessonId, expectedVersion, {
         state,
       });
-      // EARS-62 — the lesson's required events count from its publish on.
+      // EARS-62 — the lesson's required events count from its publish until its
+      // unpublish: on a course ever published both change what it requires.
+      let ruleChange: string | null = null;
       const lessonEvents = await lessonEventRows(tx, [lessonId]);
       if (lessonEvents.some((e) => e.participation === "required")) {
-        await this.authorityIn(tx, "lesson", lessonId, true);
+        const authority = await this.authorityIn(tx, "lesson", lessonId, true);
+        const others = await this.otherEventRows(tx, owner.course.id, lessonId);
         await lockCourseAttendance(tx, owner.course.id, [
-          ...(await this.otherEventRows(tx, owner.course.id, lessonId)),
+          ...others,
           ...lessonEvents,
         ]);
+        if (authority === "rules-editor") {
+          const [without, withThem] = [
+            requirementsRecord(others),
+            requirementsRecord([...others, ...lessonEvents]),
+          ];
+          ruleChange = await recordLessonStateChange(tx, owner.course.id, {
+            before: state === "published" ? without : withThem,
+            after: state === "published" ? withThem : without,
+            actorSub,
+            now: this.now(),
+          });
+        }
       }
       // Owner D16 — a lesson republished changed on a once-published course keeps
       // its doctors' earned completion: what was done and would no longer be
@@ -1596,8 +1612,13 @@ export class LearningAdminService {
           now: this.now(),
         });
       }
-      return this.finishLesson(tx, row, complete);
+      return {
+        result: await this.finishLesson(tx, row, complete),
+        ruleChange,
+      };
     });
+    if (ruleChange) void finishRuleChange(this.deps, ruleChange);
+    return result;
   }
 
   // ── Steps (EARS-2, EARS-28) ───────────────────────────────────────────────
@@ -1881,7 +1902,6 @@ export class LearningAdminService {
     rule: LearningRuleChangeInput,
     status: 200 | 201 = 200,
   ): Promise<LearningCommandResult<LearningLessonAdmin>> {
-    const now = this.now();
     const { result, ruleChange } = await this.deps.transaction(async (tx) => {
       const lesson = await this.lockLesson(tx, lessonId);
       const before = await lessonEventRows(tx, [lessonId]);
@@ -1905,9 +1925,9 @@ export class LearningAdminService {
         before,
         change,
         this.deps.eventClock,
-        now,
+        this.now(),
       );
-      let ruleChange: LearningRecordedRuleChange | null = null;
+      let ruleChange: string | null = null;
       if (requires) {
         const { course } = (await courseOfLesson(tx, lessonId))!;
         const others = await this.otherEventRows(tx, course.id, lessonId);
@@ -1925,17 +1945,19 @@ export class LearningAdminService {
             earnedProgress:
               lesson.state === "published" ? rule.earnedProgress : "keep",
             actorSub: rule.actorSub,
-            now,
+            // After the locks: a credit written while they were waited for is
+            // earlier than the change.
+            now: this.now(),
           });
         }
       }
-      await this.writeLessonEvents(tx, before, after, now);
+      await this.writeLessonEvents(tx, before, after, this.now());
       return {
         result: await this.finishLesson(tx, row, complete, status),
         ruleChange,
       };
     });
-    if (ruleChange?.recompute) void finishRuleChange(this.deps, ruleChange.id);
+    if (ruleChange) void finishRuleChange(this.deps, ruleChange);
     return result;
   }
 
@@ -2604,7 +2626,7 @@ export class LearningAdminService {
     });
     // EARS-31 — the save is the truth once committed: the recompute runs
     // after it, in the background, and never holds the editor.
-    if (ruleChange?.recompute) void finishRuleChange(this.deps, ruleChange.id);
+    if (ruleChange) void finishRuleChange(this.deps, ruleChange);
     return result;
   }
 
@@ -2800,7 +2822,7 @@ export class LearningAdminService {
     scopeId: string,
     values: LearningSettingValues,
     change: LearningRuleChangeInput,
-  ): Promise<LearningRecordedRuleChange | null> {
+  ): Promise<string | null> {
     const governed = await governedCoursesUnder(tx, kind, scopeId);
     if (governed.length === 0) return null;
     const [current] = await tx
@@ -2871,7 +2893,7 @@ export class LearningAdminService {
     });
     // EARS-31 — the save is the truth once committed: the recompute runs
     // after it, in the background, and never holds the editor.
-    if (ruleChange?.recompute) void finishRuleChange(this.deps, ruleChange.id);
+    if (ruleChange) void finishRuleChange(this.deps, ruleChange);
     return result;
   }
 

@@ -44,6 +44,7 @@ import { LearningLayers } from "../rules/resolver.js";
 import type { LearningDb, LearningTx } from "./deps.js";
 import {
   lessonEventRows,
+  markedOn,
   metBy,
   requirementsOf,
   type LearningRequirement,
@@ -93,7 +94,12 @@ export function evaluateLoaded(input: {
                 ...l,
                 requiredEvents: requirements
                   .filter((r) => r.lessonId === l.id)
-                  .map((r) => ({ id: r.id, metBy: metBy(r), onlineShare })),
+                  .map((r) => ({
+                    id: r.id,
+                    metBy: metBy(r),
+                    markedOn: markedOn(r),
+                    onlineShare,
+                  })),
               })),
             };
           }),
@@ -347,12 +353,12 @@ export async function loadFactRecords(
     ])
       owner.set(id, i);
   });
-  // EARS-63 — attendance of an event and a mark by hand on its row belong to
+  // EARS-63 — attendance of an event and a mark by hand on such a row belong to
   // every course they may meet a requirement of.
   const requiring = new Map<string, Set<number>>();
   courses.forEach((loaded, i) => {
     for (const r of loaded.requirements)
-      for (const id of [r.id, ...metBy(r)])
+      for (const id of [...markedOn(r), ...metBy(r)])
         requiring.set(id, (requiring.get(id) ?? new Set()).add(i));
   });
   const stepIds = courses.flatMap((c) => c.steps.map((s) => s.id));

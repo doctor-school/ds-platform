@@ -277,6 +277,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           subject: string;
           scope_kind: string;
           earned_progress: string;
+          recomputed_at: Date | null;
           before: { requiredEvents: { eventId: string }[] };
           after: { requiredEvents: { eventId: string }[] };
         }>(
@@ -514,8 +515,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(plain.status, JSON.stringify(plain.body)).toBe(201);
       const plainId = plain.body.events[1]!.id;
       refused(await remove(c.lessonId, plainId, rulesEditor), COURSE);
-      // The unpublish alone, by the staff member who made it.
-      expect(await ruleChanges(c)).toMatchObject([{ actor_sub: h.adminSub }]);
+      // Neither the course's first publish nor the unpublish changes a requirement.
+      expect(await ruleChanges(c)).toEqual([]);
 
       const now = await set(
         c.lessonId,
@@ -524,9 +525,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         rulesEditor,
       );
       expect(now.status, JSON.stringify(now.body)).toBe(200);
-      expect(await ruleChanges(c)).toHaveLength(2);
+      expect(await ruleChanges(c)).toHaveLength(1);
       expect((await remove(c.lessonId, plainId, rulesEditor)).status).toBe(200);
-      expect(await ruleChanges(c)).toHaveLength(3);
+      expect(await ruleChanges(c)).toHaveLength(2);
       // The same setting again changes no requirement.
       const same = await set(
         c.lessonId,
@@ -535,7 +536,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         courseEditor,
       );
       expect(same.status, JSON.stringify(same.body)).toBe(200);
-      expect(await ruleChanges(c)).toHaveLength(3);
+      expect(await ruleChanges(c)).toHaveLength(2);
     });
 
     it("024 EARS-65: the dialog counts what the save does; «keep» keeps the credit of the course alone", async () => {
@@ -1186,8 +1187,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("024 EARS-65: a doctor's next fact between the change and its recompute keeps the raced completion; under «require again» it falls", async () => {
       const changes = {
-        settings: (c: BuiltCourse) =>
-          setRules(h, "course", c.courseId, HARDER),
+        settings: (c: BuiltCourse) => setRules(h, "course", c.courseId, HARDER),
         "required-events": async (c: BuiltCourse) =>
           add(c.lessonId, await seedEvent()),
         again: async (c: BuiltCourse) =>
@@ -1337,6 +1337,19 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await setRules(h, "course", other.courseId, {
         "club.onlinePresenceShare": 60,
       });
+      // The later change finishes; the earlier one stays for the resume at the
+      // next start, and the later «keep» does not keep what it took back.
+      const pending = async () =>
+        (await ruleChanges(other))
+          .filter((c) => c.recomputed_at === null)
+          .map((c) => c.earned_progress);
+      await vi.waitFor(
+        async () => expect(await pending()).toEqual(["require-again"]),
+        { timeout: 15_000, interval: 100 },
+      );
+      expect(await status(held, other.courseId)).not.toBe("done");
+      expect(await kept(held)).toEqual([]);
+      await resumeRuleChanges(deps);
       await settled(other);
       expect(await status(held, other.courseId)).not.toBe("done");
       expect(await kept(held)).toEqual([]);
@@ -1658,7 +1671,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       };
       const points = h.app.get(PointsEngine, { strict: false });
       const record = points.record.bind(points);
-      const last = doctors.map((d) => d.personId).sort().at(-1);
+      const last = doctors
+        .map((d) => d.personId)
+        .sort()
+        .at(-1);
       let held: string[] = [];
       const spy = vi
         .spyOn(points, "record")
@@ -1745,7 +1761,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const etags = await Promise.all(
         [changed, published].map((c) => lessonOf(c.lessonId)),
       );
-      const onEvent = (method: "POST" | "PUT", path: string, payload?: object) =>
+      const onEvent = (
+        method: "POST" | "PUT",
+        path: string,
+        payload?: object,
+      ) =>
         h.app.inject({
           method,
           url: `/v1/admin/events/${event}/${path}`,

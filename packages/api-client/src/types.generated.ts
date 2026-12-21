@@ -6014,6 +6014,7 @@ export interface components {
             projectId: string;
             /** @enum {string} */
             requirementsAuthority: "rules-editor" | "course-editor";
+            requirementsInForce: boolean;
             /** @enum {string} */
             state: "draft" | "published";
             steps: {

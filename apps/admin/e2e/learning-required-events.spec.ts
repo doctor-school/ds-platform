@@ -521,7 +521,7 @@ test("024 V-36 EARS-63, EARS-65: on a published lesson a requirement changes thr
   });
 });
 
-test("024 V-36 EARS-65: each required event nobody can attend needs action with its reason and way out, and an unpublished lesson asks without the choice about earned completions", async ({
+test("024 V-36 EARS-65: each required event nobody can attend needs action with its reason and way out, and only a lesson never published asks without the choice about earned completions", async ({
   browser,
 }) => {
   test.setTimeout(480_000);
@@ -622,14 +622,14 @@ test("024 V-36 EARS-65: each required event nobody can attend needs action with 
     ).toHaveCount(0);
     await look(editor, "needs-action");
 
-    // ── The unpublished lesson: the dialog, without the choice ─────────────
+    // ── A lesson never published: the dialog, without the choice ────────────
     await addJourneyLessonEvent(editor, unpublished, ahead, "optional");
     const d = await openSection(editor, unpublished);
     await expect(editor.getByTestId("lesson-state")).toHaveText("Черновик");
     await d.set(ahead, "required");
     await expect(d.dialog).toContainText("Статус врачей не изменится.");
     await expect(d.dialog).toContainText(
-      "Урок не опубликован: его события пока ничего не требуют, а при публикации урока врачи, уже завершившие курс, сохранят завершение.",
+      "Обязательные события урока начнут действовать после его публикации. Врачи, которые к этому времени завершили курс, сохранят завершение.",
     );
     await expect(d.dialog.getByRole("radio")).toHaveCount(0);
     await look(
@@ -641,5 +641,28 @@ test("024 V-36 EARS-65: each required event nobody can attend needs action with 
       '"earnedProgress":"keep"',
     );
     await expect(d.row(ahead)).toContainText("Участие обязательно");
+
+    // ── A lesson published before and hidden for an edit: with the choice ───
+    const lesson = `/v1/admin/learning/lessons/${published}`;
+    const { version: current } = (await adminCall(editor, "GET", lesson)).json;
+    const taken = await adminCall(editor, "POST", `${lesson}/unpublish`, {
+      version: current,
+    });
+    expect(taken.status, JSON.stringify(taken.json)).toBe(200);
+    const h = await openSection(editor, published);
+    await expect(editor.getByTestId("lesson-state")).toHaveText("Черновик");
+    await h.set(ahead, "optional");
+    await expect(h.dialog.getByRole("radio")).toHaveCount(2);
+    await expect(h.dialog).not.toContainText("после его публикации");
+    await look(
+      editor,
+      "dialog-hidden-lesson",
+      '[data-testid="rule-change-dialog"]',
+    );
+    await h.dialog.getByRole("radio", { name: /Потребовать заново/ }).click();
+    expect(await confirm(editor, h.dialog)).toContain(
+      '"earnedProgress":"require-again"',
+    );
+    await expect(h.participation(ahead)).toHaveValue("optional");
   });
 });

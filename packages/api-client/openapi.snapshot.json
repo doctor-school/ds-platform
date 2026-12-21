@@ -7984,6 +7984,9 @@
             "enum": ["rules-editor", "course-editor"],
             "type": "string"
           },
+          "requirementsInForce": {
+            "type": "boolean"
+          },
           "state": {
             "enum": ["draft", "published"],
             "type": "string"
@@ -8707,6 +8710,7 @@
           "courseSteps",
           "events",
           "requirementsAuthority",
+          "requirementsInForce",
           "version"
         ],
         "type": "object"

@@ -944,6 +944,15 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Given a published course that a doctor has done and whose lesson 1 was unpublished
     When a staff member without the learning-rules role sets an event of lesson 1 to required
     Then the write is refused and nothing changes
-    When a learning_rules_editor sets it to required through the change dialog
-    And lesson 1 is published again
+    When a learning_rules_editor sets it to required through the change dialog and keeps the earned completions
+    Then the dialog has shown the number of affected doctors and the change is in effect at once
+    When lesson 1 is published again
     Then the event is required and the doctor's course stays done
+
+  @EARS-62 @rule
+  Scenario: Editing a lesson completes no course without participation
+    Given a published course whose published lesson 1 has a required event
+    And two doctors have done every lesson, and only the second one took part in the event
+    When a staff member without the learning-rules role unpublishes lesson 1, adds a step and publishes it again
+    Then the first doctor's course was done neither meanwhile nor after
+    And the second doctor's course stays done

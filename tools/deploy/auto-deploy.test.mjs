@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   DECIDE_STEP,
   DRIVER_STEP,
+  NOT_STARTED_STEP,
   NOTICE_STEP,
   POLICY_QUOTE,
   ROLLBACK_DISPATCH_STEP,
@@ -118,6 +119,39 @@ const JOBS = {
   unobserved: [deployJob("failure"), job("bake", "skipped"), SKIPPED_ROLLBACK],
   driverNeverStarted: [
     deployJob("failure", "skipped"),
+    job("bake", "skipped"),
+    SKIPPED_ROLLBACK,
+  ],
+  // #4099 — live shape of runs 50784711429 (the box refused: one failed registry read)
+  // and 49992614952 (ssh: connect … Connection timed out): the same steps in both.
+  driverRefused: [
+    { ...job("preflight", "success"), runner_id: 7, run_attempt: 1 },
+    {
+      ...job("deploy", "failure", [
+        ["Download images-<sha>.json from the recorded run", "success"],
+        ["Deliver the certified PostgreSQL artifact to ds-api-prod", "skipped"],
+        [DRIVER_STEP, "failure"],
+        ["Poll the driver until it is terminal", "skipped"],
+        ["Remove the ssh key", "success"],
+        ["Release cut and the Deployment record", "skipped"],
+      ]),
+      runner_id: 7,
+      run_attempt: 1,
+    },
+    job("refusal-notice", "skipped"),
+    job("wake-auto-deploy", "success"),
+    job("digest", "skipped"),
+    SKIPPED_ROLLBACK,
+    job("bake", "skipped"),
+    job("public-post", "skipped"),
+  ],
+  // #4099: the start call was lost, and the poll found that the box started nothing.
+  lostNotStarted: [
+    job("deploy", "failure", [
+      [DRIVER_STEP, "success"],
+      ["Poll the driver until it is terminal", "success"],
+      [NOT_STARTED_STEP, "failure"],
+    ]),
     job("bake", "skipped"),
     SKIPPED_ROLLBACK,
   ],
@@ -359,6 +393,8 @@ describe("decideAutoDeploy — (b) a release that went wrong, or any rollback, h
       "preSwap",
       "preflightFailed",
       "driverNeverStarted",
+      "driverRefused",
+      "lostNotStarted",
       "cancelledBeforeStart",
       "cancelledBeforeDriver",
     ]) {
@@ -864,6 +900,8 @@ describe("the lane, event by event (#4761)", () => {
   it("A failed after its pre-flight and before its swap: its end announces it once and never dispatches A again", async () => {
     for (const kind of [
       "driverNeverStarted",
+      "driverRefused",
+      "lostNotStarted",
       "preSwap",
       "cancelledBeforeDriver",
     ]) {
@@ -888,7 +926,12 @@ describe("the lane, event by event (#4761)", () => {
   });
 
   it("B turns green while A runs, A never reaches its swap: A's end dispatches B once, and B's own refusal nothing", async () => {
-    for (const kind of ["preflightFailed", "driverNeverStarted", "preSwap"]) {
+    for (const kind of [
+      "preflightFailed",
+      "driverNeverStarted",
+      "driverRefused",
+      "preSwap",
+    ]) {
       const l = lane();
       l.s.ci[OLD] = "green";
       await l.stage(OLD);
@@ -1043,6 +1086,8 @@ describe("releaseRunEvent and parseDeployRunTitle", () => {
       "preflightFailed",
       "preSwap",
       "driverNeverStarted",
+      "driverRefused",
+      "lostNotStarted",
       "cancelledBeforeStart",
       "cancelledBeforeDriver",
     ])
@@ -1055,6 +1100,13 @@ describe("releaseRunEvent and parseDeployRunTitle", () => {
       ["the driver ran", deployJob("cancelled")],
       ["cancelled in the driver step", deployJob("cancelled", "cancelled")],
       ["the driver step has no conclusion", deployJob("cancelled", null)],
+      [
+        "the poll of a lost start was cancelled",
+        job("deploy", "cancelled", [
+          [DRIVER_STEP, "success"],
+          [NOT_STARTED_STEP, "skipped"],
+        ]),
+      ],
       ["it had a runner, its steps are unread", { ...bare, runner_id: 7 }],
       ["whether it had a runner is unread", bare],
       [
@@ -1094,6 +1146,8 @@ describe("releaseRunEvent and parseDeployRunTitle", () => {
     const untouched = [
       "preflightFailed",
       "driverNeverStarted",
+      "driverRefused",
+      "lostNotStarted",
       "cancelledBeforeStart",
       "cancelledBeforeDriver",
       "preSwap",

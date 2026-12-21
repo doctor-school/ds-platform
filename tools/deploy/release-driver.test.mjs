@@ -265,20 +265,28 @@ describe("2985: release-driver", { skip: SKIP }, () => {
       [
         'echo "$*" >> "$STUB_DIR/docker.log"',
         'echo "${DOCKER_CONFIG:-unset} $(stat -c %a "${DOCKER_CONFIG:-/nonexistent}" 2>/dev/null)" >> "$STUB_DIR/docker.config"',
+        // #4099: `<name>.flaky` holds how many calls still fail; `<name>.error` is what
+        // a failing call prints on stderr.
+        'flaky() { local n; n=$(cat "$1.flaky" 2>/dev/null || echo 0); ((n > 0)) || return 1',
+        '  echo $((n - 1)) > "$1.flaky"; cat "$1.error" >&2; }',
         "case $1 in",
-        '  login) cat > "$STUB_DIR/docker.login-stdin"; [[ -f $STUB_DIR/login-fails ]] && exit 1',
+        '  login) cat > "$STUB_DIR/docker.login-stdin"; flaky "$STUB_DIR/login" && exit 1',
+        '    [[ -f $STUB_DIR/login-fails ]] && { cat "$STUB_DIR/login-fails" >&2; exit 1; }',
         '    echo "{}" > "$DOCKER_CONFIG/config.json"; exit 0 ;;',
         "  logout) exit 0 ;;",
         // #3157: the running api container's image, from $STUB_DIR/live-image.
         // #3354: the n-th inspect answers from live-image.<n> when that file exists.
         '  inspect) n=$(( $(cat "$STUB_DIR/inspect.count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB_DIR/inspect.count"',
-        '    f=$STUB_DIR/live-image; [[ -f $f.$n ]] && f=$f.$n',
+        "    f=$STUB_DIR/live-image; [[ -f $f.$n ]] && f=$f.$n",
         '    [[ -f $f ]] || exit 1; cat "$f" ;;',
         "  manifest) ref=${!#}; f=$STUB_DIR/registry/${ref//[\\/:]/_}.json",
+        '    flaky "${f%.json}" && exit 1',
         '    [[ -f $f ]] || { echo "no such manifest" >&2; exit 1; }; cat "$f" ;;',
         "esac",
       ].join("\n"),
     );
+    // #4099: the retry backoff is instant here and its delays are recorded.
+    stub(join(stubs, "sleep"), 'echo "$1" >> "$STUB_DIR/sleep.log"');
     writeFileSync(
       join(root, "etc/ds-platform/registry-pull-token"),
       "s3cr3t-pull-value\n",
@@ -682,20 +690,94 @@ describe("2985: release-driver", { skip: SKIP }, () => {
     assert.equal(r.status, 3);
     assert.equal(
       r.stderr,
-      "ds-release-driver: refused: the registry serves no single-manifest api tag of this commit\n",
+      "ds-release-driver: refused: cannot read the api tag of this commit from the registry (4 attempts): no such manifest\n",
     );
     notStarted();
   });
 
   it("refuses when the box cannot log in to the registry", () => {
-    writeFileSync(join(dir, "login-fails"), "");
+    writeFileSync(join(dir, "login-fails"), "unauthorized\n");
     const r = run(["stage-main", SHA]);
     assert.equal(r.status, 3);
     assert.equal(
       r.stderr,
-      "ds-release-driver: refused: cannot read the registry with the box's pull credential\n",
+      "ds-release-driver: refused: cannot log in to the registry with the box's pull credential (4 attempts): unauthorized\n",
     );
     notStarted();
+  });
+
+  // #4099: one lost connection to the registry is not an answer about the images.
+  describe("4099: a transient registry failure", () => {
+    const flaky = (path, times, error) => {
+      writeFileSync(`${path}.flaky`, `${times}`);
+      writeFileSync(`${path}.error`, error);
+    };
+    const tag = (name) =>
+      join(dir, "registry", `${IMAGE_REGISTRY}_${name}_${SHA}`);
+    const calls = (prefix) =>
+      log("docker.log")
+        .trim()
+        .split("\n")
+        .filter((c) => c.startsWith(prefix));
+    const TIMEOUT = `Get "https://${IMAGE_REGISTRY}/v2/": net/http: TLS handshake timeout\n`;
+
+    it("a failed login and a failed read are asked again, and the release starts", () => {
+      flaky(join(dir, "login"), 1, TIMEOUT);
+      flaky(tag("portal"), 3, TIMEOUT);
+      const r = run(["stage-main", SHA]);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout, `ds-release-driver: started ${UNIT}\n`);
+      assert.equal(calls("login").length, 2);
+      assert.equal(log("docker.login-stdin"), "s3cr3t-pull-value\n");
+      assert.equal(
+        calls("manifest").length,
+        RECORDED_IMAGE_NAMES.length + 3,
+        "only the failed image is read again",
+      );
+      const delays = log("sleep.log").trim().split("\n").map(Number);
+      assert.deepEqual(delays, [2, 2, 6, 15], "a short growing backoff");
+    });
+
+    it("a persistent failure refuses with the registry's own error and asks for no further image", () => {
+      flaky(tag("portal"), 99, TIMEOUT);
+      const r = run(["stage-main", SHA]);
+      assert.equal(r.status, 3);
+      assert.equal(
+        r.stderr,
+        `ds-release-driver: refused: cannot read the portal tag of this commit from the registry (4 attempts): ${TIMEOUT}`,
+      );
+      const read = calls("manifest").map((c) => c.split("/").at(-1));
+      assert.equal(read.filter((c) => c === `portal:${SHA}`).length, 4);
+      assert.equal(read.at(-1), `portal:${SHA}`);
+      notStarted();
+    });
+
+    it("the error is one bounded printable line and never carries the token", () => {
+      flaky(
+        tag("portal"),
+        99,
+        `one\u001b[31m\ttwo\r\n::error::three ${"x".repeat(900)}\n`,
+      );
+      let r = run(["stage-main", SHA]);
+      assert.match(r.stderr, /: one \[31m two ::error::three x+\n$/);
+      assert.ok(r.stderr.length < 400, String(r.stderr.length));
+      flaky(tag("portal"), 99, "denied for s3cr3t-pull-value\n");
+      r = run(["stage-main", SHA]);
+      assert.equal(r.status, 3);
+      assert.doesNotMatch(r.stderr, /s3cr3t/);
+    });
+
+    it("a digest mismatch and a multi-platform tag are answers: never asked again", () => {
+      serve("portal", digestOf("9"));
+      let r = run(["stage-main", SHA]);
+      assert.equal(r.status, 3);
+      assert.match(r.stderr, /digest of portal is not the one/);
+      writeFileSync(`${tag("portal")}.json`, "[{}, {}]");
+      r = run(["stage-main", SHA]);
+      assert.equal(r.status, 3);
+      assert.match(r.stderr, /serves no single-manifest portal tag/);
+      assert.equal(log("sleep.log"), "");
+    });
   });
 
   // #3254: a manifest of a newer tree may carry an image this installed driver does not
@@ -773,7 +855,7 @@ describe("2985: release-driver", { skip: SKIP }, () => {
       assert.equal(r.status, 3, r.stdout);
       assert.equal(
         r.stderr,
-        "ds-release-driver: refused: the registry serves no single-manifest worker tag of this commit\n",
+        "ds-release-driver: refused: cannot read the worker tag of this commit from the registry (4 attempts): no such manifest\n",
       );
       notStarted();
     });
@@ -905,7 +987,10 @@ describe("2985: release-driver", { skip: SKIP }, () => {
         log("ds-release.log"),
         new RegExp(`^lease prod ${SHA}$`, "m"),
       );
-      assert.match(log("curl.log"), new RegExp(`/compare/refs/heads/main\\.\\.\\.${SHA}`));
+      assert.match(
+        log("curl.log"),
+        new RegExp(`/compare/refs/heads/main\\.\\.\\.${SHA}`),
+      );
     });
 
     it("refuses stage-main and PR slots on the prod box", () => {
@@ -1054,7 +1139,10 @@ describe("2985: release-driver", { skip: SKIP }, () => {
         log("ds-release.log"),
         new RegExp(`^lease prod ${SHA}$`, "m"),
       );
-      assert.match(log("curl.log"), new RegExp(`/compare/refs/heads/main\\.\\.\\.${SHA}`));
+      assert.match(
+        log("curl.log"),
+        new RegExp(`/compare/refs/heads/main\\.\\.\\.${SHA}`),
+      );
       assert.match(
         log("docker.log"),
         /^inspect ds-api-prod-api-1 --format \{\{\.Config\.Image\}\}$/m,
@@ -1068,12 +1156,17 @@ describe("2985: release-driver", { skip: SKIP }, () => {
       // The first inspect (before the lock) finds <sha> live; the one under the lock
       // finds the SHA a break-glass rollback put back in between.
       writeFileSync(join(dir, "live-image.2"), `ds-api:${LIVE}\n`);
-      writeFileSync(join(dir, "compare-live.json"), JSON.stringify({ status: "ahead" }));
+      writeFileSync(
+        join(dir, "compare-live.json"),
+        JSON.stringify({ status: "ahead" }),
+      );
       const r = run(["redeploy", "prod", SHA]);
       assert.equal(r.status, 3, r.stderr);
       assert.match(
         r.stderr,
-        new RegExp(`not the live prod SHA ${LIVE.slice(0, 12)} — a newer SHA is a release`),
+        new RegExp(
+          `not the live prod SHA ${LIVE.slice(0, 12)} — a newer SHA is a release`,
+        ),
       );
       assert.equal(
         (log("docker.log").match(/^inspect ds-api-prod-api-1 /gm) ?? []).length,
@@ -1607,9 +1700,15 @@ describe("2985: release-driver", { skip: SKIP }, () => {
 
       it("3219: names the live prod SHA, or null when it is unknown", () => {
         writeFileSync(join(dir, "live-image"), `ds-api:${SHA}\n`);
-        assert.equal(JSON.parse(run(["rollback-status", "prod", SHA]).stdout).live, SHA);
+        assert.equal(
+          JSON.parse(run(["rollback-status", "prod", SHA]).stdout).live,
+          SHA,
+        );
         writeFileSync(join(dir, "live-image"), "\n");
-        assert.equal(JSON.parse(run(["rollback-status", "prod", SHA]).stdout).live, null);
+        assert.equal(
+          JSON.parse(run(["rollback-status", "prod", SHA]).stdout).live,
+          null,
+        );
       });
 
       it("returns the rollback record and the -rollback unit's state", () => {
@@ -1660,7 +1759,9 @@ describe("2985: release-driver", { skip: SKIP }, () => {
 
       it("4721: an rc 0 that left the api on another SHA is a failed rollback, never succeeded", () => {
         writeFileSync(join(dir, "live-image"), `ds-api:${OTHER}\n`);
-        const r = run(["_rollback", "prod", SHA], { env: { NODE_NO_SWAP: "1" } });
+        const r = run(["_rollback", "prod", SHA], {
+          env: { NODE_NO_SWAP: "1" },
+        });
         assert.equal(r.status, 1, r.stderr);
         assert.match(r.stderr, /the running api carries/);
         assert.equal(readRecord().state, "failed");
@@ -1777,7 +1878,10 @@ describe("2985: release-driver", { skip: SKIP }, () => {
       mkdirSync(dirOf, { recursive: true });
       writeFileSync(join(dirOf, `${OTHER}.previous`), `${PREVIOUS}\n`);
       // #3439: another SHA's failure note goes with it.
-      writeFileSync(join(dirOf, `${OTHER}.failure`), '{"phase":"smoke","reason":"x"}\n');
+      writeFileSync(
+        join(dirOf, `${OTHER}.failure`),
+        '{"phase":"smoke","reason":"x"}\n',
+      );
       run(["record-previous", "prod", SHA, PREVIOUS]);
       const r = run(["prod", SHA]);
       assert.equal(r.status, 0, r.stderr);
@@ -1807,7 +1911,10 @@ describe("2985: release-driver", { skip: SKIP }, () => {
       assert.equal(readFileSync(saved(), "utf8"), "overlay2\n");
       assert.equal(statSync(saved()).mode & 0o777, 0o600);
       assert.equal(driverOf(), "overlay2");
-      assert.equal(run(["record-storage-driver", "prod", SHA, "unavailable"]).status, 0);
+      assert.equal(
+        run(["record-storage-driver", "prod", SHA, "unavailable"]).status,
+        0,
+      );
       assert.equal(driverOf(), "unavailable");
     });
 
@@ -1834,7 +1941,10 @@ describe("2985: release-driver", { skip: SKIP }, () => {
     it("drops another SHA's recorded driver when a release starts", () => {
       setRole("prod");
       writeFileSync(join(dir, "live-image"), `ds-api:${"c".repeat(40)}\n`);
-      writeFileSync(join(dir, "compare-live.json"), JSON.stringify({ status: "ahead" }));
+      writeFileSync(
+        join(dir, "compare-live.json"),
+        JSON.stringify({ status: "ahead" }),
+      );
       mkdirSync(dirOf(), { recursive: true });
       writeFileSync(join(dirOf(), `${OTHER}.storage-driver`), "overlay2\n");
       run(["record-storage-driver", "prod", SHA, "overlay2"]);
@@ -2182,7 +2292,7 @@ describe("2985: release-driver", { skip: SKIP }, () => {
           join(root, "usr/local/bin/node"),
           [
             'printf "%s\\n" "$DS_RELEASE_FAILURE_FILE" > "$STUB_DIR/node.failure-file"',
-            'cat > /dev/null',
+            "cat > /dev/null",
             '[[ -z ${NODE_NOTE:-} ]] || printf "%s\\n" "$NODE_NOTE" > "$DS_RELEASE_FAILURE_FILE"',
             'exit "${NODE_RC:-0}"',
           ].join("\n"),
@@ -2192,13 +2302,17 @@ describe("2985: release-driver", { skip: SKIP }, () => {
       it("records the note prod.mjs wrote, root-only, and reports it", () => {
         const note = {
           phase: "smoke",
-          reason: "prod smoke RED (exit 1): failed probes api /v1/health — the new build is unhealthy",
+          reason:
+            "prod smoke RED (exit 1): failed probes api /v1/health — the new build is unhealthy",
         };
         const r = run(["_run", "prod", SHA], {
           env: { NODE_RC: "1", NODE_NOTE: JSON.stringify(note) },
         });
         assert.equal(r.status, 1);
-        assert.match(log("node.failure-file"), /\/ds-release-driver\.[^/]+\/failure\n$/);
+        assert.match(
+          log("node.failure-file"),
+          /\/ds-release-driver\.[^/]+\/failure\n$/,
+        );
         assert.equal(statSync(noteFile()).mode & 0o777, 0o600);
         assert.deepEqual(failureOf(), note);
       });
@@ -2207,7 +2321,10 @@ describe("2985: release-driver", { skip: SKIP }, () => {
         run(["_run", "prod", SHA], {
           env: {
             NODE_RC: "1",
-            NODE_NOTE: JSON.stringify({ phase: "Smoke; rm", reason: `a\u0007b\nc${"x".repeat(300)}` }),
+            NODE_NOTE: JSON.stringify({
+              phase: "Smoke; rm",
+              reason: `a\u0007b\nc${"x".repeat(300)}`,
+            }),
           },
         });
         const failure = failureOf();

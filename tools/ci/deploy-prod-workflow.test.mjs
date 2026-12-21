@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -18,6 +19,7 @@ import { parse } from "yaml";
 import {
   DECIDE_STEP,
   DRIVER_STEP,
+  NOT_STARTED_STEP,
   NOTICE_STEP,
   POLICY_QUOTE,
   ROLLBACK_DISPATCH_STEP,
@@ -350,7 +352,8 @@ describe("deploy-prod.yml", () => {
       /verb=release\nif \[ "\$MODE" = redeploy \]; then verb=redeploy; fi/,
     );
     assert.match(deploy, /"status prod \$SHA"/);
-    assert.match(deploy, /StrictHostKeyChecking=yes/);
+    // Every ssh call goes through the helper, which pins the host key.
+    assert.doesNotMatch(deploy, /\bssh -/);
     const download = wf.jobs.deploy.steps.find((s) =>
       String(s.uses ?? "").startsWith("actions/download-artifact"),
     );
@@ -619,7 +622,7 @@ describe("3219: deploy-prod.yml — the rollback's real outcome after lost conta
     assert.equal(poll.env.START, "${{ steps.rollback.outputs.outcome }}");
     assert.equal(poll.env.SINCE, "${{ steps.rollback.outputs.since }}");
     assert.match(poll.run, /since_args=\(--since "\$SINCE"\)/);
-    assert.match(poll.run, /absent_grace=8/);
+    assert.match(poll.run, /absent_grace=24/);
     for (const why of ["lost-contact", "timeout", "not-started"]) {
       assert.match(poll.run, new RegExp(`terminal unknown ${why}\n`), why);
     }
@@ -721,7 +724,7 @@ describe("3219: the rollback poll, run against a stubbed box", () => {
     assert.equal(r.status, 1);
     assert.equal(r.outputs.terminal, "unknown");
     assert.equal(r.outputs.reason, "not-started");
-    assert.equal(r.polls, 9);
+    assert.equal(r.polls, 25);
   });
 
   it("a lost start whose rollback did start is polled to its verdict", () => {
@@ -743,6 +746,27 @@ describe("3219: the rollback poll, run against a stubbed box", () => {
     });
     assert.equal(r.status, 0);
     assert.equal(r.outputs.terminal, "succeeded");
+  });
+
+  it("4099: a rollback that appears after the box's longest checks (over 4.5 min) is polled to its verdict", () => {
+    const record = { startedAt: "2026-10-28T10:04:40Z" };
+    const r = runPoll({
+      start: "ssh-lost",
+      replies: [
+        // 20 polls x 15 s = 5 min with nothing to see.
+        ...Array(20).fill(none),
+        reply("active", null, { ...record, state: "running", endedAt: null }),
+        reply("inactive", 0, {
+          ...record,
+          state: "succeeded",
+          endedAt: "2026-10-28T10:08:00Z",
+        }),
+      ],
+    });
+    assert.equal(r.status, 0);
+    assert.equal(r.outputs.terminal, "succeeded");
+    assert.equal(r.outputs.reason, "");
+    assert.equal(r.polls, 22);
   });
 
   it("a lost start reads an earlier attempt's failed record as no rollback of this run", () => {
@@ -794,7 +818,7 @@ describe("3439: the release poll names the failing phase and reason, run against
   const poll = wf.jobs.deploy.steps.find((s) => s.id === "poll");
   const REPO = fileURLToPath(new URL("../../", import.meta.url));
 
-  const runPoll = (replies) => {
+  const runPoll = (replies, outcome = "started") => {
     const dir = mkdtempSync(path.join(tmpdir(), "rel-poll-"));
     const stubs = path.join(dir, "stubs");
     mkdirSync(stubs);
@@ -823,7 +847,7 @@ describe("3439: the release poll names the failing phase and reason, run against
         ...process.env,
         PATH: `${stubs}${path.delimiter}${process.env.PATH}`,
         SHA,
-        OUTCOME: "started",
+        OUTCOME: outcome,
         RUNNER_TEMP: dir,
         GITHUB_OUTPUT: out,
       },
@@ -835,7 +859,8 @@ describe("3439: the release poll names the failing phase and reason, run against
         .filter(Boolean)
         .map((l) => l.split(/=(.*)/s).slice(0, 2)),
     );
-    return { status: r.status, stdout: r.stdout, outputs };
+    const polls = Number(readFileSync(path.join(dir, "n"), "utf8"));
+    return { status: r.status, stdout: r.stdout, outputs, polls };
   };
   const reply = (active, rc, release, failure = null) =>
     JSON.stringify({
@@ -929,6 +954,66 @@ describe("3439: the release poll names the failing phase and reason, run against
     assert.equal(r.outputs["failed-reason"], "");
   });
 
+  // #4099: a start call that got no readable answer.
+  const nothing = reply("absent", null, null);
+
+  it("4099: a lost start the box never served ends without a verdict after the grace: no record, no hold", () => {
+    const r = runPoll([nothing], "ssh-lost");
+    assert.equal(r.status, 0, r.stdout);
+    assert.deepEqual(r.outputs, { started: "no" });
+    assert.equal(r.polls, 25);
+    // The next step turns that into a failed job, by the name the trigger reads.
+    const steps = wf.jobs.deploy.steps;
+    const next = steps[steps.indexOf(poll) + 1];
+    assert.equal(next.name, NOT_STARTED_STEP);
+    assert.equal(next.if, "steps.poll.outputs.started == 'no'");
+    const run = spawnSync("bash", ["-e", "-c", next.run], { encoding: "utf8" });
+    assert.equal(run.status, 1);
+    assert.match(run.stdout, /^::error::.*production is untouched/);
+  });
+
+  it("4099: a lost start that did start the driver is polled to its verdict", () => {
+    for (const outcome of ["ssh-lost", "unsettled"]) {
+      const done = runPoll(
+        [
+          nothing,
+          reply("active", null, { step: "pull", state: "running" }),
+          reply("inactive", 0, { step: "finish", state: "succeeded" }),
+        ],
+        outcome,
+      );
+      assert.equal(done.status, 0, done.stdout);
+      assert.equal(done.outputs.terminal, "succeeded");
+    }
+    const red = runPoll(
+      [
+        reply("active", null, { step: "up", state: "running" }),
+        reply("failed", 1, { step: "up", state: "failed" }),
+      ],
+      "ssh-lost",
+    );
+    assert.equal(red.outputs.terminal, "failed");
+    assert.equal(red.polls, 2, "seen running: its failure is this run's");
+  });
+
+  it("4099: what the box shows from an earlier run is no verdict of a lost start: unknown, which holds", () => {
+    for (const earlier of [
+      reply("failed", 1, { step: "pull", state: "failed" }),
+      reply("absent", null, { step: "pull", state: "running" }),
+    ]) {
+      const r = runPoll([earlier], "ssh-lost");
+      assert.equal(r.status, 1);
+      assert.equal(r.outputs.terminal, "unknown");
+      assert.equal(r.outputs.started, undefined);
+    }
+  });
+
+  it("4099: after an answered start, no unit stays a failure at once", () => {
+    const r = runPoll([nothing]);
+    assert.equal(r.outputs.terminal, "failed");
+    assert.equal(r.polls, 1);
+  });
+
   it("the record steps pass the phase and reason on", () => {
     for (const id of ["record", "redeploy-record"]) {
       const step = wf.jobs.deploy.steps.find((s) => s.id === id);
@@ -949,6 +1034,257 @@ describe("3439: the release poll names the failing phase and reason, run against
       );
     }
   });
+});
+
+describe("4099: the start of the release driver, run against a stubbed box", () => {
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+  const start = wf.jobs.deploy.steps.find((s) => s.name === DRIVER_STEP);
+  const REPO = fileURLToPath(new URL("../../", import.meta.url));
+  const NO_CONNECTION = [
+    255,
+    "ssh: connect to host 192.0.2.1 port 22: Connection timed out\r",
+  ];
+  const BROKEN = [255, "client_loop: send disconnect: Broken pipe\r"];
+  const STARTED = [0, "ds-release-driver: started ds-prod-x-driver"];
+  const REFUSED = [3, "ds-release-driver: refused: not on main"];
+  const BUSY = [
+    3,
+    "ds-release-driver: refused: another release-driver call for prod is in progress",
+  ];
+
+  // `ssh` answers with the next [rc, output] (the last one repeats) and reads the
+  // manifest; `sleep` records its argument. Runs as GitHub does: `bash -e`.
+  const runStart = (replies, mode = "release") => {
+    const dir = mkdtempSync(path.join(tmpdir(), "start-"));
+    const stubs = path.join(dir, "stubs");
+    mkdirSync(stubs);
+    mkdirSync(path.join(dir, "manifest"));
+    cpSync(
+      path.join(REPO, "tools/deploy/lib/prod-ssh.sh"),
+      path.join(dir, "tools/deploy/lib/prod-ssh.sh"),
+    );
+    writeFileSync(path.join(dir, `manifest/images-${SHA}.json`), "MANIFEST");
+    replies.forEach(([rc, out], i) => {
+      writeFileSync(path.join(dir, `out-${i}`), `${out}\n`);
+      writeFileSync(path.join(dir, `rc-${i}`), String(rc));
+    });
+    const stub = (name, body) => {
+      writeFileSync(path.join(stubs, name), `#!/usr/bin/env bash\n${body}\n`);
+      chmodSync(path.join(stubs, name), 0o755);
+    };
+    stub(
+      "ssh",
+      [
+        "n=$(cat n 2>/dev/null || echo 0); echo $((n + 1)) > n",
+        `[ -f "out-$n" ] || n=${replies.length - 1}`,
+        'printf "%s < %s\\n" "${@: -1}" "$(cat)" >> ssh.log',
+        'printf "%s\\n" "$*" > ssh.argv',
+        'if [ "$(cat "rc-$n")" = 0 ]; then cat "out-$n"; else cat "out-$n" >&2; fi',
+        'exit "$(cat "rc-$n")"',
+      ].join("\n"),
+    );
+    stub("sleep", 'echo "$1" >> sleep.log');
+    writeFileSync(path.join(dir, "out"), "");
+    const r = spawnSync("bash", ["-e", "-c", start.run], {
+      timeout: 60_000,
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${stubs}${path.delimiter}${process.env.PATH}`,
+        SHA,
+        MODE: mode,
+        PROD_SSH_USER: "deploy",
+        PROD_SSH_HOST: "box",
+        RUNNER_TEMP: dir,
+        GITHUB_OUTPUT: path.join(dir, "out"),
+      },
+    });
+    const calls = readFileSync(path.join(dir, "ssh.log"), "utf8")
+      .trim()
+      .split("\n");
+    assert.deepEqual(
+      [...new Set(calls)],
+      [`${mode} prod ${SHA} < MANIFEST`],
+      "every attempt sends the same call with the whole manifest",
+    );
+    return {
+      status: r.status,
+      stdout: r.stdout,
+      outcome: readFileSync(path.join(dir, "out"), "utf8").trim(),
+      calls: calls.length,
+      argv: readFileSync(path.join(dir, "ssh.argv"), "utf8"),
+    };
+  };
+
+  it("an answer settles it with one call that notices a dead connection", () => {
+    const r = runStart([STARTED]);
+    assert.deepEqual([r.status, r.outcome, r.calls], [0, "outcome=started", 1]);
+    assert.match(r.argv, /ServerAliveInterval=15 -o ServerAliveCountMax=8/);
+    assert.equal(
+      runStart([[0, "ds-release-driver: already-succeeded"]]).outcome,
+      "outcome=already-succeeded",
+    );
+    // A message of the ssh client before the answer hides nothing.
+    assert.equal(
+      runStart([[0, `** WARNING: a notice\r\n${STARTED[1]}`]]).outcome,
+      "outcome=started",
+    );
+    // The connection broke after the driver had answered.
+    const late = runStart([[255, `${STARTED[1]}\n${BROKEN[1]}`]]);
+    assert.deepEqual([late.outcome, late.calls], ["outcome=started", 1]);
+  });
+
+  it("one failed connection is made again, for a release and a redeploy, each attempt logged", () => {
+    for (const mode of ["release", "redeploy"]) {
+      const r = runStart([NO_CONNECTION, STARTED], mode);
+      assert.deepEqual(
+        [r.status, r.outcome, r.calls],
+        [0, "outcome=started", 2],
+        r.stdout,
+      );
+      assert.match(
+        r.stdout,
+        /rc=255 ssh: connect .*timed out \(attempt 1 of 5\)/,
+      );
+      assert.match(r.stdout, /rc=0 .* \(attempt 2 of 5\)/);
+    }
+  });
+
+  it("a box never reached fails the step with one readable reason and no outcome", () => {
+    const r = runStart([NO_CONNECTION]);
+    assert.deepEqual([r.status, r.outcome, r.calls], [1, "", 5]);
+    const errors = r.stdout.match(/^::error::.*$/gm);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /was not started: ssh: connect to host/);
+  });
+
+  it("a refusal fails the step at once", () => {
+    for (const reply of [REFUSED, BUSY, [2, "ds-release-driver: bad sha"]]) {
+      const r = runStart([reply]);
+      assert.deepEqual([r.status, r.outcome, r.calls], [1, "", 1], reply[1]);
+      assert.ok(r.stdout.includes(`refused: ${reply[1]}`), r.stdout);
+    }
+  });
+
+  it("a connection broken in mid-call is called again and re-attaches, the driver lock waited out", () => {
+    const r = runStart([
+      BROKEN,
+      BUSY,
+      [0, "ds-release-driver: attached ds-prod-x-driver"],
+    ]);
+    assert.deepEqual(
+      [r.status, r.outcome, r.calls],
+      [0, "outcome=attached", 3],
+    );
+  });
+
+  it("a mid-call break nothing settled is left to the poll, never read as «not started»", () => {
+    for (const [replies, calls] of [
+      [[BROKEN], 5],
+      [[[255, ""]], 5],
+      [[BROKEN, NO_CONNECTION], 5],
+      [[BROKEN, BUSY], 5],
+      // The refusal is the second call's; the first may still be running.
+      [[BROKEN, REFUSED], 2],
+    ]) {
+      const r = runStart(replies);
+      assert.deepEqual(
+        [r.status, r.outcome, r.calls],
+        [0, "outcome=ssh-lost", calls],
+        r.stdout,
+      );
+    }
+  });
+
+  it("any other exit code does not prove that nothing started: the poll decides", () => {
+    const r = runStart([
+      [1, "ds-release-driver: systemd-run could not start ds-prod-x-driver"],
+    ]);
+    assert.deepEqual(
+      [r.status, r.outcome, r.calls],
+      [0, "outcome=unsettled", 1],
+    );
+  });
+
+  it("a redeploy that may have reached the box fails: the poll could read the earlier run's result", () => {
+    for (const reply of [BROKEN, [1, "ds-release-driver: x"]]) {
+      const r = runStart([reply], "redeploy");
+      assert.deepEqual([r.status, r.outcome, r.calls], [1, "", 1]);
+    }
+  });
+});
+
+describe("4099: a silently dead connection hangs no ssh call of the deploy job", () => {
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+  const REPO = fileURLToPath(new URL("../../", import.meta.url));
+  const LOST = "client_loop: send disconnect: Broken pipe";
+
+  // `ssh` records its options and its stdin, then loses the connection (rc 255).
+  const runLost = (id, env = {}) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "dead-ssh-"));
+    const stubs = path.join(dir, "stubs");
+    mkdirSync(stubs);
+    mkdirSync(path.join(dir, "manifest"));
+    mkdirSync(path.join(dir, "runner-temp"));
+    cpSync(
+      path.join(REPO, "tools/deploy/lib/prod-ssh.sh"),
+      path.join(dir, "tools/deploy/lib/prod-ssh.sh"),
+    );
+    writeFileSync(path.join(dir, `manifest/images-${SHA}.json`), "MANIFEST");
+    const stub = (name, body) => {
+      writeFileSync(path.join(stubs, name), `#!/usr/bin/env bash\n${body}\n`);
+      chmodSync(path.join(stubs, name), 0o755);
+    };
+    stub("ssh", `echo "$* < $(cat)" >> calls; echo "${LOST}" >&2; exit 255`);
+    stub("sleep", "true");
+    writeFileSync(path.join(dir, "out"), "");
+    const step = wf.jobs.deploy.steps.find((s) => s.id === id);
+    const r = spawnSync("bash", ["-e", "-c", step.run], {
+      timeout: 60_000,
+      cwd: dir,
+      encoding: "utf8",
+      input: "",
+      env: {
+        ...process.env,
+        PATH: `${stubs}${path.delimiter}${process.env.PATH}`,
+        SHA,
+        PROD_SSH_USER: "deploy",
+        PROD_SSH_HOST: "192.0.2.1",
+        RUNNER_TEMP: "runner-temp",
+        GITHUB_OUTPUT: "out",
+        ...env,
+      },
+    });
+    const read = (f) => readFileSync(path.join(dir, f), "utf8").trim();
+    return { ...r, out: read("out"), calls: read("calls").split("\n") };
+  };
+  const call = (command, stdin = "") =>
+    `-i runner-temp/prod-ssh/key -o UserKnownHostsFile=runner-temp/prod-ssh/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 deploy@192.0.2.1 ${command} < ${stdin}`.trim();
+
+  it("the rollback start notices it, is not repeated and leaves the answer to the poll", () => {
+    const r = runLost("rollback");
+    assert.deepEqual(r.calls, [call(`rollback prod ${SHA}`, "MANIFEST")]);
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.out, /^since=\d+\noutcome=ssh-lost$/);
+    assert.ok(r.stdout.includes(`rollback: rc=255 ${LOST}\n`), r.stdout);
+  });
+
+  for (const [id, command, env] of [
+    ["poll", "status", { OUTCOME: "started" }],
+    ["rollback-poll", "rollback-status", { START: "started", SINCE: "0" }],
+  ]) {
+    it(`${command} polls notice it and give up after four in a row`, () => {
+      const r = runLost(id, env);
+      assert.deepEqual(
+        r.calls.map((c) => c.trim()),
+        Array(4).fill(call(`${command} prod ${SHA}`)),
+      );
+      assert.equal(r.status, 1);
+      assert.match(r.out, /^terminal=unknown$/m);
+      assert.ok(r.stdout.includes(`status: ssh failed (${LOST})\n`), r.stdout);
+    });
+  }
 });
 
 describe("3654: the registry check of the pre-flight", () => {
@@ -988,7 +1324,8 @@ describe("3654: the registry check of the pre-flight", () => {
 
   it("#4651: the step names the trigger's hold reads from a release run exist", () => {
     const names = (j) => j.steps.map((s) => s.name);
-    assert.ok(names(wf.jobs.deploy).includes(DRIVER_STEP));
+    for (const n of [DRIVER_STEP, NOT_STARTED_STEP])
+      assert.ok(names(wf.jobs.deploy).includes(n), n);
     const ar = names(wf.jobs["auto-rollback"]);
     for (const n of [DECIDE_STEP, ROLLBACK_DISPATCH_STEP, NOTICE_STEP])
       assert.ok(ar.includes(n), n);
@@ -1073,8 +1410,16 @@ describe("deploy-prod.yml postgres artifact delivery", () => {
   });
 
   // `ssh` answers `status prod <sha>` with the canned reply and logs every command.
-  const runDeliver = (statusReply) => {
+  // #4099: the first `failures` deliveries end rc 255 with `error`.
+  const runDeliver = (statusReply, { failures = 0, error = "" } = {}) => {
     const dir = mkdtempSync(path.join(tmpdir(), "pg-deliver-"));
+    const lib = "tools/deploy/lib/prod-ssh.sh";
+    cpSync(
+      fileURLToPath(new URL(`../../${lib}`, import.meta.url)),
+      path.join(dir, lib),
+    );
+    writeFileSync(path.join(dir, "failures"), String(failures));
+    writeFileSync(path.join(dir, "error"), `${error}\n`);
     const stubs = path.join(dir, "stubs");
     mkdirSync(stubs);
     mkdirSync(path.join(dir, "postgres-artifact"));
@@ -1089,11 +1434,16 @@ describe("deploy-prod.yml postgres artifact delivery", () => {
       [
         "#!/usr/bin/env bash",
         `printf '%s\n' "\${@: -1}" >> "${dir}/ssh.log"`,
-        `case "\${@: -1}" in "status "*) cat "${dir}/reply" ;; *) cat >/dev/null ;; esac`,
+        `case "\${@: -1}" in "status "*) cat "${dir}/reply"; exit 0 ;; esac`,
+        "cat >/dev/null",
+        `n=$(cat "${dir}/failures"); [ "$n" -gt 0 ] || exit 0`,
+        `echo $((n - 1)) > "${dir}/failures"; cat "${dir}/error" >&2; exit 255`,
         "",
       ].join("\n"),
     );
-    chmodSync(path.join(stubs, "ssh"), 0o755);
+    writeFileSync(path.join(stubs, "sleep"), "#!/usr/bin/env bash\n");
+    for (const name of ["ssh", "sleep"])
+      chmodSync(path.join(stubs, name), 0o755);
     const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", deliver.run], {
       timeout: 60_000,
       cwd: dir,
@@ -1149,6 +1499,26 @@ describe("deploy-prod.yml postgres artifact delivery", () => {
       assert.match(r.stdout, /postgres-artifact\/images\.tar/);
     });
   }
+
+  it("4099: a delivery is sent again only while no connection to the box was made", () => {
+    const part = (name) => `postgres-artifact prod ${SHA} ${name}`;
+    const again = runDeliver(status("absent"), {
+      failures: 1,
+      error: "ssh: connect to host box port 22: Connection timed out",
+    });
+    assert.equal(again.status, 0, again.stdout);
+    assert.deepEqual(again.calls.slice(1), [
+      part("certificate"),
+      part("certificate"),
+      part("images"),
+    ]);
+    const broken = runDeliver(status("absent"), {
+      failures: 1,
+      error: "Connection to box closed by remote host.",
+    });
+    assert.equal(broken.status, 255);
+    assert.deepEqual(broken.calls.slice(1), [part("certificate")]);
+  });
 });
 
 describe("4740: the trigger's release is refused unless AUTO_DEPLOY is on", () => {

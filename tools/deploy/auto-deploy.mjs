@@ -65,6 +65,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
  * workflow-shape test pins that each exists there.
  */
 export const DRIVER_STEP = "Start the release driver";
+export const NOT_STARTED_STEP = "The box never started the driver";
 export const DECIDE_STEP = "Decide the automatic rollback";
 export const ROLLBACK_DISPATCH_STEP = "Dispatch the rollback";
 export const NOTICE_STEP = "The automatic-rollback notice to Mattermost";
@@ -146,16 +147,23 @@ export function settleWakingRun(run, jobs) {
 
 /**
  * Whether an attempt's `deploy` job proves that it never started the driver, so it left
- * production untouched: the job was skipped, its driver step was skipped, or it ended
- * before it got a runner (a run cancelled in the queue or in the pre-flight, as skill
- * run-prod-deploy §4a orders on «стоп релизы»). Anything unread is no proof.
+ * production untouched: the job was skipped, its driver step was skipped or failed (it
+ * fails only when the box refused or was never reached; a call with an unknown fate
+ * passes it), the poll found that a lost start call started nothing (NOT_STARTED_STEP
+ * failed), or the job ended before it got a runner (a run cancelled in the queue or in
+ * the pre-flight, as skill run-prod-deploy §4a orders on «стоп релизы»). Anything
+ * unread is no proof.
  */
 function driverNeverStarted(deploy) {
   if (deploy.conclusion === "skipped") return true;
   const steps = deploy.steps ?? [];
-  return steps.length === 0
-    ? deploy.runner_id === null || deploy.runner_id === 0
-    : steps.find((s) => s.name === DRIVER_STEP)?.conclusion === "skipped";
+  if (steps.length === 0)
+    return deploy.runner_id === null || deploy.runner_id === 0;
+  const ended = (name) => steps.find((s) => s.name === name)?.conclusion;
+  return (
+    ["skipped", "failure"].includes(ended(DRIVER_STEP)) ||
+    ended(NOT_STARTED_STEP) === "failure"
+  );
 }
 
 /**

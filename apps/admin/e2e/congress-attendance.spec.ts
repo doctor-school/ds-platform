@@ -68,6 +68,7 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({
     path: path.join(SHOT_DIR, `${name}.png`),
     fullPage: true,
+    animations: "disabled",
   });
 }
 
@@ -358,20 +359,32 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
     await page.getByTestId("submit-event").click();
     await expect(page.getByTestId("edit-ok")).toBeVisible({ timeout: 20_000 });
 
-    const answered = desk.waitForResponse(
-      (res) =>
-        res.request().method() === "PUT" &&
-        res.url().endsWith(`/attendance/${DAY_2}`),
-    );
-    await visible(desk.getByTestId("attendance-cell"))
-      .getByText(DAY_2_SHORT)
-      .click();
-    expect((await answered).status()).toBe(422);
-    await expect(visible(desk.getByTestId("attendance-error"))).toContainText(
-      "Не удалось сохранить отметку.",
-    );
-    await expect(dayBox(desk, DAY_2_LABEL)).not.toBeChecked();
-    await shot(desk, "attendance-refused");
+    // The table row and the phone card each hold their own refusal, so the
+    // mark is refused at both widths.
+    for (const [name, width, height] of [
+      ["desktop", 1440, 900],
+      ["mobile", 390, 844],
+    ] as const) {
+      await desk.setViewportSize({ width, height });
+      const answered = desk.waitForResponse(
+        (res) =>
+          res.request().method() === "PUT" &&
+          res.url().endsWith(`/attendance/${DAY_2}`),
+      );
+      await visible(desk.getByTestId("attendance-cell"))
+        .getByText(DAY_2_SHORT)
+        .click();
+      expect((await answered).status()).toBe(422);
+      const error = visible(desk.getByTestId("attendance-error"));
+      await expect(error).toContainText("Не удалось сохранить отметку.");
+      await expect(error).toBeInViewport({ ratio: 1 });
+      await expect(dayBox(desk, DAY_2_LABEL)).not.toBeChecked();
+      await shot(desk, `attendance-refused-${name}-light`);
+      await setPalette(desk, "dark");
+      await shot(desk, `attendance-refused-${name}-dark`);
+      await setPalette(desk, "light");
+    }
+    await desk.setViewportSize({ width: 1440, height: 900 });
 
     await desk.reload();
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 3");

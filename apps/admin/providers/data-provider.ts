@@ -1172,7 +1172,7 @@ export const congressSubmissionsUrl = {
     `${ADMIN_BASE}/events/${encodeURIComponent(eventIdOrSlug)}/congress-submissions/${encodeURIComponent(submissionId)}/revision-deadline`,
 };
 
-/** 044 EARS-34 — one registration's presence mark for one congress day. */
+/** 044 EARS-34 — one registration's presence mark for one event day. */
 export function congressAttendanceUrl(
   eventIdOrSlug: string,
   registrationId: string,

@@ -199,6 +199,7 @@ Feature: 044 — Congress sign-up
     Then the server returns the filtered, sorted page
 
   # Production amendment 2026-09-25 (#2377, 044-requirements «Production amendment — congress registration desk»): the registration desk scenarios.
+  # Production amendment 2026-12-21 (#4921, EARS-34): the scenario below is the congress event. An ordinary event has its own Moscow calendar days, from its start to its last instant.
 
   @EARS-34
   Scenario: The registrar marks attendance per congress day

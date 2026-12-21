@@ -395,8 +395,7 @@ test("milestoneError names the standing fallback when absent", () => {
   const err = milestoneError(["--label", "tooling"]);
   assert.match(err, /needs a milestone/);
   assert.ok(err.includes(FALLBACK_MILESTONE));
-  // Both tracks without releases of their own may use it (#4809).
-  assert.ok(err.includes("`track:platform` / `track:requests`"));
+  assert.ok(err.includes("`track:platform` / `track:requests` / `track:dependencies`"));
   assert.equal(milestoneError(["-m", "Platform ops & hardening"]), null);
 });
 
@@ -671,6 +670,13 @@ test("productTrackMilestoneError keeps the fallback for track:platform", () => {
   // No effective milestone (an epic) or no track label: other gates own it.
   assert.equal(productTrackMilestoneError(["--label", "track:doctor"], null, neverListed), null);
   assert.equal(productTrackMilestoneError([], FALLBACK_MILESTONE, neverListed), null);
+});
+
+test("track:dependencies accepts the fallback and still requires a single track (#4936)", () => {
+  const args = ["--label", "dependencies,track:dependencies"];
+  assert.equal(trackLabelError(args), null);
+  assert.match(trackLabelError([...args, "--label", "track:platform"]), /exactly ONE track/);
+  assert.equal(productTrackMilestoneError(args, FALLBACK_MILESTONE, neverListed), null);
 });
 
 test("track:requests has no releases: the fallback is its home (#4809)", () => {

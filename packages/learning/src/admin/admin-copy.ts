@@ -228,6 +228,7 @@ export function questionFieldNeed(
 }
 
 export const ADMIN_COPY = {
+  busy: "Не сохранено: сейчас сохраняются другие изменения. Ничего не изменилось — повторите через несколько секунд.",
   back: "К курсу",
   lessonDuration: (min: number) => `Длительность урока: ${min} мин`,
   stepsHeading: "Шаги урока",

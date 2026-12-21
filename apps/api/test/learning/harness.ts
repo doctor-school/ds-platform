@@ -61,6 +61,8 @@ export interface Harness {
   /** 023 EARS-7 — every product notice the learning host sent. */
   mailer: FakeMailer;
   adminSid: string;
+  /** The IdP subject of the default staff member. */
+  adminSub: string;
   /**
    * Let `sec` seconds of real time pass on the learning server's clock (the
    * time it stamps on every fact) — e.g. a doctor's playback between two
@@ -126,6 +128,7 @@ export async function bootHarness(
     fake,
     mailer,
     adminSid: sid,
+    adminSub: sub,
     advanceClock: (sec) => {
       clockOffsetMs += sec * 1000;
     },

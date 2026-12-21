@@ -839,11 +839,11 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then publishing is refused naming the missing step
 
   @EARS-62 @rule
-  Scenario: Required participation is not offered before participation can be recorded
-    Given participation in events is not recorded yet
-    When a staff member opens the events of a lesson
-    Then the admin offers no required participation
-    And a write that sets an event to required is refused with a field error and nothing changed
+  Scenario: A required event holds the course and nothing before it
+    Given the published course "ortho-basic" has a required event in lesson 1
+    When a doctor who took no part in the event finishes every lesson of the course
+    Then every lesson is done
+    And the course is not done until the doctor's participation is recorded
 
   @EARS-62 @EARS-63 @EARS-64 @EARS-65 @journey
   Scenario: A doctor who missed a required event completes the course through a substitute

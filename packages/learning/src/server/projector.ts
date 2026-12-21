@@ -26,6 +26,16 @@ export interface LearningProjection {
   afterCommit: () => Promise<void>;
 }
 
+export interface LearningEvaluated {
+  evaluator: LearningCourseEvaluator;
+  evaluation: LearningEvaluation;
+}
+
+/** See `keep` of {@link project}: the ids of the items about to stop being done. */
+export type LearningKeep = (
+  lost: readonly string[],
+) => Promise<LearningEvaluated | null>;
+
 const courseLock = (courseId: string): string => `learning:course:${courseId}`;
 
 /**
@@ -78,9 +88,15 @@ export async function project(
     evaluation: LearningEvaluation;
     cause: { kind: "fact" | "rule-change"; id: string };
     at: Date;
+    /**
+     * EARS-31 — asked only when stored `done` items would stop being done: the
+     * evaluation to project instead, null when they are not kept.
+     */
+    keep?: LearningKeep;
   },
 ): Promise<LearningProjection> {
-  const { personId, evaluator, evaluation, cause, at } = input;
+  const { personId, cause, at } = input;
+  let { evaluator, evaluation } = input;
   const ids = [...evaluation.states.keys()];
   const existing =
     ids.length === 0
@@ -98,6 +114,11 @@ export async function project(
             ),
           );
   const before = new Map(existing.map((r) => [r.itemId, r.status]));
+  const lost = [...evaluation.states]
+    .filter(([id, s]) => s.status !== "done" && before.get(id) === "done")
+    .map(([id]) => id);
+  if (lost.length > 0)
+    ({ evaluator, evaluation } = (await input.keep?.(lost)) ?? input);
 
   const changed: LearningStatusChange[] = [];
   const publishers: Array<() => Promise<void>> = [];

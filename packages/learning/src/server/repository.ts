@@ -27,7 +27,7 @@ import type {
   LearningScopeKind,
   LearningSettingValues,
 } from "@ds/schemas";
-import { and, asc, count, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
 import {
   LEARNING_PLATFORM_SCOPE_ID,
   type LearningCourseModel,
@@ -320,6 +320,23 @@ export interface LearningFactRecord {
   occurredAt: Date;
 }
 
+/** The changes whose scope governs an item of these courses. */
+export function changesGoverning(courses: readonly LoadedCourse[]): SQL {
+  return or(
+    eq(learningRuleChanges.scopeKind, "platform"),
+    inArray(
+      learningRuleChanges.scopeId,
+      courses.flatMap((c) => [
+        c.row.schoolId,
+        c.row.id,
+        ...c.modules.map((m) => m.id),
+        ...c.lessons.map((l) => l.id),
+        ...c.steps.map((s) => s.id),
+      ]),
+    ),
+  )!;
+}
+
 /** What a rule change is of: a scope's setting values, or a course's required events (EARS-65). */
 export type LearningRuleChangeSubject = "settings" | "required-events";
 
@@ -410,13 +427,6 @@ export async function requireAgainChanges(
   courses: readonly LoadedCourse[],
 ): Promise<LearningRequireAgainChange[]> {
   if (courses.length === 0) return [];
-  const ids = courses.flatMap((c) => [
-    c.row.schoolId,
-    c.row.id,
-    ...c.modules.map((m) => m.id),
-    ...c.lessons.map((l) => l.id),
-    ...c.steps.map((s) => s.id),
-  ]);
   const rows = await db
     .select({
       subject: learningRuleChanges.subject,
@@ -428,10 +438,7 @@ export async function requireAgainChanges(
     .where(
       and(
         eq(learningRuleChanges.earnedProgress, "require-again"),
-        or(
-          eq(learningRuleChanges.scopeKind, "platform"),
-          inArray(learningRuleChanges.scopeId, ids),
-        ),
+        changesGoverning(courses),
       ),
     );
   return rows.map((r) => ({

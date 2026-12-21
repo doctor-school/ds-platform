@@ -19,6 +19,7 @@ import {
 } from "@ds/schemas";
 import type { AdminSessionPrincipal } from "../auth/admin-session/admin-session.service.js";
 import { Authz, EventGrantPolicy } from "../authz/index.js";
+import { asBusyRefusal } from "../taxonomy/taxonomy.errors.js";
 import { CongressAttendanceService } from "./congress-attendance.service.js";
 
 /** Body of the attendance mark (044 EARS-34). */
@@ -59,7 +60,9 @@ export class AttendanceAdminController {
    * 200 with the day's value after the write — also when the write changed
    * nothing (idempotent; no ledger row then). 400 for a malformed id, date or
    * body; 422 `CONGRESS_DAY_UNKNOWN` for a date that is not one of the
-   * event's days; 404 for a registration that is not one of this event's.
+   * event's days; 404 for a registration that is not one of this event's;
+   * 503 `RESOURCE_BUSY` when a change of a course the event bears on (024
+   * EARS-65) held the mark too long — nothing was written.
    */
   @Put(":idOrSlug/registrations/:registrationId/attendance/:day")
   @HttpCode(200)
@@ -97,11 +100,15 @@ export class AttendanceAdminController {
         issues: params.error.issues,
       });
     }
-    return this.attendance.mark(
-      eventKey,
-      params.data.registrationId,
-      params.data.day,
-      dto.present,
-    );
+    try {
+      return await this.attendance.mark(
+        eventKey,
+        params.data.registrationId,
+        params.data.day,
+        dto.present,
+      );
+    } catch (err) {
+      throw asBusyRefusal(err) ?? err;
+    }
   }
 }

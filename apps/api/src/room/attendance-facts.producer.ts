@@ -79,7 +79,11 @@ export class AttendanceFactsProducer {
       event.id,
       this.heartbeatIntervalSeconds,
     );
-    const learningEvent = await this.learning.attendedEvent(tx, event.id);
+    const learningEvent = await this.learning.attendedEvent(
+      tx,
+      event.id,
+      attendance.map((doctor) => doctor.userId),
+    );
     const publishes: Array<() => Promise<void>> = [];
     for (const doctor of attendance) {
       const share = presenceSharePercent(doctor.minutes, event.durationMin);

@@ -30,6 +30,7 @@ import {
   call,
   DEVICE,
   doctor,
+  eventId,
   finishLesson,
   publish,
   ruleChangesSettled,
@@ -493,7 +494,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(plain.status, JSON.stringify(plain.body)).toBe(201);
       const plainId = plain.body.events[1]!.id;
       refused(await remove(c.lessonId, plainId, rulesEditor), COURSE);
-      expect(await ruleChanges(c)).toEqual([]);
+      // The unpublish alone, by the staff member who made it.
+      expect(await ruleChanges(c)).toMatchObject([{ actor_sub: h.adminSub }]);
 
       const now = await set(
         c.lessonId,
@@ -502,9 +504,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         rulesEditor,
       );
       expect(now.status, JSON.stringify(now.body)).toBe(200);
-      expect(await ruleChanges(c)).toHaveLength(1);
-      expect((await remove(c.lessonId, plainId, rulesEditor)).status).toBe(200);
       expect(await ruleChanges(c)).toHaveLength(2);
+      expect((await remove(c.lessonId, plainId, rulesEditor)).status).toBe(200);
+      expect(await ruleChanges(c)).toHaveLength(3);
       // The same setting again changes no requirement.
       const same = await set(
         c.lessonId,
@@ -1159,6 +1161,60 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
     });
 
+    it("024 EARS-65: a doctor's next fact between the change and its recompute keeps the raced completion; under «require again» it falls", async () => {
+      const changes = {
+        settings: (c: BuiltCourse) =>
+          setRules(h, "course", c.courseId, HARDER),
+        "required-events": async (c: BuiltCourse) =>
+          add(c.lessonId, await seedEvent()),
+        again: async (c: BuiltCourse) =>
+          add(c.lessonId, await seedEvent(), {
+            earnedProgress: "require-again",
+          }),
+      };
+      for (const [name, change] of Object.entries(changes)) {
+        const c = await buildCourse(h);
+        const d = await doctor(h);
+        // The recompute opens the first transaction after the save's.
+        const transaction = deps.transaction.bind(deps);
+        let between: string | undefined;
+        const spy = vi.spyOn(deps, "transaction");
+        const res = await meanwhile(
+          async () => {
+            await finishLesson(h, c, d.headers);
+            expect(await status(d, c.courseId)).toBe("done");
+            spy.mockImplementationOnce(async (run) => {
+              const fact = await call(
+                h,
+                "POST",
+                "/me/learning/facts",
+                d.headers,
+                {
+                  eventId: eventId(),
+                  source: "web",
+                  stepId: c.videoId,
+                  kind: "position",
+                  data: { positionSec: 1 },
+                },
+              );
+              expect(fact.body).toMatchObject({ outcome: "recorded" });
+              between = await status(d, c.courseId);
+              return transaction(run);
+            });
+          },
+          () => change(c),
+          name === "settings" ? "finishRules" : "finishLesson",
+        );
+        expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+        await settled(c);
+        spy.mockRestore();
+        const keeps = name !== "again";
+        expect(between === "done", name).toBe(keeps);
+        expect((await status(d, c.courseId)) === "done", name).toBe(keeps);
+        expect(await kept(d), name).toEqual(keeps ? [c.courseId] : []);
+      }
+    });
+
     it("024 EARS-65: a last step still being saved when the change commits is waited for and kept", async () => {
       const c = await buildCourse(h);
       const d = await doctor(h);
@@ -1247,6 +1303,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await ruleChanges(c)).at(-1)).toMatchObject({
         subject: "required-events",
         earned_progress: "keep",
+        actor_sub: h.adminSub,
         before: { requiredEvents: [] },
         after: { requiredEvents: [{}] },
       });

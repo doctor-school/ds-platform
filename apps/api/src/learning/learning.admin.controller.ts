@@ -723,7 +723,8 @@ export class LearningAdminController {
         payload: {},
         versioned: true,
       },
-      (v, complete) => this.admin.setLessonState(id, state, v, complete),
+      (v, complete) =>
+        this.admin.setLessonState(id, state, v, actorSub(req), complete),
     );
   }
 

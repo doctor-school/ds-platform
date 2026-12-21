@@ -1488,8 +1488,8 @@ export class LearningAdminService {
     lessonId: string,
     state: "draft" | "published",
     expectedVersion: number,
+    actorSub: string | null,
     complete: LearningComplete = noComplete,
-    actorSub: string | null = null,
   ): Promise<LearningCommandResult<LearningLessonAdmin>> {
     const { result, ruleChange } = await this.deps.transaction(async (tx) => {
       // Lesson row first (the lock order of every step write), so no step

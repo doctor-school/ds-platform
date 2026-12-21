@@ -95,6 +95,7 @@ export function refusedFieldLines(
   form?: ContentForm,
 ): string[] {
   const r = asRefusal(error);
+  if (r.errorCode === "RESOURCE_BUSY") return [ADMIN_COPY.busy];
   return (r.fieldErrors ?? []).map(({ path, message }) => {
     const content = contentRefusalLine(path, form);
     if (content) return content;
@@ -173,6 +174,7 @@ export function isStale(error: unknown): boolean {
  * themselves, so the longest key the path starts with names the setting.
  */
 export function rulesRefusalLines(error: unknown): string[] {
+  if (asRefusal(error).errorCode === "RESOURCE_BUSY") return [ADMIN_COPY.busy];
   const keys = (Object.keys(SETTING_LABEL) as LearningSettingKey[]).sort(
     (a, b) => b.length - a.length,
   );

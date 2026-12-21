@@ -133,7 +133,7 @@ import {
   scopesOf,
   type LoadedCourse,
 } from "./repository.js";
-import { lessonStatusReasons } from "./rule-change.js";
+import { keepWhilePending, lessonStatusReasons } from "./rule-change.js";
 
 // 024 EARS-10, EARS-11, EARS-13, EARS-15, EARS-17, EARS-18 — the doctor-side
 // reads and writes, served alike to the website and the mobile app (EARS-25).
@@ -1441,6 +1441,9 @@ export class LearningDoctorService {
         evaluation: after.evaluation,
         cause: { kind: "fact", id: inserted[0]!.id },
         at: this.now(),
+        keep: keepWhilePending(tx, { loaded: after.loaded, personId }, () =>
+          this.evaluate(tx, owner.course, personId),
+        ),
       });
       afterCommit = projection.afterCommit;
       return {
@@ -1769,6 +1772,9 @@ export class LearningDoctorService {
         evaluation: e.evaluation,
         cause: { kind: "fact", id: fact!.id },
         at,
+        keep: keepWhilePending(tx, { loaded: e.loaded, personId }, () =>
+          this.evaluate(tx, owner.course, personId),
+        ),
       });
       afterCommit = projection.afterCommit;
       const usage = await this.attemptUsage(tx, personId, attempt.testId, e);

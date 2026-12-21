@@ -24,8 +24,15 @@ import {
   type LearningServerDeps,
   type LearningTx,
 } from "./deps.js";
-import { awaitCourseWrites, lockPersonCourse, project } from "./projector.js";
 import {
+  awaitCourseWrites,
+  lockPersonCourse,
+  project,
+  type LearningEvaluated,
+  type LearningKeep,
+} from "./projector.js";
+import {
+  changesGoverning,
   countingFacts,
   courseById,
   courseOfLesson,
@@ -405,6 +412,68 @@ export function recordLessonStateChange(
   );
 }
 
+/**
+ * EARS-31 — under a «keep» change not recomputed yet, `done` items of a doctor
+ * that the new rules do not count were finished under the old ones: their
+ * `completion-kept`, dated as the change, so a later «require again» covers
+ * them. False when the change keeps none of them.
+ */
+async function keepLost(
+  tx: LearningTx,
+  change: { id: string; subject: string; at: Date },
+  of: { courseId: string; personId: string; lost: readonly string[] },
+): Promise<boolean> {
+  // EARS-65 — required events bear on the course's own credit alone.
+  const kept = of.lost.filter(
+    (itemId) => change.subject === "settings" || itemId === of.courseId,
+  );
+  for (const itemId of kept)
+    await keepCompletion(tx, {
+      ruleChangeId: change.id,
+      personId: of.personId,
+      itemId,
+      at: change.at,
+    });
+  return kept.length > 0;
+}
+
+/**
+ * EARS-31 — the `keep` of a doctor's own write, which cannot take a completion
+ * back by itself: between the COMMIT of a «keep» change and its recompute
+ * reaching the doctor, the write does what the recompute would. As there, an
+ * unfinished «require again» made before the change comes first and keeps
+ * nothing. A withdrawn attendance mark is not such a write.
+ */
+export function keepWhilePending(
+  tx: LearningTx,
+  of: { loaded: LoadedCourse; personId: string },
+  evaluate: () => Promise<LearningEvaluated>,
+): LearningKeep {
+  return async (lost) => {
+    const pending = await tx
+      .select()
+      .from(learningRuleChanges)
+      .where(
+        and(
+          isNull(learningRuleChanges.recomputedAt),
+          changesGoverning([of.loaded]),
+        ),
+      )
+      .orderBy(learningRuleChanges.at);
+    let kept = false;
+    for (const change of pending) {
+      if (change.earnedProgress !== "keep") break;
+      const some = await keepLost(tx, change, {
+        courseId: of.loaded.row.id,
+        personId: of.personId,
+        lost,
+      });
+      kept ||= some;
+    }
+    return kept ? evaluate() : null;
+  };
+}
+
 /** The `completion-kept` fact of an item a change would take back; a repeat adds nothing. */
 async function keepCompletion(
   tx: LearningTx,
@@ -570,34 +639,20 @@ export async function recomputeRuleChange(
               facts: await loadFacts(tx, personId, loaded),
               now: at,
             });
-          let { evaluator, evaluation } = await evaluate();
-          if (keep) {
-            const kinds = kindsOf(loaded);
-            const stored = (await projectionOf(tx, [personId], kinds)).get(
-              personId,
-            );
-            // EARS-65 — required events bear on the course's own credit alone.
-            const lost = [...kinds.keys()].filter(
-              (itemId) =>
-                (change.subject === "settings" || itemId === course.id) &&
-                stored?.get(itemId) === "done" &&
-                evaluation.states.get(itemId)?.status !== "done",
-            );
-            for (const itemId of lost)
-              await keepCompletion(tx, {
-                ruleChangeId,
-                personId,
-                itemId,
-                at: change.at,
-              });
-            if (lost.length > 0) ({ evaluator, evaluation } = await evaluate());
-          }
           return project(deps, tx, {
             personId,
-            evaluator,
-            evaluation,
+            ...(await evaluate()),
             cause: { kind: "rule-change", id: ruleChangeId },
             at,
+            keep: async (lost) =>
+              keep &&
+              (await keepLost(tx, change, {
+                courseId: course.id,
+                personId,
+                lost,
+              }))
+                ? evaluate()
+                : null,
           });
         });
         await projection.afterCommit();

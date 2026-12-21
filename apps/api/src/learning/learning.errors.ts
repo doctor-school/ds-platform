@@ -4,6 +4,7 @@ import { LearningServerError } from "@ds/learning/server";
 import { TaxonomyProblemFilter } from "../taxonomy/index.js";
 import type { TaxonomyErrorCode } from "@ds/schemas";
 import {
+  asBusy,
   markReplayable,
   PROBLEM_TYPE_BASE,
   type ReplayLeaseRef,
@@ -32,7 +33,7 @@ const ADMIN_CODE: Record<string, TaxonomyErrorCode> = {
   LEARNING_SERIES_OPTION_REMOVAL_REFUSED: "LEARNING_SERIES_OPTION_REMOVAL_REFUSED",
 };
 
-/** Run an admin command; a learning refusal becomes its 012 problem (replayable under `lease`). */
+/** Run an admin command; a learning refusal becomes its 012 problem (replayable under `lease`), a wait too long `503 RESOURCE_BUSY` (EARS-65). */
 export async function adminCommand<T>(
   run: () => Promise<T>,
   lease?: ReplayLeaseRef,
@@ -46,7 +47,7 @@ export async function adminCommand<T>(
 }
 
 export function toTaxonomyError(err: unknown): unknown {
-  if (!(err instanceof LearningServerError)) return err;
+  if (!(err instanceof LearningServerError)) return asBusy(err) ?? err;
   const code = ADMIN_CODE[err.code];
   if (!code) return err;
   return new TaxonomyError(code, err.message, err.issues);

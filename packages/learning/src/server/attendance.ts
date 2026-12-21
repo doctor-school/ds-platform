@@ -27,7 +27,7 @@ import {
   rowsMetBy,
   type LessonEventRow,
 } from "./required-events.js";
-import { doctorsOnCourse } from "./rule-change.js";
+import { doctorsOnCourse, keepWhilePending } from "./rule-change.js";
 
 // 024 EARS-3, EARS-63 (024-design §13.4 «The fact») — the one producer of the
 // attendance facts. `event-attended` is written for any event, whether a lesson
@@ -61,6 +61,8 @@ export interface LearningAttendedEvent {
   readonly modules: ReadonlyArray<{ id: string; courseId: string }>;
   /** EARS-63 — the courses a requirement of which the event may meet, whatever the state of the lesson. */
   readonly requiringCourseIds: readonly string[];
+  /** Of those courses, the attendees learning there; absent when no attendees were named. */
+  readonly learners?: ReadonlyMap<string, ReadonlySet<string>>;
   readonly courses: Map<string, LoadedCourse | null>;
 }
 
@@ -96,10 +98,18 @@ export class LearningAttendanceProducer {
     private readonly deps: Pick<LearningServerDeps, "points" | "events">,
   ) {}
 
-  /** Enter an event for writing attendance: its club modules cannot change until COMMIT. */
+  /**
+   * Enter an event for writing attendance: its club modules cannot change until
+   * COMMIT. With the attendees of an event that ends, one read per requiring
+   * course finds those learning there, and {@link recordOnline} locks and
+   * evaluates only them. A doctor whose FIRST fact on the course is being saved
+   * at that moment is not among them: reads compute the attendance live, and
+   * the doctor's next fact projects it.
+   */
   async attendedEvent(
     tx: LearningTx,
     eventId: string,
+    attendeeIds?: readonly string[],
   ): Promise<LearningAttendedEvent> {
     await lockEventShared(tx, eventId);
     const modules = await tx
@@ -111,12 +121,27 @@ export class LearningAttendanceProducer {
       (await rowsMetBy(tx, eventId)).map((r) => r.lessonId),
     ))
       requiring.add((await courseOfLesson(tx, lessonId))!.course.id);
-    return {
+    const entered = {
       eventId,
       modules,
       requiringCourseIds: [...requiring],
-      courses: new Map(),
+      courses: new Map<string, LoadedCourse | null>(),
     };
+    if (!attendeeIds) return entered;
+    const learners = new Map<string, ReadonlySet<string>>();
+    for (const courseId of requiring) {
+      const course = await evaluableCourse(tx, courseId);
+      entered.courses.set(courseId, course);
+      learners.set(
+        courseId,
+        new Set(
+          course && attendeeIds.length > 0
+            ? await doctorsOnCourse(tx, course, attendeeIds)
+            : [],
+        ),
+      );
+    }
+    return { ...entered, learners };
   }
 
   /**
@@ -159,7 +184,9 @@ export class LearningAttendanceProducer {
     }
     return this.evaluate(tx, event.courses, personId, written, at, {
       id: attended,
-      courseIds: event.requiringCourseIds,
+      courseIds: event.requiringCourseIds.filter(
+        (courseId) => event.learners?.get(courseId)?.has(personId) ?? true,
+      ),
     });
   }
 
@@ -258,6 +285,7 @@ export class LearningAttendanceProducer {
     return this.evaluate(tx, event.courses, personId, written, at, {
       id: changed,
       courseIds: event.requiringCourseIds,
+      withdrawal: !present,
     });
   }
 
@@ -410,7 +438,12 @@ export class LearningAttendanceProducer {
     personId: string,
     written: readonly ClubFact[],
     at: Date,
-    attended?: { id: string | null; courseIds: readonly string[] },
+    attended?: {
+      id: string | null;
+      courseIds: readonly string[];
+      /** The facts take attendance back, and a completion with it. */
+      withdrawal?: boolean;
+    },
   ): Promise<LearningAfterCommit> {
     const own = new Set(written.map((f) => f.courseId));
     const causes = new Map(written.map((f) => [f.courseId, f.id]));
@@ -434,20 +467,23 @@ export class LearningAttendanceProducer {
         (await doctorsOnCourse(tx, course, [personId])).length === 0
       )
         continue;
-      const { evaluator, evaluation } = evaluateLoaded({
-        loaded: course,
-        // Read per doctor, under the lock: a rule saved while an event of many
-        // doctors ends holds for those still to come.
-        layers: await loadLayersFor(tx, scopesOf(course)),
-        facts: await loadFacts(tx, personId, course),
-        now: at,
-      });
+      const evaluate = async () =>
+        evaluateLoaded({
+          loaded: course,
+          // Read per doctor, under the lock: a rule saved while an event of many
+          // doctors ends holds for those still to come.
+          layers: await loadLayersFor(tx, scopesOf(course)),
+          facts: await loadFacts(tx, personId, course),
+          now: at,
+        });
       const projection = await project(this.deps, tx, {
         personId,
-        evaluator,
-        evaluation,
+        ...(await evaluate()),
         cause: { kind: "fact", id: causes.get(courseId)! },
         at,
+        ...(attended?.withdrawal
+          ? {}
+          : { keep: keepWhilePending(tx, { loaded: course, personId }, evaluate) }),
       });
       publishes.push(projection.afterCommit);
     }

@@ -207,7 +207,7 @@ export async function admin<T = Record<string, unknown>>(
     headers?: Record<string, string>;
     raw?: { body: Buffer; contentType: string };
     /** Another staff session than the default one (`staffSession`). */
-    sid?: string;
+    sid?: string | undefined;
   } = {},
 ): Promise<Reply<T>> {
   const headers: Record<string, string> = {

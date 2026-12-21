@@ -1457,6 +1457,22 @@ export interface paths {
         delete: operations["LearningAdminController_removeLessonEvent"];
         options?: never;
         head?: never;
+        patch: operations["LearningAdminController_setLessonEvent"];
+        trace?: never;
+    };
+    "/v1/admin/learning/lesson-events/{id}/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningAdminController_markLessonEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -1518,6 +1534,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["LearningAdminController_addLessonEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/learning/lessons/{id}/events/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningAdminController_previewLessonEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5700,6 +5732,9 @@ export interface components {
                 lessons: {
                     durationMin: number;
                     events: {
+                        /** @enum {string} */
+                        attendance?: "recorded" | "not-recorded" | "met-by-other";
+                        awaitingReplacement?: boolean;
                         card: {
                             city?: string;
                             endsAt: string | null;
@@ -5733,6 +5768,7 @@ export interface components {
                             state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                             title: string;
                         };
+                        hasSubstitute?: boolean;
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
@@ -5897,6 +5933,7 @@ export interface components {
                 };
                 title: string;
             }[];
+            requiredEventsLeft?: number;
             school: {
                 slug: string;
                 title: string;
@@ -5958,9 +5995,15 @@ export interface components {
                 hiddenReason: ("draft" | "hidden" | "cancelled-before-publication" | "removed" | "experts-only") | null;
                 /** Format: uuid */
                 id: string;
+                needsAction: {
+                    /** @enum {string} */
+                    reason: "draft" | "cancelled" | "hidden" | "removed" | "experts-only" | "passed" | "still-on-air";
+                    substituteAllowed: boolean;
+                } | null;
                 /** @enum {string} */
                 participation: "optional" | "required";
                 position: number;
+                substituteForId: string | null;
             }[];
             /** Format: uuid */
             id: string;
@@ -5969,6 +6012,8 @@ export interface components {
             position: number;
             /** Format: uuid */
             projectId: string;
+            /** @enum {string} */
+            requirementsAuthority: "rules-editor" | "course-editor";
             /** @enum {string} */
             state: "draft" | "published";
             steps: {
@@ -6096,6 +6141,11 @@ export interface components {
             title: string;
             version: number;
         };
+        LearningLessonEventMarkDto: {
+            /** Format: uuid */
+            lessonEventId: string;
+            recorded: boolean;
+        };
         LearningLessonRatingDto: {
             /** Format: date-time */
             at: string;
@@ -6111,6 +6161,9 @@ export interface components {
                 title: string;
             };
             events: {
+                /** @enum {string} */
+                attendance?: "recorded" | "not-recorded" | "met-by-other";
+                awaitingReplacement?: boolean;
                 card: {
                     city?: string;
                     endsAt: string | null;
@@ -6144,6 +6197,7 @@ export interface components {
                     state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                     title: string;
                 };
+                hasSubstitute?: boolean;
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
@@ -9839,6 +9893,48 @@ export interface operations {
             };
         };
     };
+    LearningAdminController_setLessonEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLessonAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_markLessonEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLessonEventMarkDto"];
+                };
+            };
+        };
+    };
     LearningAdminController_createLesson: {
         parameters: {
             query?: never;
@@ -9938,6 +10034,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearningLessonAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_previewLessonEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningRuleChangePreviewDto"];
                 };
             };
         };

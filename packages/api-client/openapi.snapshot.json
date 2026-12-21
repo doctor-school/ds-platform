@@ -6780,6 +6780,17 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "attendance": {
+                              "enum": [
+                                "recorded",
+                                "not-recorded",
+                                "met-by-other"
+                              ],
+                              "type": "string"
+                            },
+                            "awaitingReplacement": {
+                              "type": "boolean"
+                            },
                             "card": {
                               "additionalProperties": false,
                               "properties": {
@@ -6969,6 +6980,9 @@
                                 "state"
                               ],
                               "type": "object"
+                            },
+                            "hasSubstitute": {
+                              "type": "boolean"
                             },
                             "id": {
                               "format": "uuid",
@@ -7637,6 +7651,11 @@
             },
             "type": "array"
           },
+          "requiredEventsLeft": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "school": {
             "additionalProperties": false,
             "properties": {
@@ -7877,6 +7896,35 @@
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                   "type": "string"
                 },
+                "needsAction": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "reason": {
+                          "enum": [
+                            "draft",
+                            "cancelled",
+                            "hidden",
+                            "removed",
+                            "experts-only",
+                            "passed",
+                            "still-on-air"
+                          ],
+                          "type": "string"
+                        },
+                        "substituteAllowed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["reason", "substituteAllowed"],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "participation": {
                   "enum": ["optional", "required"],
                   "type": "string"
@@ -7885,6 +7933,18 @@
                   "maximum": 9007199254740991,
                   "minimum": -9007199254740991,
                   "type": "integer"
+                },
+                "substituteForId": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -7892,6 +7952,8 @@
                 "position",
                 "participation",
                 "hiddenReason",
+                "substituteForId",
+                "needsAction",
                 "event"
               ],
               "type": "object"
@@ -7916,6 +7978,10 @@
           "projectId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "requirementsAuthority": {
+            "enum": ["rules-editor", "course-editor"],
             "type": "string"
           },
           "state": {
@@ -8640,8 +8706,24 @@
           "steps",
           "courseSteps",
           "events",
+          "requirementsAuthority",
           "version"
         ],
+        "type": "object"
+      },
+      "LearningLessonEventMarkDto": {
+        "additionalProperties": false,
+        "properties": {
+          "lessonEventId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "recorded": {
+            "type": "boolean"
+          }
+        },
+        "required": ["lessonEventId", "recorded"],
         "type": "object"
       },
       "LearningLessonRatingDto": {
@@ -8691,6 +8773,13 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "attendance": {
+                  "enum": ["recorded", "not-recorded", "met-by-other"],
+                  "type": "string"
+                },
+                "awaitingReplacement": {
+                  "type": "boolean"
+                },
                 "card": {
                   "additionalProperties": false,
                   "properties": {
@@ -8876,6 +8965,9 @@
                     "state"
                   ],
                   "type": "object"
+                },
+                "hasSubstitute": {
+                  "type": "boolean"
                 },
                 "id": {
                   "format": "uuid",
@@ -18407,6 +18499,60 @@
           }
         },
         "tags": ["LearningAdmin"]
+      },
+      "patch": {
+        "operationId": "LearningAdminController_setLessonEvent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningLessonAdminDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
+    "/v1/admin/learning/lesson-events/{id}/marks": {
+      "post": {
+        "operationId": "LearningAdminController_markLessonEvent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningLessonEventMarkDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
       }
     },
     "/v1/admin/learning/lessons": {
@@ -18529,6 +18675,34 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LearningLessonAdminDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
+    "/v1/admin/learning/lessons/{id}/events/preview": {
+      "post": {
+        "operationId": "LearningAdminController_previewLessonEvent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningRuleChangePreviewDto"
                 }
               }
             },

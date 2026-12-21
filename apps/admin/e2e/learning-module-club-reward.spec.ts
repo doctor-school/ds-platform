@@ -323,9 +323,28 @@ test("023 EARS-1/2/27/28 — a staff member sets a module's club and the module 
   await reward
     .getByRole("combobox", { name: "Награда за модуль" })
     .selectOption({ label: "Баллы и документ" });
+  // 024 EARS-3 (#4198): the online share a club attendance needs. A value over
+  // 100 is refused by the setting's name and nothing is saved.
+  const share = page.getByTestId("setting-club.onlinePresenceShare");
+  await expect(share).toContainText("70 %");
+  await expect(share).toContainText("Унаследовано от: платформа");
+  await share
+    .getByRole("button", {
+      name: "Изменить: Участие онлайн засчитывается от",
+    })
+    .click();
+  await share.getByRole("spinbutton").fill("101");
+  await page.getByRole("button", { name: "Сохранить правила" }).click();
+  await expect(page.getByTestId("write-refusal")).toContainText(
+    "Участие онлайн засчитывается от",
+  );
+  await share.getByRole("spinbutton").fill("60");
   await page.getByRole("button", { name: "Сохранить правила" }).click();
   await expect(editor.getByText("Правила сохранены.")).toBeVisible();
   await expect(dialog).toHaveCount(0);
+  await expect(share).toContainText("60 %");
+  await expect(share).toContainText("Задано здесь");
+  await shots(page, "rules-club-online-share");
   await expect(reward).toContainText("Баллы и документ");
   await expect(reward).toContainText("Задано здесь");
   await expect(clubInCompletion).toContainText("да");
@@ -352,6 +371,8 @@ test("023 EARS-1/2/27/28 — a staff member sets a module's club and the module 
   );
   await expect(reward).toContainText("Баллы и документ");
   await expect(reward).toContainText("Унаследовано от: курс");
+  await expect(share).toContainText("60 %");
+  await expect(share).toContainText("Унаследовано от: курс");
   await reward
     .getByRole("button", { name: "Изменить: Награда за модуль" })
     .click();

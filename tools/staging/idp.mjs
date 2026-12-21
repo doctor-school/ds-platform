@@ -1048,6 +1048,7 @@ async function findUserByUsername(client, username, unique = false) {
     passwordChanged: hit.human?.passwordChanged,
     resourceOwner: hit.details?.resourceOwner,
     humanEmail: hit.human?.email?.email,
+    hasPhone: Boolean(hit.human?.phone?.phone),
   };
 }
 
@@ -1115,8 +1116,30 @@ async function hasEventPast(client, userId, limit) {
 }
 
 /**
+ * What a replaceable account may be signed in to with. The code factors hold nothing a
+ * person would have to set up again: the api enrols them by itself when a code is asked
+ * for (`ensureOtpFactor` in `apps/api/src/auth/idp/zitadel.idp.ts`). Whatever is not
+ * named here, a method of a later Zitadel included, keeps the account.
+ */
+const REPLACEABLE_METHODS = Object.freeze([
+  "AUTHENTICATION_METHOD_TYPE_PASSWORD",
+  "AUTHENTICATION_METHOD_TYPE_OTP_EMAIL",
+  "AUTHENTICATION_METHOD_TYPE_OTP_SMS",
+]);
+/** The same code factors as the factor search names them: the type is the entry's key. */
+const REPLACEABLE_FACTORS = Object.freeze(["otpEmail", "otpSms"]);
+
+function factorName(factor) {
+  return (
+    Object.keys(factor ?? {})
+      .filter((key) => key !== "state")
+      .join("+") || "unnamed factor"
+  );
+}
+
+/**
  * What stands between this account and a delete, or `null` when the IdP itself says it
- * is signed in to with a password only.
+ * is signed in to with nothing but a password and one-time codes.
  *
  * Two reads, because each is blind alone: the factor search answers `{}` both for «no
  * factor» and for an unknown user, and the method list names passkeys the factor search
@@ -1134,17 +1157,23 @@ async function deleteObstacle(client, account, live) {
     factors = await client.request("POST", `/management/v1/users/${id}/auth_factors/_search`, {});
     methods = await client.request("GET", `/v2/users/${id}/authentication_methods`);
   } catch (err) {
-    return `the IdP did not say whether it has a second factor (${err.message})`;
+    return `the IdP did not say how it is signed in to (${err.message})`;
   }
   const names = methods?.authMethodTypes;
-  if (!factors || !Array.isArray(names) || !names.includes("AUTHENTICATION_METHOD_TYPE_PASSWORD")) {
-    return "the IdP did not say whether it has a second factor";
+  const found = factors?.result ?? [];
+  if (
+    !factors ||
+    !Array.isArray(found) ||
+    !Array.isArray(names) ||
+    !names.includes("AUTHENTICATION_METHOD_TYPE_PASSWORD")
+  ) {
+    return "the IdP did not say how it is signed in to";
   }
-  const extra = names.filter((name) => name !== "AUTHENTICATION_METHOD_TYPE_PASSWORD");
-  if (extra.length || (factors.result ?? []).length) {
-    return `it has a second factor (${extra.join(", ") || "auth_factors"})`;
-  }
-  return null;
+  const extra = [
+    ...names.filter((name) => !REPLACEABLE_METHODS.includes(name)),
+    ...found.map(factorName).filter((name) => !REPLACEABLE_FACTORS.includes(name)),
+  ];
+  return extra.length ? `it is signed in to in another way (${extra.join(", ")})` : null;
 }
 
 /**
@@ -1174,6 +1203,8 @@ async function removeLongHistories({ client, accounts, existing, env, log }) {
     await client.request("DELETE", `/v2/users/${encodeURIComponent(live.userId)}`);
     delete existing[account.username];
     log(`  ↳ removed ${account.username}: over ${GOLDEN_EVENT_LIMIT} events — created again below`);
+    // Neither the seed nor a suite gives these accounts a phone, so none is created again.
+    if (live.hasPhone) log(`  ⚠ ${account.username} had a phone number: the new account has none`);
   }
 }
 

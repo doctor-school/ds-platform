@@ -30,13 +30,19 @@ const PASSWORDS = Object.fromEntries(
 const LIVE = GOLDEN_IDP_ACCOUNTS.filter((account) => account.idpAccountExpected);
 const VERIFIED = LIVE.find((account) => account.key === "doctorVerified");
 const PASSWORD_METHOD = "AUTHENTICATION_METHOD_TYPE_PASSWORD";
+const EMAIL_CODE_METHOD = "AUTHENTICATION_METHOD_TYPE_OTP_EMAIL";
+const SMS_CODE_METHOD = "AUTHENTICATION_METHOD_TYPE_OTP_SMS";
+const TOTP_METHOD = "AUTHENTICATION_METHOD_TYPE_TOTP";
+/** An entry of the factor search: `kind` is the proto-JSON name of its type. */
+const factor = (kind) => ({ state: "AUTH_FACTOR_STATE_READY", [kind]: {} });
 
 /**
- * A stateful IdP with the answers Zitadel 4.22.1 gave on the dev stand (2026-12-21): an
- * empty search is `{}`, a page never exceeds one event here, `changeDate` of a password
- * write equals the user's later `passwordChanged`.
+ * A stateful IdP with the answers Zitadel gave on 2026-12-21, v4.17.3 on the dev stand
+ * and v4.22.1 on stage: an empty search is `{}`, `changeDate` of a password write equals
+ * the user's later `passwordChanged`, a code factor is `{ state, otpEmail: {} }`. The
+ * shapes of `otpSms`, `otp`, `u2f` and the other method names follow the v4.22.1 proto.
  */
-function fakeIdp({ accounts = LIVE, events = {}, methods = {}, factors = {}, fail = {} } = {}) {
+function fakeIdp({ accounts = LIVE, events = {}, methods = {}, factors = {}, phones = {}, fail = {} } = {}) {
   const users = new Map();
   let clock = 0;
   let next = 0;
@@ -57,7 +63,11 @@ function fakeIdp({ accounts = LIVE, events = {}, methods = {}, factors = {}, fai
         .map((u) => ({
           userId: u.id,
           username: u.username,
-          human: { email: { email: u.username, isVerified: u.verified }, passwordChanged: u.passwordChanged },
+          human: {
+            email: { email: u.username, isVerified: u.verified },
+            ...(phones[u.id] ? { phone: { phone: phones[u.id], isVerified: true } } : {}),
+            passwordChanged: u.passwordChanged,
+          },
         }));
       return result.length ? { result } : {};
     }
@@ -73,7 +83,7 @@ function fakeIdp({ accounts = LIVE, events = {}, methods = {}, factors = {}, fai
         ? { events: [{ aggregate: { id: body.aggregateId }, sequence: String(body.sequence + 1) }] }
         : {};
     }
-    if (path.endsWith("/auth_factors/_search")) return factors[keyOf(id)] ?? {};
+    if (path.endsWith("/auth_factors/_search")) return keyOf(id) in factors ? factors[keyOf(id)] : {};
     if (path.endsWith("/authentication_methods")) return { authMethodTypes: methods[keyOf(id)] ?? [PASSWORD_METHOD] };
     if (method === "DELETE") {
       users.delete(id);
@@ -270,13 +280,49 @@ test("only the suite's accounts are ever replaced, whatever their history", asyn
   assert.equal(idp.sent("DELETE", "").length, GOLDEN_RECREATE_KEYS.length);
 });
 
-test("any second factor, or no clear answer about one, keeps the account", async () => {
-  const events = { doctorVerified: 50_000 };
+test("the code factors the api enrols by itself do not keep an account", async () => {
   const cases = [
-    [{ methods: { doctorVerified: [PASSWORD_METHOD, "AUTHENTICATION_METHOD_TYPE_TOTP"] } }, /second factor \(AUTHENTICATION_METHOD_TYPE_TOTP\)/],
-    [{ methods: { doctorVerified: ["AUTHENTICATION_METHOD_TYPE_PASSKEY", PASSWORD_METHOD] } }, /TYPE_PASSKEY/],
-    [{ factors: { doctorVerified: { result: [{ otp: {}, state: "AUTH_FACTOR_STATE_READY" }] } } }, /second factor \(auth_factors\)/],
-    [{ methods: { doctorVerified: [] } }, /did not say/],
+    { methods: [PASSWORD_METHOD, EMAIL_CODE_METHOD], result: [factor("otpEmail")] },
+    { methods: [EMAIL_CODE_METHOD, SMS_CODE_METHOD, PASSWORD_METHOD], result: [factor("otpEmail"), factor("otpSms")] },
+  ];
+  for (const { methods, result } of cases) {
+    const idp = fakeIdp({
+      events: { doctorVerified: 50_000 },
+      methods: { doctorVerified: methods },
+      factors: { doctorVerified: { result } },
+    });
+    const id = idp.of(VERIFIED).id;
+    const { subjects } = await converge(idp, { replaceLongHistories: true });
+    assert.equal(idp.sent("DELETE", "").length, 1);
+    assert.notEqual(subjects[VERIFIED.subjectEnvVar], id);
+    assert.equal(idp.of(VERIFIED).password, PASSWORDS[VERIFIED.passwordEnvVar]);
+  }
+});
+
+test("any other method, or no clear answer about one, keeps the account", async () => {
+  const events = { doctorVerified: 50_000 };
+  const methods = (...names) => ({ methods: { doctorVerified: names } });
+  const factors = (answer) => ({ factors: { doctorVerified: answer } });
+  const cases = [
+    [methods(PASSWORD_METHOD, TOTP_METHOD), /AUTHENTICATION_METHOD_TYPE_TOTP/],
+    [methods(PASSWORD_METHOD, EMAIL_CODE_METHOD, TOTP_METHOD), /AUTHENTICATION_METHOD_TYPE_TOTP/],
+    [methods("AUTHENTICATION_METHOD_TYPE_PASSKEY", PASSWORD_METHOD), /TYPE_PASSKEY/],
+    [methods(PASSWORD_METHOD, "AUTHENTICATION_METHOD_TYPE_U2F"), /TYPE_U2F/],
+    [methods(PASSWORD_METHOD, "AUTHENTICATION_METHOD_TYPE_IDP"), /TYPE_IDP/],
+    [methods(PASSWORD_METHOD, "AUTHENTICATION_METHOD_TYPE_NEW"), /TYPE_NEW/],
+    [methods(PASSWORD_METHOD, 9), /signed in to in another way \(9\)/],
+    [methods(), /did not say/],
+    [methods(EMAIL_CODE_METHOD), /did not say/],
+    // The factor search alone names it.
+    [factors({ result: [factor("otp")] }), /\(otp\)/],
+    [factors({ result: [factor("otpEmail"), factor("otp")] }), /\(otp\)/],
+    [factors({ result: [factor("u2f")] }), /\(u2f\)/],
+    [factors({ result: [factor("somethingNew")] }), /\(somethingNew\)/],
+    [factors({ result: [{ ...factor("otpEmail"), otp: {} }] }), /\(otpEmail\+otp\)/],
+    [factors({ result: [{ state: "AUTH_FACTOR_STATE_READY" }] }), /unnamed factor/],
+    [factors({ result: [null] }), /unnamed factor/],
+    [factors({ result: "none" }), /did not say/],
+    [factors(null), /did not say/],
     [{ fail: { "/authentication_methods": 503 } }, /did not say.*503/],
     [{ fail: { "/auth_factors/_search": 503 } }, /did not say.*503/],
     [{ fail: { "/events/_search": 403 } }, /could not be counted.*403/],
@@ -285,10 +331,19 @@ test("any second factor, or no clear answer about one, keeps the account", async
     const idp = fakeIdp({ events, ...setup });
     const id = idp.of(VERIFIED).id;
     const { subjects, log } = await converge(idp, { replaceLongHistories: true });
-    assert.equal(idp.sent("DELETE", "").length, 0);
+    assert.equal(idp.sent("DELETE", "").length, 0, String(reason));
     assert.equal(subjects[VERIFIED.subjectEnvVar], id);
     assert.match(log, reason);
   }
+});
+
+test("a phone somebody gave a replaced account is reported, without the number", async () => {
+  const phones = {};
+  const idp = fakeIdp({ events: { doctorVerified: 50_000 }, phones });
+  phones[idp.of(VERIFIED).id] = "+70000000001";
+  const { log } = await converge(idp, { replaceLongHistories: true });
+  assert.match(log, /golden\.doctor\.verified@example\.test had a phone number/);
+  assert.doesNotMatch(log, /70000000001/);
 });
 
 test("an email hit that is another account is never deleted", async () => {

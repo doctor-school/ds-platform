@@ -1017,9 +1017,12 @@ converge of slot `main` (`up`, `sync`, `reset` and `reset-identities`). It is de
 created with the same username, password, email state and role, and gets a new Zitadel id.
 Only `golden.doctor.verified` and its workers `w1`…`w5` may be replaced
 (`GOLDEN_RECREATE_KEYS`). `golden.admin`, `golden.doctor.mfa`, `golden.admin.agent` and
-`golden.committee.agent` never are, and neither is an account on the list that has any
-second factor, email code included, or about which the IdP gives no clear answer. The log
-then says `kept`, with the reason, and the converge goes on.
+`golden.committee.agent` never are. An account on the list is replaced only when the IdP
+names nothing but a password and email or SMS codes for it; the api enrols the code factors
+again by itself when a code is asked for. An authenticator app, a security key, a passkey,
+an external IdP, an unknown method or no clear answer keeps the account: the log says
+`kept`, with the reason, and the converge goes on. Neither the seed nor a suite gives these
+accounts a phone; one added by hand is not carried over, and the log says so.
 
 Right after that, `golden-subjects.mjs` moves the new id into `users.zitadel_sub` of
 `ds_golden` and of every `ds_main` / `ds_pr_<N>`; `users.id` stays, so the seeded data

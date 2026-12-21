@@ -6,9 +6,9 @@
 // PR images pushed only on demand (the `stage-slot` label).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { it } from "node:test";
 
 import { parse } from "yaml";
@@ -123,4 +123,115 @@ it("every `pnpm deploy` tree drops .modules.yaml, the one file pnpm writes in a 
     const target = line.match(/--legacy (\S+)/)[1];
     assert.ok(line.endsWith(`&& rm ${target}/node_modules/.modules.yaml`), line);
   }
+});
+
+// #4099: a lost connection to the registry does not turn the build red.
+const stepOf = (job, name) => workflow.jobs[job].steps.find((s) => s.name === name);
+
+/**
+ * Runs a step as GitHub does (`bash -e`) with `docker` failing its first `failures`
+ * login / pull calls; `sleep` records its argument.
+ */
+function runWithRegistry(step, { failures, env = {} }) {
+  const dir = mkdtempSync(join(tmpdir(), "runtime-images-registry-"));
+  try {
+    const stubs = join(dir, "stubs");
+    mkdirSync(stubs);
+    mkdirSync(join(dir, "digests"));
+    writeFileSync(join(dir, "digests/portal"), "registry/portal@sha256:0\n");
+    writeFileSync(join(dir, "failures"), String(failures));
+    writeFileSync(join(dir, "calls"), "");
+    const stub = (name, body) => {
+      writeFileSync(join(stubs, name), `#!/usr/bin/env bash\n${body}\n`);
+      chmodSync(join(stubs, name), 0o755);
+    };
+    stub("sleep", "true");
+    stub(
+      "docker",
+      [
+        'case $1 in login) echo "$* < $(cat)" >> calls ;; pull) echo "$*" >> calls ;; image) echo ds-runtime:x; exit 0 ;; *) exit 0 ;; esac',
+        "n=$(cat failures)",
+        'if [ "$n" -gt 0 ]; then echo $((n - 1)) > failures; echo "net/http: TLS handshake timeout" >&2; exit 1; fi',
+        "echo ok",
+      ].join("\n"),
+    );
+    const res = spawnSync("bash", ["-e", "-c", step.run], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 60_000,
+      env: {
+        ...process.env,
+        ...workflow.env,
+        ...env,
+        PATH: `${stubs}${delimiter}${process.env.PATH}`,
+      },
+    });
+    const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+    return { status: res.status, out: res.stdout + res.stderr, calls };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const LOAD = { APP: "portal", PUSH: "true" };
+const REGISTRY_STEPS = [
+  ["push login", stepOf("build", "Log in to the registry (push)"), { REGISTRY_TOKEN: "t0ken" }],
+  ["pull login", stepOf("verify", "Log in to the registry (pull only)"), { REGISTRY_TOKEN: "t0ken" }],
+  ["docker pull", stepOf("verify", "Load the built images"), LOAD],
+];
+
+for (const [name, step, env] of REGISTRY_STEPS) {
+  it(`4099: the ${name} survives three lost connections, each logged`, () => {
+    const r = runWithRegistry(step, { failures: 3, env });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.calls.length, 4);
+    assert.equal(new Set(r.calls).size, 1, "every attempt is the same call");
+    assert.equal(r.out.match(/attempt \d of 4 failed/g).length, 3);
+    if (env.REGISTRY_TOKEN) {
+      assert.match(r.calls[0], /^login \S+ -u ds-platform --password-stdin < t0ken$/);
+      assert.doesNotMatch(r.out, /t0ken/);
+    }
+  });
+
+  it(`4099: the ${name} fails with one readable reason when the registry stays down`, () => {
+    const r = runWithRegistry(step, { failures: 99, env });
+    assert.notEqual(r.status, 0);
+    assert.equal(r.calls.length, 4);
+    const errors = r.out.match(/^::error::.*$/gm);
+    assert.equal(errors.length, 1, r.out);
+    assert.match(errors[0], /failed 4 times: net\/http: TLS handshake timeout/);
+  });
+}
+
+it("4099: each job holds only its own token and logs out whatever happened", () => {
+  for (const [job, name, secret] of [
+    ["build", "Log in to the registry (push)", "REGISTRY_PUSH_TOKEN"],
+    ["verify", "Log in to the registry (pull only)", "REGISTRY_PULL_TOKEN"],
+  ]) {
+    assert.deepEqual(stepOf(job, name).env, { REGISTRY_TOKEN: `\${{ secrets.${secret} }}` });
+    const text = JSON.stringify(workflow.jobs[job]);
+    assert.deepEqual([...new Set(text.match(/secrets\.\w+/g))], [`secrets.${secret}`]);
+    const last = workflow.jobs[job].steps.at(-1);
+    assert.match(last.run, /^docker logout/);
+    assert.equal(last.if, "always() && needs.plan.outputs.push == 'true'");
+  }
+});
+
+it("4099: a failed push is tried once more with the same inputs; a build without a push is not", () => {
+  const steps = workflow.jobs.build.steps;
+  const again = steps.find((s) => s.id === "build-again");
+  assert.equal(buildStep["continue-on-error"], "${{ needs.plan.outputs.push == 'true' }}");
+  assert.equal(again.if, "steps.build.outcome == 'failure' && needs.plan.outputs.push == 'true'");
+  assert.equal(again["continue-on-error"], undefined, "the second failure is the job's");
+  assert.equal(again.uses, buildStep.uses);
+  assert.deepEqual(again.with, buildStep.with);
+  assert.equal(
+    stepOf("build", "Record the pushed digest").env.DIGEST,
+    "${{ steps.build-again.outputs.digest || steps.build.outputs.digest }}",
+  );
+});
+
+it("4099: the digests outlive a weekend, so a failed-jobs rerun still finds them", () => {
+  assert.equal(stepOf("build", "Upload digest").with["retention-days"], 7);
+  assert.equal(stepOf("build", "Upload image tar (no push)").with["retention-days"], 1);
 });

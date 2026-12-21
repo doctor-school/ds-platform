@@ -421,16 +421,49 @@ PY
 # argv — under a docker config dir of its own (mktemp -d: root-only, removed on exit),
 # so this login and its logout never touch root's shared docker login that concurrent
 # pull units (slot.mjs's pull steps) rely on between their own login and pull.
+#
+# #4099: the login and each read are asked up to 4 times, because one lost connection says
+# nothing about the image. Every docker call has a time limit and all of them share a
+# 180 s budget; the first thing that exhausts its attempts ends the check. Prints one
+# `<name> <manifest json>` line per image; a failure ends the output with
+# `! <reason>` — the last registry error as one bounded printable line, which rides a
+# public Actions log — and exit 7. What a readable manifest says is DIGESTS_PY's to judge.
 read -r -d '' REGISTRY_SH <<'SH' || true
 reg=$1 token=$2 tag=$3
 shift 3
 DOCKER_CONFIG=$(mktemp -d) || exit 7
 export DOCKER_CONFIG
 trap 'docker logout "$reg" >/dev/null 2>&1; rm -rf -- "$DOCKER_CONFIG"' EXIT
-docker login "$reg" -u ds-platform --password-stdin <"$token" >/dev/null 2>&1 || exit 7
+secret=$(cat "$token")
+[ -n "$secret" ] || { echo "! the box's registry pull credential is not readable"; exit 7; }
+out=$DOCKER_CONFIG/out err=$DOCKER_CONFIG/err
+end=$(($(date +%s) + 180))
+# ask <what> <docker argument...>: stdout in $out, or the refusal line and the exit.
+ask() {
+  what=$1 tries=0
+  shift
+  while :; do
+    left=$((end - $(date +%s)))
+    [ "$left" -gt 0 ] || break
+    [ "$left" -lt 30 ] || left=30
+    tries=$((tries + 1)) rc=0
+    timeout -k 5 "$left" docker "$@" <"$in" >"$out" 2>"$err" || rc=$?
+    [ "$rc" -ne 0 ] || return 0
+    [ "$rc" -ne 124 ] || echo "no answer within $left s" >>"$err"
+    case $tries in 1) sleep 2 ;; 2) sleep 6 ;; 3) sleep 15 ;; *) break ;; esac
+  done
+  why=$(LC_ALL=C tr -c '!-~' ' ' <"$err" | tr -s ' ' | sed 's/^ //; s/ $//')
+  case $why in *"$secret"*) why="(withheld: the error repeats the credential)" ;; esac
+  printf '! cannot %s (%s attempts): %.240s\n' "$what" "$tries" "${why:-no error text}"
+  exit 7
+}
+in=$token
+ask "log in to the registry with the box's pull credential" login "$reg" -u ds-platform --password-stdin
+in=/dev/null
 for name; do
+  ask "read the $name tag of this commit from the registry" manifest inspect --verbose "$reg/$name:$tag"
   printf '%s ' "$name"
-  docker manifest inspect --verbose "$reg/$name:$tag" 2>/dev/null | tr -d '\n'
+  tr -d '\n' <"$out"
   echo
 done
 SH
@@ -463,7 +496,9 @@ check_registry_digests() {
   names=$(python3 -I -c "$NAMES_PY" "$manifest" "$IMAGE_NAMES")
   # shellcheck disable=SC2086 # names is a word list of checked image names
   if ! served=$(sudo sh -c "$REGISTRY_SH" sh "$IMAGE_REGISTRY" "$REGISTRY_PULL_TOKEN" "$sha" $names 2>/dev/null); then
-    refuse "refused: cannot read the registry with the box's pull credential"
+    reason=$(sed -n 's/^! //p' <<<"$served")
+    [[ -n $reason ]] || reason="cannot read the registry with the box's pull credential"
+    refuse "refused: $reason"
   fi
   reason=$(python3 -I -c "$DIGESTS_PY" "$manifest" "$served")
   [[ -z $reason ]] || refuse "refused: $reason"

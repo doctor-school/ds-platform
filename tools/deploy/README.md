@@ -649,9 +649,15 @@ pre-flight) and then, once CI has settled, the `deploy-prod.yml` runs, with the 
   `run-name` sets when `owner_quote` is `POLICY_QUOTE`) succeeded with no
   `auto-rollback` of its own — the lead merges the fix or revert and releases it by
   hand, naming the fix PR. Pre-swap failures, pre-flight refusals and redeploys pass, and
-  so does a release cancelled before its driver started, when its `deploy` job proves it:
-  skipped, never given a runner, or its driver step skipped. Unread steps prove
-  nothing and hold. A re-run is judged by all its attempts, newest first: one that left
+  so does a release whose `deploy` job proves that its driver never started: the job
+  skipped or never given a runner, the step `Start the release driver` skipped or
+  failed, or the step `The box never started the driver` failed. The start step fails
+  only when the box refused or no connection to it was made (5 attempts); a call that
+  broke off after it had connected passes with `outcome=ssh-lost`, any exit code that
+  proves nothing with `outcome=unsettled`, and the poll asks the box: a running unit is
+  polled to its verdict, no unit and no release record for 6 min fails `The box never
+started the driver`, the rest is `unknown` and holds. Unread steps prove nothing and
+  hold. A re-run is judged by all its attempts, newest first: one that left
   production untouched says nothing about those before it, and only an attempt that
   deployed and baked green ends the walk;
 - the trigger's own release of the candidate has just failed, or was cancelled, after its

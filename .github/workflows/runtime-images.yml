@@ -64,6 +64,33 @@ concurrency:
 
 env:
   REGISTRY: ds-platform.registry.twcstorage.ru
+  # The one retry of the registry calls (#4099), `eval`ed by the steps that make them.
+  # It lives here and not in a file of the tree: both jobs check out the image's own
+  # commit, which may be older than this workflow, and the push token's job runs only
+  # shell steps of this workflow. A registry that stays down fails each job with one
+  # `::error::` line naming the call and the registry's last message.
+  REGISTRY_RETRY: |
+    # retry <what> <command...>: up to 4 attempts, 5 + 20 + 45 s apart.
+    retry() {
+      local what=$1 n=0 rc out
+      shift
+      while :; do
+        n=$((n + 1)) rc=0
+        out=$("$@" 2>&1) || rc=$?
+        printf '%s\n' "$out"
+        [ "$rc" -ne 0 ] || return 0
+        if [ "$n" -ge 4 ]; then
+          echo "::error::$what failed $n times: $(printf '%s\n' "$out" | tail -n 1)"
+          return "$rc"
+        fi
+        echo "$what: attempt $n of 4 failed (rc=$rc), trying again"
+        sleep "$((n * n * 5))"
+      done
+    }
+    registry_login() {
+      printf '%s' "$REGISTRY_TOKEN" |
+        timeout 60 docker login "$REGISTRY" -u ds-platform --password-stdin
+    }
 
 jobs:
   plan:
@@ -176,18 +203,23 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # The push token lives only in this job. After login it runs nothing but
       # buildx and shell steps of this workflow — no PR-head node/pnpm on the
-      # runner; the login-action post-step logs out.
+      # runner; the job's last step logs out.
       - name: Log in to the registry (push)
         if: needs.plan.outputs.push == 'true'
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ds-platform
-          password: ${{ secrets.REGISTRY_PUSH_TOKEN }}
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_PUSH_TOKEN }}
+        run: |
+          eval "$REGISTRY_RETRY"
+          retry "registry login" registry_login
       # The API Dockerfile executes the real pnpm deploy --prod --legacy path.
       # Build the committed image, not a host bundle with repository dependencies.
+      # A pushing build gets one second try (#4099): the action does not say whether the
+      # build or the push failed, and the second try reuses the layers already built, so
+      # after a lost push it only pushes and after a real build error it stops at the
+      # same instruction with the same message. Without a push the first error is final.
       - name: Build production image
         id: build
+        continue-on-error: ${{ needs.plan.outputs.push == 'true' }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -208,11 +240,34 @@ jobs:
           sbom: false
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
+      - name: Wait before the second try
+        if: steps.build.outcome == 'failure' && needs.plan.outputs.push == 'true'
+        run: |
+          echo "::warning::the build or the push of the image failed (the error is above), trying once more"
+          sleep 30
+      # The same action with the same inputs (tools/ci/runtime-images-workflow.test.mjs
+      # compares them).
+      - name: Build production image (second try)
+        id: build-again
+        if: steps.build.outcome == 'failure' && needs.plan.outputs.push == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          build-args: ${{ matrix.build-args }}
+          tags: ${{ env.TAG }}
+          labels: ${{ github.event_name == 'pull_request' && format('org.opencontainers.image.revision={0}', needs.plan.outputs.sha) || '' }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image.tar,rewrite-timestamp=true', runner.temp) }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
       - name: Record the pushed digest
         if: needs.plan.outputs.push == 'true'
         env:
           IMAGE: ${{ matrix.image }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.build-again.outputs.digest || steps.build.outputs.digest }}
           PREFIX: ${{ needs.plan.outputs.prefix }}
         run: |
           case "$DIGEST" in sha256:*) ;; *) echo "::error::no pushed digest for $IMAGE"; exit 1;; esac
@@ -227,7 +282,11 @@ jobs:
           name: digest-${{ matrix.image }}
           path: digests/${{ matrix.image }}
           if-no-files-found: error
-          retention-days: 1
+          # A `gh run rerun --failed` reads the first attempt's digests: it must work
+          # days later, over a weekend too (#4099). The image tars below stay at one day
+          # — they are gigabytes of the artifact quota, and a later rerun of all jobs
+          # rebuilds them.
+          retention-days: 7
       - name: Upload image tar (no push)
         if: needs.plan.outputs.push != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -237,6 +296,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+      - name: Log out of the registry
+        if: always() && needs.plan.outputs.push == 'true'
+        run: docker logout "$REGISTRY"
 
   verify:
     needs: [plan, build]
@@ -258,11 +320,11 @@ jobs:
       # login, so it holds only the pull-only token.
       - name: Log in to the registry (pull only)
         if: needs.plan.outputs.push == 'true'
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ds-platform
-          password: ${{ secrets.REGISTRY_PULL_TOKEN }}
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
+        run: |
+          eval "$REGISTRY_RETRY"
+          retry "registry login" registry_login
       - name: Download digests
         if: needs.plan.outputs.push == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -289,12 +351,13 @@ jobs:
         env:
           APP: ${{ matrix.app }}
         run: |
+          eval "$REGISTRY_RETRY"
           images="$APP"
           if [ "$APP" = api ]; then images="api api-migrate"; fi
           for image in $images; do
             if [ "$PUSH" = true ]; then
               ref="$(cat "digests/$image")"
-              docker pull "$ref"
+              retry "docker pull of $image" timeout 300 docker pull "$ref"
             else
               ref="$(docker load -i "tars/image-$image/image.tar" | sed -n 's/^Loaded image: //p' | tail -n1)"
             fi
@@ -427,6 +490,9 @@ jobs:
       - name: Stop isolated containers
         if: always()
         run: docker rm -f ds-runtime-app ds-runtime-db ds-runtime-s3 || true
+      - name: Log out of the registry
+        if: always() && needs.plan.outputs.push == 'true'
+        run: docker logout "$REGISTRY"
 
   # The digest manifest, written only for pushed images that passed readiness.
   # Its keys are `RECORDED_IMAGE_NAMES` (tools/deploy/lib/registry.mjs).

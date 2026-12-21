@@ -185,9 +185,10 @@ test.describe("031 the experts catalogue over the real API", () => {
     const first = await names(page).allTextContents();
     await more(page).click();
     await expect(page).toHaveURL(/\?count=48$/);
-    await expect(more(page)).toHaveCount(0);
+    // A long-lived stand holds more than 48 experts, so a further portion may follow.
+    await expect(cards(page).nth(24)).toBeVisible();
     const all = await cards(page).count();
-    expect(all).toBeGreaterThan(24);
+    expect(all).toBeLessThanOrEqual(48);
     expect((await names(page).allTextContents()).slice(0, 24)).toEqual(first);
     await expect(cards(page).nth(24)).toBeFocused();
 

@@ -40,9 +40,10 @@ it("4068: apply needs the owner's word, a full SHA and one base64 ciphertext lin
   assert.equal(job.steps.indexOf(check), 0, "the first step");
 });
 
-it("4068: no workflow secret or input carries a data-box value: the ssh key pair only", () => {
+it("4068: no workflow secret or input carries a data-box value: the ssh keys and the host key only", () => {
   const text = read("data-secret.yml");
   assert.deepEqual([...new Set(text.match(/secrets\.[A-Z_]+/g))].sort(), [
+    "secrets.PROD_READ_SSH_KEY",
     "secrets.PROD_SSH_KEY",
     "secrets.PROD_SSH_KNOWN_HOSTS",
   ]);
@@ -87,9 +88,13 @@ it("4554: a successful apply re-bundles the recovery keys and then checks them i
     assert.equal(called.needs, needs, verb);
     assert.equal(called.if, "inputs.action == 'apply'", verb);
     assert.deepEqual(called.with, { verb }, verb);
-    // PROD_READ_SSH_KEY is a secret of the Environment production-read, which the
-    // called job names itself: the caller passes no secret at all.
-    assert.equal(called.secrets, undefined, verb);
+    // #4933: a called workflow gets only the secrets its caller passes, an Environment
+    // secret included. By name, never `inherit`, which hands over every repo secret.
+    assert.deepEqual(
+      called.secrets,
+      { PROD_READ_SSH_KEY: "${{ secrets.PROD_READ_SSH_KEY }}" },
+      verb,
+    );
   }
   assert.deepEqual(Object.keys(wf.jobs), [
     "data-secret",

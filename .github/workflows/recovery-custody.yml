@@ -36,14 +36,18 @@ on:
         default: recovery-check
   # data-secret.yml calls it after a successful apply (#4554): recovery-bundle, then
   # recovery-check. A called run sees the caller's event (workflow_dispatch), so the
-  # verb step runs it as a dispatch; its job names production-read itself, whose
-  # Environment secret PROD_READ_SSH_KEY it reads — the caller passes none.
+  # verb step runs it as a dispatch; its job names production-read itself, but
+  # that Environment's secret PROD_READ_SSH_KEY resolves to an empty string unless the
+  # caller passes it by name.
   workflow_call:
     inputs:
       verb:
         description: "recovery-bundle or recovery-check."
         required: true
         type: string
+    secrets:
+      PROD_READ_SSH_KEY:
+        required: true
 
 permissions:
   contents: read
@@ -86,6 +90,10 @@ jobs:
           PROD_READ_SSH_KEY: ${{ secrets.PROD_READ_SSH_KEY }}
           PROD_SSH_KNOWN_HOSTS: ${{ vars.PROD_SSH_KNOWN_HOSTS }}
         run: |
+          if [ -z "$PROD_READ_SSH_KEY" ]; then
+            echo "::error::PROD_READ_SSH_KEY is empty: the secret is missing from Environment production-read, or the calling workflow did not pass it"
+            exit 1
+          fi
           umask 077
           dir="$RUNNER_TEMP/prod-read-ssh"
           mkdir -p "$dir"

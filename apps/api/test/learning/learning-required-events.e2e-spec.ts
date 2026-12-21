@@ -515,7 +515,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         courseEditor,
       );
       expect(same.status, JSON.stringify(same.body)).toBe(200);
-      expect(await ruleChanges(c)).toHaveLength(2);
+      expect(await ruleChanges(c)).toHaveLength(3);
     });
 
     it("024 EARS-65: the dialog counts what the save does; «keep» keeps the credit of the course alone", async () => {
@@ -1213,6 +1213,36 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect((await status(d, c.courseId)) === "done", name).toBe(keeps);
         expect(await kept(d), name).toEqual(keeps ? [c.courseId] : []);
       }
+    });
+
+    it("024 EARS-31: a mark withdrawn between a «keep» change and its recompute still takes the completion back", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent();
+      await added(c.lessonId, event);
+      await settled(c);
+      const d = await finisher(c);
+      const reg = await attend(d, event);
+      expect(await status(d, c.courseId)).toBe("done");
+      const transaction = deps.transaction.bind(deps);
+      const spy = vi.spyOn(deps, "transaction");
+      await meanwhile(
+        async () => {
+          spy.mockImplementationOnce(async (run) => {
+            await marks.setAttendance(event, reg, DAY, false);
+            return transaction(run);
+          });
+        },
+        () =>
+          setRules(h, "course", c.courseId, {
+            "club.onlinePresenceShare": 60,
+          }),
+        "finishRules",
+      );
+      await settled(c);
+      spy.mockRestore();
+      expect(await factsOf(d, "event-attended-withdrawn")).toHaveLength(1);
+      expect(await status(d, c.courseId)).not.toBe("done");
+      expect(await kept(d)).toEqual([]);
     });
 
     it("024 EARS-65: a last step still being saved when the change commits is waited for and kept", async () => {

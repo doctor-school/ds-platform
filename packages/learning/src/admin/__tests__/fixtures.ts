@@ -171,7 +171,6 @@ export function course(
     id: AID.course,
     schoolId: AID.school,
     projectId: AID.project,
-    requirementsAuthority: "course-editor",
     slug: "ekg",
     title: "ЭКГ с нуля",
     state: "draft",

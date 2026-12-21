@@ -6,13 +6,11 @@
 const BY_CONTENT_TYPE: Record<string, string> = {
   "application/pdf": "PDF",
   "application/msword": "DOC",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-    "DOCX",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "DOCX",
   "application/vnd.ms-excel": "XLS",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "XLSX",
   "application/vnd.ms-powerpoint": "PPT",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation":
-    "PPTX",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PPTX",
   "application/zip": "ZIP",
   "text/plain": "TXT",
   "text/csv": "CSV",

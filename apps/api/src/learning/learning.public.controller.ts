@@ -9,10 +9,7 @@ import {
 } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import { type DrizzleHandle } from "@ds/db";
-import {
-  LearningDoctorService,
-  LearningServerError,
-} from "@ds/learning/server";
+import { LearningDoctorService, LearningServerError } from "@ds/learning/server";
 import {
   CANONICAL_UUID_REGEX,
   type LearningCoursePath,
@@ -80,7 +77,10 @@ export class LearningPublicController {
     @Param("courseSlug") courseSlug: string,
     @Req() req: FastifyRequest,
   ): Promise<LearningCoursePath> {
-    return this.learning.path(courseSlug, await optionalPersonId(this.db, req));
+    return this.learning.path(
+      courseSlug,
+      await optionalPersonId(this.db, req),
+    );
   }
 
   @Get("lessons/:lessonId")

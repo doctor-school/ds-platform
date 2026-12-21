@@ -346,11 +346,9 @@ export function kindLabelError(args) {
 
 /**
  * Validate the track-label requirement (#1583): exactly ONE `track:*` label,
- * drawn from TRACK_LABELS. The track is the product axis (academy ↔ doctor
- * showcase ↔ shared platform ↔ the old platform's migration (closes with the
- * move) ↔ accepted requests); the milestone is the track release and
- * the epic Issue is a closable container — a track never gets an evergreen
- * epic. Returns null when valid, else the error message to die with.
+ * drawn from TRACK_LABELS. The track is the product or maintenance axis,
+ * independent of the milestone and the closable epic container.
+ * Returns null when valid, else the error message to die with.
  * @param {string[]} args  the gh passthrough
  * @returns {string|null}
  */

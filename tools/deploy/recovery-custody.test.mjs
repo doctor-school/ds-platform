@@ -3,7 +3,13 @@
 // «Automated custody (CI)»). The repository is public: the job log is public.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, it, test } from "node:test";
@@ -135,6 +141,7 @@ describe("3662: recovery-custody.yml", () => {
           type: "string",
         },
       },
+      secrets: { PROD_READ_SSH_KEY: { required: true } },
     });
     // In a called workflow github.event_name is the caller's (data-secret.yml's
     // workflow_dispatch) and inputs.verb is the caller's `with.verb`: the verb step
@@ -183,6 +190,46 @@ describe("3662: recovery-custody.yml", () => {
       "no artifact",
     );
     assert.match(text, /check-capabilities/);
+  });
+  it("4933: an empty read key fails the write step by name, before any ssh; a present one is written and never printed", () => {
+    const step = WORKFLOW.jobs.custody.steps.find(
+      (s) => s.name === "Write the ssh key",
+    );
+    const dir = mkdtempSync(join(tmpdir(), "recovery-custody-"));
+    const run = (key) =>
+      spawnSync("bash", ["-e", "-c", step.run], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          RUNNER_TEMP: dir.replaceAll("\\", "/"),
+          PROD_READ_SSH_KEY: key,
+          PROD_SSH_KNOWN_HOSTS: "host ssh-ed25519 AAAA",
+        },
+      });
+    const keyFile = join(dir, "prod-read-ssh", "key");
+    try {
+      const empty = run("");
+      assert.equal(empty.status, 1, empty.stderr);
+      assert.match(
+        empty.stdout,
+        /^::error::.*PROD_READ_SSH_KEY.*production-read/,
+      );
+      assert.equal(existsSync(keyFile), false);
+
+      const present = run("fake-key-line-1\nfake-key-line-2");
+      assert.equal(present.status, 0, present.stderr);
+      assert.equal(present.stdout + present.stderr, "");
+      assert.equal(
+        readFileSync(keyFile, "utf8"),
+        "fake-key-line-1\nfake-key-line-2\n",
+      );
+      assert.equal(
+        readFileSync(join(dir, "prod-read-ssh", "known_hosts"), "utf8"),
+        "host ssh-ed25519 AAAA\n",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
   it("never prints the box's raw output: every ssh call redirects stdout and stderr to files", () => {
     for (const step of WORKFLOW.jobs.custody.steps.filter((s) =>

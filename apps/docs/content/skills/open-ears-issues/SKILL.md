@@ -48,7 +48,7 @@ mode: inline
    pnpm issue:create \
      --parent <parent-issue> \
      --title "[NNN] EARS-N: <description>" \
-     --label "feature,feature:NNN-<slug>,kind:ears-handler,agent-ready,source:spec,track:<academy|doctor|platform|migration|requests>" \
+     --label "feature,feature:NNN-<slug>,kind:ears-handler,agent-ready,source:spec,track:<academy|doctor|platform|migration|requests|dependencies>" \
      --body "Spec: apps/docs/content/specs/features/NNN-<slug>/. Parent: #<parent-issue>."
    ```
 

@@ -24,10 +24,12 @@ import {
  */
 function fakeRunner({
   issues = {},
+  branch = "",
   diff = null,
   root = null,
 }: {
   issues?: Record<number, { title?: string; body?: string; labels?: unknown[] }>;
+  branch?: string;
   diff?: { status: number; stdout: string } | null;
   root?: { status: number; stdout: string } | null;
 }) {
@@ -48,6 +50,8 @@ function fakeRunner({
         if (root === null) return { status: 1, stdout: "", stderr: "not a git repo" };
         return { status: root.status, stdout: root.stdout, stderr: "" };
       }
+      if (args[2] === "branch" && args[3] === "--show-current")
+        return { status: 0, stdout: branch + "\n" };
       // `-C <wt> diff --name-only …`
       if (diff === null) return { status: 1, stdout: "", stderr: "no such ref" };
       return { status: diff.status, stdout: diff.stdout, stderr: "" };
@@ -119,6 +123,7 @@ describe("dispatch-brief harness bindings", () => {
   const issue = {
     issueNumber: 4915,
     title: "fix: preserve scope",
+    labels: ["bug"],
     repoRoot: "C:/Dev Projects/ds-platform",
     seededFiles: ["tools/gh/dispatch-brief.mjs"],
   };
@@ -144,6 +149,34 @@ describe("dispatch-brief harness bindings", () => {
     expect(renderBrief(codex)).not.toContain("## Extraction contract");
     const body = "**Reuse:** extract-from: apps/portal/components/unit.tsx (#123)";
     expect(renderBrief({ ...codex, body })).toContain("## Extraction contract");
+  });
+
+  it("uses task:worktree's kind and tag rules before the checkout exists", () => {
+    const brief = renderBrief({
+      codex: true,
+      issueNumber: 4828,
+      title: "[031] EARS-9,11..15,17: the experts catalogue on the list module",
+      labels: ["kind:ears-handler"],
+    });
+    expect(brief).toContain("feat/4828-ears-9-11-15-17-the");
+    expect(brief).toContain("label `feature`");
+  });
+
+  it.each([
+    ["tooling/4915-manual-slug", true],
+    ["tooling/49150-wrong-issue", false],
+    ["", false],
+  ] as const)("only seeds Codex from an assigned issue branch (%s)", (branch, valid) => {
+    const runner = fakeRunner({
+      branch,
+      issues: { 4915: { title: "renamed", labels: ["tooling"] } },
+      diff: { status: 0, stdout: "tools/gh/existing.mjs\n" },
+    });
+    const args = { issueNumber: 4915, codex: true };
+    const state = gatherState({ ...args, runner, worktreeExists: true });
+    const brief = renderBrief({ ...args, ...state });
+    expect(brief).toContain(valid ? branch : "tooling/4915-renamed");
+    expect(brief.includes("tools/gh/existing.mjs")).toBe(valid);
   });
 
   it("keeps Claude attribution and context limits outside Codex", () => {
@@ -246,6 +279,7 @@ describe("dispatch-brief gatherState() with an injected runner", () => {
     const wt = root + "/.claude/worktrees/4915";
     const runner = fakeRunner({
       root: { status: 0, stdout: wt + "\n" },
+      branch: "tooling/4915-original",
       diff: { status: 0, stdout: "tools/gh/dispatch-brief.mjs\n" },
     });
     const state = gatherState({ issueNumber: 4915, runner, codex: true, worktreeExists: true });

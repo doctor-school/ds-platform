@@ -24,6 +24,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import {
+  branchName,
+  branchPrefixFromLabels,
+  slugifyTitle,
+  worktreeRelPath,
+} from "../dev/task-worktree.mjs";
 import { isCodex } from "../hooks/harness.mjs";
 
 const MAX_BUFFER = 16 * 1024 * 1024;
@@ -127,7 +133,7 @@ export function defaultRunner() {
  * Best-effort gather of the Issue + git state used to seed the brief. Never
  * throws: a `gh`/`git` failure yields `null`/`[]` fields the renderer degrades on.
  * @param {{issueNumber: string|number, runner: {gh: Function, git: Function}, worktreeExists?: boolean, codex?: boolean}} args
- * @returns {{title: string|null, body: string, labels: string[], seededFiles: string[], worktreeChanged: string[], repoRoot: string|null}}
+ * @returns {{title: string|null, body: string, labels: string[], seededFiles: string[], worktreeChanged: string[], repoRoot: string|null, assignedBranch: string|null}}
  */
 export function gatherState({ issueNumber, runner, worktreeExists, codex = false }) {
   let title = null;
@@ -168,9 +174,18 @@ export function gatherState({ issueNumber, runner, worktreeExists, codex = false
 
   // Seed changed files from the worktree diff against origin/main, if present.
   let worktreeChanged = [];
-  const relative = `.claude/worktrees/${issueNumber}`;
+  const relative = worktreeRelPath(issueNumber);
   const wt = codex && repoRoot ? `${repoRoot}/${relative}` : relative;
-  if (worktreeExists ?? existsSync(wt)) {
+  const present = worktreeExists ?? existsSync(wt);
+  let assignedBranch = null;
+  if (codex && present) {
+    // An explicit slug or a renamed issue can differ from today's derived name.
+    const current = runner.git(["-C", wt, "branch", "--show-current"]);
+    const name = current.stdout.trim();
+    if (current.status === 0 && name.split("/")[1]?.startsWith(`${issueNumber}-`))
+      assignedBranch = name;
+  }
+  if (present && (!codex || assignedBranch)) {
     const d = runner.git([
       "-C",
       wt,
@@ -186,7 +201,7 @@ export function gatherState({ issueNumber, runner, worktreeExists, codex = false
     }
   }
 
-  return { title, body, labels, seededFiles, worktreeChanged, repoRoot };
+  return { title, body, labels, seededFiles, worktreeChanged, repoRoot, assignedBranch };
 }
 
 /** Render a markdown bullet list, or a single `<fill …>` placeholder when empty. */
@@ -198,7 +213,7 @@ function bulletsOrPlaceholder(items, placeholder) {
 /**
  * Render the ready-to-edit dispatch brief. Pure — all state is passed in, so the
  * unit test drives it with fixtures.
- * @param {{issueNumber: string|number, title: string|null, labels?: string[], seededFiles?: string[], worktreeChanged?: string[], repoRoot?: string|null, codex?: boolean, body?: string}} args
+ * @param {{issueNumber: string|number, title: string|null, labels?: string[], seededFiles?: string[], worktreeChanged?: string[], repoRoot?: string|null, codex?: boolean, body?: string, assignedBranch?: string|null}} args
  * @returns {string}
  */
 export function renderBrief({
@@ -210,13 +225,14 @@ export function renderBrief({
   repoRoot = null,
   codex = false,
   body = "",
+  assignedBranch = null,
 }) {
   const n = String(issueNumber);
   const displayTitle = title || `<fill: Issue #${n} title>`;
-  const prefix = deriveBranchPrefix(title || "", labels);
-  const slug = title ? slugify(title) : "<fill-slug>";
-  const branch = `${prefix}/${n}-${slug}`;
-  const wt = `.claude/worktrees/${n}`;
+  const prefix = codex ? branchPrefixFromLabels(labels) : deriveBranchPrefix(title || "", labels);
+  const slug = codex ? slugifyTitle(title) : title && slugify(title);
+  const branch = assignedBranch ?? branchName(prefix, n, slug || "<fill-slug>");
+  const wt = worktreeRelPath(n);
   // Real repo root when known; else a `<fill …>`-style placeholder — never a
   // machine-specific literal (AGENTS.md §6 / dev-stand.md forbid hardcoded paths).
   const root = repoRoot || "<repo-root>";
@@ -332,12 +348,7 @@ function main() {
     renderBrief({
       issueNumber: issueArg,
       codex,
-      body: state.body,
-      title: state.title,
-      labels: state.labels,
-      seededFiles: state.seededFiles,
-      worktreeChanged: state.worktreeChanged,
-      repoRoot: state.repoRoot,
+      ...state,
     }),
   );
   process.exit(0);

@@ -372,6 +372,7 @@ test("2981: every `${VAR:?}` the api-prod compose requires is rendered by every 
   assert.deepEqual(
     composeCalls.map((line) => line.trim()),
     [
+      "sudo docker compose up -d --wait --wait-timeout ${IDP_CORE_WAIT_S} zitadel </dev/null",
       "sudo docker compose --profile migrate run --rm migrate </dev/null",
       "sudo docker compose up -d",
       "sudo docker compose up -d --force-recreate",

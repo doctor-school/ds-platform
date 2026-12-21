@@ -65,8 +65,8 @@
 //   data-prod   verify cluster/artifacts → up immutable images (no build/pull)
 //   checkpoint  pgbackrest pre-migrate incr backup  (DSO-129 — BEFORE migrate)
 //   api-prod    pull the recorded `main`/`hotfix/*` digests (resolved in pre-flight, #2981)
-//               as ds-<image>:<sha> → boot-verify → migrate → up -d (verify set
-//               derived from the TARGET tree's compose, #1896); nothing is built
+//               as ds-<image>:<sha> → boot-verify → IdP core healthy → migrate → up -d
+//               (verify set derived from the TARGET tree's compose, #1896); nothing is built
 //   config      compare running bind mounts; restart only stale consumers (#1175)
 //   retention   keep the last 3 SHA-tagged images per repo  (DSO-127)
 //   smoke       tools/deploy/smoke-prod.mjs --expect-sha <sha>  (DSO-128)
@@ -852,8 +852,19 @@ echo "retained ds-api tags:"; sudo docker images ds-api --format '  {{.Tag}} ({{
 }
 
 /**
+ * How long a release waits for the IdP core alone to turn healthy (#4898): longer than
+ * the core's own healthcheck can take to call it unhealthy, so that verdict ends the
+ * wait and this bound only stops a hang.
+ */
+export const IDP_CORE_WAIT_S = 600;
+
+/**
  * The prod migrate + swap. The migrate image is the recorded `api-migrate` digest
  * tagged with the same SHA, so nothing is (re)built: no `--build`.
+ * #4898: the IdP core comes first and alone. A new core migrates its own database
+ * before it is healthy, and `up -d` of the whole stack stops the api and the storefronts
+ * before it waits for that. Alone, it leaves them serving; a core that does not turn
+ * healthy fails the step here, with ds_prod not migrated. An unchanged core is a no-op.
  * `</dev/null`: compose run attaches the container's stdin by default — never let
  * it read this shell's stdin (see REMOTE_BASH; defense in depth).
  * A redeploy swaps with `recreateScript()` instead: `up -d` recreates a container
@@ -863,6 +874,8 @@ echo "retained ds-api tags:"; sudo docker images ds-api --format '  {{.Tag}} ({{
  */
 export function migrateAndUpScript() {
   return `cd ${API_COMPOSE}
+echo '── zitadel up, alone, until healthy ──'
+sudo docker compose up -d --wait --wait-timeout ${IDP_CORE_WAIT_S} zitadel </dev/null
 echo '── migrate (drizzle-kit; idempotent) ──'
 sudo docker compose --profile migrate run --rm migrate </dev/null
 echo '── up -d ──'
@@ -2672,8 +2685,8 @@ async function deploy(hotfixRef = null, local = null) {
     );
   }
 
-  // ORDER (#1410): pull → boot-verify → migrate → up -d. The recorded app images
-  // are pulled and PROVEN TO BOOT before the database is migrated and before any
+  // ORDER (#1410): pull → boot-verify → IdP core (#4898) → migrate → up -d. The
+  // recorded app images are pulled and PROVEN TO BOOT before the database is migrated and before any
   // container is swapped, so a #1407-class non-booting image aborts the deploy
   // with prod untouched — no 502, and no migration applied for an image that was
   // never going to serve. (The pre-migrate pgbackrest checkpoint above still
@@ -2727,10 +2740,10 @@ ${deployShaEnvScript(sha)}
     step("api-prod: up -d --force-recreate (redeploy: no migrate)");
     await boxStep(API_PROD, sha, "recreate", recreateScript(), "api-prod redeploy");
   } else {
-    step("api-prod: migrate → up -d");
+    step("api-prod: IdP core healthy → migrate → up -d");
     await boxStep(API_PROD, sha, "migrate", migrateAndUpScript(), "api-prod deploy");
   }
-  ok(redeploy ? "up -d --force-recreate" : "migrate + up -d", t);
+  ok(redeploy ? "up -d --force-recreate" : "IdP core + migrate + up -d", t);
 
   step("api-prod: apply bind-mounted Caddy + Centrifugo configs (#1175)");
   t = Date.now();

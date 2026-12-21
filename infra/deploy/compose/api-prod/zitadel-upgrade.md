@@ -5,51 +5,15 @@ Issue: [#4898](https://github.com/doctor-school/ds-platform/issues/4898).
 green `main` ships itself. So that PR is merged only on the owner's word, given for this
 upgrade.
 
-| Where          | Core and Login pin | Home of the pin                                                       |
-| -------------- | ------------------ | --------------------------------------------------------------------- |
-| Dev stand      | 4.22.1             | `infra/dev-stand/compose.core.yml`, `.env.example`                    |
-| CI (core only) | 4.22.1             | `.github/workflows/ci.yml`, `.github/workflows/public-feed-entry.yml` |
-| Stage          | 4.22.1             | `infra/deploy/compose/stg-infra/compose.yml`                          |
-| Production     | 4.22.1             | `infra/deploy/compose/api-prod/compose.yml`                           |
+Something is wrong now: «If the release fails», then «Recovery».
 
-A pin in git is not a running container. Production runs 4.17.3 until the release that
-carries the pin; the dev stand and stage change only when somebody recreates `idp` and
-`idp-login` there (stage: done 2026-12-18). The images are the unmodified upstream
-[4.22.1 release](https://github.com/zitadel/zitadel/releases/tag/v4.22.1), core and
-Login always together. An `IDP_LOGIN_IMAGE` set on a stand overrides its Login pin, so
-check it before the upgrade.
+**[observed]** means seen running in a rehearsal
+([upgrade](https://github.com/doctor-school/ds-platform/issues/4898#issuecomment-7833540624),
+[recovery](https://github.com/doctor-school/ds-platform/issues/4898#issuecomment-7906860955)) or on stage; **[source]** means read in the Zitadel source at
+`v4.22.1`; **[inferred]** means concluded and not observed running; **[unconfirmed]** marks
+a command that has not been run in this form: check it before using it.
 
-Manifest digests of the `v4.22.1` tags (ghcr.io, read 2026-12-18):
-
-- Core: `sha256:51439038cac3dfeaf866581875ef38152538cc9068f66eed8066581f303cb228`
-- Login: `sha256:a2a4cf615afddd950d775678c3dcde034f627ffecbfe325f8c9659972703e209`
-
-Below, **[observed]** means seen running in a rehearsal (last section) or on stage;
-**[source]** means read in the Zitadel source at `v4.22.1`; **[inferred]** means concluded
-and not observed running; **[unconfirmed]** marks a command that has not been run in this
-form: check it before using it.
-
-## Why this upgrade
-
-4.17.3 gives an event the start time of its transaction as its position. When two
-transactions overlap and the first to start commits last, the users projection skips
-its event: the account exists and is never listed (#4894). Upstream fixed this in two
-parts, and **one upgrade switches on only the first**:
-
-1. **The position is the clock time of the write** (setup step 81 [source]). It is
-   active from the first start of 4.22.1. With only this part on, forced overlaps no
-   longer lost an account [observed].
-2. **The projection resumes by sort key instead of position plus offset.** The
-   repeatable step `projection_cursor_finalize` switches it on only when the recorded
-   Zitadel version **changes** [source]. The first run of 4.22.1 just records its
-   version, so this part starts with the next version bump. The step has no entry in
-   `cmd/setup/steps.yaml` [source], so an environment variable does not force it
-   [inferred].
-
-The upgrade brings no lost account back. The projection is not rebuilt, and rows that
-are missing stay missing [observed].
-
-## What must be true before
+## Before the release
 
 1. **`ds-bootstrap` holds `IAM_LOGIN_CLIENT`.** 4.22.1 always checks the `session.link`
    permission when a session is linked to an auth request, and by default only this
@@ -60,83 +24,101 @@ are missing stay missing [observed].
    check, and a refusal looks like a wrong password in our API [source].
 3. **The WAL archive restores.** The way back is a point-in-time restore of pgBackRest
    (Recovery, step 4), so no dump is taken by hand: the release takes an incremental
-   backup before it swaps, and WAL covers the time from there to the swap. Require a
+   backup, and WAL covers the time from there to the start of the new core. Require a
    recent green `rehearse-restore` drill (`infra/deploy/RECOVERY.md` §3).
 4. **ds-data-prod has room** for a copy of the whole cluster, the dump and a second
    `zitadel` database: at least the headroom of `RECOVERY.md` §3.2 step 2 plus the size
    of `zitadel`. About 67 GB was free on 2026-12-21.
 
-**Production sets no cookie secret for the Login.** Without
-`ZITADEL_SESSION_COOKIE_SECRET` the Login derives its cookie key from its PAT, which is
-already a root-provisioned 0400 file. `/ui/v2/login/ready` answers 200 and a hosted
-sign-in works that way [observed]. The warning `ZITADEL_SESSION_COOKIE_SECRET is not set`
-at its start is expected. Changing the PAT signs people out of the hosted Login. Upstream
-calls this fallback deprecated and will remove it: once a version requires the secret, it
-goes into its own root:root 0600 file under `/etc/ds-platform`, loaded by `env_file` on
-`zitadel-login` only, never into the compose `.env`, which every release rewrites without
-keeping it root-only. Stage and dev keep their `IDP_LOGIN_SESSION_COOKIE_SECRET`.
-
 Production held 1 and 2 on 2026-12-21: the IdP converge of the 05:33Z release logged
 `IAM_LOGIN_CLIENT already granted to ds-bootstrap` and
 `login-policy sweep: allowUsernamePassword=true`. The converge runs in every release,
-against the old core and before the swap, so the upgrade release re-reads both. The lines
-are in Loki under `{host="api-prod",source="journald"}`.
+against the old core and before the new one starts, so the upgrade release re-reads both.
+The lines are in Loki under `{host="api-prod",source="journald"}`.
 
-## When to ship
+Ship at a quiet hour, with no live broadcast on, on the owner's word at the merge. Ask in
+the same message for the word «стоп релизы» in case the recovery is needed (Recovery,
+step 1). Merge nothing else until the checks of «After the release» are done.
 
-At a quiet hour, with no live broadcast on, on the owner's word at the merge. Ask in the
-same message for the word «стоп релизы» in case the recovery is needed (Recovery, step 1).
-Merge nothing else until the checks below are done.
+## What the release does, and what is down
 
-The release runs: pgBackRest backup → pull → boot check → IdP converge → our migrations →
-`docker compose up -d`, which starts 4.22.1 and its setup → verify → smoke → bake
-(`tools/deploy/prod.mjs`). A failure from the migrations on dispatches the automatic
-rollback. **That rollback does not bring 4.17.3 back**: it ships no compose file, so
-Zitadel stays on 4.22.1 and only our own images return.
-
-## During the upgrade: sign-in is down
+pgBackRest backup → pull → boot check → IdP converge → **the core alone: 4.22.1 starts,
+runs its setup, and the release waits until it is healthy** → our migrations →
+`docker compose up -d` (the app images and the hosted Login) → verify → smoke → bake
+(`migrateAndUpScript` in `tools/deploy/prod.mjs`).
 
 `start-from-init` runs all setup steps before the core serves a request [source], and
-production runs one core container. So **all sign-in, registration and token refresh are
-down for the whole setup**, not for a restart.
+production runs one core container. While it is not serving:
 
-Measured on stage, 2026-12-18, with a `zitadel` database of 10 GB and about 145,000
-accounts, far larger than production's:
+| What                                                                 | State                                                                                                               |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Both storefronts, the admin app, the API                             | keep running on the previous release [observed with a model of this compose file, Compose 2.29, 2.40, 5.8]          |
+| Somebody already signed in                                           | stays signed in: the API reads the session from its own store (`apps/api/src/auth/session/session-auth.hook.ts:52`) |
+| Sign-in, registration, e-mail and SMS codes, password reset, Console | down                                                                                                                |
+| A call of `POST /v1/auth/refresh`                                    | **ends that session**, see below                                                                                    |
 
-| What                               | Result                                                                           |
-| ---------------------------------- | -------------------------------------------------------------------------------- |
-| Core start with setup              | 53 s                                                                             |
-| Whole sign-in outage               | 8 min, about 5 of them a check of the dump by hand, which production has no more |
-| `unmatched_by_type` in the log     | `map[user_grant:1]`, no `usernames`: no account was lost                         |
-| Accounts before and after          | equal                                                                            |
-| `--check-accounts` (2026-12-21)    | 46,343 imported accounts checked, 0 missing                                      |
-| Full stage suite (2026-12-21)      | green; the four main IdP calls as fast as on 4.17.3 or faster on average         |
-| Console and hosted Login (browser) | wrong password refused, right password opens the Console                         |
+Stage needed 53 s for the core start with setup, on a `zitadel` database of 10 GB and about
+145,000 accounts, far larger than production's; no account was lost [observed]. After it
+the app containers are replaced as in every release.
+
+**Token refresh signs out.** When the IdP does not answer, the API counts the refresh as
+failed, deletes the session and clears the cookie
+(`apps/api/src/sign-in-host/storefront-oidc.idp.ts:176`,
+`apps/api/src/auth/session/session.service.ts:177-184`,
+`apps/api/src/auth/auth.controller.ts:281`). No storefront or admin code in this repository
+calls that route, only the browser tests do, so nobody is expected to be signed out by the
+upgrade [inferred].
 
 Compose calls the core unhealthy after about three minutes (60 s start period, then 12
-checks 10 s apart), and Login waits for a healthy core. An `up` can therefore report a
-failure while setup still runs [inferred]. Read the core's log before acting on it, and
-do not stop a running setup.
+checks 10 s apart), or as soon as its container exits, and the release then stops. Setup
+may still be running at that moment [inferred].
 
-### Known change: a password sign-in right after account creation
+## If the release fails
 
-On 4.22.1 a password sign-in by e-mail within the first seconds of an account's life can
-answer 404 `QUERY-Dfbg2`, which our API reports as a wrong password. On stage (n = 20)
-the first try worked 2 times; it took 1.13 s at the median and 1.79 s at worst
-[observed]; 2.7 s was the worst in the rehearsal. The cause: the look-up of a session's
-user by login name triggers the users projection in 4.17.3 and no longer does in 4.22.1
-(`session.go:277` [source]). It passes by itself.
+Read the failed phase first (`gh run view <run-id>`, skill `run-prod-deploy`), then on
+ds-api-prod, in `/home/deploy/ds-platform/infra/deploy/compose/api-prod`, what runs:
+`sudo docker compose ps -a zitadel`. **The live SHA pins 4.17.3 until this release
+succeeds, and again after a rollback.** So the usual answer to a red probe, a redeploy of
+the live SHA, is forbidden in every case below but the first: it ships that pin and starts
+the old core on the migrated database [not tested].
 
-One person can meet it: somebody who registers, leaves the code step and submits the
-password form within about 1–3 s sees "wrong password", and a retry works. The normal
-registration does not: the person enters a mailed code in between, and that mail goes to
-the address just entered, without waiting for the user list [inferred].
+- **Before the phase `migrate`.** 4.17.3 still runs and nothing is rolled back, but from
+  the phase `ship` on the compose file on the box pins 4.22.1. Any `docker compose up -d`
+  of the whole stack now starts the upgrade unannounced and takes the site down for its
+  setup: `data-secret.yml` with `box=api`, or a rollback to an older SHA. Until it is put
+  right nobody runs either. Fix the cause and release again; if that is not soon, redeploy
+  the live SHA (`mode=redeploy`), which ships its own compose file with 4.17.3. That is
+  safe only while 4.17.3 is what runs.
+- **In `migrate`, the core is not healthy.** The previous app containers keep serving,
+  `ds_prod` is not migrated, sign-in is down. The automatic rollback is dispatched and the
+  box refuses it, because the previous SHA is still the running one
+  (`check_behind_live` in `infra/deploy/bin/release-driver`) [inferred]. Run no `up -d` of the whole
+  stack: with the core unhealthy it ends with an error and leaves every container it had
+  to replace created and not started [observed with the model]. Read
+  `sudo docker logs --tail 100 ds-api-prod-zitadel-1`:
+  - setup still runs: do not stop it. Wait for `healthy` in `sudo docker compose ps`, then
+    release the same SHA again;
+  - the core fails: «Recovery». The storefronts can stay up until its step 5.
+- **In `migrate`, after the core is healthy** (our own migration fails). 4.22.1 serves with
+  the previous app. Go forward: fix it on `main` and release.
+- **After the swap, or the bake went red.** The rollback puts our previous images back.
+  **It does not bring 4.17.3 back**: it ships no compose file, so Zitadel stays on 4.22.1.
+
+If app containers are down while the core is not healthy, start them without waiting for it
+[observed with the model; unconfirmed on the box]. First make `DEPLOY_SHA` in `.env` the
+SHA of the app that has to run: a failed release leaves its own there, and its code may
+expect a `ds_prod` that was not migrated. The tag the `api` container carries is in
+`sudo docker inspect ds-api-prod-api-1 --format '{{.Config.Image}}'`.
+
+```bash
+sudo docker compose up -d --no-deps api portal doctor admin login
+```
 
 ## After the release
 
 1. **The setup log.** On the monitoring box (how to query:
    `apps/docs/content/operations/prod-incident-response.md` → Loki), from the start of
-   the swap [unconfirmed; the lines themselves are observed]:
+   the phase `migrate` [unconfirmed; the lines themselves are observed]:
 
    ```logql
    {container="ds-api-prod-zitadel-1"} |~ "initialization started|unique constraint owners backfill complete"
@@ -155,36 +137,8 @@ the address just entered, without waiting for the user list [inferred].
    answers 200 even when the configuration is broken [source]), the
    Console opens after a sign-in, and `/ui/v2/login/register` still refuses registration.
 4. **From now on no SHA that pins 4.17.3 is released**, a hotfix branch cut before the
-   upgrade included: it would start the old core on the migrated database [not tested].
-
-## After the upgrade: repair lost accounts before the next version bump
-
-**Order: this upgrade → the repair → any later Zitadel version.** N from the setup log
-equalled the number of lost accounts in both rehearsal runs (2 and 79) [observed]. The
-log gives the count, not the accounts. Settle all N before the next bump.
-
-On each environment that holds imported accounts, run the import with `--check-accounts`
-after this upgrade and before the next bump; stage is done
-(`apps/api/src/old-platform-migration/people/README.md` → «Accounts the IdP made and
-does not list»).
-
-Why the order matters:
-
-- Step 79 writes an owner onto each reserved username by joining the users projection.
-  A lost account is not in that projection, so its username keeps no owner [source].
-- On the first run deletes still release a username by its key [source], and deleting a
-  lost account and creating it again with the same address works [observed]. The
-  **second** version that runs, or
-  `ZITADEL_BACKFILLUNIQUECONSTRAINTOWNERS_FORCEFINALIZE=true`, makes deletes release by
-  owner only [source].
-- The repair deletes the lost user and creates it again with the same address. After
-  that switch the delete would leave the address reserved, the create would answer 409,
-  and the address would stay blocked [inferred].
-
-Never set that variable before the repair is done. `--check-accounts` covers only the
-accounts the import owns. If it finds fewer than N, the rest were lost elsewhere, for
-example from an ordinary registration: each needs its own look-up by id and must be
-repaired before the next bump as well.
+   upgrade included, and none is redeployed: it would start the old core on the migrated
+   database [not tested].
 
 ## Recovery: the state before the upgrade, in a new database
 
@@ -192,11 +146,11 @@ Setup migrates the `zitadel` database. Going back to the 4.17.3 image does **not
 that, and neither does an application rollback (`deploy-prod.yml` `mode=rollback`,
 `pnpm deploy:prod --rollback`). Restoring the whole cluster would rewind `ds_prod` too.
 
-So the state just before the swap is restored into a throw-away copy, only `zitadel` is
+So the state just before 4.22.1 started is restored into a throw-away copy, only `zitadel` is
 dumped from it, and the dump goes into a **new database, `zitadel_r1`, in the same
 cluster**. 4.17.3 is pointed at that name. What this gives:
 
-- Accounts made between the release's backup and the swap are kept: WAL carries them
+- Accounts made between the release's backup and that start are kept: WAL carries them
   [observed].
 - The migrated `zitadel` database is not touched [observed], so diagnosis can go on and
   step 3 can read it.
@@ -208,7 +162,8 @@ cluster**. 4.17.3 is pointed at that name. What this gives:
 Box steps run under the `breakglass` key, which the owner holds
 (`infra/deploy/RECOVERY.md` → «Who runs it»). On ds-api-prod compose commands run in
 `/home/deploy/ds-platform/infra/deploy/compose/api-prod`; the services are `zitadel`
-(core), `zitadel-login` (hosted Login) and `api`.
+(core), `zitadel-login` (hosted Login) and `api`. «The swap» below is the first start of
+4.22.1.
 
 ### 1. Stop releases
 
@@ -229,21 +184,26 @@ the file on the box pins.
    in any mode, every unfinished `Box secret api …` run
    (`gh run list --workflow data-secret.yml --limit 5`), and a break-glass
    `pnpm deploy:prod` on a workstation, which no run list shows: ask the other sessions.
-   A step on the box can outlive its run, so finish on ds-api-prod with
-   `sudo ds-release check prod`: it names a step that still runs. Go to step 2 only when
-   nothing is left.
+   Look for a running `prod-observe.yml` (`rehearse`, `rehearse-restore`) and
+   `data-secret.yml` without `box` too. A step on a box can outlive its run, so finish with
+   `sudo ds-release check prod` on ds-api-prod **and on ds-data-prod**: it names a step
+   that still runs. Go to step 2 only when nothing is left.
 4. **The ban.** Until step 7.3 is met nobody dispatches `deploy-prod.yml` in any mode or
-   `data-secret.yml` with `box=api`, and nobody runs break-glass `pnpm deploy:prod`,
-   with or without `--rollback`. The only exception is the release of step 7.2. The ban
+   `data-secret.yml` for either box, and nobody runs break-glass `pnpm deploy:prod`,
+   with or without `--rollback`. Until step 4 is finished nobody dispatches
+   `prod-observe.yml` with `rehearse` or `rehearse-restore`. On ds-data-prod the secret
+   change recreates `postgres` and `pgbackrest`, and a rehearsal takes the memory and disk
+   the copy needs. The only exception is the release of step 7.2. The ban
    includes the redeploy that a red health probe normally allows without a fresh word:
    tell the other sessions.
 
-### 2. Stop the writers
+### 2. Stop the IdP
 
-On ds-api-prod: `sudo docker compose stop api zitadel-login zitadel`. Both storefronts
-and the admin app lose their API until step 6. Stop a running account import as well. If
-sign-in still works and only something else is wrong, do step 4 first and stop the writers
-after it: the copy does not need them stopped.
+On ds-api-prod: `sudo docker compose stop zitadel-login zitadel`. Stop a running account
+import as well. `api` may stay up until step 5: nothing reaches the IdP's database but the
+core, and people who are signed in keep the site [inferred]. If sign-in still works and only
+something else is wrong, do step 4 first and stop these two after it, before step 3: the
+copy does not need them stopped.
 
 ### 3. Decide about accounts made after the swap
 
@@ -284,9 +244,10 @@ account and its `users` row. Record the decision; do not go on without it.
 
 ### 4. Restore into a new database
 
-On ds-data-prod. The copy is the throw-away restore of `infra/deploy/RECOVERY.md` §3.2,
-which the prod drill runs regularly (`infra/deploy/bin/rehearse-migration.py`), with a
-time target added. **The target** is the time of the first `initialization started` line
+On ds-data-prod. The copy is the throw-away restore of `infra/deploy/RECOVERY.md` §3.2
+with a time target added. The prod drill (`infra/deploy/bin/rehearse-migration.py`) runs
+the same steps regularly; the start command of step 5 is observed on PostgreSQL 17 with a
+primary at `max_connections=100`. **The target** is the time of the first `initialization started` line
 with `version=v4.22.1` («After the release», item 1): the new core writes nothing before
 it [observed]. Do not take the container's `StartedAt`: a restart moves it. Write the
 target as `2026-12-21 08:17:59.510+00`. PostgreSQL refuses the log's own form with `T`
@@ -309,12 +270,13 @@ and `Z`, and the copy does not start [observed].
 
 3. Check the copy before using it [the queries are observed, the names unconfirmed]. The
    log says `recovery stopping before commit`, recovery is over (`f`), and the 4.22.1
-   setup is absent (`0`):
+   setup is absent (`0`). Both step names are needed: 82 runs before 79 [source]:
 
    ```bash
    sudo docker logs ds-recovery-pg 2>&1 | grep -E 'recovery stopping|archive recovery complete'
    sudo docker exec ds-recovery-pg psql -U ds -d zitadel -At -c 'SELECT pg_is_in_recovery()' \
-     -c "SELECT count(*) FROM eventstore.events2 WHERE payload::text LIKE '%79_backfill%'" \
+     -c "SELECT count(*) FROM eventstore.events2 WHERE payload::text LIKE '%79_backfill%'
+         OR payload::text LIKE '%82_current_states_in_tx_order%'" \
      -c 'SELECT count(*), max(created_at) FROM eventstore.events2'
    ```
 
@@ -324,10 +286,11 @@ and `Z`, and the copy does not start [observed].
    ```bash
    DUMP=/run/ds-recovery/zitadel.dump   # tmpfs; use "$SCRATCH" if it does not fit
    sudo sh -c "umask 077; docker exec ds-recovery-pg pg_dump -U ds -Fc zitadel > $DUMP"
-   PG='sudo docker exec -i ds-data-prod-postgres-1'
+   # -i only where data is piped in: with it a psql -c call eats the pasted lines after it
+   PG='sudo docker exec ds-data-prod-postgres-1'
    $PG psql -U ds -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE zitadel_r1 TEMPLATE template0'
    $PG psql -U ds -d postgres -v ON_ERROR_STOP=1 -c 'REVOKE CONNECT ON DATABASE zitadel_r1 FROM PUBLIC'
-   sudo cat "$DUMP" | $PG pg_restore -U ds --exit-on-error -d zitadel_r1
+   sudo cat "$DUMP" | sudo docker exec -i ds-data-prod-postgres-1 pg_restore -U ds --exit-on-error -d zitadel_r1
    $PG psql -U ds -d zitadel_r1 -At -c 'SELECT count(*), max(created_at) FROM eventstore.events2'
    ```
 
@@ -341,23 +304,30 @@ and `Z`, and the copy does not start [observed].
 
 On ds-api-prod [observed in the rehearsal with core and Login; unconfirmed on the box]:
 
-1. In the deployed `compose.yml` set both images back to `v4.17.3` (services `zitadel` and
+1. `sudo docker compose stop api`: its sweep must not meet the restored accounts before the
+   decision of step 3 is applied. From here to step 6 both storefronts and the admin app
+   have no API.
+2. In the deployed `compose.yml` set both images back to `v4.17.3` (services `zitadel` and
    `zitadel-login`) and `ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel_r1`. Never start the
    old core on the migrated database [not tested].
-2. **Read the name twice.** With a name that does not exist Zitadel creates an empty
+3. **Read the name twice.** With a name that does not exist Zitadel creates an empty
    database, sets up a new instance in it and reports itself ready [observed]. Then no
    account exists there, and the sweep of `api` could close the `users` rows. The name must be in
    `SELECT datname FROM pg_database` on ds-data-prod.
-3. `sudo docker compose up -d --force-recreate zitadel zitadel-login`, then
+4. `sudo docker compose up -d --force-recreate zitadel zitadel-login`, then
    `sudo docker compose ps`.
 
 ### 6. Check, then let traffic back
 
 With `api` still stopped, check that a retained operator signs in to the Console through
 the hosted Login and that the Console's list of users is not empty. Apply the decision of
-step 3 to the `users` rows: once `api` runs, its sweep may act on them first. Then
-`sudo docker compose up -d api` and check a retained account's password sign-in,
-an e-mail and an SMS code, and token refresh. Right after a version change the first
+step 3 to the `users` rows: once `api` runs, its sweep may act on them first.
+
+Then start **the whole stack**: a failed release can have left `portal`, `doctor`, `admin`
+and `login` down too. Before it, `DEPLOY_SHA` in `.env` must be the SHA of the app that has
+to run («If the release fails», last paragraph). `sudo docker compose up -d`, then
+`sudo docker compose ps -a`: every service runs. Check a retained account's password
+sign-in, an e-mail and an SMS code, and token refresh. Right after a version change the first
 password attempt can fail; retry before calling it a fault.
 
 ### 7. Return the pin and the name on `main`, then allow releases
@@ -368,6 +338,8 @@ password attempt can fail; retry before calling it a fault.
    - `pg-boundary/agent-ro-boundary.sql`: the `REVOKE` / `GRANT` for `zitadel_r1` as well;
    - the reads of `pnpm prod:case` (`READ_CASE_PY` in `infra/deploy/bin/ds-deploy-entrypoint`):
      `zitadel_r1`. Until then they show the abandoned database;
+   - `infra/deploy/RECOVERY.md` §3.3: `zitadel_r1` in the list of databases a restore must
+     hold, and in the PASS rule. Without it a restore that lacks the live database passes;
    - the lasting rule below, in the skill `run-prod-deploy` and in
      `apps/docs/content/operations/prod-incident-response.md`, where a session reads how
      to redeploy.
@@ -408,76 +380,112 @@ refusal, not a pass.
 
 #### If the release of step 7.2 fails
 
-What the code does to Zitadel [read in the code, not observed]:
+**Never redeploy the live SHA; go forward only.** A rollback, the automatic one included,
+ships no compose file, so Zitadel stays on 4.17.3 and `zitadel_r1`, but the live SHA then
+pins 4.22.1 again. Let the rollback run finish and keep the ban of step 1. Check on
+ds-api-prod that the box file still has the pin and the name
+(`grep -E 'image: ghcr.io/zitadel|POSTGRES_DATABASE:' compose.yml`), fix the cause on
+`main`, and repeat from 7.2.
 
-- **It failed before the swap.** Nothing is rolled back and no container on ds-api-prod
-  changed. The compose file on the box is the one from step 5 or the new one; both pin
-  4.17.3 and name `zitadel_r1`.
-- **It failed after the swap, or its bake went red.** The workflow dispatches a rollback
-  to the SHA that was live before, which pins 4.22.1. The rollback ships no compose file
-  and runs `up -d` on the one the failed release left, which pins 4.17.3
-  on `zitadel_r1` (`rollback` in `tools/deploy/prod.mjs`). So **Zitadel stays on 4.17.3 on
-  the restored database**; only our own images go back.
-- **The workflow only notifies** (for example, a migration in the range is not marked
-  safe). The containers stay as the failed release left them, Zitadel on 4.17.3.
+## After the upgrade: repair lost accounts before the next version bump
 
-After such a rollback the live SHA pins 4.22.1, and the usual answer to a red probe, a
-redeploy of the live SHA, would ship that pin and start it. So:
+**Order: this upgrade → the repair → any later Zitadel version.** N from the setup log
+equalled the number of lost accounts in both rehearsal runs (2 and 79) [observed]. The
+log gives the count, not the accounts. Settle all N before the next bump.
 
-1. Let the rollback run finish; do not cancel it. The ban of step 1 stays. Tell the other
-   sessions that the live SHA must not be redeployed.
-2. On ds-api-prod check that the box file still pins 4.17.3 and names `zitadel_r1`
-   (`grep -E 'image: ghcr.io/zitadel|POSTGRES_DATABASE:' compose.yml`) and
-   that both containers run it (`sudo docker compose ps`).
-3. If `api` has to be started again, do it from that file and for `api` only:
-   `sudo docker compose up -d --no-deps --force-recreate api` [unconfirmed].
-4. Go forward only: fix the cause on `main`, check the pin and the name of the new
-   commit, run `sudo ds-release check prod`, and repeat from 7.2. If the
-   cause was outside the code, release the same SHA again.
+On each environment that holds imported accounts, run the import with `--check-accounts`
+after this upgrade and before the next bump; stage is done
+(`apps/api/src/old-platform-migration/people/README.md` → «Accounts the IdP made and
+does not list»).
+
+Why the order matters:
+
+- Step 79 writes an owner onto each reserved username by joining the users projection.
+  A lost account is not in that projection, so its username keeps no owner [source].
+- On the first run deletes still release a username by its key [source], and deleting a
+  lost account and creating it again with the same address works [observed]. The
+  **second** version that runs, or
+  `ZITADEL_BACKFILLUNIQUECONSTRAINTOWNERS_FORCEFINALIZE=true`, makes deletes release by
+  owner only [source].
+- The repair deletes the lost user and creates it again with the same address. After
+  that switch the delete would leave the address reserved, the create would answer 409,
+  and the address would stay blocked [inferred].
+
+Never set that variable before the repair is done. `--check-accounts` covers only the
+accounts the import owns. If it finds fewer than N, the rest were lost elsewhere, for
+example from an ordinary registration: each needs its own look-up by id and must be
+repaired before the next bump as well.
+
+## Background
+
+### Why this upgrade
+
+4.17.3 gives an event the start time of its transaction as its position. When two
+transactions overlap and the first to start commits last, the users projection skips
+its event: the account exists and is never listed (#4894). Upstream fixed this in two
+parts, and **one upgrade switches on only the first**:
+
+1. **The position is the clock time of the write** (setup step 81 [source]). It is
+   active from the first start of 4.22.1. With only this part on, forced overlaps no
+   longer lost an account [observed].
+2. **The projection resumes by sort key instead of position plus offset.** The
+   repeatable step `projection_cursor_finalize` switches it on only when the recorded
+   Zitadel version **changes** [source]. The first run of 4.22.1 just records its
+   version, so this part starts with the next version bump. The step has no entry in
+   `cmd/setup/steps.yaml` [source], so an environment variable does not force it
+   [inferred].
+
+The upgrade brings no lost account back. The projection is not rebuilt, and rows that
+are missing stay missing [observed].
+
+### A password sign-in right after account creation
+
+On 4.22.1 a password sign-in by e-mail within the first seconds of an account's life can
+answer 404 `QUERY-Dfbg2`, which our API reports as a wrong password. On stage (n = 20)
+the first try worked 2 times; it took 1.13 s at the median and 1.79 s at worst
+[observed]; 2.7 s was the worst in the rehearsal. The cause: the look-up of a session's
+user by login name triggers the users projection in 4.17.3 and no longer does in 4.22.1
+(`session.go:277` [source]). It passes by itself.
+
+One person can meet it: somebody who registers, leaves the code step and submits the
+password form within about 1–3 s sees "wrong password", and a retry works. The normal
+registration does not: the person enters a mailed code in between, and that mail goes to
+the address just entered, without waiting for the user list [inferred].
+
+### No cookie secret for the production Login
+
+Without `ZITADEL_SESSION_COOKIE_SECRET` the Login derives its cookie key from its PAT,
+which is already a root-provisioned 0400 file. `/ui/v2/login/ready` answers 200 and a
+hosted sign-in works that way [observed]. The warning
+`ZITADEL_SESSION_COOKIE_SECRET is not set` at its start is expected. Changing the PAT signs
+people out of the hosted Login. Upstream calls this fallback deprecated and will remove it:
+once a version requires the secret, it goes into its own root:root 0600 file under
+`/etc/ds-platform`, loaded by `env_file` on `zitadel-login` only, never into the compose
+`.env`, which every release rewrites without keeping it root-only. Stage and dev keep their
+`IDP_LOGIN_SESSION_COOKIE_SECRET`.
+
+### Where the version is pinned
+
+Core and hosted Login always together, unmodified upstream
+[4.22.1](https://github.com/zitadel/zitadel/releases/tag/v4.22.1); the digests are in the
+description of [PR #4929](https://github.com/doctor-school/ds-platform/pull/4929).
+
+- Dev stand: `infra/dev-stand/compose.core.yml`, `.env.example`. An `IDP_LOGIN_IMAGE` set on
+  a stand overrides its Login pin.
+- CI, core only: `.github/workflows/ci.yml`, `.github/workflows/public-feed-entry.yml`.
+- Stage: `infra/deploy/compose/stg-infra/compose.yml`, running since 2026-12-18.
+- Production: `infra/deploy/compose/api-prod/compose.yml`.
+
+A pin in git is not a running container: the dev stand and stage change only when somebody
+recreates `idp` and `idp-login` there.
 
 ### Stage has no way back
 
-Its dump of 4.17.3 was deleted on 2026-12-21, after the checks above. Before the next
-version bump take a dump there first: stage has no pgBackRest archive to restore from.
+Its dump of 4.17.3 was deleted on 2026-12-21, after the checks. Before the next version
+bump take a dump there first: stage has no pgBackRest archive to restore from.
 
-## Rehearsal evidence
+### Not covered by a rehearsal
 
-### The upgrade
-
-2026-12-18, isolated containers, PostgreSQL 17.10, synthetic accounts, 4.17.3 → 4.22.1 →
-restored 4.17.3
-([full result](https://github.com/doctor-school/ds-platform/issues/4898#issuecomment-7833540624)).
-All observed:
-
-| Check                   | Result                                                                                                                                    |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| The defect on 4.17.3    | 2 of 2 overlaps with the delay before the lock lost the account; 400 creates with a random delay there lost 78                            |
-| The same on 4.22.1      | 5 of 5 such overlaps listed; 1,200 such creates lost 0                                                                                    |
-| Delay after the insert  | no loss on either version: 1 of 1 listed on 4.17.3, 3 of 3 on 4.22.1                                                                      |
-| Upgrade                 | 412 listed accounts kept; served after 2.4 s on an 18 MB database                                                                         |
-| Sign-in on 4.22.1       | password, wrong password, e-mail code, token exchange and refresh pass, with the role above; the delay after creation is described above  |
-| Lost before the upgrade | still missing after it; delete and create again repaired both, by direct calls and not by `--check-accounts`                              |
-| Way back                | dump restored in 4.8 s into an empty PostgreSQL 17; core 4.17.3 serves, 3 of 3 retained accounts sign in, token exchange and refresh pass |
-
-### The recovery as written above
-
-2026-12-21, isolated containers, PostgreSQL 17.10, synthetic accounts, one cluster with a
-second database beside `zitadel`. The point-in-time copy was made with `pg_basebackup` and
-a WAL archive in place of pgBackRest, whose own restore the prod drill proves. All observed:
-
-| Step                                                        | Result                                                                                                                                                                                  |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 4.17.3 with accounts, base backup                           | 60 accounts before the backup, 25 after it                                                                                                                                              |
-| Upgrade to 4.22.1, core and Login                           | ready in 2.3 s; old accounts sign in; one account made after the swap                                                                                                                   |
-| Copy at the first 4.22.1 log line                           | recovery stops before the first setup write; 1,162 events, as many as just before the swap                                                                                              |
-| Dump → `zitadel_r1`, same cluster                           | restored in 2.9 s; same event count; a role without the grant cannot connect                                                                                                            |
-| 4.17.3 core and Login on it                                 | ready in 2.3 s; accounts from before and after the base backup sign in; a wrong password is refused; a new account can be made and signs in; the account made after the swap is unknown |
-| Login 4.22.1 without a cookie secret (second run, same day) | `/ready` 200, one warning at start; in a browser a wrong password is refused, the right one opens the Console                                                                           |
-| Hosted Login 4.17.3 in a browser                            | wrong password refused; right password opens the Console                                                                                                                                |
-| The migrated `zitadel` and the rest                         | event count and last position unchanged; the other database unchanged                                                                                                                   |
-| A database name that does not exist                         | 4.17.3 creates it empty, with no accounts, and reports ready                                                                                                                            |
-
-**Not covered:** the `pgbackrest restore --type=time` command itself, the box commands
-marked [unconfirmed], codes by e-mail and SMS after the way back, restore time at
-production size, and the state after the next version change, when the second part of the
-fix switches on.
+The `pgbackrest restore --type=time` command itself, the box commands marked
+[unconfirmed], codes by e-mail and SMS after the way back, restore time at production size,
+and the state after the next version change, when the second part of the fix switches on.

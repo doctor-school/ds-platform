@@ -574,13 +574,15 @@ sudo install -d -o 999 -g 999 -m 700 "$SCRATCH/pgdata"
 $BR -v "$SCRATCH/pgdata":/var/lib/postgresql/data "$BR_IMAGE" \
   --stanza=ds --log-level-file=off --type=default --archive-mode=off restore
 
-# 5. Start the isolated copy: socket only, no published port, never archives
-sudo docker run -d --rm --name ds-recovery-pg \
+# 5. Start the isolated copy: socket only, no published port, never archives.
+#    hot_standby=off: with it on, PostgreSQL refuses to recover with a max_connections
+#    below the primary's 100. No --rm: a copy that stops keeps its log (§3.4 removes it).
+sudo docker run -d --name ds-recovery-pg \
   --memory 768m --memory-swap 768m --oom-score-adj 1000 \
   --env-file "$ENVF" -v "$CONF":/etc/pgbackrest/pgbackrest.conf:ro \
   -v "$SCRATCH/pgdata":/var/lib/postgresql/data \
   "$PG_IMAGE" postgres -c listen_addresses='' -c archive_mode=off \
-  -c shared_buffers=128MB -c max_connections=10
+  -c hot_standby=off -c shared_buffers=128MB -c max_connections=10
 ```
 
 **Network of the copy.** The copy replays archived WAL through the `restore_command`
@@ -623,7 +625,7 @@ Anything else short of PASS is PARTIAL with the reason.
 ### 3.4 Teardown (always, PASS or not)
 
 ```bash
-sudo docker stop ds-recovery-pg               # --rm removes the container
+sudo docker stop ds-recovery-pg; sudo docker rm ds-recovery-pg
 sudo docker ps -a --filter 'name=^/?ds-recovery-'   # expect no rows
 sudo rm -rf "$SCRATCH"
 ```

@@ -20,9 +20,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { parse as parseYaml } from "yaml";
+
 import {
   BREAKGLASS_API_PROD,
   DEPLOY_PLAN,
+  IDP_CORE_WAIT_S,
   OPERATOR_ONLY_STEPS,
   REDEPLOY_SKIPPED_STEPS,
   RELEASE_FAILURE_REASON_MAX,
@@ -58,9 +61,15 @@ import {
   prodCaseKeyConvergeScript,
   prodReadKeyConvergeScript,
   RELEASE_DRIVER_BIN,
+  RELEASE_STEP_TIMEOUT_MS,
   shipTreeCommand,
   sshBaseArgs,
 } from "./lib/remote.mjs";
+
+const BASH =
+  process.platform === "win32"
+    ? join(process.env.ProgramFiles, "Git", "bin", "bash.exe")
+    : "bash";
 
 const SOURCE = readFileSync(join(import.meta.dirname, "prod.mjs"), "utf8");
 const deployBody = SOURCE.slice(
@@ -1176,6 +1185,50 @@ test("3354: the redeploy's swap is up -d --force-recreate without a migrate; a r
     /if \(redeploy\) \{\s*step\("[^"]*"\);\s*await boxStep\(API_PROD, sha, "recreate", recreateScript\(\), "api-prod redeploy"\);\s*\} else \{/,
   );
   assert.match(deployBody, /await boxStep\(API_PROD, sha, "migrate", migrateAndUpScript\(\), "api-prod deploy"\);/);
+});
+
+test("4898: a release starts the IdP core alone and waits for it before it migrates or swaps", () => {
+  const dir = mkdtempSync(join(tmpdir(), "prod-core-first-"));
+  const log = join(dir, "log").replaceAll("\\", "/");
+  // The step as the box runs it (`bash -euo pipefail`), docker answering from `core`.
+  const run = (core) => {
+    writeFileSync(log, "");
+    const result = spawnSync(BASH, ["--noprofile", "--norc", "-euo", "pipefail", "-s"], {
+      encoding: "utf8",
+      timeout: 60_000,
+      input: `cd() { :; }
+sudo() {
+  echo "$*" >> '${log}'
+  case "$*" in *" zitadel") return ${core} ;; esac
+}
+${migrateAndUpScript()}`,
+    });
+    return { status: result.status, calls: readFileSync(log, "utf8").trim().split("\n") };
+  };
+  try {
+    const green = run(0);
+    assert.equal(green.status, 0);
+    assert.deepEqual(green.calls, [
+      `docker compose up -d --wait --wait-timeout ${IDP_CORE_WAIT_S} zitadel`,
+      "docker compose --profile migrate run --rm migrate",
+      "docker compose up -d",
+    ]);
+    // A core that does not turn healthy ends the step there: ds_prod is not migrated
+    // and no other container is touched.
+    const red = run(1);
+    assert.notEqual(red.status, 0);
+    assert.equal(red.calls.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("4898: the wait outlasts the core's own healthcheck, so the healthcheck gives the verdict", () => {
+  const compose = readFileSync(join(import.meta.dirname, "../../infra/deploy/compose/api-prod/compose.yml"), "utf8");
+  const { interval, timeout, retries, start_period } = parseYaml(compose).services.zitadel.healthcheck;
+  const window = parseInt(start_period) + retries * (parseInt(interval) + parseInt(timeout));
+  assert.ok(IDP_CORE_WAIT_S > window, `${IDP_CORE_WAIT_S} s > ${window} s`);
+  assert.ok(IDP_CORE_WAIT_S * 1000 < RELEASE_STEP_TIMEOUT_MS / 2);
 });
 
 // #3439: a failed box-side release names its phase and a one-line reason in

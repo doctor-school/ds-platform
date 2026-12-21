@@ -19,6 +19,7 @@ test("TRACK_LABELS is the #1583 taxonomy", () => {
     "track:platform",
     "track:migration",
     "track:requests",
+    "track:dependencies",
   ]);
   // The PR side reads the same taxonomy the Issue gate reads.
   assert.deepEqual(TRACK_LABELS, TAXONOMY_TRACK_LABELS);
@@ -95,6 +96,15 @@ test("planTrackSync: a track:requests Issue gives the PR track:requests (#4809)"
   });
   assert.equal(plan.action, "apply");
   assert.equal(plan.label, "track:requests");
+});
+
+test("planTrackSync: derive track:dependencies independently of the dependencies label (#4936)", () => {
+  const plan = planTrackSync({
+    prLabels: ["dependencies"],
+    issues: [issue(4937, "chore", "dependencies", "track:dependencies")],
+  });
+  assert.equal(plan.action, "apply");
+  assert.equal(plan.label, "track:dependencies");
 });
 
 test("planTrackSync: several linked Issues agreeing on one track → apply once", () => {

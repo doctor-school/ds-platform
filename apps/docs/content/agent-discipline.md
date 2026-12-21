@@ -12,7 +12,7 @@ In RU, for repository changes (AGENTS.md §3.2). Direct tasks need only the expl
 
 > **План сессии**
 > **Тип:** продуктовая | техническая | процессная
-> **Трек:** академия | витрина | платформа | переезд | запросы — `track:*` + queue item
+> **Трек:** академия | витрина | платформа | переезд | запросы | обновления компонентов — `track:*` + queue item
 > **Что делаем:** 1–3 numbered deliverables
 > **Зачем:** what they enable
 

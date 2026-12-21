@@ -2388,13 +2388,15 @@ function WebinarCardSection() {
       </p>
       <p className="text-sm text-muted-foreground">
         019 EARS-2 widens the same unit for the doctor feed exactly as the
-        approved canvas draws it: the format/kind reads from the time-plate{" "}
+        approved canvas draws it: the kind reads from the time-plate{" "}
         <span className="font-medium text-foreground">kicker</span> («Вебинар»,
-        «Разбор», «Doctor Club», «Подкаст», «Конгресс»), and the one chip row
-        carries the venue with the offline city, НМО, the Pul cost (no chip at
-        zero, never roubles), the sign-up count — present in every card state —
-        and the seats. Zero seats re-words that chip to «мест не осталось». A
-        congress date span rides the time-plate sub-label.
+        «Разбор», «Doctor Club», «Подкаст», «Конгресс»), the format from its own{" "}
+        <span className="font-medium text-foreground">mark</span> under the time
+        («Онлайн», «Очно», «Очно и онлайн») with the city inside it, and the one
+        chip row carries НМО, the Pul cost (no chip at zero, never roubles), the
+        sign-up count — present in every card state — and the seats. Zero seats
+        re-words that chip to «мест не осталось». A congress date span rides the
+        time-plate sub-label.
       </p>
       {(
         [
@@ -2629,7 +2631,7 @@ function EventFormatMarkMatrix() {
 }
 
 /**
- * 019 EARS-2 / 004 EARS-12 — the kind · format label row and the hybrid
+ * 019 EARS-2 / 004 EARS-12 — the kind kicker, the format mark and the hybrid
  * venue-local time slot. Kind and format are separate props; the venue line
  * is host-formatted copy; the recording line belongs to past cards only.
  */

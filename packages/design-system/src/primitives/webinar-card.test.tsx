@@ -577,8 +577,8 @@ describe("004 EARS-12 WebinarCard — hybrid venue-local time slot", () => {
 /**
  * 019 EARS-2 / EARS-17 (LD-12) — the event KIND (an editor-managed dictionary
  * title) and the participation FORMAT (online / offline / hybrid) are two
- * separate axes, so the card takes them as two props and renders them as two
- * parts of the time-plate label row («Мастер-класс · гибрид» on the canvas).
+ * separate axes, so the card takes them as separate props and renders the format
+ * as its own mark under the time and the kind as the kicker below it.
  */
 describe("019 EARS-2 WebinarCard — the kind kicker and the format mark", () => {
   it("019 EARS-2.11: the format is its own mark under the time, above the kind kicker, which no longer carries it", () => {

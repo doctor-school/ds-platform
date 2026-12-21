@@ -8,9 +8,9 @@ import { SHELL_PRODUCT_DIFFERENCE_FIELDS } from "./config";
  * decision of its row in 017's «Differences between storefronts» table.
  */
 describe("#2443 shell product differences are declared", () => {
-  it("017 EARS-1: the manifest lists exactly the header search, with its clause and decision", () => {
+  it("017 EARS-1: the manifest lists exactly the header search and the mark of the open section, each with its clause and decision", () => {
     expect(SHELL_PRODUCT_DIFFERENCE_FIELDS.map((entry) => entry.field)).toEqual(
-      ["search"],
+      ["search", "markCurrentSection"],
     );
     for (const entry of SHELL_PRODUCT_DIFFERENCE_FIELDS) {
       expect(entry.spec).toMatch(

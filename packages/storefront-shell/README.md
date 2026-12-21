@@ -59,6 +59,10 @@ const SHELL: StorefrontShellConfig = {
 />;
 ```
 
+`markCurrentSection: true` marks the nav item of the open section in the header,
+the mobile menu and the footer with `aria-current` (the Academy, 031 EARS-17).
+Without it no link carries the mark.
+
 ### The auth cluster is DATA, not markup
 
 `auth: ShellAuthState` is a plain serializable value — `{ status: "loading" }`,

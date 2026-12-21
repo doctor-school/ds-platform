@@ -2,7 +2,9 @@ import { test, expect } from "@playwright/test";
 import {
   shellHeader,
   DISCOVERY_HREF,
+  EXPERTS_HREF,
   NAV_BROADCASTS,
+  NAV_EXPERTS,
   NAV_PROJECTS,
   PROJECTS_HREF,
 } from "../support/shell";
@@ -13,7 +15,8 @@ import {
  * and every nav target still resolves (EARS-2). Driven at a 375px viewport
  * against the shipped header's native `<details>` dropdown.
  *
- * On the Academy that shared list is «Эфиры» and «Проекты» (030 EARS-10), and
+ * On the Academy that shared list is «Эфиры», «Проекты» (030 EARS-10) and
+ * «Эксперты» (031 EARS-17), and
  * the dropdown's contract is «exactly what the host config declares». The signed-in doctor additionally gets the auth link «Мои
  * события» as a ≡ row (#2243) — driven by `shell/doctor-header.spec.ts`. The doctor-side collapse is owned by the shell journey.
  *
@@ -45,17 +48,21 @@ test.describe("008 EARS-11 mobile nav collapses into a ≡ dropdown (e2e)", () =
     await expect(mobileNav).toBeVisible();
     // The SAME configured targets as the desktop nav — one host config value
     // feeds both, so the two lists cannot drift apart. On the Academy that list
-    // is «Эфиры» and «Проекты» (030 EARS-10); this drive is a GUEST, so the
+    // is «Эфиры», «Проекты» and «Эксперты»; this drive is a GUEST, so the
     // signed-in auth link «Мои события» (#2243) is absent by design.
     await expect(mobileNav.getByRole("link")).toHaveText([
       NAV_BROADCASTS,
       NAV_PROJECTS,
+      NAV_EXPERTS,
     ]);
     const broadcasts = mobileNav.getByRole("link", { name: NAV_BROADCASTS });
     await expect(broadcasts).toHaveAttribute("href", DISCOVERY_HREF);
     await expect(
       mobileNav.getByRole("link", { name: NAV_PROJECTS }),
     ).toHaveAttribute("href", PROJECTS_HREF);
+    await expect(
+      mobileNav.getByRole("link", { name: NAV_EXPERTS }),
+    ).toHaveAttribute("href", EXPERTS_HREF);
 
     // It closes again — a native `<details>`, trapping nothing.
     await menu.locator("summary").click();

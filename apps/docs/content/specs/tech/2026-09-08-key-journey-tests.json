@@ -109,6 +109,10 @@
       "status": "FULL",
       "gap": null
     },
+    "A9": {
+      "status": "FULL",
+      "gap": null
+    },
     "S1": {
       "status": "FULL",
       "gap": null
@@ -2470,6 +2474,30 @@
         [
           "031 the expert page over the real API",
           "031 EARS-15, EARS-5: a card of the home opens the person's page, and a past broadcast for doctors opens on doctor.school"
+        ]
+      ]
+    },
+    {
+      "rows": ["A9"],
+      "leg": "live/academy/default",
+      "file": "e2e/experts-catalog.e2e.spec.ts",
+      "project": "e2e",
+      "titles": [
+        [
+          "031 the experts catalogue over the real API",
+          "031 EARS-17, EARS-11, EARS-12, EARS-13, EARS-9 @journey: a visitor finds an expert by project and name, opens the page and returns to the same list"
+        ],
+        [
+          "031 the experts catalogue over the real API",
+          "031 EARS-15 @journey: at 1280 px «Все N экспертов» of the home leads to the catalogue with the same number"
+        ],
+        [
+          "031 the experts catalogue over the real API",
+          "031 EARS-15 @journey: at 390 px «Все N экспертов» of the home leads to the catalogue with the same number"
+        ],
+        [
+          "031 the experts catalogue over the real API",
+          "031 EARS-14 @journey: a visitor whom nobody matched is told so and is still invited to join"
         ]
       ]
     }

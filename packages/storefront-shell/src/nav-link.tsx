@@ -2,6 +2,7 @@ import NextLink from "next/link";
 import { Link as DsLink } from "@ds/design-system/link";
 
 import type { ShellLink } from "./config";
+import { CurrentNavLink } from "./current-nav-link";
 
 /**
  * The chrome's two link SHAPES, defined once so the header's nav and the auth
@@ -28,16 +29,20 @@ export function isCabinetHref(href: string): boolean {
  * `asChild` slot merges its classes onto it: a document `<a>` into the cabinet,
  * else `next/link`.
  */
-function navAnchor(item: ShellLink, testId: string | undefined) {
-  return isCabinetHref(item.href) ? (
-    <a href={item.href} data-testid={testId}>
-      {item.label}
-    </a>
+function navAnchor(item: ShellLink, options: NavLinkOptions) {
+  const props = { href: item.href, "data-testid": options.testId };
+  if (isCabinetHref(item.href)) return <a {...props}>{item.label}</a>;
+  return options.markCurrent ? (
+    <CurrentNavLink {...props}>{item.label}</CurrentNavLink>
   ) : (
-    <NextLink href={item.href} data-testid={testId}>
-      {item.label}
-    </NextLink>
+    <NextLink {...props}>{item.label}</NextLink>
   );
+}
+
+interface NavLinkOptions {
+  testId?: string | undefined;
+  /** 031 EARS-17 — `aria-current` while the visitor is in the item's section. */
+  markCurrent?: boolean | undefined;
 }
 
 /** Desktop on-navy link — the muted tier of the canvas, with the press step one
@@ -46,14 +51,11 @@ function navAnchor(item: ShellLink, testId: string | undefined) {
  *  the base press painted the label invisible, #1007). */
 export function HeaderNavLink({
   item,
-  testId,
-}: {
-  item: ShellLink;
-  testId?: string;
-}) {
+  ...options
+}: { item: ShellLink } & NavLinkOptions) {
   return (
     <DsLink asChild tone="header-nav">
-      {navAnchor(item, testId)}
+      {navAnchor(item, options)}
     </DsLink>
   );
 }
@@ -62,14 +64,23 @@ export function HeaderNavLink({
  *  line 50, on the DS `mobile-nav-row` variant. */
 export function MobileNavRow({
   item,
-  testId,
-}: {
-  item: ShellLink;
-  testId?: string;
-}) {
+  ...options
+}: { item: ShellLink } & NavLinkOptions) {
   return (
     <DsLink asChild tone="neutral" variant="mobile-nav-row" size="sm">
-      {navAnchor(item, testId)}
+      {navAnchor(item, options)}
+    </DsLink>
+  );
+}
+
+/** One link of the footer's «Разделы» — the header's nav on the page surface. */
+export function FooterNavLink({
+  item,
+  ...options
+}: { item: ShellLink } & NavLinkOptions) {
+  return (
+    <DsLink asChild variant="footer-nav" size="sm">
+      {navAnchor(item, options)}
     </DsLink>
   );
 }

@@ -168,6 +168,9 @@ export const SHOWCASE_REGISTRY: ShowcaseEntry[] = [
   { id: "ExpertSection", section: "blocks" },
   { id: "ExpertSectionSkeleton", section: "blocks" },
   { id: "ExpertProjects", section: "blocks" },
+  // 030 / 031 (#4828) — the closing plate of the Academy catalogues and the
+  // expert page.
+  { id: "ActionPlate", section: "blocks" },
   // 048 EARS-13..16 / EARS-19 (#3516) — the shared feed card and the Academy
   //    home rail (unit-feed-card.dc.html, academy-home.dc.html «Новости»).
   { id: "FeedCard", section: "blocks" },

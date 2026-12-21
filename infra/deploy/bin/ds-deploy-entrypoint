@@ -42,6 +42,12 @@
 #                          -> the public half of ds-data-prod's repo2 tunnel key
 #                             (prod box only; #4287): relayed over the hop to the data
 #                             verb repo2-tunnel-key
+#   data-zitadel-restore prod <sha> <N> <target> | data-zitadel-status prod <sha> |
+#   data-zitadel-finish prod <sha> succeeded|failed | data-zitadel-drop prod <sha> <N>
+#                          -> the state of the IdP's database at a past moment, in a new
+#                             database zitadel_r<N> (prod box only; #4932): relayed over the hop to the
+#                             data verbs zitadel-restore, zitadel-restore-status, finish
+#                             and zitadel-drop (see ZITADEL_NUMBER_RE below)
 #   api-secret-recipient prod | api-secret-apply prod <sha> |
 #   api-secret-status prod <sha> | api-secret-finish prod <sha> succeeded|failed
 #                          -> the api-box secret change (prod box only; #4153): the
@@ -637,6 +643,56 @@ require_live_sha() {
   [[ $1 == "$live"* ]] || refuse "$1 is not the live prod SHA ${live:0:12}: $2 is applied at the live SHA only"
 }
 
+# --- the Zitadel restore relay on ds-api-prod (#4932; spec §5 «Data-prod verbs.») -----
+# zitadel-restore.yml reaches ds-data-prod's zitadel verbs only through these four. The
+# patterns are restore-zitadel.py's (pinned equal by the tests); it checks both again.
+ZITADEL_NUMBER_RE='^[1-9][0-9]{0,3}$'
+ZITADEL_TARGET_RE='^20[0-9]{6}t[0-9]{12}z$'
+API_PROD_COMPOSE_FILE=$ROOT/home/deploy/ds-platform/infra/deploy/compose/api-prod/compose.yml
+
+# <verb> <sha> [<N or verdict> [<target>]]: the words both boxes accept.
+zitadel_words() {
+  local verb=$1 number=${3-} target=${4-}
+  case $verb in
+    *zitadel-restore) [[ $# == 4 && $number =~ $ZITADEL_NUMBER_RE && $target =~ $ZITADEL_TARGET_RE ]] ;;
+    *zitadel-drop) [[ $# == 3 && $number =~ $ZITADEL_NUMBER_RE ]] ;;
+    data-zitadel-finish) [[ $# == 3 && $number =~ ^(succeeded|failed)$ ]] ;;
+    *) [[ $# == 2 ]] ;;
+  esac
+}
+
+# <name>: refuses when Zitadel uses it — by its container's environment (a stopped
+# container answers too) or by the compose file the next `up -d` starts. Only that one
+# variable's value is read out; either side unknown is a refusal.
+zitadel_not_in_use() {
+  local running deployed
+  running=$(sudo docker inspect ds-api-prod-zitadel-1 --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null </dev/null |
+    sed -n 's/^ZITADEL_DATABASE_POSTGRES_DATABASE=//p' || true)
+  deployed=$(sudo sed -nE 's/^ *ZITADEL_DATABASE_POSTGRES_DATABASE: *"?([a-z0-9_]+)"? *(#.*)?$/\1/p' "$API_PROD_COMPOSE_FILE" 2>/dev/null || true)
+  [[ $running =~ ^[a-z0-9_]+$ && $deployed =~ ^[a-z0-9_]+$ ]] || refuse "the database Zitadel uses is unknown"
+  [[ $1 != "$running" && $1 != "$deployed" ]] || refuse "Zitadel uses $1"
+}
+
+zitadel_relay() {
+  local sha=${words[2]-} role
+  [[ ${words[1]-} == prod ]] && zitadel_words "$verb" "${words[@]:2}" ||
+    reject "usage: data-zitadel-restore prod <sha> <N> <yyyymmddthhmmssffffffz> | data-zitadel-drop prod <sha> <N> | data-zitadel-status prod <sha> | data-zitadel-finish prod <sha> succeeded|failed"
+  check_sha "$sha"
+  accepted
+  role=$(sudo cat "$BOX_ROLE_FILE" 2>/dev/null || true)
+  [[ $role == prod ]] || refuse "$verb is served by the prod box only"
+  case $verb in
+    data-zitadel-status) secret_hop "zitadel-restore-status $sha" </dev/null ;;
+    data-zitadel-finish) secret_hop "finish $sha ${words[3]}" </dev/null ;;
+    data-zitadel-restore | data-zitadel-drop)
+      # As data-secret-apply: the live SHA only, never beside a release step of this box.
+      require_live_sha "$sha" "a Zitadel database operation"
+      sudo "$DS_RELEASE" check prod </dev/null >/dev/null
+      [[ $verb == data-zitadel-restore ]] || zitadel_not_in_use "zitadel_r${words[3]}"
+      secret_hop "${verb#data-} ${words[*]:2}" </dev/null ;;
+  esac
+}
+
 # --- the api-box secret change on ds-api-prod (#4153; spec §5 «Api-prod secret verbs.») ---
 # data-secret.yml with box=api: the data box's rotation (secret_recipient,
 # secret_decrypt_stage, secret_start_unit below; DATA_PY secret-stage with its
@@ -812,7 +868,7 @@ postgres_artifact() {
 # JSON object checked field by field by DATA_PY below, or the tree archive.
 # infra/deploy/bin/harden-ssh.sh --role data refuses an installed entrypoint without
 # this line; tools/deploy/lib/data-prod.mjs and the tests pin the list.
-DATA_VERBS='capabilities postgres-probe postgres-checkpoint ship install data-env data-up backup backup-info rollback-floor finish check supersede converge read-schema read-observe read-case read-sql rehearse rehearse-restore rehearsal-status recovery-bundle recovery-check recovery-put recovery-latest read-host-state read-secret-journal repo2-tunnel-drill secret-recipient secret-apply repo2-tunnel-key postgres-load'
+DATA_VERBS='capabilities postgres-probe postgres-checkpoint ship install data-env data-up backup backup-info rollback-floor finish check supersede converge read-schema read-observe read-case read-sql rehearse rehearse-restore rehearsal-status recovery-bundle recovery-check recovery-put recovery-latest read-host-state read-secret-journal repo2-tunnel-drill secret-recipient secret-apply repo2-tunnel-key postgres-load zitadel-restore zitadel-restore-status zitadel-drop'
 DATA_LIVE_TREE=$ROOT/home/deploy/ds-platform
 DATA_COMPOSE=$DATA_LIVE_TREE/infra/deploy/compose/data-prod
 # backup-info's read of the offsite repos, run in the sidecar (#4298): repo1's config
@@ -865,6 +921,7 @@ DATA_INSTALL=(
   /usr/local/lib/ds-platform/ds-recovery=infra/deploy/bin/ds-recovery
   /usr/local/lib/ds-platform/rehearse-migration.py=infra/deploy/bin/rehearse-migration.py
   /usr/local/lib/ds-platform/rehearse-cleanup=infra/deploy/bin/rehearse-cleanup
+  /usr/local/lib/ds-platform/restore-zitadel.py=infra/deploy/bin/restore-zitadel.py
   /etc/tmpfiles.d/ds-rehearsal.conf=infra/deploy/tmpfiles.d/ds-rehearsal.conf
 )
 MAX_DATA_PAYLOAD_BYTES=65536
@@ -2094,6 +2151,10 @@ data_verb() {
     secret-recipient | repo2-tunnel-key) ((n == 1)) || reject "usage: $verb" ;;
     secret-apply) ((n == 2)) || reject "usage: secret-apply <sha>"
       check_sha "${words[1]}" ;;
+    zitadel-restore | zitadel-restore-status | zitadel-drop)
+      zitadel_words "$verb" "${words[@]:1}" ||
+        reject "usage: zitadel-restore <sha> <N> <target> | zitadel-restore-status <sha> | zitadel-drop <sha> <N>"
+      check_sha "${words[1]}" ;;
     postgres-load)
       [[ $n == 4 && ${words[2]} =~ ^[0-9a-f]{64}$ && ${words[3]} =~ ^[0-9a-f]{64}$ && ${words[2]} != "${words[3]}" ]] ||
         reject "usage: postgres-load <sha> <postgres-id-hex> <pgbackrest-id-hex>"
@@ -2182,6 +2243,9 @@ data_verb() {
     secret-recipient) secret_recipient ds-data-prod-secret-intake </dev/null ;;
     secret-apply) secret_apply "${words[1]}" ;;
     repo2-tunnel-key) repo2_tunnel_key </dev/null ;;
+    zitadel-restore) zitadel_restore "${words[@]:1}" </dev/null ;;
+    zitadel-restore-status) restore_zitadel status "${words[1]}" </dev/null ;;
+    zitadel-drop) restore_zitadel drop "${words[@]:1}" </dev/null ;;
     postgres-load) postgres_load "${words[1]}" "${words[2]}" "${words[3]}" ;;
   esac
 }
@@ -2449,6 +2513,7 @@ def stop(code, reason):
 # membership oracle for one person; the test fails a pattern that admits either).
 UUID = re.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 DATE = re.compile("20[0-9]{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])")
+MOMENT = re.compile(DATE.pattern + "T[0-2][0-9]:[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,6})?Z")
 
 # A parameter: ("value", psql variable, pattern) reaches the SQL as :'var', or
 # ("identifier", psql variable, names) — one of the entry's own enumerated names —
@@ -2458,7 +2523,8 @@ def value(var, pattern):
 def identifier(var, *names):
     return ("identifier", var, names)
 
-# name -> {params, sql, result}. `result` is {column: "count" | "distinct" | "flag"}
+# name -> {params, sql, result[, database]}: ds_prod unless `database` names the IdP's
+# `zitadel`. `result` is {column: "count" | "distinct" | "flag"}
 # for one row — a count or a distinct count an integer, a flag exactly true or false —
 # or "bucket" for rows {bucket, count}, every count an integer.
 PROD_OBSERVATIONS = {
@@ -2493,6 +2559,23 @@ PROD_OBSERVATIONS = {
         "sql": "SELECT coalesce(confirmation_mail_status::text, 'none') AS bucket, count(*)::int AS count"
                " FROM registrations WHERE event_id = :'event_id'::uuid AND deleted_at IS NULL GROUP BY 1",
         "result": "bucket",
+    },
+    # #4932: what a restore of the IdP to `since` would lose: the accounts created since,
+    # and the older ones changed since (a sign-in, a sent code or a token is no change).
+    # `zitadel` by name: after a recovery it is the abandoned database, the one asked about.
+    "idp-accounts-since": {
+        "database": "zitadel",
+        "params": {"since": value("since", MOMENT)},
+        "sql": "SELECT count(*) FILTER (WHERE created)::int AS created,"
+               " count(*) FILTER (WHERE changed AND NOT created)::int AS changed,"
+               " count(*) FILTER (WHERE created) = 0 AS \"noneCreated\","
+               " count(*) FILTER (WHERE changed AND NOT created) = 0 AS \"noneChanged\""
+               " FROM (SELECT aggregate_id,"
+               " bool_or(event_type IN ('user.human.added', 'user.human.selfregistered')) AS created,"
+               " bool_or(event_type !~ '[.](check|code|token|signed)[.]') AS changed"
+               " FROM eventstore.events2 WHERE aggregate_type = 'user'"
+               " AND created_at >= :'since'::timestamptz GROUP BY aggregate_id) a",
+        "result": {"created": "distinct", "changed": "distinct", "noneCreated": "flag", "noneChanged": "flag"},
     },
 }
 
@@ -2550,8 +2633,8 @@ def shape(result, rows):
         return None
     return {k: rows[0][k] if kind == "flag" else small(rows[0][k]) for k, kind in result.items()}
 
-def envelope_sql(select):
-    # The rows are built only inside a read-only transaction on ds_prod; the check
+def envelope_sql(select, database):
+    # The rows are built only inside a read-only transaction on `database`; the check
     # travels with them and is verified before they are used.
     return (
         "BEGIN READ ONLY;\n"
@@ -2560,7 +2643,7 @@ def envelope_sql(select):
         "SET LOCAL timezone = 'UTC';\n"
         "SELECT json_build_object('database', current_database(), 'readOnly',"
         " current_setting('transaction_read_only') = 'on', 'rows', CASE WHEN current_database() = '"
-        + DATABASE + "' AND current_setting('transaction_read_only') = 'on' THEN"
+        + database + "' AND current_setting('transaction_read_only') = 'on' THEN"
         " (SELECT coalesce(json_agg(row_to_json(observed)), '[]'::json) FROM (\n"
         + select + "\n) observed) END);\n"
         "ROLLBACK;\n"
@@ -2572,6 +2655,7 @@ def main(compose, name, max_params):
     if name not in PROD_OBSERVATIONS:
         stop(2, "unknown observation")
     entry = PROD_OBSERVATIONS[name]
+    database = entry.get("database", DATABASE)
     raw = sys.stdin.buffer.read(max_params + 1)
     if len(raw) > max_params:
         stop(2, "the parameters exceed " + str(max_params) + " bytes")
@@ -2595,8 +2679,8 @@ def main(compose, name, max_params):
     try:
         done = subprocess.run(
             ["docker", "compose", "exec", "-T", "-e", "PGCLIENTENCODING=UTF8", "postgres", "psql", "-X",
-             "-qAt", "-v", "ON_ERROR_STOP=1", *variables, "-U", "ds", "-d", DATABASE, "-f", "-"],
-            cwd=compose, input=envelope_sql(entry["sql"]).encode("utf-8"),
+             "-qAt", "-v", "ON_ERROR_STOP=1", *variables, "-U", "ds", "-d", database, "-f", "-"],
+            cwd=compose, input=envelope_sql(entry["sql"], database).encode("utf-8"),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
     except subprocess.TimeoutExpired:
         stop(1, "the read timed out")
@@ -2609,7 +2693,7 @@ def main(compose, name, max_params):
         envelope = json.loads(done.stdout.decode("utf-8"))
     except ValueError:
         stop(1, "the read failed")
-    if (not isinstance(envelope, dict) or envelope.get("database") != DATABASE
+    if (not isinstance(envelope, dict) or envelope.get("database") != database
             or envelope.get("readOnly") is not True or not isinstance(envelope.get("rows"), list)):
         stop(1, "the read-only transaction check failed")
     result = shape(entry["result"], envelope["rows"])
@@ -3501,6 +3585,41 @@ rehearse() {
   rehearse_result "$rc" "$out"
 }
 
+# --- a past state of the IdP's database (Issue #4932; spec §5 «Data-prod verbs.») -----
+# The harness is the root-owned installed restore-zitadel.py; its reasons are fixed texts
+# without data, so they reach the workflow log as they are.
+RESTORE_ZITADEL_PY=$ROOT/usr/local/lib/ds-platform/restore-zitadel.py
+
+restore_zitadel() {
+  local out rc=0
+  sudo test -f "$RESTORE_ZITADEL_PY" || refuse "the Zitadel restore is not installed (the next release installs it)"
+  out=$(sudo python3 -I "$RESTORE_ZITADEL_PY" "$@") || rc=$?
+  case $rc in
+    0) printf '%s\n' "$out" ;;
+    2) reject "${out:-bad arguments}" ;;
+    *) read_fail "${out:-the read failed}" ;;
+  esac
+}
+
+# zitadel-restore <sha> <N> <target>: `start` refuses or records the plan, then the
+# durable unit runs it; `running` / `succeeded` for the same request again starts nothing.
+zitadel_restore() {
+  local answer out rc=0
+  answer=$(restore_zitadel start "$@")
+  if [[ $answer == *'"state":"ready"'* ]]; then
+    step_file=$(sudo mktemp) # global: the EXIT trap outlives this function
+    trap 'sudo rm -f -- "${step_file:-}"' EXIT
+    printf "exec sudo python3 -I '%s' run %s\n" "$RESTORE_ZITADEL_PY" "$1" | sudo tee -- "$step_file" >/dev/null
+    out=$(sudo "$DS_RELEASE" release --retry-failed prod "$1" zitadel-restore "$step_file") || rc=$?
+    printf '%s\n' "$out"
+    if [[ $rc != 0 || $out != *" started"* ]]; then
+      restore_zitadel abort "$1" >/dev/null
+      refuse "the restore unit was not started: close the previous attempt (zitadel-restore.yml action=status), then repeat"
+    fi
+  fi
+  printf '%s\n' "$answer"
+}
+
 # --- repo2's tunnel drop drill (Issue #4413; spec §5 «Prod read verbs.» → --------------
 # `repo2-tunnel-drill`) — tunnel.sh's own reconnect loop, exercised key-free: kill the
 # ssh client inside the tunnel container (never the container, never tunnel.sh), watch
@@ -3719,6 +3838,9 @@ case "$verb" in
   api-secret-recipient | api-secret-apply | api-secret-status | api-secret-finish)
     api_secret
     ;;
+  data-zitadel-restore | data-zitadel-status | data-zitadel-finish | data-zitadel-drop)
+    zitadel_relay
+    ;;
   postgres-artifact)
     postgres_artifact
     ;;
@@ -3740,10 +3862,10 @@ case "$verb" in
     observe "${words[1]}"
     ;;
   capabilities | postgres-probe | postgres-checkpoint | ship | install | data-env | data-up | backup | \
-    backup-info | rollback-floor | finish | check | supersede | converge | read-schema | read-observe | read-case | read-sql | rehearse | rehearse-restore | rehearsal-status | recovery-bundle | recovery-check | recovery-put | recovery-latest | read-host-state | read-secret-journal | repo2-tunnel-drill | secret-recipient | secret-apply | repo2-tunnel-key | postgres-load)
+    backup-info | rollback-floor | finish | check | supersede | converge | read-schema | read-observe | read-case | read-sql | rehearse | rehearse-restore | rehearsal-status | recovery-bundle | recovery-check | recovery-put | recovery-latest | read-host-state | read-secret-journal | repo2-tunnel-drill | secret-recipient | secret-apply | repo2-tunnel-key | postgres-load | zitadel-restore | zitadel-restore-status | zitadel-drop)
     data_verb
     ;;
   *)
-    reject "unknown command (allowed: status, release, rollback, rollback-status, redeploy, data-secret-recipient, data-secret-apply, data-secret-status, data-secret-finish, data-repo2-tunnel-key, api-secret-recipient, api-secret-apply, api-secret-status, api-secret-finish, postgres-artifact, upload-report, observe; on the data box also: ${DATA_VERBS// /, })"
+    reject "unknown command (allowed: status, release, rollback, rollback-status, redeploy, data-secret-recipient, data-secret-apply, data-secret-status, data-secret-finish, data-repo2-tunnel-key, data-zitadel-restore, data-zitadel-status, data-zitadel-finish, data-zitadel-drop, api-secret-recipient, api-secret-apply, api-secret-status, api-secret-finish, postgres-artifact, upload-report, observe; on the data box also: ${DATA_VERBS// /, })"
     ;;
 esac

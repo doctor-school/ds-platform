@@ -270,7 +270,7 @@ describe("deploy-prod.yml", () => {
     assert.deepEqual(withProduction, ["deploy"]);
   });
 
-  it("the prod ssh key is read only by the deploy job and the data-secret job", () => {
+  it("the prod ssh key is read only by the deploy job, the data-secret job and the zitadel-restore job", () => {
     for (const [name, job] of Object.entries(wf.jobs)) {
       if (name === "deploy") continue;
       assert.equal(JSON.stringify(job).includes("PROD_SSH_KEY"), false, name);
@@ -286,10 +286,22 @@ describe("deploy-prod.yml", () => {
       assert.equal(job.uses, "./.github/workflows/recovery-custody.yml", name);
       assert.equal(JSON.stringify(job).includes("PROD_SSH_KEY"), false, name);
     }
+    // #4932: the restore of the IdP database, a write over the same hop.
+    const zitadel = parse(read("zitadel-restore.yml"));
+    assert.deepEqual(Object.keys(zitadel.jobs), ["zitadel-restore"]);
+    assert.equal(
+      environmentOf(zitadel.jobs["zitadel-restore"]),
+      "production",
+    );
     for (const file of readdirSync(WORKFLOWS).filter((f) =>
       /\.ya?ml$/.test(f),
     )) {
-      if (file === "deploy-prod.yml" || file === "data-secret.yml") continue;
+      if (
+        ["deploy-prod.yml", "data-secret.yml", "zitadel-restore.yml"].includes(
+          file,
+        )
+      )
+        continue;
       assert.equal(read(file).includes("secrets.PROD_SSH_KEY"), false, file);
     }
   });

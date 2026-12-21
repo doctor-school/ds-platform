@@ -16,7 +16,7 @@ describe("dev:up agentRoBoundarySql()", () => {
   it("sets agent_ro LOGIN on the stand and revokes PUBLIC CONNECT on zitadel", () => {
     const sql = agentRoBoundarySql("LOGIN");
     expect(sql).toContain("ALTER ROLE agent_ro LOGIN;");
-    expect(sql).toContain("REVOKE CONNECT ON DATABASE zitadel FROM PUBLIC;");
+    expect(sql).toContain("REVOKE CONNECT ON DATABASE %I FROM PUBLIC");
     expect(sql).not.toContain("@LOGIN@");
   });
 

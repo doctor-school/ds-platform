@@ -5,17 +5,19 @@
 -- `pnpm dev:up` (tools/dev/run.mjs) on the dev stand. The caller replaces
 -- @LOGIN@ with LOGIN (the activation marker exists) or NOLOGIN (anywhere else).
 --
--- zitadel: no PUBLIC CONNECT, so `agent_ro` cannot open it even if a pg_hba line
+-- zitadel, and every restored zitadel_r<N> (#4932): no PUBLIC CONNECT, so `agent_ro` cannot open it even if a pg_hba line
 -- drifts; zitadel's own role `ds` keeps an explicit grant. Only where the
 -- database exists (a cluster without Zitadel skips it).
 -- agent_ro: created NOLOGIN by migration 0082; until that migration has run on
 -- this cluster there is no role to alter. NOLOGIN also ends its open sessions.
 DO $boundary$
+DECLARE
+  idp name;
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_database WHERE datname = 'zitadel') THEN
-    REVOKE CONNECT ON DATABASE zitadel FROM PUBLIC;
-    GRANT CONNECT ON DATABASE zitadel TO ds;
-  END IF;
+  FOR idp IN SELECT datname FROM pg_database WHERE datname ~ '^zitadel(_r[1-9][0-9]{0,3})?$' LOOP
+    EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', idp);
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO ds', idp);
+  END LOOP;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agent_ro') THEN
     ALTER ROLE agent_ro @LOGIN@;
     IF '@LOGIN@' = 'NOLOGIN' THEN

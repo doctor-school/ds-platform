@@ -65,7 +65,7 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
   path: they test nothing about the SHA — `deploy-prod.yml` (an earlier failed attempt),
   the changesets `release.yml`, `registry-retention.yml` (#3684), the box reads
   `recovery-custody.yml` (#3662) and `prod-observe.yml`, the box operation
-  `data-secret.yml`, the announcements `release-digest.yml` and
+  `data-secret.yml` and `zitadel-restore.yml`, the announcements `release-digest.yml` and
   `release-public-post.yml`, and `auto-deploy.yml` (#4761). Every other repo workflow
   (`ci.yml`, `runtime-images.yml`) keeps gating. Check-runs of a run started by
   `workflow_run` are dropped too, by that event: `stage.yml` attaches them to the `main`
@@ -136,8 +136,8 @@ images of <sha12>: admin, portal (…)`. Pick a SHA whose images the registry
   newest success names what the box runs.
 - **Secrets.** `PROD_SSH_KEY` + `PROD_SSH_KNOWN_HOSTS` live in Environment
   `production` (deployment branches `main`, no required reviewer) and reach only
-  the `deploy` job and `data-secret.yml`'s one `data-secret` job (#4068, its
-  `box=api` verbs #4153), pinned by
+  the `deploy` job, `data-secret.yml`'s one `data-secret` job (#4068, its
+  `box=api` verbs #4153) and `zitadel-restore.yml`'s one job (#4932), pinned by
   `tools/ci/deploy-prod-workflow.test.mjs`.
 
 ### Redeploy mode (#3354)

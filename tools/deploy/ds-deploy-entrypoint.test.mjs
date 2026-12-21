@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 
 import { BOXES, SECRET_KEYS, SECRET_MAX_AGE_SEC, SECRET_VALUE } from "./data-secret.mjs";
-import { DATA_READ_VERBS, DATA_SECRET_VERBS, DATA_VERBS, POSTGRES_ARTIFACT_VERBS } from "./lib/data-prod.mjs";
+import { DATA_READ_VERBS, DATA_SECRET_VERBS, DATA_VERBS, POSTGRES_ARTIFACT_VERBS, ZITADEL_VERBS } from "./lib/data-prod.mjs";
 import { BOX_ENTRYPOINTS, DATA_BOX_ENTRYPOINTS, DS_READ_ENTRYPOINT_BIN } from "./lib/remote.mjs";
 import { CASE_REF_PATTERNS, HOST_STATE_FIELDS, hostStateLines, releaseJournalLines } from "./lib/prod-read.mjs";
 import { REPORT_ATTEMPT_RE } from "../staging/e2e-stage.mjs";
@@ -256,7 +256,7 @@ test("3313, 3646, 4068, 4089: the data verbs are one list: DATA_VERBS, the case 
   const lines = readFileSync(ENTRYPOINT, "utf8").split("\n");
   const line = lines.find((l) => l.startsWith("DATA_VERBS="));
   assert.ok(line, "the entrypoint defines DATA_VERBS");
-  const all = [...DATA_VERBS, ...DATA_READ_VERBS, ...DATA_SECRET_VERBS, ...POSTGRES_ARTIFACT_VERBS];
+  const all = [...DATA_VERBS, ...DATA_READ_VERBS, ...DATA_SECRET_VERBS, ...POSTGRES_ARTIFACT_VERBS, ...ZITADEL_VERBS];
   assert.deepEqual(line.slice("DATA_VERBS='".length, -1).split(" "), all);
   const start = lines.indexOf("  capabilities | postgres-probe | postgres-checkpoint | ship | install | data-env | data-up | backup | \\");
   assert.ok(start > 0, "one case arm dispatches the data verbs");
@@ -1611,8 +1611,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(read("log-settings.sql"), readFileSync(join(PG_TREE_DIR, "log-without-values.sql"), "utf8"));
     const sql = read("boundary.sql");
     assert.match(sql, /ALTER ROLE agent_ro NOLOGIN;/);
-    assert.match(sql, /REVOKE CONNECT ON DATABASE zitadel FROM PUBLIC;/);
-    assert.match(sql, /GRANT CONNECT ON DATABASE zitadel TO ds;/);
+    assert.match(sql, /REVOKE CONNECT ON DATABASE %I FROM PUBLIC/);
+    assert.match(sql, /GRANT CONNECT ON DATABASE %I TO ds/);
     assert.doesNotMatch(sql, /@LOGIN@|ALTER ROLE agent_ro LOGIN/);
     assert.match(r.stdout, /pg boundary: pg_hba\.conf installed and reloaded; .* agent_ro NOLOGIN$/m);
     assert.match(r.stdout, /pg boundary: agent_ro marker absent$/m);
@@ -2642,6 +2642,99 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
     ]) {
       assert.equal(run(command).status, 2, command);
     }
+  });
+
+  // --- 4932: the Zitadel restore relay ---------------------------------------------------
+  const zitadelBox = ({ running = "zitadel", deployed = "zitadel" } = {}) => {
+    relayBox();
+    writeFileSync(
+      join(stubs, "docker"),
+      `#!/usr/bin/env bash\ncase "$*" in *zitadel-1*) printf 'SECRET=x\\n%s\\n' '${running && `ZITADEL_DATABASE_POSTGRES_DATABASE=${running}`}' ;; *) echo 'ds-api:${SHA}' ;; esac\n`,
+    );
+    const compose = join(tree(), "infra/deploy/compose/api-prod");
+    mkdirSync(compose, { recursive: true });
+    writeFileSync(join(compose, "compose.yml"), `      ZITADEL_DATABASE_POSTGRES_DATABASE: ${deployed} # x\n`);
+  };
+  const TARGET = "20261221t081759510000z";
+
+  it("4932: the relay hands each data-zitadel verb to its data verb, on the prod box only", () => {
+    zitadelBox();
+    for (const [command, hop] of [
+      [`data-zitadel-restore prod ${SHA} 1 ${TARGET}`, `zitadel-restore ${SHA} 1 ${TARGET}`],
+      [`data-zitadel-status prod ${SHA}`, `zitadel-restore-status ${SHA}`],
+      [`data-zitadel-finish prod ${SHA} succeeded`, `finish ${SHA} succeeded`],
+      [`data-zitadel-drop prod ${SHA} 1`, `zitadel-drop ${SHA} 1`],
+    ]) {
+      const r = run(command);
+      assert.equal(r.status, 0, `${command}: ${r.stderr}`);
+      assert.equal(r.stdout, `hop answered: ${hop}\n`);
+    }
+    assert.equal(log("ds-release"), "ds-release-called check prod\n".repeat(2), "restore and drop check the box first");
+    setRole("data");
+    assert.equal(run(`data-zitadel-status prod ${SHA}`).status, 3);
+  });
+
+  it("4932: a drop of the database Zitadel uses, or with that database unknown, never reaches the hop", () => {
+    for (const box of [{ running: "zitadel_r1" }, { deployed: "zitadel_r1" }, { running: "" }, { deployed: "" }]) {
+      zitadelBox(box);
+      const r = run(`data-zitadel-drop prod ${SHA} 1`);
+      assert.equal(r.status, 3, JSON.stringify(box));
+      assert.match(r.stderr, /Zitadel uses/);
+    }
+    assert.equal(log("ssh"), "", "no hop");
+  });
+
+  it("4932: bad words, a SHA that is not live and a running release step are refused before the hop", () => {
+    zitadelBox();
+    for (const command of [
+      `data-zitadel-restore prod ${SHA} 0 ${TARGET}`,
+      `data-zitadel-restore prod ${SHA} 1`,
+      `data-zitadel-restore prod ${SHA} 1 20261221z`,
+      `data-zitadel-restore stage-main ${SHA} 1 ${TARGET}`,
+      `data-zitadel-drop prod ${SHA}`,
+      `data-zitadel-drop prod ${SHA} zitadel`,
+      `data-zitadel-finish prod ${SHA} maybe`,
+      "data-zitadel-status prod",
+    ])
+      assert.equal(run(command).status, 2, command);
+    assert.equal(run(`data-zitadel-drop prod ${SHA} 1`, { env: { STUB_CHECK_RC: "3" } }).status, 3);
+    assert.equal(run(`data-zitadel-restore prod ${"e".repeat(40)} 1 ${TARGET}`).status, 3);
+    assert.equal(log("ssh"), "", "no hop");
+  });
+
+  it("4932: the data box starts the durable unit only for a planned restore, and closes the plan when none starts", () => {
+    setRole("data");
+    const lib = join(root, "usr/local/lib/ds-platform");
+    mkdirSync(lib, { recursive: true });
+    const harness = (answer, rc = 0) =>
+      writeFileSync(
+        join(lib, "restore-zitadel.py"),
+        `import os, sys\nopen(os.environ["STUB_DIR"] + "/zitadel.log", "a").write(" ".join(sys.argv[1:]) + "\\n")\nprint('${answer}')\nsys.exit(${rc})\n`,
+      );
+    const release = (line, rc = 0) => {
+      const path = join(root, "usr/local/bin/ds-release");
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, `#!/usr/bin/env bash\necho "$*" >> "$STUB_DIR/unit.log"\ncat "\${@: -1}" >> "$STUB_DIR/script.log"\necho '${line}'\nexit ${rc}\n`);
+      chmodSync(path, 0o755);
+    };
+    const command = `zitadel-restore ${SHA} 1 ${TARGET}`;
+    release("ds-release: u started");
+    harness('{"state":"ready"}');
+    const r = run(command);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(log("unit"), new RegExp(`^release --retry-failed prod ${SHA} zitadel-restore `));
+    assert.match(log("script"), new RegExp(`python3 -I '.*/restore-zitadel\\.py' run ${SHA}\n$`));
+    harness('{"state":"running"}');
+    assert.equal(run(command).status, 0);
+    assert.equal(log("unit").trim().split("\n").length, 1, "an attach starts nothing");
+    harness("the database exists already", 1);
+    const refused = run(command);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /the database exists already/);
+    harness('{"state":"ready"}');
+    release("ds-release: u succeeded (recorded verdict; not re-run)");
+    assert.equal(run(command).status, 3);
+    assert.match(log("zitadel"), new RegExp(`abort ${SHA}\n$`));
   });
 
   // --- 4153: the api-box secret change on ds-api-prod ----------------------------------
@@ -4711,7 +4804,18 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
         ].join("\n") + "\n",
       );
       chmodSync(join(stubs, "docker"), 0o755);
+      psql("postgres", "CREATE DATABASE zitadel");
+      psql("zitadel", [
+        "CREATE SCHEMA eventstore",
+        "CREATE TABLE eventstore.events2 (aggregate_type text, aggregate_id text, event_type text, created_at timestamptz)",
+        "INSERT INTO eventstore.events2 SELECT 'user', 'old' || i, 'user.human.added', '2026-12-01' FROM generate_series(1, 40) i",
+        "INSERT INTO eventstore.events2 SELECT 'user', 'new' || i, t, '2026-12-21 09:00+00' FROM generate_series(1, 12) i, unnest(ARRAY['user.human.selfregistered', 'user.human.email.verified']) t",
+        "INSERT INTO eventstore.events2 SELECT 'user', 'old' || i, 'user.human.password.changed', '2026-12-21 09:00+00' FROM generate_series(1, 11) i",
+        "INSERT INTO eventstore.events2 SELECT 'user', 'old' || i, t, '2026-12-21 10:00+00' FROM generate_series(12, 40) i, unnest(ARRAY['user.human.password.check.succeeded', 'user.human.email.code.added', 'user.token.added', 'user.human.refresh.token.added']) t",
+      ].join(";\n"));
       const cases = [
+        ["idp-accounts-since", { since: "2026-12-21T08:17:59.510Z" }, { created: 12, changed: 11, noneCreated: false, noneChanged: false }],
+        ["idp-accounts-since", { since: "2026-12-21T09:30:00Z" }, { created: "<10", changed: "<10", noneCreated: true, noneChanged: true }],
         ["table-rows", { table: "users" }, { rows: 25 }],
         ["table-rows", { table: "consent_records" }, { rows: "<10" }],
         ["table-rows", { table: "registrations" }, { rows: 26 }],

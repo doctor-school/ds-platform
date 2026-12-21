@@ -99,6 +99,13 @@ export const RELEASE_GATE_VERBS = Object.freeze(["rehearse", "rehearsal-status"]
  */
 export const POSTGRES_ARTIFACT_VERBS = Object.freeze(["postgres-load"]);
 
+/**
+ * #4932: a past state of the IdP's database in a new database (spec §5 «Data-prod
+ * verbs.» → zitadel-restore): served after POSTGRES_ARTIFACT_VERBS (pinned), reached by
+ * ds-api-prod's `data-zitadel-*` relay only, never by a release.
+ */
+export const ZITADEL_VERBS = Object.freeze(["zitadel-restore", "zitadel-restore-status", "zitadel-drop"]);
+
 const REQUEST_RE = /^[a-z0-9-]+( [a-z0-9-]+)*$/;
 const REQUEST_MAX = 200;
 

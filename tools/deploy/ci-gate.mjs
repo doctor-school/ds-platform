@@ -87,6 +87,10 @@ export const PROD_OBSERVE_WORKFLOW_PATH = ".github/workflows/prod-observe.yml";
  */
 export const DATA_SECRET_WORKFLOW_PATH = ".github/workflows/data-secret.yml";
 
+/** #4932: an operator's restore of the IdP database; as a box secret change, its red is its own. */
+export const ZITADEL_RESTORE_WORKFLOW_PATH =
+  ".github/workflows/zitadel-restore.yml";
+
 /**
  * The release's announcements (#4761): the Mattermost digest and the public post. They
  * tell about a release already made; a red or running one says nothing about the SHA it
@@ -111,6 +115,7 @@ export const NON_CI_WORKFLOW_PATHS = Object.freeze([
   AUTO_DEPLOY_WORKFLOW_PATH,
   PROD_OBSERVE_WORKFLOW_PATH,
   DATA_SECRET_WORKFLOW_PATH,
+  ZITADEL_RESTORE_WORKFLOW_PATH,
   RELEASE_DIGEST_WORKFLOW_PATH,
   RELEASE_PUBLIC_POST_WORKFLOW_PATH,
 ]);

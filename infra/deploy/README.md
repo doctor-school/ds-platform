@@ -2359,7 +2359,7 @@ Scope: `api-prod` only. `data-prod` builds nothing and needs no build-cache GC.
 ## Container log bound (#3386)
 
 Every service in every compose file under `compose/` logs through `json-file` with `max-size: 50m` × `max-file: 3` — at most 150 MB of
-log per container (a YAML `x-logging` anchor per file; the JSON `data-prod/compose.yml`
+log per container, except the stage `idp` (below) (a YAML `x-logging` anchor per file; the JSON `data-prod/compose.yml`
 repeats the block per service). The default driver keeps a
 log forever: on 2026-10-27 the stage Zitadel and Postgres logs reached 17.6 GB and
 10.7 GB and pushed `ds-stage-1` under the release driver's 10 GB free-disk floor.
@@ -2380,7 +2380,12 @@ changed hash is certified by `postgres-artifact.yml` and delivered by the Action
 release (`tools/deploy/README.md` → PostgreSQL deployment guard). Recreating
 `postgres` for a logging change restarts the server once: the API reconnects to the
 database during that release window. `tools/deploy/compose-logging.test.mjs` fails
-on any service without the bound, with no exemption.
+on any service without the bound.
+
+The stage `idp` (`compose/stg-infra/compose.yml`) keeps `max-file: 15` with
+`compress: "true"`: 750 MB of log, about 120 MB on disk, because `upload-report` saves
+the last 130 minutes of a stage suite (#4883). It is the one named entry in the test's
+`LARGER_BOUNDS`. How to apply a change of it: `compose/stg-infra/README.md` → Day-to-day.
 
 ## Key gotchas
 

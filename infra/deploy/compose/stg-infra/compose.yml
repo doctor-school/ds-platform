@@ -256,7 +256,14 @@ services:
   # Caddy vhost `id.stage.doctor.school` (#2062) over TLS; both come from stage.env,
   # so the edge reads values, not this file.
   idp:
-    logging: *default-logging
+    # #4883: two suites at once write about 5 MB a minute here, and `upload-report`
+    # saves the last 130 minutes. Rotated files are gzipped (about 10 times smaller).
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "15"
+        compress: "true"
     image: ghcr.io/zitadel/zitadel:v4.22.1
     restart: unless-stopped
     command:

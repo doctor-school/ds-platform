@@ -510,7 +510,7 @@ Every successful `runtime-images.yml` run of a push to `main` triggers
    its newest attempt. The box adds `service-logs/` to the attempt dir:
    `main-api.log.gz` and `stg-infra-idp-1.log.gz`, the last 130 minutes of the `main`
    slot's api log and of the shared IdP's as far back as docker still holds them (3 files
-   of 50 MB per container), which the next converge would otherwise take away with the
+   of 50 MB for the api, 15 for the IdP), which the next converge would otherwise take away with the
    containers (#4883). Read one on the box with
    `sudo zcat <attempt dir>/service-logs/stg-infra-idp-1.log.gz`. They are root-only, pruned with the report and never printed; a log that
    cannot be saved does not fail the upload and is named in a warning of the run.

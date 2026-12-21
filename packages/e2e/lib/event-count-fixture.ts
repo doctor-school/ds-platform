@@ -105,6 +105,10 @@ interface Idp {
     password: string;
   }): Promise<{ sub: string; alreadyExisted: boolean }>;
   markEmailVerified(sub: string): Promise<boolean>;
+  passwordLogin(
+    identifier: string,
+    password: string,
+  ): Promise<{ outcome: "authenticated" | "rejected" }>;
   grantProjectRole(sub: string, role: string): Promise<void>;
 }
 interface Storage {
@@ -471,6 +475,20 @@ export class EventCountWorld {
     );
     const doctor = await create("doctor_guest");
     this.doctorSub = doctor.sub;
+    // The seed submits the password once, and Zitadel 4.22.1 may refuse a login
+    // name for a few seconds after the create (#4898).
+    await expect
+      .poll(
+        async () =>
+          (await this.api.idp.passwordLogin(doctor.email, doctor.password))
+            .outcome,
+        {
+          message: "first password sign-in of the new doctor account",
+          timeout: 15_000,
+          intervals: [250],
+        },
+      )
+      .toBe("authenticated");
     countOperation(
       "actual storefront session-seed fixture through native OIDC transaction/redeem",
       { sub: this.doctorSub },

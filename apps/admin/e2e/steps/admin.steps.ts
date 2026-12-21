@@ -15,6 +15,7 @@ import {
   runLifecycleAction,
 } from "@ds/e2e/admin-events";
 import { eventListRow } from "../support/events-list";
+import { idpSubOf } from "../support/staff-access";
 
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n%%EOF");
 const DEFAULT_MSK = "2026-07-17T19:00";
@@ -164,6 +165,9 @@ Given("a platform_admin operator in the admin app", async ({ page, world }) => {
 Given("a doctor_guest caller with a session", async ({ page, world }) => {
   const { email } = await bootstrapDoctorSession(adminOrigin());
   world.email = email;
+  // Until the IdP knows the new account (Zitadel 4.22.1: up to a few seconds,
+  // #4898) any password is refused, and the refusal below would prove nothing.
+  await idpSubOf(email);
   // A non-admin who tries the admin login is refused by the API itself since 011:
   // the admin tier refuses every principal the `role → mfa_required` policy does
   // not cover, with the SAME uniform 401 a wrong password gets (EARS-3/16). The

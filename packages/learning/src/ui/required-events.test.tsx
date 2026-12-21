@@ -179,6 +179,12 @@ describe("024 EARS-64 — the document block of a course that waits for a requir
     expect(within(block).getByText(text)).toBeInTheDocument();
   });
 
+  it("024 EARS-64: with every lesson done there is no next lesson to continue and none is named", () => {
+    showPath(pathWith([required()], { requiredEventsLeft: 1, current: null }));
+    expect(screen.queryByRole("link", { name: /Продолжить|Начать курс/ })).toBeNull();
+    expect(document.body).not.toHaveTextContent(/null|undefined|NaN/);
+  });
+
   it("024 EARS-64: a course that leads to no document says only what it waits for", () => {
     showPath(pathWith([required({}, PASSED)], { requiredEventsLeft: 1, current: null, document: null }));
     expect(screen.getByText(`${TEXT} обязательном событии.`)).toBeInTheDocument();

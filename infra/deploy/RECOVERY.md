@@ -8,7 +8,8 @@ proven to open the backups (the restore proof), and the full host-loss path.
 
 **Who runs it.** Routine custody runs in CI with no person and no workstation:
 Actions `recovery-custody.yml` over the prod read key, whose forced command allows only
-fixed verbs (README → «SSH access model (#2984)»). People act in three places only: the
+fixed verbs (README → «SSH access model (#2984)»). The IdP database returns to a past
+moment through Actions too (§3.8). People act in three places only: the
 custodian ceremony (§2.1), each custodian's quarterly test decrypt (§2.2) and recovery
 after host loss (§2.3, §4); the restore proof (§3) adds one digest comparison by a
 custodian to an automated drill. The agent has no shell on prod; every on-host step of
@@ -952,6 +953,46 @@ is 1, as for the bundle (#3953).
    the bucket, the keys and the api's `S3_*` together. Then open one material with a
    cover and one lesson with media: their images and media load from the same
    bucket.
+
+### 3.8 The IdP database at a past moment (#4932)
+
+For a Zitadel upgrade that must be undone (`compose/api-prod/zitadel-upgrade.md`). Both
+boxes are alive; no break-glass key, all through Actions. The way back is a new database
+`zitadel_r<N>` in the same cluster: `zitadel` and `ds_prod` are never written.
+
+1. **What would be lost**, no owner's word needed:
+
+   ```sh
+   gh workflow run prod-observe.yml --ref main -f verb=observe -f name=idp-accounts-since \
+     -f params='{"since":"<target>"}'
+   pnpm prod:read <run-id>
+   ```
+
+   `created` and `changed` count accounts, `<10` when few; `noneCreated` and
+   `noneChanged` tell none from few. It always reads `zitadel`, not a restored database.
+
+2. **Restore**, on the owner's word:
+
+   ```sh
+   gh workflow run zitadel-restore.yml --ref main -f action=restore -f sha=<live sha> \
+     -f number=<N> -f target=<2026-12-21T08:17:59.510Z> -f owner_quote="<the owner's words>"
+   ```
+
+   Green means that the copy stopped at the target, held no setup step of a newer Zitadel
+   and equals the new database. The reason of a refusal is in the log. No release starts
+   while it runs.
+
+3. **When the job died** or gave up after an hour, `action=status` with the same `sha`
+   follows the restore and closes it. Until then the release of another SHA is refused.
+
+4. **Remove a database** that is not needed (a rehearsal's, an unfinished one), on the
+   owner's word: `action=drop` with `sha`, `number` and `owner_quote`. Refused for a
+   database the restore did not make, one with a connection and the one Zitadel uses.
+
+A restore holds up to 1.5 times the cluster, three times `zitadel` and 2 GiB of disk; the
+copy is capped at 768 MB of memory and is the first the kernel kills. A run killed in the
+instant between creating the database and marking it leaves an empty `zitadel_r<N>` that
+`drop` refuses: take another number.
 
 ## 4. Full host-loss path
 

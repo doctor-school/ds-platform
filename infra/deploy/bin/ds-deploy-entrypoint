@@ -3614,7 +3614,7 @@ zitadel_restore() {
     printf '%s\n' "$out"
     if [[ $rc != 0 || $out != *" started"* ]]; then
       restore_zitadel abort "$1" >/dev/null
-      refuse "the restore unit was not started: close the previous attempt with data-zitadel-finish, then repeat"
+      refuse "the restore unit was not started: close the previous attempt (zitadel-restore.yml action=status), then repeat"
     fi
   fi
   printf '%s\n' "$answer"

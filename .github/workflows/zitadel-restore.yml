@@ -8,6 +8,7 @@ name: Zitadel database restore
 #
 #   gh workflow run zitadel-restore.yml --ref main -f action=restore -f sha=<live sha> \
 #     -f number=1 -f target=2026-12-21T08:17:59.510Z -f owner_quote="<the owner's words>"
+#   gh workflow run zitadel-restore.yml --ref main -f action=status -f sha=<live sha>
 #   gh workflow run zitadel-restore.yml --ref main -f action=drop -f sha=<live sha> \
 #     -f number=1 -f owner_quote="<the owner's words>"
 #
@@ -15,6 +16,9 @@ name: Zitadel database restore
 #             ds-prod-<sha12>-zitadel-restore restores a throw-away copy at `target`,
 #             checks it, loads its `zitadel` into zitadel_r<number> and compares. The job
 #             polls and closes the attempt; the same inputs again attach to a running one.
+#   status  — the poll and the close of that job alone, for a run that died before them:
+#             an attempt left open refuses the release of another SHA. Changes no database,
+#             so it needs no owner's word.
 #   drop    — removes a database `restore` made, with no connection, that Zitadel does
 #             not use.
 #
@@ -26,27 +30,28 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "`restore` (make zitadel_r<number>) or `drop` (remove it)."
+        description: "`restore` (make zitadel_r<number>), `status` (follow and close a restore) or `drop` (remove it)."
         required: true
         type: choice
         options:
           - restore
+          - status
           - drop
       sha:
         description: "The live prod SHA (full 40 hex)."
         required: true
         type: string
       number:
-        description: "The N of zitadel_r<N>, 1 to 9999."
-        required: true
+        description: "Restore, drop: the N of zitadel_r<N>, 1 to 9999."
+        required: false
         type: string
       target:
         description: "Restore: the moment to restore to, UTC, 2026-12-21T08:17:59.510Z."
         required: false
         type: string
       owner_quote:
-        description: "The owner's word in chat, verbatim."
-        required: true
+        description: "Restore, drop: the owner's word in chat, verbatim."
+        required: false
         type: string
 
 permissions:
@@ -82,9 +87,10 @@ jobs:
           TARGET: ${{ inputs.target }}
           OWNER_QUOTE: ${{ inputs.owner_quote }}
         run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full sha"; exit 1; }
+          [ "$ACTION" != status ] || exit 0
           [ -n "${OWNER_QUOTE//[[:space:]]/}" ] || { echo "::error::owner_quote is empty"; exit 1; }
           echo "owner quote: present (${#OWNER_QUOTE} chars)"
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full sha"; exit 1; }
           [[ "$NUMBER" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "::error::number is not 1 to 9999"; exit 1; }
           [ "$ACTION" = restore ] || exit 0
           # The box's request grammar has no `:`, `.` or capitals: 20261221t081759510000z.
@@ -116,8 +122,9 @@ jobs:
             "$PROD_SSH_USER@$PROD_SSH_HOST" "data-zitadel-drop prod $SHA $NUMBER" </dev/null
 
       - name: Restore, poll and close the attempt
-        if: inputs.action == 'restore'
+        if: inputs.action != 'drop'
         env:
+          ACTION: ${{ inputs.action }}
           SHA: ${{ inputs.sha }}
           NUMBER: ${{ inputs.number }}
           STAMP: ${{ steps.words.outputs.stamp }}
@@ -127,8 +134,9 @@ jobs:
               -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
               "$PROD_SSH_USER@$PROD_SSH_HOST" "$1" </dev/null
           }
-          box "data-zitadel-restore prod $SHA $NUMBER $STAMP"
+          [ "$ACTION" = status ] || box "data-zitadel-restore prod $SHA $NUMBER $STAMP"
           state=running
+          json='{}'
           for _ in $(seq 1 240); do
             sleep 15
             if ! json=$(box "data-zitadel-status prod $SHA" 2>"$RUNNER_TEMP/ssh.err"); then
@@ -139,12 +147,14 @@ jobs:
             [ "$state" = running ] || break
           done
           echo "$json"
-          case "$state" in
-            succeeded | failed) box "data-zitadel-finish prod $SHA $state" ;;
-            *)
-              echo "::error::no verdict (state: $state); dispatch again with the same inputs to attach"
-              exit 1 ;;
-          esac
+          if [ "$state" = running ]; then
+            echo "::error::no verdict; dispatch action=status with this sha to follow it"
+            exit 1
+          fi
+          verdict=failed
+          [ "$state" != succeeded ] || verdict=succeeded
+          [ "$(jq -r .open <<<"$json")" != true ] || box "data-zitadel-finish prod $SHA $verdict"
+          [ "$state" != absent ] || { echo "no restore of this sha on record"; exit 0; }
           [ "$state" = succeeded ] || { echo "::error::the restore failed: $(jq -r '.reason // "no reason"' <<<"$json")"; exit 1; }
 
       - name: Remove the ssh key

@@ -71,6 +71,10 @@ it("4932: the target reaches the box as its stamp, to the microsecond", () => {
     "stamp=20261221t081759000000z",
   );
   assert.equal(check({ ACTION: "drop", TARGET: "" }).status, 0);
+  assert.equal(
+    check({ ACTION: "status", TARGET: "", NUMBER: "", OWNER_QUOTE: "" }).status,
+    0,
+  );
 });
 
 it("4932: refuses no owner's word, a short sha, a bad number and any other form of the target", () => {

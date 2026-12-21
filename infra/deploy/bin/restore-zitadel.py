@@ -16,15 +16,18 @@
 #                                 unit), or `running` / `succeeded` for the same request
 #                                 again (attach)
 #   run <sha>                     the unit's body: restore, check, dump, load, compare
-#   status <sha>                  the report: running, succeeded, failed or absent
+#   status <sha>                  the report: running, succeeded, failed or absent; `open`
+#                                 while the ended run still holds the ds-release record,
+#                                 which refuses the release of another SHA until `finish`
 #   abort <sha>                   the unit was not started: closes the plan as failed
 #   drop <sha> <N>                removes a database `run` created: on the pattern, with
 #                                 its mark, with no connection. That Zitadel does not use
 #                                 it is checked on ds-api-prod (zitadel_relay)
 #
 # <N> names the database zitadel_r<N>; <target> is UTC, `20261221t081759510000z` (the
-# microseconds last): the words the entrypoint's request grammar admits. Answers hold states, fixed reasons and
-# yes/no checks, never a count or a row: they end in a public workflow log.
+# microseconds last): the words the entrypoint's request grammar admits. Answers hold
+# states, fixed reasons and yes/no checks, never a count or a row: they end in a public
+# workflow log.
 # Exit codes: 0 the answer · 1 one fixed reason of REASONS on stdout · 2 a bad argument.
 import contextlib
 import datetime
@@ -175,7 +178,10 @@ def same_state(copy, loaded):
 # --- the box -------------------------------------------------------------------------
 
 LIVE = tool("docker") + ["compose", "exec", "-T", "-e", "PGCLIENTENCODING=UTF8", "postgres"]
-LIVE_IN = tool("docker") + ["compose", "exec", "-T", "postgres"]
+# The load builds its indexes in backends of the live server, whose setting would give each
+# 512 MB beside the traffic of the api.
+LIVE_LOAD = tool("docker") + ["compose", "exec", "-T", "-e", "PGOPTIONS=-c maintenance_work_mem=64MB"
+                              " -c max_parallel_maintenance_workers=0", "postgres"]
 IN_COPY = tool("docker") + ["exec", "-i", "-e", "PGCLIENTENCODING=UTF8", COPY]
 
 
@@ -223,6 +229,17 @@ def unit_running(sha):
     return bool(words) and (words[0] in ("activating", "deactivating") or words == ["active", "running"])
 
 
+def attempt_open(sha):
+    """Whether the ds-release record is still this verb's: `finish` closes that one only,
+    never the record of a release or a redeploy of the same SHA."""
+    done = run(tool(ROOT + "/usr/local/bin/ds-release") + ["status", "prod", sha], timeout=30)
+    try:
+        record = json.loads(done.stdout.decode("utf-8"))["release"] or {}
+    except (KeyError, TypeError, ValueError):
+        raise Stop(1, "the read failed")
+    return record.get("state") == "running" and record.get("step") == STEP
+
+
 def read_report():
     try:
         with open(REPORT, encoding="utf-8") as f:
@@ -243,7 +260,7 @@ def write_report(value):
 
 
 def answer(value):
-    keys = ("sha", "database", "target", "state", "reason", "step", "checks", "restoreExit", "copyExit")
+    keys = ("sha", "database", "target", "state", "reason", "step", "checks", "restoreExit", "copyExit", "open")
     sys.stdout.write(json.dumps({k: value[k] for k in keys if value.get(k) is not None},
                                 separators=(",", ":")) + "\n")
 
@@ -376,7 +393,7 @@ def load(plan, copy, dump, facts):
          + "REVOKE CONNECT ON DATABASE " + name + " FROM PUBLIC;\nGRANT CONNECT ON DATABASE " + name + " TO ds;\n")
     facts["step"] = "load"
     with open(dump, "rb") as f:
-        pipe(LIVE_IN + ["pg_restore", "-U", "ds", "--exit-on-error", "-d", name],
+        pipe(LIVE_LOAD + ["pg_restore", "-U", "ds", "--exit-on-error", "-d", name],
              stdin=f, reason="the load failed", timeout=1800)
     psql(LIVE, name, "ANALYZE;\n", timeout=600, reason="the load failed")
     facts["step"] = "compare"
@@ -430,16 +447,16 @@ def cmd_run(sha):
 
 def cmd_status(sha):
     last = read_report()
-    if not last or last["sha"] != sha:
-        return answer({"sha": sha, "state": "absent"})
+    if not last or last["sha"] != sha:  # its database was dropped, or there was none
+        last = {"sha": sha, "state": "absent"}
     if last["state"] == "running" and not unit_running(sha):
         last = read_report()  # it may have ended between the two reads
         if last["state"] == "running":
-            return cmd_abort(sha)
-    return answer(last)
+            last = close_plan(sha)
+    return answer(last if last["state"] == "running" else {**last, "open": attempt_open(sha)})
 
 
-def cmd_abort(sha):
+def close_plan(sha):
     """The plan's unit is not there (never started, killed, a reboot): its containers
     and files go; a database it left keeps its mark, for `drop`."""
     last = read_report()
@@ -447,7 +464,11 @@ def cmd_abort(sha):
         remove_leftovers()
         last = {**{k: last[k] for k in ("sha", "database", "target")}, "state": "failed", "reason": UNFINISHED}
         write_report(last)
-    return answer(last or {"sha": sha, "state": "absent"})
+    return last
+
+
+def cmd_abort(sha):
+    return answer(close_plan(sha) or {"sha": sha, "state": "absent"})
 
 
 def cmd_drop(sha, number):

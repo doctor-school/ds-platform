@@ -11,6 +11,7 @@
 // the same values into the same rows and changes nothing observable.
 
 import { doctorSpecialties } from "../../schema/doctor-specialties.js";
+import { auditLedger } from "../../schema/audit-ledger.js";
 import { eventRoleGrants } from "../../schema/event-role-grants.js";
 import { eventRecordings } from "../../schema/event-recordings.js";
 import { events, streamConfig } from "../../schema/events.js";
@@ -178,6 +179,8 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "organisations",
   "organisation_role_assignments",
   "events",
+  // 024 EARS-63 (#4880) — the replacement marks: the ledger rows the seed writes itself.
+  "audit_ledger",
   "event_role_grants",
   "stream_config",
   "event_experts",
@@ -395,6 +398,15 @@ export function buildGoldenSeedPlan(
       ["organisationId", "roleId"],
     ),
     step("events", events, dataset.events, ["id"]),
+    // The ledger is append-only and partitioned by `created_at`, which its
+    // key carries: the row's instant is fixed, so a re-run meets it.
+    step(
+      "audit_ledger",
+      auditLedger,
+      dataset.replacementMarks,
+      ["id", "createdAt"],
+      { appendOnly: true },
+    ),
     step(
       "event_role_grants",
       eventRoleGrants,
@@ -973,6 +985,18 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     eventIds,
   );
   check(
+    "learning_lesson_events",
+    dataset.learningLessonEvents.filter((row) => row.substituteForId != null),
+    "substituteForId",
+    idSet(dataset.learningLessonEvents),
+  );
+  check(
+    "events",
+    dataset.events.filter((row) => row.replacementEventId != null),
+    "replacementEventId",
+    eventIds,
+  );
+  check(
     "learning_steps",
     dataset.learningSteps,
     "lessonId",
@@ -1020,11 +1044,18 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "scopeId",
     courseIds,
   );
+  // A fact names a step, or — `event-attended` — the event as its item.
   check(
     "learning_facts",
-    dataset.learningFacts,
+    dataset.learningFacts.filter((row) => row.kind !== "event-attended"),
     "stepId",
     idSet(dataset.learningSteps),
+  );
+  check(
+    "learning_facts",
+    dataset.learningFacts.filter((row) => row.kind === "event-attended"),
+    "itemRef",
+    eventIds,
   );
   check(
     "learning_facts",

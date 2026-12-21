@@ -26,6 +26,21 @@ function open(s: ReturnType<typeof contentStep>) {
   return render(<StepScreen courseSlug="kardio" config={CONFIG} lesson={s.lesson} stepId={s.id} step={s.step} />);
 }
 
+it("024 EARS-16: the server render ships the case buttons disabled, so a press before hydration waits for its handler", async () => {
+  const { renderToString } = await import("react-dom/server");
+  // Opens on screen 2: on the first one «Предыдущий экран» is disabled anyway.
+  const s = contentStep(caseBody(1));
+  const html = renderToString(
+    <StepScreen courseSlug="kardio" config={CONFIG} lesson={s.lesson} stepId={s.id} step={s.step} />,
+  );
+  const buttons = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("button")];
+  const names = ["Предыдущий экран", "Следующий экран"];
+  for (const name of names) expect(buttons.find((b) => b.textContent === name)!.disabled, name).toBe(true);
+  stubFacts({ now: null });
+  open(s);
+  for (const name of names) expect(button(name)).toBeEnabled();
+});
+
 describe("clinical case step (024 EARS-16)", () => {
   it("024 EARS-16: the case goes on only after the answer is stored, and its end is reported", async () => {
     const body = caseBody();

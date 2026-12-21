@@ -7,9 +7,11 @@ import { EventsService } from "../../src/events/events.service.js";
 import { PointsEngine } from "../../src/points/engine/points-engine.service.js";
 import { RegistrationRepository } from "../../src/registration/registration.repository.js";
 import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "../../src/room/room.tokens.js";
+import { adminHeaders } from "../setup/admin-session.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 import {
+  DEVICE,
   admin,
   answersFor,
   bootHarness,
@@ -362,6 +364,49 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       await mark(event, reg);
       expect(await status(d.personId, c.moduleId)).toBe("done");
+    });
+
+    it("044 EARS-34.20: clearing the last standing mark through a former day of a module's club withdraws `club-attended` with `event-attended`", async () => {
+      const c = await buildCourse(h);
+      const event = await seedEvent("published");
+      await setClub(c, event);
+      const d = await doctor(h);
+      const reg = await register(d.personId, event);
+      const move = (startsAt: string) =>
+        h.pool.query(
+          "UPDATE events SET starts_at = $2, duration_min = 60 WHERE id = $1",
+          [event, startsAt],
+        );
+      const put = (day: string, present: boolean) =>
+        call(
+          h,
+          "PUT",
+          `/admin/events/${event}/registrations/${reg}/attendance/${day}`,
+          { ...DEVICE, ...adminHeaders(h.adminSid) },
+          { present },
+        );
+
+      for (const day of [DAY_1, DAY_2]) {
+        await move(`${day}T09:00:00.000Z`);
+        const set = await put(day, true);
+        expect(set.status, JSON.stringify(set.body)).toBe(200);
+      }
+      await move("2026-12-09T09:00:00.000Z");
+
+      const first = await put(DAY_1, false);
+      expect(first.status, JSON.stringify(first.body)).toBe(200);
+      expect(await kinds(d.personId, event)).toEqual([
+        "club-attended",
+        "event-attended",
+      ]);
+      const last = await put(DAY_2, false);
+      expect(last.status, JSON.stringify(last.body)).toBe(200);
+      expect(await kinds(d.personId, event)).toEqual([
+        "club-attended",
+        "club-attended-withdrawn",
+        "event-attended",
+        "event-attended-withdrawn",
+      ]);
     });
 
     it("024 EARS-63: an event that is the club of two courses takes both course locks of the doctor before the first module's 025 fact", async () => {

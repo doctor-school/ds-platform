@@ -13,6 +13,7 @@ import {
   timestamp,
   unique,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { events, streamProvider } from "./events.js";
 import { directions, experts, organisations, projects } from "./taxonomy.js";
@@ -264,7 +265,7 @@ export const learningSteps = pgTable(
   ],
 );
 
-/** EARS-56 — how an event of a lesson counts; `required` is refused until #4880 (EARS-62). */
+/** EARS-56, EARS-62 — how an event of a lesson counts: `required` toward the course alone. */
 export const learningEventParticipation = pgEnum(
   "learning_event_participation",
   ["optional", "required"],
@@ -290,6 +291,16 @@ export const learningLessonEvents = pgTable(
     participation: learningEventParticipation("participation")
       .notNull()
       .default("optional"),
+    /**
+     * EARS-63 — this row is a substitute: participation in its event meets the
+     * requirement of the named row, a required one of the same lesson that is
+     * itself no substitute (the write checks it). A substitute is `required`
+     * and adds no requirement of its own.
+     */
+    substituteForId: uuid("substitute_for_id").references(
+      (): AnyPgColumn => learningLessonEvents.id,
+      { onDelete: "restrict" },
+    ),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -300,6 +311,10 @@ export const learningLessonEvents = pgTable(
   (t) => [
     unique("learning_lesson_events_lesson_event_key").on(t.lessonId, t.eventId),
     index("learning_lesson_events_event_idx").on(t.eventId),
+    check(
+      "learning_lesson_events_substitute",
+      sql`${t.substituteForId} IS NULL OR (${t.participation} = 'required' AND ${t.substituteForId} <> ${t.id})`,
+    ),
   ],
 );
 
@@ -453,6 +468,12 @@ export const learningRuleChanges = pgTable(
   "learning_rule_changes",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    /**
+     * What the change is of: a scope's setting values, or (EARS-65) the
+     * required events of a course — the course scope, `before` / `after`
+     * holding its requirements, only the course's own completion re-judged.
+     */
+    subject: text("subject").notNull().default("settings"),
     scopeKind: text("scope_kind").notNull(),
     scopeId: text("scope_id").notNull(),
     before: jsonb("before").notNull(),
@@ -468,6 +489,10 @@ export const learningRuleChanges = pgTable(
     check(
       "learning_rule_changes_earned",
       sql`${t.earnedProgress} IN ('keep', 'require-again')`,
+    ),
+    check(
+      "learning_rule_changes_subject",
+      sql`${t.subject} IN ('settings', 'required-events')`,
     ),
   ],
 );

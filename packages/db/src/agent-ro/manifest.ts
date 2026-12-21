@@ -418,6 +418,7 @@ export const AGENT_RO_VIEWS = {
     event_id: "internal-id",
     position: "number",
     participation: "enum",
+    substitute_for_id: "internal-id",
     created_at: "timestamp",
     updated_at: "timestamp",
   },
@@ -490,6 +491,7 @@ export const AGENT_RO_VIEWS = {
   },
   learning_rule_changes: {
     id: "internal-id",
+    subject: "vocabulary",
     earned_progress: "vocabulary",
     at: "timestamp",
     recomputed_at: "timestamp",
@@ -1204,6 +1206,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     event_id: "internal-id",
     position: "number",
     participation: "enum",
+    substitute_for_id: "internal-id",
     created_at: "timestamp",
     updated_at: "timestamp",
   },
@@ -1276,6 +1279,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
   },
   learning_rule_changes: {
     id: "internal-id",
+    subject: "vocabulary",
     earned_progress: "vocabulary",
     at: "timestamp",
     recomputed_at: "timestamp",

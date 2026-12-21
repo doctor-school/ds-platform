@@ -51,6 +51,7 @@ export const CONDITION_LABEL: Record<LearningConditionType, string> = {
   "listened-at-least": "подкаст прослушан",
   "test-passed": "тест сдан",
   "club-attended": "клуб посещён",
+  "required-events-attended": "участие в обязательных событиях",
   "manual-mark": "отметка куратора",
   "all-steps-done": "все шаги пройдены",
   "lessons-done": "все уроки пройдены",
@@ -598,8 +599,26 @@ export const LESSON_EVENT_COPY = {
     [EVENT_REFUSED.hidden]: "Событие скрыто — сначала верните его.",
     [EVENT_REFUSED.cancelled]: "Событие отменено — выберите другое.",
     [EVENT_REFUSED.alreadyInLesson]: "Это событие уже есть в уроке.",
-    [EVENT_REFUSED.requiredUnavailable]:
-      "Обязательное участие пока не поддерживается.",
+    [EVENT_REFUSED.substituteTargetUnknown]:
+      "Обязательного события, которое нужно заменить, в уроке уже нет — обновите страницу.",
+    [EVENT_REFUSED.substituteOfItself]:
+      "Событие не может заменять само себя — выберите другое.",
+    [EVENT_REFUSED.substituteTargetOptional]:
+      "Это событие необязательное, замена ему не нужна.",
+    [EVENT_REFUSED.substituteTargetIsSubstitute]:
+      "Это событие само назначено вместо другого — замену назначают обязательному событию.",
+    [EVENT_REFUSED.substituteHasSubstitutes]:
+      "Вместо этого события уже назначены другие — сначала открепите их.",
+    [EVENT_REFUSED.requiredStillAttendable]:
+      "В обязательном событии ещё можно участвовать — замену назначают, когда оно прошло или отменено.",
+    [EVENT_REFUSED.substituteStillAttendable]:
+      "В назначенной замене ещё можно участвовать — новую назначают, когда она прошла или отменена.",
+    [EVENT_REFUSED.substitutesAttached]:
+      "Вместо этого события назначены другие — сначала открепите их.",
+    [EVENT_REFUSED.accountUnknown]:
+      "Аккаунта с такой почтой нет — проверьте адрес.",
+    [EVENT_REFUSED.markOfNotRequired]:
+      "Участие отмечают вручную только у обязательного события.",
   } as Record<string, string>,
   refusedOther: "Это событие нельзя добавить — выберите другое.",
 };

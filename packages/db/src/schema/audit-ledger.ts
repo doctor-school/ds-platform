@@ -89,6 +89,14 @@ export const auditLedger = pgTable(
     index("audit_ledger_registration_attendance_idx")
       .on(sql`(${table.metadata}->'pk'->>'registration_id')`, table.createdAt)
       .where(sql`${table.metadata}->>'table' = 'registration_attendance'`),
+    // Every replacement ever marked for an event (007 EARS-23; 024 EARS-63),
+    // read forward by the source and, over the same few rows, backward.
+    index("audit_ledger_event_replacement_idx")
+      .on(
+        sql`(${table.metadata}->>'aggregateId')`,
+        sql`(${table.metadata}->>'replacementEventId')`,
+      )
+      .where(sql`${table.eventType} = 'event.replacement_marked'`),
   ],
 );
 

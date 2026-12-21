@@ -708,6 +708,13 @@
       "when": 1797826333178,
       "tag": "0101_4198_event_attendance_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797857809734,
+      "tag": "0102_4880_required_events",
+      "breakpoints": true
     }
   ]
 }

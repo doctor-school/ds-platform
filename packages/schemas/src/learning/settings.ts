@@ -37,11 +37,18 @@ export const LEARNING_CONDITION_TYPES = [
   "listened-at-least",
   "test-passed",
   "club-attended",
+  "required-events-attended",
   "manual-mark",
   "all-steps-done",
   "lessons-done",
 ] as const;
 export type LearningConditionType = (typeof LEARNING_CONDITION_TYPES)[number];
+
+/**
+ * EARS-62 — the condition the evaluator applies to the course itself WHILE it
+ * has a required event: no rule may name it and the rule builder never offers it.
+ */
+export const LEARNING_EVALUATOR_CONDITION = "required-events-attended" as const;
 
 /** EARS-6 — the maximum depth of a completion-rule tree. */
 export const LEARNING_RULE_MAX_DEPTH = 4;

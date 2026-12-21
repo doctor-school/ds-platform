@@ -119,6 +119,13 @@ export const LearningPathStepSchema = z.strictObject({
 });
 export type LearningPathStep = z.infer<typeof LearningPathStepSchema>;
 
+/** EARS-64 — how the doctor stands with a required event. */
+export const LEARNING_EVENT_ATTENDANCE = [
+  "recorded",
+  "not-recorded",
+  "met-by-other",
+] as const;
+
 /**
  * EARS-58 — an event of a lesson that doctors see: the relation's id, how it
  * counts and the doctor feed's own card of the event.
@@ -126,6 +133,16 @@ export type LearningPathStep = z.infer<typeof LearningPathStepSchema>;
 export const LearningLessonEventSchema = z.strictObject({
   id: z.uuid(),
   participation: LearningEventParticipationSchema,
+  /**
+   * EARS-63, EARS-64 — a required event only (as the two below): `recorded`
+   * by the event itself, its replacement or a mark by hand; `met-by-other`
+   * by another event of the same requirement. A guest gets `not-recorded`.
+   */
+  attendance: z.enum(LEARNING_EVENT_ATTENDANCE).optional(),
+  /** Cancelled, with neither a replacement doctors see nor a substitute. */
+  awaitingReplacement: z.boolean().optional(),
+  /** Another event stands in for it, so it no longer reads as mandatory. */
+  hasSubstitute: z.boolean().optional(),
   card: DoctorEventCardSchema,
 });
 export type LearningLessonEvent = z.infer<typeof LearningLessonEventSchema>;
@@ -225,6 +242,12 @@ export const LearningCoursePathSchema = z.strictObject({
   modules: z.array(LearningPathModuleSchema),
   /** The course document node, last on the path; null for a course of the document kind `none`. */
   document: z.strictObject({ state: LearningNodeStateSchema }).nullable(),
+  /**
+   * EARS-64 — how many required events the doctor still has to take part in;
+   * present only WHILE every module and lesson is done and the course is not
+   * for that reason alone.
+   */
+  requiredEventsLeft: z.number().int().min(1).optional(),
   /** «Вы здесь» — the first open, not done step; null when none. */
   current: z.strictObject({ stepId: z.uuid(), lessonId: z.uuid() }).nullable(),
 });

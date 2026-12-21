@@ -738,7 +738,7 @@ export type ReorderLearningStepsRequest = z.infer<
   typeof ReorderLearningStepsRequestSchema
 >;
 
-/** EARS-56 — how an event of a lesson counts; `required` is refused until #4880 (EARS-62). */
+/** EARS-56, EARS-62 — how an event of a lesson counts: `required` toward the course alone. */
 export const LEARNING_EVENT_PARTICIPATIONS = ["optional", "required"] as const;
 export const LearningEventParticipationSchema = z.enum(
   LEARNING_EVENT_PARTICIPATIONS,
@@ -748,9 +748,11 @@ export type LearningEventParticipation = z.infer<
 >;
 
 /**
- * EARS-57, EARS-62 — the field-error messages of a refused event of a lesson:
- * on `eventId`, and `requiredUnavailable` on `participation`. The admin keys
- * its own sentence on them, as on {@link LEARNING_SCHOOL_DIRECTION_RETIRED}.
+ * EARS-57, EARS-63, EARS-65 — the field-error messages of a refused event of a
+ * lesson, one per reason; the admin keys its own sentence on them, as on
+ * {@link LEARNING_SCHOOL_DIRECTION_RETIRED}. The first group is on `eventId`,
+ * the second on `substituteForId`, `substitutesAttached` on `participation`,
+ * the last group is of the mark by hand.
  */
 export const LEARNING_LESSON_EVENT_REFUSALS = {
   unknown: "the event does not exist",
@@ -759,16 +761,125 @@ export const LEARNING_LESSON_EVENT_REFUSALS = {
   hidden: "the event is hidden",
   cancelled: "the event is cancelled",
   alreadyInLesson: "the event already stands in the lesson",
-  requiredUnavailable: "an event cannot be required yet",
+  // `substituteForId`
+  substituteTargetUnknown: "the required event is not in the lesson",
+  substituteOfItself: "an event cannot stand in for itself",
+  substituteTargetOptional: "the event it stands in for is not required",
+  substituteTargetIsSubstitute: "a substitute has no substitute",
+  substituteHasSubstitutes: "an event with substitutes cannot be a substitute",
+  requiredStillAttendable: "the required event can still be attended",
+  substituteStillAttendable: "an attached substitute can still be attended",
+  // `participation`
+  substitutesAttached: "substitutes are attached to the event",
+  // the mark by hand: `email`, `lessonEventId`
+  accountUnknown: "no account has this email",
+  markOfNotRequired: "only a required event is marked by hand",
 } as const;
 
+/**
+ * EARS-31, owner D16 — what a rule change on a published course does to a
+ * doctor's earned completion: «keep» (the default) stores a `completion-kept`
+ * fact for every item that was done and would no longer be; «require-again»
+ * lets the new rules decide.
+ */
+export const LEARNING_EARNED_PROGRESS = ["keep", "require-again"] as const;
+export const LearningEarnedProgressSchema = z.enum(LEARNING_EARNED_PROGRESS);
+export type LearningEarnedProgress = z.infer<
+  typeof LearningEarnedProgressSchema
+>;
+
+/** A substitute is required by nature (EARS-63): the pair the writes refuse. */
+const substituteIsRequired = (v: {
+  participation: LearningEventParticipation;
+  substituteForId: string | null;
+}): boolean => v.substituteForId === null || v.participation === "required";
+const SUBSTITUTE_IS_REQUIRED = {
+  path: ["participation"],
+  message: "a substitute is required",
+};
+
 /** EARS-57 — add an existing event to a lesson, placed last (the lesson's `If-Match`). */
-export const AddLearningLessonEventRequestSchema = z.strictObject({
+const addedLessonEvent = {
   eventId: z.uuid(),
   participation: LearningEventParticipationSchema.default("optional"),
-});
-export type AddLearningLessonEventRequest = z.infer<
+  /** EARS-63 — the required event of the lesson this one stands in for. */
+  substituteForId: z.uuid().nullable().default(null),
+};
+export const AddLearningLessonEventRequestSchema = z
+  .strictObject({
+    ...addedLessonEvent,
+    /**
+     * EARS-65 — counts only on a course ever published and a published lesson,
+     * as on {@link SetLearningScopeRulesRequestSchema}; so in the two below.
+     */
+    earnedProgress: LearningEarnedProgressSchema.default("keep"),
+  })
+  .refine(substituteIsRequired, SUBSTITUTE_IS_REQUIRED);
+export type AddLearningLessonEventRequest = z.input<
   typeof AddLearningLessonEventRequestSchema
+>;
+
+/**
+ * EARS-65 — how an event of a lesson counts from now on, whole: required or
+ * optional, and what it stands in for (null = a requirement of its own).
+ */
+const setLessonEvent = {
+  participation: LearningEventParticipationSchema,
+  substituteForId: z.uuid().nullable().default(null),
+};
+export const SetLearningLessonEventRequestSchema = z
+  .strictObject({
+    ...setLessonEvent,
+    earnedProgress: LearningEarnedProgressSchema.default("keep"),
+  })
+  .refine(substituteIsRequired, SUBSTITUTE_IS_REQUIRED);
+export type SetLearningLessonEventRequest = z.input<
+  typeof SetLearningLessonEventRequestSchema
+>;
+
+/** EARS-61, EARS-65 — `DELETE …/lesson-events/{id}`: its query. */
+export const RemoveLearningLessonEventQuerySchema = z.strictObject({
+  earnedProgress: LearningEarnedProgressSchema.default("keep"),
+});
+
+/**
+ * EARS-65 — the change dialog's question over the lesson's events: the same
+ * change the save takes, nothing written.
+ */
+export const PreviewLearningLessonEventRequestSchema = z.discriminatedUnion(
+  "change",
+  [
+    z
+      .strictObject({ change: z.literal("add"), ...addedLessonEvent })
+      .refine(substituteIsRequired, SUBSTITUTE_IS_REQUIRED),
+    z
+      .strictObject({
+        change: z.literal("set"),
+        lessonEventId: z.uuid(),
+        ...setLessonEvent,
+      })
+      .refine(substituteIsRequired, SUBSTITUTE_IS_REQUIRED),
+    z.strictObject({ change: z.literal("remove"), lessonEventId: z.uuid() }),
+  ],
+);
+export type PreviewLearningLessonEventRequest = z.input<
+  typeof PreviewLearningLessonEventRequestSchema
+>;
+
+/** EARS-65 — one doctor's participation recorded by hand, by the account's exact email. */
+export const MarkLearningLessonEventRequestSchema = z.strictObject({
+  email: z.string().trim().min(3).max(320),
+});
+export type MarkLearningLessonEventRequest = z.infer<
+  typeof MarkLearningLessonEventRequestSchema
+>;
+export const LearningLessonEventMarkSchema = z.strictObject({
+  lessonEventId: z.uuid(),
+  /** False: the doctor had the mark already and nothing changed. */
+  recorded: z.boolean(),
+});
+export type LearningLessonEventMark = z.infer<
+  typeof LearningLessonEventMarkSchema
 >;
 
 /**
@@ -781,18 +892,6 @@ export const ReorderLearningLessonEventsRequestSchema = z.strictObject({
 });
 export type ReorderLearningLessonEventsRequest = z.infer<
   typeof ReorderLearningLessonEventsRequestSchema
->;
-
-/**
- * EARS-31, owner D16 — what a rule change on a published course does to a
- * doctor's earned completion: «keep» (the default) stores a `completion-kept`
- * fact for every item that was done and would no longer be; «require-again»
- * lets the new rules decide.
- */
-export const LEARNING_EARNED_PROGRESS = ["keep", "require-again"] as const;
-export const LearningEarnedProgressSchema = z.enum(LEARNING_EARNED_PROGRESS);
-export type LearningEarnedProgress = z.infer<
-  typeof LearningEarnedProgressSchema
 >;
 
 /**
@@ -1039,6 +1138,41 @@ export type LearningLessonEventHiddenReason = z.infer<
   typeof LearningLessonEventHiddenReasonSchema
 >;
 
+/**
+ * EARS-30 — who may change a scope's rules: `rules-editor` for the platform
+ * layer and every scope a once-published course resolves through
+ * (`learning_rules_editor`), `course-editor` for a draft course's scopes (the
+ * staff who edit that course).
+ */
+export const LEARNING_RULES_AUTHORITIES = [
+  "rules-editor",
+  "course-editor",
+] as const;
+export const LearningRulesAuthoritySchema = z.enum(LEARNING_RULES_AUTHORITIES);
+export type LearningRulesAuthority = z.infer<
+  typeof LearningRulesAuthoritySchema
+>;
+
+/** EARS-65 — why nothing a doctor who has not taken part could attend is left. */
+export const LEARNING_LESSON_EVENT_ACTION_REASONS = [
+  "draft",
+  "cancelled",
+  "hidden",
+  "removed",
+  "experts-only",
+  "passed",
+  /** `live` past its planned end and air window: staff close it (007). */
+  "still-on-air",
+] as const;
+export const LearningLessonEventActionSchema = z.strictObject({
+  reason: z.enum(LEARNING_LESSON_EVENT_ACTION_REASONS),
+  /** The way out besides the mark by hand: EARS-63 allows a substitute now. */
+  substituteAllowed: z.boolean(),
+});
+export type LearningLessonEventAction = z.infer<
+  typeof LearningLessonEventActionSchema
+>;
+
 /** EARS-61 — one event of a lesson as the staff see it; `id` is the relation's. */
 export const LearningLessonEventAdminSchema = z.strictObject({
   id: z.uuid(),
@@ -1046,6 +1180,10 @@ export const LearningLessonEventAdminSchema = z.strictObject({
   participation: LearningEventParticipationSchema,
   /** Computed at read time; null WHILE doctors see the event. */
   hiddenReason: LearningLessonEventHiddenReasonSchema.nullable(),
+  /** EARS-63 — the required event of the lesson this one stands in for. */
+  substituteForId: z.uuid().nullable(),
+  /** EARS-65 — a required event (never a substitute) that needs the staff; else null. */
+  needsAction: LearningLessonEventActionSchema.nullable(),
   event: z.strictObject({
     id: z.uuid(),
     slug: z.string(),
@@ -1077,6 +1215,11 @@ export const LearningLessonAdminSchema = z.strictObject({
   courseSteps: z.array(LearningCourseStepChoiceSchema),
   /** EARS-61 — the lesson's events in the staff's order; never steps (EARS-56). */
   events: z.array(LearningLessonEventAdminSchema),
+  /**
+   * EARS-65 — who may change what the lesson's events require: `rules-editor`
+   * once the course was ever published, then through the change dialog.
+   */
+  requirementsAuthority: LearningRulesAuthoritySchema,
   version: z.number().int(),
 });
 export type LearningLessonAdmin = z.infer<typeof LearningLessonAdminSchema>;
@@ -1152,21 +1295,6 @@ export const LearningPresetListSchema = z.strictObject({
   data: z.array(LearningPresetSchema),
 });
 export type LearningPresetList = z.infer<typeof LearningPresetListSchema>;
-
-/**
- * EARS-30 — who may change a scope's rules: `rules-editor` for the platform
- * layer and every scope a once-published course resolves through
- * (`learning_rules_editor`), `course-editor` for a draft course's scopes (the
- * staff who edit that course).
- */
-export const LEARNING_RULES_AUTHORITIES = [
-  "rules-editor",
-  "course-editor",
-] as const;
-export const LearningRulesAuthoritySchema = z.enum(LEARNING_RULES_AUTHORITIES);
-export type LearningRulesAuthority = z.infer<
-  typeof LearningRulesAuthoritySchema
->;
 
 /** EARS-5 / EARS-29 — the effective rules of a scope; `layerVersion` 0 = no row yet. */
 export const LearningScopeRulesSchema = z.strictObject({

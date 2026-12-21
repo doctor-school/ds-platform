@@ -3,6 +3,7 @@ import type {
   LearningFactModel,
   LearningLessonModel,
   LearningModuleModel,
+  LearningRequiredEventModel,
   LearningScopePath,
   LearningSettingKey,
   LearningSettings,
@@ -20,11 +21,37 @@ export interface LearningItemRef {
   id: string;
 }
 
-/** The doctor's facts, indexed for the evaluator. */
 /** A position key: the step, or a series step's part (EARS-37: the clamp and length per part). */
 const positionKey = (stepId: string, partId?: string): string =>
   partId === undefined ? stepId : `${stepId}:${partId}`;
 
+/** One subject's attendance: event and way → its share and how often it stands (recorded − withdrawn). */
+class AttendanceTally {
+  private readonly ways = new Map<string, { share: number | null; standing: number }>();
+
+  add(f: { eventId: string; how: "offline" | "online"; share: number | null }, by: 1 | -1): void {
+    const key = `${f.how}:${f.eventId}`;
+    const way = this.ways.get(key) ?? { share: null, standing: 0 };
+    way.standing += by;
+    // Only the online way has a share to compare; it is recorded once.
+    if (f.how === "online") way.share = f.share ?? 0;
+    this.ways.set(key, way);
+  }
+  /** It stands offline, or online for at least `onlineShare` percent. */
+  counts(onlineShare: number): boolean {
+    return [...this.ways.values()].some(
+      (w) => w.standing > 0 && (w.share === null || w.share >= onlineShare),
+    );
+  }
+}
+
+function tallyOf(tallies: Map<string, AttendanceTally>, id: string): AttendanceTally {
+  const tally = tallies.get(id) ?? new AttendanceTally();
+  tallies.set(id, tally);
+  return tally;
+}
+
+/** The doctor's facts, indexed for the evaluator. */
 export class LearningFactIndex {
   private readonly positions = new Map<string, number>();
   private readonly chosenParts = new Set<string>();
@@ -37,9 +64,12 @@ export class LearningFactIndex {
   private readonly endedCases = new Set<string>();
   private readonly scores = new Map<string, number>();
   private readonly marks = new Set<string>();
-  /** Module → each attended club event and way: its share and how often it stands. */
-  private readonly clubs = new Map<string, Map<string, { share: number | null; standing: number }>>();
+  /** Module → the attendance of its clubs. */
+  private readonly clubs = new Map<string, AttendanceTally>();
+  /** Event → its attendance. */
+  private readonly events = new Map<string, AttendanceTally>();
   private readonly kept = new Set<string>();
+  private readonly testedOut = new Set<string>();
 
   constructor(facts: Iterable<LearningFactModel>) {
     for (const f of facts) {
@@ -80,19 +110,18 @@ export class LearningFactIndex {
           this.marks.add(f.itemId);
           break;
         case "club-attended":
-        case "club-attended-withdrawn": {
-          const clubs = this.clubs.get(f.moduleId) ?? new Map<string, { share: number | null; standing: number }>();
-          const key = `${f.how}:${f.eventId}`;
-          const club = clubs.get(key) ?? { share: null, standing: 0 };
-          club.standing += f.kind === "club-attended" ? 1 : -1;
-          // Only the online way has a share to compare; it is recorded once.
-          if (f.how === "online") club.share = f.share ?? 0;
-          this.clubs.set(f.moduleId, clubs.set(key, club));
+        case "club-attended-withdrawn":
+          tallyOf(this.clubs, f.moduleId).add(f, f.kind === "club-attended" ? 1 : -1);
           break;
-        }
+        case "event-attended":
+        case "event-attended-withdrawn":
+          tallyOf(this.events, f.eventId).add(f, f.kind === "event-attended" ? 1 : -1);
+          break;
         case "completion-kept":
-        case "test-out-passed":
           this.kept.add(f.itemId);
+          break;
+        case "test-out-passed":
+          this.testedOut.add(f.itemId);
           break;
       }
     }
@@ -143,23 +172,34 @@ export class LearningFactIndex {
   }
   /** EARS-3 — a club of the module attended offline, or online for at least `onlineShare` percent. */
   clubAttended(moduleId: string, onlineShare: number): boolean {
-    return [...(this.clubs.get(moduleId)?.values() ?? [])].some(
-      (c) => c.standing > 0 && (c.share === null || c.share >= onlineShare),
-    );
+    return this.clubs.get(moduleId)?.counts(onlineShare) ?? false;
   }
-  /** A `completion-kept` or `test-out-passed` fact satisfies the item directly (024-design §4). */
-  keptDone(itemId: string): boolean {
+  /** EARS-63 — recorded participation in the event: offline, or online for at least `onlineShare` percent. */
+  eventAttended(eventId: string, onlineShare: number): boolean {
+    return this.events.get(eventId)?.counts(onlineShare) ?? false;
+  }
+  /** A counting `completion-kept` fact satisfies the item directly (024-design §4). */
+  keptCredit(itemId: string): boolean {
     return this.kept.has(itemId);
+  }
+  /** A `test-out-passed` fact stands for the item's completion rule (024-design §4). */
+  testOutPassed(itemId: string): boolean {
+    return this.testedOut.has(itemId);
   }
 }
 
 /** Where every item of a course sits, for path building and lookups. */
 export class LearningCourseIndex {
+  /** EARS-62 — the required events of every lesson of the tree. */
+  readonly requiredEvents: readonly LearningRequiredEventModel[];
   readonly steps = new Map<string, { step: LearningStepModel; lesson: LearningLessonModel; module: LearningModuleModel }>();
   readonly lessons = new Map<string, { lesson: LearningLessonModel; module: LearningModuleModel }>();
   readonly modules = new Map<string, LearningModuleModel>();
 
   constructor(readonly course: LearningCourseModel) {
+    this.requiredEvents = course.modules.flatMap((m) =>
+      m.lessons.flatMap((l) => l.requiredEvents ?? []),
+    );
     for (const module of course.modules) {
       this.modules.set(module.id, module);
       for (const lesson of module.lessons) {

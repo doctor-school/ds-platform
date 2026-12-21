@@ -1,0 +1,6 @@
+ALTER TABLE "learning_lesson_events" ADD COLUMN "substitute_for_id" uuid;--> statement-breakpoint
+ALTER TABLE "learning_rule_changes" ADD COLUMN "subject" text DEFAULT 'settings' NOT NULL;--> statement-breakpoint
+ALTER TABLE "learning_lesson_events" ADD CONSTRAINT "learning_lesson_events_substitute_for_id_learning_lesson_events_id_fk" FOREIGN KEY ("substitute_for_id") REFERENCES "public"."learning_lesson_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "audit_ledger_event_replacement_idx" ON "audit_ledger" USING btree (("metadata"->>'aggregateId'),("metadata"->>'replacementEventId')) WHERE "audit_ledger"."event_type" = 'event.replacement_marked';--> statement-breakpoint
+ALTER TABLE "learning_lesson_events" ADD CONSTRAINT "learning_lesson_events_substitute" CHECK ("learning_lesson_events"."substitute_for_id" IS NULL OR ("learning_lesson_events"."participation" = 'required' AND "learning_lesson_events"."substitute_for_id" <> "learning_lesson_events"."id"));--> statement-breakpoint
+ALTER TABLE "learning_rule_changes" ADD CONSTRAINT "learning_rule_changes_subject" CHECK ("learning_rule_changes"."subject" IN ('settings', 'required-events'));

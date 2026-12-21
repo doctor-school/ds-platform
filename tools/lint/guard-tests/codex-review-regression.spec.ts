@@ -24,6 +24,35 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
+it("runs the child context hook from a standalone prepared smoke fixture", () => {
+  const dir = temporaryRoot();
+  const { fixture } = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [resolve(ROOT, "tools/agent/smoke.mjs"), "--prepare"],
+      {
+        encoding: "utf8",
+        env: { ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir },
+      },
+    ),
+  );
+  const hook = spawnSync(
+    process.execPath,
+    ["tools/hooks/run-project-hook.mjs", "subagent-context-budget"],
+    {
+      cwd: fixture,
+      encoding: "utf8",
+      input: JSON.stringify({
+        cwd: fixture,
+        tool_name: "Bash",
+        tool_input: { command: "git status --short" },
+      }),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: "", CODEX_PROJECT_DIR: "" },
+    },
+  );
+  expect(hook.status, hook.stderr).toBe(0);
+});
+
 describe("PR #1922 Mode (a) blockers", () => {
   it.each(["redirect", "array"])(
     "P1 rejects a supported writer with a hidden %s destination before execution",

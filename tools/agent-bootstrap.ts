@@ -50,6 +50,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import matter from "gray-matter";
 import { scanHarnessSessions } from "./agent/session-activity.mjs";
+import { isCodex } from "./hooks/harness.mjs";
 import { gitWorktreeRoots } from "./hooks/worktree-path-guard.mjs";
 import {
   evaluateMainSync,
@@ -1180,7 +1181,9 @@ export function mainTreeIsolationDirective(liveSessions: number): string {
   return (
     `> 🛑 **ISOLATE FIRST (AGENTS.md §6)** — ${liveSessions} other live session(s), ` +
     "you are in the SHARED main tree: run `pnpm task:worktree <N>` → " +
-    "`EnterWorktree path:.claude/worktrees/<N>` before any repo-file read."
+    (isCodex()
+      ? "lead stays on main. Workers use absolute paths in .claude/worktrees/<N> and `git -C` from the first read."
+      : "`EnterWorktree path:.claude/worktrees/<N>` before any repo-file read.")
   );
 }
 

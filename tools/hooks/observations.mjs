@@ -55,12 +55,27 @@ export function readObservations(root) {
   const dir = resolve(root, OBSERVATION_REL);
   const rows = [];
   try {
-    for (const f of readdirSync(dir)
-      .filter((f) => f.endsWith(".jsonl"))
-      .slice(-100)) {
-      const path = join(dir, f);
-      if (statSync(path).size > 1100000) continue;
-      for (const line of readFileSync(path, "utf8").split("\n")) {
+    // Actor filenames are hashes. Apply the read cap by recency.
+    const files = [];
+    for (const f of readdirSync(dir, { withFileTypes: true })) {
+      if (!f.isFile() || !f.name.endsWith(".jsonl")) continue;
+      const path = join(dir, f.name);
+      try {
+        const { mtimeMs, size } = statSync(path);
+        if (size <= 1100000) files.push({ path, mtimeMs });
+      } catch {
+        /* The actor file may have disappeared. */
+      }
+    }
+    files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const { path } of files.slice(0, 100)) {
+      let content;
+      try {
+        content = readFileSync(path, "utf8");
+      } catch {
+        continue;
+      }
+      for (const line of content.split("\n")) {
         try {
           rows.push(JSON.parse(line));
         } catch {

@@ -59,6 +59,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { claimVerdict, formatClaimComment } from "../gh/lib/claim.mjs";
+import { isCodex } from "../hooks/harness.mjs";
 
 // ── pure derivation helpers (unit-tested in guard-tests) ────────────────────
 
@@ -173,7 +174,14 @@ export function specBranchName(nnn, slug) {
  * the install requirement is an UNCONDITIONAL, visually prominent warning here
  * rather than a skimmable "# if the task touches code" hint.
  */
-export function nextStepsLines(relPath) {
+export function nextStepsLines(relPath, absPath = resolve(relPath)) {
+  if (isCodex()) {
+    return [
+      `Worker workdir: ${absPath}. Use absolute paths and git -C. The lead stays on main.`,
+      "Run pnpm install there before tests or the first commit.",
+      "Check git status and git diff --stat. Stage explicit paths only.",
+    ];
+  }
   return [
     "next steps:",
     `  1. EnterWorktree path:${relPath}`,
@@ -216,7 +224,9 @@ export function claimGate({ n, verdict, session, takeOver }) {
   const lines = [
     `refusing #${n}: another session holds it.`,
     ...(verdict.reasons ?? []).map((r) => `  ${r}`),
-    "  Ask the claimant first (Claude Code: ListAgents, then SendMessage to it).",
+    isCodex()
+      ? "  Check the latest claim and stop-state comments on the Issue."
+      : "  Ask the claimant first (Claude Code: ListAgents, then SendMessage to it).",
     "  Your own claim? Re-run with --session <your session name>.",
     '  Taking it over? Re-run with --session <your session name> --take-over "<reason>".',
   ];
@@ -366,7 +376,9 @@ function createWorktree(root, relPath, absPath, branch) {
   // Pre-flight: refuse on collisions with a clear remedy (idempotent intent).
   if (existsSync(absPath)) {
     die(
-      `worktree path '${relPath}' already exists. Enter it (EnterWorktree path:${relPath}) or tear it down first (pnpm worktree:teardown ${relPath}).`,
+      isCodex()
+        ? `worktree path '${absPath}' already exists. Verify its branch and ownership before reuse.`
+        : `worktree path '${relPath}' already exists. Enter it (EnterWorktree path:${relPath}) or tear it down first (pnpm worktree:teardown ${relPath}).`,
       1,
     );
   }
@@ -396,7 +408,7 @@ function createWorktree(root, relPath, absPath, branch) {
   }
 
   out(`created worktree '${relPath}' on branch '${branch}' (off origin/${base}).`);
-  for (const line of nextStepsLines(relPath)) out(line);
+  for (const line of nextStepsLines(relPath, absPath)) out(line);
   process.exit(0);
 }
 

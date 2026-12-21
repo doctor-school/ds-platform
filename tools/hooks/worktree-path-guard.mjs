@@ -27,6 +27,7 @@ import {
   projectRoot,
 } from "./hook-compat.mjs";
 import { shellMutationPaths } from "./shell-mutations.mjs";
+import { isCodex } from "./harness.mjs";
 
 /**
  * Absolute roots of every checkout git knows about (main tree + linked
@@ -141,8 +142,9 @@ export function wrongWorktreeMessage(
     `session is in the wrong checkout (a dispatch that inherited a stale cwd, ` +
     `#1453). Writing here would land the edit on the other worktree's branch.\n` +
     stale +
-    `Switch the session to the target worktree, then re-issue the write: ` +
-    `EnterWorktree path:${arg}\n` +
+    (isCodex()
+      ? "Verify the assigned worktree and run the worker there with absolute paths.\n"
+      : `Switch the session to the target worktree, then re-issue the write: EnterWorktree path:${arg}\n`) +
     `Do NOT author the file elsewhere (scratchpad, main tree) and copy it in — ` +
     `that is the banned workaround this message exists to prevent (AGENTS.md §6).\n`
   );
@@ -154,13 +156,15 @@ export function mainTreeEscapeMessage(target, mainRoot, worktreeRoot) {
     `session is isolated in a worktree.\n` +
     `Escaping the worktree writes to the main tree (a parallel session can sweep ` +
     `it into the wrong PR; any green there is against the wrong checkout — ` +
-    `AGENTS.md §6, memory feedback_worktree_absolute_paths_escape_isolation).\n` +
+    `AGENTS.md §6).\n` +
     `Use the worktree path instead: a repo-relative path, or the worktree prefix ` +
     `'${worktreeRoot}/...'.\n`
   );
 }
 
 export function writeWarnMessage(liveCount) {
+  if (isCodex())
+    return `⚠ SHARED main tree write with ${liveCount} parallel session(s). Run pnpm task:worktree <N> and use absolute paths in the assigned worktree (AGENTS.md §6).`;
   return (
     `⚠ main-tree write guard (#823/#854): ${liveCount} parallel session(s) are live and ` +
     `this session is WRITING repo source in the SHARED main tree without worktree ` +

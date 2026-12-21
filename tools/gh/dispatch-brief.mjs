@@ -2,28 +2,8 @@
 /**
  * tools/gh/dispatch-brief.mjs — low-friction dispatch-brief scaffold (#915).
  *
- * Why: the inline episode with the highest raw mutation count in the #700
- * orchestration retro (`1b3491b4`, 45 lead edits, 357.7K lead context)
- * rejected dispatch on *brief-authoring cost* — "dispatch would require pumping
- * the whole diff into a brief". When authoring a correct brief is more
- * expensive than executing inline, the lead executes inline. This script
- * attacks that cost asymmetry directly: it emits a ready-to-edit dispatch brief
- * pre-filled with the standard skeleton so authoring a *correct* brief is
- * cheaper than doing the work inline.
- *
- * The emitted skeleton is the `feedback_orchestration_brief_full_lint_before_pr`
- * IMPL-brief shape: a worktree-isolation preamble (absolute paths under
- * `.claude/worktrees/<N>`, `cd` + `git rev-parse` self-check, `pnpm install`),
- * the EDIT-FIRST ≤15-tool-call research budget, recon-facts-are-DONE, the gates
- * block (`pnpm pr:preflight --static` + live `pnpm pr:preflight <N>`), a `## PR`
- * block (ONE `gh pr create --body-file`, `Closes #N`, `author:claude`), and a
- * `## Return contract (≤30 lines)` block. It best-effort SEEDS a changed-file /
- * scope list from the Issue body (path-like tokens) and git worktree state.
- *
- * Canon: memory `feedback_orchestration_brief_full_lint_before_pr` (the
- * assembly CHECKLIST the scaffold pre-stamps). Sibling of `dispatch:brief-check`
- * (#757) and `dispatch:probe` (#744) — same architecture: pure, unit-testable
- * helpers + an injectable runner so tests never shell out.
+ * The CLI selects Codex via the same session identity as the agent hooks.
+ * Both briefs use the same issue, worktree, scope and extraction evidence.
  *
  * Usage:
  *   pnpm dispatch:brief <issue-N>        # markdown brief to stdout
@@ -43,6 +23,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+
+import { isCodex } from "../hooks/harness.mjs";
 
 const MAX_BUFFER = 16 * 1024 * 1024;
 
@@ -144,10 +126,10 @@ export function defaultRunner() {
 /**
  * Best-effort gather of the Issue + git state used to seed the brief. Never
  * throws: a `gh`/`git` failure yields `null`/`[]` fields the renderer degrades on.
- * @param {{issueNumber: string|number, runner: {gh: Function, git: Function}, worktreeExists?: boolean}} args
+ * @param {{issueNumber: string|number, runner: {gh: Function, git: Function}, worktreeExists?: boolean, codex?: boolean}} args
  * @returns {{title: string|null, body: string, labels: string[], seededFiles: string[], worktreeChanged: string[], repoRoot: string|null}}
  */
-export function gatherState({ issueNumber, runner, worktreeExists }) {
+export function gatherState({ issueNumber, runner, worktreeExists, codex = false }) {
   let title = null;
   let body = "";
   let labels = [];
@@ -173,10 +155,22 @@ export function gatherState({ issueNumber, runner, worktreeExists }) {
 
   const seededFiles = extractPathTokens(body);
 
+  // Derive the real repo root so the renderer never bakes a machine-specific
+  // absolute path. `git rev-parse` prints forward-slash `C:/Users/...` on
+  // Windows too; on failure degrade to null and the renderer emits a placeholder.
+  let repoRoot = null;
+  const rootRes = runner.git(["rev-parse", "--show-toplevel"]);
+  if (rootRes.status === 0) repoRoot = rootRes.stdout.trim() || null;
+
+  if (codex && repoRoot) {
+    repoRoot = repoRoot.replace(/\/\.claude\/worktrees\/[^/]+$/, "");
+  }
+
   // Seed changed files from the worktree diff against origin/main, if present.
   let worktreeChanged = [];
-  const wt = `.claude/worktrees/${issueNumber}`;
-  if (worktreeExists) {
+  const relative = `.claude/worktrees/${issueNumber}`;
+  const wt = codex && repoRoot ? `${repoRoot}/${relative}` : relative;
+  if (worktreeExists ?? existsSync(wt)) {
     const d = runner.git([
       "-C",
       wt,
@@ -192,13 +186,6 @@ export function gatherState({ issueNumber, runner, worktreeExists }) {
     }
   }
 
-  // Derive the real repo root so the renderer never bakes a machine-specific
-  // absolute path. `git rev-parse` prints forward-slash `C:/Users/...` on
-  // Windows too; on failure degrade to null and the renderer emits a placeholder.
-  let repoRoot = null;
-  const rootRes = runner.git(["rev-parse", "--show-toplevel"]);
-  if (rootRes.status === 0) repoRoot = rootRes.stdout.trim() || null;
-
   return { title, body, labels, seededFiles, worktreeChanged, repoRoot };
 }
 
@@ -211,7 +198,7 @@ function bulletsOrPlaceholder(items, placeholder) {
 /**
  * Render the ready-to-edit dispatch brief. Pure — all state is passed in, so the
  * unit test drives it with fixtures.
- * @param {{issueNumber: string|number, title: string|null, labels?: string[], seededFiles?: string[], worktreeChanged?: string[], repoRoot?: string|null}} args
+ * @param {{issueNumber: string|number, title: string|null, labels?: string[], seededFiles?: string[], worktreeChanged?: string[], repoRoot?: string|null, codex?: boolean, body?: string}} args
  * @returns {string}
  */
 export function renderBrief({
@@ -221,6 +208,8 @@ export function renderBrief({
   seededFiles = [],
   worktreeChanged = [],
   repoRoot = null,
+  codex = false,
+  body = "",
 }) {
   const n = String(issueNumber);
   const displayTitle = title || `<fill: Issue #${n} title>`;
@@ -241,9 +230,44 @@ export function renderBrief({
       ? "seeded from the worktree diff (origin/main...HEAD)"
       : "seeded from the Issue body path-tokens";
 
-  return `# IMPL brief — Issue #${n} (${displayTitle})
+  const header = `# IMPL brief — Issue #${n} (${displayTitle})
 
-kind: <fill: feature-iteration | hotfix-pr | adr-revision | engineering-task | …>. Governing skill: <fill \`apps/docs/content/skills/<name>/SKILL.md\`, or declare \`kind: engineering-task\` (AGENTS.md §3.8) if none>.
+kind: <fill: feature-iteration | hotfix-pr | adr-revision | engineering-task | …>. Governing skill: <fill \`apps/docs/content/skills/<name>/SKILL.md\`, or declare \`kind: engineering-task\` (AGENTS.md §3.8) if none>.`;
+  const scope = `## Deliverable / scope (${scopeLabel})
+${bulletsOrPlaceholder(scopeSource, "the files/surfaces this slice touches — each is in-slice or a named, tracked exclusion")}
+- <fill: the concrete deliverable — what to build/change, and its acceptance.>
+- ≤2 layers per dispatch (db+api+e2e · UI+Playwright · live-verify+PR-polish); a wider brief is split by the lead before dispatch.`;
+  const extraction = `## Extraction contract (only for an \`extract-from\` brief — delete this block otherwise)
+- **Both halves, with \`file:line\`.** <fill: the storage/helper half (where the value is written/read) AND every call-site decision rule (the branch that decides what happens next). A brief that names only the storage half reproduces the slot and re-invents the routing — #1996 copied the held-password slot and lost the post-confirm sign-in.>
+- **Every behaviour branch the package must reproduce:** missing / success / failure — <fill: what the Academy unit does in each, cited by \`file:line\`>. A branch not listed here is a branch that will be dropped.
+- **No host-local substitute.** If the Academy rule does not fit this host, **STOP and return the question** — never invent a host-local variant, a "simplified" branch, or a comment saying this host does not do X. That comment is a Mode (a) \`[BLOCKER]\` (see \`request-mode-a-review\` Pass 2 «Deferred Academy behaviour»).
+- **Host divergence is host-config only:** <fill: the config fields — copy, route, brand, authz envelope — that legitimately differ>. Anything else identical.
+- **Return line (mandatory):** \`package mounted by: <host route file>; host-config fields: …\`.`;
+
+  if (codex) {
+    const kind = prefix === "feat" ? "feature" : prefix === "fix" ? "bug" : prefix;
+    return `${header}
+
+## Worktree
+Use \`${wtAbs}\` as the command workdir and absolute path base. Check \`git rev-parse --show-toplevel\` and branch \`${branch}\` before editing. Run \`pnpm install\` there before testing or committing. Preserve other sessions' changes and stage explicit paths only.
+
+## Recon facts
+- <fill: relevant sources and established evidence to reuse.>
+- Follow the Codex context and checkpoint rules in \`apps/docs/content/agent-discipline.md\`.
+
+${scope}${/\bextract-from\s*:/i.test(body) ? "\n\n" + extraction : ""}
+
+## Checks and PR
+- <fill: affected tests, required evidence and when to stop.>
+- Before push run \`pnpm lint\` and \`pnpm pr:preflight --static\`. Keep canvas vendoring separate.
+- Open one PR with \`gh pr create --body-file\` using the project template, \`Closes #${n}\`, \`author:codex\`, label \`${kind}\`, assignee and milestone. Run \`pnpm pr:preflight <PR#>\`.
+- Return PR, branch, changed files, check results and deviations. Leave review and merge to the lead.
+
+Before dispatch run \`pnpm dispatch:brief-check ${n} <this-file>\`.
+`;
+  }
+
+  return `${header}
 
 ## Worktree isolation (MANDATORY — read first)
 You CANNOT \`EnterWorktree\` (cwd is pinned to the repo root; the tool refuses to switch). Operate EXCLUSIVELY via absolute paths under \`${wtAbs}\`.
@@ -261,17 +285,9 @@ CODE COMMENTS: a claim read from a code comment (not a handed Recon fact) is a h
 ## Recon facts (authoritative — do not re-verify)
 - <fill: the DONE facts the subagent needs — sibling scripts to mirror, exact file locations, wiring points. Hand these as facts; never write "re-read the cited files yourself".>
 
-## Deliverable / scope (${scopeLabel})
-${bulletsOrPlaceholder(scopeSource, "the files/surfaces this slice touches — each is in-slice or a named, tracked exclusion")}
-- <fill: the concrete deliverable — what to build/change, and its acceptance.>
-- ≤2 layers per dispatch (db+api+e2e · UI+Playwright · live-verify+PR-polish); a wider brief is split by the lead before dispatch.
+${scope}
 
-## Extraction contract (only for an \`extract-from\` brief — delete this block otherwise)
-- **Both halves, with \`file:line\`.** <fill: the storage/helper half (where the value is written/read) AND every call-site decision rule (the branch that decides what happens next). A brief that names only the storage half reproduces the slot and re-invents the routing — #1996 copied the held-password slot and lost the post-confirm sign-in.>
-- **Every behaviour branch the package must reproduce:** missing / success / failure — <fill: what the Academy unit does in each, cited by \`file:line\`>. A branch not listed here is a branch that will be dropped.
-- **No host-local substitute.** If the Academy rule does not fit this host, **STOP and return the question** — never invent a host-local variant, a "simplified" branch, or a comment saying this host does not do X. That comment is a Mode (a) \`[BLOCKER]\` (see \`request-mode-a-review\` Pass 2 «Deferred Academy behaviour»).
-- **Host divergence is host-config only:** <fill: the config fields — copy, route, brand, authz envelope — that legitimately differ>. Anything else identical.
-- **Return line (mandatory):** \`package mounted by: <host route file>; host-config fields: …\`.
+${extraction}
 
 ## Gates (all GREEN before push, from the worktree)
 - \`pnpm pr:preflight --static\` GREEN before push (runs the STATIC_GUARDS tree-scan family: \`ears-naming\`, \`no-stub\`, …).
@@ -303,8 +319,8 @@ function main() {
   if (!issueArg || !/^\d+$/.test(issueArg)) usage();
 
   const runner = defaultRunner();
-  const worktreeExists = existsSync(`.claude/worktrees/${issueArg}`);
-  const state = gatherState({ issueNumber: issueArg, runner, worktreeExists });
+  const codex = isCodex();
+  const state = gatherState({ issueNumber: issueArg, runner, codex });
 
   if (!state.title) {
     process.stderr.write(
@@ -315,6 +331,8 @@ function main() {
   process.stdout.write(
     renderBrief({
       issueNumber: issueArg,
+      codex,
+      body: state.body,
       title: state.title,
       labels: state.labels,
       seededFiles: state.seededFiles,

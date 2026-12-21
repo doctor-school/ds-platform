@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   claimSession,
@@ -93,7 +93,9 @@ describe("task-worktree branchName() / worktreeRelPath()", () => {
 });
 
 describe("task-worktree nextStepsLines() (#941)", () => {
+  vi.stubEnv("DS_HOOK_HARNESS", "claude");
   const lines = nextStepsLines(".claude/worktrees/941");
+  vi.unstubAllEnvs();
   const text = lines.join("\n");
 
   it("names the worktree path in the EnterWorktree + teardown steps", () => {

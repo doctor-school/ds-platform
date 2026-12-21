@@ -115,6 +115,45 @@ describe("dispatch-brief extractPathTokens()", () => {
   });
 });
 
+describe("dispatch-brief harness bindings", () => {
+  const issue = {
+    issueNumber: 4915,
+    title: "fix: preserve scope",
+    repoRoot: "C:/Dev Projects/ds-platform",
+    seededFiles: ["tools/gh/dispatch-brief.mjs"],
+  };
+
+  it("gives Codex a workdir, portable context rules and a correctly attributed PR", () => {
+    const brief = renderBrief({ ...issue, codex: true });
+    expect(brief).toContain("author:codex");
+    expect(brief).toContain("C:/Dev Projects/ds-platform/.claude/worktrees/4915");
+    expect(brief).toContain("git rev-parse --show-toplevel");
+    expect(brief).toContain("apps/docs/content/agent-discipline.md");
+    expect(brief).toContain("tools/gh/dispatch-brief.mjs");
+    expect(brief).toContain("pnpm lint");
+    expect(brief).toContain("pnpm pr:preflight --static");
+    expect(brief).toContain("pnpm pr:preflight <PR#>");
+    expect(brief).toContain("pnpm dispatch:brief-check 4915");
+    expect(brief).toContain("Closes #4915");
+    expect(brief).toContain("bug");
+    expect(brief).not.toMatch(/EnterWorktree|author:claude|250K|350K|≤15|feedback_orchestration/);
+  });
+
+  it("includes the extraction contract for Codex only when the Issue calls for it", () => {
+    const codex = { ...issue, codex: true };
+    expect(renderBrief(codex)).not.toContain("## Extraction contract");
+    const body = "**Reuse:** extract-from: apps/portal/components/unit.tsx (#123)";
+    expect(renderBrief({ ...codex, body })).toContain("## Extraction contract");
+  });
+
+  it("keeps Claude attribution and context limits outside Codex", () => {
+    const brief = renderBrief(issue);
+    expect(brief).toContain("author:claude");
+    expect(brief).toContain("250K");
+    expect(brief).not.toContain("author:codex");
+  });
+});
+
 describe("dispatch-brief renderBrief() degrade paths", () => {
   it("(a) missing title → <fill …> placeholders + <fill-slug>", () => {
     const brief = renderBrief({ issueNumber: 915, title: null });
@@ -200,6 +239,18 @@ describe("dispatch-brief gatherState() with an injected runner", () => {
     });
     const state = gatherState({ issueNumber: 915, runner, worktreeExists: true });
     expect(state.worktreeChanged).toEqual(["tools/gh/a.mjs", "tools/gh/b.mjs"]);
+  });
+
+  it("resolves the assigned worktree once when Codex runs inside it", () => {
+    const root = "C:/Dev Projects/app";
+    const wt = root + "/.claude/worktrees/4915";
+    const runner = fakeRunner({
+      root: { status: 0, stdout: wt + "\n" },
+      diff: { status: 0, stdout: "tools/gh/dispatch-brief.mjs\n" },
+    });
+    const state = gatherState({ issueNumber: 4915, runner, codex: true, worktreeExists: true });
+    expect(state.repoRoot).toBe(root);
+    expect(runner.calls).toContainEqual(["git", "-C", wt, "diff", "--name-only", "origin/main...HEAD"]);
   });
 
   it("gatherState → renderBrief carries the derived root, no machine literal on null", () => {

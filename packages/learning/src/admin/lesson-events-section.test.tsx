@@ -87,7 +87,7 @@ function mount(
   events: LearningLessonEventAdmin[],
   over: Partial<Parameters<typeof fakeTransport>[0]> = {},
   state: "draft" | "published" = "draft",
-  { authority = "course-editor", roles = BOTH_ROLES, inForce = true }: Partial<Staff> = {},
+  { authority = "course-editor", roles = BOTH_ROLES, inForce = state === "published" }: Partial<Staff> = {},
 ) {
   const transport = fakeTransport({
     lesson: vi.fn(async () =>
@@ -288,19 +288,90 @@ describe("024 EARS-65 — what the events of a lesson require", () => {
     expect(await participation(1)).toHaveValue("required");
   });
 
-  it("024 EARS-65: on a lesson unpublished for an edit the dialog asks as on a published one", async () => {
-    const transport = mount([REQUIRED(1)], {}, "draft", RULES);
-    fireEvent.click(await screen.findByRole("button", { name: "Убрать событие 1 из урока" }));
-    const dialog = within(await screen.findByRole("alertdialog"));
-    fireEvent.click(dialog.getByRole("radio", { name: "Потребовать заново" }));
-    fireEvent.click(dialog.getByRole("button", { name: "Применить изменение" }));
-    await waitFor(() =>
-      expect(transport.removeLessonEvent).toHaveBeenCalledWith(RELATION(1), "require-again", VERSION),
+  const HIDDEN = { ...RULES, inForce: true };
+  const HELD = "Урок снят с публикации. Опубликуйте его, чтобы изменить обязательные события.";
+
+  it("024 EARS-65: on a lesson hidden after its publish the reason stands once and what it requires is disabled; optional events and the mark by hand are not", async () => {
+    const events = [REQUIRED(1, PASSED), eventRow(2, "Другой")];
+    const written = () =>
+      vi.fn(async () => lesson({ events, requirementsAuthority: "rules-editor", requirementsInForce: true }));
+    const transport = mount(
+      events,
+      { reorderLessonEvents: written(), removeLessonEvent: written(), addLessonEvent: written() },
+      "draft",
+      HIDDEN,
     );
+    expect(await screen.findByTestId("lesson-events-held")).toHaveTextContent(HELD);
+    expect(screen.getAllByText(HELD)).toHaveLength(1);
+    for (const control of [
+      await participation(1),
+      await participation(2),
+      screen.getByRole("combobox", { name: "Участие в новом событии" }),
+      screen.getByRole("button", { name: "Убрать событие 1 из урока" }),
+      screen.getByRole("button", { name: "Назначить другое событие" }),
+    ])
+      expect(control).toBeDisabled();
+    expect(screen.getByLabelText("Отметить участие врача: почта его аккаунта")).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Опустить событие 1" }));
+    await waitFor(() =>
+      expect(transport.reorderLessonEvents).toHaveBeenCalledWith(AID.lesson, [RELATION(2), RELATION(1)], VERSION),
+    );
+    const remove = screen.getByRole("button", { name: "Убрать событие 2 из урока" });
+    await waitFor(() => expect(remove).toBeEnabled());
+    fireEvent.click(remove);
+    await waitFor(() => expect(transport.removeLessonEvent).toHaveBeenCalledWith(RELATION(2), "keep", VERSION));
+    const add = screen.getByRole("button", { name: "Добавить событие" });
+    fireEvent.click(screen.getByRole("button", { name: "Событие" }));
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    await waitFor(() =>
+      expect(transport.addLessonEvent).toHaveBeenCalledWith(
+        AID.lesson,
+        { eventId: NEW_EVENT, participation: "optional", substituteForId: null, earnedProgress: "keep" },
+        VERSION,
+      ),
+    );
+    expect(transport.previewLessonEvent).not.toHaveBeenCalled();
+  });
+
+  it("024 EARS-65: a choice made before the lesson was hidden is not left standing", async () => {
+    mount([eventRow(1, "Семинар")], {
+      unpublishLesson: vi.fn(async () =>
+        lesson({ events: [eventRow(1, "Семинар")], requirementsAuthority: "rules-editor", requirementsInForce: true }),
+      ),
+    }, "published", RULES);
+    choose(await participation(1), "required");
+    choose(screen.getByRole("combobox", { name: "Участие в новом событии" }), "required");
+    fireEvent.click(screen.getByRole("button", { name: "Снять с публикации" }));
+    await screen.findByTestId("lesson-events-held");
+    expect(await participation(1)).toHaveValue("optional");
+    expect(screen.queryByRole("button", { name: "Изменить участие в событии 1" })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Участие в новом событии" })).toHaveValue("optional");
+  });
+
+  it("024 EARS-65: staff without the rules editor's role read one reason on a hidden lesson, their own", async () => {
+    mount([REQUIRED(1)], {}, "draft", { ...HIDDEN, roles: ["platform_admin"] });
+    expect(await screen.findByTestId("lesson-events-read-only")).toHaveTextContent(/только редактор правил обучения/);
+    expect(screen.queryByTestId("lesson-events-held")).toBeNull();
+  });
+
+  it("024 EARS-65: a lesson hidden in another window refuses the change on its control, with no dialog", async () => {
+    mount(
+      [eventRow(1, "Семинар")],
+      { previewLessonEvent: refused("participation", LEARNING_LESSON_EVENT_REFUSALS.lessonUnpublished) },
+      "published",
+      RULES,
+    );
+    const control = await participation(1);
+    choose(control, "required");
+    fireEvent.click(screen.getByRole("button", { name: "Изменить участие в событии 1" }));
+    await waitFor(() => expect(control).toHaveAccessibleDescription(HELD));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("024 EARS-65: on a lesson never published the dialog has no choice and says why", async () => {
-    const transport = mount([REQUIRED(1)], {}, "draft", { ...RULES, inForce: false });
+    const transport = mount([REQUIRED(1)], {}, "draft", RULES);
     fireEvent.click(await screen.findByRole("button", { name: "Убрать событие 1 из урока" }));
     const dialog = within(await screen.findByRole("alertdialog"));
     expect(dialog.getByText(/начнут действовать после его публикации/)).toBeInTheDocument();
@@ -459,6 +530,7 @@ describe("024 EARS-65 — what the events of a lesson require", () => {
     ["substituteForId", R.requiredStillAttendable, "В обязательном событии ещё можно участвовать"],
     ["substituteForId", R.substituteStillAttendable, "В назначенной замене ещё можно участвовать"],
     ["participation", R.substitutesAttached, "сначала открепите их"],
+    ["participation", R.lessonUnpublished, "Урок снят с публикации"],
     ["participation", "something new", "обновите страницу"],
   ])("024 EARS-65: a refusal on %s (%s) stands on the row's control until it is changed", async (path, message, text) => {
     mount([REQUIRED(1)], { setLessonEvent: refused(path, message) });

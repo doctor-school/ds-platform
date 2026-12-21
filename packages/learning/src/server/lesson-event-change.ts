@@ -1,4 +1,4 @@
-import { events } from "@ds/db";
+import { events, type learningLessons } from "@ds/db";
 import {
   LEARNING_LESSON_EVENT_REFUSALS as REFUSED,
   type LearningEventParticipation,
@@ -13,6 +13,7 @@ import {
   type LearningEventClockPort,
   type LearningTx,
 } from "./deps.js";
+import { requirementsInForce } from "./repository.js";
 import {
   metBy,
   type LearningRequirement,
@@ -98,15 +99,25 @@ async function eventsById(
   return new Map(rows.map((e) => [e.id, e]));
 }
 
-/** The lesson's event rows after the change, or a field error naming why not. */
+/**
+ * The lesson's event rows after the change, or a field error naming why not.
+ * WHILE a lesson published before is hidden, what it requires stays as it is
+ * (EARS-65): the change would be judged on the course without that lesson.
+ */
 export async function planLessonEventChange(
   db: Handle,
-  lessonId: string,
+  lesson: typeof learningLessons.$inferSelect,
   rows: readonly LessonEventRow[],
   change: LessonEventChange,
   clock: LearningEventClockPort,
   now: Date,
 ): Promise<LessonEventRow[]> {
+  if (
+    lesson.state !== "published" &&
+    requirementsInForce(lesson) &&
+    changesRequirement(rows, change)
+  )
+    throw fieldError("participation", REFUSED.lessonUnpublished);
   if (change.change === "add") {
     const [event] = await db
       .select()
@@ -118,7 +129,7 @@ export async function planLessonEventChange(
       throw fieldError("eventId", REFUSED.alreadyInLesson);
     const added: LessonEventRow = {
       id: randomUUID(),
-      lessonId,
+      lessonId: lesson.id,
       eventId: change.eventId,
       position: (rows.at(-1)?.position ?? 0) + 1,
       participation: change.participation,

@@ -41,8 +41,9 @@ import { signInDoctorOnAdminOrigin } from "./support/storefront-session";
  *  - a staff member without `learning_rules_editor` reads the requirements and
  *    changes none;
  *  - each state of an event nobody can attend is marked as needing action, with
- *    the way out the server allows; an unpublished lesson asks through the
- *    dialog without the choice about earned completions.
+ *    the way out the server allows; a lesson never published asks through the
+ *    dialog without the choice about earned completions, and one hidden after
+ *    its publish changes no requirement until it is published again.
  *
  * Each test authors its own course and events through the production admin API
  * and, at its end, unpublishes the course, hides the events (neither has a
@@ -521,7 +522,7 @@ test("024 V-36 EARS-63, EARS-65: on a published lesson a requirement changes thr
   });
 });
 
-test("024 V-36 EARS-65: each required event nobody can attend needs action with its reason and way out, and only a lesson never published asks without the choice about earned completions", async ({
+test("024 V-36 EARS-65: each required event nobody can attend needs action with its reason and way out, a lesson never published asks without the choice about earned completions, and a hidden one changes no requirement", async ({
   browser,
 }) => {
   test.setTimeout(480_000);
@@ -553,6 +554,7 @@ test("024 V-36 EARS-65: each required event nobody can attend needs action with 
     });
     const experts = await authorEvent(desk, { title: "Встреча экспертов" });
     const ahead = await authorEvent(desk, { title: "Будущий семинар" });
+    const extra = await authorEvent(desk, { title: "Разбор по желанию" });
     const course = (desk.course = await authorJourneyCourse(editor, {
       run,
       lessons: ["Осмотр", "Реабилитация"],
@@ -642,27 +644,50 @@ test("024 V-36 EARS-65: each required event nobody can attend needs action with 
     );
     await expect(d.row(ahead)).toContainText("Участие обязательно");
 
-    // ── A lesson published before and hidden for an edit: with the choice ───
-    const lesson = `/v1/admin/learning/lessons/${published}`;
-    const { version: current } = (await adminCall(editor, "GET", lesson)).json;
-    const taken = await adminCall(editor, "POST", `${lesson}/unpublish`, {
-      version: current,
-    });
-    expect(taken.status, JSON.stringify(taken.json)).toBe(200);
-    const h = await openSection(editor, published);
-    await expect(editor.getByTestId("lesson-state")).toHaveText("Черновик");
+    // ── The same lesson, published and hidden again: nothing it requires changes ──
+    const lesson = `/v1/admin/learning/lessons/${unpublished}`;
+    const move = async (verb: "publish" | "unpublish") => {
+      const { version: current } = (await adminCall(editor, "GET", lesson))
+        .json;
+      const moved = await adminCall(editor, "POST", `${lesson}/${verb}`, {
+        version: current,
+      });
+      expect(moved.status, JSON.stringify(moved.json)).toBe(200);
+    };
+    const held =
+      "Урок снят с публикации. Опубликуйте его, чтобы изменить обязательные события.";
+    await move("publish");
+    const h = await openSection(editor, unpublished);
+    await expect(editor.getByTestId("lesson-state")).toHaveText("Опубликован");
+    await expect(h.section.getByText(held)).toHaveCount(0);
+    // Hidden behind the open page: the server refuses, on the control.
+    await move("unpublish");
     await h.set(ahead, "optional");
-    await expect(h.dialog.getByRole("radio")).toHaveCount(2);
-    await expect(h.dialog).not.toContainText("после его публикации");
-    await look(
-      editor,
-      "dialog-hidden-lesson",
-      '[data-testid="rule-change-dialog"]',
-    );
-    await h.dialog.getByText("Потребовать заново", { exact: true }).click();
-    expect(await confirm(editor, h.dialog)).toContain(
-      '"earnedProgress":"require-again"',
-    );
-    await expect(h.participation(ahead)).toHaveValue("optional");
+    await expect(h.participation(ahead)).toHaveAccessibleDescription(held);
+    await expect(h.dialog).toHaveCount(0);
+
+    await openSection(editor, unpublished);
+    await expect(editor.getByTestId("lesson-state")).toHaveText("Черновик");
+    await expect(h.section.getByText(held)).toHaveCount(1);
+    await expect(h.participation(ahead)).toHaveValue("required");
+    await expect(h.participation(ahead)).toBeDisabled();
+    await expect(
+      h.row(ahead).getByRole("button", { name: /^Убрать событие/ }),
+    ).toBeDisabled();
+    await expect(
+      h.section.getByLabel("Участие в новом событии"),
+    ).toBeDisabled();
+    // An optional event is added and taken off all the same.
+    await h.pick(extra);
+    await h.add.click();
+    await expect(h.row(extra)).toContainText("Участие по желанию");
+    await expect(h.participation(extra)).toBeDisabled();
+    await look(editor, "hidden-lesson");
+    await h
+      .row(extra)
+      .getByRole("button", { name: /^Убрать событие/ })
+      .click();
+    await expect(h.row(extra)).toHaveCount(0);
+    await expect(h.row(ahead)).toContainText("Участие обязательно");
   });
 });

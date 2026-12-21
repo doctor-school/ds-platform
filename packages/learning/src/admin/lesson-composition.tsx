@@ -669,6 +669,7 @@ export function LessonCompositionScreen({
           requirements={{
             ruleChange: lesson.requirementsAuthority === "rules-editor",
             inForce: lesson.requirementsInForce,
+            held: lesson.requirementsInForce && lesson.state !== "published",
             readOnly:
               requirementsReadOnly &&
               lesson.requirementsAuthority === "rules-editor"

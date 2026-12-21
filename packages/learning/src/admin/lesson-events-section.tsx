@@ -41,8 +41,10 @@ export interface LessonEventsSectionProps {
   requirements: {
     /** The course was ever published: a change of what it requires goes through the change dialog. */
     ruleChange: boolean;
-    /** The lesson was published once: a change takes effect at once and asks about earned completions. */
+    /** The lesson was published once: the change dialog asks about earned completions. */
     inForce: boolean;
+    /** The lesson was published once and is hidden now: nobody changes what it requires until it is published. */
+    held: boolean;
     /** Why they may not change it; null = they may. */
     readOnly: string | null;
     canMark: boolean;
@@ -106,7 +108,8 @@ export function LessonEventsSection({
   const addingError = addError?.field === "participation" ? addError.text : null;
   // A row it stood in for may have gone or found its substitute since it was picked.
   const targets = events.filter((e) => e.needsAction?.substituteAllowed);
-  const addingNow = adding === "optional" || adding === "required" || targets.some((t) => t.id === adding) ? adding : "optional";
+  const addingNow =
+    !requirements.held && (adding === "required" || targets.some((t) => t.id === adding)) ? adding : "optional";
 
   return (
     <section aria-labelledby="lesson-events-heading" className="flex flex-col gap-3">
@@ -120,6 +123,10 @@ export function LessonEventsSection({
       {requirements.readOnly ? (
         <Alert variant="info" data-testid="lesson-events-read-only">
           {requirements.readOnly}
+        </Alert>
+      ) : requirements.held ? (
+        <Alert variant="info" data-testid="lesson-events-held">
+          {C.lessonUnpublished}
         </Alert>
       ) : null}
       {events.length === 0 ? (
@@ -190,7 +197,7 @@ export function LessonEventsSection({
             label={C.addParticipation}
             value={addingNow}
             targets={targets}
-            busy={busy}
+            disabled={busy || requirements.held}
             error={addingError}
             onChange={(value) => {
               setAdding(value);
@@ -274,7 +281,7 @@ function LessonEventRow({
   const { id, event, hiddenReason, participation, needsAction } = row;
   const current = participationOf(row);
   const [draft, setDraft] = useState<Participation | null>(null);
-  const value = draft ?? current;
+  const value = requirements.held ? current : (draft ?? current);
   const standsFor = events.find((e) => e.id === row.substituteForId);
   const errorId = `lesson-event-${id}-participation-error`;
   return (
@@ -318,7 +325,9 @@ function LessonEventRow({
                 size="sm"
                 variant="destructive"
                 aria-label={C.removeLabel(no)}
-                disabled={busy || (participation === "required" && requirements.readOnly !== null)}
+                disabled={
+                  busy || (participation === "required" && (requirements.held || requirements.readOnly !== null))
+                }
                 onClick={onRemove}
               >
                 {C.remove}
@@ -337,7 +346,7 @@ function LessonEventRow({
                 </Alert>
                 {needsAction.substituteAllowed && !requirements.readOnly ? (
                   <div>
-                    <Button size="sm" variant="outline" disabled={busy} onClick={onSubstitute}>
+                    <Button size="sm" variant="outline" disabled={busy || requirements.held} onClick={onSubstitute}>
                       {C.substitute}
                     </Button>
                   </div>
@@ -364,7 +373,7 @@ function LessonEventRow({
                     label={C.participationField(no)}
                     value={value}
                     targets={events.filter((e) => e.id !== id && (e.id === current || targets.includes(e)))}
-                    busy={busy}
+                    disabled={busy || requirements.held}
                     error={error}
                     onChange={(next) => {
                       setDraft(next);
@@ -400,7 +409,7 @@ function ParticipationSelect({
   label,
   value,
   targets,
-  busy,
+  disabled,
   error,
   onChange,
 }: {
@@ -408,7 +417,7 @@ function ParticipationSelect({
   label: string;
   value: Participation;
   targets: readonly LearningLessonEventAdmin[];
-  busy: boolean;
+  disabled: boolean;
   error: string | null;
   onChange: (value: Participation) => void;
 }) {
@@ -418,7 +427,7 @@ function ParticipationSelect({
       <NativeSelect
         id={id}
         value={value}
-        disabled={busy}
+        disabled={disabled}
         aria-invalid={error !== null}
         {...(error ? { "aria-describedby": `${id}-error` } : {})}
         onChange={(e) => onChange(e.target.value)}

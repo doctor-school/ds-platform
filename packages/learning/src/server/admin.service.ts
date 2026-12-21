@@ -1900,7 +1900,8 @@ export class LearningAdminService {
    * what a course ever published requires is a rule change: the rules editor's,
    * recorded with the choice about earned completions, applied with the save
    * and recomputed after it. On a lesson never published, whose events require
-   * nothing yet, the choice is always «keep»: its publish keeps them anyway.
+   * nothing yet, the choice is always «keep»: its publish keeps them anyway. A
+   * lesson hidden after its publish takes no such change.
    */
   private async changeLessonEvents(
     lessonId: string,
@@ -1929,7 +1930,7 @@ export class LearningAdminService {
           .for("key share");
       const after = await planLessonEventChange(
         tx,
-        lessonId,
+        lesson,
         before,
         change,
         this.deps.eventClock,
@@ -1950,9 +1951,8 @@ export class LearningAdminService {
             change: await this.requirementChange(tx, lessonId, after),
             before: requirementsRecord([...others, ...before]),
             after: requirementsRecord([...others, ...after]),
-            earnedProgress: requirementsInForce(lesson)
-              ? rule.earnedProgress
-              : "keep",
+            earnedProgress:
+              lesson.state === "published" ? rule.earnedProgress : "keep",
             actorSub: rule.actorSub,
             // After the locks: a credit written while they were waited for is
             // earlier than the change.
@@ -1980,10 +1980,11 @@ export class LearningAdminService {
     const authority = await this.authorityIn(db, "lesson", lessonId, false);
     authorize(authority);
     const now = this.now();
+    const { lesson } = (await courseOfLesson(db, lessonId))!;
     const rows = await lessonEventRows(db, [lessonId]);
     const after = await planLessonEventChange(
       db,
-      lessonId,
+      lesson,
       rows,
       change,
       eventClock,
@@ -2084,7 +2085,7 @@ export class LearningAdminService {
       courseId: owner.course.id,
       requirements: [
         ...requirements.filter((r) => r.lessonId !== lessonId),
-        ...(requirementsInForce(owner.lesson)
+        ...(owner.lesson.state === "published"
           ? await requirementsOf(db, after)
           : []),
       ],

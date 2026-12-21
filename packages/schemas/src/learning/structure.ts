@@ -751,8 +751,8 @@ export type LearningEventParticipation = z.infer<
  * EARS-57, EARS-63, EARS-65 — the field-error messages of a refused event of a
  * lesson, one per reason; the admin keys its own sentence on them, as on
  * {@link LEARNING_SCHOOL_DIRECTION_RETIRED}. The first group is on `eventId`,
- * the second on `substituteForId`, `substitutesAttached` on `participation`,
- * the last group is of the mark by hand.
+ * the second on `substituteForId`, the third on `participation`, the last is of
+ * the mark by hand.
  */
 export const LEARNING_LESSON_EVENT_REFUSALS = {
   unknown: "the event does not exist",
@@ -771,6 +771,7 @@ export const LEARNING_LESSON_EVENT_REFUSALS = {
   substituteStillAttendable: "an attached substitute can still be attended",
   // `participation`
   substitutesAttached: "substitutes are attached to the event",
+  lessonUnpublished: "the lesson is unpublished",
   // the mark by hand: `email`, `lessonEventId`
   accountUnknown: "no account has this email",
   markOfNotRequired: "only a required event is marked by hand",
@@ -1222,8 +1223,8 @@ export const LearningLessonAdminSchema = z.strictObject({
   requirementsAuthority: LearningRulesAuthoritySchema,
   /**
    * EARS-62, EARS-65 — the lesson was published once, so its required events
-   * count, also WHILE it is unpublished: a change of them takes effect at once
-   * and asks about earned completions.
+   * count, also WHILE it is unpublished; then no change of them is taken until
+   * the lesson is published again.
    */
   requirementsInForce: z.boolean(),
   version: z.number().int(),

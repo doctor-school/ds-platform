@@ -575,6 +575,10 @@ const eventNamed = ({ title, startsAt }: EventNamed): string =>
 const MALFORMED_EMAIL = "Проверьте адрес почты.";
 
 /** 024 EARS-61, EARS-65 — the events of a lesson on the composition screen. */
+/** EARS-65 — a lesson published before and hidden now: shown before a click, and as the server's refusal. */
+const LESSON_UNPUBLISHED =
+  "Урок снят с публикации. Опубликуйте его, чтобы изменить обязательные события.";
+
 export const LESSON_EVENT_COPY = {
   heading: "События урока",
   hint: "Врачи видят события после шагов урока. Изменения сразу видны и в опубликованном уроке.",
@@ -583,6 +587,7 @@ export const LESSON_EVENT_COPY = {
   /** EARS-65 — the staff member may not change what an ever-published course requires. */
   readOnly:
     "Обязательные события курса, который уже публиковали, меняет только редактор правил обучения.",
+  lessonUnpublished: LESSON_UNPUBLISHED,
   /** EARS-65 — a lesson never published: the dialog has no choice about earned completions. */
   withoutChoice:
     "Обязательные события урока начнут действовать после его публикации. Врачи, которые к этому времени завершили курс, сохранят завершение.",
@@ -672,6 +677,7 @@ export const LESSON_EVENT_COPY = {
       "В назначенной замене ещё можно участвовать — новую назначают, когда она прошла или отменена.",
     [EVENT_REFUSED.substitutesAttached]:
       "Вместо этого события назначены другие — сначала открепите их.",
+    [EVENT_REFUSED.lessonUnpublished]: LESSON_UNPUBLISHED,
     [EVENT_REFUSED.accountUnknown]:
       "Аккаунта с такой почтой нет — проверьте адрес.",
     [EVENT_REFUSED.markOfNotRequired]:

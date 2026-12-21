@@ -503,6 +503,7 @@ jobs:
         env:
           OUTCOME: ${{ steps.release.outputs.outcome }}
         run: |
+          . tools/deploy/lib/prod-ssh.sh
           # 60 min = 240 polls x 15 s: today's operator release (backup, pull,
           # migrate, IdP converge, up, smoke) runs well under 30 min; the rest is
           # margin.
@@ -532,10 +533,7 @@ jobs:
           }
           while :; do
             set +e
-            json=$(ssh -i "$RUNNER_TEMP/prod-ssh/key" \
-              -o UserKnownHostsFile="$RUNNER_TEMP/prod-ssh/known_hosts" \
-              -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
-              "$PROD_SSH_USER@$PROD_SSH_HOST" "status prod $SHA" \
+            json=$(prod_ssh "status prod $SHA" \
               2>"$RUNNER_TEMP/ssh.err" | head -n 1; exit "${PIPESTATUS[0]}")
             ssh_rc=$?
             set -e
@@ -622,14 +620,12 @@ jobs:
         id: rollback
         if: inputs.mode == 'rollback'
         run: |
+          . tools/deploy/lib/prod-ssh.sh
           # The poll reads `since` only after a lost start call: a finished record
           # older than this call is an earlier attempt, not this run's (#3219).
           echo "since=$(date -u +%s)" >> "$GITHUB_OUTPUT"
           set +e
-          line=$(ssh -i "$RUNNER_TEMP/prod-ssh/key" \
-            -o UserKnownHostsFile="$RUNNER_TEMP/prod-ssh/known_hosts" \
-            -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
-            "$PROD_SSH_USER@$PROD_SSH_HOST" "rollback prod $SHA" \
+          line=$(prod_ssh "rollback prod $SHA" \
             < "manifest/images-$SHA.json" 2>&1)
           rc=$?
           set -e
@@ -663,6 +659,7 @@ jobs:
           START: ${{ steps.rollback.outputs.outcome }}
           SINCE: ${{ steps.rollback.outputs.since }}
         run: |
+          . tools/deploy/lib/prod-ssh.sh
           # 30 min = 120 polls x 15 s: an app-only `up -d` of recorded digests, the
           # running-SHA verify and the smoke; no build, no migrate.
           deadline=$((SECONDS + 30 * 60))
@@ -694,10 +691,7 @@ jobs:
           }
           while :; do
             set +e
-            json=$(ssh -i "$RUNNER_TEMP/prod-ssh/key" \
-              -o UserKnownHostsFile="$RUNNER_TEMP/prod-ssh/known_hosts" \
-              -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
-              "$PROD_SSH_USER@$PROD_SSH_HOST" "rollback-status prod $SHA" \
+            json=$(prod_ssh "rollback-status prod $SHA" \
               2>"$RUNNER_TEMP/ssh.err" | head -n 1; exit "${PIPESTATUS[0]}")
             ssh_rc=$?
             set -e

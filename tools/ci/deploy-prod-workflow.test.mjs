@@ -352,7 +352,8 @@ describe("deploy-prod.yml", () => {
       /verb=release\nif \[ "\$MODE" = redeploy \]; then verb=redeploy; fi/,
     );
     assert.match(deploy, /"status prod \$SHA"/);
-    assert.match(deploy, /StrictHostKeyChecking=yes/);
+    // Every ssh call goes through the helper, which pins the host key.
+    assert.doesNotMatch(deploy, /\bssh -/);
     const download = wf.jobs.deploy.steps.find((s) =>
       String(s.uses ?? "").startsWith("actions/download-artifact"),
     );
@@ -1212,6 +1213,78 @@ describe("4099: the start of the release driver, run against a stubbed box", () 
       assert.deepEqual([r.status, r.outcome, r.calls], [1, "", 1]);
     }
   });
+});
+
+describe("4099: a silently dead connection hangs no ssh call of the deploy job", () => {
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+  const REPO = fileURLToPath(new URL("../../", import.meta.url));
+  const LOST = "client_loop: send disconnect: Broken pipe";
+
+  // `ssh` records its options and its stdin, then loses the connection (rc 255).
+  const runLost = (id, env = {}) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "dead-ssh-"));
+    const stubs = path.join(dir, "stubs");
+    mkdirSync(stubs);
+    mkdirSync(path.join(dir, "manifest"));
+    mkdirSync(path.join(dir, "runner-temp"));
+    cpSync(
+      path.join(REPO, "tools/deploy/lib/prod-ssh.sh"),
+      path.join(dir, "tools/deploy/lib/prod-ssh.sh"),
+    );
+    writeFileSync(path.join(dir, `manifest/images-${SHA}.json`), "MANIFEST");
+    const stub = (name, body) => {
+      writeFileSync(path.join(stubs, name), `#!/usr/bin/env bash\n${body}\n`);
+      chmodSync(path.join(stubs, name), 0o755);
+    };
+    stub("ssh", `echo "$* < $(cat)" >> calls; echo "${LOST}" >&2; exit 255`);
+    stub("sleep", "true");
+    writeFileSync(path.join(dir, "out"), "");
+    const step = wf.jobs.deploy.steps.find((s) => s.id === id);
+    const r = spawnSync("bash", ["-e", "-c", step.run], {
+      timeout: 60_000,
+      cwd: dir,
+      encoding: "utf8",
+      input: "",
+      env: {
+        ...process.env,
+        PATH: `${stubs}${path.delimiter}${process.env.PATH}`,
+        SHA,
+        PROD_SSH_USER: "deploy",
+        PROD_SSH_HOST: "192.0.2.1",
+        RUNNER_TEMP: "runner-temp",
+        GITHUB_OUTPUT: "out",
+        ...env,
+      },
+    });
+    const read = (f) => readFileSync(path.join(dir, f), "utf8").trim();
+    return { ...r, out: read("out"), calls: read("calls").split("\n") };
+  };
+  const call = (command, stdin = "") =>
+    `-i runner-temp/prod-ssh/key -o UserKnownHostsFile=runner-temp/prod-ssh/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 deploy@192.0.2.1 ${command} < ${stdin}`.trim();
+
+  it("the rollback start notices it, is not repeated and leaves the answer to the poll", () => {
+    const r = runLost("rollback");
+    assert.deepEqual(r.calls, [call(`rollback prod ${SHA}`, "MANIFEST")]);
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.out, /^since=\d+\noutcome=ssh-lost$/);
+    assert.ok(r.stdout.includes(`rollback: rc=255 ${LOST}\n`), r.stdout);
+  });
+
+  for (const [id, command, env] of [
+    ["poll", "status", { OUTCOME: "started" }],
+    ["rollback-poll", "rollback-status", { START: "started", SINCE: "0" }],
+  ]) {
+    it(`${command} polls notice it and give up after four in a row`, () => {
+      const r = runLost(id, env);
+      assert.deepEqual(
+        r.calls.map((c) => c.trim()),
+        Array(4).fill(call(`${command} prod ${SHA}`)),
+      );
+      assert.equal(r.status, 1);
+      assert.match(r.out, /^terminal=unknown$/m);
+      assert.ok(r.stdout.includes(`status: ssh failed (${LOST})\n`), r.stdout);
+    });
+  }
 });
 
 describe("3654: the registry check of the pre-flight", () => {

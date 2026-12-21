@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# The ssh calls `deploy-prod.yml` makes before it polls (#4099): sourced by its steps
-# «Deliver the certified PostgreSQL artifact …» and «Start the release driver», which
-# provide PROD_SSH_USER, PROD_SSH_HOST and the key files in $RUNNER_TEMP/prod-ssh.
+# The ssh calls of `deploy-prod.yml` to ds-api-prod (#4099): sourced by the steps that
+# make them, which provide PROD_SSH_USER, PROD_SSH_HOST and the key files in
+# $RUNNER_TEMP/prod-ssh.
 
 # The pauses between the attempts of one call: 5 attempts, about 2 minutes of waiting.
 PROD_SSH_ATTEMPTS=5

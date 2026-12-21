@@ -172,6 +172,8 @@ export const BOXES = Object.freeze({
         shape: "(ysc1_[A-Za-z0-9_-]{20,250})?",
         hint: "ysc1_… or empty",
       }),
+      // The hosted Login's session cookie key (#4898; absent = Login derives one from its PAT).
+      IDP_LOGIN_SESSION_COOKIE_SECRET: Object.freeze({ file: "compose", ...B64_32 }),
       // 048's Telegram connector (048-design; unset = the connector is off).
       TELEGRAM_BOT_TOKEN: inApiEnv({
         shape: "[0-9]{1,20}:[A-Za-z0-9_-]{30,100}",

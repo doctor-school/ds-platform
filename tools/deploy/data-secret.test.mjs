@@ -363,6 +363,9 @@ describe("4153: the api box", () => {
       assert.equal(api[name]?.file, "api", name);
     }
     assert.equal(api.SMARTCAPTCHA_SITE_KEY?.file, "compose");
+    // #4898: the hosted Login's cookie secret, a compose interpolation the box generates.
+    assert.equal(api.IDP_LOGIN_SESSION_COOKIE_SECRET?.file, "compose");
+    assert.equal(api.IDP_LOGIN_SESSION_COOKIE_SECRET?.generate, "base64-32");
     // #4165 — Telegram ingress is a long poll: no webhook secret, no webhook URL.
     assert.equal(api.TELEGRAM_WEBHOOK_SECRET, undefined);
     assert.equal(api.TELEGRAM_WEBHOOK_URL, undefined);

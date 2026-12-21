@@ -989,6 +989,7 @@ API_SECRETS = {
     "BOT_PROTECTION_ENABLED": ("api", r"true|false", None),
     "SMARTCAPTCHA_SERVER_KEY": ("api", r"(ysc2_[A-Za-z0-9_-]{20,250})?", None),
     "SMARTCAPTCHA_SITE_KEY": ("compose", r"(ysc1_[A-Za-z0-9_-]{20,250})?", None),
+    "IDP_LOGIN_SESSION_COOKIE_SECRET": ("compose", r"[A-Za-z0-9+/]{43}=", "base64-32"),
     "TELEGRAM_BOT_TOKEN": ("api", r"[0-9]{1,20}:[A-Za-z0-9_-]{30,100}", None),
     "ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL": ("api", r"(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[1-9][0-9]{0,4})?/hooks/[a-z0-9]{26})?", None),
     "S3_ENDPOINT": ("api", r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[1-9][0-9]{0,4})?", None),

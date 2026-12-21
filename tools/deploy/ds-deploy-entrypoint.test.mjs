@@ -2834,6 +2834,20 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
     assert.match(script, /\/v1\/health/);
   });
 
+  it("4898: <generate> puts the hosted Login's cookie secret into the compose .env, not api.env, and never prints it", async () => {
+    apiBox();
+    const { GENERATE } = await import("./data-secret.mjs");
+    const r = run(`api-secret-apply prod ${SHA}`, { input: await apiCipher({ IDP_LOGIN_SESSION_COOKIE_SECRET: GENERATE }) });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /generated: IDP_LOGIN_SESSION_COOKIE_SECRET/);
+    const staged = readFileSync(composeStaged(), "utf8");
+    const secret = staged.match(/^IDP_LOGIN_SESSION_COOKIE_SECRET=([A-Za-z0-9+/]{43}=)$/m);
+    assert.ok(secret, "32 base64 bytes appended");
+    assert.ok(staged.startsWith(OLD_COMPOSE), "every other line stays");
+    assert.ok(!(r.stdout + r.stderr).includes(secret[1]));
+    assert.ok(!existsSync(apiStaged()), "api.env is not touched");
+  });
+
   it("4153: <generate> fills an absent name on the box and never prints it; it refuses a name that already has a value", async () => {
     apiBox();
     const { GENERATE } = await import("./data-secret.mjs");

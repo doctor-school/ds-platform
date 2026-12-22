@@ -19,8 +19,8 @@ const deployBody = SOURCE.slice(
   SOURCE.indexOf("function cutReleaseAtDeployedSha("),
 );
 
-test("2982: data-prod up, the pre-migrate backup, the pull, migrate+up and the prune are durable units", () => {
-  for (const step of ["migrate", "recreate", "prune"]) {
+test("2982: data-prod up, the pre-migrate backup, the pull, the IdP core, migrate+up and the prune are durable units", () => {
+  for (const step of ["idp-core", "migrate", "recreate", "prune"]) {
     assert.match(deployBody, new RegExp(`boxStep\\(\\s*API_PROD,\\s*sha,\\s*"${step}"`), step);
   }
   // #3313: ds-data-prod's units start through its verbs, their scripts fixed box-side.
@@ -35,6 +35,7 @@ test("2982: data-prod up, the pre-migrate backup, the pull, migrate+up and the p
     /if \(durable\) await boxStep\(API_PROD, sha, "pull", script, label\);/,
   );
   for (const streamed of [
+    "idpCoreScript()",
     "migrateAndUpScript()",
     "recreateScript()",
     "retentionScript()",

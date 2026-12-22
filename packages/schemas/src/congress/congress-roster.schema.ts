@@ -275,7 +275,8 @@ export const CongressRosterRowSchema = z.object({
   possibleDuplicate: z.boolean(),
   /**
    * 044 EARS-34 — one entry per day of the event, in day order; a day
-   * nobody marked reads `present: false`.
+   * nobody marked reads `present: false`. After them, the former days of the
+   * event the row is still marked on (`former: true`), in day order.
    */
   attendance: z.array(CongressDayAttendanceSchema),
 });

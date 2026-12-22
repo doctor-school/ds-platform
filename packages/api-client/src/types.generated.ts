@@ -4644,6 +4644,8 @@ export interface components {
             attendance: {
                 /** Format: date */
                 day: string;
+                /** @constant */
+                former?: true;
                 history: {
                     actor: string | null;
                     /** Format: date-time */
@@ -4700,6 +4702,8 @@ export interface components {
                 attendance: {
                     /** Format: date */
                     day: string;
+                    /** @constant */
+                    former?: true;
                     present: boolean;
                 }[];
                 city: string | null;

@@ -4,6 +4,17 @@ const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
 /**
+ * 044 EARS-34 — of the given days, those the event no longer has (it was moved
+ * after they were marked), ascending.
+ */
+export function formerDays(
+  days: Iterable<string>,
+  eventDays: readonly string[],
+): string[] {
+  return [...days].filter((day) => !eventDays.includes(day)).sort();
+}
+
+/**
  * 044 EARS-34 — the Moscow calendar days an event is held on, ascending ISO
  * `YYYY-MM-DD` dates: from the day it starts through the day of its last
  * instant. The end itself is outside the event, so an event that ends exactly

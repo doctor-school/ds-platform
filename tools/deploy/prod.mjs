@@ -65,8 +65,9 @@
 //   data-prod   verify cluster/artifacts → up immutable images (no build/pull)
 //   checkpoint  pgbackrest pre-migrate incr backup  (DSO-129 — BEFORE migrate)
 //   api-prod    pull the recorded `main`/`hotfix/*` digests (resolved in pre-flight, #2981)
-//               as ds-<image>:<sha> → boot-verify → migrate → up -d (verify set
-//               derived from the TARGET tree's compose, #1896); nothing is built
+//               as ds-<image>:<sha> → boot-verify → IdP core healthy → IdP converge
+//               → migrate → up -d
+//               (verify set derived from the TARGET tree's compose, #1896); nothing is built
 //   config      compare running bind mounts; restart only stale consumers (#1175)
 //   retention   keep the last 3 SHA-tagged images per repo  (DSO-127)
 //   smoke       tools/deploy/smoke-prod.mjs --expect-sha <sha>  (DSO-128)
@@ -296,6 +297,7 @@ export const DEPLOY_PLAN = Object.freeze([
   "pull",
   "boot-verify",
   "runtime-config-validate",
+  "idp-core",
   "idp",
   "migrate",
   "runtime-configs",
@@ -320,6 +322,9 @@ export const OPERATOR_ONLY_STEPS = Object.freeze(["preflight", "release-cut", "d
  * (a): the tooling tree is the newest forward release's, a rollback never re-installs
  * box entrypoints), and after a rollback the live SHA is older than that tree — so a
  * redeploy, which recreates the app tier only, follows the rollback's rule.
+ * `idp-core` (#4898) is skipped with them: it only orders a new core before the IdP
+ * converge, which a redeploy does not run either; `recreateScript()` recreates the core
+ * with the rest of the stack.
  */
 export const REDEPLOY_SKIPPED_STEPS = Object.freeze([
   "postgres-verify",
@@ -328,6 +333,7 @@ export const REDEPLOY_SKIPPED_STEPS = Object.freeze([
   "rehearse",
   "data-prod-up",
   "backup",
+  "idp-core",
 ]);
 
 /** The phases a run executes, in order. */
@@ -848,6 +854,31 @@ sudo docker images --digests --filter 'reference=${IMAGE_REGISTRY}/*' --format '
       sudo docker rmi "$ref" >/dev/null 2>&1 || true
     done
 echo "retained ds-api tags:"; sudo docker images ds-api --format '  {{.Tag}} ({{.CreatedAt}})'
+`;
+}
+
+/**
+ * How long a release waits for the IdP core alone to turn healthy (#4898): longer than
+ * the core's own healthcheck can take to call it unhealthy, so that verdict ends the
+ * wait for a core that keeps running. A crash loop restarts the healthcheck each time
+ * (`restart: unless-stopped`), so there this bound can be what ends it.
+ */
+export const IDP_CORE_WAIT_S = 600;
+
+/**
+ * The IdP core, alone, until healthy (#4898): the last box step before the IdP converge.
+ * A new core migrates its own database before it is healthy, and `up -d` of the whole
+ * stack stops the api and the storefronts before it waits for that. Alone, it leaves
+ * those containers running (what needs the IdP is down meanwhile:
+ * api-prod/zitadel-upgrade.md). It runs before the converge, so the converge always talks
+ * to the core this release ships, also when the previous one is down. A core that does
+ * not turn healthy fails the step: nothing is converged, migrated or swapped. Every
+ * release runs it; an unchanged healthy core is a no-op.
+ */
+export function idpCoreScript() {
+  return `cd ${API_COMPOSE}
+echo '── zitadel up, alone, until healthy ──'
+sudo docker compose up -d --wait --wait-timeout ${IDP_CORE_WAIT_S} zitadel </dev/null
 `;
 }
 
@@ -2059,7 +2090,8 @@ const SCHEMAS_REGISTER_FIELDS_PATH =
 const CODE_EMAILS_PATH = "apps/api/src/mailer/code-emails.ts";
 
 // Convergence must complete before the strict API is swapped into service.
-// IdP configuration is forward-only, but the previous app remains available.
+// The IdP core and its configuration are forward-only (the core this release ships may
+// already run, #4898), but the previous app containers remain available.
 const IDP_ROLLBACK_HINT =
   "the previous application containers are still serving (pre-swap IdP gate)";
 
@@ -2672,9 +2704,10 @@ async function deploy(hotfixRef = null, local = null) {
     );
   }
 
-  // ORDER (#1410): pull → boot-verify → migrate → up -d. The recorded app images
-  // are pulled and PROVEN TO BOOT before the database is migrated and before any
-  // container is swapped, so a #1407-class non-booting image aborts the deploy
+  // ORDER (#1410): pull → boot-verify → IdP core → IdP converge (#4898) → migrate →
+  // up -d. The recorded app images are pulled and PROVEN TO BOOT before the IdP core is
+  // replaced, before the database is migrated and before any app container is swapped,
+  // so a #1407-class non-booting image aborts the deploy
   // with prod untouched — no 502, and no migration applied for an image that was
   // never going to serve. (The pre-migrate pgbackrest checkpoint above still
   // anchors PITR for the migrate step itself.) Nothing is built on api-prod
@@ -2713,6 +2746,13 @@ ${deployShaEnvScript(sha)}
     );
   }
   await assertRuntimeConfigsValid(shippedConfigs, { swapped: "Nothing was swapped" });
+
+  if (walk.releasePhase("idp-core")) {
+    step("#4898: PRE-SWAP IdP core up, alone, until healthy (old app containers still serving)");
+    t = Date.now();
+    await boxStep(API_PROD, sha, "idp-core", idpCoreScript(), "api-prod IdP core");
+    ok("IdP core healthy", t);
+  }
 
   step("#2149: PRE-SWAP IdP converge + SMTP and policy read-back");
   t = Date.now();

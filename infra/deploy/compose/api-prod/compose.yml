@@ -349,15 +349,14 @@ services:
   # unset for normal boots. The masterkey (ZITADEL_MASTERKEY) MUST be exactly 32 chars.
   zitadel:
     logging: *default-logging
-    # Preparation #2165; release/recovery and real-SMS gates: #2166.
-    # See zitadel-upgrade.md before any shared or production upgrade.
-    image: ghcr.io/zitadel/zitadel:v4.17.3 # pinned in lockstep with zitadel-login
+    # A version change migrates the database: read zitadel-upgrade.md first (#4898).
+    image: ghcr.io/zitadel/zitadel:v4.22.1 # pinned in lockstep with zitadel-login
     restart: unless-stopped
     command: ["start-from-init", "--masterkeyFromEnv"]
     env_file: [/etc/ds-platform/zitadel.env] # ZITADEL_MASTERKEY, DB host/pw, FIRSTINSTANCE*, real SMTP
     environment:
       # Permit the private IPv4 SMS adapter; retain metadata/link-local/IPv6
-      # protections, matching dev/CI. Real delivery remains gated by #2166.
+      # protections, matching dev/CI.
       ZITADEL_HTTPCLIENT_DENYLIST: "169.254.0.0/16,fe80::/10,fc00::/7"
       ZITADEL_EXTERNALSECURE: "true"
       ZITADEL_TLS_ENABLED: "false"
@@ -366,12 +365,13 @@ services:
       # Seeds a FRESH instance only (dev-stand parity). Login V2 is selected per
       # app — each client carries its own loginVersion — and provision.sh step 4
       # switches loginV2.required off after the pins: with it on, Zitadel
-      # overrides every client's own base_uri (v4.17.3 ActiveOIDCClientByID) and
+      # overrides every client's own base_uri (v4.22.1 ActiveOIDCClientByID) and
       # the storefronts would sign in on the wrong host.
       ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
       # DB → data-prod. HOST + passwords come from zitadel.env (deploy-specific /
       # secret). Database name + non-secret shape here.
       ZITADEL_DATABASE_POSTGRES_PORT: "5432"
+      # After a recovery this names the restored database (zitadel-upgrade.md).
       ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
       ZITADEL_DATABASE_POSTGRES_USER_USERNAME: ds
       ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable # intra-VPC (§5.1); DB-TLS is a later hardening
@@ -394,7 +394,7 @@ services:
   # --- zitadel-login — Login V2 UI (Next.js), pinned to core (dev-stand parity) -----
   zitadel-login:
     logging: *default-logging
-    image: ghcr.io/zitadel/zitadel-login:v4.17.3
+    image: ghcr.io/zitadel/zitadel-login:v4.22.1
     restart: unless-stopped
     environment:
       ZITADEL_API_URL: http://zitadel:8080

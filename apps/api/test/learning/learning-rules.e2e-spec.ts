@@ -130,11 +130,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           headers,
         )
       ).body.modules[0]!.lessons[0]!;
+    /** The doctor's facts and credits; the verdicts of a change are its own record. */
     const factCount = async (personId: string) =>
       Number(
         (
           await h.pool.query<{ n: string }>(
-            "SELECT count(*) AS n FROM learning_facts WHERE person_id = $1",
+            "SELECT count(*) AS n FROM learning_facts WHERE person_id = $1 AND kind <> 'completion-rejudged'",
             [personId],
           )
         ).rows[0]!.n,
@@ -597,6 +598,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const change = (await changesOf(c.courseId)).at(-1)!;
       expect(change.earned_progress).toBe("require-again");
       expect(await factCount(d.personId)).toBe(facts);
+      // The step, the lesson, the module and the course: each taken by this change.
+      const taken = await h.pool.query<{ item_ref: string }>(
+        `SELECT item_ref FROM learning_facts
+          WHERE person_id = $1 AND kind = 'completion-rejudged'
+            AND data @> jsonb_build_object('ruleChangeId', $2::text, 'done', false)`,
+        [d.personId, change.id],
+      );
+      expect(taken.rows.map((r) => r.item_ref).sort()).toEqual(
+        [c.testId, c.lessonId, c.moduleId, c.courseId].sort(),
+      );
       await recomputed(change.id);
       const projected = await h.pool.query<{
         status: string;

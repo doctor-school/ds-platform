@@ -64,8 +64,8 @@ import type { LearningRequirement } from "./required-events.js";
 // The preview evaluates every affected doctor's facts under the old and the new
 // rules and writes nothing. The save writes, in one transaction, the layer, one
 // `learning_rule_changes` row, under «keep» (owner D16) a `completion-kept`
-// fact for every item that was done and would no longer be, WHILE a lesson is
-// hidden the `completion-rejudged` facts (completion-verdicts.ts), and the
+// fact for every item that was done and would no longer be, under «require
+// again» a `completion-rejudged` one (completion-verdicts.ts), and the
 // status-reason anchor (024 EARS-24, 024-design §5) of two kinds of item the
 // saved change moves: (a) an item moved from done to not done carries the
 // reason until it is done again; (b) an item that was neither done nor locked
@@ -284,13 +284,11 @@ export function holdForHidden(
 
 /**
  * One doctor's records evaluated on the visible course, and `judged`: the ONE
- * reading a rule change and a republish decide by. A visible step or lesson is
- * as the doctors see it, one of a hidden lesson as they last saw it. A module or
- * a course the doctor does not have is judged with every hidden lesson; one they
- * have, on the visible lessons and the hidden ones they have done: a hidden
- * lesson they finished it without does not bear on it. A hidden lesson that a
- * «require again» withholds fails no item the doctor has, finished since or
- * standing without it, but does fail one that is withheld with it.
+ * reading a rule change and a republish decide by (024-design §5, «A change
+ * WHILE a lesson is hidden»). The hidden lessons a module or a course is judged
+ * with: `all` for one the doctor does not have, `own` (those they have) for one
+ * they do, `once` (the taken ones too) for one that was taken, or that stands
+ * only by them.
  */
 function evaluateInForce(input: {
   course: CourseInForce;
@@ -361,9 +359,7 @@ interface DoctorAssessment extends LearningStatusDiff {
  * saved side also holds every item that would stop being done, as its
  * `completion-kept` fact will.
  *
- * Both sides judge a once-published hidden lesson by {@link evaluateInForce}, on
- * the rows of before the change. An item of a hidden lesson bears only when the
- * change takes it: the republish does not give it back.
+ * Both sides judge by {@link evaluateInForce}, on the rows of before the change.
  */
 async function assess(
   db: Handle,
@@ -572,8 +568,8 @@ export function recordFirstPublish(
  * which a repeated run finds recomputed already) and a doctor's own write,
  * which cannot take a completion back by itself and does what the recompute
  * would. A withdrawn attendance mark is not such a write. No change keeps what
- * a «require again» withholds, and a doctor's own write holds what a hidden
- * lesson decides ({@link heldByHidden}).
+ * a «require again» took, and a doctor's own write holds what a hidden lesson
+ * decides ({@link heldByHidden}).
  */
 export function keepWhilePending(
   tx: LearningTx,
@@ -681,8 +677,7 @@ async function heldByHidden(
 
 /**
  * EARS-31 — inside the saving transaction, BEFORE the change is written: the
- * `learning_rule_changes` row, under «keep» the `completion-kept` facts, WHILE
- * a lesson is hidden the `completion-rejudged` ones, and the status-reason
+ * `learning_rule_changes` row, the facts of the verdicts, and the status-reason
  * anchor (EARS-24) of every item the saved change moves off done or locks
  * again. Returns the change's id, for {@link finishRuleChange}.
  */
@@ -752,9 +747,7 @@ export async function recordRuleChange(
  * decides whether it stays. A `done` lost to a withdrawn mark is never seen
  * here: the withdrawal projects in its own transaction.
  *
- * WHILE a once-published lesson is hidden, no module or course turns `done`
- * here for a doctor who has not passed it, and none is taken from one who meets
- * the rules with it ({@link holdForHidden}).
+ * WHILE a once-published lesson is hidden: {@link holdForHidden}.
  */
 export async function recomputeRuleChange(
   deps: LearningServerDeps,
@@ -976,8 +969,8 @@ export async function resumeRuleChanges(
  * would no longer count done gets a `completion-kept` fact for that item (a
  * card or a question stage added to a step the doctor has finished).
  *
- * What a «require again» withholds ({@link earnedOf}) gets none: it takes its
- * status from the course as republished, the credits of the others counted.
+ * What a «require again» withholds ({@link earnedOf}) gets none: it is judged on
+ * the course as republished, the credits of the others counted (024-design §5).
  *
  * EARS-62 — it keeps no course for a doctor who lacks participation: only the
  * requirements the lesson's FIRST publish brings into force are forgiven to a

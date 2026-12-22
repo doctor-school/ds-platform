@@ -2122,6 +2122,82 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(completed()).toBe(0);
     });
 
+    /**
+     * A doctor who has done one lesson, the other withdrawn, and loses it and the
+     * module, before or after it is hidden too; the course stands by its steps.
+     */
+    async function standsByItsSteps(taken: "before" | "after") {
+      const c = await buildCourse(h, { lessons: 2 });
+      await setLessonState(c.lessons[1]!.lessonId, "unpublish");
+      const d = await doctor(h);
+      await finishLesson(h, c, d.headers);
+      const take = () =>
+        changeRules(
+          c,
+          { "completion.course": { condition: "all-steps-done" }, ...BY_HAND },
+          "require-again",
+        );
+      if (taken === "before") await take();
+      await setLessonState(c.lessonId, "unpublish");
+      if (taken === "after") await take();
+      expect(await status(d, c.courseId)).toBe("done");
+      return { c, d };
+    }
+
+    it("024 EARS-31: the dialog counts a doctor whose course stands by the steps of a hidden lesson alone", async () => {
+      const { c, d } = await standsByItsSteps("before");
+      const preview = await admin<LearningRuleChangePreview>(
+        h,
+        "POST",
+        `/rules/course/${c.courseId}/preview`,
+        { payload: { values: BY_HAND } },
+      );
+      expect(preview.body.toNotDone).toBe(1);
+      await changeRules(c, BY_HAND, "require-again");
+      expect(await status(d, c.courseId)).not.toBe("done");
+    });
+
+    it("024 EARS-31: a course that stands by the steps of a hidden lesson alone stays after its republish, the lesson and the module do not", async () => {
+      const { c, d } = await standsByItsSteps("after");
+      await addStep(c.lessonId);
+      await setLessonState(c.lessonId, "publish");
+      expect(await status(d, c.courseId)).toBe("done");
+      expect(await kept(d)).toEqual([c.courseId]);
+      for (const s of await statuses(d, c.lessonId, c.moduleId))
+        expect(s).not.toBe("done");
+    });
+
+    it("024 EARS-31: what «require again» took from a visible lesson, a fact that finishes nothing does not give back once the lesson is withdrawn", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      const taken = c.lessons[1]!.lessonId;
+      const d = await finisher(c);
+      const items = [taken, c.moduleId, c.courseId];
+      const completed = completions(c, d);
+      await changeRules(c, BY_HAND, "require-again", ["lesson", taken]);
+      for (const s of await statuses(d, ...items)) expect(s).not.toBe("done");
+
+      await setLessonState(taken, "unpublish");
+      const repeat = await call(h, "POST", "/me/learning/facts", d.headers, {
+        eventId: randomUUID(),
+        source: "web",
+        stepId: c.downloadId,
+        kind: "opened",
+        data: {},
+      });
+      expect(repeat.status, JSON.stringify(repeat.body)).toBe(200);
+      // The doctor reads the course done by its visible part; nothing is issued for it.
+      expect((await pathOf(c, d)).document?.state).toMatchObject({
+        status: "done",
+      });
+      expect(await status(d, c.courseId)).not.toBe("done");
+      expect(completed()).toBe(0);
+
+      await setLessonState(taken, "publish");
+      for (const s of await statuses(d, ...items)) expect(s).not.toBe("done");
+      expect(await kept(d)).toEqual([]);
+      expect(completed()).toBe(0);
+    });
+
     it("024 EARS-31: the doctor's own fact takes no course that stands with the hidden lesson counted", async () => {
       const c = await buildCourse(h, { lessons: 2 });
       const hidden = c.lessons[1]!;

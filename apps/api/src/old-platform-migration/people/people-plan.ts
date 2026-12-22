@@ -310,7 +310,8 @@ function workplacesOf(records: readonly SourceRecord[]): WorkplacePair[] {
 /**
  * One unit: the link never stands beside another source's text. But where the
  * winning text has no link and names the same place as a source with a code,
- * the code only says which of the namesakes is meant, so it gives the link.
+ * the code only says which of the namesakes is meant, so it gives the link. So
+ * it does where the crosswalk proposes that very settlement for the text.
  */
 function settlementOf(
   values: readonly FieldValue<SettlementUnit>[],
@@ -326,7 +327,9 @@ function settlementOf(
   const coded = best(
     values.filter(
       ({ value: { id, place } }) =>
-        id !== null && place !== undefined && namesPlace(won.text, place),
+        id !== null &&
+        place !== undefined &&
+        (id === won.candidate || namesPlace(won.text, place)),
     ),
   );
   return coded === null ? won : { text: won.text, id: coded.id };
@@ -417,6 +420,21 @@ function winners(records: readonly SourceRecord[]) {
   };
 }
 
+/**
+ * One number written two ways is one contact: ten digits behind a `+8` or a
+ * bare `+` are the +7 number of the person that ends in them. Behind another
+ * country's code they are a number of that country, and it stays.
+ */
+function samePhone(phones: readonly string[]): (phone: string) => string {
+  const russian = new Set(phones.filter((v) => /^\+7\d{10}$/.test(v)));
+  return (phone) => {
+    const national = `+7${phone.slice(-10)}`;
+    return /^\+8?\d{10}$/.test(phone) && russian.has(national)
+      ? national
+      : phone;
+  };
+}
+
 function contactsOf(
   records: readonly SourceRecord[],
   accountEmail: string | null,
@@ -426,15 +444,18 @@ function contactsOf(
     [...new Set(records.flatMap(pick))]
       .filter((v) => v !== "")
       .sort(byCodeUnit);
+  const phones = distinct((r) => [r.phone, ...r.extraPhones]);
+  const same = samePhone(phones);
+  const primary = primaryPhone === undefined ? undefined : same(primaryPhone);
   const own = accountEmail === null ? "" : emailKey(accountEmail);
   return [
     ...distinct((r) => [r.email, ...r.extraEmails])
       .filter((v) => v !== own)
       .map((value) => ({ kind: "email" as const, value, isPrimary: false })),
-    ...distinct((r) => [r.phone, ...r.extraPhones]).map((value) => ({
+    ...[...new Set(phones.map(same))].map((value) => ({
       kind: "phone" as const,
       value,
-      isPrimary: value === primaryPhone,
+      isPrimary: value === primary,
     })),
   ];
 }
@@ -547,7 +568,9 @@ export function planPeople(input: PlanInput): PeoplePlan {
     );
 
   const candidates = [
-    ...taking.map(recordCandidate),
+    ...taking.map((r) =>
+      recordCandidate({ ...r, name: r.matchedName ?? r.name }),
+    ),
     ...live.map(liveCandidate),
   ];
   const match = matchPeople(candidates, {

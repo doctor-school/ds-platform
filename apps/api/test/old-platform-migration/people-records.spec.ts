@@ -4,6 +4,7 @@ import {
   COMMON_GIVEN_MIN_PEOPLE,
   nameEvidence,
   nameOrder,
+  nameShift,
   SURNAME_MIN_RATIO,
 } from "../../src/old-platform-migration/cleansing/name-order.js";
 import type { FullName } from "../../src/old-platform-migration/cleansing/value-rules.js";
@@ -131,6 +132,147 @@ describe("#4490 value rule name-order", () => {
     expect(nameOrder(lost, evidenceOf(common)).result).toBe(lost);
     const single = name("Алёна", "");
     expect(nameOrder(single, evidenceOf(common)).result).toBe(single);
+  });
+});
+
+describe("#4895 value rule name-shift", () => {
+  const evidence = evidenceOf(
+    times(COMMON_GIVEN_MIN_PEOPLE, (i) => name(`Тестов${i}`, "Алёна")),
+  );
+  const shifted = (n: FullName) => nameShift(n, evidence).result;
+
+  it("#4895: a common given name in the surname and a patronymic in the given name go back one field; what stood in the patronymic is the surname", () => {
+    expect(shifted(name("Алёна", "Тестовна"))).toEqual(
+      name("", "Алёна", "Тестовна"),
+    );
+    expect(
+      nameShift(name("АЛЕНА", "Тестовна", "Пробникова"), evidence),
+    ).toEqual({
+      rule: "name-shift",
+      source: "АЛЕНА | Тестовна | Пробникова",
+      result: name("Пробникова", "АЛЕНА", "Тестовна"),
+    });
+  });
+
+  it("#4895: two patronymics, a surname that is no common given name, and a given name that is no patronymic or more than one stay as written", () => {
+    for (const n of [
+      name("Алёна", "Тестовна", "Пробовна"),
+      name("Пробникова", "Тестовна"),
+      name("Алёна", "Пробникова"),
+      name("Алёна", "Мария Тестовна"),
+      name("", "Алёна", "Тестовна"),
+    ])
+      expect(shifted(n)).toBe(n);
+  });
+
+  it("#4895: a man's patronymic beside a woman's given name is her surname: the two are exchanged, not shifted; the input tells the gender", () => {
+    const carried = (patronymics: readonly string[]) =>
+      evidenceOf([
+        ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => name(`Тестов${i}`, "Алёна")),
+        ...patronymics.map((p, i) => name(`Пробов${i}`, "Алёна", p)),
+      ]);
+    const hers = times(5, () => "Тестовна");
+    const both = (n: FullName, evidence: ReturnType<typeof evidenceOf>) =>
+      [nameOrder, nameShift].map((rule) => rule(n, evidence).result);
+    const typed = name("Алёна", "Пробкович");
+    expect(both(typed, carried(hers))[0]).toEqual(name("Пробкович", "Алёна"));
+    // Too few say so, or both genders carry the name: not known.
+    for (const weak of [hers.slice(1), [...hers, "Тестович", "Пробович"]])
+      expect(both(typed, carried(weak))).toEqual([
+        typed,
+        name("", "Алёна", "Пробкович"),
+      ]);
+    // Her own patronymic goes back as before.
+    expect(both(name("Алёна", "Тестовна"), carried(hers))[1]).toEqual(
+      name("", "Алёна", "Тестовна"),
+    );
+    // With a third part, which is the surname is not known.
+    for (const third of ["Пробникова", "Пробовна"]) {
+      const n = name("Алёна", "Пробкович", third);
+      expect(both(n, carried(hers))).toEqual([n, n]);
+    }
+  });
+
+  it("#4895: a word with a man's ending that at least 3 people carry as a surname and hardly anybody as a patronymic is the surname; an exchanged record is no such carrier", () => {
+    const turned = (word: string, ...others: FullName[]) =>
+      nameOrder(
+        name("Лука", word),
+        evidenceOf([
+          ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => name(`Тестов${i}`, "Лука")),
+          ...others,
+        ]),
+      ).result;
+    const carriers = (n: number, word = "Пробкович") =>
+      times(n, () => name(word, "Фома", "Тестович"));
+    const patronymic = name("Тестов", "Фома", "Пробкович");
+    const surname = name("Пробкович", "Лука");
+    const asWritten = name("Лука", "Пробкович");
+    expect(turned("Пробкович", ...carriers(3))).toEqual(surname);
+    // Too few carriers say nothing, even with no patronymic against them.
+    expect(turned("Пробкович", ...carriers(2))).toEqual(asWritten);
+    expect(turned("Пробкович", ...carriers(4), patronymic)).toEqual(asWritten);
+    expect(
+      turned("Пробкович", ...carriers(SURNAME_MIN_RATIO), patronymic),
+    ).toEqual(surname);
+    expect(
+      turned("Пробкович", ...times(3, () => name("Пробкович", "Фома", "Тест"))),
+    ).toEqual(asWritten);
+    // A woman's ending is no surname, however many records say so.
+    expect(turned("Пробовна", ...carriers(9, "Пробовна"))).toEqual(
+      name("Лука", "Пробовна"),
+    );
+  });
+
+  it("#4895: the rule runs over the whole input and is counted", () => {
+    const { records, tally } = buildSourceRecords(
+      rawPeople({
+        allUsers: [
+          ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => ({
+            id: `a${i}`,
+            surname: `Тестов${i}`,
+            name: "Алёна",
+          })),
+          { id: "b1", surname: "Алёна", name: "Тестовна" },
+        ],
+      }),
+      links(),
+    );
+    expect(byId(records, "intake-2024:all_users:b1")?.name).toEqual(
+      name("", "Алёна", "Тестовна"),
+    );
+    expect(tally.corrections.get("name-shift")).toBe(1);
+  });
+
+  it("#4895: a shifted name with no surname found is matched as written — two records of one person stay one person, with the parts put right", () => {
+    const { records } = buildSourceRecords(
+      rawPeople({
+        allUsers: [
+          ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => ({
+            id: `a${i}`,
+            surname: `Тестов${i}`,
+            name: "Алёна",
+          })),
+          ...["b1", "b2"].map((id) => ({
+            id,
+            email: `${id}@example.test`,
+            phone: "+79000004895",
+            surname: "Алёна",
+            name: "Тестовна",
+          })),
+        ],
+      }),
+      links(),
+    );
+    const { persons } = planPeople({
+      records,
+      accounts: [],
+      crosswalk: new Map(),
+    });
+    expect(
+      persons
+        .filter((p) => p.records[0]!.sourceId.startsWith("b"))
+        .map((p) => [p.records.length, p.name]),
+    ).toEqual([[2, name("", "Алёна", "Тестовна")]]);
   });
 });
 
@@ -980,6 +1122,32 @@ describe("#4607 workplaces of a source record", () => {
     expect(bubble("Клиника Альфа , Клиника Альфа", "Нет, Тестолог")).toEqual([
       { text: "Клиника Альфа", position: null, undecided: true },
     ]);
+  });
+
+  it("#4895: titles that differ by a space inside are one workplace of the person; the first spelling stays", () => {
+    expect(
+      bubble("Клиника Альфа Бета , Клиника АльфаБета", "врач, врач"),
+    ).toEqual([{ text: "Клиника Альфа Бета", position: "Врач" }]);
+  });
+
+  it("#4895: of two such spellings the one the organisation book holds stays, with the position of the other", () => {
+    expect(
+      buildSourceRecords(
+        rawPeople({
+          bubbleUsers: [
+            {
+              "unique id": "b1",
+              work_places: "Клиника Альфа Бета , Клиника АльфаБета",
+              positions: "врач",
+            },
+          ],
+        }),
+        {
+          ...known,
+          inMedOrganisationBook: (text) => text.trim() === "Клиника АльфаБета",
+        },
+      ).records[0]!.workplaces,
+    ).toEqual([{ text: "Клиника АльфаБета", position: "Врач" }]);
   });
 
   it("#4607: an empty item of a positions cell keeps its place, in Bubble and in all_users; a comma inside a known title is no item", () => {

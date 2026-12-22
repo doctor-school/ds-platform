@@ -84,7 +84,9 @@ rule that changes there changes here.
 | `I3.11`                 | a workplace linked by the doctor's region                                                                                                        | the only open organisation of the name in the region, derived again from the book; for a company, also its own town, a name not too general (`isGeneralName`) and no namesake that may be it |
 | `P1.5`                  | a placeholder phone number                                                                                                                       | the digits                                                                                                                                                                                   |
 
-`N4` and `I2.11` leave nothing out; they print a split by cause.
+`N4` and `I2.11` leave nothing out; they print a split by cause. Expected to stay in `N4`: a name with two
+patronymics (`name-shift` in the people README). In `I2.11`: a complete number of another country beside a
+`+7` one with the same last ten digits.
 
 ## What may be published
 

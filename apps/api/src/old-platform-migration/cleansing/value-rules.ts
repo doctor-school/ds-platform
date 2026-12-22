@@ -407,6 +407,14 @@ export function nameJunk(value: string, part: keyof FullName): RuleTrace {
     : trace("name-junk", value, value);
 }
 
+/** Whose patronymic the ending of a word is. */
+export const patronymicGender = (value: string): "male" | "female" | null =>
+  /(ович|евич|ьич)$/i.test(value)
+    ? "male"
+    : /(овна|евна|ична)$/i.test(value)
+      ? "female"
+      : null;
+
 /** The first word of a name text that reads as a patronymic, its particle included; "" — none. */
 export const patronymicIn = (value: string): string =>
   nameTokens(cleanseText(value).value).find((t) => t.patronymic)?.text ?? "";

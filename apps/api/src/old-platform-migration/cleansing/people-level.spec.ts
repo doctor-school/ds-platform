@@ -825,6 +825,29 @@ describe("#4604 people: survivorship", () => {
     ]);
     expect(r.name.winner?.value).toEqual({ ...NAME, patronymic: "Тестович" });
   });
+
+  it("#4895: a name of a patronymic alone never wins over one with a surname or a given name, however new; alone it is still the name", () => {
+    const alone = { surname: "", given: "", patronymic: "Пробович" };
+    const newest = cand("p9", {
+      name: alone,
+      modifiedAt: at("2024-01-01"),
+      confirmed: ["name"],
+    });
+    const won = (name: typeof NAME) =>
+      personSurvivorship([
+        cand("p1", { name, modifiedAt: at("2020-01-01") }),
+        newest,
+      ]).name;
+    for (const name of [
+      NAME,
+      { ...NAME, given: "" },
+      { ...NAME, surname: "" },
+    ]) {
+      expect(won(name).winner?.value).toEqual(name);
+      expect(won(name).losers.map((l) => l.value)).toEqual([alone]);
+    }
+    expect(personSurvivorship([newest]).name.winner?.value).toEqual(alone);
+  });
 });
 
 describe("#4604 people: tightened rules (owner decision 2026-12-10)", () => {

@@ -636,6 +636,43 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
     });
 
+    it("#4895: a queued text takes the link of the payload's code when the crosswalk proposes that settlement; a rejected one does not", async () => {
+      // The text and the coded place share no name: only the candidate links them.
+      const city = `Старопробск ${tag}`;
+      await load({
+        bubbleUsers: [{ ...full(), city }],
+        allUsers: [{ id: `a-${tag}`, email: mail("full") }],
+        exchange: [
+          {
+            id: `x-${tag}`,
+            ids: `a-${tag}`,
+            city: JSON.stringify({
+              name: "г Тестоград",
+              dadata_code: ids.settlement,
+            }),
+          },
+        ],
+      });
+      for (const [status, link] of [
+        ["rejected", null],
+        ["queued", ids.settlement],
+      ]) {
+        await pool.query(
+          `INSERT INTO value_crosswalk
+             (domain, source_value, normalised_key, target_id, method, confidence, review_status)
+           VALUES ('settlement', $1, $1, $2, 'exact', 1, $3)
+           ON CONFLICT (domain, source_value) DO UPDATE SET review_status = $3`,
+          [city, ids.settlement, status],
+        );
+        await run();
+        expect(await userOf("full")).toMatchObject({
+          settlement_id: link,
+          settlement_source_text: city,
+        });
+        noWrites(await run());
+      }
+    });
+
     describe("#4607 workplaces", () => {
       const far = { region: randomUUID(), settlement: randomUUID() };
       const orgs = {

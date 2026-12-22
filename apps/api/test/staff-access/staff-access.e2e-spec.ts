@@ -117,9 +117,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await pool.query(
         `INSERT INTO events
            (id, slug, title, school, starts_at, duration_min, description,
-            specialties, partner_ref, program_pdf_ref, state,
+            specialties, program_pdf_ref, state,
             participation_format, kind_id, audience)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'offline', ${eventClassificationSql()})`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'offline', ${eventClassificationSql()})`,
         [
           id,
           `s047-${id.slice(0, 8)}`,
@@ -129,7 +129,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
           480,
           "Конгресс.",
           ["cardiology"],
-          "sponsor:congress",
           null,
           "published",
         ],

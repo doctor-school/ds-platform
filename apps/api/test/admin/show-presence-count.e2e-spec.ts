@@ -56,7 +56,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       durationMin: 90,
       description: "Разбор клинических рекомендаций.",
       specialties: ["cardiology"],
-      partnerRef: "sponsor:acme-pharma",
     };
 
     function uniqueEmail(prefix: string): string {

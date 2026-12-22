@@ -55,8 +55,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await pool.query(
         `INSERT INTO events
            (id, slug, title, school, starts_at, duration_min, description,
-            specialties, partner_ref, program_pdf_ref, state, kind_id, audience)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'live', ${eventClassificationSql()})`,
+            specialties, program_pdf_ref, state, kind_id, audience)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'live', ${eventClassificationSql()})`,
         [
           id,
           `pts-part-${id.slice(0, 8)}`,
@@ -66,7 +66,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           durationMin,
           "",
           ["cardiology"],
-          null,
           null,
         ],
       );

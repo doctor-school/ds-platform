@@ -139,7 +139,6 @@ describe.skipIf(
     // line-up is edited as `event_experts` links and covered by the taxonomy
     // suites, so an edit cannot replace it and this payload cannot seed it.
     specialties: ["cardiology", "therapy"],
-    partnerRef: "sponsor:acme-pharma",
   };
 
   const pdfV1 = Buffer.from("%PDF-1.4\nV1 program\n%%EOF");
@@ -302,6 +301,27 @@ describe.skipIf(
     const page = pub.json() as Record<string, unknown>;
     expect(page.title).toBe("Актуальная терапия ХСН — обновлено");
     expect(page.startsAt).toBe("2026-07-17T17:30:00.000Z");
+  });
+
+  it("EARS-2 (#4609): an edit payload that still carries `partnerRef` applies its known fields and ignores the key", async () => {
+    const cookie = await session(uniqueEmail("admin"), "platform_admin");
+    const created = await createEvent(cookie);
+    const edit = multipartBody({
+      payload: JSON.stringify({
+        title: "Обновлённое название",
+        partnerRef: "sponsor:x",
+      }),
+    });
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/v1/admin/events/${created.id as string}`,
+      headers: admHeaders(cookie, edit.contentType),
+      payload: edit.body,
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as Record<string, unknown>;
+    expect(body.title).toBe("Обновлённое название");
+    expect("partnerRef" in body).toBe(false);
   });
 
   it("EARS-2: replacing the program PDF supersedes the stored reference — the 004 page serves the current file, the superseded file is no longer served", async () => {

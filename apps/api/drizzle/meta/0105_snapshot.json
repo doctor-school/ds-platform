@@ -1,5 +1,5 @@
 {
-  "id": "8fac4d64-f9b1-4287-a85e-365f73215237",
+  "id": "505b8904-413d-411d-966a-fc8f7133b8b6",
   "prevId": "5569e706-dc3b-4db3-97a8-517b31f401e2",
   "version": "7",
   "dialect": "postgresql",
@@ -744,12 +744,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'"
-        },
-        "partner_ref": {
-          "name": "partner_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "venue": {
           "name": "venue",
@@ -8071,12 +8065,6 @@
         "first_published_at": {
           "name": "first_published_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seen_steps": {
-          "name": "seen_steps",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

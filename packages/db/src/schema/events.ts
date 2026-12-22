@@ -111,8 +111,6 @@ export const events = pgTable(
     description: text("description").notNull().default(""),
     /** Target specialty codes. */
     specialties: text("specialties").array().notNull().default([]),
-    /** Sponsor / partner reference (free text in wave 1). */
-    partnerRef: text("partner_ref"),
     /**
      * Where the event takes place, as the admin typed it (free text, trimmed,
      * ≤300 chars by the request schema); null when the admin left it empty.

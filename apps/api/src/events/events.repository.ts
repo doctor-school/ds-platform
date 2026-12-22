@@ -724,7 +724,6 @@ export class EventsRepository {
         | "durationMin"
         | "description"
         | "specialties"
-        | "partnerRef"
         | "venue"
         | "programPdfRef"
         | "recordingExpectedBy"

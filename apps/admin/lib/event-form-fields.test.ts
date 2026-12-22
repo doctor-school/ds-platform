@@ -28,7 +28,6 @@ const detail = {
   startsAt: "2026-09-10T07:00:00.000Z",
   durationMin: 90,
   description: "Описание",
-  partnerRef: "partner-1",
   venue: "Москва, ГК «Милан»",
   specialties: ["cardiology", "therapy"],
   streamConfig: { provider: "rutube", embedRef: "abc123" },
@@ -42,7 +41,7 @@ const detail = {
 } as unknown as EventAdminDetail;
 
 describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
-  it("EARS-2: the edit fields are derived from the detail — title, school, МСК wall clock, duration, description, partner and the comma-joined specialties", () => {
+  it("EARS-2: the edit fields are derived from the detail — title, school, МСК wall clock, duration, description and the comma-joined specialties", () => {
     const fields = eventFormFields(detail);
     expect(fields.title).toBe("Кардиология сегодня");
     expect(fields.school).toBe("Кардиология");
@@ -50,8 +49,6 @@ describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
     expect(fields.startsAtMsk).toBe("2026-09-10T10:00");
     expect(fields.durationMin).toBe(90);
     expect(fields.description).toBe("Описание");
-    // #4609 — the free-text partner is not a form field any more.
-    expect("partnerRef" in fields).toBe(false);
     // 044 EARS-13 (#2517) — «Место проведения».
     expect(fields.venue).toBe("Москва, ГК «Милан»");
     expect(fields.specialtiesText).toBe("cardiology, therapy");

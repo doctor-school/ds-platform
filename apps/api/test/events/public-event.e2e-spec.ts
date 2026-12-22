@@ -20,6 +20,10 @@ import {
   deleteExpertFixtures,
   seedEventSpeakers,
 } from "../setup/speaker-fixtures.js";
+import {
+  deletePartnerFixtures,
+  seedEventPartner,
+} from "../setup/partner-fixtures.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 
 // 004 EARS-1 + EARS-10 — the public event-page read endpoint
@@ -44,6 +48,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const fake = new FakeIdpClient();
     const createdEventIds: string[] = [];
     const createdExpertIds: string[] = [];
+    const createdPartnerIds: string[] = [];
 
     type SeedState = "draft" | "published" | "live" | "ended" | "hidden";
 
@@ -52,7 +57,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
       withPdf?: boolean;
       /** Explicit storage key for the program PDF (overrides `withPdf`'s fixed seed key). */
       pdfRef?: string;
-      partnerRef?: string | null;
     }
 
     /**
@@ -79,9 +83,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
           90,
           "Разбор клинических случаев.",
           ["traumatology", "orthopedics"],
-          opts.partnerRef === undefined
-            ? "sponsor:acme-pharma"
-            : opts.partnerRef,
+          // The retired free text: never a source of the public `partners`.
+          "sponsor:acme-pharma",
           opts.pdfRef ??
             (opts.withPdf ? "events/programs/seed/program.pdf" : null),
           opts.state,
@@ -101,6 +104,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           },
         ])),
       );
+      createdPartnerIds.push(await seedEventPartner(pool, id, "Фарм-партнёр"));
       createdEventIds.push(id);
       return { id, slug };
     }
@@ -127,6 +131,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       for (const id of createdEventIds.splice(0))
         await deleteEventFixture(pool, id);
       await deleteExpertFixtures(pool, createdExpertIds.splice(0));
+      await deletePartnerFixtures(pool, createdPartnerIds.splice(0));
     });
 
     afterAll(async () => {
@@ -195,7 +200,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
               "source",
             ].sort(),
           );
-        expect(body.partners).toEqual([{ label: "sponsor:acme-pharma" }]);
+        expect(body.partners).toEqual([{ label: "Фарм-партнёр" }]);
         expect(typeof body.programPdfUrl).toBe("string");
       },
     );

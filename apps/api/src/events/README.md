@@ -360,9 +360,10 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   from an unknown id; one cancelled from `published` → 200 carrying
   `cancellation` (public text + the replacement only while it is
   `published`/`live`/`ended`) — and projects the publish-safe
-  allow-list `PublicEventPage`, mapping the internal `regalia`/`partnerRef` to
-  the public `credentials`/`partners[].label`, omitting `programPdfUrl` when
-  absent), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events,
+  allow-list `PublicEventPage`, mapping the internal `regalia` to the public
+  `credentials` and the event's active `event_organisations` links whose
+  organisation is publicly displayed to `partners[].label` (the primary one
+  first, then by title), omitting `programPdfUrl` when absent), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events,
   at or after `now − AIR_WINDOW_MS`, plus the event cancelled from `published`
   (004 EARS-21) while its start is in the future (`stillToComeWhere`, #4636),
   nearest air date first, and projects the

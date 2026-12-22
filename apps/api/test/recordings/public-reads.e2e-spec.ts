@@ -31,6 +31,10 @@ import {
   deleteExpertFixtures,
   seedEventSpeakers,
 } from "../setup/speaker-fixtures.js";
+import {
+  deletePartnerFixtures,
+  seedEventPartner,
+} from "../setup/partner-fixtures.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 
 // 014 EARS-4 (#1341) — the PUBLIC read behind the post-live event page, over the
@@ -97,6 +101,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const fake = new FakeIdpClient();
     const createdEventIds: string[] = [];
     const createdExpertIds: string[] = [];
+    const createdPartnerIds: string[] = [];
     const createdEmails: string[] = [];
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -111,7 +116,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       state: string,
       overrides: {
         programPdfRef?: string | null;
-        partnerRef?: string | null;
         recordingExpectedBy?: string | null;
         audience?: "doctors" | "experts";
       } = {},
@@ -120,9 +124,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const { rows } = await pool.query<{ id: string }>(
         `INSERT INTO events
            (slug, title, school, description, starts_at, duration_min, state,
-            specialties, partner_ref, program_pdf_ref, recording_expected_by, kind_id, audience)
+            specialties, program_pdf_ref, recording_expected_by, kind_id, audience)
          VALUES ($1, $2, $3, $4, now() - interval '3 days', 90, $5,
-                 $6, $7, $8, $9, ${eventClassificationSql(overrides.audience)})
+                 $6, $7, $8, ${eventClassificationSql(overrides.audience)})
          RETURNING id`,
         [
           slug,
@@ -131,9 +135,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "Три реальных случая — от выбора техники до реабилитации.",
           state,
           ["Травматология", "Ортопедия"],
-          overrides.partnerRef === undefined
-            ? "Фарм-партнёр"
-            : overrides.partnerRef,
           overrides.programPdfRef ?? null,
           overrides.recordingExpectedBy ?? null,
         ],
@@ -265,6 +266,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await deleteUserFixture(pool, "email", email);
       }
       await deleteExpertFixtures(pool, createdExpertIds.splice(0));
+      await deletePartnerFixtures(pool, createdPartnerIds.splice(0));
     });
 
     afterAll(async () => {
@@ -277,6 +279,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       await insertSpeaker(id, "Соколова", "Анна", 1);
       await insertSpeaker(id, "Верещагин", "Михаил", 2);
+      createdPartnerIds.push(await seedEventPartner(pool, id, "Фарм-партнёр"));
       await publishRecording(id, "edited");
 
       // No cookie, no auth header — the read is issued exactly as a sponsor-link

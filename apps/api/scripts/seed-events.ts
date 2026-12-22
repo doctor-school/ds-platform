@@ -62,19 +62,31 @@
  * `@ds/db/seed/golden` source `SEED_EVENT_KINDS` comes from), inserted by their
  * golden id — never overwriting a row `seed:golden` already wrote — and then
  * linked to the fixtures that declare `speakers`.
+ *
+ * #4609 — partners. An event's partners are `event_organisations` links to
+ * PUBLISHED organisations (ADR-0016 design §2.17). Every fixture is linked to
+ * one golden partner, inserted the same way, as its primary partner.
  * Exits non-zero on failure.
  */
 import { pathToFileURL } from "node:url";
 import {
+  SEED_ORGANISATION_ROLES,
   createDrizzle,
   eventExperts,
+  eventOrganisations,
   eventRecordings,
   events,
   experts,
+  organisationRoleAssignments,
+  organisations,
   streamConfig,
 } from "@ds/db";
-import { SEED_EVENT_KINDS, buildGoldenVolume } from "@ds/db/seed/golden";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  SEED_EVENT_KINDS,
+  buildGoldenVolume,
+  goldenPartnerId,
+} from "@ds/db/seed/golden";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -155,6 +167,9 @@ export const SEED_EVENT_PAGE_SLUGS = Object.freeze({
  */
 const SPEAKER_EXPERT_COUNT = 4;
 
+/** #4609 — the golden partner every fixture lists as its primary partner. */
+const SEED_PARTNER_ID = goldenPartnerId(0);
+
 /** 012 EARS-26 / EARS-29 (#2509) — the event's kind and its audience. */
 interface SeedClassification {
   readonly kindId: string;
@@ -190,7 +205,6 @@ interface SeedSpec {
   readonly durationMin: number;
   readonly description: string;
   readonly specialties: string[];
-  readonly partnerRef: string;
   readonly venue?: NonNullable<(typeof events.$inferInsert)["venue"]>;
   /**
    * 020 LD-5 (#2996): the remaining offline seats — `0` is «мест нет». Omitted ⇒
@@ -286,7 +300,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Ежегодный конгресс: пленарные доклады, секции и постерная сессия. Регистрация открыта.",
       specialties: ["Травматология и ортопедия"],
-      partnerRef: "sponsor:congress",
     },
     {
       slug: "seed-005-upcoming",
@@ -304,7 +317,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Целевые уровни давления, выбор стартовой терапии и работа с резистентной гипертензией: показания, доказательная база и рабочие протоколы. Разбираем реальный клинический случай — от первичного приёма до оценки результата через 6 месяцев. Вопросы спикеру — прямо в чате эфира.",
       specialties: ["Кардиология", "Терапия", "Общая врачебная практика"],
-      partnerRef: "Партнёр Фарма",
       speakers: [
         { expert: 0, programRole: "speaker", role: "Спикер" },
         { expert: 1, programRole: "moderator", role: null },
@@ -323,7 +335,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Практический разбор схем иммунотерапии и управления нежелательными явлениями. Регистрация открыта.",
       specialties: ["Онкология"],
-      partnerRef: "Партнёр Фарма",
     },
     {
       // A THIRD registrable event — a spare unregistered `published` event for
@@ -337,7 +348,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Ранние маркеры и алгоритмы диагностики. Регистрация открыта.",
       specialties: ["Ревматология"],
-      partnerRef: "Партнёр Фарма",
     },
     {
       slug: "seed-005-live",
@@ -350,7 +360,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Живой разбор пациентов с острой неврологической симптоматикой. Регистрация во время эфира открыта.",
       specialties: ["Неврология"],
-      partnerRef: "Партнёр Фарма",
       // 006 (#584): the happy-path live room — SLUG_LIVE for the EARS-3 chat +
       // EARS-4 heartbeat E2E — carries a `rutube` stream config so the room read
       // resolves a non-null player instead of "stream unavailable". The embedRef
@@ -382,7 +391,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Живой разбор клинических случаев. Тестовая комната с YouTube-плеером для интеграционной проверки.",
       specialties: ["Кардиология"],
-      partnerRef: "Партнёр Фарма",
       stream: { provider: "youtube", embedRef: "dQw4w9WgXcQ" },
     },
     {
@@ -395,7 +403,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Живой разбор клинических случаев. Тестовая комната с Rutube-плеером для интеграционной проверки.",
       specialties: ["Пульмонология"],
-      partnerRef: "Партнёр Фарма",
       stream: {
         provider: "rutube",
         embedRef: "b9e7d1a4c2f5e8039a6b1c4d7e0f3a25",
@@ -417,7 +424,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Живой разбор клинических случаев. Тестовая комната с VK-плеером для интеграционной проверки.",
       specialties: ["Неврология"],
-      partnerRef: "Партнёр Фарма",
       stream: {
         // A PUBLIC, embeddable VK video: the fixture must actually play on a
         // stand, or the EARS-18.2 live drive would be pinning a dead embed
@@ -440,7 +446,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Живой разбор клинических случаев. Тестовая комната с CDNvideo-плеером для интеграционной проверки.",
       specialties: ["Эндокринология"],
-      partnerRef: "Партнёр Фарма",
       stream: {
         provider: "cdnvideo",
         embedRef:
@@ -457,7 +462,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Живая комната без stream config — проверяет правдивое состояние «поток недоступен» вместо угаданного плеера.",
       specialties: ["Терапия"],
-      partnerRef: "Партнёр Фарма",
       // No `stream` → no stream_config row → the room renders "stream unavailable".
     },
     {
@@ -470,7 +474,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Завершённый эфир — регистрация закрыта. Разбор коморбидных состояний при сахарном диабете 2 типа.",
       specialties: ["Эндокринология"],
-      partnerRef: "Партнёр Фарма",
       // 014 EARS-7: ended, nothing published and NO committed day — the
       // UNDATED «запись готовится» plaque.
       speakers: [{ expert: 2, programRole: "speaker", role: "Спикер" }],
@@ -485,7 +488,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Завершённый эфир — регистрация закрыта. Выбор антикоагулянта у пожилых пациентов с фибрилляцией предсердий и хронической болезнью почек: оценка риска кровотечений, коррекция доз, переход между препаратами.",
       specialties: ["Кардиология"],
-      partnerRef: "Партнёр Фарма",
       // 014 EARS-7 (#2996): the эфир ended, nothing is published yet, and the
       // operator has committed to a day — the DATED «запись готовится» plaque.
       recordingExpectedInDays: 5,
@@ -511,7 +513,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Очная встреча клуба: три клинических случая ХСН со сниженной фракцией выброса — титрация квадротерапии, ведение при гипотонии и почечной дисфункции, показания к устройствам. Работа в малых группах, вопросы ведущему по ходу разбора.",
       specialties: ["Кардиология", "Терапия"],
-      partnerRef: "Партнёр Фарма",
       speakers: [{ expert: 0, programRole: "speaker", role: "Ведущий" }],
     },
     {
@@ -527,7 +528,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Практическая мастерская на фантомах: доступы к коленному, плечевому и тазобедренному суставам под УЗИ-контролем, типичные ошибки и профилактика осложнений. Группа ограничена числом рабочих мест у аппаратов.",
       specialties: ["Травматология и ортопедия", "Ревматология"],
-      partnerRef: "Партнёр Фарма",
       speakers: [{ expert: 3, programRole: "speaker", role: "Ведущий" }],
     },
     {
@@ -543,7 +543,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Встреча клуба в зале и онлайн: когда и как интенсифицировать сахароснижающую терапию, место агонистов ГПП-1 и иНГЛТ-2, старт инсулинотерапии. Разбираем случаи участников — присылайте вопросы заранее или задавайте в чате трансляции.",
       specialties: ["Эндокринология", "Терапия"],
-      partnerRef: "Партнёр Фарма",
       speakers: [
         { expert: 2, programRole: "speaker", role: "Спикер" },
         { expert: 1, programRole: "moderator", role: null },
@@ -562,7 +561,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Мигрень, головная боль напряжения и «красные флаги» вторичной головной боли: алгоритм приёма, профилактическая терапия и когда направлять к неврологу. Очные места разобраны — участие онлайн открыто.",
       specialties: ["Неврология", "Терапия"],
-      partnerRef: "Партнёр Фарма",
       speakers: [{ expert: 3, programRole: "speaker", role: "Спикер" }],
     },
     // ── 014 both-cuts fixture (#1345) ────────────────────────────────────────
@@ -581,7 +579,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Завершённый эфир с двумя опубликованными записями — смонтированной версией и оригиналом трансляции без монтажа.",
       specialties: ["Кардиология"],
-      partnerRef: "Партнёр Фарма",
       recording: {
         provider: "rutube",
         embedRef: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
@@ -607,7 +604,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Завершённый эфир месячной давности с опубликованной записью — разбор тактики при остеоартрите.",
       specialties: ["Ревматология"],
-      partnerRef: "Партнёр Фарма",
       recording: {
         provider: "rutube",
         embedRef: "5d1c9e7a3b2f48a6c0e4d8b1f7a9c2e3",
@@ -635,7 +631,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Эфир проведён до запуска платформы. Доступна только запись — комнаты и регистрации у него не было.",
       specialties: ["Эндокринология"],
-      partnerRef: "Партнёр Фарма",
       // No `stream` — a legacy эфир never acquires a stream config.
       recording: {
         provider: "rutube",
@@ -653,7 +648,6 @@ function specs(now: number): SeedSpec[] {
       description:
         "Эфир скрыт с платформы — регистрация и запись недоступны. Основы интерпретации ЭКГ.",
       specialties: ["Терапия"],
-      partnerRef: "Партнёр Фарма",
     },
   ];
 }
@@ -678,8 +672,9 @@ export async function seedEvents(): Promise<void> {
     // #2996: the golden expert fixtures the speakers are. Inserted by their
     // golden id and otherwise left alone — a stand `seed:golden` already filled
     // keeps its own rows (and their write-once `first_published_at`).
-    const speakerExperts = buildGoldenVolume(new Date(now))
-      .experts.filter((expert) => expert.status === "published")
+    const volume = buildGoldenVolume(new Date(now));
+    const speakerExperts = volume.experts
+      .filter((expert) => expert.status === "published")
       .slice(0, SPEAKER_EXPERT_COUNT);
     if (speakerExperts.length < SPEAKER_EXPERT_COUNT) {
       throw new Error(
@@ -703,6 +698,33 @@ export async function seedEvents(): Promise<void> {
         "a golden speaker expert is missing or unpublished on this stand — a speaker link needs a published expert",
       );
     }
+
+    // #4609: the partner organisation, on the same terms as the speakers above.
+    await db
+      .insert(organisations)
+      .values(volume.partners.filter(({ id }) => id === SEED_PARTNER_ID))
+      .onConflictDoNothing();
+    const [partner] = await db
+      .select({ id: organisations.id })
+      .from(organisations)
+      .where(
+        and(
+          eq(organisations.id, SEED_PARTNER_ID),
+          eq(organisations.status, "published"),
+        ),
+      );
+    if (!partner) {
+      throw new Error(
+        "the golden partner organisation is missing or unpublished on this stand — a partner link needs a published organisation",
+      );
+    }
+    await db
+      .insert(organisationRoleAssignments)
+      .values({
+        organisationId: SEED_PARTNER_ID,
+        roleId: SEED_ORGANISATION_ROLES.investor.id,
+      })
+      .onConflictDoNothing();
 
     for (const spec of specs(now)) {
       // 007-seam (#717): a `live` event went live when it started — stamp
@@ -737,7 +759,6 @@ export async function seedEvents(): Promise<void> {
           durationMin: spec.durationMin,
           description: spec.description,
           specialties: spec.specialties,
-          partnerRef: spec.partnerRef,
           venue: spec.venue,
           seatsLeft: spec.seatsLeft,
           recordingExpectedBy,
@@ -760,7 +781,6 @@ export async function seedEvents(): Promise<void> {
             durationMin: spec.durationMin,
             description: spec.description,
             specialties: spec.specialties,
-            partnerRef: spec.partnerRef,
             venue: spec.venue,
             seatsLeft: spec.seatsLeft,
             recordingExpectedBy,
@@ -776,6 +796,8 @@ export async function seedEvents(): Promise<void> {
           },
         })
         .returning({ id: events.id });
+
+      await reconcilePartner(db, row.id);
 
       // 012 EARS-24 (#1607) + #2996 — an event's speaker list is `event_experts`
       // links to published experts. The seed's speakers are the golden expert
@@ -1016,6 +1038,58 @@ async function reconcileSpeakers(
     } else {
       await db.insert(eventExperts).values({ eventId, ...want });
     }
+  }
+}
+
+/**
+ * #4609 — converge one event's ACTIVE `event_organisations` links to the seed
+ * partner alone, on the same retained-row rules as {@link reconcileSpeakers}:
+ * any other active link is retired first (it may hold the one primary mark), a
+ * retired link to the seed partner is restored in place, and a link that
+ * already matches is not written.
+ */
+async function reconcilePartner(db: SeedDb, eventId: string): Promise<void> {
+  const want = {
+    roleId: SEED_ORGANISATION_ROLES.investor.id,
+    isPrimary: true,
+    status: "active" as const,
+  };
+  const bump = () => ({
+    version: sql`${eventOrganisations.version} + 1`,
+    updatedAt: new Date(),
+  });
+  await db
+    .update(eventOrganisations)
+    .set({ ...bump(), status: "retired", deletedAt: new Date() })
+    .where(
+      and(
+        eq(eventOrganisations.eventId, eventId),
+        ne(eventOrganisations.organisationId, SEED_PARTNER_ID),
+        eq(eventOrganisations.status, "active"),
+      ),
+    );
+  const [link] = await db
+    .select()
+    .from(eventOrganisations)
+    .where(
+      and(
+        eq(eventOrganisations.eventId, eventId),
+        eq(eventOrganisations.organisationId, SEED_PARTNER_ID),
+      ),
+    );
+  if (!link) {
+    await db
+      .insert(eventOrganisations)
+      .values({ eventId, organisationId: SEED_PARTNER_ID, ...want });
+  } else if (
+    link.status !== want.status ||
+    link.roleId !== want.roleId ||
+    !link.isPrimary
+  ) {
+    await db
+      .update(eventOrganisations)
+      .set({ ...bump(), ...want, deletedAt: null })
+      .where(eq(eventOrganisations.id, link.id));
   }
 }
 

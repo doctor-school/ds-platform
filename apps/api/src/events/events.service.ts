@@ -2027,9 +2027,12 @@ export class EventsService {
       // resolver — byte-identical to `GET /v1/public/events/:key/speakers`.
       speakers: await this.speakerProjection.resolve(e.id),
       specialties: e.specialties,
-      // `partner_ref` is free text in wave 1; publicly it is a display label
-      // only (no commercial terms). Absent ref ⇒ empty list, never a null entry.
-      partners: e.partnerRef ? [{ label: e.partnerRef }] : [],
+      // ADR-0016 design §2.17 (#4609): one display label per publicly shown
+      // organisation the event's active partner links name (no commercial
+      // terms). No link ⇒ empty list, never a null entry.
+      partners: (await this.repo.publicPartnerLabels(e.id)).map((label) => ({
+        label,
+      })),
       // `draft` is excluded above, so the residual states are the public subset.
       state: state as PublicEventState,
       // 014 EARS-4: the recording answer comes from the ONE canonical resolver

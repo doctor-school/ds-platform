@@ -37,6 +37,7 @@ import {
   directionSpecialties,
   eventDirections,
   eventExperts,
+  eventOrganisations,
   eventProjects,
   experts,
   organisations,
@@ -201,6 +202,8 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "direction_adjacency",
   "project_experts",
   "project_organisations",
+  // ADR-0016 design §2.17 (#4609) — after its event and organisation.
+  "event_organisations",
   // 030 EARS-17 (#3503) — after its project and migration 0055's output kinds.
   "project_results",
   // 048 (#3705) — after the experts and organisations a material may reference,
@@ -497,6 +500,12 @@ export function buildGoldenSeedPlan(
       "project_organisations",
       projectOrganisations,
       dataset.projectPartners,
+      ["id"],
+    ),
+    step(
+      "event_organisations",
+      eventOrganisations,
+      dataset.eventPartners,
       ["id"],
     ),
     // The result editor replaces a project's set with fresh ids (030 EARS-2), so
@@ -850,6 +859,18 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
   check(
     "project_organisations",
     dataset.projectPartners,
+    "organisationId",
+    partnerIds,
+  );
+  check(
+    "event_organisations",
+    dataset.eventPartners,
+    "eventId",
+    eventIds,
+  );
+  check(
+    "event_organisations",
+    dataset.eventPartners,
     "organisationId",
     partnerIds,
   );

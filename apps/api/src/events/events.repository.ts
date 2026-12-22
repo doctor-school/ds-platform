@@ -12,15 +12,18 @@ import {
   claimEventKinds,
   claimEvents,
   claimExperts,
+  claimOrganisations,
   claimProjects,
   auditLedger,
   eventDirections,
   eventExperts,
   eventKinds,
+  eventOrganisations,
   eventProjects,
   eventRecordings,
   eventRoleGrants,
   events,
+  organisations,
   registrations,
   streamConfig,
 } from "@ds/db";
@@ -57,6 +60,7 @@ import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { eventsOnActiveDirections } from "./event-direction-restriction.js";
 import { listedStateWhere } from "./listed-cancelled.js";
 import { stillToComeWhere } from "./still-to-come.js";
+import { organisationPubliclyDisplayed } from "../taxonomy/organisation-public-display.js";
 import { countEventSignUps, partitionEventSignUps } from "./event-sign-ups.js";
 import { countEventViewers } from "./event-viewers.js";
 import { eventStartsInRange } from "./event-horizon-where.js";
@@ -352,6 +356,36 @@ export type EventListingRow = EventAggregate & { startsAtCursor: string };
 export class EventsRepository {
   constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
 
+  /**
+   * ADR-0016 design §2.17 (#4609) — the public partner labels of one event:
+   * the titles of the organisations its ACTIVE `event_organisations` links
+   * name, through the ONE 032 display predicate (published, not retired, name
+   * shown), so a name-hidden organisation contributes nothing. The primary
+   * first, then by title.
+   */
+  async publicPartnerLabels(eventId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ title: organisations.title })
+      .from(eventOrganisations)
+      .innerJoin(
+        organisations,
+        eq(organisations.id, eventOrganisations.organisationId),
+      )
+      .where(
+        and(
+          eq(eventOrganisations.eventId, eventId),
+          eq(eventOrganisations.status, "active"),
+          organisationPubliclyDisplayed,
+        ),
+      )
+      .orderBy(
+        desc(eventOrganisations.isPrimary),
+        asc(organisations.title),
+        asc(eventOrganisations.id),
+      );
+    return rows.map((row) => row.title);
+  }
+
   /** 014 EARS-12 — the applied Academy facets as `events` predicates. */
   private facetWhere(facets: AcademyEventFacets): SQL[] {
     return academyFacetClauses(this.db, facets);
@@ -429,7 +463,7 @@ export class EventsRepository {
   /**
    * 007 EARS-22 (#4432) — `CopyEvent`'s write: the new `platform` `draft` row
    * and its copied links in ONE transaction, so a copy never exists without its
-   * experts / projects / directions / grants, nor they without it.
+   * experts / projects / directions / partners / grants, nor they without it.
    *
    * The classification is checked against the LOCKED kind exactly as
    * {@link insert} checks a create (012 EARS-26): a retired kind or a format the
@@ -534,6 +568,32 @@ export class EventsRepository {
         await tx
           .insert(eventDirections)
           .values(directions.map((d) => ({ eventId: row.id, ...d })));
+      }
+      // ADR-0016 design §2.17 (#4609) — the event's partners are organisation
+      // links, carried whole: role, level, note and the primary mark.
+      const partners = await tx
+        .select({
+          organisationId: eventOrganisations.organisationId,
+          roleId: eventOrganisations.roleId,
+          partnershipLevelId: eventOrganisations.partnershipLevelId,
+          note: eventOrganisations.note,
+          isPrimary: eventOrganisations.isPrimary,
+        })
+        .from(eventOrganisations)
+        .where(
+          and(
+            eq(eventOrganisations.eventId, sourceId),
+            eq(eventOrganisations.status, "active"),
+          ),
+        );
+      if (partners.length > 0) {
+        await claimOrganisations(
+          tx,
+          partners.map((p) => p.organisationId),
+        );
+        await tx
+          .insert(eventOrganisations)
+          .values(partners.map((p) => ({ eventId: row.id, ...p })));
       }
       const grants = await tx
         .select({ userId: eventRoleGrants.userId, role: eventRoleGrants.role })

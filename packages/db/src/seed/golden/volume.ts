@@ -50,6 +50,7 @@ import type {
   NewProject,
   NewProjectExpert,
   NewProjectOrganisation,
+  NewEventOrganisation,
 } from "../../schema/taxonomy.js";
 import { SEED_ORGANISATION_ROLES } from "../../schema/taxonomy.js";
 import type { NewUser } from "../../schema/users.js";
@@ -149,6 +150,8 @@ export interface GoldenVolume {
   eventDirections: NewEventDirection[];
   projectExperts: NewProjectExpert[];
   projectPartners: NewProjectOrganisation[];
+  /** ADR-0016 design §2.17 (#4609) — the partners on the event pages. */
+  eventPartners: NewEventOrganisation[];
 }
 
 const MS_MINUTE = 60_000;
@@ -322,6 +325,7 @@ export function buildGoldenVolume(now: Date): GoldenVolume {
   const eventDirections = buildEventDirections(plans, now);
   const projectExperts = buildProjectExperts(at);
   const projectPartners = buildProjectPartners(at);
+  const eventPartners = buildEventPartners(plans, now);
 
   return {
     users,
@@ -342,6 +346,7 @@ export function buildGoldenVolume(now: Date): GoldenVolume {
     eventDirections,
     projectExperts,
     projectPartners,
+    eventPartners,
   };
 }
 
@@ -1536,6 +1541,53 @@ function buildProjectExperts(at: At): NewProjectExpert[] {
       ordinal += 1;
     }
   });
+  return rows;
+}
+
+/**
+ * ADR-0016 design §2.17 (#4609) — the partners on the volume event pages: every
+ * second event lists one golden organisation, every sixth a second one, the
+ * first of them primary with the investor role and no level, and every tenth
+ * event's second link retired — so the page shows one label, two, or none.
+ * `event_organisations_event_primary_active_uniq` holds: only the first row of
+ * an event is ever primary.
+ */
+function buildEventPartners(
+  plans: VolumeEventPlan[],
+  now: Date,
+): NewEventOrganisation[] {
+  const rows: NewEventOrganisation[] = [];
+  const nowMs = now.getTime();
+  const partners = GOLDEN_PARTNERS.length;
+  let ordinal = GOLDEN_VOLUME_ORDINAL_BASE;
+  for (const plan of plans) {
+    if (plan.index % 2 !== 0) continue;
+    const eventId = goldenUuid(
+      GOLDEN_GROUP.events,
+      GOLDEN_VOLUME_ORDINAL_BASE + plan.index,
+    );
+    const createdAt = linkCreatedAt(plan, nowMs);
+    const slots = [plan.index % partners];
+    const second = (plan.index * 7 + 3) % partners;
+    if (plan.index % 6 === 0 && !slots.includes(second)) slots.push(second);
+    for (const [position, slot] of slots.entries()) {
+      const retired = position === 1 && plan.index % 10 === 0;
+      const row: NewEventOrganisation = {
+        id: goldenUuid(GOLDEN_GROUP.eventPartners, ordinal),
+        eventId,
+        organisationId: goldenPartnerId(slot),
+        roleId: SEED_ORGANISATION_ROLES.investor.id,
+        isPrimary: position === 0,
+        status: retired ? "retired" : "active",
+        version: 1,
+        createdAt,
+        updatedAt: createdAt,
+      };
+      if (retired) row.deletedAt = createdAt;
+      rows.push(row);
+      ordinal += 1;
+    }
+  }
   return rows;
 }
 

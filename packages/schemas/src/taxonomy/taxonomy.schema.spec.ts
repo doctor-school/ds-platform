@@ -901,8 +901,13 @@ describe("012 EARS-6 — event↔project relationship contract (SSOT)", () => {
     expect(
       LifecycleImpactRowSchema.safeParse({ ...row, status: "draft" }).success,
     ).toBe(false);
+    // ADR-0016 design §2.17 (#4609): the partners of an event are a relation kind.
     expect(
       LifecycleImpactRowSchema.safeParse({ ...row, kind: "event↔partner" })
+        .success,
+    ).toBe(true);
+    expect(
+      LifecycleImpactRowSchema.safeParse({ ...row, kind: "event↔unknown" })
         .success,
     ).toBe(false);
 

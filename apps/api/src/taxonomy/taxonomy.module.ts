@@ -55,6 +55,10 @@ import {
 import { ProjectExpertsRepository } from "./project-experts.repository.js";
 import { ProjectExpertsService } from "./project-experts.service.js";
 import { ProjectPartnersAdminController } from "./project-partners.admin.controller.js";
+import { EventPartnersAdminController } from "./event-partners.admin.controller.js";
+import { EventPartnersRepository } from "./event-partners.repository.js";
+import { EventPartnersService } from "./event-partners.service.js";
+import { PartnershipLevelsAdminController } from "./partnership-levels.admin.controller.js";
 import {
   OrganisationCountPublicController,
   PartnerProjectsPublicController,
@@ -138,6 +142,8 @@ import { EventKindsService } from "./event-kinds.service.js";
     ExpertProjectsPublicController,
     // #1292 EARS-10 — the partner↔project JOIN surface and its two §5.2 reads.
     ProjectPartnersAdminController,
+    EventPartnersAdminController,
+    PartnershipLevelsAdminController,
     ProjectPartnersPublicController,
     OrganisationCountPublicController,
     PartnerProjectsPublicController,
@@ -189,6 +195,8 @@ import { EventKindsService } from "./event-kinds.service.js";
     ProjectExpertsService,
     ProjectPartnersRepository,
     ProjectPartnersService,
+    EventPartnersRepository,
+    EventPartnersService,
     // The ONE `PublicProjectSummary` builder (#1292). Module-level rather than
     // per-vertical because EARS-6, EARS-9 and EARS-10 all emit that DTO, and a
     // copy per vertical is how `primaryPartner` goes back to being null on one

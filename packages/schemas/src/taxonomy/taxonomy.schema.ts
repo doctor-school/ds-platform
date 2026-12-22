@@ -1282,6 +1282,8 @@ export const LIFECYCLE_IMPACT_ROW_KINDS = [
   "event↔direction",
   "project↔expert",
   "project↔partner",
+  // #4609 — an event↔organisation link (ADR-0016 design §2.17).
+  "event↔partner",
   // #1483 — the two joins a DIRECTION is an endpoint of. Retiring a direction
   // withdraws every targeting answer these edges feed (ADR-0016 §5), so a
   // preview that omitted them would understate the blast radius of the exact
@@ -1804,6 +1806,143 @@ export const ProjectPartnerAdminListQuerySchema = z
   .strict();
 export type ProjectPartnerAdminListQuery = z.infer<
   typeof ProjectPartnerAdminListQuerySchema
+>;
+
+// ── event_organisations authoring DTOs (ADR-0016 design §2.17, #4609) ────────
+
+/** The bound of an event↔organisation link note — the project link's bound. */
+export const EVENT_ORGANISATION_NOTE_MAX = 160;
+
+/**
+ * `POST /v1/admin/event-partners` — list one organisation on one event, with
+ * the role it plays (one of its ACTIVE 032 roles), an optional partnership
+ * level (an ACTIVE `partnership_levels` row) and note, and the primary mark.
+ * The same contract as `POST /v1/admin/project-partners`: a create asking for
+ * `isPrimary: true` while an active primary exists is 409
+ * `RELATIONSHIP_CONFLICT` with zero mutation.
+ */
+export const CreateEventPartnerRequestSchema = z
+  .object({
+    eventId: TaxonomyIdSchema,
+    partnerId: TaxonomyIdSchema,
+    roleId: TaxonomyIdSchema,
+    partnershipLevelId: TaxonomyIdSchema.nullable().optional(),
+    note: ProjectOrganisationNoteSchema.optional(),
+    isPrimary: z.boolean().default(false),
+  })
+  .strict();
+export type CreateEventPartnerRequest = z.infer<
+  typeof CreateEventPartnerRequestSchema
+>;
+
+/**
+ * `PATCH /v1/admin/event-partners/:id` — edit the SAME row's role, level, note
+ * and primary mark. Omission means unchanged; `partnershipLevelId: null` and a
+ * `null` or blank note clear them. A new role must be one of the
+ * organisation's ACTIVE roles and a new level an ACTIVE level (else 400 on the
+ * field); an unchanged one is kept even if it was retired since.
+ */
+export const UpdateEventPartnerRequestSchema = z
+  .object({
+    roleId: TaxonomyIdSchema.optional(),
+    partnershipLevelId: TaxonomyIdSchema.nullable().optional(),
+    note: ProjectOrganisationNoteSchema.optional(),
+    isPrimary: z.boolean().optional(),
+  })
+  .strict();
+export type UpdateEventPartnerRequest = z.infer<
+  typeof UpdateEventPartnerRequestSchema
+>;
+
+/** The admin projection of one event↔organisation relation. */
+export const EventPartnerAdminDetailSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  eventTitle: z.string(),
+  eventSlug: z.string(),
+  partnerId: z.string(),
+  partnerTitle: z.string(),
+  partnerSlug: z.string(),
+  roleId: z.string(),
+  roleTitle: z.string(),
+  partnershipLevelId: z.string().nullable(),
+  partnershipLevelTitle: z.string().nullable(),
+  note: z.string().nullable(),
+  isPrimary: z.boolean(),
+  status: RelationshipStatusSchema,
+  version: z.number().int().positive(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type EventPartnerAdminDetail = z.infer<
+  typeof EventPartnerAdminDetailSchema
+>;
+
+/** Offset/page admin list envelope (ADR-0002 — admin pagination is offset-based). */
+export const EventPartnerAdminListSchema = z.object({
+  data: z.array(EventPartnerAdminDetailSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+});
+export type EventPartnerAdminList = z.infer<typeof EventPartnerAdminListSchema>;
+
+/** Either endpoint may scope the list — one route serves both panel directions. */
+export const EventPartnerAdminListQuerySchema = z
+  .object({
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(ADMIN_LIST_PAGE_SIZE_MAX)
+      .default(ADMIN_LIST_PAGE_SIZE_DEFAULT),
+    eventId: TaxonomyIdSchema.optional(),
+    partnerId: TaxonomyIdSchema.optional(),
+    isPrimary: z
+      .union([z.boolean(), z.enum(["true", "false"])])
+      .transform((v) => v === true || v === "true")
+      .optional(),
+    status: RelationshipStatusSchema.optional(),
+    includeRetired: z
+      .union([z.boolean(), z.enum(["true", "false"])])
+      .transform((v) => v === true || v === "true")
+      .default(false),
+  })
+  .strict();
+export type EventPartnerAdminListQuery = z.infer<
+  typeof EventPartnerAdminListQuerySchema
+>;
+
+/**
+ * `GET /v1/admin/partnership-levels` — the partnership level reference book
+ * (ADR-0016 design §2.17), in its `position` order; retired levels only when
+ * asked for.
+ */
+export const PartnershipLevelSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  position: z.number().int().nonnegative(),
+  status: z.enum(["active", "retired"]),
+});
+export type PartnershipLevel = z.infer<typeof PartnershipLevelSchema>;
+
+export const PartnershipLevelListSchema = z.object({
+  data: z.array(PartnershipLevelSchema),
+});
+export type PartnershipLevelList = z.infer<typeof PartnershipLevelListSchema>;
+
+export const PartnershipLevelListQuerySchema = z
+  .object({
+    includeRetired: z
+      .union([z.boolean(), z.enum(["true", "false"])])
+      .transform((v) => v === true || v === "true")
+      .default(false),
+  })
+  .strict();
+export type PartnershipLevelListQuery = z.infer<
+  typeof PartnershipLevelListQuerySchema
 >;
 
 // ── Admin list query (012-design §5.1; the shell #1297 later sweeps) ─────────

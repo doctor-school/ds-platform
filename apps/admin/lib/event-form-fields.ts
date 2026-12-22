@@ -30,7 +30,6 @@ export function eventFormFields(detail?: EventAdminDetail): EventFormFields {
     startsAtMsk: detail ? instantToMskInput(detail.startsAt) : "",
     durationMin: detail?.durationMin ?? 60,
     description: detail?.description ?? "",
-    partnerRef: detail?.partnerRef ?? "",
     venue: detail?.venue ?? "",
     // Copied, not aliased: the field array mutates these rows in place, and a
     // projection that shared them with the fetched DTO would let an edit leak

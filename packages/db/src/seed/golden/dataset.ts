@@ -51,6 +51,7 @@ import type {
   NewProject,
   NewProjectExpert,
   NewProjectOrganisation,
+  NewEventOrganisation,
   NewProjectResult,
 } from "../../schema/taxonomy.js";
 import { SEED_ORGANISATION_ROLES } from "../../schema/taxonomy.js";
@@ -167,6 +168,8 @@ export interface GoldenDataset {
   eventDirections: NewEventDirection[];
   projectExperts: NewProjectExpert[];
   projectPartners: NewProjectOrganisation[];
+  /** ADR-0016 design §2.17 (#4609) — the volume events' partner links. */
+  eventPartners: NewEventOrganisation[];
   /**
    * 030 EARS-2 / EARS-17 — the ordered results of every published project but
    * `golden.projects.publishedNoResults` (see `buildProjectResults`).
@@ -1089,6 +1092,7 @@ export function buildGoldenDataset(
     eventDirections,
     projectExperts,
     projectPartners,
+    eventPartners: volume.eventPartners,
     projectResults: buildProjectResults(projects, created),
     ...withFeedVolume(
       buildMaterials(at({ days: -20 }), created),

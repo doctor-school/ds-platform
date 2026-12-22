@@ -3822,6 +3822,8 @@ describe("#4172 golden volume covers the schema", () => {
       "reference book inserted by migrations 0054 and 0098 (SEED_ORGANISATION_ROLES)",
     project_output_kinds:
       "reference book inserted by migration 0055 (SEED_PROJECT_OUTPUT_KINDS)",
+    partnership_levels:
+      "reference book inserted by migration 0103 (ADR-0016 design §2.17)",
     specialties_minzdrav:
       "the closed Минздрав book, written by seedSpecialtiesMinzdrav before the golden seed",
     regions:

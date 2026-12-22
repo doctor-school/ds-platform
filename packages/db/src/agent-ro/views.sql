@@ -238,6 +238,16 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, event_id, organisation_id, role_id, partnership_level_id, is_primary, status, deleted_at, version, created_at, updated_at) ON public.event_organisations TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_organisations AS
+    SELECT id, event_id, organisation_id, role_id, partnership_level_id, is_primary, status, deleted_at, version,
+           created_at, updated_at
+    FROM public.event_organisations;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_organisations is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, event_id, project_id, status, deleted_at, version, created_at, updated_at) ON public.event_projects TO agent_ro_owner;
   CREATE VIEW agent_ro.event_projects AS
     SELECT id, event_id, project_id, status, deleted_at, version, created_at, updated_at
@@ -611,6 +621,15 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, position, status, deleted_at, version, created_at, updated_at) ON public.partnership_levels TO agent_ro_owner;
+  CREATE VIEW agent_ro.partnership_levels AS
+    SELECT id, position, status, deleted_at, version, created_at, updated_at
+    FROM public.partnership_levels;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.partnership_levels is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, subject_kind, subject_id, system_code, unit, opened_at, closed_at) ON public.points_accounts TO agent_ro_owner;
   CREATE VIEW agent_ro.points_accounts AS
     SELECT id, subject_kind, subject_id, system_code, unit, opened_at, closed_at
@@ -686,9 +705,9 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, project_id, organisation_id, role_id, is_primary, status, deleted_at, version, created_at, updated_at) ON public.project_organisations TO agent_ro_owner;
+  GRANT SELECT (id, project_id, organisation_id, role_id, partnership_level_id, is_primary, status, deleted_at, version, created_at, updated_at) ON public.project_organisations TO agent_ro_owner;
   CREATE VIEW agent_ro.project_organisations AS
-    SELECT id, project_id, organisation_id, role_id, is_primary, status, deleted_at, version,
+    SELECT id, project_id, organisation_id, role_id, partnership_level_id, is_primary, status, deleted_at, version,
            created_at, updated_at
     FROM public.project_organisations;
 EXCEPTION WHEN undefined_table OR undefined_column THEN

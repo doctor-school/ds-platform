@@ -325,6 +325,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(receipts).toEqual([
         {
           email: a.email,
+          account: { userId: a.userId },
           to: a.email.toLowerCase(),
           projectsUrl: `${ACADEMY_ORIGIN}/projects`,
         },

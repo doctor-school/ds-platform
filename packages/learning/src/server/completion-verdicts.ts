@@ -91,8 +91,9 @@ type VerdictBy =
 /**
  * EARS-31 — the append-only fact of a decision on an earned completion; a
  * repeat adds nothing. `completion-kept` is a credit the evaluator counts;
- * `completion-rejudged` only records WHILE a lesson is hidden whether the
- * rules leave the item done ({@link doneRowsOf}), the evaluator ignores it.
+ * `completion-rejudged` only records whether the rules leave the item done, for
+ * a change saved WHILE a lesson is hidden and at the republish
+ * ({@link doneRowsOf}); the evaluator ignores it.
  */
 export async function recordVerdict(
   tx: LearningTx,

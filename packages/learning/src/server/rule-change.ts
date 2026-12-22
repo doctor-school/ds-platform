@@ -58,7 +58,8 @@ import type { LearningRequirement } from "./required-events.js";
 // The preview evaluates every affected doctor's facts under the old and the new
 // rules and writes nothing. The save writes, in one transaction, the layer, one
 // `learning_rule_changes` row, under «keep» (owner D16) a `completion-kept`
-// fact for every item that was done and would no longer be, and the
+// fact for every item that was done and would no longer be, WHILE a lesson is
+// hidden the `completion-rejudged` facts (completion-verdicts.ts), and the
 // status-reason anchor (024 EARS-24, 024-design §5) of two kinds of item the
 // saved change moves: (a) an item moved from done to not done carries the
 // reason until it is done again; (b) an item that was neither done nor locked
@@ -343,10 +344,11 @@ interface DoctorAssessment extends LearningStatusDiff {
 }
 
 /**
- * Evaluate every affected doctor before and after one change. With `rejudge` (a «require again» change, and the preview) the new
- * side no longer counts the earlier kept credits this change covers (EARS-31);
- * without it («keep») the saved side also holds every item that would stop
- * being done, as its `completion-kept` fact will.
+ * Evaluate every affected doctor before and after one change. With `rejudge`
+ * (a «require again» change, and the preview) the new side no longer counts the
+ * earlier kept credits this change covers (EARS-31); without it («keep») the
+ * saved side also holds every item that would stop being done, as its
+ * `completion-kept` fact will.
  *
  * Both sides count the once-published hidden lessons ({@link judgedWithHidden}).
  * A module or a course the doctor finished without one of them is judged by
@@ -626,7 +628,8 @@ export function keepWhilePending(
  * EARS-31 — inside the saving transaction, BEFORE the change is written: the
  * `learning_rule_changes` row, under «keep» the `completion-kept` facts, WHILE
  * a lesson is hidden the `completion-rejudged` ones, and the status-reason
- * anchor (EARS-24) of every item the saved change moves off done or locks again. Returns the change's id, for {@link finishRuleChange}.
+ * anchor (EARS-24) of every item the saved change moves off done or locks
+ * again. Returns the change's id, for {@link finishRuleChange}.
  */
 export async function recordRuleChange(
   tx: LearningTx,

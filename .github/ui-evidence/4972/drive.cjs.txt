@@ -1,0 +1,53 @@
+const { createRequire } = require("module");
+const { execSync } = require("child_process");
+const req = createRequire("C:/Users/sidor/repos/ds-platform/apps/admin/package.json");
+const { chromium } = req("@playwright/test");
+const assert = require("assert");
+// argv: capture directory, origin of the admin on the slot
+const [OUT, B] = process.argv.slice(2);
+const sql = (q) => require("child_process").execFileSync("ssh", ["-o", "BatchMode=yes", "ds-stage-1", "sudo docker exec -i stg-infra-postgres-1 sh -c 'psql -U $POSTGRES_USER -d ds_pr_4972 -At'"], { input: q }).toString().trim();
+const ok = (m) => console.log("OK  " + m);
+(async () => {
+  console.log("db support rows status|erased|n:", sql("select status,pd_erased_at is not null,count(*),min(submitted_at)::date from applications where kind='support' group by 1,2;").replace(/\n/g, " ; "));
+  console.log("consent present on support:", sql("select count(*) from applications where kind='support' and (consent_purpose is not null or consent_version_tag is not null or consent_record_id is not null);"));
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ httpCredentials: { username: "stage", password: process.env.STAGE_BASIC_AUTH_PASS }, viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: false });
+  const p = await ctx.newPage();
+  const errors = []; p.on("pageerror", (e) => errors.push(e.message));
+  p.on("response", (r) => { if (r.status() >= 500) errors.push(r.status() + " " + new URL(r.url()).pathname); });
+  const code = () => JSON.parse(execSync("pnpm -s stage:slot agent-admin-code --json", { cwd: "C:/Users/sidor/repos/ds-platform" }).toString().match(/\{[\s\S]*\}/)[0]);
+  let c = code();
+  p.setDefaultNavigationTimeout(90000); await p.goto(B + "/login", { waitUntil: "domcontentloaded" }); await p.getByTestId("login-submit").waitFor({ timeout: 60000 }); await p.locator("#email").fill(c.username); await p.locator("#password").fill(c.password);
+  await p.getByTestId("login-submit").click(); await p.waitForURL("**/mfa/challenge", { waitUntil: "domcontentloaded" });
+  c = code(); if (c.secondsLeft < 8) { await p.waitForTimeout((c.secondsLeft + 1) * 1000); c = code(); }
+  await p.locator("input").first().fill(c.code);
+  await p.locator("button[type=submit]").first().click({ timeout: 5000 }).catch(() => {});
+  await p.waitForURL((u) => !/mfa|login/.test(u.pathname), { timeout: 60000, waitUntil: "domcontentloaded" }); ok("signed in");
+
+  const dark = (v) => p.evaluate((x) => document.documentElement.classList.toggle("dark", x), v);
+  const shots = async (n) => { for (const [vn, w, h] of [["desktop", 1440, 900], ["mobile", 390, 844]]) for (const th of ["light", "dark"]) {
+    await p.setViewportSize({ width: w, height: h }); await dark(th === "dark"); await p.waitForTimeout(250);
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 0) console.log("OVERFLOW", n, vn, over);
+    await p.screenshot({ path: `${OUT}/${n}-${vn}-${th}.png`, fullPage: true }); }
+    await dark(false); await p.setViewportSize({ width: 1440, height: 900 }); };
+
+  await p.goto(B + "/applications", { waitUntil: "domcontentloaded" }); const kind = p.getByTestId("applications-kind"); await kind.locator("option[value=support]").waitFor({ state: "attached" });
+  const opts = await kind.locator("option").allTextContents(); console.log("options", opts); assert.equal(opts.at(-1), "Поддержка"); ok("short filter option");
+  await kind.selectOption("support"); await p.waitForTimeout(1500);
+  const rows = await p.locator("[data-testid^='row-']").count(); console.log("rows visible", rows); await shots("list");
+  await p.getByTestId("applications-status").selectOption("closed"); await p.waitForTimeout(1200); console.log("closed rows", await p.locator("[data-testid^='row-']").count());
+
+  const pick = (w) => sql(`select id from applications where ${w} and pd_erased_at is null order by submitted_at limit 1;`);
+  const noAcc = pick("kind='support' and status='new' and applicant_user_id is null"), acc = pick("kind='support' and applicant_user_id is not null"), auth = pick("kind='author' and status='closed'");
+  const open = async (id) => { await p.goto(`${B}/applications/${id}`, { waitUntil: "domcontentloaded" }); await p.getByTestId("application-heading").waitFor(); return p.getByTestId("application-consent").count(); };
+  assert.equal(await open(auth), 1); ok("author keeps the consent section"); await shots("author-detail");
+  assert.equal(await open(acc), 0); ok("support with an account: no consent section"); console.log((await p.locator("main").innerText()).slice(0, 700)); await shots("detail-account");
+  assert.equal(await open(noAcc), 0); ok("support without an account: no consent section"); console.log((await p.locator("main").innerText()).slice(0, 700)); await shots("detail");
+
+  await p.getByTestId("application-take").click(); await p.getByTestId("application-detail-header").getByText("На рассмотрении").waitFor(); ok("moved to review");
+  await p.getByTestId("application-note-input").fill("   "); await p.getByTestId("application-note-submit").click(); await p.getByTestId("application-note-error").waitFor(); ok("blank note refused");
+  await p.getByTestId("application-note-input").fill("Ответили по почте"); await p.getByTestId("application-note-submit").click(); await p.getByTestId("application-notes").getByText("Ответили по почте").waitFor(); ok("note stored");
+  await p.getByTestId("application-erase").click(); await p.getByTestId("application-erase-dialog").waitFor(); await p.getByTestId("application-erase-submit").click(); await p.getByTestId("application-erased").first().waitFor(); ok("erased on request");
+  console.log("erased row:", sql(`select kind,status,payload,contact is null,subject_line is null from applications where id='${noAcc}';`));
+  console.log("page errors:", errors); await b.close();
+})().catch((e) => { console.error("FAIL", e.message.slice(0, 900)); process.exit(1); });

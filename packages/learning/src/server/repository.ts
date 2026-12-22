@@ -165,24 +165,31 @@ export async function loadCourseInForce(
 ): Promise<CourseInForce> {
   const [loaded] = await loadCourseTrees(db, [course], true, true);
   const whole = loaded!;
-  const lessons = whole.lessons.filter((l) => l.state === "published");
-  if (lessons.length === whole.lessons.length) return { visible: whole, whole };
+  return { visible: withHiddenOf(whole, () => false), whole };
+}
+
+/** {@link CourseInForce.whole} with only those of its hidden lessons that count. */
+export function withHiddenOf(
+  whole: LoadedCourse,
+  counts: (lessonId: string) => boolean,
+): LoadedCourse {
+  const lessons = whole.lessons.filter(
+    (l) => l.state === "published" || counts(l.id),
+  );
+  if (lessons.length === whole.lessons.length) return whole;
   const shown = new Set(lessons.map((l) => l.id));
   return {
-    whole,
-    visible: {
-      ...whole,
-      lessons,
-      steps: whole.steps.filter((s) => shown.has(s.lessonId)),
-      model: {
-        ...whole.model,
-        modules: whole.model.modules
-          .map((m) => ({
-            ...m,
-            lessons: m.lessons.filter((l) => shown.has(l.id)),
-          }))
-          .filter((m) => m.lessons.length > 0),
-      },
+    ...whole,
+    lessons,
+    steps: whole.steps.filter((s) => shown.has(s.lessonId)),
+    model: {
+      ...whole.model,
+      modules: whole.model.modules
+        .map((m) => ({
+          ...m,
+          lessons: m.lessons.filter((l) => shown.has(l.id)),
+        }))
+        .filter((m) => m.lessons.length > 0),
     },
   };
 }

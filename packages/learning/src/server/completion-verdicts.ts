@@ -10,19 +10,39 @@ import {
 // decided on a doctor's earned completion: the facts it is recorded in, and
 // the one reading of them.
 
+/** What a doctor has of a course's items. */
+export interface LearningEarned {
+  /** Projected `done`. */
+  done: ReadonlySet<string>;
+  /**
+   * Taken by a «require again» and not done anew since, each with that change.
+   * One still projected `done` is withheld: the doctor sees it done, but does
+   * not have it.
+   */
+  taken: ReadonlyMap<string, string>;
+}
+
+export const NOTHING_EARNED: LearningEarned = {
+  done: new Set(),
+  taken: new Map(),
+};
+
 /**
- * EARS-31 — the items each of these doctors has projected `done`, each with the
- * «require again» change that withholds it, or null. The ONE decision of
- * «withheld»: the latest `completion-rejudged` of the item says not done, and
- * the item has not been done anew since (`since` of its row).
+ * EARS-31 — what each of these doctors has of the items. The ONE decision of
+ * «taken»: the latest `completion-rejudged` of the item says not done, and its
+ * row has not turned `done` since (`since`). Without `personIds`: every doctor
+ * with an item projected `done`.
  */
-export async function doneRowsOf(
+export async function earnedOf(
   db: LearningServerDeps["db"] | LearningTx,
   itemIds: readonly string[],
   personIds?: readonly string[],
-): Promise<Map<string, Map<string, string | null>>> {
-  const out = new Map<string, Map<string, string | null>>();
-  if (personIds?.length === 0) return out;
+): Promise<Map<string, LearningEarned>> {
+  const out = new Map<
+    string,
+    { done: Set<string>; taken: Map<string, string> }
+  >();
+  if (itemIds.length === 0 || personIds?.length === 0) return out;
   const rows = await db
     .select({
       personId: learningNodeStatus.personId,
@@ -39,7 +59,18 @@ export async function doneRowsOf(
         eq(learningNodeStatus.status, "done"),
       ),
     );
-  if (rows.length === 0) return out;
+  const of = (personId: string) => {
+    const own = out.get(personId) ?? { done: new Set(), taken: new Map() };
+    out.set(personId, own);
+    return own;
+  };
+  const since = new Map<string, Date>();
+  for (const r of rows) {
+    of(r.personId).done.add(r.itemId);
+    since.set(`${r.personId}:${r.itemId}`, r.since);
+  }
+  const people = personIds ?? [...out.keys()];
+  if (people.length === 0) return out;
   const verdicts = await db
     .selectDistinctOn([learningFacts.personId, learningFacts.itemRef], {
       personId: learningFacts.personId,
@@ -52,9 +83,7 @@ export async function doneRowsOf(
       and(
         eq(learningFacts.kind, "completion-rejudged"),
         inArray(learningFacts.itemRef, [...itemIds]),
-        inArray(learningFacts.personId, [
-          ...new Set(rows.map((r) => r.personId)),
-        ]),
+        inArray(learningFacts.personId, [...people]),
       ),
     )
     .orderBy(
@@ -63,26 +92,18 @@ export async function doneRowsOf(
       desc(learningFacts.occurredAt),
       desc(learningFacts.recordedAt),
     );
-  const latest = new Map(verdicts.map((v) => [`${v.personId}:${v.itemId}`, v]));
-  for (const { personId, itemId, since } of rows) {
-    const verdict = latest.get(`${personId}:${itemId}`);
-    const data = verdict?.data as
-      { done: boolean; ruleChangeId?: string } | undefined;
-    const own = out.get(personId) ?? new Map<string, string | null>();
-    out.set(personId, own);
-    own.set(
-      itemId,
-      data?.done === false && verdict!.at >= since ? data.ruleChangeId! : null,
-    );
+  for (const { personId, itemId, data, at } of verdicts) {
+    const verdict = data as { done: boolean; ruleChangeId?: string };
+    const doneSince = since.get(`${personId}:${itemId}`);
+    if (!verdict.done && !(doneSince && doneSince > at))
+      of(personId).taken.set(itemId!, verdict.ruleChangeId!);
   }
   return out;
 }
 
-/** The items of {@link doneRowsOf} a «require again» withholds. */
-export const withheldOf = (
-  done: ReadonlyMap<string, string | null> | undefined,
-): string[] =>
-  [...(done ?? [])].filter(([, change]) => change !== null).map(([id]) => id);
+/** The items a «require again» withholds: taken, and still projected `done`. */
+export const withheldOf = (earned: LearningEarned): string[] =>
+  [...earned.taken.keys()].filter((id) => earned.done.has(id));
 
 /** What decided on an earned completion: a rule change, or a lesson's republish. */
 type VerdictBy =
@@ -93,7 +114,7 @@ type VerdictBy =
  * repeat adds nothing. `completion-kept` is a credit the evaluator counts;
  * `completion-rejudged` only records whether the rules leave the item done, for
  * a change saved WHILE a lesson is hidden and at the republish
- * ({@link doneRowsOf}); the evaluator ignores it.
+ * ({@link earnedOf}); the evaluator ignores it.
  */
 export async function recordVerdict(
   tx: LearningTx,

@@ -2014,6 +2014,136 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(completed()).toBe(0);
     });
 
+    /** Three lessons; the doctor finishes the course WHILE the last is withdrawn. */
+    async function finishedWithoutTheLast() {
+      const c = await buildCourse(h, { lessons: 3 });
+      const [first, edited, withdrawn] = c.lessons;
+      await setLessonState(withdrawn!.lessonId, "unpublish");
+      const d = await doctor(h);
+      await finishLesson(h, first!, d.headers);
+      await finishLesson(h, edited!, d.headers);
+      expect(await status(d, c.courseId)).toBe("done");
+      await setLessonState(edited!.lessonId, "unpublish");
+      return { c, edited: edited!, withdrawn: withdrawn!, d };
+    }
+
+    it("024 EARS-31: «require again» of a hidden lesson takes the course also from a doctor who finished it without another withdrawn lesson", async () => {
+      const { c, edited, d } = await finishedWithoutTheLast();
+      const items = [edited.lessonId, c.moduleId, c.courseId];
+      const own: [string, string] = ["lesson", edited.lessonId];
+      const preview = await admin<LearningRuleChangePreview>(
+        h,
+        "POST",
+        `/rules/lesson/${edited.lessonId}/preview`,
+        { payload: { values: BY_HAND } },
+      );
+      expect(preview.body.toNotDone).toBe(1);
+      await changeRules(c, BY_HAND, "require-again", own);
+      await setLessonState(edited.lessonId, "publish");
+      for (const s of await statuses(d, ...items)) expect(s).not.toBe("done");
+      expect(await kept(d)).toEqual([]);
+
+      // Taken back before the republish, the same change costs nothing, though
+      // the withdrawn lesson is still not passed.
+      const back = await finishedWithoutTheLast();
+      const at: [string, string] = ["lesson", back.edited.lessonId];
+      await changeRules(back.c, BY_HAND, "require-again", at);
+      await changeRules(
+        back.c,
+        { "completion.lesson": { condition: "all-steps-done" } },
+        "keep",
+        at,
+      );
+      await setLessonState(back.edited.lessonId, "publish");
+      expect(
+        await statuses(
+          back.d,
+          back.edited.lessonId,
+          back.c.moduleId,
+          back.c.courseId,
+        ),
+      ).toEqual(["done", "done", "done"]);
+    });
+
+    it("024 EARS-31: a «require again» the doctor meets takes no course finished without a withdrawn lesson, with the rest of it hidden", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      await changeRules(c, {
+        "completion.course": { condition: "all-steps-done" },
+      });
+      await setLessonState(c.lessons[1]!.lessonId, "unpublish");
+      const d = await doctor(h);
+      await finishLesson(h, c, d.headers);
+      const completed = completions(c, d);
+      await setLessonState(c.lessonId, "unpublish");
+      const met = { "test.threshold": 95 };
+      const preview = await admin<LearningRuleChangePreview>(
+        h,
+        "POST",
+        `/rules/course/${c.courseId}/preview`,
+        { payload: { values: met } },
+      );
+      expect(preview.body.toNotDone).toBe(0);
+      await changeRules(c, met, "require-again");
+      expect(await status(d, c.courseId)).toBe("done");
+      await addStep(c.lessonId);
+      await setLessonState(c.lessonId, "publish");
+      expect(await statuses(d, c.lessonId, c.moduleId, c.courseId)).toEqual([
+        "done",
+        "done",
+        "done",
+      ]);
+      expect(completed()).toBe(0);
+    });
+
+    it("024 EARS-31: a fact that finishes nothing gives back nothing «require again» took", async () => {
+      const { c, hidden, d, items } = await doneThenHidden();
+      const completed = completions(c, d);
+      await changeRules(c, BY_HAND, "require-again");
+      expect(await status(d, c.courseId)).not.toBe("done");
+      // Eases the visible lesson alone.
+      await changeRules(
+        c,
+        { "completion.lesson": { condition: "all-steps-done" } },
+        "keep",
+        ["lesson", c.lessonId],
+      );
+      const repeat = await call(h, "POST", "/me/learning/facts", d.headers, {
+        eventId: randomUUID(),
+        source: "web",
+        stepId: c.downloadId,
+        kind: "opened",
+        data: {},
+      });
+      expect(repeat.status, JSON.stringify(repeat.body)).toBe(200);
+      expect(completed()).toBe(0);
+      await setLessonState(hidden.lessonId, "publish");
+      for (const s of await statuses(d, ...items)) expect(s).not.toBe("done");
+      expect(await kept(d)).toEqual([]);
+      expect(completed()).toBe(0);
+    });
+
+    it("024 EARS-31: the doctor's own fact takes no course that stands with the hidden lesson counted", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      const hidden = c.lessons[1]!;
+      await changeRules(c, {
+        "completion.course": {
+          all: [
+            { condition: "lessons-done" },
+            { condition: "opened", step: hidden.downloadId },
+          ],
+        },
+      });
+      const d = await finisher(c);
+      const completed = completions(c, d);
+      expect(await status(d, c.courseId)).toBe("done");
+      await setLessonState(hidden.lessonId, "unpublish");
+      await finishLesson(h, c, d.headers);
+      expect(await status(d, c.courseId)).toBe("done");
+      await setLessonState(hidden.lessonId, "publish");
+      expect(await status(d, c.courseId)).toBe("done");
+      expect(completed()).toBe(0);
+    });
+
     it("024 EARS-31: an exit test replaced BEFORE the change is judged as the doctors passed it", async () => {
       const EXIT = { condition: "test-passed", test: "exit" };
       const replaceTestThenChange = async (values: Record<string, unknown>) => {

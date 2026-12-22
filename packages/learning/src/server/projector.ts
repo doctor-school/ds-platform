@@ -31,9 +31,14 @@ export interface LearningEvaluated {
   evaluation: LearningEvaluation;
 }
 
-/** See `keep` of {@link project}: the ids of the items about to stop being done. */
+/**
+ * See `keep` of {@link project}: the items about to stop being done, and those
+ * about to turn done that were done before the doctor's fact already, each with
+ * its projected status.
+ */
 export type LearningKeep = (
   lost: readonly string[],
+  again: ReadonlyMap<string, LearningStatusChange["status"] | undefined>,
 ) => Promise<LearningEvaluated | null>;
 
 const courseLock = (courseId: string): string => `learning:course:${courseId}`;
@@ -95,8 +100,9 @@ export async function project(
      */
     was?: LearningEvaluation;
     /**
-     * EARS-31 — asked only when stored `done` items would stop being done: the
-     * evaluation to project instead, null when they are not kept.
+     * EARS-31 — asked only when stored `done` items would stop being done, or
+     * an item would turn done that this fact did not finish (`was`): the
+     * evaluation to project instead, null to project this one.
      */
     keep?: LearningKeep;
   },
@@ -123,8 +129,21 @@ export async function project(
   const lost = [...evaluation.states]
     .filter(([id, s]) => s.status !== "done" && before.get(id) === "done")
     .map(([id]) => id);
-  if (lost.length > 0)
-    ({ evaluator, evaluation } = (await input.keep?.(lost)) ?? input);
+  const wasDone = (id: string): boolean =>
+    input.was?.states.get(id)?.status === "done";
+  const again = new Map(
+    [...evaluation.states]
+      .filter(
+        ([id, s]) =>
+          s.status === "done" && before.get(id) !== "done" && wasDone(id),
+      )
+      .map(([id]) => [
+        id,
+        before.get(id) as LearningStatusChange["status"] | undefined,
+      ]),
+  );
+  if (lost.length + again.size > 0)
+    ({ evaluator, evaluation } = (await input.keep?.(lost, again)) ?? input);
 
   const changed: LearningStatusChange[] = [];
   const publishers: Array<() => Promise<void>> = [];
@@ -142,7 +161,7 @@ export async function project(
         (id) =>
           before.get(id) === "done" &&
           evaluation.states.get(id)!.status === "done" &&
-          input.was!.states.get(id)?.status !== "done",
+          !wasDone(id),
       )
     : [];
   if (regained.length > 0)

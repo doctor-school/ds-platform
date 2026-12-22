@@ -29,7 +29,11 @@ import {
   rowsMetBy,
   type LessonEventRow,
 } from "./required-events.js";
-import { doctorsOnCourse, keepWhilePending } from "./rule-change.js";
+import {
+  doctorsOnCourse,
+  holdHidden,
+  keepWhilePending,
+} from "./rule-change.js";
 
 // 024 EARS-3, EARS-63 (024-design §13.4 «The fact») — the one producer of the
 // attendance facts. `event-attended` is written for any event, whether a lesson
@@ -498,15 +502,12 @@ export class LearningAttendanceProducer {
         ...(await evaluate()),
         cause: { kind: "fact", id: causes.get(courseId)! },
         at,
-        ...(attended?.withdrawal
-          ? {}
-          : {
-              keep: keepWhilePending(
-                tx,
-                { loaded: course, personId },
-                evaluate,
-              ),
-            }),
+        // A withdrawal credits no completion, so one that needed the mark goes.
+        keep: (attended?.withdrawal ? holdHidden : keepWhilePending)(
+          tx,
+          { loaded: course, personId },
+          evaluate,
+        ),
       });
       publishes.push(projection.afterCommit);
     }

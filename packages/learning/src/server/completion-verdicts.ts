@@ -109,24 +109,40 @@ export const withheldOf = (earned: LearningEarned): string[] =>
 type VerdictBy =
   { ruleChangeId: string } | { republishedLessonId: string; version: number };
 
+/** A decision on one earned completion of a doctor. */
+export type LearningVerdict = {
+  by: VerdictBy;
+  personId: string;
+  itemId: string;
+  at: Date;
+} & (
+  { kind: "completion-kept" } | { kind: "completion-rejudged"; done: boolean }
+);
+
+/** Facts per INSERT: a statement takes 65,535 bind parameters, a fact seven. */
+const VERDICT_BATCH = 1000;
+
 /**
- * EARS-31 — the append-only fact of a decision on an earned completion; a
+ * EARS-31 — the append-only facts of decisions on earned completions; a
  * repeat adds nothing. `completion-kept` is a credit the evaluator counts;
  * `completion-rejudged` records that a «require again» took the item, or that a
  * later change or a republish left it done after all ({@link earnedOf}); the
  * evaluator ignores it.
  */
-export async function recordVerdict(
+export async function recordVerdicts(
   tx: LearningTx,
-  verdict: {
-    by: VerdictBy;
-    personId: string;
-    itemId: string;
-    at: Date;
-  } & (
-    { kind: "completion-kept" } | { kind: "completion-rejudged"; done: boolean }
-  ),
+  verdicts: readonly LearningVerdict[],
 ): Promise<void> {
+  for (let i = 0; i < verdicts.length; i += VERDICT_BATCH)
+    await tx
+      .insert(learningFacts)
+      .values(verdicts.slice(i, i + VERDICT_BATCH).map(factOf))
+      .onConflictDoNothing({
+        target: [learningFacts.personId, learningFacts.eventId],
+      });
+}
+
+function factOf(verdict: LearningVerdict): typeof learningFacts.$inferInsert {
   const { by, kind, personId, itemId, at } = verdict;
   const [key, cause] =
     "ruleChangeId" in by
@@ -135,24 +151,17 @@ export async function recordVerdict(
           `republish:${by.republishedLessonId}:${by.version}`,
           { republishedLessonId: by.republishedLessonId },
         ];
-  await tx
-    .insert(learningFacts)
-    .values({
-      eventId: `${SERVER_EVENT_PREFIX}${kind}:${key}:${itemId}`,
-      personId,
-      kind,
-      itemRef: itemId,
-      data: {
-        item: itemId,
-        ...cause,
-        ...(verdict.kind === "completion-rejudged"
-          ? { done: verdict.done }
-          : {}),
-      },
-      source: "system",
-      occurredAt: at,
-    })
-    .onConflictDoNothing({
-      target: [learningFacts.personId, learningFacts.eventId],
-    });
+  return {
+    eventId: `${SERVER_EVENT_PREFIX}${kind}:${key}:${itemId}`,
+    personId,
+    kind,
+    itemRef: itemId,
+    data: {
+      item: itemId,
+      ...cause,
+      ...(verdict.kind === "completion-rejudged" ? { done: verdict.done } : {}),
+    },
+    source: "system",
+    occurredAt: at,
+  };
 }

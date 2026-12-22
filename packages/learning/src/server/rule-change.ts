@@ -25,9 +25,10 @@ import type { LearningLayers } from "../rules/resolver.js";
 import {
   earnedOf,
   NOTHING_EARNED,
-  recordVerdict,
+  recordVerdicts,
   withheldOf,
   type LearningEarned,
+  type LearningVerdict,
 } from "./completion-verdicts.js";
 import type { LearningServerDeps, LearningTx } from "./deps.js";
 import {
@@ -154,7 +155,7 @@ const scopeOf = (
     ? { subject: "settings", kind: change.kind, scopeId: change.scopeId }
     : { subject: change.subject, kind: "course", scopeId: change.courseId };
 
-/** The doctors holding any fact on a course's items (of `among`, when given). */
+/** The doctors holding any fact on a course's items (of `among`, when given), in ascending id. */
 export async function doctorsOnCourse(
   db: Handle,
   loaded: LoadedCourse,
@@ -180,7 +181,8 @@ export async function doctorsOnCourse(
           inArray(learningFacts.itemRef, itemIds),
         ),
       ),
-    );
+    )
+    .orderBy(learningFacts.personId);
   return rows.map((r) => r.personId);
 }
 
@@ -571,9 +573,9 @@ export function recordFirstPublish(
  * it; a «require again» lets it go. It serves the recompute (`ruleChangeId`,
  * which a repeated run finds recomputed already) and a doctor's own write,
  * which cannot take a completion back by itself and does what the recompute
- * would. A withdrawn attendance mark is not such a write. No change keeps what
- * a «require again» took, and a doctor's own write holds what a hidden lesson
- * decides ({@link heldByHidden}).
+ * would. A withdrawn attendance mark is not such a write: {@link holdHidden}
+ * alone serves it. No change keeps what a «require again» took, and a doctor's
+ * own write holds what a hidden lesson decides ({@link heldByHidden}).
  */
 export function keepWhilePending(
   tx: LearningTx,
@@ -604,7 +606,7 @@ export function keepWhilePending(
     const taken = (await earnedOf(tx, lost, [of.personId])).get(
       of.personId,
     )?.taken;
-    let kept = false;
+    const kept: LearningVerdict[] = [];
     for (const itemId of lost) {
       if (taken?.has(itemId)) continue;
       const change = pending.find((c) =>
@@ -619,27 +621,50 @@ export function keepWhilePending(
         ),
       );
       if (change?.earnedProgress !== "keep") continue;
-      await recordVerdict(tx, {
+      kept.push({
         kind: "completion-kept",
         by: { ruleChangeId: change.id },
         personId: of.personId,
         itemId,
         at: change.at,
       });
-      kept = true;
     }
-    if (!kept && held.size === 0) return null;
-    const next = await evaluate();
-    const states = new Map(next.evaluation.states);
-    for (const [id, status] of held)
-      states.set(id, { status } as LearningNodeState);
-    return { ...next, evaluation: { ...next.evaluation, states } };
+    if (kept.length === 0 && held.size === 0) return null;
+    await recordVerdicts(tx, kept);
+    return withHeld(await evaluate(), held);
   };
 }
 
 /**
- * EARS-31 — the modules and the course a doctor's own write leaves as they are
- * projected WHILE a lesson is hidden, though the visible part says otherwise:
+ * EARS-31 — the `keep` of a withdrawn attendance mark: it takes back a
+ * completion that needed the mark, a pending «keep» included, and stores no
+ * credit. What a hidden lesson decides it leaves alone, as every write of the
+ * doctor's facts does ({@link heldByHidden}).
+ */
+export function holdHidden(
+  tx: LearningTx,
+  of: { loaded: LoadedCourse; personId: string },
+  evaluate: () => Promise<LearningEvaluated>,
+): LearningKeep {
+  return async (lost, again) => {
+    const held = await heldByHidden(tx, of, lost, again);
+    return held.size === 0 ? null : withHeld(await evaluate(), held);
+  };
+}
+
+function withHeld(
+  next: LearningEvaluated,
+  held: ReadonlyMap<string, LearningNodeStatus>,
+): LearningEvaluated {
+  const states = new Map(next.evaluation.states);
+  for (const [id, status] of held)
+    states.set(id, { status } as LearningNodeState);
+  return { ...next, evaluation: { ...next.evaluation, states } };
+}
+
+/**
+ * EARS-31 — the modules and the course a doctor's own write, or a withdrawn
+ * attendance mark, leaves as they are projected WHILE a lesson is hidden, though the visible part says otherwise:
  * one they have stays done while it is with the hidden lessons they have done;
  * one a «require again» took stays not done when this fact did not finish it
  * and the hidden lesson that lost it is still not done.
@@ -679,6 +704,9 @@ async function heldByHidden(
   return held;
 }
 
+const byItem = (a: { itemId: string }, b: { itemId: string }): number =>
+  a.itemId < b.itemId ? -1 : 1;
+
 /**
  * EARS-31 — inside the saving transaction, BEFORE the change is written: the
  * `learning_rule_changes` row, the facts of the verdicts, and the status-reason
@@ -692,17 +720,20 @@ export async function recordRuleChange(
   const keep = input.earnedProgress === "keep";
   const assessed = await assess(tx, input.change, input.now, !keep);
   const ruleChangeId = await insertRuleChange(tx, scopeOf(input.change), input);
+  const verdicts: LearningVerdict[] = [];
   for (const d of assessed) {
     if (d.moved.length > 0) {
       // EARS-24 — the reason anchor of every item the change moves off done
       // (held until it is done again) or locks again (held while locked); the
       // projector clears it. An item still holding an earlier off-done anchor
       // keeps that lifetime. A row not projected yet starts at the status the
-      // doctor had before the change; the recompute moves it.
+      // doctor had before the change; the recompute moves it. The save takes no
+      // doctor's lock, so it writes the rows in ascending doctor and item, the
+      // order of a republish.
       await tx
         .insert(learningNodeStatus)
         .values(
-          d.moved.map(({ itemId, whileLocked }) => ({
+          [...d.moved].sort(byItem).map(({ itemId, whileLocked }) => ({
             personId: d.personId,
             itemKind: d.kinds.get(itemId) ?? "step",
             itemId,
@@ -728,15 +759,12 @@ export async function recordRuleChange(
       at: input.now,
     };
     for (const item of d.rejudged)
-      await recordVerdict(tx, {
-        kind: "completion-rejudged",
-        ...verdict,
-        ...item,
-      });
+      verdicts.push({ kind: "completion-rejudged", ...verdict, ...item });
     if (!keep) continue;
     for (const itemId of d.lostDone)
-      await recordVerdict(tx, { kind: "completion-kept", ...verdict, itemId });
+      verdicts.push({ kind: "completion-kept", ...verdict, itemId });
   }
+  await recordVerdicts(tx, verdicts);
   return ruleChangeId;
 }
 
@@ -975,6 +1003,10 @@ export async function resumeRuleChanges(
  *
  * What a «require again» withholds ({@link earnedOf}) gets none: it is judged on
  * the course as republished, the credits of the others counted (024-design §5).
+ * That moves the doctor's statuses, so such a doctor is locked on the course and
+ * read again: the last locks of the publish, in ascending person id as every
+ * other writer of several doctors takes them. No holder of one waits for the
+ * rows or the events the publish holds.
  *
  * EARS-62 — it keeps no course for a doctor who lacks participation: only the
  * requirements the lesson's FIRST publish brings into force are forgiven to a
@@ -993,7 +1025,8 @@ export async function keepRepublishedCompletion(
   },
 ): Promise<void> {
   const { visible, whole } = await loadCourseInForce(tx, input.course);
-  const earnedBy = await earnedOf(tx, [...kindsOf(whole).keys()]);
+  const items = [...kindsOf(whole).keys()];
+  const earnedBy = await earnedOf(tx, items);
   const bearsOn = new Set([
     input.lessonId,
     input.moduleId,
@@ -1014,7 +1047,13 @@ export async function keepRepublishedCompletion(
     republishedLessonId: input.lessonId,
     version: input.lessonVersion,
   };
-  for (const [personId, earned] of earnedBy) {
+  for (const personId of [...earnedBy.keys()].sort()) {
+    let earned = earnedBy.get(personId)!;
+    if (withheldOf(earned).some((id) => bearsOn.has(id))) {
+      await lockPersonCourse(tx, personId, input.course.id);
+      earned =
+        (await earnedOf(tx, items, [personId])).get(personId) ?? NOTHING_EARNED;
+    }
     const done = [...earned.done].filter((id) => bearsOn.has(id));
     if (done.length === 0) continue;
     const records = await loadFactRecords(tx, [personId], [whole]);
@@ -1039,20 +1078,23 @@ export async function keepRepublishedCompletion(
         !(itemId === input.course.id && lacksParticipation),
     );
     const verdict = { by, personId, at: input.now };
-    for (const itemId of credited)
-      await recordVerdict(tx, { kind: "completion-kept", ...verdict, itemId });
+    await recordVerdicts(
+      tx,
+      credited.map((itemId) => ({
+        kind: "completion-kept",
+        ...verdict,
+        itemId,
+      })),
+    );
 
-    const withheld = done.filter((id) => earned.taken.has(id));
+    const withheld = done.filter((id) => earned.taken.has(id)).sort();
     if (withheld.length === 0) continue;
     const now = evaluate(credited);
     for (const itemId of withheld) {
       if (isDone(now.judged, itemId)) {
-        await recordVerdict(tx, {
-          kind: "completion-rejudged",
-          ...verdict,
-          itemId,
-          done: true,
-        });
+        await recordVerdicts(tx, [
+          { kind: "completion-rejudged", ...verdict, itemId, done: true },
+        ]);
         continue;
       }
       // Done without another hidden lesson that withholds it: until that one is back.

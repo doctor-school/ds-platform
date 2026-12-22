@@ -31,7 +31,6 @@ const NOT_MEDIA_SLOTS: Readonly<Record<string, string>> = {
     "024 video step: provider-scoped stream id (006 provider abstraction), not an object-storage key",
   "learning_facts.item_ref":
     "024 fact's path-item id (a lesson or module the fact is about), not a media object",
-  "events.partner_ref": "free-text sponsor / partner reference (wave 1)",
   "feed_entries.source_ref":
     "048 feed source record key (the material id for an `academy` entry), not an object-storage key",
   "points_prices.item_ref":

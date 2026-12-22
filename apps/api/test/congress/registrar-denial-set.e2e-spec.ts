@@ -443,10 +443,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await pool.query(
         `INSERT INTO events
            (id, slug, title, school, starts_at, duration_min, description,
-            specialties, partner_ref, program_pdf_ref, state,
+            specialties, program_pdf_ref, state,
             participation_format, kind_id, audience)
          VALUES ($1,$2,$3,'Конгресс','2026-11-20T09:00:00.000Z',480,
-                 'Конгресс.', ARRAY['cardiology'], 'sponsor:congress', NULL,
+                 'Конгресс.', ARRAY['cardiology'], NULL,
                  'published', 'offline', ${eventClassificationSql()})`,
         [id, slug, `Конгресс ${label}`],
       );

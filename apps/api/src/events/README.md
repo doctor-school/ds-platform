@@ -187,7 +187,7 @@ no `published → draft`, EARS-7), and `state` is not even a field of the edit
 contract, so a client cannot smuggle a transition through the edit. The request
 mirrors create — a `payload` JSON field (validated against the **partial**
 `UpdateEventRequestSchema` in `@ds/schemas`, every field optional with **no
-default** so an omitted key leaves the stored value and `partnerRef: null`
+default** so an omitted key leaves the stored value and `venue: null`
 explicitly clears it) plus an **optional** `programPdf` file (a PDF-only
 replacement carries no field edits, so an absent payload is an empty patch, not a
 400). A present `speakers` list replaces the stored ordered list wholesale; the

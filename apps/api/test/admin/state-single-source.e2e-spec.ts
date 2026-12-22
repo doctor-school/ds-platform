@@ -107,7 +107,6 @@ describe.skipIf(
     description: "EARS-9 single-source check.",
     speakers: [{ name: "Иванов И.И.", regalia: "д.м.н." }],
     specialties: ["cardiology"],
-    partnerRef: "sponsor:acme",
   };
 
   /** The current admin-detail state for an event (the write-side source of truth). */

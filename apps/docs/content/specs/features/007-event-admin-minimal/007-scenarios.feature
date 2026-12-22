@@ -25,7 +25,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
   @EARS-1 @EARS-2 @EARS-3 @EARS-4 @EARS-5 @EARS-6 @happy
   Scenario: One operator runs a webinar end to end, from creation to archive
     Given a platform_admin operator in the admin app
-    When the operator creates an event with title, school, date and time in МСК, description, ordered free-text speakers, target specialties, a program PDF, and a sponsor reference
+    When the operator creates an event with title, school, date and time in МСК, description, ordered free-text speakers, target specialties, and a program PDF
     Then the event is created in the draft state
     And the event is not publicly reachable
     When the operator uploads the program PDF

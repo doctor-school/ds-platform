@@ -138,10 +138,10 @@ export async function createCongressEvent(): Promise<string> {
     await db.query(
       `INSERT INTO events
          (id, slug, title, school, starts_at, duration_min, description,
-          specialties, partner_ref, program_pdf_ref, state, participation_format,
+          specialties, program_pdf_ref, state, participation_format,
           kind_id, audience)
        VALUES ($1, $2, 'Конгресс ортобиологии', 'Конгресс', $3, 480,
-               'Ежегодный конгресс.', $4, 'sponsor:congress', NULL, 'published',
+               'Ежегодный конгресс.', $4, NULL, 'published',
                'offline',
                (SELECT id FROM event_kinds WHERE slug = 'kongress'), 'doctors')`,
       [

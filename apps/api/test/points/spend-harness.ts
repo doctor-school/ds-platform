@@ -252,8 +252,8 @@ export async function seedEvent(
   await h.pool.query(
     `INSERT INTO events
        (id, slug, title, school, starts_at, duration_min, description,
-        specialties, partner_ref, program_pdf_ref, state, kind_id, audience)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, ${eventClassificationSql()})`,
+        specialties, program_pdf_ref, state, kind_id, audience)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, ${eventClassificationSql()})`,
     [
       id,
       `pts-spend-${id.slice(0, 8)}`,
@@ -265,7 +265,6 @@ export async function seedEvent(
       opts.durationMin ?? 60,
       "",
       ["cardiology"],
-      null,
       null,
       opts.state ?? "published",
     ],

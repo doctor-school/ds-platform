@@ -261,10 +261,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await pool.query(
         `INSERT INTO events
            (id, slug, title, school, starts_at, duration_min, description,
-            specialties, partner_ref, program_pdf_ref, state,
+            specialties, program_pdf_ref, state,
             participation_format, kind_id, audience)
          VALUES ($1,$2,'Конгресс','Конгресс',$3,480,'Ежегодный конгресс.',
-                 ARRAY['cardiology'],'sponsor:congress',NULL,'published',
+                 ARRAY['cardiology'],NULL,'published',
                  'offline', ${eventClassificationSql()})`,
         [id, slug, startsAt],
       );

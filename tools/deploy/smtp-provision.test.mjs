@@ -181,7 +181,7 @@ test("EARS-31: deployment converges IdP before migrating or replacing the applic
   const deploy = readFileSync(new URL("./prod.mjs", import.meta.url), "utf8");
   const start = deploy.indexOf("async function deploy(");
   const converge = deploy.indexOf("await provisionIdp(sha)", start);
-  const swap = deploy.indexOf('step("api-prod: IdP core healthy → migrate → up -d")', start);
+  const swap = deploy.indexOf('step("api-prod: migrate → up -d")', start);
   assert.ok(
     converge > start && converge < swap,
     "IdP readback must pass while the old application is still serving",

@@ -987,15 +987,27 @@ of `restore-zitadel.py`.
 
    Green means that the copy stopped at the target, held no setup step of a newer Zitadel
    and equals the new database. The reason of a refusal is in the log. No release starts
-   while it runs. `an attempt of another step is open` means that a release or a secret
-   change of this SHA was not finished: finish that one first.
+   while it runs. The job closes its own attempt.
 
-3. **When the job died** or gave up after an hour, `action=status` with the same `sha`
-   follows the restore and closes it. Until then the release of another SHA is refused.
+   A refusal over an attempt or a step that is still open:
+   - **a release that died before its end**, of this SHA or another one: release that SHA
+     again, which finishes and closes its attempt. `action=status` does not close it;
+   - **an unfinished secret change**: finish that one;
+   - **a restore whose job died**: step 3, with the SHA that restore was started with;
+   - **a step that still runs**: wait, then repeat.
+
+3. **When the restore job died** or gave up after an hour, `action=status` with the same
+   `sha` follows the restore and closes it. Until then the release of another SHA is
+   refused. It closes nothing but a restore.
 
 4. **Remove a database** that is not needed (a rehearsal's, an unfinished one), on the
    owner's word: `action=drop` with `sha`, `number` and `owner_quote`. Refused for a
    database the restore did not make, one with a connection and the one Zitadel uses.
+   Its number is then free again.
+
+Rehearsed on production on 2026-12-22 [observed]: a restore into `zitadel_r1` in 2 min 11 s
+with every check true, the read of step 1, and the drop. No Zitadel was started on the
+restored database.
 
 A restore holds up to 1.5 times the cluster, three times `zitadel` and 2 GiB of disk; the
 copy is capped at 768 MB of memory and is the first the kernel kills. A run killed in the

@@ -26,6 +26,7 @@ import {
   BREAKGLASS_API_PROD,
   DEPLOY_PLAN,
   IDP_CORE_WAIT_S,
+  idpCoreScript,
   OPERATOR_ONLY_STEPS,
   REDEPLOY_SKIPPED_STEPS,
   RELEASE_FAILURE_REASON_MAX,
@@ -101,6 +102,7 @@ test("3157: the local plan is the operator plan minus the pre-flight, the releas
     "backup",
     "pull",
     "boot-verify",
+    "idp-core",
     "idp",
     "migrate",
     "runtime-configs",
@@ -1074,14 +1076,14 @@ test("3354: --local admits --redeploy as its other mode flag, never with --rollb
   assert.match(parseLocalFlags(["--redeploy"]).error, /--local/);
 });
 
-test("3354: a redeploy skips what a rollback skips: no box tooling install, no data-prod phase", () => {
+test("3354: a redeploy skips what a rollback skips: no box tooling install, no data-prod phase, no IdP core phase", () => {
   // Spec §5 «Two trees» (a): the tooling tree is the newest forward release's, and a
   // rollback never re-installs box entrypoints nor converges ds-data-prod. A redeploy
   // of the live SHA (which, after a rollback, is older than the tooling tree) follows
   // that rule: it ships no data-prod tree and touches ds-data-prod not at all.
   assert.deepEqual(
     [...REDEPLOY_SKIPPED_STEPS],
-    ["postgres-verify", "install", "data-prod-env", "rehearse", "data-prod-up", "backup"],
+    ["postgres-verify", "install", "data-prod-env", "rehearse", "data-prod-up", "backup", "idp-core"],
   );
   const redeploy = deployPlan({ local: true, redeploy: true });
   assert.deepEqual(
@@ -1146,7 +1148,7 @@ test("3354: the redeploy's install, data-prod and IdP phases are guarded; it fin
     deployBody,
     /const postgres = walk\.releasePhase\("postgres-verify"\)\s*\?\s*await preparePostgresDeployment\(/,
   );
-  for (const id of ["data-prod-env", "data-prod-up", "backup"]) {
+  for (const id of ["data-prod-env", "data-prod-up", "backup", "idp-core"]) {
     assert.match(deployBody, new RegExp(`if \\(walk\\.releasePhase\\("${id}"\\)\\) \\{`), id);
   }
   // The ship: a redeploy re-ships the api-prod tree of the live SHA only.
@@ -1187,40 +1189,42 @@ test("3354: the redeploy's swap is up -d --force-recreate without a migrate; a r
   assert.match(deployBody, /await boxStep\(API_PROD, sha, "migrate", migrateAndUpScript\(\), "api-prod deploy"\);/);
 });
 
-test("4898: a release starts the IdP core alone and waits for it before it migrates or swaps", () => {
-  const dir = mkdtempSync(join(tmpdir(), "prod-core-first-"));
-  const log = join(dir, "log").replaceAll("\\", "/");
-  // The step as the box runs it (`bash -euo pipefail`), docker answering from `core`.
-  const run = (core) => {
-    writeFileSync(log, "");
-    const result = spawnSync(BASH, ["--noprofile", "--norc", "-euo", "pipefail", "-s"], {
+test("4898: a release brings the IdP core up in its own phase, then converges the IdP, then migrates", () => {
+  const at = DEPLOY_PLAN.indexOf("idp-core");
+  assert.deepEqual(DEPLOY_PLAN.slice(at - 1, at + 3), ["runtime-config-validate", "idp-core", "idp", "migrate"]);
+  // `deploy()` awaits each of them in that order; a red box step dies, so a core that does
+  // not turn healthy stops the release before the converge and before the migration.
+  const order = [
+    'if (walk.releasePhase("idp-core")) {',
+    'await boxStep(API_PROD, sha, "idp-core", idpCoreScript(), "api-prod IdP core");',
+    'walk.phase("idp");',
+    "if (!redeploy) await provisionIdp(sha);",
+    'walk.phase("migrate");',
+    'await boxStep(API_PROD, sha, "migrate", migrateAndUpScript(), "api-prod deploy");',
+  ].map((needle) => deployBody.indexOf(needle));
+  assert.ok(order[0] > 0, "the core phase is guarded");
+  assert.deepEqual(order, [...order].sort((x, y) => x - y));
+  assert.ok(!order.includes(-1), `${order}`);
+  // A redeploy runs neither the core phase nor the converge.
+  assert.ok(!deployPlan({ local: true, redeploy: true }).includes("idp-core"));
+  assert.doesNotMatch(migrateAndUpScript(), /zitadel/);
+});
+
+test("4898: the core phase starts the core alone and fails when it does not turn healthy", () => {
+  // The step as the box runs it (`bash -euo pipefail`), docker answering `core`.
+  const run = (core) =>
+    spawnSync(BASH, ["--noprofile", "--norc", "-euo", "pipefail", "-s"], {
       encoding: "utf8",
       timeout: 60_000,
-      input: `cd() { :; }
-sudo() {
-  echo "$*" >> '${log}'
-  case "$*" in *" zitadel") return ${core} ;; esac
-}
-${migrateAndUpScript()}`,
+      input: `cd() { :; }\nsudo() { echo "call: $*"; return ${core}; }\n${idpCoreScript()}`,
     });
-    return { status: result.status, calls: readFileSync(log, "utf8").trim().split("\n") };
-  };
-  try {
-    const green = run(0);
-    assert.equal(green.status, 0);
-    assert.deepEqual(green.calls, [
-      `docker compose up -d --wait --wait-timeout ${IDP_CORE_WAIT_S} zitadel`,
-      "docker compose --profile migrate run --rm migrate",
-      "docker compose up -d",
-    ]);
-    // A core that does not turn healthy ends the step there: ds_prod is not migrated
-    // and no other container is touched.
-    const red = run(1);
-    assert.notEqual(red.status, 0);
-    assert.equal(red.calls.length, 1);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const green = run(0);
+  assert.equal(green.status, 0, green.stderr);
+  assert.deepEqual(
+    green.stdout.split("\n").filter((line) => line.startsWith("call: ")),
+    [`call: docker compose up -d --wait --wait-timeout ${IDP_CORE_WAIT_S} zitadel`],
+  );
+  assert.notEqual(run(1).status, 0);
 });
 
 test("4898: the wait outlasts the core's own healthcheck, so the healthcheck gives the verdict", () => {

@@ -50,9 +50,10 @@ const PROBE_TIMEOUT_MS = 10_000;
 /**
  * The release phases (tools/deploy/prod.mjs DEPLOY_PLAN) whose failure leaves the
  * failed release's containers serving or unverified: `migrate` holds the swap
- * (`IdP core → migrate → up -d`), the later ones run on the swapped containers before the
- * smoke turns green. Earlier phases fail with the previous release still serving
- * (prod untouched, nothing to roll back); `finish` fails after a green smoke.
+ * (`migrate → up -d`), the later ones run on the swapped containers before the
+ * smoke turns green. Earlier phases fail with the previous release's app still serving
+ * (nothing to roll back: from `idp-core` on the IdP core may already be the failed
+ * release's, and no rollback returns it, #4898); `finish` fails after a green smoke.
  */
 export const ROLLBACK_PHASES = Object.freeze([
   "migrate",
@@ -78,6 +79,7 @@ export const PRE_SWAP_PHASES = Object.freeze([
   "pull",
   "boot-verify",
   "runtime-config-validate",
+  "idp-core",
   "idp",
 ]);
 export const POST_SMOKE_PHASES = Object.freeze([

@@ -502,7 +502,8 @@ test("3274: the release keeps the configs before the ship and validates them aft
   assert.ok(at("await backupRuntimeConfigs(sha);") < at("await shipTree(sha, API_PROD);"));
   const validate = at("await assertRuntimeConfigsValid(shippedConfigs, { swapped: \"Nothing was swapped\" });");
   assert.ok(at("await verifyImagesBoot(sha, services);") < validate);
-  assert.ok(validate < at("await provisionIdp(sha);"));
+  assert.ok(validate < at('boxStep(API_PROD, sha, "idp-core"'));
+  assert.ok(at('boxStep(API_PROD, sha, "idp-core"') < at("await provisionIdp(sha);"));
   assert.ok(at("await provisionIdp(sha);") < at('boxStep(API_PROD, sha, "migrate"'));
   assert.ok(at('boxStep(API_PROD, sha, "migrate"') < at("await applyRuntimeConfigsOrDie({ rollbackHint: true });"));
   assert.match(body, /swapped: "Nothing was swapped"/);

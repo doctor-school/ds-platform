@@ -77,6 +77,7 @@ describe("decideAutoRollback — a release that failed", () => {
   for (const phase of [
     "boot-verify",
     "pull",
+    "idp-core",
     "idp",
     "runtime-config-validate",
     "preflight",

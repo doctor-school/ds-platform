@@ -31,6 +31,7 @@ import { LifecycleGraph } from "@/components/lifecycle-graph";
 import { RecordingsPanel } from "@/components/recordings-panel";
 import { EventProjectsPanel } from "@/components/event-projects-panel";
 import { EventDirectionsPanel } from "@/components/event-directions-panel";
+import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { StateBadge } from "@/components/state-badge";
 import { eventUpdateVars } from "@/lib/event-update-vars";
 import { formatMskDateTime } from "@/lib/msk";
@@ -176,6 +177,13 @@ export default function EventEditPage() {
                 <TabsTrigger value="directions" data-testid="tab-directions">
                   {t("events.tabs.directions")}
                 </TabsTrigger>
+                {/* ADR-0016 design §2.17 (#4609): an архивный эфир carries no
+                    partners (014-design §3.1), so the tab is not offered there. */}
+                {detail.origin === "legacy" ? null : (
+                  <TabsTrigger value="partners" data-testid="tab-partners">
+                    {t("events.tabs.partners")}
+                  </TabsTrigger>
+                )}
               </TabsList>
 
               <TabsContent value="main" className="flex flex-col gap-6">
@@ -353,6 +361,24 @@ export default function EventEditPage() {
                   </CardContent>
                 </Card>
               </TabsContent>
+
+              {/* «Партнёры» (ADR-0016 design §2.17, #4609) — the event's partner
+                  organisations, picked from «Организации» with a role, a level,
+                  a note and the primary mark. The same relationship editor as a
+                  project's «Организации», with the event as the fixed endpoint;
+                  it replaces the free-text «Спонсор / партнёр» field. */}
+              {detail.origin === "legacy" ? null : (
+                <TabsContent value="partners">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>{t("eventPartners.title")}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <ProjectPartnersPanel mode="event" entityId={id} />
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              )}
             </Tabs>
           </div>
         )}

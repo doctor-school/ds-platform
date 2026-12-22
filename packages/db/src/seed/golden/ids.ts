@@ -122,6 +122,8 @@ export const GOLDEN_GROUP = Object.freeze({
   learningLessonEvents: 0x002e,
   // 024 EARS-63 (#4880) — the one mark of a replaced event golden writes.
   auditLedger: 0x002f,
+  // ADR-0016 design §2.17 (#4609) — the volume events' partner links.
+  eventPartners: 0x0030,
 });
 
 /**

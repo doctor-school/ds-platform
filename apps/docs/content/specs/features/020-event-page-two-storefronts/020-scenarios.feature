@@ -270,13 +270,14 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
       Then the recording and the materials are rendered
       And no rating control, review form or partner mini-survey is rendered
 
-    @EARS-17 @deferred @failure
-    Scenario: No partner attribution element ships in release 3
-      Given the event carries a free-text partner reference in its record
-      When a doctor opens the event page on either storefront
-      Then no partner attribution element is rendered
-      And no marking field appears in the response body
-      And the free-text partner reference is not rendered anywhere
+    @EARS-17 @rule @happy @proof:api
+    Scenario: The event page names its partner organisations, the primary first
+      Given an event linked to two published organisations, the second of them marked as the primary partner
+      And a third linked organisation that hides its name
+      When a visitor opens the event page on either storefront
+      Then the page names the two organisations, the primary first
+      And the organisation that hides its name is not named
+      And nothing on the page says who pays for the event
 
     # Amended 2026-10-02 (#2537): add to calendar leaves this deferral — the registered card carries «Вы записаны» plus 005 EARS-14's add-to-calendar control (see the amendment scenario at the end of this file); the add-to-calendar absence step below no longer holds once #2545 lands. Read under 020 «Amendment — 2026-10-02».
     @EARS-6 @deferred @failure

@@ -62,11 +62,12 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
   `pnpm deploy:prod` (break-glass); the rollback runs here in rollback mode
   (below), and `pnpm deploy:prod --rollback` stays its break-glass twin. The CI check drops the
   check-runs of the workflows in `NON_CI_WORKFLOW_PATHS` (`ci-gate.mjs`) by workflow
-  path: they test nothing about the SHA — `deploy-prod.yml` (an earlier failed attempt),
+  path. These include `deploy-prod.yml` (an earlier failed attempt),
   the changesets `release.yml`, `registry-retention.yml` (#3684), the box reads
   `recovery-custody.yml` (#3662) and `prod-observe.yml`, the box operation
   `data-secret.yml` and `zitadel-restore.yml`, the announcements `release-digest.yml` and
-  `release-public-post.yml`, and `auto-deploy.yml` (#4761). Every other repo workflow
+  `release-public-post.yml`, `auto-deploy.yml` (#4761), and the independent dependency
+  audit `pnpm-audit.yml` (#3374). Every other repo workflow
   (`ci.yml`, `runtime-images.yml`) keeps gating. Check-runs of a run started by
   `workflow_run` are dropped too, by that event: `stage.yml` attaches them to the `main`
   head of its moment, not to the commit it tested, so they can be another commit's red.

@@ -15762,6 +15762,131 @@
         "tags": ["EventKindsAdmin"]
       }
     },
+    "/v1/admin/event-partners": {
+      "get": {
+        "operationId": "EventPartnersAdminController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["EventPartnersAdmin"]
+      },
+      "post": {
+        "operationId": "EventPartnersAdminController_create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": ["EventPartnersAdmin"]
+      }
+    },
+    "/v1/admin/event-partners/{id}": {
+      "get": {
+        "operationId": "EventPartnersAdminController_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["EventPartnersAdmin"]
+      },
+      "patch": {
+        "operationId": "EventPartnersAdminController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["EventPartnersAdmin"]
+      }
+    },
+    "/v1/admin/event-partners/{id}/lifecycle-impact": {
+      "get": {
+        "operationId": "EventPartnersAdminController_lifecycleImpact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["EventPartnersAdmin"]
+      }
+    },
+    "/v1/admin/event-partners/{id}/restore": {
+      "post": {
+        "operationId": "EventPartnersAdminController_restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["EventPartnersAdmin"]
+      }
+    },
+    "/v1/admin/event-partners/{id}/retire": {
+      "post": {
+        "operationId": "EventPartnersAdminController_retire",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["EventPartnersAdmin"]
+      }
+    },
     "/v1/admin/event-projects": {
       "get": {
         "operationId": "EventProjectsAdminController_list",
@@ -18987,6 +19112,18 @@
           }
         },
         "tags": ["OrganisationsAdmin"]
+      }
+    },
+    "/v1/admin/partnership-levels": {
+      "get": {
+        "operationId": "PartnershipLevelsAdminController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["PartnershipLevelsAdmin"]
       }
     },
     "/v1/admin/points/fact-types": {

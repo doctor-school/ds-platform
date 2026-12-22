@@ -85,10 +85,11 @@ function parseSpecialties(text: string): string[] {
  * The event create/edit form shape. `specialtiesText` is the operator-facing comma
  * box; it is validated by folding the parsed tokens back through the SSOT
  * `specialties` array validator (per-token length + list-count cap) so the rule is
- * the schema's, not a re-typed constant. `partnerRef` is an optional free-text box
+ * the schema's, not a re-typed constant. `venue` is an optional free-text box
  * ("" when empty) that only the PLATFORM variant of the form carries, so its rule
  * is applied in the refinement rather than at the object level; `programPdf` is
- * validated separately (a File, not a JSON field).
+ * validated separately (a File, not a JSON field). An event's partners are not a
+ * form field: they are links edited on its «Партнёры» tab (#4609).
  *
  * 014 EARS-24 (#1741) adds `legacy` — «Это архивный эфир» — and the recording
  * block it makes mandatory. There is deliberately NO second schema: the owner's
@@ -120,14 +121,10 @@ export function eventFormSchema({
       startsAtMsk: create.startsAtMsk,
       durationMin: create.durationMin,
       description: create.description,
-      // Validated in the refinement below, not here: the partner reference is a
-      // PLATFORM-only field. The legacy variant of the form does not render it
-      // (`LegacyBroadcastCreateBody` has no such key), so a value left over from
-      // before the box was checked must not fail a submit on a field the operator
-      // can no longer see or clear.
-      partnerRef: z.string(),
-      // «Место проведения» (#2517) — platform-only like the partner reference,
-      // and validated in the refinement below for the same reason.
+      // «Место проведения» (#2517) — validated in the refinement below, not
+      // here: it is a PLATFORM-only field. The legacy variant of the form does
+      // not render it, so a value left over from before the box was checked
+      // must not fail a submit on a field the operator can no longer see.
       venue: z.string(),
       // 012 EARS-26/29/30 (#2509) — three required choices the form offers from
       // closed lists: the kind (published kinds), the participation format (only
@@ -186,13 +183,6 @@ export function eventFormSchema({
       }
 
       if (!values.legacy) {
-        const partnerRef = create.partnerRef.safeParse(values.partnerRef);
-        if (!partnerRef.success) {
-          for (const issue of partnerRef.error.issues) {
-            const { message: _resolved, ...rest } = issue;
-            ctx.addIssue({ ...rest, path: ["partnerRef"] } as never);
-          }
-        }
         const venue = create.venue.safeParse(values.venue);
         if (!venue.success) {
           for (const issue of venue.error.issues) {
@@ -242,7 +232,6 @@ export interface EventFormFields {
   startsAtMsk: string;
   durationMin: number;
   description: string;
-  partnerRef: string;
   /** «Место проведения» (#2517) — "" when unset. */
   venue: string;
   specialtiesText: string;

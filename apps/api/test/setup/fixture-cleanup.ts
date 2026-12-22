@@ -45,6 +45,9 @@ const EVENT_CHILDREN = [
   // 007 EARS-22 (#4432) — the event↔direction relationship, FK `ON DELETE
   // RESTRICT` like its project sibling; a copied event carries these links.
   "event_directions",
+  // ADR-0016 design §2.17 (#4609) — the event↔partner relationship, FK
+  // `ON DELETE RESTRICT` like its siblings; a copied event carries these links.
+  "event_organisations",
 ] as const;
 
 /** Child tables of `users`, in the order they must be removed. */

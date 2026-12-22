@@ -14,7 +14,6 @@ const base: EventFormValues = {
   durationMin: 60,
   description: "Описание",
   specialties: ["cardiology"],
-  partnerRef: null,
   venue: "Москва, ГК «Милан»",
   programPdf: null,
   legacy: false,
@@ -57,7 +56,6 @@ describe("eventCreateVars", () => {
       durationMin: 60,
       description: "Описание",
       specialties: ["cardiology"],
-      partnerRef: null,
       venue: "Москва, ГК «Милан»",
       programPdf: null,
       kindId: "22222222-2222-4222-8222-222222222222",
@@ -67,5 +65,10 @@ describe("eventCreateVars", () => {
       showPresenceCount: false,
     });
     expect("projectId" in vars).toBe(false);
+  });
+
+  it("#4609: the event body never carries the free-text partner — an event's partners are links edited on its «Партнёры» tab", () => {
+    const vars = eventCreateVars(base);
+    expect("partnerRef" in vars).toBe(false);
   });
 });

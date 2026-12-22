@@ -1097,6 +1097,14 @@ export const projectOrganisations = pgTable(
     roleId: uuid("role_id")
       .notNull()
       .references(() => organisationRoles.id, { onDelete: "restrict" }),
+    /**
+     * ADR-0016 design §2.17 (#4609) — the partnership level of this link;
+     * empty until an editor sets one.
+     */
+    partnershipLevelId: uuid("partnership_level_id").references(
+      () => partnershipLevels.id,
+      { onDelete: "restrict" },
+    ),
     /** 030 EARS-4 — optional note (0–160). */
     note: text("note"),
     /** At most one ACTIVE true per project — the index below is the backstop. */
@@ -1138,6 +1146,148 @@ export type ProjectOrganisation = typeof projectOrganisations.$inferSelect;
 export type NewProjectOrganisation = typeof projectOrganisations.$inferInsert;
 
 export const PROJECT_ORGANISATION_NOTE_MAX = 160;
+export const PARTNERSHIP_LEVEL_TITLE_MAX = 80;
+export const EVENT_ORGANISATION_NOTE_MAX = 160;
+
+/** ADR-0016 design §2.17 — a partnership level is `active` or `retired`. */
+export const partnershipLevelStatus = pgEnum("partnership_level_status", [
+  "active",
+  "retired",
+]);
+
+/**
+ * `partnership_levels` — the editorial reference book of partnership levels
+ * (ADR-0016 design §2.17, #4609): strategic, general, event partner,
+ * single-broadcast partner, scientific-programme partner, exhibition partner,
+ * and for the congress organiser and information partner — seeded by
+ * migration 0103 with stable ids. A reference table, not an enum, for the same
+ * reason as `organisation_roles`: the editorial team adds a level without a
+ * migration. Retained-row lifecycle: a retired level keeps every link that
+ * carries it.
+ */
+export const partnershipLevels = pgTable(
+  "partnership_levels",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** System-generated, permanent. */
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    /** The order the levels are offered in, ascending. */
+    position: integer("position").notNull(),
+    status: partnershipLevelStatus("status").notNull().default("active"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** Optimistic-concurrency counter behind the admin ETag. */
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("partnership_levels_slug_key").on(t.slug),
+    uniqueIndex("partnership_levels_active_title_key")
+      .on(sql`lower(${t.title})`)
+      .where(sql`${t.status} = 'active'`),
+    check(
+      "partnership_levels_retired_iff_deleted",
+      sql`(${t.status} = 'retired') = (${t.deletedAt} IS NOT NULL)`,
+    ),
+    check(
+      "partnership_levels_slug_pattern",
+      sql`${t.slug} ~ ${sql.raw(`'${SLUG_PATTERN}'`)}`,
+    ),
+    check(
+      "partnership_levels_slug_bounds",
+      sql`char_length(${t.slug}) BETWEEN 1 AND ${sql.raw(String(TAXONOMY_SLUG_MAX))}`,
+    ),
+    check(
+      "partnership_levels_title_bounds",
+      sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(PARTNERSHIP_LEVEL_TITLE_MAX))}`,
+    ),
+    check("partnership_levels_position_nonnegative", sql`${t.position} >= 0`),
+    check("partnership_levels_version_positive", sql`${t.version} >= 1`),
+  ],
+);
+
+export type PartnershipLevel = typeof partnershipLevels.$inferSelect;
+export type NewPartnershipLevel = typeof partnershipLevels.$inferInsert;
+
+/**
+ * `event_organisations` — the retained event↔organisation relationship
+ * (ADR-0016 design §2.17, #4609): the same fields and the same role reference
+ * as `project_organisations` — `role_id` → `organisation_roles`, the optional
+ * `partnership_level_id`, `note`, `is_primary` — and the same join lifecycle.
+ * An event holds no free-text partner: migration 0103 carried every
+ * `events.partner_ref` name into these links.
+ *
+ * At most ONE active primary per event, by the same immediate partial unique
+ * index as the project link; the service pre-checks it under the event lock so
+ * a refusal is a 409 with zero mutation.
+ */
+export const eventOrganisations = pgTable(
+  "event_organisations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "restrict" }),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "restrict" }),
+    /** The 032 role the organisation plays in this event. */
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => organisationRoles.id, { onDelete: "restrict" }),
+    /** The partnership level of this link; empty until an editor sets one. */
+    partnershipLevelId: uuid("partnership_level_id").references(
+      () => partnershipLevels.id,
+      { onDelete: "restrict" },
+    ),
+    /** Optional note (0–160). */
+    note: text("note"),
+    /** At most one ACTIVE true per event — the index below is the backstop. */
+    isPrimary: boolean("is_primary").notNull().default(false),
+    status: relationshipStatus("status").notNull().default("active"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** Optimistic-concurrency counter behind the join ETag. */
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("event_organisations_pair_key").on(
+      t.eventId,
+      t.organisationId,
+    ),
+    uniqueIndex("event_organisations_event_primary_active_uniq")
+      .on(t.eventId)
+      .where(sql`${t.status} = 'active' AND ${t.isPrimary}`),
+    check(
+      "event_organisations_retired_iff_deleted",
+      sql`(${t.status} = 'retired') = (${t.deletedAt} IS NOT NULL)`,
+    ),
+    check("event_organisations_version_positive", sql`${t.version} >= 1`),
+    check(
+      "event_organisations_note_bounds",
+      sql`${t.note} IS NULL OR char_length(${t.note}) <= ${sql.raw(String(EVENT_ORGANISATION_NOTE_MAX))}`,
+    ),
+    index("event_organisations_organisation_id_idx").on(t.organisationId),
+    index("event_organisations_role_id_idx").on(t.roleId),
+    index("event_organisations_partnership_level_id_idx").on(
+      t.partnershipLevelId,
+    ),
+  ],
+);
+
+export type EventOrganisation = typeof eventOrganisations.$inferSelect;
+export type NewEventOrganisation = typeof eventOrganisations.$inferInsert;
+
 export const PROJECT_OUTPUT_KIND_TITLE_MAX = 60;
 export const PROJECT_RESULT_TITLE_MAX = 120;
 export const PROJECT_RESULT_DESCRIPTION_MAX = 300;

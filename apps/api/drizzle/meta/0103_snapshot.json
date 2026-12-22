@@ -1,5 +1,5 @@
 {
-  "id": "d0b3f9c6-3531-4908-8c04-fbf821b6cae6",
+  "id": "dfce5e0f-6c6f-4a1c-82a0-f12254f31092",
   "prevId": "496a9218-c38b-42d2-adc2-db20f248f248",
   "version": "7",
   "dialect": "postgresql",
@@ -2103,6 +2103,231 @@
       },
       "isRLSEnabled": false
     },
+    "public.event_organisations": {
+      "name": "event_organisations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organisation_id": {
+          "name": "organisation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role_id": {
+          "name": "role_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "partnership_level_id": {
+          "name": "partnership_level_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_primary": {
+          "name": "is_primary",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "status": {
+          "name": "status",
+          "type": "relationship_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "event_organisations_pair_key": {
+          "name": "event_organisations_pair_key",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "organisation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_organisations_event_primary_active_uniq": {
+          "name": "event_organisations_event_primary_active_uniq",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"event_organisations\".\"status\" = 'active' AND \"event_organisations\".\"is_primary\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_organisations_organisation_id_idx": {
+          "name": "event_organisations_organisation_id_idx",
+          "columns": [
+            {
+              "expression": "organisation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_organisations_role_id_idx": {
+          "name": "event_organisations_role_id_idx",
+          "columns": [
+            {
+              "expression": "role_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_organisations_partnership_level_id_idx": {
+          "name": "event_organisations_partnership_level_id_idx",
+          "columns": [
+            {
+              "expression": "partnership_level_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_organisations_event_id_events_id_fk": {
+          "name": "event_organisations_event_id_events_id_fk",
+          "tableFrom": "event_organisations",
+          "tableTo": "events",
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "event_organisations_organisation_id_organisations_id_fk": {
+          "name": "event_organisations_organisation_id_organisations_id_fk",
+          "tableFrom": "event_organisations",
+          "tableTo": "organisations",
+          "columnsFrom": ["organisation_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "event_organisations_role_id_organisation_roles_id_fk": {
+          "name": "event_organisations_role_id_organisation_roles_id_fk",
+          "tableFrom": "event_organisations",
+          "tableTo": "organisation_roles",
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "event_organisations_partnership_level_id_partnership_levels_id_fk": {
+          "name": "event_organisations_partnership_level_id_partnership_levels_id_fk",
+          "tableFrom": "event_organisations",
+          "tableTo": "partnership_levels",
+          "columnsFrom": ["partnership_level_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "event_organisations_retired_iff_deleted": {
+          "name": "event_organisations_retired_iff_deleted",
+          "value": "(\"event_organisations\".\"status\" = 'retired') = (\"event_organisations\".\"deleted_at\" IS NOT NULL)"
+        },
+        "event_organisations_version_positive": {
+          "name": "event_organisations_version_positive",
+          "value": "\"event_organisations\".\"version\" >= 1"
+        },
+        "event_organisations_note_bounds": {
+          "name": "event_organisations_note_bounds",
+          "value": "\"event_organisations\".\"note\" IS NULL OR char_length(\"event_organisations\".\"note\") <= 160"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.event_projects": {
       "name": "event_projects",
       "schema": "",
@@ -2834,6 +3059,136 @@
       },
       "isRLSEnabled": false
     },
+    "public.partnership_levels": {
+      "name": "partnership_levels",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "partnership_level_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "partnership_levels_slug_key": {
+          "name": "partnership_levels_slug_key",
+          "columns": [
+            {
+              "expression": "slug",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "partnership_levels_active_title_key": {
+          "name": "partnership_levels_active_title_key",
+          "columns": [
+            {
+              "expression": "lower(\"title\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"partnership_levels\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "partnership_levels_retired_iff_deleted": {
+          "name": "partnership_levels_retired_iff_deleted",
+          "value": "(\"partnership_levels\".\"status\" = 'retired') = (\"partnership_levels\".\"deleted_at\" IS NOT NULL)"
+        },
+        "partnership_levels_slug_pattern": {
+          "name": "partnership_levels_slug_pattern",
+          "value": "\"partnership_levels\".\"slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'"
+        },
+        "partnership_levels_slug_bounds": {
+          "name": "partnership_levels_slug_bounds",
+          "value": "char_length(\"partnership_levels\".\"slug\") BETWEEN 1 AND 80"
+        },
+        "partnership_levels_title_bounds": {
+          "name": "partnership_levels_title_bounds",
+          "value": "char_length(\"partnership_levels\".\"title\") BETWEEN 1 AND 80"
+        },
+        "partnership_levels_position_nonnegative": {
+          "name": "partnership_levels_position_nonnegative",
+          "value": "\"partnership_levels\".\"position\" >= 0"
+        },
+        "partnership_levels_version_positive": {
+          "name": "partnership_levels_version_positive",
+          "value": "\"partnership_levels\".\"version\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.project_experts": {
       "name": "project_experts",
       "schema": "",
@@ -3018,6 +3373,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "partnership_level_id": {
+          "name": "partnership_level_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -3160,6 +3521,15 @@
           "tableFrom": "project_organisations",
           "tableTo": "organisation_roles",
           "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "project_organisations_partnership_level_id_partnership_levels_id_fk": {
+          "name": "project_organisations_partnership_level_id_partnership_levels_id_fk",
+          "tableFrom": "project_organisations",
+          "tableTo": "partnership_levels",
+          "columnsFrom": ["partnership_level_id"],
           "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -7704,12 +8074,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "seen_steps": {
-          "name": "seen_steps",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -11463,6 +11827,11 @@
     },
     "public.organisation_role_status": {
       "name": "organisation_role_status",
+      "schema": "public",
+      "values": ["active", "retired"]
+    },
+    "public.partnership_level_status": {
+      "name": "partnership_level_status",
       "schema": "public",
       "values": ["active", "retired"]
     },

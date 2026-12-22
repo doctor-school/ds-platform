@@ -147,7 +147,7 @@ stateDiagram-v2
 
 ## 4. Entity fragment
 
-The page reads across these entities; it writes none of them. The dashed relation is the wave-2 addition of EARS-17.
+The page reads across these entities; it writes none of them.
 
 ```mermaid
 erDiagram
@@ -161,7 +161,8 @@ erDiagram
   EVENT ||--o{ SPECIALTY_TAG : "chips and the 019 targeting"
   DOCTOR ||--o{ REGISTRATION : "one account across both hosts (ADR-0015 §4)"
   DOCTOR ||--o| VERIFICATION : "009 — the CON-11 med gate right"
-  EVENT ||--o| PARTNER_ORGANISATION : "wave 2, EARS-17 — modelled link replacing the free-text events.partnerRef"
+  EVENT ||--o{ EVENT_ORGANISATION : "EARS-17 — the event's partners"
+  ORGANISATION ||--o{ EVENT_ORGANISATION : "032 — picked from «Организации»"
 
   EVENT {
     string slug "stable public URL on both hosts"
@@ -171,14 +172,19 @@ erDiagram
     int seatsLeft "drives switch-to-online vs sold-out (LD-5)"
     int pulCost "0 reads «бесплатно для врача» (EARS-12)"
     string storefrontOwnership "both — ADR-0016 §8, the model-level D-4"
-    string partnerRef "free text today; replaced by the modelled link in wave 2"
+  }
+  EVENT_ORGANISATION {
+    uuid roleId "the 032 role the organisation plays"
+    uuid partnershipLevelId "optional; its display is feature 030"
+    string note "optional; admin only"
+    bool isPrimary "at most one active per event; named first"
   }
   REGISTRATION {
     string state "held | cancelled — the only input to registered / enter-room"
   }
 ```
 
-`events.partnerRef` stays free text through release 3 and is **not** rendered anywhere (CON-8): the modelled `PARTNER_ORGANISATION` link is wave-2 work behind feature 030 and feature 021's own attribution clause, and it changes no interface copy when it lands.
+An event's partners are its active `event_organisations` links (ADR-0016 design §2.17, EARS-17). The public read projects them to `partners: { label }[]` — the title of each organisation that is published and shows its name, the primary first, then by title — and `@ds/event-page` names them in the partner plate on both hosts, joined with « · »; an empty list renders no plate. Role, level, note and the primary mark stay in the admin. No copy says who pays for the event (CON-8). The free-text `events.partner_ref` is no longer written by the admin form nor shown by a public read; a follow-up PR of [#4609](https://github.com/doctor-school/ds-platform/issues/4609) drops the column.
 
 ## 5. The format block and its URL codec (EARS-8, EARS-9, LD-4, LD-5)
 
@@ -222,7 +228,7 @@ The two hosts differ only in their paths. A caller who is not signed in is sent 
 
 ## 7. What release 3 deliberately does not draw (LD-8)
 
-Seven product surfaces are postponed, and each renders **nothing at all** — no disabled control, no empty labelled box, no «скоро» marker. Their release-3 proof is an absence assertion in `020-scenarios.feature`, and each carries its own tracked Issue on the 020 parent.
+Six product surfaces are postponed, and each renders **nothing at all** — no disabled control, no empty labelled box, no «скоро» marker. Their release-3 proof is an absence assertion in `020-scenarios.feature`, and each carries its own tracked Issue on the 020 parent.
 
 | Deferred                                                                           | Clause  | Waits on                                                                                 | Release-3 render                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -231,10 +237,9 @@ Seven product surfaces are postponed, and each renders **nothing at all** — no
 | НМО check-in surface and outcome statement                                         | EARS-14 | feature 038                                                                              | НМО as a badge and a conditions-line value only                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Ticket and its QR                                                                  | EARS-15 | features 022 and 038                                                                     | address, map, «как добраться», seats — nothing else                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Post-event rating, review and F-020-4 А mini-survey                                | EARS-16 | wave 2 in the decided F-020-4 А shape                                                    | the 014 recording and materials only                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Event-level partner link                                                           | EARS-17 | feature 030 + 021's attribution clause                                                   | no attribution element, no marking field                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Registered-card cancel, add-to-calendar, pre-start reminder and «Мои события» link | EARS-6  | feature 005's wave-2 cancellation and its notifications, a calendar Stage A, feature 022 | the «Вы записаны» statement only — no other control **[Amended 2026-10-02 ([#2537](https://github.com/doctor-school/ds-platform/issues/2537)) — add to calendar leaves this deferral: the registered card carries «Вы записаны» plus feature 005 EARS-14's shared add-to-calendar control (an `.ics` download and a Google Calendar link, #2545); cancel, reminder and «Мои события» stay here. See [020 «Amendment — 2026-10-02»](./020-requirements-en.md).]** |
 
-The EARS-6 row is the deepest cut of the seven: release 3 ships the registered card at parity with what the Academy renders today (D-4) — the «Вы записаны» statement and nothing else. Cancellation waits on feature 005's wave-2 cancellation vertical and its notifications, the calendar affordance owes its own Stage A, no scheduling capability exists in the platform to back a reminder, and «Мои события» waits on feature 022; all four are tracked under [#2040](https://github.com/doctor-school/ds-platform/issues/2040) and promised nowhere on the page. **[Amended 2026-10-02 ([#2537](https://github.com/doctor-school/ds-platform/issues/2537)) — add to calendar leaves this deferral: the registered card carries «Вы записаны» plus feature 005 EARS-14's shared add-to-calendar control (an `.ics` download and a Google Calendar link, #2545); cancel, reminder and «Мои события» stay here. See [020 «Amendment — 2026-10-02»](./020-requirements-en.md).]**
+The EARS-6 row is the deepest cut of the six: release 3 ships the registered card at parity with what the Academy renders today (D-4) — the «Вы записаны» statement and nothing else. Cancellation waits on feature 005's wave-2 cancellation vertical and its notifications, the calendar affordance owes its own Stage A, no scheduling capability exists in the platform to back a reminder, and «Мои события» waits on feature 022; all four are tracked under [#2040](https://github.com/doctor-school/ds-platform/issues/2040) and promised nowhere on the page. **[Amended 2026-10-02 ([#2537](https://github.com/doctor-school/ds-platform/issues/2537)) — add to calendar leaves this deferral: the registered card carries «Вы записаны» plus feature 005 EARS-14's shared add-to-calendar control (an `.ics` download and a Google Calendar link, #2545); cancel, reminder and «Мои события» stay here. See [020 «Amendment — 2026-10-02»](./020-requirements-en.md).]**
 
 ## Amendment — 2026-10-21 — signed in on both storefronts through the sign-in host, one sign-out on both ([#3006](https://github.com/doctor-school/ds-platform/issues/3006))
 

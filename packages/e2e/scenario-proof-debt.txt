@@ -478,7 +478,6 @@
 020 | No feedback block ships in release 3
 020 | No live-эфир interaction ships in release 3
 020 | No next event of the school on this storefront leaves only the guest sign-in band
-020 | No partner attribution element ships in release 3
 020 | No points economy beyond the cost parameter ships in release 3
 020 | No ticket, QR or door scan ships in release 3
 020 | No НМО check-in surface ships in release 3

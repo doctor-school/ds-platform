@@ -20,7 +20,6 @@ function fields(over: Partial<EventFormFields> = {}): EventFormFields {
     startsAtMsk: "2024-05-01T10:00",
     durationMin: 60,
     description: "",
-    partnerRef: "",
     venue: "",
     specialtiesText: "",
     legacy: false,

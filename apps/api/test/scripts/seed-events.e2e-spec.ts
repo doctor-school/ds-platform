@@ -3,12 +3,18 @@ import { fileURLToPath } from "node:url";
 import {
   createDrizzle,
   eventExperts,
+  eventOrganisations,
   eventRecordings,
   events,
   experts,
+  organisations,
 } from "@ds/db";
-import { SEED_EVENT_KINDS, isGoldenVolumeUuid } from "@ds/db/seed/golden";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import {
+  SEED_EVENT_KINDS,
+  goldenPartnerId,
+  isGoldenVolumeUuid,
+} from "@ds/db/seed/golden";
+import { and, asc, eq, isNull, like, or } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   SEED_CONGRESS_EVENT_ID,
@@ -205,6 +211,70 @@ describe("scripts/seed-events (#1851)", () => {
     for (const slug of SEED_SPEAKER_SLUGS) {
       expect(await readSpeakers(slug), slug).toEqual(before.get(slug));
     }
+  }, 60_000);
+
+  // ADR-0016 design §2.17 (#4609) — the partner plate reads `event_organisations`.
+  it("020 EARS-17: every seed event is linked to one published golden organisation as its primary partner, and a re-run keeps the same links", async () => {
+    const readPartners = () =>
+      db
+        .select({
+          slug: events.slug,
+          linkId: eventOrganisations.id,
+          version: eventOrganisations.version,
+          organisationId: eventOrganisations.organisationId,
+          isPrimary: eventOrganisations.isPrimary,
+          organisationStatus: organisations.status,
+        })
+        .from(events)
+        .leftJoin(
+          eventOrganisations,
+          and(
+            eq(eventOrganisations.eventId, events.id),
+            eq(eventOrganisations.status, "active"),
+          ),
+        )
+        .leftJoin(
+          organisations,
+          eq(organisations.id, eventOrganisations.organisationId),
+        )
+        .where(
+          or(
+            like(events.slug, "seed-005-%"),
+            like(events.slug, "seed-006-%"),
+            like(events.slug, "seed-014-%"),
+            eq(events.slug, SEED_CONGRESS_EVENT_SLUG),
+          ),
+        )
+        .orderBy(asc(events.slug));
+    const before = await readPartners();
+    expect(before.length).toBeGreaterThan(0);
+    expect(new Set(before.map((row) => row.slug)).size).toBe(before.length);
+    for (const row of before) {
+      expect(row, row.slug).toMatchObject({
+        organisationId: goldenPartnerId(0),
+        isPrimary: true,
+        organisationStatus: "published",
+      });
+    }
+
+    await seedEvents();
+
+    expect(await readPartners()).toEqual(before);
+
+    // A retired link is restored in place, never doubled.
+    const congressLink = before.find(
+      (row) => row.slug === SEED_CONGRESS_EVENT_SLUG,
+    )!;
+    await db
+      .update(eventOrganisations)
+      .set({ status: "retired", deletedAt: new Date() })
+      .where(eq(eventOrganisations.id, congressLink.linkId!));
+    await seedEvents();
+    expect(await readPartners()).toEqual(
+      before.map((row) =>
+        row === congressLink ? { ...row, version: row.version! + 1 } : row,
+      ),
+    );
   }, 60_000);
 
   it("014 EARS-7: the preparing fixture is an ended event with a committed readiness day and no published recording", async () => {

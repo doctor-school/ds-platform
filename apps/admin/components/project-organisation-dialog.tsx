@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { useCustomMutation, useOne } from "@refinedev/core";
+import { useCustom, useCustomMutation, useOne } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -28,9 +28,13 @@ import {
 import { Combobox } from "@ds/design-system/blocks";
 import {
   PROJECT_ORGANISATION_NOTE_MAX,
+  type CreateEventPartnerRequest,
   type CreateProjectPartnerRequest,
+  type EventPartnerAdminDetail,
   type OrganisationAdminDetail,
+  type PartnershipLevelList,
   type ProjectPartnerAdminDetail,
+  type UpdateEventPartnerRequest,
   type UpdateProjectPartnerRequest,
 } from "@ds/schemas";
 import { RelationshipEndpointPicker } from "@/components/relationship-endpoint-picker";
@@ -40,12 +44,18 @@ import {
 } from "@/lib/project-organisation-refusal";
 import { useRelationshipCombobox } from "@/lib/use-relationship-combobox";
 import { useRelationshipOccupancy } from "@/lib/use-relationship-occupancy";
-import { projectPartnersUrl } from "@/providers/data-provider";
+import {
+  eventPartnersUrl,
+  partnershipLevelsUrl,
+  projectPartnersUrl,
+} from "@/providers/data-provider";
 
 interface Values {
   /** The endpoint chosen on an add: the organisation (project page) or the project (organisation page). */
   endpointId: string;
   roleId: string;
+  /** The partnership level — event links only (ADR-0016 design §2.17); "" = none. */
+  levelId: string;
   note: string;
   isPrimary: boolean;
 }
@@ -54,6 +64,7 @@ interface Values {
 const FIELD_OF: Record<ProjectOrganisationField, keyof Values> = {
   organisation: "endpointId",
   role: "roleId",
+  level: "levelId",
   note: "note",
   investor: "isPrimary",
 };
@@ -76,6 +87,11 @@ const FIELD_OF: Record<ProjectOrganisationField, keyof Values> = {
  * Every refusal the operator can fix is shown on its field (see
  * `projectOrganisationRefusal`); a stale edit is the one dialog-level notice,
  * and it offers a reload instead of a retry.
+ *
+ * The SAME dialog adds and edits an EVENT's partners (`mode="event"`, ADR-0016
+ * design §2.17, #4609): the event is the fixed endpoint, the organisation is
+ * picked from «Организации» exactly as on the project page, and the link also
+ * carries a partnership level. Its copy is read from `eventPartners`.
  */
 export function ProjectOrganisationDialog({
   mode,
@@ -86,11 +102,11 @@ export function ProjectOrganisationDialog({
   onReload,
 }: {
   /** Which endpoint the page stands on. */
-  mode: "project" | "partner";
-  /** The id of that fixed endpoint (the project, or the organisation). */
+  mode: "project" | "partner" | "event";
+  /** The id of that fixed endpoint (the project, the organisation or the event). */
   fixedId: string;
   /** Present → edit this link; absent → add a new one. */
-  row?: ProjectPartnerAdminDetail;
+  row?: ProjectPartnerAdminDetail | EventPartnerAdminDetail;
   /** Endpoints already linked (any state): an add does not offer them again. */
   linkedIds?: string[];
   onSaved: (toastKey: string) => void;
@@ -98,6 +114,8 @@ export function ProjectOrganisationDialog({
   onReload: () => void;
 }) {
   const t = useTranslations();
+  const isEvent = mode === "event";
+  const ns = isEvent ? "eventPartners" : "projectPartners";
   const [open, setOpen] = useState(false);
   const [banner, setBanner] = useState<{ key: string; stale: boolean } | null>(
     null,
@@ -108,17 +126,20 @@ export function ProjectOrganisationDialog({
     defaultValues: {
       endpointId: "",
       roleId: row?.roleId ?? "",
+      levelId: levelOf(row),
       note: row?.note ?? "",
       isPrimary: row?.isPrimary ?? false,
     },
   });
   const endpointId = form.watch("endpointId");
   const roleId = form.watch("roleId");
+  const levelId = form.watch("levelId");
   const note = form.watch("note");
   const isPrimary = form.watch("isPrimary");
 
-  const projectId =
-    mode === "project" ? fixedId : (row?.projectId ?? endpointId);
+  // The owning endpoint (project or event) whose single primary mark is checked.
+  const ownerId =
+    mode === "partner" ? (row ? ownerIdOf(row) : endpointId) : fixedId;
   const organisationId =
     mode === "partner" ? fixedId : (row?.partnerId ?? endpointId);
 
@@ -138,24 +159,46 @@ export function ProjectOrganisationDialog({
       ? { id: row.roleId, title: row.roleTitle }
       : null;
 
-  // Who holds «Инвестор проекта» on the project now — at most one active row.
-  const occupancy = useRelationshipOccupancy<ProjectPartnerAdminDetail>(
-    projectPartnersUrl.list({
-      projectId,
-      isPrimary: true,
-      status: "active",
-      pageSize: 1,
-    }),
-    open && projectId.length > 0,
+  // Who holds the primary mark on the project (event) now — at most one active row.
+  const occupancy = useRelationshipOccupancy<
+    ProjectPartnerAdminDetail | EventPartnerAdminDetail
+  >(
+    isEvent
+      ? eventPartnersUrl.list({
+          eventId: ownerId,
+          isPrimary: true,
+          status: "active",
+          pageSize: 1,
+        })
+      : projectPartnersUrl.list({
+          projectId: ownerId,
+          isPrimary: true,
+          status: "active",
+          pageSize: 1,
+        }),
+    open && ownerId.length > 0,
   );
+  // The partnership levels (event links only), in their book order.
+  const { query: levelsQuery } = useCustom<PartnershipLevelList>({
+    url: partnershipLevelsUrl.list(),
+    method: "get",
+    queryOptions: { enabled: open && isEvent },
+    errorNotification: false,
+  });
+  const levels = levelsQuery.data?.data.data ?? [];
+  const keptLevel =
+    row && "partnershipLevelId" in row && row.partnershipLevelId
+      ? levels.some((level) => level.id === row.partnershipLevelId)
+        ? null
+        : { id: row.partnershipLevelId, title: row.partnershipLevelTitle ?? "" }
+      : null;
   const investor =
     occupancy.incumbent && occupancy.incumbent.id !== row?.id
       ? occupancy.incumbent
       : null;
 
-  const testId = row
-    ? `project-organisation-edit-${row.id}`
-    : "project-organisation-add";
+  const prefix = isEvent ? "event-organisation" : "project-organisation";
+  const testId = row ? `${prefix}-edit-${row.id}` : `${prefix}-add`;
   const rolesReady =
     organisationId.length > 0 &&
     !organisationQuery.isLoading &&
@@ -165,6 +208,7 @@ export function ProjectOrganisationDialog({
     form.reset({
       endpointId: "",
       roleId: row?.roleId ?? "",
+      levelId: levelOf(row),
       note: row?.note ?? "",
       isPrimary: row?.isPrimary ?? false,
     });
@@ -175,6 +219,7 @@ export function ProjectOrganisationDialog({
     const refusal = projectOrganisationRefusal(error, {
       action: row ? "edit" : "create",
       askedInvestor,
+      namespace: ns,
     });
     if (refusal.field === null) {
       setBanner({ key: refusal.key, stale: refusal.stale });
@@ -183,7 +228,7 @@ export function ProjectOrganisationDialog({
     // On the organisation page the chosen endpoint is a PROJECT: a 404 there is
     // not «организация снята», so it stays a dialog-level sentence.
     if (refusal.field === "organisation" && mode === "partner") {
-      setBanner({ key: "projectPartners.errors.notFound", stale: false });
+      setBanner({ key: `${ns}.errors.notFound`, stale: false });
       return;
     }
     let message = t(refusal.key);
@@ -193,10 +238,10 @@ export function ProjectOrganisationDialog({
       const fresh = await occupancy.refetch();
       const holder = fresh.data?.data.data[0];
       message = holder
-        ? t("projectPartners.errors.investorTaken", {
+        ? t(`${ns}.errors.investorTaken`, {
             name: holder.partnerTitle,
           })
-        : t("projectPartners.errors.investorTakenUnnamed");
+        : t(`${ns}.errors.investorTakenUnnamed`);
     }
     form.setError(FIELD_OF[refusal.field], { type: "server", message });
   }
@@ -205,6 +250,29 @@ export function ProjectOrganisationDialog({
     setBanner(null);
     form.clearErrors();
     const trimmedNote = values.note.trim();
+    const nextLevel = values.levelId.length > 0 ? values.levelId : null;
+    if (!row && isEvent) {
+      const body: CreateEventPartnerRequest = {
+        eventId: fixedId,
+        partnerId: values.endpointId,
+        roleId: values.roleId,
+        partnershipLevelId: nextLevel,
+        note: trimmedNote.length > 0 ? trimmedNote : null,
+        isPrimary: values.isPrimary,
+      };
+      mutate(
+        { url: eventPartnersUrl.collection(), method: "post", values: body },
+        {
+          onSuccess: () => {
+            setOpen(false);
+            reset();
+            onSaved(`${ns}.toast.linked`);
+          },
+          onError: (error) => void refuse(error, values.isPrimary),
+        },
+      );
+      return;
+    }
     if (!row) {
       const body: CreateProjectPartnerRequest = {
         projectId: mode === "project" ? fixedId : values.endpointId,
@@ -227,8 +295,11 @@ export function ProjectOrganisationDialog({
       return;
     }
     const nextNote = trimmedNote.length > 0 ? trimmedNote : null;
-    const body: UpdateProjectPartnerRequest = {
+    const body: UpdateProjectPartnerRequest | UpdateEventPartnerRequest = {
       ...(values.roleId !== row.roleId ? { roleId: values.roleId } : {}),
+      ...(isEvent && nextLevel !== (levelOf(row) || null)
+        ? { partnershipLevelId: nextLevel }
+        : {}),
       ...(nextNote !== row.note ? { note: nextNote } : {}),
       ...(values.isPrimary !== row.isPrimary
         ? { isPrimary: values.isPrimary }
@@ -236,7 +307,7 @@ export function ProjectOrganisationDialog({
     };
     mutate(
       {
-        url: projectPartnersUrl.row(row.id),
+        url: (isEvent ? eventPartnersUrl : projectPartnersUrl).row(row.id),
         method: "patch",
         values: body,
         meta: { version: row.version },
@@ -244,7 +315,7 @@ export function ProjectOrganisationDialog({
       {
         onSuccess: () => {
           setOpen(false);
-          onSaved("projectPartners.toast.edited");
+          onSaved(`${ns}.toast.edited`);
         },
         onError: (error) =>
           void refuse(error, values.isPrimary && !row.isPrimary),
@@ -255,6 +326,7 @@ export function ProjectOrganisationDialog({
   const unchanged =
     row !== undefined &&
     roleId === row.roleId &&
+    levelId === levelOf(row) &&
     (note.trim() || null) === row.note &&
     isPrimary === row.isPrimary;
   const submitDisabled =
@@ -277,24 +349,23 @@ export function ProjectOrganisationDialog({
           data-testid={testId}
         >
           {row
-            ? t("projectPartners.action.edit")
-            : t(`projectPartners.action.add.${mode}`)}
+            ? t(`${ns}.action.edit`)
+            : t(`${ns}.action.add.${mode}`)}
         </Button>
       </DialogTrigger>
       <DialogContent data-testid={`${testId}-dialog`}>
         <DialogHeader>
           <DialogTitle>
             {row
-              ? t("projectPartners.dialog.editTitle")
-              : t(`projectPartners.dialog.addTitle.${mode}`)}
+              ? t(`${ns}.dialog.editTitle`)
+              : t(`${ns}.dialog.addTitle.${mode}`)}
           </DialogTitle>
           <DialogDescription>
             {row
-              ? t(`projectPartners.dialog.editDescription.${mode}`, {
-                  name:
-                    mode === "project" ? row.partnerTitle : row.projectTitle,
+              ? t(`${ns}.dialog.editDescription.${mode}`, {
+                  name: mode === "partner" ? ownerTitleOf(row) : row.partnerTitle,
                 })
-              : t(`projectPartners.dialog.addDescription.${mode}`)}
+              : t(`${ns}.dialog.addDescription.${mode}`)}
           </DialogDescription>
         </DialogHeader>
 
@@ -315,7 +386,7 @@ export function ProjectOrganisationDialog({
                       onReload();
                     }}
                   >
-                    {t("projectPartners.action.reload")}
+                    {t(`${ns}.action.reload`)}
                   </Button>
                 </div>
               ) : null}
@@ -330,12 +401,14 @@ export function ProjectOrganisationDialog({
             noValidate
             onSubmit={form.handleSubmit(submit)}
           >
-            {row ? null : mode === "project" ? (
+            {row ? null : mode !== "partner" ? (
               <FormField
                 control={form.control}
                 name="endpointId"
                 render={({ field }) => (
                   <OrganisationField
+                    ns={ns}
+                    prefix={prefix}
                     value={field.value}
                     excludedIds={linkedIds}
                     onChange={(next) => {
@@ -388,7 +461,7 @@ export function ProjectOrganisationDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel htmlFor={`${testId}-role`}>
-                    {t("projectPartners.fields.role")}
+                    {t(`${ns}.fields.role`)}
                   </FormLabel>
                   <FormControl>
                     <NativeSelect
@@ -398,11 +471,11 @@ export function ProjectOrganisationDialog({
                       {...field}
                     >
                       <option value="">
-                        {t("projectPartners.fields.rolePlaceholder")}
+                        {t(`${ns}.fields.rolePlaceholder`)}
                       </option>
                       {keptRole ? (
                         <option value={keptRole.id}>
-                          {t("projectPartners.fields.roleKept", {
+                          {t(`${ns}.fields.roleKept`, {
                             title: keptRole.title,
                           })}
                         </option>
@@ -416,18 +489,59 @@ export function ProjectOrganisationDialog({
                   </FormControl>
                   <FormMessage data-testid={`${testId}-role-hint`}>
                     {organisationId.length === 0
-                      ? t("projectPartners.fields.roleNeedsOrganisation")
+                      ? t(`${ns}.fields.roleNeedsOrganisation`)
                       : organisationQuery.isLoading
                         ? t("common.loading")
                         : organisationQuery.isError
-                          ? t("projectPartners.errors.rolesLoadFailed")
+                          ? t(`${ns}.errors.rolesLoadFailed`)
                           : activeRoles.length === 0
-                            ? t("projectPartners.fields.noRoles")
-                            : t("projectPartners.fields.roleHint")}
+                            ? t(`${ns}.fields.noRoles`)
+                            : t(`${ns}.fields.roleHint`)}
                   </FormMessage>
                 </FormItem>
               )}
             />
+
+            {isEvent ? (
+              <FormField
+                control={form.control}
+                name="levelId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel htmlFor={`${testId}-level`}>
+                      {t(`${ns}.fields.level`)}
+                    </FormLabel>
+                    <FormControl>
+                      <NativeSelect
+                        id={`${testId}-level`}
+                        data-testid={`${testId}-level`}
+                        disabled={levelsQuery.isLoading || levelsQuery.isError}
+                        {...field}
+                      >
+                        <option value="">{t(`${ns}.fields.levelNone`)}</option>
+                        {keptLevel ? (
+                          <option value={keptLevel.id}>
+                            {t(`${ns}.fields.levelKept`, {
+                              title: keptLevel.title,
+                            })}
+                          </option>
+                        ) : null}
+                        {levels.map((level) => (
+                          <option key={level.id} value={level.id}>
+                            {level.title}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </FormControl>
+                    <FormMessage data-testid={`${testId}-level-hint`}>
+                      {levelsQuery.isError
+                        ? t(`${ns}.errors.levelsLoadFailed`)
+                        : t(`${ns}.fields.levelHint`)}
+                    </FormMessage>
+                  </FormItem>
+                )}
+              />
+            ) : null}
 
             <FormField
               control={form.control}
@@ -435,7 +549,7 @@ export function ProjectOrganisationDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel htmlFor={`${testId}-note`}>
-                    {t("projectPartners.fields.note")}
+                    {t(`${ns}.fields.note`)}
                   </FormLabel>
                   <FormControl>
                     <Textarea
@@ -445,10 +559,10 @@ export function ProjectOrganisationDialog({
                       maxLength={PROJECT_ORGANISATION_NOTE_MAX}
                       formatCounter={(remaining) =>
                         remaining < 0
-                          ? t("projectPartners.fields.noteCounterOver", {
+                          ? t(`${ns}.fields.noteCounterOver`, {
                               count: Math.abs(remaining),
                             })
-                          : t("projectPartners.fields.noteCounter", {
+                          : t(`${ns}.fields.noteCounter`, {
                               count: remaining,
                             })
                       }
@@ -456,7 +570,7 @@ export function ProjectOrganisationDialog({
                     />
                   </FormControl>
                   <FormMessage data-testid={`${testId}-note-hint`}>
-                    {t("projectPartners.fields.noteHint")}
+                    {t(`${ns}.fields.noteHint`)}
                   </FormMessage>
                 </FormItem>
               )}
@@ -479,22 +593,22 @@ export function ProjectOrganisationDialog({
                       // offered — unless this row is already asking for it, so
                       // the operator can still take the tick off.
                       disabled={
-                        projectId.length === 0 ||
+                        ownerId.length === 0 ||
                         occupancy.isFetching ||
                         (investor !== null && !field.value)
                       }
                     >
-                      {t("projectPartners.fields.isPrimary")}
+                      {t(`${ns}.fields.isPrimary`)}
                     </Checkbox>
                   </FormControl>
                   <FormMessage data-testid={`${testId}-investor-hint`}>
                     {investor
-                      ? t("projectPartners.fields.investorHeldBy", {
+                      ? t(`${ns}.fields.investorHeldBy`, {
                           name: investor.partnerTitle,
                         })
                       : occupancy.isError
-                        ? t("projectPartners.errors.investorCheckFailed")
-                        : t("projectPartners.fields.investorHint")}
+                        ? t(`${ns}.errors.investorCheckFailed`)
+                        : t(`${ns}.fields.investorHint`)}
                   </FormMessage>
                 </FormItem>
               )}
@@ -519,7 +633,7 @@ export function ProjectOrganisationDialog({
               >
                 {row
                   ? t("common.save")
-                  : t(`projectPartners.action.add.${mode}`)}
+                  : t(`${ns}.action.add.${mode}`)}
               </Button>
             </div>
           </form>
@@ -531,15 +645,24 @@ export function ProjectOrganisationDialog({
 
 /** The registry `Combobox` of non-retired organisations (project page add). */
 function OrganisationField({
+  ns,
+  prefix,
   value,
   excludedIds,
   onChange,
 }: {
+  ns: "projectPartners" | "eventPartners";
+  prefix: string;
   value: string;
   excludedIds: string[];
   onChange: (next: string) => void;
 }) {
   const t = useTranslations();
+  // The picker keeps its shipped id on the project page; the event page's twin.
+  const comboboxId =
+    ns === "eventPartners"
+      ? "event-partner-link-combobox"
+      : "project-partner-link-combobox";
   const picker = useRelationshipCombobox({
     resource: "organisations",
     excludedIds,
@@ -547,11 +670,11 @@ function OrganisationField({
   });
   return (
     <FormItem>
-      <FormLabel htmlFor="project-partner-link-combobox">
-        {t("projectPartners.fields.partner")}
+      <FormLabel htmlFor={comboboxId}>
+        {t(`${ns}.fields.partner`)}
       </FormLabel>
       <Combobox
-        id="project-partner-link-combobox"
+        id={comboboxId}
         options={picker.options}
         value={value || null}
         onValueChange={(next) => {
@@ -566,20 +689,40 @@ function OrganisationField({
         loadMoreLabel={t("relationshipEndpointPicker.loadMore")}
         loadingMoreLabel={t("relationshipEndpointPicker.loadingMore")}
         loadMoreErrorLabel={t("relationshipEndpointPicker.retryLoadMore")}
-        placeholder={t("projectPartners.fields.partnerPlaceholder")}
-        searchLabel={t("projectPartners.fields.search")}
-        searchPlaceholder={t("projectPartners.fields.searchPlaceholder")}
+        placeholder={t(`${ns}.fields.partnerPlaceholder`)}
+        searchLabel={t(`${ns}.fields.search`)}
+        searchPlaceholder={t(`${ns}.fields.searchPlaceholder`)}
         emptyLabel={
           picker.isLoading
             ? t("common.loading")
             : picker.isError
               ? t("relationshipEndpointPicker.loadFailed")
-              : t("projectPartners.fields.noOptions")
+              : t(`${ns}.fields.noOptions`)
         }
         showSearch
-        aria-label={t("projectPartners.fields.partner")}
+        aria-label={t(`${ns}.fields.partner`)}
       />
-      <FormMessage data-testid="project-organisation-add-organisation-hint" />
+      <FormMessage data-testid={`${prefix}-add-organisation-hint`} />
     </FormItem>
   );
+}
+
+/** The link's partnership level as a select value ("" = none; project links have none). */
+function levelOf(
+  row: ProjectPartnerAdminDetail | EventPartnerAdminDetail | undefined,
+): string {
+  return row && "partnershipLevelId" in row
+    ? (row.partnershipLevelId ?? "")
+    : "";
+}
+
+/** The owning endpoint of a link: its project, or its event. */
+function ownerIdOf(row: ProjectPartnerAdminDetail | EventPartnerAdminDetail) {
+  return "projectId" in row ? row.projectId : row.eventId;
+}
+
+function ownerTitleOf(
+  row: ProjectPartnerAdminDetail | EventPartnerAdminDetail,
+) {
+  return "projectTitle" in row ? row.projectTitle : row.eventTitle;
 }

@@ -743,6 +743,13 @@
       "when": 1797947494652,
       "tag": "0106_4960_lesson_seen_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797950243608,
+      "tag": "0107_4609_drop_event_partner_ref",
+      "breakpoints": true
     }
   ]
 }

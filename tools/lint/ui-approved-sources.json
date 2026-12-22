@@ -941,6 +941,26 @@
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/4719#issuecomment-7761890339"
       ]
+    },
+    "feature-020-event-partners-admin-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/app/events/[id]/page.tsx",
+        "apps/admin/components/event-form.tsx",
+        "apps/admin/components/project-organisation-dialog.tsx",
+        "apps/admin/components/project-partners-panel.tsx",
+        "apps/admin/messages/ru.json"
+      ],
+      "states": [
+        "event-partners-empty",
+        "event-partner-dialog",
+        "event-partners-rows",
+        "event-partner-refused",
+        "event-form-without-partner-text"
+      ],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/4609#issuecomment-7937065605"
+      ]
     }
   }
 }

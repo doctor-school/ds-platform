@@ -32,6 +32,8 @@ export const COMMON_GIVEN_MIN_RATIO = 5;
 export const RARE_GIVEN_MAX_PEOPLE = 2;
 /** … or when it stands as a surname at least this many times more often than as a given name. */
 export const SURNAME_MIN_RATIO = 5;
+/** A word with a man's patronymic ending is a surname only when at least this many people carry it as one. */
+export const PATRONYMIC_SURNAME_MIN_PEOPLE = 3;
 
 /** A given name is a woman's when at least this many people carry it with a woman's patronymic, and this many times more than with a man's. */
 export const WOMAN_GIVEN_MIN = 5;
@@ -152,20 +154,21 @@ function isNotHers(
 }
 
 /**
- * A word with a patronymic's ending beside a given name is a surname when it
- * cannot be the patronymic, or when people carry it as a surname and hardly
- * anybody as a patronymic.
+ * A word with a man's patronymic ending beside a given name is a surname when
+ * it cannot be the patronymic, or when enough people carry it as a surname and
+ * hardly anybody as a patronymic. A woman's ending is no surname.
  */
 function isSurname(
   evidence: NameEvidence,
   given: string,
   word: string,
 ): boolean {
-  if (!isPatronymic(word)) return false;
+  if (!isPatronymic(word) || patronymicGender(word) !== "male") return false;
   const c = evidence.get(key(word)) ?? NONE;
   return (
     isNotHers(evidence, given, word) ||
-    (c.surname > 0 && c.surname >= SURNAME_MIN_RATIO * c.patronymic)
+    (c.surname >= PATRONYMIC_SURNAME_MIN_PEOPLE &&
+      c.surname >= SURNAME_MIN_RATIO * c.patronymic)
   );
 }
 

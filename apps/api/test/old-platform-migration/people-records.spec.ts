@@ -193,25 +193,34 @@ describe("#4895 value rule name-shift", () => {
     }
   });
 
-  it("#4895: a word with a patronymic's ending that people carry as a surname and hardly as a patronymic is the surname; an exchanged record is no such carrier", () => {
-    const typed = name("Лука", "Пробкович");
-    const turned = (...others: FullName[]) =>
+  it("#4895: a word with a man's ending that at least 3 people carry as a surname and hardly anybody as a patronymic is the surname; an exchanged record is no such carrier", () => {
+    const turned = (word: string, ...others: FullName[]) =>
       nameOrder(
-        typed,
+        name("Лука", word),
         evidenceOf([
           ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => name(`Тестов${i}`, "Лука")),
           ...others,
         ]),
       ).result;
-    const surname = name("Пробкович", "Фома", "Тестович");
+    const carriers = (n: number, word = "Пробкович") =>
+      times(n, () => name(word, "Фома", "Тестович"));
     const patronymic = name("Тестов", "Фома", "Пробкович");
-    expect(turned(surname)).toEqual(name("Пробкович", "Лука"));
-    expect(turned()).toBe(typed);
-    expect(turned(surname, patronymic)).toBe(typed);
+    const surname = name("Пробкович", "Лука");
+    const asWritten = name("Лука", "Пробкович");
+    expect(turned("Пробкович", ...carriers(3))).toEqual(surname);
+    // Too few carriers say nothing, even with no patronymic against them.
+    expect(turned("Пробкович", ...carriers(2))).toEqual(asWritten);
+    expect(turned("Пробкович", ...carriers(4), patronymic)).toEqual(asWritten);
     expect(
-      turned(...times(SURNAME_MIN_RATIO, () => surname), patronymic),
-    ).toEqual(name("Пробкович", "Лука"));
-    expect(turned(name("Пробкович", "Фома", "Тестов"))).toBe(typed);
+      turned("Пробкович", ...carriers(SURNAME_MIN_RATIO), patronymic),
+    ).toEqual(surname);
+    expect(
+      turned("Пробкович", ...times(3, () => name("Пробкович", "Фома", "Тест"))),
+    ).toEqual(asWritten);
+    // A woman's ending is no surname, however many records say so.
+    expect(turned("Пробовна", ...carriers(9, "Пробовна"))).toEqual(
+      name("Лука", "Пробовна"),
+    );
   });
 
   it("#4895: the rule runs over the whole input and is counted", () => {

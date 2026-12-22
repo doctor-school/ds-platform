@@ -102,7 +102,7 @@ async function eventsById(
 /**
  * The lesson's event rows after the change, or a field error naming why not.
  * WHILE a lesson published before is hidden, what it requires stays as it is
- * (EARS-65): the change would be judged on the course without that lesson.
+ * (EARS-65).
  */
 export async function planLessonEventChange(
   db: Handle,

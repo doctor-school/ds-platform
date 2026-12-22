@@ -5,6 +5,7 @@ import {
   changedSettings,
   diffEvaluations,
   finishRuleChange,
+  holdForHidden,
   matchesProjection,
   movedByChange,
   resumeRuleChanges,
@@ -60,6 +61,49 @@ describe("024 rule change — the recompute's diff", () => {
       lostDone: [],
       gainedDone: false,
     });
+  });
+});
+
+describe("024 rule change — WHILE a once-published lesson is hidden", () => {
+  const of = (module: "done" | "current", course: "done" | "current") => ({
+    ...evaluation({
+      step: { status: "done" },
+      lesson: { status: "done" },
+      module: { status: module },
+      course: { status: course },
+    }),
+    kinds: new Map([
+      ["step", "step"],
+      ["lesson", "lesson"],
+      ["module", "module"],
+      ["course", "course"],
+    ] as const),
+  });
+  const statuses = (e: LearningEvaluation) =>
+    Object.fromEntries([...e.states].map(([id, s]) => [id, s.status]));
+
+  it("EARS-31: a module and a course only the hidden lesson keeps from done are held, the visible lesson is not", () => {
+    const held = holdForHidden(
+      of("done", "done"),
+      of("current", "current"),
+      new Set(),
+    );
+    expect(statuses(held)).toEqual({
+      step: "done",
+      lesson: "done",
+      module: "current",
+      course: "current",
+    });
+  });
+
+  it("EARS-31: what the doctor finished by their own step stays, and nothing the visible course lacks is given", () => {
+    const visible = of("done", "current");
+    expect(
+      holdForHidden(visible, of("current", "current"), new Set(["module"])),
+    ).toEqual(visible);
+    expect(holdForHidden(visible, of("done", "done"), new Set())).toEqual(
+      visible,
+    );
   });
 });
 

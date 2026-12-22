@@ -84,8 +84,7 @@ export interface LoadedCourse {
  */
 export const requirementsInForce = (
   lesson: Pick<LearningLessonRow, "state" | "firstPublishedAt">,
-): boolean =>
-  lesson.state === "published" || lesson.firstPublishedAt !== null;
+): boolean => lesson.state === "published" || lesson.firstPublishedAt !== null;
 
 /**
  * The ONE server evaluation of a loaded course: its tree with the required
@@ -133,6 +132,43 @@ export async function loadCourseTree(
   return loaded!;
 }
 
+/** A course as a rule change judges it (EARS-31). */
+export interface CourseInForce {
+  /** What the doctors see: {@link loadCourseTree} with `doctorView`. */
+  visible: LoadedCourse;
+  /** The same with its once-published hidden lessons; `visible` itself where it has none. */
+  whole: LoadedCourse;
+}
+
+/** EARS-31 — the course for a rule change, in one read. */
+export async function loadCourseInForce(
+  db: Handle,
+  course: LearningCourseRow,
+): Promise<CourseInForce> {
+  const [loaded] = await loadCourseTrees(db, [course], true, true);
+  const whole = loaded!;
+  const lessons = whole.lessons.filter((l) => l.state === "published");
+  if (lessons.length === whole.lessons.length) return { visible: whole, whole };
+  const shown = new Set(lessons.map((l) => l.id));
+  return {
+    whole,
+    visible: {
+      ...whole,
+      lessons,
+      steps: whole.steps.filter((s) => shown.has(s.lessonId)),
+      model: {
+        ...whole.model,
+        modules: whole.model.modules
+          .map((m) => ({
+            ...m,
+            lessons: m.lessons.filter((l) => shown.has(l.id)),
+          }))
+          .filter((m) => m.lessons.length > 0),
+      },
+    },
+  };
+}
+
 /**
  * The trees of several courses in three reads (modules, lessons, steps), in
  * the order given — the 023 school read loads all its courses at once
@@ -142,6 +178,8 @@ export async function loadCourseTrees(
   db: Handle,
   courses: readonly LearningCourseRow[],
   doctorView: boolean,
+  /** With `doctorView`: keep the once-published hidden lessons too ({@link loadCourseInForce}). */
+  withHidden = false,
 ): Promise<LoadedCourse[]> {
   if (courses.length === 0) return [];
   const modules = await db
@@ -176,9 +214,10 @@ export async function loadCourseTrees(
             asc(learningLessons.position),
             asc(learningLessons.createdAt),
           );
-  const lessons = doctorView
-    ? inForce.filter((l) => l.state === "published")
-    : inForce;
+  const lessons =
+    doctorView && !withHidden
+      ? inForce.filter((l) => l.state === "published")
+      : inForce;
   const lessonIds = lessons.map((l) => l.id);
   const steps =
     lessonIds.length === 0

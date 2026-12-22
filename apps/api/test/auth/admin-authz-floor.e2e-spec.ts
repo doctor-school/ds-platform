@@ -1607,7 +1607,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     /**
      * Headers for an established, MFA-verified admin session (the allowed
      * principal), additionally holding `extraRoles` — `superadmin` (049 EARS-3)
-     * or `learning_rules_editor` (024 EARS-30) for the rows only they reach.
+     * or `learning_rules_editor` (024 EARS-30, EARS-65) for the rows only they reach.
      */
     async function adminHeadersFor(
       prefix: string,
@@ -1869,7 +1869,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
         // reusing one session would make later routes fail for reasons that are
         // not the floor.
         // A superadministrator for the `[superadmin]` rows (049 EARS-3); a
-        // rules editor for the rows only it reaches (024 EARS-30).
+        // rules editor for the rows only it reaches (024 EARS-30, and EARS-65 for
+        // the mark by hand).
         const { headers } = await adminHeadersFor(
           "ok",
           SUPERADMIN_ONLY.has(route.endpoint)

@@ -329,10 +329,10 @@ async function insertEvent(audit: AuditWorld): Promise<void> {
   const [row] = await audit.query<{ row: JsonRow & { id: string } }>(
     `INSERT INTO events
        (slug, title, school, starts_at, duration_min, description, specialties,
-        partner_ref, venue, program_pdf_ref, kind_id, audience,
+        venue, program_pdf_ref, kind_id, audience,
         participation_format, seats_left, recording_expected_by)
      VALUES ($1, 'Audit original title', 'audit-contract', now() + interval '1 day',
-             75, 'Full audit fixture', ARRAY['audit-specialty'], 'audit-partner',
+             75, 'Full audit fixture', ARRAY['audit-specialty'],
              'audit-venue', 'audit-contract/program.pdf',
              (SELECT id FROM event_kinds WHERE 'online' = ANY(allowed_formats)
                AND status = 'published' ORDER BY slug LIMIT 1),

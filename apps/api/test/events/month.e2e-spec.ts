@@ -70,8 +70,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await pool.query(
         `INSERT INTO events
            (id, slug, title, school, starts_at, duration_min, description,
-            specialties, partner_ref, program_pdf_ref, state, kind_id, audience)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, ${eventClassificationSql(opts.audience)})`,
+            specialties, program_pdf_ref, state, kind_id, audience)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, ${eventClassificationSql(opts.audience)})`,
         [
           id,
           slug,
@@ -81,7 +81,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
           90,
           "Разбор клинических случаев.",
           ["traumatology", "orthopedics"],
-          "sponsor:acme-pharma",
           null,
           opts.state,
         ],

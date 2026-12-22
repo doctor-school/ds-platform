@@ -231,7 +231,7 @@ export async function bootCongress(title: string) {
       pathToFileURL(resolve(root, "packages/db/dist/seed/golden/index.js")).href
     );
     await pool.query(
-      `INSERT INTO events(id,slug,title,school,starts_at,duration_min,description,specialties,partner_ref,state,venue,kind_id,audience,participation_format) VALUES($1,$2,'Конгресс-2027','Конгресс','2027-04-23T06:00:00Z',480,'Ежегодный конгресс',ARRAY['cardiology'],'sponsor:congress','published','Москва, тестовая площадка',$3,'experts','offline')`,
+      `INSERT INTO events(id,slug,title,school,starts_at,duration_min,description,specialties,state,venue,kind_id,audience,participation_format) VALUES($1,$2,'Конгресс-2027','Конгресс','2027-04-23T06:00:00Z',480,'Ежегодный конгресс',ARRAY['cardiology'],'published','Москва, тестовая площадка',$3,'experts','offline')`,
       [
         eventId,
         `congress-${expected}-${eventId}`,

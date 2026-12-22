@@ -658,7 +658,6 @@ export class EventsService {
       durationMin: input.durationMin,
       description: input.description,
       specialties: input.specialties,
-      partnerRef: input.partnerRef ?? null,
       // #2517 — a blank venue is stored as "no venue", never as "".
       venue: input.venue || null,
       programPdfRef,
@@ -729,7 +728,6 @@ export class EventsService {
       durationMin: e.durationMin,
       description: e.description,
       specialties: e.specialties,
-      partnerRef: e.partnerRef,
       venue: e.venue,
       kindId: e.kindId,
       participationFormat: e.participationFormat,
@@ -759,7 +757,6 @@ export class EventsService {
           durationMin: fields.durationMin,
           description: fields.description,
           specialties: fields.specialties,
-          partnerRef: fields.partnerRef ?? null,
           venue: fields.venue || null,
           programPdfRef,
           state: "draft",
@@ -840,7 +837,7 @@ export class EventsService {
    * EARS-7). An edit to a `hidden` event is refused with
    * {@link EventNotEditableError} ({@link EVENT_EDITABLE_STATES}) — the aggregate
    * is untouched and no PDF is replaced. Only the fields present in `input` are
-   * overwritten (an omitted key leaves that field; `partnerRef: null` explicitly
+   * overwritten (an omitted key leaves that field; `venue: null` explicitly
    * clears it). The МСК re-entry is re-folded into one canonical instant, the
    * single SSOT conversion ({@link mskLocalToInstant}).
    *
@@ -886,7 +883,6 @@ export class EventsService {
         | "durationMin"
         | "description"
         | "specialties"
-        | "partnerRef"
         | "venue"
         | "programPdfRef"
         | "recordingExpectedBy"
@@ -915,9 +911,8 @@ export class EventsService {
     if (input.durationMin !== undefined) patch.durationMin = input.durationMin;
     if (input.description !== undefined) patch.description = input.description;
     if (input.specialties !== undefined) patch.specialties = input.specialties;
-    // `null` clears the reference, a string sets it, `undefined` leaves it.
-    if (input.partnerRef !== undefined) patch.partnerRef = input.partnerRef;
-    // #2517 — the same, with a blank string meaning «no venue» (stored null).
+    // #2517 — `null` clears the venue, a string sets it, `undefined` leaves it;
+    // a blank string means «no venue» (stored null).
     if (input.venue !== undefined) patch.venue = input.venue || null;
     // 014 EARS-1 (#1339) — the operator's recording-readiness date. `null` clears
     // the promise, a `YYYY-MM-DD` string sets it, `undefined` leaves it. Stored as
@@ -1450,7 +1445,6 @@ export class EventsService {
         durationMin: input.durationMin,
         description: input.description,
         specialties: input.specialties,
-        partnerRef: null,
         programPdfRef: null,
         origin: "legacy",
         state: "hidden",
@@ -2104,7 +2098,6 @@ export class EventsService {
       durationMin: e.durationMin,
       description: e.description,
       specialties: e.specialties,
-      partnerRef: e.partnerRef,
       venue: e.venue,
       programPdfRef: e.programPdfRef,
       programPdfUrl: e.programPdfRef

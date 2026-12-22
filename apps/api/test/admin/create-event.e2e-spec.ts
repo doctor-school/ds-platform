@@ -140,7 +140,6 @@ describe.skipIf(
     durationMin: 90,
     description: "Разбор клинических рекомендаций.",
     specialties: ["cardiology", "therapy"],
-    partnerRef: "sponsor:acme-pharma",
   };
 
   const pdfBytes = Buffer.from(
@@ -213,7 +212,6 @@ describe.skipIf(
     expect(body.school).toBe(validPayload.school);
     expect(body.durationMin).toBe(90);
     expect(body.specialties).toEqual(["cardiology", "therapy"]);
-    expect(body.partnerRef).toBe("sponsor:acme-pharma");
     // 007 EARS-17 — a draft may also be cancelled.
     expect(body.validTransitions).toEqual(["published", "cancelled"]);
 
@@ -236,6 +234,35 @@ describe.skipIf(
       [body.id],
     );
     expect(rows[0]?.state).toBe("draft");
+  });
+
+  it("EARS-1 (#4609): a create payload that still carries `partnerRef` is accepted with the key ignored, and no admin read returns it", async () => {
+    const cookie = await session(uniqueEmail("admin"), "platform_admin");
+    const mp = multipartBody({
+      payload: JSON.stringify({ ...validPayload, partnerRef: "sponsor:x" }),
+    });
+    const created = await app.inject({
+      method: "POST",
+      url: "/v1/admin/events",
+      headers: {
+        ...device,
+        ...authHeaders(cookie),
+        "content-type": mp.contentType,
+      },
+      payload: mp.body,
+    });
+    expect(created.statusCode).toBe(201);
+    const body = created.json() as Record<string, unknown>;
+    createdEventIds.push(body.id as string);
+    expect("partnerRef" in body).toBe(false);
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/v1/admin/events/${body.id as string}`,
+      headers: { ...device, ...authHeaders(cookie) },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect("partnerRef" in (detail.json() as object)).toBe(false);
   });
 
   it("EARS-1: a created draft event is returned by the platform_admin admin reads (list + detail)", async () => {

@@ -90,13 +90,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     // ── Fixtures ───────────────────────────────────────────────────────────
 
     /** A PUBLISHED event, so its public page answers. */
-    async function insertEvent(partnerRef: string | null = null) {
+    async function insertEvent() {
       const slug = `e-4609-${randomUUID()}`;
       const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO events (slug, title, school, starts_at, duration_min, state, partner_ref, kind_id, audience)
-         VALUES ($1, 'Событие 4609', 'Кардиология', now() + interval '7 days', 90, 'published', $2, ${eventClassificationSql()})
+        `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
+         VALUES ($1, 'Событие 4609', 'Кардиология', now() + interval '7 days', 90, 'published', ${eventClassificationSql()})
          RETURNING id`,
-        [slug, partnerRef],
+        [slug],
       );
       createdEventIds.push(rows[0]!.id);
       return { id: rows[0]!.id, slug };
@@ -252,9 +252,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     afterEach(async () => {
       // Children first — every FK is RESTRICT by design.
       for (const id of createdEventIds.splice(0)) {
-        await pool.query("DELETE FROM event_organisations WHERE event_id = $1", [
-          id,
-        ]);
+        await pool.query(
+          "DELETE FROM event_organisations WHERE event_id = $1",
+          [id],
+        );
         await pool.query("DELETE FROM events WHERE id = $1", [id]);
       }
       for (const id of createdPartnerIds.splice(0)) {
@@ -311,7 +312,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `/v1/admin/event-partners/${String(detail.id)}`,
       );
 
-      const list = await adminGet(`/v1/admin/event-partners?eventId=${event.id}`);
+      const list = await adminGet(
+        `/v1/admin/event-partners?eventId=${event.id}`,
+      );
       expect(list.statusCode, list.payload).toBe(200);
       expect(json(list)).toMatchObject({ total: 1 });
     });
@@ -503,8 +506,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ── Public read ────────────────────────────────────────────────────────
 
-    it("020 EARS-17 (#4609): the public event page shows one label per active link to an organisation whose name is public, primary first, and not the hand-typed text", async () => {
-      const event = await insertEvent("Старый текст");
+    it("020 EARS-17 (#4609): the public event page shows one label per active link to an organisation whose name is public, primary first", async () => {
+      const event = await insertEvent();
       const primary = await insertPartner({ title: "Яблоко 4609" });
       const second = await insertPartner({ title: "Альфа 4609" });
       const hidden = await insertPartner({
@@ -525,7 +528,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [draft, false],
         [gone, false],
       ] as const) {
-        const res = await createLink({ eventId: event.id, partnerId, isPrimary });
+        const res = await createLink({
+          eventId: event.id,
+          partnerId,
+          isPrimary,
+        });
         expect(res.statusCode, res.payload).toBe(201);
         if (partnerId === gone) {
           const retired = await transitionLink(
@@ -543,8 +550,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ]);
     });
 
-    it("020 EARS-17 (#4609): an event with no link shows no partner, whatever text it still carries", async () => {
-      const event = await insertEvent("Промомед");
+    it("020 EARS-17 (#4609): an event with no link shows no partner", async () => {
+      const event = await insertEvent();
       expect(await publicPartners(event.slug)).toEqual([]);
     });
   },

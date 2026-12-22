@@ -365,5 +365,5 @@ Read with 007 requirements «Amendment — 2026-12-16» and EARS-24. Feature 007
 Feature 007 is live in production, so this is recorded as an amendment. It replaces `partner_ref` in the §3 entity diagram and the free-text sponsor/partner field of the create and edit form.
 
 - An event's partners are `event_organisations` links to organisations from «Организации» with a role, an optional partnership level and note, and at most one active primary (ADR-0016 design §2.17). The operator keeps them on the «Партнёры» tab of the event page, through `/v1/admin/event-partners`; what the public page shows is 020 EARS-17.
-- The form no longer sends `partnerRef`. The column stays until a follow-up PR of the same Issue drops it.
+- The form no longer sends `partnerRef`, and the admin API no longer reads, returns or stores it: a request that still carries the key has it ignored. The `partner_ref` column stays in the database, unread, until a follow-up PR of the same Issue drops it.
 - `CopyEvent` (EARS-22) carries the partner as these links: the active ones, each with its role, level, note and primary mark, in the copy's transaction.

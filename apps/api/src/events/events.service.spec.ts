@@ -47,7 +47,6 @@ function baseEvent(programPdfRef: string | null): Event {
     durationMin: 90,
     description: "",
     specialties: ["cardiology"],
-    partnerRef: null,
     venue: null,
     programPdfRef,
     state: "published",

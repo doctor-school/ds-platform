@@ -54,8 +54,8 @@ export async function unpricedEvent(points: PointsWorld) {
   const id = randomUUID();
   await points.handle.pool.query(
     `INSERT INTO events (id, slug, title, school, starts_at, duration_min, description,
-     specialties, partner_ref, program_pdf_ref, state, kind_id, audience)
-     VALUES ($1,$2,$3,$4,$5,60,'',$6,NULL,NULL,'published',$7,'doctors')`,
+     specialties, program_pdf_ref, state, kind_id, audience)
+     VALUES ($1,$2,$3,$4,$5,60,'',$6,NULL,'published',$7,'doctors')`,
     [
       id,
       `points-reserve-${id}`,

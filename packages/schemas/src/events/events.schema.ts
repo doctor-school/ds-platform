@@ -539,8 +539,6 @@ export const CreateEventRequestSchema = z.object({
   description: z.string().trim().max(20_000).default(""),
   /** Target specialty codes. */
   specialties: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
-  /** Sponsor / partner reference (free text in wave 1). */
-  partnerRef: z.string().trim().max(300).nullish(),
   /**
    * Where the event takes place (free text, #2517). Optional for every event;
    * 044 EARS-13 names it in the congress confirmation email and refuses a
@@ -605,9 +603,9 @@ export type CopyEventRequest = z.infer<typeof CopyEventRequestSchema>;
  * the authored aggregate: every field is optional and carries **no default**, so
  * an omitted key leaves that field untouched (a `.partial()` of the create schema
  * would re-apply create's `""`/`[]` defaults and silently blank an omitted field
- * — the wrong semantics for an edit). A present key overwrites; `partnerRef:
- * null` explicitly clears the reference (nullish), while an omitted `partnerRef`
- * leaves it. The program-PDF **binary** is not in this JSON — like create it
+ * — the wrong semantics for an edit). A present key overwrites; `venue: null`
+ * explicitly clears the venue (nullish), while an omitted `venue` leaves it.
+ * The program-PDF **binary** is not in this JSON — like create it
  * rides the same multipart request as the `programPdf` file part, and a present
  * replacement supersedes the stored object reference (the 004 page then serves
  * the current file). The lifecycle `state` is **never** client-supplied here — an
@@ -668,8 +666,6 @@ export const UpdateEventRequestSchema = z.object({
     .optional(),
   description: z.string().trim().max(20_000).optional(),
   specialties: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
-  /** `null` clears the sponsor/partner reference; an omitted key leaves it. */
-  partnerRef: z.string().trim().max(300).nullish(),
   /** `null` clears the venue (#2517); an omitted key leaves it. */
   venue: z.string().trim().max(300).nullish(),
   /**
@@ -721,7 +717,6 @@ export const EventAdminDetailSchema = z.object({
   durationMin: z.number().int(),
   description: z.string(),
   specialties: z.array(z.string()),
-  partnerRef: z.string().nullable(),
   /** Where the event takes place (#2517); `null` when unset. */
   venue: z.string().nullable(),
   programPdfRef: z.string().nullable(),

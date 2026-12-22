@@ -867,20 +867,16 @@ describe("007 events schema", () => {
       expect(parsed.description).toBeUndefined();
       expect(parsed.speakers).toBeUndefined();
       expect(parsed.specialties).toBeUndefined();
-      expect("partnerRef" in parsed).toBe(false);
     });
 
     it("EARS-2: an empty payload is a valid no-op patch", () => {
       expect(UpdateEventRequestSchema.parse({})).toEqual({});
     });
 
-    it("EARS-2: partnerRef: null explicitly clears the reference; a string sets it", () => {
+    it("EARS-2 (#4609): a `partnerRef` key is dropped like any unknown key — partners are organisation links", () => {
       expect(
-        UpdateEventRequestSchema.parse({ partnerRef: null }).partnerRef,
-      ).toBe(null);
-      expect(
-        UpdateEventRequestSchema.parse({ partnerRef: "sponsor:x" }).partnerRef,
-      ).toBe("sponsor:x");
+        UpdateEventRequestSchema.parse({ partnerRef: "sponsor:x" }),
+      ).toEqual({});
     });
 
     it("EARS-2: a present field is validated (a non-МСК datetime / blank title is rejected)", () => {

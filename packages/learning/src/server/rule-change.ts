@@ -40,12 +40,16 @@ import {
   courseOfModule,
   courseOfStep,
   evaluateLoaded,
+  loadCourseInForce,
   loadCourseTree,
   loadFactRecords,
   loadFacts,
   loadLayersFor,
   requireAgainChanges,
   scopesOf,
+  type CourseInForce,
+  type LearningFactRecord,
+  type LearningRequireAgainChange,
   type LearningRuleChangeSubject,
   type LoadedCourse,
 } from "./repository.js";
@@ -245,6 +249,94 @@ export function movedByChange(
   return out;
 }
 
+/** The containers a hidden lesson bears on: it is on no doctor's path itself. */
+const isContainer = (kind: string | undefined): boolean =>
+  kind === "module" || kind === "course";
+
+/**
+ * EARS-31 — the statuses a rule change may project WHILE a once-published
+ * lesson is hidden: those of the visible course, but a module or a course that
+ * only the hidden lesson keeps from done is not done, unless it is `earned`
+ * already (the doctor finished the visible part by their own step).
+ */
+export function holdForHidden(
+  visible: LearningEvaluation,
+  whole: LearningEvaluation,
+  earned: ReadonlySet<string>,
+): LearningEvaluation {
+  const states = new Map(visible.states);
+  for (const [id, state] of visible.states) {
+    if (state.status !== "done" || !isContainer(visible.kinds.get(id)))
+      continue;
+    const judged = whole.states.get(id);
+    if (judged && judged.status !== "done" && !earned.has(id))
+      states.set(id, judged);
+  }
+  return { ...visible, states };
+}
+
+/**
+ * EARS-31 — the statuses a rule change is judged by: steps and lessons as the
+ * doctors see them, a module and the course with the hidden lessons counted,
+ * but one the doctor finished `without` them as they see it.
+ */
+function judgedWithHidden(
+  visible: LearningEvaluation,
+  whole: LearningEvaluation,
+  without: ReadonlySet<string>,
+): LearningEvaluation {
+  const states = new Map(visible.states);
+  for (const id of visible.states.keys())
+    if (isContainer(visible.kinds.get(id)) && !without.has(id))
+      states.set(id, whole.states.get(id)!);
+  return { ...visible, states };
+}
+
+/** One doctor's records evaluated on the visible course and on the whole one. */
+function evaluateInForce(input: {
+  course: CourseInForce;
+  layers: LearningLayers;
+  records: readonly LearningFactRecord[];
+  changes: readonly LearningRequireAgainChange[];
+  kept?: readonly string[];
+  now: Date;
+}): { visible: LearningEvaluated; whole: LearningEvaluated } {
+  const { course, layers, records, changes, kept = [], now } = input;
+  const run = (loaded: LoadedCourse) =>
+    evaluateLoaded({
+      loaded,
+      layers,
+      facts: [
+        ...countingFacts(records, loaded, changes),
+        ...kept.map((itemId) => ({ kind: "completion-kept" as const, itemId })),
+      ],
+      now,
+    });
+  const visible = run(course.visible);
+  return {
+    visible,
+    whole: course.whole === course.visible ? visible : run(course.whole),
+  };
+}
+
+/** The modules and the course each of these doctors has projected `done`. */
+async function earnedOf(
+  db: Handle,
+  personIds: readonly string[],
+  loaded: LoadedCourse,
+): Promise<Map<string, Set<string>>> {
+  const kinds = new Map([...kindsOf(loaded)].filter(([, k]) => isContainer(k)));
+  const projected = await projectionOf(db, personIds, kinds);
+  return new Map([...projected].map(([id, own]) => [id, doneIn(own)]));
+}
+
+const doneIn = (
+  projected: ReadonlyMap<string, string> | undefined,
+): Set<string> =>
+  new Set(
+    [...(projected ?? [])].filter(([, s]) => s === "done").map(([id]) => id),
+  );
+
 interface DoctorAssessment extends LearningStatusDiff {
   personId: string;
   kinds: Map<string, "course" | "module" | "lesson" | "step">;
@@ -259,6 +351,10 @@ interface DoctorAssessment extends LearningStatusDiff {
  * side no longer counts the earlier kept credits this change covers (EARS-31);
  * without it («keep») the saved side also holds every item that would stop
  * being done, as its `completion-kept` fact will.
+ *
+ * Both sides count the once-published hidden lessons ({@link judgedWithHidden}).
+ * A module or a course the doctor finished without one of them is judged by
+ * the visible part on both sides.
  */
 async function assess(
   db: Handle,
@@ -270,63 +366,85 @@ async function assess(
   const scope = scopeOf(change);
   const { kind, scopeId } = scope;
   for (const course of await governedCoursesUnder(db, kind, scopeId)) {
-    const loaded = await loadCourseTree(db, course, true);
-    const kinds = kindsOf(loaded);
-    const oldLayers = await loadLayersFor(db, scopesOf(loaded));
-    const old = { loaded, layers: oldLayers };
-    const next =
-      change.subject === "settings"
-        ? {
-            loaded,
-            layers: oldLayers.withValues(kind, scopeId, change.values),
-          }
-        : {
-            loaded: { ...loaded, requirements: change.requirements },
-            layers: oldLayers,
-          };
+    const inForce = await loadCourseInForce(db, course);
+    const { visible, whole } = inForce;
+    const kinds = kindsOf(visible);
+    const oldLayers = await loadLayersFor(db, scopesOf(whole));
+    const old = { course: inForce, layers: oldLayers };
+    let next = old;
+    if (change.subject === "settings")
+      next = {
+        course: inForce,
+        layers: oldLayers.withValues(kind, scopeId, change.values),
+      };
+    else {
+      const { requirements } = change;
+      const after = { ...whole, requirements };
+      next = {
+        course: {
+          whole: after,
+          visible: whole === visible ? after : { ...visible, requirements },
+        },
+        layers: oldLayers,
+      };
+    }
     // The facts of both sides: an event only one of them requires counts there.
     const read = {
-      ...loaded,
-      requirements: [...loaded.requirements, ...next.loaded.requirements],
+      ...whole,
+      requirements: [...whole.requirements, ...next.course.whole.requirements],
     };
-    const changes = await requireAgainChanges(db, [loaded]);
+    const changes = await requireAgainChanges(db, [whole]);
     const changesAfter = rejudge
       ? [...changes, { ...scope, at: now }]
       : changes;
-    const doctors = await doctorsOnCourse(db, loaded);
+    const doctors = await doctorsOnCourse(db, whole);
     for (let i = 0; i < doctors.length; i += ASSESS_BATCH) {
       const batch = doctors.slice(i, i + ASSESS_BATCH);
       const records = await loadFactRecords(db, batch, [read]);
+      const earned =
+        whole === visible
+          ? new Map<string, Set<string>>()
+          : await earnedOf(db, batch, visible);
       for (const personId of batch) {
         const own = records.get(personId)?.[0] ?? [];
         const run = (
-          side: { loaded: LoadedCourse; layers: LearningLayers },
-          counted: Parameters<typeof countingFacts>[2],
+          side: typeof old,
+          counted: readonly LearningRequireAgainChange[],
           kept: readonly string[] = [],
         ) =>
-          evaluateLoaded({
+          evaluateInForce({
             ...side,
-            facts: [
-              ...countingFacts(own, loaded, counted),
-              ...kept.map((itemId) => ({
-                kind: "completion-kept" as const,
-                itemId,
-              })),
-            ],
+            records: own,
+            changes: counted,
+            kept,
             now,
-          }).evaluation;
-        const before = run(old, changes);
-        const after = run(next, changesAfter);
+          });
+        const was = run(old, changes);
+        // Finished without a hidden lesson: judged by the visible part.
+        const without = new Set(
+          [...(earned.get(personId) ?? [])].filter(
+            (id) => was.whole.evaluation.states.get(id)?.status !== "done",
+          ),
+        );
+        const judge = (e: ReturnType<typeof run>) =>
+          judgedWithHidden(e.visible.evaluation, e.whole.evaluation, without);
+        const before = judge(was);
+        const will = run(next, changesAfter);
+        const after = judge(will);
         const diff = diffEvaluations(before, after);
         const saved =
           !rejudge && diff.lostDone.length > 0
             ? run(next, changesAfter, diff.lostDone)
-            : after;
+            : will;
         out.push({
           personId,
           kinds,
           ...diff,
-          moved: movedByChange(before, saved),
+          // An item the doctor still sees done carries no reason.
+          moved: movedByChange(before, judge(saved)).filter(
+            ({ itemId }) =>
+              saved.visible.evaluation.states.get(itemId)?.status !== "done",
+          ),
           prior: new Map(
             [...before.states].map(([id, state]) => [id, state.status]),
           ),
@@ -556,6 +674,9 @@ export async function recordRuleChange(
  * under the old ones after the save evaluated the doctor: {@link keepWhilePending}
  * decides whether it stays. A `done` lost to a withdrawn mark is never seen
  * here: the withdrawal projects in its own transaction.
+ *
+ * WHILE a once-published lesson is hidden, no module or course turns `done`
+ * here for a doctor who has not passed it ({@link holdForHidden}).
  */
 export async function recomputeRuleChange(
   deps: LearningServerDeps,
@@ -576,48 +697,72 @@ export async function recomputeRuleChange(
     await awaitCourseWrites(deps, course.id);
     const doctors = await doctorsOnCourse(
       deps.db,
-      await loadCourseTree(deps.db, course, true),
+      (await loadCourseInForce(deps.db, course)).whole,
     );
     for (let i = 0; i < doctors.length; i += RULE_CHANGE_BATCH) {
       const batch = doctors.slice(i, i + RULE_CHANGE_BATCH);
       // One read per pass: the tree, the rules, the batch's facts and its
       // projection; only a doctor whose projection differs takes a write.
-      const loaded = await loadCourseTree(deps.db, course, true);
-      const layers = await loadLayersFor(deps.db, scopesOf(loaded));
-      const changes = await requireAgainChanges(deps.db, [loaded]);
-      const records = await loadFactRecords(deps.db, batch, [loaded]);
-      const projected = await projectionOf(deps.db, batch, kindsOf(loaded));
-      for (const personId of batch) {
-        const live = evaluateLoaded({
-          loaded,
+      const inForce = await loadCourseInForce(deps.db, course);
+      const { visible, whole } = inForce;
+      const layers = await loadLayersFor(deps.db, scopesOf(whole));
+      const changes = await requireAgainChanges(deps.db, [whole]);
+      const records = await loadFactRecords(deps.db, batch, [whole]);
+      const projected = await projectionOf(deps.db, batch, kindsOf(visible));
+      const evaluate = (
+        own: {
+          records: readonly LearningFactRecord[];
+          changes: readonly LearningRequireAgainChange[];
+        },
+        earned: ReadonlySet<string>,
+        at: Date,
+      ): LearningEvaluated => {
+        const e = evaluateInForce({
+          course: inForce,
           layers,
-          facts: countingFacts(
-            records.get(personId)?.[0] ?? [],
-            loaded,
-            changes,
+          ...own,
+          now: at,
+        });
+        return {
+          evaluator: e.visible.evaluator,
+          evaluation: holdForHidden(
+            e.visible.evaluation,
+            e.whole.evaluation,
+            earned,
           ),
-          now: now(),
-        }).evaluation;
+        };
+      };
+      for (const personId of batch) {
+        const live = evaluate(
+          { records: records.get(personId)?.[0] ?? [], changes },
+          doneIn(projected.get(personId)),
+          now(),
+        ).evaluation;
         if (matchesProjection(live, projected.get(personId))) continue;
         const projection = await deps.transaction(async (tx) => {
           await lockPersonCourse(tx, personId, course.id);
           const at = now();
-          const evaluate = async () =>
-            evaluateLoaded({
-              loaded,
-              layers,
-              facts: await loadFacts(tx, personId, loaded),
-              now: at,
-            });
+          const evaluateNow = async () => {
+            const own = await loadFactRecords(tx, [personId], [whole]);
+            const earned = await earnedOf(tx, [personId], visible);
+            return evaluate(
+              {
+                records: own.get(personId)?.[0] ?? [],
+                changes: await requireAgainChanges(tx, [whole]),
+              },
+              earned.get(personId) ?? new Set(),
+              at,
+            );
+          };
           return project(deps, tx, {
             personId,
-            ...(await evaluate()),
+            ...(await evaluateNow()),
             cause: { kind: "rule-change", id: ruleChangeId },
             at,
             keep: keepWhilePending(
               tx,
-              { loaded, personId, ruleChangeId },
-              evaluate,
+              { loaded: whole, personId, ruleChangeId },
+              evaluateNow,
             ),
           });
         });

@@ -2,6 +2,7 @@ import { bubbleExport, parsePayloadDate } from "../cleansing/source-dates.js";
 import {
   nameEvidence,
   nameOrder,
+  nameShift,
   payloadOrder,
 } from "../cleansing/name-order.js";
 import {
@@ -80,6 +81,8 @@ export interface RawPeople {
 export interface ReferenceLinks {
   /** `null`: the crosswalk holds the value, but queued or rejected. */
   readonly settlements: ReadonlyMap<string, string | null>;
+  /** The settlement a queued value of those is proposed for. */
+  readonly settlementCandidates: ReadonlyMap<string, string>;
   /** FIAS id → settlement, for the codes of the intake payload the book holds. */
   readonly settlementsByFias: ReadonlyMap<string, string>;
   readonly specialties: ReadonlyMap<string, string>;
@@ -122,7 +125,9 @@ export interface SettlementUnit {
   readonly id: string | null;
   /** The source decides no link: the crosswalk row of the text is queued or rejected, or the book does not hold the code. */
   readonly unapplied?: true;
-  /** The place the source names with a code. */
+  /** The settlement a queued crosswalk row of the text proposes: no link of its own. */
+  readonly candidate?: string;
+  /** The place the source names with a FIAS id. */
   readonly place?: CodedPlace;
 }
 
@@ -153,6 +158,11 @@ export interface SourceRecord {
   readonly extraEmails: readonly string[];
   readonly extraPhones: readonly string[];
   readonly name: FullName | null;
+  /**
+   * The name as written, for the matching only: `name-shift` found no surname,
+   * and two records that say the same shifted name must stay one person.
+   */
+  readonly matchedName?: FullName;
   readonly birthDate: string | null;
   readonly gender: PersonGender | null;
   readonly settlement: SettlementUnit | null;
@@ -258,7 +268,13 @@ const linkColumns = (r: RawRow): Record<SocialKey, string> => ({
   website: cell(r, "website_link"),
 });
 
-/** The settlement of a row: by the code it names, else by the crosswalk row of the text. */
+/** A `dadata_code` may also be another register's id, or a name. */
+const FIAS_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * The settlement of a row: by the FIAS id it names, else by the crosswalk row
+ * of the text. A payload's text that no crosswalk row holds is not applied.
+ */
 function settlementUnit(
   c: PersonCells,
   links: ReferenceLinks,
@@ -267,14 +283,20 @@ function settlementUnit(
     c.place?.name ??
     (c.settlement ?? []).find((v) => cleanseText(v).value !== "");
   if (text === undefined) return null;
-  const link = c.place
-    ? (links.settlementsByFias.get(c.place.code) ?? null)
-    : links.settlements.get(text);
+  const coded = c.place && FIAS_ID.test(c.place.code) ? c.place : null;
+  const held = links.settlements.get(text);
+  const link = coded
+    ? (links.settlementsByFias.get(coded.code) ?? null)
+    : held === undefined && c.place
+      ? null
+      : held;
+  const candidate = coded ? undefined : links.settlementCandidates.get(text);
   return {
     text,
     id: link ?? null,
     ...(link === null ? { unapplied: true } : {}),
-    ...(c.place ? { place: c.place } : {}),
+    ...(candidate === undefined ? {} : { candidate }),
+    ...(coded ? { place: coded } : {}),
   };
 }
 
@@ -282,7 +304,9 @@ function settlementUnit(
  * Workplaces and positions pair in source order, before junk is dropped, so a
  * placeholder does not move the others. What the cleansing step drops as junk
  * (an empty key) is empty here. One workplace written twice with the same
- * position is one pair: the first spelling stays.
+ * position is one pair: the first spelling stays. Inside one record a title
+ * is the same with a space in it or without, and of those spellings the one
+ * the organisation book holds stands; the crosswalk keys keep spaces.
  *
  * Then a pair that adds nothing is dropped: a workplace with no position where
  * the same workplace stands with one, and a position with no workplace where
@@ -300,11 +324,21 @@ function workplacePairs(
     readonly held: string;
     readonly pair: WorkplacePair;
   }
+  const placeOf = (text: string) =>
+    text === ""
+      ? ""
+      : domainKey("med-organisation", text).key.replaceAll(" ", "");
+  const inBook = links.inMedOrganisationBook;
+  const spelling = (text: string) =>
+    inBook(text)
+      ? text
+      : (workPlaces.find((w) => inBook(w) && placeOf(w) === placeOf(text)) ??
+        text);
   const pairs = new Map<string, Keyed>();
   for (let i = 0; i < Math.max(workPlaces.length, positions.length); i++) {
     const text = workPlaces[i] ?? "";
     const title = positions[i] ?? "";
-    const place = text === "" ? "" : domainKey("med-organisation", text).key;
+    const place = placeOf(text);
     const named = title !== "" && domainKey("position", title).key !== "";
     const known = links.positions.get(title);
     const position = (named ? known : null) ?? null;
@@ -320,7 +354,7 @@ function workplacePairs(
         place,
         held,
         pair: {
-          text: place === "" ? null : text,
+          text: place === "" ? null : spelling(text),
           position,
           ...(undecided ? { undecided: true } : {}),
         },
@@ -888,10 +922,17 @@ export function buildSourceRecords(
   return {
     records: records.map((r) => {
       if (r.name === null) return r;
-      const name = nameOrder(r.name, evidence).result;
-      if (name === r.name) return r;
-      tally.correction("name-order");
-      return { ...r, name };
+      for (const rule of [nameOrder, nameShift]) {
+        const t = rule(r.name, evidence);
+        if (t.result === r.name) continue;
+        tally.correction(t.rule);
+        return {
+          ...r,
+          name: t.result,
+          ...(t.result.surname === "" ? { matchedName: r.name } : {}),
+        };
+      }
+      return r;
     }),
     rowsRead,
     payloadRows,

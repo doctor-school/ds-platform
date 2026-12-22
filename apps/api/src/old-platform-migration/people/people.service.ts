@@ -706,6 +706,7 @@ export class OldPlatformPeople {
       domain: "settlement" | "specialty" | "position";
       source_value: string;
       target_id: string | null;
+      candidate_id: string | null;
       target_value: string | null;
     }>(
       // A settlement row that is not applied is read as such: it withdraws the
@@ -714,6 +715,8 @@ export class OldPlatformPeople {
       `SELECT domain, source_value,
               CASE WHEN review_status IN ('auto-applied', 'confirmed')
                    THEN target_id END AS target_id,
+              CASE WHEN review_status = 'queued'
+                   THEN target_id END AS candidate_id,
               CASE WHEN review_status IN ('auto-applied', 'confirmed')
                    THEN target_value END AS target_value
          FROM value_crosswalk
@@ -728,12 +731,15 @@ export class OldPlatformPeople {
                         AND btrim(target_value) <> '')))`,
     );
     const settlements = new Map<string, string | null>();
+    const settlementCandidates = new Map<string, string>();
     const specialties = new Map<string, string>();
     const positions = new Map<string, string | null>();
     for (const r of rows)
-      if (r.domain === "settlement")
+      if (r.domain === "settlement") {
         settlements.set(r.source_value, r.target_id);
-      else if (r.domain === "position")
+        if (r.candidate_id !== null)
+          settlementCandidates.set(r.source_value, r.candidate_id);
+      } else if (r.domain === "position")
         positions.set(r.source_value, r.target_value);
       else if (r.target_id !== null)
         specialties.set(r.source_value, r.target_id);
@@ -755,6 +761,7 @@ export class OldPlatformPeople {
     );
     return {
       settlements,
+      settlementCandidates,
       settlementsByFias: new Map(coded.rows.map((r) => [r.code, r.id])),
       specialties,
       specialtyTitles: dictionary([

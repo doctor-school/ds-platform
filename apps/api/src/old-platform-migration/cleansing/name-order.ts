@@ -7,7 +7,7 @@ import {
 } from "./value-rules.js";
 
 /**
- * #4490, #4858 — the two rules that put name parts into the right fields.
+ * #4490, #4858, #4895 — the rules that put name parts into the right fields.
  *
  * `name-order`: a record whose surname and given name were typed into each
  * other's field is turned round. The evidence is the input itself — how often
@@ -15,6 +15,8 @@ import {
  * records: a person copied into several bases is one — so there is no name list
  * in the code and the result is a function of the input. Weak or contrary
  * evidence leaves the record as written.
+ *
+ * `name-shift`: given name and patronymic typed one field too early.
  *
  * `payload-order`: surname and patronymic exchanged by a load, by what the
  * person sent.
@@ -130,6 +132,34 @@ export function nameOrder(
           surname: name.given,
           given: name.surname,
           patronymic: name.patronymic,
+        }
+      : name,
+  };
+}
+
+/**
+ * A common given name in the surname field and a patronymic in the given-name
+ * field stand one field too early: both go back, and what the patronymic field
+ * holds is the surname. With a patronymic there too, which of the two is the
+ * surname is not known: the name stays as written.
+ */
+export function nameShift(
+  name: FullName,
+  evidence: NameEvidence,
+): RuleTrace<FullName> {
+  const shifted =
+    name.given !== "" &&
+    key(patronymicIn(name.given)) === key(name.given) &&
+    patronymicIn(name.patronymic) === "" &&
+    isCommonGiven(evidence, name.surname);
+  return {
+    rule: "name-shift",
+    source: [name.surname, name.given, name.patronymic].join(" | "),
+    result: shifted
+      ? {
+          surname: name.patronymic,
+          given: name.surname,
+          patronymic: name.given,
         }
       : name,
   };

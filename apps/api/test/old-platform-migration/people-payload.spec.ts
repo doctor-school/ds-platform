@@ -259,6 +259,43 @@ describe("#4853 the intake payload as a source of its record", () => {
         settlements: new Map([["Тестоград", "set-2"]]),
       }),
     ).toEqual({ text: "Тестоград", id: "set-2" });
+    // #4895: the text names another place in words, and its queued candidate
+    // is the very settlement of the code; another candidate confirms nothing.
+    const candidate = (id: string) =>
+      settlement("Старый Тестоград", "г Тестоград", "Тестоград", {
+        ...queued("Старый Тестоград"),
+        settlementCandidates: new Map([["Старый Тестоград", id]]),
+      });
+    expect(candidate("set-1")).toEqual(linked("Старый Тестоград"));
+    expect(candidate("set-2")?.id).toBeNull();
+  });
+
+  it("#4895: a payload code that is no FIAS id gives the link of its text; a FIAS id the book does not know gives none", () => {
+    const at = (code: string, over: Partial<ReferenceLinks> = {}) =>
+      of(
+        build(
+          {
+            allUsers: [{ id: "a1", email: "a1@x.example" }],
+            exchange: [
+              payload("x1", { ids: "a1", city: city("г Тестоград", code) }),
+            ],
+          },
+          {
+            settlements: new Map([["г Тестоград", "set-2"]]),
+            settlementsByFias: new Map(),
+            ...over,
+          },
+        ).records,
+        "all_users:a1",
+      ).payloads[0]!.settlement;
+    expect(at("123456")).toEqual({ text: "г Тестоград", id: "set-2" });
+    expect(at("")).toEqual({ text: "г Тестоград", id: "set-2" });
+    expect(at("123456", { settlements: new Map() })).toEqual({
+      text: "г Тестоград",
+      id: null,
+      unapplied: true,
+    });
+    expect(at(FIAS)).toMatchObject({ id: null, unapplied: true });
   });
 
   it("#4853: a payload is no evidence of the matching — its phone and birth date tie and separate nobody", () => {

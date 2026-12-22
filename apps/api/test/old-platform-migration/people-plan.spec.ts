@@ -802,6 +802,29 @@ describe("#4861 person plan — duplicates the matcher does not join", () => {
   const extraOf = (p: PeoplePlan) =>
     p.additionalEmailPairs.map((x) => [x.a, x.b, x.held, x.decision]);
 
+  it("#4895: a phone whose last ten digits are a +7 number of the person, behind an 8 or no country code, is that number, and is primary as it was; a foreign number and one with no +7 number stay", () => {
+    const phones = (phone: string, ...extraPhones: string[]) =>
+      plan([
+        record(B, "b1", { email: "a@example.test", phone, extraPhones }),
+      ]).persons[0]!.contacts.map((c) => [c.value, c.isPrimary]);
+    expect(phones("+89000004895", "+79000004895")).toEqual([
+      ["+79000004895", true],
+    ]);
+    expect(phones("+79000004896", "+79000004895", "+9000004895")).toEqual([
+      ["+79000004895", false],
+      ["+79000004896", true],
+    ]);
+    expect(phones("+89000004895", "+79000004896")).toEqual([
+      ["+79000004896", false],
+      ["+89000004895", true],
+    ]);
+    // A complete number of another country is no other spelling of a +7 one.
+    expect(phones("+998930004895", "+78930004895")).toEqual([
+      ["+78930004895", false],
+      ["+998930004895", true],
+    ]);
+  });
+
   it("#4861: an additional e-mail that is another person's sign-in e-mail is a queued pair, whatever the names say, and joins nobody", () => {
     const p = plan([
       record(B, "b1", { email: "one@x.example", name: person("Пробова") }),
@@ -814,7 +837,9 @@ describe("#4861 person plan — duplicates the matcher does not join", () => {
       record(A, "a3", {
         email: "three@x.example",
         payloads: [
-          record(A, "p3", { extraEmails: ["two@x.example", "nobody@x.example"] }),
+          record(A, "p3", {
+            extraEmails: ["two@x.example", "nobody@x.example"],
+          }),
         ],
       }),
       record(B, "b4", { email: "four@x.example" }),
@@ -839,7 +864,10 @@ describe("#4861 person plan — duplicates the matcher does not join", () => {
         extraEmails: ["own@x.example", "live@x.example"],
       }),
       record(A, "a1", { email: "own@x.example", oldIds: ["bubble:users:b1"] }),
-      record(B, "b2", { phone: "+79160000001", extraEmails: ["one@x.example"] }),
+      record(B, "b2", {
+        phone: "+79160000001",
+        extraEmails: ["one@x.example"],
+      }),
     ];
     const over = {
       accounts: [
@@ -925,13 +953,16 @@ describe("#4861 person plan — duplicates the matcher does not join", () => {
   });
 
   it("#4861: a live account that meets a person moved to another account is only paired with it", () => {
-    const p = plan([record(B, "b1", { email: "a@x.example", gender: "male" })], {
-      accounts: [
-        account("u1", { email: "a@x.example", emailVerified: true }),
-        account("u2", { email: "b@x.example" }),
-      ],
-      crosswalk: new Map([["bubble:users:b1", "u2"]]),
-    });
+    const p = plan(
+      [record(B, "b1", { email: "a@x.example", gender: "male" })],
+      {
+        accounts: [
+          account("u1", { email: "a@x.example", emailVerified: true }),
+          account("u2", { email: "b@x.example" }),
+        ],
+        crosswalk: new Map([["bubble:users:b1", "u2"]]),
+      },
+    );
     expect(p.persons.map((x) => x.target)).toEqual([
       { kind: "existing", userId: "u2" },
     ]);

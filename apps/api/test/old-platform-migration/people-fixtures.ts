@@ -44,6 +44,7 @@ export const links = (
   over: Partial<ReferenceLinks> = {},
 ): ReferenceLinks => ({
   settlements: new Map(Object.entries(settlements)),
+  settlementCandidates: new Map(),
   settlementsByFias: new Map(),
   specialties: new Map(Object.entries(specialties)),
   specialtyTitles: listDictionary(titles),

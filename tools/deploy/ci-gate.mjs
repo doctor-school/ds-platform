@@ -101,6 +101,9 @@ export const RELEASE_DIGEST_WORKFLOW_PATH =
 export const RELEASE_PUBLIC_POST_WORKFLOW_PATH =
   ".github/workflows/release-public-post.yml";
 
+/** #3374: a registry outage during the scheduled audit is independent of release readiness. */
+export const PNPM_AUDIT_WORKFLOW_PATH = ".github/workflows/pnpm-audit.yml";
+
 /**
  * Repo workflows whose check-runs are not CI for the prod pre-flight — the set
  * every caller (`prod.mjs`, `release-runner.mjs`, `auto-deploy.mjs`) passes as
@@ -118,6 +121,7 @@ export const NON_CI_WORKFLOW_PATHS = Object.freeze([
   ZITADEL_RESTORE_WORKFLOW_PATH,
   RELEASE_DIGEST_WORKFLOW_PATH,
   RELEASE_PUBLIC_POST_WORKFLOW_PATH,
+  PNPM_AUDIT_WORKFLOW_PATH,
 ]);
 
 /** Conclusions the deploy gate accepts as "not red". Unchanged from the

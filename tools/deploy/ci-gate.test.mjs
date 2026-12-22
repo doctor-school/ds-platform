@@ -19,6 +19,7 @@ import {
   ZITADEL_RESTORE_WORKFLOW_PATH,
   RELEASE_DIGEST_WORKFLOW_PATH,
   RELEASE_PUBLIC_POST_WORKFLOW_PATH,
+  PNPM_AUDIT_WORKFLOW_PATH,
   NON_CI_WORKFLOW_PATHS,
   fetchDeployCiBoard,
 } from "./ci-gate.mjs";
@@ -435,13 +436,14 @@ test("3662: a red scheduled recovery-custody.yml check-run does not refuse the g
   );
 });
 
-test("4761: a red or running prod read, box-secret operation or release announcement does not gate the release", () => {
+test("4761: a red or running prod read, box operation, release announcement or audit does not gate the release", () => {
   for (const [path, file] of [
     [PROD_OBSERVE_WORKFLOW_PATH, "prod-observe.yml"],
     [DATA_SECRET_WORKFLOW_PATH, "data-secret.yml"],
     [ZITADEL_RESTORE_WORKFLOW_PATH, "zitadel-restore.yml"],
     [RELEASE_DIGEST_WORKFLOW_PATH, "release-digest.yml"],
     [RELEASE_PUBLIC_POST_WORKFLOW_PATH, "release-public-post.yml"],
+    [PNPM_AUDIT_WORKFLOW_PATH, "pnpm-audit.yml"],
   ]) {
     assert.equal(path, `.github/workflows/${file}`);
     for (const over of [
@@ -538,7 +540,7 @@ test("4761: a red or running prod read, box-secret operation or release announce
   });
 }
 
-test("3662: the non-CI workflow set is exactly the release, its announcements, bookkeeping, box reads and operations", () => {
+test("3662: the non-CI workflow set is exactly the release, its announcements, bookkeeping, box reads, operations and audit", () => {
   assert.deepEqual(
     [...NON_CI_WORKFLOW_PATHS].sort(),
     [
@@ -552,6 +554,7 @@ test("3662: the non-CI workflow set is exactly the release, its announcements, b
       ZITADEL_RESTORE_WORKFLOW_PATH,
       RELEASE_DIGEST_WORKFLOW_PATH,
       RELEASE_PUBLIC_POST_WORKFLOW_PATH,
+      PNPM_AUDIT_WORKFLOW_PATH,
     ].sort(),
   );
   assert.equal(Object.isFrozen(NON_CI_WORKFLOW_PATHS), true);

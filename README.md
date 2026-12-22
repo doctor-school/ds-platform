@@ -47,6 +47,16 @@ pnpm --filter @ds/api dev   # single app
 
 Read [AGENTS.md](AGENTS.md) and [portable agent discipline](apps/docs/content/agent-discipline.md) for both harnesses. [CLAUDE.md](CLAUDE.md) adds only Claude Code bindings; Codex loads roles from `.codex/agents/` and project skills through the `.agents/skills` bridge materialized by `pnpm install`. Hooks are capabilities to verify, not implied guarantees: see [adapter diagnostics](tools/hooks/README.md). Instruction budgets: `pnpm lint:instruction-budget` checks both root sets; `--harness codex` / `--harness claude` inspects one.
 
+## Dependency security
+
+Renovate owns automated update PRs. Dependabot alerts stay enabled with automated
+security PRs disabled. The [pnpm audit workflow](.github/workflows/pnpm-audit.yml)
+checks the full workspace lockfile daily at 04:23 UTC and on manual dispatch,
+including transitive and development dependencies. Findings appear as a warning
+and a table in the Actions run summary. Run `pnpm audit` at the same commit to
+trace dependency paths. A failed run means the check could not complete.
+The audit never edits dependencies or gates a release.
+
 ## Owners
 
 @sidorovanthon (Phase 0 single owner; CODEOWNERS splits at hire #2).

@@ -1,0 +1,29 @@
+name: pnpm audit
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Check the full workspace lockfile
+        run: |
+          # Exit 1 can mean either findings or a registry error. Keep the raw response private.
+          status=0
+          pnpm audit --json > "$RUNNER_TEMP/audit.json" 2>/dev/null || status=$?
+          node tools/ci/pnpm-audit.mjs "$status" < "$RUNNER_TEMP/audit.json" >> "$GITHUB_STEP_SUMMARY"

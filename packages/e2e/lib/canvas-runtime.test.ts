@@ -11,6 +11,7 @@ import {
   RUNTIME_VENDOR,
   decideCanvasRequest,
   runtimeConsoleFailure,
+  reactMissing,
 } from "./canvas-runtime.js";
 
 /** `sha384-<base64>` as `support.js` pins it for `<script integrity>`. */
@@ -171,5 +172,29 @@ describe("#3798 a canvas the runtime drew as failed fails the load", () => {
       // a className the runtime sets: `"sc-x"` or appended `" sc-x"`
       expect(runtime).toMatch(new RegExp(`"\\s?${cls}"`));
     }
+  });
+});
+
+describe("#4961 the DS bundle waits for the page's React", () => {
+  it("holds the bundle until the page has React", async () => {
+    let loaded!: () => void;
+    const react = new Promise<never>((done) => (loaded = done as () => void));
+    let answered = false;
+    const answer = reactMissing({ waitForFunction: () => react }).then((r) => {
+      answered = true;
+      return r;
+    });
+    await new Promise((tick) => setTimeout(tick, 20));
+    expect(answered).toBe(false);
+    loaded();
+    expect(await answer).toBeNull();
+  });
+
+  it("names React when it never loads", async () => {
+    expect(
+      await reactMissing({
+        waitForFunction: () => Promise.reject(new Error("Timeout 10000ms")),
+      }),
+    ).toMatch(/^React did not load before the DS bundle: .*Timeout/);
   });
 });

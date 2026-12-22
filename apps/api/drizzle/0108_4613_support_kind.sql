@@ -1,0 +1,5 @@
+ALTER TABLE "applications" DROP CONSTRAINT "applications_kind_check";--> statement-breakpoint
+ALTER TABLE "applications" ALTER COLUMN "consent_purpose" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "applications" ALTER COLUMN "consent_version_tag" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "applications" ADD CONSTRAINT "applications_consent_check" CHECK (CASE WHEN "applications"."kind" = 'support' THEN "applications"."consent_purpose" IS NULL AND "applications"."consent_version_tag" IS NULL AND "applications"."consent_record_id" IS NULL ELSE "applications"."consent_purpose" IS NOT NULL AND "applications"."consent_version_tag" IS NOT NULL END);--> statement-breakpoint
+ALTER TABLE "applications" ADD CONSTRAINT "applications_kind_check" CHECK ("applications"."kind" IN ('author', 'partnership', 'investor', 'clinical_case', 'support'));

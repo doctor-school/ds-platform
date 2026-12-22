@@ -351,6 +351,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           label: "Клинический случай",
           filterLabel: "Клинический случай",
         },
+        {
+          kind: "support",
+          label: "Обращение в поддержку",
+          filterLabel: "Поддержка",
+        },
       ]);
       const ids = page.items.map((i) => i.id);
       expect(ids.indexOf(newer)).toBeLessThan(ids.indexOf(older));
@@ -451,7 +456,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         purpose: AUTHOR_APPLICATION_PERSONAL_DATA_PURPOSE,
         versionTag: CONSENT_VERSION,
       });
-      expect(d.consent.capturedAt).not.toBeNull();
+      expect(d.consent?.capturedAt).toBeTruthy();
       expect(d.teamNotice).toBe("sent");
       expect(d.receiptNotice).toBe("sent");
       expect(d.notes.map((n) => n.body)).toEqual(["первая", "вторая"]);

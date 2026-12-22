@@ -208,3 +208,18 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     When a platform administrator filters «Заявки» by «Клинический случай» and opens it
     Then the detail shows the case, the typed contacts and the account
     And no email, change-audit row, log line or captured error contains the case text
+
+  @EARS-31 @rule @proof:api
+  Scenario: A support request of the old platform is in the queue without a consent
+    Given a support request of the old platform with a number, a message and a typed phone is stored
+    When a platform administrator filters «Заявки» by «Поддержка» and opens it
+    Then the detail shows the number, the message and the typed contact, and no consent
+    And the database refuses a request of this kind with a consent and one of another kind without it
+
+  @EARS-32 @rule @proof:api
+  Scenario: The daily purge leaves a support request, an erasure on request does not
+    Given an open and a closed support request of 2024
+    When the daily purge runs
+    Then both requests are unchanged
+    When a platform administrator erases the personal data of the closed one
+    Then it shows «Персональные данные стёрты»

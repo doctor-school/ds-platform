@@ -18,7 +18,7 @@ import { users } from "./users.js";
  * 033 — the shared application queue (033-design «Data model»).
  *
  * One row per submitted request of any kind (`author`, `partnership`, 034's
- * `investor`, `clinical_case`). The row is
+ * `investor`, `clinical_case`, the old platform's `support`). The row is
  * the record of truth AND the intake's idempotent result: the key lives here,
  * unique per kind, so a replay is one lookup inside the intake transaction.
  *
@@ -27,7 +27,8 @@ import { users } from "./users.js";
  * (EARS-23) and every application is erased to the tombstone a year after
  * `closed_at` (EARS-20) by the daily purge in
  * `apps/api/src/applications/applications.purge.ts`; account erasure applies
- * the tombstone at once (EARS-24). No row is deleted (ADR-0009 §2.3): the
+ * the tombstone at once (EARS-24). The two yearly steps pass a `support` row
+ * by: it stays until an erasure on request or of its account (EARS-32). No row is deleted (ADR-0009 §2.3): the
  * tombstone keeps kind, status, outcome and times.
  *
  * PD columns `payload`, `contact`, `subject_line` (and `application_notes.body`)
@@ -45,15 +46,16 @@ export const applications = pgTable(
     }),
     /** Per-kind schema, or the `{"erased": true}` tombstone (EARS-20). */
     payload: jsonb("payload").notNull(),
-    /** No-account kinds only: the contact the requester gave. */
+    /** The contact the requester gave; null for the kinds that need an account. */
     contact: jsonb("contact"),
     subjectLine: text("subject_line"),
     consentRecordId: uuid("consent_record_id").references(
       () => consentRecords.id,
       { onDelete: "restrict" },
     ),
-    consentPurpose: text("consent_purpose").notNull(),
-    consentVersionTag: text("consent_version_tag").notNull(),
+    /** Null exactly for `support`, which carries no consent (EARS-31). */
+    consentPurpose: text("consent_purpose"),
+    consentVersionTag: text("consent_version_tag"),
     idempotencyKey: uuid("idempotency_key"),
     /** The interim partnership import's own record id (EARS-19). */
     legacyRecordId: uuid("legacy_record_id"),
@@ -72,7 +74,7 @@ export const applications = pgTable(
   (t) => [
     check(
       "applications_kind_check",
-      sql`${t.kind} IN ('author', 'partnership', 'investor', 'clinical_case')`,
+      sql`${t.kind} IN ('author', 'partnership', 'investor', 'clinical_case', 'support')`,
     ),
     check(
       "applications_status_check",
@@ -91,6 +93,11 @@ export const applications = pgTable(
     check(
       "applications_author_check",
       sql`${t.kind} NOT IN ('author', 'clinical_case') OR ${t.pdErasedAt} IS NOT NULL OR (${t.applicantUserId} IS NOT NULL AND ${t.consentRecordId} IS NOT NULL)`,
+    ),
+    // `support` carries no consent at all; every other kind names its own.
+    check(
+      "applications_consent_check",
+      sql`CASE WHEN ${t.kind} = 'support' THEN ${t.consentPurpose} IS NULL AND ${t.consentVersionTag} IS NULL AND ${t.consentRecordId} IS NULL ELSE ${t.consentPurpose} IS NOT NULL AND ${t.consentVersionTag} IS NOT NULL END`,
     ),
     // The tombstone form only with pd_erased_at, and an erased row holds no PD.
     check(

@@ -47,8 +47,8 @@ export const ApplicationReceiptNoticeSchema = z.enum(
 
 /**
  * EARS-13 — one row of the queue list. `applicant` is the account's current
- * display name (author kind, read live — decision 17) or the contact the
- * guest left (no-account kinds); `null` once the application's personal data
+ * display name (read live — decision 17) or, without an account, the contact
+ * the guest left; `null` once the application's personal data
  * is erased (`erased: true`, «Персональные данные стёрты», EARS-20).
  * `teamNotified` is `false` for a team notice still owed («Команда не
  * уведомлена», EARS-11: `pending`, `failed` and `skipped` alike); `sent` and
@@ -108,7 +108,9 @@ export type AdminApplicationField = z.infer<typeof AdminApplicationFieldSchema>;
 /**
  * EARS-14 — the applicant. `account`: the author application's account with
  * its CURRENT display name, email and phone (read live, never copied —
- * decision 17). `contact`: the no-account kinds' own contact as sent.
+ * decision 17). `contact`: the no-account kinds' own contact as sent. A row
+ * with both (`support`, EARS-31) is an `account` here and its typed contact
+ * follows the payload in `fields`.
  */
 export const AdminApplicationApplicantSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -160,11 +162,14 @@ export const AdminApplicationDetailSchema = z.strictObject({
   subjectLine: z.string().nullable(),
   fields: z.array(AdminApplicationFieldSchema),
   applicant: AdminApplicationApplicantSchema.nullable(),
-  consent: z.strictObject({
-    purpose: z.string(),
-    versionTag: z.string(),
-    capturedAt: z.iso.datetime({ offset: true }).nullable(),
-  }),
+  /** `null` for a kind that carries no consent (`support`, EARS-31). */
+  consent: z
+    .strictObject({
+      purpose: z.string(),
+      versionTag: z.string(),
+      capturedAt: z.iso.datetime({ offset: true }).nullable(),
+    })
+    .nullable(),
   teamNotice: ApplicationTeamNoticeSchema,
   receiptNotice: ApplicationReceiptNoticeSchema,
   status: ApplicationStatusSchema,

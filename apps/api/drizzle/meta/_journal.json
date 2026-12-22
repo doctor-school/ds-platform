@@ -750,6 +750,13 @@
       "when": 1797950243608,
       "tag": "0107_4609_drop_event_partner_ref",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797954391172,
+      "tag": "0108_4613_support_kind",
+      "breakpoints": true
     }
   ]
 }

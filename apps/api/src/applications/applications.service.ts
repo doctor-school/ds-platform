@@ -24,7 +24,7 @@ import {
   type AuthorApplicationIntakeResult,
   isCanonicalIdempotencyKey,
 } from "@ds/schemas";
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import {
   type AuditedTransaction,
@@ -34,7 +34,10 @@ import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { canonicalJson } from "../taxonomy/idempotency.service.js";
 import { resolveApplicationConsentVersion } from "./applications-consent.js";
 import { ApplicationNotices } from "./application-notices.js";
-import { APPLICATION_KIND_TABLE } from "./applications.kinds.js";
+import {
+  APPLICATION_KIND_TABLE,
+  TIMED_RETENTION_KINDS,
+} from "./applications.kinds.js";
 import {
   APPLICATIONS_CLOCK,
   type ApplicationsClock,
@@ -330,7 +333,7 @@ export class ApplicationsService {
    * EARS-23 — close every open application whose last status change (or its
    * submission, if it never had one) is a year old: outcome `expired`, no
    * acting administrator, the time. Its one-year erasure term then runs from
-   * that `closed_at` (EARS-20).
+   * that `closed_at` (EARS-20). Only the kinds of timed retention (EARS-32).
    */
   async expireStale(now: Date = this.clock()): Promise<number> {
     const expired = await withRequestAuditContext(this.db, (tx) =>
@@ -346,6 +349,7 @@ export class ApplicationsService {
         })
         .where(
           and(
+            inArray(applications.kind, TIMED_RETENTION_KINDS),
             sql`${applications.status} <> 'closed'`,
             sql`coalesce(${applications.statusChangedAt}, ${applications.submittedAt}) <= ${now.toISOString()}::timestamptz - interval '1 year'`,
           ),
@@ -355,7 +359,10 @@ export class ApplicationsService {
     return expired.length;
   }
 
-  /** EARS-20 — erase every application closed for a year and not yet erased. */
+  /**
+   * EARS-20 — erase every application closed for a year and not yet erased.
+   * Only the kinds of timed retention (EARS-32).
+   */
   async eraseClosedDue(now: Date = this.clock()): Promise<number> {
     return withRequestAuditContext(this.db, async (tx) => {
       const due = await tx
@@ -363,6 +370,7 @@ export class ApplicationsService {
         .from(applications)
         .where(
           and(
+            inArray(applications.kind, TIMED_RETENTION_KINDS),
             eq(applications.status, "closed"),
             isNull(applications.pdErasedAt),
             sql`${applications.closedAt} <= ${now.toISOString()}::timestamptz - interval '1 year'`,

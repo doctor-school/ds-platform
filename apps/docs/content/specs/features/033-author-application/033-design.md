@@ -78,6 +78,16 @@ sequenceDiagram
   A->>DB: team_notice = sent | failed | skipped, receipt_notice = sent | failed | not_applicable
 ```
 
+## Production amendment — support requests of the old platform (2026-12-22, #4613)
+
+This amendment adds the kind `support` to «Request kinds» and overrides, for that kind only, the consent columns of «Data model», the terms of «Retention» and the two purge steps of «Lifecycle». The running-production baseline of all of them is kept below ([requirements amendment](./033-requirements-en.md), EARS-31, EARS-32).
+
+- **Kinds table.** `support` has `intake: null`: no route, no bot-protection action, no consent purpose, document or version tag, and `receiptTo: null`. Its rows are written by an import with `team_notice = imported` and `receipt_notice = not_applicable`. A kind with an intake keeps a non-null consent purpose in the type.
+- **Payload and contact.** `{ number?, subject?, message }` and `{ name?, email?, phone? }` with at least one value. The contact was a free-text field, so its values are trimmed and bounded and never checked as an address or a phone number.
+- **Account and contact together.** A `support` row may have `applicant_user_id` and `contact` at once. The list and the detail's applicant then come from the live account, and the detail shows the typed contact after the payload fields.
+- **Consent.** `consent_purpose` and `consent_version_tag` are nullable. `applications_consent_check` requires both, with `consent_record_id`, to be null for `support`, and purpose and tag to be present for every other kind. The admin contract serves `consent: null`, and the detail then has no «Согласие» section.
+- **Retention.** Each kind names its `retention` in the kinds table: `timed` for the four kinds with an intake or an import of their own forms, `account-life` for `support`. Both purge steps select the `timed` kinds only. The erasure on request and `eraseApplicationsOfAccount` do not read it and reach every kind.
+
 ## Placement
 
 - `packages/db/src/schema/applications.ts` — `applications`, `application_notes`; forward migration in `apps/api/drizzle/`.

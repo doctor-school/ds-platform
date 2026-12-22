@@ -3,7 +3,7 @@ title: "033 — Author application: the «Подать заявку» page and t
 description: "Requirements for slice 1 of feature 033: the Academy page «Подать заявку» at academy.doctor.school/apply with its path of the application and author terms as text, the account gate for a guest with return to the form, the form of a signed-in expert (topic, specialty from the Минздрав book or «Другое», format, about) with the purpose-bound personal-data consent, one application per submission, the confirmation state and the «previous application in work» banner; the one admin application queue that also receives the 034 investor requests and the migrated interim partnership requests — list, detail, statuses with an outcome, internal notes, platform-administrator-only access with the second factor and the 010 change audit; the team notification and the «Заявка получена» receipt that never lose an application; bot protection of every public intake; retention and erasure under ADR-0009."
 slug: 033-author-application
 status: In dev
-issues: [4028, 4029, 4030, 4031, 4032, 4033, 4034, 4816, 4847]
+issues: [4028, 4029, 4030, 4031, 4032, 4033, 4034, 4816, 4847, 4613]
 surface: user-facing
 storefronts: academy-only
 storefronts_reason: "The «Подать заявку» page is an Academy page (experts apply to make a project with the Academy, and projects are Academy-owned per ADR-0016 §4) plus the apps/admin application queue; the doctor storefront has no author-application surface (EARS-2)."
@@ -128,6 +128,17 @@ This amendment replaces the team-notice part of EARS-11 and, for that notice onl
 - **EARS-30.** The team notice of `clinical_case` is the same message; the case text and the typed contacts stay out of the channel as they stay out of every email.
 
 Verification (V-3 for the team notice): `apps/api/src/applications/team-channel.spec.ts` (`EARS-11`: accepted, refused, timeout, malformed and absent webhook, no URL in an error, the message text), `apps/api/test/applications/application-notices.e2e-spec.ts` (`EARS-11`: the outcomes on the row, no application content in the message, the intake's answer), and the Admin browser journeys of `033-scenarios.feature`, where the api posts to a loopback webhook the run itself serves.
+
+## Production amendment — support requests of the old platform (2026-12-22, #4613)
+
+This amendment adds the queue kind `support` with EARS-31 and EARS-32. For that kind only it overrides the consent of every application (EARS-6, EARS-14), the notices of EARS-11 and EARS-12, and the two yearly terms of EARS-20 and EARS-23. The running-production baseline is kept below: every other kind and its rules do not change. The kind holds the support requests people sent on the old Doctor.School platform ([ADR-0016 design §2.22](../../../adr/0016-core-domain-model-design-en.md)). They come with their own dates, some of them two years old, so the yearly terms would erase them on the day after the import.
+
+- **EARS-31** _(realizes: US-9, US-10, US-11, US-12)_ — THE SYSTEM SHALL serve the kind in the admin queue as «Обращение в поддержку», with the filter option «Поддержка», the request's number, subject and message and the contact as typed, and, when the request belongs to an account, with the live account as the applicant beside that contact; the subject line SHALL be the subject, else the number, else the kind's name, never a piece of the message; the statuses and notes of EARS-15…EARS-17 SHALL apply to it. THE SYSTEM SHALL offer no intake of the kind and SHALL send no team notice and no receipt for it. A request of this kind carries no consent: THE SYSTEM SHALL store none, SHALL refuse in the database a `support` row with a consent and a row of any other kind without one, and SHALL show no «Согласие» section in its detail.
+- **EARS-32** _(realizes: US-14)_ — THE SYSTEM SHALL keep a `support` request, open or closed, until an administrator erases it on the subject's request (EARS-20) or its account is erased (EARS-24); the daily purge SHALL neither close it as `expired` (EARS-23) nor erase it a year after closing (EARS-20).
+
+The invariant «No application personal data outlives its retention row» holds: for this kind the retention row names the erasure on request and the erasure of the account in place of the yearly terms.
+
+Verification: `packages/schemas/src/applications/support.schema.spec.ts`, `apps/api/src/applications/applications.kinds.spec.ts` and `apps/api/src/applications/applications.admin-view.spec.ts` (`EARS-31`: the stored shapes, the subject line, the detail's fields), `apps/api/test/applications/support-kind.e2e-spec.ts` (`EARS-31`: the database checks, the list and the detail; `EARS-32`: the purge and both erasures), `apps/admin/e2e/application-consent-section.spec.ts` (`EARS-31`: the «Согласие» section).
 
 ## EARS requirements
 

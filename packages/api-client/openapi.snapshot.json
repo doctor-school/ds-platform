@@ -154,29 +154,36 @@
             ]
           },
           "consent": {
-            "additionalProperties": false,
-            "properties": {
-              "capturedAt": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "capturedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "purpose": {
                     "type": "string"
                   },
-                  {
-                    "type": "null"
+                  "versionTag": {
+                    "type": "string"
                   }
-                ]
+                },
+                "required": ["purpose", "versionTag", "capturedAt"],
+                "type": "object"
               },
-              "purpose": {
-                "type": "string"
-              },
-              "versionTag": {
-                "type": "string"
+              {
+                "type": "null"
               }
-            },
-            "required": ["purpose", "versionTag", "capturedAt"],
-            "type": "object"
+            ]
           },
           "erased": {
             "type": "boolean"
@@ -206,7 +213,13 @@
             "type": "string"
           },
           "kind": {
-            "enum": ["author", "partnership", "investor", "clinical_case"],
+            "enum": [
+              "author",
+              "partnership",
+              "investor",
+              "clinical_case",
+              "support"
+            ],
             "type": "string"
           },
           "kindLabel": {
@@ -266,7 +279,8 @@
                     "author",
                     "partnership",
                     "investor",
-                    "clinical_case"
+                    "clinical_case",
+                    "support"
                   ],
                   "type": "string"
                 },
@@ -423,7 +437,8 @@
                     "author",
                     "partnership",
                     "investor",
-                    "clinical_case"
+                    "clinical_case",
+                    "support"
                   ],
                   "type": "string"
                 },
@@ -485,7 +500,8 @@
                     "author",
                     "partnership",
                     "investor",
-                    "clinical_case"
+                    "clinical_case",
+                    "support"
                   ],
                   "type": "string"
                 },

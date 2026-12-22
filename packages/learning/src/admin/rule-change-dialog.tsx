@@ -26,11 +26,14 @@ import { RULES_COPY as R } from "./admin-copy";
 
 export function RuleChangeDialog({
   preview,
+  withoutChoice,
   onConfirm,
   onCancel,
 }: {
   /** Open while non-null. */
   preview: LearningRuleChangePreview | null;
+  /** Set where the choice about earned completions decides nothing: why, in its place; «keep» is confirmed. */
+  withoutChoice?: string;
   onConfirm: (earned: LearningEarnedProgress) => void;
   onCancel: () => void;
 }) {
@@ -58,31 +61,35 @@ export function RuleChangeDialog({
             {R.impactDetail(preview.toDone, preview.toNotDone)}
           </p>
         ) : null}
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-2 text-sm font-bold text-foreground">
-            {R.earnedLegend}
-          </legend>
-          <Radio
-            name="earned-progress"
-            value="keep"
-            checked={earned === "keep"}
-            onChange={() => setEarned("keep")}
-          >
-            {R.keep}
-          </Radio>
-          <p className="pl-8 text-sm text-muted-foreground">{R.keepHint}</p>
-          <Radio
-            name="earned-progress"
-            value="require-again"
-            checked={earned === "require-again"}
-            onChange={() => setEarned("require-again")}
-          >
-            {R.requireAgain}
-          </Radio>
-          <p className="pl-8 text-sm text-muted-foreground">
-            {R.requireAgainHint}
-          </p>
-        </fieldset>
+        {withoutChoice ? (
+          <p className="text-sm text-foreground">{withoutChoice}</p>
+        ) : (
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-2 text-sm font-bold text-foreground">
+              {R.earnedLegend}
+            </legend>
+            <Radio
+              name="earned-progress"
+              value="keep"
+              checked={earned === "keep"}
+              onChange={() => setEarned("keep")}
+            >
+              {R.keep}
+            </Radio>
+            <p className="pl-8 text-sm text-muted-foreground">{R.keepHint}</p>
+            <Radio
+              name="earned-progress"
+              value="require-again"
+              checked={earned === "require-again"}
+              onChange={() => setEarned("require-again")}
+            >
+              {R.requireAgain}
+            </Radio>
+            <p className="pl-8 text-sm text-muted-foreground">
+              {R.requireAgainHint}
+            </p>
+          </fieldset>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>{R.cancel}</AlertDialogCancel>
           <AlertDialogAction onClick={() => onConfirm(earned)}>

@@ -1,5 +1,7 @@
 import { LEARNING_LESSON_EVENT_REFUSALS as EVENT_REFUSED } from "@ds/schemas";
 import type {
+  LearningLessonEventAction,
+  LearningLessonEventAdmin,
   LearningConditionType,
   LearningEventParticipation,
   LearningLessonEventHiddenReason,
@@ -51,6 +53,7 @@ export const CONDITION_LABEL: Record<LearningConditionType, string> = {
   "listened-at-least": "подкаст прослушан",
   "test-passed": "тест сдан",
   "club-attended": "клуб посещён",
+  "required-events-attended": "участие в обязательных событиях",
   "manual-mark": "отметка куратора",
   "all-steps-done": "все шаги пройдены",
   "lessons-done": "все уроки пройдены",
@@ -65,22 +68,21 @@ const yesNo = (v: unknown) => (v === true ? "да" : "нет");
 const minutes = (v: unknown) => `${String(v)} мин`;
 const percent = (v: unknown) => `${String(v)}\u00a0%`;
 
-const ENUM_WORDS: Partial<
-  Record<LearningSettingKey, Record<string, string>>
-> = {
-  order: { strict: "строго по порядку", free: "в любом порядке" },
-  lockedVisibility: { hidden: "скрыты", locked: "видны закрытыми" },
-  "course.deliveryMode": {
-    online: "онлайн",
-    offline: "очно",
-    open: "открытый",
-  },
-  "module.reward": {
-    points: "Баллы",
-    document: "Документ",
-    both: "Баллы и документ",
-  },
-};
+const ENUM_WORDS: Partial<Record<LearningSettingKey, Record<string, string>>> =
+  {
+    order: { strict: "строго по порядку", free: "в любом порядке" },
+    lockedVisibility: { hidden: "скрыты", locked: "видны закрытыми" },
+    "course.deliveryMode": {
+      online: "онлайн",
+      offline: "очно",
+      open: "открытый",
+    },
+    "module.reward": {
+      points: "Баллы",
+      document: "Документ",
+      both: "Баллы и документ",
+    },
+  };
 
 const UNLOCK_WORDS: Record<string, string> = {
   immediate: "сразу",
@@ -227,6 +229,7 @@ export function questionFieldNeed(
 }
 
 export const ADMIN_COPY = {
+  busy: "Не сохранено: сейчас сохраняются другие изменения. Ничего не изменилось — повторите через несколько секунд.",
   back: "К курсу",
   lessonDuration: (min: number) => `Длительность урока: ${min} мин`,
   stepsHeading: "Шаги урока",
@@ -564,10 +567,30 @@ const EVENT_HIDDEN_REASON: Record<LearningLessonEventHiddenReason, string> = {
   "experts-only": "событие только для экспертов",
 };
 
-/** 024 EARS-61 — the events of a lesson on the composition screen. */
+type EventNamed = Pick<LearningLessonEventAdmin["event"], "title" | "startsAt">;
+/** Two events of one lesson may share a title: the date tells them apart. */
+const eventNamed = ({ title, startsAt }: EventNamed): string =>
+  `«${title}», ${moscowDateTime(startsAt)} МСК`;
+
+const MALFORMED_EMAIL = "Проверьте адрес почты.";
+
+/** 024 EARS-61, EARS-65 — the events of a lesson on the composition screen. */
+/** EARS-65 — a lesson published before and hidden now: shown before a click, and as the server's refusal. */
+const LESSON_UNPUBLISHED =
+  "Урок снят с публикации. Опубликуйте его, чтобы изменить обязательные события.";
+
 export const LESSON_EVENT_COPY = {
   heading: "События урока",
   hint: "Врачи видят события после шагов урока. Изменения сразу видны и в опубликованном уроке.",
+  requiredHint:
+    "Без участия в обязательном событии курс не завершится; уроки от события не зависят.",
+  /** EARS-65 — the staff member may not change what an ever-published course requires. */
+  readOnly:
+    "Обязательные события курса, который уже публиковали, меняет только редактор правил обучения.",
+  lessonUnpublished: LESSON_UNPUBLISHED,
+  /** EARS-65 — a lesson never published: the dialog has no choice about earned completions. */
+  withoutChoice:
+    "Обязательные события урока начнут действовать после его публикации. Врачи, которые к этому времени завершили курс, сохранят завершение.",
   none: "В уроке пока нет событий.",
   line: (no: number, title: string) => `${no} · ${title}`,
   facts: (startsAt: string, kind: string, format: string) =>
@@ -576,6 +599,46 @@ export const LESSON_EVENT_COPY = {
     optional: "Участие по желанию",
     required: "Участие обязательно",
   } satisfies Record<LearningEventParticipation, string>,
+  standsFor: (event: EventNamed) =>
+    `Назначено вместо события ${eventNamed(event)}`,
+  participationField: (no: number) => `Участие в событии ${no}`,
+  addParticipation: "Участие в новом событии",
+  option: {
+    optional: "По желанию",
+    required: "Обязательно",
+    insteadOf: (event: EventNamed) => `Вместо события ${eventNamed(event)}`,
+  },
+  apply: "Изменить",
+  applyLabel: (no: number) => `Изменить участие в событии ${no}`,
+  needsAction: "Врачам, которые не участвовали, сейчас не в чем участвовать.",
+  needsActionReason: {
+    draft: "Событие не опубликовано. Опубликуйте его.",
+    cancelled: "Событие отменено, другого вместо него нет.",
+    hidden: "Событие скрыто.",
+    removed: "Событие удалено.",
+    "experts-only": "Событие только для экспертов.",
+    passed: "Событие прошло.",
+    "still-on-air":
+      "Событие должно было закончиться, но всё ещё в эфире. Завершите его.",
+  } satisfies Record<LearningLessonEventAction["reason"], string>,
+  substitute: "Назначить другое событие",
+  /** EARS-65 — one doctor's participation recorded by hand. */
+  mark: {
+    field: "Отметить участие врача: почта его аккаунта",
+    hint: "Точный адрес, с которым врач входит на сайт.",
+    /** Not the shape of an address; the server's refusal of one reads the same. */
+    malformed: MALFORMED_EMAIL,
+    open: "Отметить участие",
+    confirmTitle: "Отметить участие врача?",
+    confirm: (email: string, title: string) =>
+      `Врачу ${email} будет засчитано участие в событии «${title}». Снять отметку нельзя.`,
+    apply: "Отметить",
+    cancel: "Отмена",
+    recorded: (email: string, title: string) =>
+      `Участие врача ${email} в событии «${title}» отмечено.`,
+    already: (email: string, title: string) =>
+      `Участие врача ${email} в событии «${title}» уже было отмечено вручную. Ничего не изменилось.`,
+  },
   shown: "Врачи видят событие.",
   /** Cancelled after publication: it stays in the lesson and its page opens. */
   shownCancelled: "Врачи видят событие с пометкой «Отменено».",
@@ -598,10 +661,34 @@ export const LESSON_EVENT_COPY = {
     [EVENT_REFUSED.hidden]: "Событие скрыто — сначала верните его.",
     [EVENT_REFUSED.cancelled]: "Событие отменено — выберите другое.",
     [EVENT_REFUSED.alreadyInLesson]: "Это событие уже есть в уроке.",
-    [EVENT_REFUSED.requiredUnavailable]:
-      "Обязательное участие пока не поддерживается.",
+    [EVENT_REFUSED.substituteTargetUnknown]:
+      "Обязательного события, которое нужно заменить, в уроке уже нет — обновите страницу.",
+    [EVENT_REFUSED.substituteOfItself]:
+      "Событие не может заменять само себя — выберите другое.",
+    [EVENT_REFUSED.substituteTargetOptional]:
+      "Это событие необязательное, замена ему не нужна.",
+    [EVENT_REFUSED.substituteTargetIsSubstitute]:
+      "Это событие само назначено вместо другого — замену назначают обязательному событию.",
+    [EVENT_REFUSED.substituteHasSubstitutes]:
+      "Вместо этого события уже назначены другие — сначала открепите их.",
+    [EVENT_REFUSED.requiredStillAttendable]:
+      "В обязательном событии ещё можно участвовать — замену назначают, когда оно прошло или отменено.",
+    [EVENT_REFUSED.substituteStillAttendable]:
+      "В назначенной замене ещё можно участвовать — новую назначают, когда она прошла или отменена.",
+    [EVENT_REFUSED.substitutesAttached]:
+      "Вместо этого события назначены другие — сначала открепите их.",
+    [EVENT_REFUSED.lessonUnpublished]: LESSON_UNPUBLISHED,
+    [EVENT_REFUSED.accountUnknown]:
+      "Аккаунта с такой почтой нет — проверьте адрес.",
+    [EVENT_REFUSED.markOfNotRequired]:
+      "Участие отмечают вручную только у обязательного события.",
   } as Record<string, string>,
-  refusedOther: "Это событие нельзя добавить — выберите другое.",
+  /** A refusal with no words of its own, by the control it concerns. */
+  refusedOther: {
+    event: "Это событие нельзя добавить — выберите другое.",
+    participation: "Такое участие сейчас нельзя задать — обновите страницу.",
+    email: MALFORMED_EMAIL,
+  },
 };
 
 /**
@@ -705,7 +792,8 @@ export const SERIES_ADMIN_COPY = {
   choiceHeading: "Заголовок выбора",
   prompt: "Строка подсказки",
   optionsLegend: "Варианты",
-  optionsHint: "От двух до четырёх вариантов: эксперт из реестра и его подход в одну строку.",
+  optionsHint:
+    "От двух до четырёх вариантов: эксперт из реестра и его подход в одну строку.",
   option: (n: number) => `Вариант ${n}`,
   expert: (n: number) => `Эксперт варианта ${n}`,
   approach: (n: number) => `Подход варианта ${n}`,
@@ -717,7 +805,8 @@ export const SERIES_ADMIN_COPY = {
   expertsFailed: "Не удалось загрузить экспертов — попробуйте ещё раз.",
   expertRemoved: "[удалён]",
   noPhoto: "Нет фото в реестре",
-  noPhotoHint: "Для публикации нужно фото эксперта — добавьте его в карточке эксперта.",
+  noPhotoHint:
+    "Для публикации нужно фото эксперта — добавьте его в карточке эксперта.",
   optionUp: (n: number) => `Вариант ${n} выше`,
   optionDown: (n: number) => `Вариант ${n} ниже`,
   removeOption: (n: number) => `Удалить вариант ${n}`,
@@ -739,7 +828,8 @@ export const SERIES_ADMIN_COPY = {
   hidePreview: "Скрыть предпросмотр",
   previewUnavailable:
     "Предпросмотр появится, когда у вступления и у каждой ветки будет видео.",
-  previewHint: "Так шаг увидит врач. Выбор в предпросмотре ничего не записывает.",
+  previewHint:
+    "Так шаг увидит врач. Выбор в предпросмотре ничего не записывает.",
   /** EARS-36 — what a refused publish still needs of a series step. */
   publishNeed: {
     introSource: "укажите площадку, ссылку и длину видео вступления.",
@@ -747,7 +837,8 @@ export const SERIES_ADMIN_COPY = {
     prompt: "напишите строку подсказки.",
     options: "добавьте хотя бы два варианта.",
     expertUnpublished: "выберите опубликованного эксперта из реестра.",
-    expertNoPhoto: "у эксперта нет фото в реестре — добавьте его в карточке эксперта.",
+    expertNoPhoto:
+      "у эксперта нет фото в реестре — добавьте его в карточке эксперта.",
     approach: "напишите подход.",
     branchSource: "укажите площадку, ссылку и длину видео ветки.",
   },
@@ -756,7 +847,8 @@ export const SERIES_ADMIN_COPY = {
     expertId: "выберите опубликованного эксперта из реестра",
     approach: "напишите подход в одну строку, до 120 знаков",
     partId: "часть не из этой серии — обновите страницу",
-    removal: "вариант, который уже смотрели врачи или который есть в опубликованном уроке, удалить нельзя",
+    removal:
+      "вариант, который уже смотрели врачи или который есть в опубликованном уроке, удалить нельзя",
   },
 } as const;
 

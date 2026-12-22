@@ -1,3 +1,4 @@
+import { LEARNING_EVALUATOR_CONDITION } from "@ds/schemas";
 import type {
   LearningDocumentKind,
   LearningLockReason,
@@ -6,10 +7,10 @@ import type {
   LearningSettingKey,
   LearningSettings,
 } from "@ds/schemas";
-import { conditionType, moduleClubAttended } from "../catalog/condition-types.js";
+import { conditionType, moduleClubAttended, requiredEventMet } from "../catalog/condition-types.js";
 import { isEntryTest } from "../catalog/element-types.js";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
-import type { LearningCourseModel, LearningFactModel, LearningStepModel } from "../model.js";
+import type { LearningCourseModel, LearningFactModel, LearningRequiredEventModel, LearningStepModel } from "../model.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
   LearningCourseIndex,
@@ -43,6 +44,9 @@ export interface LearningEvaluation {
   clubs: Map<string, LearningNodeState>;
   document: LearningNodeState;
 }
+
+/** EARS-62 — what the evaluator adds to the course's own rule. */
+const REQUIRED_EVENTS: LearningRuleNode = { condition: LEARNING_EVALUATOR_CONDITION };
 
 function isStep(at: LearningStepModel | LearningItemRef): at is LearningStepModel {
   return "type" in at;
@@ -79,9 +83,13 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     if (memo !== undefined) return memo;
     if (this.inProgress.has(ref.id)) return false;
     this.inProgress.add(ref.id);
+    // EARS-62 — the course alone also needs its required events, whatever
+    // layer its rule comes from and whatever was tested out.
     const result =
-      this.facts.keptDone(ref.id) ||
-      this.evalTree(this.setting(`completion.${ref.kind}`, ref), ref);
+      this.facts.keptCredit(ref.id) ||
+      ((this.facts.testOutPassed(ref.id) ||
+        this.evalTree(this.setting(`completion.${ref.kind}`, ref), ref)) &&
+        (ref.kind !== "course" || this.evalTree(REQUIRED_EVENTS, ref)));
     this.inProgress.delete(ref.id);
     this.doneMemo.set(ref.id, result);
     return result;
@@ -100,9 +108,37 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     return verdict === "off" ? true : verdict;
   }
 
+  /**
+   * EARS-64 — the required events the doctor still has to take part in, WHILE
+   * every module and lesson is done and only they keep the course from it; else 0.
+   */
+  requiredEventsLeft(): number {
+    const { course } = this.index;
+    if (
+      course.modules.length === 0 ||
+      this.done({ kind: "course", id: course.id }) ||
+      !course.modules.every(
+        (m) =>
+          this.done({ kind: "module", id: m.id }) &&
+          m.lessons.every((l) => this.done({ kind: "lesson", id: l.id })),
+      )
+    )
+      return 0;
+    return this.unmetRequiredEvents().length;
+  }
+
+  /** EARS-62 — the required events the doctor has not taken part in, whatever else is left. */
+  unmetRequiredEvents(): LearningRequiredEventModel[] {
+    return this.index.requiredEvents.filter((r) => !requiredEventMet(r, this));
+  }
+
   /** EARS-17 — the completion sentence of an item from its resolved rule. */
   sentence(ref: LearningItemRef): string {
-    const clause = this.clause(this.setting(`completion.${ref.kind}`, ref), ref);
+    const rule = this.setting(`completion.${ref.kind}`, ref);
+    const clause = this.clause(
+      ref.kind === "course" ? { all: [rule, REQUIRED_EVENTS] } : rule,
+      ref,
+    );
     return `${LEARNING_COPY_RU.sentencePrefix[ref.kind]} ${clause ?? LEARNING_COPY_RU.phrase.always}`;
   }
 

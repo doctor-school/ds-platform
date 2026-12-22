@@ -14,10 +14,9 @@ import type {
   LearningStatusReason,
 } from "@ds/schemas";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import {
-  evaluateCourse,
-  type LearningCourseEvaluator,
-  type LearningEvaluation,
+import type {
+  LearningCourseEvaluator,
+  LearningEvaluation,
 } from "../evaluator/evaluator.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
@@ -25,21 +24,32 @@ import {
   type LearningServerDeps,
   type LearningTx,
 } from "./deps.js";
-import { lockPersonCourse, project } from "./projector.js";
 import {
+  awaitCourseWrites,
+  lockPersonCourse,
+  project,
+  type LearningEvaluated,
+  type LearningKeep,
+} from "./projector.js";
+import {
+  changeCovers,
+  changesGoverning,
   countingFacts,
   courseById,
   courseOfLesson,
   courseOfModule,
   courseOfStep,
+  evaluateLoaded,
   loadCourseTree,
   loadFactRecords,
   loadFacts,
   loadLayersFor,
   requireAgainChanges,
   scopesOf,
+  type LearningRuleChangeSubject,
   type LoadedCourse,
 } from "./repository.js";
+import type { LearningRequirement } from "./required-events.js";
 
 // 024 EARS-24, EARS-31 (024-design §5) — a rule change on a published course.
 // The preview evaluates every affected doctor's facts under the old and the new
@@ -51,14 +61,15 @@ import {
 // reason until it is done again; (b) an item that was neither done nor locked
 // and that the change locks carries it only while locked
 // (`reason_while_locked`); (c) an item the change unlocks or moves otherwise
-// gets none. Then it returns. After COMMIT the affected doctors'
-// statuses are recomputed in the background with the change as the cause; a
-// change that moves no doctor's status is marked recomputed in the save and
-// walks nobody. The recompute is the projection diff, so it is idempotent: a
-// run interrupted before
-// `recomputed_at` is set is resumed by {@link resumeRuleChanges}. Reads compute
-// live from facts and rules and the reason is read from its anchor, so a
-// doctor never sees a stale status or a missing reason while it runs.
+// gets none. Then it returns. After COMMIT the doctors' statuses are recomputed
+// in the background with the change as the cause. It always runs: a doctor may
+// finish an item between the evaluation of the save and its COMMIT, under the
+// old rules, and under «keep» the recompute writes that item's
+// `completion-kept` before it projects. It is the projection diff, so it is
+// idempotent: a run interrupted before `recomputed_at` is set is resumed by
+// {@link resumeRuleChanges}. Reads compute live from facts and rules and the
+// reason is read from its anchor, so a doctor never sees a stale status or a
+// missing reason while it runs.
 
 type Handle = LearningServerDeps["db"] | LearningTx;
 
@@ -103,10 +114,39 @@ export async function governedCoursesUnder(
   return opts.lock ? query.for("update") : query;
 }
 
-/** The doctors holding any fact on a course's items. */
+/**
+ * What a rule change replaces (EARS-31, EARS-65): the values of one scope, or
+ * the requirements the events of a course's lessons make.
+ */
+export type LearningRuleChangeOf =
+  | {
+      subject: "settings";
+      kind: LearningScopeKind;
+      scopeId: string;
+      values: LearningSettingValues;
+    }
+  | {
+      subject: "required-events";
+      courseId: string;
+      requirements: LearningRequirement[];
+    };
+
+const scopeOf = (
+  change: LearningRuleChangeOf,
+): {
+  subject: LearningRuleChangeSubject;
+  kind: LearningScopeKind;
+  scopeId: string;
+} =>
+  change.subject === "settings"
+    ? { subject: "settings", kind: change.kind, scopeId: change.scopeId }
+    : { subject: change.subject, kind: "course", scopeId: change.courseId };
+
+/** The doctors holding any fact on a course's items (of `among`, when given). */
 export async function doctorsOnCourse(
   db: Handle,
   loaded: LoadedCourse,
+  among?: readonly string[],
 ): Promise<string[]> {
   const stepIds = loaded.steps.map((s) => s.id);
   const itemIds = [
@@ -119,9 +159,14 @@ export async function doctorsOnCourse(
     .selectDistinct({ personId: learningFacts.personId })
     .from(learningFacts)
     .where(
-      or(
-        stepIds.length > 0 ? inArray(learningFacts.stepId, stepIds) : undefined,
-        inArray(learningFacts.itemRef, itemIds),
+      and(
+        among ? inArray(learningFacts.personId, [...among]) : undefined,
+        or(
+          stepIds.length > 0
+            ? inArray(learningFacts.stepId, stepIds)
+            : undefined,
+          inArray(learningFacts.itemRef, itemIds),
+        ),
       ),
     );
   return rows.map((r) => r.personId);
@@ -207,49 +252,60 @@ interface DoctorAssessment extends LearningStatusDiff {
   moved: ReasonAnchor[];
   /** Each item's status before the change. */
   prior: Map<string, string>;
-  /** Some status differs once the change is saved (after «keep»). */
-  moves: boolean;
 }
 
 /**
- * Evaluate every affected doctor under the old and the new values of one
- * scope. With `rejudge` (a «require again» change, and the preview) the new
+ * Evaluate every affected doctor before and after one change. With `rejudge` (a «require again» change, and the preview) the new
  * side no longer counts the earlier kept credits this change covers (EARS-31);
  * without it («keep») the saved side also holds every item that would stop
  * being done, as its `completion-kept` fact will.
  */
 async function assess(
   db: Handle,
-  kind: LearningScopeKind,
-  scopeId: string,
-  values: LearningSettingValues,
+  change: LearningRuleChangeOf,
   now: Date,
   rejudge: boolean,
 ): Promise<DoctorAssessment[]> {
   const out: DoctorAssessment[] = [];
+  const scope = scopeOf(change);
+  const { kind, scopeId } = scope;
   for (const course of await governedCoursesUnder(db, kind, scopeId)) {
     const loaded = await loadCourseTree(db, course, true);
     const kinds = kindsOf(loaded);
     const oldLayers = await loadLayersFor(db, scopesOf(loaded));
-    const newLayers = oldLayers.withValues(kind, scopeId, values);
+    const old = { loaded, layers: oldLayers };
+    const next =
+      change.subject === "settings"
+        ? {
+            loaded,
+            layers: oldLayers.withValues(kind, scopeId, change.values),
+          }
+        : {
+            loaded: { ...loaded, requirements: change.requirements },
+            layers: oldLayers,
+          };
+    // The facts of both sides: an event only one of them requires counts there.
+    const read = {
+      ...loaded,
+      requirements: [...loaded.requirements, ...next.loaded.requirements],
+    };
     const changes = await requireAgainChanges(db, [loaded]);
     const changesAfter = rejudge
-      ? [...changes, { kind, scopeId, at: now }]
+      ? [...changes, { ...scope, at: now }]
       : changes;
     const doctors = await doctorsOnCourse(db, loaded);
     for (let i = 0; i < doctors.length; i += ASSESS_BATCH) {
       const batch = doctors.slice(i, i + ASSESS_BATCH);
-      const records = await loadFactRecords(db, batch, [loaded]);
+      const records = await loadFactRecords(db, batch, [read]);
       for (const personId of batch) {
         const own = records.get(personId)?.[0] ?? [];
         const run = (
-          layers: LearningLayers,
+          side: { loaded: LoadedCourse; layers: LearningLayers },
           counted: Parameters<typeof countingFacts>[2],
           kept: readonly string[] = [],
         ) =>
-          evaluateCourse({
-            course: loaded.model,
-            layers,
+          evaluateLoaded({
+            ...side,
             facts: [
               ...countingFacts(own, loaded, counted),
               ...kept.map((itemId) => ({
@@ -259,12 +315,12 @@ async function assess(
             ],
             now,
           }).evaluation;
-        const before = run(oldLayers, changes);
-        const after = run(newLayers, changesAfter);
+        const before = run(old, changes);
+        const after = run(next, changesAfter);
         const diff = diffEvaluations(before, after);
         const saved =
           !rejudge && diff.lostDone.length > 0
-            ? run(newLayers, changesAfter, diff.lostDone)
+            ? run(next, changesAfter, diff.lostDone)
             : after;
         out.push({
           personId,
@@ -274,10 +330,6 @@ async function assess(
           prior: new Map(
             [...before.states].map(([id, state]) => [id, state.status]),
           ),
-          moves:
-            saved === after
-              ? diff.changed
-              : diffEvaluations(before, saved).changed,
         });
       }
     }
@@ -292,15 +344,13 @@ async function assess(
  */
 export async function previewRuleChange(
   db: Handle,
-  kind: LearningScopeKind,
-  scopeId: string,
-  values: LearningSettingValues,
+  change: LearningRuleChangeOf,
   now: Date,
 ): Promise<LearningRuleChangePreview> {
   const affected = new Set<string>();
   const toDone = new Set<string>();
   const toNotDone = new Set<string>();
-  for (const d of await assess(db, kind, scopeId, values, now, true)) {
+  for (const d of await assess(db, change, now, true)) {
     if (d.changed) affected.add(d.personId);
     if (d.gainedDone) toDone.add(d.personId);
     if (d.lostDone.length > 0) toNotDone.add(d.personId);
@@ -312,56 +362,148 @@ export async function previewRuleChange(
   };
 }
 
-/** The change a save recorded, and whether any doctor's status needs the recompute. */
-export interface LearningRecordedRuleChange {
-  id: string;
-  /** False when no doctor's status moves: the change is recorded recomputed. */
-  recompute: boolean;
+/** What a `learning_rule_changes` row records of a change. */
+interface RuleChangeRecord {
+  /** The values, or the course's requirements, as the row records them. */
+  before: object;
+  after: object;
+  earnedProgress: LearningEarnedProgress;
+  actorSub: string | null;
+  now: Date;
 }
 
-/**
- * EARS-31 — inside the saving transaction, BEFORE the layer is written: the
- * `learning_rule_changes` row, under «keep» the `completion-kept` facts, and
- * the status-reason anchor (EARS-24) of every item the saved change moves off
- * done or locks again. A change that moves no doctor's status is recorded
- * recomputed here, so its recompute walks nobody.
- */
-export async function recordRuleChange(
+/** The row of a change, not recomputed yet; its id, for {@link finishRuleChange}. */
+async function insertRuleChange(
   tx: LearningTx,
-  input: {
-    kind: LearningScopeKind;
-    scopeId: string;
-    before: LearningSettingValues;
-    after: LearningSettingValues;
-    earnedProgress: LearningEarnedProgress;
-    actorSub: string | null;
-    now: Date;
-  },
-): Promise<LearningRecordedRuleChange> {
-  const keep = input.earnedProgress === "keep";
-  const assessed = await assess(
-    tx,
-    input.kind,
-    input.scopeId,
-    input.after,
-    input.now,
-    !keep,
-  );
-  const recompute = assessed.some((d) => d.moves);
+  scope: ReturnType<typeof scopeOf>,
+  record: RuleChangeRecord,
+): Promise<string> {
+  const { before, after, earnedProgress, actorSub, now } = record;
   const [change] = await tx
     .insert(learningRuleChanges)
     .values({
-      scopeKind: input.kind,
-      scopeId: input.scopeId,
-      before: input.before,
-      after: input.after,
-      earnedProgress: input.earnedProgress,
-      actorSub: input.actorSub,
-      at: input.now,
-      recomputedAt: recompute ? null : input.now,
+      subject: scope.subject,
+      scopeKind: scope.kind,
+      scopeId: scope.scopeId,
+      before,
+      after,
+      earnedProgress,
+      actorSub,
+      at: now,
     })
     .returning({ id: learningRuleChanges.id });
-  const ruleChangeId = change!.id;
+  return change!.id;
+}
+
+/**
+ * EARS-62 — the first publish of a lesson with required events changes what the
+ * course requires, so it is recorded and recomputed as a change of them. It asks
+ * nobody about earned completions: {@link keepRepublishedCompletion} keeps them.
+ */
+export function recordFirstPublish(
+  tx: LearningTx,
+  courseId: string,
+  record: Omit<RuleChangeRecord, "earnedProgress">,
+): Promise<string> {
+  return insertRuleChange(
+    tx,
+    { subject: "required-events", kind: "course", scopeId: courseId },
+    { ...record, earnedProgress: "keep" },
+  );
+}
+
+/**
+ * EARS-31 — what becomes of `done` items the rules no longer count, WHILE
+ * changes are not recomputed yet: an item was finished under the rules of
+ * before the first of them that covers it. Under «keep» it gets its
+ * `completion-kept`, dated as that change, so a later «require again» covers
+ * it; a «require again» lets it go. It serves the recompute (`ruleChangeId`,
+ * which a repeated run finds recomputed already) and a doctor's own write,
+ * which cannot take a completion back by itself and does what the recompute
+ * would. A withdrawn attendance mark is not such a write.
+ */
+export function keepWhilePending(
+  tx: LearningTx,
+  of: { loaded: LoadedCourse; personId: string; ruleChangeId?: string },
+  evaluate: () => Promise<LearningEvaluated>,
+): LearningKeep {
+  return async (lost) => {
+    const pending = await tx
+      .select()
+      .from(learningRuleChanges)
+      .where(
+        and(
+          or(
+            isNull(learningRuleChanges.recomputedAt),
+            of.ruleChangeId
+              ? eq(learningRuleChanges.id, of.ruleChangeId)
+              : undefined,
+          ),
+          changesGoverning([of.loaded]),
+        ),
+      )
+      .orderBy(learningRuleChanges.at);
+    let kept = false;
+    for (const itemId of lost) {
+      const change = pending.find((c) =>
+        changeCovers(
+          of.loaded,
+          {
+            subject: c.subject as LearningRuleChangeSubject,
+            kind: c.scopeKind as LearningScopeKind,
+            scopeId: c.scopeId,
+          },
+          itemId,
+        ),
+      );
+      if (change?.earnedProgress !== "keep") continue;
+      await keepCompletion(tx, {
+        ruleChangeId: change.id,
+        personId: of.personId,
+        itemId,
+        at: change.at,
+      });
+      kept = true;
+    }
+    return kept ? evaluate() : null;
+  };
+}
+
+/** The `completion-kept` fact of an item a change would take back; a repeat adds nothing. */
+async function keepCompletion(
+  tx: LearningTx,
+  kept: { ruleChangeId: string; personId: string; itemId: string; at: Date },
+): Promise<void> {
+  const { ruleChangeId, personId, itemId, at } = kept;
+  await tx
+    .insert(learningFacts)
+    .values({
+      eventId: `${SERVER_EVENT_PREFIX}completion-kept:${ruleChangeId}:${itemId}`,
+      personId,
+      kind: "completion-kept",
+      itemRef: itemId,
+      data: { item: itemId, ruleChangeId },
+      source: "system",
+      occurredAt: at,
+    })
+    .onConflictDoNothing({
+      target: [learningFacts.personId, learningFacts.eventId],
+    });
+}
+
+/**
+ * EARS-31 — inside the saving transaction, BEFORE the change is written: the
+ * `learning_rule_changes` row, under «keep» the `completion-kept` facts, and
+ * the status-reason anchor (EARS-24) of every item the saved change moves off
+ * done or locks again. Returns the change's id, for {@link finishRuleChange}.
+ */
+export async function recordRuleChange(
+  tx: LearningTx,
+  input: RuleChangeRecord & { change: LearningRuleChangeOf },
+): Promise<string> {
+  const keep = input.earnedProgress === "keep";
+  const assessed = await assess(tx, input.change, input.now, !keep);
+  const ruleChangeId = await insertRuleChange(tx, scopeOf(input.change), input);
   for (const d of assessed) {
     if (d.moved.length > 0) {
       // EARS-24 — the reason anchor of every item the change moves off done
@@ -393,24 +535,15 @@ export async function recordRuleChange(
         });
     }
     if (!keep) continue;
-    for (const itemId of d.lostDone) {
-      await tx
-        .insert(learningFacts)
-        .values({
-          eventId: `${SERVER_EVENT_PREFIX}completion-kept:${ruleChangeId}:${itemId}`,
-          personId: d.personId,
-          kind: "completion-kept",
-          itemRef: itemId,
-          data: { item: itemId, ruleChangeId },
-          source: "system",
-          occurredAt: input.now,
-        })
-        .onConflictDoNothing({
-          target: [learningFacts.personId, learningFacts.eventId],
-        });
-    }
+    for (const itemId of d.lostDone)
+      await keepCompletion(tx, {
+        ruleChangeId,
+        personId: d.personId,
+        itemId,
+        at: input.now,
+      });
   }
-  return { id: ruleChangeId, recompute };
+  return ruleChangeId;
 }
 
 /**
@@ -418,6 +551,11 @@ export async function recordRuleChange(
  * change as the cause (EARS-11) and emit the transitions (EARS-12), then mark
  * the change recomputed. Idempotent — the projection diff writes only what
  * differs — so a re-run resumes an interrupted one.
+ *
+ * An item still projected `done` that the new rules do not count was finished
+ * under the old ones after the save evaluated the doctor: {@link keepWhilePending}
+ * decides whether it stays. A `done` lost to a withdrawn mark is never seen
+ * here: the withdrawal projects in its own transaction.
  */
 export async function recomputeRuleChange(
   deps: LearningServerDeps,
@@ -428,13 +566,14 @@ export async function recomputeRuleChange(
     .from(learningRuleChanges)
     .where(eq(learningRuleChanges.id, ruleChangeId));
   if (!change) return;
-  const now = () => deps.now?.() ?? new Date();
   const courses = await governedCoursesUnder(
     deps.db,
     change.scopeKind as LearningScopeKind,
     change.scopeId,
   );
+  const now = () => deps.now?.() ?? new Date();
   for (const course of courses) {
+    await awaitCourseWrites(deps, course.id);
     const doctors = await doctorsOnCourse(
       deps.db,
       await loadCourseTree(deps.db, course, true),
@@ -449,8 +588,8 @@ export async function recomputeRuleChange(
       const records = await loadFactRecords(deps.db, batch, [loaded]);
       const projected = await projectionOf(deps.db, batch, kindsOf(loaded));
       for (const personId of batch) {
-        const live = evaluateCourse({
-          course: loaded.model,
+        const live = evaluateLoaded({
+          loaded,
           layers,
           facts: countingFacts(
             records.get(personId)?.[0] ?? [],
@@ -462,20 +601,24 @@ export async function recomputeRuleChange(
         if (matchesProjection(live, projected.get(personId))) continue;
         const projection = await deps.transaction(async (tx) => {
           await lockPersonCourse(tx, personId, course.id);
-          const facts = await loadFacts(tx, personId, loaded);
           const at = now();
-          const { evaluator, evaluation } = evaluateCourse({
-            course: loaded.model,
-            layers,
-            facts,
-            now: at,
-          });
+          const evaluate = async () =>
+            evaluateLoaded({
+              loaded,
+              layers,
+              facts: await loadFacts(tx, personId, loaded),
+              now: at,
+            });
           return project(deps, tx, {
             personId,
-            evaluator,
-            evaluation,
+            ...(await evaluate()),
             cause: { kind: "rule-change", id: ruleChangeId },
             at,
+            keep: keepWhilePending(
+              tx,
+              { loaded, personId, ruleChangeId },
+              evaluate,
+            ),
           });
         });
         await projection.afterCommit();
@@ -604,6 +747,10 @@ export async function resumeRuleChanges(
  * of its steps, its module or its course `done` and whom the changed tree
  * would no longer count done gets a `completion-kept` fact for that item (a
  * card or a question stage added to a step the doctor has finished).
+ *
+ * EARS-62 — it keeps no course for a doctor who lacks participation: only the
+ * requirements the lesson's FIRST publish brings into force are forgiven to a
+ * course done before it.
  */
 export async function keepRepublishedCompletion(
   tx: LearningTx,
@@ -612,6 +759,8 @@ export async function keepRepublishedCompletion(
     moduleId: string;
     lessonId: string;
     lessonVersion: number;
+    /** The publish brings the lesson's requirements into force. */
+    first: boolean;
     now: Date;
   },
 ): Promise<void> {
@@ -620,7 +769,9 @@ export async function keepRepublishedCompletion(
     input.lessonId,
     input.moduleId,
     input.course.id,
-    ...loaded.steps.filter((s) => s.lessonId === input.lessonId).map((s) => s.id),
+    ...loaded.steps
+      .filter((s) => s.lessonId === input.lessonId)
+      .map((s) => s.id),
   ];
   const rows = await tx
     .select({
@@ -642,16 +793,25 @@ export async function keepRepublishedCompletion(
       r.itemId,
     ]);
   const layers = await loadLayersFor(tx, scopesOf(loaded));
+  const own = new Set(
+    loaded.requirements
+      .filter((r) => r.lessonId === input.lessonId)
+      .map((r) => r.id),
+  );
   for (const [personId, done] of donePerPerson) {
     const facts = await loadFacts(tx, personId, loaded);
-    const { evaluation } = evaluateCourse({
-      course: loaded.model,
+    const { evaluator, evaluation } = evaluateLoaded({
+      loaded,
       layers,
       facts,
       now: input.now,
     });
+    const lacksParticipation = evaluator
+      .unmetRequiredEvents()
+      .some((r) => !(input.first && own.has(r.id)));
     for (const itemId of done) {
       if (evaluation.states.get(itemId)?.status === "done") continue;
+      if (itemId === input.course.id && lacksParticipation) continue;
       await tx
         .insert(learningFacts)
         .values({
@@ -719,6 +879,8 @@ export async function lessonStatusReasons(
       and(
         eq(learningNodeStatus.personId, personId),
         inArray(learningNodeStatus.itemId, [...lessonIds]),
+        // EARS-62 — a change of the required events moves no lesson.
+        eq(learningRuleChanges.subject, "settings"),
       ),
     );
   for (const { itemId, whileLocked, change } of rows) {

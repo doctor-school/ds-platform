@@ -36,7 +36,7 @@ import {
   type IdempotencyLease,
   IdempotencyService,
 } from "../taxonomy/idempotency.service.js";
-import { TaxonomyError } from "../taxonomy/taxonomy.errors.js";
+import { asBusyRefusal, TaxonomyError } from "../taxonomy/taxonomy.errors.js";
 import {
   ConfigureStreamRequestDto,
   EventAdminListDto,
@@ -1129,5 +1129,6 @@ function asTransitionRefusal(err: unknown): unknown {
       message: "the event changed since it was read; reload and retry",
     });
   }
-  return err;
+  // 024 EARS-65 — the end of an event waits for a change of a course it bears on.
+  return asBusyRefusal(err) ?? err;
 }

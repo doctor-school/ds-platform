@@ -1919,6 +1919,8 @@ export const TAXONOMY_ERROR_CODES = [
   "LIFECYCLE_IMPACT_REQUIRED",
   // 503
   "MEDIA_STORAGE_UNAVAILABLE",
+  // 503 — a lock or a statement waited too long; nothing changed, retry
+  "RESOURCE_BUSY",
 ] as const;
 export const TaxonomyErrorCodeSchema = z.enum(TAXONOMY_ERROR_CODES);
 export type TaxonomyErrorCode = z.infer<typeof TaxonomyErrorCodeSchema>;

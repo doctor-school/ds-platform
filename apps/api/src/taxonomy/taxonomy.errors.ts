@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { HttpException } from "@nestjs/common";
+import { HttpException, ServiceUnavailableException } from "@nestjs/common";
 import type { ProblemDetails, TaxonomyErrorCode } from "@ds/schemas";
+import { databaseFailure } from "../database/database-failure.js";
 
 // 012-design §5.3 / EARS-16 — every 012 failure is `application/problem+json`
 // with RFC 7807 fields plus the two platform fields `errorCode` and `traceId`,
@@ -46,6 +47,7 @@ export const TAXONOMY_ERROR_STATUS: Readonly<
   PRECONDITION_REQUIRED: 428,
   LIFECYCLE_IMPACT_REQUIRED: 428,
   MEDIA_STORAGE_UNAVAILABLE: 503,
+  RESOURCE_BUSY: 503,
 };
 
 /** Stable, non-disclosing titles — never echo an id, key or internal state. */
@@ -80,6 +82,7 @@ const TAXONOMY_ERROR_TITLE: Readonly<Record<TaxonomyErrorCode, string>> = {
   PRECONDITION_REQUIRED: "If-Match required",
   LIFECYCLE_IMPACT_REQUIRED: "Lifecycle-Impact-Token required",
   MEDIA_STORAGE_UNAVAILABLE: "Object storage unavailable",
+  RESOURCE_BUSY: "Resource busy",
 };
 
 /** The RFC 7807 `type` URI namespace — a stable, resolvable docs anchor. */
@@ -390,6 +393,35 @@ export async function withSerializationAbortMapping<T>(
     }
     throw error;
   }
+}
+
+/**
+ * A command the database stopped because it waited too long, on a lock (`55P03`)
+ * or past the statement timeout (`57014`): its transaction rolled back, so the
+ * same command may be sent again. `null` for any other failure.
+ */
+export function asBusy(error: unknown): TaxonomyError | null {
+  const code = databaseFailure(error)?.code;
+  return code === "55P03" || code === "57014"
+    ? new TaxonomyError(
+        "RESOURCE_BUSY",
+        "another change holds what this one needs; nothing was saved, try again",
+      )
+    : null;
+}
+
+/** {@link asBusy} as the `{ code, message }` body of the event routes. */
+export function asBusyRefusal(
+  error: unknown,
+): ServiceUnavailableException | null {
+  const busy = asBusy(error);
+  return (
+    busy &&
+    new ServiceUnavailableException({
+      code: busy.errorCode,
+      message: busy.detail,
+    })
+  );
 }
 
 /** Build the wire body for a taxonomy failure. */

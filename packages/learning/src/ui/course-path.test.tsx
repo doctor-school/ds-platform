@@ -211,7 +211,7 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
     expect(steps.map((n) => n.tone)).toEqual(["plain", "plain", "plain", "plain"]);
     expect(steps.every((n) => !n.here && n.reason === null)).toBe(true);
     expect(view.current).toBeNull();
-    const curves = sectionCurves(view.sections[0]!.nodes, 0, snakeGeometry(false), null, null);
+    const curves = sectionCurves(view.sections[0]!.nodes, snakeGeometry(false), null, null);
     expect(curves.locked).toBe("");
     expect(curves.open).not.toBe("");
     expect(view.outline[0]!.lessons.map((l) => l.tone)).toEqual(["plain", "plain", "plain"]);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  auditLedger,
   claimDirections,
   claimExperts,
   eventKinds,
@@ -21,6 +22,7 @@ import {
   learningTests,
   organisations,
   projects,
+  users,
   type LearningCourseRow,
   type LearningLessonRow,
   type LearningModuleRow,
@@ -32,7 +34,6 @@ import {
   isPublicCancelled,
   LEARNING_LESSON_EVENT_REFUSALS,
   taxonomyETag,
-  type AddLearningLessonEventRequest,
   type CreateLearningCourseRequest,
   type CreateLearningLessonRequest,
   type CreateLearningModuleRequest,
@@ -47,7 +48,9 @@ import {
   type LearningFeedbackListQuery,
   type LearningLessonAdmin,
   type LearningLessonEventAdmin,
+  type LearningEventParticipation,
   type LearningLessonEventHiddenReason,
+  type LearningLessonEventMark,
   type LearningModuleAdmin,
   type LearningModuleClubEvent,
   type LearningPreset,
@@ -93,6 +96,7 @@ import {
   inArray,
   isNull,
   max,
+  ne,
   sql,
 } from "drizzle-orm";
 import {
@@ -135,6 +139,8 @@ import type { LearningSchoolOpenedNotice } from "./deps.js";
 import {
   type LearningAfterCommit,
   LearningAttendanceProducer,
+  lockCourseAttendance,
+  lockEventsExclusive,
 } from "./attendance.js";
 import {
   courseById,
@@ -144,17 +150,31 @@ import {
   loadCourseTree,
   loadLayersFor,
   loadQuestions,
+  requirementsInForce,
   scopesOf,
   toStepModel,
 } from "./repository.js";
+import {
+  changesRequirement,
+  planLessonEventChange,
+  requirementActions,
+  type LessonEventChange,
+} from "./lesson-event-change.js";
+import {
+  lessonEventRows,
+  requirementsOf,
+  requirementsRecord,
+  type LessonEventRow,
+} from "./required-events.js";
 import {
   changedSettings,
   keepRepublishedCompletion,
   previewRuleChange,
   governedCoursesUnder,
   finishRuleChange,
+  recordFirstPublish,
   recordRuleChange,
-  type LearningRecordedRuleChange,
+  type LearningRuleChangeOf,
 } from "./rule-change.js";
 
 /**
@@ -174,6 +194,16 @@ export interface LearningRuleChangeInput {
    */
   authorize?: (needed: LearningRulesAuthority) => void;
 }
+
+/** EARS-56, EARS-63 — how an event of a lesson counts and what it stands in for. */
+export interface LessonEventParticipationInput {
+  participation: LearningEventParticipation;
+  substituteForId: string | null;
+}
+
+/** EARS-65 — the `audit_ledger` type of a participation recorded by hand. */
+export const LESSON_EVENT_MARKED_AUDIT_TYPE =
+  "learning.event_participation_marked";
 
 const DEFAULT_RULE_CHANGE: LearningRuleChangeInput = {
   earnedProgress: "keep",
@@ -592,21 +622,12 @@ function eventHiddenReason(
   return null;
 }
 
-/** EARS-57 — why staff may not add the event to a lesson; null = they may. */
-function eventRefusal(e: EventVisibilityFacts | undefined): string | null {
-  const R = LEARNING_LESSON_EVENT_REFUSALS;
-  if (!e) return R.unknown;
-  if (e.recordStatus === "retired") return R.removed;
-  if (e.audience === "experts") return R.expertsOnly;
-  if (e.state === "hidden") return R.hidden;
-  if (e.state === "cancelled") return R.cancelled;
-  return null;
-}
-
 /** EARS-61 — the lesson's events in the staff's order, read from the events as they are now. */
 async function lessonEventsOf(
   db: LearningTx | LearningDb,
   lessonId: string,
+  clock: LearningServerDeps["eventClock"],
+  now: Date,
 ): Promise<LearningLessonEventAdmin[]> {
   const rows = await db
     .select({
@@ -623,11 +644,22 @@ async function lessonEventsOf(
     .innerJoin(eventKinds, eq(eventKinds.id, events.kindId))
     .where(eq(learningLessonEvents.lessonId, lessonId))
     .orderBy(asc(learningLessonEvents.position));
+  const actions = await requirementActions(
+    db,
+    await requirementsOf(
+      db,
+      rows.map((r) => r.relation),
+    ),
+    clock,
+    now,
+  );
   return rows.map(({ relation, event, kind }) => ({
     id: relation.id,
     position: relation.position,
     participation: relation.participation,
     hiddenReason: eventHiddenReason(event),
+    substituteForId: relation.substituteForId,
+    needsAction: actions.get(relation.id) ?? null,
     event: {
       id: event.id,
       slug: event.slug,
@@ -1028,6 +1060,8 @@ export class LearningAdminService {
               steps: _steps,
               courseSteps: _courseSteps,
               events: _events,
+              requirementsAuthority: _authority,
+              requirementsInForce: _inForce,
               ...rest
             } = this.toLessonAdmin(
               l,
@@ -1035,6 +1069,7 @@ export class LearningAdminService {
               new Map(),
               [],
               [],
+              "course-editor",
             );
             return rest;
           }),
@@ -1287,6 +1322,13 @@ export class LearningAdminService {
         })
         .where(eq(learningModules.id, moduleId))
         .returning();
+      // The replaced club too: an end of it that credits this module is over
+      // before a change of the course's requirements looks for its events.
+      if (current.clubEventId && row!.clubEventId !== current.clubEventId)
+        await lockEventsExclusive(
+          tx,
+          [current.clubEventId, row!.clubEventId].flatMap((id) => id ?? []),
+        );
       // 024 EARS-3 — doctors who already attended the new club are credited.
       if (row!.clubEventId && row!.clubEventId !== current.clubEventId)
         afterCommit = await this.attendance.linkClub(tx, {
@@ -1368,6 +1410,7 @@ export class LearningAdminService {
           new Map(),
           await courseStepsOf(tx, row!.id),
           [],
+          await this.authorityIn(tx, "lesson", row!.id, false),
         ),
         etag: taxonomyETag(row!.version),
         location: `/v1/admin/learning/lessons/${row!.id}`,
@@ -1447,9 +1490,10 @@ export class LearningAdminService {
     lessonId: string,
     state: "draft" | "published",
     expectedVersion: number,
+    actorSub: string | null,
     complete: LearningComplete = noComplete,
   ): Promise<LearningCommandResult<LearningLessonAdmin>> {
-    return this.deps.transaction(async (tx) => {
+    const { result, ruleChange } = await this.deps.transaction(async (tx) => {
       // Lesson row first (the lock order of every step write), so no step
       // changes between the requirements check and the state change.
       await this.lockLesson(tx, lessonId);
@@ -1531,9 +1575,38 @@ export class LearningAdminService {
             issues,
           );
       }
+      // EARS-62 — an unpublish before the course's first publish: nobody saw it.
+      const everOpen =
+        state === "published" || owner.course.firstPublishedAt !== null;
       const row = await this.bumpLesson(tx, lessonId, expectedVersion, {
         state,
+        firstPublishedAt: everOpen
+          ? (owner.lesson.firstPublishedAt ?? this.now())
+          : null,
       });
+      // EARS-62 — the lesson's required events count from its first publish on:
+      // on a course ever published it changes what the course requires, a later
+      // unpublish or publish does not. Every publish holds the attendance that
+      // evaluates the course: it read the course without this lesson.
+      const first = state === "published" && !requirementsInForce(owner.lesson);
+      let ruleChange: string | null = null;
+      const lessonEvents =
+        state === "published" ? await lessonEventRows(tx, [lessonId]) : [];
+      if (lessonEvents.some((e) => e.participation === "required")) {
+        const authority = await this.authorityIn(tx, "lesson", lessonId, true);
+        const others = await this.otherEventRows(tx, owner.course.id, lessonId);
+        await lockCourseAttendance(tx, owner.course.id, [
+          ...others,
+          ...lessonEvents,
+        ]);
+        if (first && authority === "rules-editor")
+          ruleChange = await recordFirstPublish(tx, owner.course.id, {
+            before: requirementsRecord(others),
+            after: requirementsRecord([...others, ...lessonEvents]),
+            actorSub,
+            now: this.now(),
+          });
+      }
       // Owner D16 — a lesson republished changed on a once-published course keeps
       // its doctors' earned completion: what was done and would no longer be
       // gets a `completion-kept` fact (EARS-31; no fact changed or removed).
@@ -1543,11 +1616,17 @@ export class LearningAdminService {
           moduleId: owner.module.id,
           lessonId,
           lessonVersion: row.version,
+          first,
           now: this.now(),
         });
       }
-      return this.finishLesson(tx, row, complete);
+      return {
+        result: await this.finishLesson(tx, row, complete),
+        ruleChange,
+      };
     });
+    if (ruleChange) void finishRuleChange(this.deps, ruleChange);
+    return result;
   }
 
   // ── Steps (EARS-2, EARS-28) ───────────────────────────────────────────────
@@ -1780,40 +1859,290 @@ export class LearningAdminService {
    * EARS-57 — an existing event added to a lesson, placed last. Taken on a
    * draft and on a published lesson alike (an event is no step, EARS-56).
    */
-  async addLessonEvent(
+  addLessonEvent(
     lessonId: string,
-    input: AddLearningLessonEventRequest,
+    input: { eventId: string } & LessonEventParticipationInput,
     expectedVersion: number,
     complete: LearningComplete = noComplete,
+    rule: LearningRuleChangeInput = DEFAULT_RULE_CHANGE,
   ): Promise<LearningCommandResult<LearningLessonAdmin>> {
-    return this.deps.transaction(async (tx) => {
+    const { eventId, participation, substituteForId } = input;
+    return this.changeLessonEvents(
+      lessonId,
+      { change: "add", eventId, participation, substituteForId },
+      expectedVersion,
+      complete,
+      rule,
+      201,
+    );
+  }
+
+  /** EARS-65 — an event of a lesson made required, optional or a substitute. */
+  async setLessonEvent(
+    lessonEventId: string,
+    input: LessonEventParticipationInput,
+    expectedVersion: number,
+    complete: LearningComplete = noComplete,
+    rule: LearningRuleChangeInput = DEFAULT_RULE_CHANGE,
+  ): Promise<LearningCommandResult<LearningLessonAdmin>> {
+    const { participation, substituteForId } = input;
+    return this.changeLessonEvents(
+      (await this.lessonEventOwner(this.deps.db, lessonEventId)).lessonId,
+      { change: "set", lessonEventId, participation, substituteForId },
+      expectedVersion,
+      complete,
+      rule,
+    );
+  }
+
+  /**
+   * EARS-61, EARS-65 — the ONE write of what a lesson's events are. A change of
+   * what a course ever published requires is a rule change: the rules editor's,
+   * recorded with the choice about earned completions, applied with the save
+   * and recomputed after it. On a lesson never published, whose events require
+   * nothing yet, the choice is always «keep»: its publish keeps them anyway. A
+   * lesson hidden after its publish takes no such change.
+   */
+  private async changeLessonEvents(
+    lessonId: string,
+    change: LessonEventChange,
+    expectedVersion: number,
+    complete: LearningComplete,
+    rule: LearningRuleChangeInput,
+    status: 200 | 201 = 200,
+  ): Promise<LearningCommandResult<LearningLessonAdmin>> {
+    const { result, ruleChange } = await this.deps.transaction(async (tx) => {
+      const lesson = await this.lockLesson(tx, lessonId);
+      const before = await lessonEventRows(tx, [lessonId]);
+      const requires = changesRequirement(before, change);
+      const authority = requires
+        ? await this.authorityIn(tx, "lesson", lessonId, true)
+        : "course-editor";
+      rule.authorize?.(authority);
       const row = await this.bumpLesson(tx, lessonId, expectedVersion, {});
-      // EARS-62 — until #4880 ships what a required event counts toward.
-      if (input.participation === "required")
-        throw fieldError(
-          "participation",
-          LEARNING_LESSON_EVENT_REFUSALS.requiredUnavailable,
-        );
-      const [event] = await tx
-        .select()
-        .from(events)
-        .where(eq(events.id, input.eventId));
-      const refusal = eventRefusal(event);
-      if (refusal) throw fieldError("eventId", refusal);
-      const standing = await this.lessonEventRows(tx, lessonId);
-      if (standing.some((e) => e.eventId === input.eventId))
-        throw fieldError(
-          "eventId",
-          LEARNING_LESSON_EVENT_REFUSALS.alreadyInLesson,
-        );
-      await tx.insert(learningLessonEvents).values({
-        lessonId,
-        eventId: input.eventId,
-        position: (standing.at(-1)?.position ?? 0) + 1,
-        participation: input.participation,
-      });
-      return this.finishLesson(tx, row, complete, 201);
+      // The event's row before its learning lock, as every writer of
+      // attendance takes them: its state move and the marks.
+      if (change.change === "add")
+        await tx
+          .select({ id: events.id })
+          .from(events)
+          .where(eq(events.id, change.eventId))
+          .for("key share");
+      const after = await planLessonEventChange(
+        tx,
+        lesson,
+        before,
+        change,
+        this.deps.eventClock,
+        this.now(),
+      );
+      let ruleChange: string | null = null;
+      if (requires) {
+        const { course } = (await courseOfLesson(tx, lessonId))!;
+        const others = await this.otherEventRows(tx, course.id, lessonId);
+        // Attendance recorded meanwhile is either read here or reads this change.
+        await lockCourseAttendance(tx, course.id, [
+          ...others,
+          ...before,
+          ...after,
+        ]);
+        if (authority === "rules-editor") {
+          ruleChange = await recordRuleChange(tx, {
+            change: await this.requirementChange(tx, lessonId, after),
+            before: requirementsRecord([...others, ...before]),
+            after: requirementsRecord([...others, ...after]),
+            earnedProgress:
+              lesson.state === "published" ? rule.earnedProgress : "keep",
+            actorSub: rule.actorSub,
+            // After the locks: a credit written while they were waited for is
+            // earlier than the change.
+            now: this.now(),
+          });
+        }
+      }
+      await this.writeLessonEvents(tx, before, after, this.now());
+      return {
+        result: await this.finishLesson(tx, row, complete, status),
+        ruleChange,
+      };
     });
+    if (ruleChange) void finishRuleChange(this.deps, ruleChange);
+    return result;
+  }
+
+  /** EARS-65 — the change dialog's count for a change of a lesson's events; nothing is written. */
+  async previewLessonEvent(
+    lessonId: string,
+    change: LessonEventChange,
+    authorize: (needed: LearningRulesAuthority) => void,
+  ): Promise<LearningRuleChangePreview> {
+    const { db, eventClock } = this.deps;
+    const authority = await this.authorityIn(db, "lesson", lessonId, false);
+    authorize(authority);
+    const now = this.now();
+    const { lesson } = (await courseOfLesson(db, lessonId))!;
+    const rows = await lessonEventRows(db, [lessonId]);
+    const after = await planLessonEventChange(
+      db,
+      lesson,
+      rows,
+      change,
+      eventClock,
+      now,
+    );
+    return previewRuleChange(
+      db,
+      await this.requirementChange(db, lessonId, after),
+      now,
+    );
+  }
+
+  /**
+   * EARS-63, EARS-65 — one doctor's participation in a required event recorded
+   * by hand, with one 010 row naming the staff member, the doctor and the
+   * event. A repeat changes nothing.
+   */
+  async markLessonEvent(
+    lessonEventId: string,
+    email: string,
+    actorSub: string | null,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningLessonEventMark>> {
+    let afterCommit: LearningAfterCommit | null = null;
+    const result = await this.deps.transaction(async (tx) => {
+      const { lessonId } = await this.lessonEventOwner(tx, lessonEventId);
+      // Held until COMMIT, so the row stays the requirement it is judged as.
+      const lesson = await this.lockLesson(tx, lessonId);
+      const row = (await lessonEventRows(tx, [lessonId])).find(
+        (r) => r.id === lessonEventId,
+      );
+      if (!row) throw notFound("lesson event");
+      const R = LEARNING_LESSON_EVENT_REFUSALS;
+      if (row.participation !== "required" || row.substituteForId !== null)
+        throw fieldError("lessonEventId", R.markOfNotRequired);
+      const [person] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.email, email), isNull(users.deletedAt)));
+      if (!person) throw fieldError("email", R.accountUnknown);
+      const mark = await this.attendance.markByHand(tx, {
+        lessonEventId,
+        eventId: row.eventId,
+        courseId: (await courseOfLesson(tx, lessonId))!.course.id,
+        personId: person.id,
+        at: this.now(),
+      });
+      if (mark) {
+        afterCommit = mark.afterCommit;
+        await tx.insert(auditLedger).values({
+          eventId: randomUUID(),
+          eventType: LESSON_EVENT_MARKED_AUDIT_TYPE,
+          subjectId: actorSub,
+          metadata: {
+            aggregateId: lessonEventId,
+            personId: person.id,
+            attendedEventId: row.eventId,
+            factId: mark.factId,
+          },
+        });
+      }
+      const result = {
+        status: mark ? (201 as const) : (200 as const),
+        body: { lessonEventId, recorded: mark !== null },
+        etag: taxonomyETag(lesson.version),
+      };
+      await complete(tx, result);
+      return result;
+    });
+    await (afterCommit as LearningAfterCommit | null)?.();
+    return result;
+  }
+
+  /** The lesson an event row belongs to, or 404. */
+  private async lessonEventOwner(
+    db: LearningServerDeps["db"] | LearningTx,
+    lessonEventId: string,
+  ): Promise<{ lessonId: string }> {
+    const [row] = await db
+      .select({ lessonId: learningLessonEvents.lessonId })
+      .from(learningLessonEvents)
+      .where(eq(learningLessonEvents.id, lessonEventId));
+    if (!row) throw notFound("lesson event");
+    return row;
+  }
+
+  /** The course's requirements once this lesson has these rows; those of a lesson never published do not count. */
+  private async requirementChange(
+    db: LearningServerDeps["db"] | LearningTx,
+    lessonId: string,
+    after: readonly LessonEventRow[],
+  ): Promise<LearningRuleChangeOf> {
+    const owner = await courseOfLesson(db, lessonId);
+    if (!owner) throw notFound("lesson");
+    const { requirements } = await loadCourseTree(db, owner.course, true);
+    return {
+      subject: "required-events",
+      courseId: owner.course.id,
+      requirements: [
+        ...requirements.filter((r) => r.lessonId !== lessonId),
+        ...(owner.lesson.state === "published"
+          ? await requirementsOf(db, after)
+          : []),
+      ],
+    };
+  }
+
+  /** The event rows of the course's other lessons, whatever their state. */
+  private async otherEventRows(
+    tx: LearningTx,
+    courseId: string,
+    lessonId: string,
+  ): Promise<LessonEventRow[]> {
+    const lessons = await tx
+      .select({ id: learningLessons.id })
+      .from(learningLessons)
+      .innerJoin(
+        learningModules,
+        eq(learningModules.id, learningLessons.moduleId),
+      )
+      .where(
+        and(
+          eq(learningModules.courseId, courseId),
+          ne(learningLessons.id, lessonId),
+        ),
+      );
+    return lessonEventRows(
+      tx,
+      lessons.map((l) => l.id),
+    );
+  }
+
+  /** Write only the rows that differ, each leaving its own 010 row. */
+  private async writeLessonEvents(
+    tx: LearningTx,
+    before: readonly LessonEventRow[],
+    after: readonly LessonEventRow[],
+    now: Date,
+  ): Promise<void> {
+    for (const row of before)
+      if (!after.some((r) => r.id === row.id))
+        await tx
+          .delete(learningLessonEvents)
+          .where(eq(learningLessonEvents.id, row.id));
+    for (const row of after) {
+      const current = before.find((r) => r.id === row.id);
+      if (current === row) continue;
+      if (!current) await tx.insert(learningLessonEvents).values(row);
+      else
+        await tx
+          .update(learningLessonEvents)
+          .set({
+            participation: row.participation,
+            substituteForId: row.substituteForId,
+            updatedAt: now,
+          })
+          .where(eq(learningLessonEvents.id, row.id));
+    }
   }
 
   /** EARS-61 — the lesson's events in a new order; only the rows that move are written. */
@@ -1825,7 +2154,7 @@ export class LearningAdminService {
   ): Promise<LearningCommandResult<LearningLessonAdmin>> {
     return this.deps.transaction(async (tx) => {
       const row = await this.bumpLesson(tx, lessonId, expectedVersion, {});
-      const standing = await this.lessonEventRows(tx, lessonId);
+      const standing = await lessonEventRows(tx, [lessonId]);
       assertExactOrder(
         "lessonEventIds",
         "name every event of the lesson exactly once",
@@ -1844,37 +2173,20 @@ export class LearningAdminService {
     });
   }
 
-  /** EARS-61 — an event taken out of its lesson; the event itself stays. */
+  /** EARS-61, EARS-65 — an event taken out of its lesson; the event itself stays. */
   async removeLessonEvent(
     lessonEventId: string,
     expectedVersion: number,
     complete: LearningComplete = noComplete,
+    rule: LearningRuleChangeInput = DEFAULT_RULE_CHANGE,
   ): Promise<LearningCommandResult<LearningLessonAdmin>> {
-    return this.deps.transaction(async (tx) => {
-      const [current] = await tx
-        .select()
-        .from(learningLessonEvents)
-        .where(eq(learningLessonEvents.id, lessonEventId));
-      if (!current) throw notFound("lesson event");
-      const row = await this.bumpLesson(
-        tx,
-        current.lessonId,
-        expectedVersion,
-        {},
-      );
-      await tx
-        .delete(learningLessonEvents)
-        .where(eq(learningLessonEvents.id, lessonEventId));
-      return this.finishLesson(tx, row, complete);
-    });
-  }
-
-  private lessonEventRows(tx: LearningTx, lessonId: string) {
-    return tx
-      .select()
-      .from(learningLessonEvents)
-      .where(eq(learningLessonEvents.lessonId, lessonId))
-      .orderBy(asc(learningLessonEvents.position));
+    return this.changeLessonEvents(
+      (await this.lessonEventOwner(this.deps.db, lessonEventId)).lessonId,
+      { change: "remove", lessonEventId },
+      expectedVersion,
+      complete,
+      rule,
+    );
   }
 
   /** The media rule of a step's type — what the host validates an upload against. */
@@ -2324,7 +2636,7 @@ export class LearningAdminService {
     });
     // EARS-31 — the save is the truth once committed: the recompute runs
     // after it, in the background, and never holds the editor.
-    if (ruleChange?.recompute) void finishRuleChange(this.deps, ruleChange.id);
+    if (ruleChange) void finishRuleChange(this.deps, ruleChange);
     return result;
   }
 
@@ -2406,7 +2718,11 @@ export class LearningAdminService {
       scopeId,
       rawValues,
     );
-    return previewRuleChange(this.deps.db, kind, scopeId, values, this.now());
+    return previewRuleChange(
+      this.deps.db,
+      { subject: "settings", kind, scopeId, values },
+      this.now(),
+    );
   }
 
   /** EARS-9, EARS-29 — one preset. */
@@ -2516,7 +2832,7 @@ export class LearningAdminService {
     scopeId: string,
     values: LearningSettingValues,
     change: LearningRuleChangeInput,
-  ): Promise<LearningRecordedRuleChange | null> {
+  ): Promise<string | null> {
     const governed = await governedCoursesUnder(tx, kind, scopeId);
     if (governed.length === 0) return null;
     const [current] = await tx
@@ -2531,8 +2847,7 @@ export class LearningAdminService {
     const before = (current?.values ?? {}) as LearningSettingValues;
     if (changedSettings(before, values).length === 0) return null;
     return recordRuleChange(tx, {
-      kind,
-      scopeId,
+      change: { subject: "settings", kind, scopeId, values },
       before,
       after: values,
       earnedProgress: change.earnedProgress,
@@ -2588,7 +2903,7 @@ export class LearningAdminService {
     });
     // EARS-31 — the save is the truth once committed: the recompute runs
     // after it, in the background, and never holds the editor.
-    if (ruleChange?.recompute) void finishRuleChange(this.deps, ruleChange.id);
+    if (ruleChange) void finishRuleChange(this.deps, ruleChange);
     return result;
   }
 
@@ -3049,7 +3364,8 @@ export class LearningAdminService {
       steps,
       questions,
       await courseStepsOf(db, row.id),
-      await lessonEventsOf(db, row.id),
+      await lessonEventsOf(db, row.id, this.deps.eventClock, this.now()),
+      await this.authorityIn(db, "lesson", row.id, false),
       played,
       await latestVideoUploads(
         db,
@@ -3196,6 +3512,7 @@ export class LearningAdminService {
     questions: Map<string, LearningStepAdmin["questions"]>,
     courseSteps: LearningCourseStepChoice[],
     lessonEvents: LearningLessonEventAdmin[],
+    requirementsAuthority: LearningRulesAuthority,
     played: Map<string, string[] | null> = new Map(),
     uploads: Map<string, Map<VideoTargetKey, LearningVideoUpload>> = new Map(),
   ): LearningLessonAdmin {
@@ -3219,6 +3536,8 @@ export class LearningAdminService {
       ),
       courseSteps,
       events: lessonEvents,
+      requirementsAuthority,
+      requirementsInForce: requirementsInForce(row),
       version: row.version,
     };
   }

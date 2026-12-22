@@ -148,6 +148,8 @@ export function lesson(
     id: AID.lesson,
     moduleId: AID.module,
     projectId: AID.project,
+    requirementsAuthority: "course-editor",
+    requirementsInForce: true,
     position: 1,
     title: "Основы ЭКГ",
     description: "Что видно на плёнке",
@@ -279,7 +281,17 @@ export function fakeTransport(
     reorderSteps: vi.fn(async () => lesson()),
     addLessonEvent: vi.fn(async () => lesson()),
     reorderLessonEvents: vi.fn(async () => lesson()),
+    setLessonEvent: vi.fn(async () => lesson()),
     removeLessonEvent: vi.fn(async () => lesson()),
+    previewLessonEvent: vi.fn(async () => ({
+      affectedDoctors: 0,
+      toDone: 0,
+      toNotDone: 0,
+    })),
+    markLessonEvent: vi.fn(async (lessonEventId: string) => ({
+      lessonEventId,
+      recorded: true,
+    })),
     presets: vi.fn(async () => PRESETS),
     rules: vi.fn(async () => rules()),
     applyPreset: vi.fn(async () =>

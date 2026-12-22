@@ -6,19 +6,24 @@ import type { LearningLessonEvent } from "@ds/schemas";
 
 import type { LearningHostConfig } from "./host-config";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
+import { EventMark, requiredEventView } from "./required-event";
 
 /**
- * 024 EARS-60 — the events of a lesson under its step, per
+ * 024 EARS-60, EARS-64 — the events of a lesson under its step, per
  * `design-source/doctor-lesson.dc.html`: the events feed's card as it is, and
- * above it what taking part means for the lesson. It comes from the lesson read,
+ * above it what taking part means for the lesson or, when the event is required,
+ * for the course, with the doctor's mark. It comes from the lesson read,
  * so a guest and a locked step have it too; no events — no section.
  */
 export function LessonEvents({
   events,
+  signedIn,
   config,
   registeredSlugs,
 }: {
   events: readonly LearningLessonEvent[];
+  /** false = a guest. */
+  signedIn: boolean;
   config: LearningHostConfig;
   registeredSlugs: readonly string[];
 }) {
@@ -42,10 +47,15 @@ export function LessonEvents({
         <div className="flex flex-col gap-8">
           {events.map((event) => {
             const card = cards.get(event.card.id);
+            const { mark, note } = requiredEventView(event, signedIn);
+            const text = event.participation === "optional" ? C.event.optional : note && C.event.note[note];
             return card ? (
               <div key={event.id} data-lesson-event="" className="flex flex-col gap-4">
-                {event.participation === "optional" ? (
-                  <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">{C.event.optional}</p>
+                {text ? (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    {mark ? <EventMark mark={mark} /> : null}
+                    <p className="m-0 min-w-0 text-sm font-semibold leading-prose text-muted-foreground">{text}</p>
+                  </div>
                 ) : null}
                 <WebinarCard {...card} />
               </div>

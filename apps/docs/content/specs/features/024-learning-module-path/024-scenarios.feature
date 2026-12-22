@@ -839,11 +839,11 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then publishing is refused naming the missing step
 
   @EARS-62 @rule
-  Scenario: Required participation is not offered before participation can be recorded
-    Given participation in events is not recorded yet
-    When a staff member opens the events of a lesson
-    Then the admin offers no required participation
-    And a write that sets an event to required is refused with a field error and nothing changed
+  Scenario: A required event holds the course and nothing before it
+    Given the published course "ortho-basic" has a required event in lesson 1
+    When a doctor who took no part in the event finishes every lesson of the course
+    Then every lesson is done
+    And the course is not done until the doctor's participation is recorded
 
   @EARS-62 @EARS-63 @EARS-64 @EARS-65 @journey
   Scenario: A doctor who missed a required event completes the course through a substitute
@@ -851,7 +851,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And a doctor is registered for it, did not take part, and has done every lesson of the course
     When the doctor opens "/courses/ortho-basic" after the event has passed
     Then the event stands on the path line with «Участие не отмечено» and «Курс завершится после участия.»
-    And the document block says «Все уроки пройдены. Курс завершится после участия в обязательном событии — тогда удостоверение станет доступно.»
+    And the document block says «Все уроки пройдены. Курс завершится после участия в обязательном событии — тогда документ станет доступен.»
     When a learning_rules_editor attaches "Конгресс по ортобиологии" as its substitute and confirms the change dialog
     And the doctor's participation in the congress is recorded
     Then the congress on the path reads «Вы участвовали» and the seminar carries no participation mark
@@ -944,6 +944,17 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Given a published course that a doctor has done and whose lesson 1 was unpublished
     When a staff member without the learning-rules role sets an event of lesson 1 to required
     Then the write is refused and nothing changes
-    When a learning_rules_editor sets it to required through the change dialog
-    And lesson 1 is published again
-    Then the event is required and the doctor's course stays done
+    When a learning_rules_editor opens the lesson
+    Then the screen says «Урок снят с публикации. Опубликуйте его, чтобы изменить обязательные события.» and the controls of the requirements are disabled
+    When a learning_rules_editor sends the change all the same
+    Then the write is refused on the participation and nothing changes
+    When lesson 1 is published again
+    Then the doctor's course stays done and the event can be set to required through the change dialog
+
+  @EARS-62 @rule
+  Scenario: Editing a lesson completes no course without participation
+    Given a published course whose published lesson 1 has a required event
+    And two doctors have done every lesson, and only the second one took part in the event
+    When a staff member without the learning-rules role unpublishes lesson 1, adds a step and publishes it again
+    Then the first doctor's course was done neither meanwhile nor after
+    And the second doctor's course stays done

@@ -315,7 +315,10 @@ export function lifecycleErrorOutcome(error: unknown): LifecycleErrorOutcome {
           // here. Keyed locally rather than in `taxonomyErrorKey`, so the
           // recordings surface keeps its own sentence for the same code.
           "events.errors.stale"
-        : taxonomyErrorKey(error, "events.errors.transitionRefused"),
+        : code === "RESOURCE_BUSY"
+          ? // Nothing changed and nothing is stale: the same click may be repeated.
+            "events.errors.busy"
+          : taxonomyErrorKey(error, "events.errors.transitionRefused"),
     refetch:
       code === "PRECONDITION_FAILED" ||
       code === "PRECONDITION_REQUIRED" ||

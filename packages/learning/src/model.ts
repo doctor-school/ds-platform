@@ -18,6 +18,24 @@ export interface LearningStepModel {
   payload: Record<string, unknown>;
 }
 
+/**
+ * EARS-62, EARS-63 — a requirement of the course: an event set to `required`
+ * that is no substitute, of a lesson published now or before (024-design §13.4).
+ */
+export interface LearningRequiredEventModel {
+  /** The relation's id — a `manual-mark` names it. */
+  id: string;
+  /**
+   * The events any one of which meets it: the event, every event ever marked
+   * as its replacement and theirs in turn, its substitutes and theirs.
+   */
+  metBy: readonly string[];
+  /** The relation rows a mark by hand on which counts: its own and its substitutes'. */
+  markedOn: readonly string[];
+  /** `club.onlinePresenceShare` resolved for the lesson's module. */
+  onlineShare: number;
+}
+
 export interface LearningLessonModel {
   id: string;
   title: string;
@@ -34,6 +52,12 @@ export interface LearningCourseModel {
   id: string;
   schoolId: string;
   modules: LearningModuleModel[];
+  /**
+   * EARS-62 — absent = the course requires no event. They are the course's, not
+   * its lessons': a lesson unpublished for an edit is not in the tree and its
+   * requirement still counts.
+   */
+  requiredEvents?: readonly LearningRequiredEventModel[];
 }
 
 /** The progress facts the evaluator reads (024-design §2 «Facts»). */
@@ -65,6 +89,16 @@ export type LearningFactModel =
   | {
       kind: "club-attended" | "club-attended-withdrawn";
       moduleId: string;
+      eventId: string;
+      how: "offline" | "online";
+      share: number | null;
+    }
+  /**
+   * EARS-63 — the doctor attended an event (any event, whether a lesson refers
+   * to it or not); it stands and compares its share as `club-attended` does.
+   */
+  | {
+      kind: "event-attended" | "event-attended-withdrawn";
       eventId: string;
       how: "offline" | "online";
       share: number | null;

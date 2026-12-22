@@ -20,6 +20,7 @@ import type {
   LearningAttemptResultQuestion,
   LearningCoursePath,
   LearningFeedbackReceipt,
+  DoctorEventCard,
   LearningLessonEvent,
   LearningLessonRating,
   LearningLessonRead,
@@ -85,10 +86,9 @@ import {
   type LearningRandom,
   type StoredQuestion,
 } from "../catalog/question-formats.js";
-import {
-  evaluateCourse,
-  type LearningCourseEvaluator,
-  type LearningEvaluation,
+import type {
+  LearningCourseEvaluator,
+  LearningEvaluation,
 } from "../evaluator/evaluator.js";
 import {
   courseProgress,
@@ -105,6 +105,7 @@ import {
   project,
   type LearningStatusChange,
 } from "./projector.js";
+import { metBy, type LearningRequirement } from "./required-events.js";
 import { fileFormatLabel } from "./file-format.js";
 import {
   hasActiveInterest,
@@ -116,6 +117,7 @@ import {
   coursePlaces,
   courseOfLesson,
   courseOfStep,
+  evaluateLoaded,
   loadCourseTree,
   loadCourseTrees,
   loadFacts,
@@ -131,7 +133,7 @@ import {
   scopesOf,
   type LoadedCourse,
 } from "./repository.js";
-import { lessonStatusReasons } from "./rule-change.js";
+import { keepWhilePending, lessonStatusReasons } from "./rule-change.js";
 
 // 024 EARS-10, EARS-11, EARS-13, EARS-15, EARS-17, EARS-18 — the doctor-side
 // reads and writes, served alike to the website and the mobile app (EARS-25).
@@ -149,6 +151,71 @@ interface Evaluated {
   loaded: LoadedCourse;
   evaluator: LearningCourseEvaluator;
   evaluation: LearningEvaluation;
+}
+
+/**
+ * EARS-64 — what the doctor reads on each event of one requirement, by the
+ * row's id: the required event and its substitutes.
+ */
+function requirementMarks(
+  evaluator: LearningCourseEvaluator,
+  requirement: LearningRequirement,
+  cards: ReadonlyMap<string, DoctorEventCard>,
+): Array<
+  [
+    string,
+    Required<
+      Pick<
+        LearningLessonEvent,
+        "attendance" | "awaitingReplacement" | "hasSubstitute"
+      >
+    >,
+  ]
+> {
+  const { onlineShare } = evaluator.index.requiredEvents.find(
+    (r) => r.id === requirement.id,
+  )!;
+  const sources = [requirement, ...requirement.substitutes];
+  const attended = new Set(
+    sources
+      .filter(
+        (s) =>
+          evaluator.facts.marked(s.id) ||
+          s.events.some((id) => evaluator.facts.eventAttended(id, onlineShare)),
+      )
+      .map((s) => s.id),
+  );
+  const cancelled = (eventId: string) =>
+    cards.get(eventId)?.state === "cancelled";
+  const ahead = (eventId: string) => {
+    const state = cards.get(eventId)?.state;
+    return state !== undefined && state !== "cancelled" && state !== "recorded";
+  };
+  return sources.map((s) => {
+    // A substitute is stood in for by one attached after it: that takes the
+    // first to be over, so of two only the later can still be ahead.
+    const hasSubstitute = requirement.substitutes.some(
+      (o) => o !== s && (s === requirement || ahead(o.eventId)),
+    );
+    const replacementShown = s.events
+      .slice(1)
+      .some((id) => cards.has(id) && !cancelled(id));
+    return [
+      s.id,
+      {
+        attendance: attended.has(s.id)
+          ? "recorded"
+          : attended.size > 0
+            ? "met-by-other"
+            : "not-recorded",
+        awaitingReplacement:
+          cancelled(s.eventId) &&
+          !requirement.substitutes.some((o) => o !== s) &&
+          !replacementShown,
+        hasSubstitute,
+      },
+    ];
+  });
 }
 
 /**
@@ -290,8 +357,8 @@ export class LearningDoctorService {
     const loaded = await loadCourseTree(db, course, true);
     const layers = await loadLayersFor(db, scopesOf(loaded));
     const facts = personId ? await loadFacts(db, personId, loaded) : [];
-    const { evaluator, evaluation } = evaluateCourse({
-      course: loaded.model,
+    const { evaluator, evaluation } = evaluateLoaded({
+      loaded,
       layers,
       facts,
       now: this.now(),
@@ -571,8 +638,8 @@ export class LearningDoctorService {
     const now = this.now();
     return trees.map((loaded, i) => {
       const { row } = loaded;
-      const { evaluation } = evaluateCourse({
-        course: loaded.model,
+      const { evaluation } = evaluateLoaded({
+        loaded,
         layers,
         facts: facts[i]!,
         now,
@@ -626,6 +693,7 @@ export class LearningDoctorService {
       (m) => !this.hidden(e, "module", m.id),
     );
     const lessonEvents = await this.lessonEvents(
+      e,
       shown.flatMap((m) =>
         m.lessons
           .filter((l) => !this.hidden(e, "lesson", l.id))
@@ -665,6 +733,7 @@ export class LearningDoctorService {
         club: club ? { state: club } : null,
       };
     });
+    const requiredEventsLeft = e.evaluator.requiredEventsLeft();
     const places = await coursePlaces(this.deps.db, course.schoolId);
     if (!places) throw notFound("course");
     const partners = await publicPartnerNames(
@@ -693,6 +762,7 @@ export class LearningDoctorService {
         course.documentKind === "none"
           ? null
           : { state: e.evaluation.document },
+      ...(requiredEventsLeft > 0 ? { requiredEventsLeft } : {}),
       current: e.evaluation.current,
     };
   }
@@ -757,15 +827,17 @@ export class LearningDoctorService {
         state: this.stateOf(e, s.id),
         completionSentence: e.evaluator.sentence({ kind: "step", id: s.id }),
       })),
-      events: (await this.lessonEvents([lessonId])).get(lessonId) ?? [],
+      events: (await this.lessonEvents(e, [lessonId])).get(lessonId) ?? [],
     };
   }
 
   /**
    * EARS-58 — the events of the lessons a read serves, in the staff's order.
-   * One card read for all of them; an event without a card is not shown.
+   * One card read for all of them; an event without a card is not shown. A
+   * required one also says how the doctor stands with it (EARS-64).
    */
   private async lessonEvents(
+    e: Evaluated,
     lessonIds: string[],
   ): Promise<Map<string, LearningLessonEvent[]>> {
     const byLesson = new Map<string, LearningLessonEvent[]>();
@@ -776,15 +848,31 @@ export class LearningDoctorService {
       .where(inArray(learningLessonEvents.lessonId, lessonIds))
       .orderBy(asc(learningLessonEvents.position));
     if (rows.length === 0) return byLesson;
+    const requirements = e.loaded.requirements.filter((r) =>
+      lessonIds.includes(r.lessonId),
+    );
     const cards = await this.deps.eventCards.cardsByIds(
-      [...new Set(rows.map((r) => r.eventId))],
+      [
+        ...new Set([
+          ...rows.map((r) => r.eventId),
+          ...requirements.flatMap(metBy),
+        ]),
+      ],
       this.now(),
+    );
+    const marks = new Map(
+      requirements.flatMap((r) => requirementMarks(e.evaluator, r, cards)),
     );
     for (const row of rows) {
       const card = cards.get(row.eventId);
       if (!card) continue;
       const list = byLesson.get(row.lessonId) ?? [];
-      list.push({ id: row.id, participation: row.participation, card });
+      list.push({
+        id: row.id,
+        participation: row.participation,
+        ...marks.get(row.id),
+        card,
+      });
       byLesson.set(row.lessonId, list);
     }
     return byLesson;
@@ -1353,6 +1441,9 @@ export class LearningDoctorService {
         evaluation: after.evaluation,
         cause: { kind: "fact", id: inserted[0]!.id },
         at: this.now(),
+        keep: keepWhilePending(tx, { loaded: after.loaded, personId }, () =>
+          this.evaluate(tx, owner.course, personId),
+        ),
       });
       afterCommit = projection.afterCommit;
       return {
@@ -1681,6 +1772,9 @@ export class LearningDoctorService {
         evaluation: e.evaluation,
         cause: { kind: "fact", id: fact!.id },
         at,
+        keep: keepWhilePending(tx, { loaded: e.loaded, personId }, () =>
+          this.evaluate(tx, owner.course, personId),
+        ),
       });
       afterCommit = projection.afterCommit;
       const usage = await this.attemptUsage(tx, personId, attempt.testId, e);

@@ -10,5 +10,6 @@ export * from "./admin-session";
 export * from "./event-classification";
 export * from "./event-kinds";
 export * from "./events";
+export * from "./required-events";
 export * from "./sign-in";
 export * from "./totp";

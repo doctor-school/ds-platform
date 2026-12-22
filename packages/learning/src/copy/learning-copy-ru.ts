@@ -30,6 +30,10 @@ export const LEARNING_COPY_RU = {
     /** EARS-18 — an entry test whose score does not count is done once submitted. */
     entryTestSubmitted: "входной тест отправлен",
     clubAttended: "посещён клуб модуля",
+    requiredEventsAttended: (count: number) =>
+      count === 1
+        ? "вы участвовали в обязательном событии"
+        : "вы участвовали во всех обязательных событиях",
     manualMark: "куратор отметил прохождение",
     allStepsDone: "пройдены все шаги",
     lessonsDone: "пройдены все уроки",

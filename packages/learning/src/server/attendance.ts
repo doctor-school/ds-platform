@@ -5,7 +5,6 @@ import {
   registrations,
 } from "@ds/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { evaluateCourse } from "../evaluator/evaluator.js";
 import {
   SERVER_EVENT_PREFIX,
   type LearningServerDeps,
@@ -14,12 +13,21 @@ import {
 import { lockPersonCourse, project } from "./projector.js";
 import {
   courseById,
+  courseOfLesson,
+  evaluateLoaded,
   loadCourseTree,
   loadFacts,
   loadLayersFor,
   scopesOf,
   type LoadedCourse,
 } from "./repository.js";
+import {
+  metBy,
+  requirementsOf,
+  rowsMetBy,
+  type LessonEventRow,
+} from "./required-events.js";
+import { doctorsOnCourse, keepWhilePending } from "./rule-change.js";
 
 // 024 EARS-3, EARS-63 (024-design §13.4 «The fact») — the one producer of the
 // attendance facts. `event-attended` is written for any event, whether a lesson
@@ -30,11 +38,16 @@ import {
 // last standing mark appends a `…-withdrawn` fact and a later mark the next
 // fact; a fact stands while its count exceeds the count of its withdrawals.
 //
+// EARS-62, EARS-63 (#4880) — a fact of an event a lesson requires, a withdrawal
+// of it and a mark by hand evaluate the doctor on every course they may meet a
+// requirement of. A change of those requirements holds the event exclusive too.
+//
 // Locks, in this order in every path: the event (shared by the writers of
-// attendance, exclusive for a module taking it as its club, so neither misses
-// the other), the doctor on the event (concurrent marks), then per doctor every
-// course concerned, in ascending course id, and only after all of them the 025
-// accounts (the projector's points fact).
+// attendance; exclusive for a module changing its club, and for a change of
+// what a course requires on every event that may evaluate the course, so
+// neither misses the other), the doctor on the event (concurrent marks), then
+// per doctor every course concerned, in ascending course id, and only after all
+// of them the 025 accounts (the projector's points fact).
 
 /** Run after COMMIT: the 025 publications and the in-process events. */
 export type LearningAfterCommit = () => Promise<void>;
@@ -46,6 +59,10 @@ type AttendanceKind = "event-attended" | "club-attended";
 export interface LearningAttendedEvent {
   readonly eventId: string;
   readonly modules: ReadonlyArray<{ id: string; courseId: string }>;
+  /** EARS-63 — the courses a requirement of which the event may meet, whatever the state of the lesson. */
+  readonly requiringCourseIds: readonly string[];
+  /** Of those courses, the attendees learning there; absent when no attendees were named. */
+  readonly learners?: ReadonlyMap<string, ReadonlySet<string>>;
   readonly courses: Map<string, LoadedCourse | null>;
 }
 
@@ -81,19 +98,50 @@ export class LearningAttendanceProducer {
     private readonly deps: Pick<LearningServerDeps, "points" | "events">,
   ) {}
 
-  /** Enter an event for writing attendance: its club modules cannot change until COMMIT. */
+  /**
+   * Enter an event for writing attendance: its club modules cannot change until
+   * COMMIT. With the attendees of an event that ends, one read per requiring
+   * course finds those learning there, and {@link recordOnline} locks and
+   * evaluates only them. A doctor whose FIRST fact on the course is being saved
+   * at that moment is not among them: reads compute the attendance live, and
+   * the doctor's next fact projects it.
+   */
   async attendedEvent(
     tx: LearningTx,
     eventId: string,
+    attendeeIds?: readonly string[],
   ): Promise<LearningAttendedEvent> {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock_shared(hashtext(${eventLock(eventId)}))`,
-    );
+    await lockEventShared(tx, eventId);
     const modules = await tx
       .select({ id: learningModules.id, courseId: learningModules.courseId })
       .from(learningModules)
       .where(eq(learningModules.clubEventId, eventId));
-    return { eventId, modules, courses: new Map() };
+    const requiring = new Set<string>();
+    for (const lessonId of new Set(
+      (await rowsMetBy(tx, eventId)).map((r) => r.lessonId),
+    ))
+      requiring.add((await courseOfLesson(tx, lessonId))!.course.id);
+    const entered = {
+      eventId,
+      modules,
+      requiringCourseIds: [...requiring],
+      courses: new Map<string, LoadedCourse | null>(),
+    };
+    if (!attendeeIds) return entered;
+    const learners = new Map<string, ReadonlySet<string>>();
+    for (const courseId of requiring) {
+      const course = await evaluableCourse(tx, courseId);
+      entered.courses.set(courseId, course);
+      learners.set(
+        courseId,
+        new Set(
+          course && attendeeIds.length > 0
+            ? await doctorsOnCourse(tx, course, attendeeIds)
+            : [],
+        ),
+      );
+    }
+    return { ...entered, learners };
   }
 
   /**
@@ -107,7 +155,7 @@ export class LearningAttendanceProducer {
   ): Promise<LearningAfterCommit> {
     const { personId, share, at } = attendance;
     const { eventId } = event;
-    await append(tx, {
+    const attended = await append(tx, {
       eventId: attendanceEventId("event-attended", "online", [
         personId,
         eventId,
@@ -134,7 +182,12 @@ export class LearningAttendanceProducer {
       });
       if (id) written.push({ id, courseId: module.courseId });
     }
-    return this.evaluate(tx, event.courses, personId, written, at);
+    return this.evaluate(tx, event.courses, personId, written, at, {
+      id: attended,
+      courseIds: event.requiringCourseIds.filter(
+        (courseId) => event.learners?.get(courseId)?.has(personId) ?? true,
+      ),
+    });
   }
 
   /**
@@ -183,7 +236,7 @@ export class LearningAttendanceProducer {
           sql`${how} = 'offline'`,
         ),
       );
-    await this.toggle(tx, attended, present, {
+    const changed = await this.toggle(tx, attended, present, {
       kind: "event-attended",
       personId,
       itemRef: eventId,
@@ -229,7 +282,44 @@ export class LearningAttendanceProducer {
       });
       if (id) written.push({ id, courseId });
     }
-    return this.evaluate(tx, event.courses, personId, written, at);
+    return this.evaluate(tx, event.courses, personId, written, at, {
+      id: changed,
+      courseIds: event.requiringCourseIds,
+      withdrawal: !present,
+    });
+  }
+
+  /**
+   * EARS-63, EARS-65 — one doctor's participation in a required event of a
+   * lesson recorded by hand; the item is the relation row, so it speaks for
+   * this course alone. Null when the doctor has the mark already.
+   */
+  async markByHand(
+    tx: LearningTx,
+    mark: {
+      lessonEventId: string;
+      eventId: string;
+      courseId: string;
+      personId: string;
+      at: Date;
+    },
+  ): Promise<{ factId: string; afterCommit: LearningAfterCommit } | null> {
+    const { lessonEventId, eventId, courseId, personId, at } = mark;
+    await lockEventShared(tx, eventId);
+    const id = await append(tx, {
+      eventId: `${SERVER_EVENT_PREFIX}manual-mark:${personId}:${lessonEventId}`,
+      personId,
+      kind: "manual-mark",
+      itemRef: lessonEventId,
+      data: { event: eventId },
+      at,
+    });
+    if (!id) return null;
+    const afterCommit = await this.evaluate(tx, new Map(), personId, [], at, {
+      id,
+      courseIds: [courseId],
+    });
+    return { factId: id, afterCommit };
   }
 
   /**
@@ -241,9 +331,7 @@ export class LearningAttendanceProducer {
     input: { moduleId: string; courseId: string; eventId: string; at: Date },
   ): Promise<LearningAfterCommit> {
     const { moduleId, courseId, eventId, at } = input;
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtext(${eventLock(eventId)}))`,
-    );
+    await lockEventsExclusive(tx, [eventId]);
     const attended = await tx
       .select({
         personId: learningFacts.personId,
@@ -339,7 +427,9 @@ export class LearningAttendanceProducer {
 
   /**
    * EARS-11 — recompute one doctor on every course the written club facts are
-   * of. A course never published has no learners: its fact waits, and a read
+   * of, and on those a requirement of which the attendance bears on (EARS-63),
+   * where the doctor holds a fact: attending an event starts nobody on a
+   * course. A course never published has no learners: its fact waits, and a read
    * computes from it once the course is published.
    */
   private async evaluate(
@@ -348,8 +438,18 @@ export class LearningAttendanceProducer {
     personId: string,
     written: readonly ClubFact[],
     at: Date,
+    attended?: {
+      id: string | null;
+      courseIds: readonly string[];
+      /** The facts take attendance back, and a completion with it. */
+      withdrawal?: boolean;
+    },
   ): Promise<LearningAfterCommit> {
+    const own = new Set(written.map((f) => f.courseId));
     const causes = new Map(written.map((f) => [f.courseId, f.id]));
+    if (attended?.id)
+      for (const courseId of attended.courseIds)
+        if (!own.has(courseId)) causes.set(courseId, attended.id);
     const courseIds = [...causes.keys()].sort();
     // All of them before the first projection: it may take the 025 accounts,
     // which another write of this doctor takes while holding a course.
@@ -361,20 +461,29 @@ export class LearningAttendanceProducer {
         courses.set(courseId, await evaluableCourse(tx, courseId));
       const course = courses.get(courseId);
       if (!course) continue;
-      const { evaluator, evaluation } = evaluateCourse({
-        course: course.model,
-        // Read per doctor, under the lock: a rule saved while an event of many
-        // doctors ends holds for those still to come.
-        layers: await loadLayersFor(tx, scopesOf(course)),
-        facts: await loadFacts(tx, personId, course),
-        now: at,
-      });
+      // Under the lock, so the doctor's first facts on the course are counted.
+      if (
+        !own.has(courseId) &&
+        (await doctorsOnCourse(tx, course, [personId])).length === 0
+      )
+        continue;
+      const evaluate = async () =>
+        evaluateLoaded({
+          loaded: course,
+          // Read per doctor, under the lock: a rule saved while an event of many
+          // doctors ends holds for those still to come.
+          layers: await loadLayersFor(tx, scopesOf(course)),
+          facts: await loadFacts(tx, personId, course),
+          now: at,
+        });
       const projection = await project(this.deps, tx, {
         personId,
-        evaluator,
-        evaluation,
+        ...(await evaluate()),
         cause: { kind: "fact", id: causes.get(courseId)! },
         at,
+        ...(attended?.withdrawal
+          ? {}
+          : { keep: keepWhilePending(tx, { loaded: course, personId }, evaluate) }),
       });
       publishes.push(projection.afterCommit);
     }
@@ -389,6 +498,69 @@ interface ClubFact {
 }
 
 const eventLock = (eventId: string): string => `learning:event:${eventId}`;
+
+/** Held by every writer of attendance until COMMIT. */
+async function lockEventShared(tx: LearningTx, eventId: string): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock_shared(hashtext(${eventLock(eventId)}))`,
+  );
+}
+
+/**
+ * Hold these events against every writer of attendance until COMMIT, in
+ * ascending id: attendance committed before is read by the change that takes
+ * the lock, attendance after it reads the change.
+ */
+export async function lockEventsExclusive(
+  tx: LearningTx,
+  eventIds: readonly string[],
+): Promise<void> {
+  for (const eventId of [...new Set(eventIds)].sort())
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${eventLock(eventId)}))`,
+    );
+}
+
+/**
+ * EARS-62, EARS-65 — hold every event whose attendance may evaluate the course
+ * while what it requires changes: an event being ended keeps the course as it
+ * read it once, so one missed here would project from the old requirements.
+ * They are the events that meet a requirement of `rows` (the course's event
+ * rows before and after the change, whatever the state of their lesson) and
+ * the clubs of its modules, a replaced one too WHILE it credits a doctor. The
+ * caller holds the course row; the module rows held here keep their clubs.
+ */
+export async function lockCourseAttendance(
+  tx: LearningTx,
+  courseId: string,
+  rows: readonly LessonEventRow[],
+): Promise<void> {
+  const modules = await tx
+    .select({ id: learningModules.id, club: learningModules.clubEventId })
+    .from(learningModules)
+    .where(eq(learningModules.courseId, courseId))
+    .orderBy(learningModules.id)
+    .for("share");
+  const credited = await tx
+    .selectDistinct({
+      eventId: sql<string>`${learningFacts.data}->>'event'`,
+    })
+    .from(learningFacts)
+    .where(
+      and(
+        eq(learningFacts.kind, "club-attended"),
+        inArray(
+          learningFacts.itemRef,
+          modules.map((m) => m.id),
+        ),
+      ),
+    );
+  await lockEventsExclusive(tx, [
+    ...(await requirementsOf(tx, rows)).flatMap(metBy),
+    ...modules.flatMap((m) => m.club ?? []),
+    ...credited.map((c) => c.eventId),
+  ]);
+}
 
 function inOrder(
   publishes: readonly LearningAfterCommit[],

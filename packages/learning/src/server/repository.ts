@@ -27,7 +27,17 @@ import type {
   LearningScopeKind,
   LearningSettingValues,
 } from "@ds/schemas";
-import { and, asc, count, eq, inArray, isNull, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import {
   LEARNING_PLATFORM_SCOPE_ID,
   type LearningCourseModel,
@@ -35,8 +45,20 @@ import {
   type LearningLayer,
   type LearningStepModel,
 } from "../model.js";
+import {
+  evaluateCourse,
+  type LearningCourseEvaluator,
+  type LearningEvaluation,
+} from "../evaluator/evaluator.js";
 import { LearningLayers } from "../rules/resolver.js";
 import type { LearningDb, LearningTx } from "./deps.js";
+import {
+  lessonEventRows,
+  markedOn,
+  metBy,
+  requirementsOf,
+  type LearningRequirement,
+} from "./required-events.js";
 
 // 024 — the reads the services share: a course as the evaluator's tree, the
 // rule layers that bear on it and a doctor's facts in it.
@@ -49,11 +71,57 @@ export interface LoadedCourse {
   modules: LearningModuleRow[];
   lessons: LearningLessonRow[];
   steps: LearningStepRow[];
+  /** EARS-62 — what the events of its lessons in force require (a doctor's view only). */
+  requirements: LearningRequirement[];
+  /** The module of every lesson whose requirements count, one hidden for an edit included. */
+  requiringLessons: ReadonlyMap<string, string>;
+}
+
+/**
+ * EARS-62 — whether what a lesson's events require counts: from its first
+ * publish on, also WHILE it is unpublished. `state` speaks for a lesson that
+ * code before migration 0102 published.
+ */
+export const requirementsInForce = (
+  lesson: Pick<LearningLessonRow, "state" | "firstPublishedAt">,
+): boolean =>
+  lesson.state === "published" || lesson.firstPublishedAt !== null;
+
+/**
+ * The ONE server evaluation of a loaded course: its tree with the required
+ * events, each with the online share the layers resolve for its module (EARS-63).
+ */
+export function evaluateLoaded(input: {
+  loaded: LoadedCourse;
+  layers: LearningLayers;
+  facts: Iterable<LearningFactModel>;
+  now: Date;
+}): { evaluator: LearningCourseEvaluator; evaluation: LearningEvaluation } {
+  const { loaded, layers, facts, now } = input;
+  const { model, requirements } = loaded;
+  const course: LearningCourseModel =
+    requirements.length === 0
+      ? model
+      : {
+          ...model,
+          requiredEvents: requirements.map((r) => ({
+            id: r.id,
+            metBy: metBy(r),
+            markedOn: markedOn(r),
+            onlineShare: layers.value("club.onlinePresenceShare", {
+              school: model.schoolId,
+              course: model.id,
+              module: loaded.requiringLessons.get(r.lessonId)!,
+            }),
+          })),
+        };
+  return evaluateCourse({ course, layers, facts, now });
 }
 
 /**
  * The course tree. `doctorView` keeps only published lessons and the modules
- * that hold one (EARS-4: an unpublished lesson is on no doctor read); removed
+ * that hold one (EARS-4: an unpublished lesson is on no doctor read), but the
+ * requirements of one published before stay with the course (EARS-62); removed
  * steps never appear.
  */
 export async function loadCourseTree(
@@ -87,7 +155,7 @@ export async function loadCourseTrees(
     )
     .orderBy(asc(learningModules.position), asc(learningModules.createdAt));
   const moduleIds = modules.map((m) => m.id);
-  const lessons =
+  const inForce =
     moduleIds.length === 0
       ? []
       : await db
@@ -96,13 +164,21 @@ export async function loadCourseTrees(
           .where(
             and(
               inArray(learningLessons.moduleId, moduleIds),
-              doctorView ? eq(learningLessons.state, "published") : undefined,
+              doctorView
+                ? or(
+                    eq(learningLessons.state, "published"),
+                    isNotNull(learningLessons.firstPublishedAt),
+                  )
+                : undefined,
             ),
           )
           .orderBy(
             asc(learningLessons.position),
             asc(learningLessons.createdAt),
           );
+  const lessons = doctorView
+    ? inForce.filter((l) => l.state === "published")
+    : inForce;
   const lessonIds = lessons.map((l) => l.id);
   const steps =
     lessonIds.length === 0
@@ -118,11 +194,26 @@ export async function loadCourseTrees(
           )
           .orderBy(asc(learningSteps.position), asc(learningSteps.createdAt));
 
+  const requirements = doctorView
+    ? await requirementsOf(
+        db,
+        await lessonEventRows(
+          db,
+          inForce.map((l) => l.id),
+        ),
+      )
+    : [];
+
   return courses.map((course) => {
     const ownModules = modules.filter((m) => m.courseId === course.id);
     const ownModuleIds = new Set(ownModules.map((m) => m.id));
     const ownLessons = lessons.filter((l) => ownModuleIds.has(l.moduleId));
     const ownLessonIds = new Set(ownLessons.map((l) => l.id));
+    const requiringLessons = new Map(
+      inForce
+        .filter((l) => ownModuleIds.has(l.moduleId))
+        .map((l) => [l.id, l.moduleId]),
+    );
     const ownSteps = steps.filter((s) => ownLessonIds.has(s.lessonId));
     const model: LearningCourseModel = {
       id: course.id,
@@ -149,6 +240,10 @@ export async function loadCourseTrees(
       modules: ownModules,
       lessons: ownLessons,
       steps: ownSteps,
+      requirements: requirements.filter((r) =>
+        requiringLessons.has(r.lessonId),
+      ),
+      requiringLessons,
     };
   });
 }
@@ -259,8 +354,30 @@ export interface LearningFactRecord {
   occurredAt: Date;
 }
 
+/** The changes whose scope governs an item of these courses. */
+export function changesGoverning(courses: readonly LoadedCourse[]): SQL {
+  return or(
+    eq(learningRuleChanges.scopeKind, "platform"),
+    inArray(
+      learningRuleChanges.scopeId,
+      courses.flatMap((c) => [
+        c.row.schoolId,
+        c.row.id,
+        ...c.modules.map((m) => m.id),
+        ...c.lessons.map((l) => l.id),
+        ...c.steps.map((s) => s.id),
+      ]),
+    ),
+  )!;
+}
+
+/** What a rule change is of: a scope's setting values, or a course's required events (EARS-65). */
+export type LearningRuleChangeSubject = "settings" | "required-events";
+
 /** EARS-31 — a «require again» rule change: it re-judges every earlier kept credit it covers. */
 export interface LearningRequireAgainChange {
+  /** EARS-65 — a change of the required events re-judges the course's own credit alone. */
+  subject: LearningRuleChangeSubject;
   kind: LearningScopeKind;
   scopeId: string;
   at: Date;
@@ -287,8 +404,16 @@ export async function loadFactRecords(
     ])
       owner.set(id, i);
   });
+  // EARS-63 — attendance of an event and a mark by hand on such a row belong to
+  // every course they may meet a requirement of.
+  const requiring = new Map<string, Set<number>>();
+  courses.forEach((loaded, i) => {
+    for (const r of loaded.requirements)
+      for (const id of [...markedOn(r), ...metBy(r)])
+        requiring.set(id, (requiring.get(id) ?? new Set()).add(i));
+  });
   const stepIds = courses.flatMap((c) => c.steps.map((s) => s.id));
-  const itemIds = [...owner.keys()];
+  const itemIds = [...owner.keys(), ...requiring.keys()];
   const rows = await db
     .select({
       personId: learningFacts.personId,
@@ -321,9 +446,11 @@ export async function loadFactRecords(
     const i =
       (r.stepId !== null ? owner.get(r.stepId) : undefined) ??
       (r.itemRef !== null ? owner.get(r.itemRef) : undefined);
-    if (i === undefined) continue;
     const fact = toFact(r);
-    if (fact) out.get(r.personId)![i]!.push({ fact, occurredAt: r.occurredAt });
+    if (!fact) continue;
+    const of = i !== undefined ? [i] : (requiring.get(r.itemRef ?? "") ?? []);
+    for (const at of of)
+      out.get(r.personId)![at]!.push({ fact, occurredAt: r.occurredAt });
   }
   return out;
 }
@@ -334,15 +461,9 @@ export async function requireAgainChanges(
   courses: readonly LoadedCourse[],
 ): Promise<LearningRequireAgainChange[]> {
   if (courses.length === 0) return [];
-  const ids = courses.flatMap((c) => [
-    c.row.schoolId,
-    c.row.id,
-    ...c.modules.map((m) => m.id),
-    ...c.lessons.map((l) => l.id),
-    ...c.steps.map((s) => s.id),
-  ]);
   const rows = await db
     .select({
+      subject: learningRuleChanges.subject,
       kind: learningRuleChanges.scopeKind,
       scopeId: learningRuleChanges.scopeId,
       at: learningRuleChanges.at,
@@ -351,13 +472,11 @@ export async function requireAgainChanges(
     .where(
       and(
         eq(learningRuleChanges.earnedProgress, "require-again"),
-        or(
-          eq(learningRuleChanges.scopeKind, "platform"),
-          inArray(learningRuleChanges.scopeId, ids),
-        ),
+        changesGoverning(courses),
       ),
     );
   return rows.map((r) => ({
+    subject: r.subject as LearningRuleChangeSubject,
     kind: r.kind as LearningScopeKind,
     scopeId: r.scopeId,
     at: r.at,
@@ -389,6 +508,23 @@ export function scopeCovers(
 }
 
 /**
+ * EARS-31, EARS-65 — whether a change bears on an item's completion: one of the
+ * required events on the course's own alone, one of settings where its scope does.
+ */
+export const changeCovers = (
+  loaded: LoadedCourse,
+  change: {
+    subject: LearningRuleChangeSubject;
+    kind: LearningScopeKind;
+    scopeId: string;
+  },
+  itemId: string,
+): boolean =>
+  change.subject === "required-events"
+    ? itemId === loaded.row.id && change.scopeId === loaded.row.id
+    : scopeCovers(loaded, change, itemId);
+
+/**
  * EARS-31 — the facts that count: a `completion-kept` credit counts only while
  * no LATER «require again» rule change covers its item. No fact is changed or
  * removed; a re-judged credit is simply not handed to the evaluator.
@@ -405,7 +541,7 @@ export function countingFacts(
       changes.some(
         (c) =>
           c.at.getTime() > occurredAt.getTime() &&
-          scopeCovers(loaded, c, fact.itemId),
+          changeCovers(loaded, c, fact.itemId),
       )
     )
       continue;
@@ -481,6 +617,18 @@ function toFact(r: {
             kind: r.kind,
             moduleId: r.itemRef,
             eventId: data["event"],
+            how,
+            share: typeof data["share"] === "number" ? data["share"] : null,
+          }
+        : null;
+    }
+    case "event-attended":
+    case "event-attended-withdrawn": {
+      const how = data["how"];
+      return r.itemRef && (how === "offline" || how === "online")
+        ? {
+            kind: r.kind,
+            eventId: r.itemRef,
             how,
             share: typeof data["share"] === "number" ? data["share"] : null,
           }

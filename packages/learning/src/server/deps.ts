@@ -1,5 +1,5 @@
 import type { DrizzleHandle } from "@ds/db";
-import type { DoctorEventCard } from "@ds/schemas";
+import type { DoctorEventCard, EventLifecycleState } from "@ds/schemas";
 import type { LearningRandom } from "../catalog/question-formats.js";
 import type { LearningFieldIssue } from "../rules/validate.js";
 
@@ -106,6 +106,20 @@ export interface LearningEventCardsPort {
   ): Promise<ReadonlyMap<string, DoctorEventCard>>;
 }
 
+/**
+ * EARS-58 — the host's one meaning of «the event has passed» (apps/api:
+ * `eventHasPassed`), and EARS-65's `live` one past the same hour.
+ */
+export interface LearningEventClockPort {
+  hasPassed(event: LearningClockedEvent, now: Date): boolean;
+  isStillOnAir(event: LearningClockedEvent, now: Date): boolean;
+}
+export interface LearningClockedEvent {
+  state: EventLifecycleState;
+  startsAt: Date;
+  durationMin: number;
+}
+
 export interface LearningServerDeps {
   db: LearningDb;
   media: LearningMediaPort;
@@ -116,6 +130,8 @@ export interface LearningServerDeps {
   events: LearningEventBus;
   /** EARS-58 — the cards of a lesson's events. */
   eventCards: LearningEventCardsPort;
+  /** EARS-58, EARS-65 — an event against the clock. */
+  eventClock: LearningEventClockPort;
   /** 023 EARS-7 — the school-opened product notice. */
   notices: LearningNoticePort;
   /**

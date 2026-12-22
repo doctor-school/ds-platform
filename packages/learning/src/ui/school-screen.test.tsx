@@ -211,6 +211,21 @@ describe("023 — the school screen", () => {
     expect(started?.textContent).not.toMatch(/%/);
   });
 
+  it("024 EARS-64: a course with every lesson done and a required event left has no next lesson — its card says «Продолжить» with no number and opens the course", () => {
+    render(
+      <SchoolScreen
+        config={CONFIG}
+        read={school({ courses: [course(2, { state: "started", nextLessonNumber: null })] })}
+      />,
+    );
+    const card = screen
+      .getAllByRole("link")
+      .find((a) => a.textContent?.includes("Продолжить"))!;
+    expect(card).toHaveTextContent("Продолжить →");
+    expect(card).not.toHaveTextContent(/Продолжить — урок|null|undefined/);
+    expect(card).toHaveAttribute("href", expect.stringMatching(/^\/courses\/[^/]+$/));
+  });
+
   it("023 EARS-22: the partner mark appears only on a course with a partner", () => {
     render(
       <SchoolScreen

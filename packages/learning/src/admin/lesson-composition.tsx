@@ -13,6 +13,7 @@ import {
   Skeleton,
 } from "@ds/design-system";
 import type {
+  LearningEarnedProgress,
   CreateLearningStepRequest,
   LearningLessonAdmin,
   LearningQuestionFormat,
@@ -25,6 +26,7 @@ import type {
 import { STEP_TYPE_LABEL } from "../ui/learning-ui-copy";
 import {
   ADMIN_COPY as C,
+  LESSON_EVENT_COPY,
   LESSON_STATE_LABEL,
   QUESTION_FORMAT_LABEL,
   RULES_COPY as R,
@@ -41,14 +43,21 @@ import {
   type ContentStepPort,
 } from "./content-step-editor";
 import type { EventField } from "./event-field";
-import { LessonEventsSection } from "./lesson-events-section";
+import {
+  LessonEventsSection,
+  type LessonEventChange,
+  type LessonEventForm,
+} from "./lesson-events-section";
+import { AUTHORITY_ROLE, readOnlyReason } from "./authority";
 import { LessonFeedback } from "./lesson-feedback";
 import type { PartnerField } from "./partner-field";
 import { questionErrorsOf, type QuestionErrors } from "./question-editor";
 import {
   isPublishedRefusal,
   isStale,
+  authorityRefusal,
   lessonEventRefusal,
+  type LessonEventRefusal,
   partnerRefusal,
   publishRefusalItems,
   refusedFieldLines,
@@ -89,6 +98,8 @@ export interface LessonCompositionScreenProps {
   partnerField?: PartnerField;
   /** EARS-61 — the host's event picker and words; absent, the lesson's events are not shown. */
   eventField?: EventField;
+  /** EARS-65 — the signed-in staff member's roles (the admin session read); none — what a course requires is read-only. */
+  staffRoles?: readonly string[];
 }
 
 type Refusal =
@@ -107,6 +118,20 @@ function formatsOf(
   };
 }
 
+/** Where a refusal of one write lands. */
+interface WriteTarget {
+  /** A step form and the payload it sent: its field errors land on its fields. */
+  key?: string;
+  payload?: unknown;
+  form?: ContentForm;
+  /** A content form keeps its draft over the reloaded version and says so itself. */
+  stale?: string;
+  /** EARS-65 — the form of the lesson's events the refusal belongs to. */
+  event?: LessonEventForm;
+  /** What to say when the refusal names nothing. */
+  failed?: string;
+}
+
 export function LessonCompositionScreen({
   lessonId,
   transport,
@@ -115,6 +140,7 @@ export function LessonCompositionScreen({
   rulesHref,
   partnerField,
   eventField,
+  staffRoles = [],
 }: LessonCompositionScreenProps) {
   const [lesson, setLesson] = useState<LearningLessonAdmin | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -131,7 +157,9 @@ export function LessonCompositionScreen({
     key: string;
     text: string;
   } | null>(null);
-  const [eventError, setEventError] = useState<string | null>(null);
+  const [eventError, setEventError] = useState<
+    (LessonEventRefusal & { form: LessonEventForm }) | null
+  >(null);
   const [contentErrors, setContentErrors] = useState<{
     key: string;
     errors: ContentErrors;
@@ -201,7 +229,9 @@ export function LessonCompositionScreen({
       .then((r) => {
         const v = r.effective.find((s) => s.key === "test.threshold")?.value;
         setThreshold(typeof v === "number" ? v : null);
-        const w = r.effective.find((s) => s.key === "viewed.video.percent")?.value;
+        const w = r.effective.find(
+          (s) => s.key === "viewed.video.percent",
+        )?.value;
         if (typeof w === "number") setWatchedPercent(w);
       })
       .catch(() => setThreshold(null));
@@ -216,15 +246,21 @@ export function LessonCompositionScreen({
   async function write(
     run: () => Promise<LearningLessonAdmin | unknown>,
     answersLesson = false,
-    target?: {
-      key: string;
-      payload?: unknown;
-      form?: ContentForm;
-      /** A content form keeps its draft over the reloaded version and says so itself. */
-      stale?: string;
-    },
+    target?: WriteTarget,
   ): Promise<boolean> {
-    if (!lesson) return false;
+    const answer = await attempt(run, target);
+    if (!answer) return false;
+    if (answersLesson) setLesson(answer.body as LearningLessonAdmin);
+    else await load();
+    return true;
+  }
+
+  /** One call and its refusal in place; null = refused. */
+  async function attempt<T>(
+    run: () => Promise<T>,
+    target?: WriteTarget,
+  ): Promise<{ body: T } | null> {
+    if (!lesson) return null;
     setBusy(true);
     setRefusal(null);
     setContentErrors(null);
@@ -232,10 +268,7 @@ export function LessonCompositionScreen({
     setPartnerError(null);
     setEventError(null);
     try {
-      const body = await run();
-      if (answersLesson) setLesson(body as LearningLessonAdmin);
-      else await load();
-      return true;
+      return { body: await run() };
     } catch (error) {
       const items = publishRefusalItems(error, lesson.steps);
       if (items) setRefusal({ kind: "publish", items });
@@ -249,7 +282,7 @@ export function LessonCompositionScreen({
         const formatAt = formatsOf(target?.payload);
         const lines = refusedFieldLines(error, formatAt, target?.form);
         const fieldErrors = asRefusal(error).fieldErrors ?? [];
-        if (target) {
+        if (target?.key) {
           setContentErrors({
             key: target.key,
             errors: contentErrorsOf(fieldErrors, target.form),
@@ -261,17 +294,25 @@ export function LessonCompositionScreen({
           const partner = partnerRefusal(error);
           if (partner) setPartnerError({ key: target.key, text: partner });
         }
-        setEventError(lessonEventRefusal(error));
+        const event = target?.event && lessonEventRefusal(error);
+        if (event) setEventError({ ...event, form: target.event! });
         // EARS-28 — a corrective step refused because it left the course: the
         // picker re-reads the course's steps, keeping the open form's draft.
         if (fieldErrors.some((f) => f.path.endsWith(".correctiveStepId")))
           await refreshCourseSteps();
         setRefusal({
           kind: "write",
-          lines: lines.length > 0 ? lines : [C.failed],
+          lines:
+            lines.length > 0
+              ? lines
+              : [
+                  authorityRefusal(error, "lesson") ??
+                    target?.failed ??
+                    C.failed,
+                ],
         });
       }
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
@@ -301,6 +342,42 @@ export function LessonCompositionScreen({
         </div>
       </div>
     );
+
+  /** EARS-61, EARS-65 — the write of one change of the lesson's events. */
+  const saveEvent = (
+    change: LessonEventChange,
+    earnedProgress: LearningEarnedProgress,
+  ) => {
+    switch (change.change) {
+      case "add": {
+        const { change: _, ...body } = change;
+        return transport.addLessonEvent(
+          lesson.id,
+          { ...body, earnedProgress },
+          lesson.version,
+        );
+      }
+      case "set": {
+        const { change: _, lessonEventId, ...body } = change;
+        return transport.setLessonEvent(
+          lessonEventId,
+          { ...body, earnedProgress },
+          lesson.version,
+        );
+      }
+      case "remove":
+        return transport.removeLessonEvent(
+          change.lessonEventId,
+          earnedProgress,
+          lesson.version,
+        );
+    }
+  };
+  const requirementsReadOnly = readOnlyReason(
+    "lesson",
+    lesson.requirementsAuthority,
+    staffRoles,
+  );
 
   const steps = lesson.steps;
   // EARS-4 — a published lesson's steps take no write until it is unpublished.
@@ -589,23 +666,42 @@ export function LessonCompositionScreen({
             setEventError(null);
             setRefusal(null);
           }}
-          onAdd={(eventId) =>
-            write(
-              () =>
-                transport.addLessonEvent(lesson.id, eventId, lesson.version),
-              true,
-            )
+          requirements={{
+            ruleChange: lesson.requirementsAuthority === "rules-editor",
+            inForce: lesson.requirementsInForce,
+            held: lesson.requirementsInForce && lesson.state !== "published",
+            readOnly:
+              requirementsReadOnly &&
+              lesson.requirementsAuthority === "rules-editor"
+                ? LESSON_EVENT_COPY.readOnly
+                : requirementsReadOnly,
+            canMark: staffRoles.includes(AUTHORITY_ROLE["rules-editor"]),
+          }}
+          onPreview={async (change, form) =>
+            (
+              await attempt(
+                () => transport.previewLessonEvent(lesson.id, change),
+                {
+                  event: form,
+                  failed: R.previewFailed,
+                },
+              )
+            )?.body ?? null
+          }
+          onChange={(change, form, earned) =>
+            write(() => saveEvent(change, earned), true, { event: form })
+          }
+          onMark={async (id, email) =>
+            (
+              await attempt(() => transport.markLessonEvent(id, email), {
+                event: `mark:${id}`,
+              })
+            )?.body ?? null
           }
           onOrder={(ids) =>
             void write(
               () =>
                 transport.reorderLessonEvents(lesson.id, ids, lesson.version),
-              true,
-            )
-          }
-          onRemove={(id) =>
-            void write(
-              () => transport.removeLessonEvent(id, lesson.version),
               true,
             )
           }
@@ -756,7 +852,11 @@ function StepRow({
                 {questions.map((q, qi) => (
                   <li key={q.id} className="flex flex-col gap-2">
                     <p className="min-w-0 break-words text-sm text-foreground">
-                      {C.questionLine(qi + 1, QUESTION_FORMAT_LABEL[q.format], q.text)}
+                      {C.questionLine(
+                        qi + 1,
+                        QUESTION_FORMAT_LABEL[q.format],
+                        q.text,
+                      )}
                     </p>
                     {q.format === "image-choice" ? (
                       <QuestionImageForm
@@ -764,7 +864,9 @@ function StepRow({
                         no={qi + 1}
                         busy={busy}
                         editable={editable}
-                        onUpload={(file, alt) => onQuestionImage(q.id, file, alt)}
+                        onUpload={(file, alt) =>
+                          onQuestionImage(q.id, file, alt)
+                        }
                       />
                     ) : null}
                   </li>

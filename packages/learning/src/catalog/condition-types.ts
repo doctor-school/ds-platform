@@ -1,6 +1,7 @@
 import type { LearningConditionNode, LearningConditionType } from "@ds/schemas";
-import { LEARNING_CONDITION_TYPES } from "@ds/schemas";
+import { LEARNING_CONDITION_TYPES, LEARNING_EVALUATOR_CONDITION } from "@ds/schemas";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
+import type { LearningRequiredEventModel } from "../model.js";
 import type {
   LearningEvalContext,
   LearningItemKind,
@@ -69,6 +70,14 @@ function testGatedOff(node: LearningConditionNode, scope: LearningItemRef, ctx: 
 /** EARS-3 — attendance of the module's club, the online share compared with the value resolved now. */
 export function moduleClubAttended(moduleId: string, ctx: LearningEvalContext): boolean {
   return ctx.facts.clubAttended(moduleId, ctx.setting("club.onlinePresenceShare", { kind: "module", id: moduleId }));
+}
+
+/** EARS-63 — whether one required event is met: a mark by hand, or participation in any event that meets it. */
+export function requiredEventMet(required: LearningRequiredEventModel, ctx: LearningEvalContext): boolean {
+  return (
+    required.markedOn.some((rowId) => ctx.facts.marked(rowId)) ||
+    required.metBy.some((eventId) => ctx.facts.eventAttended(eventId, required.onlineShare))
+  );
 }
 
 function clubGatedOff(scope: LearningItemRef, ctx: LearningEvalContext): boolean {
@@ -154,6 +163,20 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
       return moduleId !== undefined && moduleClubAttended(moduleId, ctx);
     },
     phrase: (_node, scope, ctx) => (clubGatedOff(scope, ctx) ? null : LEARNING_COPY_RU.phrase.clubAttended),
+  },
+  // EARS-62 — the evaluator adds it to the course itself (`off` without a
+  // required event); the rule validator refuses it in any rule.
+  [LEARNING_EVALUATOR_CONDITION]: {
+    type: LEARNING_EVALUATOR_CONDITION,
+    targets: ["course"],
+    evaluate: (_node, _scope, ctx) =>
+      ctx.index.requiredEvents.length === 0
+        ? "off"
+        : ctx.index.requiredEvents.every((required) => requiredEventMet(required, ctx)),
+    phrase: (_node, _scope, ctx) =>
+      ctx.index.requiredEvents.length === 0
+        ? null
+        : LEARNING_COPY_RU.phrase.requiredEventsAttended(ctx.index.requiredEvents.length),
   },
   "manual-mark": {
     type: "manual-mark",

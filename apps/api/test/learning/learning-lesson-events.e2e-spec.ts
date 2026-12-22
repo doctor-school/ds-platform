@@ -200,19 +200,43 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(after.body).toEqual(before.body);
       });
 
-      it("EARS-62: a required event is refused on the participation setting until its delivery ships", async () => {
+      it("EARS-62: an event is added as required, last; without the setting it is optional; an optional substitute is refused", async () => {
         const c = await buildCourse(h, { publish: false });
-        const res = await add(c.lessonId, await makeEvent(), {
-          participation: "required",
-        });
-        expect(res.status).toBe(400);
-        expect(res.body.errors).toEqual([
-          {
-            path: "participation",
-            message: LEARNING_LESSON_EVENT_REFUSALS.requiredUnavailable,
-          },
+        const optional = await added(c.lessonId, await makeEvent());
+        const event = await makeEvent();
+        const res = await add(c.lessonId, event, { participation: "required" });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        expect(
+          res.body.events.map((e) => [
+            e.position,
+            e.participation,
+            e.substituteForId,
+            e.needsAction,
+          ]),
+        ).toEqual([
+          [1, "optional", null, null],
+          [2, "required", null, null],
         ]);
-        expect((await lessonOf(c.lessonId)).body.events).toEqual([]);
+        const refused = await add(c.lessonId, await makeEvent(), {
+          participation: "optional",
+          substituteForId: res.body.events[1]!.id,
+        });
+        expect(refused.status).toBe(400);
+        expect(refused.body.errors?.[0]?.path).toBe("participation");
+        // EARS-65 — one row changes, and leaves its own 010 row.
+        const { etag } = await lessonOf(c.lessonId);
+        const made = await admin<LearningLessonAdmin>(
+          h,
+          "PATCH",
+          `/lesson-events/${optional}`,
+          { payload: { participation: "required" }, ifMatch: etag! },
+        );
+        expect(made.status, JSON.stringify(made.body)).toBe(200);
+        expect(made.body.events.map((e) => e.participation)).toEqual([
+          "required",
+          "required",
+        ]);
+        expect(await auditCount([optional])).toEqual({ insert: 1, update: 1 });
       });
 
       it("EARS-61: on a published lesson events are added, reordered and removed at once, with audit rows for the rows they change, no rule change and no status moved, while a step write is refused", async () => {

@@ -369,6 +369,13 @@ describe("014 EARS-25/27 legacy broadcast lifecycle commands", () => {
     ).toBe(true);
   });
 
+  it("024 EARS-65: a refusal of a busy server offers the same click again and re-reads nothing", () => {
+    expect(lifecycleErrorOutcome({ errorCode: "RESOURCE_BUSY" })).toEqual({
+      messageKey: "events.errors.busy",
+      refetch: false,
+    });
+  });
+
   it("014 EARS-25: an EVENT_NOT_FINISHED refusal on the BAR reads as a stale detail, not as the recordings sentence", () => {
     // On the bar the code can only mean "the row moved under your screen", so
     // the operator gets the same sentence every other refetching refusal gives.

@@ -31,6 +31,10 @@ import {
   IF_MATCH_HEADER,
   LEARNING_STEP_MEDIA_PART,
   LearningFeedbackListQuerySchema,
+  MarkLearningLessonEventRequestSchema,
+  PreviewLearningLessonEventRequestSchema,
+  RemoveLearningLessonEventQuerySchema,
+  SetLearningLessonEventRequestSchema,
   LearningQuestionImageAltSchema,
   LearningScopeKindSchema,
   PreviewLearningRuleChangeRequestSchema,
@@ -48,6 +52,7 @@ import {
   UpdateLearningModuleRequestSchema,
   UpdateLearningSchoolRequestSchema,
   UpdateLearningStepRequestSchema,
+  type LearningEarnedProgress,
   type LearningFeedbackList,
   type LearningScopeKind,
 } from "@ds/schemas";
@@ -89,6 +94,7 @@ import {
   LearningCourseListDto,
   LearningFeedbackListDto,
   LearningLessonAdminDto,
+  LearningLessonEventMarkDto,
   LearningModuleAdminDto,
   LearningPresetDto,
   LearningPresetListDto,
@@ -717,7 +723,8 @@ export class LearningAdminController {
         payload: {},
         versioned: true,
       },
-      (v, complete) => this.admin.setLessonState(id, state, v, complete),
+      (v, complete) =>
+        this.admin.setLessonState(id, state, v, actorSub(req), complete),
     );
   }
 
@@ -750,10 +757,14 @@ export class LearningAdminController {
 
   // ── Events of a lesson (EARS-57, EARS-61) — under the lesson's `If-Match` ──
 
+  // Adding, changing and removing admit both staff roles: which one a change
+  // takes is decided by the course and by what the change requires (EARS-65),
+  // inside the saving transaction ({@link assertRulesAuthority}).
+
   /** EARS-57 — an existing event added to the lesson, placed last. */
   @Post("lessons/:id/events")
   @HttpCode(201)
-  @Authz({ ...WRITE, tests: ["EARS-57", "EARS-61"] })
+  @Authz({ ...RULES_WRITE, tests: ["EARS-57", "EARS-61", "EARS-65"] })
   @ApiCreatedResponse({ type: LearningLessonAdminDto })
   addLessonEvent(
     @Param("id") id: string,
@@ -772,7 +783,14 @@ export class LearningAdminController {
         payload,
         versioned: true,
       },
-      (v, complete) => this.admin.addLessonEvent(id, payload, v, complete),
+      (v, complete) =>
+        this.admin.addLessonEvent(
+          id,
+          payload,
+          v,
+          complete,
+          ruleChangeOf(req, payload.earnedProgress),
+        ),
     );
   }
 
@@ -806,10 +824,95 @@ export class LearningAdminController {
     );
   }
 
-  /** EARS-61 — the event leaves the lesson; `id` is the relation's. */
+  /** EARS-65 — the change dialog's count for a change of the lesson's events; nothing is written. */
+  @Post("lessons/:id/events/preview")
+  @HttpCode(200)
+  @Authz({ ...RULES_READ, revalidate: "live", tests: ["EARS-65"] })
+  @ApiOkResponse({ type: LearningRuleChangePreviewDto })
+  previewLessonEvent(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const payload = parse(
+      PreviewLearningLessonEventRequestSchema,
+      readJson(req),
+    );
+    return adminCommand(() =>
+      this.admin.previewLessonEvent(id, payload, (needed) =>
+        assertRulesAuthority(req, needed),
+      ),
+    );
+  }
+
+  /** EARS-65 — required, optional or a substitute; `id` is the relation's. */
+  @Patch("lesson-events/:id")
+  @HttpCode(200)
+  @Authz({ ...RULES_WRITE, tests: ["EARS-63", "EARS-65"] })
+  @ApiOkResponse({ type: LearningLessonAdminDto })
+  setLessonEvent(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const payload = parse(SetLearningLessonEventRequestSchema, readJson(req));
+    return this.run(
+      req,
+      reply,
+      {
+        method: "PATCH",
+        route: `${BASE}/lesson-events/:id`,
+        path: `${BASE}/lesson-events/${id}`,
+        payload,
+        versioned: true,
+      },
+      (v, complete) =>
+        this.admin.setLessonEvent(
+          id,
+          payload,
+          v,
+          complete,
+          ruleChangeOf(req, payload.earnedProgress),
+        ),
+    );
+  }
+
+  /** EARS-65 — one doctor's participation in a required event recorded by hand. */
+  @Post("lesson-events/:id/marks")
+  @HttpCode(201)
+  @Authz({
+    ...RULES_WRITE,
+    roles: ["learning_rules_editor"] as Role[],
+    tests: ["EARS-63", "EARS-65"],
+  })
+  @ApiCreatedResponse({ type: LearningLessonEventMarkDto })
+  markLessonEvent(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const payload = parse(MarkLearningLessonEventRequestSchema, readJson(req));
+    return this.run(
+      req,
+      reply,
+      {
+        method: "POST",
+        route: `${BASE}/lesson-events/:id/marks`,
+        path: `${BASE}/lesson-events/${id}/marks`,
+        payload,
+        versioned: false,
+      },
+      (_v, complete) =>
+        this.admin.markLessonEvent(id, payload.email, actorSub(req), complete),
+    );
+  }
+
+  /** EARS-61, EARS-65 — the event leaves the lesson; `id` is the relation's. */
   @Delete("lesson-events/:id")
   @HttpCode(200)
-  @Authz({ ...WRITE, tests: ["EARS-61"] })
+  @Authz({ ...RULES_WRITE, tests: ["EARS-61", "EARS-65"] })
   @ApiOkResponse({ type: LearningLessonAdminDto })
   removeLessonEvent(
     @Param("id") id: string,
@@ -817,6 +920,7 @@ export class LearningAdminController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
     requireUuid(id);
+    const query = parse(RemoveLearningLessonEventQuerySchema, req.query ?? {});
     return this.run(
       req,
       reply,
@@ -824,10 +928,16 @@ export class LearningAdminController {
         method: "DELETE",
         route: `${BASE}/lesson-events/:id`,
         path: `${BASE}/lesson-events/${id}`,
-        payload: {},
+        payload: query,
         versioned: true,
       },
-      (v, complete) => this.admin.removeLessonEvent(id, v, complete),
+      (v, complete) =>
+        this.admin.removeLessonEvent(
+          id,
+          v,
+          complete,
+          ruleChangeOf(req, query.earnedProgress),
+        ),
     );
   }
 
@@ -1482,6 +1592,17 @@ export class LearningAdminController {
     return result.body;
   }
 }
+
+/** EARS-30, EARS-31 — who saves a rule change, by what authority and with which choice. */
+const ruleChangeOf = (
+  req: FastifyRequest,
+  earnedProgress: LearningEarnedProgress,
+) => ({
+  earnedProgress,
+  actorSub: actorSub(req),
+  authorize: (needed: LearningRulesAuthority) =>
+    assertRulesAuthority(req, needed),
+});
 
 function assertRulesAuthority(
   req: FastifyRequest,

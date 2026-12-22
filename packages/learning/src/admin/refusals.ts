@@ -36,16 +36,39 @@ export function partnerRefusal(error: unknown): string | null {
   return refused ? ADMIN_COPY.partnerUnknown : null;
 }
 
-/** 024 EARS-57, EARS-61 — why an event was refused, in staff words; null for any other refusal. */
-export function lessonEventRefusal(error: unknown): string | null {
-  const refused = (asRefusal(error).fieldErrors ?? []).find(
-    ({ path }) => path === "eventId" || path === "participation",
-  );
-  return refused ? lessonEventLine(refused.message) : null;
+/** The control of the lesson's events each field error concerns (EARS-57, EARS-65). */
+const LESSON_EVENT_FIELD = {
+  eventId: "event",
+  participation: "participation",
+  substituteForId: "participation",
+  email: "email",
+  lessonEventId: "email",
+} as const;
+
+/** 024 EARS-57, EARS-61, EARS-65 — a refused change of a lesson's events: its control and why, in staff words. */
+export interface LessonEventRefusal {
+  field: (typeof LESSON_EVENT_FIELD)[keyof typeof LESSON_EVENT_FIELD];
+  text: string;
 }
 
-const lessonEventLine = (message: string): string =>
-  LESSON_EVENT_COPY.refused[message] ?? LESSON_EVENT_COPY.refusedOther;
+function lessonEventFieldError(
+  path: string,
+  message: string,
+): LessonEventRefusal | null {
+  if (!Object.hasOwn(LESSON_EVENT_FIELD, path)) return null;
+  const field = LESSON_EVENT_FIELD[path as keyof typeof LESSON_EVENT_FIELD];
+  const { refused, refusedOther } = LESSON_EVENT_COPY;
+  return { field, text: refused[message] ?? refusedOther[field] };
+}
+
+/** Null for any other refusal. */
+export function lessonEventRefusal(error: unknown): LessonEventRefusal | null {
+  for (const { path, message } of asRefusal(error).fieldErrors ?? []) {
+    const refusal = lessonEventFieldError(path, message);
+    if (refusal) return refusal;
+  }
+  return null;
+}
 
 /** The items of a refused publish, or null for any other refusal. */
 export function publishRefusalItems(
@@ -95,6 +118,7 @@ export function refusedFieldLines(
   form?: ContentForm,
 ): string[] {
   const r = asRefusal(error);
+  if (r.errorCode === "RESOURCE_BUSY") return [ADMIN_COPY.busy];
   return (r.fieldErrors ?? []).map(({ path, message }) => {
     const content = contentRefusalLine(path, form);
     if (content) return content;
@@ -105,8 +129,8 @@ export function refusedFieldLines(
     }
     const series = seriesWriteLine(path, message);
     if (series) return series;
-    if (path === "eventId" || path === "participation")
-      return lessonEventLine(message);
+    const event = lessonEventFieldError(path, message);
+    if (event) return event.text;
     // EARS-18 — a lesson holds one entry test.
     if (path === "payload.kind") return ADMIN_COPY.secondEntryTest;
     // 023 EARS-22 / 024 EARS-28 — the picked partner left the 032 registry.
@@ -143,17 +167,22 @@ function seriesPublishNeed(path: string, message: string): string | null {
 
 /** EARS-35 — a refused series write's field error in words; null for any other path. */
 function seriesWriteLine(path: string, message: string): string | null {
-  if (path === "payload.choice.heading") return `${SC.choiceHeading}: ${message}`;
+  if (path === "payload.choice.heading")
+    return `${SC.choiceHeading}: ${message}`;
   if (path === "payload.choice.prompt") return `${SC.prompt}: ${message}`;
-  if (path === "payload.options") return `${SC.optionsLegend}: ${SC.writeNeed.removal}`;
+  if (path === "payload.options")
+    return `${SC.optionsLegend}: ${SC.writeNeed.removal}`;
   const o = /^payload\.options\.(\d+)\.(expertId|approach|partId)$/.exec(path);
   if (o) {
     const n = Number(o[1]) + 1;
-    if (o[2] === "expertId") return `${SC.option(n)}, эксперт: ${SC.writeNeed.expertId}`;
-    if (o[2] === "approach") return `${SC.option(n)}, подход: ${SC.writeNeed.approach}`;
+    if (o[2] === "expertId")
+      return `${SC.option(n)}, эксперт: ${SC.writeNeed.expertId}`;
+    if (o[2] === "approach")
+      return `${SC.option(n)}, подход: ${SC.writeNeed.approach}`;
     return `${SC.option(n)}: ${SC.writeNeed.partId}`;
   }
-  if (path === "payload.intro.partId") return `${SC.intro}: ${SC.writeNeed.partId}`;
+  if (path === "payload.intro.partId")
+    return `${SC.intro}: ${SC.writeNeed.partId}`;
   return null;
 }
 
@@ -173,6 +202,7 @@ export function isStale(error: unknown): boolean {
  * themselves, so the longest key the path starts with names the setting.
  */
 export function rulesRefusalLines(error: unknown): string[] {
+  if (asRefusal(error).errorCode === "RESOURCE_BUSY") return [ADMIN_COPY.busy];
   const keys = (Object.keys(SETTING_LABEL) as LearningSettingKey[]).sort(
     (a, b) => b.length - a.length,
   );

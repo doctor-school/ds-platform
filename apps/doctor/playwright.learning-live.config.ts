@@ -12,6 +12,7 @@ import { standRunFilter } from "@ds/e2e/stand-run-filter";
  * and the 024 EARS-23 feedback on a partner's material (#4013, `e2e/learning-partner-feedback-live.spec.ts`)
  * and the 024 EARS-2/16 cards and case (#4013, `e2e/learning-content-steps-live.spec.ts`)
  * and the 024 V-32 events of a lesson (#4839, `e2e/learning-lesson-events-live.spec.ts`)
+ * and the 024 V-36 required events of a course (#4880, `e2e/learning-required-events-live.spec.ts`)
  * and the 024 V-19 interactive series (#4517, `e2e/learning-series-live.spec.ts`)
  * and the 024 V-27 lesson video on Kinescope (#4582,
  * `e2e/learning-video-kinescope-live.spec.ts`, slot `main` only). Starts
@@ -24,7 +25,7 @@ export default defineConfig({
   ...standRunFilter(),
   testDir: "./e2e",
   testMatch:
-    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|learning-series|learning-partner-feedback|learning-content-steps|learning-lesson-events|learning-video-kinescope|school-volume|school-interest)-live\.spec\.ts$/,
+    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|learning-series|learning-partner-feedback|learning-content-steps|learning-lesson-events|learning-required-events|learning-video-kinescope|school-volume|school-interest)-live\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

@@ -165,11 +165,13 @@ const DIRECTOR_REACH_ROUTES: Record<string, string[]> = Object.fromEntries(
  * scope takes is the handler's per-scope check); the presets are the rules
  * editor's alone — `platform_admin` does not imply it (049 pattern: no implicit
  * hierarchy). The per-scope admission and refusal are proven in
- * `apps/api/test/learning/learning-rules.e2e-spec.ts`.
+ * `apps/api/test/learning/learning-rules.e2e-spec.ts`. The events of a lesson
+ * split the same way (EARS-65).
  */
-const PRESETS_ONLY = new Set([
+const RULES_EDITOR_ONLY = new Set([
   "GET /v1/admin/learning/presets/:id",
   "PUT /v1/admin/learning/presets/:id",
+  "POST /v1/admin/learning/lesson-events/:id/marks",
 ]);
 const LEARNING_RULES_ROUTES: Record<string, string[]> = {
   ...Object.fromEntries(
@@ -179,13 +181,20 @@ const LEARNING_RULES_ROUTES: Record<string, string[]> = {
       "PUT /v1/admin/learning/rules/:scopeKind/:scopeId",
       "POST /v1/admin/learning/rules/:scopeKind/:scopeId/preview",
       "POST /v1/admin/learning/rules/:scopeKind/:scopeId/apply-preset",
+      "POST /v1/admin/learning/lessons/:id/events",
+      "POST /v1/admin/learning/lessons/:id/events/preview",
+      "PATCH /v1/admin/learning/lesson-events/:id",
+      "DELETE /v1/admin/learning/lesson-events/:id",
     ].map((endpoint) => [
       endpoint,
       ["platform_admin", "learning_rules_editor"],
     ]),
   ),
   ...Object.fromEntries(
-    [...PRESETS_ONLY].map((endpoint) => [endpoint, ["learning_rules_editor"]]),
+    [...RULES_EDITOR_ONLY].map((endpoint) => [
+      endpoint,
+      ["learning_rules_editor"],
+    ]),
   ),
 };
 
@@ -1383,11 +1392,26 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/lessons/:id/step-order",
         `/v1/admin/learning/lessons/${ABSENT_ID}/step-order`,
       ],
-      // 024 EARS-57, EARS-61 (#4839) — the events of a lesson.
+      // 024 EARS-57, EARS-61, EARS-65 (#4839, #4880) — the events of a lesson.
       [
         "POST",
         "/v1/admin/learning/lessons/:id/events",
         `/v1/admin/learning/lessons/${ABSENT_ID}/events`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/lessons/:id/events/preview",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/events/preview`,
+      ],
+      [
+        "PATCH",
+        "/v1/admin/learning/lesson-events/:id",
+        `/v1/admin/learning/lesson-events/${ABSENT_ID}`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/lesson-events/:id/marks",
+        `/v1/admin/learning/lesson-events/${ABSENT_ID}/marks`,
       ],
       [
         "PUT",
@@ -1845,12 +1869,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         // reusing one session would make later routes fail for reasons that are
         // not the floor.
         // A superadministrator for the `[superadmin]` rows (049 EARS-3); a
-        // rules editor for the presets rows only it reaches (024 EARS-30).
+        // rules editor for the rows only it reaches (024 EARS-30).
         const { headers } = await adminHeadersFor(
           "ok",
           SUPERADMIN_ONLY.has(route.endpoint)
             ? ["superadmin"]
-            : PRESETS_ONLY.has(route.endpoint)
+            : RULES_EDITOR_ONLY.has(route.endpoint)
               ? ["learning_rules_editor"]
               : [],
         );

@@ -15,6 +15,7 @@ import {
   type Harness,
   type Problem,
   setRules,
+  ruleChangesSettled,
   staffSession,
   VIDEO_SEC,
 } from "./harness.js";
@@ -921,7 +922,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).toBe(changeId);
     }, 30_000);
 
-    it("EARS-31: a change no doctor's status depends on is finished in the save itself, without walking the learners", async () => {
+    it("EARS-31: a change no doctor's status depends on is saved without waiting for its recompute, which moves nobody", async () => {
       const { c, d } = await finishedAtHalf();
       const current = await admin<Rules>(
         h,
@@ -937,7 +938,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         },
       );
       expect(preview.body.affectedDoctors).toBe(0);
-      // A walk would wait on this doctor's projection lock.
+      // A save that waited for the recompute would wait on this projection lock.
       const release = await holdProjection(d.personId, c.courseId);
       try {
         const saved = await within(
@@ -953,10 +954,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(saved.status, JSON.stringify(saved.body)).toBe(200);
         const change = (await changesOf(c.courseId)).at(-1)!;
         expect(change.after).toMatchObject({ "test.threshold": 40 });
-        expect(change.recomputed_at).not.toBeNull();
       } finally {
         await release();
       }
+      await ruleChangesSettled(h, c.courseId);
       expect((await lessonRead(c, d.headers)).body.lesson.state.status).toBe(
         "done",
       );

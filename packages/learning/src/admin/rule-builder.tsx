@@ -4,6 +4,7 @@ import { useId } from "react";
 import { Button, Input, Label, NativeSelect } from "@ds/design-system";
 import {
   LEARNING_CONDITION_TYPES,
+  LEARNING_EVALUATOR_CONDITION,
   LEARNING_RULE_MAX_DEPTH,
   type LearningConditionNode,
   type LearningConditionType,
@@ -214,7 +215,9 @@ function ConditionFields({
           value={node.condition}
           onChange={(e) => onChange(conditionOf(e.target.value))}
         >
-          {LEARNING_CONDITION_TYPES.map((type) => (
+          {LEARNING_CONDITION_TYPES.filter(
+            (type) => type !== LEARNING_EVALUATOR_CONDITION,
+          ).map((type) => (
             <option key={type} value={type}>
               {CONDITION_LABEL[type as LearningConditionType]}
             </option>

@@ -61,6 +61,8 @@ export interface Harness {
   /** 023 EARS-7 — every product notice the learning host sent. */
   mailer: FakeMailer;
   adminSid: string;
+  /** The IdP subject of the default staff member. */
+  adminSub: string;
   /**
    * Let `sec` seconds of real time pass on the learning server's clock (the
    * time it stamps on every fact) — e.g. a doctor's playback between two
@@ -126,6 +128,7 @@ export async function bootHarness(
     fake,
     mailer,
     adminSid: sid,
+    adminSub: sub,
     advanceClock: (sec) => {
       clockOffsetMs += sec * 1000;
     },
@@ -207,7 +210,7 @@ export async function admin<T = Record<string, unknown>>(
     headers?: Record<string, string>;
     raw?: { body: Buffer; contentType: string };
     /** Another staff session than the default one (`staffSession`). */
-    sid?: string;
+    sid?: string | undefined;
   } = {},
 ): Promise<Reply<T>> {
   const headers: Record<string, string> = {
@@ -331,6 +334,8 @@ export async function buildCourse(
     course?: Record<string, unknown>;
     /** Lessons in the module, each built alike (default 1). */
     lessons?: number;
+    /** The first lesson stays a draft never published. */
+    firstDraft?: boolean;
   } = {},
 ): Promise<BuiltCourse> {
   const f = opts.into?.f ?? (await seedTaxonomy(h.pool));
@@ -392,7 +397,11 @@ export async function buildCourse(
     ...lessons[0]!,
     lessons,
   };
-  if (opts.publish !== false) await publish(h, built);
+  if (opts.publish !== false)
+    await publish(h, {
+      ...built,
+      lessons: opts.firstDraft ? lessons.slice(1) : lessons,
+    });
   return built;
 }
 
@@ -502,7 +511,10 @@ async function buildLesson(
   };
 }
 
-export async function publish(h: Harness, c: BuiltCourse): Promise<void> {
+export async function publish(
+  h: Harness,
+  c: Pick<BuiltCourse, "courseId" | "lessons">,
+): Promise<void> {
   for (const { lessonId } of c.lessons) {
     const lesson = await admin(h, "GET", `/lessons/${lessonId}`);
     const pl = await admin(h, "POST", `/lessons/${lessonId}/publish`, {
@@ -581,4 +593,63 @@ export function answersFor(
 
 export function eventId(): string {
   return `e2e-${randomUUID()}`;
+}
+
+/** A doctor finishes one lesson: its video in full, the download and the exit test. */
+export async function finishLesson(
+  h: Harness,
+  lesson: BuiltLesson,
+  headers: Record<string, string>,
+): Promise<void> {
+  const fact = async (body: Record<string, unknown>) => {
+    const r = await call(h, "POST", "/me/learning/facts", headers, {
+      eventId: eventId(),
+      source: "web",
+      ...body,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+  };
+  for (const positionSec of [VIDEO_SEC / 2, VIDEO_SEC]) {
+    await fact({
+      stepId: lesson.videoId,
+      kind: "position",
+      data: { positionSec },
+    });
+    h.advanceClock(VIDEO_SEC / 2);
+  }
+  await fact({ stepId: lesson.downloadId, kind: "opened", data: {} });
+  const attempt = await call<{
+    attemptId: string;
+    questions: { id: string }[];
+  }>(h, "POST", `/me/learning/tests/${lesson.testId}/attempts`, headers);
+  expect(attempt.status, JSON.stringify(attempt.body)).toBe(201);
+  const submitted = await call(
+    h,
+    "POST",
+    `/me/learning/attempts/${attempt.body.attemptId}/submit`,
+    headers,
+    { answers: answersFor(lesson, attempt.body) },
+  );
+  expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
+}
+
+/** Room presence worth `percent` % of an event of `minutes`, on distinct heartbeat buckets. */
+export async function beatFor(
+  h: Harness,
+  b: {
+    personId: string;
+    event: string;
+    percent: number;
+    /** The heartbeat's interval. */
+    seconds: number;
+    minutes: number;
+  },
+): Promise<void> {
+  const n = Math.ceil((b.percent * b.minutes * 60) / 100 / b.seconds);
+  const start = Math.floor(Date.now() / 1000 / b.seconds) - n - 1;
+  await h.pool.query(
+    `INSERT INTO presence_beats (user_id, event_id, beat_at)
+     SELECT $1, $2, to_timestamp(($3::bigint + i) * $4) FROM generate_series(1, $5::int) i`,
+    [b.personId, b.event, start, b.seconds, n],
+  );
 }

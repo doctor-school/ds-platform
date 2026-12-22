@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { AIR_WINDOW_MS, eventHasPassed } from "./still-to-come.js";
+import {
+  AIR_WINDOW_MS,
+  eventHasPassed,
+  eventIsStillOnAir,
+} from "./still-to-come.js";
 
 const NOW = new Date("2026-12-16T12:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
@@ -37,6 +41,37 @@ describe("024 EARS-58 — eventHasPassed", () => {
     for (const state of ["live", "cancelled", "draft", "hidden"] as const)
       expect(
         eventHasPassed(
+          { state, startsAt: startedAgo(48 * HOUR), durationMin: 60 },
+          NOW,
+        ),
+      ).toBe(false);
+  });
+});
+
+describe("024 EARS-65 — eventIsStillOnAir", () => {
+  it("EARS-65: a live event is still on air only when both its planned end and the air window are behind", () => {
+    const live = (agoMs: number, durationMin: number) =>
+      eventIsStillOnAir(
+        { state: "live", startsAt: startedAgo(agoMs), durationMin },
+        NOW,
+      );
+    expect(live(7 * HOUR, 60)).toBe(true);
+    expect(live(5 * HOUR, 60)).toBe(false);
+    expect(live(7 * HOUR, 8 * 60)).toBe(false);
+    expect(live(AIR_WINDOW_MS, 60)).toBe(false);
+  });
+
+  it("EARS-65: an event in any other state is not on air", () => {
+    for (const state of [
+      "draft",
+      "published",
+      "ended",
+      "in_archive",
+      "hidden",
+      "cancelled",
+    ] as const)
+      expect(
+        eventIsStillOnAir(
           { state, startsAt: startedAgo(48 * HOUR), durationMin: 60 },
           NOW,
         ),

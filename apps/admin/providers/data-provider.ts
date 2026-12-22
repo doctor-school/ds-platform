@@ -1432,8 +1432,14 @@ export const learningUrl = {
     `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/events`,
   lessonEventOrder: (lessonId: string) =>
     `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/event-order`,
+  lessonEventsPreview: (lessonId: string) =>
+    `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/events/preview`,
   lessonEvent: (id: string) =>
     `${LEARNING_BASE}/lesson-events/${encodeURIComponent(id)}`,
+  lessonEventRemoval: (id: string, earnedProgress: string) =>
+    `${LEARNING_BASE}/lesson-events/${encodeURIComponent(id)}?earnedProgress=${encodeURIComponent(earnedProgress)}`,
+  lessonEventMarks: (id: string) =>
+    `${LEARNING_BASE}/lesson-events/${encodeURIComponent(id)}/marks`,
   steps: () => `${LEARNING_BASE}/steps`,
   step: (id: string) => `${LEARNING_BASE}/steps/${encodeURIComponent(id)}`,
   stepSource: (id: string) =>

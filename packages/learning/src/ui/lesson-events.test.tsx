@@ -93,8 +93,8 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
   it("EARS-59: the line passes an optional event and a branch leads to it; the steps keep their sides", () => {
     const nodes = (p: LearningCoursePath) => buildPathView(p).sections[0]!.nodes;
     const g = snakeGeometry(false);
-    const plain = sectionCurves(nodes(coursePath()), 0, g, null, null);
-    const withEvent = sectionCurves(nodes(pathWith([lessonEvent()])), 0, g, null, null);
+    const plain = sectionCurves(nodes(coursePath()), g, null, null);
+    const withEvent = sectionCurves(nodes(pathWith([lessonEvent()])), g, null, null);
     expect(plain.branch).toBe("");
     // Rows 1…3 are steps (96 each), the event's row is 136: its middle is 356.
     expect(withEvent.branch).toBe("M 96 356 L 148 356 ");
@@ -106,7 +106,7 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
 
   it("EARS-59: the line reaches the event of the very last lesson, also with no node after it", () => {
     const nodes = buildPathView(pathWith([lessonEvent()], 2, { document: null })).sections[0]!.nodes;
-    const c = sectionCurves(nodes, 0, snakeGeometry(false), null, null);
+    const c = sectionCurves(nodes, snakeGeometry(false), null, null);
     expect(c.branch).not.toBe("");
     expect(c.locked).toMatch(/96 452 $/);
   });

@@ -50,7 +50,24 @@ export function eventHasPassed(
   now: Date,
 ): boolean {
   if (event.state === "ended" || event.state === "in_archive") return true;
-  if (event.state !== "published") return false;
+  return event.state === "published" && airTimeIsOver(event, now);
+}
+
+/**
+ * 024 EARS-65 — an event left `live` after its planned end and its air window:
+ * it has not passed ({@link eventHasPassed}), staff have to close it (007).
+ */
+export function eventIsStillOnAir(
+  event: { state: EventLifecycleState; startsAt: Date; durationMin: number },
+  now: Date,
+): boolean {
+  return event.state === "live" && airTimeIsOver(event, now);
+}
+
+function airTimeIsOver(
+  event: { startsAt: Date; durationMin: number },
+  now: Date,
+): boolean {
   return (
     now.getTime() - event.startsAt.getTime() >
     Math.max(event.durationMin * 60_000, AIR_WINDOW_MS)

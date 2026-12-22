@@ -1,4 +1,5 @@
 import {
+  LEARNING_EVALUATOR_CONDITION,
   LEARNING_RULE_MAX_DEPTH,
   LEARNING_SETTING_KEYS,
   LEARNING_SETTING_SCHEMAS,
@@ -88,6 +89,14 @@ export function validateRuleTree(
       {
         path: at("condition"),
         message: `unknown condition type «${node.condition}»`,
+      },
+    ];
+  }
+  if (def.type === LEARNING_EVALUATOR_CONDITION) {
+    return [
+      {
+        path: at("condition"),
+        message: `«${def.type}» is set by the lesson's events, never by a rule`,
       },
     ];
   }

@@ -26,14 +26,48 @@ export interface LearningProjection {
   afterCommit: () => Promise<void>;
 }
 
-/** Serialise one doctor's writes on one course (the projection diff is read-modify-write). */
+export interface LearningEvaluated {
+  evaluator: LearningCourseEvaluator;
+  evaluation: LearningEvaluation;
+}
+
+/** See `keep` of {@link project}: the ids of the items about to stop being done. */
+export type LearningKeep = (
+  lost: readonly string[],
+) => Promise<LearningEvaluated | null>;
+
+const courseLock = (courseId: string): string => `learning:course:${courseId}`;
+
+/**
+ * Serialise one doctor's writes on one course (the projection diff is
+ * read-modify-write), and hold the course shared for {@link awaitCourseWrites}.
+ */
 export async function lockPersonCourse(
   tx: LearningTx,
   personId: string,
   courseId: string,
 ): Promise<void> {
   await tx.execute(
+    sql`SELECT pg_advisory_xact_lock_shared(hashtext(${courseLock(courseId)}))`,
+  );
+  await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtext(${`learning:${personId}:${courseId}`}))`,
+  );
+}
+
+/**
+ * EARS-31 — after a rule change committed: wait for every write on the course
+ * that may have read the rules of before it. A later write reads the new ones,
+ * so what is projected once this returns is complete.
+ */
+export async function awaitCourseWrites(
+  deps: Pick<LearningServerDeps, "transaction">,
+  courseId: string,
+): Promise<void> {
+  await deps.transaction((tx) =>
+    tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${courseLock(courseId)}))`,
+    ),
   );
 }
 
@@ -54,9 +88,15 @@ export async function project(
     evaluation: LearningEvaluation;
     cause: { kind: "fact" | "rule-change"; id: string };
     at: Date;
+    /**
+     * EARS-31 — asked only when stored `done` items would stop being done: the
+     * evaluation to project instead, null when they are not kept.
+     */
+    keep?: LearningKeep;
   },
 ): Promise<LearningProjection> {
-  const { personId, evaluator, evaluation, cause, at } = input;
+  const { personId, cause, at } = input;
+  let { evaluator, evaluation } = input;
   const ids = [...evaluation.states.keys()];
   const existing =
     ids.length === 0
@@ -74,6 +114,11 @@ export async function project(
             ),
           );
   const before = new Map(existing.map((r) => [r.itemId, r.status]));
+  const lost = [...evaluation.states]
+    .filter(([id, s]) => s.status !== "done" && before.get(id) === "done")
+    .map(([id]) => id);
+  if (lost.length > 0)
+    ({ evaluator, evaluation } = (await input.keep?.(lost)) ?? input);
 
   const changed: LearningStatusChange[] = [];
   const publishers: Array<() => Promise<void>> = [];

@@ -165,6 +165,55 @@ describe("#4895 value rule name-shift", () => {
       expect(shifted(n)).toBe(n);
   });
 
+  it("#4895: a man's patronymic beside a woman's given name is her surname: the two are exchanged, not shifted; the input tells the gender", () => {
+    const carried = (patronymics: readonly string[]) =>
+      evidenceOf([
+        ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => name(`Тестов${i}`, "Алёна")),
+        ...patronymics.map((p, i) => name(`Пробов${i}`, "Алёна", p)),
+      ]);
+    const hers = times(5, () => "Тестовна");
+    const both = (n: FullName, evidence: ReturnType<typeof evidenceOf>) =>
+      [nameOrder, nameShift].map((rule) => rule(n, evidence).result);
+    const typed = name("Алёна", "Пробкович");
+    expect(both(typed, carried(hers))[0]).toEqual(name("Пробкович", "Алёна"));
+    // Too few say so, or both genders carry the name: not known.
+    for (const weak of [hers.slice(1), [...hers, "Тестович", "Пробович"]])
+      expect(both(typed, carried(weak))).toEqual([
+        typed,
+        name("", "Алёна", "Пробкович"),
+      ]);
+    // Her own patronymic goes back as before.
+    expect(both(name("Алёна", "Тестовна"), carried(hers))[1]).toEqual(
+      name("", "Алёна", "Тестовна"),
+    );
+    // With a third part, which is the surname is not known.
+    for (const third of ["Пробникова", "Пробовна"]) {
+      const n = name("Алёна", "Пробкович", third);
+      expect(both(n, carried(hers))).toEqual([n, n]);
+    }
+  });
+
+  it("#4895: a word with a patronymic's ending that people carry as a surname and hardly as a patronymic is the surname; an exchanged record is no such carrier", () => {
+    const typed = name("Лука", "Пробкович");
+    const turned = (...others: FullName[]) =>
+      nameOrder(
+        typed,
+        evidenceOf([
+          ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => name(`Тестов${i}`, "Лука")),
+          ...others,
+        ]),
+      ).result;
+    const surname = name("Пробкович", "Фома", "Тестович");
+    const patronymic = name("Тестов", "Фома", "Пробкович");
+    expect(turned(surname)).toEqual(name("Пробкович", "Лука"));
+    expect(turned()).toBe(typed);
+    expect(turned(surname, patronymic)).toBe(typed);
+    expect(
+      turned(...times(SURNAME_MIN_RATIO, () => surname), patronymic),
+    ).toEqual(name("Пробкович", "Лука"));
+    expect(turned(name("Пробкович", "Фома", "Тестов"))).toBe(typed);
+  });
+
   it("#4895: the rule runs over the whole input and is counted", () => {
     const { records, tally } = buildSourceRecords(
       rawPeople({

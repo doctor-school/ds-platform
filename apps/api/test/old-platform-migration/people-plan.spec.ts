@@ -807,16 +807,16 @@ describe("#4861 person plan — duplicates the matcher does not join", () => {
       plan([
         record(B, "b1", { email: "a@example.test", phone, extraPhones }),
       ]).persons[0]!.contacts.map((c) => [c.value, c.isPrimary]);
-    expect(phones("+89000004895", "+79000004895")).toEqual([
-      ["+79000004895", true],
+    expect(phones("+84950004895", "+74950004895")).toEqual([
+      ["+74950004895", true],
     ]);
-    expect(phones("+79000004896", "+79000004895", "+9000004895")).toEqual([
-      ["+79000004895", false],
+    expect(phones("+79000004896", "+74950004895", "+4950004895")).toEqual([
+      ["+74950004895", false],
       ["+79000004896", true],
     ]);
-    expect(phones("+89000004895", "+79000004896")).toEqual([
-      ["+79000004896", false],
-      ["+89000004895", true],
+    expect(phones("+84950004895", "+74950004896")).toEqual([
+      ["+74950004896", false],
+      ["+84950004895", true],
     ]);
     // A complete number of another country is no other spelling of a +7 one.
     expect(phones("+998930004895", "+78930004895")).toEqual([

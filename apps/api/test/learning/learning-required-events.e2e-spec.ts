@@ -2450,13 +2450,28 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     it("024 EARS-31: a course the doctor's participation brings back before the recompute is theirs at the republish", async () => {
       const { c, hidden, d } = await doneThenHidden();
       const event = await seedEvent();
-      await recomputeHeld(c, async () => {
-        await added(c.lessonId, event, { earnedProgress: "require-again" });
-        await attend(d, event);
-        expect(await status(d, c.courseId)).toBe("done");
-        await addStep(hidden.lessonId);
-        await setLessonState(hidden.lessonId, "publish");
-      });
+      // The recompute opens the first transaction after the save's. It waits
+      // here, before it asks for the course: attendance would queue behind it.
+      const transaction = deps.transaction.bind(deps);
+      const spy = vi.spyOn(deps, "transaction");
+      let between: string | undefined;
+      const res = await meanwhile(
+        async () => {
+          spy.mockImplementationOnce(async (run) => {
+            await attend(d, event);
+            between = await status(d, c.courseId);
+            await addStep(hidden.lessonId);
+            await setLessonState(hidden.lessonId, "publish");
+            return transaction(run);
+          });
+        },
+        () => add(c.lessonId, event, { earnedProgress: "require-again" }),
+        "finishLesson",
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      await settled(c);
+      spy.mockRestore();
+      expect(between).toBe("done");
       expect(await status(d, c.courseId)).toBe("done");
       expect(await kept(d)).toContain(c.courseId);
     });

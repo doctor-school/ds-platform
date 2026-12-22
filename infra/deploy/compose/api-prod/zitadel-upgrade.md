@@ -192,10 +192,13 @@ step 4 (daily, from 03:00 Moscow time) does two things in `ds_prod`:
   back to the old number or is cleared, and `ds_prod` no longer holds the new one. The new value
   then remains only in the migrated `zitadel`, and in the backups while they are kept.
 
-So before step 4 list the rows changed since the target, for the owner's decision and for the
-repair: the query above with `updated_at >= '<target>'`. The list is wider than the changed
-accounts, because other writes move `updated_at` too. Until these contacts are repaired the
-migrated `zitadel` is not dropped.
+How many accounts changed is known before the decision: `changed` of `idp-accounts-since`.
+Which rows were overwritten is read **after** the first full sweep that follows step 4: the
+query above with `updated_at >= '<time the release of step 4 started>'`. Every row the sync
+writes gets a new `updated_at`, so none is missed; the list can also hold rows changed for
+another reason. Do not take this list before step 4: confirming a phone does not move
+`updated_at` (`apps/api/src/auth/phone/phone-mirror.ts`), so it would miss those people. Until
+these contacts are repaired the migrated `zitadel` is not dropped.
 
 The sweep writes only after its reads of the IdP succeed. While the core is down, or against a
 database without our instance, they fail, so it cannot close everybody [the refusal by a

@@ -1747,7 +1747,6 @@ export const AGENT_RO_DENIED_SOURCE_COLUMNS: Readonly<
     "school",
     "description",
     "specialties",
-    "partner_ref",
     "venue",
     "program_pdf_ref",
     "cancellation_public_text",

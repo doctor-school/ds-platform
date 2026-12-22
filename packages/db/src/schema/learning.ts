@@ -193,6 +193,15 @@ export const learningModules = pgTable(
   (t) => [index("learning_modules_course_idx").on(t.courseId, t.position)],
 );
 
+/** EARS-31 — a step as the doctors saw it: what the evaluator reads of one. */
+export interface LearningSeenStep {
+  id: string;
+  type: string;
+  title: string;
+  durationMin: number;
+  payload: Record<string, unknown>;
+}
+
 /** EARS-1 — a module's ordered lessons; the lesson is the funding unit (ADR-0016 §4). Ownership `doctor`. */
 export const learningLessons = pgTable(
   "learning_lessons",
@@ -215,6 +224,14 @@ export const learningLessons = pgTable(
      * An unpublish on a course never published clears it: nobody saw the lesson.
      */
     firstPublishedAt: timestamp("first_published_at", { withTimezone: true }),
+    /**
+     * EARS-31 — the steps as the doctors last saw them, in path order: written
+     * by the unpublish, cleared by the publish. A rule change saved WHILE the
+     * lesson is hidden is judged on them, whatever the edit makes of the lesson.
+     * NULL on a hidden lesson: unpublished before the column, judged on its live
+     * steps.
+     */
+    seenSteps: jsonb("seen_steps").$type<LearningSeenStep[]>(),
     ...versioned,
   },
   (t) => [index("learning_lessons_module_idx").on(t.moduleId, t.position)],

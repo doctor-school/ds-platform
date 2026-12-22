@@ -284,6 +284,7 @@ const tree = {
 } as unknown as LoadedCourse;
 
 const kept = (itemId: string, at: string) => ({
+  id: itemId,
   fact: { kind: "completion-kept" as const, itemId },
   occurredAt: new Date(at),
 });
@@ -341,6 +342,7 @@ describe("024 rule change — which kept credits count", () => {
       scopeCovers(tree, { kind: "step", scopeId: "step-2" }, "lesson"),
     ).toBe(false);
     const opened = {
+      id: "opened",
       fact: { kind: "opened" as const, stepId: "step" },
       occurredAt: new Date(0),
     };

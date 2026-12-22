@@ -20,16 +20,15 @@ import type {
 } from "../evaluator/evaluator.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
-  SERVER_EVENT_PREFIX,
-  type LearningServerDeps,
-  type LearningTx,
-} from "./deps.js";
+  doneRowsOf,
+  recordVerdict,
+  withheldOf,
+} from "./completion-verdicts.js";
+import type { LearningServerDeps, LearningTx } from "./deps.js";
 import {
   awaitCourseWrites,
-  isTaken,
   lockPersonCourse,
   project,
-  releaseTaken,
   type LearningEvaluated,
   type LearningKeep,
 } from "./projector.js";
@@ -257,9 +256,9 @@ const isContainer = (kind: string | undefined): boolean =>
  * EARS-31 — the statuses a rule change may project WHILE a once-published
  * lesson is hidden: those of the visible course, but a module or a course that
  * only the hidden lesson keeps from done is not done, unless it is `earned`
- * already (the doctor finished the visible part by their own step); and an
- * `earned` one that is done with the hidden lesson counted stays done, though
- * the visible course alone does not give it.
+ * already (projected `done`: it stays so while the part the doctors see is
+ * done); and an `earned` one that is done with the hidden lesson counted stays
+ * done, though the visible course alone does not give it.
  */
 export function holdForHidden(
   visible: LearningEvaluation,
@@ -295,21 +294,6 @@ function judgedWithHidden(
   return { ...visible, states };
 }
 
-/** The items on no doctor's path now that were done on the whole course and are not. */
-function lostHidden(
-  was: { visible: LearningEvaluated; whole: LearningEvaluated },
-  will: { whole: LearningEvaluated },
-): string[] {
-  return doneOf(was.whole.evaluation).filter(
-    (id) =>
-      !was.visible.evaluation.states.has(id) &&
-      will.whole.evaluation.states.get(id)?.status !== "done",
-  );
-}
-
-const doneOf = (e: LearningEvaluation): string[] =>
-  [...e.states].filter(([, s]) => s.status === "done").map(([id]) => id);
-
 /** One doctor's records evaluated on the visible course and on the whole one. */
 function evaluateInForce(input: {
   course: CourseInForce;
@@ -337,71 +321,23 @@ function evaluateInForce(input: {
   };
 }
 
-/** A row projected `done`: since when, and whether a «require again» took it. */
-interface DoneRow {
-  since: Date;
-  taken: boolean;
-}
+const isDone = (e: LearningEvaluated, itemId: string): boolean =>
+  e.evaluation.states.get(itemId)?.status === "done";
 
-const NO_ROWS: ReadonlyMap<string, DoneRow> = new Map();
-
-/** The items of a course each of these doctors has projected `done`. */
-async function doneRowsOf(
-  db: Handle,
-  personIds: readonly string[],
-  loaded: LoadedCourse,
-): Promise<Map<string, Map<string, DoneRow>>> {
-  const out = new Map<string, Map<string, DoneRow>>();
-  if (personIds.length === 0) return out;
-  const rows = await db
-    .select({
-      personId: learningNodeStatus.personId,
-      itemId: learningNodeStatus.itemId,
-      since: learningNodeStatus.since,
-      taken: isTaken,
-    })
-    .from(learningNodeStatus)
-    .where(
-      and(
-        inArray(learningNodeStatus.personId, [...personIds]),
-        inArray(learningNodeStatus.itemId, [...kindsOf(loaded).keys()]),
-        eq(learningNodeStatus.status, "done"),
-      ),
-    );
-  for (const { personId, itemId, ...row } of rows) {
-    const own = out.get(personId) ?? new Map<string, DoneRow>();
-    out.set(personId, own.set(itemId, row));
-  }
-  return out;
-}
-
-/**
- * EARS-31 — the steps of the hidden lessons a doctor has done that only the
- * edit may keep from done: one added after the doctor finished the lesson, or
- * one they had done that changed since. The republish forgives them (owner
- * D16), so a rule change is judged without them.
- */
-function forgivenSteps(
-  { visible, whole }: CourseInForce,
-  done: ReadonlyMap<string, DoneRow>,
-): string[] {
-  if (whole === visible) return [];
-  const shown = new Set(visible.lessons.map((l) => l.id));
-  return whole.steps
-    .filter((step) => {
-      const lesson = done.get(step.lessonId);
-      if (shown.has(step.lessonId) || !lesson) return false;
-      const own = done.get(step.id);
-      return own ? !own.taken : step.createdAt > lesson.since;
-    })
-    .map((step) => step.id);
-}
+const doneIn = (
+  projected: ReadonlyMap<string, string> | undefined,
+): Set<string> =>
+  new Set(
+    [...(projected ?? [])].filter(([, s]) => s === "done").map(([id]) => id),
+  );
 
 interface DoctorAssessment extends LearningStatusDiff {
   personId: string;
   kinds: Map<string, "course" | "module" | "lesson" | "step">;
   /** The items the saved change anchors its reason to (after «keep» holds what it keeps). */
   moved: ReasonAnchor[];
+  /** WHILE a lesson is hidden: the items the change takes, or gives back ({@link doneRowsOf}). */
+  rejudged: { itemId: string; done: boolean }[];
   /** Each item's status before the change. */
   prior: Map<string, string>;
 }
@@ -414,8 +350,9 @@ interface DoctorAssessment extends LearningStatusDiff {
  *
  * Both sides count the once-published hidden lessons ({@link judgedWithHidden}).
  * A module or a course the doctor finished without one of them is judged by
- * the visible part on both sides. An item of a hidden lesson bears only when
- * the change takes it: its republish does not give it back.
+ * the visible part on both sides, unless a «require again» withholds it. An
+ * item of a hidden lesson bears only when the change takes it: the republish
+ * does not give it back.
  */
 async function assess(
   db: Handle,
@@ -464,16 +401,10 @@ async function assess(
       const records = await loadFactRecords(db, batch, [read]);
       const doneRows =
         whole === visible
-          ? new Map<string, Map<string, DoneRow>>()
-          : await doneRowsOf(db, batch, whole);
+          ? new Map<string, Map<string, string | null>>()
+          : await doneRowsOf(db, [...kinds.keys()], batch);
       for (const personId of batch) {
         const own = records.get(personId)?.[0] ?? [];
-        const done = doneRows.get(personId) ?? NO_ROWS;
-        const bare = evaluateInForce({ ...old, records: own, changes, now });
-        // A step done by the old rules is the change's to judge.
-        const forgiven = forgivenSteps(inForce, done).filter(
-          (id) => bare.whole.evaluation.states.get(id)?.status !== "done",
-        );
         const run = (
           side: typeof old,
           counted: readonly LearningRequireAgainChange[],
@@ -483,14 +414,16 @@ async function assess(
             ...side,
             records: own,
             changes: counted,
-            kept: [...forgiven, ...kept],
+            kept,
             now,
           });
-        const was = forgiven.length > 0 ? run(old, changes) : bare;
+        const was = run(old, changes);
+        const done = doneRows.get(personId);
+        const withheld = withheldOf(done);
         // Finished without a hidden lesson: judged by the visible part.
         const without = new Set(
-          [...done.keys()].filter(
-            (id) => was.whole.evaluation.states.get(id)?.status !== "done",
+          [...(done?.keys() ?? [])].filter(
+            (id) => !withheld.includes(id) && !isDone(was.whole, id),
           ),
         );
         const judge = (e: ReturnType<typeof run>) =>
@@ -499,7 +432,13 @@ async function assess(
         const will = run(next, changesAfter);
         const after = judge(will);
         const diff = diffEvaluations(before, after);
-        const hidden = lostHidden(was, will);
+        // Of a hidden lesson: done as the doctors saw it, and no longer.
+        const hidden = [...was.whole.evaluation.states.keys()].filter(
+          (id) =>
+            !was.visible.evaluation.states.has(id) &&
+            isDone(was.whole, id) &&
+            !isDone(will.whole, id),
+        );
         const lostDone = [...diff.lostDone, ...hidden];
         const saved =
           !rejudge && lostDone.length > 0
@@ -511,19 +450,31 @@ async function assess(
           changed: diff.changed || hidden.length > 0,
           lostDone,
           gainedDone: diff.gainedDone,
-          // An item taken off done is marked also WHILE the doctor still sees
-          // it done, for the republish; one only locked is not.
+          // An item the doctor still sees done carries no reason; one of a
+          // hidden lesson shows it once the lesson is back.
           moved: [
             ...movedByChange(before, judge(saved)).filter(
-              ({ itemId, whileLocked }) =>
-                !whileLocked ||
-                saved.visible.evaluation.states.get(itemId)?.status !== "done",
+              ({ itemId }) => !isDone(saved.visible, itemId),
             ),
             ...(rejudge ? hidden : []).map((itemId) => ({
               itemId,
               whileLocked: false,
             })),
           ],
+          rejudged:
+            whole === visible
+              ? []
+              : [
+                  // A visible step or lesson needs none: the recompute moves it.
+                  ...(rejudge ? lostDone : [])
+                    .filter(
+                      (id) => isContainer(kinds.get(id)) || hidden.includes(id),
+                    )
+                    .map((itemId) => ({ itemId, done: false })),
+                  ...withheld
+                    .filter((id) => isDone(saved.whole, id))
+                    .map((itemId) => ({ itemId, done: true })),
+                ],
           prior: new Map([
             ...[...before.states].map(([id, s]) => [id, s.status] as const),
             ...hidden.map((id) => [id, "done"] as const),
@@ -618,7 +569,8 @@ export function recordFirstPublish(
  * it; a «require again» lets it go. It serves the recompute (`ruleChangeId`,
  * which a repeated run finds recomputed already) and a doctor's own write,
  * which cannot take a completion back by itself and does what the recompute
- * would. A withdrawn attendance mark is not such a write.
+ * would. A withdrawn attendance mark is not such a write. No change keeps what
+ * a «require again» withholds.
  */
 export function keepWhilePending(
   tx: LearningTx,
@@ -641,8 +593,10 @@ export function keepWhilePending(
         ),
       )
       .orderBy(learningRuleChanges.at);
+    const done = (await doneRowsOf(tx, lost, [of.personId])).get(of.personId);
     let kept = false;
     for (const itemId of lost) {
+      if (done?.get(itemId)) continue;
       const change = pending.find((c) =>
         changeCovers(
           of.loaded,
@@ -655,8 +609,9 @@ export function keepWhilePending(
         ),
       );
       if (change?.earnedProgress !== "keep") continue;
-      await keepCompletion(tx, {
-        ruleChangeId: change.id,
+      await recordVerdict(tx, {
+        kind: "completion-kept",
+        by: { ruleChangeId: change.id },
         personId: of.personId,
         itemId,
         at: change.at,
@@ -667,33 +622,11 @@ export function keepWhilePending(
   };
 }
 
-/** The `completion-kept` fact of an item a change would take back; a repeat adds nothing. */
-async function keepCompletion(
-  tx: LearningTx,
-  kept: { ruleChangeId: string; personId: string; itemId: string; at: Date },
-): Promise<void> {
-  const { ruleChangeId, personId, itemId, at } = kept;
-  await tx
-    .insert(learningFacts)
-    .values({
-      eventId: `${SERVER_EVENT_PREFIX}completion-kept:${ruleChangeId}:${itemId}`,
-      personId,
-      kind: "completion-kept",
-      itemRef: itemId,
-      data: { item: itemId, ruleChangeId },
-      source: "system",
-      occurredAt: at,
-    })
-    .onConflictDoNothing({
-      target: [learningFacts.personId, learningFacts.eventId],
-    });
-}
-
 /**
  * EARS-31 — inside the saving transaction, BEFORE the change is written: the
- * `learning_rule_changes` row, under «keep» the `completion-kept` facts, and
- * the status-reason anchor (EARS-24) of every item the saved change moves off
- * done or locks again. Returns the change's id, for {@link finishRuleChange}.
+ * `learning_rule_changes` row, under «keep» the `completion-kept` facts, WHILE
+ * a lesson is hidden the `completion-rejudged` ones, and the status-reason
+ * anchor (EARS-24) of every item the saved change moves off done or locks again. Returns the change's id, for {@link finishRuleChange}.
  */
 export async function recordRuleChange(
   tx: LearningTx,
@@ -732,14 +665,20 @@ export async function recordRuleChange(
           },
         });
     }
+    const verdict = {
+      by: { ruleChangeId },
+      personId: d.personId,
+      at: input.now,
+    };
+    for (const item of d.rejudged)
+      await recordVerdict(tx, {
+        kind: "completion-rejudged",
+        ...verdict,
+        ...item,
+      });
     if (!keep) continue;
     for (const itemId of d.lostDone)
-      await keepCompletion(tx, {
-        ruleChangeId,
-        personId: d.personId,
-        itemId,
-        at: input.now,
-      });
+      await recordVerdict(tx, { kind: "completion-kept", ...verdict, itemId });
   }
   return ruleChangeId;
 }
@@ -757,8 +696,7 @@ export async function recordRuleChange(
  *
  * WHILE a once-published lesson is hidden, no module or course turns `done`
  * here for a doctor who has not passed it, and none is taken from one who meets
- * the rules with it ({@link holdForHidden}). An item done again under the rules
- * of now, a hidden lesson's included, is no longer a change's to withhold.
+ * the rules with it ({@link holdForHidden}).
  */
 export async function recomputeRuleChange(
   deps: LearningServerDeps,
@@ -791,20 +729,18 @@ export async function recomputeRuleChange(
       const changes = await requireAgainChanges(deps.db, [whole]);
       const records = await loadFactRecords(deps.db, batch, [whole]);
       const projected = await projectionOf(deps.db, batch, kindsOf(visible));
-      const doneRows = await doneRowsOf(deps.db, batch, whole);
       const evaluate = (
         own: {
           records: readonly LearningFactRecord[];
           changes: readonly LearningRequireAgainChange[];
         },
-        done: ReadonlyMap<string, DoneRow>,
+        earned: ReadonlySet<string>,
         at: Date,
-      ): LearningEvaluated & { wholeDone: string[] } => {
+      ): LearningEvaluated => {
         const e = evaluateInForce({
           course: inForce,
           layers,
           ...own,
-          kept: forgivenSteps(inForce, done),
           now: at,
         });
         return {
@@ -812,43 +748,35 @@ export async function recomputeRuleChange(
           evaluation: holdForHidden(
             e.visible.evaluation,
             e.whole.evaluation,
-            new Set(done.keys()),
+            earned,
           ),
-          wholeDone: doneOf(e.whole.evaluation),
         };
       };
       for (const personId of batch) {
-        const done = doneRows.get(personId) ?? NO_ROWS;
         const live = evaluate(
           { records: records.get(personId)?.[0] ?? [], changes },
-          done,
+          doneIn(projected.get(personId)),
           now(),
-        );
-        if (
-          matchesProjection(live.evaluation, projected.get(personId)) &&
-          !live.wholeDone.some((id) => done.get(id)?.taken)
-        )
-          continue;
+        ).evaluation;
+        if (matchesProjection(live, projected.get(personId))) continue;
         const projection = await deps.transaction(async (tx) => {
           await lockPersonCourse(tx, personId, course.id);
           const at = now();
           const evaluateNow = async () => {
             const own = await loadFactRecords(tx, [personId], [whole]);
-            const rows = await doneRowsOf(tx, [personId], whole);
+            const rows = await projectionOf(tx, [personId], kindsOf(visible));
             return evaluate(
               {
                 records: own.get(personId)?.[0] ?? [],
                 changes: await requireAgainChanges(tx, [whole]),
               },
-              rows.get(personId) ?? NO_ROWS,
+              doneIn(rows.get(personId)),
               at,
             );
           };
-          const current = await evaluateNow();
-          await releaseTaken(tx, personId, current.wholeDone);
           return project(deps, tx, {
             personId,
-            ...current,
+            ...(await evaluateNow()),
             cause: { kind: "rule-change", id: ruleChangeId },
             at,
             keep: keepWhilePending(
@@ -985,10 +913,8 @@ export async function resumeRuleChanges(
  * would no longer count done gets a `completion-kept` fact for that item (a
  * card or a question stage added to a step the doctor has finished).
  *
- * An item a «require again» took from the doctor WHILE the lesson was hidden is
- * not kept: the recompute left it projected `done` (the visible part was), and
- * the save marked it ({@link isTaken}). It takes its status from the
- * republished course here, with that change as the cause.
+ * What a «require again» withholds ({@link doneRowsOf}) gets none: it takes its
+ * status from the course as republished, the credits of the others counted.
  *
  * EARS-62 — it keeps no course for a doctor who lacks participation: only the
  * requirements the lesson's FIRST publish brings into force are forgiven to a
@@ -1006,95 +932,83 @@ export async function keepRepublishedCompletion(
     now: Date;
   },
 ): Promise<void> {
-  const { visible: loaded, whole } = await loadCourseInForce(tx, input.course);
-  const items = [
+  const { visible, whole } = await loadCourseInForce(tx, input.course);
+  const doneRows = await doneRowsOf(tx, [
     input.lessonId,
     input.moduleId,
     input.course.id,
-    ...loaded.steps
+    ...visible.steps
       .filter((s) => s.lessonId === input.lessonId)
       .map((s) => s.id),
-  ];
-  const rows = await tx
-    .select({
-      personId: learningNodeStatus.personId,
-      itemId: learningNodeStatus.itemId,
-      taken: isTaken,
-      changeId: learningNodeStatus.reasonRuleChangeId,
-    })
-    .from(learningNodeStatus)
-    .where(
-      and(
-        inArray(learningNodeStatus.itemId, items),
-        eq(learningNodeStatus.status, "done"),
-      ),
-    );
-  if (rows.length === 0) return;
-  const donePerPerson = new Map<string, typeof rows>();
-  for (const r of rows)
-    donePerPerson.set(r.personId, [
-      ...(donePerPerson.get(r.personId) ?? []),
-      r,
-    ]);
+  ]);
+  if (doneRows.size === 0) return;
   const layers = await loadLayersFor(tx, scopesOf(whole));
   const changes = await requireAgainChanges(tx, [whole]);
   const own = new Set(
-    loaded.requirements
+    visible.requirements
       .filter((r) => r.lessonId === input.lessonId)
       .map((r) => r.id),
   );
-  for (const [personId, done] of donePerPerson) {
+  const by = {
+    republishedLessonId: input.lessonId,
+    version: input.lessonVersion,
+  };
+  for (const [personId, done] of doneRows) {
     const records = await loadFactRecords(tx, [personId], [whole]);
-    const judged = evaluateInForce({
-      course: { visible: loaded, whole },
-      layers,
-      records: records.get(personId)?.[0] ?? [],
-      changes,
-      now: input.now,
-    });
-    const { evaluator, evaluation } = judged.visible;
-    const wholeDone = new Set(doneOf(judged.whole.evaluation));
-    await releaseTaken(tx, personId, [...wholeDone]);
-    const lacksParticipation = evaluator
+    const evaluate = (kept: readonly string[]) =>
+      evaluateInForce({
+        course: { visible, whole },
+        layers,
+        records: records.get(personId)?.[0] ?? [],
+        changes,
+        kept,
+        now: input.now,
+      });
+    const live = evaluate([]);
+    const lacksParticipation = live.visible.evaluator
       .unmetRequiredEvents()
       .some((r) => !(input.first && own.has(r.id)));
-    for (const { itemId, taken, changeId } of done) {
-      const status = evaluation.states.get(itemId)?.status;
-      if (status === "done") continue;
-      if (taken && !wholeDone.has(itemId)) {
-        if (status)
-          await tx
-            .update(learningNodeStatus)
-            .set({
-              status,
-              since: input.now,
-              causeKind: "rule-change",
-              causeId: changeId,
-            })
-            .where(
-              and(
-                eq(learningNodeStatus.personId, personId),
-                eq(learningNodeStatus.itemId, itemId),
-                isTaken,
-              ),
-            );
+    const credited = [...done]
+      .filter(
+        ([itemId, withheldBy]) =>
+          !withheldBy &&
+          !isDone(live.visible, itemId) &&
+          !(itemId === input.course.id && lacksParticipation),
+      )
+      .map(([itemId]) => itemId);
+    const verdict = { by, personId, at: input.now };
+    for (const itemId of credited)
+      await recordVerdict(tx, { kind: "completion-kept", ...verdict, itemId });
+
+    const withheld = withheldOf(done);
+    if (withheld.length === 0) continue;
+    const now = evaluate(credited);
+    for (const itemId of withheld) {
+      if (isDone(now.whole, itemId)) {
+        await recordVerdict(tx, {
+          kind: "completion-rejudged",
+          ...verdict,
+          itemId,
+          done: true,
+        });
         continue;
       }
-      if (itemId === input.course.id && lacksParticipation) continue;
+      // Done without another hidden lesson that withholds it: until that one is back.
+      if (isDone(now.visible, itemId)) continue;
       await tx
-        .insert(learningFacts)
-        .values({
-          eventId: `${SERVER_EVENT_PREFIX}completion-kept:republish:${input.lessonId}:${input.lessonVersion}:${itemId}`,
-          personId,
-          kind: "completion-kept",
-          itemRef: itemId,
-          data: { item: itemId, republishedLessonId: input.lessonId },
-          source: "system",
-          occurredAt: input.now,
+        .update(learningNodeStatus)
+        .set({
+          status: now.visible.evaluation.states.get(itemId)!.status,
+          since: input.now,
+          causeKind: "rule-change",
+          causeId: done.get(itemId)!,
         })
-        .onConflictDoNothing({
-          target: [learningFacts.personId, learningFacts.eventId],
-        });
+        .where(
+          and(
+            eq(learningNodeStatus.personId, personId),
+            eq(learningNodeStatus.itemId, itemId),
+          ),
+        );
     }
   }
 }

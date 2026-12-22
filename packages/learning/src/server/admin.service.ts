@@ -1583,6 +1583,11 @@ export class LearningAdminService {
         firstPublishedAt: everOpen
           ? (owner.lesson.firstPublishedAt ?? this.now())
           : null,
+        // EARS-31 — what the doctors saw, for a rule change WHILE it is hidden.
+        seenSteps:
+          state === "draft" && everOpen
+            ? (await this.liveSteps(tx, lessonId)).map(toStepModel)
+            : null,
       });
       // EARS-62 — the lesson's required events count from its first publish on:
       // on a course ever published it changes what the course requires, a later

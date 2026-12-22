@@ -1,6 +1,6 @@
 # `learning` — 024 learning path host
 
-Spec: `apps/docs/content/specs/features/024-learning-module-path/` (design §1–§7, §9–§11). The model and services live in `@ds/learning` (`packages/learning/README.md`); this module is the Nest host that wires them to the API. Tables: `packages/db/src/schema/learning.ts` + migration `apps/api/drizzle/0065_learning_path.sql` (a lesson's events: `0100_4839_lesson_events.sql`, `0102_4880_required_events.sql`). Contracts: `packages/schemas/src/learning/`.
+Spec: `apps/docs/content/specs/features/024-learning-module-path/` (design §1–§7, §9–§11). The model and services live in `@ds/learning` (`packages/learning/README.md`); this module is the Nest host that wires them to the API. Tables: `packages/db/src/schema/learning.ts` + migration `apps/api/drizzle/0065_learning_path.sql` (a lesson's events: `0100_4839_lesson_events.sql`, `0102_4880_required_events.sql`; the steps of an unpublished lesson as the doctors saw them: `0103_4960_lesson_seen_steps.sql`). Contracts: `packages/schemas/src/learning/`.
 
 ## Files
 

@@ -79,34 +79,8 @@ export function completionEventId(
   return `learning:${type}:${personId}:${itemId}`;
 }
 
-/**
- * EARS-31 — a row still projected `done` that a «require again» took: the
- * change's off-done anchor (`reason_rule_change_id`) is on it, and a transition
- * to `done` clears that.
- */
-export const isTaken = sql<boolean>`(${learningNodeStatus.status} = 'done' AND ${learningNodeStatus.reasonRuleChangeId} IS NOT NULL AND NOT ${learningNodeStatus.reasonWhileLocked})`;
-
-/** EARS-31 — these items are done again: no rule change holds them as taken. */
-export async function releaseTaken(
-  tx: LearningTx,
-  personId: string,
-  itemIds: readonly string[],
-): Promise<void> {
-  if (itemIds.length === 0) return;
-  await tx
-    .update(learningNodeStatus)
-    .set({ reasonRuleChangeId: null })
-    .where(
-      and(
-        eq(learningNodeStatus.personId, personId),
-        inArray(learningNodeStatus.itemId, [...itemIds]),
-        isTaken,
-      ),
-    );
-}
-
 export async function project(
-  deps: Pick<LearningServerDeps, "points" | "events">,
+  deps: Pick<LearningServerDeps, "points" | "events" | "now">,
   tx: LearningTx,
   input: {
     personId: string;
@@ -115,9 +89,9 @@ export async function project(
     cause: { kind: "fact" | "rule-change"; id: string };
     at: Date;
     /**
-     * EARS-31 — the live statuses before a doctor's own write. An item it
-     * brings back to done is theirs again, also where the projection still
-     * held it `done` (a rule change took it and is not recomputed yet).
+     * EARS-31 — the live statuses before a doctor's own fact. An item it brings
+     * back to done is done from now on, also where the projection still held it
+     * `done` (a rule change took it and its recompute has not run yet).
      */
     was?: LearningEvaluation;
     /**
@@ -137,7 +111,6 @@ export async function project(
           .select({
             itemId: learningNodeStatus.itemId,
             status: learningNodeStatus.status,
-            taken: isTaken,
           })
           .from(learningNodeStatus)
           .where(
@@ -153,17 +126,6 @@ export async function project(
   if (lost.length > 0)
     ({ evaluator, evaluation } = (await input.keep?.(lost)) ?? input);
 
-  const regained = existing
-    .filter(
-      ({ itemId, taken }) =>
-        taken &&
-        input.was &&
-        input.was.states.get(itemId)?.status !== "done" &&
-        evaluation.states.get(itemId)?.status === "done",
-    )
-    .map((r) => r.itemId);
-  await releaseTaken(tx, personId, regained);
-
   const changed: LearningStatusChange[] = [];
   const publishers: Array<() => Promise<void>> = [];
   const events: LearningEvent[] = [];
@@ -171,6 +133,28 @@ export async function project(
     kind: "course",
     id: evaluator.index.course.id,
   });
+
+  // When the row takes its status, not when the fact happened: attendance is
+  // dated by the event's end, which may precede a change saved in between.
+  const since = deps.now?.() ?? new Date();
+  const regained = input.was
+    ? [...evaluation.states.keys()].filter(
+        (id) =>
+          before.get(id) === "done" &&
+          evaluation.states.get(id)!.status === "done" &&
+          input.was!.states.get(id)?.status !== "done",
+      )
+    : [];
+  if (regained.length > 0)
+    await tx
+      .update(learningNodeStatus)
+      .set({ since })
+      .where(
+        and(
+          eq(learningNodeStatus.personId, personId),
+          inArray(learningNodeStatus.itemId, regained),
+        ),
+      );
 
   for (const [itemId, state] of evaluation.states) {
     const previous = before.get(itemId);
@@ -191,7 +175,7 @@ export async function project(
         itemKind,
         itemId,
         status: state.status,
-        since: at,
+        since,
         causeKind: rowCause.kind,
         causeId: rowCause.id,
       })
@@ -199,7 +183,7 @@ export async function project(
         target: [learningNodeStatus.personId, learningNodeStatus.itemId],
         set: {
           status: state.status,
-          since: at,
+          since,
           causeKind: rowCause.kind,
           causeId: rowCause.id,
           // EARS-24 — done again ends a rule change's reason; leaving locked

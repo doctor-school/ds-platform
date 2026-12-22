@@ -1079,6 +1079,8 @@ export interface SurviveOptions<T> {
   /** More filled parts → higher. */
   readonly completeness: (v: T) => number;
   readonly isEmpty: (v: T) => boolean;
+  /** A value that wins only where every other one is such too, whatever its time. */
+  readonly isLastResort?: (v: T) => boolean;
 }
 
 const modifiedMs = (v: { readonly modifiedAt: Date | null }) =>
@@ -1091,16 +1093,20 @@ const modifiedMinute = (v: { readonly modifiedAt: Date | null }) =>
  * The winning value of one field: confirmed > newer (source modified time, by
  * the minute) > more complete > source priority (`SOURCE_PRIORITY`) > newer by
  * the second, inside one source > smaller row id. Empty values never take
- * part; values equal by `key` count once.
+ * part; a last-resort one ranks below every other; values equal by `key`
+ * count once.
  */
 export function survive<T>(
   values: readonly FieldValue<T>[],
   options: SurviveOptions<T>,
 ): Survived<T> {
+  const lastResort = (v: FieldValue<T>) =>
+    options.isLastResort?.(v.value) === true ? 1 : 0;
   const ranked = values
     .filter((v) => !options.isEmpty(v.value))
     .sort(
       (x, y) =>
+        lastResort(x) - lastResort(y) ||
         (y.confirmed ? 1 : 0) - (x.confirmed ? 1 : 0) ||
         modifiedMinute(y) - modifiedMinute(x) ||
         options.completeness(y.value) - options.completeness(x.value) ||
@@ -1176,6 +1182,8 @@ export function personSurvivorship(
           [n.surname, n.given].filter((p) => p !== "").length,
         isEmpty: (n) =>
           n.surname === "" && n.given === "" && n.patronymic === "",
+        // A patronymic alone names nobody.
+        isLastResort: (n) => n.surname === "" && n.given === "",
       },
     ),
     birthDate: survive(

@@ -143,6 +143,28 @@ export function runtimeConsoleFailure(
 export const RUNTIME_ERROR_SELECTOR =
   ".sc-has-error, .sc-logic-error, .sc-placeholder-error";
 
+/**
+ * #4961 — waits until the page has the React the DS bundle reads as it runs.
+ * `support.js` injects React by async scripts and the canvas loads the bundle
+ * by a plain `<script src>`, so only holding the bundle's response orders the
+ * two. Returns the failure text when React does not load, else `null`.
+ */
+export async function reactMissing(
+  page: Pick<Page, "waitForFunction">,
+  timeout = 10_000,
+): Promise<string | null> {
+  try {
+    await page.waitForFunction(
+      () => "React" in window && "ReactDOM" in window,
+      undefined,
+      { timeout, polling: 20 },
+    );
+    return null;
+  } catch (error) {
+    return `React did not load before the DS bundle: ${String(error)}`;
+  }
+}
+
 export interface OpenCanvasOptions extends CanvasServeOptions {
   /**
    * Variant props, applied through the runtime's
@@ -197,16 +219,23 @@ export async function openRuntimeCanvas(
     if (decision.kind === "missing")
       return route.fulfill({ status: 404, body: "not vendored" });
     if (decision.kind === "ds-bundle") {
+      let body: string;
       try {
-        return route.fulfill({
-          status: 200,
-          contentType: "text/javascript; charset=utf-8",
-          body: await dsBundle(),
-        });
+        body = await dsBundle();
       } catch (error) {
         report(`the DS bundle did not build: ${String(error)}`);
         return route.fulfill({ status: 500, body: "DS bundle build failed" });
       }
+      const missing = await reactMissing(page);
+      if (missing) {
+        report(missing);
+        return route.fulfill({ status: 500, body: missing });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "text/javascript; charset=utf-8",
+        body,
+      });
     }
     return route.fulfill({
       status: 200,

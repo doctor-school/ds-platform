@@ -23,6 +23,7 @@ import {
   materials,
 } from "../../schema/materials.js";
 import { applicationNotes, applications } from "../../schema/applications.js";
+import { messageLog } from "../../schema/message-log.js";
 import { consentRecords } from "../../schema/consent-records.js";
 import {
   congressSubmissionKindSettings,
@@ -251,6 +252,8 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   // references its application.
   "applications",
   "application_notes",
+  // ADR-0016 design §2.22 (#4613) — after the people it names.
+  "message_log",
 ]);
 
 /**
@@ -682,6 +685,12 @@ export function buildGoldenSeedPlan(
       ["id"],
       { appendOnly: true },
     ),
+    // ADR-0016 design §2.22 (#4613) — `sent_at` moves with «now» and is part of
+    // the primary key (the partition key), so a re-run replaces the rows: an
+    // upsert would add a second row under each id.
+    step("message_log", messageLog, dataset.messageLog, ["id", "sentAt"], {
+      replacesVolumeNamespace: GOLDEN_GROUP.messageLog,
+    }),
   ];
 
   const planned = steps.map((s) => s.name);

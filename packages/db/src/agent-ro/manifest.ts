@@ -651,6 +651,17 @@ export const AGENT_RO_VIEWS = {
     undone_at: "timestamp",
     undone_by_user_id: "internal-id",
   },
+  message_log: {
+    id: "internal-id",
+    person_id: "internal-id",
+    channel: "vocabulary",
+    sent_at: "timestamp",
+    delivery_status: "vocabulary",
+    status_at: "timestamp",
+    provider: "vocabulary",
+    failure_class: "vocabulary",
+    source: "vocabulary",
+  },
   migration_crosswalk: {
     id: "internal-id",
     source_system: "enum",
@@ -1463,6 +1474,17 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     undone_at: "timestamp",
     undone_by_user_id: "internal-id",
   },
+  message_log: {
+    id: "internal-id",
+    person_id: "internal-id",
+    channel: "vocabulary",
+    sent_at: "timestamp",
+    delivery_status: "vocabulary",
+    status_at: "timestamp",
+    provider: "vocabulary",
+    failure_class: "vocabulary",
+    source: "vocabulary",
+  },
   migration_crosswalk: {
     id: "internal-id",
     source_system: "enum",
@@ -1741,6 +1763,9 @@ export const AGENT_RO_DENIED_SOURCE_COLUMNS: Readonly<
     "fingerprint",
   ],
   consent_records: ["purpose", "version", "origin"],
+  // The template of a carried row is an old mail subject; the provider id leads
+  // to the address at the provider.
+  message_log: ["template", "provider_message_id"],
   doctor_specialties: ["specialty_id"],
   doctor_workplaces: ["med_organisation_id", "source_text", "position"],
   memberships: ["organisation_id", "source_text"],

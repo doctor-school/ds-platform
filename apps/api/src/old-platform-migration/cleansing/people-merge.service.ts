@@ -143,7 +143,17 @@ export const NOT_PERSON_REFERENCES: readonly {
   readonly reason: string;
 }[] = [];
 
-/** Every column that references `users.id` through a foreign key, as `table.column`. */
+/**
+ * Tables whose rows stay on the retired account and never block a merge: a
+ * history nobody re-points, read for a person through the merge log. Almost
+ * every account has `message_log` rows (any code sent to it writes one).
+ */
+export const REFERENCES_THAT_STAY = ["message_log"] as const;
+
+/**
+ * Every column that references `users.id` through a foreign key, as
+ * `table.column`; a partition counts as its table. $1 — the tables left out.
+ */
 const USER_REFERENCES = `
   SELECT c.conrelid::regclass::text AS tbl, a.attname AS col
     FROM pg_constraint c
@@ -153,6 +163,7 @@ const USER_REFERENCES = `
    WHERE c.contype = 'f'
      AND c.confrelid = 'users'::regclass
      AND r.attname = 'id'
+     AND coalesce(pg_partition_root(c.conrelid), c.conrelid) <> ALL ($1::regclass[])
    ORDER BY 1, 2`;
 
 @Injectable()
@@ -166,7 +177,7 @@ export class PeopleMerge {
    * 'retired'`, `deleted_at = now()` (nothing else on it changes, so an undo
    * restores it exactly); one `merge_log` row. Refuses with no write: the
    * same row, a missing side, a retired side, or a merged row that rows of
-   * other tables reference (dependents are attached after the people
+   * other tables reference, `REFERENCES_THAT_STAY` aside (dependents are attached after the people
    * transform merges, and the resolver routes them to the survivor).
    * Returns the `merge_log` id.
    */
@@ -492,6 +503,7 @@ export class PeopleMerge {
   private async references(db: Client | pg.Pool): Promise<PersonReference[]> {
     const { rows } = await db.query<{ tbl: string; col: string }>(
       USER_REFERENCES,
+      [REFERENCES_THAT_STAY],
     );
     return [
       ...rows.map((r) => ({ from: r.tbl, column: r.col, where: null })),

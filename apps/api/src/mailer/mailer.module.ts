@@ -6,6 +6,8 @@ import {
   type OnModuleDestroy,
 } from "@nestjs/common";
 import { Redis } from "ioredis";
+import type { DrizzleHandle } from "@ds/db";
+import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { REDIS_CLIENT_OPTIONS } from "../outside-call/redis-options.js";
 import { loadEnv, type ApiEnv } from "../config/env.schema.js";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.tokens.js";
@@ -14,6 +16,11 @@ import {
   type FeatureFlags,
 } from "../feature-flags/feature-flags.types.js";
 import { MAILER, type Mailer } from "./mailer.types.js";
+import {
+  DrizzleMessageLog,
+  MESSAGE_LOG,
+  type MessageLog,
+} from "./message-log.js";
 import {
   MAILER_READINESS,
   MailerReadinessMonitor,
@@ -54,6 +61,9 @@ function resolvePepper(): string {
   if (process.env.VITEST) return TEST_FALLBACK_PEPPER;
   return "";
 }
+
+/** How long a stop waits for the message-log rows still in memory. */
+const MESSAGE_LOG_FLUSH_MS = 2_000;
 
 /** Preserve raw shared config; SmtpMailer validates it when real mode is selected. */
 function resolveRealTransport(env: ApiEnv): SmtpTransportConfig | undefined {
@@ -101,18 +111,28 @@ function resolveRealTransport(env: ApiEnv): SmtpTransportConfig | undefined {
       },
     },
     {
+      // ADR-0016 design §2.22: one row per message sent to a person, shared by
+      // the mailer (e-mail) and the IdP adapter (the SMS codes Zitadel sends).
+      provide: MESSAGE_LOG,
+      inject: [DRIZZLE_DB],
+      useFactory: (db: DrizzleHandle["db"]): DrizzleMessageLog =>
+        new DrizzleMessageLog(db),
+    },
+    {
       provide: MAILER,
       // FEATURE_FLAGS is @Global (#185) ⇒ injectable here without re-importing
       // (mirror BotProtectionModule). The factory passes a LIVE `email-delivery-real`
       // read so a flag flip switches the notice transport with no restart (#209).
-      inject: [FEATURE_FLAGS, SYNTHETIC_SUPPRESSION],
+      inject: [FEATURE_FLAGS, SYNTHETIC_SUPPRESSION, MESSAGE_LOG],
       useFactory: (
         flags: FeatureFlags,
         synthetic: SyntheticSuppression,
+        messageLog: MessageLog,
       ): Mailer => {
         const env = loadEnv();
         const config: SmtpMailerConfig = {
           synthetic,
+          messageLog,
           intercept: {
             host: env.MAILER_SMTP_HOST,
             port: env.MAILER_SMTP_PORT,
@@ -190,6 +210,7 @@ function resolveRealTransport(env: ApiEnv): SmtpTransportConfig | undefined {
   exports: [
     MAILER,
     MAILER_READINESS,
+    MESSAGE_LOG,
     REGISTER_NOTICE_THROTTLE,
     SYNTHETIC_SUPPRESSION,
   ],
@@ -199,6 +220,7 @@ export class MailerModule implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(MAILER_READINESS)
     private readonly readiness: MailerReadinessMonitor,
     @Inject(FEATURE_FLAGS) private readonly flags: FeatureFlags,
+    @Inject(MESSAGE_LOG) private readonly messageLog: DrizzleMessageLog,
   ) {}
 
   /** 003 EARS-46: probe at startup and on every real-email flag change. */
@@ -206,7 +228,16 @@ export class MailerModule implements OnApplicationBootstrap, OnModuleDestroy {
     this.readiness.start(this.flags);
   }
 
-  onModuleDestroy(): void {
+  /** The rows still waiting are written before the pool closes, within a bound. */
+  async onModuleDestroy(): Promise<void> {
     this.readiness.stop();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      this.messageLog.flush(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, MESSAGE_LOG_FLUSH_MS);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 }

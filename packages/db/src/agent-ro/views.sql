@@ -575,6 +575,16 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, person_id, channel, sent_at, delivery_status, status_at, provider, failure_class, source) ON public.message_log TO agent_ro_owner;
+  CREATE VIEW agent_ro.message_log AS
+    SELECT id, person_id, channel, sent_at, delivery_status, status_at, provider, failure_class,
+           source
+    FROM public.message_log;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.message_log is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, source_system, target_id, source_modified_at, first_run_at, last_run_at) ON public.migration_crosswalk TO agent_ro_owner;
   CREATE VIEW agent_ro.migration_crosswalk AS
     SELECT id, source_system, target_id, source_modified_at, first_run_at, last_run_at

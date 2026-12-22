@@ -124,6 +124,8 @@ export const GOLDEN_GROUP = Object.freeze({
   auditLedger: 0x002f,
   // ADR-0016 design §2.17 (#4609) — the volume events' partner links.
   eventPartners: 0x0030,
+  // ADR-0016 design §2.22 (#4613) — the outgoing-message log.
+  messageLog: 0x0031,
 });
 
 /**

@@ -158,7 +158,13 @@ export class ApplicationNotices {
         "/projects",
         academyPublicOrigin(),
       ).toString();
-      await this.mailer.sendApplicationReceipt({ email, projectsUrl });
+      await this.mailer.sendApplicationReceipt({
+        email,
+        account: committed.applicantUserId
+          ? { userId: committed.applicantUserId }
+          : null,
+        projectsUrl,
+      });
       return "sent";
     } catch {
       this.logger.warn(`application ${committed.id} receipt failed`);

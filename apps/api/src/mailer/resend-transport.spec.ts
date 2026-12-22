@@ -1,5 +1,11 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RESEND_DOMAINS_URL, ResendChannel } from "./resend-transport.js";
+import {
+  RESEND_DOMAINS_URL,
+  RESEND_ID_DEADLINE_MS,
+  ResendChannel,
+} from "./resend-transport.js";
 const mail = {
   to: "doctor@example.com",
   subject: "code",
@@ -18,6 +24,51 @@ function networkError(code: string): typeof fetch {
     });
   }) as typeof fetch;
 }
+
+/** A real HTTP server that answers 200 and never finishes the body. */
+async function withUnfinishedBody(
+  run: (fetchFn: typeof fetch) => Promise<void>,
+): Promise<void> {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.write('{"id":');
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    await run((_url, init) => fetch(`http://127.0.0.1:${port}/`, init));
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+describe("Resend message id (#4613)", () => {
+  it("#4613: an accepted message resolves without waiting for its id, and an id that never comes is given up on in time", async () => {
+    await withUnfinishedBody(async (fetchFn) => {
+      const started = Date.now();
+      const { messageId } = await new ResendChannel({
+        apiKey: "key",
+        fetchFn,
+      }).send(mail);
+      expect(Date.now() - started).toBeLessThan(RESEND_ID_DEADLINE_MS / 2);
+      expect(await messageId).toBeUndefined();
+      expect(Date.now() - started).toBeLessThan(RESEND_ID_DEADLINE_MS * 2);
+    });
+  });
+  it("#4613: the id is read from the accepted body; anything not shaped as one is dropped", async () => {
+    const idOf = async (body: string) =>
+      (
+        await new ResendChannel({
+          apiKey: "key",
+          fetchFn: respond(200, body),
+        }).send(mail)
+      ).messageId;
+    expect(await idOf('{"id":"re_123-a"}')).toBe("re_123-a");
+    expect(await idOf('{"id":"doctor@example.com"}')).toBeUndefined();
+    expect(await idOf("not json")).toBeUndefined();
+  });
+});
 
 describe("Resend cancellation", () => {
   it("EARS-45: a request that stalls before headers is aborted at the deadline and is ambiguous", async () => {
@@ -106,7 +157,7 @@ describe("003 EARS-45 Resend outcome classes", () => {
   it("EARS-45: 2xx accepts, 5xx is ambiguous, 4xx/429 are provider-failure and a recipient validation error is recipient-permanent", async () => {
     await expect(
       new ResendChannel({ apiKey: "k", fetchFn: respond(200) }).send(mail),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ messageId: expect.any(Promise) });
     for (const [status, body, outcome] of [
       [503, "{}", "ambiguous"],
       [429, "{}", "provider-failure"],

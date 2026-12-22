@@ -1,3 +1,5 @@
+import type { MessageProvider } from "@ds/db";
+
 /**
  * The per-provider relay channel contract behind the 003 §14.3 chain
  * (EARS-31/45/46). A channel is ONE provider attempt: it resolves ONLY on a
@@ -31,14 +33,23 @@ export interface SendOptions {
 /** 003 EARS-46 probe result for a configured channel. */
 export type ProbeResult = "verified" | "probe-failed";
 
+/**
+ * What an acceptance leaves for the message log. The id is a promise where the
+ * provider returns it after its acceptance (Resend, in the response body), so
+ * the send never waits for it; that promise never rejects.
+ */
+export interface RelayReceipt {
+  messageId?: string | Promise<string | undefined> | undefined;
+}
+
 /** One provider attempt. Resolves ⇔ the provider accepted. */
 export interface RelayChannel {
   /**
    * Actual provider label for observability: `postbox` / `mail.ru` (SMTP),
    * `resend` (HTTP), `mailpit` (the #209 intercept).
    */
-  readonly provider: string;
-  send(message: OutboundEmail, options?: SendOptions): Promise<void>;
+  readonly provider: MessageProvider;
+  send(message: OutboundEmail, options?: SendOptions): Promise<RelayReceipt>;
   /** Readiness check without sending any message (003 EARS-46). */
   probe(): Promise<ProbeResult>;
 }

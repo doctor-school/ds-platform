@@ -2733,7 +2733,11 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
     assert.match(refused.stderr, /the database exists already/);
     harness('{"state":"ready"}');
     release("ds-release: u succeeded (recorded verdict; not re-run)");
-    assert.equal(run(command).status, 3);
+    const unstarted = run(command);
+    assert.equal(unstarted.status, 3);
+    // `action=status` closes a dead restore only; a release's attempt is closed by its release.
+    assert.match(unstarted.stderr, /another SHA: release that SHA again/);
+    assert.match(unstarted.stderr, /dead restore: zitadel-restore\.yml action=status/);
     assert.match(log("zitadel"), new RegExp(`abort ${SHA}\n$`));
   });
 

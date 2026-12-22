@@ -89,7 +89,8 @@ data step is involved.
 
 Zitadel can persist a password update while its SMTP projection fails with
 SQLSTATE 42601 (duplicate password assignment): reproduced on v4.15.0 and still
-present in the v4.17.3 source running in production (2026-10-08). The old ID's by-ID test
+present in the source of v4.17.3 and v4.22.1 (the projection file is the same in
+both). The old ID's by-ID test
 reads the event write model, whereas actual native delivery uses the query
 projection. Therefore `_test` of that ID cannot certify mail.ru rollback. Prove
 the native notification itself. The isolated rehearsal reproduces delayed
@@ -128,7 +129,7 @@ Order is mandatory: the API startup reconciler compares the Zitadel profile
    expect `235`.
 3. Zitadel: `PUT /admin/v1/smtp/{id}` with the new `user` and **no** password,
    then a separate `PUT /admin/v1/smtp/{id}/password`. Both in one change event
-   emit a duplicate password column (SQLSTATE 42601, still present in v4.17.3
+   emit a duplicate password column (SQLSTATE 42601, still present in v4.22.1
    `reduceSMTPConfigChanged`). Read back via `POST /admin/v1/smtp/_search` and
    check `projections.failed_events2` for SMTP rows. The secret never appears
    on a command line or in argv (`jq --arg` puts it in jq's argv): build each

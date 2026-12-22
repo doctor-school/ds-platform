@@ -190,6 +190,21 @@ describe("4932: restore-zitadel.py's verbs on a test root", { skip: SKIP }, () =
       assert.equal(report().state, "succeeded");
       assert.equal(answer(["start", SHA, "1", TARGET]).state, "succeeded", "the same request again starts nothing");
     });
+    // Without them the throw-away copy could archive into the live cluster's repository,
+    // take the box's memory, or recover past the target.
+    it("restores to the target with archiving off, both containers memory-capped", () => {
+      started();
+      assert.equal(verb(["run", SHA]).status, 0);
+      const { "ds-zitadel-restore-pgbackrest": restore, "ds-zitadel-restore-copy": copy } = state().runs;
+      const has = (args, ...run) => assert.ok(args.some((_, i) => run.every((arg, k) => args[i + k] === arg)), `${run.join(" ")} in ${args.join(" ")}`);
+      for (const args of [restore, copy]) {
+        has(args, "--memory", "768m");
+        has(args, "--memory-swap", "768m");
+        has(args, "--oom-score-adj", "1000");
+      }
+      for (const arg of ["--type=time", "--target=2026-12-21 08:17:59.510000+00", "--target-action=promote", "--archive-mode=off"]) has(restore, arg);
+      has(copy, "-c", "archive_mode=off");
+    });
     for (const [fail, reason] of [
       ["archive", "archive check failed"],
       ["restore", "the restore failed"],

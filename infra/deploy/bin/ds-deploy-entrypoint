@@ -3614,7 +3614,9 @@ zitadel_restore() {
     printf '%s\n' "$out"
     if [[ $rc != 0 || $out != *" started"* ]]; then
       restore_zitadel abort "$1" >/dev/null
-      refuse "the restore unit was not started: close the previous attempt (zitadel-restore.yml action=status), then repeat"
+      # ds-release's own line above says which: another SHA holds the env, this step already
+      # has a verdict in an open attempt, or another call or unit is at work.
+      refuse "the restore unit was not started, ds-release says why above. An open release of another SHA: release that SHA again. A dead restore: zitadel-restore.yml action=status with its sha. Busy: wait. Then repeat"
     fi
   fi
   printf '%s\n' "$answer"

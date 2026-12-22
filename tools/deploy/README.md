@@ -181,8 +181,10 @@ and reports the cause afterwards — runbook
   entrypoint / release-driver install, `installed-tree` stays the newest forward
   release's, no ds-data-prod converge), `rehearse` (it applies no migration),
   `data-prod-env`, `data-prod-up` (so
-  neither the persistence plane nor GlitchTip is recreated), `backup`, the IdP converge and the migrate (`REDEPLOY_SKIPPED_STEPS` in
-  `prod.mjs`), and ships the api-prod tree only. It **runs** the test-token
+  neither the persistence plane nor GlitchTip is recreated), `backup`, `idp-core` (the start of the IdP core alone), the IdP converge and the migrate
+  (`REDEPLOY_SKIPPED_STEPS` in `prod.mjs`), and ships the api-prod tree only. Its swap still
+  starts the Zitadel version and database that SHA's compose file names, so check the
+  **Zitadel pin rule** first (`apps/docs/content/operations/prod-incident-response.md` §5). It **runs** the test-token
   refusal, the runtime-env check (#1468), the previous-SHA read, the ds-data-prod
   live-unit check (#4097, below), the runtime config backup, the api-prod ship,
   `pull`, boot verify, the edge config validate, the swap,
@@ -379,8 +381,13 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
    `ds-doctor:<sha>` / `ds-login:<sha>`** and logs out (trap + explicit); a tag
    that already carries its recorded digest is reused. Every tag's RepoDigests
    must then contain its manifest digest, or the deploy stops →
-   **pre-swap boot verify (#1410)** → **IdP convergence/readback (#2149)** →
-   `migrate` (`compose run`, no `--build`: the migrate image is the recorded
+   **pre-swap boot verify (#1410)** → **phase `idp-core`**:
+   `up -d --wait zitadel`, the IdP core alone (#4898: a new core migrates its own
+   database first, and the running containers stay up meanwhile, though signed-out
+   visitors, sign-in and admin changes need the core —
+   `infra/deploy/compose/api-prod/zitadel-upgrade.md`; one that does not turn healthy
+   within 600 s fails the release here, before the converge; an unchanged healthy core is
+   a no-op) → **phase `idp`: convergence/readback (#2149)** → `migrate` (`compose run`, no `--build`: the migrate image is the recorded
    `api-migrate` digest of the same SHA) → `up -d`. The compose
    (`infra/deploy/compose/api-prod/compose.yml`) has no `build:` and tags every
    `ds-*` image `${DEPLOY_SHA:?}` from the `DEPLOY_SHA` `.env` the script writes
@@ -420,7 +427,7 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
    `centrifugo checkconfig`: its secrets come from the env file). Invalid →
    the backed-up configs go back on disk, so the tree matches what still runs,
    and the deploy stops: nothing was swapped, prod still serves the previous config.
-   5c. **IdP provision converge + read-back (#1997/#2149)** — before migration
+   5c. **IdP provision converge + read-back (#1997/#2149)** — after `idp-core`, before migration
    and application replacement, while the previous application is serving, the pipeline runs
    `infra/dev-stand/idp/provision.sh` on api-prod with the `infra/deploy/README.md`
    step 9 environment (`api.env` sourced as root inside `sudo bash -c`; the script
@@ -491,8 +498,9 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
 `/usr/local/bin/ds-deploy-entrypoint`, the forced command of the CI keys (#2984,
 `infra/deploy/README.md` → SSH access model), by the same install step on the forward
 run, the `--rollback` and every slot run — and the long box steps — data-prod
-`up`, the pgbackrest pre-migrate `backup`, api-prod `pull`, `migrate` (migrate → up -d)
-and the retention `prune` — each run as their own transient systemd unit
+`up`, the pgbackrest pre-migrate `backup`, api-prod `pull`, `idp-core`
+(the IdP core alone), `migrate`
+(migrate → up -d) and the retention `prune` — each run as their own transient systemd unit
 `ds-prod-<sha12>-<step>` instead of a streamed ssh command, so killing the operator
 session no longer kills the step. The deploy starts (or attaches to) the unit, then polls
 `sudo ds-release status prod <sha>` every 10 s and prints one status line per poll; the
@@ -590,8 +598,10 @@ spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
   unknown, or when the phase is `finish` (after a green smoke) or unplaced. The owner
   gets the Mattermost notice «автооткат прода …» either way; the dispatched rollback
   then posts its own «откат прода» outcome. A `migrate` failure on a range with no
-  migration leaves the previous release serving (`migrate` runs before `up -d`), so
-  the box refuses the dispatched rollback as `identical` after its «запущен откат».
+  migration leaves the previous release serving (`migrate` runs before `up -d`), so the box
+  refuses the dispatched rollback as `identical` after its «запущен откат». `idp-core` and
+  `idp` are pre-swap phases: a failure there dispatches nothing, though whatever needs the
+  IdP stays down while its core is not healthy (#4898).
 - **No loop.** Only a release run reaches these jobs; a rollback run dispatches
   nothing, so a failed automatic rollback ends with its own notice. The dispatched
   run waits in the `deploy-prod` concurrency group until the release run ends.

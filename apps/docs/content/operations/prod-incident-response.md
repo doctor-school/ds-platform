@@ -297,6 +297,15 @@ In order of preference:
    `<UTC>` filled in; the owner is told afterwards with the cause. A redeploy for any other reason (an
    env change on the box) still needs the owner's word.
 
+   **First compare the Zitadel pin of that SHA with the version production's database was migrated to:**
+
+   ```bash
+   git fetch origin
+   git show <sha>:infra/deploy/compose/api-prod/compose.yml | grep -E 'image: ghcr.io/zitadel|POSTGRES_DATABASE:'
+   ```
+
+   Whether 4.22.1 has started there: #4898, or Loki `{container="ds-api-prod-zitadel-1"} |= "version=v4.22.1"` with `start` at the beginning of the upgrade release. An empty answer means unknown, not «no». Once it has started, or while that is unknown, never redeploy a SHA that pins 4.17.3, the live one included; after a recovery, never one that pins 4.22.1 or names another Zitadel database. What to do instead: `infra/deploy/compose/api-prod/zitadel-upgrade.md`.
+
 2. **Rollback** — `mode=rollback` with a required `reason`, under the existing
    rules (a release that visibly broke production; target among the latest 3
    releases). See the `run-prod-deploy` skill.

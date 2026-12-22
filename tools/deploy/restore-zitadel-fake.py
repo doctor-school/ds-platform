@@ -93,6 +93,7 @@ if tool == "docker" and args[:2] == ["compose", "exec"]:
         live_sql(args[args.index("-d") + 1], sys.stdin.read())
 if tool == "docker" and args[0] == "run":
     name = args[args.index("--name") + 1]
+    st.setdefault("runs", {})[name] = args
     if "-d" in args:
         containers.append(name)
         out(rc=1 if fail == "copy" else 0)

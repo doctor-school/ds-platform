@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UtcInstantInputSchema } from "../instant-input.js";
 import { DoctorEventCardSchema } from "../events/doctor-event-card.schema.js";
 import { StreamProviderSchema } from "../events/events.schema.js";
 import {
@@ -585,7 +586,7 @@ const factBase = {
   stepId: z.uuid(),
   source: z.enum(["web", "app"]),
   /** The client's clock, kept for information only; the server sets the fact's time (EARS-10). */
-  clientOccurredAt: z.iso.datetime().optional(),
+  clientOccurredAt: UtcInstantInputSchema.optional(),
   /**
    * EARS-10 — the step read's `reader`. Another doctor's is refused with
    * `409 LEARNING_READER_CHANGED`. A client that does not send it (the mobile

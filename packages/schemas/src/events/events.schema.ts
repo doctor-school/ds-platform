@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OffsetInstantInputSchema } from "../instant-input.js";
 
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
@@ -593,7 +594,7 @@ export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
  */
 export const CopyEventRequestSchema = z
   .object({
-    startsAt: z.iso.datetime({ offset: true }),
+    startsAt: OffsetInstantInputSchema,
     asReplacement: z.boolean().optional(),
   })
   .strict();

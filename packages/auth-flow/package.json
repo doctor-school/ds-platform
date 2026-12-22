@@ -35,7 +35,7 @@
     "@ds/room": "workspace:*",
     "@ds/schemas": "workspace:*",
     "lucide-react": "^1.43.0",
-    "zod": "4.4.3"
+    "zod": "4.6.6"
   },
   "peerDependencies": {
     "next": "^16.0.0",

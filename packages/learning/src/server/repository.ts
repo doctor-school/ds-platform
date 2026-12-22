@@ -136,8 +136,26 @@ export async function loadCourseTree(
 export interface CourseInForce {
   /** What the doctors see: {@link loadCourseTree} with `doctorView`. */
   visible: LoadedCourse;
-  /** The same with its once-published hidden lessons; `visible` itself where it has none. */
+  /**
+   * The same with its once-published hidden lessons, each with the steps the
+   * doctors last saw (`seen_steps`); `visible` itself where it has none.
+   */
   whole: LoadedCourse;
+}
+
+/**
+ * The steps of a lesson hidden for an edit as the doctors last saw them, a step
+ * the edit removed included (its row stays); null where it is not hidden.
+ */
+function seenStepsOf(
+  lesson: LearningLessonRow,
+  rows: readonly LearningStepRow[],
+): LearningStepRow[] | null {
+  if (lesson.state === "published" || !lesson.seenSteps) return null;
+  return lesson.seenSteps.flatMap((seen) => {
+    const row = rows.find((s) => s.id === seen.id);
+    return row ? [{ ...row, ...seen, removedAt: null }] : [];
+  });
 }
 
 /** EARS-31 — the course for a rule change, in one read. */
@@ -147,24 +165,31 @@ export async function loadCourseInForce(
 ): Promise<CourseInForce> {
   const [loaded] = await loadCourseTrees(db, [course], true, true);
   const whole = loaded!;
-  const lessons = whole.lessons.filter((l) => l.state === "published");
-  if (lessons.length === whole.lessons.length) return { visible: whole, whole };
+  return { visible: withHiddenOf(whole, () => false), whole };
+}
+
+/** {@link CourseInForce.whole} with only those of its hidden lessons that count. */
+export function withHiddenOf(
+  whole: LoadedCourse,
+  counts: (lessonId: string) => boolean,
+): LoadedCourse {
+  const lessons = whole.lessons.filter(
+    (l) => l.state === "published" || counts(l.id),
+  );
+  if (lessons.length === whole.lessons.length) return whole;
   const shown = new Set(lessons.map((l) => l.id));
   return {
-    whole,
-    visible: {
-      ...whole,
-      lessons,
-      steps: whole.steps.filter((s) => shown.has(s.lessonId)),
-      model: {
-        ...whole.model,
-        modules: whole.model.modules
-          .map((m) => ({
-            ...m,
-            lessons: m.lessons.filter((l) => shown.has(l.id)),
-          }))
-          .filter((m) => m.lessons.length > 0),
-      },
+    ...whole,
+    lessons,
+    steps: whole.steps.filter((s) => shown.has(s.lessonId)),
+    model: {
+      ...whole.model,
+      modules: whole.model.modules
+        .map((m) => ({
+          ...m,
+          lessons: m.lessons.filter((l) => shown.has(l.id)),
+        }))
+        .filter((m) => m.lessons.length > 0),
     },
   };
 }
@@ -219,7 +244,7 @@ export async function loadCourseTrees(
       ? inForce.filter((l) => l.state === "published")
       : inForce;
   const lessonIds = lessons.map((l) => l.id);
-  const steps =
+  const stepRows =
     lessonIds.length === 0
       ? []
       : await db
@@ -228,10 +253,16 @@ export async function loadCourseTrees(
           .where(
             and(
               inArray(learningSteps.lessonId, lessonIds),
-              isNull(learningSteps.removedAt),
+              withHidden ? undefined : isNull(learningSteps.removedAt),
             ),
           )
           .orderBy(asc(learningSteps.position), asc(learningSteps.createdAt));
+  const steps = withHidden
+    ? lessons.flatMap((l) => {
+        const own = stepRows.filter((s) => s.lessonId === l.id);
+        return seenStepsOf(l, own) ?? own.filter((s) => s.removedAt === null);
+      })
+    : stepRows;
 
   const requirements = doctorView
     ? await requirementsOf(
@@ -389,6 +420,7 @@ export async function loadFactsOfCourses(
 
 /** A stored fact with the instant it happened (EARS-31 compares it with later rule changes). */
 export interface LearningFactRecord {
+  id: string;
   fact: LearningFactModel;
   occurredAt: Date;
 }
@@ -455,6 +487,7 @@ export async function loadFactRecords(
   const itemIds = [...owner.keys(), ...requiring.keys()];
   const rows = await db
     .select({
+      id: learningFacts.id,
       personId: learningFacts.personId,
       kind: learningFacts.kind,
       stepId: learningFacts.stepId,
@@ -489,7 +522,11 @@ export async function loadFactRecords(
     if (!fact) continue;
     const of = i !== undefined ? [i] : (requiring.get(r.itemRef ?? "") ?? []);
     for (const at of of)
-      out.get(r.personId)![at]!.push({ fact, occurredAt: r.occurredAt });
+      out.get(r.personId)![at]!.push({
+        id: r.id,
+        fact,
+        occurredAt: r.occurredAt,
+      });
   }
   return out;
 }

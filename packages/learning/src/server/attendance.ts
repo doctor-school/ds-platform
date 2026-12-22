@@ -16,8 +16,10 @@ import {
   courseOfLesson,
   evaluateLoaded,
   loadCourseTree,
-  loadFacts,
+  countingFacts,
+  loadFactRecords,
   loadLayersFor,
+  requireAgainChanges,
   scopesOf,
   type LoadedCourse,
 } from "./repository.js";
@@ -27,7 +29,11 @@ import {
   rowsMetBy,
   type LessonEventRow,
 } from "./required-events.js";
-import { doctorsOnCourse, keepWhilePending } from "./rule-change.js";
+import {
+  doctorsOnCourse,
+  holdHidden,
+  keepWhilePending,
+} from "./rule-change.js";
 
 // 024 EARS-3, EARS-63 (024-design §13.4 «The fact») — the one producer of the
 // attendance facts. `event-attended` is written for any event, whether a lesson
@@ -95,7 +101,10 @@ const noop: LearningAfterCommit = async () => {};
 
 export class LearningAttendanceProducer {
   constructor(
-    private readonly deps: Pick<LearningServerDeps, "points" | "events">,
+    private readonly deps: Pick<
+      LearningServerDeps,
+      "points" | "events" | "now"
+    >,
   ) {}
 
   /**
@@ -451,6 +460,8 @@ export class LearningAttendanceProducer {
       for (const courseId of attended.courseIds)
         if (!own.has(courseId)) causes.set(courseId, attended.id);
     const courseIds = [...causes.keys()].sort();
+    /** The facts just written: without them, what the doctor had before. */
+    const fresh = new Set([...written.map((f) => f.id), attended?.id]);
     // All of them before the first projection: it may take the 025 accounts,
     // which another write of this doctor takes while holding a course.
     for (const courseId of courseIds)
@@ -467,23 +478,36 @@ export class LearningAttendanceProducer {
         (await doctorsOnCourse(tx, course, [personId])).length === 0
       )
         continue;
-      const evaluate = async () =>
-        evaluateLoaded({
-          loaded: course,
-          // Read per doctor, under the lock: a rule saved while an event of many
-          // doctors ends holds for those still to come.
-          layers: await loadLayersFor(tx, scopesOf(course)),
-          facts: await loadFacts(tx, personId, course),
-          now: at,
-        });
+      const evaluate = async () => {
+        // Read per doctor, under the lock: a rule saved while an event of many
+        // doctors ends holds for those still to come.
+        const layers = await loadLayersFor(tx, scopesOf(course));
+        const records = await loadFactRecords(tx, [personId], [course]);
+        const changes = await requireAgainChanges(tx, [course]);
+        const own = records.get(personId)?.[0] ?? [];
+        const run = (counted: typeof own) =>
+          evaluateLoaded({
+            loaded: course,
+            layers,
+            facts: countingFacts(counted, course, changes),
+            now: at,
+          });
+        return {
+          ...run(own),
+          was: run(own.filter((r) => !fresh.has(r.id))).evaluation,
+        };
+      };
       const projection = await project(this.deps, tx, {
         personId,
         ...(await evaluate()),
         cause: { kind: "fact", id: causes.get(courseId)! },
         at,
-        ...(attended?.withdrawal
-          ? {}
-          : { keep: keepWhilePending(tx, { loaded: course, personId }, evaluate) }),
+        // A withdrawal credits no completion, so one that needed the mark goes.
+        keep: (attended?.withdrawal ? holdHidden : keepWhilePending)(
+          tx,
+          { loaded: course, personId },
+          evaluate,
+        ),
       });
       publishes.push(projection.afterCommit);
     }

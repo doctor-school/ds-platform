@@ -130,11 +130,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           headers,
         )
       ).body.modules[0]!.lessons[0]!;
+    /** The doctor's facts and credits; the verdicts of a change are its own record. */
     const factCount = async (personId: string) =>
       Number(
         (
           await h.pool.query<{ n: string }>(
-            "SELECT count(*) AS n FROM learning_facts WHERE person_id = $1",
+            "SELECT count(*) AS n FROM learning_facts WHERE person_id = $1 AND kind <> 'completion-rejudged'",
             [personId],
           )
         ).rows[0]!.n,
@@ -597,6 +598,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const change = (await changesOf(c.courseId)).at(-1)!;
       expect(change.earned_progress).toBe("require-again");
       expect(await factCount(d.personId)).toBe(facts);
+      // The step, the lesson, the module and the course: each taken by this change.
+      const taken = await h.pool.query<{ item_ref: string }>(
+        `SELECT item_ref FROM learning_facts
+          WHERE person_id = $1 AND kind = 'completion-rejudged'
+            AND data @> jsonb_build_object('ruleChangeId', $2::text, 'done', false)`,
+        [d.personId, change.id],
+      );
+      expect(taken.rows.map((r) => r.item_ref).sort()).toEqual(
+        [c.testId, c.lessonId, c.moduleId, c.courseId].sort(),
+      );
       await recomputed(change.id);
       const projected = await h.pool.query<{
         status: string;
@@ -746,6 +757,49 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).toEqual(["done", "done"]);
       return { c, d };
     }
+
+    it("EARS-31: what a doctor reaches again by an own step after «require again» stays theirs when the hidden lesson is republished; the lesson it took does not", async () => {
+      const { c, d } = await twoFinishedAtHalf();
+      const hidden = c.lessons[1]!.lessonId;
+      const turn = async (verb: "publish" | "unpublish") => {
+        const lesson = await admin(h, "GET", `/lessons/${hidden}`);
+        const r = await admin(h, "POST", `/lessons/${hidden}/${verb}`, {
+          ifMatch: lesson.etag!,
+        });
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+      };
+      const projected = async (id: string) =>
+        (await projectedRow(d.personId, id))?.status;
+      await turn("unpublish");
+      const saved = await setRules(
+        h,
+        "course",
+        c.courseId,
+        { "test.threshold": 80 },
+        { earnedProgress: "require-again" },
+      );
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      await recomputed((await changesOf(c.courseId)).at(-1)!.id);
+      expect(await projected(c.moduleId)).not.toBe("done");
+      expect(await projected(c.courseId)).not.toBe("done");
+
+      await passAgain(c.lessons[0]!, d);
+      expect(await projected(c.courseId)).toBe("done");
+      await turn("publish");
+      expect(await projected(c.moduleId)).toBe("done");
+      expect(await projected(c.courseId)).toBe("done");
+      expect(await projected(hidden)).not.toBe("done");
+      const [first, second] = await pathLessons(c, d.headers);
+      expect(first!.state.status).toBe("done");
+      expect(second!.state.status).not.toBe("done");
+      expect(second!.statusReason?.changed).toEqual([
+        { key: "test.threshold", before: 50, after: 80 },
+      ]);
+
+      // Passed again, the lesson is the doctor's as any other: D16 keeps it.
+      await passAgain(c.lessons[1]!, d);
+      expect(await projected(hidden)).toBe("done");
+    });
 
     it("EARS-24: two reopened lessons — the locked one carries the reason, and re-passing the first keeps the second's reason when it opens", async () => {
       const { c, d } = await twoFinishedAtHalf();

@@ -33,7 +33,10 @@ import {
 } from "../setup/rate-limit.js";
 import { seedTaxonomy, type LearningFixture } from "./fixtures.js";
 import { LEARNING_DEPS } from "../../src/learning/learning.module.js";
-import type { LearningServerDeps } from "@ds/learning/server";
+import {
+  LearningAttendanceProducer,
+  type LearningServerDeps,
+} from "@ds/learning/server";
 
 // 024 (#4011) — the learning e2e harness: the real AppModule behind real 003
 // doctor sessions and 011 admin sessions (fake IdP), the dev-stand Postgres and
@@ -99,8 +102,12 @@ export async function bootHarness(
   await app.register(multipart, { limits: { fileSize: 25 * 1024 * 1024 } });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
   let clockOffsetMs = 0;
-  moduleRef.get<LearningServerDeps>(LEARNING_DEPS).now = () =>
-    new Date(Date.now() + clockOffsetMs);
+  // One clock for the module and the attendance producer, whose deps are its own.
+  for (const deps of [
+    moduleRef.get<LearningServerDeps>(LEARNING_DEPS),
+    moduleRef.get(LearningAttendanceProducer, { strict: false })["deps"],
+  ])
+    deps.now = () => new Date(Date.now() + clockOffsetMs);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   const pool = app.get<pg.Pool>(DRIZZLE_POOL);

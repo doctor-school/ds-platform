@@ -105,6 +105,15 @@ describe("024 rule change — WHILE a once-published lesson is hidden", () => {
       visible,
     );
   });
+
+  it("EARS-31: a course the doctor has, done with the hidden lesson counted, stays though the visible part does not give it", () => {
+    const held = holdForHidden(
+      of("done", "current"),
+      of("done", "done"),
+      new Set(["module", "course"]),
+    );
+    expect(statuses(held).course).toBe("done");
+  });
 });
 
 describe("024 rule change — the status reason's «what changed»", () => {
@@ -275,6 +284,7 @@ const tree = {
 } as unknown as LoadedCourse;
 
 const kept = (itemId: string, at: string) => ({
+  id: itemId,
   fact: { kind: "completion-kept" as const, itemId },
   occurredAt: new Date(at),
 });
@@ -332,6 +342,7 @@ describe("024 rule change — which kept credits count", () => {
       scopeCovers(tree, { kind: "step", scopeId: "step-2" }, "lesson"),
     ).toBe(false);
     const opened = {
+      id: "opened",
       fact: { kind: "opened" as const, stepId: "step" },
       occurredAt: new Date(0),
     };

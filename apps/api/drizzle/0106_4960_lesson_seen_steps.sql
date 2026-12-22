@@ -1,0 +1,11 @@
+-- 024 (#4960): the steps of a lesson as the doctors last saw them, written by
+-- its unpublish and cleared by its publish (024-design 2, 5).
+--
+-- Additive, no backfill: NULL on a lesson that is hidden now means its live
+-- steps, as before this column.
+--
+-- Rollback: the previous code runs on this schema and ignores the column. A
+-- lesson hidden before the rollback, then published and unpublished again by
+-- the previous code keeps the older steps until its next publish: after the
+-- roll-forward a rule change saved meanwhile is judged on those.
+ALTER TABLE "learning_lessons" ADD COLUMN "seen_steps" jsonb;

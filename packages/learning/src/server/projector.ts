@@ -31,9 +31,14 @@ export interface LearningEvaluated {
   evaluation: LearningEvaluation;
 }
 
-/** See `keep` of {@link project}: the ids of the items about to stop being done. */
+/**
+ * See `keep` of {@link project}: the items about to stop being done, and those
+ * about to turn done that were done before the doctor's fact already, each with
+ * its projected status.
+ */
 export type LearningKeep = (
   lost: readonly string[],
+  again: ReadonlyMap<string, LearningStatusChange["status"] | undefined>,
 ) => Promise<LearningEvaluated | null>;
 
 const courseLock = (courseId: string): string => `learning:course:${courseId}`;
@@ -80,7 +85,7 @@ export function completionEventId(
 }
 
 export async function project(
-  deps: Pick<LearningServerDeps, "points" | "events">,
+  deps: Pick<LearningServerDeps, "points" | "events" | "now">,
   tx: LearningTx,
   input: {
     personId: string;
@@ -89,8 +94,15 @@ export async function project(
     cause: { kind: "fact" | "rule-change"; id: string };
     at: Date;
     /**
-     * EARS-31 — asked only when stored `done` items would stop being done: the
-     * evaluation to project instead, null when they are not kept.
+     * EARS-31 — the live statuses before a doctor's own fact. An item it brings
+     * back to done is done from now on, also where the projection still held it
+     * `done` (a rule change took it and its recompute has not run yet).
+     */
+    was?: LearningEvaluation;
+    /**
+     * EARS-31 — asked only when stored `done` items would stop being done, or
+     * an item would turn done that this fact did not finish (`was`): the
+     * evaluation to project instead, null to project this one.
      */
     keep?: LearningKeep;
   },
@@ -117,8 +129,21 @@ export async function project(
   const lost = [...evaluation.states]
     .filter(([id, s]) => s.status !== "done" && before.get(id) === "done")
     .map(([id]) => id);
-  if (lost.length > 0)
-    ({ evaluator, evaluation } = (await input.keep?.(lost)) ?? input);
+  const wasDone = (id: string): boolean =>
+    input.was?.states.get(id)?.status === "done";
+  const again = new Map(
+    [...evaluation.states]
+      .filter(
+        ([id, s]) =>
+          s.status === "done" && before.get(id) !== "done" && wasDone(id),
+      )
+      .map(([id]) => [
+        id,
+        before.get(id) as LearningStatusChange["status"] | undefined,
+      ]),
+  );
+  if (lost.length + again.size > 0)
+    ({ evaluator, evaluation } = (await input.keep?.(lost, again)) ?? input);
 
   const changed: LearningStatusChange[] = [];
   const publishers: Array<() => Promise<void>> = [];
@@ -127,6 +152,28 @@ export async function project(
     kind: "course",
     id: evaluator.index.course.id,
   });
+
+  // When the row takes its status, not when the fact happened: attendance is
+  // dated by the event's end, which may precede a change saved in between.
+  const since = deps.now?.() ?? new Date();
+  const regained = input.was
+    ? [...evaluation.states.keys()].filter(
+        (id) =>
+          before.get(id) === "done" &&
+          evaluation.states.get(id)!.status === "done" &&
+          !wasDone(id),
+      )
+    : [];
+  if (regained.length > 0)
+    await tx
+      .update(learningNodeStatus)
+      .set({ since })
+      .where(
+        and(
+          eq(learningNodeStatus.personId, personId),
+          inArray(learningNodeStatus.itemId, regained),
+        ),
+      );
 
   for (const [itemId, state] of evaluation.states) {
     const previous = before.get(itemId);
@@ -147,7 +194,7 @@ export async function project(
         itemKind,
         itemId,
         status: state.status,
-        since: at,
+        since,
         causeKind: rowCause.kind,
         causeId: rowCause.id,
       })
@@ -155,7 +202,7 @@ export async function project(
         target: [learningNodeStatus.personId, learningNodeStatus.itemId],
         set: {
           status: state.status,
-          since: at,
+          since,
           causeKind: rowCause.kind,
           causeId: rowCause.id,
           // EARS-24 — done again ends a rule change's reason; leaving locked

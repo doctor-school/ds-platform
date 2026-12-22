@@ -1440,6 +1440,7 @@ export class LearningDoctorService {
         evaluator: after.evaluator,
         evaluation: after.evaluation,
         cause: { kind: "fact", id: inserted[0]!.id },
+        was: before.evaluation,
         at: this.now(),
         keep: keepWhilePending(tx, { loaded: after.loaded, personId }, () =>
           this.evaluate(tx, owner.course, personId),
@@ -1771,6 +1772,7 @@ export class LearningDoctorService {
         evaluator: e.evaluator,
         evaluation: e.evaluation,
         cause: { kind: "fact", id: fact!.id },
+        was: current.evaluation,
         at,
         keep: keepWhilePending(tx, { loaded: e.loaded, personId }, () =>
           this.evaluate(tx, owner.course, personId),

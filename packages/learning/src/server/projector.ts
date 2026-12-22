@@ -79,6 +79,32 @@ export function completionEventId(
   return `learning:${type}:${personId}:${itemId}`;
 }
 
+/**
+ * EARS-31 — a row still projected `done` that a «require again» took: the
+ * change's off-done anchor (`reason_rule_change_id`) is on it, and a transition
+ * to `done` clears that.
+ */
+export const isTaken = sql<boolean>`(${learningNodeStatus.status} = 'done' AND ${learningNodeStatus.reasonRuleChangeId} IS NOT NULL AND NOT ${learningNodeStatus.reasonWhileLocked})`;
+
+/** EARS-31 — these items are done again: no rule change holds them as taken. */
+export async function releaseTaken(
+  tx: LearningTx,
+  personId: string,
+  itemIds: readonly string[],
+): Promise<void> {
+  if (itemIds.length === 0) return;
+  await tx
+    .update(learningNodeStatus)
+    .set({ reasonRuleChangeId: null })
+    .where(
+      and(
+        eq(learningNodeStatus.personId, personId),
+        inArray(learningNodeStatus.itemId, [...itemIds]),
+        isTaken,
+      ),
+    );
+}
+
 export async function project(
   deps: Pick<LearningServerDeps, "points" | "events">,
   tx: LearningTx,
@@ -88,6 +114,12 @@ export async function project(
     evaluation: LearningEvaluation;
     cause: { kind: "fact" | "rule-change"; id: string };
     at: Date;
+    /**
+     * EARS-31 — the live statuses before a doctor's own write. An item it
+     * brings back to done is theirs again, also where the projection still
+     * held it `done` (a rule change took it and is not recomputed yet).
+     */
+    was?: LearningEvaluation;
     /**
      * EARS-31 — asked only when stored `done` items would stop being done: the
      * evaluation to project instead, null when they are not kept.
@@ -105,6 +137,7 @@ export async function project(
           .select({
             itemId: learningNodeStatus.itemId,
             status: learningNodeStatus.status,
+            taken: isTaken,
           })
           .from(learningNodeStatus)
           .where(
@@ -119,6 +152,17 @@ export async function project(
     .map(([id]) => id);
   if (lost.length > 0)
     ({ evaluator, evaluation } = (await input.keep?.(lost)) ?? input);
+
+  const regained = existing
+    .filter(
+      ({ itemId, taken }) =>
+        taken &&
+        input.was &&
+        input.was.states.get(itemId)?.status !== "done" &&
+        evaluation.states.get(itemId)?.status === "done",
+    )
+    .map((r) => r.itemId);
+  await releaseTaken(tx, personId, regained);
 
   const changed: LearningStatusChange[] = [];
   const publishers: Array<() => Promise<void>> = [];

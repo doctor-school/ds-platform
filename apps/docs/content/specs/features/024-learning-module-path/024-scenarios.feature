@@ -951,6 +951,22 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When lesson 1 is published again
     Then the doctor's course stays done and the event can be set to required through the change dialog
 
+  @EARS-31 @rule
+  Scenario: Completions required again while a lesson is unpublished stay required when it is published
+    Given a published course of two lessons that a doctor has done and whose lesson 2 was unpublished
+    When a learning_rules_editor saves a rule of lesson 2 that the doctor does not meet, choosing «Потребовать заново»
+    Then the dialog has shown 1 affected doctor
+    When a step is added to lesson 2 and it is published again
+    Then lesson 2, its module and the course are not done for the doctor
+    And lesson 1 stays done for the doctor
+
+  @EARS-31 @rule
+  Scenario: A lesson published again after an edit takes nothing from a doctor who meets the rules
+    Given a published course of two lessons that a doctor has done and whose lesson 2 was unpublished
+    When a learning_rules_editor saves a rule of lesson 2 that the doctor meets, choosing «Потребовать заново»
+    And a step is added to lesson 2 and it is published again
+    Then lesson 2, its module and the course stay done for the doctor
+
   @EARS-62 @rule
   Scenario: Editing a lesson completes no course without participation
     Given a published course whose published lesson 1 has a required event

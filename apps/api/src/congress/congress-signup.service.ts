@@ -379,6 +379,7 @@ export class CongressSignUpService {
         try {
           await this.mailer.sendCongressRegistrationConfirmation({
             email: input.email,
+            account: { userId: input.userId },
             eventTitle: input.eventTitle,
             eventStartsAt: input.eventStartsAt,
             eventVenue: input.eventVenue,

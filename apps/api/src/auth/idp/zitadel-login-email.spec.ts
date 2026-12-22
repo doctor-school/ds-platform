@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ZitadelIdpClient, type FetchLike } from "./zitadel.idp.js";
 import { SmtpMailer, type SmtpTransport } from "../../mailer/smtp-mailer.js";
-import { FakeMailer } from "../../mailer/mailer.fake.js";
+import { FakeMailer, mailTo } from "../../mailer/mailer.fake.js";
 import { InMemoryOtpChallengeStore } from "./otp-challenge-store.fake.js";
 
 const CODE = "K7Q2M9";
@@ -122,16 +122,16 @@ describe("login email shared template", () => {
     const { mailer, emails } = setup();
     const fake = new FakeMailer();
     for (const adapter of [mailer, fake]) {
-      await expect(adapter.sendLoginCodeEmail("invalid", CODE)).rejects.toThrow(
-        "invalid email",
-      );
       await expect(
-        adapter.sendLoginCodeEmail("doc@ds.test", "12 34"),
+        adapter.sendLoginCodeEmail(mailTo("invalid"), CODE),
+      ).rejects.toThrow("invalid email");
+      await expect(
+        adapter.sendLoginCodeEmail(mailTo("doc@ds.test"), "12 34"),
       ).rejects.toThrow("malformed one-time code");
     }
     expect(emails).toEqual([]);
     expect(fake.loginCodeEmails).toEqual([]);
-    await fake.sendLoginCodeEmail("Doc@ds.test", CODE);
+    await fake.sendLoginCodeEmail(mailTo("Doc@ds.test"), CODE);
     expect(fake.loginCodeEmails).toEqual([
       { to: "doc@ds.test", code: CODE, lifetime: "5m" },
     ]);

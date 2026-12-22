@@ -66,7 +66,7 @@ Crypto-shred compatibility: purpose-separated DEK (ADR-0009 §5) хранятс�
 
 ### 2. Partitioning: **declarative monthly partitioning с v1 для append-only таблиц**
 
-Партиционируем by month: `ledger`, `audit_log`, `events_log`, `notifications`, `ai_pipeline_jobs`. Не партиционируем v1: `users`, `courses`, `lessons`, `progress` — overhead не окупается до >10M записей в таблице.
+Партиционируем by month: `ledger`, `audit_log`, `events_log`, `message_log`, `ai_pipeline_jobs`. Не партиционируем v1: `users`, `courses`, `lessons`, `progress` — overhead не окупается до >10M записей в таблице.
 
 **Цель партиционирования с v1** — избежать retroactive repaint при росте: партиция уже на месте, а partition pruning ограничивает стоимость high-volume запросов и обслуживания. Партиционирование не является механизмом удаления: ни одна партиция с данными не удаляется по retention. Истёкшие записи сохраняются как lifecycle-tombstones или immutable append-only строки.
 

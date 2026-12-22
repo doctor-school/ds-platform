@@ -876,7 +876,10 @@ export class AdminSessionService {
     try {
       const user = await this.idp.getUser(sub);
       if (!user?.email) return;
-      await this.mailer.sendAdminLockoutNotice(user.email);
+      await this.mailer.sendAdminLockoutNotice({
+        email: user.email,
+        account: { idpSubject: sub },
+      });
     } catch (cause) {
       this.logger.warn(
         `admin lockout notice not delivered: ${(cause as Error).message}`,

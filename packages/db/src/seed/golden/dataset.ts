@@ -74,6 +74,8 @@ import {
   buildGoldenApplicationsVolume,
   type GoldenApplicationsVolume,
 } from "./applications-volume.js";
+import { buildGoldenMessageLogVolume } from "./message-log-volume.js";
+import type { NewMessageLogRow } from "../../schema/message-log.js";
 import { buildGoldenExpertPage } from "./expert-page.js";
 import { buildGoldenFeedVolume, type GoldenFeedVolume } from "./feed-volume.js";
 import { buildGoldenLearners } from "./learning-results.js";
@@ -216,6 +218,8 @@ export interface GoldenDataset {
   /** 033 (#4030) — the admin «Заявки» queue and its team notes. */
   applications: GoldenApplicationsVolume["applications"];
   applicationNotes: GoldenApplicationsVolume["applicationNotes"];
+  /** ADR-0016 design §2.22 (#4613) — the outgoing-message log. */
+  messageLog: NewMessageLogRow[];
 }
 
 /** Raised when the dataset itself is inconsistent — a fixture defect, not a run defect. */
@@ -1074,6 +1078,10 @@ export function buildGoldenDataset(
     congressSubmissions: congressVolume.congressSubmissions,
     applications: applicationQueue.applications,
     applicationNotes: applicationQueue.applicationNotes,
+    messageLog: buildGoldenMessageLogVolume(now, [
+      ...volume.users,
+      ...learners.users,
+    ]),
     registrationAttendance: congressVolume.registrationAttendance,
     eventExperts,
     eventProjects,

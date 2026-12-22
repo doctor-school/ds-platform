@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FakeMailer } from "./mailer.fake.js";
+import { FakeMailer, mailTo } from "./mailer.fake.js";
 import { SmtpMailer } from "./smtp-mailer.js";
 import {
   loginCodeEmail,
@@ -134,11 +134,11 @@ describe("EARS-23: FakeMailer ↔ SmtpMailer contract parity", () => {
     const smtp = buildSmtp();
     for (const bad of INVALID_EMAILS) {
       await expect(
-        fake.sendReRegistrationCodeEmail(bad, "482916", COPY),
+        fake.sendReRegistrationCodeEmail(mailTo(bad), "482916", COPY),
         `FakeMailer should reject ${JSON.stringify(bad)}`,
       ).rejects.toThrow();
       await expect(
-        smtp.sendReRegistrationCodeEmail(bad, "482916", COPY),
+        smtp.sendReRegistrationCodeEmail(mailTo(bad), "482916", COPY),
         `SmtpMailer should reject ${JSON.stringify(bad)}`,
       ).rejects.toThrow();
     }
@@ -148,10 +148,10 @@ describe("EARS-23: FakeMailer ↔ SmtpMailer contract parity", () => {
     const fake = new FakeMailer();
     const smtp = buildSmtp();
     await expect(
-      fake.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", COPY),
+      fake.sendReRegistrationCodeEmail(mailTo(VALID_EMAIL), "482916", COPY),
     ).resolves.toBeUndefined();
     await expect(
-      smtp.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", COPY),
+      smtp.sendReRegistrationCodeEmail(mailTo(VALID_EMAIL), "482916", COPY),
     ).resolves.toBeUndefined();
     expect(fake.reRegistrationCodeEmails).toEqual([
       { to: VALID_EMAIL, code: "482916", ...COPY },
@@ -171,13 +171,17 @@ describe("003 EARS-29: code-email FakeMailer ↔ SmtpMailer contract parity", ()
     const fake = new FakeMailer();
     const smtp = buildSmtp();
     for (const bad of INVALID_EMAILS) {
-      await expect(fake.sendVerificationCodeEmail(bad, CODE)).rejects.toThrow();
-      await expect(smtp.sendVerificationCodeEmail(bad, CODE)).rejects.toThrow();
       await expect(
-        fake.sendPasswordResetCodeEmail(bad, CODE),
+        fake.sendVerificationCodeEmail(mailTo(bad), CODE),
       ).rejects.toThrow();
       await expect(
-        smtp.sendPasswordResetCodeEmail(bad, CODE),
+        smtp.sendVerificationCodeEmail(mailTo(bad), CODE),
+      ).rejects.toThrow();
+      await expect(
+        fake.sendPasswordResetCodeEmail(mailTo(bad), CODE),
+      ).rejects.toThrow();
+      await expect(
+        smtp.sendPasswordResetCodeEmail(mailTo(bad), CODE),
       ).rejects.toThrow();
     }
   });
@@ -188,8 +192,8 @@ describe("003 EARS-29: code-email FakeMailer ↔ SmtpMailer contract parity", ()
     for (const bad of INVALID_CODES) {
       for (const adapter of [fake, smtp]) {
         for (const send of [
-          () => adapter.sendVerificationCodeEmail(VALID_EMAIL, bad),
-          () => adapter.sendPasswordResetCodeEmail(VALID_EMAIL, bad),
+          () => adapter.sendVerificationCodeEmail(mailTo(VALID_EMAIL), bad),
+          () => adapter.sendPasswordResetCodeEmail(mailTo(VALID_EMAIL), bad),
         ]) {
           let thrown: unknown;
           try {
@@ -210,17 +214,17 @@ describe("003 EARS-29: code-email FakeMailer ↔ SmtpMailer contract parity", ()
     const fake = new FakeMailer();
     const smtp = buildSmtp();
     await expect(
-      fake.sendVerificationCodeEmail(VALID_EMAIL, CODE),
+      fake.sendVerificationCodeEmail(mailTo(VALID_EMAIL), CODE),
     ).resolves.toBeUndefined();
     await expect(
-      fake.sendPasswordResetCodeEmail(VALID_EMAIL, CODE),
+      fake.sendPasswordResetCodeEmail(mailTo(VALID_EMAIL), CODE),
     ).resolves.toBeUndefined();
     // Configured SmtpMailer resolves on scripted acceptance for valid input.
     await expect(
-      smtp.sendVerificationCodeEmail(VALID_EMAIL, CODE),
+      smtp.sendVerificationCodeEmail(mailTo(VALID_EMAIL), CODE),
     ).resolves.toBeUndefined();
     await expect(
-      smtp.sendPasswordResetCodeEmail(VALID_EMAIL, CODE),
+      smtp.sendPasswordResetCodeEmail(mailTo(VALID_EMAIL), CODE),
     ).resolves.toBeUndefined();
     expect(fake.verificationCodeEmails).toEqual([
       { to: VALID_EMAIL, code: CODE },
@@ -249,13 +253,13 @@ describe("044 EARS-13: congress-confirmation FakeMailer ↔ SmtpMailer contract 
       await expect(
         fake.sendCongressRegistrationConfirmation({
           ...CONFIRMATION,
-          email: bad,
+          ...mailTo(bad),
         }),
       ).rejects.toThrow();
       await expect(
         smtp.sendCongressRegistrationConfirmation({
           ...CONFIRMATION,
-          email: bad,
+          ...mailTo(bad),
         }),
       ).rejects.toThrow();
     }
@@ -267,17 +271,17 @@ describe("044 EARS-13: congress-confirmation FakeMailer ↔ SmtpMailer contract 
     await expect(
       fake.sendCongressRegistrationConfirmation({
         ...CONFIRMATION,
-        email: VALID_EMAIL,
+        ...mailTo(VALID_EMAIL),
       }),
     ).resolves.toBeUndefined();
     await expect(
       smtp.sendCongressRegistrationConfirmation({
         ...CONFIRMATION,
-        email: VALID_EMAIL,
+        ...mailTo(VALID_EMAIL),
       }),
     ).resolves.toBeUndefined();
     expect(fake.congressConfirmations).toEqual([
-      { ...CONFIRMATION, email: VALID_EMAIL, to: VALID_EMAIL },
+      { ...CONFIRMATION, ...mailTo(VALID_EMAIL), to: VALID_EMAIL },
     ]);
   });
 });
@@ -295,10 +299,10 @@ describe("046 EARS-14: submission-receipt FakeMailer ↔ SmtpMailer contract par
     const smtp = buildSmtp();
     for (const bad of INVALID_EMAILS) {
       await expect(
-        fake.sendCongressSubmissionReceipt({ ...RECEIPT, email: bad }),
+        fake.sendCongressSubmissionReceipt({ ...RECEIPT, ...mailTo(bad) }),
       ).rejects.toThrow();
       await expect(
-        smtp.sendCongressSubmissionReceipt({ ...RECEIPT, email: bad }),
+        smtp.sendCongressSubmissionReceipt({ ...RECEIPT, ...mailTo(bad) }),
       ).rejects.toThrow();
     }
   });
@@ -307,13 +311,19 @@ describe("046 EARS-14: submission-receipt FakeMailer ↔ SmtpMailer contract par
     const fake = new FakeMailer();
     const smtp = buildSmtp();
     await expect(
-      fake.sendCongressSubmissionReceipt({ ...RECEIPT, email: VALID_EMAIL }),
+      fake.sendCongressSubmissionReceipt({
+        ...RECEIPT,
+        ...mailTo(VALID_EMAIL),
+      }),
     ).resolves.toBeUndefined();
     await expect(
-      smtp.sendCongressSubmissionReceipt({ ...RECEIPT, email: VALID_EMAIL }),
+      smtp.sendCongressSubmissionReceipt({
+        ...RECEIPT,
+        ...mailTo(VALID_EMAIL),
+      }),
     ).resolves.toBeUndefined();
     expect(fake.congressSubmissionReceipts).toEqual([
-      { ...RECEIPT, email: VALID_EMAIL, to: VALID_EMAIL },
+      { ...RECEIPT, ...mailTo(VALID_EMAIL), to: VALID_EMAIL },
     ]);
   });
 });
@@ -334,10 +344,10 @@ describe("046 EARS-29: submission-decision FakeMailer ↔ SmtpMailer contract pa
     const smtp = buildSmtp();
     for (const bad of INVALID_EMAILS) {
       await expect(
-        fake.sendCongressSubmissionDecision({ ...DECISION, email: bad }),
+        fake.sendCongressSubmissionDecision({ ...DECISION, ...mailTo(bad) }),
       ).rejects.toThrow();
       await expect(
-        smtp.sendCongressSubmissionDecision({ ...DECISION, email: bad }),
+        smtp.sendCongressSubmissionDecision({ ...DECISION, ...mailTo(bad) }),
       ).rejects.toThrow();
     }
   });
@@ -346,13 +356,19 @@ describe("046 EARS-29: submission-decision FakeMailer ↔ SmtpMailer contract pa
     const fake = new FakeMailer();
     const smtp = buildSmtp();
     await expect(
-      fake.sendCongressSubmissionDecision({ ...DECISION, email: VALID_EMAIL }),
+      fake.sendCongressSubmissionDecision({
+        ...DECISION,
+        ...mailTo(VALID_EMAIL),
+      }),
     ).resolves.toBeUndefined();
     await expect(
-      smtp.sendCongressSubmissionDecision({ ...DECISION, email: VALID_EMAIL }),
+      smtp.sendCongressSubmissionDecision({
+        ...DECISION,
+        ...mailTo(VALID_EMAIL),
+      }),
     ).resolves.toBeUndefined();
     expect(fake.congressSubmissionDecisions).toEqual([
-      { ...DECISION, email: VALID_EMAIL, to: VALID_EMAIL },
+      { ...DECISION, ...mailTo(VALID_EMAIL), to: VALID_EMAIL },
     ]);
   });
 });
@@ -370,10 +386,10 @@ describe("046 EARS-33: deadline-reminder FakeMailer ↔ SmtpMailer contract pari
     const smtp = buildSmtp();
     for (const bad of INVALID_EMAILS) {
       await expect(
-        fake.sendCongressSubmissionReminder({ ...REMINDER, email: bad }),
+        fake.sendCongressSubmissionReminder({ ...REMINDER, ...mailTo(bad) }),
       ).rejects.toThrow();
       await expect(
-        smtp.sendCongressSubmissionReminder({ ...REMINDER, email: bad }),
+        smtp.sendCongressSubmissionReminder({ ...REMINDER, ...mailTo(bad) }),
       ).rejects.toThrow();
     }
   });
@@ -382,13 +398,19 @@ describe("046 EARS-33: deadline-reminder FakeMailer ↔ SmtpMailer contract pari
     const fake = new FakeMailer();
     const smtp = buildSmtp();
     await expect(
-      fake.sendCongressSubmissionReminder({ ...REMINDER, email: VALID_EMAIL }),
+      fake.sendCongressSubmissionReminder({
+        ...REMINDER,
+        ...mailTo(VALID_EMAIL),
+      }),
     ).resolves.toBeUndefined();
     await expect(
-      smtp.sendCongressSubmissionReminder({ ...REMINDER, email: VALID_EMAIL }),
+      smtp.sendCongressSubmissionReminder({
+        ...REMINDER,
+        ...mailTo(VALID_EMAIL),
+      }),
     ).resolves.toBeUndefined();
     expect(fake.congressSubmissionReminders).toEqual([
-      { ...REMINDER, email: VALID_EMAIL, to: VALID_EMAIL },
+      { ...REMINDER, ...mailTo(VALID_EMAIL), to: VALID_EMAIL },
     ]);
   });
 });
@@ -407,10 +429,10 @@ describe("007 EARS-20: event-rescheduled FakeMailer ↔ SmtpMailer contract pari
     const smtp = buildSmtp();
     for (const bad of INVALID_EMAILS) {
       await expect(
-        fake.sendEventRescheduledNotice({ ...NOTICE, email: bad }),
+        fake.sendEventRescheduledNotice({ ...NOTICE, ...mailTo(bad) }),
       ).rejects.toThrow();
       await expect(
-        smtp.sendEventRescheduledNotice({ ...NOTICE, email: bad }),
+        smtp.sendEventRescheduledNotice({ ...NOTICE, ...mailTo(bad) }),
       ).rejects.toThrow();
     }
     expect(fake.eventRescheduledNotices).toEqual([]);
@@ -420,13 +442,13 @@ describe("007 EARS-20: event-rescheduled FakeMailer ↔ SmtpMailer contract pari
     const fake = new FakeMailer();
     const smtp = buildSmtp();
     await expect(
-      fake.sendEventRescheduledNotice({ ...NOTICE, email: VALID_EMAIL }),
+      fake.sendEventRescheduledNotice({ ...NOTICE, ...mailTo(VALID_EMAIL) }),
     ).resolves.toBeUndefined();
     await expect(
-      smtp.sendEventRescheduledNotice({ ...NOTICE, email: VALID_EMAIL }),
+      smtp.sendEventRescheduledNotice({ ...NOTICE, ...mailTo(VALID_EMAIL) }),
     ).resolves.toBeUndefined();
     expect(fake.eventRescheduledNotices).toEqual([
-      { ...NOTICE, email: VALID_EMAIL, to: VALID_EMAIL },
+      { ...NOTICE, ...mailTo(VALID_EMAIL), to: VALID_EMAIL },
     ]);
   });
 });
@@ -445,10 +467,10 @@ describe("007 EARS-21: event-cancelled FakeMailer ↔ SmtpMailer contract parity
     const smtp = buildSmtp();
     for (const bad of INVALID_EMAILS) {
       await expect(
-        fake.sendEventCancelledNotice({ ...NOTICE, email: bad }),
+        fake.sendEventCancelledNotice({ ...NOTICE, ...mailTo(bad) }),
       ).rejects.toThrow();
       await expect(
-        smtp.sendEventCancelledNotice({ ...NOTICE, email: bad }),
+        smtp.sendEventCancelledNotice({ ...NOTICE, ...mailTo(bad) }),
       ).rejects.toThrow();
     }
     expect(fake.eventCancelledNotices).toEqual([]);
@@ -458,13 +480,13 @@ describe("007 EARS-21: event-cancelled FakeMailer ↔ SmtpMailer contract parity
     const fake = new FakeMailer();
     const smtp = buildSmtp();
     await expect(
-      fake.sendEventCancelledNotice({ ...NOTICE, email: VALID_EMAIL }),
+      fake.sendEventCancelledNotice({ ...NOTICE, ...mailTo(VALID_EMAIL) }),
     ).resolves.toBeUndefined();
     await expect(
-      smtp.sendEventCancelledNotice({ ...NOTICE, email: VALID_EMAIL }),
+      smtp.sendEventCancelledNotice({ ...NOTICE, ...mailTo(VALID_EMAIL) }),
     ).resolves.toBeUndefined();
     expect(fake.eventCancelledNotices).toEqual([
-      { ...NOTICE, email: VALID_EMAIL, to: VALID_EMAIL },
+      { ...NOTICE, ...mailTo(VALID_EMAIL), to: VALID_EMAIL },
     ]);
   });
 });

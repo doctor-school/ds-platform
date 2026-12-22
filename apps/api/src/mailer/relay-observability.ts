@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common";
 import * as Sentry from "@sentry/node";
+import type { MessageProvider } from "@ds/db";
 import { Counter, register } from "prom-client";
 import type { AttemptOutcome } from "./relay-channel.js";
 
@@ -14,7 +15,7 @@ export type ChainOutcome =
 /** One provider attempt with its EARS-45 class. `code` is ALREADY bounded. */
 export interface RelayAttempt {
   /** The actual provider called — `postbox` / `mail.ru` / `resend` / `mailpit`. */
-  provider: string;
+  provider: MessageProvider;
   outcome: AttemptOutcome;
   /** SMTP `451` / `550 5.1.1`, HTTP `429`, an errno label or `accepted`. */
   code: string;

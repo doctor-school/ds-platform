@@ -19,6 +19,7 @@ import {
 
 import { goldenUuid } from "./ids.js";
 import { GOLDEN_VOLUME_ORDINAL_BASE } from "./volume.js";
+import { messageLog } from "../../schema/message-log.js";
 import { specialtiesMinzdrav } from "../../schema/specialties.js";
 import { users, type NewUser } from "../../schema/users.js";
 import { learningPresets } from "../../schema/learning.js";
@@ -278,7 +279,9 @@ async function clearVolumeNamespace(
  * `users_email_unique` / `users_zitadel_sub_unique`.
  *
  * Such a row is the same identity under a non-golden key and carries only what
- * Zitadel already holds, so it is removed and the golden row takes its place. A
+ * Zitadel already holds, so it is removed and the golden row takes its place.
+ * Its `message_log` rows go with it (#4613): any code sent to the account writes
+ * one, so they are no sign of product data. A
  * row that has gathered product data (consents, registrations, …) is NOT
  * discarded: every FK into `users` is `ON DELETE RESTRICT`, and the refusal names
  * the identity so the operator decides.
@@ -308,6 +311,7 @@ async function adoptMirroredGoldenIdentities(
       );
   for (const stray of strays) {
     try {
+      await tx.delete(messageLog).where(eq(messageLog.personId, stray.id));
       await tx.delete(users).where(eq(users.id, stray.id));
     } catch (err) {
       const cause =

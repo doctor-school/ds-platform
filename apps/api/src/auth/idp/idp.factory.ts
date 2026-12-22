@@ -2,6 +2,7 @@ import type { DrizzleHandle } from "@ds/db";
 
 import { loadEnv } from "../../config/env.schema.js";
 import type { Mailer } from "../../mailer/mailer.types.js";
+import type { MessageLog } from "../../mailer/message-log.js";
 import { DrizzleConfirmedPhoneDirectory } from "./confirmed-phone.directory.js";
 import { FakeIdpClient } from "./idp.fake.js";
 import type { IdpClient } from "./idp.types.js";
@@ -27,6 +28,7 @@ export function createIdpClient(
   otpChallengeStore: OtpChallengeStore,
   mailer: Mailer | undefined,
   db: DrizzleHandle["db"],
+  messageLog?: MessageLog,
 ): IdpClient {
   const env = loadEnv();
   if (env.IDP_ISSUER && env.IDP_SERVICE_TOKEN) {
@@ -53,6 +55,8 @@ export function createIdpClient(
         // the Zitadel-returned code to — the §13.3/§13.4 code-only
         // artifacts ride the shared MAILER binding.
         mailer,
+        // ADR-0016 design §2.22: the SMS codes this adapter asks Zitadel for.
+        messageLog,
         // 003 EARS-58: a phone identifier resolves only through the
         // mirror's confirmed phone.
         confirmedPhones: new DrizzleConfirmedPhoneDirectory(db),
@@ -68,5 +72,5 @@ export function createIdpClient(
   }
   // The fake mirrors the same returnCode → mailer hand-off (EARS-29), so
   // the no-IdP dev-stand still delivers real code emails via the mailer.
-  return new FakeIdpClient(mailer);
+  return new FakeIdpClient(mailer, messageLog);
 }

@@ -592,6 +592,7 @@ export class CongressSubmissionsService {
       try {
         const [letter] = await this.db
           .select({
+            userId: users.id,
             email: users.email,
             title: congressSubmissions.title,
             kind: congressSubmissions.kind,
@@ -608,6 +609,7 @@ export class CongressSubmissionsService {
         try {
           await this.mailer.sendCongressSubmissionReceipt({
             email: letter.email ?? "",
+            account: { userId: letter.userId },
             title: letter.title ?? "",
             kindLabel: CONGRESS_SUBMISSION_KIND_LABELS[letter.kind],
             eventTitle: letter.eventTitle,

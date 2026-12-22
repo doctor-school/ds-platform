@@ -668,6 +668,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const [receipt] = receiptsTo(d.email.toLowerCase());
       expect(receipt).toEqual({
         email: d.email,
+        account: { userId: d.userId },
         to: d.email.toLowerCase(),
         title: completeOral.title,
         kindLabel: "Устный доклад",

@@ -112,6 +112,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `DELETE FROM migration_crosswalk WHERE source_id = ANY($1::text[])`,
         [sourceIds],
       );
+      await pool.query(
+        `DELETE FROM message_log WHERE person_id = ANY($1::uuid[])`,
+        [userIds],
+      );
       await pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [
         userIds,
       ]);
@@ -267,6 +271,58 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await refusal(pair(b.id, c.id))).toBe("survivor-retired");
       expect(await state([a.id, b.id, c.id])).toEqual(after);
       expect(await logRows([a.id, b.id, c.id])).toHaveLength(1);
+    });
+
+    it("#4613: message_log rows alone do not block a merge — they stay on the retired account through the merge and its undo; with another reference the merge is still refused", async () => {
+      const a = await person();
+      const b = await person();
+      const pair = () =>
+        merge.merge({
+          survivorId: a.id,
+          mergedId: b.id,
+          rule: "same-email",
+          confidence: 1,
+          actor: { run: `${TAG}-run-4613` },
+        });
+      // One row in a monthly partition, one in the default partition.
+      await pool.query(
+        `INSERT INTO message_log (person_id, channel, template, sent_at, delivery_status, status_at, source)
+         SELECT $1, 'email', 'login-code.v1', at, 'sent', at, 'ds'
+           FROM unnest(ARRAY['2020-01-01'::timestamptz, now()]) AS at`,
+        [b.id],
+      );
+      const logged = async () =>
+        (
+          await pool.query(
+            `SELECT to_jsonb(m) AS row FROM message_log m
+              WHERE person_id = ANY($1::uuid[]) ORDER BY sent_at`,
+            [[a.id, b.id]],
+          )
+        ).rows;
+      const before = { state: await state([a.id, b.id]), log: await logged() };
+      expect(before.log).toHaveLength(2);
+
+      await pool.query(
+        `CREATE TABLE ${DEP_TABLE} (user_id uuid NOT NULL REFERENCES users(id))`,
+      );
+      await pool.query(`INSERT INTO ${DEP_TABLE} (user_id) VALUES ($1)`, [
+        b.id,
+      ]);
+      const refused = await pair().then(
+        () => null,
+        (e: unknown) => e as PersonMergeRefusal,
+      );
+      expect(refused?.message).toBe(`has-dependents: ${DEP_TABLE}.user_id`);
+      await pool.query(`DROP TABLE ${DEP_TABLE}`);
+
+      const logId = await pair();
+      expect(await merge.resolvePerson(b.key)).toBe(a.id);
+      expect(await logged()).toEqual(before.log);
+      await merge.undo(logId, { run: `${TAG}-run-4613` });
+      expect({
+        state: await state([a.id, b.id]),
+        log: await logged(),
+      }).toEqual(before);
     });
 
     it("#4604 people: a run merges every auto group, returns the queued pairs and reports counts only", async () => {

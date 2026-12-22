@@ -184,7 +184,7 @@ erDiagram
   }
 ```
 
-An event's partners are its active `event_organisations` links (ADR-0016 design §2.17, EARS-17). The public read projects them to `partners: { label }[]` — the title of each organisation that is published and shows its name, the primary first, then by title — and `@ds/event-page` names them in the partner plate on both hosts, joined with « · »; an empty list renders no plate. Role, level, note and the primary mark stay in the admin. No copy says who pays for the event (CON-8). The free-text `events.partner_ref` is no longer written by the admin form nor shown by a public read; a follow-up PR of [#4609](https://github.com/doctor-school/ds-platform/issues/4609) drops the column.
+An event's partners are its active `event_organisations` links (ADR-0016 design §2.17, EARS-17). The public read projects them to `partners: { label }[]` — the title of each organisation that is published and shows its name, the primary first, then by title — and `@ds/event-page` names them in the partner plate on both hosts, joined with « · »; an empty list renders no plate. Role, level, note and the primary mark stay in the admin. No copy says who pays for the event (CON-8). An event has no free-text partner: the `events.partner_ref` column is dropped ([#4609](https://github.com/doctor-school/ds-platform/issues/4609)).
 
 ## 5. The format block and its URL codec (EARS-8, EARS-9, LD-4, LD-5)
 

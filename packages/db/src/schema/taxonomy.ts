@@ -1219,8 +1219,8 @@ export type NewPartnershipLevel = typeof partnershipLevels.$inferInsert;
  * (ADR-0016 design §2.17, #4609): the same fields and the same role reference
  * as `project_organisations` — `role_id` → `organisation_roles`, the optional
  * `partnership_level_id`, `note`, `is_primary` — and the same join lifecycle.
- * An event holds no free-text partner: migration 0103 carried every
- * `events.partner_ref` name into these links.
+ * An event holds no free-text partner: migration 0103 carried every name of the
+ * former `events.partner_ref` column into these links.
  *
  * At most ONE active primary per event, by the same immediate partial unique
  * index as the project link; the service pre-checks it under the event lock so

@@ -2146,14 +2146,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("024 EARS-31: the dialog counts a doctor whose course stands by the steps of a hidden lesson alone", async () => {
       const { c, d } = await standsByItsSteps("before");
+      const byLessons = {
+        "completion.course": { condition: "lessons-done" },
+        ...BY_HAND,
+      };
       const preview = await admin<LearningRuleChangePreview>(
         h,
         "POST",
         `/rules/course/${c.courseId}/preview`,
-        { payload: { values: BY_HAND } },
+        { payload: { values: byLessons } },
       );
       expect(preview.body.toNotDone).toBe(1);
-      await changeRules(c, BY_HAND, "require-again");
+      await changeRules(c, byLessons, "require-again");
       expect(await status(d, c.courseId)).not.toBe("done");
     });
 
@@ -2165,6 +2169,40 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await kept(d)).toEqual([c.courseId]);
       for (const s of await statuses(d, c.lessonId, c.moduleId))
         expect(s).not.toBe("done");
+
+      // A change of the lesson, hidden again, re-judges that credit of the course.
+      await setLessonState(c.lessonId, "unpublish");
+      const own: [string, string] = ["lesson", c.lessonId];
+      const values = { "test.threshold": 95 };
+      const preview = await admin<LearningRuleChangePreview>(
+        h,
+        "POST",
+        `/rules/lesson/${c.lessonId}/preview`,
+        { payload: { values } },
+      );
+      expect(preview.body.toNotDone).toBe(1);
+      await changeRules(c, values, "require-again", own);
+      await setLessonState(c.lessonId, "publish");
+      expect(await status(d, c.courseId)).not.toBe("done");
+    });
+
+    it("024 EARS-31: a course that stands by the steps of a lesson not done itself stays when that lesson is hidden and the doctor meets the change", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      await changeRules(c, {
+        "completion.course": { condition: "all-steps-done" },
+        ...BY_HAND,
+      });
+      await setLessonState(c.lessons[1]!.lessonId, "unpublish");
+      const d = await doctor(h);
+      await finishLesson(h, c, d.headers);
+      expect(await status(d, c.lessonId)).not.toBe("done");
+      expect(await status(d, c.courseId)).toBe("done");
+      await setLessonState(c.lessonId, "unpublish");
+      await changeRules(c, { "test.threshold": 95 }, "require-again");
+      expect(await status(d, c.courseId)).toBe("done");
+      await addStep(c.lessonId);
+      await setLessonState(c.lessonId, "publish");
+      expect(await status(d, c.courseId)).toBe("done");
     });
 
     it("024 EARS-31: what «require again» took from a visible lesson, a fact that finishes nothing does not give back once the lesson is withdrawn", async () => {

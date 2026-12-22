@@ -20,6 +20,7 @@ import type {
   LearningEvaluation,
 } from "../evaluator/evaluator.js";
 
+import type { LearningFactModel } from "../model.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
   earnedOf,
@@ -287,8 +288,9 @@ export function holdForHidden(
  * reading a rule change and a republish decide by (024-design §5, «A change
  * WHILE a lesson is hidden»). The hidden lessons a module or a course is judged
  * with: `all` for one the doctor does not have, `own` (those they have) for one
- * they do, `once` (the taken ones too) for one that was taken, or that stands
- * only by them.
+ * they do, `once` (the taken ones too) for one that was taken. A rule may count
+ * steps, so one also stands by the lessons they lost (`once`) and by those whose
+ * steps alone they have done (`walked`).
  */
 function evaluateInForce(input: {
   course: CourseInForce;
@@ -302,36 +304,38 @@ function evaluateInForce(input: {
   const { course, layers, records, changes, kept = [], now } = input;
   const { visible: shown, whole } = course;
   const { done, taken } = input.earned;
-  const run = (loaded: LoadedCourse) =>
-    evaluateLoaded({
-      loaded,
-      layers,
-      facts: [
-        ...countingFacts(records, loaded, changes),
-        ...kept.map((itemId) => ({ kind: "completion-kept" as const, itemId })),
-      ],
-      now,
-    });
-  const visible = run(shown);
+  // A change of a hidden lesson re-judges the credit of its module and course
+  // also where that lesson is left out: the credits count by the tree given.
+  const factsOn = (tree: LoadedCourse) => [
+    ...countingFacts(records, tree, changes),
+    ...kept.map((itemId) => ({ kind: "completion-kept" as const, itemId })),
+  ];
+  const run = (loaded: LoadedCourse, facts: readonly LearningFactModel[]) =>
+    evaluateLoaded({ loaded, layers, facts, now });
+  const visible = run(shown, factsOn(shown));
   if (whole === shown) return { visible, judged: visible.evaluation };
-  const all = run(whole).evaluation;
-  const own = run(
-    withHiddenOf(whole, (id) => done.has(id) && !taken.has(id)),
-  ).evaluation;
-  const once = run(
-    withHiddenOf(whole, (id) => done.has(id) || taken.has(id)),
-  ).evaluation;
+  const facts = factsOn(whole);
+  const all = run(whole, facts).evaluation;
+  const withHidden = (counts: (lessonId: string) => boolean) =>
+    run(withHiddenOf(whole, counts), facts).evaluation;
+  const had = (id: string) => done.has(id) || taken.has(id);
+  const own = withHidden((id) => done.has(id) && !taken.has(id));
+  const once = withHidden(had);
+  const walked = withHidden(
+    (id) =>
+      had(id) ||
+      whole.steps.filter((s) => s.lessonId === id).every((s) => had(s.id)),
+  );
   const states = new Map(all.states);
   for (const [id, state] of visible.evaluation.states) states.set(id, state);
   for (const [id, kind] of all.kinds) {
     if (!isContainer(kind)) continue;
-    const by =
-      !done.has(id) && !taken.has(id)
-        ? all
-        : !taken.has(id) && isDone(own, id)
-          ? own
-          : once;
-    const state = by.states.get(id);
+    const by = !had(id)
+      ? [all]
+      : taken.has(id)
+        ? [once, walked]
+        : [own, once, walked];
+    const state = (by.find((e) => isDone(e, id)) ?? by[0]!).states.get(id);
     if (state) states.set(id, state);
     else states.delete(id);
   }

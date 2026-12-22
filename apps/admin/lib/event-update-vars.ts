@@ -46,7 +46,6 @@ export function eventUpdateVars(
     durationMin: values.durationMin,
     description: values.description,
     specialties: values.specialties,
-    partnerRef: values.partnerRef,
     // #2517 — always sent: null clears the venue, a string sets it.
     venue: values.venue,
     programPdf: values.programPdf,

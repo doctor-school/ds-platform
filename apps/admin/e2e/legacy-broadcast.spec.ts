@@ -207,14 +207,13 @@ test.describe("014 EARS-24 — «Это архивный эфир» on the admin
     });
 
     // ── Unchecked: today's form, byte-for-byte. The checkbox is present and
-    //    off, the program section and the partner field are there, and no
-    //    recording block is asked for. ───────────────────────────────────────
+    //    off, the program section is there, and no recording block is asked
+    //    for. (An event's partners are links on its «Партнёры» tab, #4609.) ───────────────────────────────────────
     const toggle = page.getByTestId("legacy-toggle");
     await expect(toggle).toBeVisible();
     await expect(toggle).not.toBeChecked();
     await expect(page.getByText(LEGACY_TOGGLE_LABEL).first()).toBeVisible();
     await expect(page.getByTestId("program-pdf")).toBeVisible();
-    await expect(page.locator("#partnerRef")).toBeVisible();
     await expect(page.getByTestId("legacy-recording")).toHaveCount(0);
 
     // Typing BEFORE the toggle: the shared fields must survive the switch, so
@@ -238,10 +237,9 @@ test.describe("014 EARS-24 — «Это архивный эфир» on the admin
       0,
     );
     await expect(page.getByTestId("legacy-recording-duration")).toHaveCount(0);
-    // No PDF and no partner — the legacy body carries neither.
+    // No PDF — the legacy body carries none.
     await expect(page.getByTestId("program-pdf")).toHaveCount(0);
     await expect(page.getByText(PROGRAM_SECTION)).toHaveCount(0);
-    await expect(page.locator("#partnerRef")).toHaveCount(0);
     // The date is the date it WAS HELD, not a scheduled start.
     await expect(page.getByText(HELD_AT_LABEL).first()).toBeVisible();
     // Nothing the operator typed was wiped.
@@ -267,7 +265,6 @@ test.describe("014 EARS-24 — «Это архивный эфир» on the admin
     await toggleLegacy(page);
     await expect(toggle).not.toBeChecked();
     await expect(page.getByTestId("program-pdf")).toBeVisible();
-    await expect(page.locator("#partnerRef")).toBeVisible();
     await expect(page.getByTestId("legacy-recording")).toHaveCount(0);
     await expect(page.locator("#title")).toHaveValue(typedTitle);
 

@@ -142,7 +142,6 @@ async function createEvent(page: Page, world: AdminWorld, msk: string) {
   await page.locator("#durationMin").fill("90");
   await page.locator("#description").fill("Разбор клинических рекомендаций.");
   await page.locator("#specialties").fill("cardiology, therapy");
-  await page.locator("#partnerRef").fill("sponsor:acme-pharma");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",
     mimeType: "application/pdf",

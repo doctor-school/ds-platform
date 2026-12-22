@@ -27,6 +27,10 @@ import {
 } from "../setup/fixture-cleanup.js";
 import { eventClassification } from "../setup/event-classification.js";
 
+/** The 032 investor role (seeded by 0054) and the «general» level (seeded by 0103). */
+const INVESTOR_ROLE = "03200000-0000-4000-8000-000000000001";
+const GENERAL_LEVEL = "46090000-0000-4000-8000-000000000002";
+
 // 007 EARS-22 (#4432) — `CopyEvent` (`POST /v1/admin/events/:id/copy`,
 // `Idempotency-Key`): a new `platform` `draft` from a source in any state of
 // either machine, with the start the operator entered, the authored fields, the
@@ -230,10 +234,25 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         taxonomyRows.push({ table: "directions", id: rows[0]!.id });
         return rows[0]!.id;
       };
+      // #4609 — an event's partners are organisation links; the organisation
+      // holds the investor role (seeded by 0054) the link plays.
+      const partner = async (n: string) => {
+        const { rows } = await pool.query<{ id: string }>(
+          "INSERT INTO organisations (slug, title, status, first_published_at) VALUES ($1, $2, 'published', now()) RETURNING id",
+          [`o-4609-${tag}-${n}`, `Партнёр ${tag} ${n}`],
+        );
+        await pool.query(
+          "INSERT INTO organisation_role_assignments (organisation_id, role_id) VALUES ($1, $2)",
+          [rows[0]!.id, INVESTOR_ROLE],
+        );
+        taxonomyRows.push({ table: "organisations", id: rows[0]!.id });
+        return rows[0]!.id;
+      };
       return {
         experts: [await expert("a"), await expert("b"), await expert("gone")],
         projects: [await project("a"), await project("gone")],
         directions: [await direction("a"), await direction("gone")],
+        partners: [await partner("a"), await partner("gone")],
       };
     }
 
@@ -258,6 +277,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `INSERT INTO event_directions (event_id, direction_id, status, deleted_at)
          VALUES ($1, $2, 'active', NULL), ($1, $3, 'retired', now())`,
         [eventId, t.directions[0], t.directions[1]],
+      );
+      await pool.query(
+        `INSERT INTO event_organisations (event_id, organisation_id, role_id, partnership_level_id, note, is_primary, status, deleted_at)
+         VALUES ($1, $2, $4, $5, 'Генеральный', true, 'active', NULL),
+                ($1, $3, $4, NULL, NULL, false, 'retired', now())`,
+        [eventId, t.partners[0], t.partners[1], INVESTOR_ROLE, GENERAL_LEVEL],
       );
     }
 
@@ -285,8 +310,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await deleteEventFixture(pool, id);
       for (const email of createdEmails.splice(0))
         await deleteUserFixture(pool, "email", email);
-      for (const row of taxonomyRows.splice(0))
+      for (const row of taxonomyRows.splice(0)) {
+        if (row.table === "organisations") {
+          await pool.query(
+            "DELETE FROM organisation_role_assignments WHERE organisation_id = $1",
+            [row.id],
+          );
+        }
         await pool.query(`DELETE FROM ${row.table} WHERE id = $1`, [row.id]);
+      }
     });
 
     afterAll(async () => {
@@ -400,6 +432,23 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [body.id],
       );
       expect(directions.rows).toEqual([{ direction_id: t.directions[0] }]);
+      // #4609 — the partner is an organisation link now: the active one is
+      // carried with its role, level, note and primary mark; the retired is not.
+      const partners = await pool.query(
+        `SELECT organisation_id, role_id, partnership_level_id, note, is_primary, status::text
+           FROM event_organisations WHERE event_id = $1`,
+        [body.id],
+      );
+      expect(partners.rows).toEqual([
+        {
+          organisation_id: t.partners[0],
+          role_id: INVESTOR_ROLE,
+          partnership_level_id: GENERAL_LEVEL,
+          note: "Генеральный",
+          is_primary: true,
+          status: "active",
+        },
+      ]);
       const grants = await pool.query<{ role: string }>(
         "SELECT role FROM event_role_grants WHERE event_id = $1",
         [body.id],

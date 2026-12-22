@@ -66,7 +66,6 @@ export interface EventFormValues {
   durationMin: number;
   description: string;
   specialties: string[];
-  partnerRef: string | null;
   /** «Место проведения» (#2517) — trimmed; null when left empty. */
   venue: string | null;
   programPdf: File | null;
@@ -122,12 +121,11 @@ function legacySubmission(
   values: EventFormFields,
 ): Pick<
   EventFormValues,
-  "legacy" | "recording" | "partnerRef" | "venue" | "programPdf"
+  "legacy" | "recording" | "venue" | "programPdf"
 > | null {
   if (!values.legacy) return null;
   return {
     legacy: true,
-    partnerRef: null,
     venue: null,
     programPdf: null,
     recording: {
@@ -245,15 +243,10 @@ export function EventForm({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
-      // The legacy branch OVERRIDES both of these with nothing on purpose: an
-      // архивный эфир has neither a sponsor slot nor a programme file in its
-      // API body, and the boxes it does not render must not smuggle values a
-      // `.strict()` schema would refuse. Toggling the checkbox back restores
-      // whatever was typed — the fields keep their state, only the payload
-      // changes.
-      partnerRef: fieldsValue.partnerRef.trim()
-        ? fieldsValue.partnerRef.trim()
-        : null,
+      // The legacy branch OVERRIDES these with nothing on purpose: an архивный
+      // эфир has neither a venue nor a programme file in its API body, and the
+      // boxes it does not render must not smuggle values a `.strict()` schema
+      // would refuse. Toggling the checkbox back restores whatever was typed.
       // #2517 — an emptied box clears the venue (null), never stores "".
       venue: fieldsValue.venue.trim() ? fieldsValue.venue.trim() : null,
       programPdf,
@@ -499,27 +492,6 @@ export function EventForm({
             </FormItem>
           )}
         />
-
-        {/* No sponsor slot on an архивный эфир: the legacy body has no
-            `partnerRef` at all (014-design §3.1), so offering the box would be
-            offering a value the API refuses. */}
-        {legacyVariant ? null : (
-          <FormField
-            control={form.control}
-            name="partnerRef"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel htmlFor="partnerRef">
-                  {t("events.fields.partnerRef")}
-                </FormLabel>
-                <FormControl>
-                  <Input id="partnerRef" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        )}
 
         {/* «Место проведения» (#2517) — optional for every platform event; the
             congress confirmation email names it (044 EARS-13). Not on an

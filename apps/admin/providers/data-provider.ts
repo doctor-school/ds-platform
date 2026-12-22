@@ -1001,6 +1001,44 @@ export const projectPartnersUrl = {
 };
 
 /**
+ * The `event_organisations` relationship endpoints (ADR-0016 design §2.17,
+ * #4609) — the same shape as `projectPartnersUrl`, with the event as the owning
+ * endpoint. `isPrimary` is an attribute moved through the ordinary `PATCH`.
+ */
+export const eventPartnersUrl = {
+  collection: () => `${ADMIN_BASE}/event-partners`,
+  list: (query: {
+    eventId?: string;
+    partnerId?: string;
+    isPrimary?: boolean;
+    status?: RelationshipStatus;
+    includeRetired?: boolean;
+    pageSize?: number;
+  }) => {
+    const params = new URLSearchParams();
+    if (query.eventId) params.set("eventId", query.eventId);
+    if (query.partnerId) params.set("partnerId", query.partnerId);
+    if (query.isPrimary !== undefined) {
+      params.set("isPrimary", String(query.isPrimary));
+    }
+    if (query.status) params.set("status", query.status);
+    if (query.includeRetired) params.set("includeRetired", "true");
+    params.set("pageSize", String(query.pageSize ?? ADMIN_LIST_PAGE_SIZE_MAX));
+    return `${ADMIN_BASE}/event-partners?${params.toString()}`;
+  },
+  row: (id: string) => `${ADMIN_BASE}/event-partners/${id}`,
+  impact: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/event-partners/${id}/lifecycle-impact?transition=${transition}`,
+  transition: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/event-partners/${id}/${transition}`,
+};
+
+/** The partnership level reference book (ADR-0016 design §2.17, #4609). */
+export const partnershipLevelsUrl = {
+  list: () => `${ADMIN_BASE}/partnership-levels`,
+};
+
+/**
  * The direction ENTITY's lifecycle commands (012 EARS-13/14, §3.1; 017 EARS-18).
  *
  * The book itself stays a Refine CRUD resource — the list, the create and the

@@ -20,6 +20,7 @@ const KIND_KEYS: Record<LifecycleImpactRowKind, string> = {
   "event↔direction": "eventDirection",
   "project↔expert": "projectExpert",
   "project↔partner": "projectPartner",
+  "event↔partner": "eventPartner",
   "direction↔specialty": "directionSpecialty",
   "direction↔direction": "directionAdjacency",
   "event-kind": "eventKind",

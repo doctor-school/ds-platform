@@ -5,6 +5,8 @@ import { useCustom } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import { Alert, Badge, Button, Switch, SaveRefusal } from "@ds/design-system";
 import type {
+  EventPartnerAdminDetail,
+  EventPartnerAdminList,
   OrganisationAdminDetail,
   ProjectAdminDetail,
   ProjectPartnerAdminDetail,
@@ -23,10 +25,32 @@ import {
 } from "@/lib/taxonomy-errors";
 import { useRelationshipOccupancy } from "@/lib/use-relationship-occupancy";
 import {
+  eventPartnersUrl,
   organisationsUrl,
   projectPartnersUrl,
   projectsUrl,
 } from "@/providers/data-provider";
+
+type PartnerLink = ProjectPartnerAdminDetail | EventPartnerAdminDetail;
+type PanelMode = "project" | "partner" | "event";
+
+/** The list URL of one owner's links (project or event) or one organisation's project links. */
+function linksUrl(
+  mode: PanelMode,
+  entityId: string,
+  query: {
+    isPrimary?: boolean;
+    status?: "active" | "retired";
+    includeRetired?: boolean;
+    pageSize?: number;
+  },
+): string {
+  if (mode === "event") return eventPartnersUrl.list({ eventId: entityId, ...query });
+  return projectPartnersUrl.list({
+    ...(mode === "project" ? { projectId: entityId } : { partnerId: entityId }),
+    ...query,
+  });
+}
 
 /**
  * The project↔organisation relationship editor (012 EARS-10, 012-design
@@ -55,42 +79,47 @@ import {
  * excludes retired rows), so restoring one while another organisation is the
  * investor is refused — the row says so instead of letting the operator meet
  * the 409.
+ *
+ * The SAME panel is an EVENT's partner editor (`mode="event"`, ADR-0016 design
+ * §2.17, #4609): the event is the fixed endpoint, organisations come from
+ * «Организации», each link carries a role, a partnership level, a note and the
+ * «Основной партнёр» mark; its copy is read from `eventPartners`.
  */
 export function ProjectPartnersPanel({
   mode,
   entityId,
 }: {
   /** Which endpoint the operator is standing on — it decides the list filter. */
-  mode: "project" | "partner";
+  mode: PanelMode;
   entityId: string;
 }) {
   const t = useTranslations();
+  const ns = mode === "event" ? "eventPartners" : "projectPartners";
+  const p = mode === "event" ? "event-partner" : "project-partner";
+  // Standing on the owning endpoint (project or event): its single primary mark is read here.
+  const onOwner = mode !== "partner";
   const [showRetired, setShowRetired] = useState(false);
   // An object, so a repeated refusal of the same kind is a new one (#4753).
   const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
-  const listUrl = projectPartnersUrl.list({
-    ...(mode === "project" ? { projectId: entityId } : { partnerId: entityId }),
-    includeRetired: true,
-  });
-  const { query } = useCustom<ProjectPartnerAdminList>({
+  const listUrl = linksUrl(mode, entityId, { includeRetired: true });
+  const { query } = useCustom<ProjectPartnerAdminList | EventPartnerAdminList>({
     url: listUrl,
     method: "get",
   });
-  const primaryOccupancy = useRelationshipOccupancy<ProjectPartnerAdminDetail>(
-    projectPartnersUrl.list({
-      ...(mode === "project" ? { projectId: entityId } : {}),
+  const primaryOccupancy = useRelationshipOccupancy<PartnerLink>(
+    linksUrl(mode, entityId, {
       isPrimary: true,
       status: "active",
       pageSize: 1,
     }),
-    mode === "project",
+    onOwner,
   );
 
   function reload() {
     void query.refetch();
-    if (mode === "project") void primaryOccupancy.refetch();
+    if (onOwner) void primaryOccupancy.refetch();
   }
 
   function announce(toastKey: string) {
@@ -120,17 +149,18 @@ export function ProjectPartnersPanel({
   const list = query.data?.data;
   if (!list) {
     return (
-      <Alert variant="danger" data-testid="project-partners-error">
-        {t("projectPartners.errors.loadFailed")}
+      <Alert variant="danger" data-testid={`${p}s-error`}>
+        {t(`${ns}.errors.loadFailed`)}
       </Alert>
     );
   }
 
-  const active = list.data.filter((row) => row.status === "active");
-  const retired = list.data.filter((row) => row.status === "retired");
+  const rows: PartnerLink[] = list.data;
+  const active = rows.filter((row) => row.status === "active");
+  const retired = rows.filter((row) => row.status === "retired");
   const primary = primaryOccupancy.incumbent;
-  const linkedIds = list.data.map((row) =>
-    mode === "project" ? row.partnerId : row.projectId,
+  const linkedIds = rows.map((row) =>
+    onOwner ? row.partnerId : (row as ProjectPartnerAdminDetail).projectId,
   );
   const addDialog = (
     <ProjectOrganisationDialog
@@ -143,20 +173,20 @@ export function ProjectPartnersPanel({
   );
 
   return (
-    <div className="flex flex-col gap-6" data-testid="project-partners-panel">
+    <div className="flex flex-col gap-6" data-testid={`${p}s-panel`}>
       <p className="text-sm text-muted-foreground">
-        {t(`projectPartners.description.${mode}`)}
+        {t(`${ns}.description.${mode}`)}
       </p>
 
       {refusal ? (
         <SaveRefusal
           attempt={refusal}
-          data-testid="project-partners-command-error"
+          data-testid={`${p}s-command-error`}
         >
           {t(refusal.messageKey)}
         </SaveRefusal>
       ) : noticeKey ? (
-        <Alert variant="success" data-testid="project-partners-notice">
+        <Alert variant="success" data-testid={`${p}s-notice`}>
           {t(noticeKey)}
         </Alert>
       ) : null}
@@ -164,17 +194,17 @@ export function ProjectPartnersPanel({
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-base font-extrabold text-foreground">
-            {t(`projectPartners.activeTitle.${mode}`)}
+            {t(`${ns}.activeTitle.${mode}`)}
           </h3>
           {active.length > 0 ? addDialog : null}
         </div>
         {active.length === 0 ? (
           <div
             className="flex flex-col items-start gap-3 border-2 border-dashed border-border p-4"
-            data-testid="project-partners-empty"
+            data-testid={`${p}s-empty`}
           >
             <p className="text-sm text-muted-foreground">
-              {t(`projectPartners.empty.${mode}`)}
+              {t(`${ns}.empty.${mode}`)}
             </p>
             {addDialog}
           </div>
@@ -185,11 +215,9 @@ export function ProjectPartnersPanel({
               row={row}
               mode={mode}
               fixedId={entityId}
-              incumbentId={mode === "project" ? (primary?.id ?? null) : null}
-              occupancyLoading={
-                mode === "project" && primaryOccupancy.isFetching
-              }
-              occupancyError={mode === "project" && primaryOccupancy.isError}
+              incumbentId={onOwner ? (primary?.id ?? null) : null}
+              occupancyLoading={onOwner && primaryOccupancy.isFetching}
+              occupancyError={onOwner && primaryOccupancy.isError}
               onDone={announce}
               onError={fail}
               onReload={reload}
@@ -202,21 +230,21 @@ export function ProjectPartnersPanel({
         {/* The DS Switch wraps its own <label>, so the visible text is its child —
             a sibling <label htmlFor> would name the control twice. */}
         <Switch
-          id="project-partners-show-retired"
-          data-testid="project-partners-show-retired"
+          id={`${p}s-show-retired`}
+          data-testid={`${p}s-show-retired`}
           checked={showRetired}
           onChange={(event) => setShowRetired(event.target.checked)}
         >
-          {t("projectPartners.showRetired")}
+          {t(`${ns}.showRetired`)}
         </Switch>
         {showRetired ? (
           <div
             className="flex flex-col gap-3"
-            data-testid="project-partners-retired"
+            data-testid={`${p}s-retired`}
           >
             {retired.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                {t("projectPartners.retiredEmpty")}
+                {t(`${ns}.retiredEmpty`)}
               </p>
             ) : (
               retired.map((row) => (
@@ -225,15 +253,9 @@ export function ProjectPartnersPanel({
                   row={row}
                   mode={mode}
                   fixedId={entityId}
-                  incumbentId={
-                    mode === "project" ? (primary?.id ?? null) : null
-                  }
-                  occupancyLoading={
-                    mode === "project" && primaryOccupancy.isFetching
-                  }
-                  occupancyError={
-                    mode === "project" && primaryOccupancy.isError
-                  }
+                  incumbentId={onOwner ? (primary?.id ?? null) : null}
+                  occupancyLoading={onOwner && primaryOccupancy.isFetching}
+                  occupancyError={onOwner && primaryOccupancy.isError}
                   onDone={announce}
                   onError={fail}
                   onReload={reload}
@@ -245,7 +267,7 @@ export function ProjectPartnersPanel({
       </div>
 
       <p className="text-sm text-muted-foreground">
-        {t("projectPartners.noDeleteNote")}
+        {t(`${ns}.noDeleteNote`)}
       </p>
     </div>
   );
@@ -270,8 +292,8 @@ function LinkRow({
   onError,
   onReload,
 }: {
-  row: ProjectPartnerAdminDetail;
-  mode: "project" | "partner";
+  row: PartnerLink;
+  mode: PanelMode;
   fixedId: string;
   incumbentId: string | null;
   occupancyLoading: boolean;
@@ -281,13 +303,16 @@ function LinkRow({
   onReload: () => void;
 }) {
   const t = useTranslations();
+  const ns = mode === "event" ? "eventPartners" : "projectPartners";
+  const p = mode === "event" ? "event-partner" : "project-partner";
+  const urls = mode === "event" ? eventPartnersUrl : projectPartnersUrl;
   // Only a RETIRED row that keeps its mark can collide on restore; on the
   // organisation page that row's project is read here, on the project page the
   // panel already holds it.
   const restoresMark = row.status === "retired" && row.isPrimary;
   const rowOccupancy = useRelationshipOccupancy<ProjectPartnerAdminDetail>(
     projectPartnersUrl.list({
-      projectId: row.projectId,
+      projectId: "projectId" in row ? row.projectId : "",
       isPrimary: true,
       status: "active",
       pageSize: 1,
@@ -306,46 +331,59 @@ function LinkRow({
     incumbentRelationId: effectiveIncumbentId ?? null,
     candidateRelationId: row.id,
   });
-  const rowConstraintId = `project-partner-row-occupancy-${row.id}`;
+  const rowConstraintId = `${p}-row-occupancy-${row.id}`;
   // The operator is standing on one endpoint, so the row names the OTHER one.
-  const title = mode === "project" ? row.partnerTitle : row.projectTitle;
+  const title =
+    mode === "partner"
+      ? (row as ProjectPartnerAdminDetail).projectTitle
+      : row.partnerTitle;
+  const levelTitle =
+    "partnershipLevelTitle" in row ? row.partnershipLevelTitle : null;
   const transition = row.status === "active" ? "retire" : "restore";
 
   return (
     <div
       className="flex flex-col gap-2 border-2 border-border p-3"
-      data-testid={`project-partner-row-${row.id}`}
+      data-testid={`${p}-row-${row.id}`}
     >
       <div className="flex flex-wrap items-center gap-3">
         <span
           className="text-sm font-bold text-foreground"
-          data-testid={`project-partner-title-${row.id}`}
+          data-testid={`${p}-title-${row.id}`}
         >
           {title}
         </span>
         <span
           className="text-sm text-muted-foreground"
-          data-testid={`project-partner-role-${row.id}`}
+          data-testid={`${p}-role-${row.id}`}
         >
           {row.roleTitle}
         </span>
+        {levelTitle ? (
+          <span
+            className="text-sm text-muted-foreground"
+            data-testid={`${p}-level-${row.id}`}
+          >
+            {levelTitle}
+          </span>
+        ) : null}
         {row.isPrimary ? (
           <Badge
             variant="label"
-            data-testid={`project-partner-primary-${row.id}`}
+            data-testid={`${p}-primary-${row.id}`}
           >
-            {t("projectPartners.primaryBadge")}
+            {t(`${ns}.primaryBadge`)}
           </Badge>
         ) : null}
-        <Badge variant="label" data-testid={`project-partner-status-${row.id}`}>
-          {t(`projectPartners.statuses.${row.status}`)}
+        <Badge variant="label" data-testid={`${p}-status-${row.id}`}>
+          {t(`${ns}.statuses.${row.status}`)}
         </Badge>
       </div>
 
       {row.note ? (
         <p
           className="text-sm text-foreground"
-          data-testid={`project-partner-note-${row.id}`}
+          data-testid={`${p}-note-${row.id}`}
         >
           {row.note}
         </p>
@@ -355,23 +393,23 @@ function LinkRow({
         <p
           id={rowConstraintId}
           className="text-sm text-muted-foreground"
-          data-testid={`project-partner-row-occupancy-loading-${row.id}`}
+          data-testid={`${p}-row-occupancy-loading-${row.id}`}
         >
-          {t("projectPartners.fields.rowOccupancyLoading")}
+          {t(`${ns}.fields.rowOccupancyLoading`)}
         </p>
       ) : restoresMark && rowActionState.kind === "error" ? (
         <Alert
           id={rowConstraintId}
           variant="danger"
-          data-testid={`project-partner-row-occupancy-error-${row.id}`}
+          data-testid={`${p}-row-occupancy-error-${row.id}`}
         >
           <div className="flex flex-col gap-2">
-            <span>{t("projectPartners.fields.rowOccupancyError")}</span>
+            <span>{t(`${ns}.fields.rowOccupancyError`)}</span>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              data-testid={`project-partner-row-occupancy-retry-${row.id}`}
+              data-testid={`${p}-row-occupancy-retry-${row.id}`}
               onClick={() =>
                 retryRelationshipOccupancy(
                   mode === "partner" ? rowOccupancy.refetch : onReload,
@@ -386,9 +424,9 @@ function LinkRow({
         <p
           id={rowConstraintId}
           className="text-sm text-muted-foreground"
-          data-testid={`project-partner-row-primary-taken-${row.id}`}
+          data-testid={`${p}-row-primary-taken-${row.id}`}
         >
-          {t("projectPartners.fields.primaryTakenHint")}
+          {t(`${ns}.fields.primaryTakenHint`)}
         </p>
       ) : null}
 
@@ -407,17 +445,17 @@ function LinkRow({
             against the signed envelope, like every other impact-gated join. */}
         <LifecycleImpactDialog
           transition={transition}
-          namespace="projectPartners"
-          impactUrl={projectPartnersUrl.impact(row.id, transition)}
-          confirmUrl={projectPartnersUrl.transition(row.id, transition)}
-          triggerLabel={t(`projectPartners.action.${transition}`)}
+          namespace={ns}
+          impactUrl={urls.impact(row.id, transition)}
+          confirmUrl={urls.transition(row.id, transition)}
+          triggerLabel={t(`${ns}.action.${transition}`)}
           triggerVariant="secondary"
           publicNotice={
-            transition === "retire" && row.isPrimary ? (
+            transition === "retire" && row.isPrimary && "projectId" in row ? (
               <InvestorShownNotice row={row} />
             ) : undefined
           }
-          testId={`project-partner-${transition}-${row.id}`}
+          testId={`${p}-${transition}-${row.id}`}
           triggerDescribedBy={
             restoresMark && rowActionState.kind !== "available"
               ? rowConstraintId

@@ -1134,6 +1134,53 @@ const FLOOR_ROUTES: {
     url: `/v1/admin/project-partners/${ABSENT_ID}/restore`,
     payload: {},
   },
+  // ADR-0016 design §2.17 (#4609) — the event↔partner links mirror the
+  // project↔partner surface above on the same raised floor: which sponsor is an
+  // event's primary partner is the same commercially sensitive fact.
+  {
+    endpoint: "GET /v1/admin/event-partners",
+    method: "GET",
+    url: "/v1/admin/event-partners",
+  },
+  {
+    endpoint: "GET /v1/admin/event-partners/:id",
+    method: "GET",
+    url: `/v1/admin/event-partners/${ABSENT_ID}`,
+  },
+  {
+    endpoint: "POST /v1/admin/event-partners",
+    method: "POST",
+    url: "/v1/admin/event-partners",
+    payload: {},
+  },
+  {
+    endpoint: "PATCH /v1/admin/event-partners/:id",
+    method: "PATCH",
+    url: `/v1/admin/event-partners/${ABSENT_ID}`,
+    payload: {},
+  },
+  {
+    endpoint: "GET /v1/admin/event-partners/:id/lifecycle-impact",
+    method: "GET",
+    url: `/v1/admin/event-partners/${ABSENT_ID}/lifecycle-impact?transition=retire`,
+  },
+  {
+    endpoint: "POST /v1/admin/event-partners/:id/retire",
+    method: "POST",
+    url: `/v1/admin/event-partners/${ABSENT_ID}/retire`,
+    payload: {},
+  },
+  {
+    endpoint: "POST /v1/admin/event-partners/:id/restore",
+    method: "POST",
+    url: `/v1/admin/event-partners/${ABSENT_ID}/restore`,
+    payload: {},
+  },
+  {
+    endpoint: "GET /v1/admin/partnership-levels",
+    method: "GET",
+    url: "/v1/admin/partnership-levels",
+  },
   // 014 EARS-1/EARS-2/EARS-17 (#1339) — the recording routes hang under an event
   // path but are their own aggregate, and they sit on the same raised floor: the
   // guard refuses before the Idempotency-Key check, so a keyless anonymous

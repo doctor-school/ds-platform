@@ -314,35 +314,37 @@ export function taxonomyErrorKey(
   }
 
   // ── 012 EARS-10 project↔partner link codes (012-design §5.3, #1292) ──────
+  // The event↔partner links (ADR-0016 design §2.17, #4609) answer the same
+  // code set from the same editor, each in its own nouns.
   // `RELATIONSHIP_CONFLICT` is ambiguous here in a way it is not on the other
   // joins: it answers BOTH «эта пара уже есть» and «основной партнёр уже
   // назначен». Which one it is depends on WHICH ACTION was sent, not on the
   // payload, so primary-flag mutations and primary restores carry explicit
   // action context; the unqualified mapping keeps the duplicate-pair reading.
-  if (ns === "projectPartners") {
+  if (ns === "projectPartners" || ns === "eventPartners") {
     switch (code) {
       case "RELATIONSHIP_CONFLICT":
         // As above, but for a retired row that keeps `isPrimary=true`: a raced
         // restore lost the unique primary flag. Plain link actions still use
         // duplicatePair; only the action context changes this reading.
         if (context.action === "restore-primary") {
-          return "projectPartners.errors.primaryTaken";
+          return `${ns}.errors.primaryTaken`;
         }
-        return "projectPartners.errors.duplicatePair";
+        return `${ns}.errors.duplicatePair`;
       case "INVALID_TRANSITION":
-        return "projectPartners.errors.invalidTransition";
+        return `${ns}.errors.invalidTransition`;
       // The link's retire/restore is §3.1 impact-gated (030 EARS-4, #4656): a
       // stale preview makes the dialog re-read it, never retry the confirm.
       case "LIFECYCLE_IMPACT_STALE":
-        return "projectPartners.errors.impactStale";
+        return `${ns}.errors.impactStale`;
       case "LIFECYCLE_IMPACT_REQUIRED":
-        return "projectPartners.errors.impactRequired";
+        return `${ns}.errors.impactRequired`;
       case "RESOURCE_NOT_FOUND":
-        return "projectPartners.errors.notFound";
+        return `${ns}.errors.notFound`;
       case "VALIDATION_FAILED":
-        return "projectPartners.errors.validation";
+        return `${ns}.errors.validation`;
       case "IDP_REVALIDATION_UNAVAILABLE":
-        return "projectPartners.errors.authorityUnavailable";
+        return `${ns}.errors.authorityUnavailable`;
       default:
         break;
     }

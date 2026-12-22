@@ -30,17 +30,20 @@ type Event = {
   startsAt: string;
   programPdfRef: string;
   specialties: string[];
-  partnerRef: string;
 };
 type Journey = {
   page: Page;
   admin?: Page;
   expert?: { id: string; name: string; credentials: string };
+  /** The published organisation every authored event names as its partner. */
+  partner?: { id: string; title: string };
   events: Event[];
   selected?: Event;
   published?: Event;
   responses: { page: Page; document: string; rsc: string; api: string }[];
 };
+/** The organisation role the partner plays in the event (seeded role book). */
+const PARTNER_ROLE = "Инвестор";
 const journeys = new WeakMap<StepWorld, Journey>();
 function credentialOptions() {
   const httpCredentials = standHttpCredentials();
@@ -97,6 +100,7 @@ After({ tags: "@public-event-originals" }, async ({ world, $testInfo }) => {
         body: JSON.stringify({
           events: state.events.map(({ id }) => ({ id, state: "hidden" })),
           retainedExpert: state.expert?.id,
+          retainedOrganisation: state.partner?.id,
         }),
       });
     }
@@ -146,6 +150,23 @@ async function author(world: StepWorld): Promise<Page> {
   await admin.getByTestId("tab-publish").click();
   await admin.getByTestId("experts-publish").click();
   await expect(admin.getByTestId("expert-status")).toHaveText("Опубликован");
+  // An event's partner is an organisation from «Организации» (#4609); a public
+  // page names a published one only.
+  const partnerTitle = `Партнёр ${randomUUID().slice(0, 8)}`;
+  await admin.goto("/organisations/create");
+  await admin.getByTestId("organisation-title").fill(partnerTitle);
+  await admin
+    .getByTestId("organisation-roles")
+    .getByText(PARTNER_ROLE, { exact: true })
+    .click();
+  await admin.getByTestId("submit-organisation").click();
+  await admin.waitForURL(/\/organisations\/[0-9a-f-]{36}$/u);
+  state.partner = { id: admin.url().split("/").pop()!, title: partnerTitle };
+  await admin.getByTestId("tab-publish").click();
+  await admin.getByTestId("organisations-publish").click();
+  await expect(admin.getByTestId("organisation-status")).toHaveText(
+    "Опубликована",
+  );
   return admin;
 }
 
@@ -169,7 +190,6 @@ async function createEvent(
     .locator("#description")
     .fill(`Разбор клинических решений ${token}`);
   await admin.locator("#specialties").fill("Кардиология, Терапия");
-  await admin.locator("#partnerRef").fill(`Партнёр ${token}`);
   await admin.locator("#venue").fill("Москва, учебный центр");
   await admin.getByTestId("program-pdf").setInputFiles({
     name: `program-${token}.pdf`,
@@ -210,6 +230,22 @@ async function createEvent(
   await expect(admin.getByTestId("event-experts-notice")).toContainText(
     "Эксперт привязан",
   );
+  await admin.getByTestId("tab-partners").click();
+  await admin.getByTestId("event-organisation-add").click();
+  const partnerTrigger = admin.locator("#event-partner-link-combobox");
+  await partnerTrigger.click();
+  const partnerPanel = admin.locator(
+    `[id="${await partnerTrigger.getAttribute("aria-controls")}"]`,
+  );
+  await partnerPanel.getByRole("combobox").fill(state.partner!.title);
+  await partnerPanel.getByText(state.partner!.title, { exact: true }).click();
+  await admin
+    .getByTestId("event-organisation-add-role")
+    .selectOption({ label: PARTNER_ROLE });
+  await admin.getByTestId("event-organisation-add-submit").click();
+  await expect(admin.getByTestId("event-partners-notice")).toContainText(
+    "Партнёр добавлен к событию.",
+  );
   if (lifecycle !== "draft") {
     await admin.goto(`/events/${id}`);
     await runLifecycleAction(admin, "action-publish");
@@ -235,6 +271,7 @@ async function createEvent(
           credentials: state.expert!.credentials,
         }),
       ],
+      partners: [{ label: state.partner!.title }],
     });
   }
   return event;
@@ -252,14 +289,15 @@ Given(
 async function completeProjection(world: StepWorld): Promise<void> {
   const state = journey(world),
     event = state.selected;
-  if (!event || !state.expert) throw new Error("No full projection fixture");
+  if (!event || !state.expert || !state.partner)
+    throw new Error("No full projection fixture");
   const main = state.page.getByRole("main");
   for (const text of [
     event.title,
     event.school,
     event.description,
     ...event.specialties,
-    event.partnerRef,
+    state.partner.title,
     state.expert.name,
     state.expert.credentials,
   ]) {

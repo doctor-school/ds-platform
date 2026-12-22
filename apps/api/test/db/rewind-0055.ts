@@ -1,6 +1,7 @@
 import type pg from "pg";
 
 import { dropAgentRoViews } from "../setup/agent-ro-views.js";
+import { rewindToPre0103 } from "./rewind-0103.js";
 
 /**
  * The exact inverse of `0055_projects_catalog.sql` (030 EARS-17, #3503), for
@@ -15,6 +16,8 @@ import { dropAgentRoViews } from "../setup/agent-ro-views.js";
  */
 export async function rewindToPre0055(c: pg.PoolClient): Promise<void> {
   await dropAgentRoViews(c);
+  // 0103 links events, organisations and roles; it goes first.
+  await rewindToPre0103(c);
   await c.query(`DROP TABLE "project_results"`);
   await c.query(`DROP TABLE "project_output_kinds"`);
   await c.query(`DROP TYPE "project_output_kind_status"`);

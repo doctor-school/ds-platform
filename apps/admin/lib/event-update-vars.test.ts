@@ -21,7 +21,6 @@ const base: EventFormValues = {
   durationMin: 60,
   description: "",
   specialties: [],
-  partnerRef: null,
   venue: null,
   programPdf: null,
   legacy: false,
@@ -66,7 +65,6 @@ describe("eventUpdateVars", () => {
       school: "Кардиошкола",
       description: "Описание",
       specialties: ["cardiology"],
-      partnerRef: "ACME",
       venue: "Москва, ГК «Милан»",
     };
     expect(eventUpdateVars(values, { legacy: false })).toEqual({
@@ -76,7 +74,6 @@ describe("eventUpdateVars", () => {
       durationMin: 60,
       description: "Описание",
       specialties: ["cardiology"],
-      partnerRef: "ACME",
       venue: "Москва, ГК «Милан»",
       programPdf: null,
       kindId: "22222222-2222-4222-8222-222222222222",
@@ -126,5 +123,10 @@ describe("eventUpdateVars", () => {
       audience: "doctors",
     });
     expect("projectId" in vars).toBe(false);
+  });
+
+  it("#4609: the event body never carries the free-text partner — an event's partners are links edited on its «Партнёры» tab", () => {
+    const vars = eventUpdateVars({ ...base, school: "Кардиошкола" }, { legacy: false });
+    expect("partnerRef" in vars).toBe(false);
   });
 });

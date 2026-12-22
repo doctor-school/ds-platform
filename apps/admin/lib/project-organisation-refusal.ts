@@ -12,7 +12,7 @@ import type { TaxonomyHttpError } from "@/providers/data-provider";
  * a dialog-level sentence, and a stale edit says to reload instead of retrying.
  */
 export type ProjectOrganisationField =
-  "organisation" | "role" | "note" | "investor";
+  "organisation" | "role" | "level" | "note" | "investor";
 
 export type ProjectOrganisationRefusal =
   | { field: ProjectOrganisationField; key: string }
@@ -22,10 +22,13 @@ export function projectOrganisationRefusal(
   error: unknown,
   context: {
     action: "create" | "edit";
-    /** Whether the refused request asked for the «Инвестор проекта» mark. */
+    /** Whether the refused request asked for the primary («Инвестор проекта» / «Основной партнёр») mark. */
     askedInvestor: boolean;
+    /** The catalogue namespace of the link kind (project or event partners). */
+    namespace?: "projectPartners" | "eventPartners";
   },
 ): ProjectOrganisationRefusal {
+  const ns = context.namespace ?? "projectPartners";
   const refusal = error as TaxonomyHttpError | undefined;
   switch (refusal?.errorCode) {
     case "VALIDATION_FAILED": {
@@ -33,10 +36,13 @@ export function projectOrganisationRefusal(
         (entry) => entry.path.split(".")[0],
       );
       if (paths.includes("roleId")) {
-        return { field: "role", key: "projectPartners.errors.roleNotHeld" };
+        return { field: "role", key: `${ns}.errors.roleNotHeld` };
+      }
+      if (paths.includes("partnershipLevelId")) {
+        return { field: "level", key: `${ns}.errors.levelGone` };
       }
       if (paths.includes("note")) {
-        return { field: "note", key: "projectPartners.errors.noteTooLong" };
+        return { field: "note", key: `${ns}.errors.noteTooLong` };
       }
       break;
     }
@@ -46,7 +52,7 @@ export function projectOrganisationRefusal(
       if (context.action === "create") {
         return {
           field: "organisation",
-          key: "projectPartners.errors.organisationGone",
+          key: `${ns}.errors.organisationGone`,
         };
       }
       break;
@@ -56,19 +62,19 @@ export function projectOrganisationRefusal(
       if (context.askedInvestor) {
         return {
           field: "investor",
-          key: "projectPartners.errors.investorTaken",
+          key: `${ns}.errors.investorTaken`,
         };
       }
       return {
         field: null,
-        key: "projectPartners.errors.duplicatePair",
+        key: `${ns}.errors.duplicatePair`,
         stale: false,
       };
     case "PRECONDITION_FAILED":
     case "PRECONDITION_REQUIRED":
       return {
         field: null,
-        key: "projectPartners.errors.editStale",
+        key: `${ns}.errors.editStale`,
         stale: true,
       };
     default:
@@ -79,8 +85,8 @@ export function projectOrganisationRefusal(
     key: taxonomyErrorKey(
       error,
       context.action === "create"
-        ? "projectPartners.errors.linkFailed"
-        : "projectPartners.errors.editFailed",
+        ? `${ns}.errors.linkFailed`
+        : `${ns}.errors.editFailed`,
     ),
     stale: false,
   };

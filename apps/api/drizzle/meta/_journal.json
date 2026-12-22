@@ -715,6 +715,13 @@
       "when": 1797857809734,
       "tag": "0102_4880_required_events",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797920600167,
+      "tag": "0103_4609_event_organisations",
+      "breakpoints": true
     }
   ]
 }

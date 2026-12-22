@@ -17,7 +17,6 @@ export function eventCreateVars(values: EventFormValues): CreateEventVars {
     durationMin: values.durationMin,
     description: values.description,
     specialties: values.specialties,
-    partnerRef: values.partnerRef,
     venue: values.venue,
     programPdf: values.programPdf,
     kindId: values.kindId,

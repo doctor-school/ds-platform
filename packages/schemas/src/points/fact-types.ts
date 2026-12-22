@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OffsetInstantInputSchema } from "../instant-input.js";
 
 // 025 attention-points engine — the fact-type catalog and the predicate
 // vocabulary (EARS-32, EARS-34; 025-design production amendment A, C, G).
@@ -242,7 +243,7 @@ function attributeSchema(decl: PointsAttributeDeclaration): z.ZodType {
       base = z.boolean();
       break;
     case "instant":
-      base = z.iso.datetime({ offset: true });
+      base = OffsetInstantInputSchema;
       break;
   }
   return decl.nullable ? base.nullable() : base;

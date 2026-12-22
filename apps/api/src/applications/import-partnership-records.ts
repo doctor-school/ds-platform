@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Inject, Injectable } from "@nestjs/common";
 import { applications, type DrizzleHandle } from "@ds/db";
 import {
+  OffsetInstantInputSchema,
   PARTNERSHIP_CONSENT_PURPOSE,
   type PartnershipImportReport,
 } from "@ds/schemas";
@@ -28,7 +29,7 @@ const RECORD_FILE =
  */
 const InterimRecordSchema = z.object({
   id: z.uuid(),
-  acceptedAt: z.iso.datetime({ offset: true }),
+  acceptedAt: OffsetInstantInputSchema,
   name: z.string(),
   companyOrClinic: z.string().optional(),
   contact: z.string(),

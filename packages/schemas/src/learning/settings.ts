@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UtcInstantInputSchema } from "../instant-input.js";
 
 // 024 — the learning rule model as data (024-design §3; EARS-3, EARS-5…EARS-9).
 // The VALUES are data (layers and presets); only the names of the setting keys,
@@ -96,7 +97,10 @@ export const LearningRuleNodeSchema: z.ZodType<LearningRuleNode> = z.lazy(() =>
 export const LearningUnlockSchema = z.union([
   z.strictObject({ kind: z.literal("immediate") }),
   z.strictObject({ kind: z.literal("after-previous") }),
-  z.strictObject({ kind: z.literal("from-date"), instant: z.iso.datetime() }),
+  z.strictObject({
+    kind: z.literal("from-date"),
+    instant: UtcInstantInputSchema,
+  }),
   z.strictObject({
     kind: z.literal("expression"),
     rule: LearningRuleNodeSchema,

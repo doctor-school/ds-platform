@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OffsetInstantInputSchema } from "../instant-input.js";
 import { PointsConditionSchema, type PointsCondition } from "./condition.js";
 import { PointsFactTypeNameSchema } from "./fact-types.js";
 
@@ -19,7 +20,7 @@ import { PointsFactTypeNameSchema } from "./fact-types.js";
 // kind continuity) run at publish in apps/api — this module is the shape.
 
 const nonNegative = z.number().int().min(0);
-const instant = z.iso.datetime({ offset: true }).nullable();
+const instant = OffsetInstantInputSchema.nullable();
 const slug = z
   .string()
   .max(128)
@@ -584,7 +585,7 @@ export type PointsCreditedEvent = z.infer<typeof PointsCreditedEventSchema>;
 export const PublishPointsRuleVersionRequestSchema = z.strictObject({
   parameters: z.record(z.string(), z.unknown()),
   /** ISO-8601; absent = now. Never earlier than now. */
-  effectiveFrom: z.iso.datetime({ offset: true }).optional(),
+  effectiveFrom: OffsetInstantInputSchema.optional(),
 });
 export type PublishPointsRuleVersionRequest = z.infer<
   typeof PublishPointsRuleVersionRequestSchema

@@ -62,9 +62,11 @@ const oneOf = (values: readonly string[]) =>
  * migration; drizzle does not model partitions). Rows older than the first
  * monthly partition — the old platform's mail history — sit in the DEFAULT one.
  *
- * No address, subject, body or code is stored: `template` names the text by
- * code and version. A `ds` row takes it from the closed list of the API
- * (`apps/api/src/mailer/message-templates.ts`).
+ * No address, body or code is stored: `template` names the text by code and
+ * version. A `ds` row holds no subject either: it takes its template from the
+ * closed list of the API (`apps/api/src/mailer/message-templates.ts`). The
+ * template of a `migration` row is `legacy:` and the old mail subject, or
+ * `legacy:other` for a rare subject or one that can hold personal data.
  *
  * Append-only. Account erasure (ADR-0009 design §3) nulls `provider_message_id`,
  * by which the provider finds the address; the rows stay (ADR-0003 design §3.6).
@@ -123,7 +125,8 @@ export const messageLog = pgTable(
     // A person's messages, newest first.
     index("message_log_person_sent_idx").on(
       table.personId,
-      table.sentAt.desc(),
+      // The order of a plain `ORDER BY sent_at DESC`.
+      table.sentAt.desc().nullsFirst(),
     ),
   ],
 );

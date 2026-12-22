@@ -177,8 +177,9 @@ export class PeopleMerge {
    * 'retired'`, `deleted_at = now()` (nothing else on it changes, so an undo
    * restores it exactly); one `merge_log` row. Refuses with no write: the
    * same row, a missing side, a retired side, or a merged row that rows of
-   * other tables reference, `REFERENCES_THAT_STAY` aside (dependents are attached after the people
-   * transform merges, and the resolver routes them to the survivor).
+   * other tables reference, `REFERENCES_THAT_STAY` aside (dependents are
+   * attached after the people transform merges, and the resolver routes them to
+   * the survivor; the rows that stay remain on the merged row).
    * Returns the `merge_log` id.
    */
   async merge(input: PersonMergeInput): Promise<string> {
@@ -499,7 +500,7 @@ export class PeopleMerge {
     );
   }
 
-  /** Every person reference: the foreign keys to `users.id`, then the hand list. */
+  /** Every person reference that blocks a merge: the foreign keys to `users.id`, `REFERENCES_THAT_STAY` aside, then the hand list. */
   private async references(db: Client | pg.Pool): Promise<PersonReference[]> {
     const { rows } = await db.query<{ tbl: string; col: string }>(
       USER_REFERENCES,
@@ -515,7 +516,7 @@ export class PeopleMerge {
     ];
   }
 
-  /** `table.column` of every row that references the user. */
+  /** `table.column` of every one of `refs` with a row that references the user. */
   private async dependents(
     client: Client,
     userId: string,

@@ -27,7 +27,7 @@ CREATE TABLE "message_log" (
 ) PARTITION BY RANGE ("sent_at");
 --> statement-breakpoint
 ALTER TABLE "message_log" ADD CONSTRAINT "message_log_person_id_users_id_fk" FOREIGN KEY ("person_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "message_log_person_sent_idx" ON "message_log" USING btree ("person_id","sent_at" DESC NULLS LAST);
+CREATE INDEX "message_log_person_sent_idx" ON "message_log" USING btree ("person_id","sent_at" DESC NULLS FIRST);
 --> statement-breakpoint
 -- Monthly partitions, [start, nextMonth) UTC bounds.
 CREATE TABLE "message_log_y2026_m01" PARTITION OF "message_log" FOR VALUES FROM ('2026-01-01 00:00:00+00') TO ('2026-02-01 00:00:00+00');

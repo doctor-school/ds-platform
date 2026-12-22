@@ -212,6 +212,13 @@ type Writer = Pick<DrizzleHandle["db"], "update">;
  * the rows on the retired account (`PeopleMerge`), so the accounts merged into
  * this one are erased with it, through every active merge. Idempotent.
  *
+ * The order the caller (#816) must keep: a row still in memory is inserted
+ * after this step with its message id, so (1) end every send to the account,
+ * (2) `flush` the log of every running API process, (3) run this step. Where
+ * (2) is not possible, as from another process, run the step again once those
+ * processes have settled their rows; a stalled database can hold them longer
+ * than the 2 s an id is waited for.
+ *
  * @returns how many rows it changed.
  */
 export async function eraseMessageLogOfAccount(

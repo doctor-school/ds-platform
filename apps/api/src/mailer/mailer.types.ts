@@ -1,4 +1,15 @@
 import type { CodeLifetime, ReRegistrationCopyInput } from "./code-emails.js";
+import type { MessageAccount } from "./message-log.js";
+
+/**
+ * Who a mail goes to. `account` is the DS account the message log files it
+ * under (ADR-0016 design §2.22) — required, so a new call site has to say whose
+ * mail it is; `null` says that the recipient has no account.
+ */
+export interface MailRecipient {
+  email: string;
+  account: MessageAccount;
+}
 
 /**
  * The BFF's own transactional-email channel (003 EARS-23/29, design §4, §14).
@@ -24,8 +35,7 @@ import type { CodeLifetime, ReRegistrationCopyInput } from "./code-emails.js";
  * wall-clock rendering is presentation, and presentation belongs to the mail
  * layer, not to the intake.
  */
-export interface CongressConfirmationRequest {
-  email: string;
+export interface CongressConfirmationRequest extends MailRecipient {
   /** `events.title` of the congress the participant just signed up for. */
   eventTitle: string;
   /** `events.starts_at` as the instant it is; rendered in `Europe/Moscow`. */
@@ -36,9 +46,7 @@ export interface CongressConfirmationRequest {
 
 /** 046 EARS-14 — what the congress submission receipt is rendered from. */
 /** 023 EARS-7 — the school-opened notice to one interested doctor. */
-export interface SchoolOpenedNoticeRequest {
-  /** The doctor's account email. */
-  email: string;
+export interface SchoolOpenedNoticeRequest extends MailRecipient {
   schoolTitle: string;
   /** The course whose publication opened the school. */
   courseTitle: string;
@@ -48,9 +56,7 @@ export interface SchoolOpenedNoticeRequest {
 
 /** 007 EARS-20 — one registrant's reschedule letter (see `eventRescheduledMessage`). */
 /** 007 EARS-21 — one cancellation letter to one active registrant. */
-export interface EventCancelledNoticeRequest {
-  /** The registrant's account email. */
-  email: string;
+export interface EventCancelledNoticeRequest extends MailRecipient {
   /** `events.title`. */
   eventTitle: string;
   /** The start that will not take place. */
@@ -61,9 +67,7 @@ export interface EventCancelledNoticeRequest {
   eventUrl: string;
 }
 
-export interface EventRescheduledNoticeRequest {
-  /** The registrant's account email. */
-  email: string;
+export interface EventRescheduledNoticeRequest extends MailRecipient {
   /** `events.title`. */
   eventTitle: string;
   /** The start before the committed reschedule. */
@@ -75,16 +79,12 @@ export interface EventRescheduledNoticeRequest {
 }
 
 /** 033 EARS-12 — the «Заявка получена» receipt: a recipient and the projects link. */
-export interface ApplicationReceiptRequest {
-  /** The receipt recipient the kind names (033 `receiptTo`). */
-  email: string;
+export interface ApplicationReceiptRequest extends MailRecipient {
   /** The Academy projects page. */
   projectsUrl: string;
 }
 
-export interface CongressSubmissionReceiptRequest {
-  /** The account email of the submission's author. */
-  email: string;
+export interface CongressSubmissionReceiptRequest extends MailRecipient {
   /** The submission's title («тема»). */
   title: string;
   /** The kind's Russian name as the section shows it. */
@@ -98,28 +98,24 @@ export interface CongressSubmissionReceiptRequest {
  * deadline extension letter is rendered from. The deadline arrives as the
  * stored instant; rendering its last day is presentation, the mail layer's.
  */
-export type CongressSubmissionDecisionRequest = {
-  /** The account email of the submission's author. */
-  email: string;
+export type CongressSubmissionDecisionRequest = MailRecipient & {
   /** The submission's title («тема»). */
   title: string;
   /** The kind's Russian name as the section shows it. */
   kindLabel: string;
 } & (
-  | { letter: "accepted" }
-  | { letter: "rejected"; comment: string }
-  | { letter: "needs_revision"; comment: string; revisionDueAt: Date }
-  | { letter: "revision_extended"; revisionDueAt: Date }
-);
+    | { letter: "accepted" }
+    | { letter: "rejected"; comment: string }
+    | { letter: "needs_revision"; comment: string; revisionDueAt: Date }
+    | { letter: "revision_extended"; revisionDueAt: Date }
+  );
 
 /**
  * 046 EARS-33 — what the deadline reminder is rendered from: one letter per
  * account and kind, listing that account's unsent drafts. The closing instant
  * arrives as stored; rendering its last day is presentation, the mail layer's.
  */
-export interface CongressSubmissionReminderRequest {
-  /** The account email of the drafts' author. */
-  email: string;
+export interface CongressSubmissionReminderRequest extends MailRecipient {
   /** The kind in the genitive plural («устных докладов»). */
   kindGenitivePlural: string;
   /** The drafts' titles («тема»), in the order they were created. */
@@ -137,13 +133,13 @@ export interface Mailer {
    * or an empty/blank/whitespace-broken `code` (parity), and MUST scrub the
    * code from any transport error they surface (EARS-30).
    */
-  sendVerificationCodeEmail(email: string, code: string): Promise<void>;
+  sendVerificationCodeEmail(to: MailRecipient, code: string): Promise<void>;
 
   /**
    * EARS-29: dispatch the §13.4 password-reset artifact (EARS-11) — same
    * contract as {@link sendVerificationCodeEmail}, reset copy.
    */
-  sendPasswordResetCodeEmail(email: string, code: string): Promise<void>;
+  sendPasswordResetCodeEmail(to: MailRecipient, code: string): Promise<void>;
 
   /**
    * EARS-6/29/34: the sign-in code mail, same validation/privacy contract.
@@ -151,7 +147,7 @@ export interface Mailer {
    * (default), `"1h"` for the verification code of an unverified account.
    */
   sendLoginCodeEmail(
-    email: string,
+    to: MailRecipient,
     code: string,
     lifetime?: CodeLifetime,
   ): Promise<void>;
@@ -162,7 +158,7 @@ export interface Mailer {
    * registered» copy and the password line, no link.
    */
   sendReRegistrationCodeEmail(
-    email: string,
+    to: MailRecipient,
     code: string,
     input: ReRegistrationCopyInput,
   ): Promise<void>;
@@ -182,7 +178,7 @@ export interface Mailer {
    * Implementations MUST reject an empty / blank / syntactically invalid email
    * (contract parity: the fake is no more permissive than the real adapter).
    */
-  sendAdminLockoutNotice(email: string): Promise<void>;
+  sendAdminLockoutNotice(to: MailRecipient): Promise<void>;
 
   /**
    * 003 EARS-52: tell the account owner that a phone was confirmed on the
@@ -191,7 +187,7 @@ export interface Mailer {
    * response path; a rejection never alters the response (EARS-31).
    * Implementations MUST reject an empty / blank / syntactically invalid email.
    */
-  sendPhoneConfirmedNotice(email: string, at: Date): Promise<void>;
+  sendPhoneConfirmedNotice(to: MailRecipient, at: Date): Promise<void>;
 
   /**
    * 044 EARS-13: send the congress registration confirmation — a

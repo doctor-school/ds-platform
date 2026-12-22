@@ -585,6 +585,7 @@ export class CongressSubmissionsAdminService {
       try {
         const [row] = await this.db
           .select({
+            userId: users.id,
             email: users.email,
             title: congressSubmissions.title,
             kind: congressSubmissions.kind,
@@ -599,6 +600,7 @@ export class CongressSubmissionsAdminService {
 
         const named = {
           email: row.email ?? "",
+          account: { userId: row.userId },
           title: row.title,
           kindLabel: CONGRESS_SUBMISSION_KIND_LABELS[row.kind],
         };

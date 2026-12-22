@@ -2,7 +2,11 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { type DrizzleHandle, type Event, users } from "@ds/db";
 import { inArray } from "drizzle-orm";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { MAILER, type Mailer } from "../mailer/mailer.types.js";
+import {
+  MAILER,
+  type Mailer,
+  type MailRecipient,
+} from "../mailer/mailer.types.js";
 import {
   academyPublicOrigin,
   doctorStorefrontOrigin,
@@ -93,7 +97,7 @@ export class EventRegistrantNotices {
     event: Pick<Event, "slug" | "audience">,
     registrants: CancelledRegistrants,
     env: NodeJS.ProcessEnv,
-    sendOne: (to: { email: string; eventUrl: string }) => Promise<void>,
+    sendOne: (to: MailRecipient & { eventUrl: string }) => Promise<void>,
   ): void {
     const count = registrants.length;
     if (count === 0) return;
@@ -111,7 +115,7 @@ export class EventRegistrantNotices {
     event: Pick<Event, "slug" | "audience">,
     registrants: CancelledRegistrants,
     env: NodeJS.ProcessEnv,
-    sendOne: (to: { email: string; eventUrl: string }) => Promise<void>,
+    sendOne: (to: MailRecipient & { eventUrl: string }) => Promise<void>,
   ): Promise<void> {
     const eventUrl =
       event.audience === "experts"
@@ -137,6 +141,7 @@ export class EventRegistrantNotices {
       try {
         await sendOne({
           email: emailOf.get(registrant.userId) ?? "",
+          account: { userId: registrant.userId },
           eventUrl,
         });
       } catch {

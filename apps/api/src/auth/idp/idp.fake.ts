@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { Mailer } from "../../mailer/mailer.types.js";
+import type { Mailer, MailRecipient } from "../../mailer/mailer.types.js";
+import { type MessageLog, recordMessage } from "../../mailer/message-log.js";
+import type { SmsTemplate } from "../../mailer/message-templates.js";
 import {
   IdpAmbiguousEmailError,
   IdpInvalidArgumentError,
@@ -81,7 +83,27 @@ export class FakeIdpClient implements IdpClient {
    * state): without a mailer the code paths behave as before (codes are armed
    * in-memory; nothing is "delivered").
    */
-  constructor(private readonly mailer?: Mailer) {}
+  constructor(
+    private readonly mailer?: Mailer,
+    private readonly messageLog?: MessageLog,
+  ) {}
+
+  private recipient(record: FakeRecord, identifier: string): MailRecipient {
+    return {
+      email: record.email ?? identifier,
+      account: { idpSubject: record.sub },
+    };
+  }
+
+  /** Parity with the real adapter: one `queued` row per SMS code asked for. */
+  private logSmsRequested(sub: string, template: SmsTemplate): void {
+    recordMessage(this.messageLog, {
+      account: { idpSubject: sub },
+      channel: "sms",
+      template,
+      status: "queued",
+    });
+  }
 
   private readonly byEmail = new Map<string, FakeRecord>();
   private readonly byPhone = new Map<string, FakeRecord>();
@@ -253,7 +275,10 @@ export class FakeIdpClient implements IdpClient {
     const codeToSend = code ?? FAKE_VALID_CODE;
     const to = email ?? this.bySub.get(sub)?.email;
     if (this.mailer && to) {
-      await this.mailer.sendVerificationCodeEmail(to, codeToSend);
+      await this.mailer.sendVerificationCodeEmail(
+        { email: to, account: { idpSubject: sub } },
+        codeToSend,
+      );
     }
   }
 
@@ -288,7 +313,7 @@ export class FakeIdpClient implements IdpClient {
     if (record.emailVerified) {
       this.emailOtpChallenges.add(record.sub);
       if (this.mailer) {
-        const to = record.email ?? identifier;
+        const to = this.recipient(record, identifier);
         try {
           await this.mailer.sendLoginCodeEmail(to, FAKE_VALID_CODE);
         } catch {
@@ -301,7 +326,7 @@ export class FakeIdpClient implements IdpClient {
     // the initial send). A mailer failure = no code delivered = `false`, the
     // real adapter's exact swallow (EARS-30: nothing thrown, nothing leaked).
     if (this.mailer) {
-      const to = record.email ?? identifier;
+      const to = this.recipient(record, identifier);
       try {
         await this.mailer.sendVerificationCodeEmail(to, FAKE_VALID_CODE);
       } catch {
@@ -318,6 +343,7 @@ export class FakeIdpClient implements IdpClient {
       return Promise.reject(new Error("fake: no phone awaiting a code"));
     }
     this.phoneCodeRequests.push({ sub, phone: record.phone, delivery: "sms" });
+    this.logSmsRequested(sub, "phone-confirmation-code-sms.v1");
     return Promise.resolve();
   }
 
@@ -339,6 +365,8 @@ export class FakeIdpClient implements IdpClient {
     record.phoneVerified = false;
     if (!this.byPhone.has(phone)) this.byPhone.set(phone, record);
     this.phoneCodeRequests.push({ sub, phone, delivery });
+    if (delivery === "sms")
+      this.logSmsRequested(sub, "phone-confirmation-code-sms.v1");
     return Promise.resolve();
   }
 
@@ -942,7 +970,7 @@ export class FakeIdpClient implements IdpClient {
       // requestEmailOtp does — the branch EARS-6 leaves unchanged.
       this.emailOtpChallenges.add(record.sub);
       if (this.mailer) {
-        const to = record.email ?? identifier;
+        const to = this.recipient(record, identifier);
         try {
           await (trigger === "re-registration"
             ? this.mailer.sendReRegistrationCodeEmail(to, FAKE_VALID_CODE, {
@@ -962,7 +990,7 @@ export class FakeIdpClient implements IdpClient {
     // and swallows a send failure the same way (EARS-31), since the code WAS
     // issued so the outcome is still "verification" (the ledger row is owed).
     if (this.mailer) {
-      const to = record.email ?? identifier;
+      const to = this.recipient(record, identifier);
       try {
         await (trigger === "re-registration"
           ? this.mailer.sendReRegistrationCodeEmail(to, FAKE_VALID_CODE, {
@@ -1046,6 +1074,7 @@ export class FakeIdpClient implements IdpClient {
     const record = this.findByIdentifier(identifier);
     if (!record) return Promise.resolve("unconfirmed");
     this.smsOtpChallenges.add(record.sub);
+    this.logSmsRequested(record.sub, "login-code-sms.v1");
     return Promise.resolve("sent");
   }
 
@@ -1103,7 +1132,7 @@ export class FakeIdpClient implements IdpClient {
     if (this.mailer && record.email) {
       try {
         await this.mailer.sendPasswordResetCodeEmail(
-          record.email,
+          this.recipient(record, record.email),
           FAKE_VALID_CODE,
         );
       } catch {
@@ -1122,6 +1151,7 @@ export class FakeIdpClient implements IdpClient {
     if (!record.emailVerified) return Promise.resolve("email_unverified");
     this.resetCodes.set(record.sub, FAKE_VALID_CODE);
     this.smsResetSends.push(phone);
+    this.logSmsRequested(record.sub, "password-reset-code-sms.v1");
     return Promise.resolve("sent");
   }
 

@@ -7,9 +7,13 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { describe, expect, it, vi } from "vitest";
+import type { DrizzleHandle } from "@ds/db";
 import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
-import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
+import {
+  DRIZZLE_DB,
+  DRIZZLE_POOL,
+} from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import {
   AUTH_AUDIT,
@@ -20,6 +24,7 @@ import {
   type FetchLike,
 } from "../../src/auth/idp/zitadel.idp.js";
 import { MAILER } from "../../src/mailer/mailer.types.js";
+import { DrizzleMessageLog } from "../../src/mailer/message-log.js";
 import { SmtpMailer } from "../../src/mailer/smtp-mailer.js";
 import { createBoundedSmtpTransport } from "../../src/mailer/smtp-transport.js";
 import { ChannelRejection } from "../../src/mailer/relay-channel.js";
@@ -64,6 +69,19 @@ describe.skipIf(!process.env.DATABASE_URL)("003 email response timing", () => {
       const accepted = vi.fn();
       const fallback = scenario.startsWith("fallback-");
       let fallbackFinished = 0;
+      // #4613 (ADR-0016 design §2.22) — every message to an account is logged,
+      // to a database that stalls and then writes: known and unknown must stay
+      // as close with the log as without it.
+      let db: DrizzleHandle["db"] | undefined;
+      const messageLog = new DrizzleMessageLog({
+        select: (fields: never) => db!.select(fields),
+        insert: (table: never) => ({
+          select: async (query: never) => {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            return db!.insert(table).select(query);
+          },
+        }),
+      } as unknown as DrizzleHandle["db"]);
       const mailer = new SmtpMailer({
         intercept: {
           host: "127.0.0.1",
@@ -82,6 +100,7 @@ describe.skipIf(!process.env.DATABASE_URL)("003 email response timing", () => {
                 from: "sender@ds.test",
               },
         isEnabled: () => scenario !== "smtp-stall",
+        messageLog,
         // 003 EARS-32: one terminal chain outcome per send; a provider-failure
         // on the SMTP primary is the step onto the next channel.
         observability: {
@@ -210,6 +229,7 @@ describe.skipIf(!process.env.DATABASE_URL)("003 email response timing", () => {
         await app.init();
         await app.getHttpAdapter().getInstance().ready();
         pool = app.get<pg.Pool>(DRIZZLE_POOL);
+        db = app.get<DrizzleHandle["db"]>(DRIZZLE_DB);
         const audit = vi.spyOn(app.get<AuthAuditLog>(AUTH_AUDIT), "record");
         await app.inject({ method: "GET", url: "/v1/health" });
         const request = (url: string, identifier: string) =>
@@ -296,6 +316,16 @@ describe.skipIf(!process.env.DATABASE_URL)("003 email response timing", () => {
           expect(failover).toHaveBeenCalledTimes(deliveries);
           expect(fallbackFinished).toBe(deliveries);
         }
+        await messageLog.flush();
+        const { rows: logged } = await pool.query(
+          `SELECT m.delivery_status FROM message_log m
+             JOIN users u ON u.id = m.person_id WHERE u.email = ANY($1)`,
+          [[email, ...fresh]],
+        );
+        expect(logged).toHaveLength(deliveries);
+        expect(new Set(logged.map((r) => r.delivery_status))).toEqual(
+          new Set([scenario === "fallback-accept" ? "sent" : "failed"]),
+        );
         const { rows } = await pool.query(
           "SELECT event_type, metadata::text FROM audit_ledger WHERE subject_id = $1",
           [sub],
@@ -308,6 +338,7 @@ describe.skipIf(!process.env.DATABASE_URL)("003 email response timing", () => {
         // All listeners belong to this test, never to the shared stand.
         for (const socket of sockets) socket.destroy();
         await new Promise<void>((resolve) => server.close(() => resolve()));
+        await messageLog.flush();
         if (pool)
           for (const address of [email, ...fresh])
             await deleteUserFixture(pool, "email", address);

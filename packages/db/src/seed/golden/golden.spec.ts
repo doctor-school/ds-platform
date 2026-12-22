@@ -59,6 +59,14 @@ import {
   GOLDEN_APPLICATION_NOTE_ERASED_SENTINEL,
   GOLDEN_AUTHOR_APPLICATION_PURPOSE,
 } from "./applications-volume.js";
+import {
+  GOLDEN_MESSAGES,
+  GOLDEN_MESSAGES_CARRIED,
+} from "./message-log-volume.js";
+import {
+  MESSAGE_FAILURE_CLASSES,
+  MESSAGE_PROVIDERS,
+} from "../../schema/message-log.js";
 import { GOLDEN_FEED_IMAGES, goldenFeedImageOfKey } from "./feed-volume.js";
 import {
   GOLDEN_SOON_SCHOOL,
@@ -4112,7 +4120,9 @@ describe("#4839 golden events inside lessons (024 EARS-56, EARS-58)", () => {
       expect(
         dataset.events.find((e) => e.id === GOLDEN_REQUIRED_EVENT_LEFT.eventId),
       ).toMatchObject({ state: "published", audience: "doctors" });
-      expect(left.filter((r) => r.participation === "required")).toHaveLength(1);
+      expect(left.filter((r) => r.participation === "required")).toHaveLength(
+        1,
+      );
     },
   );
 
@@ -5153,5 +5163,49 @@ describe("033 (#4030) golden application queue", () => {
         expect(n.body.length).toBeLessThanOrEqual(2000);
       }
     }
+  });
+});
+
+describe("#4613 golden message log", () => {
+  const rows = buildGoldenDataset(now, subjects).messageLog;
+
+  it("#4613: holds every state a sent message is left in, and the old platform's history below the first monthly partition", () => {
+    expect(rows).toHaveLength(GOLDEN_MESSAGES);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(GOLDEN_MESSAGES);
+    const values = (key: "failureClass" | "provider" | "deliveryStatus") =>
+      new Set(rows.map((r) => r[key]).filter((v) => v != null));
+    expect(values("failureClass")).toEqual(new Set(MESSAGE_FAILURE_CLASSES));
+    // Mailpit is the intercept of a stand, not a provider a real message uses.
+    expect(values("provider")).toEqual(
+      new Set(MESSAGE_PROVIDERS.filter((p) => p !== "mailpit")),
+    );
+    expect(values("deliveryStatus")).toEqual(
+      new Set(["sent", "failed", "queued"]),
+    );
+    const carried = rows.filter((r) => r.source === "migration");
+    expect(carried).toHaveLength(GOLDEN_MESSAGES_CARRIED);
+    for (const r of carried)
+      expect(r.sentAt < new Date("2026-01-01T00:00:00Z")).toBe(true);
+  });
+
+  it("#4613: keeps every row inside the table's rules: a class only on a failure, an SMS always queued with no provider, nothing in the future", () => {
+    for (const r of rows) {
+      expect(isGoldenVolumeUuid(r.id as string)).toBe(true);
+      expect(r.sentAt < now).toBe(true);
+      expect(r.failureClass != null).toBe(r.deliveryStatus === "failed");
+      expect(r.deliveryStatus === "queued").toBe(r.channel === "sms");
+      if (r.channel === "sms") expect(r.provider).toBeNull();
+      expect(JSON.stringify(r)).not.toContain("@");
+    }
+  });
+
+  it("#4613: a re-run replaces the rows, because their key moves with «now»", () => {
+    const step = buildGoldenSeedPlan(
+      buildGoldenDataset(now, subjects),
+      specialtyIdByName,
+      learningPresetByName,
+      pointsContext,
+    ).find((s) => s.name === "message_log");
+    expect(step?.replacesVolumeNamespace).toBe(GOLDEN_GROUP.messageLog);
   });
 });

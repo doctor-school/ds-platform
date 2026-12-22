@@ -114,6 +114,21 @@ degraded acceptance (warning). Provider response text is discarded rather than
 partially redacted: no address, subject, body, OTP or credential reaches these
 diagnostics.
 
+**Message log (ADR-0016 design §2.22).** Every finished send to an account also
+leaves one `message_log` row: `sent` with the provider and its message id, or
+`failed` with the failure class; each SMS code asked of the IdP leaves a
+`queued` one, written by the IdP adapter. The row holds no address, subject,
+body or code. `template` comes from the closed lists of `message-templates.ts`,
+so a new mail without an entry there does not compile. `MessageLog.record`
+returns nothing and never throws: rows are inserted one at a time off the send
+path, with no retry, at most 1,000 waiting in memory (rows still waiting for a
+provider's message id included); a crash loses them, a normal stop flushes them
+for up to 2 s. `message_log_rows_total{channel,outcome}` counts `written`,
+`no-account` (no row by design), `failed` and `dropped`.
+`eraseMessageLogOfAccount(userId, tx)` is the account-erasure step (ADR-0009
+design §3, row 23); like the other per-table steps it has no caller until the
+erasure executor (#816) exists.
+
 **Readiness (EARS-46).** `MailerReadinessMonitor` (`mailer-readiness.ts`,
 token `MAILER_READINESS`) probes at startup and on every flag change, without
 sending: an authenticated SMTP handshake (Nodemailer `verify` over the owned
@@ -169,6 +184,8 @@ Detail: `infra/dev-stand/README.md` → delivery flags.
 | Owned-socket SMTP transport (deadlines, phase)     | `smtp-transport.ts`           |
 | EARS-46 channel readiness monitor                  | `mailer-readiness.ts`         |
 | Attempt/chain observability (EARS-32)              | `relay-observability.ts`      |
+| Message log: port, writer, account-erasure step    | `message-log.ts`              |
+| Closed list of message templates                   | `message-templates.ts`        |
 | In-memory test double                              | `mailer.fake.ts`              |
 | Per-address anti-flood throttle                    | `register-notice-throttle.ts` |
 
@@ -180,12 +197,13 @@ Detail: `infra/dev-stand/README.md` → delivery flags.
   else the in-memory fake — the single place each backend is chosen (mirroring
   `SessionModule`). Both are `exports` so `AuthService` consumes them.
 - **`Mailer`** + **`MAILER`** (`mailer.types.ts`) — the port
-  (`sendAdminLockoutNotice(email)` carrying no secret;
-  `sendVerificationCodeEmail(email, code)` /
-  `sendPasswordResetCodeEmail(email, code)` /
-  `sendLoginCodeEmail(email, code, lifetime)` /
-  `sendReRegistrationCodeEmail(email, code, { lifetime, passwordKept })`
-  carrying exactly one) and its
+  (`sendAdminLockoutNotice(to)` carrying no secret;
+  `sendVerificationCodeEmail(to, code)` /
+  `sendPasswordResetCodeEmail(to, code)` /
+  `sendLoginCodeEmail(to, code, lifetime)` /
+  `sendReRegistrationCodeEmail(to, code, { lifetime, passwordKept })`
+  carrying exactly one; `to` is a `MailRecipient`: the address and the account
+  the message log files it under, `null` when there is none) and its
   `Symbol` DI token. `IdpModule` injects it into the IdP adapters for the EARS-29
   `returnCode` → mailer hand-off; `AdminSessionModule` injects it for the 011
   EARS-7 lockout notice. That notice carries **no code, no attempt count and no

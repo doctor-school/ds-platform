@@ -1,3 +1,4 @@
+import { mailTo } from "./mailer.fake.js";
 import { describe, expect, it, vi } from "vitest";
 import { SmtpMailer, type TransportFactory } from "./smtp-mailer.js";
 import {
@@ -73,9 +74,15 @@ describe("SmtpMailer synthetic-send suppression (003 EARS-33)", () => {
     const { seam, onSuppressed } = enabledSuppression();
     const { mailer, sends } = buildMailer(seam);
 
-    await mailer.sendVerificationCodeEmail("burst@loadtest.invalid", CODE);
-    await mailer.sendPasswordResetCodeEmail("burst2@loadtest.invalid", CODE);
-    await mailer.sendLoginCodeEmail("burst3@loadtest.invalid", CODE);
+    await mailer.sendVerificationCodeEmail(
+      mailTo("burst@loadtest.invalid"),
+      CODE,
+    );
+    await mailer.sendPasswordResetCodeEmail(
+      mailTo("burst2@loadtest.invalid"),
+      CODE,
+    );
+    await mailer.sendLoginCodeEmail(mailTo("burst3@loadtest.invalid"), CODE);
 
     // The transport is NEVER contacted — zero real send leaves the box.
     expect(sends).toHaveLength(0);
@@ -88,7 +95,7 @@ describe("SmtpMailer synthetic-send suppression (003 EARS-33)", () => {
     const { seam, onSuppressed } = enabledSuppression();
     const { mailer, sends } = buildMailer(seam);
 
-    await mailer.sendVerificationCodeEmail("doctor@ds.test", CODE);
+    await mailer.sendVerificationCodeEmail(mailTo("doctor@ds.test"), CODE);
 
     expect(sends).toHaveLength(1);
     expect(sends[0]?.to).toBe("doctor@ds.test");
@@ -98,7 +105,10 @@ describe("SmtpMailer synthetic-send suppression (003 EARS-33)", () => {
   it("003 EARS-33: toggle OFF → a tagged recipient still sends normally (default inert)", async () => {
     const { mailer, sends } = buildMailer(SyntheticSuppression.disabled());
 
-    await mailer.sendVerificationCodeEmail("burst@loadtest.invalid", CODE);
+    await mailer.sendVerificationCodeEmail(
+      mailTo("burst@loadtest.invalid"),
+      CODE,
+    );
 
     expect(sends).toHaveLength(1);
     expect(sends[0]?.to).toBe("burst@loadtest.invalid");
@@ -111,7 +121,10 @@ describe("SmtpMailer synthetic-send suppression (003 EARS-33)", () => {
       isEnabled: () => false,
       transportFactory: rec.factory,
     });
-    await mailer.sendVerificationCodeEmail("burst@loadtest.invalid", CODE);
+    await mailer.sendVerificationCodeEmail(
+      mailTo("burst@loadtest.invalid"),
+      CODE,
+    );
     expect(rec.sends).toHaveLength(1);
   });
 });

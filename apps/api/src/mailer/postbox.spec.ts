@@ -1,3 +1,4 @@
+import { mailTo } from "./mailer.fake.js";
 import { describe, expect, it, vi } from "vitest";
 import { SmtpMailer, type SmtpMailerConfig } from "./smtp-mailer.js";
 
@@ -37,10 +38,16 @@ describe("Postbox explicit topology", () => {
   it("EARS-31: validates real configuration after a live flag flip and never uses intercept", async () => {
     let real = false;
     const f = fixture({ real: undefined, isEnabled: () => real });
-    await f.mailer.sendVerificationCodeEmail("doctor@example.com", "ABC123");
+    await f.mailer.sendVerificationCodeEmail(
+      mailTo("doctor@example.com"),
+      "ABC123",
+    );
     real = true;
     await expect(
-      f.mailer.sendVerificationCodeEmail("doctor@example.com", "ABC123"),
+      f.mailer.sendVerificationCodeEmail(
+        mailTo("doctor@example.com"),
+        "ABC123",
+      ),
     ).rejects.toThrow(/configuration/);
     expect(f.smtp).toHaveBeenCalledTimes(1);
     expect(f.http).not.toHaveBeenCalled();
@@ -48,7 +55,10 @@ describe("Postbox explicit topology", () => {
   it("EARS-31: enabled fallback without a key fails configuration before contacting primary", async () => {
     const f = fixture({ resend: { enabled: true, apiKey: " " } });
     await expect(
-      f.mailer.sendVerificationCodeEmail("doctor@example.com", "ABC123"),
+      f.mailer.sendVerificationCodeEmail(
+        mailTo("doctor@example.com"),
+        "ABC123",
+      ),
     ).rejects.toThrow(/configuration/);
     expect(f.smtp).not.toHaveBeenCalled();
   });
@@ -63,7 +73,10 @@ describe("Postbox explicit topology", () => {
         command: "RCPT TO",
       }),
     );
-    await f.mailer.sendVerificationCodeEmail("doctor@example.com", "ABC123");
+    await f.mailer.sendVerificationCodeEmail(
+      mailTo("doctor@example.com"),
+      "ABC123",
+    );
     expect(http).toHaveBeenCalledTimes(1);
     expect(f.attempt.mock.calls.map(([e]) => [e.provider, e.outcome])).toEqual([
       ["postbox", "provider-failure"],
@@ -76,7 +89,10 @@ describe("Postbox explicit topology", () => {
   it("EARS-31: when real configuration is missing, shall reject without intercept or promoting Resend", async () => {
     const f = fixture({ real: undefined });
     await expect(
-      f.mailer.sendVerificationCodeEmail("doctor@example.com", "ABC123"),
+      f.mailer.sendVerificationCodeEmail(
+        mailTo("doctor@example.com"),
+        "ABC123",
+      ),
     ).rejects.toThrow(/configuration/);
     expect(f.smtp).not.toHaveBeenCalled();
     expect(f.http).not.toHaveBeenCalled();
@@ -94,7 +110,10 @@ describe("Postbox explicit topology", () => {
       ),
     );
     await expect(
-      f.mailer.sendVerificationCodeEmail("doctor@example.com", "ABC123"),
+      f.mailer.sendVerificationCodeEmail(
+        mailTo("doctor@example.com"),
+        "ABC123",
+      ),
     ).rejects.toThrow(/exhausted.*postbox=451/);
     expect(f.http).not.toHaveBeenCalled();
     expect(
@@ -110,14 +129,20 @@ describe("Postbox explicit topology", () => {
       Object.assign(new Error("timed out"), { code: "ETIMEDOUT" }),
     );
     await expect(
-      f.mailer.sendVerificationCodeEmail("doctor@example.com", "ABC123"),
+      f.mailer.sendVerificationCodeEmail(
+        mailTo("doctor@example.com"),
+        "ABC123",
+      ),
     ).rejects.toThrow(/stopped-ambiguous/);
     expect(http).not.toHaveBeenCalled();
     expect(f.chain.mock.calls[0]?.[0].outcome).toBe("stopped-ambiguous");
   });
   it("EARS-32: when Postbox accepts, shall report accepted-by-postbox rather than delivery", async () => {
     const f = fixture();
-    await f.mailer.sendVerificationCodeEmail("doctor@example.com", "ABC123");
+    await f.mailer.sendVerificationCodeEmail(
+      mailTo("doctor@example.com"),
+      "ABC123",
+    );
     expect(f.attempt).toHaveBeenCalledWith({
       context: "verification-code email",
       provider: "postbox",

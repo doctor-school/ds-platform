@@ -9,6 +9,7 @@ import {
   learningPresets,
   learningRuleLayers,
   learningSteps,
+  messageLog,
   pointsPostings,
   projectResults,
   projects,
@@ -422,6 +423,61 @@ describe("golden seed adopts IdP-mirrored rows of a golden identity (#2875)", ()
         ).toEqual([]);
         // Idempotent on a re-run.
         await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
+        throw rollback;
+      })
+      .catch((error) => {
+        if (error !== rollback) throw error.cause ?? error;
+      });
+  }, 120_000);
+
+  it("#4613: adopts a mirrored row that a sent code left a message-log row on, and touches no other account's log", async () => {
+    const golden = goldenPoolUser();
+    await db
+      .transaction(async (tx) => {
+        const strayId = randomUUID();
+        const otherId = randomUUID();
+        await tx.insert(users).values([
+          {
+            id: strayId,
+            zitadelSub: golden.zitadelSub,
+            email: poolEmail,
+            emailVerified: true,
+            role: "doctor_guest",
+          },
+          {
+            id: otherId,
+            zitadelSub: otherId,
+            email: `${otherId}@example.test`,
+          },
+        ]);
+        const sentAt = new Date(pin);
+        await tx.insert(messageLog).values(
+          [strayId, otherId].map((personId) => ({
+            personId,
+            channel: "email" as const,
+            template: "login-code.v1",
+            sentAt,
+            deliveryStatus: "sent" as const,
+            statusAt: sentAt,
+            provider: "mailpit" as const,
+            source: "ds" as const,
+          })),
+        );
+        await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
+        const [adopted] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.zitadelSub, golden.zitadelSub));
+        expect(adopted?.id).toBe(golden.id);
+        const left = async (personId: string) =>
+          (
+            await tx
+              .select({ id: messageLog.id })
+              .from(messageLog)
+              .where(eq(messageLog.personId, personId))
+          ).length;
+        expect(await left(strayId)).toBe(0);
+        expect(await left(otherId)).toBe(1);
         throw rollback;
       })
       .catch((error) => {

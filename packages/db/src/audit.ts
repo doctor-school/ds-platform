@@ -92,6 +92,11 @@ export const AUDIT_CAPTURE_ALLOWLIST: readonly {
       "the 025 attention-points ledger itself — append-only double-entry postings (UPDATE/DELETE refused by trigger, 025 EARS-27), each row already the WHO/WHAT/WHEN record of one domain fact; auditing would duplicate the ledger 1:1 (the audit_ledger recursion argument, 010-design §5)",
   },
   {
+    table: "message_log",
+    rationale:
+      "the ADR-0016 design §2.22 outgoing-message log — each row is itself the record of one message sent (what, to whom, when, with what result), written by the platform's own send path or a migration run and never edited; auditing would duplicate it 1:1. The one UPDATE is the ADR-0009 account erasure, which nulls the provider message id and must leave no copy behind (010-design §5)",
+  },
+  {
     table: "learning_facts",
     rationale:
       "the 024 learning progress facts — append-only (UPDATE/DELETE refused by trigger, 024 EARS-10; only the ADR-0009 erasure re-pointing of person_id passes), each row already the WHO/WHAT/WHEN record of one doctor's progress event; auditing would duplicate it 1:1",

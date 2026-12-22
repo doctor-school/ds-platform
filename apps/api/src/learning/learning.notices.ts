@@ -45,6 +45,7 @@ export function learningNoticeSender(
       try {
         await mailer.sendSchoolOpenedNotice({
           email: emailOf.get(notice.personId) ?? "",
+          account: { userId: notice.personId },
           schoolTitle: notice.school.title,
           courseTitle: notice.course.title,
           schoolUrl,

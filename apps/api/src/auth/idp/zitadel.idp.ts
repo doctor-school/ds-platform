@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { Logger } from "@nestjs/common";
 import { DrizzleQueryError } from "drizzle-orm";
-import type { Mailer } from "../../mailer/mailer.types.js";
+import type { Mailer, MailRecipient } from "../../mailer/mailer.types.js";
+import { type MessageLog, recordMessage } from "../../mailer/message-log.js";
+import type { SmsTemplate } from "../../mailer/message-templates.js";
 import {
   boundedFetch,
   type BoundedFetch,
@@ -131,6 +133,8 @@ export interface ZitadelConfig {
    * variable for the in-flight send only and is never logged or persisted.
    */
   mailer?: Mailer | undefined;
+  /** ADR-0016 design §2.22: takes a `queued` row per SMS code; absent ⇒ none. */
+  messageLog?: MessageLog | undefined;
   /**
    * 003 EARS-58: resolves a phone identifier to the account that holds it
    * confirmed. Absent => no phone identifier resolves to any account (fail
@@ -689,6 +693,19 @@ export class ZitadelIdpClient implements IdpClient {
   }
 
   /**
+   * ADR-0016 design §2.22: the message-log row of an SMS code. Zitadel sends it
+   * natively and reports no result here, so the row says `queued` and stays so.
+   */
+  private logSmsRequested(sub: string, template: SmsTemplate): void {
+    recordMessage(this.config.messageLog, {
+      account: { idpSubject: sub },
+      channel: "sms",
+      template,
+      status: "queued",
+    });
+  }
+
+  /**
    * #910/#1045 (EARS-29): the mailer the verify/reset hops deliver through, or
    * a loud failure — a hop that already obtained a code but has nowhere to
    * deliver it must surface, never silently drop the registrant's only code.
@@ -804,7 +821,10 @@ export class ZitadelIdpClient implements IdpClient {
       );
     }
     try {
-      await this.requireMailer().sendVerificationCodeEmail(to, codeToSend);
+      await this.requireMailer().sendVerificationCodeEmail(
+        { email: to, account: { idpSubject: sub } },
+        codeToSend,
+      );
     } catch {
       // EARS-31 fail-closed tail (#1046): a mailer relay failure (both
       // channels down) is already logged + metric'd + GlitchTip'd with the
@@ -835,6 +855,7 @@ export class ZitadelIdpClient implements IdpClient {
     if (!res.ok) {
       throw new Error(`zitadel phone send_code failed: HTTP ${res.status}`);
     }
+    this.logSmsRequested(sub, "phone-confirmation-code-sms.v1");
   }
 
   async setPhone(
@@ -867,6 +888,8 @@ export class ZitadelIdpClient implements IdpClient {
         `zitadel set phone failed: HTTP ${res.status}`,
       );
     }
+    if (delivery === "sms")
+      this.logSmsRequested(sub, "phone-confirmation-code-sms.v1");
   }
 
   async deleteUser(sub: string): Promise<void> {
@@ -1535,7 +1558,10 @@ export class ZitadelIdpClient implements IdpClient {
       }
       step = null;
       const to = user.email ?? identifier;
-      await this.requireMailer().sendVerificationCodeEmail(to, code);
+      await this.requireMailer().sendVerificationCodeEmail(
+        { email: to, account: { idpSubject: user.userId } },
+        code,
+      );
       return true;
     } catch (error) {
       if (step)
@@ -1603,7 +1629,10 @@ export class ZitadelIdpClient implements IdpClient {
       // emails the account email); fall back to an email-shaped identifier.
       const to = user.email ?? (identifier.includes("@") ? identifier : null);
       if (!to) return;
-      await this.requireMailer().sendPasswordResetCodeEmail(to, code);
+      await this.requireMailer().sendPasswordResetCodeEmail(
+        { email: to, account: { idpSubject: user.userId } },
+        code,
+      );
     } catch (error) {
       // Swallowed by design — see the contract note above.
       if (step) this.logCodeNotSent("password_reset", step, { error }, signal);
@@ -1645,7 +1674,10 @@ export class ZitadelIdpClient implements IdpClient {
           }),
         },
       );
-      if (res.ok) return "sent";
+      if (res.ok) {
+        this.logSmsRequested(sub, "password-reset-code-sms.v1");
+        return "sent";
+      }
       this.logCodeNotSent("password_reset_sms", step, { status: res.status });
       return "failed";
     } catch (error) {
@@ -1781,7 +1813,7 @@ export class ZitadelIdpClient implements IdpClient {
   private async requestOtpChallenge(
     identifier: string,
     challenge: "otpEmail" | "otpSms",
-    deliver?: (to: string, code: string) => Promise<void>,
+    deliver?: (to: MailRecipient, code: string) => Promise<void>,
   ): Promise<boolean> {
     return (
       (await this.armOtpChallenge(identifier, challenge, deliver)) === "armed"
@@ -1797,7 +1829,7 @@ export class ZitadelIdpClient implements IdpClient {
   private async armOtpChallenge(
     identifier: string,
     challenge: "otpEmail" | "otpSms",
-    deliver?: (to: string, code: string) => Promise<void>,
+    deliver?: (to: MailRecipient, code: string) => Promise<void>,
   ): Promise<"armed" | "no_account" | "failed"> {
     // Enumeration-safe like `requestPasswordReset`: an unknown identifier (no
     // user) is a silent no-op, and ANY provider error still resolves — the
@@ -1871,12 +1903,17 @@ export class ZitadelIdpClient implements IdpClient {
       if (challenge === "otpEmail") {
         // Off the acknowledgement path: SMTP latency/failure is not an oracle.
         // Transport diagnostics already scrub secrets; never log the code here.
-        const to = user?.email ?? identifier;
+        const to: MailRecipient = {
+          email: user?.email ?? identifier,
+          account: { idpSubject: userId },
+        };
         const send =
           deliver ??
-          ((addr: string, c: string) =>
+          ((addr: MailRecipient, c: string) =>
             this.requireMailer().sendLoginCodeEmail(addr, c));
         void send(to, code!).catch(() => {});
+      } else {
+        this.logSmsRequested(userId, "login-code-sms.v1");
       }
       return "armed";
     } catch (error) {
@@ -1983,7 +2020,7 @@ export class ZitadelIdpClient implements IdpClient {
         // the mail never promises to save a password the submit may ignore.
         const deliver =
           trigger === "re-registration"
-            ? async (to: string, code: string) => {
+            ? async (to: MailRecipient, code: string) => {
                 const passwordKept =
                   (await this.hasPassword(user.userId).catch(() => null)) ??
                   true;
@@ -2022,7 +2059,10 @@ export class ZitadelIdpClient implements IdpClient {
         return "none";
       }
       step = null;
-      const to = user.email ?? identifier;
+      const to: MailRecipient = {
+        email: user.email ?? identifier,
+        account: { idpSubject: user.userId },
+      };
       // Fire-and-forget OFF the response path (mirroring the EARS-23 notice): SMTP
       // latency, a failover hop, or a total mailer outage (EARS-31) must never
       // differentiate the response or turn into a 500. The code WAS issued above,

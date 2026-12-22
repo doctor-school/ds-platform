@@ -4,6 +4,7 @@ import { REDIS_CLIENT_OPTIONS } from "../../outside-call/redis-options.js";
 import { loadEnv } from "../../config/env.schema.js";
 import { MailerModule } from "../../mailer/mailer.module.js";
 import { MAILER } from "../../mailer/mailer.types.js";
+import { MESSAGE_LOG } from "../../mailer/message-log.js";
 import { createIdpClient } from "./idp.factory.js";
 import { IDP_CLIENT } from "./idp.types.js";
 import { InMemoryOtpChallengeStore } from "./otp-challenge-store.fake.js";
@@ -58,7 +59,7 @@ import { DRIZZLE_DB } from "../../database/database.tokens.js";
     {
       provide: IDP_CLIENT,
       useFactory: createIdpClient,
-      inject: [OTP_CHALLENGE_STORE, MAILER, DRIZZLE_DB],
+      inject: [OTP_CHALLENGE_STORE, MAILER, DRIZZLE_DB, MESSAGE_LOG],
     },
   ],
   exports: [IDP_CLIENT],

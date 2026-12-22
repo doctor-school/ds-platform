@@ -85,6 +85,38 @@ export async function deleteEventFixture(
 }
 
 /**
+ * ADR-0016 design §2.22 (#4613) — the message log writes a row after the send
+ * it records, so one may still arrive during the teardown. The lock makes it
+ * wait: it is either deleted here or finds no user.
+ */
+async function deleteUserWithMessageLog(
+  pool: pg.Pool,
+  userId: string,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [
+      userId,
+    ]);
+    await client.query("DELETE FROM message_log WHERE person_id = $1", [
+      userId,
+    ]);
+    await client.query(
+      `DELETE FROM users WHERE id = $1
+         AND NOT EXISTS (SELECT 1 FROM learning_facts WHERE person_id = $1)`,
+      [userId],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
  * Remove one user fixture and everything that references it, selected by the
  * natural key the suite happens to hold (`email`, `phone` or `zitadel_sub`).
  */
@@ -126,10 +158,6 @@ export async function deleteUserFixture(
     // 024 EARS-10, EARS-63 (#4198) — an attended event leaves the doctor
     // learning facts, and that table refuses every DELETE. Such a user stays,
     // as the doctors of the learning suites do.
-    await pool.query(
-      `DELETE FROM users WHERE id = $1
-         AND NOT EXISTS (SELECT 1 FROM learning_facts WHERE person_id = $1)`,
-      [row.id],
-    );
+    await deleteUserWithMessageLog(pool, row.id);
   }
 }

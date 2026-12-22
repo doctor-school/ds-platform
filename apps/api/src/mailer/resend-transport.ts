@@ -5,6 +5,7 @@ import {
   type OutboundEmail,
   type ProbeResult,
   type RelayChannel,
+  type RelayReceipt,
   type SendOptions,
 } from "./relay-channel.js";
 export const RESEND_API_URL = "https://api.resend.com/emails";
@@ -54,12 +55,35 @@ function errorName(body: string): {
   }
 }
 
+/** The bound on reading the id of an accepted message. */
+export const RESEND_ID_DEADLINE_MS = 2_000;
+
+/** `id` of an accepted message, or `undefined`; never rejects, always releases the body. */
+async function acceptedId(
+  response: Response,
+  controller: AbortController,
+): Promise<string | undefined> {
+  const timer = setTimeout(() => controller.abort(), RESEND_ID_DEADLINE_MS);
+  try {
+    const { id } = JSON.parse(await response.text()) as { id?: unknown };
+    return typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
 /** One bounded HTTP attempt. Raw responses never leave the adapter. */
 export class ResendChannel implements RelayChannel {
-  readonly provider = "resend";
+  readonly provider = "resend" as const;
   constructor(private readonly config: ResendChannelConfig) {}
 
-  async send(message: OutboundEmail, options?: SendOptions): Promise<void> {
+  async send(
+    message: OutboundEmail,
+    options?: SendOptions,
+  ): Promise<RelayReceipt> {
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
@@ -69,6 +93,7 @@ export class ResendChannel implements RelayChannel {
       ),
     );
     let status: number | undefined;
+    let accepted = false;
     try {
       let response: Response;
       try {
@@ -108,8 +133,12 @@ export class ResendChannel implements RelayChannel {
           "ambiguous",
         );
       status = response.status;
-      // Acceptance is known from final headers; abort releases the unused body.
-      if (status >= 200 && status <= 299) return;
+      // Acceptance is known from final headers. The id is in the body, which is
+      // read off the send path under its own bound.
+      if (status >= 200 && status <= 299) {
+        accepted = true;
+        return { messageId: acceptedId(response, controller) };
+      }
       const code = String(status);
       if (status >= 500)
         throw new ChannelRejection(code, "HTTP server error", "ambiguous");
@@ -132,7 +161,7 @@ export class ResendChannel implements RelayChannel {
       );
     } finally {
       clearTimeout(timer);
-      controller.abort();
+      if (!accepted) controller.abort();
     }
   }
 

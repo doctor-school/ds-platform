@@ -1,3 +1,4 @@
+import { mailTo } from "./mailer.fake.js";
 import { describe, expect, it, vi } from "vitest";
 import { SmtpMailer, type TransportFactory } from "./smtp-mailer.js";
 
@@ -80,14 +81,22 @@ const REREG = { lifetime: "5m", passwordKept: true } as const;
 describe("SmtpMailer dual-transport flag gate (#209)", () => {
   it("EARS-23: when email-delivery-real is ON, system shall dispatch the re-registration mail via the real transport", async () => {
     const { mailer, rec } = buildMailer(() => true);
-    await mailer.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", REREG);
+    await mailer.sendReRegistrationCodeEmail(
+      mailTo(VALID_EMAIL),
+      "482916",
+      REREG,
+    );
     expect(rec.sends).toHaveLength(1);
     expect(rec.sends[0]?.host).toBe(realCfg.host);
   });
 
   it("EARS-23: when email-delivery-real is OFF (env default mailpit), system shall dispatch the re-registration mail via the Mailpit intercept transport", async () => {
     const { mailer, rec } = buildMailer(() => false);
-    await mailer.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", REREG);
+    await mailer.sendReRegistrationCodeEmail(
+      mailTo(VALID_EMAIL),
+      "482916",
+      REREG,
+    );
     expect(rec.sends).toHaveLength(1);
     expect(rec.sends[0]?.host).toBe(interceptCfg.host);
   });
@@ -95,9 +104,17 @@ describe("SmtpMailer dual-transport flag gate (#209)", () => {
   it("EARS-23: when the flag is read LIVE, a mid-session flip switches transport with no rebuild", async () => {
     let live = false;
     const { mailer, rec } = buildMailer(() => live);
-    await mailer.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", REREG);
+    await mailer.sendReRegistrationCodeEmail(
+      mailTo(VALID_EMAIL),
+      "482916",
+      REREG,
+    );
     live = true;
-    await mailer.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", REREG);
+    await mailer.sendReRegistrationCodeEmail(
+      mailTo(VALID_EMAIL),
+      "482916",
+      REREG,
+    );
     expect(rec.sends.map((s) => s.host)).toEqual([
       interceptCfg.host,
       realCfg.host,
@@ -108,14 +125,18 @@ describe("SmtpMailer dual-transport flag gate (#209)", () => {
     const warn = vi.fn();
     const { mailer, rec } = buildMailer(() => true, { real: undefined, warn });
     await expect(
-      mailer.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", REREG),
+      mailer.sendReRegistrationCodeEmail(mailTo(VALID_EMAIL), "482916", REREG),
     ).rejects.toThrow(/configuration/);
     expect(rec.sends).toHaveLength(0);
   });
 
   it("EARS-23: derives secure=true for the real transport on port 465", async () => {
     const { mailer, rec } = buildMailer(() => true);
-    await mailer.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", REREG);
+    await mailer.sendReRegistrationCodeEmail(
+      mailTo(VALID_EMAIL),
+      "482916",
+      REREG,
+    );
     const realTransport = rec.created.find((c) => c.host === realCfg.host);
     expect(realTransport?.secure).toBe(true);
   });
@@ -123,7 +144,7 @@ describe("SmtpMailer dual-transport flag gate (#209)", () => {
   it("EARS-23: rejects an invalid email before any transport decision (parity)", async () => {
     const { mailer, rec } = buildMailer(() => true);
     await expect(
-      mailer.sendReRegistrationCodeEmail("no-at-sign", "482916", REREG),
+      mailer.sendReRegistrationCodeEmail(mailTo("no-at-sign"), "482916", REREG),
     ).rejects.toThrow();
     expect(rec.sends).toHaveLength(0);
   });
@@ -139,7 +160,7 @@ describe("SmtpMailer dual-transport flag gate (#209)", () => {
       transportFactory: rec.factory,
     });
     await expect(
-      mailer.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", REREG),
+      mailer.sendReRegistrationCodeEmail(mailTo(VALID_EMAIL), "482916", REREG),
     ).rejects.toThrow(/configuration/);
     expect(rec.sends).toHaveLength(0);
   });
@@ -199,7 +220,7 @@ describe("SmtpMailer code-only credential emails (003 EARS-29/30)", () => {
   it("EARS-29: sendVerificationCodeEmail dispatches the §13.3 artifact — code-led subject, unbroken token, zero links", async () => {
     const { factory, messages } = messageFactory();
     const mailer = buildCodeMailer({ factory });
-    await mailer.sendVerificationCodeEmail(VALID_EMAIL, CODE);
+    await mailer.sendVerificationCodeEmail(mailTo(VALID_EMAIL), CODE);
     expect(messages).toHaveLength(1);
     const m = messages[0]!;
     expect(m.to).toBe(VALID_EMAIL);
@@ -212,7 +233,7 @@ describe("SmtpMailer code-only credential emails (003 EARS-29/30)", () => {
   it("EARS-29: sendPasswordResetCodeEmail dispatches the §13.4 artifact — code-led subject, unbroken token, zero links", async () => {
     const { factory, messages } = messageFactory();
     const mailer = buildCodeMailer({ factory });
-    await mailer.sendPasswordResetCodeEmail(VALID_EMAIL, CODE);
+    await mailer.sendPasswordResetCodeEmail(mailTo(VALID_EMAIL), CODE);
     expect(messages).toHaveLength(1);
     const m = messages[0]!;
     expect(m.subject).toBe(`${CODE} — код сброса пароля Doctor.School`);
@@ -225,13 +246,13 @@ describe("SmtpMailer code-only credential emails (003 EARS-29/30)", () => {
     const { factory, messages } = messageFactory();
     const mailer = buildCodeMailer({ factory });
     await expect(
-      mailer.sendVerificationCodeEmail("no-at-sign", CODE),
+      mailer.sendVerificationCodeEmail(mailTo("no-at-sign"), CODE),
     ).rejects.toThrow();
     await expect(
-      mailer.sendVerificationCodeEmail(VALID_EMAIL, ""),
+      mailer.sendVerificationCodeEmail(mailTo(VALID_EMAIL), ""),
     ).rejects.toThrow();
     await expect(
-      mailer.sendPasswordResetCodeEmail(VALID_EMAIL, "  "),
+      mailer.sendPasswordResetCodeEmail(mailTo(VALID_EMAIL), "  "),
     ).rejects.toThrow();
     expect(messages).toHaveLength(0);
   });
@@ -247,7 +268,7 @@ describe("SmtpMailer code-only credential emails (003 EARS-29/30)", () => {
     const mailer = buildCodeMailer({ factory, warn });
     let thrown: unknown;
     try {
-      await mailer.sendVerificationCodeEmail(VALID_EMAIL, CODE);
+      await mailer.sendVerificationCodeEmail(mailTo(VALID_EMAIL), CODE);
     } catch (err) {
       thrown = err;
     }
@@ -263,11 +284,13 @@ describe("SmtpMailer code-only credential emails (003 EARS-29/30)", () => {
     const { factory } = messageFactory(() => new Error(`boom ${CODE} boom`));
     const mailer = buildCodeMailer({ factory });
     await expect(
-      mailer.sendPasswordResetCodeEmail(VALID_EMAIL, CODE),
+      mailer.sendPasswordResetCodeEmail(mailTo(VALID_EMAIL), CODE),
     ).rejects.toThrow();
-    await mailer.sendPasswordResetCodeEmail(VALID_EMAIL, CODE).catch((e) => {
-      expect((e as Error).message).not.toContain(CODE);
-    });
+    await mailer
+      .sendPasswordResetCodeEmail(mailTo(VALID_EMAIL), CODE)
+      .catch((e) => {
+        expect((e as Error).message).not.toContain(CODE);
+      });
   });
 
   it("EARS-30: the host-unset configuration failure carries no code", async () => {
@@ -281,7 +304,7 @@ describe("SmtpMailer code-only credential emails (003 EARS-29/30)", () => {
       transportFactory: rec.factory,
     });
     await expect(
-      mailer.sendVerificationCodeEmail(VALID_EMAIL, CODE),
+      mailer.sendVerificationCodeEmail(mailTo(VALID_EMAIL), CODE),
     ).rejects.toThrow(/configuration/);
     for (const call of warn.mock.calls) {
       expect(String(call[0])).not.toContain(CODE);
@@ -313,9 +336,10 @@ describe("shared existing transactional layout (#2171)", () => {
           },
         }),
       });
-      for (const method of methods) await mailer[method](VALID_EMAIL, "482916");
+      for (const method of methods)
+        await mailer[method](mailTo(VALID_EMAIL), "482916");
       // 003 EARS-23: the re-registration code mail rides the same layout.
-      await mailer.sendReRegistrationCodeEmail(VALID_EMAIL, "482916", {
+      await mailer.sendReRegistrationCodeEmail(mailTo(VALID_EMAIL), "482916", {
         lifetime: "5m",
         passwordKept: true,
       });
@@ -386,7 +410,8 @@ describe("shared existing transactional layout (#2171)", () => {
         },
       },
     });
-    for (const method of methods) await mailer[method](VALID_EMAIL, "482916");
+    for (const method of methods)
+      await mailer[method](mailTo(VALID_EMAIL), "482916");
     expect(fallback).toHaveLength(4);
     fallback.forEach((message, i) => {
       expect(message.from).toBe("Doctor.School <fallback@doctor.school>");

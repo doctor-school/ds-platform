@@ -221,6 +221,7 @@ export class CongressSubmissionReminderService {
       try {
         await this.mailer.sendCongressSubmissionReminder({
           email: emailOf.get(userId) ?? "",
+          account: { userId },
           kindGenitivePlural: CONGRESS_SUBMISSION_KIND_GENITIVE_PLURAL[kind],
           titles: drafts.map((d) => d.title),
           closesAt: drafts[0]!.closesAt,

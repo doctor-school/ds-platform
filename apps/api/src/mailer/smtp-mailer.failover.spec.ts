@@ -1,3 +1,4 @@
+import { mailTo } from "./mailer.fake.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { register } from "prom-client";
 import { ChannelRejection } from "./relay-channel.js";
@@ -171,7 +172,7 @@ function chain(opts: Options = {}) {
 }
 
 const send = (m: SmtpMailer, code = "ABC123") =>
-  m.sendVerificationCodeEmail("doctor@example.com", code);
+  m.sendVerificationCodeEmail(mailTo("doctor@example.com"), code);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -297,27 +298,27 @@ describe("003 EARS-31 Postbox → mail.ru → Resend chain (design §14.3)", () 
     {
       family: "verification code",
       sendCode: (m, code) =>
-        m.sendVerificationCodeEmail("doctor@example.com", code),
+        m.sendVerificationCodeEmail(mailTo("doctor@example.com"), code),
     },
     {
       family: "password-reset code",
       sendCode: (m, code) =>
-        m.sendPasswordResetCodeEmail("doctor@example.com", code),
+        m.sendPasswordResetCodeEmail(mailTo("doctor@example.com"), code),
     },
     {
       family: "login code (5 min)",
       sendCode: (m, code) =>
-        m.sendLoginCodeEmail("doctor@example.com", code, "5m"),
+        m.sendLoginCodeEmail(mailTo("doctor@example.com"), code, "5m"),
     },
     {
       family: "login code (1 h hand-off)",
       sendCode: (m, code) =>
-        m.sendLoginCodeEmail("doctor@example.com", code, "1h"),
+        m.sendLoginCodeEmail(mailTo("doctor@example.com"), code, "1h"),
     },
     {
       family: "re-registration code",
       sendCode: (m, code) =>
-        m.sendReRegistrationCodeEmail("doctor@example.com", code, {
+        m.sendReRegistrationCodeEmail(mailTo("doctor@example.com"), code, {
           lifetime: "1h",
           passwordKept: true,
         }),
@@ -363,7 +364,7 @@ describe("003 EARS-31 Postbox → mail.ru → Resend chain (design §14.3)", () 
       resend: { status: 429, body: '{"message":"LGN482 doctor@example.com"}' },
     });
     const err = (await f.mailer
-      .sendLoginCodeEmail("doctor@example.com", "LGN482")
+      .sendLoginCodeEmail(mailTo("doctor@example.com"), "LGN482")
       .catch((e: unknown) => e)) as Error;
     expect(err).toBeInstanceOf(Error);
     expect(err.message).toMatch(/exhausted.*postbox=451 4\.7\.1.*resend=429/);

@@ -246,7 +246,10 @@ export class PhoneConfirmationService {
     // EARS-52: fire-and-forget; a mailer failure never alters the response.
     if (account.email) {
       this.mailer
-        .sendPhoneConfirmedNotice(account.email, new Date())
+        .sendPhoneConfirmedNotice(
+          { email: account.email, account: { idpSubject: sub } },
+          new Date(),
+        )
         .catch((err: unknown) =>
           this.logger.warn(
             `phone-confirmed notice failed: ${(err as Error).name}`,

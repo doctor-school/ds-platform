@@ -10,8 +10,17 @@ import {
   type EventRescheduledNoticeRequest,
   type ApplicationReceiptRequest,
   type Mailer,
+  type MailRecipient,
 } from "./mailer.types.js";
 import type { CodeLifetime, ReRegistrationCopyInput } from "./code-emails.js";
+
+/** A test recipient; with no account named, a mail that belongs to nobody's log. */
+export function mailTo(
+  email: string,
+  account: MailRecipient["account"] = null,
+): MailRecipient {
+  return { email, account };
+}
 
 /**
  * In-memory {@link Mailer} — the unit-test double. Records every accepted send so
@@ -61,8 +70,9 @@ export class FakeMailer implements Mailer {
   /** When set, the NEXT receipt rejects with it (033 EARS-12). */
   private nextApplicationReceiptFailure: Error | undefined;
   /** Every accepted 023 EARS-7 school-opened notice, in order. */
-  readonly schoolOpenedNotices: Array<SchoolOpenedNoticeRequest & { to: string }> =
-    [];
+  readonly schoolOpenedNotices: Array<
+    SchoolOpenedNoticeRequest & { to: string }
+  > = [];
   /** When set, the NEXT school-opened notice rejects with it (023 EARS-7). */
   private nextSchoolOpenedFailure: Error | undefined;
   /** While set, every school-opened notice waits on it (023 EARS-7). */
@@ -128,62 +138,68 @@ export class FakeMailer implements Mailer {
   // `async` so the parity guard's rejection is delivered as a rejected promise
   // (like the real adapter's `async` method), never a synchronous throw — the two
   // adapters must be indistinguishable to a caller, including in error shape.
-  async sendAdminLockoutNotice(email: string): Promise<void> {
-    assertSendableEmail(email);
-    this.adminLockoutNotices.push(email.trim().toLowerCase());
+  async sendAdminLockoutNotice(to: MailRecipient): Promise<void> {
+    assertSendableEmail(to.email);
+    this.adminLockoutNotices.push(to.email.trim().toLowerCase());
   }
 
-  async sendPhoneConfirmedNotice(email: string, at: Date): Promise<void> {
-    assertSendableEmail(email);
-    this.phoneConfirmedNotices.push({ to: email.trim().toLowerCase(), at });
+  async sendPhoneConfirmedNotice(to: MailRecipient, at: Date): Promise<void> {
+    assertSendableEmail(to.email);
+    this.phoneConfirmedNotices.push({ to: to.email.trim().toLowerCase(), at });
   }
 
-  async sendVerificationCodeEmail(email: string, code: string): Promise<void> {
-    assertSendableEmail(email);
+  async sendVerificationCodeEmail(
+    to: MailRecipient,
+    code: string,
+  ): Promise<void> {
+    assertSendableEmail(to.email);
     assertSendableCode(code);
     if (this.nextCodeSendFailure) throw this.nextCodeSendFailure;
     this.verificationCodeEmails.push({
-      to: email.trim().toLowerCase(),
+      to: to.email.trim().toLowerCase(),
       code,
     });
   }
 
   async sendLoginCodeEmail(
-    email: string,
+    to: MailRecipient,
     code: string,
     lifetime: CodeLifetime = "5m",
   ): Promise<void> {
-    assertSendableEmail(email);
+    assertSendableEmail(to.email);
     assertSendableCode(code);
     if (this.nextCodeSendFailure) throw this.nextCodeSendFailure;
     this.loginCodeEmails.push({
-      to: email.trim().toLowerCase(),
+      to: to.email.trim().toLowerCase(),
       code,
       lifetime,
     });
   }
 
   async sendReRegistrationCodeEmail(
-    email: string,
+    to: MailRecipient,
     code: string,
     input: ReRegistrationCopyInput,
   ): Promise<void> {
-    assertSendableEmail(email);
+    assertSendableEmail(to.email);
     assertSendableCode(code);
     if (this.nextCodeSendFailure) throw this.nextCodeSendFailure;
     this.reRegistrationCodeEmails.push({
-      to: email.trim().toLowerCase(),
+      to: to.email.trim().toLowerCase(),
       code,
       ...input,
     });
   }
 
-  async sendPasswordResetCodeEmail(email: string, code: string): Promise<void> {
-    assertSendableEmail(email);
+  async sendPasswordResetCodeEmail(
+    to: MailRecipient,
+    code: string,
+  ): Promise<void> {
+    assertSendableEmail(to.email);
     assertSendableCode(code);
     if (this.nextCodeSendFailure) throw this.nextCodeSendFailure;
     this.passwordResetCodeEmails.push({
-      to: email.trim().toLowerCase(),
+      to: to.email.trim().toLowerCase(),
       code,
     });
   }
@@ -280,7 +296,9 @@ export class FakeMailer implements Mailer {
     this.nextApplicationReceiptFailure = error;
   }
 
-  async sendApplicationReceipt(input: ApplicationReceiptRequest): Promise<void> {
+  async sendApplicationReceipt(
+    input: ApplicationReceiptRequest,
+  ): Promise<void> {
     assertSendableEmail(input.email);
     if (this.nextApplicationReceiptFailure) {
       const failure = this.nextApplicationReceiptFailure;
@@ -294,7 +312,9 @@ export class FakeMailer implements Mailer {
     return Promise.resolve();
   }
 
-  async sendSchoolOpenedNotice(input: SchoolOpenedNoticeRequest): Promise<void> {
+  async sendSchoolOpenedNotice(
+    input: SchoolOpenedNoticeRequest,
+  ): Promise<void> {
     assertSendableEmail(input.email);
     if (this.schoolOpenedHold) await this.schoolOpenedHold;
     if (this.nextSchoolOpenedFailure) {

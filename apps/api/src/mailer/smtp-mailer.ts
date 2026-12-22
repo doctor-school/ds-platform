@@ -1,3 +1,4 @@
+import type { MessageFailureClass, MessageProvider } from "@ds/db";
 import { emailSender } from "./email-layout.js";
 import {
   adminLockoutMessage,
@@ -40,13 +41,17 @@ import {
   type ApplicationReceiptRequest,
   type CongressSubmissionReminderRequest,
   type Mailer,
+  type MailRecipient,
 } from "./mailer.types.js";
+import { type MessageLog, recordMessage } from "./message-log.js";
+import { MAIL_TEMPLATES, type MailTemplate } from "./message-templates.js";
 import type { ChannelReadiness, ReadinessState } from "./mailer-readiness.js";
 import {
   ChannelRejection,
   type OutboundEmail,
   type ProbeResult,
   type RelayChannel,
+  type RelayReceipt,
   type SendOptions,
 } from "./relay-channel.js";
 import {
@@ -103,6 +108,8 @@ export interface SmtpMailerConfig {
   fallback?: FallbackSmtpTransportConfig | undefined;
   resend?: ResendChannelConfig | undefined;
   observability?: RelayObservability | undefined;
+  /** One row per finished send (ADR-0016 design §2.22); absent ⇒ nothing is logged. */
+  messageLog?: MessageLog | undefined;
   isEnabled: () => boolean;
   synthetic?: SyntheticSuppression | undefined;
   transportFactory?: TransportFactory | undefined;
@@ -194,60 +201,62 @@ export class SmtpMailer implements Mailer {
     this.observability =
       config.observability ?? new DefaultRelayObservability();
   }
-  async sendAdminLockoutNotice(email: string): Promise<void> {
-    assertSendableEmail(email);
-    await this.dispatch(email, adminLockoutMessage(), "admin-lockout notice");
+  async sendAdminLockoutNotice(to: MailRecipient): Promise<void> {
+    assertSendableEmail(to.email);
+    await this.dispatch(to, adminLockoutMessage(), "admin-lockout.v1");
   }
-  async sendPhoneConfirmedNotice(email: string, at: Date): Promise<void> {
-    assertSendableEmail(email);
+  async sendPhoneConfirmedNotice(to: MailRecipient, at: Date): Promise<void> {
+    assertSendableEmail(to.email);
     await this.dispatch(
-      email,
+      to,
       phoneConfirmedNoticeMessage(at),
-      "phone-confirmed notice",
+      "phone-confirmed.v1",
     );
   }
-  async sendVerificationCodeEmail(email: string, code: string): Promise<void> {
-    assertSendableEmail(email);
+  async sendVerificationCodeEmail(
+    to: MailRecipient,
+    code: string,
+  ): Promise<void> {
+    assertSendableEmail(to.email);
     assertSendableCode(code);
     await this.dispatch(
-      email,
+      to,
       verificationCodeEmail(code),
-      "verification-code email",
+      "verification-code.v1",
     );
   }
-  async sendPasswordResetCodeEmail(email: string, code: string): Promise<void> {
-    assertSendableEmail(email);
+  async sendPasswordResetCodeEmail(
+    to: MailRecipient,
+    code: string,
+  ): Promise<void> {
+    assertSendableEmail(to.email);
     assertSendableCode(code);
     await this.dispatch(
-      email,
+      to,
       passwordResetCodeEmail(code),
-      "password-reset-code email",
+      "password-reset-code.v1",
     );
   }
   async sendLoginCodeEmail(
-    email: string,
+    to: MailRecipient,
     code: string,
     lifetime: CodeLifetime = "5m",
   ): Promise<void> {
-    assertSendableEmail(email);
+    assertSendableEmail(to.email);
     assertSendableCode(code);
-    await this.dispatch(
-      email,
-      loginCodeEmail(code, lifetime),
-      "login-code email",
-    );
+    await this.dispatch(to, loginCodeEmail(code, lifetime), "login-code.v1");
   }
   async sendReRegistrationCodeEmail(
-    email: string,
+    to: MailRecipient,
     code: string,
     input: ReRegistrationCopyInput,
   ): Promise<void> {
-    assertSendableEmail(email);
+    assertSendableEmail(to.email);
     assertSendableCode(code);
     await this.dispatch(
-      email,
+      to,
       reRegistrationCodeEmail(code, input),
-      "re-registration code email",
+      "re-registration-code.v1",
     );
   }
   async sendCongressRegistrationConfirmation(
@@ -255,13 +264,13 @@ export class SmtpMailer implements Mailer {
   ): Promise<void> {
     assertSendableEmail(input.email);
     await this.dispatch(
-      input.email,
+      input,
       congressConfirmationMessage({
         eventTitle: input.eventTitle,
         eventDate: formatCongressEventDate(input.eventStartsAt),
         eventVenue: input.eventVenue,
       }),
-      "congress registration confirmation",
+      "congress-confirmation.v1",
     );
   }
   async sendCongressSubmissionReceipt(
@@ -269,33 +278,37 @@ export class SmtpMailer implements Mailer {
   ): Promise<void> {
     assertSendableEmail(input.email);
     await this.dispatch(
-      input.email,
+      input,
       congressSubmissionReceiptMessage({
         title: input.title,
         kindLabel: input.kindLabel,
         eventTitle: input.eventTitle,
       }),
-      "congress submission receipt",
+      "congress-submission-receipt.v1",
     );
   }
-  async sendApplicationReceipt(input: ApplicationReceiptRequest): Promise<void> {
+  async sendApplicationReceipt(
+    input: ApplicationReceiptRequest,
+  ): Promise<void> {
     assertSendableEmail(input.email);
     await this.dispatch(
-      input.email,
+      input,
       applicationReceiptMessage(input.projectsUrl),
-      "application receipt",
+      "application-receipt.v1",
     );
   }
-  async sendSchoolOpenedNotice(input: SchoolOpenedNoticeRequest): Promise<void> {
+  async sendSchoolOpenedNotice(
+    input: SchoolOpenedNoticeRequest,
+  ): Promise<void> {
     assertSendableEmail(input.email);
     await this.dispatch(
-      input.email,
+      input,
       schoolOpenedMessage({
         schoolTitle: input.schoolTitle,
         courseTitle: input.courseTitle,
         schoolUrl: input.schoolUrl,
       }),
-      "school-opened notice",
+      "school-opened.v1",
     );
   }
   async sendEventRescheduledNotice(
@@ -303,14 +316,14 @@ export class SmtpMailer implements Mailer {
   ): Promise<void> {
     assertSendableEmail(input.email);
     await this.dispatch(
-      input.email,
+      input,
       eventRescheduledMessage({
         eventTitle: input.eventTitle,
         previousStartsAt: input.previousStartsAt,
         startsAt: input.startsAt,
         eventUrl: input.eventUrl,
       }),
-      "event-rescheduled notice",
+      "event-rescheduled.v1",
     );
   }
   async sendEventCancelledNotice(
@@ -318,14 +331,14 @@ export class SmtpMailer implements Mailer {
   ): Promise<void> {
     assertSendableEmail(input.email);
     await this.dispatch(
-      input.email,
+      input,
       eventCancelledMessage({
         eventTitle: input.eventTitle,
         startsAt: input.startsAt,
         publicText: input.publicText,
         eventUrl: input.eventUrl,
       }),
-      "event-cancelled notice",
+      "event-cancelled.v1",
     );
   }
   async sendCongressSubmissionDecision(
@@ -333,9 +346,9 @@ export class SmtpMailer implements Mailer {
   ): Promise<void> {
     assertSendableEmail(input.email);
     await this.dispatch(
-      input.email,
+      input,
       congressSubmissionDecisionMessage(decisionContent(input)),
-      "congress submission decision",
+      DECISION_TEMPLATES[input.letter],
     );
   }
   async sendCongressSubmissionReminder(
@@ -343,13 +356,13 @@ export class SmtpMailer implements Mailer {
   ): Promise<void> {
     assertSendableEmail(input.email);
     await this.dispatch(
-      input.email,
+      input,
       congressSubmissionReminderMessage({
         kindGenitivePlural: input.kindGenitivePlural,
         titles: input.titles,
         lastDay: formatClosingLastDay(input.closesAt),
       }),
-      "congress submission reminder",
+      "congress-submission-reminder.v1",
     );
   }
 
@@ -442,11 +455,27 @@ export class SmtpMailer implements Mailer {
   }
 
   private async dispatch(
-    to: string,
+    recipient: MailRecipient,
     message: Omit<OutboundEmail, "to">,
-    context: string,
+    template: MailTemplate,
   ): Promise<void> {
+    const { email: to, account } = recipient;
+    const context = MAIL_TEMPLATES[template];
+    // A suppressed synthetic send was never sent: it has its own counter
+    // (003 EARS-33) and no message-log row.
     if (this.config.synthetic?.suppress("email", to)) return;
+    const logFailure = (
+      failureClass: MessageFailureClass,
+      provider?: MessageProvider | undefined,
+    ): void =>
+      recordMessage(this.config.messageLog, {
+        account,
+        channel: "email",
+        template,
+        status: "failed",
+        provider,
+        failureClass,
+      });
     const real = this.config.isEnabled();
     const factory = this.config.transportFactory ?? boundedSmtpFactory;
     let chain: RealChain;
@@ -468,6 +497,7 @@ export class SmtpMailer implements Mailer {
         context,
         provider: real ? safeProvider(this.config.real?.provider) : "mailpit",
       });
+      logFailure("configuration");
       throw new MailerConfigurationError();
     }
     // Composed once by the caller; every channel receives this same object.
@@ -483,7 +513,7 @@ export class SmtpMailer implements Mailer {
         break;
       }
       try {
-        await channel.send(outbound, { deadlineMs: remaining });
+        const receipt = await channel.send(outbound, { deadlineMs: remaining });
         const attempt: RelayAttempt = {
           provider: channel.provider,
           outcome: "accepted",
@@ -496,6 +526,14 @@ export class SmtpMailer implements Mailer {
           outcome: `accepted-by-${channel.provider}`,
           skipped: chain.skipped,
           attempts,
+        });
+        recordMessage(this.config.messageLog, {
+          account,
+          channel: "email",
+          template,
+          status: "sent",
+          provider: channel.provider,
+          providerMessageId: receipt.messageId,
         });
         return;
       } catch (err) {
@@ -535,6 +573,7 @@ export class SmtpMailer implements Mailer {
       skipped: chain.skipped,
       attempts,
     });
+    logFailure(failureClassOf(outcome), attempts.at(-1)?.provider);
     // Deliberately construct outside the catch: provider errors may embed secrets
     // in properties and cannot safely be retained as Error.cause.
     throw new Error(
@@ -542,6 +581,29 @@ export class SmtpMailer implements Mailer {
     );
   }
 }
+/** The message-log class of a chain that ended without an acceptance. */
+function failureClassOf(outcome: ChainOutcome): MessageFailureClass {
+  switch (outcome) {
+    case "stopped-recipient-permanent":
+      return "recipient-permanent";
+    case "stopped-ambiguous":
+      return "ambiguous";
+    case "stopped-budget":
+      return "budget";
+    default:
+      return "exhausted";
+  }
+}
+/** 046 EARS-29, EARS-35 — each letter is its own text, so its own template. */
+const DECISION_TEMPLATES = {
+  accepted: "congress-submission-accepted.v1",
+  rejected: "congress-submission-rejected.v1",
+  needs_revision: "congress-submission-needs-revision.v1",
+  revision_extended: "congress-submission-revision-extended.v1",
+} as const satisfies Record<
+  CongressSubmissionDecisionRequest["letter"],
+  MailTemplate
+>;
 function safeProvider(provider: string | undefined): string {
   return provider === "postbox" || provider === "mail.ru"
     ? provider
@@ -549,11 +611,14 @@ function safeProvider(provider: string | undefined): string {
 }
 class SmtpChannel implements RelayChannel {
   constructor(
-    readonly provider: string,
+    readonly provider: MessageProvider,
     private readonly transport: SmtpTransport,
     private readonly from: string,
   ) {}
-  async send(message: OutboundEmail, options?: SendOptions): Promise<void> {
+  async send(
+    message: OutboundEmail,
+    options?: SendOptions,
+  ): Promise<RelayReceipt> {
     let info: unknown;
     try {
       info = await this.transport.sendMail(
@@ -566,6 +631,7 @@ class SmtpChannel implements RelayChannel {
     }
     const rejection = classifySmtpResult(info);
     if (rejection) throw rejection;
+    return { messageId: messageIdOf(info) };
   }
   async probe(): Promise<ProbeResult> {
     if (!this.transport.verify) return "probe-failed";
@@ -577,8 +643,17 @@ class SmtpChannel implements RelayChannel {
     }
   }
 }
+/**
+ * The `Message-ID` header the accepted message carried — what a later bounce
+ * quotes. Anything not shaped as one is dropped, never logged as is.
+ */
+function messageIdOf(info: unknown): string | undefined {
+  const id = (info as { messageId?: unknown } | undefined)?.messageId;
+  if (typeof id !== "string" || id.length > 255) return undefined;
+  return /^<([\w.+-]+@[\w.-]+)>$/.exec(id)?.[1];
+}
 function buildSmtpChannel(
-  provider: string,
+  provider: MessageProvider,
   cfg: SmtpTransportConfig,
   factory: TransportFactory,
 ): RelayChannel {

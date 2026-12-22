@@ -2847,7 +2847,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       expect(resend).toHaveBeenCalledExactlyOnceWith(address);
       expect(issue).toHaveBeenCalledExactlyOnceWith(address);
       expect(await issue.mock.results[0]!.value).toBe(true);
-      expect(mail).toHaveBeenCalledExactlyOnceWith(address, FAKE_VALID_CODE);
+      expect(mail).toHaveBeenCalledExactlyOnceWith(
+        {
+          email: address,
+          account: { idpSubject: pending.rows[0]!.zitadel_sub },
+        },
+        FAKE_VALID_CODE,
+      );
       for (const spy of spies.slice(3)) expect(spy).not.toHaveBeenCalled();
       expect([...jar.values]).toEqual(cookies);
       expect(await state.getForm(formId)).toEqual(binding);

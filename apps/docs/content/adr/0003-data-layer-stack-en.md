@@ -66,7 +66,7 @@ Crypto-shred compatibility: purpose-separated DEKs (ADR-0009 §5) live in ADR-00
 
 ### 2. Partitioning: **declarative monthly partitioning from v1 for append-only tables**
 
-Partition by month: `ledger`, `audit_log`, `events_log`, `notifications`, `ai_pipeline_jobs`. Not partitioned in v1: `users`, `courses`, `lessons`, `progress` — overhead does not pay off until >10M rows in the table.
+Partition by month: `ledger`, `audit_log`, `events_log`, `message_log`, `ai_pipeline_jobs`. Not partitioned in v1: `users`, `courses`, `lessons`, `progress` — overhead does not pay off until >10M rows in the table.
 
 **Goal of partitioning from v1** — avoid a retroactive repaint as the system grows: the partition is already in place, and partition pruning keeps high-volume queries and maintenance bounded. Partitioning is not a deletion mechanism: no data-bearing partition is retention-dropped. Expired records remain as lifecycle tombstones or immutable append-only rows.
 

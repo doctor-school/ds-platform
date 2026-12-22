@@ -27,7 +27,7 @@ import {
   SECTION_HEADING,
 } from "@/components/admin-card-layout";
 import { AttendanceCell } from "@/components/attendance-cell";
-import { congressDayLongLabel } from "@/lib/congress-roster";
+import { congressDayLongLabel, formatRosterDay } from "@/lib/congress-roster";
 import { formatMskDateTime } from "@/lib/msk";
 import {
   consentPurposeKey,
@@ -213,7 +213,7 @@ function ParticipantMeta({ card }: { card: CongressParticipantCard }) {
  * the questionnaire, the consent and the letter; the per-day mark history —
  * secondary — collapsed at the end.
  */
-function CardFacts({
+export function CardFacts({
   card,
   eventId,
   onMarked,
@@ -264,11 +264,19 @@ function CardFacts({
               key={card.registrationId}
               eventId={eventId}
               registrationId={card.registrationId}
-              days={card.attendance.map((day) => day.day)}
+              days={card.attendance.flatMap((day) =>
+                day.former ? [] : [day.day],
+              )}
               attendance={card.attendance.flatMap((day) =>
                 day.present === null
                   ? []
-                  : [{ day: day.day, present: day.present }],
+                  : [
+                      {
+                        day: day.day,
+                        present: day.present,
+                        former: day.former,
+                      },
+                    ],
               )}
               onMarked={onMarked}
               onForbidden={onForbidden}
@@ -392,7 +400,11 @@ function DayHistory({ day }: { day: CongressParticipantDay }) {
       className="flex flex-col gap-1"
       data-testid={`participant-card-history-${day.day}`}
     >
-      <h4 className={SECONDARY}>{congressDayLongLabel(day.day)}</h4>
+      <h4 className={SECONDARY}>
+        {day.former
+          ? t("historyFormerDay", { date: formatRosterDay(day.day) })
+          : congressDayLongLabel(day.day)}
+      </h4>
       {day.history.length === 0 ? (
         <p className="text-sm text-foreground">{t("historyEmpty")}</p>
       ) : (

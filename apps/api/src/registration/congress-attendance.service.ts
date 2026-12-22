@@ -101,6 +101,9 @@ export class CongressAttendanceService {
    * Set `registrationId`'s attendance on `day`, one of the event's days. A
    * registration that is not one of `eventKey`'s — or an event that does not
    * exist — is the same 404.
+   *
+   * On a day the event no longer has, a stored mark can only be cleared; to set
+   * one, or to clear a day that never had one, is the 422.
    */
   async mark(
     eventKey: string,
@@ -110,7 +113,11 @@ export class CongressAttendanceService {
   ): Promise<CongressAttendanceResponse> {
     const found = await this.findEventWithDays(eventKey);
     if (!found) throw new NotFoundException("registration not found");
-    this.assertEventDay(day, found.days);
+    const clearsFormerDay =
+      !present &&
+      !found.days.includes(day) &&
+      (await this.repo.hasAttendanceMark(found.event.id, registrationId, day));
+    if (!clearsFormerDay) this.assertEventDay(day, found.days);
     const stored = await this.repo.setAttendance(
       found.event.id,
       registrationId,

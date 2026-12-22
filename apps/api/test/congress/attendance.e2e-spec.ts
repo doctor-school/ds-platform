@@ -67,6 +67,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const eventMidnight = randomUUID();
     const slugNight = `att-night-${eventNight.slice(0, 8)}`;
     const slugMidnight = `att-midnight-${eventMidnight.slice(0, 8)}`;
+    /** An ordinary two-day event that is moved after its marks were made. */
+    const eventMoved = randomUUID();
+    const slugMoved = `att-moved-${eventMoved.slice(0, 8)}`;
     const createdEmails: string[] = [];
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -275,6 +278,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "2027-05-12T18:00:00.000Z",
         180,
       );
+      await insertEvent(
+        eventMoved,
+        slugMoved,
+        "Перенесённый семинар",
+        "2027-06-01T09:00:00.000Z",
+        1440,
+      );
 
       registrarA = await adminPrincipal(
         "att-registrar-a",
@@ -301,6 +311,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await deleteEventFixture(pool, eventB);
         await deleteEventFixture(pool, eventNight);
         await deleteEventFixture(pool, eventMidnight);
+        await deleteEventFixture(pool, eventMoved);
       }
       if (app) await app.close();
       if (daysBefore === undefined)
@@ -780,6 +791,164 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         true,
       );
       expect(elsewhere.statusCode, elsewhere.body).toBe(403);
+    });
+
+    // #4880 — a mark outlives the day it was made for when the event is moved.
+    const JUNE_1 = "2027-06-01";
+    const JUNE_2 = "2027-06-02";
+    const JUNE_9 = "2027-06-09";
+    let moved: string;
+
+    /** The registrant's `event-attended` facts of the moved event, by kind. */
+    async function attendedFacts(registrationId: string) {
+      const { rows } = await pool.query<{ kind: string }>(
+        `SELECT f.kind FROM learning_facts f
+           JOIN registrations r ON r.user_id = f.person_id
+          WHERE r.id = $1 AND f.item_ref = $2
+          ORDER BY f.kind`,
+        [registrationId, eventMoved],
+      );
+      return rows.map((r) => r.kind);
+    }
+
+    async function movedRow(registrationId: string) {
+      const page = CongressRosterListSchema.parse(
+        (await roster(admin.headers, "", slugMoved)).json(),
+      );
+      return {
+        days: page.congressDays,
+        attendance: page.items.find((r) => r.registrationId === registrationId)
+          ?.attendance,
+      };
+    }
+
+    it("044 EARS-34.17: after the event is moved the list and the card show the marks on its former days, flagged, and an unmarked registrant's row has only the event's days", async () => {
+      moved = await deskEntry(admin.headers, slugMoved, "Перенесённая");
+      const plain = await deskEntry(admin.headers, slugMoved, "Обычная");
+      for (const day of [JUNE_2, JUNE_1]) {
+        const set = await mark(admin.headers, slugMoved, moved, day, true);
+        expect(set.statusCode, set.body).toBe(200);
+      }
+      await pool.query(
+        "UPDATE events SET starts_at = '2027-06-09T09:00:00.000Z', duration_min = 60 WHERE id = $1",
+        [eventMoved],
+      );
+
+      expect(await movedRow(moved)).toEqual({
+        days: [JUNE_9],
+        attendance: [
+          { day: JUNE_9, present: false },
+          { day: JUNE_1, present: true, former: true },
+          { day: JUNE_2, present: true, former: true },
+        ],
+      });
+      expect((await movedRow(plain)).attendance).toEqual([
+        { day: JUNE_9, present: false },
+      ]);
+      const opened = await card(admin.headers, slugMoved, moved);
+      expect(opened.attendance).toMatchObject([
+        { day: JUNE_9, present: null, history: [] },
+        { day: JUNE_1, present: true, former: true },
+        { day: JUNE_2, present: true, former: true },
+      ]);
+      expect(opened.attendance[1]!.history).toHaveLength(1);
+    });
+
+    it("044 EARS-34.18: a former day is never set, marked or not, and a clear of a former day that has no mark is refused as well", async () => {
+      const before = await attendanceRows(moved);
+      const ledger = await ledgerRows(moved);
+      for (const [day, present] of [
+        [JUNE_1, true],
+        ["2027-06-03", true],
+        ["2027-06-03", false],
+      ] as const) {
+        const refused = await mark(
+          admin.headers,
+          slugMoved,
+          moved,
+          day,
+          present,
+        );
+        expect(refused.statusCode, refused.body).toBe(422);
+        expect(refused.json()).toMatchObject({ code: "CONGRESS_DAY_UNKNOWN" });
+      }
+      // The mark of ANOTHER event's registration is not this event's to clear.
+      const foreign = await mark(
+        admin.headers,
+        slugMidnight,
+        moved,
+        JUNE_1,
+        false,
+      );
+      expect(foreign.statusCode, foreign.body).toBe(422);
+      const unbound = await mark(
+        registrarA.headers,
+        slugMoved,
+        moved,
+        JUNE_1,
+        false,
+      );
+      expect(unbound.statusCode, unbound.body).toBe(403);
+
+      expect(await attendanceRows(moved)).toEqual(before);
+      expect(await ledgerRows(moved)).toEqual(ledger);
+    });
+
+    it("044 EARS-34.19: clearing one former day keeps the attendance fact while another mark stands; clearing the last withdraws it; the card keeps the history of both; a repeated clear changes nothing", async () => {
+      expect(await attendedFacts(moved)).toEqual(["event-attended"]);
+
+      const first = await mark(admin.headers, slugMoved, moved, JUNE_1, false);
+      expect(first.statusCode, first.body).toBe(200);
+      expect(first.json()).toEqual({
+        registrationId: moved,
+        day: JUNE_1,
+        present: false,
+      });
+      expect(await attendedFacts(moved)).toEqual(["event-attended"]);
+      expect((await movedRow(moved)).attendance).toEqual([
+        { day: JUNE_9, present: false },
+        { day: JUNE_2, present: true, former: true },
+      ]);
+
+      const last = await mark(admin.headers, slugMoved, moved, JUNE_2, false);
+      expect(last.statusCode, last.body).toBe(200);
+      const withdrawn = ["event-attended", "event-attended-withdrawn"];
+      expect(await attendedFacts(moved)).toEqual(withdrawn);
+      expect((await movedRow(moved)).attendance).toEqual([
+        { day: JUNE_9, present: false },
+      ]);
+      // EARS-36 — who cleared a former mark, and when, stays readable.
+      const opened = await card(admin.headers, slugMoved, moved);
+      expect(
+        opened.attendance.map(({ history, ...day }) => ({
+          ...day,
+          history: history.map((entry) => entry.present),
+        })),
+      ).toEqual([
+        { day: JUNE_9, present: null, history: [] },
+        { day: JUNE_1, present: false, former: true, history: [true, false] },
+        { day: JUNE_2, present: false, former: true, history: [true, false] },
+      ]);
+      const { rows: actors } = await pool.query<{ name: string }>(
+        "SELECT coalesce(nullif(trim(display_name), ''), email::text) AS name FROM users WHERE zitadel_sub = $1",
+        [admin.sub],
+      );
+      expect(opened.attendance[2]!.history[1]).toMatchObject({
+        actor: actors[0]!.name,
+        source: "admin-ui",
+      });
+      const ledger = await ledgerRows(moved);
+      expect(ledger.at(-1)).toEqual({
+        event_type: "data.registration_attendance.update",
+        subject_id: admin.sub,
+        source: "admin-ui",
+        day: JUNE_2,
+      });
+
+      const again = await mark(admin.headers, slugMoved, moved, JUNE_2, false);
+      expect(again.statusCode, again.body).toBe(200);
+      expect(await ledgerRows(moved)).toEqual(ledger);
+      expect(await attendedFacts(moved)).toEqual(withdrawn);
     });
 
     // #2466 — a retired event is absent from every write path, the registrar's

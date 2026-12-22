@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Checkbox } from "@ds/design-system";
 import { FormError } from "@ds/design-system/form";
@@ -8,6 +8,7 @@ import {
   attendanceFailureKind,
   congressDayLongLabel,
   congressDayShortLabel,
+  formatRosterDay,
   type AttendanceFailureKind,
 } from "@/lib/congress-roster";
 import { putCongressAttendance } from "@/providers/data-provider";
@@ -28,6 +29,11 @@ import { putCongressAttendance } from "@/providers/data-provider";
  * re-reads its list after every mark, so the other render of the same row
  * (`DataTable` draws the table and the phone cards) adopts it too, and under a
  * presence filter the row leaves or joins the filtered set.
+ *
+ * A mark on a day the event no longer has (`former`) stands in its own labelled
+ * group below, with the year, since the event may have moved to the same date of
+ * another one. Its box only clears: once unchecked it stays disabled until the
+ * re-read drops it; a former day whose mark is cleared has no box.
  */
 export function AttendanceCell({
   eventId,
@@ -40,7 +46,7 @@ export function AttendanceCell({
   eventId: string;
   registrationId: string;
   days: string[];
-  attendance: Array<{ day: string; present: boolean }>;
+  attendance: Array<{ day: string; present: boolean; former?: true }>;
   onMarked: () => void;
   onForbidden: () => void;
 }) {
@@ -86,26 +92,65 @@ export function AttendanceCell({
     if (kind === "forbidden") onForbidden();
   }
 
+  const formerDays = attendance.flatMap((mark) =>
+    mark.former && mark.present ? [mark.day] : [],
+  );
+  const box = (
+    day: string,
+    label: string,
+    text: ReactNode,
+    clearOnly = false,
+  ) => {
+    const checked = marks[day] ?? false;
+    return (
+      <Checkbox
+        key={day}
+        checked={checked}
+        disabled={(pending[day] ?? false) || (clearOnly && !checked)}
+        aria-label={label}
+        aria-invalid={failure?.day === day ? true : undefined}
+        data-testid={`attendance-${day}`}
+        onChange={(event) => void toggle(day, event.target.checked)}
+      >
+        {text}
+      </Checkbox>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-1" data-testid="attendance-cell">
       <div className="flex flex-wrap gap-x-4 gap-y-2">
-        {days.map((day) => (
-          <Checkbox
-            key={day}
-            checked={marks[day] ?? false}
-            disabled={pending[day] ?? false}
-            aria-label={t("attendance.dayLabel", {
+        {days.map((day) =>
+          box(
+            day,
+            t("attendance.dayLabel", {
               short: congressDayShortLabel(day),
               day: congressDayLongLabel(day),
-            })}
-            aria-invalid={failure?.day === day ? true : undefined}
-            data-testid={`attendance-${day}`}
-            onChange={(event) => void toggle(day, event.target.checked)}
-          >
-            {congressDayShortLabel(day)}
-          </Checkbox>
-        ))}
+            }),
+            congressDayShortLabel(day),
+          ),
+        )}
       </div>
+      {formerDays.length > 0 ? (
+        <div
+          className="mt-1 flex flex-col gap-1"
+          data-testid="attendance-former"
+        >
+          <span className="text-sm text-muted-foreground">
+            {t("attendance.formerDays")}
+          </span>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {formerDays.map((day) =>
+              box(
+                day,
+                t("attendance.formerDayLabel", { date: formatRosterDay(day) }),
+                formatRosterDay(day),
+                true,
+              ),
+            )}
+          </div>
+        </div>
+      ) : null}
       {failure ? (
         <FormError data-testid="attendance-error">
           {t(`errors.attendance.${failure.kind}`)}

@@ -2492,7 +2492,9 @@
       }
     },
     "attendance": {
-      "dayLabel": "{short} — присутствие {day}"
+      "dayLabel": "{short} — присутствие {day}",
+      "formerDays": "Прежние дни мероприятия",
+      "formerDayLabel": "{date} — прежний день мероприятия, отметку можно только снять"
     },
     "participantCard": {
       "title": "Карточка участника",
@@ -2532,6 +2534,7 @@
       "attendanceTitle": "Присутствие",
       "historySummary": "История отметок ({count})",
       "historyEmpty": "Отметок не было.",
+      "historyFormerDay": "{date} — прежний день мероприятия",
       "historyEntry": "{actor} — {at} МСК — {change}",
       "historyMarked": "отметил",
       "historyCleared": "снял",

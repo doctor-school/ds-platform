@@ -2,10 +2,9 @@
 "@ds/db": major
 "@ds/schemas": major
 "@ds/api": major
-"@ds/admin": patch
 ---
 
-007 / 020 EARS-17 (#4609): the code no longer knows the free-text partner of an event; an event's partners are its organisation links. Migration 0104 changes nothing in the database: the `events.partner_ref` column stays, unread, until its own later migration, so the previous release keeps running. The copy form in the admin names partners among the things a copy carries.
+007 / 020 EARS-17 (#4609): the code no longer knows the free-text partner of an event; an event's partners are its organisation links. Migration 0104 changes nothing in the database: the `events.partner_ref` column stays, unread, until its own later migration, so the previous release keeps running.
 
 **Breaking:**
 

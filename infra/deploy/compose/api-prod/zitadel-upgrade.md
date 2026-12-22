@@ -181,20 +181,33 @@ old row holds it (`apps/api/src/auth/auth.service.ts`) [source].
 Record the decision on #4898 before step 3. Its words are the `owner_quote` of step 3. The
 IdP keeps recording until step 4, so read the counts again just before that merge.
 
-**`api` keeps running.** Its sweep cannot destroy anything [source]:
+**`api` keeps running, and its sweep then follows the restored IdP** [source:
+`apps/api/src/auth/reconcile.service.ts`, `user-mirror.service.ts`]. The next full sweep after
+step 4 (daily, from 03:00 Moscow time) does two things in `ds_prod`:
 
-- It only sets `users.deactivated_at`, and clears it once an active account with the same id
-  exists again (`apps/api/src/auth/user-mirror.service.ts`). After step 4 it closes the rows of
-  the lost accounts this way.
-- It writes only after its reads of the IdP succeed. While the core is down, or against a
-  database without our instance, they fail, so it cannot close everybody [the refusal by a
-  foreign instance is inferred].
+- **It closes the rows of lost accounts**: `users.deactivated_at` is set. This is undone when an
+  active account with the same id exists again.
+- **It overwrites changed contacts.** For an active account the e-mail, the phone and both
+  verified flags become what the restored IdP holds. A phone confirmed after the target goes
+  back to the old number or is cleared, and `ds_prod` no longer holds the new one. The new value
+  then remains only in the migrated `zitadel`, and in the backups while they are kept.
+
+So before step 4 list the rows changed since the target, for the owner's decision and for the
+repair: the query above with `updated_at >= '<target>'`. The list is wider than the changed
+accounts, because other writes move `updated_at` too. Until these contacts are repaired the
+migrated `zitadel` is not dropped.
+
+The sweep writes only after its reads of the IdP succeed. While the core is down, or against a
+database without our instance, they fail, so it cannot close everybody [the refusal by a
+foreign instance is inferred].
 
 ### 3. Restore
 
 `zitadel-restore.yml` with `action=restore`, the live SHA, `number=1` and the target; command,
 refusals and a dead job: `infra/deploy/RECOVERY.md` §3.8. If a release died with its attempt
-open, close that attempt first by releasing its SHA again. The site stays as it is.
+open, close that attempt first by releasing its SHA again. That starts 4.22.1 once more, and it
+may fail again: this is expected, the failed release closes its attempt. The restore itself
+leaves the site as it is.
 
 ### 4. One PR returns the pin and the name
 
@@ -222,9 +235,9 @@ has it. `data-secret.yml` with `box=api` waits until the release is green.
 
 The checks of «After the release», items 2 and 3, with an account from before the upgrade.
 Right after a version change the first password attempt can fail; retry before calling it a
-fault. Then carry out the owner's decision about the lost accounts.
+fault. Then carry out the owner's decision about the lost accounts and the changed contacts.
 
-Keep the migrated `zitadel` until the cause is understood. Dropping it destroys data and
+Keep the migrated `zitadel` until the cause is understood and the changed contacts are repaired. Dropping it destroys data and
 needs the owner's word; `action=drop` removes only a `zitadel_r<N>`.
 
 ### The lasting rule: the pin AND the database name of a SHA

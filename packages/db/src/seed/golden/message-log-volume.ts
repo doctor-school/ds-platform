@@ -88,9 +88,10 @@ export function buildGoldenMessageLogVolume(
       template: MAIL[(i % 7) % MAIL.length]!,
       source: "ds" as const,
     };
-    if (i % 16 === 7) {
+    // A multiple of the SMS period: no failure class falls on an SMS row.
+    if (i % 15 === 7) {
       const [failureClass, provider] =
-        FAILURES[Math.floor(i / 16) % FAILURES.length]!;
+        FAILURES[Math.floor(i / 15) % FAILURES.length]!;
       return { ...mail, deliveryStatus: "failed", failureClass, provider };
     }
     return {

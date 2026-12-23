@@ -580,11 +580,11 @@
 032 | A signed-in visitor sees a partner's events and their experts | #5007
 032 | A visitor finds a partner by role and name | #5007
 032 | A visitor goes from a project to its partner | #5008
-032 | An organization that may not be shown looks like one that never existed | #5006
+032 | An organization that may not be shown looks like one that never existed | #5007
 032 | An organization with no role cannot be published
 032 | Hiding a name takes the page and the links down, allowing it brings them back | #5006
 032 | The administrator extends the role list and cannot retire a role still held
-032 | The administrator hides an organization from the partners catalogue and shows it again | #5006
+032 | The administrator hides an organization from the partners catalogue and shows it again | #5007
 032 | The doctor storefront has no partner pages | #5006
 032 | The partner pages work on a phone | #5007
 032 | The partners already entered appear as investor organizations

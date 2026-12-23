@@ -1,12 +1,17 @@
-import { publicCapabilities } from "@ds/capabilities";
+import {
+  SHOWN_STATES,
+  type ShownState,
+  publicCapabilities,
+} from "@ds/capabilities";
 import { createCapabilitySearch } from "@ds/capabilities/search";
 import { expect, type Page } from "@playwright/test";
 import { visible } from "./visible";
 
 /**
  * 051 — what the section should show, taken from the content the admin under
- * test is built from, so a corrected record never turns a test red. The states
- * of unfinished work are not used: the image build fills them in (EARS-12).
+ * test is built from. The states of unfinished work come from the snapshot of
+ * the same checkout (`issue-states.json`): an image built with another one shows
+ * other states (EARS-12, `../README.md`).
  */
 export const map = publicCapabilities();
 export const search = createCapabilitySearch(map.records);
@@ -17,6 +22,9 @@ export const recordOf = (id: string) => {
   if (!record) throw new Error(`no record ${id}`);
   return record;
 };
+
+export const stateLabel = (id: ShownState) =>
+  SHOWN_STATES.find((state) => state.id === id)!.label;
 
 export const placeOf = (id: string) => {
   const place = map.places.find((candidate) => candidate.id === id);

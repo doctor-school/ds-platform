@@ -18,6 +18,7 @@ import {
   search,
   searchField,
   shownIds,
+  stateLabel,
   total,
 } from "../support/capabilities";
 import { bindRegistrarToEvent } from "../support/event-grants";
@@ -114,7 +115,7 @@ Then(
     expect(await openIds(page)).toEqual([best.id]);
 
     const row = visible(page.locator("tbody tr")).first();
-    await expect(row).toContainText("Работает");
+    await expect(row).toContainText(stateLabel(best.state));
     for (const place of best.places)
       await expect(row).toContainText(place.label);
     const shown = answer(page, best.id);
@@ -202,9 +203,12 @@ Then("the page explains «Нельзя» and «Пока нет»", async ({ page
 When(
   "the administrator picks «В планах» in «Статус» and a topic in «Тема»",
   async ({ page, world }) => {
-    const planned = map.records.find(({ state }) => state === "planned")!;
+    const planned = map.records.find(({ state }) => state === "planned");
+    if (!planned) throw new Error("the content has no planned record");
     state(world).topic = planned.topic;
-    await page.getByLabel("Статус").selectOption({ label: "В планах" });
+    await page
+      .getByLabel("Статус")
+      .selectOption({ label: stateLabel("planned") });
     await page.getByLabel("Тема").selectOption({ label: planned.topicTitle });
   },
 );
@@ -222,7 +226,7 @@ Then(
       .map(({ id }) => id);
     await expect.poll(() => shownIds(page)).toEqual(ids.slice(0, PAGE_SIZE));
     for (const shown of await shownStates(page))
-      expect(shown).toContain("В планах");
+      expect(shown).toContain(stateLabel("planned"));
     await expect(chips(page)).toHaveCount(2);
   },
 );

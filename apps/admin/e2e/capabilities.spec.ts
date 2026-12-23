@@ -156,6 +156,37 @@ test.describe("051 EARS-2…EARS-8 — finding an answer", () => {
       .toBe(`?topic=${record.topic}`);
   });
 
+  test("051 EARS-7: a record opened by hand does not come back with its page", async () => {
+    const [first] = map.records;
+    await openSection(page);
+    await question(page, first!.id).click();
+    await expect.poll(() => openIds(page)).toEqual([first!.id]);
+    await page.getByRole("button", { name: "Вперёд" }).click();
+    await expect(question(page, first!.id)).toHaveCount(0);
+    await page.getByRole("button", { name: "Назад" }).click();
+    await expect(question(page, first!.id)).toBeVisible();
+    expect(new URL(page.url()).search).toBe("");
+    expect(await openIds(page)).toEqual([]);
+  });
+
+  test("051 EARS-7: a space typed after the search keeps the page and the open record", async () => {
+    const asked = "мероприятие";
+    const onSecondPage = search(asked)![PAGE_SIZE]!;
+    await openSection(page, `?q=${encodeURIComponent(asked)}&page=2`);
+    await question(page, onSecondPage.id).click();
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("record"))
+      .toBe(onSecondPage.id);
+    const address = page.url();
+    await searchField(page).press("End");
+    await searchField(page).pressSequentially(" ");
+    // Longer than the pause the search waits for.
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(address);
+    expect(await openIds(page)).toEqual([onSecondPage.id]);
+    await expect(searchField(page)).toHaveValue(`${asked} `);
+  });
+
   test("051 EARS-5: what is typed stays whole while the list searches between the words", async () => {
     await openSection(page);
     const asked = "как отменить мероприятие";
@@ -218,9 +249,12 @@ test.describe("051 EARS-2…EARS-8 — finding an answer", () => {
   test("051 EARS-8: filters that hide the answers are named as the reason", async () => {
     const asked = "скрыть прошедший эфир";
     const answers = search(asked)!;
-    expect(answers.every(({ state }) => state === "works")).toBe(true);
+    // A topic none of the answers belongs to, whatever their states are.
+    const other = map.records.find(({ topic }) =>
+      answers.every((found) => found.topic !== topic),
+    )!;
     await openSection(page, `?q=${encodeURIComponent(asked)}`);
-    await page.getByLabel("Статус").selectOption({ label: "Пока нет" });
+    await page.getByLabel("Тема").selectOption({ label: other.topicTitle });
     await expect(
       visible(page.getByText("Ответы есть, но их скрывают фильтры")),
     ).toHaveCount(1);

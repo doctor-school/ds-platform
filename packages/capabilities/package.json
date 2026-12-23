@@ -1,0 +1,24 @@
+{
+  "name": "@ds/capabilities",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The records behind «Что умеет платформа» in the admin: questions, answers and states, their checks, the public projection and the in-memory search (feature 051).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./search": "./src/search.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.5.0",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,269 @@
+[
+  {
+    "id": "recording-attach",
+    "topic": "event-recordings",
+    "place": ["admin"],
+    "question": "Как добавить запись эфира?",
+    "state": "works",
+    "answer": "На вкладке «Записи» нажмите «Прикрепить запись», выберите провайдера и вставьте идентификатор видео. Запись сохранится как черновик, на сайте её ещё не видно. Прикрепить её можно в любой момент, даже до конца эфира.",
+    "steps": [
+      "открыть мероприятие",
+      "«Записи»",
+      "«Прикрепить запись»",
+      "заполнить поля и сохранить",
+      "«Опубликовать»"
+    ],
+    "words": [
+      "выложить запись",
+      "загрузить видео",
+      "повтор эфира",
+      "вставить видео"
+    ],
+    "related": ["recording-publish", "recording-upload-file"],
+    "source": {
+      "rules": ["014 EARS-1"],
+      "code": [
+        "apps/admin/components/recordings-panel.tsx",
+        "apps/admin/components/recording-source-fields.tsx"
+      ],
+      "live_check": "На вкладке «Записи» появился «Черновик»"
+    }
+  },
+  {
+    "id": "recording-publish",
+    "topic": "event-recordings",
+    "place": ["admin", "doctor", "academy"],
+    "question": "Почему нельзя опубликовать запись?",
+    "state": "works",
+    "answer": "Потому что эфир ещё не завершён или уже скрыт. Публиковать запись можно только в статусе «Завершено»: сначала нажмите «Закрыть эфир». После публикации запись сразу появляется на странице мероприятия, смотрят её после входа. У архивного эфира такого ограничения нет.",
+    "words": [
+      "нет кнопки опубликовать",
+      "запись не появляется",
+      "выложить запись",
+      "эфир ещё не завершён"
+    ],
+    "related": ["recording-attach", "event-close"],
+    "source": {
+      "rules": ["014 EARS-2"],
+      "code": ["apps/api/src/recordings/recordings.service.ts"],
+      "live_check": "У незавершённого эфира на вкладке «Записи» есть пояснение со статусом"
+    }
+  },
+  {
+    "id": "recording-one-button",
+    "topic": "event-recordings",
+    "place": ["admin"],
+    "question": "Появится ли запись на сайте сама после эфира?",
+    "state": "missing",
+    "answer": "Нет. Запись прикрепляют и публикуют вручную на вкладке «Записи», автоматически из трансляции она не берётся.",
+    "words": [
+      "автоматическая запись",
+      "одной кнопкой",
+      "само сохранится",
+      "запись трансляции"
+    ],
+    "related": ["recording-attach"],
+    "source": {
+      "rules": ["014 EARS-1", "014 EARS-2"],
+      "code": ["apps/admin/components/recordings-panel.tsx"],
+      "live_check": "После закрытия эфира вкладка «Записи» пуста, пока запись не прикрепили"
+    }
+  },
+  {
+    "id": "recording-two-kinds",
+    "topic": "event-recordings",
+    "place": ["admin", "doctor", "academy"],
+    "question": "Можно ли выложить и полную запись, и смонтированную?",
+    "state": "works",
+    "answer": "Да, для них есть два места: «Монтаж» и «Оригинал трансляции». Если опубликованы обе, главной становится монтаж, а оригинал доступен отдельно под ней. Можно сначала выложить оригинал, а монтаж добавить позже — страница перестроится сама.",
+    "words": [
+      "монтаж",
+      "исходник",
+      "сырая запись",
+      "две версии",
+      "полная версия"
+    ],
+    "related": ["recording-replace"],
+    "source": {
+      "rules": ["014 EARS-3", "014 EARS-8"],
+      "code": [
+        "apps/api/src/recordings/recordings.projection.ts",
+        "apps/admin/components/recordings-panel.tsx"
+      ],
+      "live_check": "На вкладке «Записи» два блока: «Монтаж» и «Оригинал трансляции»"
+    }
+  },
+  {
+    "id": "recording-replace",
+    "topic": "event-recordings",
+    "place": ["admin"],
+    "question": "Как заменить запись на другую?",
+    "state": "works",
+    "answer": "Нажмите «Изменить источник» и вставьте новый идентификатор. Или нажмите «Отозвать» и прикрепите новую запись на освободившееся место: старая останется в истории.",
+    "words": ["другое видео", "не то видео", "перезалить", "обновить запись"],
+    "related": ["recording-retire", "recording-two-kinds"],
+    "source": {
+      "rules": ["014 EARS-2"],
+      "code": [
+        "apps/api/src/recordings/recordings.service.ts",
+        "apps/admin/components/recordings-panel.tsx"
+      ],
+      "live_check": "Кнопка «Изменить источник» в блоке записи"
+    }
+  },
+  {
+    "id": "recording-unpublish",
+    "topic": "event-recordings",
+    "place": ["admin", "doctor", "academy"],
+    "question": "Можно ли убрать запись с сайта, не скрывая мероприятие?",
+    "state": "works",
+    "answer": "Да. На вкладке «Записи» нажмите «Снять с публикации». Запись вернётся в черновик, страница мероприятия останется, а вместо записи там будет сообщение, что запись готовится. Опубликовать её снова можно в любой момент.",
+    "words": [
+      "скрыть запись",
+      "снять видео",
+      "временно убрать",
+      "спрятать запись"
+    ],
+    "related": ["recording-retire", "event-hide"],
+    "source": {
+      "rules": ["014 EARS-2", "014 EARS-7"],
+      "code": [
+        "packages/schemas/src/recordings/recordings.schema.ts",
+        "apps/admin/messages/ru.json"
+      ],
+      "live_check": "Статус записи сменился на «Черновик»"
+    }
+  },
+  {
+    "id": "recording-retire",
+    "topic": "event-recordings",
+    "place": ["admin"],
+    "question": "Можно ли удалить запись эфира?",
+    "state": "works",
+    "answer": "Совсем удалить нельзя, но можно нажать «Отозвать»: запись пропадёт с сайта и освободит место для новой. Отозванную можно вернуть кнопкой «Восстановить», она станет черновиком.",
+    "warning": "Если на этом месте уже есть другая запись, сначала отзовите её.",
+    "words": [
+      "стереть запись",
+      "удалить видео",
+      "вернуть запись",
+      "восстановить"
+    ],
+    "related": ["recording-unpublish", "recording-replace"],
+    "source": {
+      "rules": ["014 EARS-2"],
+      "code": [
+        "packages/schemas/src/recordings/recordings.schema.ts",
+        "apps/admin/messages/ru.json"
+      ],
+      "live_check": "Включить «Показывать отозванные» в «Все записи эфира»"
+    }
+  },
+  {
+    "id": "recording-expected",
+    "topic": "event-recordings",
+    "place": ["admin", "doctor", "academy"],
+    "question": "Можно ли сообщить врачам, когда будет запись?",
+    "state": "works",
+    "answer": "Да. На вкладке «Записи» заполните «Запись ожидается к» и нажмите «Сохранить дату». Врачи видят дату на странице прошедшего эфира, пока записи нет. После публикации записи сообщение исчезает само.",
+    "words": [
+      "когда выложат",
+      "запись готовится",
+      "срок записи",
+      "обещанная дата"
+    ],
+    "related": ["recording-publish"],
+    "source": {
+      "rules": ["014 EARS-7"],
+      "code": [
+        "apps/admin/components/recordings-panel.tsx",
+        "apps/admin/messages/ru.json"
+      ],
+      "live_check": "Поле «Запись ожидается к» на вкладке «Записи»"
+    }
+  },
+  {
+    "id": "recording-upload-file",
+    "topic": "event-recordings",
+    "place": ["admin"],
+    "question": "Можно ли загрузить видеофайл записи прямо в админку?",
+    "state": "missing",
+    "answer": "Нет. Видео сначала размещают в RuTube, YouTube, VK Видео или CDNVideo, а в админку вставляют его идентификатор.",
+    "words": [
+      "залить mp4",
+      "загрузить с компьютера",
+      "файл видео",
+      "хранилище"
+    ],
+    "related": ["recording-attach"],
+    "source": {
+      "rules": ["014 EARS-1"],
+      "code": [
+        "apps/admin/components/recording-source-fields.tsx",
+        "packages/schemas/src/events/events.schema.ts"
+      ],
+      "live_check": "В окне «Прикрепить запись» нет выбора файла"
+    }
+  },
+  {
+    "id": "recording-poster",
+    "topic": "event-recordings",
+    "place": ["admin"],
+    "question": "Можно ли загрузить обложку записи с компьютера?",
+    "state": "missing",
+    "answer": "Пока нет: поле «Постер» принимает только ссылку или ключ файла, а длительность вводится вручную в секундах. Загрузка картинки и автоматическая длительность запланированы.",
+    "words": ["заставка", "превью", "картинка записи", "длительность видео"],
+    "related": ["recording-attach"],
+    "source": {
+      "rules": ["014 EARS-20"],
+      "code": ["apps/admin/components/recording-source-fields.tsx"],
+      "issue": 1611,
+      "live_check": "Поле «Постер (ссылка или ключ файла)» в окне записи"
+    }
+  },
+  {
+    "id": "recording-chapters",
+    "topic": "event-recordings",
+    "place": ["admin", "doctor", "academy"],
+    "question": "Можно ли разметить запись по главам с таймкодами?",
+    "state": "missing",
+    "answer": "Пока нет. Запланирован список глав с временем и названием, отдельно для монтажа и для оригинала.",
+    "words": [
+      "таймкоды",
+      "оглавление",
+      "содержание записи",
+      "перемотка к теме",
+      "тайм-код",
+      "перемотка",
+      "содержание",
+      "разделы видео"
+    ],
+    "related": ["recording-two-kinds", "recording-where"],
+    "source": {
+      "rules": ["014 EARS-30", "014 EARS-31"],
+      "code": ["apps/admin/components/recordings-panel.tsx"],
+      "issue": 3865,
+      "live_check": "На вкладке «Записи» нет блока «Главы»"
+    }
+  },
+  {
+    "id": "recording-notify",
+    "topic": "event-recordings",
+    "place": ["admin", "doctor", "academy"],
+    "question": "Получат ли записавшиеся письмо, когда выйдет запись?",
+    "state": "missing",
+    "answer": "Нет, при публикации записи писем не уходит. Врачи увидят её на странице мероприятия и в «Моих событиях».",
+    "words": [
+      "уведомить о записи",
+      "рассылка записи",
+      "сообщить участникам",
+      "видео готово",
+      "сообщить"
+    ],
+    "related": ["recording-publish", "recording-when", "mail-list"],
+    "source": {
+      "rules": ["014 EARS-2"],
+      "code": ["apps/api/src/recordings/recordings.service.ts"],
+      "live_check": "В тексте подтверждения публикации записи о письме не говорится"
+    }
+  }
+]

@@ -1,0 +1,149 @@
+[
+  {
+    "id": "recording-where",
+    "topic": "watching",
+    "place": ["doctor", "academy"],
+    "question": "Где посмотреть запись прошедшего эфира?",
+    "state": "works",
+    "answer": "На странице самого мероприятия. Найти её можно на вкладке «Прошедшие» в списке, а если вы были записаны — в «Моих событиях», вкладка «Записи».",
+    "words": ["повтор", "видео", "архив записей", "пересмотреть", "пропустил"],
+    "related": ["recording-who", "list-past"],
+    "source": {
+      "rules": ["014 EARS-4", "014 EARS-9", "014 EARS-11"],
+      "code": [
+        "packages/events-storefront/src/copy/feed-copy.ts",
+        "packages/events-storefront/src/copy/my-events-copy.ts"
+      ],
+      "live_check": "Открыть «Прошедшие» и нажать «Смотреть запись»."
+    }
+  },
+  {
+    "id": "recording-who",
+    "topic": "watching",
+    "place": ["doctor", "academy"],
+    "question": "Нужно ли было записаться на эфир, чтобы посмотреть его запись?",
+    "state": "works",
+    "answer": "Нет, достаточно войти в аккаунт. Запись открыта любому вошедшему, даже если на эфир он не записывался. Гость увидит «Войдите, чтобы посмотреть запись».",
+    "words": [
+      "доступ к видео",
+      "не был на эфире",
+      "без регистрации",
+      "закрытое видео"
+    ],
+    "related": ["recording-where"],
+    "source": {
+      "rules": ["014 EARS-5", "014 EARS-6"],
+      "code": [
+        "apps/api/src/recordings/recordings.playback.service.ts",
+        "packages/event-page/src/copy/event-page-copy.ts"
+      ],
+      "live_check": "Открыть запись гостем, затем под аккаунтом без записи на эфир."
+    }
+  },
+  {
+    "id": "recording-when",
+    "topic": "watching",
+    "place": ["doctor", "academy"],
+    "question": "Когда появится запись после эфира?",
+    "state": "works",
+    "answer": "Когда сотрудник её загрузит и опубликует, автоматического срока нет. До этого на странице написано «Запись готовится». Если в Админке указали дату готовности, она тоже показана.",
+    "warning": "Если записи не будет совсем, на странице всё равно останется «Запись готовится», а в списке — «Без записи».",
+    "words": ["сколько ждать", "где видео", "монтаж", "ещё нет записи"],
+    "related": ["recording-notify", "recording-where"],
+    "source": {
+      "rules": ["014 EARS-7"],
+      "code": ["packages/event-page/src/copy/event-page-copy.ts"],
+      "live_check": "Открыть недавно завершившееся мероприятие."
+    }
+  },
+  {
+    "id": "recording-expire",
+    "topic": "watching",
+    "place": ["doctor", "academy", "admin"],
+    "question": "Сколько времени доступна запись?",
+    "state": "works",
+    "answer": "Без ограничения. Срока у записи нет, она остаётся на странице, пока её не снимет сотрудник.",
+    "words": [
+      "срок хранения",
+      "удалят",
+      "30 дней",
+      "истекает",
+      "доступ на время",
+      "срок доступа",
+      "до какого числа",
+      "навсегда"
+    ],
+    "related": ["recording-where", "recording-unpublish", "event-hide"],
+    "source": {
+      "rules": ["014 Amendment 2026-11-09", "020 Amendment 2026-11-09"],
+      "code": ["apps/api/src/recordings/recordings.playback.service.ts"],
+      "live_check": "Открыть запись самого старого мероприятия в «Прошедших»."
+    }
+  },
+  {
+    "id": "recording-original",
+    "topic": "watching",
+    "place": ["doctor", "academy"],
+    "question": "Можно ли посмотреть полную запись без монтажа?",
+    "state": "works",
+    "answer": "Да, если опубликованы обе версии. Основной идёт смонтированная, а под ней есть «Смотреть оригинал трансляции». Если версия одна, показана только она.",
+    "words": ["исходник", "полная версия", "без купюр", "сырая запись"],
+    "related": ["recording-where"],
+    "source": {
+      "rules": ["014 EARS-3", "014 EARS-8"],
+      "code": ["packages/event-page/src/copy/event-page-copy.ts"],
+      "live_check": "Открыть мероприятие, где загружены обе версии."
+    }
+  },
+  {
+    "id": "recording-download",
+    "topic": "watching",
+    "place": ["doctor", "academy"],
+    "question": "Можно ли скачать запись эфира?",
+    "state": "missing",
+    "answer": "Нет. Запись смотрят на странице мероприятия, кнопки «Скачать» на сайте нет.",
+    "words": ["сохранить видео", "файл", "mp4", "офлайн", "выгрузить"],
+    "related": ["recording-expire"],
+    "source": {
+      "rules": ["014 EARS-5"],
+      "code": ["packages/event-page/src/copy/event-page-copy.ts"],
+      "live_check": "Открыть запись под своим аккаунтом."
+    }
+  },
+  {
+    "id": "recording-next",
+    "topic": "watching",
+    "place": ["doctor", "academy"],
+    "question": "Предлагает ли страница записи следующий эфир той же школы?",
+    "state": "missing",
+    "answer": "Пока нет. Планируется блок внизу страницы с ближайшим эфиром школы и кнопкой «Записаться». Задача заведена.",
+    "words": ["рекомендации", "похожие", "что дальше", "реклама следующего"],
+    "related": [],
+    "source": {
+      "rules": ["020 EARS-27"],
+      "code": ["packages/event-page/src/ui/event-page.tsx"],
+      "issue": 3868,
+      "live_check": "Прокрутить страницу прошедшего мероприятия до конца."
+    }
+  },
+  {
+    "id": "certificates",
+    "topic": "watching",
+    "place": ["doctor", "academy"],
+    "question": "Выдаёт ли платформа сертификат за просмотр эфира или записи?",
+    "state": "missing",
+    "answer": "Нет, сертификат за эфир или запись платформа сейчас не выдаёт. Раздела с сертификатами в личном кабинете тоже нет. Документ за прохождение курса запланирован отдельно.",
+    "words": [
+      "документ",
+      "удостоверение",
+      "диплом",
+      "свидетельство",
+      "справка об участии"
+    ],
+    "related": ["nmo-check", "page-nmo"],
+    "source": {
+      "rules": [],
+      "code": []
+    }
+  }
+]

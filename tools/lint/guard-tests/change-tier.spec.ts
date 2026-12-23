@@ -924,6 +924,8 @@ describe("isStorefrontVisiblePath (#4802)", () => {
     "packages/learning/src/server/doctor.service.ts",
     "packages/schemas/src/learning/doctor.ts",
     "packages/api-client/src/types.generated.ts",
+    "packages/capabilities/content/sign-in.json",
+    "packages/capabilities/src/places.ts",
     "packages/auth-flow/src/test-support/host-config-fixtures.ts",
     "packages/auth-flow/src/host-config.test.ts",
     "packages/auth-flow/package.json",

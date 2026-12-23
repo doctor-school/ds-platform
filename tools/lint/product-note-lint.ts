@@ -27,13 +27,17 @@
  * storefront user sees or receives (`isStorefrontVisiblePath`, #4802) owes the
  * full note or `none — <reason>`: absent, a bare `none` or an empty reason FAILs.
  *
+ * Also on every PR: a record of the functional map that the PR adds or changes
+ * cites only source files that exist — else FAIL (051 EARS-10,
+ * `lib/capability-map.ts`; the diff base is `LINT_DIFF_BASE`, `origin/main`).
+ *
  * `none` is allowed only on an internal-only PR — a `feature`/`bug` PR must carry
  * the note a reader would actually notice (mirrors the session report's
  * «Для пользователя» paragraph — skill `report-task-outcome`).
  *
- * Severity (ADR-0007 §2.6): the Public note check is BLOCK (#4802), exit 1; the
- * Product note finding is WARN, printed with exit 0. It runs as a step of the
- * `pr-body-guards` batch, so a body edit re-runs it.
+ * Severity (ADR-0007 §2.6): the Public note check (#4802) and the functional-map
+ * check are BLOCK, exit 1; the Product note finding is WARN, printed with exit 0.
+ * It runs as a step of the `pr-body-guards` batch, so a body edit re-runs it.
  *
  * Non-PR runs → exit 0 with a skip note. PR-event-gated (needs `gh pr view`), so it
  * also runs under `pnpm pr:preflight <N>`. BLOCK findings: stderr, exit 1. WARN
@@ -44,6 +48,9 @@
  *
  * Run: `pnpm lint:product-note` (PR_NUMBER from the Actions context).
  */
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 // The ONE product-note extraction seam (Issue #2489): the section boundary, the
 // `product-note:` single-line marker, HTML-comment + service-line stripping and the
 // real-note test are the SAME functions the merge post and the release digest use.
@@ -52,10 +59,14 @@ import { extractNote, noteIsReal } from "../ci/post-product-note.mjs";
 // guard rather than a sibling: it reads the same PR body through the same seam,
 // so it needs no new CI step, guard-policy row or preflight entry.
 import { parsePublicNote, shotPath } from "../ci/public-note.mjs";
+import { lostSourceFiles } from "./lib/capability-map";
 import { isRealReason, isStorefrontVisiblePath } from "./lib/change-tier";
 import { ghViewJson } from "./lib/gh";
 
 const TAG = "[product-note]";
+const REPO_ROOT = process.env.LINT_FIXTURE_ROOT
+  ? resolve(process.env.LINT_FIXTURE_ROOT)
+  : resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 // Kind labels that mark a PR as user-facing. `feature` / `bug` are the bare kind
 // labels (repo-conventions.md); a `feature:NNN-<slug>` area label is also, by
@@ -165,6 +176,16 @@ async function checkPublicNote(pr: GhPR): Promise<void> {
   );
 }
 
+/** 051 EARS-10: a changed record of the functional map cites files that exist. */
+async function checkCapabilitySources(prNumber: number): Promise<void> {
+  const lost = await lostSourceFiles(REPO_ROOT);
+  if (lost.length)
+    fail(
+      `PR #${prNumber}: records of the functional map (packages/capabilities/content) ` +
+        `cite source files that are not in the repository: ${lost.join("; ")}`,
+    );
+}
+
 async function main(): Promise<void> {
   if (process.env.GITHUB_EVENT_NAME !== "pull_request") {
     info(
@@ -183,6 +204,7 @@ async function main(): Promise<void> {
   const pr = res.data;
 
   await checkPublicNote(pr);
+  await checkCapabilitySources(pr.number);
 
   const labels = pr.labels ?? [];
   const note = extractNote(pr.body ?? "");

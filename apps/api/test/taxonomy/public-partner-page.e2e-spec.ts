@@ -10,6 +10,7 @@ import {
   type PublicOrganisationProjects,
   PublicOrganisationProjectsSchema,
   PublicOrganisationSchema,
+  PublicProjectCatalogSchema,
 } from "@ds/schemas";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
@@ -716,7 +717,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("032 EARS-26: a changed link, name rule or publication shall show on the next read, at the same address", async () => {
       const partner = await organisation();
-      const own = await project(partner.id);
+      const own = await project(partner.id, {}, { link: { is_primary: true } });
       const eventId = await event(partner.id, "ended", -DAY);
       await expert("Проектный", 1, { projects: [own.id] });
       const set = (table: string, column: string, id: string, sql: string) =>
@@ -741,6 +742,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await sizes()).toEqual([1, 1, 0]);
 
       const page = `/v1/public/organisations/${partner.slug}`;
+      const partnerOnCard = async () => {
+        const { data } = PublicProjectCatalogSchema.parse(
+          await read("/v1/public/projects"),
+        );
+        return data.find((item) => item.slug === own.slug)!.investor;
+      };
+      expect(await partnerOnCard()).toMatchObject({ title: "Партнёр 5006" });
       await set(
         "organisations",
         "id",
@@ -748,6 +756,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "public_name_visible = false",
       );
       expect((await get(page)).statusCode).toBe(404);
+      expect(await partnerOnCard()).toBeNull();
       await set(
         "organisations",
         "id",
@@ -755,6 +764,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "public_name_visible = true",
       );
       expect((await get(page)).statusCode).toBe(200);
+      expect(await partnerOnCard()).toMatchObject({ title: "Партнёр 5006" });
     });
   },
 );

@@ -114,14 +114,14 @@ Feature: 032 — Organization registry, partners catalogue and partner page
       | published with its name hidden |
       | hidden from the catalogue      |
 
-  @EARS-16 @EARS-17 @rule
+  @EARS-16 @EARS-17 @rule @proof:app-e2e
   Scenario: A partner known only by name and role has a finished page
     Given the published organization "Реабмед" has no logo, no description and no project
     When a visitor opens the partner page of "Реабмед"
     Then the header shows the name, its two-letter mark and the role
     And the page has no «Проекты» heading and no word about what is missing
 
-  @EARS-18 @rule
+  @EARS-18 @rule @proof:app-e2e
   Scenario: A failed section does not look like an absent one
     Given the projects of "Фарма Плюс" cannot be read
     When a visitor opens the partner page of "Фарма Плюс"
@@ -135,7 +135,7 @@ Feature: 032 — Organization registry, partners catalogue and partner page
     Then the page says that there is no partner "Фармкомм" and offers «Сбросить всё»
     And «Стать инвестором» is still shown
 
-  @EARS-26 @rule
+  @EARS-26 @rule @proof:api
   Scenario: Hiding a name takes the page and the links down, allowing it brings them back
     When the administrator switches off «Показывать название публично» for "Фарма Плюс"
     Then its partner page answers as not found
@@ -149,7 +149,7 @@ Feature: 032 — Organization registry, partners catalogue and partner page
     When a visitor opens the partners catalogue and a partner page with a name of 160 characters
     Then neither page scrolls sideways and the name is shown in full
 
-  @EARS-29 @EARS-31 @rule
+  @EARS-29 @EARS-31 @rule @proof:app-e2e @proof:api
   Scenario: A guest is not told about a partner's events
     Given "Фарма Плюс" is a partner of a past event with the speaker "Анна Петрова"
     And "Анна Петрова" takes part in no project of "Фарма Плюс"
@@ -193,7 +193,7 @@ Feature: 032 — Organization registry, partners catalogue and partner page
     When the visitor opens "Фарма Плюс" on the event page
     Then the partner page of "Фарма Плюс" is shown
 
-  @EARS-28 @rule
+  @EARS-28 @rule @proof:app-e2e
   Scenario: The doctor storefront has no partner pages
     When a visitor requests the partners catalogue and a partner page on doctor.school
     Then both answer as a page that does not exist

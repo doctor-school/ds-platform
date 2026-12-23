@@ -5,8 +5,12 @@
 // from the forwarded `__Host-ds_session` cookie: present ⇒ a signed-in doctor,
 // absent ⇒ 401; the public specialty book `GET /v1/public/specialties`; and,
 // on request, the published-experts read `GET /v1/public/experts` of the home
-// and of the experts catalogue; and the reads of one expert page (031), each of
-// which a spec can make fail.
+// and of the experts catalogue; and the reads of one expert page (031) and of
+// two partner pages (032), each of which a spec can make fail.
+//
+// Two values of the session cookie stand for a refused one: `ended` (every read
+// answers 401) and `no-role` (the session is valid, and the signed-in reads of a
+// partner page answer 403).
 //
 // Every other path drops the connection, exactly what the tier's absent API
 // did before this double existed (a refused connection), so a server read of
@@ -144,10 +148,88 @@ const EXPERT_READS = {
   },
 };
 
+/**
+ * 032 EARS-18, EARS-29…EARS-31 (#5006) — two partners: `double-partner` with a
+ * project, a past event and an expert of each, and `double-partner-events` with
+ * the event and its expert alone. `PUT /__public-partner/fail/<read>` makes a
+ * read answer 500, and `DELETE` brings it back.
+ */
+const PARTNER_FAILS =
+  /^\/__public-partner\/fail\/(organisation|projects|experts|events|all-experts)$/;
+const partnerFailures = new Set();
+const partner = (slug, title) => ({
+  slug,
+  title,
+  logoUrl: null,
+  roles: ["Инвестор"],
+  description: "Поддерживает обучение врачей.",
+});
+const listOf = (...data) => ({ data, total: data.length });
+const PROJECT_PERSON = double(3, "Гущин Пётр");
+const EVENT_PERSON = double(4, "Тайная Анна");
+const PARTNER_EVENTS = {
+  live: [],
+  upcoming: [],
+  past: listOf({
+    ...EXPERT_READS.broadcasts.past.data[0],
+    id: "00000000-0000-4000-8000-000000000501",
+    slug: "double-partner-event",
+    title: "Боль в спине: разбор случая",
+    speakers: [{ name: EVENT_PERSON.name }],
+    audience: "doctors",
+  }),
+};
+const PARTNERS = {
+  "double-partner": {
+    organisation: partner("double-partner", "Фарма Плюс"),
+    projects: listOf({
+      slug: "double-project",
+      title: "Школа кардиологии",
+      description: null,
+      coverUrl: null,
+      stage: "running",
+      stageNote: null,
+      outputs: ["Школа"],
+      investor: { title: "Фарма Плюс", logoUrl: null },
+    }),
+    experts: listOf(PROJECT_PERSON),
+    events: PARTNER_EVENTS,
+    "all-experts": listOf(PROJECT_PERSON, EVENT_PERSON),
+  },
+  "double-partner-events": {
+    organisation: partner("double-partner-events", "Верба Мед"),
+    projects: listOf(),
+    experts: listOf(),
+    events: PARTNER_EVENTS,
+    "all-experts": listOf(EVENT_PERSON),
+  },
+};
+
+/** The answer of one read of a partner page, or `null` for any other path. */
+function partnerAnswer(pathname, session) {
+  const asked =
+    /^\/v1\/(public\/)?organisations\/([\w-]+)(?:\/(projects|experts|events))?$/.exec(
+      pathname,
+    );
+  const reads = asked && PARTNERS[asked[2]];
+  if (!reads) return null;
+  const [, isPublic, , part] = asked;
+  const read = isPublic
+    ? (part ?? "organisation")
+    : { events: "events", experts: "all-experts" }[part];
+  if (!read || (isPublic && read === "events")) return null;
+  if (!isPublic && (session === null || session === "ended")) return [401];
+  if (!isPublic && session === "no-role") return [403];
+  return partnerFailures.has(read) ? [500] : [200, reads[read]];
+}
+
 createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
   if (url.pathname === "/health") return json(res, 200, { status: "ok" });
-  const signedIn = (req.headers.cookie ?? "").includes("__Host-ds_session=");
+  const session =
+    /(?:^|;\s*)__Host-ds_session=([^;]*)/.exec(req.headers.cookie ?? "")?.[1] ??
+    null;
+  const signedIn = session !== null && session !== "ended";
   if (url.pathname === "/v1/auth/session") {
     if (!signedIn) return json(res, 401, { status: 401 });
     return json(res, 200, {
@@ -226,6 +308,16 @@ createServer((req, res) => {
     return expertFailures.has(read)
       ? json(res, 500, { status: 500 })
       : json(res, 200, body);
+  }
+  const partnerFailing = PARTNER_FAILS.exec(url.pathname);
+  if (partnerFailing) {
+    if (req.method === "PUT") partnerFailures.add(partnerFailing[1]);
+    else partnerFailures.delete(partnerFailing[1]);
+    return json(res, 200, { failing: [...partnerFailures] });
+  }
+  const answer = partnerAnswer(url.pathname, session);
+  if (answer) {
+    return json(res, answer[0], answer[1] ?? { status: answer[0] });
   }
   req.socket.destroy();
 }).listen(PORT, "127.0.0.1");

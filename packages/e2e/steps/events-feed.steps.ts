@@ -3139,6 +3139,8 @@ type DeliveredFeed = {
   from: string;
   to: string;
   remaining: number;
+  nextBatch: number;
+  nextFrom: string | null;
   days: { day: string; items: DeliveredEvent[] }[];
 };
 const deliveredReads = new WeakMap<
@@ -3274,30 +3276,75 @@ Then("the past events are grouped by month, newest first", async ({ page }) => {
       .reverse(),
   );
 });
+// An explicit range bypasses both count-based boundaries under test (019 LD-2).
+async function onlineArchive(page: Page) {
+  const rows: DeliveredEvent[] = [];
+  let from = "1900-01-01";
+  for (;;) {
+    const range = await publicDoctorRead<DeliveredFeed>(
+      page,
+      `/v1/storefront/doctor/events?tense=past&format=online&from=${from}`,
+    );
+    rows.unshift(...range.days.flatMap((day) => day.items));
+    // The row cap keeps the oldest whole days of an explicit past range.
+    if (range.to > range.today) break;
+    expect(range.to > from).toBe(true);
+    from = range.to;
+  }
+  expect(rows.every((item) => item.format === "online")).toBe(true);
+  expect(new Set(rows.map((item) => item.id)).size).toBe(rows.length);
+  return rows;
+}
+
+const archiveDay = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Moscow",
+});
+function pastBatch(rows: DeliveredEvent[]) {
+  const day = (row: DeliveredEvent) =>
+    archiveDay.format(new Date(row.startsAt));
+  const last = rows[Math.min(rows.length, 10) - 1];
+  if (!last) return [];
+  const boundary = day(last);
+  return rows.filter((row) => day(row) >= boundary);
+}
+
 Then(
   /^the screen holds the 10 most recent past events, «Показать ещё 10 \(осталось N\)» adding the next older ones$/u,
   async ({ page, world }) => {
     const before = await expectDeliveredFeed(page);
-    expect(before.items).toHaveLength(10);
+    const archive = await onlineArchive(page);
+    const first = pastBatch(archive);
+    const older = archive.slice(first.length);
+    const next = pastBatch(older);
+    expect(next.length, "older events for the paging journey").toBeGreaterThan(
+      0,
+    );
+    const ids = (rows: DeliveredEvent[]) => rows.map((row) => row.id);
+    const boundary = (rows: DeliveredEvent[]) =>
+      archiveDay.format(new Date(rows.at(-1)!.startsAt));
+    expect(ids(before.items)).toEqual(ids(first));
+    expect(before.body.from).toBe(boundary(first));
+    expect(before.body.nextFrom).toBe(boundary(next));
+    expect(before.body.nextBatch).toBe(next.length);
+    expect(before.body.remaining).toBe(older.length);
     expect(before.items.every((item) => item.format === "online")).toBe(true);
     const more = page.getByTestId("events-feed-show-more");
-    expect(before.body.remaining).toBeGreaterThanOrEqual(10);
     await expect(more).toHaveText(
-      `Показать ещё 10 (осталось ${before.body.remaining})`,
+      `Показать ещё ${next.length} (осталось ${older.length})`,
     );
     await showMore(page, world);
     const after = await expectDeliveredFeed(page);
-    expect(after.items).toHaveLength(20);
-    expect(
-      after.items.slice(0, before.items.length).map((item) => item.id),
-    ).toEqual(before.items.map((item) => item.id));
+    expect(ids(after.items)).toEqual(ids([...first, ...next]));
+    expect(after.items.every((item) => item.format === "online")).toBe(true);
+    expect(params(page).get("from")).toBe(boundary(next));
+    expect(after.body.from).toBe(boundary(next));
     expect(after.items.map((item) => item.startsAt)).toEqual(
       after.items
         .map((item) => item.startsAt)
         .sort()
         .reverse(),
     );
-    expect(after.body.remaining).toBe(before.body.remaining - 10);
+    expect(after.body.remaining).toBe(older.length - next.length);
     expect(after.body.from < before.body.from).toBe(true);
   },
 );

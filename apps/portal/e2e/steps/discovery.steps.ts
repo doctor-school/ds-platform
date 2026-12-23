@@ -1,4 +1,5 @@
-import { expect } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
+import { waitForClientReady } from "@ds/e2e/page-ready";
 import { reachFeedCard } from "@ds/e2e/feed-card";
 import { Given, Then, When } from "../support/fixtures";
 
@@ -8,9 +9,7 @@ import { Given, Then, When } from "../support/fixtures";
  * link → reads the page → opens the listing → clicks a card → back, across the
  * upcoming / live / ended / hidden lifecycle states, driven on the live dev
  * stand. The whole journey rides a non-Moscow timezone (playwright.config `bdd`
- * project, America/New_York): the event page stays МСК, and the listing proves
- * the viewer-zone rule (004 «Amendment — 2026-10-02») — an online or hybrid card
- * reads in the viewer's zone with its label, an offline card in МСК.
+ * project, America/New_York) to exercise 004 EARS-12 as amended 2026-10-02.
  *
  * 004 is the PUBLIC read side — every step here is a genuine GUEST (cookies cleared,
  * no session), unlike the 005 registration journey. Fixture events are the shared
@@ -41,6 +40,7 @@ const SEED = {
 } as const;
 
 const PARTICIPATE = "Участвовать";
+const documents = new WeakMap<Page, Response>();
 
 /**
  * The `bdd` project's viewer zone, America/New_York, as `formatEventTime` labels
@@ -74,9 +74,11 @@ Given(
     // A genuine guest — no session cookie rides the request, so the public 004
     // page renders (never a per-user state, never a soft-wall).
     await context.clearCookies();
-    await page.goto(`/webinars/${world.slug}`, {
+    const response = await page.goto(`/webinars/${world.slug}`, {
       waitUntil: "domcontentloaded",
     });
+    if (!response?.ok()) throw new Error("Missing public event document");
+    documents.set(page, response);
   },
 );
 
@@ -96,15 +98,8 @@ Then(
   async ({ page }) => {
     // EARS-2/EARS-3: the decision set is present (title + start time) and there is
     // EXACTLY ONE primary participation CTA (the guest register handoff).
-    // EARS-12 as amended: the server bytes say МСК; after hydration an online or
-    // hybrid event states its time in the viewer's zone (America/New_York here),
-    // an offline one stays МСК. The retrying assertion waits for that switch.
     await expect(page.getByRole("heading", { level: 1 })).not.toBeEmpty();
-    const kicker =
-      (await page.getByTestId("event-page-kicker").textContent()) ?? "";
-    await expect(page.getByTestId("event-page-hero")).toContainText(
-      /Очно/u.test(kicker) ? "(МСК)" : /\(GMT-\d{1,2}\)/u,
-    );
+    await expectEventTime(page);
     await expect(
       page.getByRole("link", { name: PARTICIPATE, exact: true }),
     ).toHaveCount(1);
@@ -256,15 +251,55 @@ Then(
   },
 );
 
-// ── МСК no viewer-local drift (EARS-12) ───────────────────────────────────────
+// ── Server and hydrated event time (004 EARS-12) ────────────────────────────
+
+async function expectEventTime(page: Page) {
+  const response = documents.get(page);
+  if (!response) throw new Error("Missing direct-link response");
+  const read = await page.request.get(
+    `/v1/public/events/${encodeURIComponent(SEED.upcoming)}`,
+  );
+  expect(read.status()).toBe(200);
+  const event = (await read.json()) as { startsAt: string; format: string };
+  expect(["online", "hybrid", "offline"]).toContain(event.format);
+  const instant = new Date(event.startsAt);
+  const moscow = "Europe/Moscow";
+  const time = (timeZone: string) => {
+    const clock = new Intl.DateTimeFormat("ru-RU", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(instant);
+    const zone =
+      timeZone === moscow
+        ? "МСК"
+        : new Intl.DateTimeFormat("en-US", {
+            timeZone,
+            timeZoneName: "shortOffset",
+          })
+            .formatToParts(instant)
+            .find((part) => part.type === "timeZoneName")!.value;
+    return `${clock} (${zone})`;
+  };
+  // Read the original navigation without running Next's hydration scripts.
+  const hero = await page.evaluate(
+    (html) =>
+      new DOMParser()
+        .parseFromString(html, "text/html")
+        .querySelector('[data-testid="event-page-hero"]')?.textContent,
+    await response.text(),
+  );
+  expect(hero).toContain(time(moscow));
+  await waitForClientReady(page);
+  const zone = event.format === "offline" ? moscow : "America/New_York";
+  await expect(page.getByTestId("event-page-hero")).toContainText(time(zone));
+}
 
 Then(
   "every time on the page is labeled МСК with no drift to the viewer timezone",
   async ({ page }) => {
-    // Under the non-Moscow browser timezone (config `bdd` project,
-    // America/New_York) every instant is still presented in Europe/Moscow,
-    // explicitly labeled МСК — computed server-side from the canonical instant.
-    await expect(page.locator("body")).toContainText("МСК");
+    await expectEventTime(page);
   },
 );
 

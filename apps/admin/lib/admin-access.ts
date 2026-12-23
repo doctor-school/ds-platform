@@ -15,14 +15,15 @@ import type { AdminSessionResponse } from "@ds/schemas";
  *   «Доступы», which also needs `superadmin` (049 EARS-3). A superadministrator
  *   always also holds `platform_admin`, so there is no superadmin-only state.
  * - only `event-registrar` → exactly the roster of each bound event (the partial
- *   unique index keeps that at one), no events list, no other section; with no
- *   binding row → nothing at all.
+ *   unique index keeps that at one), no events list, no other section of its own;
+ *   with no binding row → none.
  * - only `congress-program-committee` (046 EARS-31) → exactly the «Заявки»
  *   (submissions registry) of each bound event — a member may be bound to
- *   several — and nothing else; with no binding row → nothing at all.
+ *   several — and no other section of its own; with no binding row → none.
  * - `broadcast_director` without `platform_admin` (049 EARS-8) → «Мероприятия»
  *   alone: the event list, the create form and the event card, never the
- *   event's roster / intake / submissions screens nor any other section.
+ *   event's roster / intake / submissions screens nor any other
+ *   working section.
  * - several of these roles → the union, each grant opening only its own role's
  *   screen of its own event.
  * - any staff role, `learning_rules_editor` included → also «Что умеет платформа», the last entry
@@ -38,8 +39,8 @@ const PROGRAM_COMMITTEE = "congress-program-committee";
 const BROADCAST_DIRECTOR = "broadcast_director";
 /** 024 EARS-30 — signs in to the admin, but has no section of its own. */
 const LEARNING_RULES_EDITOR = "learning_rules_editor";
-/** Every role the admin sign-in admits (`mfa-policy.ts` in `apps/api`). */
-const STAFF_ROLES = [
+/** Every role the admin sign-in admits; a test holds it to `mfa-policy.ts` of `apps/api`. */
+export const STAFF_ROLES = [
   PLATFORM_ADMIN,
   SUPERADMIN,
   EVENT_REGISTRAR,

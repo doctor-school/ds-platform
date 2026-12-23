@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AdminSessionResponse } from "@ds/schemas";
 import {
   ADMIN_SECTION_NAV,
+  STAFF_ROLES,
   adminAccess,
   adminNavItems,
   canAccessPath,
@@ -556,4 +558,23 @@ describe("051 EARS-1 «Что умеет платформа» for every staff ro
       expect(canAccessPath(access, "/capabilities")).toBe(false);
     }
   });
+});
+
+/**
+ * The api's map decides who signs in to the admin. An app does not import
+ * another app, so the test reads its source.
+ */
+it("051 EARS-1: the staff roles are those the admin sign-in admits", () => {
+  const policy = readFileSync(
+    new URL("../../api/src/auth/admin-session/mfa-policy.ts", import.meta.url),
+    "utf8",
+  );
+  const map = /MFA_REQUIRED_BY_ROLE[^=]*=\s*Object\.freeze\(\{([^}]*)\}\)/.exec(
+    policy,
+  )?.[1];
+  const admitted = [
+    ...(map ?? "").matchAll(/^\s*"?([\w-]+)"?\s*:\s*true,?\s*$/gm),
+  ].map(([, role]) => role);
+  expect(admitted).toContain("platform_admin");
+  expect([...STAFF_ROLES].sort()).toEqual(admitted.sort());
 });

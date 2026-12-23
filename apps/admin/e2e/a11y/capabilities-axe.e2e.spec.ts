@@ -9,7 +9,7 @@ import {
   questions,
   searchField,
 } from "../support/capabilities";
-import { setPalette } from "../support/evidence-shot";
+import { coloursSettled, setPalette } from "../support/evidence-shot";
 
 /**
  * 051 V-6 (#4979) — axe-core WCAG 2 A/AA scan of «Что умеет платформа»: the
@@ -33,6 +33,7 @@ test("051 EARS-2 / EARS-3 / EARS-8: the section has no WCAG violation, opens fro
   const scan = async (state: string) => {
     for (const palette of ["light", "dark"] as const) {
       await setPalette(page, palette);
+      await coloursSettled(page);
       const { violations } = await new AxeBuilder({ page })
         .withTags(WCAG_TAGS)
         .analyze();

@@ -152,8 +152,9 @@ function useInstantCommit({
   const sent = React.useRef<string[]>([]);
   const send = (next: string) => {
     const query = next.trim();
-    if (query !== (sent.current.at(-1) ?? seen.current))
-      sent.current.push(query);
+    // Back to what the list shows: it has nothing left to show, so nothing to echo.
+    if (query === seen.current) sent.current = [];
+    else if (query !== sent.current.at(-1)) sent.current.push(query);
   };
   // A debounce window is open: the field, not the list, owns the newest keystrokes.
   const [isPending, setIsPending] = React.useState(false);
@@ -219,6 +220,9 @@ function useInstantCommit({
   return { draft, change, clear, isPending };
 }
 
+/** How «Сбросить всё» reaches the text fields the app put inside the bar. */
+const FieldClearsContext = React.createContext<Set<() => void> | null>(null);
+
 /** The in-field busy cue for a debounce window or a query in flight. */
 function BusyCue({ label }: { label?: string | undefined }) {
   return (
@@ -264,11 +268,18 @@ export function FilterBarTextField({
 }: FilterBarTextFieldProps) {
   const generated = React.useId();
   const fieldId = id ?? generated;
-  const { draft, change, isPending } = useInstantCommit({
+  const { draft, change, clear, isPending } = useInstantCommit({
     value,
     onCommit,
     debounceMs,
   });
+  const fieldClears = React.useContext(FieldClearsContext);
+  React.useEffect(() => {
+    fieldClears?.add(clear);
+    return () => {
+      fieldClears?.delete(clear);
+    };
+  }, [fieldClears, clear]);
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <Label htmlFor={fieldId}>{label}</Label>
@@ -349,6 +360,8 @@ export function FilterBar({
     enabled: applyMode === "instant" && Boolean(search),
   });
 
+  const [fieldClears] = React.useState(() => new Set<() => void>());
+
   const showBusy = isBusy || isPending;
 
   const isFiltered = applied.length > 0 || draft.length > 0;
@@ -361,6 +374,7 @@ export function FilterBar({
         variant="ghost"
         onClick={() => {
           clearSearch();
+          for (const clear of fieldClears) clear();
           onResetAll();
         }}
       >
@@ -465,7 +479,9 @@ export function FilterBar({
               </span>
             ) : null}
           </div>
-          {moreFilters.children}
+          <FieldClearsContext.Provider value={fieldClears}>
+            {moreFilters.children}
+          </FieldClearsContext.Provider>
         </div>
       ) : null}
 

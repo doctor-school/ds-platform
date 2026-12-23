@@ -204,6 +204,16 @@ describe("<FilterBar>", () => {
         expect(screen.getByLabelText("Поиск")).toHaveValue("эфир");
       });
 
+      it("051 EARS-7: a commit taken back before the list showed it leaves no echo to wait for", () => {
+        const { rerender } = render(bar(""));
+        type("a");
+        pause();
+        type("");
+        pause();
+        rerender(bar("a"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("a");
+      });
+
       it("051 EARS-7: an outside change drops the text whose pause has not ended", () => {
         const onCommit = vi.fn();
         const { rerender } = render(bar("эфир", onCommit));
@@ -572,6 +582,35 @@ describe("<FilterBar>", () => {
       expect(screen.getByLabelText("ФИО")).toHaveValue("Иван");
       rerender(<FilterBarTextField label="ФИО" value="" onCommit={vi.fn()} />);
       expect(screen.getByLabelText("ФИО")).toHaveValue("");
+    });
+
+    it("051 EARS-7: «Сбросить всё» cancels its text whose pause has not ended", () => {
+      const onCommit = vi.fn();
+      const onResetAll = vi.fn();
+      renderBar({
+        onResetAll,
+        applied: [{ id: "status", label: "Черновик", onRemove: vi.fn() }],
+        moreFilters: {
+          label: "Все фильтры",
+          appliedCount: 0,
+          appliedCountLabel: (count) => `применено: ${count}`,
+          heading: "Фильтры",
+          defaultOpen: true,
+          children: (
+            <FilterBarTextField label="ФИО" value="" onCommit={onCommit} />
+          ),
+        },
+      });
+      const field = screen.getByLabelText("ФИО");
+      fireEvent.change(field, { target: { value: "Иван" } });
+      fireEvent.click(screen.getByRole("button", { name: "Сбросить всё" }));
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(onResetAll).toHaveBeenCalledTimes(1);
+      expect(field).toHaveValue("");
+      expect(field).not.toHaveAttribute("aria-busy");
+      expect(onCommit).not.toHaveBeenCalled();
     });
   });
 });

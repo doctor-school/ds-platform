@@ -106,8 +106,8 @@ function ruPlural(
 }
 
 /**
- * The four parameterised members of {@link RoomCopy} (D22), in RU. Their output
- * is exactly what the Academy ICU messages produced: `#` grouped by the locale,
+ * The parameterised members of {@link RoomCopy} (D22), in RU. The
+ * counts are formatted the way ICU messages do it: `#` grouped by the locale,
  * the `{minutes}` simple argument interpolated as-is.
  */
 export const ROOM_FORMATTERS_RU = {
@@ -118,6 +118,8 @@ export const ROOM_FORMATTERS_RU = {
       many: "врачей в комнате",
     }),
   liveDuration: (minutes: number): string => `· ${minutes} мин`,
+  startsAt: (time: string): string => `Начало в ${time}`,
+  startsAtShort: (time: string): string => `В ${time}`,
   avatarLabel: (name: string): string => `Ваш профиль: ${name}`,
   chatUnread: (count: number): string =>
     ruPlural(count, {
@@ -127,7 +129,12 @@ export const ROOM_FORMATTERS_RU = {
     }),
 } satisfies Pick<
   RoomCopy,
-  "presenceCount" | "liveDuration" | "avatarLabel" | "chatUnread"
+  | "presenceCount"
+  | "liveDuration"
+  | "startsAt"
+  | "startsAtShort"
+  | "avatarLabel"
+  | "chatUnread"
 >;
 
 /** The one host value of the room copy (row 24). */
@@ -138,7 +145,7 @@ export interface RoomCopyHostValues {
 
 /**
  * The full RU {@link RoomCopy}: the default strings with the host's brand-home
- * label, plus the four formatters. Functions inside — build it on the client.
+ * label, plus the formatters. Functions inside — build it on the client.
  */
 export function roomCopyRu(host: RoomCopyHostValues): RoomCopy {
   return { ...ROOM_COPY_RU, brandHome: host.brandHome, ...ROOM_FORMATTERS_RU };

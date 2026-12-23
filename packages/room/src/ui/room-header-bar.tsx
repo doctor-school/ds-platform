@@ -1,26 +1,29 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Badge } from "@ds/design-system/badge";
 import { Link as DsLink } from "@ds/design-system/link";
 import type { RoomCopy, RoomLinkComponent, RoomRoutes } from "../types";
-import { LiveDuration, PresenceCount } from "./room-presence";
+import {
+  BroadcastPill,
+  PresenceCount,
+  type BroadcastPillProps,
+} from "./room-presence";
 
 /**
  * 006 EARS-2 / EARS-5 / EARS-11 / EARS-12 — the room's top app-header bar,
  * rendered atop the gated room composition to the vendored `archive/archive-room-v1.dc.html`
  * header geometry (lines 14-30, ADR-0013 canvas-wins). A full-width `header`-token
  * blue brand bar with a 2px bottom border: LEFT a "Doctor.School" wordmark linking
- * to the host's эфиры list (the canvas logo → `routes.brandHome`) plus the reused DS
- * {@link Badge} `live` pill — «В эфире» with the live «· N мин» duration suffix
- * ({@link LiveDuration}); RIGHT (desktop) the «N врачей в комнате» live presence
+ * to the host's эфиры list (the canvas logo → `routes.brandHome`) plus the
+ * broadcast pill — the start time, «В эфире · N мин» or «Эфир завершён»
+ * ({@link BroadcastPill}); RIGHT (desktop) the «N врачей в комнате» live presence
  * count ({@link PresenceCount}) beside a single truthful exit link back to the
  * host's own event page (mobile collapses the count away and shows a compact ✕
  * glyph), plus the host's own chrome cluster in the `userCluster` slot.
  *
  * #690 realized the two data-backed canvas header elements #584 deferred: the live
  * presence count (a server-side aggregate over the append-only beats, EARS-5) and
- * the live-duration suffix (from the actual go-live instant `liveAt`, EARS-10).
+ * the live-duration suffix (from the scheduled start, EARS-10).
  *
  * **Host-injected chrome (D14a / D17a, #1722).** The theme toggle + doctor avatar
  * (EARS-12 / EARS-15) are the host's own app-shell unit, so the room takes them as
@@ -40,11 +43,12 @@ import { LiveDuration, PresenceCount } from "./room-presence";
  * All copy is INJECTED (EARS-10) — no hardcoded user-facing string and no
  * catalogue read lives here.
  */
-export interface RoomHeaderBarProps {
+export interface RoomHeaderBarProps extends Pick<
+  BroadcastPillProps,
+  "startsAt" | "startTime" | "renderedAt"
+> {
   /** The host's room routes — the wordmark target and the truthful exit target. */
   routes: RoomRoutes;
-  /** The actual go-live instant (EARS-1 grant `liveAt`); `null` → no «· N мин» suffix. */
-  liveAt: string | null;
   copy: RoomCopy;
   /** D7 — the host's link component; defaults to a plain anchor. */
   linkComponent?: RoomLinkComponent | undefined;
@@ -67,7 +71,9 @@ export const PlainAnchor: RoomLinkComponent = ({ href, children, ...rest }) => (
 
 export function RoomHeaderBar({
   routes,
-  liveAt,
+  startsAt,
+  startTime,
+  renderedAt,
   copy,
   linkComponent,
   userCluster,
@@ -94,32 +100,13 @@ export function RoomHeaderBar({
             Doctor.School
           </LinkImpl>
         </DsLink>
-        {/* The reused live pill — «В эфире» plus the live «· N мин» duration counted
-            from the real go-live instant (EARS-5/EARS-10). The suffix renders inside
-            the pill so it inherits the badge's uppercase micro-type, matching the
-            canvas «В ЭФИРЕ · 24 МИН». A null `liveAt` renders «В эфире» alone.
-            The suffix is DESKTOP-ONLY (same collapse rule as the presence count):
-            with the #702 theme toggle in the right group, wordmark + full pill +
-            toggle + ✕ physically exceed a 390px viewport (the canvas mock's own
-            metrics only fit from ~430px), so the narrow render keeps the truthful
-            «В эфире» pill whole rather than clipping the minute tail mid-glyph. */}
-        {/* EARS-7 — once the broadcast is over the pill drops to the NEUTRAL
-            `label` variant («Эфир завершён»): the red pulsing `live` dot is the
-            room's strongest live claim. No minute suffix either — the close
-            instant is server-side, so any client-rendered duration would be a
-            guessed number, and design §6 forbids guessing closure from the clock. */}
-        {ended ? (
-          <Badge variant="label" className="whitespace-nowrap">
-            {copy.endedBadge}
-          </Badge>
-        ) : (
-          <Badge variant="live" className="whitespace-nowrap">
-            {copy.liveBadge}
-            <span className="hidden layout:inline">
-              <LiveDuration liveAt={liveAt} format={copy.liveDuration} />
-            </span>
-          </Badge>
-        )}
+        <BroadcastPill
+          startsAt={startsAt}
+          startTime={startTime}
+          renderedAt={renderedAt}
+          ended={ended}
+          copy={copy}
+        />
       </div>
       <div className="flex flex-none items-center gap-2.5 layout:gap-5">
         {/* The live «N врачей в комнате» presence count (canvas line 21) — desktop

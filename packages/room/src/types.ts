@@ -56,6 +56,10 @@ export interface RoomShellServerProps {
   config: RoomConfig;
   /** Host-fetched from its own public-event envelope. */
   context: RoomContext;
+  /** The event's scheduled start — the header pill counts from it (EARS-10). */
+  startsAt: string;
+  /** The instant of the server render, so hydration repeats its clock (EARS-10). */
+  renderedAt: string;
   /** The doctor's REAL saved display name (EARS-15) — never a placeholder. */
   displayName: string;
   copy: RoomCopyStrings;
@@ -64,8 +68,10 @@ export interface RoomShellServerProps {
 
 /** CLIENT-ONLY — supplied by the per-host `"use client"` wrapper (D14). */
 export interface RoomShellProps extends RoomShellServerProps {
-  /** The strings PLUS the four ICU callbacks the wrapper built. */
+  /** The strings PLUS the ICU callbacks the wrapper built. */
   copy: RoomCopy;
+  /** The start in the viewer's zone, ready to show — «19:00 МСК» (EARS-10). */
+  startTime: string;
   /** Default: a plain `<a>`; both hosts pass `next/link` (D7). */
   linkComponent?: RoomLinkComponent;
   /** The one chrome slot — the host's theme toggle + profile chip (D17a). */

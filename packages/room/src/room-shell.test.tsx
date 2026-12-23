@@ -72,6 +72,12 @@ const config = {
   chat,
 } as unknown as RoomConfig;
 
+const schedule = {
+  startsAt: "2026-07-23T16:00:00.000Z",
+  startTime: "19:00 МСК",
+  renderedAt: "2026-07-23T16:24:00.000Z",
+};
+
 const copy: RoomCopy = {
   liveBadge: "В эфире",
   brandHome: "К списку эфиров",
@@ -129,6 +135,8 @@ const copy: RoomCopy = {
   },
   presenceCount: (count) => `${count} врачей в комнате`,
   liveDuration: (minutes) => ` · ${minutes} мин`,
+  startsAt: (time) => `Начало в ${time}`,
+  startsAtShort: (time) => `В ${time}`,
   avatarLabel: (name) => `Ваш профиль: ${name}`,
   chatUnread: (count) => `${count} новых сообщений`,
 };
@@ -163,6 +171,7 @@ describe("006 EARS-11 the viewport-bounded room shell", () => {
         slug="hsn-therapy"
         config={config}
         context={context}
+        {...schedule}
         displayName="Иван Петров"
         copy={copy}
         routes={routes}
@@ -248,6 +257,7 @@ describe("006 EARS-7 the close reaches every region of the mounted shell", () =>
         slug="hsn-therapy"
         config={config}
         context={context}
+        {...schedule}
         displayName="Иван Петров"
         copy={copy}
         routes={routes}
@@ -347,12 +357,38 @@ describe("006 EARS-19 the withheld count is absent from the room", () => {
     vi.restoreAllMocks();
   });
 
+  it("006 EARS-10: a room opened late still counts from the scheduled start, not from the grant's liveAt", () => {
+    const start = Date.now() - 12 * 60_000;
+    render(
+      <RoomShell
+        slug="hsn-therapy"
+        config={
+          {
+            ...config,
+            liveAt: new Date(start + 10 * 60_000).toISOString(),
+          } as unknown as RoomConfig
+        }
+        context={context}
+        startsAt={new Date(start).toISOString()}
+        startTime="19:00 МСК"
+        renderedAt={new Date().toISOString()}
+        displayName="Иван Петров"
+        copy={copy}
+        routes={routes}
+      />,
+    );
+    expect(screen.getByTestId("room-live-duration")).toHaveTextContent(
+      "· 12 мин",
+    );
+  });
+
   it("006 EARS-19: a null presenceCount renders no header count and no chat-heading count", () => {
     render(
       <RoomShell
         slug="hsn-therapy"
         config={{ ...config, presenceCount: null } as unknown as RoomConfig}
         context={context}
+        {...schedule}
         displayName="Иван Петров"
         copy={copy}
         routes={routes}
@@ -500,6 +536,7 @@ describe("006 EARS-7 a player failure re-probes the room status", () => {
         slug="hsn-therapy"
         config={youtubeConfig}
         context={context}
+        {...schedule}
         displayName="Иван Петров"
         copy={copy}
         routes={routes}

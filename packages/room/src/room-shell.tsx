@@ -38,6 +38,9 @@ export function RoomShell({
   slug,
   config,
   context,
+  startsAt,
+  startTime,
+  renderedAt,
   copy,
   routes,
   linkComponent,
@@ -68,7 +71,9 @@ export function RoomShell({
       <RoomPresenceProvider initialCount={config.presenceCount}>
         <RoomHeaderBar
           routes={routes}
-          liveAt={config.liveAt}
+          startsAt={startsAt}
+          startTime={startTime}
+          renderedAt={renderedAt}
           copy={copy}
           linkComponent={linkComponent}
           userCluster={userCluster}

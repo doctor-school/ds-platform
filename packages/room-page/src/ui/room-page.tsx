@@ -38,7 +38,7 @@ export interface RoomPageProps {
  * server read of the storefronts uses.
  *
  * Only SERIALIZABLE props cross into the client (D14): the grant, the event
- * context, the plain copy strings (the RU default with the host's brand-home
+ * context and its schedule, the plain copy strings (the RU default with the host's brand-home
  * label, row 24) and the in-room links. The functions the room needs are built
  * inside {@link RoomClient}.
  *
@@ -80,6 +80,9 @@ export async function RoomPage({ config, params }: RoomPageProps) {
         title: event.title,
         speakers: event.speakers.map((s) => s.name).join(" · "),
       }}
+      startsAt={event.startsAt}
+      participationFormat={event.format}
+      renderedAt={new Date().toISOString()}
       copy={{ ...ROOM_COPY_RU, brandHome: config.copy.brandHome }}
       routes={routes.room}
       displayName={displayName}

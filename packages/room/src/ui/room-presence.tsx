@@ -7,6 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Badge } from "@ds/design-system/badge";
+import type { RoomCopy } from "../types";
 
 /**
  * 006 EARS-5 / EARS-10 — the room header's LIVE indicators, realizing the two
@@ -18,13 +20,11 @@ import {
  *   identity, or the roster (EARS-8); its grace adds no sponsor minutes. The grant
  *   seeds it, realtime publications update it, and heartbeat acks are the fallback.
  *   Desktop-only per the canvas (mobile is wordmark + pill + compact exit).
- * - **`LiveDuration`** (the «· N мин» suffix on the live pill) counts elapsed
- *   minutes from the event's ACTUAL go-live instant (`liveAt`, stamped by 007
- *   `OpenRoom`) — never the scheduled `startsAt`. A legacy live row with no `liveAt`
- *   renders no suffix (truthful, never back-filled from the schedule).
+ * - **`BroadcastPill`** (the header pill) follows the SCHEDULED start: the start
+ *   time before it, «В эфире · N мин» from it (EARS-10, #4984).
  *
  * Neither component reads a catalogue: the room unit is host-agnostic (EARS-10,
- * ADR-0013 A1), so both ICU-parameterised strings arrive as INJECTED `format`
+ * ADR-0013 A1), so the ICU-parameterised strings arrive as INJECTED `format`
  * callbacks built by the host from its own catalogue — Russian pluralization for
  * «врач/врача/врачей» stays in the host's ICU `plural`, and «мин» stays the
  * invariant abbreviation it interpolates (canvas «· 24 мин»).
@@ -100,45 +100,85 @@ export function PresenceCount({
   );
 }
 
-/** Whole elapsed minutes since `liveAtMs`, clamped at 0 (guards client/server clock skew). */
-function elapsedMinutes(liveAtMs: number): number {
-  return Math.max(0, Math.floor((Date.now() - liveAtMs) / 60_000));
+/** A minute counter needs no per-second churn. */
+const CLOCK_TICK_MS = 15_000;
+
+/**
+ * The current instant on a coarse tick. It is seeded with the instant the SERVER
+ * rendered at, so the hydration pass repeats the served text even when the clock
+ * crosses a minute or the start in between; the browser clock takes over on mount.
+ */
+function useRoomClock(renderedAt: string): number {
+  const [now, setNow] = useState(() => Date.parse(renderedAt));
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, CLOCK_TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+export interface BroadcastPillProps {
+  /** The scheduled start, as the page read it (006 EARS-10). */
+  startsAt: string;
+  /** The start as the host formatted it — «19:00 МСК» (004 EARS-12 zone rule). */
+  startTime: string;
+  /** The instant of the server render — see {@link useRoomClock}. */
+  renderedAt: string;
+  /** 006 EARS-7 — the server-proven ended phase; it wins over the clock. */
+  ended?: boolean;
+  copy: Pick<
+    RoomCopy,
+    "liveBadge" | "endedBadge" | "liveDuration" | "startsAt" | "startsAtShort"
+  >;
 }
 
 /**
- * The «· N мин» live-duration suffix rendered INSIDE the live pill (canvas line 17,
- * «В эфире · 24 мин»). Counts from the actual go-live instant; re-renders on a
- * coarse 15 s tick (a minute counter needs no per-second churn). `null` `liveAt` →
- * no suffix at all (a legacy live row: truthful, never faked from the schedule).
+ * The header's one claim about the broadcast (006 EARS-7 / EARS-10), as ONE badge
+ * whose look and text change. The element is never replaced: a polite live region
+ * is announced only when it was in the document before its text changed.
  */
-export function LiveDuration({
-  liveAt,
-  format,
-}: {
-  liveAt: string | null;
-  /** Host-built «· N мин» — `RoomCopy.liveDuration`. */
-  format: (minutes: number) => string;
-}) {
-  const liveAtMs = liveAt ? Date.parse(liveAt) : NaN;
-  const valid = Number.isFinite(liveAtMs);
-  const [minutes, setMinutes] = useState(() =>
-    valid ? elapsedMinutes(liveAtMs) : 0,
-  );
-
-  useEffect(() => {
-    if (!valid) return;
-    setMinutes(elapsedMinutes(liveAtMs));
-    const timer = setInterval(
-      () => setMinutes(elapsedMinutes(liveAtMs)),
-      15_000,
-    );
-    return () => clearInterval(timer);
-  }, [liveAtMs, valid]);
-
-  if (!valid) return null;
+export function BroadcastPill({
+  startsAt,
+  startTime,
+  renderedAt,
+  ended = false,
+  copy,
+}: BroadcastPillProps) {
+  const now = useRoomClock(renderedAt);
+  const elapsedMs = now - Date.parse(startsAt);
+  const live = !ended && elapsedMs >= 0;
   return (
-    <span data-testid="room-live-duration">
-      {format(minutes)}
-    </span>
+    <Badge
+      data-testid="room-pill"
+      variant={live ? "live" : "label"}
+      role={ended ? undefined : "status"}
+      className="whitespace-nowrap"
+    >
+      {/* EARS-7 — no minutes and no pulsing dot once the broadcast is over: the
+          close instant is server-side, and design §6 forbids guessing it. */}
+      {ended ? copy.endedBadge : null}
+      {live ? (
+        <>
+          {copy.liveBadge}
+          {/* Desktop only: wordmark + pill + minutes + toggle + ✕ do not fit 390px. */}
+          <span
+            data-testid="room-live-duration"
+            className="hidden layout:inline"
+          >
+            {copy.liveDuration(Math.floor(elapsedMs / 60_000))}
+          </span>
+        </>
+      ) : null}
+      {!ended && !live ? (
+        <>
+          <span className="hidden layout:inline">
+            {copy.startsAt(startTime)}
+          </span>
+          <span className="layout:hidden">{copy.startsAtShort(startTime)}</span>
+        </>
+      ) : null}
+    </Badge>
   );
 }

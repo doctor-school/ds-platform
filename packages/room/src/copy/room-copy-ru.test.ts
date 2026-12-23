@@ -66,7 +66,7 @@ describe("006 EARS-10 ROOM_COPY_RU — the default RU room copy", () => {
     ).toBeUndefined();
   });
 
-  it("EARS-10: roomCopyRu overrides only the brand-home label and adds the four formatters", () => {
+  it("EARS-10: roomCopyRu overrides only the brand-home label and adds the formatters", () => {
     const copy: RoomCopy = roomCopyRu({ brandHome: "На главную" });
     expect(copy.brandHome).toBe("На главную");
     const { brandHome: _brand, ...rest } = copy;

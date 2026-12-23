@@ -103,6 +103,7 @@ describe("006 EARS-11: a saved name — the room composes with the host values",
     expect(props.copy.liveDuration).toBe(ROOM_FORMATTERS_RU.liveDuration);
     expect(props.copy.startsAt).toBe(ROOM_FORMATTERS_RU.startsAt);
     expect(props.copy.startsAtShort).toBe(ROOM_FORMATTERS_RU.startsAtShort);
+    expect(props.copy.programBefore).toBe(ROOM_FORMATTERS_RU.programBefore);
     expect(props.copy.avatarLabel).toBe(ROOM_FORMATTERS_RU.avatarLabel);
     expect(props.copy.chatUnread).toBe(ROOM_FORMATTERS_RU.chatUnread);
     expect(props.routes).toEqual(PROPS.routes);

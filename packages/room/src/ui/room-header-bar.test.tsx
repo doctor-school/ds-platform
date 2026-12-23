@@ -28,6 +28,7 @@ const copy: RoomCopy = {
   exit: "Выйти",
   themeToggle: "Переключить тему",
   onAir: "Идёт эфир",
+  notStarted: "Эфир не начался",
   chatTab: "Чат",
   infoTab: "О эфире",
   chatHeading: "Чат эфира",
@@ -81,21 +82,18 @@ const copy: RoomCopy = {
   liveDuration: (minutes) => ` · ${minutes} мин`,
   startsAt: (time) => `Начало в ${time}`,
   startsAtShort: (time) => `В ${time}`,
+  programBefore: (time) => `Эфир начнётся в ${time}`,
   avatarLabel: (name) => `Ваш профиль: ${name}`,
   chatUnread: (count) => `${count} новых сообщений`,
 };
-
-const minutesAgo = (minutes: number): string =>
-  new Date(Date.now() - minutes * 60_000).toISOString();
 
 function renderBar(props: Partial<Parameters<typeof RoomHeaderBar>[0]> = {}) {
   return render(
     <RoomPresenceProvider initialCount={3}>
       <RoomHeaderBar
         routes={routes}
-        startsAt={minutesAgo(24)}
+        minutes={24}
         startTime="19:00 МСК"
-        renderedAt={new Date().toISOString()}
         copy={copy}
         {...props}
       />

@@ -154,7 +154,11 @@ export function BroadcastPill({
       data-testid="room-pill"
       variant={live ? "live" : "label"}
       role={ended ? undefined : "status"}
-      className="whitespace-nowrap"
+      // «В 21:30 GMT+5:30» is wider than a 390px header leaves: on a narrow header
+      // the zone label drops to a second line instead of being clipped.
+      className={
+        ended || live ? "whitespace-nowrap" : "layout:whitespace-nowrap"
+      }
     >
       {/* EARS-7 — no minutes and no pulsing dot once the broadcast is over: the
           close instant is server-side, and design §6 forbids guessing it. */}

@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { roomCopyRu } from "../copy/room-copy-ru";
-import { BroadcastPill } from "./room-presence";
+import { BroadcastPill, useBroadcastMinutes } from "./room-presence";
 
 /**
  * 006 EARS-10 (#4984) — the header pill against the SCHEDULED start: the clock,
@@ -17,14 +17,33 @@ const MIN = 60_000;
 const at = (offsetMinutes: number): string =>
   new Date(Date.parse(START) + offsetMinutes * MIN).toISOString();
 
-const pill = (props: Partial<Parameters<typeof BroadcastPill>[0]> = {}) => (
-  <BroadcastPill
-    startsAt={START}
-    startTime="19:00 МСК"
-    renderedAt={new Date().toISOString()}
-    copy={copy}
-    {...props}
-  />
+interface ClockedPillProps {
+  startsAt?: string;
+  startTime?: string;
+  renderedAt?: string;
+  ended?: boolean;
+}
+
+/** The pill on the room's own clock, wired the way the shell wires it. */
+function ClockedPill({
+  startsAt = START,
+  startTime = "19:00 МСК",
+  renderedAt = START,
+  ended = false,
+}: ClockedPillProps) {
+  const minutes = useBroadcastMinutes(startsAt, renderedAt);
+  return (
+    <BroadcastPill
+      minutes={minutes}
+      startTime={startTime}
+      ended={ended}
+      copy={copy}
+    />
+  );
+}
+
+const pill = (props: ClockedPillProps = {}) => (
+  <ClockedPill renderedAt={new Date().toISOString()} {...props} />
 );
 
 beforeEach(() => {

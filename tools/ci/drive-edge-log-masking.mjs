@@ -14,6 +14,7 @@
 //
 // The files run as shipped except for what a runner cannot have: public
 // certificates (internal CA instead), ports 80/443, the admin port and upstreams.
+// The HTTP logger emits challenge diagnostics through the shipped filter.
 
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -68,6 +69,20 @@ function runnable(text, ports) {
       `http_port ${ports.http}`,
       `https_port ${ports.https}`,
       "admin off",
+      // CertMagic v0.25.6 logs an unknown challenge at debug level.
+      // Including http removes that namespace from the default logger. Keep
+      // the reset warnings at their normal level without proxy debug payloads.
+      "log proxy_probe {",
+      "  include http.handlers",
+      "  import masked_log_format",
+      "}",
+      "log challenge_probe {",
+      // The HTTP app owns the issuer logger for global cert_issuer directives.
+      "  include http",
+      "  exclude http.handlers http.log http.auto_https http.stdlib",
+      "  level DEBUG",
+      "  import masked_log_format",
+      "}",
       "skip_install_trust",
       // The internal CA issues every certificate; the ACME issuer behind it is
       // never asked for one, but only with it does Caddy handle ACME challenges.

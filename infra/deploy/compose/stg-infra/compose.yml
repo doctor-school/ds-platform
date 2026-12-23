@@ -99,7 +99,7 @@ services:
   # dataset costs a re-login, and `slot reset` flushes a slot's database anyway.
   redis:
     logging: *default-logging
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--databases", "64"]
     volumes:
@@ -389,7 +389,7 @@ services:
   # every `up` re-issues and burns Let's Encrypt rate limit.
   caddy:
     logging: *default-logging
-    image: caddy:2.11.4-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     # The one basic-auth pair (Caddyfile → staging_basic_auth). Compose interpolates
     # these from the sourced stage.env; the bcrypt VALUE is passed literally, so its

@@ -329,7 +329,7 @@ services:
   # the origin check.
   centrifugo:
     logging: *default-logging
-    image: centrifugo/centrifugo:v6
+    image: centrifugo/centrifugo:v6.10.6
     container_name: ${SLOT:?}-centrifugo
     restart: unless-stopped
     command: centrifugo --config=/centrifugo/config.json --health.enabled

@@ -31,7 +31,7 @@ Feature 032 is delivered in three slices; this PRD covers the first two. **Slice
 
 The partner's name on Academy project cards and event pages starts leading to its page. There is no ranking here, no attention share and no money. An expert or a representative of another company sees who already works with the Academy and on what.
 
-**What there is to show.** On 2026-12-23 there are 8 published organizations, and all of them allow their name and logo to be shown. Seven have one to three events visible on the site and no project; one has a link to a project and no event. Five were entered with a name only, so they have neither a logo nor a description. The usual page today is therefore a name and a role for a guest, and one to three events more for a signed-in visitor. The feature must look finished on exactly this data, and keep working when there are a few hundred organizations.
+**What there is to show.** On 2026-12-23 there are 8 published organizations, and all of them allow their name and logo to be shown. One of them has a link to a project. Five were entered with a name only, so they have neither a logo nor a description. The usual page a guest opens today is therefore a name and a role. The feature must look finished on exactly this data, and keep working when there are a few hundred organizations.
 
 The **investor leaderboard** is the late slice: it ranks by attention share and investment volume, which only the accruals ledger (036) can supply. The folder slug `032-investors-leaderboard` predates this slicing.
 

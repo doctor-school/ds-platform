@@ -84,7 +84,7 @@ lang: en
 - Owner decision «1» of 2026-10-29 on Issue #1823: the admin screens are approved-non-canvas, composed from the approved admin kit, for the states listed in comment 6490331448.
 - ADR-0016 §2, §8, §9; ADR-0014 §2; ADR-0006 §4; ADR-0013 §A1; ADR-0002 / ADR-0003 (frontmatter `prior_decisions`).
 - 012 EARS-13 / EARS-14 (signed lifecycle-impact preview, retire and restore), EARS-16 / EARS-17 (admin session, CSRF, idempotency, preconditions, 010 audit), EARS-23 (immediate list search and filters).
-- Slice 2: owner decisions of 2026-12-23 on Issue #1823, the [composition](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7979390278) [Stage A](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7981639568) and [guests and the hide setting](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7982906909); the lead decisions of the same day are in [`032-design.md`](./032-design.md) «Slice 2».
+- Slice 2: owner decisions of 2026-12-23 on Issue #1823, the [composition](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7979390278), [Stage A](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7981639568) and [guests and the hide setting](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7982906909); the lead decisions of the same day are in [`032-design.md`](./032-design.md) «Slice 2».
 
 ## Event Model
 
@@ -119,7 +119,7 @@ lang: en
 
 > «Public organization» means published, not retired, with its name rule on (EARS-5) and not hidden from the catalogue (EARS-33). «Public project» is the one of 030 EARS-8. A «guest» is a visitor who is not signed in.
 
-- **EARS-15** _(realizes: US-19, US-26)_ — WHEN a visitor, signed in or not, opens `/partners/{slug}` of a public organization, THE SYSTEM SHALL serve the page; for an unknown, draft, retired, name-hidden or catalogue-hidden organization both the page and all its reads SHALL answer a visitor, signed in or not, exactly as for an address that never existed — the site's ordinary 404 page with status `404`, and `404` from the reads — with nothing about the organization in it.
+- **EARS-15** _(realizes: US-19, US-26)_ — WHEN a visitor, signed in or not, opens `/partners/{slug}` of a public organization, THE SYSTEM SHALL serve the page; for an unknown, draft, retired, name-hidden or catalogue-hidden organization both the page and all its reads SHALL answer a visitor, signed in or not, exactly as for an address that never existed — the site's ordinary 404 page with status `404`, and `404` from every read open to that visitor — with nothing about the organization in it.
 - **EARS-16** _(realizes: US-19, US-23)_ — WHEN the partner page is shown, THE SYSTEM SHALL present the organization in the page header: its name, always as text; beside it the logo, or the two-letter mark of the name when there is no logo or its logo rule is off, with no word about why; all its active roles; and the description when it is filled in. An absent role or description SHALL leave no line, label or placeholder. The page SHALL carry no link to the organization's own site and no rank, share, sum of money, «Продукция» section or exclusivity mark.
 - **EARS-17** _(realizes: US-20, US-23)_ — WHEN the organization has an active link in any role to at least one public project, THE SYSTEM SHALL show the section «Проекты» after the header with each such project once, in the order of the projects catalogue (030 EARS-8), on the shared project card without its partner line, the card leading to the project page; the section SHALL be paged by 050 EARS-21, 6 first and 12 more at a time, with the note «Показаны 6 из 14» beside the button; without such a project the section SHALL not be drawn.
 - **EARS-18** _(realizes: US-23)_ — WHEN a section of the partner page cannot be read, THE SYSTEM SHALL keep the rest of the page working and show in place of that section what could not be loaded and «Повторить», which reads that section again; the page SHALL not say or imply that there is nothing there.
@@ -162,7 +162,7 @@ lang: en
 - A draft, retired, name-hidden or catalogue-hidden organization is in no list, count line, facet, link or metadata of the catalogue and the partner page (EARS-15, EARS-20, EARS-21, EARS-22, EARS-24, EARS-33, EARS-34).
 - No answer, page or metadata a guest can get ties an organization to an event (EARS-29).
 - No heading, label or promise stands without content, and a failed read is never shown as an absence (EARS-16…EARS-18; 050 EARS-15); the one exception is the event numbers of EARS-32, which are left out when they cannot be read.
-- The number on a card equals the number of records in that section of the page as the same visitor sees it (EARS-17, EARS-21, EARS-30, EARS-32).
+- The number on a card equals the number of records in the matching section of the page as the same visitor sees it (EARS-17, EARS-21, EARS-30, EARS-32).
 
 ## Verification
 

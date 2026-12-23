@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { DrizzleHandle, Project } from "@ds/db";
 import {
   eventProjects,
@@ -20,6 +20,7 @@ import {
   publicOrganisationColumns,
   type PublicOrganisationRow,
 } from "./organisation-public-display.js";
+import { projectIdsOfOrganisation } from "./organisation-links.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
 
 // 030 EARS-8 / EARS-9 / EARS-13 (#3505) — the reads behind the Academy's
@@ -88,16 +89,37 @@ export class PublicProjectsRepository {
 
   /** EARS-8 — the public projects, active stages first, then the operator's order. */
   listCatalog(options: { onHome?: boolean } = {}): Promise<Project[]> {
+    // 030 EARS-22 — the home selection narrows the same predicate to the
+    // projects marked «Показывать на главной»; order and shape unchanged.
+    return this.inCatalogOrder(
+      options.onHome ? eq(projects.showOnHome, true) : undefined,
+    );
+  }
+
+  /** 032 EARS-17 — the first `limit` public projects of an organisation, and how many it has. */
+  async listOfOrganisation(
+    organisationId: string,
+    limit: number,
+  ): Promise<{ rows: Project[]; total: number }> {
+    const own = inArray(
+      projects.id,
+      projectIdsOfOrganisation(this.db, organisationId),
+    );
+    const [rows, totals] = await Promise.all([
+      this.inCatalogOrder(own).limit(limit),
+      this.db
+        .select({ value: sql<number>`count(*)::int` })
+        .from(projects)
+        .where(and(projectPubliclyVisible, own)),
+    ]);
+    return { rows, total: totals[0]?.value ?? 0 };
+  }
+
+  private inCatalogOrder(narrow: SQL | undefined) {
     return this.db
       .select()
       .from(projects)
-      .where(
-        // 030 EARS-22 — the home selection narrows the same predicate to the
-        // projects marked «Показывать на главной»; order and shape unchanged.
-        options.onHome
-          ? and(projectPubliclyVisible, eq(projects.showOnHome, true))
-          : projectPubliclyVisible,
-      )
+      .where(and(projectPubliclyVisible, narrow))
       .orderBy(
         sql`(${projects.stage} = 'completed')`,
         sql`${projects.displayPosition} ASC NULLS LAST`,

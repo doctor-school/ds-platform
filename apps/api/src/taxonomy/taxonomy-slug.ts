@@ -22,6 +22,8 @@ export type TaxonomySlugKind =
  */
 const RESERVED_SLUGS: Partial<Record<TaxonomySlugKind, readonly string[]>> = {
   project: ["scale", "order"],
+  // `GET /v1/public/organisations/count` (032-design slice 2 «Addresses»).
+  partner: ["count"],
 };
 
 /** Derive a valid base while keeping even non-transliterable input authorable. */

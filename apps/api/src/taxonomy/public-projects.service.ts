@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Project } from "@ds/db";
 import {
   expertDisplayName,
+  type PublicOrganisationProjects,
   type PublicProject,
   type PublicProjectCatalog,
   type PublicProjectCatalogItem,
@@ -46,6 +47,24 @@ export class PublicProjectsService {
     query: PublicProjectCatalogQuery = {},
   ): Promise<PublicProjectCatalog> {
     const rows = await this.repo.listCatalog({ onHome: query.onHome === true });
+    return { data: await this.cards(rows) };
+  }
+
+  /** 032 EARS-17 — the public projects of one organisation, as the catalog's cards. */
+  async ofOrganisation(
+    organisationId: string,
+    limit: number,
+  ): Promise<PublicOrganisationProjects> {
+    const { rows, total } = await this.repo.listOfOrganisation(
+      organisationId,
+      limit,
+    );
+    return { data: await this.cards(rows), total };
+  }
+
+  private async cards(
+    rows: readonly Project[],
+  ): Promise<PublicProjectCatalogItem[]> {
     const ids = rows.map((row) => row.id);
     const [results, investors] = await Promise.all([
       this.repo.resultsOf(ids),
@@ -55,7 +74,7 @@ export class PublicProjectsService {
     const outputs = outputsByProject(results);
     const investorOf = new Map(investors.map((row) => [row.projectId, row]));
 
-    const data = await Promise.all(
+    return Promise.all(
       rows.map(async (row): Promise<PublicProjectCatalogItem> => {
         const investor = investorOf.get(row.id);
         return {
@@ -70,7 +89,6 @@ export class PublicProjectsService {
         };
       }),
     );
-    return { data };
   }
 
   /** EARS-9 — the scale line, computed at the moment of the request. */

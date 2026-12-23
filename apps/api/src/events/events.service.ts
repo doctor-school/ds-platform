@@ -55,6 +55,7 @@ import {
   EVENT_RESCHEDULED_AUDIT_TYPE,
   EventReplacementSourceMovedError,
   EventsRepository,
+  type BroadcastSource,
   type Tx,
 } from "./events.repository.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
@@ -86,7 +87,7 @@ export class InvalidEventListingCursorError extends Error {
 }
 
 /** 031-design D10 — the technical bound of the running and of the upcoming group. */
-const EXPERT_CURRENT_BROADCASTS_CAP = 100;
+const CURRENT_BROADCASTS_CAP = 100;
 
 /**
  * The public listing cursor is the SHARED `(starts_at, id)` event tuple
@@ -1824,25 +1825,25 @@ export class EventsService {
   }
 
   /**
-   * 031 EARS-3 — the broadcasts of one expert, both audiences: the running and
+   * 031 EARS-3 / 032 EARS-30 — the broadcasts of one source, both audiences: the running and
    * the upcoming ones whole, `limit` past ones and the number of all of them.
    * The query plan is fixed (031-design «Query plan»): one batch builds the
    * cards of the three groups, another reads the recordings of the past ones.
    */
-  async listExpertBroadcasts(
-    expertId: string,
+  async listBroadcastsOf(
+    source: BroadcastSource,
     limit: number,
     now: Date = new Date(),
   ): Promise<ExpertBroadcasts> {
     const { live, upcoming, past, pastTotal } =
-      await this.repo.listExpertBroadcasts(expertId, now, {
-        current: EXPERT_CURRENT_BROADCASTS_CAP,
+      await this.repo.listBroadcastsOf(source, now, {
+        current: CURRENT_BROADCASTS_CAP,
         past: limit,
       });
     for (const [group, rows] of Object.entries({ live, upcoming })) {
-      if (rows.length < EXPERT_CURRENT_BROADCASTS_CAP) continue;
+      if (rows.length < CURRENT_BROADCASTS_CAP) continue;
       this.logger.warn(
-        `expert ${expertId}: the ${group} broadcasts reached the cap of ${EXPERT_CURRENT_BROADCASTS_CAP}`,
+        `${source.kind} ${source.id}: the ${group} broadcasts reached the cap of ${CURRENT_BROADCASTS_CAP}`,
       );
     }
     const rows = [...live, ...upcoming, ...past];

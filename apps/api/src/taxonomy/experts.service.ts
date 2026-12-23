@@ -14,7 +14,9 @@ import {
   OUTPUT_KIND_IN_USE_PATH_PREFIX,
   type PublicExpert,
   type PublicExpertCount,
+  type OrganisationExperts,
   type PublicExpertList,
+  type PublicExpertListItem,
   type PublicExpertListQuery,
   expertInitials,
   type TaxonomyLifecycleTransition,
@@ -602,21 +604,45 @@ export class ExpertsService {
    */
   async publicList(query: PublicExpertListQuery): Promise<PublicExpertList> {
     const list = await this.repo.listPublished(query);
-    const firstProjects = await this.repo.firstPublicProjects(
-      list.rows.map((expert) => expert.id),
-      list.pickedProjects,
-    );
     return {
-      data: await Promise.all(
-        list.rows.map(async (expert) => ({
-          ...(await this.publicSummary(expert)),
-          firstProject: firstProjects.get(expert.id) ?? null,
-        })),
-      ),
+      data: await this.publicListItems(list.rows, list.pickedProjects),
       total: list.total,
       listTotal: list.listTotal,
       facets: { project: list.projectOptions },
     };
+  }
+
+  /**
+   * 032 EARS-31 — the public experts of an organisation's public projects and,
+   * `withEvents`, of its events too, as the items of {@link publicList}.
+   */
+  async ofOrganisation(
+    organisationId: string,
+    limit: number,
+    { withEvents }: { withEvents: boolean },
+  ): Promise<OrganisationExperts> {
+    const { rows, total } = await this.repo.listOfOrganisation(
+      organisationId,
+      limit,
+      withEvents ? new Date() : null,
+    );
+    return { data: await this.publicListItems(rows), total };
+  }
+
+  private async publicListItems(
+    rows: readonly Expert[],
+    pickedProjects: readonly string[] = [],
+  ): Promise<PublicExpertListItem[]> {
+    const firstProjects = await this.repo.firstPublicProjects(
+      rows.map((expert) => expert.id),
+      pickedProjects,
+    );
+    return Promise.all(
+      rows.map(async (expert) => ({
+        ...(await this.publicSummary(expert)),
+        firstProject: firstProjects.get(expert.id) ?? null,
+      })),
+    );
   }
 
   /** `GET /v1/public/experts/:idOrSlug` (031 EARS-1) — `PublicExpert` of 012 §5.2. */

@@ -36,4 +36,9 @@ describe("taxonomy system-owned slug allocation", () => {
     expect(taxonomySlugBase("Scale", "direction")).toBe("scale");
     expect(taxonomySlugBase("Scale up", "project")).toBe("scale-up");
   });
+
+  it("032 EARS-15: an organisation titled as the literal route `count` receives a kind-prefixed base", () => {
+    expect(taxonomySlugBase("Count", "partner")).toBe("partner-count");
+    expect(taxonomySlugBase("Count", "expert")).toBe("count");
+  });
 });

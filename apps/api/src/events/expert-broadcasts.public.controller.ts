@@ -59,6 +59,9 @@ export class ExpertBroadcastsPublicController {
       );
     }
     const expert = await this.experts.resolve(idOrSlug);
-    return this.events.listExpertBroadcasts(expert.id, parsed.data.limit);
+    return this.events.listBroadcastsOf(
+      { kind: "expert", id: expert.id },
+      parsed.data.limit,
+    );
   }
 }

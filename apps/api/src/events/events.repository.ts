@@ -60,6 +60,7 @@ import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { eventsOnActiveDirections } from "./event-direction-restriction.js";
 import { listedStateWhere } from "./listed-cancelled.js";
 import { stillToComeWhere } from "./still-to-come.js";
+import { eventIdsOfOrganisation } from "../taxonomy/organisation-links.js";
 import { organisationPubliclyDisplayed } from "../taxonomy/organisation-public-display.js";
 import { countEventSignUps, partitionEventSignUps } from "./event-sign-ups.js";
 import { countEventViewers } from "./event-viewers.js";
@@ -213,6 +214,31 @@ const activeStreamOf = (eventId: string) =>
  * index-matching predicate.
  */
 export const ACTIVE_EVENT = eq(events.recordStatus, "active");
+
+/** 031 EARS-3 — the three groups of a person's or an organisation's broadcasts. */
+function broadcastGroups(now: Date) {
+  return {
+    live: and(ACTIVE_EVENT, eq(events.state, "live"))!,
+    upcoming: and(
+      ACTIVE_EVENT,
+      ...stillToComeWhere(now),
+      ne(events.state, "live"),
+    )!,
+    past: and(ACTIVE_EVENT, listedStateWhere(PAST_BROADCAST_STATES))!,
+  };
+}
+
+/** The event stands in one of those groups. */
+export function inBroadcastGroup(now: Date): SQL {
+  const { live, upcoming, past } = broadcastGroups(now);
+  return or(live, upcoming, past)!;
+}
+
+/** Whose broadcasts are read: a person's (031 EARS-3) or an organisation's (032 EARS-30). */
+export interface BroadcastSource {
+  kind: "expert" | "organisation";
+  id: string;
+}
 
 /**
  * 004 «Amendment — 2026-10-01» / 012 LD-12, EARS-29 — the Academy listing, its
@@ -1037,12 +1063,12 @@ export class EventsRepository {
   }
 
   /**
-   * 031 EARS-3 — the broadcasts of one expert in the three groups of 031-design
-   * «Which broadcasts». The Academy listing predicate is not used: this read
-   * alone holds both audiences (012 «Amendment — 2026-12-15»).
+   * 031 EARS-3 / 032 EARS-30 — the broadcasts of one source in the three groups
+   * of 031-design «Which broadcasts». The Academy listing predicate is not used:
+   * these reads alone hold both audiences (012 «Amendment — 2026-12-15», «— 2026-12-23»).
    */
-  async listExpertBroadcasts(
-    expertId: string,
+  async listBroadcastsOf(
+    source: BroadcastSource,
     now: Date,
     limits: { current: number; past: number },
   ): Promise<{
@@ -1051,22 +1077,22 @@ export class EventsRepository {
     past: EventAggregate[];
     pastTotal: number;
   }> {
-    const ofExpert = and(
-      ACTIVE_EVENT,
-      inArray(
-        events.id,
-        this.db
-          .select({ id: eventExperts.eventId })
-          .from(eventExperts)
-          .where(
-            and(
-              eq(eventExperts.expertId, expertId),
-              eq(eventExperts.status, "active"),
+    const own = inArray(
+      events.id,
+      source.kind === "organisation"
+        ? eventIdsOfOrganisation(this.db, source.id)
+        : this.db
+            .select({ id: eventExperts.eventId })
+            .from(eventExperts)
+            .where(
+              and(
+                eq(eventExperts.expertId, source.id),
+                eq(eventExperts.status, "active"),
+              ),
             ),
-          ),
-      ),
     );
-    const past = and(ofExpert, listedStateWhere(PAST_BROADCAST_STATES));
+    const groups = broadcastGroups(now);
+    const past = and(own, groups.past);
     const group = (where: SQL | undefined, limit: number, direction = asc) =>
       this.db
         .select()
@@ -1075,11 +1101,8 @@ export class EventsRepository {
         .orderBy(direction(events.startsAt), direction(events.id))
         .limit(limit);
     const [liveRows, upcomingRows, pastRows, totals] = await Promise.all([
-      group(and(ofExpert, eq(events.state, "live")), limits.current),
-      group(
-        and(ofExpert, ...stillToComeWhere(now), ne(events.state, "live")),
-        limits.current,
-      ),
+      group(and(own, groups.live), limits.current),
+      group(and(own, groups.upcoming), limits.current),
       group(past, limits.past, desc),
       this.db.select({ value: count() }).from(events).where(past),
     ]);

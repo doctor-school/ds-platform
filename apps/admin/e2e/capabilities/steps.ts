@@ -94,18 +94,15 @@ Then(
   },
 );
 
-When(
-  "the registrar types {string}",
-  async ({ page, world }, asked: string) => {
-    state(world).asked = asked;
-    // The page's own reads of its first load are over before the typing begins.
-    await page.waitForLoadState("networkidle");
-    const requests: string[] = [];
-    page.on("request", (request) => requests.push(request.url()));
-    state(world).requests = requests;
-    await searchField(page).pressSequentially(asked, { delay: 40 });
-  },
-);
+When("the registrar types {string}", async ({ page, world }, asked: string) => {
+  state(world).asked = asked;
+  // The page's own reads of its first load are over before the typing begins.
+  await page.waitForLoadState("networkidle");
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+  state(world).requests = requests;
+  await searchField(page).pressSequentially(asked, { delay: 40 });
+});
 
 Then(
   "the best answer stands first and is open, with its state, places and numbered steps",
@@ -181,12 +178,9 @@ Then(
   },
 );
 
-When(
-  /^the administrator opens "\/capabilities"$/,
-  async ({ page }) => {
-    await openSection(page);
-  },
-);
+When(/^the administrator opens "\/capabilities"$/, async ({ page }) => {
+  await openSection(page);
+});
 
 Then(
   "the first 25 records are shown in the order of topics, with the number of all records",

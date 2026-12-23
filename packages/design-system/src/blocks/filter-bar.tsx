@@ -152,7 +152,8 @@ function useInstantCommit({
   const sent = React.useRef<string[]>([]);
   const send = (next: string) => {
     const query = next.trim();
-    if (query !== (sent.current.at(-1) ?? seen.current)) sent.current.push(query);
+    if (query !== (sent.current.at(-1) ?? seen.current))
+      sent.current.push(query);
   };
   // A debounce window is open: the field, not the list, owns the newest keystrokes.
   const [isPending, setIsPending] = React.useState(false);
@@ -370,7 +371,10 @@ export function FilterBar({
   return (
     <section
       aria-label={label}
-      className={cn("flex flex-col gap-3 border-2 border-border bg-card p-4", className)}
+      className={cn(
+        "flex flex-col gap-3 border-2 border-border bg-card p-4",
+        className,
+      )}
     >
       <form
         className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"

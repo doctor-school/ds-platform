@@ -204,7 +204,7 @@ test.describe("051 EARS-2…EARS-8 — finding an answer", () => {
   test("051 EARS-6: the filters stand as chips, removable alone and together with the search", async () => {
     await openSection(page, "?q=эфир&status=works&place=admin");
     await expect(chips(page)).toHaveCount(3);
-    await evidenceShot(page, "5-filters-applied", { ...SHOT, fullPage: false });
+    await evidenceShot(page, "5-filters-applied", SHOT);
     await chips(page).filter({ hasText: "Где" }).click();
     await expect(chips(page)).toHaveCount(2);
     await expect(searchField(page)).toHaveValue("эфир");
@@ -249,7 +249,11 @@ test.describe("051 EARS-2…EARS-8 — finding an answer", () => {
     await expect(
       visible(page.getByText(/^Не получилось скопировать\./)),
     ).toHaveCount(1);
-    await evidenceShot(page, "6-copy-failed", SHOT);
+    // The table and the phone cards each hold the button and its message.
+    await evidenceShot(page, "6-copy-failed", {
+      ...SHOT,
+      prepare: () => copy.click(),
+    });
     const asked = visible(page.getByTestId("capabilities-asked"));
     await expect(asked).toHaveText(NO_SUCH_QUESTION);
     await asked.click();

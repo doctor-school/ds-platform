@@ -65,3 +65,15 @@ locally it skips without it, in CI (`CI=true`) it has no skip path. The receipt
 refuses a missing/extra title, skip, retry or flake. The phone original swipes
 the rail with CDP touch events and opens a card with a click, because headless
 Chromium sends no click after a touch drag.
+
+## The functional map
+
+`--project capabilities` executes the three 051 originals tagged `@journey`
+(#4979). Expected questions and order come from `@ds/capabilities`, so a
+corrected answer turns no test red; the states of unfinished work are not
+asserted, because the image build fills them in (EARS-12). Refusals, filters and
+the address are in `capabilities.spec.ts`, the flows tier.
+
+```sh
+pnpm --filter @ds/admin test:e2e --project capabilities
+```

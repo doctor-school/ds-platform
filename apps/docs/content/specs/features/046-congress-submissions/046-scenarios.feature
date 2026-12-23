@@ -158,7 +158,7 @@ Feature: 046 — Congress submissions: oral talks, posters and abstracts
   Scenario: Committee member works the registry of the bound event only
     Given a principal holding only "congress-program-committee" bound to the 2027 congress
     When the principal signs in to the admin
-    Then the navigation shows only "Заявки" for the 2027 congress
+    Then the navigation shows "Заявки" for the 2027 congress, then "Что умеет платформа", and nothing else
     And the registry lists sent submissions of every kind and no draft
     When the principal filters by kind "Тезисы" and status "Отправлена" and sorts by send date
     Then only matching submissions are listed in that order

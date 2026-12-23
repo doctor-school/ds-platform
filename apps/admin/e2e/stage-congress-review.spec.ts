@@ -70,9 +70,12 @@ test("A program committee member accepts a speaker application and staff find it
       await test.step("Sign in as the event-bound committee member", async () => {
         await signInAsAdmin(member, committee);
         await expect(member).toHaveURL(/\/events\/[^/]+\/submissions$/);
-        await expect(member.locator("header a")).toHaveCount(1);
+        // Its own entry, then the one of every staff role (051 EARS-1).
+        await expect(member.locator("header a")).toHaveText([
+          "Заявки",
+          "Что умеет платформа",
+        ]);
         const navigation = member.getByTestId("nav-submissions");
-        await expect(navigation).toHaveText("Заявки");
         await expect(navigation).toHaveAttribute(
           "href",
           new URL(member.url()).pathname,

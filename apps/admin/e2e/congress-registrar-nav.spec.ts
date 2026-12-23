@@ -64,7 +64,11 @@ const ADMIN_SECTIONS = [
   "nav-specialties",
   // «Доступы» (nav-access) is the superadministrator's (049 EARS-3): a platform
   // administrator's chrome no longer draws it.
+  // 051 EARS-1 — the last entry of every staff role.
+  "nav-capabilities",
 ];
+
+const REGISTRAR_LINKS = ["Реестр участников", "Что умеет платформа"];
 
 test.describe.configure({ mode: "serial" });
 
@@ -84,7 +88,7 @@ test.describe("044 EARS-20 / EARS-38 — the registrar's admin is its event's ro
     await deskContext?.close();
   });
 
-  test("044 EARS-20: a registrar bound to one event sees exactly that event's roster in the navigation", async ({
+  test("044 EARS-20: a registrar bound to one event sees that event's roster and «Что умеет платформа» in the navigation", async ({
     page,
     browser,
   }) => {
@@ -114,13 +118,14 @@ test.describe("044 EARS-20 / EARS-38 — the registrar's admin is its event's ro
     deskContext = await browser.newContext({ baseURL: ADMIN_ORIGIN });
     desk = await deskContext.newPage();
     await desk.setViewportSize({ width: 1440, height: 900 });
-    // Every sign-in lands on `/events`, which a registrar may not open: with one
-    // link to its name, the chrome sends it straight to that roster.
+    // Every sign-in lands on `/events`, which a registrar may not open: the
+    // chrome sends it straight to its first link, that roster.
     await signInAsAdmin(desk, registrar);
     await desk.waitForURL(new RegExp(`/events/${eventA}/roster$`));
 
-    // Exactly one link: the bound event's roster. No events list, no section.
-    await expect(headerLinks(desk)).toHaveCount(1);
+    // The bound event's roster, then «Что умеет платформа» of every staff role
+    // (051 EARS-1). No events list, no other section.
+    await expect(headerLinks(desk)).toHaveText(REGISTRAR_LINKS);
     // 048 EARS-8 — no «Материалы» for a registrar.
     await expect(desk.getByTestId("nav-materials")).toHaveCount(0);
     const roster = desk.getByTestId("nav-roster");
@@ -132,7 +137,7 @@ test.describe("044 EARS-20 / EARS-38 — the registrar's admin is its event's ro
     );
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 0");
     await expect(desk.getByTestId("access-refused")).toHaveCount(0);
-    await expect(headerLinks(desk)).toHaveCount(1);
+    await expect(headerLinks(desk)).toHaveText(REGISTRAR_LINKS);
     // No way back to the event detail either — no event link anywhere on the page.
     await expect(desk.locator("main a")).toHaveCount(0);
 
@@ -144,7 +149,7 @@ test.describe("044 EARS-20 / EARS-38 — the registrar's admin is its event's ro
       await desk.setViewportSize({ width, height });
       for (const colorScheme of ["light", "dark"] as const) {
         await desk.emulateMedia({ colorScheme });
-        await expect(headerLinks(desk)).toHaveCount(1);
+        await expect(headerLinks(desk)).toHaveText(REGISTRAR_LINKS);
         await shot(desk, `registrar-nav-${name}-${colorScheme}`);
       }
     }
@@ -155,7 +160,7 @@ test.describe("044 EARS-20 / EARS-38 — the registrar's admin is its event's ro
   test("044 EARS-38.7: every other admin route shows the refusal and the server refuses its data", async () => {
     test.setTimeout(120_000);
 
-    // The admin landings are not a refusal for a one-link principal: they lead
+    // The admin landings are not a refusal for a principal with a roster: they lead
     // to its roster (EARS-20), however they are reached.
     for (const landing of ["/", "/events"]) {
       await desk.goto(landing);
@@ -173,7 +178,7 @@ test.describe("044 EARS-20 / EARS-38 — the registrar's admin is its event's ro
       await expect(desk.getByTestId("access-refused")).toHaveText(
         "У этой учётной записи нет доступа к этому разделу.",
       );
-      await expect(headerLinks(desk)).toHaveCount(1);
+      await expect(headerLinks(desk)).toHaveText(REGISTRAR_LINKS);
       expect(new URL(desk.url()).pathname).toBe(route);
       if (route === "/projects") await shot(desk, "registrar-refusal");
     }
@@ -218,11 +223,11 @@ test.describe("044 EARS-20 / EARS-38 — the registrar's admin is its event's ro
       await both.waitForURL(new RegExp(`/events/${eventA}/roster$`));
       await expect(both.getByTestId("access-refused")).toHaveCount(0);
 
-      // Two links, roster first: «Реестр участников», then «Заявки».
-      await expect(headerLinks(both)).toHaveCount(2);
+      // Roster first, then «Заявки», then the entry of every staff role.
       await expect(headerLinks(both)).toHaveText([
         "Реестр участников",
         "Заявки",
+        "Что умеет платформа",
       ]);
       await expect(both.getByTestId("nav-roster")).toHaveAttribute(
         "href",
@@ -244,7 +249,7 @@ test.describe("044 EARS-20 / EARS-38 — the registrar's admin is its event's ro
         await both.setViewportSize({ width, height });
         for (const colorScheme of ["light", "dark"] as const) {
           await both.emulateMedia({ colorScheme });
-          await expect(headerLinks(both)).toHaveCount(2);
+          await expect(headerLinks(both)).toHaveCount(3);
           await shot(both, `dual-role-landing-${name}-${colorScheme}`);
         }
       }

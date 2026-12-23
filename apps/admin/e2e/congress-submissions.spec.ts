@@ -150,13 +150,16 @@ test.describe("046 V-17 — the programme committee decides on its event's submi
     memberContext = await browser.newContext({ baseURL: ADMIN_ORIGIN });
     member = await memberContext.newPage();
     await member.setViewportSize({ width: 1440, height: 900 });
-    // One link to its name: the sign-in lands straight on it.
+    // The sign-in lands straight on its own link.
     await signInAsAdmin(member, committee);
     await member.waitForURL(new RegExp(`/events/${eventA}/submissions$`));
 
-    // EARS-31 — exactly one link, «Заявки» of the bound event; no way back.
-    await expect(headerLinks(member)).toHaveCount(1);
-    await expect(member.getByTestId("nav-submissions")).toHaveText("Заявки");
+    // EARS-31 — «Заявки» of the bound event, then the entry of every staff role
+    // (051 EARS-1); no way back.
+    await expect(headerLinks(member)).toHaveText([
+      "Заявки",
+      "Что умеет платформа",
+    ]);
     await expect(member.getByTestId("nav-submissions")).toHaveAttribute(
       "href",
       `/events/${eventA}/submissions`,

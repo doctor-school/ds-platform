@@ -76,7 +76,7 @@ Feature: 049 — Admin staff roles
   Scenario: A broadcast director creates an event and runs its broadcast
     Given a broadcast director is signed in to the admin
     When the director looks at the admin navigation
-    Then the navigation has only «Мероприятия»
+    Then the navigation has «Мероприятия», then «Что умеет платформа», and nothing else
     When the director picks a project on the create form
     Then the form fills in the event defaults from that project
     When the director creates an event "Школа кардиологии: эфир 12"

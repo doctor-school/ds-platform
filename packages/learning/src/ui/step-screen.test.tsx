@@ -44,7 +44,7 @@ const testStep = (attemptsLeft: number | null = 2): LearningStepRead =>
       type: "test",
       title: "Итоговый тест",
       durationMin: 10, test: { kind: "exit", questionCount: 1, threshold: 70, counts: true }, file: null,
-      state: { status: "open" },
+      repeatAllowed: true, state: { status: "open" },
       completionSentence: "Сдайте тест на 70 % и выше.",
     },
     body: {
@@ -86,6 +86,7 @@ const result = (passed: boolean, attemptsLeft: number | null) => ({
   passed,
   attemptsLeft,
   nextAt: null,
+  repeatAllowed: true,
   changed: [],
 });
 
@@ -97,7 +98,7 @@ const testLesson = () =>
         type: "test",
         title: "Итоговый тест",
         durationMin: 10, test: { kind: "exit", questionCount: 10, threshold: 80, counts: true }, file: null,
-        state: { status: "open" },
+        repeatAllowed: true, state: { status: "open" },
         completionSentence: "Сдайте тест на 70 % и выше.",
       },
     ],
@@ -137,7 +138,7 @@ describe("024 EARS-15…18 — the step screen", () => {
           type: "download",
           title: "Памятка по ЭКГ",
           durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 },
-          state: {
+          repeatAllowed: true, state: {
             status: "locked",
             reason: { kind: "date", at: "2026-12-01T09:00:00.000Z" },
           },
@@ -556,7 +557,7 @@ describe("024 EARS-15…18 — the step screen", () => {
           type: "download",
           title: "Памятка по ЭКГ",
           durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 2_621_440 },
-          state: { status: "open" },
+          repeatAllowed: true, state: { status: "open" },
           completionSentence: "Откройте материал.",
         },
         body: {
@@ -623,6 +624,72 @@ describe("024 EARS-15…18 — the step screen", () => {
     expect(
       screen.getByRole("button", { name: "Повторить тест" }),
     ).toBeDisabled();
+  });
+
+  describe("024 EARS-21: a test the doctor may not take again", () => {
+    const done = (over: Partial<LearningStepRead["step"]>, body: Partial<Extract<LearningStepRead["body"], { type: "test" }>>) => {
+      const base = testStep();
+      return {
+        ...base,
+        step: { ...base.step, state: { status: "done" }, ...over },
+        body: { ...base.body, lastResult: { score: 90, passed: true }, everPassed: true, ...body },
+      } as LearningStepRead;
+    };
+
+    it("024 EARS-21: a done test shows its result and rating with no start; the same test that may be redone keeps the start", () => {
+      const view = renderStep(done({ repeatAllowed: false }, {}), ID.s4, testLesson());
+      expect(screen.getByText("Тест сдан: 90 % при пороге 70 %")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Начать тест" })).toBeNull();
+      view.unmount();
+      renderStep(done({ repeatAllowed: true }, {}), ID.s4, testLesson());
+      expect(screen.getByRole("button", { name: "Начать тест" })).toBeEnabled();
+    });
+
+    it("024 EARS-21: a result after which the test is not taken again offers no retry and names no attempts; its answers stay", async () => {
+      stubFetch({ [START]: ATTEMPT, [SUBMIT]: { ...result(false, 2), repeatAllowed: false } });
+      renderStep(testStep(), ID.s4, testLesson());
+      await answerAndSubmit();
+      expect(await screen.findByText("Тест не сдан: 0 % при пороге 70 %. Пройденные шаги сохранены.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Повторить тест" })).toBeNull();
+      expect(screen.queryByText(/Осталось попыток/)).toBeNull();
+    });
+
+    it("024 EARS-21: a done entry test last failed offers no retake and does not ask for one", () => {
+      renderStep(
+        done(
+          { repeatAllowed: false, test: { kind: "entry", questionCount: 1, threshold: 70, counts: true } },
+          { kind: "entry", lastResult: { score: 10, passed: false } },
+        ),
+        ID.s4,
+        testLesson(),
+      );
+      expect(screen.getByTestId("entry-test-result")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Повторить тест" })).toBeNull();
+      expect(screen.queryByText(/пересдайте/)).toBeNull();
+      expect(screen.queryByText(/засчитан/)).toBeNull();
+      expect(screen.getByText(/^Урок открыт — дальше по шагам/)).toBeInTheDocument();
+    });
+
+    it("024 EARS-21: a submit refused because repeat was switched off shows the test as it reads now, with no start and no «Попробуйте ещё раз»", async () => {
+      const refused = new Response(JSON.stringify({ errorCode: "LEARNING_ATTEMPT_UNAVAILABLE" }), { status: 409 });
+      const routes: Record<string, unknown> = {
+        [START]: ATTEMPT,
+        [`GET /v1/learning/lessons/${ID.l2}`]: testLesson(),
+        [`GET /v1/me/learning/steps/${ID.s4}`]: done({ repeatAllowed: false }, {}),
+      };
+      const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+        const key = `${init?.method ?? "GET"} ${url}`;
+        if (key === SUBMIT) return refused;
+        return new Response(JSON.stringify(routes[key] ?? {}), { status: key in routes ? 200 : 404 });
+      });
+      vi.stubGlobal("fetch", fetch);
+      renderStep(done({ repeatAllowed: true }, {}), ID.s4, testLesson());
+      await answerAndSubmit();
+      expect(await screen.findByText("Новая попытка сейчас недоступна.")).toBeInTheDocument();
+      expect(screen.getByText("Тест сдан: 90 % при пороге 70 %")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Начать тест" })).toBeNull());
+      expect(screen.queryByText(/Попробуйте ещё раз/)).toBeNull();
+    });
   });
 
   describe("EARS-15: the strip of the lesson's steps (doctor-lesson.dc.html v18)", () => {
@@ -707,15 +774,15 @@ describe("024 EARS-15/17 — the step screen follows the evaluated state in plac
   const before = () =>
     lessonRead({
       steps: [
-        { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "current" }, completionSentence: "Досмотрите видео до конца." },
-        { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, state: { status: "locked", reason: { kind: "previous" } }, completionSentence: "Откройте материал." },
+        { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, repeatAllowed: true, state: { status: "current" }, completionSentence: "Досмотрите видео до конца." },
+        { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, repeatAllowed: true, state: { status: "locked", reason: { kind: "previous" } }, completionSentence: "Откройте материал." },
       ],
     });
   const after = () =>
     lessonRead({
       steps: [
-        { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "done" }, completionSentence: "Досмотрите видео до конца." },
-        { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, state: { status: "current" }, completionSentence: "Откройте материал." },
+        { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, repeatAllowed: true, state: { status: "done" }, completionSentence: "Досмотрите видео до конца." },
+        { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, repeatAllowed: true, state: { status: "current" }, completionSentence: "Откройте материал." },
       ],
     });
   const account = (pul: number) => ({
@@ -862,7 +929,7 @@ const downloadStep = (partner: LearningStepRead["partner"]): LearningStepRead =>
       type: "download",
       title: "Памятка по ЭКГ",
       durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 },
-      state: { status: "open" },
+      repeatAllowed: true, state: { status: "open" },
       completionSentence: "Откройте материал.",
     },
     body: {

@@ -31,6 +31,12 @@ export interface LearningConditionDef {
   /** `percent` is required. */
   needsPercent?: boolean;
   evaluate(node: LearningConditionNode, scope: LearningItemRef, ctx: LearningEvalContext): LearningConditionVerdict;
+  /**
+   * EARS-21 — the step whose own facts (a watched share, an opening, a score)
+   * it reads; undefined for one that reads only marks, attendance or whether
+   * items are done, and WHILE it is gated off.
+   */
+  readsStep(node: LearningConditionNode, scope: LearningItemRef, ctx: LearningEvalContext): string | undefined;
   /** The clause, or null when gated off (EARS-17). */
   phrase(node: LearningConditionNode, scope: LearningItemRef, ctx: LearningEvalContext): string | null;
 }
@@ -39,6 +45,9 @@ function stepOf(node: LearningConditionNode, scope: LearningItemRef, ctx: Learni
   const id = node.step ?? (scope.kind === "step" ? scope.id : undefined);
   return id === undefined ? undefined : ctx.index.steps.get(id)?.step;
 }
+
+const readsNamedStep: LearningConditionDef["readsStep"] = (node, scope, ctx) => stepOf(node, scope, ctx)?.id;
+const readsNoStep = (): undefined => undefined;
 
 function withStepTitle(node: LearningConditionNode, scope: LearningItemRef, title: string, clause: string): string {
   return node.step !== undefined && !(scope.kind === "step" && scope.id === node.step)
@@ -89,6 +98,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
     type: "viewed",
     targets: ["step"],
     ref: "step",
+    readsStep: readsNamedStep,
     evaluate: (node, scope, ctx) => {
       const step = stepOf(node, scope, ctx);
       return step ? (elementType(step.type)?.viewed(step, ctx) ?? false) : false;
@@ -104,6 +114,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
     type: "watched-at-least",
     targets: ["step"],
     ref: "step",
+    readsStep: readsNamedStep,
     needsPercent: true,
     evaluate: (node, scope, ctx) => {
       const step = stepOf(node, scope, ctx);
@@ -119,6 +130,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
     type: "opened",
     targets: ["step"],
     ref: "step",
+    readsStep: readsNamedStep,
     evaluate: (node, scope, ctx) => {
       const step = stepOf(node, scope, ctx);
       return step ? ctx.facts.opened(step.id) : false;
@@ -133,6 +145,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
     type: "listened-at-least",
     targets: ["step"],
     ref: "step",
+    readsStep: readsNamedStep,
     needsPercent: true,
     // No podcast step type exists, so the condition is never met.
     evaluate: () => false,
@@ -141,6 +154,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
   "test-passed": {
     type: "test-passed",
     targets: ["step", "lesson"],
+    readsStep: (node, scope, ctx) => (testGatedOff(node, scope, ctx) ? undefined : testStepOf(node, scope, ctx)?.id),
     evaluate: (node, scope, ctx) => {
       if (testGatedOff(node, scope, ctx)) return "off";
       const step = testStepOf(node, scope, ctx);
@@ -157,6 +171,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
     type: "club-attended",
     targets: ["module"],
     ref: "module",
+    readsStep: readsNoStep,
     evaluate: (node, scope, ctx) => {
       if (clubGatedOff(scope, ctx)) return "off";
       const moduleId = node.module ?? (scope.kind === "module" ? scope.id : undefined);
@@ -169,6 +184,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
   [LEARNING_EVALUATOR_CONDITION]: {
     type: LEARNING_EVALUATOR_CONDITION,
     targets: ["course"],
+    readsStep: readsNoStep,
     evaluate: (_node, _scope, ctx) =>
       ctx.index.requiredEvents.length === 0
         ? "off"
@@ -181,12 +197,14 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
   "manual-mark": {
     type: "manual-mark",
     targets: ["step", "lesson", "module", "course"],
+    readsStep: readsNoStep,
     evaluate: (_node, scope, ctx) => ctx.facts.marked(scope.id),
     phrase: () => LEARNING_COPY_RU.phrase.manualMark,
   },
   "all-steps-done": {
     type: "all-steps-done",
     targets: ["lesson", "module", "course"],
+    readsStep: readsNoStep,
     evaluate: (_node, scope, ctx) => {
       const ids = ctx.index.stepIdsOf(scope);
       return ids.length > 0 && ids.every((id) => ctx.done({ kind: "step", id }));
@@ -199,6 +217,7 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
   "lessons-done": {
     type: "lessons-done",
     targets: ["module", "course"],
+    readsStep: readsNoStep,
     evaluate: (_node, scope, ctx) => {
       if (scope.kind === "course") {
         const modules = ctx.index.course.modules;

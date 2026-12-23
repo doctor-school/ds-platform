@@ -17,7 +17,7 @@ export const stepPath = (stepId: string) => `GET /v1/me/learning/steps/${stepId}
 type Body = LearningStepRead["body"];
 export type BodyOf<T extends Body["type"]> = Extract<Body, { type: T }>;
 
-const META = { durationMin: 8, test: null, file: null, state: { status: "current" } } as const;
+const META = { durationMin: 8, test: null, file: null, state: { status: "current" }, repeatAllowed: true } as const;
 
 /** A step read of a body, with the lesson read whose first step it is. */
 export function contentStep(body: Body, over: Partial<LearningStepRead> = {}, id = freshId()) {

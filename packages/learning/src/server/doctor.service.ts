@@ -314,6 +314,37 @@ const caseAnswerOf = (
     stage.question?.options.map((o) => o.optionId) ?? [],
   );
 
+/**
+ * EARS-21 — whether the doctor already holds what a fact other than a position
+ * says: the branch, the card, the question's standing answer, the case end or
+ * the opened file.
+ */
+function holdsFact(
+  fact: Exclude<
+    ReturnType<typeof RecordLearningFactRequestSchema.parse>,
+    { kind: "position" }
+  >,
+  step: LearningStepModel,
+  facts: LearningFactIndex,
+): boolean {
+  switch (fact.kind) {
+    case "branch-chosen":
+      return facts.chosen(step.id, fact.data.partId);
+    case "card-viewed":
+      return facts.cardViewed(step.id, fact.data.cardId);
+    case "case-answered":
+      return caseStages(step).some(
+        (s) =>
+          s.stageId === fact.data.stageId &&
+          caseAnswerOf(step, s, facts) !== null,
+      );
+    case "case-end":
+      return facts.caseEnded(step.id);
+    case "opened":
+      return facts.opened(step.id);
+  }
+}
+
 /** The questions one attempt draws: `test.questions`, or every live question. */
 const drawnPerAttempt = (perAttempt: number | "all", live: number): number =>
   perAttempt === "all" ? live : Math.min(perAttempt, live);
@@ -326,6 +357,28 @@ const partInvalid = (message: string) =>
   new LearningServerError("LEARNING_SERIES_PART_INVALID", message, [
     { path: "data.partId", message },
   ]);
+
+/** EARS-21 — a client's `repeatAllowed`: the doctor's own; a guest has no progress, so the setting. */
+const repeatAllowed = (
+  evaluator: LearningCourseEvaluator,
+  stepId: string,
+  personId: string | null,
+): boolean =>
+  personId === null
+    ? evaluator.setting("repeat.allowed", { kind: "step", id: stepId })
+    : evaluator.redoable(stepId);
+
+/** EARS-21 — the test may not be taken again: no attempt is started or graded. */
+const assertRedoable = (
+  evaluator: LearningCourseEvaluator,
+  testId: string,
+): void => {
+  if (!evaluator.redoable(testId))
+    throw new LearningServerError(
+      "LEARNING_ATTEMPT_UNAVAILABLE",
+      "this lesson is done and its test is not taken again",
+    );
+};
 
 const locked = () =>
   new LearningServerError(
@@ -727,6 +780,7 @@ export class LearningDoctorService {
                 durationMin: s.durationMin,
                 ...facts(s.id),
                 state: this.stateOf(e, s.id),
+                repeatAllowed: repeatAllowed(e.evaluator, s.id, personId),
               })),
             events: lessonEvents.get(l.id) ?? [],
           })),
@@ -825,6 +879,7 @@ export class LearningDoctorService {
         durationMin: s.durationMin,
         ...facts(s.id),
         state: this.stateOf(e, s.id),
+        repeatAllowed: repeatAllowed(e.evaluator, s.id, personId),
         completionSentence: e.evaluator.sentence({ kind: "step", id: s.id }),
       })),
       events: (await this.lessonEvents(e, [lessonId])).get(lessonId) ?? [],
@@ -906,6 +961,7 @@ export class LearningDoctorService {
         durationMin: entry.step.durationMin,
         ...(await this.kickerFacts(this.deps.db, e))(stepId),
         state,
+        repeatAllowed: repeatAllowed(e.evaluator, stepId, personId),
         completionSentence: e.evaluator.sentence({ kind: "step", id: stepId }),
       },
       lessonCompletionSentence: e.evaluator.sentence({
@@ -1329,77 +1385,6 @@ export class LearningDoctorService {
             "choose the branch before reporting a position on it",
           );
       }
-      // The server's clock is the fact's time; the client's is informational.
-      const occurredAt = this.now();
-      const data: Record<string, unknown> = fact.clientOccurredAt
-        ? { clientOccurredAt: fact.clientOccurredAt }
-        : {};
-      if (partId !== undefined) data["partId"] = partId;
-      if (fact.kind === "card-viewed" || fact.kind === "case-answered")
-        Object.assign(data, fact.data);
-      if (fact.kind === "position") {
-        const step = stepModel;
-        // The allowance is anchored on the step's (a series: the part's) first accepted report.
-        const [first] = await tx
-          .select({ at: learningFacts.occurredAt })
-          .from(learningFacts)
-          .where(
-            and(
-              eq(learningFacts.personId, personId),
-              eq(learningFacts.stepId, fact.stepId),
-              eq(learningFacts.kind, "position"),
-              partId !== undefined
-                ? sql`${learningFacts.data}->>'partId' = ${partId}`
-                : undefined,
-            ),
-          )
-          .orderBy(asc(learningFacts.occurredAt))
-          .limit(1);
-        data["reportedSec"] = fact.data.positionSec;
-        // The provider-reported media length is kept only when reported with
-        // the end (mediaLengthAtEnd): a partial length never lowers the target.
-        // It only shortens the target (videoTargetSec), never under half the
-        // typed length; the clamp below still uses the typed length, and the
-        // read caps the counted position at the target.
-        const mediaSec = mediaLengthAtEnd(
-          fact.data.positionSec,
-          fact.data.mediaDurationSec,
-        );
-        if (mediaSec !== undefined) data["mediaDurationSec"] = mediaSec;
-        data["positionSec"] = clampReportedPosition({
-          reportedSec: fact.data.positionSec,
-          durationSec: seriesAt
-            ? seriesAt.part.durationSec
-            : videoDurationSec(step),
-          previousMaxSec: before.evaluator.facts.maxPosition(
-            fact.stepId,
-            partId,
-          ),
-          sinceFirstSec: first
-            ? (occurredAt.getTime() - first.at.getTime()) / 1000
-            : null,
-          maxPlaybackRate: before.evaluator.setting(
-            "progress.maxPlaybackRate",
-            step,
-          ),
-          slackSec: before.evaluator.setting("progress.slackSec", step),
-        });
-      }
-      const inserted = await tx
-        .insert(learningFacts)
-        .values({
-          eventId: fact.eventId,
-          personId,
-          kind: fact.kind,
-          stepId: fact.stepId,
-          data,
-          source: fact.source,
-          occurredAt,
-        })
-        .onConflictDoNothing({
-          target: [learningFacts.personId, learningFacts.eventId],
-        })
-        .returning({ id: learningFacts.id });
       const progressOf = (evaluator: typeof before.evaluator) => {
         if (seriesAt) {
           // EARS-37 — a series position answers with its part's progress; a choice with none.
@@ -1428,6 +1413,93 @@ export class LearningDoctorService {
           watchedPercent: Math.min(100, watchedPercent(step, evaluator)),
         };
       };
+      // The server's clock is the fact's time; the client's is informational.
+      const occurredAt = this.now();
+      const data: Record<string, unknown> = fact.clientOccurredAt
+        ? { clientOccurredAt: fact.clientOccurredAt }
+        : {};
+      if (partId !== undefined) data["partId"] = partId;
+      if (fact.kind === "card-viewed" || fact.kind === "case-answered")
+        Object.assign(data, fact.data);
+      let held: boolean;
+      if (fact.kind !== "position") {
+        held = holdsFact(fact, stepModel, before.evaluator.facts);
+      } else {
+        const step = stepModel;
+        // The allowance is anchored on the step's (a series: the part's) first accepted report.
+        const [first] = await tx
+          .select({ at: learningFacts.occurredAt })
+          .from(learningFacts)
+          .where(
+            and(
+              eq(learningFacts.personId, personId),
+              eq(learningFacts.stepId, fact.stepId),
+              eq(learningFacts.kind, "position"),
+              partId !== undefined
+                ? sql`${learningFacts.data}->>'partId' = ${partId}`
+                : undefined,
+            ),
+          )
+          .orderBy(asc(learningFacts.occurredAt))
+          .limit(1);
+        data["reportedSec"] = fact.data.positionSec;
+        // The provider-reported media length is kept only when reported with
+        // the end (mediaLengthAtEnd): a partial length never lowers the target.
+        // It only shortens the target (videoTargetSec), never under half the
+        // typed length; the clamp below still uses the typed length, and the
+        // read caps the counted position at the target.
+        const mediaSec = mediaLengthAtEnd(
+          fact.data.positionSec,
+          fact.data.mediaDurationSec,
+        );
+        if (mediaSec !== undefined) data["mediaDurationSec"] = mediaSec;
+        const previousMaxSec = before.evaluator.facts.maxPosition(
+          fact.stepId,
+          partId,
+        );
+        const positionSec = clampReportedPosition({
+          reportedSec: fact.data.positionSec,
+          durationSec: seriesAt
+            ? seriesAt.part.durationSec
+            : videoDurationSec(step),
+          previousMaxSec,
+          sinceFirstSec: first
+            ? (occurredAt.getTime() - first.at.getTime()) / 1000
+            : null,
+          maxPlaybackRate: before.evaluator.setting(
+            "progress.maxPlaybackRate",
+            step,
+          ),
+          slackSec: before.evaluator.setting("progress.slackSec", step),
+        });
+        data["positionSec"] = positionSec;
+        // The first report is always new: it starts the time allowance.
+        held = first !== undefined && positionSec <= previousMaxSec;
+      }
+      // EARS-21 — a step that may not be redone still takes the rest of a first
+      // pass; only what the doctor already holds is not stored again. Not an
+      // error: a done step is watched and read as before.
+      if (!stored && held && !before.evaluator.redoable(fact.stepId))
+        return {
+          outcome: "not-recorded" as const,
+          changed: [],
+          progress: progressOf(before.evaluator),
+        };
+      const inserted = await tx
+        .insert(learningFacts)
+        .values({
+          eventId: fact.eventId,
+          personId,
+          kind: fact.kind,
+          stepId: fact.stepId,
+          data,
+          source: fact.source,
+          occurredAt,
+        })
+        .onConflictDoNothing({
+          target: [learningFacts.personId, learningFacts.eventId],
+        })
+        .returning({ id: learningFacts.id });
       if (inserted.length === 0)
         return {
           outcome: "duplicate" as const,
@@ -1515,6 +1587,7 @@ export class LearningDoctorService {
       await lockPersonCourse(tx, personId, owner.course.id);
       const e = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(e, testId).status === "locked") throw locked();
+      assertRedoable(e.evaluator, testId);
       const all = await loadQuestions(tx, testId);
       // An open (unsubmitted) attempt is the doctor's current one: return it
       // with the questions it drew, never a fresh draw.
@@ -1637,6 +1710,7 @@ export class LearningDoctorService {
       const current = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(current, attempt.testId).status === "locked")
         throw locked();
+      assertRedoable(current.evaluator, attempt.testId);
       const allowed = await this.attemptUsage(
         tx,
         personId,
@@ -1794,6 +1868,7 @@ export class LearningDoctorService {
         passed: score >= threshold,
         attemptsLeft: usage.attemptsLeft,
         nextAt: usage.nextAt?.toISOString() ?? null,
+        repeatAllowed: e.evaluator.redoable(attempt.testId),
         changed: projection.changed as LearningStatusChange[],
       };
     });

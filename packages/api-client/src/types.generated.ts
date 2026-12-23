@@ -5578,6 +5578,7 @@ export interface components {
                 questionId: string;
                 right: boolean;
             }[];
+            repeatAllowed: boolean;
             score: number;
             threshold: number;
         };
@@ -5945,6 +5946,7 @@ export interface components {
                         } | null;
                         /** Format: uuid */
                         id: string;
+                        repeatAllowed: boolean;
                         state: {
                             /** @constant */
                             status: "done";
@@ -6385,6 +6387,7 @@ export interface components {
                 } | null;
                 /** Format: uuid */
                 id: string;
+                repeatAllowed: boolean;
                 state: {
                     /** @constant */
                     status: "done";
@@ -7075,6 +7078,7 @@ export interface components {
                 } | null;
                 /** Format: uuid */
                 id: string;
+                repeatAllowed: boolean;
                 state: {
                     /** @constant */
                     status: "done";
@@ -7511,7 +7515,7 @@ export interface components {
                 status: "done" | "current" | "open" | "locked" | "test-out-reachable";
             }[];
             /** @enum {string} */
-            outcome: "recorded" | "duplicate";
+            outcome: "recorded" | "duplicate" | "not-recorded";
             progress: {
                 /** Format: uuid */
                 partId?: string;

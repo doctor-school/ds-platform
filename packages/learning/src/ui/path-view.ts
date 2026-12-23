@@ -72,6 +72,8 @@ export interface PathNode {
   here: boolean;
   /** A step the doctor may open (not locked). */
   openable: boolean;
+  /** EARS-21 — this doctor may redo the step now; false for the club and the document. */
+  repeatAllowed: boolean;
   line: LineState;
   /** Its place on the line of the whole course, from 0: the sides alternate by it ({@link sideOf}). */
   place: number;
@@ -243,6 +245,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
           ruleChange,
           here,
           openable: step.state.status !== "locked",
+          repeatAllowed: step.repeatAllowed,
           line: guest ? "open" : line(step.state),
           place: places++,
           events: si === lesson.steps.length - 1 ? lesson.events.map(eventAt) : [],
@@ -269,6 +272,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         ruleChange: null,
         here: false,
         openable: false,
+        repeatAllowed: false,
         line: guest ? "open" : line(mod.club.state),
         place: places++,
         events: [],
@@ -294,6 +298,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         ruleChange: null,
         here: false,
         openable: false,
+        repeatAllowed: false,
         line: guest ? "open" : line(path.document.state),
         place: places++,
         events: [],

@@ -59,6 +59,8 @@ export class LearningCourseEvaluator implements LearningEvalContext {
   private readonly now: Date;
   private readonly doneMemo = new Map<string, boolean>();
   private readonly inProgress = new Set<string>();
+  private locksMemo: Map<string, LearningLockReason | null> | null = null;
+  private neededMemo: Set<string> | null = null;
 
   constructor(input: LearningEvaluationInput) {
     this.index = new LearningCourseIndex(input.course);
@@ -236,11 +238,62 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     }
   }
 
-  /** EARS-11 — every status of the course for this doctor. */
-  evaluate(): LearningEvaluation {
-    const states = new Map<string, LearningNodeState>();
-    const kinds = new Map<string, LearningItemKind>();
-    const clubs = new Map<string, LearningNodeState>();
+  /**
+   * EARS-21 — whether the doctor may redo the step now. WHILE repeat is not
+   * allowed, a done step of a done lesson takes no new progress, unless an
+   * unfinished item of the course still reads the step's own facts: «done»
+   * alone does not say that those are enough for it.
+   */
+  redoable(stepId: string): boolean {
+    const entry = this.index.steps.get(stepId);
+    if (!entry || this.setting("repeat.allowed", entry.step)) return true;
+    return (
+      !this.done({ kind: "step", id: stepId }) ||
+      !this.done({ kind: "lesson", id: entry.lesson.id }) ||
+      this.neededSteps().has(stepId)
+    );
+  }
+
+  /**
+   * EARS-21 — the steps whose own facts an unfinished item reads: by the
+   * completion or the unlock rule of an item not done, by the unlock rule that
+   * still holds the steps inside a done one, or by a submitted entry test that
+   * the lesson's other steps wait for (EARS-18). Whether the condition is met
+   * already does not matter.
+   */
+  private neededSteps(): Set<string> {
+    if (this.neededMemo) return this.neededMemo;
+    const needed = new Set<string>();
+    const read = (node: LearningRuleNode, scope: LearningItemRef): void => {
+      if ("all" in node) return node.all.forEach((c) => read(c, scope));
+      if ("any" in node) return node.any.forEach((c) => read(c, scope));
+      if ("nOf" in node) return node.nOf.of.forEach((c) => read(c, scope));
+      const id = conditionType(node.condition)?.readsStep(node, scope, this);
+      if (id !== undefined) needed.add(id);
+    };
+    const { course, modules, lessons, steps } = this.index;
+    const items: LearningItemRef[] = [
+      { kind: "course", id: course.id },
+      ...[...modules.keys()].map((id) => ({ kind: "module" as const, id })),
+      ...[...lessons.keys()].map((id) => ({ kind: "lesson" as const, id })),
+      ...[...steps.keys()].map((id) => ({ kind: "step" as const, id })),
+    ];
+    for (const ref of items) {
+      const done = this.done(ref);
+      const lock = this.locks().get(ref.id) ?? null;
+      if (done && !lock) continue;
+      if (!done) read(this.setting(`completion.${ref.kind}`, ref), ref);
+      const unlock = this.setting("unlock", ref);
+      if (unlock.kind === "expression") read(unlock.rule, { kind: "course", id: course.id });
+      if (lock?.kind === "entry-test") needed.add(lock.stepId);
+    }
+    this.neededMemo = needed;
+    return needed;
+  }
+
+  /** EARS-7 — every item's unmet unlock, in path order; the course itself has none. */
+  private locks(): Map<string, LearningLockReason | null> {
+    if (this.locksMemo) return this.locksMemo;
     const locks = new Map<string, LearningLockReason | null>();
     const course = this.index.course;
 
@@ -273,6 +326,17 @@ export class LearningCourseEvaluator implements LearningEvalContext {
       }
       previousModuleDone = this.done(mRef);
     }
+    this.locksMemo = locks;
+    return locks;
+  }
+
+  /** EARS-11 — every status of the course for this doctor. */
+  evaluate(): LearningEvaluation {
+    const states = new Map<string, LearningNodeState>();
+    const kinds = new Map<string, LearningItemKind>();
+    const clubs = new Map<string, LearningNodeState>();
+    const locks = this.locks();
+    const course = this.index.course;
 
     const stateOf = (ref: LearningItemRef): LearningNodeState => {
       kinds.set(ref.id, ref.kind);

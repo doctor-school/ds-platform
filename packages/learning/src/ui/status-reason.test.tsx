@@ -58,7 +58,7 @@ function reopenedPath(withReason = true): LearningCoursePath {
         durationMin: 10,
         test: { kind: "exit", questionCount: 10, threshold: 80, counts: true },
         file: null,
-        state: { status: withReason ? "open" : "done" },
+        repeatAllowed: true, state: { status: withReason ? "open" : "done" },
       },
     ],
   };
@@ -78,8 +78,8 @@ function reopenedLesson(withReason = true): LearningLessonRead {
       firstStepId: ID.s1,
     },
     steps: [
-      { id: ID.s1, type: "video", title: "Сбор анамнеза", durationMin: 12, test: null, file: null, state: { status: "done" }, completionSentence: "Досмотрите видео до конца." },
-      { id: S1_TEST, type: "test", title: "Тест по уроку 1", durationMin: 10, test: { kind: "exit", questionCount: 1, threshold: 80, counts: true }, file: null, state: { status: withReason ? "open" : "done" }, completionSentence: "Сдайте тест на 80\u00a0% и выше." },
+      { id: ID.s1, type: "video", title: "Сбор анамнеза", durationMin: 12, test: null, file: null, repeatAllowed: true, state: { status: "done" }, completionSentence: "Досмотрите видео до конца." },
+      { id: S1_TEST, type: "test", title: "Тест по уроку 1", durationMin: 10, test: { kind: "exit", questionCount: 1, threshold: 80, counts: true }, file: null, repeatAllowed: true, state: { status: withReason ? "open" : "done" }, completionSentence: "Сдайте тест на 80\u00a0% и выше." },
     ],
   });
 }
@@ -206,7 +206,7 @@ describe("024 EARS-24 — the reason on the lesson", () => {
         durationMin: 10,
         test: { kind: "exit", questionCount: 1, threshold: 80, counts: true },
         file: null,
-        state: { status: "open" },
+        repeatAllowed: true, state: { status: "open" },
         completionSentence: "Сдайте тест на 80\u00a0% и выше.",
       },
       body: { type: "test", testId: ID.test, kind: "exit", questionCount: 1, threshold: 80, counts: true, attempts: 3, pauseMin: 0, attemptsLeft: 2, lastResult: null, everPassed: false },
@@ -227,6 +227,7 @@ describe("024 EARS-24 — the reason on the lesson", () => {
         passed: true,
         attemptsLeft: 1,
         nextAt: null,
+        repeatAllowed: true,
         changed: [S1_TEST, ID.l1],
       },
       [`GET /v1/learning/lessons/${ID.l1}`]: reopenedLesson(false),

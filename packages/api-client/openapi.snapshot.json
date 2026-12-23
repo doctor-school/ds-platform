@@ -5298,6 +5298,9 @@
             },
             "type": "array"
           },
+          "repeatAllowed": {
+            "type": "boolean"
+          },
           "score": {
             "maximum": 100,
             "minimum": 0,
@@ -5317,6 +5320,7 @@
           "passed",
           "attemptsLeft",
           "nextAt",
+          "repeatAllowed",
           "changed"
         ],
         "type": "object"
@@ -6830,6 +6834,9 @@
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
+                            "repeatAllowed": {
+                              "type": "boolean"
+                            },
                             "state": {
                               "oneOf": [
                                 {
@@ -7016,7 +7023,8 @@
                             "durationMin",
                             "test",
                             "file",
-                            "state"
+                            "state",
+                            "repeatAllowed"
                           ],
                           "type": "object"
                         },
@@ -8795,6 +8803,9 @@
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                   "type": "string"
                 },
+                "repeatAllowed": {
+                  "type": "boolean"
+                },
                 "state": {
                   "oneOf": [
                     {
@@ -8982,6 +8993,7 @@
                 "test",
                 "file",
                 "state",
+                "repeatAllowed",
                 "completionSentence"
               ],
               "type": "object"
@@ -11922,6 +11934,9 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                 "type": "string"
               },
+              "repeatAllowed": {
+                "type": "boolean"
+              },
               "state": {
                 "oneOf": [
                   {
@@ -12109,6 +12124,7 @@
               "test",
               "file",
               "state",
+              "repeatAllowed",
               "completionSentence"
             ],
             "type": "object"
@@ -13754,7 +13770,7 @@
             "type": "array"
           },
           "outcome": {
-            "enum": ["recorded", "duplicate"],
+            "enum": ["recorded", "duplicate", "not-recorded"],
             "type": "string"
           },
           "progress": {

@@ -25,8 +25,9 @@ export type SummaryAction = {
 
 /**
  * The action a selected node offers: a guest → «Открыть» (the sign-up door);
- * a locked node → none (its reason is shown); done → «Повторить»; «Вы здесь» →
- * «Продолжить»; any other open step → «Начать».
+ * a locked node → none (its reason is shown); done → «Повторить», or «Открыть»
+ * when it may not be redone (EARS-21); «Вы здесь» → «Продолжить»; any other
+ * open step → «Начать».
  */
 export function summaryAction(
   node: PathNode,
@@ -36,7 +37,7 @@ export function summaryAction(
   if (node.kind !== "step") return null;
   if (!signedIn) return { kind: "guest", href: hrefs.register };
   if (!node.openable) return null;
-  if (node.tone === "done") return { kind: "repeat", href: hrefs.step };
+  if (node.tone === "done") return { kind: node.repeatAllowed ? "repeat" : "read", href: hrefs.step };
   if (node.here) return { kind: "continue", href: hrefs.step };
   return { kind: "start", href: hrefs.step };
 }
@@ -128,7 +129,7 @@ export function NodeSummary({
       {node.ruleChange ? <StatusReasonAlert text={node.ruleChange} /> : null}
       {action ? (
         <div>
-          <Button asChild variant={action.kind === "repeat" ? "secondary" : "default"}>
+          <Button asChild variant={action.kind === "repeat" || action.kind === "read" ? "secondary" : "default"}>
             <a href={action.href}>{C.summaryActions[action.kind]}</a>
           </Button>
         </div>

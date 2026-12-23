@@ -117,6 +117,11 @@ export const LearningPathStepSchema = z.strictObject({
   /** EARS-13 — a microlearning step's kicker fact («6 карточек»); absent on any other type. */
   cardCount: z.number().int().min(1).optional(),
   state: LearningNodeStateSchema,
+  /**
+   * EARS-21 — whether this doctor may redo the step now. True for a step not
+   * done yet; for a guest the resolved `repeat.allowed`.
+   */
+  repeatAllowed: z.boolean(),
 });
 export type LearningPathStep = z.infer<typeof LearningPathStepSchema>;
 
@@ -656,7 +661,11 @@ export const LearningStatusChangeSchema = z.strictObject({
 });
 
 export const RecordLearningFactResponseSchema = z.strictObject({
-  outcome: z.enum(["recorded", "duplicate"]),
+  /**
+   * `not-recorded` — EARS-21: the step may not be redone and the doctor already
+   * has what the fact says, so nothing was stored; not an error.
+   */
+  outcome: z.enum(["recorded", "duplicate", "not-recorded"]),
   changed: z.array(LearningStatusChangeSchema),
   /**
    * A video step's progress as the server holds it after this fact — the
@@ -795,6 +804,8 @@ export const LearningAttemptResultSchema = z.strictObject({
   attemptsLeft: z.number().int().nullable(),
   /** When the next attempt opens, if a pause applies; else null. */
   nextAt: z.iso.datetime().nullable(),
+  /** EARS-21 — whether the doctor may take the test again after this attempt (attempts and pause aside). */
+  repeatAllowed: z.boolean(),
   changed: z.array(LearningStatusChangeSchema),
 });
 export type LearningAttemptResult = z.infer<typeof LearningAttemptResultSchema>;

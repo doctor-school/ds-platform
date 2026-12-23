@@ -56,7 +56,7 @@ const testStep = (): LearningStepRead =>
     step: {
       id: ID.s4, type: "test", title: "Итоговый тест", durationMin: 10,
       test: { kind: "exit", questionCount: 6, threshold: 80, counts: true }, file: null,
-      state: { status: "open" }, completionSentence: "Сдайте тест на 80 % и выше.",
+      repeatAllowed: true, state: { status: "open" }, completionSentence: "Сдайте тест на 80 % и выше.",
     },
     body: { type: "test", testId: ID.test, kind: "exit", questionCount: 6, threshold: 80, counts: true, attempts: 3, pauseMin: 0, attemptsLeft: 2, lastResult: null, everPassed: false },
     nextStepId: null,
@@ -65,8 +65,8 @@ const testStep = (): LearningStepRead =>
 const lesson = () =>
   lessonRead({
     steps: [
-      { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "done" }, completionSentence: "" },
-      { id: ID.s4, type: "test", title: "Итоговый тест", durationMin: 10, test: { kind: "exit", questionCount: 6, threshold: 80, counts: true }, file: null, state: { status: "open" }, completionSentence: "" },
+      { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, repeatAllowed: true, state: { status: "done" }, completionSentence: "" },
+      { id: ID.s4, type: "test", title: "Итоговый тест", durationMin: 10, test: { kind: "exit", questionCount: 6, threshold: 80, counts: true }, file: null, repeatAllowed: true, state: { status: "open" }, completionSentence: "" },
     ],
   });
 
@@ -85,6 +85,7 @@ const RESULT: LearningAttemptResult = {
   passed: false,
   attemptsLeft: 1,
   nextAt: null,
+  repeatAllowed: true,
   changed: [],
 };
 

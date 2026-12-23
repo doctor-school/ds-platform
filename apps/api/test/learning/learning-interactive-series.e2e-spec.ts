@@ -8,6 +8,7 @@ import {
   doctor,
   eventId,
   publish,
+  setRules,
   VIDEO_SEC,
   type BuiltCourse,
   type Harness,
@@ -66,7 +67,7 @@ interface SeriesRead {
   };
 }
 interface FactReply {
-  outcome: "recorded" | "duplicate";
+  outcome: "recorded" | "duplicate" | "not-recorded";
   progress: { partId?: string; positionSec: number; watchedPercent: number } | null;
 }
 
@@ -526,6 +527,59 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     // ── The step read (EARS-43) ────────────────────────────────────────────
+
+    it("024 EARS-21/37: WHILE repeat is off a finished series records its other branch to the end; played again it answers «not-recorded» with the stored progress; the part checks stay", async () => {
+      const { c, step } = await seriesCourse();
+      const [a, b] = step.payload.options.map((o) => o.partId) as [string, string];
+      ok(
+        await setRules(h, "lesson", c.lessonId, {
+          "repeat.allowed": false,
+          "completion.lesson": { condition: "viewed", step: step.id },
+        }),
+      );
+      const d = await doctor(h);
+      const stored = async () =>
+        (
+          await h.pool.query("SELECT 1 FROM learning_facts WHERE person_id = $1 AND step_id = $2", [
+            d.personId,
+            step.id,
+          ])
+        ).rows.length;
+      await watchVideo(d.headers, c);
+      ok(await choose(d.headers, step.id, a));
+      ok(await at(d.headers, step.id, 1, a));
+      h.advanceClock(BRANCH_SEC);
+      ok(await at(d.headers, step.id, BRANCH_SEC, a));
+
+      // Not chosen yet: refused as on a first pass. The other opinion is one.
+      const early = await at(d.headers, step.id, 5, b);
+      expect(early.status).toBe(422);
+      expect(early.body.errorCode).toBe("LEARNING_SERIES_PART_INVALID");
+      expect(ok(await choose(d.headers, step.id, b)).outcome).toBe("recorded");
+      expect(ok(await at(d.headers, step.id, 5, b))).toMatchObject({
+        outcome: "recorded",
+        progress: { partId: b, positionSec: 5 },
+      });
+      h.advanceClock(BRANCH_SEC);
+      expect(ok(await at(d.headers, step.id, BRANCH_SEC, b))).toMatchObject({
+        outcome: "recorded",
+        progress: { partId: b, positionSec: BRANCH_SEC, watchedPercent: 100 },
+      });
+
+      const before = await stored();
+      expect(ok(await choose(d.headers, step.id, b))).toEqual({
+        outcome: "not-recorded",
+        changed: [],
+        progress: null,
+      });
+      expect(ok(await at(d.headers, step.id, 5, b))).toEqual({
+        outcome: "not-recorded",
+        changed: [],
+        progress: { partId: b, positionSec: BRANCH_SEC, watchedPercent: 100 },
+      });
+      expect((await at(d.headers, step.id, 5, randomUUID())).status).toBe(422);
+      expect(await stored()).toBe(before);
+    });
 
     it("024 EARS-43: the step read carries every part, each option's expert from the registry with a signed photo, and the path node no part; a guest is 401", async () => {
       const { c, step, experts } = await seriesCourse();

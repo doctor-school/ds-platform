@@ -112,21 +112,23 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
   // never put on it, and after a refusal only the doctor's reload goes on.
   const reader = step?.reader;
   const gone = useReaderGone(reader);
+  const reread = useCallback(async () => {
+    const client = createLearningClient();
+    const balances = hasPlate ? client.myPoints().catch(() => null) : null;
+    await Promise.all([client.lesson(lessonId), client.step(stepId), balances])
+      .then(([l, s, a]) => {
+        if (readForAnother(s, reader)) return;
+        setLesson(l);
+        setStep(s);
+        if (a) setPoints(pointsPlateBalances(a));
+      })
+      .catch(() => undefined);
+  }, [lessonId, stepId, hasPlate, reader]);
   const onChanged = useCallback<OnChanged>(
     (changed) => {
-      if (changed.length === 0) return;
-      const client = createLearningClient();
-      const balances = hasPlate ? client.myPoints().catch(() => null) : null;
-      void Promise.all([client.lesson(lessonId), client.step(stepId), balances])
-        .then(([l, s, a]) => {
-          if (readForAnother(s, reader)) return;
-          setLesson(l);
-          setStep(s);
-          if (a) setPoints(pointsPlateBalances(a));
-        })
-        .catch(() => undefined);
+      if (changed.length > 0) void reread();
     },
-    [lessonId, stepId, hasPlate, reader],
+    [reread],
   );
   // EARS-16 — the browser's «Назад» restores the router's cached read, older
   // than the cards and answers stored since: such a step is read again and its
@@ -320,6 +322,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   step={step}
                   gone={gone !== null}
                   onChanged={onChanged}
+                  reread={reread}
                   statusReason={l.statusReason}
                   lessonNo={l.number}
                   steps={lesson.steps}
@@ -469,7 +472,13 @@ function EntryLockedStep({
   );
 }
 
+/** The test takes no attempt now: repeat is off, no attempts are left, or a pause runs. */
+const isAttemptUnavailable = (e: unknown): boolean =>
+  e instanceof LearningClientError && e.code === "LEARNING_ATTEMPT_UNAVAILABLE";
+
 interface TestContext {
+  /** Read the lesson and the step again and show them. */
+  reread: () => Promise<void>;
   /** The lesson's steps: a corrective step of this lesson is named in the result (EARS-19). */
   steps: LearningLessonRead["steps"];
   /** The test step on screen: the entry test's result names the step after it (EARS-18). */
@@ -529,6 +538,7 @@ function StepBody({
       return (
         <TestBody
           body={step.body}
+          repeatAllowed={step.step.repeatAllowed}
           gone={gone}
           lessonId={step.lessonId}
           lessonRating={step.lessonRating}
@@ -684,18 +694,22 @@ function DownloadBody({
  */
 function TestBody({
   body,
+  repeatAllowed,
   gone,
   lessonId,
   lessonRating,
   durationMin,
   onChanged,
   statusReason,
+  reread,
   steps,
   stepId,
   config,
   courseSlug,
 }: {
   body: Body<"test">;
+  /** EARS-21 — the doctor may take the test now; always true before it is done. */
+  repeatAllowed: boolean;
   gone: boolean;
   lessonId: string;
   lessonRating: LearningStepRead["lessonRating"];
@@ -723,11 +737,7 @@ function TestBody({
       setQ(0);
       setResult(null);
     } catch (e) {
-      setError(
-        e instanceof LearningClientError && e.code === "LEARNING_ATTEMPT_UNAVAILABLE"
-          ? C.unavailableTest
-          : C.actionFailed,
-      );
+      setError(isAttemptUnavailable(e) ? C.unavailableTest : C.actionFailed);
     } finally {
       setBusy(false);
     }
@@ -745,8 +755,14 @@ function TestBody({
       setResult({ attempt, result: r });
       setAttempt(null);
       onChanged(r.changed);
-    } catch {
-      setError(C.actionFailed);
+    } catch (e) {
+      if (isAttemptUnavailable(e)) {
+        // EARS-21 — the rules changed since the start: this attempt can no
+        // longer be submitted, so the test shows as it reads now.
+        await reread();
+        setAttempt(null);
+        setError(C.unavailableTest);
+      } else setError(C.actionFailed);
     } finally {
       setBusy(false);
     }
@@ -757,6 +773,8 @@ function TestBody({
   const at = steps.findIndex((s) => s.id === stepId);
   const next = at >= 0 ? (steps[at + 1] ?? null) : null;
   const last = body.lastResult;
+  // The submission may itself end the right to take the test again.
+  const mayTake = result ? result.result.repeatAllowed : repeatAllowed;
 
   if (entry && (result || (!attempt && last))) {
     const r = result?.result ?? null;
@@ -772,6 +790,7 @@ function TestBody({
         scoreLine={blind ? E.blindScoreLine(score) : E.scoreLine(score, r ? r.threshold : body.threshold)}
         afterLine={E.after({
           passed,
+          mayTake,
           counts: body.counts,
           next: next?.type ?? null,
           attemptsLeft,
@@ -781,7 +800,7 @@ function TestBody({
         next={next ? { href: stepHref(config, courseSlug, next.id), label: E.toNext(at + 2, next.type) } : null}
         // A counting entry test not passed is taken again, its attempts allowing.
         retry={
-          !passed && body.counts ? (
+          !passed && body.counts && mayTake ? (
             <Button variant="outline" disabled={!hydrated || busy || attemptsLeft === 0} onClick={() => void start()}>
               {C.retryTest}
             </Button>
@@ -838,11 +857,13 @@ function TestBody({
           <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">{E.notCounts}</p>
         )}
         {error ? <Alert variant="danger">{error}</Alert> : null}
-        <div>
-          <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
-            {E.start}
-          </Button>
-        </div>
+        {mayTake ? (
+          <div>
+            <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
+              {E.start}
+            </Button>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -870,14 +891,18 @@ function TestBody({
     ) : (
       <div className="flex flex-col gap-4">
         <Alert variant="warn">{C.failed(r.score, r.threshold)}</Alert>
-        <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">
-          {[C.attemptsLeft(r.attemptsLeft), r.nextAt ? C.nextAttemptAt(r.nextAt) : ""].filter(Boolean).join(" ")}
-        </p>
-        <div>
-          <Button variant="outline" disabled={busy || r.attemptsLeft === 0} onClick={() => void start()}>
-            {C.retryTest}
-          </Button>
-        </div>
+        {mayTake ? (
+          <>
+            <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">
+              {[C.attemptsLeft(r.attemptsLeft), r.nextAt ? C.nextAttemptAt(r.nextAt) : ""].filter(Boolean).join(" ")}
+            </p>
+            <div>
+              <Button variant="outline" disabled={busy || r.attemptsLeft === 0} onClick={() => void start()}>
+                {C.retryTest}
+              </Button>
+            </div>
+          </>
+        ) : null}
         {list}
       </div>
     );
@@ -898,11 +923,13 @@ function TestBody({
           </p>
         ) : null}
         {error ? <Alert variant="danger">{error}</Alert> : null}
-        <div>
-          <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
-            {C.startTest}
-          </Button>
-        </div>
+        {mayTake ? (
+          <div>
+            <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
+              {C.startTest}
+            </Button>
+          </div>
+        ) : null}
         {/* EARS-23 — once the test is passed the rating stays here to see and replace, a later failed attempt included. */}
         {body.everPassed ? <LessonRating rating={rating} /> : null}
       </div>

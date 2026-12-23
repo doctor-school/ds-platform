@@ -38,7 +38,7 @@ function entryLesson(open = false, counts = false): LearningLessonRead {
         durationMin: 10,
         test: { ...ENTRY_TEST, counts },
         file: null,
-        state: open ? { status: "done" } : { status: "current" },
+        repeatAllowed: true, state: open ? { status: "done" } : { status: "current" },
         completionSentence: "Шаг засчитывается, когда входной тест отправлен.",
       },
       {
@@ -48,7 +48,7 @@ function entryLesson(open = false, counts = false): LearningLessonRead {
         durationMin: 12,
         test: null,
         file: null,
-        state: open ? { status: "current" } : HELD,
+        repeatAllowed: true, state: open ? { status: "current" } : HELD,
         completionSentence: "",
       },
       {
@@ -58,7 +58,7 @@ function entryLesson(open = false, counts = false): LearningLessonRead {
         durationMin: 5,
         test: null,
         file: { format: "PDF", sizeBytes: 1_258_291 },
-        state: open ? { status: "open" } : HELD,
+        repeatAllowed: true, state: open ? { status: "open" } : HELD,
         completionSentence: "",
       },
     ],
@@ -116,6 +116,7 @@ const result = (
   passed,
   attemptsLeft,
   nextAt,
+  repeatAllowed: true,
   changed: [],
 });
 

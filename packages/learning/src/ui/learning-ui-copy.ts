@@ -139,16 +139,19 @@ export const ENTRY_TEST_COPY = {
   blindScoreLine: (score: number) => `Входной тест: ${score}\u00a0%.`,
   after: (o: {
     passed: boolean;
+    /** EARS-21 — false once the test may not be taken again: a failed one is then not asked for. */
+    mayTake: boolean;
     counts: boolean;
     next: LearningElementType | null;
     attemptsLeft: number | null;
     pauseMin: number;
   }) => {
     const from = o.next ? ` — начиная с ${NEXT_STEP_WORD[o.next].from}` : "";
+    const open = `Урок открыт — дальше по шагам${o.next ? `, начиная с ${NEXT_STEP_WORD[o.next].from}` : ""}.`;
     // EARS-19 — one that does not count reads the same at any score (`entryAfterLine`).
-    if (!o.counts)
-      return `Урок открыт — дальше по шагам${o.next ? `, начиная с ${NEXT_STEP_WORD[o.next].from}` : ""}. Результат входного теста не влияет на зачёт урока.`;
+    if (!o.counts) return `${open} Результат входного теста не влияет на зачёт урока.`;
     if (o.passed) return `Урок открыт, входной тест засчитан в урок. Дальше по шагам${from}.`;
+    if (!o.mayTake) return open;
     return [
       "Входной тест входит в зачёт урока: пересдайте его после шагов.",
       o.attemptsLeft === null ? "" : `Осталось попыток: ${o.attemptsLeft}.`,
@@ -333,6 +336,7 @@ export const LEARNING_UI_COPY = {
     start: "Начать",
     continue: "Продолжить",
     repeat: "Повторить",
+    read: "Открыть",
     guest: "Открыть",
   },
   sheetNote: "Шаг пути курса",

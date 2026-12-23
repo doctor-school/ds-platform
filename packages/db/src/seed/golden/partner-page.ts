@@ -6,6 +6,10 @@
 // the others take volume events that no volume partner is linked to (odd
 // ordinals: `buildEventPartners` links the even ones). Those are named by their
 // place in the season grid, the same event at every pin.
+//
+// Projects likewise: the twelve volume projects take two of these partners as
+// further, never primary, ones, so their cards stay as they were; only the
+// eight that carry the other partners are new.
 
 import type { NewEvent } from "../../schema/events.js";
 import {
@@ -17,21 +21,22 @@ import {
   type NewProjectOrganisation,
   SEED_ORGANISATION_ROLES,
 } from "../../schema/taxonomy.js";
+import { VOLUME_PROJECTS } from "./content.js";
 import { golden, GOLDEN_GROUP, goldenUuid } from "./ids.js";
 import { shiftFromNow } from "./now.js";
 import { partnerLogoKey } from "./programme.js";
-import { goldenVolumeExpertId } from "./volume.js";
+import { GOLDEN_VOLUME_ORDINAL_BASE, goldenVolumeExpertId } from "./volume.js";
 
 /** First ordinal of these rows in every group: above the hand-numbered ones. */
 const ORDINAL = 100;
 
 /** The volume partner: 20 projects and 18 past events, two «Показать ещё» each. */
 const VOLUME_PAST_EVENTS = 18;
-const FULL_PROJECTS = 14;
+/** The full partner: the new projects and six volume ones, 14 in all. */
+const FULL_VOLUME_PROJECTS = 6;
 
-/** The experts of these projects: volume experts 8 to 32. */
+/** The experts of the new projects: volume experts 8 to 23. */
 const FIRST_EXPERT = 7;
-const EXPERTS = 25;
 
 type Stage = "running" | "soon" | "completed";
 const PROJECTS: readonly (readonly [
@@ -71,66 +76,6 @@ const PROJECTS: readonly (readonly [
   [
     "Почка под наблюдением",
     "Как не потерять пациента с хронической болезнью почек между терапевтом и нефрологом.",
-    "completed",
-  ],
-  [
-    "Школа респираторной медицины",
-    "Астма, ХОБЛ и ингаляционная терапия: техника, приверженность, контроль.",
-    "completed",
-  ],
-  [
-    "Сон и неврология",
-    "Проект о нарушениях сна в практике невролога и терапевта.",
-    "completed",
-  ],
-  [
-    "Боль: междисциплинарный взгляд",
-    "Хроническая боль глазами невролога, ревматолога и психотерапевта.",
-    "completed",
-  ],
-  [
-    "Вакцинация взрослых",
-    "Календарь, группы риска и разговор с пациентом, который сомневается.",
-    "completed",
-  ],
-  [
-    "Лаборатория клинициста",
-    "Как читать анализы: ошибки преаналитики, пороги, динамика.",
-    "completed",
-  ],
-  [
-    "Ревматология для терапевта",
-    "Суставной синдром на первичном приёме и сроки направления к ревматологу.",
-    "completed",
-  ],
-  [
-    "Дерматоскопия: практикум",
-    "Разбор снимков с обсуждением тактики по каждому случаю.",
-    "completed",
-  ],
-  [
-    "Эндоскопия без секретов",
-    "Подготовка, показания и заключения эндоскопических исследований.",
-    "completed",
-  ],
-  [
-    "Педиатр и подросток",
-    "Наблюдение подростка при переходе во взрослую сеть.",
-    "completed",
-  ],
-  [
-    "Клинические исследования: как это устроено",
-    "Проект для врачей-исследователей: протокол, согласие, данные.",
-    "completed",
-  ],
-  [
-    "Телемедицина в практике",
-    "Что можно решить дистанционно, а когда нужен очный осмотр.",
-    "completed",
-  ],
-  [
-    "Паллиативная помощь: команда",
-    "Работа врача, медсестры и психолога с тяжёлым пациентом и его семьёй.",
     "completed",
   ],
 ];
@@ -232,27 +177,39 @@ export function buildGoldenPartnerPage(
 
   const projectId = (i: number) =>
     goldenUuid(GOLDEN_GROUP.projects, ORDINAL + i);
-  const expertOf = (i: number) =>
-    goldenVolumeExpertId(FIRST_EXPERT + (i % EXPERTS));
+  const volumeProjectId = (i: number) =>
+    goldenUuid(GOLDEN_GROUP.projects, GOLDEN_VOLUME_ORDINAL_BASE + i);
 
-  // Each project is the volume partner's; the full partner is the second one on
-  // the first 14, and each of the next five names one more state.
-  const SECOND: Partial<Record<number, Key>> = {
-    14: "noLogo",
-    15: "logoHidden",
-    16: "longName",
-    17: "nameHidden",
-    18: "catalogueHidden",
-  };
-  const projectLinks = PROJECTS.flatMap((_, i) => {
-    const second = i < FULL_PROJECTS ? "full" : SECOND[i];
-    // The project card names the first partner only: here a hidden one (EARS-33).
-    const hiddenFirst = second === "catalogueHidden";
-    return [
-      { i, key: "volume" as Key, primary: !hiddenFirst },
-      ...(second ? [{ i, key: second, primary: hiddenFirst }] : []),
-    ];
-  });
+  // Five of the new projects name one more state each.
+  const THIRD: readonly (Key | undefined)[] = [
+    "noLogo",
+    "logoHidden",
+    "longName",
+    "nameHidden",
+    "catalogueHidden",
+  ];
+  const projectLinks: { project: string; key: Key; primary: boolean }[] = [
+    ...PROJECTS.flatMap((_, i) => {
+      const project = projectId(i);
+      const third = THIRD[i];
+      // The project card names the first partner only: here a hidden one (EARS-33).
+      const hiddenFirst = third === "catalogueHidden";
+      return [
+        { project, key: "volume" as Key, primary: !hiddenFirst },
+        { project, key: "full" as Key, primary: false },
+        ...(third ? [{ project, key: third, primary: hiddenFirst }] : []),
+      ];
+    }),
+    ...VOLUME_PROJECTS.flatMap((_, i) => {
+      const project = volumeProjectId(i);
+      return [
+        { project, key: "volume" as Key, primary: false },
+        ...(i < FULL_VOLUME_PROJECTS
+          ? [{ project, key: "full" as Key, primary: false }]
+          : []),
+      ];
+    }),
+  ];
 
   const volumeEvent = (index: number) => sources.volumeEvents[index]!;
   const eventLinks: { event: NewEvent["id"]; key: Key }[] = [
@@ -319,15 +276,17 @@ export function buildGoldenPartnerPage(
         ...link,
         id: goldenUuid(GOLDEN_GROUP.projectExperts, ORDINAL + i * 2 + k),
         projectId: projectId(i),
-        expertId: expertOf(role === "curator" ? i : i + 13),
+        expertId: goldenVolumeExpertId(
+          FIRST_EXPERT + (role === "curator" ? i : PROJECTS.length + i),
+        ),
         role,
         updatedAt: created,
       })),
     ),
-    projectPartners: projectLinks.map(({ i, key, primary }, k) => ({
+    projectPartners: projectLinks.map(({ project, key, primary }, k) => ({
       ...partnerLink(key, primary),
       id: goldenUuid(GOLDEN_GROUP.projectPartners, ORDINAL + k),
-      projectId: projectId(i),
+      projectId: project,
     })),
     eventPartners: eventLinks.map(({ event, key }, k) => ({
       ...partnerLink(key, true),

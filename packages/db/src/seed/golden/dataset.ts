@@ -1171,9 +1171,11 @@ function mergeGoldenLearning(
     learningCourses: [...course.learningCourses, ...volume.learningCourses],
     learningModules: [...course.learningModules, ...volume.learningModules],
     // 024 EARS-62 — a lesson published now carries its first publish.
-    learningLessons: [...course.learningLessons, ...volume.learningLessons].map(
-      (l) =>
-        l.state === "published" ? { ...l, firstPublishedAt: l.createdAt } : l,
+    learningLessons: [
+      ...course.learningLessons,
+      ...volume.learningLessons,
+    ].map((l) =>
+      l.state === "published" ? { ...l, firstPublishedAt: l.createdAt } : l,
     ),
     learningSteps: [...course.learningSteps, ...volume.learningSteps],
     learningTests: [...course.learningTests, ...volume.learningTests],

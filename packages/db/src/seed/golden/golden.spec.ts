@@ -1181,6 +1181,158 @@ describe("#4827 golden states of the expert page", () => {
   });
 });
 
+describe("#5006 golden states of the partner page", () => {
+  type Key = keyof typeof golden.partnerPage;
+
+  /** What the reads of the page show of one partner of `built`. */
+  const pageOf = (built: GoldenDataset, key: Key) => {
+    const { id, slug } = golden.partnerPage[key];
+    const row = built.partners.find((p) => p.id === id)!;
+    expect(row, key).toMatchObject({ slug, status: "published" });
+    const active = <T extends { status?: unknown }>(rows: readonly T[]) =>
+      rows.filter((r) => r.status === "active");
+    const withResult = new Set(built.projectResults.map((r) => r.projectId));
+    const published = new Set(
+      built.projects
+        .filter((p) => p.status === "published" && withResult.has(p.id!))
+        .map((p) => p.id),
+    );
+    const projects = active(built.projectPartners).filter(
+      (l) => l.organisationId === id && published.has(l.projectId),
+    );
+    const projectIds = new Set(projects.map((l) => l.projectId));
+    const eventIds = new Set(
+      active(built.eventPartners)
+        .filter((l) => l.organisationId === id)
+        .map((l) => l.eventId),
+    );
+    const events = built.events.filter((e) => eventIds.has(e.id as string));
+    const shown = new Set(
+      built.experts.filter((e) => e.status === "published").map((e) => e.id),
+    );
+    const expertsOf = (links: readonly { expertId: string }[]) =>
+      new Set(links.map((l) => l.expertId).filter((e) => shown.has(e)));
+    return {
+      row,
+      roles: built.organisationRoleAssignments
+        .filter((a) => a.organisationId === id)
+        .map((a) => a.roleId),
+      projects,
+      inState: (state: string) => events.filter((e) => e.state === state),
+      past: events.filter(
+        (e) => e.state === "ended" || e.state === "in_archive",
+      ),
+      projectExperts: expertsOf(
+        active(built.projectExperts).filter((l) => projectIds.has(l.projectId)),
+      ),
+      eventExperts: expertsOf(
+        active(built.eventExperts).filter((l) => eventIds.has(l.eventId)),
+      ),
+    };
+  };
+  const audiences = (events: readonly { audience?: unknown }[]) =>
+    new Set(events.map((e) => e.audience));
+  const BOTH = new Set(["doctors", "experts"]);
+
+  const dataset = buildGoldenDataset(now, subjects);
+
+  it("032 EARS-15, EARS-30, EARS-31: the volumes of the page hold at any pin", () => {
+    for (const pin of [
+      now.toISOString(),
+      "2026-02-28T12:00:00.000Z",
+      "2026-12-31T23:30:00.000Z",
+      "2028-02-29T09:00:00.000Z",
+    ]) {
+      const built = buildGoldenDataset(
+        resolveGoldenNow({ [GOLDEN_NOW_ENV_VAR]: pin }),
+        subjects,
+      );
+      const full = pageOf(built, "full");
+      expect(full.projects, pin).toHaveLength(14);
+      expect(full.past, pin).toHaveLength(12);
+      expect(audiences(full.past), pin).toEqual(BOTH);
+      expect(full.inState("live"), pin).toHaveLength(2);
+      expect(full.inState("published"), pin).toHaveLength(2);
+      expect(full.inState("cancelled"), pin).toHaveLength(1);
+
+      // Past the second «Показать ещё» of each section: 6 + 12, 8 + 12, 5 + 10.
+      const volume = pageOf(built, "volume");
+      expect(volume.projects, pin).toHaveLength(20);
+      expect(volume.projectExperts.size, pin).toBeGreaterThan(20);
+      expect(volume.past, pin).toHaveLength(18);
+      expect(audiences(volume.past), pin).toEqual(BOTH);
+
+      const eventsOnly = pageOf(built, "eventsOnly");
+      expect(eventsOnly.projects, pin).toEqual([]);
+      expect(eventsOnly.past, pin).toHaveLength(3);
+      expect(audiences(eventsOnly.past), pin).toEqual(BOTH);
+      expect(eventsOnly.eventExperts.size, pin).toBeGreaterThan(0);
+    }
+  });
+
+  it("032 EARS-15: the full partner has two roles and every field, and an expert known only from its events", () => {
+    const full = pageOf(dataset, "full");
+    expect(new Set(full.roles)).toEqual(
+      new Set([
+        SEED_ORGANISATION_ROLES.investor.id,
+        SEED_ORGANISATION_ROLES.clinicalBase.id,
+      ]),
+    );
+    for (const field of ["description", "logoRef", "websiteUrl"] as const)
+      expect(full.row[field], field).toBeTruthy();
+    expect(full.eventExperts).toContain(golden.experts.published.id);
+    expect(full.projectExperts).not.toContain(golden.experts.published.id);
+  });
+
+  it("032 EARS-15: one partner has a name and a role alone, one a name of 160 characters", () => {
+    const nameOnly = pageOf(dataset, "nameOnly");
+    expect(nameOnly.roles).toHaveLength(1);
+    for (const field of ["description", "logoRef", "websiteUrl"] as const)
+      expect(nameOnly.row[field], field).toBeUndefined();
+    expect(nameOnly.projects).toEqual([]);
+    expect(nameOnly.eventExperts.size + nameOnly.past.length).toBe(0);
+
+    expect(pageOf(dataset, "longName").row.title).toHaveLength(160);
+  });
+
+  it("032 EARS-15: one partner has no logo and one project, one a stored logo that is hidden", () => {
+    const noLogo = pageOf(dataset, "noLogo");
+    expect(noLogo.row.logoRef).toBeUndefined();
+    expect(noLogo.projects).toHaveLength(1);
+    expect(pageOf(dataset, "logoHidden").row).toMatchObject({
+      logoRef: expect.stringMatching(/\.svg$/),
+      publicLogoVisible: false,
+    });
+  });
+
+  it("032 EARS-18, EARS-33: two published partners have no page, and the one hidden from the catalogue is the first partner of a project and an event", () => {
+    expect(pageOf(dataset, "nameHidden").row.publicNameVisible).toBe(false);
+    const hidden = pageOf(dataset, "catalogueHidden");
+    expect(hidden.row.catalogueHidden).toBe(true);
+    expect(hidden.row.publicNameVisible ?? true).toBe(true);
+    expect(hidden.projects.map((l) => l.isPrimary)).toEqual([true]);
+    expect(hidden.past).toHaveLength(1);
+    // Every other partner of the catalogue stays in it.
+    expect(
+      dataset.partners.filter((p) => p.catalogueHidden).map((p) => p.slug),
+    ).toEqual([golden.partnerPage.catalogueHidden.slug]);
+  });
+
+  it("032 EARS-15: these partners join no event that has another first partner, and keep the first partner of the projects they join", () => {
+    const own = new Set<unknown>(
+      Object.values(golden.partnerPage).map(({ id }) => id),
+    );
+    const primaries = new Map<string, number>();
+    for (const link of dataset.eventPartners)
+      if (link.isPrimary && link.status === "active")
+        primaries.set(link.eventId, (primaries.get(link.eventId) ?? 0) + 1);
+    expect([...primaries.values()].filter((n) => n > 1)).toEqual([]);
+    for (const link of dataset.projectPartners)
+      if (isGoldenVolumeUuid(link.projectId) && own.has(link.organisationId))
+        expect(link.isPrimary).toBe(false);
+  });
+});
+
 describe("#2213 golden dataset at volume", () => {
   const dataset = buildGoldenDataset(now, subjects);
 
@@ -2199,21 +2351,27 @@ describe("#2213 golden taxonomy and targeting", () => {
     }
   });
 
-  it("032 EARS-11: every golden organisation holds the «Инвестор» role, as the absorbing migration gives every former partner", () => {
-    const held = new Map(
-      dataset.organisationRoleAssignments.map((a) => [
-        a.organisationId,
-        a.roleId,
-      ]),
+  it("032 EARS-11: every former partner holds the «Инвестор» role alone, as the absorbing migration gives it, and no organisation is without a role", () => {
+    const held = new Map<string, string[]>();
+    for (const {
+      organisationId,
+      roleId,
+    } of dataset.organisationRoleAssignments)
+      held.set(organisationId, [...(held.get(organisationId) ?? []), roleId]);
+    // The former partners are the volume ones; #5006 adds organisations with
+    // roles of their own, asserted in its describe above.
+    const former = dataset.partners.filter((p) =>
+      isGoldenVolumeUuid(p.id as string),
     );
-    expect(dataset.organisationRoleAssignments).toHaveLength(
-      dataset.partners.length,
-    );
-    for (const org of dataset.partners) {
-      expect(held.get(org.id as string)).toBe(
+    expect(former).toHaveLength(14);
+    for (const org of former) {
+      expect(held.get(org.id as string), String(org.slug)).toEqual([
         SEED_ORGANISATION_ROLES.investor.id,
-      );
+      ]);
     }
+    expect(new Set(held.keys())).toEqual(
+      new Set(dataset.partners.map((p) => p.id as string)),
+    );
   });
 
   it("#2213: satisfies the retired-iff-deleted check on every new row", () => {
@@ -2243,12 +2401,16 @@ describe("#2213 golden taxonomy and targeting", () => {
     }
   });
 
-  it("#2213: gives every partner a title, a logo key and an HTTPS site or none", () => {
+  it("#2213: gives every partner a title and an HTTPS site or none, and every volume partner a logo key", () => {
     // `partners_website_url_https` is a DATABASE check: a relative path or a
     // plaintext origin aborts the whole seed transaction.
     for (const partner of dataset.partners) {
       expect(partner.title, String(partner.slug)).toBeTruthy();
-      expect(String(partner.logoRef)).toMatch(/^golden\/partners\/\d+\.svg$/);
+      if (isGoldenVolumeUuid(partner.id as string) || partner.logoRef != null) {
+        expect(String(partner.logoRef), String(partner.slug)).toMatch(
+          /^golden\/partners\/\d+\.svg$/,
+        );
+      }
       if (partner.websiteUrl != null) {
         expect(String(partner.websiteUrl)).toMatch(
           /^https:\/\/[^\s/?#]+[^\s]*$/,
@@ -2603,7 +2765,15 @@ describe("#2213 golden taxonomy and targeting", () => {
         (l) => l.projectId === projectId,
       );
       expect(partners.length, projectId).toBeGreaterThanOrEqual(1);
-      expect(partners.length, projectId).toBeLessThanOrEqual(3);
+      // The two partners of #5006 that need many projects join on top.
+      const many = new Set<unknown>([
+        golden.partnerPage.full.id,
+        golden.partnerPage.volume.id,
+      ]);
+      expect(
+        partners.filter((l) => !many.has(l.organisationId)).length,
+        projectId,
+      ).toBeLessThanOrEqual(3);
       expect(
         partners.filter((l) => l.status === "active" && l.isPrimary === true)
           .length,

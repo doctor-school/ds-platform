@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
  *
  * Two tiers run this file. On the live tier (`playwright.config.ts`,
  * `E2E_PORTAL_URL` set) the page reads the real API and the golden seed: more
- * published experts than one portion, 13 projects with an expert. On the
+ * published experts than one portion, 21 projects with an expert. On the
  * backend-free CI tier (`playwright.ci.config.ts`) the session double answers
  * the states a seeded platform does not have: the failed read, nobody published,
  * no project to pick. What the list module does with any list is proved in

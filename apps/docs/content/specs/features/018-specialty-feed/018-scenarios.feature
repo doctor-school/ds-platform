@@ -157,16 +157,30 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And it contains no Academy project card, partner news item or Academy podcast
     And it contains no price in roubles, no cart and no subscription affordance
 
-  @EARS-6 @happy @deferred-block:lessons @deferred-block:content-card
-  Scenario: The lessons block states that the app shares the same lessons and the same points account
+  @EARS-6 @happy @rule @proof:api
+  Scenario: The lesson of the day is one lesson per Moscow day for the whole specialty
+    Given a specialty with published lessons, some of them locked or hidden for a doctor with no progress
+    When two doctors and a guest read the lessons block on the same Moscow calendar day
+    Then each of them receives the same lesson, one that a doctor with no progress can start
+    And the lesson changes exactly at Moscow midnight
+    And the guest receives its public metadata with the gate marker and no gated payload
+
+  @EARS-6 @happy @rule @deferred-block:lessons @deferred-block:content-card
+  Scenario: The lessons block presents the lesson of the day and nothing about the application
     Given the lessons content type is connected
-    And the specialty has 47 lessons
+    And the specialty has a lesson of the day
     When a visitor opens the feed
     Then the lesson of the day renders through the doctor content card
-    And «Все 47 уроков →» is present
-    And a line inside the lessons block states that the same lessons are in the mobile application on one shared points account
-    And that line carries no store link and no QR code
-    And no separate mobile-application section exists on the page
+    And the card opens the first step of that lesson
+    And the block offers no all-lessons link
+    And no line, store link, QR code or section of the page mentions the mobile application
+
+  @EARS-6 @failure @rule @deferred-block:lessons
+  Scenario: A specialty with no lesson to start says so
+    Given the lessons content type is connected
+    And the specialty has no published lesson that a doctor with no progress can start
+    When a visitor opens the feed
+    Then the lessons block stays in place and states that there is no lesson of the day
 
   @EARS-7 @happy @rule @proof:api @proof:app-e2e
   Scenario: «Зачем это мне» states the exchange in three items and nothing else

@@ -49,6 +49,13 @@ connected blocks in the F-018-1 order (`specialtyFeedBlocks`), the
   specialty never appears; «Другое» and a specialty without adjacency rows
   answer `items: []`. Nothing is computed from names or embeddings.
 
+The lessons read, `GET /v1/storefront/feed/{specialty}/lessons` (EARS-6,
+`SpecialtyFeedService.lessons`, public, `private, no-store`, `FeedLessons`),
+answers the lesson of the day or null. `LearningDoctorService.lessonOfTheDay`
+chooses it: one lesson per Moscow calendar day, the same for every reader, among
+the lessons a doctor with no progress can start in the published courses of the
+specialty's own directions. The session sets `state` alone; a guest's is `gate`.
+
 ## EARS-8 targeting resolver
 
 `TargetingService.resolve()` is the read-through resolver from one remembered

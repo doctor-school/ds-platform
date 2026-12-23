@@ -2,6 +2,7 @@ import { createZodDto } from "nestjs-zod";
 import {
   AdjacentAreasSchema,
   FeedEventsSchema,
+  FeedLessonsSchema,
   FeedSchoolsSchema,
   SpecialtyFeedSchema,
 } from "@ds/schemas";
@@ -19,6 +20,9 @@ export class FeedEventsDto extends createZodDto(FeedEventsSchema) {}
 
 /** 018 EARS-5 — the schools-and-courses block read of the same feed. */
 export class FeedSchoolsDto extends createZodDto(FeedSchoolsSchema) {}
+
+/** 018 EARS-6 — the lessons block read of the same feed. */
+export class FeedLessonsDto extends createZodDto(FeedLessonsSchema) {}
 
 /** 018 EARS-8 — the adjacent-areas block read of the same feed. */
 export class AdjacentAreasDto extends createZodDto(AdjacentAreasSchema) {}

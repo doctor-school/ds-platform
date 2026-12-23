@@ -302,6 +302,52 @@ export const FeedSchoolsSchema = z
   .strict();
 export type FeedSchools = z.infer<typeof FeedSchoolsSchema>;
 
+/**
+ * 018 EARS-6 — the reader's state of the lesson of the day. `gate` is the
+ * anonymous reader's marker: a lesson requires an account (023 EARS-8), so the
+ * card says «нужна регистрация» (LD-8). `started` / `done` are the signed-in
+ * doctor's, `null` a signed-in doctor's with no progress in the lesson.
+ */
+export const FeedLessonStateSchema = z.enum(["gate", "started", "done"]);
+export type FeedLessonState = z.infer<typeof FeedLessonStateSchema>;
+
+/**
+ * 018 EARS-6 (#1501) — the lesson of the day: the lesson's public metadata
+ * (024 EARS-22), the same for every reader of the specialty; only `state`
+ * differs. No step title, step body or media has a field here, so the read
+ * cannot carry the gated payload to anyone (LD-8).
+ */
+export const FeedLessonOfTheDaySchema = z
+  .object({
+    /** The Moscow calendar day (`YYYY-MM-DD`) this lesson is chosen for. */
+    date: z.iso.date(),
+    id: z.uuid(),
+    title: z.string().min(1),
+    /** The lesson's length: the sum of its steps' minutes, as on the course path. */
+    durationMin: z.number().int().nonnegative(),
+    course: z
+      .object({ slug: z.string().min(1), title: z.string().min(1) })
+      .strict(),
+    school: z
+      .object({ slug: z.string().min(1), title: z.string().min(1) })
+      .strict(),
+    state: FeedLessonStateSchema.nullable(),
+    /** The lesson's first step (023 EARS-21) — {@link doctorStepPath}. */
+    href: z.string().min(1),
+  })
+  .strict();
+export type FeedLessonOfTheDay = z.infer<typeof FeedLessonOfTheDaySchema>;
+
+/**
+ * 018 EARS-6 — the `FeedLessons` read of `GET /v1/storefront/feed/{code}/lessons`
+ * (018-design §7). `lessonOfTheDay` is null when no lesson qualifies, «Другое»
+ * included: the block then says so rather than disappearing.
+ */
+export const FeedLessonsSchema = z
+  .object({ lessonOfTheDay: FeedLessonOfTheDaySchema.nullable() })
+  .strict();
+export type FeedLessons = z.infer<typeof FeedLessonsSchema>;
+
 /** The doctor-host path of a school screen (023). */
 export function doctorSchoolPath(schoolSlug: string): string {
   return `/schools/${encodeURIComponent(schoolSlug)}`;
@@ -310,6 +356,11 @@ export function doctorSchoolPath(schoolSlug: string): string {
 /** The doctor-host path of a course — its learner path (024). */
 export function doctorCoursePath(courseSlug: string): string {
   return `/courses/${encodeURIComponent(courseSlug)}`;
+}
+
+/** The doctor-host path of a lesson step; a lesson link opens its first step (023 EARS-21). */
+export function doctorStepPath(courseSlug: string, stepId: string): string {
+  return `${doctorCoursePath(courseSlug)}/steps/${encodeURIComponent(stepId)}`;
 }
 
 /** The block reads of the envelope, by kind — one place mints the path. */

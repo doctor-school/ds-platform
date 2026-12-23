@@ -5,8 +5,10 @@ import {
   AdjacentAreasSchema,
   doctorCoursePath,
   doctorSchoolPath,
+  doctorStepPath,
   FEED_VALUE_ITEM_COUNT,
   FeedBlockSchema,
+  FeedLessonsSchema,
   FeedSchoolsSchema,
   FeedValueBlockSchema,
   specialtyFeedBlocks,
@@ -44,7 +46,10 @@ describe("018 EARS-7: the «Зачем это мне» value block of the feed e
     expect(
       FeedValueBlockSchema.safeParse({
         ...value,
-        items: [...value.items, { title: "Четвёртая", body: "Тело четвёртой." }],
+        items: [
+          ...value.items,
+          { title: "Четвёртая", body: "Тело четвёртой." },
+        ],
       }).success,
     ).toBe(false);
   });
@@ -217,5 +222,50 @@ describe("018 EARS-5: the schools-and-courses read", () => {
       FeedSchoolsSchema.safeParse({ items: [noLessons], preparing: [] })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("018 EARS-6: the lessons read", () => {
+  const lesson = {
+    date: "2026-12-23",
+    id: "00000000-0000-4000-8000-000000000001",
+    title: "Урок 1",
+    durationMin: 6,
+    course: { slug: "kardio", title: "Кардиология" },
+    school: { slug: "school-a", title: "Школа А" },
+    state: null,
+    href: doctorStepPath("kardio", "00000000-0000-4000-8000-000000000002"),
+  };
+
+  it("EARS-6: the read carries one lesson of the day or null", () => {
+    expect(FeedLessonsSchema.parse({ lessonOfTheDay: null })).toEqual({
+      lessonOfTheDay: null,
+    });
+    for (const state of [null, "gate", "started", "done"])
+      expect(
+        FeedLessonsSchema.safeParse({ lessonOfTheDay: { ...lesson, state } })
+          .success,
+      ).toBe(true);
+    expect(FeedLessonsSchema.safeParse({}).success).toBe(false);
+    expect(lesson.href).toBe(
+      "/courses/kardio/steps/00000000-0000-4000-8000-000000000002",
+    );
+  });
+
+  it("EARS-6: no lesson count, all-lessons link, application line or step content is a field of the read", () => {
+    for (const extra of [
+      { total: 47 },
+      { allLessonsHref: "/lessons" },
+      { sharedWithMobileApp: true },
+    ])
+      expect(
+        FeedLessonsSchema.safeParse({ lessonOfTheDay: lesson, ...extra })
+          .success,
+      ).toBe(false);
+    for (const extra of [{ steps: [] }, { body: {} }, { projectId: "x" }])
+      expect(
+        FeedLessonsSchema.safeParse({ lessonOfTheDay: { ...lesson, ...extra } })
+          .success,
+      ).toBe(false);
   });
 });

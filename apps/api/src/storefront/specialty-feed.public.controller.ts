@@ -12,6 +12,7 @@ import type { FastifyRequest } from "fastify";
 import type {
   AdjacentAreas,
   FeedEvents,
+  FeedLessons,
   FeedSchools,
   SpecialtyFeed,
 } from "@ds/schemas";
@@ -22,6 +23,7 @@ import { optionalPersonId } from "../learning/learning.person.js";
 import {
   AdjacentAreasDto,
   FeedEventsDto,
+  FeedLessonsDto,
   FeedSchoolsDto,
   SpecialtyFeedDto,
 } from "./specialty-feed.dto.js";
@@ -29,7 +31,7 @@ import { SpecialtyFeedService } from "./specialty-feed.service.js";
 import { SpecialtyProblemFilter } from "./specialties.problem-filter.js";
 
 /**
- * 018 EARS-1 (#1496) / EARS-4 (#1499) / EARS-5 (#1500) — the specialty feed reads
+ * 018 EARS-1 (#1496) / EARS-4 (#1499) / EARS-5 (#1500) / EARS-6 (#1501) — the specialty feed reads
  * (018-design §7): the envelope and one read per connected block.
  *
  * Public (ADR-0001): a guest reads the release-1 feed in full (EARS-11). The
@@ -37,8 +39,9 @@ import { SpecialtyProblemFilter } from "./specialties.problem-filter.js";
  * a specialty, so the body varies with the URL alone and both reads are
  * cacheable. The envelope's `viewer.loggedIn` is the one per-viewer field, so
  * the envelope is `private`; the events and adjacent blocks carry no per-viewer field.
- * The schools block carries the signed-in doctor's course state (023), so it
- * is `private, no-store` and varies by the session cookie, as 023's reads do.
+ * The schools and lessons blocks carry the signed-in doctor's course and lesson
+ * state, so both are `private, no-store` and vary by the session cookie, as
+ * 023's reads do.
  * Errors leave as RFC 7807 through the family's `SpecialtyProblemFilter`.
  */
 @Controller({ path: "storefront/feed", version: "1" })
@@ -106,6 +109,32 @@ export class SpecialtyFeedPublicController {
     @Req() req: FastifyRequest,
   ): Promise<FeedSchools> {
     return this.feed.schools({
+      specialty,
+      personId: await optionalPersonId(this.db, req),
+    });
+  }
+
+  /**
+   * `GET /v1/storefront/feed/{specialty}/lessons` — the lessons block
+   * (EARS-6): the lesson of the day, the same for every reader; the session
+   * sets its `state` alone (a guest's is `gate`).
+   */
+  @Get(":specialty/lessons")
+  @ApiOkResponse({ type: FeedLessonsDto })
+  @Public()
+  @Header("Cache-Control", "private, no-store")
+  @Header("Vary", "Cookie")
+  @Authz({
+    access: "public",
+    check: "none",
+    audit: "none",
+    tests: ["EARS-6"],
+  })
+  async lessons(
+    @Param("specialty") specialty: string,
+    @Req() req: FastifyRequest,
+  ): Promise<FeedLessons> {
+    return this.feed.lessons({
       specialty,
       personId: await optionalPersonId(this.db, req),
     });

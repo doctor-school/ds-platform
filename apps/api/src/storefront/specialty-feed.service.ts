@@ -5,8 +5,10 @@ import {
   type AdjacentAreas,
   doctorCoursePath,
   doctorSchoolPath,
+  doctorStepPath,
   FEED_EVENTS_LIMIT,
   FEED_SCHOOL_COURSES_LIMIT,
+  type FeedLessons,
   type FeedSchools,
   type FeedEvents,
   parseDoctorEventsFeedQuery,
@@ -25,7 +27,7 @@ import { TargetingRepository } from "./targeting.repository.js";
 import { TargetingService } from "./targeting.service.js";
 
 /**
- * 018 EARS-1 / EARS-4 / EARS-5 (#1496, #1499, #1500) — the specialty feed (018-design §1, §7).
+ * 018 EARS-1 / EARS-4 / EARS-5 / EARS-6 (#1496, #1499, #1500, #1501) — the specialty feed (018-design §1, §7).
  *
  * ## The envelope is a constant over the connected types (LD-1)
  *
@@ -241,6 +243,40 @@ export class SpecialtyFeedService {
         });
     }
     return feed;
+  }
+
+  /**
+   * 018 EARS-6 (#1501) — the lesson of the day, chosen over the specialty's OWN
+   * directions as the schools block is (an adjacent direction's lesson is never
+   * the doctor's own). The choice is {@link LearningDoctorService.lessonOfTheDay}'s
+   * and takes no viewer input (LD-1). An anonymous reader gets the same public
+   * metadata with `state: "gate"`: starting a lesson requires an account (LD-8).
+   */
+  async lessons(input: {
+    specialty: string;
+    personId: string | null;
+  }): Promise<FeedLessons> {
+    const { directions } = await this.inBook(() =>
+      this.targeting.resolve(input.specialty),
+    );
+    const chosen = await this.learning.lessonOfTheDay(
+      directions.map((direction) => direction.id),
+      input.personId,
+    );
+    if (!chosen) return { lessonOfTheDay: null };
+    const { date, lesson, course, school, state } = chosen;
+    return {
+      lessonOfTheDay: {
+        date,
+        id: lesson.id,
+        title: lesson.title,
+        durationMin: lesson.durationMin,
+        course,
+        school,
+        state: input.personId === null ? "gate" : state,
+        href: doctorStepPath(course.slug, lesson.firstStepId),
+      },
+    };
   }
 
   private resolve(reference: string): Promise<SpecialtyRef> {

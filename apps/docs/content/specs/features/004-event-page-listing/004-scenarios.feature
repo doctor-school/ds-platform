@@ -291,7 +291,8 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Given a published event with speakers, specialties, partners, and a program PDF
       When a visitor opens the event page
       # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
-      Then the page shows the title, school/series, start date and start time labeled МСК, description, speakers with credentials, target specialty chips, and backing partners
+      # Amended 2026-12-22 (#4985): a guest never sees the partners. Read under 004 «Amendment — 2026-12-22».
+      Then the page shows the title, school/series, start date and start time labeled МСК, description, speakers with credentials and target specialty chips, and names no partner to the guest
       And a downloadable program PDF link is present
 
   Rule: Amendment 2026-12-01 (#4412) — a cancelled event is public only if it was published, and keeps its listing slot marked «Отменено»

@@ -220,12 +220,9 @@ async function expectCompleteProjection(
     event.description,
   );
   await expectSpeakerCards(page, event.speakers);
-  for (const partner of event.partners)
-    await expect(page.getByTestId("event-partners")).toContainText(
-      partner.label,
-    );
-  if (event.partners.length === 0)
-    await expect(page.getByTestId("event-partners")).toHaveCount(0);
+  // 020 EARS-17 (#4985) — the public read names no partner, a guest sees no plate.
+  expect(event.partners).toEqual([]);
+  await expect(page.getByTestId("event-partners")).toHaveCount(0);
   const instant = new Date(event.startsAt);
   const zone =
     event.format === "offline"
@@ -289,7 +286,6 @@ async function expectCompleteProjection(
     event.description,
     ...event.specialties,
     ...event.speakers.flatMap((speaker) => [speaker.name, speaker.credentials]),
-    ...event.partners.map((partner) => partner.label),
     moscowDate,
     moscowTime,
     "МСК",

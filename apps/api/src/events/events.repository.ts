@@ -361,7 +361,8 @@ export class EventsRepository {
    * the titles of the organisations its ACTIVE `event_organisations` links
    * name, through the ONE 032 display predicate (published, not retired, name
    * shown), so a name-hidden organisation contributes nothing. The primary
-   * first, then by title.
+   * first, then by title. Only the signed-in read serves them (020 EARS-17,
+   * #4985); the public event read names no partner.
    */
   async publicPartnerLabels(eventId: string): Promise<string[]> {
     const rows = await this.db

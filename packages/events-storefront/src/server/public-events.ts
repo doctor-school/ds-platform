@@ -34,8 +34,9 @@ export type PublicEventPageRead = {
  * 020 EARS-19 — the page's error state tells the viewer the server did not
  * answer within 10 seconds; the read holds to that: a hung api aborts here and
  * the host's `error.tsx` renders `EventPageError`.
+ * The page's partners read (`@ds/event-page`) takes the same limit.
  */
-const EVENT_PAGE_READ_TIMEOUT_MS = 10_000;
+export const EVENT_PAGE_READ_TIMEOUT_MS = 10_000;
 
 /**
  * Fetch the publish-safe projection at `${pagePath}/:slug`, or `null` when the

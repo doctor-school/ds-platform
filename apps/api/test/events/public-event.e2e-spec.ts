@@ -198,7 +198,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
               "source",
             ].sort(),
           );
-        expect(body.partners).toEqual([{ label: "Фарм-партнёр" }]);
+        // #4985 — the seeded event HAS a partner, and the public read names
+        // nobody: neither in the field nor anywhere else in the body.
+        expect(body.partners).toEqual([]);
+        expect(res.payload).not.toContain("Фарм-партнёр");
         expect(typeof body.programPdfUrl).toBe("string");
       },
     );
@@ -232,6 +235,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(guest.statusCode).toBe(200);
       expect(principal.statusCode).toBe(200);
       expect(principal.payload).toBe(guest.payload);
+      // #4985 — identical, and naming no partner to either of them.
+      expect(guest.payload).not.toContain("Фарм-партнёр");
     });
 
     it("EARS-2: an event with no program PDF omits programPdfUrl (never a broken/null link)", async () => {

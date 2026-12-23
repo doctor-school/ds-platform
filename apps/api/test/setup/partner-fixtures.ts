@@ -7,7 +7,7 @@ const INVESTOR_ROLE_ID = "03200000-0000-4000-8000-000000000001";
 /**
  * ADR-0016 design §2.17 (#4609) — one published organisation holding the
  * investor role, linked to the event as its primary partner: the only source
- * of the public page's `partners`. Returns the organisation id for
+ * of the names in the signed-in partners read (020 EARS-17). Returns the organisation id for
  * {@link deletePartnerFixtures}.
  */
 export async function seedEventPartner(

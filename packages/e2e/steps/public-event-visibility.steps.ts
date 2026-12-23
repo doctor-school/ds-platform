@@ -449,7 +449,8 @@ function expectPageAllowlist(event: PublicRow) {
       "photoUrl",
       "role",
     ]);
-  for (const partner of rows(event.partners)) exactKeys(partner, ["label"]);
+  // 020 EARS-17 (#4985) — the public read names no partner.
+  expect(event.partners).toEqual([]);
   exactKeys(event.recording, [
     "state",
     "primaryKind",

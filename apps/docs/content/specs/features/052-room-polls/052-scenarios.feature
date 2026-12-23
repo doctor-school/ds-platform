@@ -162,3 +162,12 @@ Feature: 052 — Polls in the broadcast room
     Given polls are switched off
     Then the event card does not offer polls
     And the server refuses to open one
+
+  @rule @EARS-9
+  Scenario: The results build up in front of those who voted
+    Given a doctor has voted in an open poll and sees the results
+    When twenty other doctors vote within three seconds
+    Then the doctor sees the results grow without reloading the page
+    And the results were sent to the room at most once a second
+    And the last results shown include all twenty votes
+    And the shown number of voters never went down

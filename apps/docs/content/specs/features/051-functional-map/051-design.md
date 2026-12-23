@@ -116,8 +116,8 @@ sequenceDiagram
   par
     P->>P: decide push, sha
   and
-    S->>S: read GitHub (own limit 45 s)
-    S->>B: artifact, only when every read succeeded
+    S->>S: read GitHub (step limit 2 min)
+    S->>B: artifact: the states, or "no states" ({})
   end
   B->>B: download over issue-states.json (continue-on-error)
   B->>B: docker build — with the snapshot, or with the committed {}
@@ -125,10 +125,10 @@ sequenceDiagram
 
 - `capability-states` is a separate job with the same `if` as `plan` and `contents`, `issues` and `pull-requests` read permissions only. It is not a step of `build`: that job holds the registry push token and runs no repository code.
 - The download step runs for the `admin` image only and is `continue-on-error`. No other image changes.
-- The snapshot is all or nothing. A partial read uploads nothing, and the package treats a file that fails its schema as empty. A wrong «В работе» or a missing "closed" is worse than the page note.
+- The snapshot is all or nothing. A failed or partial read hands over `{}`, and the package treats a file that fails its schema as empty. A wrong «В работе» or a missing "closed" is worse than the page note.
 - The snapshot has sorted keys and no timestamp, so the admin digest changes only when a state does (#3701).
 
-**No end of this job may touch a release.** Three things can carry its failure further, and each is closed:
+**A failed or slow read does not touch a release.** Two things could carry it further:
 
 1. _Later jobs._ A job without a status function in its `if` has an implicit `success()` over its whole chain of needs, so a condition on `build` alone would still skip `verify` and `images`. All three get their own, naming only the jobs they really need:
 
@@ -140,10 +140,14 @@ sequenceDiagram
 
    `build` waits for `capability-states` and never reads its result. `!cancelled()` keeps today's behaviour when the whole run is cancelled.
 
-2. _The conclusion of the run._ `stage.yml` starts only after a run that concluded `success`, and `selectImagesRun` in `tools/deploy/lib/registry.mjs` refuses any other. So the job ends green by itself in the expected failures: the checkout and the read have `timeout-minutes: 1` each, the upload too, and every step is `continue-on-error: true`. The job adds `continue-on-error: true` and `timeout-minutes: 5` as the backstop.
-3. _Its own check-run._ `tools/deploy/ci-gate.mjs` counts every check-run of the commit, and a job that is red under `continue-on-error` may still leave a red one. The gate drops the check-run `capability-states` of this workflow by name, as it already drops the bookkeeping workflows: it tests nothing about the commit. Every other job of the workflow keeps gating.
+2. _A red job._ `stage.yml` and `selectImagesRun` (`tools/deploy/lib/registry.mjs`) need a run that concluded `success`, and `ci-gate.mjs` and `merge-gate.mjs` count every check-run. These gates stay as they are, so the job must not go red by its own doing:
+   - the read is a step with `timeout-minutes: 2` and `continue-on-error: true`; the checkout before it has `timeout-minutes: 1` and `continue-on-error: true`;
+   - the hand-over runs whatever the read did (`if: ${{ !cancelled() }}`): a shell step writes `{}` when the read left no complete file, and the upload has `timeout-minutes: 1` and `continue-on-error: true`;
+   - the job has `timeout-minutes: 5`, above the sum of its steps, and no `continue-on-error` of its own.
 
-**Proof in the implementing PR (V-8).** The conditions rest on GitHub's documented rules and have not been run. The PR carries the label `stage-slot`, so that `images` runs, and temporary commits force each end of the job: failed, timed out, cancelled, skipped. For each the PR links the run and shows the reading job's result, green `build`, `verify` and `images`, the `images-<sha>.json` artifact, the run's conclusion `success` and the answer of `ci-gate`. If one of them does not hold, the slice does not merge. `tools/ci/runtime-images-workflow.test.mjs` then pins the three conditions, the limits and the absence of secrets in the job; the `ci-gate` test pins the name.
+**What remains.** The job can still be red when its runner is lost or hangs, or when the run is cancelled. That is an infrastructure failure like in any other job of the workflow: the gates hold the commit, and a re-run clears it. After a lost runner the conditions above still let the images be built and recorded.
+
+**Proof in the implementing PR (V-8).** The conditions rest on GitHub's documented rules and have not been run. The PR carries the label `stage-slot`, so that `images` runs. Temporary commits make the read fail, exceed its limit and return only some of the Issues: each time the job, `build`, `verify`, `images` and the run are green and `images-<sha>.json` exists. One more commit makes the job itself red, as a lost runner would: `build`, `verify` and `images` still finish and the manifest exists. The PR links the four runs; if one of them does not hold, the slice does not merge. `tools/ci/runtime-images-workflow.test.mjs` then pins the three conditions, the step limits, the hand-over and the absence of secrets in the job.
 
 Cost to a release: normally seconds, beside `plan`; at worst five minutes from the start of the job, plus GitHub's wait for its runner.
 
@@ -170,6 +174,6 @@ Import the 258 trial records and correct on the way: `rule` → `limit`; `in_wor
 | -------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
 | **The section with its first content** | EARS-1…EARS-10 | `packages/capabilities`, `apps/admin` page, `admin-access.ts`, `AdminDataList` / FilterBar additions, `change-tier.ts`, `capability-map.ts` with its call in `product-note-lint.ts`, 044 / 046 / 049 scenarios; the production check | —          |
 | **A pull request answers for the map** | EARS-11        | `product-note-lint.ts`, `capability-map.ts`, guard tests, PR template                                                                                                                                                                | Slice 1    |
-| **States from the Issues**             | EARS-12        | `tools/ci/capability-states.mjs`, `runtime-images.yml`, `ci-gate.mjs` and their tests, `link-sweep.yml`; the proof runs                                                                                                              | Slice 1    |
+| **States from the Issues**             | EARS-12        | `tools/ci/capability-states.mjs`, `runtime-images.yml` and its test, `link-sweep.yml`; the proof runs                                                                                                                                | Slice 1    |
 
 Slices 2 and 3 are independent of each other. #4293 needs one line in its cut-over list: change the doctor site in `packages/capabilities/src/places.ts`.

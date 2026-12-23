@@ -165,18 +165,18 @@ Feature: 051 — Functional map in the admin
       | returns only some of the Issues |
 
   @rule @EARS-12
-  Scenario Outline: No end of the reading job stops a later job
-    Given the job that reads the Issue states <end>
+  Scenario Outline: A failed read leaves the image workflow green
+    Given the step that reads the Issue states <outcome>
     When the image workflow of a commit on main runs
-    Then the images are built and verified and the digest manifest of the commit is recorded
-    And the run is successful and the release gate accepts the commit
+    Then the reading job succeeds and hands over "no states"
+    And the images are built and verified and the digest manifest of the commit is recorded
+    And the run is successful
 
     Examples:
-      | end          |
-      | fails        |
-      | is cancelled |
-      | is skipped   |
-      | times out    |
+      | outcome                         |
+      | fails                           |
+      | takes longer than two minutes   |
+      | returns only some of the Issues |
 
   @rule @EARS-12
   Scenario: A record that names a closed Issue is called out of date

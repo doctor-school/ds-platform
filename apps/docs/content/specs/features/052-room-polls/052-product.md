@@ -53,7 +53,7 @@ Feature 052 adds them to the live room of the doctor site and the Academy. Staff
 1. In the event card staff add a poll: a question, 2 to 10 options, one answer or several. It is a draft and can be changed or deleted.
 2. During the broadcast staff press «Открыть». They may choose how long the poll stays open; without a choice it is 3 minutes. «Без ограничения» keeps it open until staff close it.
 3. Only one poll is open at a time. If another is open, the card says which one.
-4. Staff watch the votes, the percents, the number of voters and the share of those present.
+4. Staff watch the votes, the percents and the number of voters.
 5. The poll closes by the button, by its time, or together with the room. Staff can open it again to give more time; the votes stay.
 6. An opened poll can no longer be changed or deleted. Its results stay in the event card.
 
@@ -61,7 +61,7 @@ Feature 052 adds them to the live room of the doctor site and the Academy. Staff
 
 1. The poll appears in the room beside the broadcast. The video goes on, and what the viewer is typing in the chat stays as it is.
 2. The viewer reads the question, sees the time left and that the answer cannot be changed, chooses and votes.
-3. The results appear with the viewer's own choice marked, and grow as others vote.
+3. The results appear in percents with the viewer's own choice marked, and change as others vote. The number of voters is shown only where the event shows viewers its number of participants.
 4. Someone who has not voted sees the question without results, so that others' answers do not steer theirs. After the closing everybody sees the results.
 5. The last poll with its results stays available until the next one opens or the broadcast ends.
 
@@ -69,7 +69,7 @@ Feature 052 adds them to the live room of the doctor site and the Academy. Staff
 
 1. The connection drops and returns: the room catches up by itself and shows the current poll.
 2. The vote does not get through: the choice stays, the room says that the vote was not confirmed and offers «Повторить». Repeating never counts the vote twice.
-3. The poll closed meanwhile: the room says so and shows the results.
+3. The poll closed or the broadcast ended meanwhile: the room repeats the vote once by itself and says whether it was accepted.
 4. The viewer watches in the player's own full screen: the site cannot draw over it. The poll waits and is there on return.
 
 ## Product acceptance criteria
@@ -89,4 +89,3 @@ Questions to the lecturer, chat history and presence check-ins ([#4577](https://
 ## Open questions
 
 - **The look of the poll.** Its place in the room on desktop and phone and the form of the chart are the owner's pick on a canvas, before the screens are built.
-- **The number of voters in events that hide the number of participants.** Viewers see how many people voted. In an event where «Показывать зрителям число участников» is off, that number gives an idea of the audience. The first version shows it everywhere.

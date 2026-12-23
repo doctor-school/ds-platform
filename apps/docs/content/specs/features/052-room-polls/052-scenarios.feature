@@ -23,6 +23,9 @@ Feature: 052 — Polls in the broadcast room
     Then the same vote and the results are shown
     When the director presses «Закрыть»
     Then the room shows the poll as closed with its results
+    When the director closes the room
+    Then the poll leaves the doctor's room with the end card
+    And the event card of the ended event still shows the results
 
   @journey @EARS-5 @EARS-10
   Scenario: A viewer who comes late finds the open poll
@@ -48,7 +51,19 @@ Feature: 052 — Polls in the broadcast room
     Then the choice stays on the screen and the room says that the vote was not confirmed
     When the doctor presses «Повторить»
     Then the vote is shown as accepted
-    And the poll has one voter
+    And the event card shows one voter
+
+  @rule @EARS-7
+  Scenario Outline: A vote not confirmed when the broadcast ends is settled
+    Given a doctor's vote was not confirmed and <first attempt>
+    When the director closes the room
+    Then the room repeats the vote once by itself
+    And says <answer>
+
+    Examples:
+      | first attempt         | answer                           |
+      | it had been stored    | «Голос принят»                   |
+      | it never arrived      | «Эфир завершён, голос не принят» |
 
   @rule @EARS-10
   Scenario: Polls work with the live channel down
@@ -94,7 +109,7 @@ Feature: 052 — Polls in the broadcast room
     Given a closed poll with votes
     When the director opens it again
     Then it is open with a new deadline and the same votes
-    And a doctor who has voted sees the results and cannot vote again
+    And a doctor who has voted sees the results and cannot vote again, even if another poll ran and the page was reloaded in between
 
   @rule @EARS-4
   Scenario: The server closes the poll at its deadline
@@ -109,13 +124,19 @@ Feature: 052 — Polls in the broadcast room
     When the director closes the room
     Then the poll is closed together with the room
 
+  @rule @EARS-4
+  Scenario: Closing a closed poll changes nothing
+    Given two members of staff see an open poll
+    When both press «Закрыть»
+    Then both see the poll closed and the audit shows one closing
+
   @rule @EARS-6
   Scenario: Two tabs give one vote
     Given a doctor has the room open in two tabs with an open poll
     When the doctor votes for one option in the first tab
     And votes for another option in the second tab
     Then the second vote is refused and the second tab shows the stored choice
-    And the poll has one voter
+    And the event card shows one voter
 
   @rule @EARS-6
   Scenario: A vote that arrived in time counts
@@ -123,13 +144,41 @@ Feature: 052 — Polls in the broadcast room
     When it is stored after the deadline
     Then it is accepted and is in the final results
 
+  @rule @EARS-6
+  Scenario: A vote after staff closed the poll is refused
+    Given the director has closed the poll before its deadline
+    When a vote that was on its way reaches the poll
+    Then it is refused with the answer that the poll is closed
+
+  @rule @EARS-6
+  Scenario: An older read does not take the vote away
+    Given a read of the poll started before a doctor's vote
+    When its answer comes after the vote was accepted
+    Then the room still shows the doctor's vote and the results
+
   @rule @EARS-8
   Scenario: Percents of a poll with several answers are of voters
     Given a poll with several answers allowed
     And two doctors voted, one for options A and B and the other for A
     Then option A shows 100% and option B shows 50%
-    And two voters are shown
     And the room says that percents are of voters
+
+  @rule @EARS-8 @EARS-12
+  Scenario Outline: The number of voters follows the number of participants
+    Given an event where «Показывать зрителям число участников» is <setting>
+    When a doctor votes and the results are sent to the room
+    Then the doctor gets percents <with or without> the number of voters
+    And staff see the votes and the number of voters in the event card
+
+    Examples:
+      | setting | with or without |
+      | off     | without         |
+      | on      | with            |
+
+  @rule @EARS-8
+  Scenario: A closed poll that nobody answered
+    Given a poll closed without a single vote
+    Then the room says «Ответов нет»
 
   @rule @EARS-11
   Scenario: A poll does not interrupt typing in the chat
@@ -167,7 +216,7 @@ Feature: 052 — Polls in the broadcast room
   Scenario: The results build up in front of those who voted
     Given a doctor has voted in an open poll and sees the results
     When twenty other doctors vote within three seconds
-    Then the doctor sees the results grow without reloading the page
+    Then the doctor sees the results change without reloading the page
     And the results were sent to the room at most once a second
     And the last results shown include all twenty votes
-    And the shown number of voters never went down
+    And older results never replaced newer ones

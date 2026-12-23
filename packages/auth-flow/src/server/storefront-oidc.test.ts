@@ -1256,4 +1256,89 @@ describe("storefront callback", () => {
     );
     expect(none.headers.get("location")).toBe("/#");
   });
+
+  it.each(["/register", "/login"] as const)(
+    "018 EARS-11: %s from a specialty feed lands back on THAT feed through the callback, over no remembered specialty and over another one",
+    async (door) => {
+      const feed = "/feed/travmatologiya-i-ortopediya";
+      const other: SpecialtyChoice = {
+        specialty: {
+          id: "11111111-1111-4111-8111-111111111111",
+          code: "kardiologiya",
+          name: "Кардиология",
+          isOther: false,
+        },
+        storedIn: "profile",
+      };
+      /** Enter `host` with the target, then redeem exactly what the entry stored. */
+      const journey = async (
+        host: StorefrontOidcHost,
+        signedIn: SpecialtyChoice,
+      ) => {
+        const entry = fakeApi();
+        await storefrontEntry(
+          get(`${door}?returnTo=${encodeURIComponent(feed)}`),
+          host,
+          door === "/login" ? "login" : "register",
+          { fetchImpl: entry.fetchImpl, env: ENV },
+        );
+        const stored = entry.internal("transaction")[0]?.body;
+        expect(stored?.completeRegistration).toBeUndefined();
+        const api = fakeApi({
+          specialty: {
+            signedIn,
+            guest: { specialty: null, storedIn: "none" },
+          },
+          redeem: () =>
+            new Response(
+              JSON.stringify({
+                sub: "u1",
+                roles: ["doctor"],
+                mfa: false,
+                returnPath: stored?.returnPath ?? null,
+                door: stored?.door,
+                kind: "interactive",
+                completeRegistration: null,
+              }),
+              {
+                status: 200,
+                headers: {
+                  "set-cookie":
+                    "__Host-ds_session=fresh-sid; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax",
+                },
+              },
+            ),
+        });
+        const res = await storefrontCallback(
+          withTx("/auth/callback?code=c&state=s"),
+          host,
+          { fetchImpl: api.fetchImpl, env: ENV },
+        );
+        return res.headers.get("location");
+      };
+      const none: SpecialtyChoice = { specialty: null, storedIn: "none" };
+      expect(await journey(DOCTOR, none)).toBe(`${feed}#`);
+      expect(await journey(DOCTOR, other)).toBe(`${feed}#`);
+      // The Academy serves no feed: its own landing, exactly as before.
+      expect(await journey(ACADEMY, none)).toBe(
+        `${ACADEMY.config.landing.afterLogin}#`,
+      );
+    },
+  );
+
+  it("018 EARS-11: a doctor already signed in who opens an auth entry from a feed is taken to that feed", async () => {
+    const feed = "/feed/travmatologiya-i-ortopediya";
+    const api = fakeApi({ signedIn: true });
+    const res = await storefrontEntry(
+      get(`/register?returnTo=${encodeURIComponent(feed)}`, {
+        cookie: "__Host-ds_session=live-sid",
+      }),
+      DOCTOR,
+      "register",
+      { fetchImpl: api.fetchImpl, env: ENV },
+    );
+    expect("refused" in res).toBe(false);
+    expect((res as Response).headers.get("location")).toBe(feed);
+    expect(api.internal("transaction")).toHaveLength(0);
+  });
 });

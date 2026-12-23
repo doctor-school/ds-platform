@@ -131,11 +131,12 @@ When("a visitor opens the feed", async ({ page }) => {
   );
 });
 Then(
-  "the feed response carries no entry for lessons, leaderboard or communities",
+  "the feed response carries no entry for leaderboard or communities",
   async ({ page }) => {
     expect(state(page).envelope!.blocks.map((block) => block.kind)).toEqual([
       "events",
       "schools",
+      "lessons",
       "value",
       "adjacent",
     ]);
@@ -146,14 +147,14 @@ Then(
   async ({ page }) => {
     const feed = page.getByTestId("specialty-feed");
     const slots = feed.locator("[data-feed-block-slot]");
-    const connected = ["events", "schools", "value", "adjacent"];
+    const connected = ["events", "schools", "lessons", "value", "adjacent"];
     await expect(slots).toHaveCount(connected.length);
     for (const [index, kind] of connected.entries())
       await expect(slots.nth(index)).toHaveAttribute(
         "data-feed-block-slot",
         kind,
       );
-    for (const kind of ["lessons", "leaderboard", "communities"])
+    for (const kind of ["leaderboard", "communities"])
       await expect(
         feed.locator(
           `[data-feed-block-slot="${kind}"], [data-testid="specialty-feed-${kind}"]`,
@@ -162,12 +163,10 @@ Then(
     // The schools block is connected (018 EARS-5): its own «Готовится» and
     // course texts are its content, so the stand-in check reads every other
     // block.
-    for (const kind of ["events", "value", "adjacent"])
+    for (const kind of ["events", "lessons", "value", "adjacent"])
       await expect(
         feed.locator(`[data-feed-block-slot="${kind}"]`),
-      ).not.toContainText(
-        /Уроки|Топ по специальности|Сообщества|Готовится|скоро/i,
-      );
+      ).not.toContainText(/Топ по специальности|Сообщества|Готовится|скоро/i);
   },
 );
 Then("its nearest-events item carries signUpCount null", async ({ page }) => {

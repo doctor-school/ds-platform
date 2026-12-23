@@ -4420,6 +4420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storefront/feed/{specialty}/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SpecialtyFeedPublicController_lessons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storefront/feed/{specialty}/schools": {
         parameters: {
             query?: never;
@@ -5418,6 +5434,26 @@ export interface components {
                 state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                 title: string;
             }[];
+        };
+        FeedLessonsDto: {
+            lessonOfTheDay: {
+                course: {
+                    slug: string;
+                    title: string;
+                };
+                /** Format: date */
+                date: string;
+                durationMin: number;
+                href: string;
+                /** Format: uuid */
+                id: string;
+                school: {
+                    slug: string;
+                    title: string;
+                };
+                state: ("gate" | "started" | "done") | null;
+                title: string;
+            } | null;
         };
         FeedSchoolsDto: {
             items: ({
@@ -7673,7 +7709,7 @@ export interface components {
         SpecialtyFeedDto: {
             blocks: ({
                 /** @enum {string} */
-                kind: "events" | "schools" | "adjacent";
+                kind: "events" | "schools" | "lessons" | "adjacent";
                 read: string;
             } | {
                 items: {
@@ -14437,6 +14473,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedEventsDto"];
+                };
+            };
+        };
+    };
+    SpecialtyFeedPublicController_lessons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                specialty: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedLessonsDto"];
                 };
             };
         };

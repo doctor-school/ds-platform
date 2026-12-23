@@ -418,7 +418,6 @@
 018 | The full seven-block feed works at the mobile breakpoint and passes axe
 018 | The gated payload never reaches an anonymous reader
 018 | The leaderboard is filtered to the specialty and contains only consented doctors
-018 | The lessons block states that the app shares the same lessons and the same points account
 018 | The nearest events stand first with the sign-up counter always visible
 018 | The schools and lessons counters join once their types are connected
 018 | The statistics line is scoped to the chosen specialty

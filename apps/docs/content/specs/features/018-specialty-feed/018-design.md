@@ -31,12 +31,12 @@ flowchart TD
   F --> B7["7 · Сообщества"]
   B1 -. "Все события по специальности" .-> E019["019 events feed"]
   B2 -. card .-> S023["023 school screen"]
-  B3 -. card .-> L025["025 lesson screen"]
+  B3 -. card .-> L025["the lesson's first step (024)"]
   B1 -. card .-> P020["020 event page"]
   B5 -. "adjacent specialty" .-> FA["the adjacent specialty's own feed"]
 ```
 
-The statistics line sits between the heading and block 1. Blocks 1–7 are the full order; the page renders only the blocks whose content type is connected (LD-1, requirements «Feed composition by content type») — release 1 renders the statistics line with colleagues only and blocks 1, 2, 4 and 5 (the schools counter of the line is [#1498](https://github.com/doctor-school/ds-platform/issues/1498)) — and a newly connected type takes its numbered position with no other block moving. The order above is the F-018-1 constant of **LD-1**: it is a server-side value, identical for every viewer holding the same specialty, and there is no ranking input, no weighting and no per-viewer ordering anywhere in the read path.
+The statistics line sits between the heading and block 1. Blocks 1–7 are the full order; the page renders only the blocks whose content type is connected (LD-1, requirements «Feed composition by content type») — release 1 renders the statistics line with colleagues only and blocks 1–5 (the schools and lessons counters of the line are [#1498](https://github.com/doctor-school/ds-platform/issues/1498)) — and a newly connected type takes its numbered position with no other block moving. The order above is the F-018-1 constant of **LD-1**: it is a server-side value, identical for every viewer holding the same specialty, and there is no ranking input, no weighting and no per-viewer ordering anywhere in the read path.
 
 ## 2. The doctor content card unit
 
@@ -53,7 +53,7 @@ stateDiagram-v2
   Started --> Completed: progress = 100%
   Normal --> Gate: content requires an account and viewer is anonymous
   Normal --> Soon: publication state = «Готовится»
-  Gate --> Normal: after registration (021) returns to this card
+  Gate --> Normal: after registration (021) returns to this specialty's feed
 ```
 
 `Started`, `Completed` and `Gate` are viewer-dependent and therefore resolved on the server from the session plus the points/progress ledger (ADR-0016 §6); `Soon` is content-dependent and resolved from the publication state (**LD-4**). Hover and focus are pure presentation states of the primitive.
@@ -108,7 +108,7 @@ The «Зачем это мне» block is editorial copy carried by the feed env
 | Statistics line   | three specialty-scoped counters                                                                                                                                          | skeleton | line renders with the counters it has                                            | missing counter omitted       | line omitted, feed unaffected              |
 | Ближайшие события | event cards + counter                                                                                                                                                    | skeleton | «Общие события платформы →»                                                      | fewer cards, block stays      | «Не удалось загрузить события» + Повторить |
 | Школы и курсы     | every open school in read order, the first featured and followed by its first `FEED_SCHOOL_COURSES_LIMIT` course (LD-3), then every «скоро» school; course as «N уроков» | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ + «Общие события платформы →» | «Готовится» card, block stays | reason + retry                             |
-| Уроки             | lesson of the day + «Все N уроков →»                                                                                                                                     | skeleton | honest empty statement                                                           | block stays                   | reason + retry                             |
+| Уроки             | lesson of the day (LD-10)                                                                                                                                                | skeleton | honest empty statement                                                           | block stays                   | reason + retry                             |
 | Зачем это мне     | three value items                                                                                                                                                        | n/a      | unchanged (editorial)                                                            | unchanged                     | n/a                                        |
 | Смежные области   | adjacent specialties                                                                                                                                                     | skeleton | «нет смежных областей» statement                                                 | fewer entries                 | reason + retry                             |
 | Топ специальности | consented rows                                                                                                                                                           | skeleton | no consented doctors yet — stated                                                | fewer rows                    | reason + retry                             |
@@ -134,7 +134,7 @@ sequenceDiagram
   end
   N-->>G: every block readable; gated cards show «нужна регистрация»
   G->>N: follow the gate
-  N-->>G: 021 registration, with the return target = the originating card
+  N-->>G: 021 registration, with the return target = this specialty's feed page
 ```
 
 The gate marker and the access rule are one mechanism: there is no code path where the gated payload reaches an anonymous client and is hidden by CSS or a client-side route guard.
@@ -170,7 +170,7 @@ Every targeted block filters on `TargetingSet.directions`; the adjacent-areas bl
 | `GET /v1/storefront/feed/{specialty}`             | public | `SpecialtyFeed`        | envelope, fixed order (LD-1)                                                                                                                                                                                                                   |
 | `GET /v1/storefront/feed/{specialty}/events`      | public | `FeedEvents`           | `signUpCount` (`null` when «Скрыть число записавшихся» is on, 019 EARS-19), `format`, `nmo` attr                                                                                                                                               |
 | `GET /v1/storefront/feed/{specialty}/schools`     | public | `FeedSchools`          | every open school, only the first followed by `FEED_SCHOOL_COURSES_LIMIT` of its courses (LD-3 depth); course `lessonCount` (023 D13: counted in lessons, never «N серий»), course `partner` (023 EARS-22, the 024 mark), `preparing[]` (LD-4) |
-| `GET /v1/storefront/feed/{specialty}/lessons`     | public | `FeedLessons`          | `sharedWithMobileApp: true`                                                                                                                                                                                                                    |
+| `GET /v1/storefront/feed/{specialty}/lessons`     | public | `FeedLessons`          | the lesson of the day or null (LD-10): one per Moscow day, the same for every reader; `state` alone is the reader's (`gate` for a guest); `private, no-store`                                                                                  |
 | `GET /v1/storefront/feed/{specialty}/adjacent`    | public | `AdjacentAreas`        | from the managed relation only                                                                                                                                                                                                                 |
 | `GET /v1/storefront/feed/{specialty}/leaderboard` | public | `SpecialtyLeaderboard` | consented rows only                                                                                                                                                                                                                            |
 | `GET /v1/storefront/feed/{specialty}/communities` | public | `SpecialtyCommunities` | read-only (LD-5)                                                                                                                                                                                                                               |

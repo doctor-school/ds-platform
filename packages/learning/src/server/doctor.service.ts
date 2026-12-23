@@ -42,9 +42,12 @@ import type {
 } from "@ds/schemas";
 import {
   LEARNING_FEEDBACK_DAILY_MAX,
+  MOSCOW_TIME_ZONE,
+  MSK_UTC_OFFSET,
   LearningSeriesPayloadStoredSchema,
   RecordLearningFactRequestSchema,
   expertDisplayName,
+  formatEventTime,
   type LearningSeriesPartStored,
 } from "@ds/schemas";
 import {
@@ -58,8 +61,9 @@ import {
   isNull,
   sql,
 } from "drizzle-orm";
-import type { LearningStepModel } from "../model.js";
+import type { LearningFactModel, LearningStepModel } from "../model.js";
 import type { LearningFactIndex } from "../evaluator/context.js";
+import type { LearningLayers } from "../rules/resolver.js";
 import {
   caseStages,
   clampReportedPosition,
@@ -254,6 +258,36 @@ export interface LearningFeedSchool {
   >;
   courses: LearningSchoolCourse[];
 }
+
+/**
+ * 018 EARS-6 — the lesson of the day of a specialty feed: the lesson's public
+ * metadata and, for a signed-in doctor, their state in it (null for a guest
+ * and for a doctor with no progress in the lesson).
+ */
+export interface LearningLessonOfTheDay {
+  /** The Moscow calendar day (`YYYY-MM-DD`) it is chosen for. */
+  date: string;
+  lesson: {
+    id: string;
+    title: string;
+    durationMin: number;
+    /** 023 EARS-21 — the step a lesson link opens. */
+    firstStepId: string;
+  };
+  course: { slug: string; title: string };
+  school: { slug: string; title: string };
+  state: "started" | "done" | null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whether a fact is the doctor's progress on one of these steps. */
+const factOnSteps = (
+  fact: LearningFactModel,
+  stepIds: ReadonlySet<string>,
+): boolean =>
+  ("stepId" in fact && stepIds.has(fact.stepId)) ||
+  ("itemId" in fact && stepIds.has(fact.itemId));
 
 /** A step node's kicker facts (EARS-13): a test's questions and pass mark, a download's file, a card count. */
 type KickerFacts = Pick<LearningPathStep, "test" | "file" | "cardCount">;
@@ -624,6 +658,107 @@ export class LearningDoctorService {
     });
   }
 
+  /**
+   * 018 EARS-6 (#1501) — the lesson of the day of the given directions (the
+   * specialty feed's own): one lesson per Moscow calendar day, the same for
+   * every reader. No viewer input reaches the choice; `personId` sets `state`
+   * alone.
+   *
+   * A candidate is a published lesson that a doctor with no progress can start:
+   * neither it, its module nor its first step is locked for an empty fact set
+   * (024 EARS-7), so a lesson the path hides (024 EARS-13) is never one. The
+   * candidates stand in read order (school, course, lesson) and the day's
+   * number picks one. The rules are judged at the day's Moscow midnight, so a
+   * lesson opening by date in the middle of a day does not change that day's
+   * choice. A fixed number of queries whatever the number of courses.
+   */
+  async lessonOfTheDay(
+    directionIds: readonly string[],
+    personId: string | null,
+  ): Promise<LearningLessonOfTheDay | null> {
+    const db = this.deps.db;
+    const now = this.now();
+    const date = formatEventTime({
+      startsAt: now,
+      viewerZone: MOSCOW_TIME_ZONE,
+    }).groupDay;
+    const dayStart = new Date(`${date}T00:00:00${MSK_UTC_OFFSET}`);
+
+    const schools = await publishedSchoolsOfDirections(db, directionIds);
+    const rows = await publishedCoursesOfSchools(
+      db,
+      schools.map((s) => s.id),
+    );
+    const { trees, layers } = await this.treesAndLayers(
+      db,
+      schools.flatMap((s) => rows.filter((r) => r.schoolId === s.id)),
+    );
+    const candidates = trees.flatMap((loaded) => {
+      const { states } = evaluateLoaded({
+        loaded,
+        layers,
+        facts: [],
+        now: dayStart,
+      }).evaluation;
+      return loaded.model.modules.flatMap((m) =>
+        m.lessons.flatMap((lesson) => {
+          const first = lesson.steps[0];
+          const startable =
+            first !== undefined &&
+            [m.id, lesson.id, first.id].every(
+              (id) => states.get(id)?.status !== "locked",
+            );
+          return startable ? [{ loaded, lesson, firstStepId: first.id }] : [];
+        }),
+      );
+    });
+    if (candidates.length === 0) return null;
+
+    const dayNumber = Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+    const { loaded, lesson, firstStepId } =
+      candidates[dayNumber % candidates.length]!;
+    const school = schools.find((s) => s.id === loaded.row.schoolId)!;
+    return {
+      date,
+      lesson: {
+        id: lesson.id,
+        title: lesson.title,
+        durationMin: lesson.steps.reduce((sum, s) => sum + s.durationMin, 0),
+        firstStepId,
+      },
+      course: { slug: loaded.row.slug, title: loaded.row.title },
+      school: { slug: school.slug, title: school.title },
+      state: personId
+        ? await this.lessonProgress(db, loaded, layers, lesson.id, personId)
+        : null,
+    };
+  }
+
+  /**
+   * 018 EARS-6 — a doctor's state of one lesson: `done` is the evaluator's
+   * lesson status; `started`, any counting fact on a step of the lesson.
+   */
+  private async lessonProgress(
+    db: Handle,
+    loaded: LoadedCourse,
+    layers: LearningLayers,
+    lessonId: string,
+    personId: string,
+  ): Promise<LearningLessonOfTheDay["state"]> {
+    const facts = await loadFacts(db, personId, loaded);
+    const { evaluator, evaluation } = evaluateLoaded({
+      loaded,
+      layers,
+      facts,
+      now: this.now(),
+    });
+    if (evaluation.states.get(lessonId)?.status === "done") return "done";
+    const stepIds = new Set(
+      evaluator.index.lessons.get(lessonId)!.lesson.steps.map((s) => s.id),
+    );
+    return facts.some((f) => factOnSteps(f, stepIds)) ? "started" : null;
+  }
+
   /** 023 EARS-3 — one published school's read (its row already loaded). */
   private async schoolRead(
     school: LearningSchoolRow,
@@ -661,6 +796,21 @@ export class LearningDoctorService {
   }
 
   /**
+   * 023-design §4 «One batched read» — the doctor-view trees of the given
+   * courses, in the order given, and the rule layers of all their items.
+   */
+  private async treesAndLayers(
+    db: Handle,
+    rows: readonly LearningCourseRow[],
+  ): Promise<{ trees: LoadedCourse[]; layers: LearningLayers }> {
+    const trees = await loadCourseTrees(db, rows, true);
+    const scopes = new Map(
+      trees.flatMap(scopesOf).map((sc) => [`${sc.kind}:${sc.id}`, sc] as const),
+    );
+    return { trees, layers: await loadLayersFor(db, [...scopes.values()]) };
+  }
+
+  /**
    * 023 EARS-3, EARS-22 — the doctor read of the given published courses, in
    * the order given: each course's data and, for a signed-in doctor, its
    * state from the 024 evaluator. 023-design §4 «One batched read»: every
@@ -680,11 +830,7 @@ export class LearningDoctorService {
         r.partnerOrganisationId ? [r.partnerOrganisationId] : [],
       ),
     );
-    const trees = await loadCourseTrees(db, rows, true);
-    const scopes = new Map(
-      trees.flatMap(scopesOf).map((sc) => [`${sc.kind}:${sc.id}`, sc] as const),
-    );
-    const layers = await loadLayersFor(db, [...scopes.values()]);
+    const { trees, layers } = await this.treesAndLayers(db, rows);
     const facts = personId
       ? await loadFactsOfCourses(db, personId, trees)
       : trees.map(() => []);

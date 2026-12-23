@@ -87,7 +87,7 @@ test("018 EARS-5: the schools block stands right after the nearest events, under
     .evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute("data-feed-block-slot")),
     );
-  expect(kinds).toEqual(["events", "schools", "value", "adjacent"]);
+  expect(kinds).toEqual(["events", "schools", "lessons", "value", "adjacent"]);
   const block = page.getByTestId("specialty-feed-schools");
   await expect(block).toContainText("Путь в новую специальность");
   await expect(

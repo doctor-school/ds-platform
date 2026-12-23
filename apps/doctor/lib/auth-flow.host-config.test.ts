@@ -5,6 +5,7 @@ import { returnContextSlots } from "@ds/auth-flow/login";
 import {
   MARKETING_COMMUNICATIONS_PURPOSE,
   PARTNER_DATA_SHARING_PURPOSE,
+  specialtyFeedPath,
 } from "@ds/schemas";
 
 import {
@@ -48,6 +49,14 @@ describe("DOCTOR_AUTH_FLOW.routes", () => {
 
   it("023 EARS-8: the school return root equals the learning host's school route, so a guest gated on a school lands back on it", () => {
     expect(DOCTOR_AUTH_FLOW.routes.schools).toBe(DOCTOR_LEARNING.routes.schools);
+  });
+
+  it("018 EARS-11: the feed return root equals the feed's own path and the remembered-specialty landing, so a gated guest lands back on the feed", () => {
+    const { feed } = DOCTOR_AUTH_FLOW.routes;
+    expect(`${feed}/terapiya`).toBe(specialtyFeedPath("terapiya"));
+    expect(DOCTOR_AUTH_FLOW.landing).toMatchObject({
+      specialtyFeed: `${feed}/:code`,
+    });
   });
 });
 

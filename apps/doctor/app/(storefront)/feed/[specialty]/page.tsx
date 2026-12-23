@@ -7,6 +7,7 @@ import { SpecialtyEventsBlock } from "@ds/events-storefront/feed";
 
 import { SpecialtyFeedAdjacentBlock } from "@/components/specialty-feed-adjacent-block";
 import { SpecialtyFeedHeader } from "@/components/specialty-feed-header";
+import { SpecialtyFeedLessonsBlock } from "@/components/specialty-feed-lessons-block";
 import { SpecialtyFeedSchoolsBlock } from "@/components/specialty-feed-schools-block";
 import { SpecialtyFeedValueBlock } from "@/components/specialty-feed-value-block";
 import { DOCTOR_AUTH_FLOW } from "@/lib/auth-flow.host-config";
@@ -15,6 +16,7 @@ import { fetchSpecialtyFeed } from "@/lib/specialty-feed";
 import { resolveRememberedSpecialty } from "@/lib/specialty-choice";
 import { retryDoctorEventsBlock } from "../../events/retry-block-action";
 import { retryDoctorAdjacentBlock } from "./retry-adjacent-action";
+import { retryDoctorLessonsBlock } from "./retry-lessons-action";
 import { retryDoctorSchoolsBlock } from "./retry-schools-action";
 
 /**
@@ -27,8 +29,9 @@ import { retryDoctorSchoolsBlock } from "./retry-schools-action";
  * content type that is not connected is not in the envelope, so there is no
  * heading, placeholder or empty shell for it here. Connected today: the
  * nearest events (EARS-4), the schools and courses (EARS-5, right after the
- * events), «Зачем это мне» (EARS-7, carried by the envelope itself) and the
- * adjacent areas (EARS-8, last, read on their own); every further block plugs
+ * events), the lesson of the day (EARS-6), «Зачем это мне» (EARS-7, carried by
+ * the envelope itself) and the adjacent areas (EARS-8, last, read on their
+ * own); every further block plugs
  * into {@link BLOCK_RENDERERS} — the record is exhaustive over the connected kinds,
  * so connecting a kind in `@ds/schemas` without its renderer fails the build.
  *
@@ -52,6 +55,12 @@ const BLOCK_RENDERERS: Record<
   schools: (specialtyCode) => (
     <SpecialtyFeedSchoolsBlock
       retry={retryDoctorSchoolsBlock}
+      specialtyCode={specialtyCode}
+    />
+  ),
+  lessons: (specialtyCode) => (
+    <SpecialtyFeedLessonsBlock
+      retry={retryDoctorLessonsBlock}
       specialtyCode={specialtyCode}
     />
   ),

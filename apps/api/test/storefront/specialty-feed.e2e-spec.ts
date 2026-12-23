@@ -66,6 +66,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(feed.blocks.map((block) => block.kind)).toEqual([
         "events",
         "schools",
+        "lessons",
         "value",
         "adjacent",
       ]);
@@ -77,20 +78,20 @@ describe.skipIf(!process.env.DATABASE_URL)(
         kind: "schools",
         read: `/v1/storefront/feed/${encodeURIComponent(code)}/schools`,
       });
+      expect(feed.blocks[2]).toEqual({
+        kind: "lessons",
+        read: `/v1/storefront/feed/${encodeURIComponent(code)}/lessons`,
+      });
       expect(feed.viewer).toEqual({ loggedIn: false });
     });
 
-    it("EARS-1: a content type that is not connected has no `blocks` entry — no lessons, leaderboard or communities key anywhere in the body", async () => {
+    it("EARS-1: a content type that is not connected has no `blocks` entry — no leaderboard or communities key anywhere in the body", async () => {
       const response = await read(code);
       const raw = response.body;
       const kinds = (
         response.json() as { blocks: { kind: string }[] }
       ).blocks.map((block) => block.kind);
-      for (const absent of [
-        "lessons",
-        "leaderboard",
-        "communities",
-      ]) {
+      for (const absent of ["leaderboard", "communities"]) {
         expect(kinds).not.toContain(absent);
         expect(raw).not.toContain(absent);
       }

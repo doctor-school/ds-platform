@@ -103,7 +103,7 @@ test("EARS-7: the three items fill the row in equal columns on desktop and stack
   expect(new Set(phone.items.map((item) => item.top)).size).toBe(3);
 });
 
-test("EARS-7: the value block sits after the events and the schools, before the adjacent areas (F-018-1)", async ({
+test("EARS-7: the value block sits after the events, the schools and the lessons, before the adjacent areas (F-018-1)", async ({
   page,
 }) => {
   await openFeed(page, "light");
@@ -111,7 +111,7 @@ test("EARS-7: the value block sits after the events and the schools, before the 
   const kinds = await slots.evaluateAll((nodes) =>
     nodes.map((node) => node.getAttribute("data-feed-block-slot")),
   );
-  expect(kinds).toEqual(["events", "schools", "value", "adjacent"]);
+  expect(kinds).toEqual(["events", "schools", "lessons", "value", "adjacent"]);
 });
 
 for (const width of [1440, 390]) {
@@ -128,10 +128,9 @@ for (const width of [1440, 390]) {
       // A partner course of the schools block carries the 024 partner mark
       // (023 EARS-22; 018 Non-goals) — the mark is the partner's name on its
       // own course, not a statement of who pays, so it is read off first.
-      const feed = (await page.getByTestId("specialty-feed").innerText()).replace(
-        /партн[её]рский материал · [^\n]*/gi,
-        "",
-      );
+      const feed = (
+        await page.getByTestId("specialty-feed").innerText()
+      ).replace(/партн[её]рский материал · [^\n]*/gi, "");
       for (const banned of PAYER_WORDING) {
         expect(feed, String(banned)).not.toMatch(banned);
       }

@@ -528,6 +528,13 @@ export type AuthFlowRoutes = {
    * 033 EARS-2), which therefore admits none.
    */
   readonly apply?: string;
+  /**
+   * 018 EARS-11 — this host's specialty-feed root (`/feed`): a guest gated on
+   * the feed's lesson card comes back to that specialty's feed, whatever
+   * specialty is remembered. Absent on a host that serves no feed (the
+   * Academy), which therefore admits none.
+   */
+  readonly feed?: string;
 };
 
 /** The event-page shapes a host can serve — Academy `/webinars/<slug>`, doctor `/events/<slug>`. */

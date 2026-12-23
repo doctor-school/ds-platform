@@ -91,6 +91,7 @@ import {
   GOLDEN_MAX_BIND_PARAMS,
   GOLDEN_SEED_ORDER,
   goldenDirectionId,
+  goldenFileRows,
   goldenProgrammeSpecs,
   goldenReferentialIssues,
   GoldenPlanError,
@@ -197,6 +198,12 @@ function freshPointsContext(
 const pointsContext = freshPointsContext(
   buildGoldenDataset(now, subjects).pointsLedger,
 );
+
+// #4606 — the keys and bytes of the portraits and logos do not move with the pin.
+const fileRows = await (async () => {
+  const dataset = buildGoldenDataset(now, subjects);
+  return goldenFileRows(dataset, await buildGoldenMediaPlan(dataset));
+})();
 
 describe("#2063 golden «now» pin", () => {
   it("#2212: falls back to the seed run time when nothing pins it", () => {
@@ -611,6 +618,7 @@ describe("#2063 golden seed plan", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const grantIndex = steps.findIndex(
       (step) => step.name === "event_role_grants",
@@ -634,6 +642,7 @@ describe("#2063 golden seed plan", () => {
         specialtyIdByName,
         learningPresetByName,
         pointsContext,
+        fileRows,
       ).find((step) => step.name === "event_role_grants")?.rows ?? [],
     ).toEqual([]);
     expect(() => buildGoldenDataset(now, subjects, subjects.admin)).toThrow(
@@ -648,6 +657,7 @@ describe("#2063 golden seed plan", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     expect(plan.map((s) => s.name)).toEqual([...GOLDEN_SEED_ORDER]);
   });
@@ -658,6 +668,7 @@ describe("#2063 golden seed plan", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     )) {
       expect(step.conflictKeys.length).toBeGreaterThan(0);
       for (const key of step.conflictKeys) {
@@ -677,6 +688,7 @@ describe("#2063 golden seed plan", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const registrationsStep = plan.find((s) => s.name === "registrations");
     expect(
@@ -701,6 +713,7 @@ describe("#2063 golden seed plan", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     ).find((s) => s.name === "stream_config");
     expect(step?.conflictKeys).toEqual(["eventId"]);
   });
@@ -711,6 +724,7 @@ describe("#2063 golden seed plan", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     expect(
       plan.find((s) => s.name === "congress_submission_settings")?.conflictKeys,
@@ -814,6 +828,7 @@ describe("#2212 a re-run rewrites the dates", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     ).find((s) => s.name === "events")!;
 
   const stepNamed = (name: string, at: Date) =>
@@ -822,6 +837,7 @@ describe("#2212 a re-run rewrites the dates", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     ).find((s) => s.name === name)!;
 
   it("#2212: the events upsert refreshes every date-bearing column", () => {
@@ -948,6 +964,7 @@ describe("#2063 golden step execution", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const step = plan.find((s) => s.name === "users")!;
     const calls: {
@@ -988,6 +1005,7 @@ describe("#2063 golden step execution", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const step = plan.find((s) => s.name === "organisation_role_assignments")!;
     expect(step.rows.length).toBeGreaterThan(0);
@@ -1020,6 +1038,7 @@ describe("#2063 golden step execution", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const step = plan.find((s) => s.name === "learning_node_status")!;
     const columns = Object.keys(getTableColumns(step.table)).length;
@@ -1054,6 +1073,7 @@ describe("#2063 golden step execution", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const step = plan.find((s) => s.name === "learning_courses")!;
     expect(step.updateKeys).not.toContain("firstPublishedAt");
@@ -1085,6 +1105,7 @@ describe("#2063 golden step execution", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const step = { ...plan[0]!, updateKeys: ["notAColumn"] };
     await expect(applyGoldenStep({ insert: () => ({}) }, step)).rejects.toThrow(
@@ -2276,6 +2297,7 @@ describe("#2213 golden dataset at volume", () => {
         specialtyIdByName,
         learningPresetByName,
         pointsContext,
+        fileRows,
       ).find((s) => s.name === name)!;
       const published = step.rows.filter(
         (row) => row.firstPublishedAt instanceof Date,
@@ -2846,6 +2868,7 @@ describe("#2213 golden taxonomy and targeting", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const order = plan.map((step) => step.name);
     const at = (name: string) => {
@@ -2919,6 +2942,7 @@ describe("#2213 golden taxonomy and targeting", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const order = plan.map((step) => step.name);
     expect(order.indexOf("project_results")).toBeGreaterThan(
@@ -3026,6 +3050,36 @@ describe("#2213 golden volume content and media", () => {
       );
       expect(existsSync(file), `missing portrait for ${key}`).toBe(true);
     }
+  });
+
+  it("#4606: describes every portrait and logo object in one files row", () => {
+    const rows = goldenFileRows(dataset, plan);
+    const owners = [
+      ...dataset.experts.map((e) => [e.photoRef, "expert_photo"] as const),
+      ...dataset.partners.map((p) => [p.logoRef, "logo"] as const),
+    ].filter(([key]) => Boolean(key));
+    expect(rows.map((r) => [r.storageKey, r.kind])).toEqual(owners);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
+    for (const row of rows) {
+      const object = plan.find((o) => o.key === row.storageKey)!;
+      expect(row).toMatchObject({
+        mimeType: object.contentType,
+        sizeBytes: object.bytes.length,
+        checksum: sha(object.bytes),
+      });
+    }
+  });
+
+  it("#4606: refuses an owner whose key has no files row", () => {
+    expect(() =>
+      buildGoldenSeedPlan(
+        dataset,
+        specialtyIdByName,
+        learningPresetByName,
+        pointsContext,
+        fileRows.slice(1),
+      ),
+    ).toThrow(/no files row for the seeded key/);
   });
 
   it("#2213: plans one unique object per key it promises", () => {
@@ -3440,6 +3494,7 @@ describe("#3705 golden material", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const order = plan.map((s) => s.name);
     expect(order.indexOf("materials")).toBeGreaterThan(
@@ -3462,6 +3517,7 @@ describe("#3705 golden material", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     const materials = plan.find((s) => s.name === "materials")!;
     expect(materials.conflictKeys).toEqual(["id"]);
@@ -3590,6 +3646,7 @@ describe("#4059 golden learning course", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     ).find((s) => s.name === "learning_rule_layers")!;
     expect(step.conflictKeys).toEqual(["scopeKind", "scopeId"]);
     expect(step.rows.filter((r) => r.scopeId === L.course.id)).toEqual([
@@ -3810,6 +3867,7 @@ describe("023 EARS-5 (#4017) golden schools at volume", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     ).find((s) => s.name === "learning_facts")!;
     expect(step.conflictKeys).toEqual(["personId", "eventId"]);
     expect(step.updateKeys).toEqual([]);
@@ -4065,6 +4123,7 @@ describe("#4172 golden volume covers the schema", () => {
     specialtyIdByName,
     learningPresetByName,
     pointsContext,
+    fileRows,
   );
   const UUID_IN_TEXT =
     /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -4349,6 +4408,7 @@ describe("#4839 golden events inside lessons (024 EARS-56, EARS-58)", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     ).find((s) => s.name === "audit_ledger")!;
     expect(step.conflictKeys).toEqual(["id", "createdAt"]);
     expect([...step.updateKeys, ...step.fillKeys]).toEqual([]);
@@ -4714,6 +4774,7 @@ describe("024 EARS-24, EARS-29–31 (#4012) golden long-path results", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     );
     for (const name of [
       "learning_attempts",
@@ -4921,6 +4982,7 @@ describe("#4172 golden attention-points ledger", () => {
       specialtyIdByName,
       learningPresetByName,
       ctx,
+      fileRows,
     );
   const plan = planAt(now, pointsContext);
   const postings = stepRows(plan, "points_postings");
@@ -5419,6 +5481,7 @@ describe("#4613 golden message log", () => {
       specialtyIdByName,
       learningPresetByName,
       pointsContext,
+      fileRows,
     ).find((s) => s.name === "message_log");
     expect(step?.replacesVolumeNamespace).toBe(GOLDEN_GROUP.messageLog);
   });

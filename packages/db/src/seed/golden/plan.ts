@@ -10,9 +10,12 @@
 // conflicts on a PINNED identity and updates in place, so a second run rewrites
 // the same values into the same rows and changes nothing observable.
 
+import { type SQL, sql } from "drizzle-orm";
+
 import { doctorSpecialties } from "../../schema/doctor-specialties.js";
 import { auditLedger } from "../../schema/audit-ledger.js";
 import { eventRoleGrants } from "../../schema/event-role-grants.js";
+import { files, type NewStoredFile } from "../../schema/files.js";
 import { eventRecordings } from "../../schema/event-recordings.js";
 import { events, streamConfig } from "../../schema/events.js";
 import {
@@ -174,6 +177,8 @@ export interface GoldenVolumeChild {
  */
 export const GOLDEN_SEED_ORDER = Object.freeze([
   "users",
+  // ADR-0016 design §2.21 (#4606) — before the experts and organisations that link to them.
+  "files",
   "experts",
   "projects",
   // #2213 — the taxonomy books, before anything that classifies through them.
@@ -389,14 +394,42 @@ export function buildGoldenSeedPlan(
   specialtyIdByName: ReadonlyMap<string, string>,
   learningPresetByName: ReadonlyMap<string, GoldenLearningPresetRow>,
   pointsContext: GoldenPointsContext,
+  fileRows: readonly NewStoredFile[],
 ): GoldenSeedStep[] {
   const points = resolveGoldenPointsRows(dataset.pointsLedger, pointsContext);
+  const fileKeys = new Set(fileRows.map((row) => row.storageKey));
+  // Looked up in the database, not taken from the row: a database that held the
+  // key before the seed wrote `files` has the file under another id.
+  const fileIdOf = (key: string | null | undefined): SQL | null => {
+    if (!key) return null;
+    if (!fileKeys.has(key)) {
+      throw new GoldenPlanError(`no files row for the seeded key "${key}"`);
+    }
+    return sql`(SELECT ${files.id} FROM ${files} WHERE ${files.storageKey} = ${key})`;
+  };
   const steps: GoldenSeedStep[] = [
     step("users", users, dataset.users, ["id"]),
-    step("experts", experts, dataset.experts, ["id"]),
+    step("files", files, fileRows, ["storageKey"], { setOnceKeys: ["id"] }),
+    step(
+      "experts",
+      experts,
+      dataset.experts.map((row) => ({
+        ...row,
+        photoFileId: fileIdOf(row.photoRef),
+      })),
+      ["id"],
+    ),
     step("projects", projects, dataset.projects, ["id"]),
     step("directions", directions, dataset.directions, ["id"]),
-    step("organisations", organisations, dataset.partners, ["id"]),
+    step(
+      "organisations",
+      organisations,
+      dataset.partners.map((row) => ({
+        ...row,
+        logoFileId: fileIdOf(row.logoRef),
+      })),
+      ["id"],
+    ),
     step(
       "organisation_role_assignments",
       organisationRoleAssignments,
@@ -505,12 +538,9 @@ export function buildGoldenSeedPlan(
       dataset.projectPartners,
       ["id"],
     ),
-    step(
-      "event_organisations",
-      eventOrganisations,
-      dataset.eventPartners,
-      ["id"],
-    ),
+    step("event_organisations", eventOrganisations, dataset.eventPartners, [
+      "id",
+    ]),
     // The result editor replaces a project's set with fresh ids (030 EARS-2), so
     // a stand re-run meets the row on its pinned (project, position) slot — the
     // unique `project_results_project_position_key` — not on a golden id the
@@ -871,12 +901,7 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "organisationId",
     partnerIds,
   );
-  check(
-    "event_organisations",
-    dataset.eventPartners,
-    "eventId",
-    eventIds,
-  );
+  check("event_organisations", dataset.eventPartners, "eventId", eventIds);
   check(
     "event_organisations",
     dataset.eventPartners,

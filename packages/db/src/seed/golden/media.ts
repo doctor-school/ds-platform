@@ -36,6 +36,7 @@ import { readFile } from "node:fs/promises";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
+import type { NewStoredFile } from "../../schema/files.js";
 import type { NewExpert } from "../../schema/taxonomy.js";
 import type { GoldenDataset } from "./dataset.js";
 import {
@@ -48,6 +49,7 @@ import {
   GOLDEN_COURSE_MEMO_KEY,
   goldenCourseMemoPdf,
 } from "./learning.js";
+import { GOLDEN_GROUP, goldenUuid } from "./ids.js";
 import { goldenCardsOf } from "./learning-content-steps.js";
 import {
   eventProgrammeKey,
@@ -379,6 +381,65 @@ export async function buildGoldenMediaPlan(
     seen.add(object.key);
   }
   return plan;
+}
+
+/**
+ * The `files` row of every portrait and logo (ADR-0016 design §2.21), described
+ * from the bytes the media plan stores under its key.
+ */
+export function goldenFileRows(
+  dataset: Pick<GoldenDataset, "experts" | "partners">,
+  media: readonly GoldenMediaObject[],
+): NewStoredFile[] {
+  const objects = new Map(media.map((object) => [object.key, object]));
+  const row = (
+    kind: NewStoredFile["kind"],
+    key: string,
+    id: string,
+    createdAt: Date | undefined,
+  ): NewStoredFile => {
+    const object = objects.get(key);
+    if (!object) {
+      throw new GoldenMediaError(`the media plan holds no object "${key}"`);
+    }
+    return {
+      id,
+      storageKey: key,
+      kind,
+      mimeType: object.contentType,
+      sizeBytes: object.bytes.length,
+      checksum: createHash("sha256").update(object.bytes).digest("hex"),
+      createdAt,
+    };
+  };
+  return [
+    ...dataset.experts.flatMap(({ photoRef: key, createdAt }) =>
+      key
+        ? row(
+            "expert_photo",
+            key,
+            goldenUuid(
+              GOLDEN_GROUP.expertPhotoFiles,
+              ordinalFromExpertPhotoKey(key)!,
+            ),
+            createdAt,
+          )
+        : [],
+    ),
+    ...dataset.partners.flatMap(({ logoRef: key, createdAt }) =>
+      key
+        ? row(
+            "logo",
+            key,
+            goldenUuid(
+              GOLDEN_GROUP.partnerLogoFiles,
+              ordinalFromPartnerLogoKey(key)!,
+            ),
+            createdAt,
+          )
+        : [],
+    ),
+  ];
 }
 
 async function readPortrait(

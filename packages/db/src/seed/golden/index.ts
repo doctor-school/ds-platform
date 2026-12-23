@@ -98,6 +98,7 @@ export {
 export {
   buildGoldenMediaPlan,
   createInMemoryGoldenMediaStore,
+  goldenFileRows,
   goldenProgrammeSpecs,
   GOLDEN_MEDIA_CONCURRENCY,
   GoldenMediaError,

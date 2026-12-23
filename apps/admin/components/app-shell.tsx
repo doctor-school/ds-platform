@@ -24,7 +24,8 @@ import { useAdminAccess } from "@/lib/use-admin-access";
  * 044 EARS-20: the navigation AND the page body are a projection of the
  * principal's own session read (`roles` + `eventGrants`, `lib/admin-access.ts`).
  * A route the principal may not open — for a congress registrar, every route but
- * its bound roster and «Что умеет платформа» — renders the existing refusal copy in place of the page;
+ * its bound roster and «Что умеет платформа» — renders the existing refusal copy
+ * in place of the page;
  * the server refuses that page's data regardless (EARS-19/38), so this gate only
  * keeps the screen honest, it never replaces the refusal. A principal with at
  * least one link who lands on an admin landing it may not open (every sign-in

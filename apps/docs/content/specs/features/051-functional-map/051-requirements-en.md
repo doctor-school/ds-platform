@@ -3,7 +3,7 @@ title: "051 — «Что умеет платформа»: the functional map in 
 description: "Requirements for a read-only admin section where any staff member asks a concrete question about the platform in their own words and gets a short answer with its state: works, not allowed by design, being built, planned or absent. Records are a reviewed file in the repository; the states of unfinished work come from the Issues, and a pull request that changes what the map describes cannot leave it unanswered."
 slug: 051-functional-map
 status: Draft
-issues: []
+issues: [4979, 4980, 4981]
 surface: user-facing
 storefronts: none
 storefronts_reason: "Only an apps/admin section for staff; no storefront page."

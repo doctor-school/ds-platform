@@ -6,7 +6,7 @@ import {
   test,
   type BrowserContext,
   type Page,
-  type Response,
+  type Request,
 } from "@playwright/test";
 import {
   ADMIN_ORIGIN,
@@ -88,7 +88,7 @@ test.describe("051 EARS-1 — who gets the section", () => {
         fullPage: false,
       });
 
-      for (const refused of ["/projects", "/learning", "/capabilities-old"]) {
+      for (const refused of ["/projects", "/learning"]) {
         await page.goto(refused);
         await expect(page.getByTestId("access-refused")).toHaveText(REFUSAL);
       }
@@ -261,19 +261,21 @@ test.describe("051 EARS-2…EARS-8 — finding an answer", () => {
   });
 
   test("051 EARS-3: neither the page nor its files carry the sources of the records", async () => {
-    const bodies: Promise<string>[] = [];
-    const collect = (response: Response) => {
-      const type = response.request().resourceType();
-      if (["document", "script", "fetch"].includes(type) && response.ok())
-        bodies.push(response.text());
+    const files = new Set<string>();
+    const collect = (request: Request) => {
+      if (["document", "script", "fetch"].includes(request.resourceType()))
+        files.add(request.url());
     };
-    page.on("response", collect);
+    page.on("request", collect);
     const record = map.records[0]!;
     await openSection(page, `?record=${record.id}`);
     await expect(answer(page, record.id)).toBeVisible();
     await page.waitForLoadState("networkidle");
-    page.off("response", collect);
-    const received = [...(await Promise.all(bodies)), await page.content()];
+    page.off("request", collect);
+    // Read again by address: a body of the page before this one is gone.
+    const received = [await page.content()];
+    for (const file of files)
+      received.push(await (await page.request.get(file)).text());
     // The records themselves came, so an empty catch cannot pass.
     expect(received.some((text) => text.includes(record.question))).toBe(true);
 

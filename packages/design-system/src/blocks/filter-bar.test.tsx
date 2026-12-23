@@ -139,6 +139,70 @@ describe("<FilterBar>", () => {
       expect(field).toHaveValue("кардиоло");
     });
 
+    describe("the list's echo of a commit is never an outside change (051 EARS-5)", () => {
+      const bar = (value: string, onCommit = vi.fn()) => (
+        <FilterBar
+          applyMode="instant"
+          label="Фильтры списка"
+          resetLabel="Сбросить всё"
+          search={{ value, onCommit, label: "Поиск", debounceMs: 400 }}
+        />
+      );
+      const type = (value: string) =>
+        fireEvent.change(screen.getByLabelText("Поиск"), { target: { value } });
+      const pause = () =>
+        act(() => {
+          vi.advanceTimersByTime(400);
+        });
+
+      it("051 EARS-5: a list that keeps the query trimmed does not take the space or the next word away", () => {
+        const { rerender } = render(bar(""));
+        type("отменить ");
+        pause();
+        rerender(bar("отменить"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("отменить ");
+
+        type("отменить меро");
+        pause();
+        type("отменить меропр");
+        rerender(bar("отменить меро"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("отменить меропр");
+      });
+
+      it("051 EARS-5: an earlier commit that lands after a later one was sent changes nothing", () => {
+        const { rerender } = render(bar(""));
+        type("отменить");
+        pause();
+        type("отменить меро");
+        pause();
+        rerender(bar("отменить"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("отменить меро");
+        rerender(bar("отменить меро"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("отменить меро");
+      });
+
+      it("051 EARS-7: a value a finished search held before is outside, not a late echo", () => {
+        const { rerender } = render(bar(""));
+        type("эфир ");
+        pause();
+        rerender(bar("эфир"));
+        rerender(bar(""));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("");
+        rerender(bar("эфир"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("эфир");
+      });
+
+      it("051 EARS-7: an outside change drops the text whose pause has not ended", () => {
+        const onCommit = vi.fn();
+        const { rerender } = render(bar("эфир", onCommit));
+        type("эфир запись");
+        rerender(bar("", onCommit));
+        pause();
+        expect(screen.getByLabelText("Поиск")).toHaveValue("");
+        expect(onCommit).not.toHaveBeenCalled();
+      });
+    });
+
     it("fires the LATEST onCommit, so a facet toggled inside the debounce window is not rolled back", () => {
       // The operator types a search and — inside the 400ms window — flips a
       // facet beside it. The parent rebuilds `onCommit` around its NEW query on

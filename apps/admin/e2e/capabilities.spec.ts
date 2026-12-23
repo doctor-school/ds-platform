@@ -146,11 +146,8 @@ test.describe("051 EARS-2…EARS-8 — finding an answer", () => {
     await expect
       .poll(() => new URL(page.url()).searchParams.get("record"))
       .toBe(record.id);
-    await evidenceShot(page, "3-record-open", {
-      ...SHOT,
-      fullPage: false,
-      prepare: () => question(page, record.id).scrollIntoViewIfNeeded(),
-    });
+    // The whole page: an answer with its steps is taller than a phone screen.
+    await evidenceShot(page, "3-record-open", SHOT);
 
     await question(page, record.id).click();
     await expect(shown).toHaveCount(0);
@@ -252,6 +249,7 @@ test.describe("051 EARS-2…EARS-8 — finding an answer", () => {
     await expect(
       visible(page.getByText(/^Не получилось скопировать\./)),
     ).toHaveCount(1);
+    await evidenceShot(page, "6-copy-failed", SHOT);
     const asked = visible(page.getByTestId("capabilities-asked"));
     await expect(asked).toHaveText(NO_SUCH_QUESTION);
     await asked.click();

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, Label, NativeSelect, Switch } from "@ds/design-system";
@@ -21,7 +21,6 @@ import {
   type TaxonomyStatus,
 } from "@ds/schemas";
 import { adminListPager, type AdminListCursor } from "@/lib/admin-list-pager";
-import { followQuery, searchText, sendQuery } from "@/lib/search-text";
 
 /**
  * The BLOCK-TIER admin list composition (017-design §9.1–§9.3, EARS-16/17) — the
@@ -122,6 +121,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   emptyTitle,
   emptyDescription,
   noResults,
+  rowAlign,
   testId,
 }: {
   title: string;
@@ -235,19 +235,11 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
    * «Сбросить всё».
    */
   noResults?: { title: string; description: ReactNode; action?: ReactNode };
+  /** `first-line` for a list whose record opens inside its row (051 EARS-3). */
+  rowAlign?: "middle" | "first-line";
   testId: string;
 }) {
   const t = useTranslations();
-  const [searched, setSearched] = useState(() => searchText(query.q));
-  const field = followQuery(searched, query.q);
-  if (field !== searched) setSearched(field);
-  const changeSearch = (
-    text: string,
-    change: Partial<AdminDataListQueryState<Status>> = {},
-  ) => {
-    setSearched(sendQuery(field, text));
-    onQueryChange({ ...query, ...change, q: text.trim(), page: 1 });
-  };
   const pager = adminListPager({
     page: query.page,
     pageSize: query.pageSize,
@@ -267,7 +259,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
           {
             id: "q",
             label: `${searchLabel ?? t("common.list.search")}: ${query.q}`,
-            onRemove: () => changeSearch(""),
+            onRemove: () => onQueryChange({ ...query, q: "", page: 1 }),
           },
         ]
       : []),
@@ -299,7 +291,13 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   const resetAll = () => {
     if (onResetExtra) onResetExtra();
     else extraApplied.forEach((filter) => filter.onRemove());
-    changeSearch("", { status: "", includeRetired: false });
+    onQueryChange({
+      ...query,
+      q: "",
+      status: "",
+      includeRetired: false,
+      page: 1,
+    });
   };
 
   return (
@@ -346,8 +344,9 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
             search={
               searchable
                 ? {
-                    value: field.text,
-                    onCommit: (value: string) => changeSearch(value),
+                    value: query.q,
+                    onCommit: (value: string) =>
+                      onQueryChange({ ...query, q: value.trim(), page: 1 }),
                     label: searchLabel ?? t("common.list.search"),
                     placeholder:
                       searchPlaceholder ?? t("common.list.searchPlaceholder"),
@@ -435,6 +434,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
           rows={rows}
           getRowKey={getRowKey}
           rowHref={rowHref}
+          rowAlign={rowAlign}
           onRowClick={onRowClick}
           actions={actions}
           actionsHeader={actionsHeader}

@@ -761,6 +761,20 @@ describe("<DataTable> sortable columns (044 EARS-22)", () => {
     expect(transitions(cell)).toEqual([]);
   });
 
+  it('051 EARS-3: with `rowAlign="first-line"` every cell of a row stands on the record\'s first line', () => {
+    const aligned = () =>
+      within(screen.getByRole("table"))
+        .getAllByRole("cell")
+        .map((cell) =>
+          cell.className.split(" ").filter((name) => name.startsWith("align-")),
+        );
+    const { unmount } = renderTable({ columns: SORTABLE });
+    for (const names of aligned()) expect(names).toEqual(["align-middle"]);
+    unmount();
+    renderTable({ columns: SORTABLE, rowAlign: "first-line" });
+    for (const names of aligned()) expect(names).toEqual(["align-baseline"]);
+  });
+
   it("044 EARS-22: a table with no sort props shades no body cell", () => {
     renderTable({ columns: SORTABLE });
     for (const index of [0, 1, 2]) {

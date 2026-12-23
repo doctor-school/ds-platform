@@ -306,6 +306,7 @@ function CapabilityList({ map, states }: CapabilityMapProps) {
           ),
           label: (row) => row.question,
         }}
+        rowAlign="first-line"
         columns={columns}
         rows={shown.rows}
         getRowKey={(row) => row.id}

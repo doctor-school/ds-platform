@@ -144,9 +144,16 @@ function useInstantCommit({
 }) {
   const [draft, setDraft] = React.useState(value);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The last value THIS control handed to the app. An arriving committed value
-  // equal to it is our own echo, not an external change.
-  const lastCommitted = React.useRef(value);
+  // The value the app showed last, and the ones this control handed over that it
+  // has not shown yet, oldest first. An arriving value found among them is our own
+  // echo, not an external change. Compared trimmed: a list keeps its query without
+  // the space the operator has just typed before the next word (051 EARS-5).
+  const seen = React.useRef(value.trim());
+  const sent = React.useRef<string[]>([]);
+  const send = (next: string) => {
+    const query = next.trim();
+    if (query !== (sent.current.at(-1) ?? seen.current)) sent.current.push(query);
+  };
   // A debounce window is open: the field, not the list, owns the newest keystrokes.
   const [isPending, setIsPending] = React.useState(false);
 
@@ -163,8 +170,17 @@ function useInstantCommit({
   commitRef.current = onCommit;
 
   React.useEffect(() => {
-    if (value === lastCommitted.current) return;
-    lastCommitted.current = value;
+    const query = value.trim();
+    if (query === seen.current) return;
+    seen.current = query;
+    const echoed = sent.current.indexOf(query);
+    if (echoed >= 0) {
+      sent.current = sent.current.slice(echoed + 1);
+      return;
+    }
+    sent.current = [];
+    // A text still inside its pause would otherwise undo the change after it.
+    if (timer.current) clearTimeout(timer.current);
     setDraft(value);
     setIsPending(false);
   }, [value]);
@@ -186,7 +202,7 @@ function useInstantCommit({
     if (timer.current) clearTimeout(timer.current);
     setIsPending(true);
     timer.current = setTimeout(() => {
-      lastCommitted.current = next;
+      send(next);
       setIsPending(false);
       commitRef.current?.(next);
     }, debounceMs);
@@ -195,7 +211,7 @@ function useInstantCommit({
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
     setIsPending(false);
-    lastCommitted.current = "";
+    send("");
     setDraft("");
   };
 

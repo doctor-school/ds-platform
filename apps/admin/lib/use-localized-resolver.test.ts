@@ -29,6 +29,7 @@ const ORG_EMPTY = {
   roleIds: [] as string[],
   publicNameVisible: true,
   publicLogoVisible: true,
+  catalogueHidden: false,
 };
 
 /**

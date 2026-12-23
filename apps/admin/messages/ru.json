@@ -1388,7 +1388,8 @@
       "logoAlt": "Логотип организации",
       "roleRetired": "{title} — роль снята",
       "publicNameVisible": "Показывать название публично",
-      "publicLogoVisible": "Показывать логотип публично"
+      "publicLogoVisible": "Показывать логотип публично",
+      "catalogueHidden": "Скрыть из каталога партнёров"
     },
     "fieldRefusals": {
       "title": "Сервер не принял название — проверьте его.",

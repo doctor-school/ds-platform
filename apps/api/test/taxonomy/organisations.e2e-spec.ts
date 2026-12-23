@@ -1393,6 +1393,45 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
+    it("032 EARS-33: the setting that hides an organisation from the partners catalogue shall be off by default, save with one audit row and refuse a stale version", async () => {
+      const title = `Организация ${randomUUID()}`;
+      const body = await created(await createJson({ payload: { title } }));
+      expect(body).toMatchObject({ catalogueHidden: false });
+      const early = await created(
+        await createJson({
+          payload: {
+            title: `Организация ${randomUUID()}`,
+            catalogueHidden: true,
+          },
+        }),
+      );
+      expect(early).toMatchObject({ status: "draft", catalogueHidden: true });
+
+      const before = await auditRowCount(body.id);
+      const hidden = await patchJson(body.id, 1, { catalogueHidden: true });
+      expect(hidden.statusCode, hidden.payload).toBe(200);
+      expect(JSON.parse(hidden.payload)).toMatchObject({
+        title,
+        slug: body.slug,
+        publicNameVisible: true,
+        publicLogoVisible: true,
+        catalogueHidden: true,
+        version: 2,
+      });
+      expect(await auditRowCount(body.id)).toBe(before + 1);
+
+      const stale = await patchJson(body.id, 1, { catalogueHidden: false });
+      expect(stale.statusCode).toBe(412);
+      expect(await auditRowCount(body.id)).toBe(before + 1);
+
+      // Another field leaves the setting as it is.
+      const other = await patchJson(body.id, 2, { description: "Описание" });
+      expect(JSON.parse(other.payload)).toMatchObject({
+        catalogueHidden: true,
+        version: 3,
+      });
+    });
+
     it("032 EARS-2: when the roles are saved, the system shall store them as a set and replace it on the next save", async () => {
       const body = await created(
         await createJson({ payload: validPayload({ roleIds: [INVESTOR] }) }),

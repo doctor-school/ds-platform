@@ -28,6 +28,8 @@ describe("032 organisation contract", () => {
         roleIds: [ROLE_A, ROLE_B],
         publicNameVisible: false,
         publicLogoVisible: true,
+        catalogueHidden: true,
+        catalogueHidden: true,
       }),
     ).toEqual({
       title: "Фармкомпания",
@@ -36,6 +38,7 @@ describe("032 organisation contract", () => {
       roleIds: [ROLE_A, ROLE_B],
       publicNameVisible: false,
       publicLogoVisible: true,
+      catalogueHidden: true,
     });
   });
 
@@ -103,6 +106,7 @@ describe("032 organisation contract", () => {
       description: null,
       publicNameVisible: true,
       publicLogoVisible: true,
+      catalogueHidden: true,
       roles: [
         {
           id: ROLE_B,

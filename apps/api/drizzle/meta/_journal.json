@@ -757,6 +757,13 @@
       "when": 1797954391172,
       "tag": "0108_4613_support_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1798020379385,
+      "tag": "0109_5006_catalogue_hidden",
+      "breakpoints": true
     }
   ]
 }

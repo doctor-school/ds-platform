@@ -144,6 +144,7 @@ export default function OrganisationDetailPage() {
                       roleIds: values.roleIds,
                       publicNameVisible: values.publicNameVisible,
                       publicLogoVisible: values.publicLogoVisible,
+                      catalogueHidden: values.catalogueHidden,
                       ...(values.removeLogo && !values.logo
                         ? { mediaAction: "clear" as const }
                         : {}),

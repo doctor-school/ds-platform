@@ -147,6 +147,7 @@ export class OrganisationsService {
         description: emptyToNull(input.payload.description),
         publicNameVisible: input.payload.publicNameVisible ?? true,
         publicLogoVisible: input.payload.publicLogoVisible ?? true,
+        catalogueHidden: input.payload.catalogueHidden ?? false,
       });
       await this.assertAssignableRoles(tx, roleIds, [], true);
       await this.repo.replaceRoles(tx, created.id, roleIds);
@@ -231,6 +232,9 @@ export class OrganisationsService {
             : {}),
           ...(input.payload.publicLogoVisible !== undefined
             ? { publicLogoVisible: input.payload.publicLogoVisible }
+            : {}),
+          ...(input.payload.catalogueHidden !== undefined
+            ? { catalogueHidden: input.payload.catalogueHidden }
             : {}),
           ...(uploaded ? { logoRef: uploaded.key } : {}),
           ...(clearing && !uploaded ? { logoRef: null } : {}),
@@ -473,6 +477,7 @@ export class OrganisationsService {
       description: row.description,
       publicNameVisible: row.publicNameVisible,
       publicLogoVisible: row.publicLogoVisible,
+      catalogueHidden: row.catalogueHidden,
       roles: roles.get(row.id) ?? [],
       status: row.status,
       firstPublishedAt: row.firstPublishedAt?.toISOString() ?? null,

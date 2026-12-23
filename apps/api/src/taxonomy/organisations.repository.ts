@@ -42,6 +42,7 @@ export interface OrganisationInsert {
   description: string | null;
   publicNameVisible: boolean;
   publicLogoVisible: boolean;
+  catalogueHidden: boolean;
 }
 
 /** The field patch a PATCH applies. `undefined` means unchanged. */
@@ -51,6 +52,7 @@ export interface OrganisationPatch {
   description?: string | null;
   publicNameVisible?: boolean;
   publicLogoVisible?: boolean;
+  catalogueHidden?: boolean;
   /** `undefined` keeps the current reference; `null` clears it; a string replaces it. */
   logoRef?: string | null;
 }

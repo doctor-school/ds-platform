@@ -757,6 +757,7 @@ describe("012 taxonomy — partner authoring contract (SSOT)", () => {
       description: null,
       publicNameVisible: true,
       publicLogoVisible: true,
+      catalogueHidden: false,
       roles: [],
       status: "draft" as const,
       firstPublishedAt: null,

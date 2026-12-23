@@ -493,6 +493,7 @@ export const OrganisationFormSchema = z.object({
   roleIds: OrganisationRoleIdsSchema,
   publicNameVisible: z.boolean(),
   publicLogoVisible: z.boolean(),
+  catalogueHidden: z.boolean(),
 });
 
 export interface OrganisationFormFields {
@@ -502,6 +503,7 @@ export interface OrganisationFormFields {
   roleIds: string[];
   publicNameVisible: boolean;
   publicLogoVisible: boolean;
+  catalogueHidden: boolean;
 }
 
 /**

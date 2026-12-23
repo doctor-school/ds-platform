@@ -86,6 +86,7 @@ const result = (passed: boolean, attemptsLeft: number | null) => ({
   passed,
   attemptsLeft,
   nextAt: null,
+  repeatAllowed: true,
   changed: [],
 });
 
@@ -623,6 +624,49 @@ describe("024 EARS-15…18 — the step screen", () => {
     expect(
       screen.getByRole("button", { name: "Повторить тест" }),
     ).toBeDisabled();
+  });
+
+  describe("024 EARS-21: a test the doctor may not take again", () => {
+    const done = (over: Partial<LearningStepRead["step"]>, body: Partial<Extract<LearningStepRead["body"], { type: "test" }>>) => {
+      const base = testStep();
+      return {
+        ...base,
+        step: { ...base.step, state: { status: "done" }, ...over },
+        body: { ...base.body, lastResult: { score: 90, passed: true }, everPassed: true, ...body },
+      } as LearningStepRead;
+    };
+
+    it("024 EARS-21: a done test shows its result and rating with no start; the same test that may be redone keeps the start", () => {
+      const view = renderStep(done({ repeatAllowed: false }, {}), ID.s4, testLesson());
+      expect(screen.getByText("Тест сдан: 90 % при пороге 70 %")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Начать тест" })).toBeNull();
+      view.unmount();
+      renderStep(done({ repeatAllowed: true }, {}), ID.s4, testLesson());
+      expect(screen.getByRole("button", { name: "Начать тест" })).toBeEnabled();
+    });
+
+    it("024 EARS-21: a result after which the test is not taken again offers no retry and names no attempts; its answers stay", async () => {
+      stubFetch({ [START]: ATTEMPT, [SUBMIT]: { ...result(false, 2), repeatAllowed: false } });
+      renderStep(testStep(), ID.s4, testLesson());
+      await answerAndSubmit();
+      expect(await screen.findByText("Тест не сдан: 0 % при пороге 70 %. Пройденные шаги сохранены.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Повторить тест" })).toBeNull();
+      expect(screen.queryByText(/Осталось попыток/)).toBeNull();
+    });
+
+    it("024 EARS-21: a done entry test last failed offers no retake and does not ask for one", () => {
+      renderStep(
+        done(
+          { repeatAllowed: false, test: { kind: "entry", questionCount: 1, threshold: 70, counts: true } },
+          { kind: "entry", lastResult: { score: 10, passed: false } },
+        ),
+        ID.s4,
+        testLesson(),
+      );
+      expect(screen.getByTestId("entry-test-result")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Повторить тест" })).toBeNull();
+      expect(screen.queryByText(/пересдайте/)).toBeNull();
+    });
   });
 
   describe("EARS-15: the strip of the lesson's steps (doctor-lesson.dc.html v18)", () => {

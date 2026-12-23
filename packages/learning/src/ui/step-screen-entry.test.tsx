@@ -116,6 +116,7 @@ const result = (
   passed,
   attemptsLeft,
   nextAt,
+  repeatAllowed: true,
   changed: [],
 });
 

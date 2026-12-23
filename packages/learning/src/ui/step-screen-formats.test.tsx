@@ -85,6 +85,7 @@ const RESULT: LearningAttemptResult = {
   passed: false,
   attemptsLeft: 1,
   nextAt: null,
+  repeatAllowed: true,
   changed: [],
 };
 

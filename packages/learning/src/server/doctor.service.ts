@@ -267,12 +267,14 @@ const stepPayloadRefused = (path: string, message: string) =>
 
 /**
  * EARS-10 — a card, answer or case-end fact names only what the step holds
- * now, and a case ends once every question has an answer.
+ * now, and a case ends once every question has an answer — EARS-21: not asked
+ * of a step that may not be redone, whose answers are not stored either.
  */
 function assertStepFact(
   fact: ReturnType<typeof RecordLearningFactRequestSchema.parse>,
   step: LearningStepModel,
   facts: LearningFactIndex,
+  redoable: boolean,
 ): void {
   if (fact.kind === "card-viewed") {
     const { cardId } = fact.data;
@@ -294,6 +296,7 @@ function assertStepFact(
   }
   if (
     fact.kind === "case-end" &&
+    redoable &&
     caseStages(step).some((s) => s.question && !caseAnswerOf(step, s, facts))
   )
     throw new LearningServerError(
@@ -326,6 +329,28 @@ const partInvalid = (message: string) =>
   new LearningServerError("LEARNING_SERIES_PART_INVALID", message, [
     { path: "data.partId", message },
   ]);
+
+/** EARS-21 — a client's `repeatAllowed`: the doctor's own; a guest has no progress, so the setting. */
+const repeatAllowed = (
+  evaluator: LearningCourseEvaluator,
+  stepId: string,
+  personId: string | null,
+): boolean =>
+  personId === null
+    ? evaluator.setting("repeat.allowed", { kind: "step", id: stepId })
+    : evaluator.redoable(stepId);
+
+/** EARS-21 — the test may not be taken again: no attempt is started or graded. */
+const assertRedoable = (
+  evaluator: LearningCourseEvaluator,
+  testId: string,
+): void => {
+  if (!evaluator.redoable(testId))
+    throw new LearningServerError(
+      "LEARNING_ATTEMPT_UNAVAILABLE",
+      "this lesson is done and its test is not taken again",
+    );
+};
 
 const locked = () =>
   new LearningServerError(
@@ -727,6 +752,7 @@ export class LearningDoctorService {
                 durationMin: s.durationMin,
                 ...facts(s.id),
                 state: this.stateOf(e, s.id),
+                repeatAllowed: repeatAllowed(e.evaluator, s.id, personId),
               })),
             events: lessonEvents.get(l.id) ?? [],
           })),
@@ -825,6 +851,7 @@ export class LearningDoctorService {
         durationMin: s.durationMin,
         ...facts(s.id),
         state: this.stateOf(e, s.id),
+        repeatAllowed: repeatAllowed(e.evaluator, s.id, personId),
         completionSentence: e.evaluator.sentence({ kind: "step", id: s.id }),
       })),
       events: (await this.lessonEvents(e, [lessonId])).get(lessonId) ?? [],
@@ -906,6 +933,7 @@ export class LearningDoctorService {
         durationMin: entry.step.durationMin,
         ...(await this.kickerFacts(this.deps.db, e))(stepId),
         state,
+        repeatAllowed: repeatAllowed(e.evaluator, stepId, personId),
         completionSentence: e.evaluator.sentence({ kind: "step", id: stepId }),
       },
       lessonCompletionSentence: e.evaluator.sentence({
@@ -1314,7 +1342,9 @@ export class LearningDoctorService {
           ),
         )
         .limit(1);
-      if (!stored) assertStepFact(fact, stepModel, before.evaluator.facts);
+      const redoable = before.evaluator.redoable(fact.stepId);
+      if (!stored)
+        assertStepFact(fact, stepModel, before.evaluator.facts, redoable);
       const seriesAt = series ? seriesPartOf(stepModel, partId!) : null;
       if (series) {
         if (!seriesAt) throw partInvalid("the part is not of this step");
@@ -1323,12 +1353,49 @@ export class LearningDoctorService {
         if (
           fact.kind === "position" &&
           !seriesAt.intro &&
+          (redoable || stored) &&
           !before.evaluator.facts.chosen(fact.stepId, partId!)
         )
           throw partInvalid(
             "choose the branch before reporting a position on it",
           );
       }
+      const progressOf = (evaluator: typeof before.evaluator) => {
+        if (seriesAt) {
+          // EARS-37 — a series position answers with its part's progress; a choice with none.
+          if (fact.kind !== "position") return null;
+          const step = evaluator.index.steps.get(fact.stepId)!.step;
+          const target = seriesPartTargetSec(step, seriesAt.part, evaluator);
+          return {
+            partId: seriesAt.part.partId,
+            positionSec: Math.min(
+              evaluator.facts.maxPosition(fact.stepId, seriesAt.part.partId),
+              target,
+            ),
+            watchedPercent: Math.min(
+              100,
+              seriesPartWatchedPercent(step, seriesAt.part, evaluator),
+            ),
+          };
+        }
+        if (owner.step.type !== "video") return null;
+        const step = evaluator.index.steps.get(fact.stepId)!.step;
+        return {
+          positionSec: Math.min(
+            evaluator.facts.maxPosition(fact.stepId),
+            videoStepTargetSec(step, evaluator),
+          ),
+          watchedPercent: Math.min(100, watchedPercent(step, evaluator)),
+        };
+      };
+      // EARS-21 — nothing more is stored for a step that may not be redone. Not
+      // an error: a player may still report when the lesson turns done.
+      if (!stored && !redoable)
+        return {
+          outcome: "not-recorded" as const,
+          changed: [],
+          progress: progressOf(before.evaluator),
+        };
       // The server's clock is the fact's time; the client's is informational.
       const occurredAt = this.now();
       const data: Record<string, unknown> = fact.clientOccurredAt
@@ -1400,34 +1467,6 @@ export class LearningDoctorService {
           target: [learningFacts.personId, learningFacts.eventId],
         })
         .returning({ id: learningFacts.id });
-      const progressOf = (evaluator: typeof before.evaluator) => {
-        if (seriesAt) {
-          // EARS-37 — a series position answers with its part's progress; a choice with none.
-          if (fact.kind !== "position") return null;
-          const step = evaluator.index.steps.get(fact.stepId)!.step;
-          const target = seriesPartTargetSec(step, seriesAt.part, evaluator);
-          return {
-            partId: seriesAt.part.partId,
-            positionSec: Math.min(
-              evaluator.facts.maxPosition(fact.stepId, seriesAt.part.partId),
-              target,
-            ),
-            watchedPercent: Math.min(
-              100,
-              seriesPartWatchedPercent(step, seriesAt.part, evaluator),
-            ),
-          };
-        }
-        if (owner.step.type !== "video") return null;
-        const step = evaluator.index.steps.get(fact.stepId)!.step;
-        return {
-          positionSec: Math.min(
-            evaluator.facts.maxPosition(fact.stepId),
-            videoStepTargetSec(step, evaluator),
-          ),
-          watchedPercent: Math.min(100, watchedPercent(step, evaluator)),
-        };
-      };
       if (inserted.length === 0)
         return {
           outcome: "duplicate" as const,
@@ -1515,6 +1554,7 @@ export class LearningDoctorService {
       await lockPersonCourse(tx, personId, owner.course.id);
       const e = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(e, testId).status === "locked") throw locked();
+      assertRedoable(e.evaluator, testId);
       const all = await loadQuestions(tx, testId);
       // An open (unsubmitted) attempt is the doctor's current one: return it
       // with the questions it drew, never a fresh draw.
@@ -1637,6 +1677,7 @@ export class LearningDoctorService {
       const current = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(current, attempt.testId).status === "locked")
         throw locked();
+      assertRedoable(current.evaluator, attempt.testId);
       const allowed = await this.attemptUsage(
         tx,
         personId,
@@ -1794,6 +1835,7 @@ export class LearningDoctorService {
         passed: score >= threshold,
         attemptsLeft: usage.attemptsLeft,
         nextAt: usage.nextAt?.toISOString() ?? null,
+        repeatAllowed: e.evaluator.redoable(attempt.testId),
         changed: projection.changed as LearningStatusChange[],
       };
     });

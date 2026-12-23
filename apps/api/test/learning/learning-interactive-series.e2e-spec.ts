@@ -8,6 +8,7 @@ import {
   doctor,
   eventId,
   publish,
+  setRules,
   VIDEO_SEC,
   type BuiltCourse,
   type Harness,
@@ -66,7 +67,7 @@ interface SeriesRead {
   };
 }
 interface FactReply {
-  outcome: "recorded" | "duplicate";
+  outcome: "recorded" | "duplicate" | "not-recorded";
   progress: { partId?: string; positionSec: number; watchedPercent: number } | null;
 }
 
@@ -526,6 +527,29 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     // ── The step read (EARS-43) ────────────────────────────────────────────
+
+    it("024 EARS-21/37: WHILE repeat is off a finished series plays its other branch with nothing stored and no refusal; a foreign part is still refused", async () => {
+      const { c, step } = await seriesCourse();
+      const [a, b] = step.payload.options.map((o) => o.partId) as [string, string];
+      ok(
+        await setRules(h, "lesson", c.lessonId, {
+          "repeat.allowed": false,
+          "completion.lesson": { condition: "viewed", step: step.id },
+        }),
+      );
+      const d = await doctor(h);
+      await watchVideo(d.headers, c);
+      ok(await choose(d.headers, step.id, a));
+      ok(await at(d.headers, step.id, 1, a));
+      h.advanceClock(BRANCH_SEC);
+      ok(await at(d.headers, step.id, BRANCH_SEC, a));
+      expect(ok(await choose(d.headers, step.id, b)).outcome).toBe("not-recorded");
+      expect(ok(await at(d.headers, step.id, 5, b))).toMatchObject({
+        outcome: "not-recorded",
+        progress: { partId: b, positionSec: 0, watchedPercent: 0 },
+      });
+      expect((await at(d.headers, step.id, 5, randomUUID())).status).toBe(422);
+    });
 
     it("024 EARS-43: the step read carries every part, each option's expert from the registry with a signed photo, and the path node no part; a guest is 401", async () => {
       const { c, step, experts } = await seriesCourse();

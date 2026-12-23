@@ -279,6 +279,7 @@ describe("a step read for another person (024 EARS-10)", () => {
         passed: false,
         attemptsLeft: 2,
         nextAt: null,
+        repeatAllowed: true,
         changed: [{ itemKind: "step", itemId: s.id, status: "current" }],
       },
     });

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CoursePath } from "./course-path";
-import { summaryAction } from "./node-summary";
+import { NodeSummary, summaryAction } from "./node-summary";
 import { buildPathView, sectionCurves, snakeGeometry } from "./path-view";
 import { CONFIG, ID, coursePath, lessonRead, multiModulePath, stubFetch, stubMatchMedia } from "./__tests__/fixtures";
 import type { LearningCoursePath } from "@ds/schemas";
@@ -146,6 +146,18 @@ describe("024 EARS-14 — summaryAction", () => {
     expect(summaryAction(byId(ID.s1), true, hrefs)?.kind).toBe("repeat");
     expect(summaryAction(byId(ID.s2), true, hrefs)?.kind).toBe("continue");
     expect(summaryAction(byId(ID.s3), true, hrefs)?.kind).toBe("start");
+  });
+  it("024 EARS-21: a done step that may not be redone → «Открыть» on the step itself, as a secondary button", () => {
+    const path = coursePath();
+    path.modules[0]!.lessons[0]!.steps[0]!.repeatAllowed = false;
+    const read = buildPathView(path).sections[0]!.nodes[0]!;
+    const action = summaryAction(read, true, hrefs);
+    expect(action).toEqual({ kind: "read", href: hrefs.step });
+    render(<NodeSummary node={read} action={action} />);
+    const link = screen.getByRole("link", { name: "Открыть" });
+    expect(link).toHaveAttribute("href", hrefs.step);
+    expect(link.className).toContain("bg-secondary");
+    expect(screen.queryByRole("link", { name: "Повторить" })).toBeNull();
   });
   it("EARS-14: the document node offers no action", () => {
     expect(summaryAction(byId("document"), true, hrefs)).toBeNull();

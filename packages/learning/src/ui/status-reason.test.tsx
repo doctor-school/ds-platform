@@ -227,6 +227,7 @@ describe("024 EARS-24 — the reason on the lesson", () => {
         passed: true,
         attemptsLeft: 1,
         nextAt: null,
+        repeatAllowed: true,
         changed: [S1_TEST, ID.l1],
       },
       [`GET /v1/learning/lessons/${ID.l1}`]: reopenedLesson(false),

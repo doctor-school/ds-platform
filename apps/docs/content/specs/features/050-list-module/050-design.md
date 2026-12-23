@@ -110,7 +110,7 @@ The page reads its list with `readPublicList` (`@ds/listing/server`) and passes 
 
 On `GET /v1/public/events` the parameter `limit` (1–50) stays the page size of the `cursor` mode for other callers; the module never sends it. The doctor feed has no `limit`.
 
-Fixed filters belong to the page's read, not to the settings: the visitor never sees them. First size and step differ where a page's spec says so (031: five past broadcasts, then ten; 032: six projects of a partner, then twelve).
+Fixed filters belong to the page's read, not to the settings: the visitor never sees them. First size and step differ where a page's spec says so (031: five past broadcasts, then ten; 032: six projects of a partner, then twelve; eight experts, then twelve; five past events, then ten).
 
 | List            | Search in                 | Facets                                                                    | First / step       | Order             |
 | --------------- | ------------------------- | ------------------------------------------------------------------------- | ------------------ | ----------------- |
@@ -234,4 +234,4 @@ Every slice deletes the private code it replaces, updates the registry row, and 
 
 S4 is proven by the suites that exist: `events-listing-page*.test.tsx`, `facets.test.ts`, `feed-url.test.ts` and the events Playwright suites of both sites stay as they are, except the codec case named above and the Academy cases that list its filter fields. The Academy search is a difference visitors see, so the S4 PR carries the owner's GO on the running page.
 
-The paged broadcasts of an expert's page (EARS-21) come with 031. The project page shows no broadcasts today (030 EARS-14); when it does, it takes the same part. The projects of a partner's page come with 032, which gives `PagedSection` and `readShownCount` a key per section, so that several sections of one page keep their own lengths.
+The paged broadcasts of an expert's page (EARS-21) come with 031. The project page shows no broadcasts today (030 EARS-14); when it does, it takes the same part. The projects, past events and experts of a partner's page come with 032, which gives `PagedSection` and `readShownCount` a key per section, so that several sections of one page keep their own lengths.

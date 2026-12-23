@@ -112,6 +112,7 @@ Feature: 032 — Organization registry, partners catalogue and partner page
       | a draft                        |
       | retired                        |
       | published with its name hidden |
+      | hidden from the catalogue      |
 
   @EARS-16 @EARS-17 @rule @host:academy
   Scenario: A partner known only by name and role has a finished page
@@ -147,6 +148,50 @@ Feature: 032 — Organization registry, partners catalogue and partner page
     Given the viewport is 390 px wide
     When a visitor opens the partners catalogue and a partner page with a name of 160 characters
     Then neither page scrolls sideways and the name is shown in full
+
+  @EARS-29 @EARS-31 @rule @host:academy
+  Scenario: A guest is not told about a partner's events
+    Given "Фарма Плюс" is a partner of a past event with the speaker "Анна Петрова"
+    And "Анна Петрова" takes part in no project of "Фарма Плюс"
+    And the expert "Пётр Гущин" takes part in the project "Школа кардиологии"
+    When a visitor who is not signed in opens the partner page of "Фарма Плюс"
+    Then «Эксперты проектов» holds "Пётр Гущин" and not "Анна Петрова"
+    And the page has no «Мероприятия» and no word about signing in to see more
+    And no public answer about "Фарма Плюс" holds the event, its number or "Анна Петрова"
+
+  @EARS-30 @EARS-31 @EARS-32 @rule @host:academy
+  Scenario: A signed-in visitor sees a partner's events and their experts
+    Given "Фарма Плюс" is a partner of a past event for doctors with the speaker "Анна Петрова"
+    And the expert "Пётр Гущин" takes part in the project "Школа кардиологии"
+    And the visitor is signed in
+    When the visitor opens the partners catalogue
+    Then the card of "Фарма Плюс" shows one project and one event
+    When the visitor opens the card
+    Then «Мероприятия» holds the event marked «Для врачей»
+    And «Эксперты проектов и мероприятий» holds "Пётр Гущин" and "Анна Петрова", each once
+
+  @EARS-33 @rule @host:admin
+  Scenario: The administrator hides an organization from the partners catalogue and shows it again
+    When the administrator switches on «Скрыть из каталога партнёров» for "Фарма Плюс" and saves
+    Then the partners catalogue, its count and its search do not have "Фарма Плюс"
+    And its partner page answers as not found, for a signed-in visitor too
+    And the project "Школа кардиологии" still names "Фарма Плюс"
+    And the public partner count still includes "Фарма Плюс"
+    When the administrator switches it off and saves
+    Then the partner page of "Фарма Плюс" opens at the same address
+
+  @EARS-24 @EARS-33 @EARS-34 @rule @host:academy
+  Scenario: A partner hidden from the catalogue is named without a link
+    Given "Фарма Плюс" is hidden from the partners catalogue and is a partner of an event
+    When a signed-in visitor opens the project "Школа кардиологии" and the event page
+    Then both name "Фарма Плюс" in plain text
+
+  @EARS-34 @rule @host:academy
+  Scenario: A signed-in visitor opens a partner from an event page
+    Given "Фарма Плюс" is a partner of an event
+    And the visitor is signed in
+    When the visitor opens "Фарма Плюс" on the event page
+    Then the partner page of "Фарма Плюс" is shown
 
   @EARS-28 @rule @host:doctor
   Scenario: The doctor storefront has no partner pages

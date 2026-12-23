@@ -1,6 +1,6 @@
 ---
 title: "032 — Organization registry, partners catalogue and partner page (Requirements, slices 1 and 2)"
-description: "Requirements for slices 1 and 2 of feature 032. Slice 2: the public partners catalogue /partners on the list module of 050 and the partner page /partners/{slug} on academy.doctor.school. Slice 1: one admin-managed registry of the organizations Doctor.School works with, absorbing the feature-012 partners; an open, operator-maintained list of organization roles (starting with investor, clinical base, educational licensee) of which one organization holds a set; per-organization public-display rules for the name and the logo; the draft → published → retired lifecycle with restore to draft; search and role/status filters; a non-blocking duplicate hint; the Academy home partner count computed from the registry; platform-administrator-only access with the second factor and the 010 change audit."
+description: "Requirements for slices 1 and 2 of feature 032. Slice 2: the public partners catalogue /partners on the list module of 050 and the partner page /partners/{slug} on academy.doctor.school, where a partner's events and their experts are shown to signed-in visitors only, and the admin setting that hides an organization from the catalogue. Slice 1: one admin-managed registry of the organizations Doctor.School works with, absorbing the feature-012 partners; an open, operator-maintained list of organization roles (starting with investor, clinical base, educational licensee) of which one organization holds a set; per-organization public-display rules for the name and the logo; the draft → published → retired lifecycle with restore to draft; search and role/status filters; a non-blocking duplicate hint; the Academy home partner count computed from the registry; platform-administrator-only access with the second factor and the 010 change audit."
 slug: 032-organization-registry
 status: In dev
 issues: [3492, 3493, 3494, 3495, 3496]
@@ -20,6 +20,9 @@ prior_decisions:
   - "047 — `platform_admin` in the dedicated admin session with the second factor"
   - "Owner, 2026-12-23 (#1823) — the composition of the catalogue and the partner page: no rank, share, money, «Продукция» or exclusivity mark; Academy only"
   - "Owner Stage A, 2026-12-23 (#1823) — design-source/academy-partners.dc.html (cards) and design-source/academy-partner.dc.html"
+  - "Owner, 2026-12-23 (#1823) — a guest sees the catalogue and the page without the partner's events, their experts and their number; an organization can be hidden from the catalogue"
+  - "020 EARS-17 and «Amendment — 2026-12-22» (#4985) — an event's partners are named to a signed-in visitor only"
+  - "012 EARS-29 and «Amendment — 2026-12-23» — the partner's events of both audiences in the signed-in reads"
   - "050 EARS-1…EARS-19, EARS-21 — the list module: bar, facets, chips, count, paging, URL state, states, read contract"
   - "030 EARS-8, EARS-11, EARS-13, EARS-15 and «Amendment — 2026-12-23» — the project card and page, and the links from them to the partner page"
 lang: en
@@ -39,8 +42,10 @@ lang: en
 - An organization lives draft → published → retired, and a retired one is restored to draft; only published organizations reach a public surface or a public count.
 - The Academy home's partner figure is the registry's count of published organizations at the moment of the request; nobody types it.
 - Only a platform administrator in the admin session with the second factor changes the registry, and every change is in the edit history.
-- **Slice 2.** A visitor of the Academy sees the organizations that work with Doctor.School, finds one by name or by role and opens its page: who it is and which projects it takes part in.
+- **Slice 2.** A visitor of the Academy sees the organizations that work with Doctor.School, finds one by name or by role and opens its page: who it is, which projects it takes part in and which experts work in them; a signed-in visitor also sees its events and their experts.
 - A page of an organization known only by name and role looks finished; an organization whose name may not be shown has no card, no page and no link anywhere.
+- A guest learns from no page and no public answer that an organization is a partner of an event.
+- An operator hides an organization from the catalogue, its page included, without taking its name off projects and events.
 
 ## Scope
 
@@ -49,12 +54,12 @@ lang: en
 - The forward migration that turns `partners` into `organisations` (and `project_partners` into `project_organisations`) with every row, id, slug, lifecycle state and link preserved, and gives each absorbed row the investor role.
 - The display rules applied to the public reads that already show partners today (`/v1/public/projects/{idOrSlug}/partners`, `/v1/public/partners/{idOrSlug}/projects` and the primary partner embedded in project summaries), with their wire shapes unchanged.
 - The public partner-count read the Academy home of feature 029 renders.
-- **Slice 2:** the catalogue `/partners` and the partner page `/partners/{slug}` on `academy.doctor.school`, open without an account; the public reads behind them; «Партнёры» in the menu and the footer; the links to the page from project cards and project pages (030 «Amendment — 2026-12-23»).
+- **Slice 2:** the catalogue `/partners` and the partner page `/partners/{slug}` on `academy.doctor.school`, open without an account; the public reads behind them; «Партнёры» in the menu and the footer; the links to the page from project cards and project pages (030 «Amendment — 2026-12-23») and from the Academy's event page; the signed-in reads of a partner's events, their experts and their number; the setting «Скрыть из каталога партнёров» on the organization form, with its forward migration.
 
 ### Out of scope
 
 - The investor leaderboard: places, attention share and investment volume in the catalogue and on the partner page; the «Продукция» section, the annual exclusive contract as a public fact, removing the 045 education-index demo (#2367) — the late slice of 032, `blocked_by` 036.
-- **On hold until [#4985](https://github.com/doctor-school/ds-platform/issues/4985)** (owner decision of 2026-12-22: a visitor who has not signed in never sees an event's partners): the events of the partner page, its experts, the number of events on a catalogue card, and the link from the partner's name on an event page (US-21, US-22, US-25). They get their EARS here, after EARS-28, once it is decided how they fit that rule. Nothing below draws them, their headings or a placeholder.
+- What a guest and a signed-in visitor see on the event page itself: 020 EARS-17 owns it, and 032 adds only the link of EARS-34.
 - The rules of search, facets, chips, count, «Показать ещё», URL state, list states and the list read: 050 owns them, 032 states its settings only.
 - Partner pages on doctor.school and links to them from it; a link to the organization's own site.
 - People inside organizations (membership, an organization's own admin, medical representatives) — 035 / 039.
@@ -70,8 +75,8 @@ lang: en
 - The role list is data, not code: adding, renaming or retiring a role is a row change, never a migration or a deploy (Q-40, ADR-0016 §2).
 - Logo input follows the 012 media contract (one still JPEG/PNG/WebP, the shared normalizer, the retained cleanup queue); the website stays an optional absolute HTTPS URL up to 2048 characters.
 - The organization registry is one platform entity over one schema and one database (ADR-0016 §8): this slice ships the Academy and admin surfaces, and the doctor storefront (`apps/doctor`) reads the same registry, never a copy, where it shows an organization — the doctor-registration partner attribution (021 EARS-8). The doctor storefront shows no leaderboard and no organization cabinet (REQ-51).
-- Slice 2 shows an organization by one condition everywhere, the one of EARS-5: published, not retired, its name rule on. The home's partner count (EARS-12) is the only figure that does not use it.
-- Slice 2 needs no migration: `slug`, `description` and both display rules are columns of `organisations` since slice 1.
+- Slice 2 names an organization by the condition of EARS-5 (published, not retired, its name rule on) and gives it a card, a page and a link by that condition together with the setting of EARS-33 being off. The home's partner count (EARS-12) uses neither.
+- Slice 2 has one migration, additive: a boolean column of `organisations` for EARS-33, `false` for every existing row. `slug`, `description` and both display rules are there since slice 1.
 
 ## Prior decisions
 
@@ -79,7 +84,7 @@ lang: en
 - Owner decision «1» of 2026-10-29 on Issue #1823: the admin screens are approved-non-canvas, composed from the approved admin kit, for the states listed in comment 6490331448.
 - ADR-0016 §2, §8, §9; ADR-0014 §2; ADR-0006 §4; ADR-0013 §A1; ADR-0002 / ADR-0003 (frontmatter `prior_decisions`).
 - 012 EARS-13 / EARS-14 (signed lifecycle-impact preview, retire and restore), EARS-16 / EARS-17 (admin session, CSRF, idempotency, preconditions, 010 audit), EARS-23 (immediate list search and filters).
-- Slice 2: owner decisions of 2026-12-23 on Issue #1823, the [composition](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7979390278) and [Stage A](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7981639568); the lead decisions of the same day are in [`032-design.md`](./032-design.md) «Slice 2».
+- Slice 2: owner decisions of 2026-12-23 on Issue #1823, the [composition](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7979390278) [Stage A](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7981639568) and [guests and the hide setting](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7982906909); the lead decisions of the same day are in [`032-design.md`](./032-design.md) «Slice 2».
 
 ## Event Model
 
@@ -87,9 +92,9 @@ lang: en
 
 **Events** — `OrganisationCreated`, `OrganisationUpdated`, `OrganisationRolesChanged`, `OrganisationPublished`, `OrganisationRetired`, `OrganisationRestored`; `OrganisationRoleCreated`, `OrganisationRoleRenamed`, `OrganisationRoleRetired`, `OrganisationRoleRestored` — each a 010 change-audit row under the request's actor.
 
-**Read models** — the admin organization list (title, roles, status, updated); the admin organization detail; the role list with the count of organizations holding each role; the public partner projections (display-filtered); the public partner count; slice 2: the public organization, the public organizations list in the contract of 050 EARS-19, the public projects of one organization.
+**Read models** — the admin organization list (title, roles, status, updated); the admin organization detail; the role list with the count of organizations holding each role; the public partner projections (display-filtered); the public partner count; slice 2: the public organization, the public organizations list in the contract of 050 EARS-19, the public projects of one organization and their experts; for a signed-in visitor, the events of one organization, the experts of its projects and events, and the number of events per organization.
 
-**Policies** — «one organization is one row, whatever its roles»; «a role is a row of the list, never a constant»; «a published organization holds at least one active role»; «a role held by a draft or published organization cannot be retired»; «a hidden name keeps the organization off every public projection; a hidden logo is never served»; «only published organizations are public or counted»; «restore returns to draft».
+**Policies** — «one organization is one row, whatever its roles»; «a role is a row of the list, never a constant»; «a published organization holds at least one active role»; «a role held by a draft or published organization cannot be retired»; «a hidden name keeps the organization off every public projection; a hidden logo is never served»; «only published organizations are public or counted»; «a guest is never told that an organization is a partner of an event»; «hiding from the catalogue takes the card, the page and the links, never the name»; «restore returns to draft».
 
 ## EARS requirements
 
@@ -112,14 +117,14 @@ lang: en
 
 **Slice 2 — the partner page**
 
-> «Public organization» means published, not retired, and with its name rule on (EARS-5). «Public project» is the one of 030 EARS-8.
+> «Public organization» means published, not retired, with its name rule on (EARS-5) and not hidden from the catalogue (EARS-33). «Public project» is the one of 030 EARS-8. A «guest» is a visitor who is not signed in.
 
-- **EARS-15** _(realizes: US-19, US-26)_ — WHEN a visitor, signed in or not, opens `/partners/{slug}` of a public organization, THE SYSTEM SHALL serve the page; for an unknown, draft, retired or name-hidden organization both the page and its public reads SHALL answer exactly as for an address that never existed — the site's ordinary 404 page with status `404`, and `404` from the reads — with nothing about the organization in it.
+- **EARS-15** _(realizes: US-19, US-26)_ — WHEN a visitor, signed in or not, opens `/partners/{slug}` of a public organization, THE SYSTEM SHALL serve the page; for an unknown, draft, retired, name-hidden or catalogue-hidden organization both the page and all its reads SHALL answer a visitor, signed in or not, exactly as for an address that never existed — the site's ordinary 404 page with status `404`, and `404` from the reads — with nothing about the organization in it.
 - **EARS-16** _(realizes: US-19, US-23)_ — WHEN the partner page is shown, THE SYSTEM SHALL present the organization in the page header: its name, always as text; beside it the logo, or the two-letter mark of the name when there is no logo or its logo rule is off, with no word about why; all its active roles; and the description when it is filled in. An absent role or description SHALL leave no line, label or placeholder. The page SHALL carry no link to the organization's own site and no rank, share, sum of money, «Продукция» section or exclusivity mark.
 - **EARS-17** _(realizes: US-20, US-23)_ — WHEN the organization has an active link in any role to at least one public project, THE SYSTEM SHALL show the section «Проекты» after the header with each such project once, in the order of the projects catalogue (030 EARS-8), on the shared project card without its partner line, the card leading to the project page; the section SHALL be paged by 050 EARS-21, 6 first and 12 more at a time, with the note «Показаны 6 из 14» beside the button; without such a project the section SHALL not be drawn.
 - **EARS-18** _(realizes: US-23)_ — WHEN a section of the partner page cannot be read, THE SYSTEM SHALL keep the rest of the page working and show in place of that section what could not be loaded and «Повторить», which reads that section again; the page SHALL not say or imply that there is nothing there.
 - **EARS-19** _(realizes: US-12, US-18)_ — WHEN the partner page is shown, THE SYSTEM SHALL end it with the block «Здесь может быть ваша организация» and «Стать инвестором» leading to `/investors` (034); and, once the catalogue is open to visitors, SHALL also lead to it by the breadcrumb «Партнёры» above the name and by «Все партнёры» in that block; until then neither of these two SHALL be drawn.
-- **EARS-20** _(realizes: US-12, US-19, US-26)_ — WHEN the partner page or the catalogue is served, THE SYSTEM SHALL give it its own title, description, canonical address and Open Graph data, and the partner page also structured data of an organization, all composed of filled-in public fields only, without the logo and without the organization's own site; a page that answers `404` SHALL carry none of the organization's data.
+- **EARS-20** _(realizes: US-12, US-19, US-26)_ — WHEN the partner page or the catalogue is served, THE SYSTEM SHALL give it its own title, description, canonical address and Open Graph data, and the partner page also structured data of an organization, all composed of filled-in public fields only, without the logo and without the organization's own site; these SHALL be the same for a guest and a signed-in visitor and name no event and no expert; a page that answers `404` SHALL carry none of the organization's data.
 
 **Slice 2 — the catalogue**
 
@@ -129,11 +134,20 @@ lang: en
 
 **Slice 2 — ways in and both pages**
 
-- **EARS-24** _(realizes: US-24)_ — WHEN a project card or a project page of the Academy names an organization, THE SYSTEM SHALL lead from the name to its partner page as 030 EARS-8, EARS-11, EARS-13 and EARS-15 state under «Amendment — 2026-12-23»; a link SHALL be drawn only where the page it leads to opens, and doctor.school SHALL carry no such link.
+- **EARS-24** _(realizes: US-24)_ — WHEN a project card or a project page of the Academy names an organization, THE SYSTEM SHALL lead from the name to its partner page as 030 EARS-8, EARS-11, EARS-13 and EARS-15 state under «Amendment — 2026-12-23»; a link SHALL be drawn only where the page it leads to opens, the name of a catalogue-hidden organization staying plain text, and doctor.school SHALL carry no such link.
 - **EARS-25** _(realizes: US-12)_ — WHEN the catalogue is open to visitors, THE SYSTEM SHALL offer «Партнёры» in the menu and in the footer of every Academy page, and SHALL mark it as current on the catalogue and on a partner page.
-- **EARS-26** _(realizes: US-26)_ — WHEN an operator publishes, edits, retires or restores an organization, changes its roles or display rules, or publishes or retires a project, THE SYSTEM SHALL reflect it in the catalogue, its count and facet, the partner page and the links of EARS-24 on their next read, with no other action; an organization whose name is allowed again, or which is published again after a restore, SHALL open at the same address.
-- **EARS-27** _(realizes: US-27)_ — WHEN a visitor uses a phone, a keyboard or a screen reader, THE SYSTEM SHALL offer everything above in the same order without sideways scrolling at 390 px, a name of 160 characters wrapping in full; with one tab stop per card named by its organization or project; with the logo not repeating the name to a screen reader; and with a retry announced; both pages SHALL pass the `playwright-axe` gate at 1280 and 390 in both themes.
+- **EARS-26** _(realizes: US-26)_ — WHEN an operator publishes, edits, retires or restores an organization, changes its roles, its display rules or the setting of EARS-33, links it to a project or an event or takes it off, or publishes or retires a project, an event or an expert, THE SYSTEM SHALL reflect it in the catalogue, its count and facet, the partner page and the links of EARS-24 and EARS-34 on their next read, with no other action; an organization whose name is allowed again, which is no longer hidden from the catalogue, or which is published again after a restore, SHALL open at the same address.
+- **EARS-27** _(realizes: US-27)_ — WHEN a visitor uses a phone, a keyboard or a screen reader, THE SYSTEM SHALL offer everything above in the same order without sideways scrolling at 390 px, a name of 160 characters wrapping in full; with one tab stop per card named by its organization, project, event or expert; with the logo not repeating the name to a screen reader; and with a retry announced; both pages SHALL pass the `playwright-axe` gate at 1280 and 390 in both themes.
 - **EARS-28** _(realizes: US-19)_ — WHEN `/partners` or `/partners/{slug}` is requested on doctor.school, THE SYSTEM SHALL answer as for a page that does not exist there.
+
+**Slice 2 — what signing in adds, and the hide setting**
+
+- **EARS-29** _(realizes: US-13, US-21, US-22)_ — WHILE the visitor is a guest, THE SYSTEM SHALL draw on the partner page and in the catalogue no event of a partner, no expert known only from its events and no number of its events, SHALL put none of them into the HTML, the metadata or any public read, and SHALL say nothing about what is left out; these SHALL be served only by reads that refuse a guest with `401` and answer `Cache-Control: no-store`, and a session that is no longer valid SHALL count as a guest's.
+- **EARS-30** _(realizes: US-21, US-23)_ — WHEN a signed-in visitor opens the partner page of an organization that has an active partner link (020 EARS-17), in any role, to at least one public event, THE SYSTEM SHALL show after the projects the section «Мероприятия» with every such event once, of both audiences, in the groups, the order and on the cards of 031 EARS-3 and EARS-4 («Сейчас», «Предстоящие», «Прошедшие»; «Для врачей» on an event for doctors), each leading to its event page on the site of its audience (031 EARS-5); the past ones SHALL be paged by 050 EARS-21, 5 first and 10 more at a time, with the note «Показаны 5 из 12»; without such an event the section SHALL not be drawn.
+- **EARS-31** _(realizes: US-22, US-23)_ — WHEN at least one published expert takes part in a project of EARS-17, THE SYSTEM SHALL show every visitor the section «Эксперты проектов» as the last one before the closing block; WHEN the visitor is signed in, the section SHALL hold the published experts of those projects and of the events of EARS-30 together, under «Эксперты проектов и мероприятий»; each person SHALL stand there once, in the order of the experts catalogue (031 EARS-11), on the shared expert card without its project line, the card leading to the expert's page, 8 first and 12 more at a time by 050 EARS-21 with the note beside the button; no text SHALL say that a person works for the organization or represents it; without such an expert the section SHALL not be drawn.
+- **EARS-32** _(realizes: US-13)_ — WHEN a signed-in visitor sees a card in the catalogue, THE SYSTEM SHALL show on it, beside the number of projects, the number of events its page shows that visitor (EARS-30) unless it is zero; when these numbers cannot be read, the cards SHALL stay without them and the catalogue SHALL work as for a guest.
+- **EARS-33** _(realizes: US-28)_ — WHEN a platform administrator switches on «Скрыть из каталога партнёров» on the organization form, off by default for a new and for every existing organization, THE SYSTEM SHALL save it under the rules of EARS-1 and EARS-13 as the other fields, the 010 audit row included; WHILE it is on, the organization SHALL be in no card, search, facet or count of the catalogue, and its page and reads SHALL answer as EARS-15 says, for a signed-in visitor too, whereas its name on projects (EARS-5) and on events (020 EARS-17) SHALL stay as plain text and the count of EARS-12 SHALL still include it; WHEN it is switched off, the page SHALL open at the same address.
+- **EARS-34** _(realizes: US-25)_ — WHEN an event page of the Academy names a partner to a signed-in visitor (020 EARS-17 under its «Amendment — 2026-12-22»), THE SYSTEM SHALL make the name of each public organization a link to its partner page and leave any other name plain text; doctor.school SHALL carry no such link.
 
 ## Invariants
 
@@ -145,9 +159,10 @@ lang: en
 - Only published organizations appear on a public read or in the count; the count includes organizations whose display rules are off (EARS-5, EARS-7, EARS-12).
 - Restore never publishes (EARS-8).
 - Every registry write is made by a `platform_admin` with the second factor and leaves one 010 audit row (EARS-13).
-- A draft, retired or name-hidden organization is in no list, count line, facet, link or metadata of the catalogue and the partner page (EARS-15, EARS-20, EARS-21, EARS-22, EARS-24).
-- No heading, label or promise stands without content, and a failed read is never shown as an absence (EARS-16…EARS-18; 050 EARS-15).
-- The number on a card equals the number of records in that section of the page (EARS-17, EARS-21).
+- A draft, retired, name-hidden or catalogue-hidden organization is in no list, count line, facet, link or metadata of the catalogue and the partner page (EARS-15, EARS-20, EARS-21, EARS-22, EARS-24, EARS-33, EARS-34).
+- No answer, page or metadata a guest can get ties an organization to an event (EARS-29).
+- No heading, label or promise stands without content, and a failed read is never shown as an absence (EARS-16…EARS-18; 050 EARS-15); the one exception is the event numbers of EARS-32, which are left out when they cannot be read.
+- The number on a card equals the number of records in that section of the page as the same visitor sees it (EARS-17, EARS-21, EARS-30, EARS-32).
 
 ## Verification
 
@@ -170,6 +185,11 @@ lang: en
 | V-15 | Playwright — Academy `/partners`                 | Menu → catalogue → search and role → partner → «назад»; no match; empty; failed read; «Стать инвестором» (EARS-19, EARS-21…EARS-23, EARS-25)                                                                                                                                                                                                                                                                                                                                          |
 | V-16 | Playwright + axe                                 | Both pages at 1280 and 390, both themes, keyboard path (EARS-27)                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | V-17 | Playwright — doctor.school                       | Both addresses answer `404` (EARS-28)                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| V-18 | Vitest e2e — `apps/api`                          | The three signed-in reads: `401` for a guest, `no-store`, one `404` for unknown, draft, retired, name-hidden and catalogue-hidden; events of both audiences in their groups; experts of projects and events without repeats; the number equal to the events of the page. The public reads of an organization with events carry no event, no event number and no expert known only from an event (EARS-29…EARS-32)                                                                     |
+| V-19 | Vitest — `packages/db`, e2e — `apps/api`         | The migration leaves every row not hidden; the setting saves with one audit row and is refused on a stale version; hidden: absent from the list, facet and total, `404` for a guest and a signed-in visitor, still named on its projects and events without an address, still in the count of EARS-12; shown again under the same slug (EARS-26, EARS-33)                                                                                                                             |
+| V-20 | Playwright — Academy, guest and signed-in        | One partner with a project and events seen by both: the guest's HTML has no event, event number or event-only expert and no mention of them; the signed-in visitor sees «Мероприятия», both kinds of experts and the number on the card (EARS-29…EARS-32)                                                                                                                                                                                                                             |
+| V-21 | Playwright + axe — admin                         | «Скрыть из каталога партнёров» on the organization form is switched on, survives a reload and is switched off (EARS-33)                                                                                                                                                                                                                                                                                                                                                               |
+| V-22 | Vitest, Playwright — both storefronts            | The partner's name on the event page is a link on the Academy, plain text for a hidden organization and on doctor.school (EARS-34)                                                                                                                                                                                                                                                                                                                                                    |
 
 ## Work-package map
 
@@ -183,12 +203,13 @@ Each Issue is a sub-issue of #1823 and ships its UI with its backend; slices and
 | EARS-9, EARS-10                                   | #3495 | **Find and dedupe** — search, role/status filters, duplicate hint                                              |
 | V-8 journey (EARS-1…EARS-11)                      | #3496 | **Admin browser journey** — CI Playwright journey over the delivered UI; integration Issue                     |
 
-**Slice 2.** The Issues are opened after the hold of [#4985](https://github.com/doctor-school/ds-platform/issues/4985) is settled, so that they are cut once.
+**Slice 2.**
 
-| Slice                   | EARS                                                                                      | Blocked by                                             |
-| ----------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| S2.1 — the partner page | EARS-15…EARS-18; «Стать инвестором» of EARS-19; for the page EARS-20, EARS-26…EARS-28     | —                                                      |
-| S2.2 — the catalogue    | EARS-21…EARS-23, EARS-25; the rest of EARS-19; for the catalogue EARS-20, EARS-26…EARS-28 | S2.1: a card needs a page to open                      |
-| S2.3 — the links        | EARS-24 with 030 «Amendment — 2026-12-23»                                                 | S2.1: a name must not lead to a page that is not there |
+| Slice                                        | EARS                                                                                                             | Issue | Blocked by                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----- | ---------------------------------------------------------------------------- |
+| S2.1 — the partner page and the hide setting | EARS-15…EARS-18, EARS-30, EARS-31, EARS-33; «Стать инвестором» of EARS-19; for the page EARS-20, EARS-26…EARS-29 | #S21  | —                                                                            |
+| S2.2 — the catalogue                         | EARS-21…EARS-23, EARS-25, EARS-32; the rest of EARS-19; for the catalogue EARS-20, EARS-26…EARS-29               | #S22  | #S21: a card needs a page to open                                            |
+| S2.3 — the links from projects               | EARS-24 with 030 «Amendment — 2026-12-23»                                                                        | #S23  | #S21: a name must not lead to a page that is not there                       |
+| S2.4 — the link from the event page          | EARS-34 with a line in 020                                                                                       | #S24  | #S21, for the same reason; #4985: it builds the read that names the partners |
 
 What each slice touches: [`032-design.md`](./032-design.md) «Slice 2».

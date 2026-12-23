@@ -41,21 +41,21 @@ lang: en
 
 **Which lists use the module**
 
-| List                                                  | Uses it                | Reason                                                                                                               |
-| ----------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Experts (Academy `/experts`)                          | yes                    | first consumer; the page itself is feature 031                                                                       |
-| Partners (Academy `/partners`)                        | yes                    | search by name and the facet «Роль»; the page itself is feature 032 (added 2026-12-23)                               |
-| Projects (Academy `/projects`)                        | yes                    | closes REQ-138 for 030                                                                                               |
-| Courses of a school (doctor `/schools/{slug}`)        | yes, above six courses | 023 EARS-5 keeps plain cards up to six                                                                               |
-| Events (Academy `/webinars`, doctor `/events`)        | yes                    | the source of the module                                                                                             |
-| «Мои события» (both sites)                            | yes                    | search by title and paging in each tab; no facets                                                                    |
-| Broadcasts on an expert's or a project's page         | paging only, no bar    | one person's or project's list is a section of the page, not a catalogue                                             |
-| Projects on a partner's page                          | paging only, no bar    | one organization's list is a section of the page, not a catalogue (added 2026-12-23)                                 |
-| Home blocks, specialty-feed blocks, a school's events | no                     | previews with a cap and a link to the full list                                                                      |
-| Materials rail (Academy home)                         | no                     | a carousel; a future materials index page must use the module                                                        |
-| Specialty picker (doctor home)                        | no                     | it chooses a setting, it does not list content                                                                       |
-| Legal documents (`/documents`)                        | no                     | a closed legal set, one row today; moves to the module once it outgrows one page                                     |
-| Admin lists                                           | no                     | they already have one module, `AdminDataList`, with numbered pages and column sorting for operators; it is not moved |
+| List                                                  | Uses it                | Reason                                                                                                                                          |
+| ----------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Experts (Academy `/experts`)                          | yes                    | first consumer; the page itself is feature 031                                                                                                  |
+| Partners (Academy `/partners`)                        | yes                    | search by name and the facet «Роль»; the page itself is feature 032 (added 2026-12-23)                                                          |
+| Projects (Academy `/projects`)                        | yes                    | closes REQ-138 for 030                                                                                                                          |
+| Courses of a school (doctor `/schools/{slug}`)        | yes, above six courses | 023 EARS-5 keeps plain cards up to six                                                                                                          |
+| Events (Academy `/webinars`, doctor `/events`)        | yes                    | the source of the module                                                                                                                        |
+| «Мои события» (both sites)                            | yes                    | search by title and paging in each tab; no facets                                                                                               |
+| Broadcasts on an expert's or a project's page         | paging only, no bar    | one person's or project's list is a section of the page, not a catalogue                                                                        |
+| Projects, events and experts on a partner's page      | paging only, no bar    | the lists of one organization are sections of the page, not a catalogue; the events are for signed-in visitors (032 EARS-29) (added 2026-12-23) |
+| Home blocks, specialty-feed blocks, a school's events | no                     | previews with a cap and a link to the full list                                                                                                 |
+| Materials rail (Academy home)                         | no                     | a carousel; a future materials index page must use the module                                                                                   |
+| Specialty picker (doctor home)                        | no                     | it chooses a setting, it does not list content                                                                                                  |
+| Legal documents (`/documents`)                        | no                     | a closed legal set, one row today; moves to the module once it outgrows one page                                                                |
+| Admin lists                                           | no                     | they already have one module, `AdminDataList`, with numbered pages and column sorting for operators; it is not moved                            |
 
 ### Out of scope
 
@@ -168,8 +168,8 @@ S1 (module, contract, experts) → S2 projects, S3 school courses, S4 events, S5
 
 ## Amendment — 2026-12-23 — sections of a partner's page (source: [#1823](https://github.com/doctor-school/ds-platform/issues/1823), owner decision 2026-12-23)
 
-> **Status:** the paged section is live in production on the expert page, so this is an amendment of EARS-21 (AGENTS.md §6). The RU twin is [`050-requirements-ru.md`](./050-requirements-ru.md) → «Amendment — 2026-12-23». It ships with slice S2.1 of [032](../032-investors-leaderboard/032-requirements-en.md) (EARS-17).
+> **Status:** the paged section is live in production on the expert page, so this is an amendment of EARS-21 (AGENTS.md §6). The RU twin is [`050-requirements-ru.md`](./050-requirements-ru.md) → «Amendment — 2026-12-23». It ships with slice S2.1 of [032](../032-investors-leaderboard/032-requirements-en.md) (EARS-17, EARS-30, EARS-31).
 
-**What changes.** EARS-21 also covers a partner's page: its projects are paged by the module, at the sizes of 032, with no search, facets or count bar. A page may hold more than one such section. Each then keeps its own length in the URL, and «Показать ещё» in one leaves the lengths of the others as they are.
+**What changes.** EARS-21 also covers a partner's page: its projects, its past events and its experts are paged by the module, at the sizes of 032, with no search, facets or count bar. A page may hold more than one such section. Each then keeps its own length in the URL, and «Показать ещё» in one leaves the lengths of the others as they are.
 
 **What does not change.** The expert page, its sizes and its links: a page with one section keeps `count` in its URL.

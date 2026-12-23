@@ -74,7 +74,7 @@ Room composition for the 2026-07-17 webinar: **embed player + live chat + heartb
 
 ## Out of scope
 
-- Polls, question-to-lecturer, presence-confirmation widgets / «титровальные объекты» (wave 2).
+- Polls, question-to-lecturer, presence-confirmation widgets / «титровальные объекты» (wave 2). **[Amended 2026-12-23 ([#4995](https://github.com/doctor-school/ds-platform/issues/4995)) — polls: [052](../052-room-polls/052-product.md).]**
 - Auto-NMO accrual (90 min + 2 confirmations) and the auto sponsor report «Отчёт партнёра V2» (wave 2) — wave 1 only captures the data they will need.
 - Video transcoding, own media server, DRM / signed playback of the external stream, player-level telemetry (out of the epic's embed frame).
 - Recordings archive (wave 2).

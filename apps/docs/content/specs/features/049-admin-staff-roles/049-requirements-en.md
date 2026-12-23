@@ -99,6 +99,12 @@ lang: en
 
 - **EARS-8** is read with one more navigation entry, the last one: «Что умеет платформа», and `/capabilities` opens for the director. The landing stays the event list; every other admin route opened directly still shows the refusal page, and no endpoint admits the director to anything new.
 
+## Amendment — 2026-12-23 — polls (source: [#4995](https://github.com/doctor-school/ds-platform/issues/4995))
+
+> **Status:** the broadcast director role is live in production, so this is recorded as an amendment. The canonical rules are in [`052-requirements-en.md`](../052-room-polls/052-requirements-en.md) → EARS-1…EARS-4, EARS-12, EARS-13. Production keeps EARS-7 and EARS-8 as written until the first slice of 052 is released.
+
+- **EARS-7** and **EARS-8** are read with the poll endpoints of an event added to «Director reach»: the list with results, creating, changing and deleting a draft, opening and closing. The event card offers the director the block «Опросы»; nothing else opens.
+
 ## Invariants
 
 - Only `superadmin` reaches «Доступы»; `platform_admin` alone never does (EARS-3).

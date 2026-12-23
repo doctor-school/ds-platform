@@ -37,10 +37,13 @@ const PROJECTS = "Проекты";
 const EVENTS = "Мероприятия";
 const GUEST_EXPERTS = "Эксперты проектов";
 const ALL_EXPERTS = "Эксперты проектов и мероприятий";
-const headings = (page: Page) =>
-  page.locator("[data-expert-section] > h2").allTextContents();
+/** Waits: a streamed section takes its place a moment after the page loads. */
+const expectHeadings = (page: Page, headings: string[]) =>
+  expect(page.locator("[data-expert-section] > h2")).toHaveText(headings);
 const projectCards = (page: Page) =>
-  region(page, PROJECTS).locator("[data-feed-card-title]");
+  region(page, PROJECTS).locator('[data-feed-card="project"]');
+const projectTitle = (page: Page) =>
+  projectCards(page).first().locator('[lang="ru"]');
 const pastEvents = (page: Page) =>
   page.locator('[data-expert-broadcasts="past"] li h3');
 
@@ -124,12 +127,12 @@ test.describe("032 the partner page over the real API", () => {
     await expect(hero.locator("[data-organisation-roles]")).toContainText(
       " · ",
     );
-    expect(await headings(page)).toEqual([PROJECTS, GUEST_EXPERTS]);
+    await expectHeadings(page, [PROJECTS, GUEST_EXPERTS]);
     // No own site of the partner and no way to a catalogue that is not open.
     await expect(page.locator('a[href*="severny-most"]')).toHaveCount(0);
     await expect(page.locator('a[href="/partners"]')).toHaveCount(0);
 
-    const title = (await projectCards(page).first().textContent()) ?? "";
+    const title = (await projectTitle(page).textContent()) ?? "";
     await projectCards(page).first().click();
     await expect(page).toHaveURL(/\/projects\/[^/?]+$/);
     await expect(
@@ -159,7 +162,7 @@ test.describe("032 the partner page over the real API", () => {
       .poll(() => experts.locator("[data-expert-card]").count())
       .toBeGreaterThan(8);
     const people = await experts.locator("[data-expert-card]").count();
-    await expect(page).toHaveURL(/\?projects=18&experts=20$/);
+    await expect(page).toHaveURL(/\?experts=20&projects=18$/);
 
     await page.reload();
     await expect(projectCards(page)).toHaveCount(14);
@@ -319,8 +322,14 @@ test.describe("032 the partner page over the real API", () => {
     }) => {
       test.setTimeout(120_000);
       await provisionLoggedInDoctor(page);
+      // Read by the page: `page.request` keeps the `Secure` session cookie to itself
+      // over the http of a local stand.
       const read = async <T>(path: string) =>
-        (await (await page.request.get(path)).json()) as T;
+        (await page.evaluate(async (url) => {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`${url}: ${res.status}`);
+          return (await res.json()) as unknown;
+        }, path)) as T;
 
       for (const { slug, seen, guest } of [
         {
@@ -351,7 +360,7 @@ test.describe("032 the partner page over the real API", () => {
         expect(ofEvents.length).toBeGreaterThan(0);
 
         await page.goto(path);
-        expect(await headings(page)).toEqual(seen);
+        await expectHeadings(page, seen);
         await expect(pastEvents(page).first()).toHaveText(past.data[0]!.title);
 
         const secrets = [
@@ -366,7 +375,7 @@ test.describe("032 the partner page over the real API", () => {
         const context = await page.context().browser()!.newContext();
         const other = await context.newPage();
         await other.goto(new URL(path, page.url()).href);
-        expect(await headings(other)).toEqual(guest);
+        await expectHeadings(other, guest);
         await context.close();
       }
     });
@@ -385,7 +394,7 @@ test.describe("032 the partner page over the real API", () => {
       await expect(events.getByText("Показаны 5 из 12")).toBeVisible();
       await events.getByRole("link", { name: "Показать ещё" }).click();
       await expect(pastEvents(page)).toHaveCount(12);
-      await expect(page).toHaveURL(/\?projects=18&events=15$/);
+      await expect(page).toHaveURL(/\?events=15&projects=18$/);
       await expect(projectCards(page)).toHaveCount(14);
       // A card for doctors is marked and leads to doctor.school, any other stays.
       const cards = await events.locator("li").evaluateAll((items) =>
@@ -442,7 +451,7 @@ test.describe("032 the partner page against the session double", () => {
   }) => {
     await signIn(page);
     await page.goto(PAGE);
-    expect(await headings(page)).toEqual([PROJECTS, EVENTS, ALL_EXPERTS]);
+    await expectHeadings(page, [PROJECTS, EVENTS, ALL_EXPERTS]);
     await expect(pastEvents(page)).toHaveText(["Боль в спине: разбор случая"]);
     await expect(
       region(page, ALL_EXPERTS).locator("[data-expert-card]"),
@@ -565,7 +574,7 @@ test.describe("032 the partner page against the session double", () => {
     await signIn(page, "ended");
     await retry.click();
     await expect(region(page, GUEST_EXPERTS)).toBeVisible();
-    expect(await headings(page)).toEqual([PROJECTS, GUEST_EXPERTS]);
+    await expectHeadings(page, [PROJECTS, GUEST_EXPERTS]);
     await expect(page.getByRole("main")).not.toContainText(/мероприят/i);
   });
 

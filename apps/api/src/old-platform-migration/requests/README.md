@@ -24,6 +24,8 @@ Run it after `old-platform:people`. No notice is sent: `team_notice = imported`,
 | contact      | `fio`, `email`, `phone` as typed                                        | `username`, `email`, `phone` as typed                                                 |
 | applicant    | the account of `email_user_base`, resolved as the recipient of a letter | the account of the Bubble user whose e-mail `Creator` holds; a system label is nobody |
 
+**The dates of `support_questions`** are read from `Creation Date` and `Modified Date`, which are the server's, in the zone of the export. The zone comes from the instant in `unique id`, and for this table that is the clock of the sender's device, which can be wrong. So the zone is the offset that at least 95% of the dated rows give, with at least 20 dated rows (`bubbleExport` with `idsFromDevice`). Otherwise one deviating row refuses the run, and so does a dated row whose date or id cannot be read.
+
 The typed `email` never leads to an account. A closed request has `status_changed_at = closed_at`.
 
 **A re-run** changes nothing of a carried request, because an administrator may have worked on it. One exception: an empty applicant is set when the account is found later. An erased request is neither changed nor written again.
@@ -36,7 +38,7 @@ No such erasure exists today: its executor is not built (#816). Before the produ
 
 ## The report
 
-Per source table `written + carried + notCarried = read`; no value of a request is printed.
+Per source table `written + carried + notCarried = read`; no value of a request is printed. `questionsWithOtherOffset` counts the `support_questions` rows whose `unique id` gives another offset than the zone; their dates are right and nothing is to be done.
 
 | Not carried                          | Meaning                                                              |
 | ------------------------------------ | -------------------------------------------------------------------- |

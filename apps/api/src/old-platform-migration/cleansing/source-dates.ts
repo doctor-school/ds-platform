@@ -85,18 +85,33 @@ const MINUTE = 60_000;
 /** Zones lie on quarter hours; an id may stand a minute away from its `Creation Date`. */
 const ZONE_STEP = 15;
 const BUBBLE_ID = /^(\d{13})x/;
+/** `idsFromDevice`: the share of the dated rows that names the zone, and the fewest rows it is read from. */
+const DEVICE_ZONE_PERCENT = 95;
+const DEVICE_ZONE_ROWS = 20;
+
+/** The zone as `bubbleExport` found it in the rows. */
+export interface FoundBubbleExport extends BubbleExport {
+  /** Dated rows whose id gives another offset: 0 unless `idsFromDevice`. */
+  readonly otherOffsetRows: number;
+}
 
 /**
  * The zone of a Bubble export, from its own rows: the first 13 digits of a
  * `unique id` are the creation instant in ms, so the `Creation Date` text of
  * the same row gives the offset. All dated rows must give one offset, or the
  * run is refused: `Refusal` gets counts and offsets only.
+ *
+ * `idsFromDevice` is for a table whose ids are made on the sender's device: a
+ * wrong clock there shifts the instant in the id, while `Creation Date` is the
+ * server's. The zone is then the offset of at least 95% of 20 or more dated
+ * rows, and the rest is counted. A dated row that cannot be read still refuses.
  */
 export function bubbleExport(
   table: string,
   rows: readonly Readonly<Record<string, string>>[],
   Refusal: new (message: string) => Error,
-): BubbleExport {
+  { idsFromDevice = false }: { readonly idsFromDevice?: boolean } = {},
+): FoundBubbleExport {
   const offsets = new Map<number, number>();
   let unread = 0;
   for (const r of rows) {
@@ -112,9 +127,19 @@ export function bubbleExport(
     const offset = Math.round(minutes / ZONE_STEP) * ZONE_STEP;
     offsets.set(offset, (offsets.get(offset) ?? 0) + 1);
   }
-  if (offsets.size === 0 && unread === 0) return { offsetMinutes: null };
-  const [only] = offsets.keys();
-  if (offsets.size === 1 && unread === 0) return { offsetMinutes: only! };
+  if (unread === 0) {
+    const [main] = [...offsets].sort(([, a], [, b]) => b - a);
+    if (main === undefined) return { offsetMinutes: null, otherOffsetRows: 0 };
+    const [offsetMinutes, agreeing] = main;
+    const dated = [...offsets.values()].reduce((sum, n) => sum + n, 0);
+    if (
+      agreeing === dated ||
+      (idsFromDevice &&
+        dated >= DEVICE_ZONE_ROWS &&
+        agreeing * 100 >= dated * DEVICE_ZONE_PERCENT)
+    )
+      return { offsetMinutes, otherOffsetRows: dated - agreeing };
+  }
   const seen = [...offsets]
     .map(([offset, n]) => `${offset} min on ${n} row(s)`)
     .join(", ");

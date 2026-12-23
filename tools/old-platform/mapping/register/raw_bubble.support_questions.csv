@@ -10,7 +10,7 @@ phone,map,applications.contact,the contact typed into the form (see email),
 status,map,applications.status,«В процессе» → new; «Одобрено» → closed with outcome accepted and closed_at = Modified Date (applications_closed_check: status closed ⇔ outcome ⇔ closed_at); any other value refuses the run,
 type,map,applications.kind,"the one old type → kind support (migration 0108); the kind carries no consent: consent_purpose, consent_version_tag and consent_record_id stay null (applications_consent_check)","ADR-0016 design §2.22, §5 (applications); owner 2026-12-08 (#4544 comment 7502402219)"
 username,map,applications.contact,the name typed into the form (see email),
-Creation Date,map,applications.submitted_at,Bubble date → timestamptz,
+Creation Date,map,applications.submitted_at,Bubble date → timestamptz; the zone of the export is the offset that at least 95% of the dated rows give against the instant in unique id (the clock of the sender's device),
 Modified Date,map,applications.closed_at,Bubble date → timestamptz for an answered request (see status),
 Slug,park,,,0 non-empty rows: never filled; kept in raw
 Creator,map,applications.applicant_user_id,the e-mail of the signed-in Bubble user (73 rows) -> users.id through migration_crosswalk and any merge; a system label (22 rows) or an empty cell leaves it empty; a re-run sets it when the account appears later; the request of an erased account stays raw,

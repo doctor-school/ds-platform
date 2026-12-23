@@ -52,16 +52,16 @@ The **investor leaderboard** is the late slice: it ranks by attention share and 
 **Slice 2 — the partners catalog**
 
 - **US-12** — As an **expert or a representative of an organization visiting the Academy**, I open «Партнёры» and see the organizations that work with Doctor.School, so I can judge the company I would be in.
-- **US-13** — As a **visitor**, each card tells me what the organization is — its logo or name, its roles, how many projects and events it has — and opens its page.
+- **US-13** — As a **visitor**, each card tells me what the organization is — its name with its logo, its roles, how many projects and events it has — and opens its page.
 - **US-14** — As a **visitor**, I can reach every partner even when there are hundreds of them, and I always understand whether I am looking at all of them or at a part.
 - **US-15** — As a **visitor looking for a particular organization**, I type any part of its name and find it.
 - **US-16** — As a **visitor interested in one kind of partner**, for example clinical bases, I pick a role and see the organizations that have it.
 - **US-17** — As a **visitor whose search or filter found nothing**, I am told so plainly and return to the full catalog in one action.
-- **US-18** — As a **representative of an organization that is not with the Academy yet**, I see «Стать инвестором» at the end of the catalog, and it takes me to the page that explains how participation works.
+- **US-18** — As a **representative of an organization that is not with the Academy yet**, I see «Стать инвестором» at the end of the catalog and of a partner's page, and it takes me to the page that explains how participation works.
 
 **Slice 2 — the partner page**
 
-- **US-19** — As a **visitor**, I open a partner's page and understand what this organization is: logo or name, roles, description.
+- **US-19** — As a **visitor**, I open a partner's page and understand what this organization is: name and logo, roles, description.
 - **US-20** — As a **visitor**, I see the projects the partner takes part in and go to any of them.
 - **US-21** — As a **visitor**, I see the partner's events and go to any of them: to register for an upcoming one, to watch the recording of a past one.
 - **US-22** — As a **visitor**, I see the experts who take part in those projects and events and open the page of any of them.
@@ -115,9 +115,9 @@ The **investor leaderboard** is the late slice: it ranks by attention share and 
 **Look through the catalog (US-12, US-13, US-14)**
 
 1. Any visitor, signed in or not, opens «Партнёры» from the Academy navigation or footer, or from a partner page. _(entry in the navigation and footer: agent-proposed, as for experts)_
-2. They see the cards of the published organizations that allow their name to be shown. A card shows the logo, or the name when there is no logo to show, all the roles of the organization, and how many projects and events it has. The whole card opens the partner's page.
-3. The numbers on the card are those the partner's page shows: the same projects and the same events, counted when the catalog is viewed. A number that would be zero is not written. _(agent-proposed)_
-4. Clinical bases, licensees and investors stand in one list. There are no separate sections, places or ranking.
+2. They see the cards of the published organizations that allow their name to be shown. A card always shows the name; next to it stands the logo, or the two-letter mark of the name when there is no logo to show; then all the roles of the organization, its description when there is one, and how many projects and events it has. The whole card opens the partner's page.
+3. The numbers on the card are those the partner's page shows, counted when the catalog is viewed. A number that would be zero is not written. _(The number of events: on hold, see below.)_
+4. Clinical bases, licensees and investors stand in one list. There are no separate sections, places or ranking. The line above the cards counts what the catalog lists, «Всего: 62 партнёра»; the page header carries no number. The Academy home keeps its own rule (US-9), so while an organization forbids its name, the home's number is larger than the catalog's. _(lead decision)_
 5. The search, the count, «Показать ещё» and the states of the list work as in the catalog of experts ([031](../031-experts-catalog-and-page/031-product.md), «Look through the catalog» and «Find a person») and come from the same shared list module (feature [050](../050-list-module/050-requirements-en.md)): 24 cards first, 24 more at a time. The order is the same too: those published earliest come first. _(lead decision)_ Organizations published at the same moment stand by name. _(agent-proposed)_
 
 **Find a partner (US-15, US-16, US-17)**
@@ -130,36 +130,39 @@ The **investor leaderboard** is the late slice: it ranks by attention share and 
 
 **Become an investor (US-18)**
 
-1. «Стать инвестором» stands at the end of the catalog and leads to `/investors` (034).
-2. It stays when a search finds nothing and when the list did not load. _(agent-proposed, as «Присоединиться» in the catalog of experts)_
+1. «Стать инвестором» stands at the end of the catalog and at the end of every partner's page and leads to `/investors` (034). _(lead decision)_
+2. In the catalog it stays when a search finds nothing and when the list did not load. _(agent-proposed, as «Присоединиться» in the catalog of experts)_
 
 **Read a partner's page (US-19…US-23)**
 
-The page goes in this order: the organization in the page header, the projects, the events, the experts, the way to the whole catalog.
+The page goes in this order: the organization in the page header, the projects, the events, the experts, and the closing block with «Все партнёры» and «Стать инвестором».
 
 1. The visitor opens the page from a card, from the partner's name or by a direct link. From the page they can go to the whole catalog: by the link above the header and by «Все партнёры» at the end. _(agent-proposed, as on the expert page)_
-2. First comes the organization: the logo, or the name when there is no logo to show, all its roles, and the description when there is one.
-3. Then come its **projects**: every public project the organization is linked to, as investor or in another role, on the same card as in «Все проекты» (030). Each leads to the project page.
-4. Then come its **events**: every public event the organization is linked to as a partner (020 EARS-17). They are shown the way the expert page shows broadcasts ([031](../031-experts-catalog-and-page/031-product.md), «Read an expert's page»): one on air now, then the upcoming ones, then the past ones, the 5 most recent first and 10 more at a time. _(agent-proposed)_ Each leads to its event page: registration for an upcoming one, the recording for a past one.
-5. **Which events.** Events of both audiences are shown, those for the Academy's audience and those for doctors; one for doctors is marked «Для врачей» and opens on doctor.school. _(agent-proposed: the owner decision does not name the audience, see open question 1)_
-6. Then come the **experts**: the published experts of exactly these projects and events, including past events that are not on the screen yet. Each person appears once, on the shared card of the catalog of experts and in its order, and leads to their page. _(card and order: agent-proposed)_ The heading says that they are the experts of these projects and events. No text says that they work for the partner or represent it. _(agent-proposed)_
-7. Projects and experts are shown in full, without «Показать ещё». _(agent-proposed)_
+2. First comes the organization: the name, with the logo or, when there is none to show, the two-letter mark next to it, all its roles, and the description when there is one. There is no link to the organization's own site. _(lead decision)_
+3. Then come its **projects**: every public project the organization is linked to, as investor or in another role, on the same card as in «Все проекты» (030), but without the partner line. Each leads to the project page. The first 6 are shown, then 12 more at a time.
+4. Then come its **events**. _(On hold, see below.)_ They are shown the way the expert page shows broadcasts ([031](../031-experts-catalog-and-page/031-product.md), «Read an expert's page»): one on air now, then the upcoming ones, then the past ones, the 5 most recent first and 10 more at a time. Each leads to its event page: registration for an upcoming one, the recording for a past one.
+5. **Which events.** Events of both audiences, those for the Academy's audience and those for doctors; one for doctors is marked «Для врачей» and opens on doctor.school. _(lead decision; on hold with the block)_
+6. Then come the **experts** of these projects and events. _(On hold, see below: the block takes its people from the events too.)_ Each person appears once, on the shared card of the catalog of experts and in its order, and leads to their page. The first 8 are shown, then 12 more at a time. The heading says that they are the experts of these projects and events. No text says that they work for the partner or represent it. _(agent-proposed)_
 
 **Come from other pages (US-24, US-25)**
 
-1. On an Academy project card, in «Все проекты» and on the home page, the partner's name opens the partner's page; the rest of the card opens the project, as now. _(the split of the card: agent-proposed)_
-2. On the project page, the organizations of the project lead to their pages too. _(agent-proposed: the owner decision names cards and event pages, see open question 4)_
-3. On an Academy event page, the name of each partner of the event opens its page.
+1. On an Academy project card, wherever the shared card is drawn, the partner's name opens the partner's page; the rest of the card opens the project, as now.
+2. On the project page, the names of the project's organizations lead to their pages too. _(lead decision)_
+3. On an Academy event page, the name of each partner of the event opens its page. _(On hold, see below.)_
 4. The same event page on doctor.school keeps the partner's name as plain text: that storefront has no partner pages.
-5. On a partner's own page its name on a project card is plain text and does not lead to the page the visitor is on. _(agent-proposed)_
+5. On a partner's own page the project cards carry no partner line, so nothing leads to the page the visitor is already on.
 
 **Publish, hide and retire (US-26)**
 
 1. The operator publishes an organization that allows its name to be shown: it appears in the catalog, its page opens, and its name on projects and events starts leading there. A logo and a description are not required, so an organization known only by name and role is an ordinary case.
 2. The operator forbids the name: the organization leaves the catalog, the search and the filter, and its page answers as any page that does not exist. Projects and events already do not name it (032 EARS-5, 020 EARS-17). It is still counted in the partner total of the Academy home (US-9). When the name is allowed again, the page opens at the same address.
-3. The operator forbids only the logo: the name stands in its place everywhere.
+3. The operator forbids only the logo: it is shown nowhere, and the name stays.
 4. The operator retires the organization: it leaves the catalog, the partner total and every project and event, and its page answers as one that does not exist. A restored organization returns as a draft (US-5).
 5. The name starts leading to partner pages on the day the pages open, not earlier. _(agent-proposed)_
+
+**On hold until [#4985](https://github.com/doctor-school/ds-platform/issues/4985)**
+
+The owner decided on 2026-12-22 that a visitor who has not signed in never sees which partner stands behind an event. A partner page or a card that anyone can open would say exactly that. Until the two are reconciled, four things have no requirements and are not built: the events of a partner's page; its experts, because they come from the events too; the number of events on a catalog card; the link from the partner's name on an event page. US-21, US-22 and US-25 wait with them. Everything else in this slice stands without them: a block that is not there leaves no trace on the page.
 
 **Before launch (editors)**
 
@@ -169,7 +172,7 @@ Editors add logos and descriptions for the organizations that were entered with 
 
 | Situation                                                                    | What the visitor sees                                                                                                                                          |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No logo                                                                      | The name in its place, on the card and on the page                                                                                                             |
+| No logo                                                                      | The name, with its two-letter mark in the place of the logo, on the card and on the page                                                                       |
 | The logo may not be shown                                                    | The same as with no logo; catalog and partner page do not explain why _(agent-proposed)_                                                                       |
 | The name may not be shown                                                    | No card and no page: a direct link answers as a page that does not exist. Projects and events do not name the organization, whether or not its logo is allowed |
 | No description                                                               | The header without it, no empty line                                                                                                                           |
@@ -178,7 +181,7 @@ Editors add logos and descriptions for the organizations that were entered with 
 | No projects (7 of 8 now)                                                     | No projects block, no project number on the card                                                                                                               |
 | No events                                                                    | No events block, no event number on the card                                                                                                                   |
 | No experts in its projects and events                                        | No experts block                                                                                                                                               |
-| No projects, events or experts                                               | The header and the way to the whole catalog; no message about what is missing. On the card, the logo or name and the roles                                     |
+| No projects, events or experts                                               | The header and the closing block; no message about what is missing. On the card, the name and the roles                                                        |
 | A project is retired or not public yet                                       | It is not on the page and not in the number; its experts stay only if another project or event on the page has them                                            |
 | An event is retired, hidden or still a draft, or the partner is taken off it | The same as for a project                                                                                                                                      |
 | An upcoming event is cancelled                                               | As on the expert page: it keeps its place until its start time, marked «Отменено», and is never among the past ones _(agent-proposed)_                         |
@@ -208,24 +211,24 @@ Editors add logos and descriptions for the organizations that were entered with 
 - The catalog and the partner pages are on the Academy, open to everyone without an account; doctor.school has neither, and no partner's name there is a link.
 - The catalog contains exactly the published organizations that allow their name to be shown. One without a logo, a description, projects or events is not left out.
 - An organization that forbids its name has no card and no page and is not in the search or the filter; its address does not reveal that it exists. It is still counted in the partner total of the Academy home.
-- A forbidden logo is not shown anywhere; the name stands in its place.
+- A forbidden logo is not shown anywhere. The name is always written, next to a logo too.
 - The catalog is searched by the organization's name and narrowed by role, several roles at once; organizations of every role stand in one list and each stands there once.
 - A search or a filter with no result explains itself and is cleared in one action; the state of the list survives going back and a link sent to someone.
 - Neither the catalog nor the page shows a rank, a percent, an attention share, a sum of money, a «Продукция» section or an exclusivity mark.
-- The partner page shows the logo or name, the roles and the description, then its public projects, its public events and the published experts of those. A block with no content is absent, together with its heading.
-- The numbers on a card are the numbers of projects and events on the partner's page; every number is counted from the platform's data when the page is viewed. _(agent-proposed)_
-- The events of both audiences are listed; each one for doctors is marked «Для врачей» and opens on doctor.school, each of the others opens on the Academy. The lists, counts and calendars of both sites stay as they are. _(agent-proposed, open question 1)_
-- The partner's name on Academy project cards and event pages leads to its page; no link leads to a page that is not there.
-- «Стать инвестором» at the end of the catalog leads to `/investors`.
+- The partner page shows the name with the logo, the roles and the description, then its public projects, its public events and the published experts of those _(events and experts: on hold)_. A block with no content is absent, together with its heading.
+- The numbers on a card are the numbers on the partner's page; every number is counted from the platform's data when the page is viewed. The catalog's own number is the number of organizations it lists.
+- The events of both audiences are listed; each one for doctors is marked «Для врачей» and opens on doctor.school, each of the others opens on the Academy. The lists, counts and calendars of both sites stay as they are. _(On hold.)_
+- The partner's name on Academy project cards, project pages and event pages leads to its page _(event pages: on hold)_; no link leads to a page that is not there.
+- «Стать инвестором» at the end of the catalog and of every partner's page leads to `/investors`. No page links to a partner's own site.
 - Publishing, retiring, or changing what may be shown publicly changes the catalog, the page and the links together, with no page editing.
 - Texts address the reader as «вы»; the investor role is never called «спонсор» or «рекламодатель»; no text says that a partner paid for an event or that an expert represents a partner.
-- Both pages work on a phone and from the keyboard and pass the platform's accessibility check; a screen reader hears the organization's name where the eye sees only its logo.
+- Both pages work on a phone and from the keyboard and pass the platform's accessibility check; a screen reader hears the organization's name once, not a second time from its logo.
 - Projects, events and experts are shown by the shared cards of the platform, and the catalog's search, filter and paging are those of the list module (050). 032 makes no second copy of any of them.
 
 ## Out of scope
 
 - **The investor leaderboard** (REQ-129, REQ-63) — places, attention share and investment volume, in the catalog and on the partner page alike — late slice of 032, `blocked_by` **036** (ranking needs the accruals ledger). The catalog and the partner page without them are slice 2.
-- **The organization's website on its page** — the registry keeps it (US-1), but the composition the owner approved does not name it.
+- **The organization's website on its page** — the registry keeps it (US-1), the partner page does not link to it _(lead decision)_.
 - **Partner pages on doctor.school** — the owner decision of 2026-12-23 leaves them on the Academy only.
 - **«Кто уже инвестирует»** on the page for investors — a later step of 034, which waits for this catalog.
 - **People inside organizations** — membership as a revocable link, an organization's own admin, medical representatives with personal attribution (OWD-8, REQ-88, REQ-114) — delivered with the investor cabinet **035** (`blocked_by` **036**, **037**) and the role model **039**; slices 1 and 2 cover organizations only.
@@ -241,15 +244,10 @@ Editors add logos and descriptions for the organizations that were entered with 
 
 **Slice 1** — none. The partner-count rule, counting organizations that forbid public display, who extends the role list and the existing records' role are recorded lead decisions above.
 
-**Slice 2** — for the lead; none of them changes the composition the owner approved.
-
-1. **Which events does the partner page show?** An event stands in the lists of one site only (012 EARS-29); the expert page is the one exception (031). The owner decision says «its events» and does not name the audience. _Recommendation:_ events of both audiences, as on the expert page. A partner often stands behind events for doctors. With the Academy's events alone, its page would hide a part of what it does, and could lose its only block. The same visitor would see an event on the speaker's page and not on its partner's. If accepted, 012 EARS-29 gets a second exception, for the partner page and the numbers on the catalog cards. If not, both show the Academy's events only.
-2. **What does the catalog give as the number of partners?** The home counts organizations that forbid their name as well (US-9), and the owner decision keeps them in the partner total; the list module counts only what may be shown (050). While any such organization exists, the two numbers differ. Today they are equal. _Recommendation:_ the catalog counts its cards and the home stays as it is. The catalog's number says how many cards there are to look through, and a larger one would look like an error and give away that hidden partners exist.
-3. **Is the name written next to a logo?** The owner decision says «logo or name». A logo alone does not always tell a stranger what the company is called, and someone who searched by name cannot check the match. _Recommendation:_ draw the name with the logo as a variant for the Stage A pick; until then the text above holds.
-4. **Do the organizations on the project page lead to their pages?** The owner decision names project cards and event pages. _Recommendation:_ yes. A name that is a link on the card and plain text on the page the card opens would look broken.
+**Slice 2** — one, on hold: how the events of a partner, their number, the experts drawn from them and the link on the event page fit the owner decision of 2026-12-22 that a guest never sees an event's partners ([#4985](https://github.com/doctor-school/ds-platform/issues/4985); «On hold» in the flows above). The questions about the audience of the events, the number of partners in the catalog, the name next to a logo and the links from the project page are closed by lead decisions of 2026-12-23 and written into the text above.
 
 ## Approved mockup
 
 **Slice 1.** The admin sections have no canvas: on 2026-10-29 the owner chose to compose them from the approved admin ([states](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-6490331448), [decision](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-6490439540)). The partner line in the first screen of `design-source/academy-home.dc.html` belongs to feature 029.
 
-**Slice 2.** _Stage A pending._ The composition is approved ([owner decision of 2026-12-23](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7979390278)), the look is not. The canvases `design-source/academy-partners.dc.html` and `design-source/academy-partner.dc.html` still draw the leaderboard with places, shares and sums; they are being reworked to this composition, and the owner picks the look after that.
+**Slice 2.** Stage A approved by the owner on 2026-12-23 ([decision](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7981639568)): the catalog as cards, `design-source/academy-partners.dc.html`, and the partner page as drawn, `design-source/academy-partner.dc.html`. The composition was approved the same day ([decision](https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-7979390278)).

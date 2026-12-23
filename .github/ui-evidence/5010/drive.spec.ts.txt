@@ -1,0 +1,164 @@
+import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  provisionConfirmedAccount,
+  signInPageThroughHost,
+} from "../../lib/host-sign-in";
+import { waitForClientReady } from "../../lib/page-ready";
+
+// Live drive of #4985 on production builds (golden data only).
+const WITH = "golden-volume-event-595";
+const NAMES = ["Терравита Фарм", "Кардиолинк Системс"];
+const WITHOUT = "golden-event-upcoming";
+const SHOTS = process.env.E2E_SHOT_DIR!;
+const MODE = process.env.PARTNERS_MODE_FILE!;
+const SIZES = [
+  ["desktop", 1280, 900],
+  ["mobile", 390, 844],
+] as const;
+
+function watch(page: Page) {
+  const pending: Promise<void>[] = [];
+  const seen: { url: string; body: string }[] = [];
+  const unread: string[] = [];
+  page.on("response", (r) => {
+    const type = r.headers()["content-type"] ?? "";
+    if (!/text|json|javascript|component/u.test(type)) return;
+    if (r.status() >= 300 && r.status() < 400) return;
+    pending.push(
+      r.text().then(
+        (body) => void seen.push({ url: r.url(), body }),
+        () => void unread.push(`${r.status()} ${r.url()}`),
+      ),
+    );
+  });
+  return async () => {
+    await Promise.all(pending);
+    return { seen, unread };
+  };
+}
+
+async function open(page: Page, url: string) {
+  const response = await page.goto(url, { waitUntil: "networkidle" });
+  expect(response!.status()).toBe(200);
+  await waitForClientReady(page);
+  await expect(page.locator("h1").first()).toBeVisible();
+  return await response!.text();
+}
+
+async function noPlate(page: Page, url: string, names = NAMES) {
+  const collect = watch(page);
+  const html = await open(page, url);
+  await expect(page.getByTestId("event-partners")).toHaveCount(0);
+  const dom = await page.content();
+  const { seen, unread } = await collect();
+  expect(seen.length).toBeGreaterThan(3);
+  // The browser drops the body of a cancelled link prefetch: read each one again
+  // as the same visitor, so no response goes unchecked.
+  for (const entry of new Set(unread)) {
+    const target = entry.slice(4);
+    expect(target).toContain("_rsc=");
+    expect(new URL(target).pathname).not.toBe(new URL(url).pathname);
+    const again = await page.request.get(target, { headers: { rsc: "1", "next-router-prefetch": "1" }, timeout: 30_000 });
+    expect(again.status()).toBe(200);
+    seen.push({ url: target, body: await again.text() });
+  }
+  for (const name of names) {
+    expect(html).not.toContain(name);
+    expect(dom).not.toContain(name);
+    expect(seen.filter((r) => r.body.includes(name)).map((r) => r.url)).toEqual([]);
+  }
+  page.removeAllListeners("response");
+  return seen.length;
+}
+
+async function plate(page: Page, url: string) {
+  const html = await open(page, url);
+  await expect(page.locator('a[href^="/account"]').first()).toBeAttached();
+  const box = page.getByTestId("event-partners");
+  await expect(box).toHaveCount(1);
+  await expect(box).toBeVisible();
+  await expect(box).toContainText(NAMES.join(" · "));
+  expect(html).toContain(NAMES[0]!);
+}
+
+async function shots(page: Page, url: string, name: string) {
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate((t) => localStorage.setItem("ds-theme", t), theme);
+    for (const [label, width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await open(page, url);
+      expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: `${SHOTS}/${name}-${label}-${theme}.png`, fullPage: true });
+    }
+  }
+  await page.evaluate(() => localStorage.setItem("ds-theme", "light"));
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
+for (const [host, base, path] of [
+  ["academy", process.env.E2E_PORTAL_URL!, "/webinars"],
+  ["doctor", process.env.E2E_DOCTOR_URL!, "/events"],
+] as const) {
+  test(`${host}`, async ({ browser, page }) => {
+    writeFileSync(MODE, "pass");
+    const withUrl = `${base}${path}/${WITH}`;
+    const withoutUrl = `${base}${path}/${WITHOUT}`;
+    const nonce = randomUUID();
+    const account = { email: `e2e-4985-${nonce}@ds.test`, password: `Doc-${nonce}-aA1!` };
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await test.step("guest: no plate and no name, 1280 and 390", async () => {
+      for (const [label, width, height] of SIZES) {
+        await page.setViewportSize({ width, height });
+        const n = await noPlate(page, withUrl);
+        console.log(`${host} guest ${label}: ${n} response bodies clean`);
+      }
+      const read = await page.request.get(`${base}/v1/events/${WITH}/partners`);
+      expect(read.status()).toBe(401);
+      expect(await read.text()).not.toContain(NAMES[0]!);
+      await shots(page, withUrl, `${host}-guest`);
+      await noPlate(page, withoutUrl);
+    });
+
+    await test.step("signed in: the plate names the partners", async () => {
+      await provisionConfirmedAccount(browser, host, base, account);
+      await signInPageThroughHost(page, base, account);
+      await plate(page, withUrl);
+      await shots(page, withUrl, `${host}-signed-in`);
+      await noPlate(page, withoutUrl);
+      await page.screenshot({ path: `${SHOTS}/${host}-signed-in-no-partners-desktop-light.png`, fullPage: true });
+    });
+
+    await test.step("the partners read fails: the page opens without the plate", async () => {
+      for (const mode of ["500", "reset", "malformed"]) {
+        writeFileSync(MODE, mode);
+        try {
+          await noPlate(page, withUrl);
+          await expect(page.locator('a[href^="/account"]').first()).toBeAttached();
+          if (mode === "500")
+            await page.screenshot({ path: `${SHOTS}/${host}-read-failed-desktop-light.png`, fullPage: true });
+        } finally {
+          writeFileSync(MODE, "pass");
+        }
+      }
+      await plate(page, withUrl);
+    });
+
+    await test.step("signed out: the plate is gone", async () => {
+      await page.goto(`${base}/account`, { waitUntil: "networkidle" });
+      await waitForClientReady(page);
+      const done = page.waitForResponse((r) => new URL(r.url()).pathname === "/auth/sign-out");
+      await page.getByTestId("logout").click();
+      expect((await done).status()).toBe(200);
+      await page.waitForURL((u) => u.origin === base && u.pathname !== "/account");
+      await page.waitForLoadState("networkidle");
+      await open(page, withUrl);
+      await expect(page.locator('a[href="/account"]')).toHaveCount(0);
+      await expect(page.getByTestId("shell-login").first()).toBeAttached();
+      await noPlate(page, withUrl);
+    });
+  });
+}

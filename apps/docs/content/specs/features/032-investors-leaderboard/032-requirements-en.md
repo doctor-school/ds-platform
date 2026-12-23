@@ -3,7 +3,7 @@ title: "032 — Organization registry, partners catalogue and partner page (Requ
 description: "Requirements for slices 1 and 2 of feature 032. Slice 2: the public partners catalogue /partners on the list module of 050 and the partner page /partners/{slug} on academy.doctor.school, where a partner's events and their experts are shown to signed-in visitors only, and the admin setting that hides an organization from the catalogue. Slice 1: one admin-managed registry of the organizations Doctor.School works with, absorbing the feature-012 partners; an open, operator-maintained list of organization roles (starting with investor, clinical base, educational licensee) of which one organization holds a set; per-organization public-display rules for the name and the logo; the draft → published → retired lifecycle with restore to draft; search and role/status filters; a non-blocking duplicate hint; the Academy home partner count computed from the registry; platform-administrator-only access with the second factor and the 010 change audit."
 slug: 032-organization-registry
 status: In dev
-issues: [3492, 3493, 3494, 3495, 3496]
+issues: [3492, 3493, 3494, 3495, 3496, 5006, 5007, 5008, 5009]
 surface: user-facing
 storefronts: academy-only
 storefronts_reason: "This feature specifies the admin of the one organisation registry and its Academy surfaces, the partners catalogue and the partner page among them; the doctor storefront reads the same registry for the doctor-registration partner attribution (021 EARS-8, tracked by the open #1544) and has no partners catalogue, partner page, leaderboard or organisation cabinet (REQ-51; owner decision 2026-12-23, #1823)."
@@ -205,11 +205,11 @@ Each Issue is a sub-issue of #1823 and ships its UI with its backend; slices and
 
 **Slice 2.**
 
-| Slice                                        | EARS                                                                                                             | Issue | Blocked by                                                                   |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----- | ---------------------------------------------------------------------------- |
-| S2.1 — the partner page and the hide setting | EARS-15…EARS-18, EARS-30, EARS-31, EARS-33; «Стать инвестором» of EARS-19; for the page EARS-20, EARS-26…EARS-29 | #S21  | —                                                                            |
-| S2.2 — the catalogue                         | EARS-21…EARS-23, EARS-25, EARS-32; the rest of EARS-19; for the catalogue EARS-20, EARS-26…EARS-29               | #S22  | #S21: a card needs a page to open                                            |
-| S2.3 — the links from projects               | EARS-24 with 030 «Amendment — 2026-12-23»                                                                        | #S23  | #S21: a name must not lead to a page that is not there                       |
-| S2.4 — the link from the event page          | EARS-34 with a line in 020                                                                                       | #S24  | #S21, for the same reason; #4985: it builds the read that names the partners |
+| Slice                                        | EARS                                                                                                             | Issue | Blocked by                                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------- |
+| S2.1 — the partner page and the hide setting | EARS-15…EARS-18, EARS-30, EARS-31, EARS-33; «Стать инвестором» of EARS-19; for the page EARS-20, EARS-26…EARS-29 | #5006 | —                                                                             |
+| S2.2 — the catalogue                         | EARS-21…EARS-23, EARS-25, EARS-32; the rest of EARS-19; for the catalogue EARS-20, EARS-26…EARS-29               | #5007 | #5006: a card needs a page to open                                            |
+| S2.3 — the links from projects               | EARS-24 with 030 «Amendment — 2026-12-23»                                                                        | #5008 | #5006: a name must not lead to a page that is not there                       |
+| S2.4 — the link from the event page          | EARS-34 with a line in 020                                                                                       | #5009 | #5006, for the same reason; #4985: it builds the read that names the partners |
 
 What each slice touches: [`032-design.md`](./032-design.md) «Slice 2».

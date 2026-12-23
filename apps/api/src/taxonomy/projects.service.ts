@@ -19,6 +19,11 @@ import {
   type UpdateProjectRequest,
 } from "@ds/schemas";
 import {
+  FilesService,
+  type FilesTx,
+  type StoredUpload,
+} from "../files/index.js";
+import {
   OBJECT_STORAGE,
   ObjectAlreadyExistsError,
   type ObjectStorage,
@@ -29,7 +34,6 @@ import {
 } from "./idempotency.service.js";
 import { MediaCleanupService } from "./media/media-cleanup.service.js";
 import {
-  type NormalizedImage,
   StillImageNormalizer,
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
@@ -141,6 +145,7 @@ export class ProjectsService {
     private readonly idempotency: IdempotencyService,
     @Inject(MediaCleanupService) private readonly cleanup: MediaCleanupService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(FilesService) private readonly files: FilesService,
     @Inject(ProjectExpertsRepository)
     private readonly relations: ProjectExpertsRepository,
     @Inject(LifecycleImpactService)
@@ -287,6 +292,7 @@ export class ProjectsService {
         this.repo.slugTaken(tx, candidate),
       );
       const stage = input.payload.stage;
+      const fileId = uploaded ? await this.files.store(tx, uploaded) : null;
       const created = await this.repo.insert(tx, {
         slug,
         title: input.payload.title,
@@ -298,9 +304,10 @@ export class ProjectsService {
         displayPosition: await this.repo.nextDisplayPosition(tx),
         defaultAudience: input.payload.defaultAudience,
         description: input.payload.description ?? null,
-        coverRef: uploaded?.key ?? null,
+        coverRef: uploaded?.storageKey ?? null,
+        coverFileId: fileId,
       });
-      const detail = await this.toDetail(created, 0);
+      const detail = await this.toDetail(created, 0, tx);
       await this.idempotency.complete(tx, input.lease, {
         status: 201,
         body: detail,
@@ -347,8 +354,6 @@ export class ProjectsService {
       ? await this.normalizeAndUpload(input.cover, input.lease)
       : null;
     const clearing = input.payload.mediaAction === "clear";
-    const releasedRef =
-      (uploaded || clearing) && current.coverRef ? current.coverRef : null;
 
     const row = await this.repo.transaction(async (tx) => {
       // Re-read under the row lock: everything above was optimistic.
@@ -372,6 +377,7 @@ export class ProjectsService {
         );
       }
 
+      const fileId = uploaded ? await this.files.store(tx, uploaded) : null;
       const updated = await this.repo.updateVersioned(
         tx,
         input.id,
@@ -393,8 +399,9 @@ export class ProjectsService {
           ...(input.payload.description !== undefined
             ? { description: input.payload.description ?? null }
             : {}),
-          ...(uploaded ? { coverRef: uploaded.key } : {}),
-          ...(clearing && !uploaded ? { coverRef: null } : {}),
+          ...(uploaded || clearing
+            ? { coverRef: uploaded?.storageKey ?? null, coverFileId: fileId }
+            : {}),
         },
       );
       if (!updated) {
@@ -404,18 +411,23 @@ export class ProjectsService {
         );
       }
       // The released object's deletion obligation is durable and rides the SAME
-      // transaction as the ref change (012-design §5.1).
-      if (releasedRef && releasedRef !== updated.coverRef) {
+      // transaction as the link change (012-design §5.1).
+      const freedKey = await this.files.release(
+        tx,
+        locked.coverFileId,
+        updated.coverFileId,
+      );
+      if (freedKey) {
         await this.cleanup.enqueue(tx, {
           cleanupKind: uploaded ? "replace" : "clear",
           entityKind: "project",
           entityId: updated.id,
           slot: "cover",
-          objectKey: releasedRef,
+          objectKey: freedKey,
         });
       }
       const results = await this.repo.resultCount(tx, updated.id);
-      const detail = await this.toDetail(updated, results);
+      const detail = await this.toDetail(updated, results, tx);
       await this.idempotency.complete(tx, input.lease, {
         status: 200,
         body: detail,
@@ -542,7 +554,7 @@ export class ProjectsService {
           "the project changed since it was read; reload and retry",
         );
       }
-      const detail = await this.toDetail(moved, results);
+      const detail = await this.toDetail(moved, results, tx);
       await this.idempotency.complete(tx, input.lease, {
         status: 200,
         body: detail,
@@ -622,7 +634,7 @@ export class ProjectsService {
           );
         }
         const results = incident.results.length;
-        const detail = await this.toDetail(moved, results);
+        const detail = await this.toDetail(moved, results, tx);
         await this.idempotency.complete(tx, input.lease, {
           status: 200,
           body: detail,
@@ -687,7 +699,7 @@ export class ProjectsService {
   private async normalizeAndUpload(
     cover: UploadedImage,
     lease: IdempotencyLease,
-  ): Promise<{ key: string; normalized: NormalizedImage }> {
+  ): Promise<StoredUpload> {
     const normalized = await this.normalizer.normalize(cover);
     const key = this.idempotency.objectKeyFor({
       lease,
@@ -695,6 +707,13 @@ export class ProjectsService {
       canonicalSha256: normalized.canonicalSha256,
       extension: "webp",
     });
+    const upload: StoredUpload = {
+      storageKey: key,
+      kind: "cover",
+      mimeType: normalized.contentType,
+      sizeBytes: normalized.body.length,
+      checksum: normalized.canonicalSha256,
+    };
     // Record the locator BEFORE the PUT: an orphan we know about is reclaimable.
     await this.idempotency.noteUploadLocator(lease, key);
     try {
@@ -709,7 +728,7 @@ export class ProjectsService {
         this.logger.log(
           `cover object ${key} already present — resumed request`,
         );
-        return { key, normalized };
+        return upload;
       }
       this.logger.error(
         `object storage refused the cover PUT: ${
@@ -721,12 +740,13 @@ export class ProjectsService {
         "the cover could not be stored; no project data changed",
       );
     }
-    return { key, normalized };
+    return upload;
   }
 
   private async toDetail(
     row: Project,
     resultCount: number,
+    tx?: FilesTx,
   ): Promise<ProjectAdminDetail> {
     return {
       id: row.id,
@@ -740,7 +760,7 @@ export class ProjectsService {
       resultCount,
       defaultAudience: row.defaultAudience,
       description: row.description,
-      coverUrl: row.coverRef ? await this.storage.urlFor(row.coverRef) : null,
+      coverUrl: await this.files.urlOf(row.coverFileId, tx),
       status: row.status,
       firstPublishedAt: row.firstPublishedAt?.toISOString() ?? null,
       version: row.version,

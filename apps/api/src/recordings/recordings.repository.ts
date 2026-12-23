@@ -11,7 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { DrizzleHandle, Event, EventRecording } from "@ds/db";
-import { eventRecordings, events } from "@ds/db";
+import { eventRecordings, events, storageKeyOf } from "@ds/db";
 import {
   CANONICAL_UUID_REGEX,
   type RecordingAdminListQuery,
@@ -53,6 +53,8 @@ export interface ProjectionRow {
   recordingExpectedBy: string | null;
   kind: RecordingKind | null;
   posterRef: string | null;
+  /** The storage key of the linked poster file. */
+  posterKey: string | null;
   durationSec: number | null;
 }
 
@@ -66,6 +68,8 @@ export interface PlayableRow {
   provider: StreamProvider;
   embedRef: string;
   posterRef: string | null;
+  /** The storage key of the linked poster file. */
+  posterKey: string | null;
   durationSec: number | null;
 }
 
@@ -74,6 +78,7 @@ export interface RecordingPatch {
   provider?: StreamProvider;
   embedRef?: string;
   posterRef?: string | null;
+  posterFileId?: null;
   durationSec?: number | null;
   status?: RecordingStatus;
   firstPublishedAt?: Date;
@@ -226,6 +231,7 @@ export class RecordingsRepository {
         recordingExpectedBy: events.recordingExpectedBy,
         kind: eventRecordings.kind,
         posterRef: eventRecordings.posterRef,
+        posterKey: storageKeyOf(eventRecordings.posterFileId),
         durationSec: eventRecordings.durationSec,
       })
       .from(events)
@@ -282,6 +288,7 @@ export class RecordingsRepository {
         provider: eventRecordings.provider,
         embedRef: eventRecordings.embedRef,
         posterRef: eventRecordings.posterRef,
+        posterKey: storageKeyOf(eventRecordings.posterFileId),
         durationSec: eventRecordings.durationSec,
       })
       .from(eventRecordings)

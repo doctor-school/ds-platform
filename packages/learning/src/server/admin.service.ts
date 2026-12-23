@@ -466,7 +466,7 @@ async function assertSeriesExperts(
       live &&
       !kept.has(o.expertId) &&
       r &&
-      !(usable(r) && r.photoRef !== null)
+      !(usable(r) && r.photoFileId !== null)
     ) {
       const name =
         [r.familyName, r.givenName, r.patronymic].filter(Boolean).join(" ") ||
@@ -511,7 +511,7 @@ async function seriesExpertFacts(
       {
         publishable:
           r.status === "published" && !r.deletedAt && !r.contentRemovedAt,
-        hasPhoto: r.photoRef !== null,
+        hasPhoto: r.photoFileId !== null,
       },
     ]),
   );

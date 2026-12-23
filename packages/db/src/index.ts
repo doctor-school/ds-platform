@@ -5,6 +5,7 @@ export * from "./seed/index.js";
 export * from "./audit.js";
 export { withAuditContext } from "./audit-context.js";
 export { expertPubliclyVisible } from "./public-visibility.js";
+export { storageKeyOf } from "./file-links.js";
 export {
   claimExperts,
   claimDirections,

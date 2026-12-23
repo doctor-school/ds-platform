@@ -370,6 +370,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
           ...at(1),
           family,
           patronymic: "Петровна",
+          // First of the list, so the one-record read signs a photo as well.
+          photoRef: `taxonomy/experts/photos/one-${tag}.webp`,
         });
         const two = await insertExpert("two", "published", {
           ...at(2),

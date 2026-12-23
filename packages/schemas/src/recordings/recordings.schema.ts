@@ -234,14 +234,12 @@ export const RecordingProjectionSchema = z.object({
   /** The alternative cut, `raw` under a montage; `null` when there is none. */
   secondaryKind: RecordingKindSchema.nullable(),
   /**
-   * The primary cut's `event_recordings.poster_ref`; `null` renders the provider
-   * still. Despite the contract name, this is a bounded PROVIDER-SCOPED REFERENCE,
-   * not an absolute URL: 014 stores no media bytes and never fetches what the
-   * reference points at (module README property 4). A consumer resolves it into a
-   * src through the same provider mapping it already uses for `embedRef` — putting
-   * this value straight into `<img src>` is the bug this sentence exists to stop.
-   * Validated by the package's own `PosterRefSchema`, so an empty string can never
-   * reach a consumer as if it were a poster.
+   * The poster of the primary cut; `null` renders the provider still. It is the
+   * signed URL of the linked poster file (`event_recordings.poster_file_id`) or,
+   * without a linked file, `event_recordings.poster_ref` exactly as the editor
+   * typed it. A signed URL expires, so a consumer never stores it. The typed value
+   * is checked for length only, not that it is a URL. `PosterRefSchema` rules out
+   * an empty string.
    */
   posterUrl: PosterRefSchema.nullable(),
   /**

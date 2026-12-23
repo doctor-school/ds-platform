@@ -10,6 +10,7 @@ import {
   type PublicProjectResultList,
   type PublicProjectScale,
 } from "@ds/schemas";
+import { FilesService } from "../files/index.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
 import { ProjectPartnersService } from "./project-partners.service.js";
 import {
@@ -37,6 +38,7 @@ export class PublicProjectsService {
     @Inject(ProjectPartnersService)
     private readonly organisations: ProjectPartnersService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(FilesService) private readonly files: FilesService,
   ) {}
 
   /**
@@ -66,9 +68,10 @@ export class PublicProjectsService {
     rows: readonly Project[],
   ): Promise<PublicProjectCatalogItem[]> {
     const ids = rows.map((row) => row.id);
-    const [results, investors] = await Promise.all([
+    const [results, investors, covers] = await Promise.all([
       this.repo.resultsOf(ids),
       this.repo.investorsOf(ids),
+      this.files.urlsOf(rows.map((row) => row.coverFileId)),
     ]);
 
     const outputs = outputsByProject(results);
@@ -78,12 +81,12 @@ export class PublicProjectsService {
       rows.map(async (row): Promise<PublicProjectCatalogItem> => {
         const investor = investorOf.get(row.id);
         return {
-          ...(await this.hero(row)),
+          ...hero(row, covers.get(row.coverFileId) ?? null),
           outputs: outputs.get(row.id) ?? [],
           investor: investor
             ? {
                 title: investor.title,
-                logoUrl: await this.url(investor.logoRef),
+                logoUrl: await this.url(investor.logoKey),
               }
             : null,
         };
@@ -116,6 +119,7 @@ export class PublicProjectsService {
       broadcast,
       organisations,
       hasInvestor,
+      coverUrl,
     ] = await Promise.all([
       this.repo.curatorOf(row.id),
       this.repo.resultsOf([row.id]),
@@ -123,9 +127,10 @@ export class PublicProjectsService {
       this.repo.broadcastFigures(row.id),
       this.repo.organisationsOf(row.id),
       this.repo.hasActiveInvestorLink(row.id),
+      this.files.urlOf(row.coverFileId),
     ]);
     return {
-      ...(await this.hero(row)),
+      ...hero(row, coverUrl),
       curatorName: curator ? expertDisplayName(curator) : null,
       resultCount: results.length,
       expertCount,
@@ -133,7 +138,7 @@ export class PublicProjectsService {
       organisations: await Promise.all(
         organisations.map(async (org) => ({
           title: org.title,
-          logoUrl: await this.url(org.logoRef),
+          logoUrl: await this.url(org.logoKey),
           roleTitle: org.roleTitle,
           note: org.note,
           isInvestor: org.isPrimary,
@@ -164,20 +169,20 @@ export class PublicProjectsService {
     return row;
   }
 
-  private async hero(row: Project) {
-    return {
-      slug: row.slug,
-      title: row.title,
-      description: row.description,
-      coverUrl: await this.url(row.coverRef),
-      stage: row.stage,
-      stageNote: row.stageNote,
-    };
-  }
-
   private url(ref: string | null): Promise<string | null> {
     return ref ? this.storage.urlFor(ref) : Promise.resolve(null);
   }
+}
+
+function hero(row: Project, coverUrl: string | null) {
+  return {
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    coverUrl,
+    stage: row.stage,
+    stageNote: row.stageNote,
+  };
 }
 
 /**

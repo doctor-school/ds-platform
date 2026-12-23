@@ -4,6 +4,7 @@ import type { DrizzleHandle, Project } from "@ds/db";
 import { organisations, projectOrganisations } from "@ds/db";
 import type { PublicPartnerSummary, PublicProjectSummary } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { FilesService } from "../files/index.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
 import {
   organisationPubliclyDisplayed,
@@ -40,23 +41,25 @@ export class PublicProjectSummaryService {
     // type-inferred injection resolves to `undefined` there.
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(FilesService) private readonly files: FilesService,
   ) {}
 
   /** The §5.2 summaries of one page of projects, primary partners populated. */
   async summarize(rows: readonly Project[]): Promise<PublicProjectSummary[]> {
     if (rows.length === 0) return [];
-    const primaries = await this.primaryPartnersOf(rows.map((row) => row.id));
-    return Promise.all(
-      rows.map(async (row) => ({
-        id: row.id,
-        slug: row.slug,
-        title: row.title,
-        description: row.description,
-        coverUrl: row.coverRef ? await this.storage.urlFor(row.coverRef) : null,
-        stage: row.stage,
-        primaryPartner: primaries.get(row.id) ?? null,
-      })),
-    );
+    const [primaries, covers] = await Promise.all([
+      this.primaryPartnersOf(rows.map((row) => row.id)),
+      this.files.urlsOf(rows.map((row) => row.coverFileId)),
+    ]);
+    return rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      description: row.description,
+      coverUrl: covers.get(row.coverFileId) ?? null,
+      stage: row.stage,
+      primaryPartner: primaries.get(row.id) ?? null,
+    }));
   }
 
   /** The single-row form — the same mapping, never a second one. */
@@ -105,7 +108,7 @@ export class PublicProjectSummaryService {
 
 /**
  * The §5.2 public summary of one partner — shared by both §5.2 partner reads.
- * `row` comes from `publicOrganisationColumns`, so `logoRef` is already null
+ * `row` comes from `publicOrganisationColumns`, so `logoKey` is already null
  * for a logo-hidden organisation (032 EARS-5). Signed at read time — the bucket
  * is private, so an unsigned URL is dead (#842); PRESENT and nullable so the
  * client renders its fallback.
@@ -118,7 +121,7 @@ export async function toPartnerSummary(
     id: row.id,
     slug: row.slug,
     title: row.title,
-    logoUrl: row.logoRef ? await storage.urlFor(row.logoRef) : null,
+    logoUrl: row.logoKey ? await storage.urlFor(row.logoKey) : null,
     websiteUrl: row.websiteUrl,
   };
 }

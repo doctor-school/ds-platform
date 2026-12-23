@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { FilesModule } from "../files/index.js";
 import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
 import { RecordingsAdminController } from "./recordings.admin.controller.js";
 import { RecordingsPlaybackController } from "./recordings.playback.controller.js";
@@ -24,7 +25,7 @@ import { RecordingsService } from "./recordings.service.js";
  * `DatabaseModule` is `@Global`, so the repository's `DRIZZLE_DB` needs no import.
  */
 @Module({
-  imports: [TaxonomyModule],
+  imports: [FilesModule, TaxonomyModule],
   // 014 EARS-5 (#1343) adds the AUTHENTICATED playback controller beside the
   // operator's one. Same module, because it reads the same aggregate through the
   // same repository and the same EARS-3 resolver; a separate module would have

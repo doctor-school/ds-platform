@@ -967,9 +967,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `SELECT confdeltype FROM pg_constraint
           WHERE conrelid = 'event_recordings'::regclass AND contype = 'f'`,
       );
-      // 'r' = RESTRICT. 'c' (cascade) or 'n' (set null) would mean an event
+      // The event and the poster file. 'r' = RESTRICT. 'c' (cascade) or 'n' (set null) would mean an event
       // delete could take its recordings with it (014-design §2, ADR-0003 §4).
-      expect(rows.map((r) => r.confdeltype)).toEqual(["r"]);
+      expect(rows.map((r) => r.confdeltype)).toEqual(["r", "r"]);
 
       // Deliberately a RAW parent delete, not `deleteEventFixture` — the
       // fixture helper clears children in FK order precisely so teardown can

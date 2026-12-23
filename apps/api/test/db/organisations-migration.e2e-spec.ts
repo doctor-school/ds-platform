@@ -322,6 +322,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
           "organisation_roles_audit",
           "organisations_audit",
           "organisations_first_published_at_set_once",
+          // From 0110 (#4606), which the rewind of 0054 leaves in place.
+          "organisations_logo_file_link",
           "project_organisations_audit",
         ]);
         const { rows: constraints } = await c.query<{ conname: string }>(
@@ -331,6 +333,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
           [
             ...ORG_CONSTRAINTS.map((n) => `organisations_${n}`),
             "organisations_description_bounds",
+            // From 0110 (#4606), like the trigger above.
+            "organisations_logo_file_id_files_id_fk",
           ].sort(),
         );
       });

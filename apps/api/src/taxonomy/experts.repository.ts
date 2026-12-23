@@ -99,6 +99,7 @@ export interface ExpertInsert {
   affiliation: string | null;
   bio: string | null;
   photoRef: string | null;
+  photoFileId: string | null;
   /** The source's own dates (the old-platform import); left out — now. */
   createdAt?: Date;
   updatedAt?: Date;
@@ -117,6 +118,8 @@ export interface ExpertPatch {
   bio?: string | null;
   /** `undefined` keeps the current reference; `null` clears it; a string replaces it. */
   photoRef?: string | null;
+  /** Moves together with `photoRef`. */
+  photoFileId?: string | null;
 }
 
 /** The lifecycle columns a publish/retire/restore moves (012-design §2.1). */

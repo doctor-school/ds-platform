@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { FilesModule } from "../files/index.js";
 import { DirectionAdjacencyAdminController } from "./direction-adjacency.admin.controller.js";
 import { DirectionAdjacencyRepository } from "./direction-adjacency.repository.js";
 import { DirectionAdjacencyService } from "./direction-adjacency.service.js";
@@ -109,6 +110,7 @@ import { EventKindsService } from "./event-kinds.service.js";
  * `DatabaseModule` and `StorageModule` are `@Global`, so no import list is needed.
  */
 @Module({
+  imports: [FilesModule],
   // No `ScheduleModule.forRoot()` here: @nestjs/schedule's explorer scans the
   // WHOLE application for @Cron providers, and `AuthModule` already registers it
   // once. A second registration installs a second explorer, which re-registers

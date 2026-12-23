@@ -1,5 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { RecordingKind, RecordingProjection } from "@ds/schemas";
+import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
 import type { ProjectionRow } from "./recordings.repository.js";
 import { RecordingsRepository } from "./recordings.repository.js";
 
@@ -89,6 +90,22 @@ export function foldRecordingProjection(
   return preparing(expectedBy);
 }
 
+/**
+ * The rows with `posterRef` as a visitor gets it: the signed URL of the linked
+ * file, or the typed reference of a recording without one.
+ */
+export function withPosterUrls<
+  Row extends { posterRef: string | null; posterKey: string | null },
+>(rows: readonly Row[], storage: ObjectStorage): Promise<Row[]> {
+  return Promise.all(
+    rows.map(async (row) =>
+      row.posterKey
+        ? { ...row, posterRef: await storage.urlFor(row.posterKey) }
+        : row,
+    ),
+  );
+}
+
 /** Fold the flat LEFT JOIN result into one projection per requested event. */
 export function foldProjectionRows(
   eventIds: readonly string[],
@@ -144,6 +161,7 @@ export class RecordingsProjectionService {
   constructor(
     @Inject(RecordingsRepository)
     private readonly repository: RecordingsRepository,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
   ) {}
 
   /** The single-event form. One event, one statement. */
@@ -167,6 +185,6 @@ export class RecordingsProjectionService {
     const unique = [...new Set(eventIds)];
     if (unique.length === 0) return new Map();
     const rows = await this.repository.projectionRowsByEvents(unique);
-    return foldProjectionRows(unique, rows);
+    return foldProjectionRows(unique, await withPosterUrls(rows, this.storage));
   }
 }

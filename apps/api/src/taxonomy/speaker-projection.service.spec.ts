@@ -35,7 +35,7 @@ function link(
     expertName: name,
     expertCredentials: "д.м.н.",
     expertProfessionalRole: "Кардиолог",
-    photoRef: null,
+    photoKey: null,
   };
 }
 
@@ -102,7 +102,7 @@ describe("012 EARS-8 — the LD-2 total order (unit; #1290/#1607)", () => {
   it("EARS-8: a photo reference is signed at read time; its absence is a present null", async () => {
     const withPhoto = {
       ...link("aaaaaaaa-0000-4000-8000-000000000009", 0, "Эксперт Ф"),
-      photoRef: "media/experts/photo.webp",
+      photoKey: "media/experts/photo.webp",
     };
     const svc = service({
       links: [

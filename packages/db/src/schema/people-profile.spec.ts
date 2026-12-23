@@ -53,11 +53,11 @@ describe("users profile columns (ADR-0016 design §2.1)", () => {
   });
 
   it("settlement_id references settlements with restrict", () => {
-    const fks = getTableConfig(users).foreignKeys;
+    const fks = getTableConfig(users).foreignKeys.filter((fk) =>
+      fk.reference().columns.some((c) => c.name === "settlement_id"),
+    );
     expect(fks).toHaveLength(1);
-    expect(fks[0]!.reference().columns.map((c) => c.name)).toEqual([
-      "settlement_id",
-    ]);
+    expect(fks[0]!.reference().columns).toHaveLength(1);
     expect(fks[0]!.reference().foreignTable).toBe(settlements);
     expect(fks[0]!.onDelete).toBe("restrict");
   });

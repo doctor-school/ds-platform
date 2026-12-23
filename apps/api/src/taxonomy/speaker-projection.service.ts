@@ -142,7 +142,7 @@ export class SpeakerProjectionService {
         (sameText(link.role, link.expertProfessionalRole)
           ? ""
           : (link.expertProfessionalRole ?? "")),
-      photoUrl: link.photoRef ? await this.storage.urlFor(link.photoRef) : null,
+      photoUrl: link.photoKey ? await this.storage.urlFor(link.photoKey) : null,
       role: link.role,
     };
   }

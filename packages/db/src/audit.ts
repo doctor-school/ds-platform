@@ -82,6 +82,11 @@ export const AUDIT_CAPTURE_ALLOWLIST: readonly {
       "technical object-cleanup coordination table, no domain truth — feature 010 audits the DOMAIN media-ref mutation that creates the job (012-design §5.1/§6; the second and last taxonomy technical exclusion)",
   },
   {
+    table: "files",
+    rationale:
+      "the ADR-0016 design §2.21 stored files — a row describes one object and is written only with the link of its owner row, whose audit entry already records who set or changed the file; the storage key and source address of an old upload can hold a person's name and must leave no copy in the ledger (010-design §5)",
+  },
+  {
     table: "presence_beats",
     rationale:
       "append-only telemetry stream, itself an event log — auditing would duplicate the stream 1:1 with no WHO/WHAT gain (010-design §5)",

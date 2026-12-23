@@ -80,6 +80,7 @@ export const AGENT_RO_VIEWS = {
     deleted_at: "timestamp",
     created_at: "timestamp",
     updated_at: "timestamp",
+    avatar_file_id: "internal-id",
   },
   events: {
     id: "internal-id",
@@ -122,6 +123,7 @@ export const AGENT_RO_VIEWS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+    poster_file_id: "internal-id",
   },
   event_role_grants: {
     id: "internal-id",
@@ -337,6 +339,7 @@ export const AGENT_RO_VIEWS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+    photo_file_id: "internal-id",
   },
   feed_entries: {
     id: "internal-id",
@@ -387,6 +390,12 @@ export const AGENT_RO_VIEWS = {
     month: "timestamp",
     calls: "number",
     updated_at: "timestamp",
+  },
+  files: {
+    id: "internal-id",
+    kind: "enum",
+    size_bytes: "number",
+    created_at: "timestamp",
   },
   learning_attempts: {
     id: "internal-id",
@@ -700,6 +709,7 @@ export const AGENT_RO_VIEWS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+    logo_file_id: "internal-id",
   },
   partnership_levels: {
     id: "internal-id",
@@ -828,6 +838,7 @@ export const AGENT_RO_VIEWS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+    cover_file_id: "internal-id",
   },
   regions: {
     id: "internal-id",
@@ -904,6 +915,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     deleted_at: "timestamp",
     created_at: "timestamp",
     updated_at: "timestamp",
+    avatar_file_id: "internal-id",
   },
   events: {
     id: "internal-id",
@@ -946,6 +958,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+    poster_file_id: "internal-id",
   },
   event_role_grants: {
     id: "internal-id",
@@ -1161,6 +1174,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+    photo_file_id: "internal-id",
   },
   feed_entries: {
     id: "internal-id",
@@ -1211,6 +1225,12 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     month: "timestamp",
     calls: "number",
     updated_at: "timestamp",
+  },
+  files: {
+    id: "internal-id",
+    kind: "enum",
+    size_bytes: "number",
+    created_at: "timestamp",
   },
   learning_attempts: {
     id: "internal-id",
@@ -1524,6 +1544,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+    logo_file_id: "internal-id",
   },
   partnership_levels: {
     id: "internal-id",
@@ -1652,6 +1673,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+    cover_file_id: "internal-id",
   },
   regions: {
     id: "internal-id",
@@ -1756,6 +1778,8 @@ export const AGENT_RO_DENIED_SOURCE_COLUMNS: Readonly<
   stream_config: ["embed_ref"],
   event_recordings: ["embed_ref", "poster_ref"],
   registrations: ["answers"],
+  // The file names of old uploads hold people's names.
+  files: ["storage_key", "source_url"],
   sign_in_host_records: [
     "cookie_id_hash",
     "subject",

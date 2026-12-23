@@ -1,6 +1,7 @@
 export * from "./lifecycle.js";
 export * from "./event-vocabulary.js";
 export * from "./idempotency-keys.js";
+export * from "./files.js";
 export * from "./users.js";
 export * from "./user-contacts.js";
 export * from "./consent-records.js";

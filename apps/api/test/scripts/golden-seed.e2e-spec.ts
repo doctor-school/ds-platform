@@ -5,11 +5,14 @@ import {
   eventDirections,
   eventRecordings,
   events,
+  experts,
+  files,
   learningCourses,
   learningPresets,
   learningRuleLayers,
   learningSteps,
   messageLog,
+  organisations,
   pointsPostings,
   projectResults,
   projects,
@@ -19,6 +22,7 @@ import {
 } from "@ds/db";
 import {
   buildGoldenDataset,
+  expertPhotoKey,
   golden,
   goldenUuid,
   GOLDEN_GROUP,
@@ -627,6 +631,78 @@ describe("golden seed project results (030 EARS-17)", () => {
           "test",
           "video",
         ]);
+        throw rollback;
+      })
+      .catch((error) => {
+        if (error !== rollback) throw error.cause ?? error;
+      });
+  }, 120_000);
+
+  it("4606: links every seeded portrait and logo to its file, also where the database already held the key, and a re-seed changes nothing", async () => {
+    await db
+      .transaction(async (tx) => {
+        // A key the migration backfilled: its own id, no size, no checksum.
+        const backfilled = randomUUID();
+        await tx.insert(files).values({
+          id: backfilled,
+          storageKey: expertPhotoKey(1),
+          kind: "expert_photo",
+          mimeType: "image/webp",
+        });
+        const links = async () => ({
+          portraits: await tx
+            .select({
+              id: experts.id,
+              key: experts.photoRef,
+              fileId: experts.photoFileId,
+              file: files,
+            })
+            .from(experts)
+            .leftJoin(files, eq(files.id, experts.photoFileId))
+            .where(like(experts.photoRef, "golden/%"))
+            .orderBy(experts.id),
+          logos: await tx
+            .select({
+              id: organisations.id,
+              key: organisations.logoRef,
+              fileId: organisations.logoFileId,
+              file: files,
+            })
+            .from(organisations)
+            .leftJoin(files, eq(files.id, organisations.logoFileId))
+            .where(like(organisations.logoRef, "golden/%"))
+            .orderBy(organisations.id),
+        });
+
+        await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
+        const seeded = await links();
+        const dataset = buildGoldenDataset(new Date(pin), subjects);
+        expect(seeded.portraits).toHaveLength(
+          dataset.experts.filter((e) => e.photoRef).length,
+        );
+        expect(seeded.logos).toHaveLength(
+          dataset.partners.filter((p) => p.logoRef).length,
+        );
+        for (const [rows, kind, mimeType] of [
+          [seeded.portraits, "expert_photo", "image/webp"],
+          [seeded.logos, "logo", "image/svg+xml"],
+        ] as const) {
+          for (const row of rows) {
+            expect(row.file, row.key!).toMatchObject({
+              storageKey: row.key,
+              kind,
+              mimeType,
+              sizeBytes: expect.any(Number),
+              checksum: expect.stringMatching(/^[0-9a-f]{64}$/),
+            });
+          }
+        }
+        expect(
+          seeded.portraits.find((row) => row.key === expertPhotoKey(1))?.fileId,
+        ).toBe(backfilled);
+
+        await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
+        expect(await links()).toEqual(seeded);
         throw rollback;
       })
       .catch((error) => {

@@ -11,6 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { events, streamProvider } from "./events.js";
+import { files } from "./files.js";
 
 // 014 EARS-1 / EARS-2 (#1339) — retained `event_recordings` (014-design §2, §3;
 // ADR-0003 §4 retained-row lifecycle).
@@ -74,6 +75,10 @@ export const eventRecordings = pgTable(
     embedRef: text("embed_ref").notNull(),
     /** Optional poster reference; `null` renders the provider's own still. */
     posterRef: text("poster_ref"),
+    /** A stored poster; it wins over the typed `poster_ref`. */
+    posterFileId: uuid("poster_file_id").references(() => files.id, {
+      onDelete: "restrict",
+    }),
     /** Optional runtime in seconds; `null` until the operator knows it. */
     durationSec: integer("duration_sec"),
     status: recordingStatus("status").notNull().default("draft"),
@@ -101,6 +106,7 @@ export const eventRecordings = pgTable(
     index("event_recordings_event_published_idx")
       .on(t.eventId, t.kind)
       .where(sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL`),
+    index("event_recordings_poster_file_id_idx").on(t.posterFileId),
     check(
       "event_recordings_retired_iff_deleted",
       sql`(${t.status} = 'retired') = (${t.deletedAt} IS NOT NULL)`,

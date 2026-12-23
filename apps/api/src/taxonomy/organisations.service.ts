@@ -9,6 +9,11 @@ import {
   type UpdateOrganisationRequest,
 } from "@ds/schemas";
 import {
+  FilesService,
+  type FilesTx,
+  type StoredUpload,
+} from "../files/index.js";
+import {
   OBJECT_STORAGE,
   ObjectAlreadyExistsError,
   type ObjectStorage,
@@ -19,7 +24,6 @@ import {
 } from "./idempotency.service.js";
 import { MediaCleanupService } from "./media/media-cleanup.service.js";
 import {
-  type NormalizedImage,
   StillImageNormalizer,
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
@@ -88,6 +92,7 @@ export class OrganisationsService {
     private readonly idempotency: IdempotencyService,
     @Inject(MediaCleanupService) private readonly cleanup: MediaCleanupService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(FilesService) private readonly files: FilesService,
   ) {}
 
   /** `POST /v1/admin/organisations` — create one draft partner. */
@@ -139,11 +144,13 @@ export class OrganisationsService {
       const slug = await allocateTaxonomySlug(base, "partner", (candidate) =>
         this.repo.slugTaken(tx, candidate),
       );
+      const fileId = uploaded ? await this.files.store(tx, uploaded) : null;
       const created = await this.repo.insert(tx, {
         slug,
         title: input.payload.title,
         websiteUrl: input.payload.websiteUrl ?? null,
-        logoRef: uploaded?.key ?? null,
+        logoRef: uploaded?.storageKey ?? null,
+        logoFileId: fileId,
         description: emptyToNull(input.payload.description),
         publicNameVisible: input.payload.publicNameVisible ?? true,
         publicLogoVisible: input.payload.publicLogoVisible ?? true,
@@ -192,8 +199,6 @@ export class OrganisationsService {
       ? await this.normalizeAndUpload(input.logo, input.lease)
       : null;
     const clearing = input.payload.mediaAction === "clear";
-    const releasedRef =
-      (uploaded || clearing) && current.logoRef ? current.logoRef : null;
 
     const row = await this.repo.transaction(async (tx) => {
       // Re-read under the row lock: everything above was optimistic.
@@ -213,6 +218,7 @@ export class OrganisationsService {
           true,
         );
       }
+      const fileId = uploaded ? await this.files.store(tx, uploaded) : null;
       const updated = await this.repo.updateVersioned(
         tx,
         input.id,
@@ -236,8 +242,9 @@ export class OrganisationsService {
           ...(input.payload.catalogueHidden !== undefined
             ? { catalogueHidden: input.payload.catalogueHidden }
             : {}),
-          ...(uploaded ? { logoRef: uploaded.key } : {}),
-          ...(clearing && !uploaded ? { logoRef: null } : {}),
+          ...(uploaded || clearing
+            ? { logoRef: uploaded?.storageKey ?? null, logoFileId: fileId }
+            : {}),
         },
       );
       if (!updated) {
@@ -252,14 +259,19 @@ export class OrganisationsService {
         await this.repo.replaceRoles(tx, updated.id, roleIds);
       }
       // The released object's deletion obligation is durable and rides the SAME
-      // transaction as the ref change (012-design §5.1).
-      if (releasedRef && releasedRef !== updated.logoRef) {
+      // transaction as the link change (012-design §5.1).
+      const freedKey = await this.files.release(
+        tx,
+        locked.logoFileId,
+        updated.logoFileId,
+      );
+      if (freedKey) {
         await this.cleanup.enqueue(tx, {
           cleanupKind: uploaded ? "replace" : "clear",
           entityKind: "partner",
           entityId: updated.id,
           slot: "logo",
-          objectKey: releasedRef,
+          objectKey: freedKey,
         });
       }
       const detail = await this.toDetail(updated, tx);
@@ -393,7 +405,7 @@ export class OrganisationsService {
   private async normalizeAndUpload(
     logo: UploadedImage,
     lease: IdempotencyLease,
-  ): Promise<{ key: string; normalized: NormalizedImage }> {
+  ): Promise<StoredUpload> {
     const normalized = await this.normalizer.normalize(logo);
     const key = this.idempotency.objectKeyFor({
       lease,
@@ -401,6 +413,13 @@ export class OrganisationsService {
       canonicalSha256: normalized.canonicalSha256,
       extension: "webp",
     });
+    const upload: StoredUpload = {
+      storageKey: key,
+      kind: "logo",
+      mimeType: normalized.contentType,
+      sizeBytes: normalized.body.length,
+      checksum: normalized.canonicalSha256,
+    };
     // Record the locator BEFORE the PUT: an orphan we know about is reclaimable.
     await this.idempotency.noteUploadLocator(lease, key);
     try {
@@ -413,7 +432,7 @@ export class OrganisationsService {
     } catch (err) {
       if (err instanceof ObjectAlreadyExistsError) {
         this.logger.log(`logo object ${key} already present — resumed request`);
-        return { key, normalized };
+        return upload;
       }
       this.logger.error(
         `object storage refused the logo PUT: ${
@@ -425,7 +444,7 @@ export class OrganisationsService {
         "the logo could not be stored; no partner data changed",
       );
     }
-    return { key, normalized };
+    return upload;
   }
 
   /**
@@ -465,14 +484,14 @@ export class OrganisationsService {
 
   private async toDetail(
     row: Organisation,
-    tx?: Parameters<OrganisationsRepository["lockRoles"]>[0],
+    tx?: FilesTx,
   ): Promise<OrganisationAdminDetail> {
     const roles = await this.repo.rolesFor(tx ?? this.repo.db(), [row.id]);
     return {
       id: row.id,
       slug: row.slug,
       title: row.title,
-      logoUrl: row.logoRef ? await this.storage.urlFor(row.logoRef) : null,
+      logoUrl: await this.files.urlOf(row.logoFileId, tx),
       websiteUrl: row.websiteUrl,
       description: row.description,
       publicNameVisible: row.publicNameVisible,

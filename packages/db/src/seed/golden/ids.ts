@@ -126,6 +126,10 @@ export const GOLDEN_GROUP = Object.freeze({
   eventPartners: 0x0030,
   // ADR-0016 design §2.22 (#4613) — the outgoing-message log.
   messageLog: 0x0031,
+  // ADR-0016 design §2.21 (#4606) — `files` rows, on the ordinals of their keys;
+  // two groups, because portraits and logos share those ordinals.
+  expertPhotoFiles: 0x0032,
+  partnerLogoFiles: 0x0033,
 });
 
 /**

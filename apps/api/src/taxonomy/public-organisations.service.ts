@@ -42,7 +42,7 @@ export class PublicOrganisationsService {
     const row = await this.resolve(slug);
     const [roles, logoUrl] = await Promise.all([
       this.repo.activeRoleTitles(row.id),
-      row.logoRef ? this.storage.urlFor(row.logoRef) : null,
+      row.logoKey ? this.storage.urlFor(row.logoKey) : null,
     ]);
     return {
       slug: row.slug,

@@ -1,14 +1,15 @@
 import { Injectable } from "@nestjs/common";
-import { eq, getTableName, type SQL } from "drizzle-orm";
+import { eq, getTableName, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
-import { experts, organisations, projects } from "@ds/db";
+import { experts, files, organisations, projects } from "@ds/db";
+import { isFileLinked } from "../../files/index.js";
 
 // The ONE list of media slots: every column whose value is an object-storage
 // key the two media sweeps may be handed, and every json document that holds
 // such keys inside. `MediaCleanupService`
 // (a released key from a `media_cleanup_jobs` row) and `UploadReconcileService`
 // (an upload locator on `idempotency_keys`) both ask
-// `MediaCleanupService.isObjectReferenced`, and that predicate iterates THIS
+// `MediaCleanupService.claimUnreferenced`, and its reference check iterates THIS
 // registry — so a slot is taught to both sweeps at once or to neither. A slot
 // missing here is a live object a sweep deletes after its window.
 //
@@ -42,6 +43,12 @@ export class MediaSlotRegistry {
   private readonly slots = new Map<string, MediaSlotReference>();
 
   constructor() {
+    // An object is in use through its `files` row only while an entity links to it.
+    this.registerReference(mediaSlotName(files.storageKey), {
+      table: files,
+      holds: (objectKey) =>
+        sql`${eq(files.storageKey, objectKey)} AND ${isFileLinked()}`,
+    });
     this.register(...TAXONOMY_MEDIA_SLOT_COLUMNS);
   }
 

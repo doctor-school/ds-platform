@@ -39,6 +39,7 @@ import { buildGoldenDataset, GoldenDatasetError } from "./dataset.js";
 import { resolveGoldenSubjects, type GoldenSubjectMap } from "./idp.js";
 import {
   buildGoldenMediaPlan,
+  goldenFileRows,
   writeGoldenMedia,
   type GoldenMediaStore,
 } from "./media.js";
@@ -429,7 +430,11 @@ export async function seedGolden(
   const now = resolveGoldenNow(env);
   const subjects = options.subjects ?? resolveGoldenSubjects(env);
 
-  const dataset = buildGoldenDataset(now, subjects, env.DS_STAGE_AGENT_COMMITTEE_SUB?.trim());
+  const dataset = buildGoldenDataset(
+    now,
+    subjects,
+    env.DS_STAGE_AGENT_COMMITTEE_SUB?.trim(),
+  );
   const issues = goldenReferentialIssues(dataset);
   if (issues.length > 0) {
     throw new GoldenDatasetError(
@@ -445,6 +450,8 @@ export async function seedGolden(
     ? await writeGoldenMedia(options.media, mediaPlan)
     : null;
 
+  const fileRows = goldenFileRows(dataset, mediaPlan);
+
   return db.transaction(async (tx: GoldenExecutor) => {
     if (options.ensureSpecialtyBook !== false) {
       await seedSpecialtiesMinzdrav(tx, { now });
@@ -455,6 +462,7 @@ export async function seedGolden(
       specialtyIdByName,
       await loadLearningPresetByName(tx),
       await loadGoldenPointsContext(tx, dataset.pointsLedger),
+      fileRows,
     );
     const steps: { name: string; rows: number }[] = [];
     await adoptMirroredGoldenIdentities(tx, dataset.users);

@@ -7,6 +7,12 @@ import {
 } from "@testing-library/react";
 import { type ReactNode, isValidElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  ExpertPastBroadcast,
+  PublicExpertListItem,
+  PublicOrganisation,
+  PublicProjectCatalogItem,
+} from "@ds/schemas";
 
 /**
  * 032 V-13, V-20 (portal half, #5006) — the Academy partner page: which reads a
@@ -45,7 +51,7 @@ const partner = {
   logoUrl: "https://cdn.example/signed.png",
   roles: ["Инвестор", "Клиническая площадка"],
   description: "Пишет </script><b>",
-};
+} satisfies PublicOrganisation;
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const project = {
@@ -56,9 +62,9 @@ const project = {
   stage: "running",
   stageNote: null,
   outputs: [],
-  investor: { title: "Ортелла Биотех" },
-};
-const person = (n: number, name: string) => ({
+  investor: { title: "Ортелла Биотех", logoUrl: null },
+} satisfies PublicProjectCatalogItem;
+const person = (n: number, name: string): PublicExpertListItem => ({
   id: uuid(n),
   slug: `person-${n}`,
   name,
@@ -81,14 +87,23 @@ const event = {
   kind: { id: uuid(8), slug: "efir", title: "Эфир" },
   format: "online",
   signUpCount: null,
-  recording: null,
+  recording: {
+    state: "preparing",
+    primaryKind: null,
+    secondaryKind: null,
+    posterUrl: null,
+    expectedBy: null,
+    durationSec: null,
+  },
   audience: "doctors",
-};
+} satisfies ExpertPastBroadcast;
 
 const PUBLIC = "/v1/public/organisations/ortella";
 const SIGNED_IN = "/v1/organisations/ortella";
 type Answer = [status: number, body?: unknown];
 let answers: Record<string, Answer>;
+/** Reads that never answer: only their own time limit ends them. */
+let hanging: string[] = [];
 const asked: string[] = [];
 
 beforeEach(() => {
@@ -96,6 +111,7 @@ beforeEach(() => {
   vi.stubEnv("DOCTOR_PUBLIC_ORIGIN", "https://doctor.example");
   refresh.mockReset();
   asked.length = 0;
+  hanging = [];
   answers = {
     [PUBLIC]: [200, partner],
     [`${PUBLIC}/projects`]: [200, { data: [project], total: 1 }],
@@ -113,9 +129,16 @@ beforeEach(() => {
       { sub: uuid(9), roles: ["doctor_guest"], mfa: false },
     ],
   };
-  vi.stubGlobal("fetch", async (input: string) => {
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     asked.push(url.pathname + url.search);
+    if (hanging.includes(url.pathname)) {
+      return new Promise((_, refuse) => {
+        const stop = () => refuse(new Error("timed out"));
+        if (init?.signal?.aborted) stop();
+        else init?.signal?.addEventListener("abort", stop);
+      });
+    }
     const [status, body] = answers[url.pathname] ?? [404];
     return new Response(JSON.stringify(body ?? {}), { status });
   });
@@ -124,6 +147,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 /** The tree with every async server component answered, as the server sends it. */
@@ -213,6 +237,10 @@ describe("the partner page", () => {
   ] as [string, Record<string, Answer>][]) {
     it(`032 EARS-29: a session that ${what} gets exactly the page of a guest`, async () => {
       const guest = markup((await open({ events: "15" })).container);
+      // The compared page is a filled one, not two pages of failures.
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByText("Школа кардиологии")).toBeVisible();
+      expect(screen.getByRole("link", { name: "Пётр Гущин" })).toBeVisible();
       cleanup();
       signIn();
       Object.assign(answers, refuse);
@@ -259,7 +287,30 @@ describe("the partner page", () => {
       expect(screen.getByText("Школа кардиологии")).toBeVisible(),
     );
     expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Проекты" })).toHaveFocus(),
+    );
+    // jsdom reports the selection of that focus on a timer of its own.
+    await new Promise((done) => setTimeout(done, 0));
   });
+
+  for (const [name, title] of [
+    ["events", "Не удалось загрузить мероприятия"],
+    ["experts", "Не удалось загрузить экспертов"],
+  ] as const) {
+    it(`032 EARS-18: the page waits for the signed-in ${name} 10 seconds at most, then says that they failed`, async () => {
+      signIn();
+      hanging = [`${SIGNED_IN}/${name}`];
+      const limits = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation(() => AbortSignal.abort());
+      await open();
+      expect(new Set(limits.mock.calls.flat())).toEqual(new Set([10_000]));
+      expect(screen.getByRole("alert")).toHaveTextContent(title);
+      expect(screen.getByRole("button", { name: "Повторить" })).toBeVisible();
+      expect(screen.getByText("Школа кардиологии")).toBeVisible();
+    });
+  }
 
   it("032 EARS-18: failed events of a signed-in visitor say so", async () => {
     signIn();

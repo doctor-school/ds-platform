@@ -14,6 +14,7 @@ import {
   RecoveredBlock,
 } from "@ds/events-storefront/block";
 import type { OrganisationEventsProps } from "@ds/events-storefront/organisation-events";
+import { EVENT_PAGE_READ_TIMEOUT_MS } from "@ds/events-storefront/server";
 import { type ListCard, PagedSection } from "@ds/listing";
 import { readShownCount } from "@ds/listing/server";
 import {
@@ -122,7 +123,8 @@ type PagedRead<Item> = ({ ok: true } & PagedAnswer<Item>) | { ok: false };
 
 /**
  * One read of a section. With a `session` it is a signed-in one, and `guest`
- * means that the session was refused (EARS-29).
+ * means that the session was refused (EARS-29). No answer within the read limit
+ * is a failure: the page waits for the signed-in read.
  */
 export async function readPart<Item>(
   part: PagedPart<Item>,
@@ -138,6 +140,7 @@ export async function readPart<Item>(
           ? forwardedHeaders(session)
           : { accept: "application/json" },
         cache: "no-store",
+        signal: AbortSignal.timeout(EVENT_PAGE_READ_TIMEOUT_MS),
       },
     );
     if (session && (res.status === 401 || res.status === 403)) return "guest";

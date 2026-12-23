@@ -832,7 +832,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("024 EARS-21: WHILE repeat is off a case done without its answers is read to its end with nothing stored and no refusal", async () => {
       const c = await buildCourse(h, { publish: false });
-      const step = ok(await create<Case>(c.lessonId, "clinical-case", newCase()), 201);
+      const step = ok(
+        await create<Case>(c.lessonId, "clinical-case", newCase()),
+        201,
+      );
       await goLive(c, step.id);
       // Opening the material counts every step of the lesson, and so the lesson.
       const opened = { condition: "opened", step: c.downloadId };
@@ -854,7 +857,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         }),
       );
       expect(answered.outcome).toBe("not-recorded");
-      expect(ok(await fact(d, step.id, "case-end")).outcome).toBe("not-recorded");
+      expect(ok(await fact(d, step.id, "case-end")).outcome).toBe(
+        "not-recorded",
+      );
       const { rows } = await h.pool.query(
         "SELECT 1 FROM learning_facts WHERE person_id = $1 AND step_id = $2",
         [d.personId, step.id],

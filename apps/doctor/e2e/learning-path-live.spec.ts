@@ -3,8 +3,10 @@ import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import { expect, test, type Page } from "@playwright/test";
 import {
   provisionConfirmedAccount,
+  registerOnHostForm,
   signInPageThroughHost,
 } from "@ds/e2e/host-sign-in";
+import { prepareCaptchaForJourney } from "@ds/e2e/captcha-stub";
 import { signInWithPassword } from "@ds/e2e/sign-in";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -265,6 +267,32 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await signInWithPassword(guest, { loginPath: `/login?returnTo=${encodeURIComponent(courseReturn)}` }, doctor, DOCTOR_URL);
     await expect.poll(() => new URL(guest.url()).pathname).toBe(courseReturn);
     await second.close();
+  });
+
+  test("EARS-22: a guest who registers from a step's gate lands back on that step, open", async ({ browser }) => {
+    const context = await browser.newContext({ locale: "ru-RU", viewport: DESKTOP });
+    // The guest registers in this test's own page, as in `school-interest-live.spec.ts`.
+    await prepareCaptchaForJourney(
+      context,
+      DOCTOR_URL,
+      process.env.BOT_PROTECTION_ENABLED === "false" ? false : undefined,
+    );
+    if (DARK) await context.addInitScript(DARK_INIT);
+    const page = await context.newPage();
+    await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
+    const firstStep = (await page.getByRole("button", { name: /Урок 1, шаг 1\. Серия/ }).getAttribute("id"))!.replace(/^node-/, "");
+    const stepPath = `/courses/${SLUG}/steps/${firstStep}`;
+    await page.goto(`${DOCTOR_URL}${stepPath}`);
+    await expect(page.getByText("Чтобы пройти урок, нужна регистрация. Вернём вас сюда.")).toBeVisible();
+    await page.getByRole("link", { name: "Зарегистрироваться" }).click();
+    await page.waitForURL((url) => url.origin !== new URL(DOCTOR_URL).origin);
+    await registerOnHostForm(page, "doctor", DOCTOR_URL, { email: newEmail(), password: livePassword() });
+    await expect.poll(() => new URL(page.url()).pathname).toBe(stepPath);
+    // The gate is gone: the new doctor's step is open.
+    await expect(page.getByRole("button", { name: "Смотреть видео" })).toBeEnabled();
+    await expect(page.getByRole("link", { name: "Зарегистрироваться" })).toHaveCount(0);
+    await shoot(page, "registered-back-on-step-1280");
+    await context.close();
   });
 
   test("EARS-27: the Academy has no course path — /courses/* is its not-found page", async ({ page }) => {

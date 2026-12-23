@@ -27,6 +27,17 @@ export const organisationPubliclyDisplayed: SQL = and(
   eq(organisations.publicNameVisible, true),
 )!;
 
+/**
+ * 032 EARS-15 / EARS-33 — whether the organisation has a public page: its name
+ * may be shown and it is not hidden from the partners catalogue. The page, the
+ * catalogue and every link to the page use this one; a name on a project or an
+ * event keeps {@link organisationPubliclyDisplayed}.
+ */
+export const organisationHasPublicPage: SQL = and(
+  organisationPubliclyDisplayed,
+  eq(organisations.catalogueHidden, false),
+)!;
+
 /** The public projection of an organisation: the logo key only while the logo rule is on. */
 export const publicOrganisationColumns = {
   id: organisations.id,

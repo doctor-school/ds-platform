@@ -168,6 +168,9 @@ export const SHOWCASE_REGISTRY: ShowcaseEntry[] = [
   { id: "ExpertSection", section: "blocks" },
   { id: "ExpertSectionSkeleton", section: "blocks" },
   { id: "ExpertProjects", section: "blocks" },
+  // 032 (#5006) — the Academy partner page (academy-partner.dc.html).
+  { id: "OrganisationHero", section: "blocks" },
+  { id: "OrganisationMark", section: "blocks" },
   // 030 / 031 (#4828) — the closing plate of the Academy catalogues and the
   // expert page.
   { id: "ActionPlate", section: "blocks" },

@@ -36,6 +36,7 @@ import {
   PUBLIC_LIST_FACET_OPTIONS_MAX,
   type PublicExpertListQuery,
 } from "@ds/schemas";
+import { inBroadcastGroup } from "../events/events.repository.js";
 import { textSearchCondition } from "../common/text-search.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
@@ -43,6 +44,10 @@ import {
   publicExpertProjectLinkFilters,
   publicExpertProjectOrder,
 } from "./project-experts.repository.js";
+import {
+  eventIdsOfOrganisation,
+  projectIdsOfOrganisation,
+} from "./organisation-links.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
 
 // 012 EARS-2 (#1284) — Drizzle data access for the `experts` aggregate, shaped
@@ -61,6 +66,12 @@ export interface PublishedExpertList {
   /** The picked projects the list knows: the facet as it was applied. */
   pickedProjects: string[];
 }
+
+/** The order of every public list of experts (029 EARS-16, 031 EARS-11). */
+const PUBLIC_EXPERT_ORDER = [
+  asc(experts.firstPublishedAt),
+  asc(experts.slug),
+] as const;
 
 /** Every public expert (029 EARS-16): the list before its search and facet. */
 function publicExpertFilters(): SQL[] {
@@ -410,7 +421,7 @@ export class ExpertsRepository {
         .select()
         .from(experts)
         .where(and(...publicExpertFilters(), matches))
-        .orderBy(asc(experts.firstPublishedAt), asc(experts.slug))
+        .orderBy(...PUBLIC_EXPERT_ORDER)
         .limit(query.limit),
       this.db
         .select({
@@ -429,6 +440,68 @@ export class ExpertsRepository {
       projectOptions,
       pickedProjects,
     };
+  }
+
+  /**
+   * 032 EARS-31 — the public experts with an active link to a public project of
+   * the organisation or, with `eventsAt`, to one of its events that stands in a
+   * group of 031 EARS-3 at that moment: one query, the order of
+   * {@link listPublished}, one total.
+   */
+  async listOfOrganisation(
+    organisationId: string,
+    limit: number,
+    eventsAt: Date | null,
+  ): Promise<{ rows: Expert[]; total: number }> {
+    const ofProjects = inArray(
+      experts.id,
+      this.db
+        .select({ id: projectExperts.expertId })
+        .from(projectExperts)
+        .innerJoin(projects, eq(projects.id, projectExperts.projectId))
+        .where(
+          and(
+            ...publicExpertProjectLinkFilters(),
+            inArray(
+              projects.id,
+              projectIdsOfOrganisation(this.db, organisationId),
+            ),
+          ),
+        ),
+    );
+    const ofEvents =
+      eventsAt &&
+      inArray(
+        experts.id,
+        this.db
+          .select({ id: eventExperts.expertId })
+          .from(eventExperts)
+          .innerJoin(events, eq(events.id, eventExperts.eventId))
+          .where(
+            and(
+              eq(eventExperts.status, "active"),
+              inBroadcastGroup(eventsAt),
+              inArray(
+                events.id,
+                eventIdsOfOrganisation(this.db, organisationId),
+              ),
+            ),
+          ),
+      );
+    const where = and(
+      ...publicExpertFilters(),
+      ofEvents ? or(ofProjects, ofEvents) : ofProjects,
+    );
+    const [rows, totals] = await Promise.all([
+      this.db
+        .select()
+        .from(experts)
+        .where(where)
+        .orderBy(...PUBLIC_EXPERT_ORDER)
+        .limit(limit),
+      this.db.select({ value: count() }).from(experts).where(where),
+    ]);
+    return { rows, total: totals[0]!.value };
   }
 
   /**

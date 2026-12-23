@@ -77,6 +77,7 @@ import {
 import { buildGoldenMessageLogVolume } from "./message-log-volume.js";
 import type { NewMessageLogRow } from "../../schema/message-log.js";
 import { buildGoldenExpertPage } from "./expert-page.js";
+import { buildGoldenPartnerPage } from "./partner-page.js";
 import { buildGoldenFeedVolume, type GoldenFeedVolume } from "./feed-volume.js";
 import { buildGoldenLearners } from "./learning-results.js";
 import {
@@ -163,7 +164,7 @@ export interface GoldenDataset {
   doctorSpecialties: GoldenDoctorSpecialtyLink[];
   directions: NewDirection[];
   partners: NewOrganisation[];
-  /** 032 EARS-11 — every golden partner is an organisation holding «Инвестор». */
+  /** 032 EARS-11 — every volume partner holds «Инвестор»; #5006 adds the other roles. */
   organisationRoleAssignments: NewOrganisationRoleAssignment[];
   directionSpecialties: GoldenDirectionSpecialtyLink[];
   directionAdjacency: NewDirectionAdjacency[];
@@ -290,6 +291,11 @@ export function buildGoldenDataset(
   const learners = buildGoldenLearners(now);
   // #4827 — the states of an Academy expert page.
   const expertPage = buildGoldenExpertPage(now, created);
+  // #5006 — the states of an Academy partner page.
+  const partnerPage = buildGoldenPartnerPage(now, created, {
+    expertPageEvents: expertPage.events,
+    volumeEvents: volume.events,
+  });
   // #4172 — the congresses at volume, their registrants, submissions and marks.
   const congressVolume = buildGoldenCongressVolume(now, volume);
   // 033 (#4030) — the application queue, filed by volume doctors and learners.
@@ -455,6 +461,8 @@ export function buildGoldenDataset(
       updatedAt: at({ days: -45 }),
     },
     ...volume.projects,
+    // Last: the ids of `project_results` count over this list.
+    ...partnerPage.projects,
   ];
 
   const events: NewEvent[] = [
@@ -884,7 +892,10 @@ export function buildGoldenDataset(
   // admin has to reconcile, and the curated scenarios address directions by
   // slug through `goldenDirectionId` instead.
   const directions: NewDirection[] = [...volume.directions];
-  const partners: NewOrganisation[] = [...volume.partners];
+  const partners: NewOrganisation[] = [
+    ...volume.partners,
+    ...partnerPage.partners,
+  ];
   const directionSpecialties: GoldenDirectionSpecialtyLink[] = [
     ...volume.directionSpecialties,
   ];
@@ -994,6 +1005,7 @@ export function buildGoldenDataset(
       createdAt: created,
       updatedAt: created,
     },
+    ...partnerPage.projectExperts,
     ...volume.projectExperts,
   ];
 
@@ -1042,6 +1054,7 @@ export function buildGoldenDataset(
       createdAt: created,
       updatedAt: created,
     },
+    ...partnerPage.projectPartners,
     ...volume.projectPartners,
   ];
 
@@ -1091,16 +1104,19 @@ export function buildGoldenDataset(
     doctorSpecialties,
     directions,
     partners,
-    organisationRoleAssignments: partners.map((p) => ({
-      organisationId: p.id as string,
-      roleId: SEED_ORGANISATION_ROLES.investor.id,
-    })),
+    organisationRoleAssignments: [
+      ...volume.partners.map((p) => ({
+        organisationId: p.id as string,
+        roleId: SEED_ORGANISATION_ROLES.investor.id,
+      })),
+      ...partnerPage.roleAssignments,
+    ],
     directionSpecialties,
     directionAdjacency,
     eventDirections,
     projectExperts,
     projectPartners,
-    eventPartners: volume.eventPartners,
+    eventPartners: [...partnerPage.eventPartners, ...volume.eventPartners],
     projectResults: buildProjectResults(projects, created),
     ...withFeedVolume(
       buildMaterials(at({ days: -20 }), created),

@@ -621,10 +621,10 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, public_name_visible, public_logo_visible, med_organisation_id, first_published_at, status, deleted_at, version, created_at, updated_at) ON public.organisations TO agent_ro_owner;
+  GRANT SELECT (id, public_name_visible, public_logo_visible, catalogue_hidden, med_organisation_id, first_published_at, status, deleted_at, version, created_at, updated_at) ON public.organisations TO agent_ro_owner;
   CREATE VIEW agent_ro.organisations AS
-    SELECT id, public_name_visible, public_logo_visible, med_organisation_id, first_published_at, status, deleted_at,
-           version, created_at, updated_at
+    SELECT id, public_name_visible, public_logo_visible, catalogue_hidden, med_organisation_id, first_published_at, status,
+           deleted_at, version, created_at, updated_at
     FROM public.organisations;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.organisations is not re-created: %', SQLERRM;

@@ -26,6 +26,12 @@ import { ExpertsAdminController } from "./experts.admin.controller.js";
 import { ExpertsRepository } from "./experts.repository.js";
 import { ExpertsService } from "./experts.service.js";
 import { PublicExpertResolver } from "./public-expert.resolver.js";
+import {
+  OrganisationExpertsController,
+  PublicOrganisationsController,
+} from "./public-organisations.controller.js";
+import { PublicOrganisationsRepository } from "./public-organisations.repository.js";
+import { PublicOrganisationsService } from "./public-organisations.service.js";
 import { IdempotencyService } from "./idempotency.service.js";
 import { LifecycleImpactService } from "./lifecycle-impact.service.js";
 import { MediaCleanupService } from "./media/media-cleanup.service.js";
@@ -146,6 +152,10 @@ import { EventKindsService } from "./event-kinds.service.js";
     PartnershipLevelsAdminController,
     ProjectPartnersPublicController,
     OrganisationCountPublicController,
+    // 032 slice 2 (#5006) — the partner page: `/v1/public/organisations/:slug`,
+    // `/projects`, `/experts`, and the signed-in `/v1/organisations/:slug/experts`.
+    PublicOrganisationsController,
+    OrganisationExpertsController,
     PartnerProjectsPublicController,
     // 030 EARS-8 / 9 / 13 (#3505) — `/v1/public/projects`, `/scale`, `/:idOrSlug`, `/:idOrSlug/results`.
     PublicProjectsController,
@@ -205,6 +215,8 @@ import { EventKindsService } from "./event-kinds.service.js";
     // 030 EARS-8 / 9 / 13 (#3505) — the Academy catalog, scale line and page.
     PublicProjectsRepository,
     PublicProjectsService,
+    PublicOrganisationsRepository,
+    PublicOrganisationsService,
     EventDirectionsRepository,
     EventDirectionsService,
     SpeakerProjectionRepository,
@@ -230,6 +242,8 @@ import { EventKindsService } from "./event-kinds.service.js";
     // 031 EARS-1 (#4827) — the events module answers an expert's broadcasts
     // behind the same eligibility check as the two taxonomy reads.
     PublicExpertResolver,
+    // 032 EARS-30 (#5006) — the same for a partner's events.
+    PublicOrganisationsService,
     // Exported for the sibling relationship verticals (#1295 / #1296): they
     // adopt this exact envelope rather than re-deriving a token format.
     LifecycleImpactService,

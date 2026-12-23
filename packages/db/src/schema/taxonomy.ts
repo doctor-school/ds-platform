@@ -595,6 +595,8 @@ export const organisations = pgTable(
     publicNameVisible: boolean("public_name_visible").notNull().default(true),
     /** 032 EARS-1 — «Показывать логотип публично»; on by default. */
     publicLogoVisible: boolean("public_logo_visible").notNull().default(true),
+    /** 032 EARS-33 — «Скрыть из каталога партнёров»; off by default. */
+    catalogueHidden: boolean("catalogue_hidden").notNull().default(false),
     /** The clinical base's FRMO record (ADR-0016 design §2.3, §2.16); empty until matched. */
     medOrganisationId: uuid("med_organisation_id").references(
       () => medOrganisations.id,
@@ -1261,10 +1263,7 @@ export const eventOrganisations = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("event_organisations_pair_key").on(
-      t.eventId,
-      t.organisationId,
-    ),
+    uniqueIndex("event_organisations_pair_key").on(t.eventId, t.organisationId),
     uniqueIndex("event_organisations_event_primary_active_uniq")
       .on(t.eventId)
       .where(sql`${t.status} = 'active' AND ${t.isPrimary}`),

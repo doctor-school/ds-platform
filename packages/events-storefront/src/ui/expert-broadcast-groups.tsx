@@ -31,18 +31,21 @@ function cardOf({
 
 /**
  * 031 EARS-4 / EARS-6 — «Сейчас», «Предстоящие» and «Прошедшие» on the shared
- * event card. Only the past ones are paged; their length is in the URL.
+ * event card. Only the past ones are paged; their length is in the URL, under
+ * `name` on a page with other paged sections (032 EARS-30, the partner page).
  */
 export function ExpertBroadcastGroups({
   page,
   path,
   raw,
+  name,
   count,
   eventPages,
 }: {
   page: ExpertBroadcastsPage;
   path: string;
   raw: RawQueryRecord;
+  name?: string;
   count: number;
   eventPages: EventPagesByAudience;
 }) {
@@ -65,6 +68,7 @@ export function ExpertBroadcastGroups({
             <PagedSection
               path={path}
               raw={raw}
+              {...(name === undefined ? {} : { name })}
               count={count}
               step={PAST_STEP}
               total={page.pastTotal}

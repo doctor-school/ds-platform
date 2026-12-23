@@ -31,6 +31,8 @@ import {
   ExpertProjects,
   ExpertSection,
   ExpertSectionSkeleton,
+  OrganisationHero,
+  OrganisationMark,
   expertProjectsHeading,
   FeedCard,
   FeedCardSkeleton,
@@ -93,6 +95,7 @@ import {
   type PasswordRecoveryStage,
   type ExpertCardProps,
   type ExpertHeroProps,
+  type OrganisationHeroProps,
   type ExpertProjectsProps,
   type FeedContentCardData,
 } from "@ds/design-system/blocks";
@@ -4881,6 +4884,13 @@ const ACTION_PLATE_PROPS: PropRow[] = [
     description:
       "One or more buttons; on a narrow plate they go under the text.",
   },
+  {
+    name: "density",
+    type: '"regular" | "compact"',
+    required: false,
+    description:
+      "The measure of the plate; `compact` is that of the partner canvases.",
+  },
 ];
 
 /** 030 / 031 EARS-9, EARS-14 (#4828) — the plate that closes a page. */
@@ -4888,11 +4898,12 @@ function ActionPlateSection() {
   return (
     <BlockSection
       title="Закрывающий блок страницы"
-      exportsLine="ActionPlate — props: title · text · children; any div attribute"
+      exportsLine="ActionPlate — props: title · text · density · children; any div attribute"
     >
       <p className="text-sm text-muted-foreground">
         The one plate that closes an Academy catalogue and the expert page
-        (academy-projects, academy-experts and academy-expert canvases).
+        (academy-projects, academy-experts and academy-expert canvases), and the
+        partner page in its `compact` measure (academy-partner canvas).
       </p>
       <SubRow label="State matrix">
         <div className="grid gap-6">
@@ -4911,6 +4922,18 @@ function ActionPlateSection() {
             >
               <Button>Подать заявку</Button>
               <Button variant="outline">Инвесторам</Button>
+            </ActionPlate>
+          </StateCase>
+          <StateCase
+            label="density compact"
+            note="the partner canvases: a wider line of text, more room between the buttons, a narrower plate on a phone"
+          >
+            <ActionPlate
+              density="compact"
+              title="Здесь может быть ваша организация"
+              text="Расскажем, как устроено участие в проектах Академии и с чего начать."
+            >
+              <Button>Стать инвестором</Button>
             </ActionPlate>
           </StateCase>
         </div>
@@ -5097,11 +5120,18 @@ const EXPERT_PAGE_PROPS: PropRow[] = [
       "The experts catalogue: draws the breadcrumb «Эксперты / name» above the person.",
   },
   {
-    name: "ExpertSection · kicker / heading / headingId / children",
-    type: "string / string / string / ReactNode",
+    name: "ExpertSection · heading / headingId / children",
+    type: "string / string / ReactNode",
     required: true,
     description:
       "The frame of one section, labelled by its heading. The host mounts it only with content or with the failure of its read.",
+  },
+  {
+    name: "ExpertSection · kicker",
+    type: "string",
+    required: false,
+    description:
+      "The line above the heading; without it the heading stands alone, as on the partner page.",
   },
   {
     name: "ExpertSectionSkeleton · label",
@@ -5223,6 +5253,16 @@ function ExpertPageSection() {
               </ExpertSection>
             </div>
           </StateCase>
+          <StateCase label="without the line above the heading">
+            <div className="px-4">
+              <ExpertSection
+                heading="Проекты"
+                headingId="showcase-section-no-kicker"
+              >
+                <ExpertProjects projects={EXPERT_PROJECTS_SAMPLE.slice(0, 1)} />
+              </ExpertSection>
+            </div>
+          </StateCase>
           <StateCase label="ExpertSectionSkeleton">
             <ExpertSectionSkeleton label="Загружаем проекты" />
           </StateCase>
@@ -5230,6 +5270,108 @@ function ExpertPageSection() {
       </SubRow>
       <SubRow label="Slots / props">
         <PropsTable rows={EXPERT_PAGE_PROPS} />
+      </SubRow>
+    </BlockSection>
+  );
+}
+
+const ORGANISATION_PAGE_PROPS: PropRow[] = [
+  {
+    name: "OrganisationHero · organisation",
+    type: "PublicOrganisation (title · logoUrl · roles · description)",
+    required: true,
+    description:
+      "The organisation of the public read. No role or no description leaves no line; the description is split into paragraphs at line breaks.",
+  },
+  {
+    name: "OrganisationMark · title / logoUrl",
+    type: "string / string | null",
+    required: true,
+    description:
+      "The logo on its white plate, or two letters of the name without one; silent for a screen reader, because the name stands beside it.",
+  },
+  {
+    name: "OrganisationMark · className",
+    type: "string",
+    required: false,
+    description: "The size of the plate and its border.",
+  },
+];
+
+const ORGANISATION_SAMPLE: OrganisationHeroProps["organisation"] = {
+  title: "Ортелла Биотех",
+  logoUrl: null,
+  roles: ["Инвестор", "Клиническая площадка"],
+  description:
+    "Разрабатывает и производит препараты для лечения суставов.\nПоддерживает образовательные проекты для врачей.",
+};
+
+const ORGANISATION_SAMPLE_LOGO =
+  "data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 60 20%27%3E%3Ccircle cx=%2710%27 cy=%2710%27 r=%278%27 fill=%27%232D84F2%27/%3E%3Crect x=%2724%27 y=%277%27 width=%2734%27 height=%276%27 fill=%27%232D84F2%27/%3E%3C/svg%3E";
+
+/** 032 EARS-16 (#5006) — the header of the partner page (academy-partner.dc.html). */
+function OrganisationPageSection() {
+  const heroes: Array<[string, OrganisationHeroProps["organisation"]]> = [
+    [
+      "all fields · logo",
+      { ...ORGANISATION_SAMPLE, logoUrl: ORGANISATION_SAMPLE_LOGO },
+    ],
+    ["no logo — two letters of the name", ORGANISATION_SAMPLE],
+    [
+      "only the name and a role",
+      {
+        title: "Ревмацентр",
+        logoUrl: null,
+        roles: ["Инвестор"],
+        description: null,
+      },
+    ],
+    [
+      "a long name",
+      {
+        ...ORGANISATION_SAMPLE,
+        title:
+          "Федеральное государственное бюджетное учреждение «Национальный медицинский исследовательский центр травматологии и ортопедии»",
+        description: null,
+      },
+    ],
+  ];
+  return (
+    <BlockSection
+      title="Страница партнёра"
+      exportsLine="OrganisationHero · OrganisationMark; organisationMonogram"
+    >
+      <p className="text-sm text-muted-foreground">
+        The header of the Academy partner page (032), canvas
+        academy-partner.dc.html. The sections under it stand in ExpertSection
+        without the line above the heading, and the page closes with the compact
+        ActionPlate.
+      </p>
+      <SubRow label="OrganisationHero">
+        <div className="grid gap-6">
+          {heroes.map(([label, organisation]) => (
+            <StateCase key={label} label={label}>
+              <OrganisationHero organisation={organisation} />
+            </StateCase>
+          ))}
+        </div>
+      </SubRow>
+      <SubRow label="OrganisationMark">
+        <div className="flex flex-wrap gap-6">
+          <OrganisationMark
+            title={ORGANISATION_SAMPLE.title}
+            logoUrl={ORGANISATION_SAMPLE_LOGO}
+            className="h-28 w-50"
+          />
+          <OrganisationMark
+            title={ORGANISATION_SAMPLE.title}
+            logoUrl={null}
+            className="h-28 w-50"
+          />
+        </div>
+      </SubRow>
+      <SubRow label="Slots / props">
+        <PropsTable rows={ORGANISATION_PAGE_PROPS} />
       </SubRow>
     </BlockSection>
   );
@@ -5624,6 +5766,7 @@ export function BlocksView({ legalDocument, legalOthers }: BlocksViewProps) {
       <PointsPlateSection />
       <ExpertCardSection />
       <ExpertPageSection />
+      <OrganisationPageSection />
       <ActionPlateSection />
       <FeedCardSection />
       <FeedRailSection />

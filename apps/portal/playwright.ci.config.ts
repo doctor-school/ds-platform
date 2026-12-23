@@ -80,6 +80,9 @@ export default defineConfig({
     // 031: the experts catalogue with a failed read, with nobody published and
     // with no project to pick, and the closing block of an expert page.
     /[\\/]e2e[\\/]experts-catalog\.e2e\.spec\.ts$/,
+    // 032: the partner page of a guest, of a refused session and of a signed-in
+    // visitor, and its failed reads, against the session double.
+    /[\\/]e2e[\\/]partner-page\.e2e\.spec\.ts$/,
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

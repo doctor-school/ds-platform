@@ -21374,6 +21374,48 @@
         "tags": ["SpecialtyChoiceMe"]
       }
     },
+    "/v1/organisations/{slug}/events": {
+      "get": {
+        "operationId": "OrganisationEventsController_read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationEvents"]
+      }
+    },
+    "/v1/organisations/{slug}/experts": {
+      "get": {
+        "operationId": "OrganisationExpertsController_experts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationExperts"]
+      }
+    },
     "/v1/public/applications/clinical-case": {
       "post": {
         "operationId": "ApplicationsPublicController_submitClinicalCase",
@@ -21994,6 +22036,69 @@
           }
         },
         "tags": ["MedOrganisationsPublic"]
+      }
+    },
+    "/v1/public/organisations/{slug}": {
+      "get": {
+        "operationId": "PublicOrganisationsController_organisation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["PublicOrganisations"]
+      }
+    },
+    "/v1/public/organisations/{slug}/experts": {
+      "get": {
+        "operationId": "PublicOrganisationsController_experts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["PublicOrganisations"]
+      }
+    },
+    "/v1/public/organisations/{slug}/projects": {
+      "get": {
+        "operationId": "PublicOrganisationsController_projects",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["PublicOrganisations"]
       }
     },
     "/v1/public/organisations/count": {

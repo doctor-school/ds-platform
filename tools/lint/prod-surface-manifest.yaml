@@ -79,6 +79,12 @@ routes:
     route: /experts/[slug]
     file: apps/portal/app/experts/[slug]/page.tsx
     status: product-ready
+  # 032 EARS-15…EARS-20, EARS-29…EARS-31 (#5006) — the Academy page of one
+  # partner, built from the approved canvas `design-source/academy-partner.dc.html`.
+  - app: portal
+    route: /partners/[slug]
+    file: apps/portal/app/partners/[slug]/page.tsx
+    status: product-ready
   # 048 EARS-12 (#3514) — the Academy reading page of a material, built from
   # the Stage-A-approved canvas `design-source/academy-material.dc.html`.
   - app: portal

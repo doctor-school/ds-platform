@@ -52,8 +52,8 @@ import {
 /**
  * The organisation full-page form (032 EARS-1, EARS-2; `org-form` of 032-design
  * §UI composition, route approved-non-canvas) — the 012 partner form (#1286)
- * grown by the fields the registry adds: «Описание», the roles as checkboxes and
- * the two public display rules. What it keeps from 012:
+ * grown by the fields the registry adds: «Описание», the roles as checkboxes,
+ * the two public display rules and the EARS-33 setting. What it keeps from 012:
  *
  * 1. **Only the title is required.** Logo, website, description and roles are
  *    optional while the row is a draft (zero roles is gated at publish, EARS-6).
@@ -80,6 +80,7 @@ export interface OrganisationFormValues {
   roleIds: string[];
   publicNameVisible: boolean;
   publicLogoVisible: boolean;
+  catalogueHidden: boolean;
   logo: File | null;
   /** True when the operator asked to drop the STORED logo (`mediaAction: "clear"`). */
   removeLogo: boolean;
@@ -93,6 +94,7 @@ function defaults(detail?: OrganisationAdminDetail): OrganisationFormFields {
     roleIds: detail?.roles.map((role) => role.id) ?? [],
     publicNameVisible: detail?.publicNameVisible ?? true,
     publicLogoVisible: detail?.publicLogoVisible ?? true,
+    catalogueHidden: detail?.catalogueHidden ?? false,
   };
 }
 
@@ -167,6 +169,7 @@ export function OrganisationForm({
         roleIds: submittedRoleIds(roles, fields.roleIds),
         publicNameVisible: fields.publicNameVisible,
         publicLogoVisible: fields.publicLogoVisible,
+        catalogueHidden: fields.catalogueHidden,
         logo,
         removeLogo,
       });
@@ -436,6 +439,31 @@ export function OrganisationForm({
                 >
                   {t("organisations.fields.publicLogoVisible")}
                 </Checkbox>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="catalogueHidden"
+              render={({ field }) => (
+                <div className="flex flex-col gap-1.5">
+                  <Checkbox
+                    id="catalogueHidden"
+                    data-testid="organisation-catalogue-hidden"
+                    aria-describedby="organisation-catalogue-hidden-hint"
+                    name={field.name}
+                    checked={field.value}
+                    onBlur={field.onBlur}
+                    onChange={(e) => field.onChange(e.target.checked)}
+                  >
+                    {t("organisations.fields.catalogueHidden")}
+                  </Checkbox>
+                  <p
+                    id="organisation-catalogue-hidden-hint"
+                    className="text-caption text-muted-foreground"
+                  >
+                    {t("organisations.fields.catalogueHiddenHint")}
+                  </p>
+                </div>
               )}
             />
           </div>

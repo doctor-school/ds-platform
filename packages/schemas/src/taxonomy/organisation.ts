@@ -102,6 +102,8 @@ export const CreateOrganisationRequestSchema = z
     publicNameVisible: z.boolean().optional(),
     /** EARS-1 — «Показывать логотип публично»; absent means on. */
     publicLogoVisible: z.boolean().optional(),
+    /** EARS-33 — «Скрыть из каталога партнёров»; absent means off. */
+    catalogueHidden: z.boolean().optional(),
   })
   .strict();
 export type CreateOrganisationRequest = z.infer<
@@ -125,6 +127,7 @@ export const UpdateOrganisationRequestSchema = z
     roleIds: OrganisationRoleIdsSchema.optional(),
     publicNameVisible: z.boolean().optional(),
     publicLogoVisible: z.boolean().optional(),
+    catalogueHidden: z.boolean().optional(),
     mediaAction: MediaActionSchema.optional(),
   })
   .strict();
@@ -146,6 +149,7 @@ export const OrganisationAdminDetailSchema = z.object({
   description: z.string().nullable(),
   publicNameVisible: z.boolean(),
   publicLogoVisible: z.boolean(),
+  catalogueHidden: z.boolean(),
   /** EARS-2 — every held role, a retired one included (shown «Роль снята»). */
   roles: z.array(OrganisationRoleRefSchema),
   status: TaxonomyStatusSchema,

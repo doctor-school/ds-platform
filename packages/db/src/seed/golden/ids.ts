@@ -361,6 +361,54 @@ export const golden = Object.freeze({
       slug: "golden-expert-page-cancelled",
     }),
   }),
+  /** #5006 — a partner for each state of the partner page (`partner-page.ts`). */
+  partnerPage: Object.freeze({
+    /** Two roles, every field, 14 projects, 12 past events, live and upcoming ones. */
+    full: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 100),
+      slug: "golden-partner-full",
+    }),
+    /** More than one «Показать ещё» in the projects, the experts and the past events. */
+    volume: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 101),
+      slug: "golden-partner-volume",
+    }),
+    /** A name and one role, nothing else: no project and no event. */
+    nameOnly: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 102),
+      slug: "golden-partner-name-only",
+    }),
+    /** No logo at all; one project. */
+    noLogo: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 103),
+      slug: "golden-partner-no-logo",
+    }),
+    /** A stored logo that its display rule hides. */
+    logoHidden: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 104),
+      slug: "golden-partner-logo-hidden",
+    }),
+    /** Three past events and no project: a guest sees no section. */
+    eventsOnly: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 105),
+      slug: "golden-partner-events-only",
+    }),
+    /** A name of 160 characters. */
+    longName: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 106),
+      slug: "golden-partner-long-name",
+    }),
+    /** The name rule is off: no page (404). */
+    nameHidden: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 107),
+      slug: "golden-partner-name-hidden",
+    }),
+    /** 032 EARS-33 — hidden from the catalogue: no page, still named on its project and event. */
+    catalogueHidden: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.partners, 108),
+      slug: "golden-partner-catalogue-hidden",
+    }),
+  }),
   /**
    * 024 EARS-58 (#4839) — the doctors' events whose card in a lesson no other
    * golden event shows (`learning-lesson-events.ts`).

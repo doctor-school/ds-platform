@@ -61,6 +61,7 @@ export default function CreateOrganisationPage() {
               roleIds: values.roleIds,
               publicNameVisible: values.publicNameVisible,
               publicLogoVisible: values.publicLogoVisible,
+              catalogueHidden: values.catalogueHidden,
               logo: values.logo,
             };
             create(

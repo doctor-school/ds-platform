@@ -5,6 +5,7 @@ import { EventsAdminController } from "./events.admin.controller.js";
 import { EventsPartnersController } from "./events.partners.controller.js";
 import { EventsPublicController } from "./events.public.controller.js";
 import { ExpertBroadcastsPublicController } from "./expert-broadcasts.public.controller.js";
+import { OrganisationEventsController } from "./organisation-events.controller.js";
 import { EventsRepository } from "./events.repository.js";
 import { EventsService } from "./events.service.js";
 import { LegacyBroadcastsAdminController } from "./legacy-broadcasts.admin.controller.js";
@@ -65,6 +66,8 @@ import { MailerModule } from "../mailer/mailer.module.js";
     EventsPartnersController,
     // 031 EARS-3 (#4827) — `/v1/public/experts/:idOrSlug/broadcasts`.
     ExpertBroadcastsPublicController,
+    // 032 EARS-30 (#5006) — `/v1/organisations/:slug/events`, signed-in.
+    OrganisationEventsController,
     LegacyBroadcastsAdminController,
   ],
   providers: [

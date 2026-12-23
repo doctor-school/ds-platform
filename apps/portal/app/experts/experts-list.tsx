@@ -38,7 +38,7 @@ export const expertsTotal = (total: number): string =>
  * The router's link of a card: «назад» then returns to the same place in the
  * list. Without prefetch — a screen of cards would ask for every page on it.
  */
-function ExpertLink(props: ComponentProps<"a">) {
+export function ExpertLink(props: ComponentProps<"a">) {
   const { href = "", ...rest } = props;
   return <NextLink {...rest} href={href} prefetch={false} />;
 }

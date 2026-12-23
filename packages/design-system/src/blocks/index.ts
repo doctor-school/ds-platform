@@ -453,6 +453,14 @@ export type {
   ExpertProjectsProps,
   ExpertSectionProps,
 } from "./expert-sections";
+// 032 EARS-16 (#5006) — the header of the partner page
+// (`design-source/academy-partner.dc.html`) and the logo or mark in it.
+export {
+  OrganisationHero,
+  OrganisationMark,
+  organisationMonogram,
+} from "./organisation-hero";
+export type { OrganisationHeroProps } from "./organisation-hero";
 // 048 EARS-14 / EARS-15 / EARS-16 (#3516) — the Academy home rail
 // «Новости, блог и видео» (`design-source/academy-home.dc.html`).
 export { FeedRail, FEED_RAIL_COPY, FEED_RAIL_SIZES } from "./feed-rail";

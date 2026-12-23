@@ -13,7 +13,8 @@ import { projectEmblem } from "./feed-card-project";
  */
 
 export interface ExpertSectionProps {
-  kicker: string;
+  /** The line above the heading; absent — none (032 EARS-31). */
+  kicker?: string;
   heading: string;
   /** The id of the heading the section is labelled by. */
   headingId: string;
@@ -32,9 +33,11 @@ export function ExpertSection({
       data-expert-section={headingId}
       className="min-w-0"
     >
-      <p className="m-0 mb-2.5 text-pill font-extrabold tracking-eyebrow text-primary-action uppercase">
-        {kicker}
-      </p>
+      {kicker === undefined ? null : (
+        <p className="m-0 mb-2.5 text-pill font-extrabold tracking-eyebrow text-primary-action uppercase">
+          {kicker}
+        </p>
+      )}
       <h2
         id={headingId}
         className="m-0 mb-4 text-title-lg leading-display font-extrabold tracking-display text-foreground layout:mb-6 layout:text-2xl"

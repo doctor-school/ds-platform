@@ -59,11 +59,18 @@ export function listMetadata({ path }: { readonly path: string }) {
   return { alternates: { canonical: path } };
 }
 
-/** The shown length of a section that only pages (050 EARS-21), in its bounds. */
-export function readShownCount(raw: RawQueryRecord, first: number): number {
+/**
+ * The shown length of a section that only pages (050 EARS-21), in its bounds;
+ * `name` is the key of the section (`PagedSection`).
+ */
+export function readShownCount(
+  raw: RawQueryRecord,
+  first: number,
+  name = "count",
+): number {
   return createPublicListContract({
     item: z.unknown(),
     facets: {},
     first,
-  }).url.read(raw).count;
+  }).url.read({ count: raw[name] }).count;
 }

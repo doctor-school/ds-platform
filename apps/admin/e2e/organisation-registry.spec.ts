@@ -320,4 +320,38 @@ test.describe("032 EARS-14 — the organisation registry in the live admin", () 
     await page.getByTestId("organisation-role-form").waitFor();
     await expectNoPageSideScroll(page);
   });
+
+  test("032 EARS-33: an operator hides an organisation from the partners catalogue; the setting survives a reload and is switched off again", async ({
+    page,
+  }) => {
+    await page.setViewportSize(WIDE);
+    await signInAsAdmin(page);
+    await page.goto("/organisations/create");
+    const setting = page.getByTestId("organisation-catalogue-hidden");
+    await expect(setting).not.toBeChecked();
+    await page
+      .getByTestId("organisation-title")
+      .fill(`Скрытая организация ${Date.now()}`);
+    await page.getByTestId("submit-organisation").click();
+    await page.waitForURL(/\/organisations\/[0-9a-f-]{36}$/, {
+      timeout: 20_000,
+    });
+
+    for (const hidden of [true, false]) {
+      await expect(setting).toBeChecked({ checked: !hidden });
+      await toggle(page, "organisation-catalogue-hidden");
+      await page.getByTestId("submit-organisation").click();
+      await expect(page.getByTestId("update-saved")).toBeVisible();
+      await page.reload();
+      await expect(setting).toBeChecked({ checked: hidden });
+      // The two display rules are not touched by it.
+      await expect(
+        page.getByTestId("organisation-public-name-visible"),
+      ).toBeChecked();
+      await expect(
+        page.getByTestId("organisation-public-logo-visible"),
+      ).toBeChecked();
+      if (hidden) await shot(page, "form-catalogue-hidden");
+    }
+  });
 });

@@ -343,6 +343,7 @@ async function build() {
   // bound to its token so the chip resolves `--font-letter-spacing-wide`
   // rather than Tailwind's default ladder.
   themeEntries.push(
+    { name: "--tracking-heading", ref: "var(--font-letter-spacing-heading)" },
     { name: "--tracking-title", ref: "var(--font-letter-spacing-title)" },
     { name: "--tracking-wide", ref: "var(--font-letter-spacing-wide)" },
   );

@@ -92,10 +92,12 @@ export function OrganisationHero({ organisation }: OrganisationHeroProps) {
             <h1
               lang="ru"
               className={cn(
-                "m-0 leading-tight font-extrabold tracking-display text-balance wrap-break-word hyphens-auto text-hero-foreground [hyphenate-limit-chars:16_6_6]",
+                "m-0 font-extrabold tracking-display text-balance wrap-break-word hyphens-auto text-hero-foreground [hyphenate-limit-chars:16_6_6]",
                 title.length > LONG_NAME
                   ? "text-xl layout:text-2xl"
                   : "text-2xl md:text-3xl layout:text-4xl",
+                // After the sizes: each of them brings its own line height.
+                "leading-tight",
               )}
             >
               {title}

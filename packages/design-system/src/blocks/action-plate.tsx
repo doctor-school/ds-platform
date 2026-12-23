@@ -48,7 +48,7 @@ export function ActionPlate({
         <h2
           className={cn(
             "text-lg font-extrabold text-foreground",
-            compact ? "tracking-heading" : "tracking-title",
+            compact ? "leading-normal tracking-heading" : "tracking-title",
           )}
         >
           {title}

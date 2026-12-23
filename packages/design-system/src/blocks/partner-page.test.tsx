@@ -42,6 +42,16 @@ describe("OrganisationHero", () => {
     expect(screen.getByText("ОБ")).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("032 EARS-16: a name of any length keeps the canvas line height at every size", () => {
+    for (const title of [FULL.title, "Ассоциация ".repeat(12)]) {
+      const { container, unmount } = render(
+        <OrganisationHero organisation={{ ...FULL, title }} />,
+      );
+      expect(container.querySelector("h1")).toHaveClass("leading-tight");
+      unmount();
+    }
+  });
+
   it("032 EARS-16: the mark is two letters of the name, of one word too", () => {
     expect(organisationMonogram("Клиника «Северный мост»")).toBe("КС");
     expect(organisationMonogram("Реабмед")).toBe("РЕ");
@@ -70,6 +80,8 @@ describe("the shared blocks on the partner page", () => {
     );
     const plate = container.querySelector("[data-action-plate]")!;
     expect(plate).toHaveClass("p-6", "layout:p-8");
+    const title = screen.getByRole("heading", { name: "Заголовок" });
+    expect(title).not.toHaveClass("leading-normal");
     expect(plate.lastElementChild).toHaveClass("gap-3");
     rerender(
       <ActionPlate density="compact" title="Заголовок" text="Текст">
@@ -78,6 +90,7 @@ describe("the shared blocks on the partner page", () => {
     );
     expect(plate).toHaveClass("p-5", "layout:p-8");
     expect(plate.lastElementChild).toHaveClass("gap-5");
+    expect(title).toHaveClass("leading-normal");
   });
 
   it("032 EARS-17: the project card leaves the partner line out when asked", () => {

@@ -1705,7 +1705,7 @@ deploy.
    Apply order step 8 «First pull the release images and pin `DEPLOY_SHA`» does —
    api-prod builds nothing since #2981, and every compose call in steps 6–7 refuses
    without that `.env` line and those images. The captcha site key is runtime env
-   (#2981 — no image bakes it); centrifugo is an upstream pull (`centrifugo/centrifugo:v6`).
+   (#2981 — no image bakes it); centrifugo is an upstream pull (`centrifugo/centrifugo:v6.10.6`).
 
 6. **One-shot migrations.** The wave-1 events/rooms migrations are ordinary
    Drizzle migrations through the existing one-shot service — no new mechanism.

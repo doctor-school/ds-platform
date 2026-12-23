@@ -2034,7 +2034,7 @@ jobs:
 
       # ─ session store ─ the production image (data-prod compose `redis`).
       - name: Start Redis
-        run: docker run -d --name ds-redis --network host redis:7-alpine
+        run: docker run -d --name ds-redis --network host redis:7.4.12-alpine
       - name: Wait for Redis to be ready
         run: |
           for i in $(seq 1 30); do

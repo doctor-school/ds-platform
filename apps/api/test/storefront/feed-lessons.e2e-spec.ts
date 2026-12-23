@@ -324,7 +324,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await read(primary.code, headers, day))?.state).toBe("done");
     });
 
-    it("EARS-6/EARS-11: a guest gets the public metadata with the gate marker and no gated payload", async () => {
+    it("EARS-6/11: a guest gets the public metadata with the gate marker and no gated payload", async () => {
       const { lesson } = candidates[0]!;
       const response = await raw(
         primary.code,

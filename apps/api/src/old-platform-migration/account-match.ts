@@ -1,0 +1,128 @@
+import type pg from "pg";
+
+import { email, emailKey } from "./cleansing/value-rules.js";
+import { mergeSurvivors } from "./merge-survivors.js";
+
+/** Why a source record leads to no account. */
+export const NO_ACCOUNT = [
+  /** Empty, or not one address. */
+  "no-address",
+  /** Several open accounts hold the address as a contact. */
+  "address-shared",
+  "account-unknown",
+  /** Only a closed account (retired or deactivated, no merge leads on) is known. */
+  "account-erased",
+] as const;
+export type NoAccount = (typeof NO_ACCOUNT)[number];
+
+export type AccountMatch =
+  | {
+      readonly accountId: string;
+      readonly via: "email" | "contact" | "source";
+    }
+  | { readonly accountId: null; readonly reason: NoAccount };
+
+export interface AccountRows {
+  readonly users: readonly {
+    readonly id: string;
+    readonly email: string | null;
+    /** `record_status = 'active'` and not deactivated at the IdP. */
+    readonly open: boolean;
+  }[];
+  /** The e-mail contacts. */
+  readonly contacts: readonly {
+    readonly userId: string;
+    readonly value: string;
+  }[];
+  /** Old user id → the account the people import made of it. */
+  readonly sources: ReadonlyMap<string, string>;
+  /** The account that stands now for one that was merged. */
+  readonly survivor: (id: string) => string;
+}
+
+export interface AccountMatcher {
+  /**
+   * The open account whose sign-in e-mail the address is, else the only open
+   * one that holds it as a contact. Merges are followed first, so two holders
+   * merged into one account are one.
+   */
+  readonly byAddress: (value: string) => AccountMatch;
+  /** The account an old user became. */
+  readonly byOldUser: (sourceId: string) => AccountMatch;
+}
+
+const none = (reason: NoAccount): AccountMatch => ({ accountId: null, reason });
+
+/** Pure: the one address and old-user resolution of the letters and the requests. */
+export function accountMatcher(rows: AccountRows): AccountMatcher {
+  const open = new Map(rows.users.map((u) => [u.id, u.open]));
+  const primary = new Map<string, string>();
+  for (const u of rows.users)
+    if (u.email !== null) primary.set(emailKey(u.email), rows.survivor(u.id));
+  const contacts = new Map<string, Set<string>>();
+  for (const c of rows.contacts) {
+    const key = emailKey(c.value);
+    contacts.set(
+      key,
+      (contacts.get(key) ?? new Set()).add(rows.survivor(c.userId)),
+    );
+  }
+  return {
+    byAddress: (value) => {
+      const address = email(value).result;
+      if (address === "") return none("no-address");
+      const own = primary.get(address);
+      if (own !== undefined && open.get(own) === true)
+        return { accountId: own, via: "email" };
+      const holders = [...(contacts.get(address) ?? [])];
+      const standing = holders.filter((id) => open.get(id) === true);
+      if (standing.length === 1)
+        return { accountId: standing[0]!, via: "contact" };
+      if (standing.length > 1) return none("address-shared");
+      return none(
+        own === undefined && holders.length === 0
+          ? "account-unknown"
+          : "account-erased",
+      );
+    },
+    byOldUser: (sourceId) => {
+      const target = rows.sources.get(sourceId);
+      const id = target === undefined ? undefined : rows.survivor(target);
+      const state = id === undefined ? undefined : open.get(id);
+      if (id === undefined || state === undefined)
+        return none("account-unknown");
+      return state ? { accountId: id, via: "source" } : none("account-erased");
+    },
+  };
+}
+
+/** Whole-table reads; the join is made in memory. */
+export async function readAccountMatcher(
+  client: pg.ClientBase,
+  oldUsers: {
+    readonly system: "bubble" | "directual";
+    readonly entity: string;
+  },
+): Promise<AccountMatcher> {
+  const survivor = await mergeSurvivors(client, "person");
+  const users = await client.query<AccountRows["users"][number]>(
+    `SELECT id, email::text AS email,
+            (record_status = 'active' AND deactivated_at IS NULL) AS open
+       FROM users`,
+  );
+  const contacts = await client.query<AccountRows["contacts"][number]>(
+    `SELECT user_id AS "userId", value FROM user_contacts WHERE kind = 'email'`,
+  );
+  const sources = await client.query<{ source: string; target: string }>(
+    `SELECT source_id AS source, target_id AS target
+       FROM migration_crosswalk
+      WHERE source_system = $1 AND source_entity = $2 AND target_table = 'users'`,
+    [oldUsers.system, oldUsers.entity],
+  );
+  return accountMatcher({
+    users: users.rows,
+    contacts: contacts.rows,
+    sources: new Map(sources.rows.map((r) => [r.source, r.target])),
+    survivor,
+  });
+}

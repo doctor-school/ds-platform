@@ -325,6 +325,38 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }).toEqual(before);
     });
 
+    it("#4613: an account with a support request is not merged: the request stays findable for the erasure of its person", async () => {
+      const a = await person();
+      const b = await person();
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO applications (kind, applicant_user_id, payload, contact, team_notice, receipt_notice)
+         VALUES ('support', $1, '{"message":"тест"}', '{"name":"Тест"}', 'imported', 'not_applicable')
+         RETURNING id`,
+        [b.id],
+      );
+      try {
+        const before = await state([a.id, b.id]);
+        const refused = await merge
+          .merge({
+            survivorId: a.id,
+            mergedId: b.id,
+            rule: "same-email",
+            confidence: 1,
+            actor: { run: TAG },
+          })
+          .catch((e: unknown) => e as PersonMergeRefusal);
+        expect(refused).toMatchObject({
+          reason: "has-dependents",
+          message: "has-dependents: applications.applicant_user_id",
+        });
+        expect(await state([a.id, b.id])).toEqual(before);
+      } finally {
+        await pool.query(`DELETE FROM applications WHERE id = $1`, [
+          rows[0]!.id,
+        ]);
+      }
+    });
+
     it("#4604 people: a run merges every auto group, returns the queued pairs and reports counts only", async () => {
       const a = await person();
       const b = await person();

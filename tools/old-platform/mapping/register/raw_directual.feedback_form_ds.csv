@@ -1,8 +1,8 @@
 raw_column,decision,target,rule,reason
 id,map,migration_crosswalk.source_id,"as is; source_system Directual, source_entity feedback_form_ds, target_table applications, target_id = the new uuid; one applications row of the support-request kind per submission; kind support (see support_questions.type); no status in the source: an old request lands closed with outcome accepted and closed_at = @dateCreated (applications_closed_check), as history, never an open queue item","ADR-0016 design §2.20, §2.22, §5 (applications); owner 2026-12-08 (#4544 comment 7502402219)"
 email,map,applications.contact,the e-mail typed into the form (with fio and phone) — the requester's contact as given; the person's own contacts are carried by the people domain (#4455),
-email_user_base,map,applications.applicant_user_id,the sender's e-mail when it matched a person (236 rows) -> that person's users.id through migration_crosswalk; an address held by more than one person leaves it empty; empty otherwise,
-theme,map,applications.payload,the form's theme as the support-request payload's subject,
+email_user_base,map,applications.applicant_user_id,"the sender's e-mail when it matched a person (236 rows) -> the account, resolved as the recipient of a letter (sendmail.to); an address several accounts hold or nobody holds leaves it empty, and a re-run sets it when the account is found later; the request of an erased account stays raw",
+theme,map,applications.payload,"JSON {""value"": ""…""}: the value is the support-request payload's subject; a text that is no JSON is taken as it is",
 text,map,applications.payload,the submission text as the support-request payload's message,
 fio,map,applications.contact,the name typed into the form (see email),
 phone,map,applications.contact,the phone typed into the form (see email),

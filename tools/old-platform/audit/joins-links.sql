@@ -79,10 +79,55 @@ r as materialized (
   from raw_directual.response r, jsonb_array_elements(r.response::jsonb) with ordinality x(e, o)
   union all select 'exchange_datawebhookdata', id from raw_directual.exchange_datawebhookdata
   union all select 'speakers', "unique id" from raw_bubble.speakers
+  union all select 'sendmail', id from raw_directual.sendmail
+  union all select 'maillog', id from raw_directual.maillog
+  union all select 'sendler_log', id from raw_directual.sendler_log
+  union all select 'feedback_form_ds', id from raw_directual.feedback_form_ds
+  union all select 'support_questions', "unique id" from raw_bubble.support_questions
 )
 select 'I1.9 crosswalk row whose source record is not in raw: ' || ent, count(*) filter (where r.sid is null), '0'
 from cw left join r using (ent, sid)
 group by ent
+order by 1;
+
+-- The old letters and support requests: a crosswalk row for every row, a row for every crosswalk row.
+with cw as materialized (
+  select target_table tt, target_id tid from migration_crosswalk
+  where target_table in ('message_log', 'applications')
+),
+m as materialized (select id from message_log where source = 'migration'),
+a as materialized (select id, team_notice, receipt_notice from applications where kind = 'support')
+select 'I1.10 crosswalk row -> no old letter', count(*), '0'
+from cw left join m on id = tid
+where tt = 'message_log' and id is null
+union all
+select 'I1.11 old letter without crosswalk row', count(*), '0; stage: the golden rows'
+from m where id not in (select tid from cw where tt = 'message_log')
+union all
+select 'I1.12 crosswalk row -> no support request', count(*), '0'
+from cw left join a on id = tid
+where tt = 'applications' and id is null
+union all
+select 'I1.13 support request without crosswalk row', count(*), '0; stage: the golden rows'
+from a where id not in (select tid from cw where tt = 'applications')
+union all
+select 'I1.14 support request with a notice', count(*), '0'
+from a where team_notice <> 'imported' or receipt_notice <> 'not_applicable';
+
+-- The recipient is certain, so the letter should have been carried.
+with cw as materialized (
+  select source_entity ent, source_id sid from migration_crosswalk where target_table = 'message_log'
+),
+r as materialized (
+  select 'sendmail' ent, id, lower(btrim("to")) em from raw_directual.sendmail
+  union all select 'maillog', id, lower(btrim("emailTo")) from raw_directual.maillog
+),
+u as materialized (
+  select lower(email::text) em from users where record_status = 'active' and deactivated_at is null
+)
+select 'L2 letter to the e-mail of an open account, not carried: ' || r.ent, count(*) filter (where cw.sid is null), '0'
+from r join u using (em) left join cw on cw.ent = r.ent and cw.sid = r.id
+group by r.ent
 order by 1;
 
 \echo === I2 primary rows and duplicates, in people

@@ -7,11 +7,11 @@ heading,park,,,0 non-empty rows: never filled; kept in raw
 id,map,applications.payload,"the request's number, kept in the support-request payload",
 message,map,applications.payload,the request text as the support-request payload's message,
 phone,map,applications.contact,the contact typed into the form (see email),
-status,map,applications.status,the 2 old states (raw values pinned in the transform): the open one → new; the answered / closed one → closed with outcome accepted and closed_at = Modified Date (applications_closed_check: status closed ⇔ outcome ⇔ closed_at),
+status,map,applications.status,«В процессе» → new; «Одобрено» → closed with outcome accepted and closed_at = Modified Date (applications_closed_check: status closed ⇔ outcome ⇔ closed_at); any other value refuses the run,
 type,map,applications.kind,"the one old type → kind support (migration 0108); the kind carries no consent: consent_purpose, consent_version_tag and consent_record_id stay null (applications_consent_check)","ADR-0016 design §2.22, §5 (applications); owner 2026-12-08 (#4544 comment 7502402219)"
 username,map,applications.contact,the name typed into the form (see email),
 Creation Date,map,applications.submitted_at,Bubble date → timestamptz,
-Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Modified Date,map,applications.closed_at,Bubble date → timestamptz for an answered request (see status),
 Slug,park,,,0 non-empty rows: never filled; kept in raw
-Creator,map,applications.applicant_user_id,the signed-in sender -> users.id through migration_crosswalk; empty when the request was sent without an account,
+Creator,map,applications.applicant_user_id,the e-mail of the signed-in Bubble user (73 rows) -> users.id through migration_crosswalk and any merge; a system label (22 rows) or an empty cell leaves it empty; a re-run sets it when the account appears later; the request of an erased account stays raw,
 unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity support_questions, target_table applications, target_id = the new uuid; one applications row of the support-request kind per request (equals Directual support_question.id on all 111 mirrored rows)","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"

@@ -11,11 +11,11 @@ plan missed (#4855).
 |                   | Sense        | `N1`–`N5` names (placeholders, wrong field, frequent values), `D1`–`D6` dates, `G1` gender, `T1`, `T2` phones, `E1`, `E2` e-mails, `S1` settlement texts, `W1`–`W3` workplaces                                         |
 | `joins-links.sql` | Joins        | `J1.*` records per person and records that contradict each other, `P1.*` possible duplicates in and outside `merge_candidates`, `N1.2`, `N1.3` exchanged names that the intake payload proves and that hide duplicates |
 |                   | Links        | `I3.*` links against the books and `value_crosswalk`, `M1` workplaces without a link                                                                                                                                   |
-|                   | Integrity    | `I1.*` crosswalk, people and experts, `I2.*` primary rows and duplicates                                                                                                                                               |
+|                   | Integrity    | `I1.*` crosswalk, people, experts, old letters and support requests, `L2` letters not carried, `I2.*` primary rows and duplicates                                                                                      |
 
 ## When
 
-After every import that writes people, their links or speakers, on stage and in the
+After every import that writes people, their links, speakers, old letters or support requests, on stage and in the
 production run (#4453): run both files, compare them with the previous output, and
 post the result to the Issue of that import. A new domain adds its own checks here.
 

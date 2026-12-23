@@ -111,6 +111,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   error,
   query,
   onQueryChange,
+  onPageChange,
   rowHref,
   onRowClick,
   actions,
@@ -204,6 +205,11 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   error?: string | null;
   query: AdminDataListQueryState<Status>;
   onQueryChange: (next: AdminDataListQueryState<Status>) => void;
+  /**
+   * The pager on its own, for a list that must tell it from a search for the same
+   * text; without it a page change goes through `onQueryChange` like the rest.
+   */
+  onPageChange?: (page: number) => void;
   /**
    * Omitted by a list whose records have no detail route — the Минздрав book
    * (EARS-19) is read-only end to end, so its rows are inert by design rather
@@ -489,7 +495,9 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
                 }
               : { pageCount: pager.pageCount }),
             page: query.page,
-            onPageChange: (page: number) => onQueryChange({ ...query, page }),
+            onPageChange:
+              onPageChange ??
+              ((page: number) => onQueryChange({ ...query, page })),
             navLabel: t("common.list.paginationNav"),
             previousLabel: t("common.list.previous"),
             nextLabel: t("common.list.next"),

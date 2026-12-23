@@ -37,6 +37,9 @@ export interface CapabilitiesVocabulary {
   record: ReadonlySet<string>;
 }
 
+/** The text as the address keeps it. */
+const searchText = (text: string) => text.trim().slice(0, SEARCH_MAX).trimEnd();
+
 /** An unknown value is dropped alone; the rest of the link stands (EARS-7). */
 export function capabilitiesViewFromAddress(
   params: URLSearchParams,
@@ -47,7 +50,7 @@ export function capabilitiesViewFromAddress(
     known[key].has(read(key)) ? read(key) : "";
   const page = Number(read("page"));
   return {
-    q: read("q").slice(0, SEARCH_MAX),
+    q: searchText(read("q")),
     status: readKnown("status"),
     place: readKnown("place"),
     topic: readKnown("topic"),
@@ -76,6 +79,8 @@ export interface ShownCapabilities<T> {
   view: CapabilitiesView;
   rows: T[];
   total: number;
+  /** The records of every page, for the links between them (`relatedView`). */
+  foundIds: ReadonlySet<string>;
   /** The record that stands open until the reader opens or closes one. */
   openId: string | null;
   /**
@@ -124,6 +129,7 @@ export function showCapabilities<T extends Filterable>(
     view: { ...asked, page },
     rows: found.slice(start, start + CAPABILITIES_PAGE_SIZE),
     total: found.length,
+    foundIds: new Set(found.map(({ id }) => id)),
     openId: asked.record || (best ?? null),
     nothing:
       !answers || found.length
@@ -133,6 +139,30 @@ export function showCapabilities<T extends Filterable>(
           : "no-answer",
     answersTotal: answers?.length ?? 0,
   };
+}
+
+/**
+ * Where the link of a related record leads: this list if it holds the record, else
+ * the whole one. The page follows from the record when the link is opened.
+ */
+export function relatedView(
+  { view, foundIds }: Pick<ShownCapabilities<unknown>, "view" | "foundIds">,
+  id: string,
+): CapabilitiesView {
+  return {
+    ...(foundIds.has(id) ? view : VIEW_DEFAULT),
+    page: 1,
+    record: id,
+  };
+}
+
+/** The same text, a space typed after it included, is no new search (EARS-7). */
+export function searchCapabilities(
+  view: CapabilitiesView,
+  text: string,
+): CapabilitiesView {
+  const q = searchText(text);
+  return q === view.q ? view : narrowCapabilities(view, { q });
 }
 
 /** A change of what is searched for starts again at page 1 with no record named. */

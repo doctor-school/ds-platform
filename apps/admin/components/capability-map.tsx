@@ -29,6 +29,8 @@ import {
   capabilitiesHref,
   capabilitiesViewFromAddress,
   narrowCapabilities,
+  relatedView,
+  searchCapabilities,
   showCapabilities,
   withoutFilters,
 } from "@/lib/capability-map";
@@ -96,7 +98,9 @@ function CapabilityList({ map, states }: CapabilityMapProps) {
       new URLSearchParams(window.location.search),
       known,
     );
-    const next = showCapabilities(records, search, update(current)).view;
+    const changed = update(current);
+    if (changed === current) return;
+    const next = showCapabilities(records, search, changed).view;
     window.history.replaceState(null, "", capabilitiesHref(pathname, next));
   };
 
@@ -106,6 +110,8 @@ function CapabilityList({ map, states }: CapabilityMapProps) {
   const [byHand, setByHand] = useState<{ list: string; ids: string[] } | null>(
     null,
   );
+  // Dropped for good, or a return to the first list would open them again.
+  if (byHand && byHand.list !== list) setByHand(null);
   const openIds =
     byHand?.list === list ? byHand.ids : shown.openId ? [shown.openId] : [];
 
@@ -294,11 +300,7 @@ function CapabilityList({ map, states }: CapabilityMapProps) {
                 record={row}
                 related={row.related.flatMap((id) => byId.get(id) ?? [])}
                 hrefOf={(id) =>
-                  capabilitiesHref(
-                    pathname,
-                    showCapabilities(records, search, { ...view, record: id })
-                      .view,
-                  )
+                  capabilitiesHref(pathname, relatedView(shown, id))
                 }
                 onOpen={openRelated}
               />
@@ -319,12 +321,11 @@ function CapabilityList({ map, states }: CapabilityMapProps) {
           page: view.page,
           pageSize: CAPABILITIES_PAGE_SIZE,
         }}
-        onQueryChange={(next) =>
-          changeView((current) =>
-            next.q === view.q
-              ? { ...current, page: next.page, record: "" }
-              : narrowCapabilities(current, { q: next.q }),
-          )
+        onQueryChange={({ q }) =>
+          changeView((current) => searchCapabilities(current, q))
+        }
+        onPageChange={(page) =>
+          changeView((current) => ({ ...current, page, record: "" }))
         }
         emptyTitle={t("emptyTitle")}
         emptyDescription={t("emptyDescription")}

@@ -5,6 +5,8 @@ import {
   capabilitiesHref,
   capabilitiesViewFromAddress,
   narrowCapabilities,
+  relatedView,
+  searchCapabilities,
   showCapabilities,
   withoutFilters,
 } from "./capability-map";
@@ -82,6 +84,44 @@ describe("051 EARS-7 the address of «Что умеет платформа»", (
 
   it("051 EARS-3 / EARS-7: a related record among the found ones keeps the search", () => {
     expect(show({ ...read("q=one"), record: "r1" }).view.q).toBe("one");
+  });
+
+  it("051 EARS-3 / EARS-7: the link of a related record opens what a click on it opens", () => {
+    for (const from of ["", "page=2", "q=one&status=limit", "topic=broadcast"])
+      for (const id of ["r2", "r3", "r40"])
+        expect(show(relatedView(show(read(from)), id))).toEqual(
+          show({ ...read(from), record: id }),
+        );
+  });
+
+  it("051 EARS-3: the links of related records run no search of their own", () => {
+    let searches = 0;
+    const shown = showCapabilities(
+      records,
+      (query) => {
+        searches++;
+        return search(query);
+      },
+      read("q=one"),
+    );
+    for (const { id } of records) relatedView(shown, id);
+    expect(searches).toBe(1);
+  });
+
+  it("051 EARS-7: a search for the same text keeps the page and the open record", () => {
+    const view = read("q=эфир&page=2&record=r40");
+    for (const text of ["эфир", "эфир ", " эфир"])
+      expect(searchCapabilities(view, text)).toBe(view);
+    const long = read(`q=${"эфир ".repeat(60)}`);
+    expect(searchCapabilities(long, `${"эфир ".repeat(60)} `)).toBe(long);
+  });
+
+  it("051 EARS-7: a search for another text starts at page 1 with no record", () => {
+    const view = read("q=эфир&status=limit&page=2&record=r40");
+    expect(searchCapabilities(view, "запись ")).toEqual(
+      read("q=запись&status=limit"),
+    );
+    expect(searchCapabilities(view, "")).toEqual(read("status=limit"));
   });
 });
 

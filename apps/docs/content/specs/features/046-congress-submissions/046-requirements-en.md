@@ -56,6 +56,12 @@ This amendment overrides «the last change» in the list row of EARS-11, and wit
 
 The list row of EARS-11 shows, after the kind, in one neuter form for every kind, «изменено {дата}» from the last change for a `draft`, «отозвано {дата}» from the status change for `withdrawn`, and «отправлено {дата}» from the send moment (`submittedAt`) for every other status — `submitted`, `in_review`, `accepted`, `rejected`, `needs_revision`; the date is the viewer's local day, as in «Two clocks in the section».
 
+## Production amendment — every staff role reads «Что умеет платформа» (2026-12-23, #4906)
+
+This amendment adds one entry to the committee navigation of EARS-31, whose text says «nothing else»; the server refusals of EARS-26 and every other handler are unchanged, and the running-production text is retained in EARS-31 below. The product owner decided in #4906 that the functional map lives in the platform for the whole team. Production keeps the baseline until the section of 051 (EARS-1) is released; that slice also updates the navigation scenario of `046-scenarios.feature`.
+
+- **EARS-31 navigation amended** (`realizes: US-10`) — THE SYSTEM SHALL show a principal holding only `congress-program-committee`, bound to an event or not, «Что умеет платформа» (051 EARS-1) as the last navigation entry after its «Заявки» entries, and SHALL serve it `/capabilities`. The entry is never a landing: a member with no bound event keeps the refusal on the admin landing, with this one entry in the navigation.
+
 ## Outcomes
 
 - A registered congress participant signs in to the doctor storefront with the emailed code and, in «Мои заявки на Конгресс», prepares and sends any number of submissions of three kinds — oral talk, poster, abstracts — at different times, while each kind's intake is open.

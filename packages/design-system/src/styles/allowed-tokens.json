@@ -414,6 +414,7 @@
     "--text-xs",
     "--tracking-display",
     "--tracking-eyebrow",
+    "--tracking-heading",
     "--tracking-micro",
     "--tracking-numeric",
     "--tracking-title",

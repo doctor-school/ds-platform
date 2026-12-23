@@ -24,9 +24,14 @@ export interface FeedProjectCardData {
   partnerName: string | null;
 }
 
-/** 030 EARS-11 — a catalog item as the project card, linking to `/projects/{slug}`. */
+/**
+ * 030 EARS-11 — a catalog item as the project card, linking to `/projects/{slug}`.
+ * `partner: false` leaves the partner line out: on a partner's own page it says
+ * nothing new (032 EARS-17).
+ */
 export function projectFeedCard(
   item: PublicProjectCatalogItem,
+  { partner = true }: { partner?: boolean } = {},
 ): FeedProjectCardData {
   return {
     kind: "project",
@@ -37,7 +42,7 @@ export function projectFeedCard(
     stage: item.stage,
     stageNote: item.stageNote,
     outputs: item.outputs,
-    partnerName: item.investor?.title ?? null,
+    partnerName: partner ? (item.investor?.title ?? null) : null,
   };
 }
 

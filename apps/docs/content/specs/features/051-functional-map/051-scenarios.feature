@@ -105,25 +105,34 @@ Feature: 051 — Functional map in the admin
       | repeats the id of another record                |
       | says «Работает» and names a file that is absent |
       | says «Нельзя» and carries an Issue              |
+      | says «Работает» and not how to check it live    |
       | points to a related record that does not exist  |
       | spells the address of the doctor site itself    |
 
   @rule @EARS-11
-  Scenario Outline: A pull request that leaves the map stale is refused
+  Scenario Outline: A pull request that closes or removes what a record names is refused
     Given a pull request that <change> and changes no record
     Then the check refuses it and names the records to update
 
     Examples:
-      | change                                                             |
-      | closes an Issue a record still names                               |
-      | moves a source file a record still names                           |
-      | has a real Product note and touches a record's source file         |
+      | change                                     |
+      | closes an Issue a record still names       |
+      | deletes a source file a record still names |
+      | moves a source file a record still names   |
 
   @rule @EARS-11
-  Scenario: A visible change that the map need not mention passes with a reason
-    Given a pull request with a real Product note that changes no record
-    When its description gets the line "functional-map: none — <reason>" with a real reason
-    Then the check passes
+  Scenario: A source file lost on main does not refuse an unrelated pull request
+    Given a record names a source file that is no longer on main
+    When a pull request that touches neither the file nor the record is checked
+    Then the check does not refuse it
+    And the nightly check reports the record in the one tracking Issue
+
+  @rule @EARS-11
+  Scenario: A visible change that leaves the map alone gets a warning
+    Given a pull request with a real Product note that touches a record's source file and changes no record
+    Then the check warns, names that record and does not refuse the pull request
+    When the description gets the line "functional-map: none — <reason>" with a real reason
+    Then the warning is gone
 
   @rule @EARS-4 @EARS-12
   Scenario Outline: The state of unfinished work follows its Issue
@@ -154,6 +163,20 @@ Feature: 051 — Functional map in the admin
       | fails                           |
       | takes longer than two minutes   |
       | returns only some of the Issues |
+
+  @rule @EARS-12
+  Scenario Outline: No end of the reading job stops a later job
+    Given the job that reads the Issue states <end>
+    When the image workflow of a commit on main runs
+    Then the images are built and verified and the digest manifest of the commit is recorded
+    And the run is successful and the release gate accepts the commit
+
+    Examples:
+      | end          |
+      | fails        |
+      | is cancelled |
+      | is skipped   |
+      | times out    |
 
   @rule @EARS-12
   Scenario: A record that names a closed Issue is called out of date

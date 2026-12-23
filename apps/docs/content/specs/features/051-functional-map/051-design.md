@@ -1,6 +1,6 @@
 ---
 title: "051 — Functional map in the admin (Design)"
-description: "The data package behind «Что умеет платформа», its in-memory search and the admin page on AdminDataList; how each staff role gets the entry without a new landing; the pull-request check that stops a stale record; how the states of unfinished work are read from Issues before the image build without being able to stop a release; what the mechanism does not catch; delivery slices."
+description: "The data package behind «Что умеет платформа», its in-memory search and the admin page on AdminDataList; how each staff role gets the entry without a new landing; the pull-request check that stops or points out a stale record; the production check of the first content; how the states of unfinished work are read from Issues before the image build without being able to stop a release; what the mechanism does not catch; delivery slices."
 slug: 051-functional-map
 lang: en
 ---
@@ -16,8 +16,8 @@ flowchart LR
   S --> P
   P --> B["apps/admin static page /capabilities"]
   B --> F["search, filters, paging in the browser"]
-  G["product-note guard on each PR"] -.->|refuses a stale record| C
-  N["nightly link-sweep.yml"] -.->|reports a record with a closed Issue| C
+  G["product-note guard on each PR"] -.->|"(a), (b) refuse; (c) warns"| C
+  N["nightly link-sweep.yml"] -.->|reports a closed Issue or a lost source file| C
 ```
 
 ## Package `packages/capabilities` (`@ds/capabilities`)
@@ -35,7 +35,7 @@ Only `apps/admin` imports it. It joins `NON_UI_PACKAGE_RE` in `tools/lint/lib/ch
 | `src/issue-states.json` | Snapshot of Issue states; committed as `{}` and replaced only inside the image build                                                                                               |
 | `README.md`             | Content rules, taken from the trial's brief: plain Russian, one question per record, two records for half-ready behaviour, and what a public repository must not say (Constraints) |
 
-A record: `id`, `topic`, `place[]`, `question`, `state` (`works` \| `limit` \| `missing`), `answer`, `steps?`, `warning?`, `words[]`, `related[]`, `help?`, `source { rules[], code[], issue? }`. Code paths carry no line numbers.
+A record: `id`, `topic`, `place[]`, `question`, `state` (`works` \| `limit` \| `missing`), `answer`, `steps?`, `warning?`, `words[]`, `related[]`, `help?`, `source { rules[], code[], issue?, live_check? }`. Code paths carry no line numbers. `live_check` says in one sentence how to see the behaviour live; it is required for `works` and `limit`, and like the rest of `source` it never leaves the package. The file is public, so the content rules apply to it too.
 
 | Stored `state` | `source.issue` | Snapshot     | Shown                                              |
 | -------------- | -------------- | ------------ | -------------------------------------------------- |
@@ -51,7 +51,7 @@ Page note for an empty snapshot: «Сейчас не видно, какие из
 
 The records use tokens for the doctor site's label and host. At the cut-over (#4293) `places.ts` is the only file to change.
 
-**Tests** (EARS-10): the package's own Vitest checks the schema, references, tokens and that every cited path exists.
+**Tests** (EARS-10): the package's own Vitest checks the schema, references and tokens. That a cited file exists is checked by the helper `tools/lint/lib/capability-map.ts`, called from `product-note-lint.ts`, and only for the records the pull request adds or changes. A package test over all records would let two pull requests, each green alone, break `main` for everybody; the nightly report finds that case.
 
 ## Search
 
@@ -71,27 +71,30 @@ Address (EARS-7): `q`, `status`, `place`, `topic`, `page`, `record`, written wit
 
 `apps/admin/lib/admin-access.ts`:
 
-- `adminNavItems` appends the entry for any principal with a staff role; an unreadable session still gets nothing.
-- `canAccessPath` admits `/capabilities` for the same principals.
+- `AdminAccess` gains `staff: boolean`: the session holds any of the module's five role keys. `NO_ACCESS` has `false`. The field is needed because today a registrar or a committee member with no bound event yields the same value as an unreadable session.
+- `adminNavItems` appends the entry, and `canAccessPath` admits `/capabilities`, when `staff` is true.
 - `landingRedirect` picks the first item **other than** this one. Without that, a registrar with no event would be sent here instead of seeing the refusal.
 
 No endpoint, `@Authz` row or IdP role changes. The slice updates the scenarios and step definitions of 044, 046 and 049 that say the navigation shows "only" the role's own entries.
 
 ## A pull request answers for the map (EARS-11)
 
-The check is a third part of `tools/lint/product-note-lint.ts`, with its helper in `tools/lint/lib/`. That guard already re-runs on a body edit and in `pr:preflight`, so there is no new guard, CI step or policy row.
+The check is a third part of `tools/lint/product-note-lint.ts` and uses the helper `tools/lint/lib/capability-map.ts` of slice 1. That guard already re-runs on a body edit and in `pr:preflight`, so there is no new guard, CI step or policy row.
 
-| Case | Condition                                                                                                                                        | Way out                                                               |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| (a)  | `closesRefs` of the title and body contains an Issue a record in the checkout still names                                                        | Update the record                                                     |
-| (b)  | A path named by a record does not exist in the checkout                                                                                          | Update the path, and the answer if it changed                         |
-| (c)  | `extractNote` + `noteIsReal` find a real Product note, no file under `packages/capabilities/content/` changed, and there is no valid reason line | Update the map, or `functional-map: none — <reason>` (`isRealReason`) |
+| Case | Result  | Condition                                                                                                                                        | Way out                                                               |
+| ---- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| (a)  | refuses | `closesRefs` of the title and body contains an Issue a record in the checkout still names                                                        | Update the record                                                     |
+| (b)  | refuses | A file this PR deletes, or the old path of one it renames (the PR's own file list: `changeType`, `previousPath`), is still named by a record     | Update the path, and the answer if it changed                         |
+| (c)  | warns   | `extractNote` + `noteIsReal` find a real Product note, no file under `packages/capabilities/content/` changed, and there is no valid reason line | Update the map, or `functional-map: none — <reason>` (`isRealReason`) |
 
-The PR template gets the line under `## Delivery evidence`; `MACHINE_MARKER_LINE_RE` already recognises it. In case (c) the message lists the records whose cited files the PR touches.
+The PR template gets the line under `## Delivery evidence`; `MACHINE_MARKER_LINE_RE` already recognises it. The PR's own list, not a missing file in the checkout, decides (b), so a path lost on `main` never refuses an unrelated PR or a hotfix. In case (c) the message lists the records whose cited files the PR touches.
 
 **Why the Product note is the trigger.** Of 210 merged PRs (#4563…#4970, 2026-12-08…22) 70 had a real Product note, 6 a public note, and 32 touched a cited file. The public note misses every admin change. Cited files as a second trigger would add 5 PRs, so they only select the hint.
 
-**Severity: BLOCK from the first day.** ADR-0007 §2.6 starts a guard at WARN unless a mandate asks otherwise. The mandate is the acceptance criterion of #4906, "stays current by a defined mechanism" (precedents #4802, #3345). One false positive demotes it to WARN.
+**Severity.** ADR-0007 §2.6: "A new guard lands as WARN v1, unless a documented security mandate requires hard failure from day one". There is no security mandate here.
+
+- **(a) and (b) refuse from the first day — a declared deviation.** Both are deterministic: a number or a path is in a record or it is not, and there is nothing to calibrate. They extend `product-note`, which already blocks for the public note. Tracked as a line in `DEBT.md` (2026-12-23, spec 051); the PR of the slice names it under `Deviations:`. One confirmed false positive demotes the case to WARN, as §2.6 says.
+- **(c) is WARN**, through the guard's own `warn()`: an annotation, exit 0. **Promotion criterion:** four weeks of PR runs after the slice merges with zero confirmed false positives, where a false positive is a warning on a change that no record describes and no question of the two topics asks about. It is judged at the regular WARN sweep. Because the warning exits 0 inside a blocking guard, §2.6's "real signal" is shown by the printed findings; the promotion PR turns `warn()` into a failure. The same `DEBT.md` line records this.
 
 ## States from the Issues (EARS-12)
 
@@ -120,36 +123,53 @@ sequenceDiagram
   B->>B: docker build — with the snapshot, or with the committed {}
 ```
 
-- `capability-states` is a separate job with the same `if` as `plan`, `contents`, `issues` and `pull-requests` read permissions only, `timeout-minutes: 2` and `continue-on-error: true`. It is not a step of `build`: that job holds the registry push token and runs no repository code.
-- `build` gets `needs: [plan, capability-states]` and `if: ${{ !cancelled() && needs.plan.result == 'success' }}`, so a failed, timed-out or skipped reading job does not skip it.
+- `capability-states` is a separate job with the same `if` as `plan` and `contents`, `issues` and `pull-requests` read permissions only. It is not a step of `build`: that job holds the registry push token and runs no repository code.
 - The download step runs for the `admin` image only and is `continue-on-error`. No other image changes.
 - The snapshot is all or nothing. A partial read uploads nothing, and the package treats a file that fails its schema as empty. A wrong «В работе» or a missing "closed" is worse than the page note.
 - The snapshot has sorted keys and no timestamp, so the admin digest changes only when a state does (#3701).
-- `tools/ci/runtime-images-workflow.test.mjs` pins the timeout, `continue-on-error`, the `if` of `build` and the absence of secrets in the new job.
 
-Cost to a release: normally seconds, beside `plan`; at worst two minutes from the start of the job.
+**No end of this job may touch a release.** Three things can carry its failure further, and each is closed:
 
-**Nightly report.** A second job in `link-sweep.yml` runs the same script in report mode and lists the records that name a closed Issue in one tracking Issue, using the pattern of the job already there.
+1. _Later jobs._ A job without a status function in its `if` has an implicit `success()` over its whole chain of needs, so a condition on `build` alone would still skip `verify` and `images`. All three get their own, naming only the jobs they really need:
+
+   | Job      | `needs`                     | `if`                                                                                                                                                                |
+   | -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `build`  | `[plan, capability-states]` | `${{ !cancelled() && needs.plan.result == 'success' }}`                                                                                                             |
+   | `verify` | `[plan, build]`             | `${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' }}`                                                                          |
+   | `images` | `[plan, build, verify]`     | `${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.verify.result == 'success' && needs.plan.outputs.push == 'true' }}` |
+
+   `build` waits for `capability-states` and never reads its result. `!cancelled()` keeps today's behaviour when the whole run is cancelled.
+
+2. _The conclusion of the run._ `stage.yml` starts only after a run that concluded `success`, and `selectImagesRun` in `tools/deploy/lib/registry.mjs` refuses any other. So the job ends green by itself in the expected failures: the checkout and the read have `timeout-minutes: 1` each, the upload too, and every step is `continue-on-error: true`. The job adds `continue-on-error: true` and `timeout-minutes: 5` as the backstop.
+3. _Its own check-run._ `tools/deploy/ci-gate.mjs` counts every check-run of the commit, and a job that is red under `continue-on-error` may still leave a red one. The gate drops the check-run `capability-states` of this workflow by name, as it already drops the bookkeeping workflows: it tests nothing about the commit. Every other job of the workflow keeps gating.
+
+**Proof in the implementing PR (V-8).** The conditions rest on GitHub's documented rules and have not been run. The PR carries the label `stage-slot`, so that `images` runs, and temporary commits force each end of the job: failed, timed out, cancelled, skipped. For each the PR links the run and shows the reading job's result, green `build`, `verify` and `images`, the `images-<sha>.json` artifact, the run's conclusion `success` and the answer of `ci-gate`. If one of them does not hold, the slice does not merge. `tools/ci/runtime-images-workflow.test.mjs` then pins the three conditions, the limits and the absence of secrets in the job; the `ci-gate` test pins the name.
+
+Cost to a release: normally seconds, beside `plan`; at worst five minutes from the start of the job, plus GitHub's wait for its runner.
+
+**Nightly report.** A second job in `link-sweep.yml` runs the same script in report mode and lists the records that name a closed Issue or a source file that is no longer there in one tracking Issue, using the pattern of the job already there.
 
 ## What this does not catch
 
-- A visible change whose Product note is `none`, or whose reason line is untrue; a wrong text over a right path. Mode (a) review is the only control.
+- A visible change whose Product note is `none`, whose reason line is untrue, or whose author ignores the warning of case (c); a wrong text over a right path. Mode (a) review is the only control.
 - «Пока нет» after somebody files an Issue for it: nothing links the two until a record names the Issue.
-- A function switched off by production configuration.
+- A function that production configuration switches off after its record was checked.
 - Issue states between two builds of `main`; a rolled-back image shows the states of its own build.
 - Work with neither a claim nor a closing pull request, or a claim older than three days with no such pull request: shown as «В планах».
 - A finished session that posts no stop-state: «В работе» for up to three days.
 
 ## First content
 
-Import the 258 trial records and correct on the way: `rule` → `limit`; `in_work` and `planned` → `missing` with the Issue; `event-date-range` is planned with no Issue, so «Пока нет» unless one exists; `event-program-constructor` is absent but names #4610, so drop the number; five records cite only `ru.json` and need the source file; `doctor-site-address` has no source and uses the place tokens; ten `works` answers begin with «Нет» and are re-read against EARS-4. Drop `live_check`, `confidence` and `area`. Then V-7.
+Import the 258 trial records and correct on the way: `rule` → `limit`; `in_work` and `planned` → `missing` with the Issue; `event-date-range` is planned with no Issue, so «Пока нет» unless one exists; `event-program-constructor` is absent but names #4610, so drop the number; five records cite only `ru.json` and need the source file; `doctor-site-address` has no source and uses the place tokens; ten `works` answers begin with «Нет» and are re-read against EARS-4. Move `live_check` into `source` (184 of the 185 `works` and `rule` records have it; write the missing one), and drop `confidence` and `area`.
+
+**Production check (V-7), before the section merges.** The commit is that of the newest production Deployment with status `success`. For each of the 185 records: read its source files at that commit, then follow `live_check` on the live site or in the live admin if that changes nothing. Where it would create, change or send something, drive it on the stand. A record that does not hold is corrected or gets another state. The PR carries the commit and a table: record, live or stand, result. Later content PRs do the same for the records they add or change; the package README says so.
 
 ## Delivery slices
 
-| Slice                                  | EARS           | Touch set                                                                                                                                         | Blocked by |
-| -------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| **The section with its first content** | EARS-1…EARS-10 | `packages/capabilities`, `apps/admin` page, `admin-access.ts`, `AdminDataList` / FilterBar additions, `change-tier.ts`, 044 / 046 / 049 scenarios | —          |
-| **A pull request answers for the map** | EARS-11        | `product-note-lint.ts` and helper, guard tests, PR template                                                                                       | Slice 1    |
-| **States from the Issues**             | EARS-12        | `tools/ci/capability-states.mjs`, `runtime-images.yml` and its test, `link-sweep.yml`                                                             | Slice 1    |
+| Slice                                  | EARS           | Touch set                                                                                                                                                                                                                            | Blocked by |
+| -------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| **The section with its first content** | EARS-1…EARS-10 | `packages/capabilities`, `apps/admin` page, `admin-access.ts`, `AdminDataList` / FilterBar additions, `change-tier.ts`, `capability-map.ts` with its call in `product-note-lint.ts`, 044 / 046 / 049 scenarios; the production check | —          |
+| **A pull request answers for the map** | EARS-11        | `product-note-lint.ts`, `capability-map.ts`, guard tests, PR template                                                                                                                                                                | Slice 1    |
+| **States from the Issues**             | EARS-12        | `tools/ci/capability-states.mjs`, `runtime-images.yml`, `ci-gate.mjs` and their tests, `link-sweep.yml`; the proof runs                                                                                                              | Slice 1    |
 
 Slices 2 and 3 are independent of each other. #4293 needs one line in its cut-over list: change the doctor site in `packages/capabilities/src/places.ts`.

@@ -11,7 +11,7 @@ Requirements: [`045-requirements-en.md`](./045-requirements-en.md).
 
 ## Page composition
 
-Both routes reuse the Academy shell (`academy-home.dc.html` header/footer, as-is) and stack, under it, the sticky demo plaque (EARS-11), then the screen-specific units vendored from `academy-partners.dc.html` (public) and `academy-investor-cabinet.dc.html` (cabinet), recomposed into one canvas `academy-index-demo.dc.html` with the `screen` prop. No route owns its own header/footer markup — both mount the shared `apps/portal` layout shell.
+Both routes reuse the Academy shell (`academy-home.dc.html` header/footer, as-is) and stack, under it, the sticky demo plaque (EARS-11), then the screen-specific units vendored from the former `academy-partners.dc.html`, now `archive/archive-academy-partners-v1.dc.html` (public) and `academy-investor-cabinet.dc.html` (cabinet), recomposed into one canvas `academy-index-demo.dc.html` with the `screen` prop. No route owns its own header/footer markup — both mount the shared `apps/portal` layout shell.
 
 ```mermaid
 flowchart LR

@@ -58,16 +58,18 @@
       "remotePath": "project/academy-material.dc.html"
     },
     "academy-partner.dc.html": {
-      "sha256": "eab2508165cc2b67ff234ec88e173fb387fcce728d990a24410cb4c1c685a8bd",
-      "pulledSha256": "553f0abeda7b17db6d5df2bd73d740799b61d6388d8ab2f1d0cc4763ac0821a0",
-      "pulledAt": "2026-12-02T11:07:34.625Z",
-      "remotePath": "project/academy-partner.dc.html"
+      "sha256": "3c36367fe73c900a57f30a25483cf15935ab19c08e34f04454f1c1e956942b7b",
+      "pulledSha256": "2dfdb9db420ace1b0995af1d873c8fddfec5b974b21495388c461d55448a117f",
+      "pulledAt": "2026-12-23T06:19:31.927Z",
+      "remotePath": "project/academy-partner.dc.html",
+      "note": "032 Stage A 2026-12-23 (#1823) on board v1798000564-ff43; pulled at board v1798005934-9b98"
     },
     "academy-partners.dc.html": {
-      "sha256": "62a4bf12dd3c9665608205e402adf4c028b5ed9f91959eba2e4958d77f3c058b",
-      "pulledSha256": "e184b4e2749cbb89f2d8d6230bac3bcc989097fba79d84392c62ada232ef682a",
-      "pulledAt": "2026-12-02T11:07:34.784Z",
-      "remotePath": "project/academy-partners.dc.html"
+      "sha256": "9f6b25e66fb64716ed6897ae77bfa6059a5d294dfe74e8684b10eea90ce19b95",
+      "pulledSha256": "12cb62633eeeb91ed64938f21f775cf0d9ac9656bd66bfde90d2ea63bda9bb60",
+      "pulledAt": "2026-12-23T06:19:28.448Z",
+      "remotePath": "project/academy-partners.dc.html",
+      "note": "032 Stage A 2026-12-23 (#1823) on board v1798000564-ff43; pulled at board v1798005934-9b98"
     },
     "academy-project.dc.html": {
       "sha256": "61674a6266fa1b379288a28606df6ea38d59c8166780eded30997e3ed2961b2b",
@@ -94,6 +96,18 @@
       "pulledSha256": "d81fdb4450274f10cac90a82f23c2d2cb97e5a1ce9f9bd9bf015e07e176f3223",
       "pulledAt": "2026-12-02T11:07:35.550Z",
       "remotePath": "project/account-profile.dc.html"
+    },
+    "archive/archive-academy-partner-v1.dc.html": {
+      "sha256": "eab2508165cc2b67ff234ec88e173fb387fcce728d990a24410cb4c1c685a8bd",
+      "pulledAt": "2026-12-23T06:19:30.085Z",
+      "remotePath": null,
+      "note": "archived 2026-12-23 (#1823): superseded by academy-partner.dc.html (cards, no ranking); bytes = the 2026-12-02 pull of project/academy-partner.dc.html with its control-state stamp, not re-pulled"
+    },
+    "archive/archive-academy-partners-v1.dc.html": {
+      "sha256": "62a4bf12dd3c9665608205e402adf4c028b5ed9f91959eba2e4958d77f3c058b",
+      "pulledAt": "2026-12-23T06:19:26.503Z",
+      "remotePath": null,
+      "note": "archived 2026-12-23 (#1823): superseded by academy-partners.dc.html (cards, no ranking); bytes = the 2026-12-02 pull of project/academy-partners.dc.html with its control-state stamp, not re-pulled"
     },
     "archive/archive-auth-v1.dc.html": {
       "sha256": "1bdd6860724481d8461e0c72c21f84076ba24d7cc627e3664b420749d2337def",

@@ -14,6 +14,7 @@
 //
 // The files run as shipped except for what a runner cannot have: public
 // certificates (internal CA instead), ports 80/443, the admin port and upstreams.
+// The ACME logger alone also emits debug events through the shipped filter.
 
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -68,6 +69,12 @@ function runnable(text, ports) {
       `http_port ${ports.http}`,
       `https_port ${ports.https}`,
       "admin off",
+      // CertMagic v0.25.6 logs an unknown challenge at debug level.
+      "log challenge_probe {",
+      "  include tls.issuance.acme",
+      "  level DEBUG",
+      "  import masked_log_format",
+      "}",
       "skip_install_trust",
       // The internal CA issues every certificate; the ACME issuer behind it is
       // never asked for one, but only with it does Caddy handle ACME challenges.

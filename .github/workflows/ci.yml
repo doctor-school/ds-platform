@@ -2032,7 +2032,7 @@ jobs:
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
 
-      # ─ session store ─ the production image (data-prod compose `redis`).
+      # ─ session store ─ matches dev and stage. Production is tracked in #4976.
       - name: Start Redis
         run: docker run -d --name ds-redis --network host redis:7.4.12-alpine
       - name: Wait for Redis to be ready

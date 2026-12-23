@@ -14,7 +14,7 @@
 //
 // The files run as shipped except for what a runner cannot have: public
 // certificates (internal CA instead), ports 80/443, the admin port and upstreams.
-// The ACME logger alone also emits debug events through the shipped filter.
+// The HTTP logger emits challenge diagnostics through the shipped filter.
 
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -70,8 +70,16 @@ function runnable(text, ports) {
       `https_port ${ports.https}`,
       "admin off",
       // CertMagic v0.25.6 logs an unknown challenge at debug level.
+      // Including http removes that namespace from the default logger. Keep
+      // the reset warnings at their normal level without proxy debug payloads.
+      "log proxy_probe {",
+      "  include http.handlers",
+      "  import masked_log_format",
+      "}",
       "log challenge_probe {",
-      "  include tls.issuance.acme",
+      // The HTTP app owns the issuer logger for global cert_issuer directives.
+      "  include http",
+      "  exclude http.handlers http.log http.auto_https http.stdlib",
       "  level DEBUG",
       "  import masked_log_format",
       "}",

@@ -39,10 +39,9 @@ describe("#4613 account match", () => {
 
   it("#4613: a contact of one open account leads to it; of two, the address is shared; of two merged into one, it is not", () => {
     const rows = {
-      users: [user("a"), user("b"), user("c", null, false)],
+      users: [user("a"), user("b")],
       contacts: [
         { userId: "a", value: "one@x.example" },
-        { userId: "c", value: "one@x.example" },
         { userId: "a", value: "two@x.example" },
         { userId: "b", value: "two@x.example" },
       ],
@@ -74,6 +73,35 @@ describe("#4613 account match", () => {
     expect(m.byAddress("gone@x.example")).toEqual(reason("account-erased"));
     expect(m.byAddress("gone.too@x.example")).toEqual(reason("account-erased"));
     expect(m.byAddress("nobody@x.example")).toEqual(reason("account-unknown"));
+  });
+
+  it("#4613: the address of a closed account never leads to another person who holds it as a contact", () => {
+    const users = [user("gone", "gone@x.example", false), user("a"), user("b")];
+    const contacts = [
+      { userId: "a", value: "gone@x.example" },
+      { userId: "gone", value: "one@x.example" },
+      { userId: "a", value: "one@x.example" },
+      { userId: "gone", value: "two@x.example" },
+      { userId: "a", value: "two@x.example" },
+      { userId: "b", value: "two@x.example" },
+    ];
+    for (const rows of [contacts, [...contacts].reverse()]) {
+      const m = matcher({ users, contacts: rows });
+      for (const { value } of contacts)
+        expect(m.byAddress(value)).toEqual(reason("account-erased"));
+    }
+  });
+
+  it("#4613: a closed and an open account with one sign-in e-mail: the open one, in either row order", () => {
+    const users = [
+      user("gone", "One@x.example", false),
+      user("a", "one@x.example"),
+    ];
+    for (const rows of [users, [...users].reverse()])
+      expect(matcher({ users: rows }).byAddress("one@x.example")).toEqual({
+        accountId: "a",
+        via: "email",
+      });
   });
 
   it("#4613: an empty value, a label and two addresses in one cell are no address", () => {

@@ -23,7 +23,7 @@ Run it after `old-platform:people`. It sends nothing and reads no letter body. O
 | `sendler_log` | the WebUser `user` | `legacy:<sendler.template_id>`; no campaign: `legacy:other` | `@dateCreated` | bounced, else delivered, else sent, else queued; `status_at = @dateChanged` |
 
 - **Subject:** `legacy:<subject>` when at least 20 different addresses received it, over `sendmail` and `maillog` together, and it has no `@`. Any other is `legacy:other`, because it can hold personal data.
-- **Recipient:** the open account that has the address as `users.email`, else the only open one that has it as a contact. Merges are followed first. A WebUser leads to its account through the crosswalk. An account is open when it is neither retired nor deactivated.
+- **Recipient:** the open account that has the address as `users.email`, else the only account that has it as a contact. Merges are followed first. An address that a closed account has, as `users.email` or as a contact, leads to nobody, even when another account has it as a contact. A WebUser leads to its account through the crosswalk. An account is open when it is neither retired nor deactivated.
 - **Carried once:** the log is append-only, so a carried letter is never changed, only the source date of its crosswalk row. A letter that stayed raw is tried again on every run.
 
 ## The report
@@ -35,7 +35,7 @@ Per source table `written + carried + notCarried = read`. `templates` lists the 
 | `no-address`        | The cell is empty or not one address.                                                                     |
 | `address-shared`    | Several open accounts have it as a contact. No pair is queued: the people import owns `merge_candidates`. |
 | `recipient-unknown` | No account has the address, or the WebUser was not carried.                                               |
-| `account-erased`    | Only a retired or deactivated account has it, and no merge leads on.                                      |
+| `account-erased`    | A retired or deactivated account has it, and no merge leads on.                                           |
 | `date-unreadable`   | The source date is outside its format.                                                                    |
 
 ## Running

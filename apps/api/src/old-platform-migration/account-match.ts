@@ -10,7 +10,7 @@ export const NO_ACCOUNT = [
   /** Several open accounts hold the address as a contact. */
   "address-shared",
   "account-unknown",
-  /** Only a closed account (retired or deactivated, no merge leads on) is known. */
+  /** A closed account (retired or deactivated, no merge leads on) holds it. */
   "account-erased",
 ] as const;
 export type NoAccount = (typeof NO_ACCOUNT)[number];
@@ -42,9 +42,10 @@ export interface AccountRows {
 
 export interface AccountMatcher {
   /**
-   * The open account whose sign-in e-mail the address is, else the only open
-   * one that holds it as a contact. Merges are followed first, so two holders
-   * merged into one account are one.
+   * The open account whose sign-in e-mail the address is, else the only
+   * account that holds it as a contact. Merges are followed first, so two
+   * holders merged into one account are one. The address of a closed account
+   * leads to nobody: never to another person who holds it too.
    */
   readonly byAddress: (value: string) => AccountMatch;
   /** The account an old user became. */
@@ -57,8 +58,14 @@ const none = (reason: NoAccount): AccountMatch => ({ accountId: null, reason });
 export function accountMatcher(rows: AccountRows): AccountMatcher {
   const open = new Map(rows.users.map((u) => [u.id, u.open]));
   const primary = new Map<string, string>();
-  for (const u of rows.users)
-    if (u.email !== null) primary.set(emailKey(u.email), rows.survivor(u.id));
+  for (const u of rows.users) {
+    if (u.email === null) continue;
+    const key = emailKey(u.email);
+    const held = primary.get(key);
+    // An open account wins over a closed one, whatever the order of the rows.
+    if (held === undefined || open.get(held) !== true)
+      primary.set(key, rows.survivor(u.id));
+  }
   const contacts = new Map<string, Set<string>>();
   for (const c of rows.contacts) {
     const key = emailKey(c.value);
@@ -72,18 +79,17 @@ export function accountMatcher(rows: AccountRows): AccountMatcher {
       const address = email(value).result;
       if (address === "") return none("no-address");
       const own = primary.get(address);
-      if (own !== undefined && open.get(own) === true)
-        return { accountId: own, via: "email" };
+      if (own !== undefined)
+        return open.get(own) === true
+          ? { accountId: own, via: "email" }
+          : none("account-erased");
       const holders = [...(contacts.get(address) ?? [])];
-      const standing = holders.filter((id) => open.get(id) === true);
-      if (standing.length === 1)
-        return { accountId: standing[0]!, via: "contact" };
-      if (standing.length > 1) return none("address-shared");
-      return none(
-        own === undefined && holders.length === 0
-          ? "account-unknown"
-          : "account-erased",
-      );
+      if (holders.length === 0) return none("account-unknown");
+      if (holders.some((id) => open.get(id) !== true))
+        return none("account-erased");
+      return holders.length === 1
+        ? { accountId: holders[0]!, via: "contact" }
+        : none("address-shared");
     },
     byOldUser: (sourceId) => {
       const target = rows.sources.get(sourceId);

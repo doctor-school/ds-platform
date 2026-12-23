@@ -71,6 +71,16 @@ The experts catalogue (`app/experts/(catalog)/`, `/experts`) is the list module
 `design-source/academy-experts.dc.html`. Its `loading.tsx` stands in the route
 group, beside the expert page and not above it.
 
+The partner page (Feature 032, `app/partners/[slug]/`) is built from the approved
+`design-source/academy-partner.dc.html`. An organisation that is not public
+answers the site's 404, so no `loading.tsx` may stand at or above this route. A
+guest causes the public reads alone. For a visitor with a session the page waits
+for the events (`@ds/events-storefront/organisation-events`) and the signed-in
+experts read, ten seconds at most: a `401` or `403` from either gives exactly the
+guest's page, which cannot be done once a part of «Мероприятия» is sent. Every
+section has its own length in the address (`projects`, `events`, `experts`). The
+page has no link to a partners catalogue until that ships (#5007).
+
 ## Commands
 
 ```bash

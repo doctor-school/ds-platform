@@ -2040,7 +2040,6 @@ export class EventsService {
       // 020 EARS-17 (#4985): this body is one and the same for a guest and a
       // signed-in user, so it names no partner to anyone; the names are
       // `eventPartners`.
-      partners: [],
       // `draft` is excluded above, so the residual states are the public subset.
       state: state as PublicEventState,
       // 014 EARS-4: the recording answer comes from the ONE canonical resolver

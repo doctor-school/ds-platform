@@ -34,7 +34,6 @@ type Event = {
   description: string;
   specialties: string[];
   speakers: Speaker[];
-  partners: { label: string }[];
   programPdfUrl?: string;
   format: "online" | "offline" | "hybrid";
   recording: Recording;
@@ -221,7 +220,7 @@ async function expectCompleteProjection(
   );
   await expectSpeakerCards(page, event.speakers);
   // 020 EARS-17 (#4985) — the public read names no partner, a guest sees no plate.
-  expect(event.partners).toEqual([]);
+  expect(event).not.toHaveProperty("partners");
   await expect(page.getByTestId("event-partners")).toHaveCount(0);
   const instant = new Date(event.startsAt);
   const zone =

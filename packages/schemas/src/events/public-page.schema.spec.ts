@@ -81,7 +81,6 @@ describe("EventPageView economy facts", () => {
     description: "О чём эфир",
     speakers: [],
     specialties: ["Кардиология"],
-    partners: [],
     state: "published",
     recording: {
       state: "preparing",
@@ -103,6 +102,15 @@ describe("EventPageView economy facts", () => {
     const parsed = EventPageViewSchema.parse(base);
     expect(parsed.nmo).toBe(true);
     expect(parsed.pulCost).toBe(250);
+  });
+
+  it("020 EARS-17: the public event read has no partners field, so a name handed to it is dropped", () => {
+    const parsed = EventPageViewSchema.parse({
+      ...base,
+      partners: [{ label: "Фарм-партнёр" }],
+    });
+    expect(parsed).not.toHaveProperty("partners");
+    expect(JSON.stringify(parsed)).not.toContain("Фарм-партнёр");
   });
 
   it("020 EARS-4.1: a zero Pul cost is valid — it is the free-for-the-doctor reading", () => {
@@ -140,7 +148,6 @@ describe("EventPageView social proof and viewers count", () => {
     description: "О чём эфир",
     speakers: [],
     specialties: [],
-    partners: [],
     state: "ended",
     recording: {
       state: "preparing",

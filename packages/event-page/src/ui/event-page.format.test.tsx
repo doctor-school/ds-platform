@@ -98,7 +98,6 @@ const BASE: EventPageView = {
   description: "Разбор клинического случая.",
   speakers: [],
   specialties: [],
-  partners: [],
   state: "published",
   recording: {
     state: "preparing",

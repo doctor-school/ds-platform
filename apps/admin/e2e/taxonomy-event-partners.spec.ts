@@ -298,7 +298,7 @@ test.describe("#4609 — an event's partners in the live admin", () => {
       return { status: response.status, body: await response.text() };
     }, event.id);
     expect(publicPage.status).toBe(200);
-    expect(JSON.parse(publicPage.body)).toMatchObject({ partners: [] });
+    expect(JSON.parse(publicPage.body)).not.toHaveProperty("partners");
     expect(publicPage.body).not.toContain(first.title);
     expect(publicPage.body).not.toContain(second.title);
   });

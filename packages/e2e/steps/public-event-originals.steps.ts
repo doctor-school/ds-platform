@@ -262,7 +262,9 @@ async function createEvent(
     expect(read.status()).toBe(200);
     // #4985 — the event has a partner, and the public read names nobody.
     expect(await read.text()).not.toContain(state.partner!.title);
-    expect(await read.json()).toMatchObject({
+    const body: unknown = await read.json();
+    expect(body).not.toHaveProperty("partners");
+    expect(body).toMatchObject({
       id,
       title: event.title,
       state: lifecycle,
@@ -273,7 +275,6 @@ async function createEvent(
           credentials: state.expert!.credentials,
         }),
       ],
-      partners: [],
     });
   }
   return event;

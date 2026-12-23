@@ -364,7 +364,7 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   `cancellation` (public text + the replacement only while it is
   `published`/`live`/`ended`) — and projects the publish-safe
   allow-list `PublicEventPage`, mapping the internal `regalia` to the public
-  `credentials`, always answering `partners: []` (020 EARS-17, #4985), and
+  `credentials`, carrying no partner field (020 EARS-17, #4985), and
   omitting `programPdfUrl` when absent), `eventPartners()` (020 EARS-17, #4985:
   the active `event_organisations` links whose organisation is publicly displayed,
   as `partners[].label`, the primary one first, then by title; served only to a

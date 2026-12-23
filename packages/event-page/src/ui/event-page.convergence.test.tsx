@@ -86,10 +86,6 @@ const ENDED: EventPageView = {
   description: "Разбор клинического случая.",
   speakers: [],
   specialties: [],
-  partners: [
-    { label: "Партнёр А" },
-    { label: "Партнёр Б" },
-  ] as EventPageView["partners"],
   state: "ended",
   recording: {
     state: "montage",
@@ -148,9 +144,13 @@ beforeEach(() => {
 describe.each(Object.entries(HOSTS))(
   "wave-3 PR 3.2 convergences on the %s mount",
   (_host, config) => {
-    // `ENDED` still carries names in the public read's `partners`, as an api of
-    // the previous release would answer: the page must not take them from there.
     it("020 EARS-17 (#4985): a guest's HTML carries no partners plate, no mark and no partner name, and the partners read is never issued", async () => {
+      // The api would name them: only the skipped read keeps the guest without.
+      partnersApi.mockResolvedValue(
+        Response.json({
+          partners: [{ label: "Партнёр А" }, { label: "Партнёр Б" }],
+        }),
+      );
       const html = await renderPage(config);
       expect(html).toContain(ENDED.title);
       expect(html).not.toContain('data-testid="event-partners"');

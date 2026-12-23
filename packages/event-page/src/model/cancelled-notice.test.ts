@@ -19,7 +19,6 @@ const CANCELLED: EventPageView = {
   description: "Разбор клинических случаев.",
   speakers: [],
   specialties: [],
-  partners: [],
   state: "cancelled",
   recording: {
     state: "preparing",

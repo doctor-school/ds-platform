@@ -78,7 +78,6 @@ const EVENT: EventPageView = {
   description: "Разбор клинического случая.",
   speakers: [],
   specialties: ["Травматология и ортопедия"],
-  partners: [],
   state: "published",
   recording: {
     state: "preparing",

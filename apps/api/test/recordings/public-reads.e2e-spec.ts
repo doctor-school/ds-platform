@@ -69,7 +69,6 @@ interface PublicPageBody {
   description: string;
   speakers: { source: string; name: string }[];
   specialties: string[];
-  partners: { label: string }[];
   programPdfUrl?: string;
   state: string;
   recording: {
@@ -294,10 +293,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         durationMin: 90,
         description: "Три реальных случая — от выбора техники до реабилитации.",
         specialties: ["Травматология", "Ортопедия"],
-        // #4985 — the event has a partner; the public read names nobody.
-        partners: [],
         state: "ended",
       });
+      // 020 EARS-17 (#4985) — the event has a partner; the public read names
+      // nobody.
+      expect(body).not.toHaveProperty("partners");
+      expect(JSON.stringify(body)).not.toContain("Фарм-партнёр");
       // The start instant is the canonical UTC ISO-8601 value every surface
       // renders in МСК — present and parseable, never a pre-formatted string.
       expect(Number.isNaN(Date.parse(body.startsAt))).toBe(false);

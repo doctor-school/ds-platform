@@ -598,7 +598,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
 
       for (const body of await publicBodies(event.slug)) {
-        expect(JSON.parse(body)).toMatchObject({ partners: [] });
+        expect(JSON.parse(body)).not.toHaveProperty("partners");
         for (const name of ["Яблоко", "Альфа", "Скрытое", "Черновик", "Снятая"])
           expect(body).not.toContain(`${name} `);
       }

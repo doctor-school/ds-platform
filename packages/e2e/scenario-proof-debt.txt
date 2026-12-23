@@ -705,3 +705,10 @@
 050 | The old list stays while the new one is read | #4828
 050 | Typing does not fill the browser history | #4828
 050 | Values of one facet widen and different facets narrow | #4824
+051 | A failed read leaves the image workflow green | #4981
+051 | A pull request that closes or removes what a record names is refused | #4980
+051 | A record that names a closed Issue is called out of date | #4981
+051 | A release does not wait for GitHub states | #4981
+051 | A source file lost on main does not refuse an unrelated pull request | #4980
+051 | A visible change that leaves the map alone gets a warning | #4980
+051 | The state of unfinished work follows its Issue | #4981

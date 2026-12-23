@@ -23,8 +23,14 @@ Run it after `old-platform:people`. It sends nothing and reads no letter body. O
 | `sendler_log` | the WebUser `user` | `legacy:<sendler.template_id>`; no campaign: `legacy:other` | `@dateCreated` | bounced, else delivered, else sent, else queued; `status_at = @dateChanged` |
 
 - **Subject:** `legacy:<subject>` when at least 20 different addresses received it, over `sendmail` and `maillog` together, and it has no `@`. Any other is `legacy:other`, because it can hold personal data.
-- **Recipient:** the open account that has the address as `users.email`, else the only account that has it as a contact. Merges are followed first. An address that a closed account has, as `users.email` or as a contact, leads to nobody, even when another account has it as a contact. A WebUser leads to its account through the crosswalk. An account is open when it is neither retired nor deactivated.
+- **Recipient:** the open account that has the address as `users.email`, else the only account that has it as a contact. Merges are followed first. An address that a closed account has, as `users.email` or as a contact, leads to nobody, even when another account has it as a contact. One exception: an open account that signs in with the address gets the letter, also when a closed account has it as a contact. A WebUser leads to its account through the crosswalk. An account is open when it is neither retired nor deactivated.
 - **Carried once:** the log is append-only, so a carried letter is never changed, only the source date of its crosswalk row. A letter that stayed raw is tried again on every run.
+
+## Known limit: a person erased before the import
+
+An erasure removes the address itself, so the import cannot see whose it was. A `sendmail` or `maillog` letter to that address then counts as `recipient-unknown`. If another account has the address, as `users.email` or as its contact, the letter goes to that other account. Mailings are not affected: they go by the old user.
+
+No such erasure exists today: its executor is not built (#816). Before the production run, check that no account was erased by value; if one was, do not run until this is solved.
 
 ## The report
 

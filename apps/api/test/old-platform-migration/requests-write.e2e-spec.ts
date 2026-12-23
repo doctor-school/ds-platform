@@ -94,9 +94,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       (
         await pool.query<{
           entity: string;
+          modified: Date;
           row: Record<string, unknown> & { id: string };
         }>(
-          `SELECT c.source_entity AS entity, c.last_run_at, to_jsonb(a) AS row
+          `SELECT c.source_entity AS entity, c.source_modified_at AS modified,
+                  c.last_run_at, to_jsonb(a) AS row
              FROM migration_crosswalk c JOIN applications a ON a.id = c.target_id
             WHERE c.target_table = 'applications' AND c.source_id LIKE $1
             ORDER BY c.source_entity, c.source_id`,
@@ -248,6 +250,40 @@ describe.skipIf(!process.env.DATABASE_URL)(
           version: (row["version"] as number) + 1,
         })),
       );
+      expect((await run()).writes).toEqual(nothingWritten);
+    });
+
+    it("#4613: a source date that moved is kept in the crosswalk row of that record alone, and the request stays as it was", async () => {
+      const load3 = (feedbackDate: string, questionDate: string) =>
+        load({
+          feedback: [
+            feedback("1", { "@dateChanged": feedbackDate }),
+            feedback("2"),
+          ],
+          questions: [
+            question("1", {
+              status: "Одобрено",
+              "Modified Date": questionDate,
+            }),
+          ],
+        });
+      await load3("Thu Jun 06 09:00:00 UTC 2024", "Mar 29, 2023 3:47 pm");
+      await run();
+      const before = await contents();
+
+      await load3("Fri Jun 07 09:00:00 UTC 2024", "Mar 30, 2023 3:47 pm");
+      expect((await run()).writes).toEqual({
+        ...nothingWritten,
+        crosswalkTouched: 2,
+      });
+      const after = await contents();
+      expect(after.map((r) => r.row)).toEqual(before.map((r) => r.row));
+      expect(after.map((r) => r.modified)).toEqual([
+        new Date("2024-06-07T09:00:00Z"),
+        new Date("2024-06-06T09:00:00Z"),
+        new Date(before[2]!.modified.getTime() + 24 * 60 * 60 * 1000),
+      ]);
+      expect(after[1]).toEqual(before[1]);
       expect((await run()).writes).toEqual(nothingWritten);
     });
 

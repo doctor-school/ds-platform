@@ -28,6 +28,12 @@ The typed `email` never leads to an account. A closed request has `status_change
 
 **A re-run** changes nothing of a carried request, because an administrator may have worked on it. One exception: an empty applicant is set when the account is found later. An erased request is neither changed nor written again.
 
+## Known limit: a person erased before the import
+
+An erasure removes the address itself, so the import cannot see whose it was. A `feedback_form_ds` request with that `email_user_base` is then carried with no applicant, and with the contact typed in the form. If another account has the address, as `users.email` or as its contact, the request goes to that other account. `support_questions` are not affected: they go by the old user.
+
+No such erasure exists today: its executor is not built (#816). Before the production run, check that no account was erased by value; if one was, do not run until this is solved.
+
 ## The report
 
 Per source table `written + carried + notCarried = read`; no value of a request is printed.

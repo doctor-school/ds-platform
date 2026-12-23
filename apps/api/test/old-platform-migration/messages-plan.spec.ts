@@ -143,7 +143,7 @@ describe("#4613 old letters: the rows", () => {
       });
   });
 
-  it("#4613: a mailing: a bounce wins over a delivery, a delivery over a send, no flag is queued", () => {
+  it("#4613: a mailing: a bounce wins over a delivery, a delivery over a send, no flag or only false ones is queued", () => {
     const { rows } = plan(
       raw({
         sendlerLog: [
@@ -151,6 +151,11 @@ describe("#4613 old letters: the rows", () => {
           mailing("2", { email_delivered: "true" }),
           mailing("3"),
           mailing("4", { email_sent: "" }),
+          mailing("5", {
+            email_sent: "false",
+            email_delivered: "false",
+            email_bounced: "false",
+          }),
         ],
       }),
     );
@@ -158,6 +163,7 @@ describe("#4613 old letters: the rows", () => {
       "bounced",
       "delivered",
       "sent",
+      "queued",
       "queued",
     ]);
     expect(rows[0]!.letter).toMatchObject({
@@ -167,7 +173,7 @@ describe("#4613 old letters: the rows", () => {
     });
   });
 
-  it("#4613: a flag that is neither true nor empty refuses the run and is not quoted", () => {
+  it("#4613: a flag that is neither true, false nor empty refuses the run and is not quoted", () => {
     const build = () =>
       buildLetters(
         raw({ sendlerLog: [mailing("1", { email_sent: "secret" })] }),

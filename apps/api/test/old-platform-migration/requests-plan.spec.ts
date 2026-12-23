@@ -20,6 +20,7 @@ const raw = (over: Partial<RawRequests>): RawRequests => ({
   bubbleUsers: [
     { "unique id": "u1", email: "One@x.example" },
     { "unique id": "u2", email: "gone@x.example" },
+    { "unique id": "u3", email: "before@x.example" },
   ],
   ...over,
 });
@@ -54,6 +55,8 @@ const accounts = accountMatcher({
     { id: "acc-1", email: "one@x.example", open: true },
     { id: "acc-2", email: null, open: true },
     { id: "acc-gone", email: "gone@x.example", open: false },
+    { id: "acc-3", email: "after@x.example", open: true },
+    { id: "acc-4", email: "before@x.example", open: true },
   ],
   contacts: [
     { userId: "acc-1", value: "shared@x.example" },
@@ -62,6 +65,7 @@ const accounts = accountMatcher({
   sources: new Map([
     ["u1", "acc-1"],
     ["u2", "acc-gone"],
+    ["u3", "acc-3"],
   ]),
   survivor: (id) => id,
 });
@@ -173,6 +177,14 @@ describe("#4613 old support requests: the applicant", () => {
     expect(of(" one@X.example")).toBe("acc-1");
     for (const nobody of ["", "(App admin)", "u1", "nobody@x.example"])
       expect(of(nobody)).toBeNull();
+  });
+
+  it("#4613: a question follows the old user, not the account that signs in with the old user's address now", () => {
+    expect(
+      applicant(
+        raw({ questions: [question("a", { Creator: "before@x.example" })] }),
+      ),
+    ).toBe("acc-3");
   });
 });
 

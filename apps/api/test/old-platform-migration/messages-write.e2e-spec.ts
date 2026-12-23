@@ -252,6 +252,27 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(after.slice(1).map((m) => m.row["person_id"])).toEqual([late, a]);
     });
 
+    it("#4613: a letter of a deactivated account goes to nobody, not to another holder of the address, and is carried after the reactivation", async () => {
+      const paused = await addAccount("paused");
+      const other = await addAccount("other");
+      await addContact(other, "paused");
+      const setDeactivated = (value: string) =>
+        pool.query(`UPDATE users SET deactivated_at = ${value} WHERE id = $1`, [
+          paused,
+        ]);
+      await setDeactivated("now()");
+      await load({ sendmail: [letter("1", at("paused"))] });
+      expect((await run()).sendmail).toMatchObject({
+        written: 0,
+        notCarried: { "account-erased": 1 },
+      });
+      expect(await contents()).toEqual([]);
+
+      await setDeactivated("NULL");
+      expect((await run()).writes.messages).toBe(1);
+      expect((await contents())[0]!.row["person_id"]).toBe(paused);
+    });
+
     it("#4613: more letters than one batch are all written", async () => {
       await addAccount("many");
       await load({ sendmail: [letter("seed", "")] });

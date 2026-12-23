@@ -9,7 +9,7 @@
 # release-1 types. A scenario tagged @deferred-block:<type> asserts a block or unit
 # whose type is not connected yet, seeds it in its own Given, and runs once the
 # delivery named in «Feed composition by content type» connects it: the schools
-# counter of the statistics line (#1498), lessons (024), leaderboard (022 consent),
+# and lessons counters of the statistics line (#1498), leaderboard (022 consent),
 # communities (027), content-card (with its first consumer).
 
 @host:doctor
@@ -27,14 +27,14 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     When the doctor opens the specialty feed
     Then the header, navigation and footer are rendered by feature 017's shell layout
     And the breadcrumbs and the specialty heading carrying «сменить специальность» are shown
-    And the blocks appear in the order: события, школы и курсы, «Зачем это мне», смежные области
-    And the feed response lists exactly those four blocks
+    And the blocks appear in the order: события, школы и курсы, уроки, «Зачем это мне», смежные области
+    And the feed response lists exactly those five blocks
     And «сменить специальность» re-opens feature 017's catalog
 
   @EARS-1 @failure
   Scenario: A content type that is not connected has no block at all
     When a visitor opens the feed
-    Then the feed response carries no entry for lessons, leaderboard or communities
+    Then the feed response carries no entry for leaderboard or communities
     And the page renders no heading, placeholder, «Готовится» or «скоро» stand-in and no empty shell for any of them
 
   @EARS-1 @happy @deferred-block:schools @deferred-block:lessons @deferred-block:leaderboard @deferred-block:communities
@@ -165,7 +165,7 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And the lesson changes exactly at Moscow midnight
     And the guest receives its public metadata with the gate marker and no gated payload
 
-  @EARS-6 @happy @rule @deferred-block:lessons @deferred-block:content-card
+  @EARS-6 @happy @rule @proof:app-e2e
   Scenario: The lessons block presents the lesson of the day and nothing about the application
     Given the lessons content type is connected
     And the specialty has a lesson of the day
@@ -175,7 +175,7 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And the block offers no all-lessons link
     And no line, store link, QR code or section of the page mentions the mobile application
 
-  @EARS-6 @failure @rule @deferred-block:lessons
+  @EARS-6 @failure @rule @proof:app-e2e
   Scenario: A specialty with no lesson to start says so
     Given the lessons content type is connected
     And the specialty has no published lesson that a doctor with no progress can start
@@ -242,8 +242,8 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     Given a visitor with no account
     When the visitor opens the feed
     Then the events, «Школы и курсы», «Зачем это мне» and adjacent-areas blocks render in full
-    And no block response carries a gate marker
-    And no card or block renders «нужна регистрация» or any other account prompt
+    And no response of those four blocks carries a gate marker
+    And none of them renders «нужна регистрация» or any other account prompt
 
   @EARS-11 @happy @deferred-block:content-card
   Scenario: A guest reads the whole feed and sees honest gates

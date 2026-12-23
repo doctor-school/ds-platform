@@ -403,7 +403,6 @@
 018 | A guest reads the whole feed and sees honest gates
 018 | A screen-local re-implementation of the card is a defect
 018 | A specialty with nothing at all never renders as a blank page
-018 | A specialty with no lesson to start says so | #1501
 018 | Adjacency is never derived from name similarity
 018 | Adjacent areas are their own labelled block resolved from the managed table
 018 | An unavailable counter leaves its neighbours in place
@@ -419,7 +418,6 @@
 018 | The full seven-block feed works at the mobile breakpoint and passes axe
 018 | The gated payload never reaches an anonymous reader
 018 | The leaderboard is filtered to the specialty and contains only consented doctors
-018 | The lessons block presents the lesson of the day and nothing about the application | #1501
 018 | The nearest events stand first with the sign-up counter always visible
 018 | The schools and lessons counters join once their types are connected
 018 | The statistics line is scoped to the chosen specialty

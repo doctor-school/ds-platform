@@ -4,10 +4,14 @@ import type { FeedSchoolItem, FeedSchoolRef, FeedSchools } from "@ds/schemas";
 import { Badge } from "@ds/design-system/badge";
 import { Button } from "@ds/design-system/button";
 import { FeedCard, type FeedContentCardData } from "@ds/design-system/blocks";
-import { Skeleton } from "@ds/design-system/skeleton";
 import { BlockError, BlockRetry } from "@ds/events-storefront/block";
 import { SCHOOL_UI_COPY, courseCard } from "@ds/learning/ui";
 
+import {
+  SpecialtyFeedBlockEmpty,
+  SpecialtyFeedBlockFrame,
+  SpecialtyFeedBlockSkeleton,
+} from "@/components/specialty-feed-block-frame";
 import { DOCTOR_EVENTS_STOREFRONT } from "@/lib/events-storefront.host-config";
 import {
   fetchSpecialtyFeedSchools,
@@ -120,28 +124,14 @@ export function SpecialtyFeedSchoolsFrame({
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-labelledby="specialty-feed-schools-heading"
-      className="mt-12 px-4 layout:mt-20 layout:px-12"
-      data-feed-kind="schools"
-      data-screen-label="d-feed · школы и курсы"
-      data-testid="specialty-feed-schools"
+    <SpecialtyFeedBlockFrame
+      heading={COPY.heading}
+      kicker={COPY.kicker}
+      kind="schools"
+      screenLabel="d-feed · школы и курсы"
     >
-      <div className="mx-auto w-full max-w-content">
-        <div className="mb-5 layout:mb-8">
-          <p className="mb-2.5 text-xs font-extrabold uppercase tracking-widest text-primary-action">
-            {COPY.kicker}
-          </p>
-          <h2
-            id="specialty-feed-schools-heading"
-            className="text-2xl font-extrabold leading-none tracking-tight text-foreground layout:text-4xl"
-          >
-            {COPY.heading}
-          </h2>
-        </div>
-        {children}
-      </div>
-    </section>
+      {children}
+    </SpecialtyFeedBlockFrame>
   );
 }
 
@@ -221,13 +211,10 @@ function PreparingOnly({ preparing }: { preparing: readonly FeedSchoolRef[] }) {
  */
 function NoSchools() {
   return (
-    <div
-      className="border-2 border-dashed border-faint p-7 text-center layout:p-12"
-      data-testid="specialty-feed-schools-empty"
+    <SpecialtyFeedBlockEmpty
+      statement={COPY.empty}
+      testId="specialty-feed-schools-empty"
     >
-      <p className="m-0 text-lg font-extrabold tracking-tight text-foreground layout:text-xl">
-        {COPY.empty}
-      </p>
       <div className="mt-5.5 flex flex-wrap justify-center gap-3.5">
         <Button asChild>
           <a href={ADJACENT_ANCHOR}>{COPY.toAdjacent}</a>
@@ -236,47 +223,18 @@ function NoSchools() {
           <a href={GENERAL_EVENTS_HREF}>{COPY.toGeneralEvents}</a>
         </Button>
       </div>
-    </div>
+    </SpecialtyFeedBlockEmpty>
   );
 }
 
 /** The block's placeholder while its read is in flight (canvas `stLoading`). */
 export function SpecialtyFeedSchoolsSkeleton() {
   return (
-    <div
-      aria-busy="true"
-      className="flex flex-col gap-4.5 layout:gap-7"
-      data-testid="specialty-feed-schools-loading"
-    >
-      <span className="sr-only">{COPY.loading}</span>
-      {[0, 1, 2].map((row) => (
-        <div
-          aria-hidden="true"
-          className="flex gap-5 border-2 border-hairline bg-card px-7 py-6"
-          key={row}
-        >
-          <SkeletonSlot className="h-19 w-30 flex-none" />
-          <div className="flex flex-1 flex-col justify-center gap-3">
-            <SkeletonSlot className="h-3 w-3/10" />
-            <SkeletonSlot className="h-3.5 w-3/4" />
-            <SkeletonSlot className="h-3 w-1/2" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/**
- * A skeleton bar of a given geometry: the box sizes it, the DS `Skeleton`
- * fills it (the primitive keeps its look; ADR-0013 §6, as `SkeletonSlot` of
- * `@ds/events-storefront`).
- */
-function SkeletonSlot({ className }: { className: string }) {
-  return (
-    <div className={className}>
-      <Skeleton className="h-full w-full" />
-    </div>
+    <SpecialtyFeedBlockSkeleton
+      label={COPY.loading}
+      rows={3}
+      testId="specialty-feed-schools-loading"
+    />
   );
 }
 

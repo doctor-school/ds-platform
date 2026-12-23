@@ -7709,7 +7709,7 @@ export interface components {
         SpecialtyFeedDto: {
             blocks: ({
                 /** @enum {string} */
-                kind: "events" | "schools" | "adjacent";
+                kind: "events" | "schools" | "lessons" | "adjacent";
                 read: string;
             } | {
                 items: {

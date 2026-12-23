@@ -445,6 +445,10 @@ let specialtySchoolsFailing = false;
 let specialtySchoolsDelayMs = 0;
 /** `null` | `"partner"` | `"volume"` — which composition the fixture specialty's schools read answers. */
 let specialtySchoolsCase = null;
+let specialtyLessonsFailing = false;
+let specialtyLessonsDelayMs = 0;
+/** `null` | `"started"` | `"done"` — the signed-in doctor's state of the lesson of the day. */
+let specialtyLessonsCase = null;
 
 /**
  * 018 EARS-7 — the envelope-carried «Зачем это мне» block, the same copy the
@@ -564,6 +568,32 @@ function volumeSchools() {
     ],
   };
 }
+/**
+ * 018 EARS-6 — the lessons read in the api's contract shape: the fixture
+ * specialty's lesson of the day (the canvas card), `gate` for a guest and the
+ * `lessonsCase` control's state for a signed-in doctor; every other specialty
+ * has none. The choice of the lesson is proven against Postgres in
+ * `apps/api/test/storefront/feed-lessons.e2e-spec.ts`.
+ */
+function feedLessons(code, signedIn) {
+  if (code !== FEED_SPECIALTY.code) return { lessonOfTheDay: null };
+  return {
+    lessonOfTheDay: {
+      date: "2026-08-23",
+      id: "00000000-0000-4000-8000-000000000011",
+      title: "Клинический случай: разрыв ПКС у бегуньи",
+      durationMin: 14,
+      course: {
+        slug: "ortobiologiya-osnovy",
+        title: "Ортобиология: от биологии тканей до протоколов",
+      },
+      school: { slug: FEED_SCHOOL.slug, title: FEED_SCHOOL.title },
+      state: signedIn ? specialtyLessonsCase : "gate",
+      href: "/courses/ortobiologiya-osnovy/steps/00000000-0000-4000-8000-000000000101",
+    },
+  };
+}
+
 function feedSchools(code, signedIn) {
   if (code === FEED_SPECIALTY.code && specialtySchoolsCase === "volume")
     return volumeSchools();
@@ -1016,16 +1046,25 @@ const server = createServer((request, response) => {
         specialtyAdjacentFailing = control.adjacentFailing === true;
         specialtySchoolsFailing = control.schoolsFailing === true;
         specialtySchoolsDelayMs = Number(control.schoolsDelayMs) || 0;
-        specialtySchoolsCase =
-          ["partner", "volume", "no-document"].includes(control.schoolsCase)
-            ? control.schoolsCase
-            : null;
+        specialtySchoolsCase = ["partner", "volume", "no-document"].includes(
+          control.schoolsCase,
+        )
+          ? control.schoolsCase
+          : null;
+        specialtyLessonsFailing = control.lessonsFailing === true;
+        specialtyLessonsDelayMs = Number(control.lessonsDelayMs) || 0;
+        specialtyLessonsCase = ["started", "done"].includes(control.lessonsCase)
+          ? control.lessonsCase
+          : null;
       } catch {
         specialtyEventsFailing = false;
         specialtyAdjacentFailing = false;
         specialtySchoolsFailing = false;
         specialtySchoolsDelayMs = 0;
         specialtySchoolsCase = null;
+        specialtyLessonsFailing = false;
+        specialtyLessonsDelayMs = 0;
+        specialtyLessonsCase = null;
       }
       json(response, 200, {
         failing: specialtyEventsFailing,
@@ -1033,12 +1072,15 @@ const server = createServer((request, response) => {
         schoolsFailing: specialtySchoolsFailing,
         schoolsDelayMs: specialtySchoolsDelayMs,
         schoolsCase: specialtySchoolsCase,
+        lessonsFailing: specialtyLessonsFailing,
+        lessonsDelayMs: specialtyLessonsDelayMs,
+        lessonsCase: specialtyLessonsCase,
       });
     });
     return undefined;
   }
   const feedPath =
-    /^\/v1\/storefront\/feed\/([^/]+)(\/events|\/adjacent|\/schools)?$/.exec(
+    /^\/v1\/storefront\/feed\/([^/]+)(\/events|\/adjacent|\/schools|\/lessons)?$/.exec(
       url.pathname,
     );
   if (feedPath) {
@@ -1071,6 +1113,24 @@ const server = createServer((request, response) => {
       else answer();
       return undefined;
     }
+    if (feedPath[2] === "/lessons") {
+      const answer = () =>
+        specialtyLessonsFailing
+          ? json(response, 503, { status: 503 })
+          : json(
+              response,
+              200,
+              feedLessons(
+                code,
+                (request.headers.cookie ?? "").includes("__Host-ds_session="),
+              ),
+              { "cache-control": "private, no-store", vary: "Cookie" },
+            );
+      if (specialtyLessonsDelayMs > 0)
+        setTimeout(answer, specialtyLessonsDelayMs);
+      else answer();
+      return undefined;
+    }
     if (feedPath[2] === "/adjacent") {
       if (specialtyAdjacentFailing) return json(response, 503, { status: 503 });
       return json(response, 200, { items: FEED_ADJACENT[code] ?? [] });
@@ -1087,6 +1147,7 @@ const server = createServer((request, response) => {
       blocks: [
         { kind: "events", read: `/v1/storefront/feed/${code}/events` },
         { kind: "schools", read: `/v1/storefront/feed/${code}/schools` },
+        { kind: "lessons", read: `/v1/storefront/feed/${code}/lessons` },
         FEED_VALUE_BLOCK,
         { kind: "adjacent", read: `/v1/storefront/feed/${code}/adjacent` },
       ],

@@ -36,7 +36,7 @@ flowchart TD
   B5 -. "adjacent specialty" .-> FA["the adjacent specialty's own feed"]
 ```
 
-The statistics line sits between the heading and block 1. Blocks 1–7 are the full order; the page renders only the blocks whose content type is connected (LD-1, requirements «Feed composition by content type») — release 1 renders the statistics line with colleagues only and blocks 1, 2, 4 and 5 (the schools counter of the line is [#1498](https://github.com/doctor-school/ds-platform/issues/1498)) — and a newly connected type takes its numbered position with no other block moving. The order above is the F-018-1 constant of **LD-1**: it is a server-side value, identical for every viewer holding the same specialty, and there is no ranking input, no weighting and no per-viewer ordering anywhere in the read path.
+The statistics line sits between the heading and block 1. Blocks 1–7 are the full order; the page renders only the blocks whose content type is connected (LD-1, requirements «Feed composition by content type») — release 1 renders the statistics line with colleagues only and blocks 1–5 (the schools and lessons counters of the line are [#1498](https://github.com/doctor-school/ds-platform/issues/1498)) — and a newly connected type takes its numbered position with no other block moving. The order above is the F-018-1 constant of **LD-1**: it is a server-side value, identical for every viewer holding the same specialty, and there is no ranking input, no weighting and no per-viewer ordering anywhere in the read path.
 
 ## 2. The doctor content card unit
 

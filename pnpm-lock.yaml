@@ -123,6 +123,9 @@ importers:
       '@ds/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@ds/capabilities':
+        specifier: workspace:*
+        version: link:../../packages/capabilities
       '@ds/congress-submissions':
         specifier: workspace:*
         version: link:../../packages/congress-submissions

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, Label, NativeSelect, Switch } from "@ds/design-system";
@@ -90,6 +90,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   searchable = true,
   searchLabel,
   searchPlaceholder,
+  searchDebounceMs,
   filterable = true,
   statusFilterLabel,
   statusAnyLabel,
@@ -119,6 +120,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   sortActionLabel,
   emptyTitle,
   emptyDescription,
+  noResults,
   testId,
 }: {
   title: string;
@@ -146,6 +148,8 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   searchable?: boolean;
   searchLabel?: string;
   searchPlaceholder?: string;
+  /** For a list searched in the browser, where the 400ms server pause is not due. */
+  searchDebounceMs?: number;
   /** Whether the resource has a lifecycle to filter by at all. */
   filterable?: boolean;
   /**
@@ -225,9 +229,18 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   sortActionLabel?: (action: DataTableSortAction) => string;
   emptyTitle: string;
   emptyDescription: string;
+  /**
+   * The page's own answer to «nothing matches»; without it the shared copy and
+   * «Сбросить всё».
+   */
+  noResults?: { title: string; description: ReactNode; action?: ReactNode };
   testId: string;
 }) {
   const t = useTranslations();
+  // The query holds the search trimmed. The field gets back the text as typed
+  // while the two agree: a resync would take the space after a word away and
+  // glue the next word to it.
+  const [typed, setTyped] = useState("");
   const pager = adminListPager({
     page: query.page,
     pageSize: query.pageSize,
@@ -332,12 +345,15 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
             search={
               searchable
                 ? {
-                    value: query.q,
-                    onCommit: (value: string) =>
-                      onQueryChange({ ...query, q: value.trim(), page: 1 }),
+                    value: typed.trim() === query.q ? typed : query.q,
+                    onCommit: (value: string) => {
+                      setTyped(value);
+                      onQueryChange({ ...query, q: value.trim(), page: 1 });
+                    },
                     label: searchLabel ?? t("common.list.search"),
                     placeholder:
                       searchPlaceholder ?? t("common.list.searchPlaceholder"),
+                    debounceMs: searchDebounceMs,
                   }
                 : undefined
             }
@@ -455,15 +471,17 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
                 </Button>
               ) : undefined,
           }}
-          emptyNoResults={{
-            title: t("common.list.noResultsTitle"),
-            description: t("common.list.noResultsDescription"),
-            action: (
-              <Button variant="outline" size="sm" onClick={resetAll}>
-                {t("common.list.resetAll")}
-              </Button>
-            ),
-          }}
+          emptyNoResults={
+            noResults ?? {
+              title: t("common.list.noResultsTitle"),
+              description: t("common.list.noResultsDescription"),
+              action: (
+                <Button variant="outline" size="sm" onClick={resetAll}>
+                  {t("common.list.resetAll")}
+                </Button>
+              ),
+            }
+          }
           pagination={{
             ...(pager.mode === "cursor"
               ? {

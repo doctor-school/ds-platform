@@ -25,6 +25,8 @@ import type { AdminSessionResponse } from "@ds/schemas";
  *   event's roster / intake / submissions screens nor any other section.
  * - several of these roles → the union, each grant opening only its own role's
  *   screen of its own event.
+ * - any of the five staff roles → also «Что умеет платформа», the last entry
+ *   (051 EARS-1), a grant bound or not. It is never a landing.
  * - an unreadable session (`null`) → nothing: fail closed, like
  *   `readAdminAuthState`.
  */
@@ -34,6 +36,13 @@ const SUPERADMIN = "superadmin";
 const EVENT_REGISTRAR = "event-registrar";
 const PROGRAM_COMMITTEE = "congress-program-committee";
 const BROADCAST_DIRECTOR = "broadcast_director";
+const STAFF_ROLES = [
+  PLATFORM_ADMIN,
+  SUPERADMIN,
+  EVENT_REGISTRAR,
+  PROGRAM_COMMITTEE,
+  BROADCAST_DIRECTOR,
+];
 
 /** 049 EARS-8 — the director's routes: the event list, create and card. */
 const DIRECTOR_PATH = /^\/events(?:\/[^/]+)?\/?$/;
@@ -73,7 +82,20 @@ function isStaffAccessPath(pathname: string): boolean {
   );
 }
 
+/** 051 EARS-1 — «Что умеет платформа»: static, read-only, for every staff role. */
+const CAPABILITIES_PATH = "/capabilities";
+const CAPABILITIES_NAV: AdminNavItem = {
+  href: CAPABILITIES_PATH,
+  testId: "nav-capabilities",
+  labelKey: "app.nav.capabilities",
+};
+
 export interface AdminAccess {
+  /**
+   * 051 EARS-1 — any staff role is held. A role with no bound event otherwise
+   * yields the same value as an unreadable session.
+   */
+  readonly staff: boolean;
   /** `platform_admin`: every section, every event — «Доступы» aside. */
   readonly full: boolean;
   /** 049 EARS-3 — `superadmin` (with `full`): «Доступы» too. */
@@ -173,6 +195,7 @@ export const ADMIN_SECTION_NAV: readonly AdminNavItem[] = [
 ];
 
 const NO_ACCESS: AdminAccess = {
+  staff: false,
   full: false,
   superadmin: false,
   director: false,
@@ -193,12 +216,14 @@ export function adminAccess(session: AdminSessionResponse | null): AdminAccess {
   if (session.roles.includes(PLATFORM_ADMIN)) {
     return {
       ...NO_ACCESS,
+      staff: true,
       full: true,
       superadmin: session.roles.includes(SUPERADMIN),
       director: session.roles.includes(BROADCAST_DIRECTOR),
     };
   }
   return {
+    staff: STAFF_ROLES.some((role) => session.roles.includes(role)),
     full: false,
     superadmin: false,
     director: session.roles.includes(BROADCAST_DIRECTOR),
@@ -208,6 +233,13 @@ export function adminAccess(session: AdminSessionResponse | null): AdminAccess {
 }
 
 export function adminNavItems(access: AdminAccess): AdminNavItem[] {
+  return access.staff
+    ? [...ownNavItems(access), CAPABILITIES_NAV]
+    : ownNavItems(access);
+}
+
+/** The entries of the principal's own work, which a landing may lead to. */
+function ownNavItems(access: AdminAccess): AdminNavItem[] {
   if (access.full) {
     return ADMIN_SECTION_NAV.filter(
       (item) => access.superadmin || item.href !== STAFF_ACCESS_PATH,
@@ -261,6 +293,9 @@ const EVENT_SCREENS: ReadonlyArray<{
 export function canAccessPath(access: AdminAccess, pathname: string): boolean {
   if (isStaffAccessPath(pathname)) return access.full && access.superadmin;
   if (access.full) return true;
+  if (pathname === CAPABILITIES_PATH || pathname === `${CAPABILITIES_PATH}/`) {
+    return access.staff;
+  }
   // `/events/create` is one segment like `/events/<id>`; the event's roster,
   // intake and submissions screens are deeper and stay grant-bound.
   if (access.director && DIRECTOR_PATH.test(pathname)) return true;
@@ -318,8 +353,9 @@ const LANDING_PATHS = new Set(["/", "/events", "/events/"]);
  * links to click — the order of `adminNavItems`, so a registrar who also sits on
  * the programme committee opens the roster before the submissions registry. Any
  * other refused route — a direct navigation — keeps the refusal (EARS-38.7), and
- * a principal with zero links (unbound, unreadable session) is never redirected:
- * there is nowhere that is theirs.
+ * a principal with no entry of its own (unbound, unreadable session) is never
+ * redirected: there is nowhere that is theirs, and «Что умеет платформа» is not
+ * a landing (051 EARS-1).
  */
 export function landingRedirect(
   access: AdminAccess,
@@ -328,5 +364,5 @@ export function landingRedirect(
   if (canAccessPath(access, pathname) || !LANDING_PATHS.has(pathname)) {
     return null;
   }
-  return adminNavItems(access)[0]?.href ?? null;
+  return ownNavItems(access)[0]?.href ?? null;
 }

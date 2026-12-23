@@ -465,6 +465,32 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
     });
 
+    it("032 EARS-29: when a session without the role of a signed-in visitor asks for the events or for the signed-in experts, the system shall answer 403 with nothing about the organisation", async () => {
+      const partner = await organisation();
+      await event(partner.id, "ended", -DAY, { title: "Тайный эфир 5006" });
+      const email = await harness.account("partner-page-staff");
+      const { rows } = await pool.query<{ zitadel_sub: string }>(
+        "SELECT zitadel_sub FROM users WHERE email = $1",
+        [email],
+      );
+      const sub = rows[0]!.zitadel_sub;
+      await harness.idp.revokeProjectRole(sub, "doctor_guest");
+      await harness.idp.grantProjectRole(sub, "platform_admin");
+      const staff = await signIn(app, email);
+      expect(await harness.sessionLive(staff)).toBe(true);
+      for (const url of SIGNED_IN_READS) {
+        for (const slug of [partner.slug, `no-such-${randomUUID()}`]) {
+          const res = await get(url(slug), staff);
+          expect(res.statusCode, url(slug)).toBe(403);
+          expect(res.payload).not.toMatch(/Партнёр|Тайный/);
+        }
+      }
+      // The page such a visitor gets is the guest's: the public reads answer.
+      for (const url of PUBLIC_READS) {
+        expect((await get(url(partner.slug), staff)).statusCode).toBe(200);
+      }
+    });
+
     it("032 EARS-30: when a signed-in visitor reads the events, the system shall group every public one of both audiences, each once, in the order of its group", async () => {
       const partner = await organisation();
       const live = await event(partner.id, "live", -HOUR, {

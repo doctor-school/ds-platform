@@ -104,6 +104,52 @@ describe("033 — the clinical-case kind's admin view", () => {
 });
 
 /**
+ * 033 EARS-31 — the `support` kind (#4613): a request of the old platform with
+ * the contact as typed. The labels say where a contact comes from, because the
+ * detail may show a live account beside it.
+ */
+describe("033 — the support kind's admin view", () => {
+  const view = adminViewOf("support");
+  const resolved = { specialtyName: null };
+
+  it("EARS-31: the detail lists number, subject and message in that order, optional ones only when present", () => {
+    expect(
+      view!.fields(
+        { message: "Вопрос", subject: "Сертификат", number: "1042" } as never,
+        resolved,
+      ),
+    ).toEqual([
+      { key: "number", label: "Номер обращения", value: "1042" },
+      { key: "subject", label: "Тема", value: "Сертификат" },
+      { key: "message", label: "Текст обращения", value: "Вопрос" },
+    ]);
+    expect(view!.fields({ message: "Вопрос" } as never, resolved)).toEqual([
+      { key: "message", label: "Текст обращения", value: "Вопрос" },
+    ]);
+  });
+
+  it("EARS-31: the contact is shown as typed, and the list names the requester by name, else email, else phone", () => {
+    expect(
+      view!.contactFields({
+        phone: "900-00-00",
+        email: "maria@ds.test",
+        name: "Мария",
+      } as never),
+    ).toEqual([
+      { key: "name", label: "Имя в обращении", value: "Мария" },
+      { key: "email", label: "Почта в обращении", value: "maria@ds.test" },
+      { key: "phone", label: "Телефон в обращении", value: "900-00-00" },
+    ]);
+    const name = (contact: object) => view!.contactName(contact as never);
+    expect(name({ name: "Мария", email: "m@ds.test", phone: "1" })).toBe(
+      "Мария",
+    );
+    expect(name({ email: "m@ds.test", phone: "1" })).toBe("m@ds.test");
+    expect(name({ phone: "1" })).toBe("1");
+  });
+});
+
+/**
  * 034 EARS-10 — the `investor` kind (#4236) reads in the admin «Заявки» like
  * every kind: the «Инвесторам» form's fields with its labels, the optional ones
  * only when sent, and the full name as the list's applicant.

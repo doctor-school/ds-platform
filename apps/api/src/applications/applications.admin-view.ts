@@ -7,6 +7,8 @@ import type {
   InvestorRequestPayload,
   PartnershipRequestContact,
   PartnershipRequestPayload,
+  SupportRequestContact,
+  SupportRequestPayload,
 } from "@ds/schemas";
 
 /**
@@ -21,7 +23,10 @@ export interface ApplicationAdminView {
     payload: never,
     resolved: { specialtyName: string | null },
   ) => AdminApplicationField[];
-  /** The no-account kinds' contact as sent; `[]` for an account kind. */
+  /**
+   * The contact as sent; `[]` for a kind that stores none. The detail shows it
+   * as the applicant, or after the payload when an account stands behind the row.
+   */
   contactFields: (contact: never) => AdminApplicationField[];
   /** The list's applicant column for a no-account kind (EARS-13). */
   contactName: (contact: never) => string | null;
@@ -149,6 +154,52 @@ function clinicalCaseFields(
   ];
 }
 
+/** EARS-31 — a support request of the old platform. */
+function supportFields(
+  payload: SupportRequestPayload,
+): AdminApplicationField[] {
+  const out: AdminApplicationField[] = [];
+  if (payload.number !== undefined)
+    out.push({
+      key: "number",
+      label: "Номер обращения",
+      value: payload.number,
+    });
+  if (payload.subject !== undefined)
+    out.push({ key: "subject", label: "Тема", value: payload.subject });
+  out.push({
+    key: "message",
+    label: "Текст обращения",
+    value: payload.message,
+  });
+  return out;
+}
+
+/**
+ * EARS-31 — the contact as typed. It may stand beside a live account and
+ * differ from it, so each label says where the value comes from.
+ */
+function supportContactFields(
+  contact: SupportRequestContact,
+): AdminApplicationField[] {
+  const out: AdminApplicationField[] = [];
+  if (contact.name !== undefined)
+    out.push({ key: "name", label: "Имя в обращении", value: contact.name });
+  if (contact.email !== undefined)
+    out.push({
+      key: "email",
+      label: "Почта в обращении",
+      value: contact.email,
+    });
+  if (contact.phone !== undefined)
+    out.push({
+      key: "phone",
+      label: "Телефон в обращении",
+      value: contact.phone,
+    });
+  return out;
+}
+
 export const APPLICATION_ADMIN_VIEWS = {
   author: {
     fields: authorFields as ApplicationAdminView["fields"],
@@ -173,6 +224,16 @@ export const APPLICATION_ADMIN_VIEWS = {
     fields: clinicalCaseFields as ApplicationAdminView["fields"],
     contactFields: () => [],
     contactName: () => null,
+  },
+  support: {
+    fields: supportFields as ApplicationAdminView["fields"],
+    contactFields:
+      supportContactFields as ApplicationAdminView["contactFields"],
+    contactName: ((contact: SupportRequestContact) =>
+      contact.name ??
+      contact.email ??
+      contact.phone ??
+      null) as ApplicationAdminView["contactName"],
   },
 } satisfies Record<ApplicationKind, ApplicationAdminView>;
 

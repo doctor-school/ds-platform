@@ -521,28 +521,30 @@ function ApplicationBody({
             ) : null}
           </Section>
 
-          <Section title={t("applications.detail.consent")}>
-            <FieldList
-              testId="application-consent"
-              rows={[
-                [
-                  t("applications.detail.consentPurpose"),
-                  detail.consent.purpose,
-                  "purpose",
-                ],
-                [
-                  t("applications.detail.consentVersion"),
-                  detail.consent.versionTag,
-                  "version",
-                ],
-                [
-                  t("applications.detail.consentAt"),
-                  at(detail.consent.capturedAt),
-                  "at",
-                ],
-              ]}
-            />
-          </Section>
+          {detail.consent !== null ? (
+            <Section title={t("applications.detail.consent")}>
+              <FieldList
+                testId="application-consent"
+                rows={[
+                  [
+                    t("applications.detail.consentPurpose"),
+                    detail.consent.purpose,
+                    "purpose",
+                  ],
+                  [
+                    t("applications.detail.consentVersion"),
+                    detail.consent.versionTag,
+                    "version",
+                  ],
+                  [
+                    t("applications.detail.consentAt"),
+                    at(detail.consent.capturedAt),
+                    "at",
+                  ],
+                ]}
+              />
+            </Section>
+          ) : null}
 
           <Section title={t("applications.detail.notices")}>
             <FieldList

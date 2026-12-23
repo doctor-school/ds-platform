@@ -14,6 +14,8 @@ import {
   APPLICATION_NOTE_ERASED_SENTINEL,
   AUTHOR_APPLICATION_PERSONAL_DATA_PURPOSE,
   AuthorApplicationPayloadSchema,
+  SupportRequestContactSchema,
+  SupportRequestPayloadSchema,
   materialBodySchema,
   PointsTraceEntrySchema,
 } from "@ds/schemas";
@@ -58,6 +60,7 @@ import {
 import {
   GOLDEN_APPLICATION_NOTE_ERASED_SENTINEL,
   GOLDEN_AUTHOR_APPLICATION_PURPOSE,
+  GOLDEN_SUPPORT_REQUESTS,
 } from "./applications-volume.js";
 import {
   GOLDEN_MESSAGES,
@@ -5012,7 +5015,8 @@ describe("033 (#4030) golden application queue", () => {
   // The admin «Заявки» queue on a slot: a list that pages, every status,
   // outcome and mark the list and detail render, notes, and tombstones.
   const dataset = buildGoldenDataset(now, subjects);
-  const apps = dataset.applications;
+  const apps = dataset.applications.filter((a) => a.kind === "author");
+  const support = dataset.applications.filter((a) => a.kind === "support");
   const notes = dataset.applicationNotes;
   const usersById = new Map(dataset.users.map((u) => [u.id, u]));
   const consentById = new Map(dataset.consentRecords.map((c) => [c.id, c]));
@@ -5044,8 +5048,8 @@ describe("033 (#4030) golden application queue", () => {
     );
     for (const a of apps) {
       expect(isGoldenVolumeUuid(a.id as string)).toBe(true);
-      expect(a.kind).toBe("author");
     }
+    expect(dataset.applications).toHaveLength(62 + GOLDEN_SUPPORT_REQUESTS);
     expect(new Set(apps.map((a) => a.id)).size).toBe(apps.length);
   });
 
@@ -5162,6 +5166,46 @@ describe("033 (#4030) golden application queue", () => {
         expect(n.body.length).toBeGreaterThan(0);
         expect(n.body.length).toBeLessThanOrEqual(2000);
       }
+    }
+  });
+
+  it("EARS-31: holds the old platform's support requests in both stored shapes, open and closed, with and without an account, two years old and with no consent", () => {
+    expect(support).toHaveLength(GOLDEN_SUPPORT_REQUESTS);
+    expect(new Set(dataset.applications.map((a) => a.id)).size).toBe(
+      dataset.applications.length,
+    );
+    const has = (p: (a: (typeof support)[number]) => boolean) =>
+      support.some(p);
+    for (const status of ["new", "closed"])
+      for (const withAccount of [true, false])
+        expect(
+          has(
+            (a) =>
+              a.status === status &&
+              (a.applicantUserId != null) === withAccount,
+          ),
+          `${status}, account ${withAccount}`,
+        ).toBe(true);
+    const payloads = support.map((a) =>
+      SupportRequestPayloadSchema.parse(a.payload),
+    );
+    expect(payloads.some((p) => p.number !== undefined)).toBe(true);
+    expect(payloads.some((p) => p.subject !== undefined)).toBe(true);
+    for (const a of support) {
+      expect(isGoldenVolumeUuid(a.id as string)).toBe(true);
+      SupportRequestContactSchema.parse(a.contact);
+      expect(a.consentPurpose ?? null).toBeNull();
+      expect(a.consentVersionTag ?? null).toBeNull();
+      expect(a.consentRecordId ?? null).toBeNull();
+      expect(a.outcome != null).toBe(a.status === "closed");
+      expect(a.closedAt != null).toBe(a.status === "closed");
+      expect(a.teamNotice).toBe("imported");
+      expect(a.receiptNotice).toBe("not_applicable");
+      expect(
+        now.getTime() - ((a.closedAt ?? a.submittedAt) as Date).getTime(),
+      ).toBeGreaterThan(YEAR);
+      if (a.applicantUserId != null)
+        expect(usersById.get(a.applicantUserId)!.recordStatus).toBe("active");
     }
   });
 });

@@ -4463,7 +4463,7 @@ export interface components {
                 capturedAt: string | null;
                 purpose: string;
                 versionTag: string;
-            };
+            } | null;
             erased: boolean;
             fields: {
                 key: string;
@@ -4473,7 +4473,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "author" | "partnership" | "investor" | "clinical_case";
+            kind: "author" | "partnership" | "investor" | "clinical_case" | "support";
             kindLabel: string;
             notes: {
                 /** Format: uuid */
@@ -4490,7 +4490,7 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
-                kind: "author" | "partnership" | "investor" | "clinical_case";
+                kind: "author" | "partnership" | "investor" | "clinical_case" | "support";
                 outcome: ("accepted" | "declined" | "expired") | null;
                 /** @enum {string} */
                 status: "new" | "in_review" | "closed";
@@ -4519,7 +4519,7 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
-                kind: "author" | "partnership" | "investor" | "clinical_case";
+                kind: "author" | "partnership" | "investor" | "clinical_case" | "support";
                 kindLabel: string;
                 outcome: ("accepted" | "declined" | "expired") | null;
                 /** @enum {string} */
@@ -4532,7 +4532,7 @@ export interface components {
             kinds: {
                 filterLabel: string;
                 /** @enum {string} */
-                kind: "author" | "partnership" | "investor" | "clinical_case";
+                kind: "author" | "partnership" | "investor" | "clinical_case" | "support";
                 label: string;
             }[];
             nextCursor: string | null;

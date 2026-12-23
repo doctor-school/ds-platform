@@ -4,11 +4,12 @@ import { z } from "zod";
  * 033 — the shared application queue contract (033-design «Data model»,
  * «Request kinds (the 034 seam)»).
  *
- * `ApplicationKind` is CLOSED: a kind exists only once its payload schema, its
- * intake and its entry in the api's `APPLICATION_KINDS` table exist: `author`
+ * `ApplicationKind` is CLOSED: a kind exists only once its payload schema and
+ * its entry in the api's `APPLICATION_KIND_TABLE` exist: `author`
  * (EARS-6, EARS-7), `partnership` (the public partnership intake and the imported interim records, EARS-18, EARS-19),
- * `investor` (the Academy «Инвесторам» form, 034 EARS-6) and `clinical_case`
- * (the expert landing's one-step form, EARS-26). A new kind extends
+ * `investor` (the Academy «Инвесторам» form, 034 EARS-6), `clinical_case`
+ * (the expert landing's one-step form, EARS-26) and `support` (the old
+ * platform's support requests, with no intake, EARS-31). A new kind extends
  * this enum, the api table and the `applications_kind_check` constraint in its
  * own migration.
  */
@@ -17,6 +18,7 @@ export const APPLICATION_KINDS = [
   "partnership",
   "investor",
   "clinical_case",
+  "support",
 ] as const;
 export const ApplicationKindSchema = z.enum(APPLICATION_KINDS);
 export type ApplicationKind = z.infer<typeof ApplicationKindSchema>;

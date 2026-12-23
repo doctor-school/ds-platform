@@ -8,7 +8,7 @@ id,map,applications.payload,"the request's number, kept in the support-request p
 message,map,applications.payload,the request text as the support-request payload's message,
 phone,map,applications.contact,the contact typed into the form (see email),
 status,map,applications.status,the 2 old states (raw values pinned in the transform): the open one → new; the answered / closed one → closed with outcome accepted and closed_at = Modified Date (applications_closed_check: status closed ⇔ outcome ⇔ closed_at),
-type,model-change,applications.kind,"the one old type → kind support, a new value of applications_kind_check (today author / partnership / investor); the kind carries no consent of its own, while consent_purpose / consent_version_tag are NOT NULL today — the schema slice that adds the kind settles both constraints","ADR-0016 design §2.22, §5 (applications); owner 2026-12-08 (#4544 comment 7502402219)"
+type,map,applications.kind,"the one old type → kind support (migration 0108); the kind carries no consent: consent_purpose, consent_version_tag and consent_record_id stay null (applications_consent_check)","ADR-0016 design §2.22, §5 (applications); owner 2026-12-08 (#4544 comment 7502402219)"
 username,map,applications.contact,the name typed into the form (see email),
 Creation Date,map,applications.submitted_at,Bubble date → timestamptz,
 Modified Date,park,,,technical change time of the row; no product reader; kept in raw

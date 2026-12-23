@@ -3,6 +3,7 @@ import { z } from "zod";
 import { E164 } from "../auth/auth.schema.js";
 import { normaliseContactPhone } from "../congress/contact-phone.js";
 import { normaliseNameAnswer } from "../congress/name-answer.js";
+import { storable, storableForm } from "./storable-text.js";
 
 /**
  * 033 EARS-26…EARS-29 — the `clinical_case` kind of the application queue: the
@@ -18,15 +19,6 @@ export const CLINICAL_CASE_EMAIL_MAX = 254;
 export const CLINICAL_CASE_PHONE_MAX = 32;
 export const CLINICAL_CASE_SPECIALTY_OTHER_MAX = 120;
 export const CLINICAL_CASE_TEXT_MAX = 2000;
-
-/**
- * Text Postgres can store: no NUL character and no lone surrogate. `jsonb`
- * refuses both, and the query that fails on them would fail with the form's
- * values in its parameters.
- */
-const storable = (text: string) =>
-  !text.includes("\0") && !/\p{Surrogate}/u.test(text);
-const storableForm = { message: "must not carry a NUL or a lone surrogate" };
 
 /** A name, bounded as typed and again once normalised (the 044 EARS-33 rule). */
 const nameField = () =>

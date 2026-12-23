@@ -7,9 +7,10 @@
 // applicant's other applications (EARS-14..16). An empty table on a slot shows
 // none of that, so this half writes what the product writes:
 //
-//   * author applications only — the partnership kind arrives with its intake
-//     (#4032), the investor kind with 034;
-//   * each one filed by an existing seeded account (a volume doctor or a
+//   * author applications, and a few requests of the `support` kind as the
+//     import of the old platform writes them (EARS-31): two years old, open and
+//     closed, with and without an account, no consent, no notice owed;
+//   * each author application filed by an existing seeded account (a volume doctor or a
 //     learner) with its own consent record of purpose
 //     `author-application-personal-data`, captured at submission — what the
 //     intake writes in one transaction (EARS-6, EARS-7); a few doctors apply
@@ -23,7 +24,8 @@
 //     closed — and one closed application erased on request; their notes carry
 //     the sentinel;
 //   * nothing the daily purge would move on the day the slot is built: an open
-//     application changed within the year, a closed one closed within it.
+//     author application changed within the year, a closed one closed within it;
+//     the purge never reaches the support kind, however old (EARS-32).
 //
 // No randomness: every value is a curated literal or a function of the row's
 // ordinal, every instant a whole offset from the dataset's «now».
@@ -155,6 +157,79 @@ function noteCount(i: number, status: string): number {
   if (i >= EXPIRED_FROM) return 0;
   if (status === "new") return i === 4 ? 1 : 0;
   return [0, 1, 2, 1][i % 4]!;
+}
+
+/** How many support requests of the old platform close the queue. */
+export const GOLDEN_SUPPORT_REQUESTS = 8;
+/** Above the author rows, below their idempotency keys (base + 500). */
+const SUPPORT_ORDINAL_BASE = GOLDEN_VOLUME_ORDINAL_BASE + 200;
+
+/**
+ * The two shapes the old platform's forms stored — a numbered request, and one
+ * with a subject — and one with neither. Every text and contact is invented.
+ */
+const SUPPORT_REQUESTS: readonly {
+  payload: { number?: string; subject?: string; message: string };
+  contact: { name?: string; email?: string; phone?: string };
+}[] = [
+  {
+    payload: { number: "1", message: "Не приходит письмо для входа." },
+    contact: {
+      name: "Мария",
+      email: "support.one@golden.test",
+      phone: "8 (900) 000-00-01",
+    },
+  },
+  {
+    payload: {
+      subject: "Сертификат",
+      message: "Посмотрела эфир до конца, сертификата в кабинете нет.",
+    },
+    contact: { name: "Ольга Тестова", email: "support.two@golden.test" },
+  },
+  {
+    payload: { number: "2", message: "Как сменить номер телефона?" },
+    contact: { phone: "+7 900 000 00 02" },
+  },
+  {
+    payload: {
+      subject: "Трансляция",
+      message:
+        "Во время эфира пропадает звук.\nБраузер обновил, интернет работает, на другом компьютере то же самое.",
+    },
+    contact: {
+      name: "Пётр Примеров",
+      email: "support.four@golden.test",
+      phone: "900 000 00 04, после 18:00",
+    },
+  },
+  {
+    payload: { message: "Не могу зайти в личный кабинет." },
+    contact: { email: "support.five@golden.test" },
+  },
+  {
+    payload: { number: "3", message: "Где посмотреть запись эфира?" },
+    contact: { email: "support.six@golden.test" },
+  },
+  {
+    payload: { subject: "Другое", message: "Хочу изменить специальность." },
+    contact: { name: "Анна" },
+  },
+  {
+    payload: { subject: "Сертификат", message: "В сертификате опечатка." },
+    contact: { name: "Иван Образцов", email: "support.eight@golden.test" },
+  },
+];
+
+/** The subject line the api's kinds table gives a support request. */
+function supportSubjectLine(payload: {
+  number?: string;
+  subject?: string;
+}): string {
+  if (payload.subject !== undefined) return payload.subject;
+  return payload.number === undefined
+    ? "Обращение в поддержку"
+    : `Обращение № ${payload.number}`;
 }
 
 export interface GoldenApplicationsVolume {
@@ -319,6 +394,31 @@ export function buildGoldenApplicationsVolume(
         createdAt: after(submittedAt, { days: 1, hours: 4 + k * 5 }),
       });
     }
+  }
+
+  // EARS-31 — every third request is still open, every second has an account.
+  for (let i = 0; i < GOLDEN_SUPPORT_REQUESTS; i += 1) {
+    const { payload, contact } = SUPPORT_REQUESTS[i]!;
+    const closed = i % 3 !== 0;
+    const submittedAt = at({ days: -(700 + i * 15), hours: -(i % 12) });
+    const closedAt = closed ? after(submittedAt, { days: 2 }) : null;
+    out.applications.push({
+      id: goldenUuid(GOLDEN_GROUP.applications, SUPPORT_ORDINAL_BASE + i),
+      kind: "support",
+      status: closed ? "closed" : "new",
+      outcome: closed ? "accepted" : null,
+      applicantUserId:
+        i % 2 === 0
+          ? null
+          : (input.learners[i % input.learners.length]!.id as string),
+      payload,
+      contact,
+      subjectLine: supportSubjectLine(payload),
+      submittedAt,
+      teamNotice: "imported",
+      receiptNotice: "not_applicable",
+      closedAt,
+    });
   }
   return out;
 }

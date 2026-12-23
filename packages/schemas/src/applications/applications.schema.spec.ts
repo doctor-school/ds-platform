@@ -45,6 +45,7 @@ describe("033 EARS-6, EARS-7, EARS-20, EARS-23 — application queue contract", 
       "partnership",
       "investor",
       "clinical_case",
+      "support",
     ]);
     for (const format of ["course_series", "single_lesson", "podcast", "talk"])
       expect(

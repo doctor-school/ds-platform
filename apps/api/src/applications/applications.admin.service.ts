@@ -148,6 +148,7 @@ export class ApplicationsAdminService {
         kind: applications.kind,
         submittedAt: applications.submittedAt,
         submittedAtMicro,
+        applicantUserId: applications.applicantUserId,
         contact: applications.contact,
         subjectLine: applications.subjectLine,
         status: applications.status,
@@ -172,9 +173,11 @@ export class ApplicationsAdminService {
         const view = adminViewOf(r.kind);
         const applicant = erased
           ? null
-          : r.contact !== null
-            ? (view?.contactName(r.contact as never) ?? null)
-            : (r.displayName ?? r.email ?? r.phone ?? null);
+          : r.applicantUserId !== null
+            ? (r.displayName ?? r.email ?? r.phone ?? null)
+            : r.contact !== null
+              ? (view?.contactName(r.contact as never) ?? null)
+              : null;
         return {
           id: r.id,
           kind: r.kind as ApplicationKind,
@@ -421,7 +424,11 @@ export class ApplicationsAdminService {
 
     let applicant: AdminApplicationDetail["applicant"] = null;
     if (!erased) {
-      if (a.applicantUserId !== null)
+      const typed =
+        a.contact !== null && view
+          ? view.contactFields(a.contact as never)
+          : [];
+      if (a.applicantUserId !== null) {
         applicant = {
           type: "account",
           userId: a.applicantUserId,
@@ -429,11 +436,10 @@ export class ApplicationsAdminService {
           email: r.email ?? null,
           phone: r.phone ?? null,
         };
-      else if (a.contact !== null && view)
-        applicant = {
-          type: "contact",
-          fields: view.contactFields(a.contact as never),
-        };
+        // EARS-31: the typed contact may differ from the account's.
+        fields = [...fields, ...typed];
+      } else if (typed.length > 0)
+        applicant = { type: "contact", fields: typed };
     }
 
     const notes = await q
@@ -479,15 +485,19 @@ export class ApplicationsAdminService {
       subjectLine: erased ? null : a.subjectLine,
       fields,
       applicant,
-      consent: {
-        purpose: a.consentPurpose,
-        versionTag: a.consentVersionTag,
-        // A row without a consent_records row (partnership, live or
-        // imported) gave its consent with the single submission.
-        capturedAt: iso(
-          a.consentRecordId ? (r.capturedAt ?? null) : a.submittedAt,
-        ),
-      },
+      // EARS-31: a support row carries no consent (applications_consent_check).
+      consent:
+        a.consentPurpose === null || a.consentVersionTag === null
+          ? null
+          : {
+              purpose: a.consentPurpose,
+              versionTag: a.consentVersionTag,
+              // A row without a consent_records row (partnership, live or
+              // imported) gave its consent with the single submission.
+              capturedAt: iso(
+                a.consentRecordId ? (r.capturedAt ?? null) : a.submittedAt,
+              ),
+            },
       teamNotice: a.teamNotice as AdminApplicationDetail["teamNotice"],
       receiptNotice: a.receiptNotice as AdminApplicationDetail["receiptNotice"],
       status: a.status as ApplicationStatus,

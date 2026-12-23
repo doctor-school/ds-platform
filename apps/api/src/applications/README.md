@@ -4,23 +4,23 @@ Backend core of the application queue (`033-design.md` «Capability owner»): th
 tables `applications` / `application_notes` (`packages/db/src/schema/applications.ts`),
 the contract in `packages/schemas/src/applications/`, and this module.
 
-| File                                           | What it owns                                                                                                               |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `applications.kinds.ts`                        | `APPLICATION_KIND_TABLE` — per kind: payload/contact schema, subject line, intake, consent purpose, `receiptTo`            |
-| `applications-consent.ts`                      | the current consent version tag, stamped from the `@ds/legal-content` document (edition + sha256)                          |
-| `applications.service.ts`                      | the author intake and read; `eraseApplication` (EARS-20); `eraseApplicationsOfAccount` (EARS-24); the purge steps          |
-| `applications.purge.ts`                        | the daily retention pass: expiry (EARS-23), then erasure one year after closing (EARS-20)                                  |
-| `applications.me.controller.ts`                | `POST /v1/me/applications/author` (EARS-6, EARS-7); `GET /v1/me/applications?kind=author` (EARS-10)                        |
-| `applications.public.controller.ts`            | `POST /v1/public/applications/investor` (034 EARS-6), `…/clinical-case` (EARS-26)                                          |
-| `applications.investor.service.ts`             | the investor intake (034): replay lookup, current consent tag, one row with its contact, both notices                      |
-| `applications.clinical-case.service.ts`        | the clinical-case intake (EARS-26…EARS-30): the account through `PasswordlessAccounts`, consent and row in its transaction |
-| `import-partnership-records.ts` (+ `.main.ts`) | the one-off import of the interim form's stored records (EARS-19)                                                          |
-| `application-notices.ts`                       | the after-commit sends and their outcomes on the row (EARS-11, EARS-12)                                                    |
-| `team-channel.ts`                              | the Mattermost channel «DS Лиды»: the webhook client and the message text (EARS-11)                                        |
-| `applications.admin.controller.ts`             | the admin «Заявки» routes `/v1/admin/applications*` (EARS-13…EARS-17, EARS-20)                                             |
-| `applications.admin.service.ts`                | the admin list, detail, status move, notes and erasure on request                                                          |
-| `applications.admin-view.ts`                   | `APPLICATION_ADMIN_VIEWS` — per kind: the detail's labelled fields and the no-account contact                              |
-| `applications.admin.errors.ts`                 | `409 APPLICATION_TRANSITION_NOT_ALLOWED` / `409 ALREADY_ERASED` and the scoped problem filter                              |
+| File                                           | What it owns                                                                                                                 |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `applications.kinds.ts`                        | `APPLICATION_KIND_TABLE` — per kind: payload/contact schema, subject line, intake, consent purpose, `receiptTo`, `retention` |
+| `applications-consent.ts`                      | the current consent version tag, stamped from the `@ds/legal-content` document (edition + sha256)                            |
+| `applications.service.ts`                      | the author intake and read; `eraseApplication` (EARS-20); `eraseApplicationsOfAccount` (EARS-24); the purge steps            |
+| `applications.purge.ts`                        | the daily retention pass: expiry (EARS-23), then erasure one year after closing (EARS-20)                                    |
+| `applications.me.controller.ts`                | `POST /v1/me/applications/author` (EARS-6, EARS-7); `GET /v1/me/applications?kind=author` (EARS-10)                          |
+| `applications.public.controller.ts`            | `POST /v1/public/applications/investor` (034 EARS-6), `…/clinical-case` (EARS-26)                                            |
+| `applications.investor.service.ts`             | the investor intake (034): replay lookup, current consent tag, one row with its contact, both notices                        |
+| `applications.clinical-case.service.ts`        | the clinical-case intake (EARS-26…EARS-30): the account through `PasswordlessAccounts`, consent and row in its transaction   |
+| `import-partnership-records.ts` (+ `.main.ts`) | the one-off import of the interim form's stored records (EARS-19)                                                            |
+| `application-notices.ts`                       | the after-commit sends and their outcomes on the row (EARS-11, EARS-12)                                                      |
+| `team-channel.ts`                              | the Mattermost channel «DS Лиды»: the webhook client and the message text (EARS-11)                                          |
+| `applications.admin.controller.ts`             | the admin «Заявки» routes `/v1/admin/applications*` (EARS-13…EARS-17, EARS-20)                                               |
+| `applications.admin.service.ts`                | the admin list, detail, status move, notes and erasure on request                                                            |
+| `applications.admin-view.ts`                   | `APPLICATION_ADMIN_VIEWS` — per kind: the detail's labelled fields and the no-account contact                                |
+| `applications.admin.errors.ts`                 | `409 APPLICATION_TRANSITION_NOT_ALLOWED` / `409 ALREADY_ERASED` and the scoped problem filter                                |
 
 ## Intake
 
@@ -73,6 +73,15 @@ log and the error tracker get the error class, its code and the stack frames,
 never its message or arguments. The investor and the author intake run under the
 same filter.
 
+The `support` kind (EARS-31) has no intake: it holds the support requests of
+the old platform (ADR-0016 design §2.22), written by an import. `payload
+{ number?, subject?, message }`, `contact { name?, email?, phone? }` as typed
+(at least one value), the subject line = subject, else «Обращение № …», else the
+kind's name, no consent (`applications_consent_check` refuses one), `team_notice
+= imported`, `receipt_notice = not_applicable`. A row may also have
+`applicant_user_id`: the admin then shows the live account as the applicant and
+the typed contact after the payload fields.
+
 ## Import of the interim records (EARS-19)
 
 `pnpm --filter @ds/api applications:import-partnership <dir>` (in the image:
@@ -105,6 +114,10 @@ submitted_at)` is a year old is closed with outcome `expired`,
   `applicant_user_id` `null`, every note body `[стёрто]`, `pd_erased_at` set.
   Kind, status, outcome and times stay; no row is deleted. A second erasure is
   a no-op (`false`).
+- **Support requests (EARS-32).** Both terms reach only the kinds whose
+  `retention` in the kinds table is `timed`. `support` is `account-life`: the
+  purge passes it by, and it stays until an erasure on request or the erasure of
+  its account.
 - **Account erasure (EARS-24).** `eraseApplicationsOfAccount(userId, tx)` runs
   the tombstone on every not-yet-erased application of the account in the
   caller's transaction. It is the `applications` mechanism of the ADR-0009
@@ -128,8 +141,8 @@ shape (`TaxonomyProblemFilter`, extended for the two queue codes).
   team notice that is not `sent` («Команда не уведомлена»). `kinds` is the
   kinds table's `{ kind, label, filterLabel }`: rows carry `label`
   («Инвестор»), the «Вид» filter offers `filterLabel` («Инвесторы»).
-- `GET /v1/admin/applications/{id}` — the labelled fields, the consent, the
-  notice outcomes, the applicant (an author's account read LIVE: current
+- `GET /v1/admin/applications/{id}` — the labelled fields, the consent (`null`
+  for `support`), the notice outcomes, the applicant (an author's account read LIVE: current
   display name, email, phone — never copied), the notes oldest first, the
   subject's other applications; `ETag: W/"<version>"`; unknown id `404`.
 - `POST …/{id}/status` — `Idempotency-Key` + `If-Match`; `{ status, outcome? }`;
@@ -160,8 +173,11 @@ Extend `APPLICATION_KINDS` in `@ds/schemas`, add the kind's entry to
 `APPLICATION_KIND_TABLE` (its admin `label` and «Вид» `filterLabel` too),
 widen `applications_kind_check` in a migration, and add the kind's entry to
 `APPLICATION_ADMIN_VIEWS` (its labelled fields and contact for the admin
-detail) and the kind's intake. Storage, retention, erasure and audit need no
-change.
+detail) and the kind's intake. Choose its `retention`: `timed` puts it under the
+two yearly terms of the purge, `account-life` leaves it until an erasure. A kind
+without an intake sets `intake`, the consent fields and `receiptTo` to `null`;
+every kind but `support` must name its consent (`applications_consent_check`).
+Storage, erasure and audit need no change.
 
 ## Notifications (EARS-11, EARS-12)
 

@@ -19,22 +19,42 @@ import {
   PartnershipRequestContactSchema,
   type PartnershipRequestPayload,
   PartnershipRequestPayloadSchema,
+  type SupportRequestContact,
+  SupportRequestContactSchema,
+  type SupportRequestPayload,
+  SupportRequestPayloadSchema,
 } from "@ds/schemas";
 
 /**
  * 033-design «Request kinds (the 034 seam)» — one entry per closed
  * `ApplicationKind`. A new kind (034's investor) extends the enum in
  * `@ds/schemas`, adds its entry here and widens `applications_kind_check`;
- * the queue's storage, retention, erasure and audit work unchanged, and the notifications slice (#4029) resolves the receipt
- * recipient from `receiptTo`.
+ * the queue's storage, erasure and audit work unchanged, `retention` says
+ * whether the daily purge reaches the kind, and the notifications slice (#4029)
+ * resolves the receipt recipient from `receiptTo`.
  */
-export interface ApplicationKindDefinition<P = unknown, C = unknown> {
+interface ApplicationKindBase<P, C> {
   /** The stored payload's schema (the erasure tombstone aside). */
   payloadSchema: z.ZodType<P>;
   /** The no-account kinds' contact schema; `null` for an account kind. */
   contactSchema: z.ZodType | null;
   /** The admin list's subject line (topic, or company / name). */
   subjectLine: (payload: P, contact: C) => string;
+  /**
+   * `timed`: the daily purge expires an open row after a year without a status
+   * change and erases a closed one after a year (EARS-23, EARS-20).
+   * `account-life`: neither step reaches the row; it stays until an erasure on
+   * request or the erasure of its account (EARS-32).
+   */
+  retention: "timed" | "account-life";
+  /** The admin label of the kind (EARS-13). */
+  label: string;
+  /** The text the admin «Вид» filter offers the kind by (034 EARS-10). */
+  filterLabel: string;
+}
+
+/** A kind a form of this platform files. */
+interface IntakeKind {
   /** `me`: a signed-in intake under `/v1/me`; `public`: one with no session. */
   intake: "me" | "public";
   consentPurpose: string;
@@ -48,11 +68,21 @@ export interface ApplicationKindDefinition<P = unknown, C = unknown> {
   consentVersionTag: string | null;
   /** Who gets «Заявка получена» (EARS-12); `null` = `not_applicable`. */
   receiptTo: "account-email" | "contact-email" | null;
-  /** The admin label of the kind (EARS-13). */
-  label: string;
-  /** The text the admin «Вид» filter offers the kind by (034 EARS-10). */
-  filterLabel: string;
 }
+
+/** A kind no form files: no route, no consent and no receipt (EARS-31). */
+interface NoIntakeKind {
+  intake: null;
+  consentPurpose: null;
+  consentDocumentSlug: null;
+  consentVersionTag: null;
+  receiptTo: null;
+}
+
+export type ApplicationKindDefinition<
+  P = unknown,
+  C = unknown,
+> = ApplicationKindBase<P, C> & (IntakeKind | NoIntakeKind);
 
 export const APPLICATION_KIND_TABLE = {
   author: {
@@ -60,6 +90,7 @@ export const APPLICATION_KIND_TABLE = {
     contactSchema: null,
     subjectLine: (payload) => payload.topic,
     intake: "me",
+    retention: "timed",
     consentPurpose: AUTHOR_APPLICATION_PERSONAL_DATA_PURPOSE,
     consentDocumentSlug: AUTHOR_APPLICATION_CONSENT_DOCUMENT_SLUG,
     consentVersionTag: null,
@@ -72,6 +103,7 @@ export const APPLICATION_KIND_TABLE = {
     contactSchema: PartnershipRequestContactSchema,
     subjectLine: (payload) => payload.companyOrClinic ?? payload.name,
     intake: "public",
+    retention: "timed",
     consentPurpose: PARTNERSHIP_CONSENT_PURPOSE,
     consentDocumentSlug: null,
     consentVersionTag: PARTNERSHIP_CONSENT_VERSION_TAG,
@@ -88,6 +120,7 @@ export const APPLICATION_KIND_TABLE = {
     contactSchema: InvestorRequestContactSchema,
     subjectLine: (_payload, contact) => contact.organisation,
     intake: "public",
+    retention: "timed",
     consentPurpose: INVESTOR_REQUEST_CONSENT_PURPOSE,
     consentDocumentSlug: null,
     consentVersionTag: INVESTOR_REQUEST_CONSENT_VERSION_TAG,
@@ -106,6 +139,7 @@ export const APPLICATION_KIND_TABLE = {
     // The typed name, never a piece of the case text.
     subjectLine: (payload) => `${payload.surname} ${payload.firstName}`,
     intake: "public",
+    retention: "timed",
     // EARS-29: the same purpose and document as the author application.
     consentPurpose: AUTHOR_APPLICATION_PERSONAL_DATA_PURPOSE,
     consentDocumentSlug: AUTHOR_APPLICATION_CONSENT_DOCUMENT_SLUG,
@@ -114,4 +148,30 @@ export const APPLICATION_KIND_TABLE = {
     label: "Клинический случай",
     filterLabel: "Клинический случай",
   } satisfies ApplicationKindDefinition<ClinicalCasePayload>,
+  support: {
+    payloadSchema: SupportRequestPayloadSchema,
+    contactSchema: SupportRequestContactSchema,
+    // Never a piece of the message.
+    subjectLine: (payload) =>
+      payload.subject ??
+      (payload.number === undefined
+        ? "Обращение в поддержку"
+        : `Обращение № ${payload.number}`),
+    intake: null,
+    retention: "account-life",
+    consentPurpose: null,
+    consentDocumentSlug: null,
+    consentVersionTag: null,
+    receiptTo: null,
+    label: "Обращение в поддержку",
+    filterLabel: "Поддержка",
+  } satisfies ApplicationKindDefinition<
+    SupportRequestPayload,
+    SupportRequestContact
+  >,
 } satisfies Record<ApplicationKind, object>;
+
+/** The kinds the two yearly steps of the daily purge reach (EARS-20, EARS-23). */
+export const TIMED_RETENTION_KINDS = (
+  Object.keys(APPLICATION_KIND_TABLE) as ApplicationKind[]
+).filter((kind) => APPLICATION_KIND_TABLE[kind].retention === "timed");

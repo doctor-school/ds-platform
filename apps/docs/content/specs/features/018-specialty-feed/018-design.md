@@ -53,7 +53,7 @@ stateDiagram-v2
   Started --> Completed: progress = 100%
   Normal --> Gate: content requires an account and viewer is anonymous
   Normal --> Soon: publication state = «Готовится»
-  Gate --> Normal: after registration (021) returns to this card
+  Gate --> Normal: after registration (021) returns to this specialty's feed
 ```
 
 `Started`, `Completed` and `Gate` are viewer-dependent and therefore resolved on the server from the session plus the points/progress ledger (ADR-0016 §6); `Soon` is content-dependent and resolved from the publication state (**LD-4**). Hover and focus are pure presentation states of the primitive.
@@ -134,7 +134,7 @@ sequenceDiagram
   end
   N-->>G: every block readable; gated cards show «нужна регистрация»
   G->>N: follow the gate
-  N-->>G: 021 registration, with the return target = the originating card
+  N-->>G: 021 registration, with the return target = this specialty's feed page
 ```
 
 The gate marker and the access rule are one mechanism: there is no code path where the gated payload reaches an anonymous client and is hidden by CSS or a client-side route guard.

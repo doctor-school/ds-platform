@@ -621,6 +621,7 @@ describe("018 EARS-11: a specialty feed lands and carries on the doctor host onl
     ["a value outside the code shape", "/feed/Terapiya"],
     ["an encoded code character", "/feed/%74erapiya"],
     ["an over-long code", `/feed/${"a".repeat(129)}`],
+    ["a query the shared guard keeps", "/feed/terapiya?mode=online"],
   ])("018 EARS-11: %s is refused on the doctor host", (_label, value) => {
     for (const [, host] of DOCTOR_HOSTS) {
       expect(resolveReturnLandingPath(host, value)).toBeNull();

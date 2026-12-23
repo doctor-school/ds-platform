@@ -56,7 +56,7 @@ The storefront rule holds throughout: **no Academy noise** — no projects, no p
 
 1. A guest opens the same feed and sees every block.
 2. Content cards render the gate state («Смотреть — нужна регистрация») instead of hiding the item; nothing pretends the content is unavailable, and nothing lets a guest through into gated content.
-3. The gate leads into registration (feature 021) and back.
+3. The gate leads into registration (feature 021) and back to the feed of the same specialty.
 
 **Changing specialty (US-8):**
 

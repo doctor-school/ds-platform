@@ -10,7 +10,8 @@
 # whose type is not connected yet, seeds it in its own Given, and runs once the
 # delivery named in «Feed composition by content type» connects it: the schools
 # and lessons counters of the statistics line (#1498), leaderboard (022 consent),
-# communities (027), content-card (with its first consumer).
+# communities (027). The content card itself ships (EARS-5, EARS-6): a scenario still
+# tagged @deferred-block:content-card waits for the delivery that proves it whole.
 
 @host:doctor
 Feature: A doctor returns to one screen that shows what to attend, what to learn and who to grow with
@@ -245,6 +246,7 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And no response of those four blocks carries a gate marker
     And none of them renders «нужна регистрация» or any other account prompt
 
+  # Deferred to #1506: no committed test walks the whole guest feed through the gate and back.
   @EARS-11 @happy @deferred-block:content-card
   Scenario: A guest reads the whole feed and sees honest gates
     Given a visitor with no account
@@ -252,8 +254,9 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     When the visitor opens the feed
     Then every block is readable
     And the gated card renders «нужна регистрация» with its public metadata
-    And following the gate leads into feature 021's registration and returns to that card
+    And following the gate leads into feature 021's registration and returns to that specialty's feed
 
+  # Deferred to #1506: it covers every block read; the lessons read alone is proven under EARS-6.
   @EARS-11 @failure @deferred-block:content-card
   Scenario: The gated payload never reaches an anonymous reader
     Given a visitor with no account

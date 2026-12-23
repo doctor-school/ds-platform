@@ -194,8 +194,9 @@ export function SeriesBody({
 
   /**
    * EARS-37 — a pick records `branch-chosen` and the branch plays from its
-   * start only once the server answered it `recorded` or `duplicate`: no branch
-   * position can go out ahead of its pick. Until then the choice stays open
+   * start only once the server accepted it — `recorded`, `duplicate`, or
+   * `not-recorded` for a branch already chosen (EARS-21): no branch position
+   * can go out ahead of its pick. Until then the choice stays open
    * with the error; a network error, a 5xx or a 429 is retried on its own after
    * the reporter's backoff, and a pick made again goes out at once.
    */

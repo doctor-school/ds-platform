@@ -118,9 +118,8 @@ export const LearningPathStepSchema = z.strictObject({
   cardCount: z.number().int().min(1).optional(),
   state: LearningNodeStateSchema,
   /**
-   * EARS-21 — whether this doctor may redo the step now: a write to it is
-   * taken. True for a step not done yet; for a guest the resolved
-   * `repeat.allowed`.
+   * EARS-21 — whether this doctor may redo the step now. True for a step not
+   * done yet; for a guest the resolved `repeat.allowed`.
    */
   repeatAllowed: z.boolean(),
 });
@@ -662,7 +661,10 @@ export const LearningStatusChangeSchema = z.strictObject({
 });
 
 export const RecordLearningFactResponseSchema = z.strictObject({
-  /** `not-recorded` — EARS-21: the step may not be redone, so nothing was stored; not an error. */
+  /**
+   * `not-recorded` — EARS-21: the step may not be redone and the doctor already
+   * has what the fact says, so nothing was stored; not an error.
+   */
   outcome: z.enum(["recorded", "duplicate", "not-recorded"]),
   changed: z.array(LearningStatusChangeSchema),
   /**

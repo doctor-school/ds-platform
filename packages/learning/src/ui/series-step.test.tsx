@@ -286,6 +286,54 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     );
   });
 
+  it("024 EARS-21/39: with repeat off the other opinion of a done series, part-watched before, resumes nothing and loses nothing — «not-recorded» keeps its stored progress, the rest is recorded, and the closing screen counts both", async () => {
+    const heard = { chosen: true, positionSec: 360, watchedPercent: 100 };
+    const step = seriesStep(
+      seriesBody({ done: true, firstChosenPartId: PART.b, options: [option("a", { chosen: true, positionSec: 120, watchedPercent: 33 }), option("b", heard)] }),
+    );
+    let max = 120;
+    // The intake of a step that may not be redone (EARS-21): only a position past the stored one is new.
+    let posted: Fact | null = null;
+    const answers: string[] = [];
+    const fetch = stubFetch({
+      [FACTS]: () => {
+        posted = (bodiesOf(fetch, FACTS) as Fact[]).at(-1)!;
+        const { partId, positionSec } = posted.data;
+        const known = posted.kind === "branch-chosen" || partId !== PART.a || positionSec! <= max;
+        answers.push(known ? "not-recorded" : "recorded");
+        if (!known) max = positionSec!;
+        const progress =
+          posted.kind === "branch-chosen"
+            ? null
+            : partId === PART.a
+              ? { partId, positionSec: max, watchedPercent: Math.floor((max / 360) * 100) }
+              : { partId, positionSec: 130, watchedPercent: 100 };
+        return { outcome: answers.at(-1), changed: [], progress };
+      },
+    });
+    renderSeries({ ...step, step: { ...step.step, repeatAllowed: false } });
+    fireEvent.click(screen.getByRole("button", { name: "Смотреть серию" }));
+    tick(130);
+    const choice = await screen.findByRole("group", { name: "Кто прав?" });
+    await pickBranch(within(choice).getByRole("button", { name: /Кривов Михаил Маркович/ }));
+    expect(within(screen.getByRole("region", { name: "Видео серии" })).getByText("Мнение 1 из 2")).toBeTruthy();
+    const settled = async (sec: number, n: number) => {
+      tick(sec);
+      await waitFor(() => expect(answers).toHaveLength(n));
+      await act(async () => new Promise((r) => setTimeout(r, 0)));
+    };
+    await settled(20, 3);
+    await settled(200, 4);
+    await settled(360, 5);
+    expect(answers).toEqual(["not-recorded", "not-recorded", "not-recorded", "recorded", "recorded"]);
+    expect(await screen.findByText("Шаг засчитан")).toBeTruthy();
+    expect(screen.queryByText("Шаг пока не засчитан")).toBeNull();
+    expect(screen.queryByText(/не досмотр/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    const rows = within(screen.getByRole("list", { name: "Мнения врачей" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent?.includes("Просмотрено"))).toEqual([true, true]);
+  });
+
   it("024 EARS-39: with two or more opinions left the closing screen offers «Выбрать другое мнение», which reopens the choice with the watched option marked", async () => {
     stubFetch({ [FACTS]: () => ({ outcome: "recorded", changed: [], progress: null }) });
     renderSeries(

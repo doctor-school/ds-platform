@@ -130,7 +130,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [personId, testId],
       );
 
-    it("024 EARS-21: WHILE repeat is off a done lesson's step answers a new report «not-recorded» and stores nothing; a stored one is a duplicate; the refusals before it stay", async () => {
+    it("024 EARS-21: WHILE repeat is off a done lesson's step answers a report that adds nothing «not-recorded» and stores nothing; a stored one is a duplicate; the refusals before it stay", async () => {
       const c = await buildCourse(h, { lessons: 2 });
       await rules("course", c.courseId, OFF);
       const d = await doctor(h);
@@ -181,6 +181,37 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(
         (await position(d.headers, c.lessons[1]!.videoId, 5)).body.outcome,
       ).toBe("recorded");
+    });
+
+    it("024 EARS-21: WHILE repeat is off the rest of a video that finished its lesson at a lower pass mark is recorded; watched again it is not", async () => {
+      const c = await buildCourse(h, { lessons: 2 });
+      await rules("lesson", c.lessonId, {
+        ...OFF,
+        "viewed.video.percent": 50,
+        "completion.lesson": { condition: "viewed", step: c.videoId },
+      });
+      const d = await doctor(h);
+      await position(d.headers, c.videoId, 1);
+      h.advanceClock(VIDEO_SEC);
+      const half = Math.ceil(VIDEO_SEC / 2);
+      await position(d.headers, c.videoId, half);
+      expect(
+        (await path(c, d.headers)).modules[0]!.lessons[0]!.state.status,
+      ).toBe("done");
+      const full = { positionSec: VIDEO_SEC, watchedPercent: 100 };
+      expect((await position(d.headers, c.videoId, half)).body.outcome).toBe(
+        "not-recorded",
+      );
+      expect(
+        (await position(d.headers, c.videoId, VIDEO_SEC)).body,
+      ).toMatchObject({ outcome: "recorded", progress: full });
+      const stored = await facts(d.personId, c.videoId);
+      expect((await position(d.headers, c.videoId, VIDEO_SEC)).body).toEqual({
+        outcome: "not-recorded",
+        changed: [],
+        progress: full,
+      });
+      expect(await facts(d.personId, c.videoId)).toBe(stored);
     });
 
     it("024 EARS-21: WHILE repeat is off the test of a done lesson starts and grades no attempt", async () => {

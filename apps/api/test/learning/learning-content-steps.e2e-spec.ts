@@ -830,7 +830,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     });
 
-    it("024 EARS-21: WHILE repeat is off a case done without its answers is read to its end with nothing stored and no refusal", async () => {
+    it("024 EARS-21: WHILE repeat is off a case done without its answers records the first answer of each question and its end, and nothing twice", async () => {
       const c = await buildCourse(h, { publish: false });
       const step = ok(
         await create<Case>(c.lessonId, "clinical-case", newCase()),
@@ -849,14 +849,22 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ok(await setRules(h, "module", c.moduleId, { order: "free" }));
       const d = await doctor(h);
       ok(await fact(d, c.downloadId, "opened"));
-      const [stage] = caseInput(step);
-      const answered = ok(
-        await fact(d, step.id, "case-answered", {
-          stageId: stage!.stageId,
-          optionId: stage!.question!.options[0]!.optionId,
-        }),
-      );
-      expect(answered.outcome).toBe("not-recorded");
+      const questions = caseInput(step).filter((s) => s.question);
+      const answer = async (at: number, option: number) =>
+        ok(
+          await fact(d, step.id, "case-answered", {
+            stageId: questions[at]!.stageId,
+            optionId: questions[at]!.question!.options[option]!.optionId,
+          }),
+        ).outcome;
+      const early = await fact(d, step.id, "case-end");
+      expect(early.status).toBe(400);
+      expect(early.body.errorCode).toBe("VALIDATION_FAILED");
+      for (const i of questions.keys()) {
+        expect(await answer(i, 0)).toBe("recorded");
+        expect(await answer(i, 1)).toBe("not-recorded");
+      }
+      expect(ok(await fact(d, step.id, "case-end")).outcome).toBe("recorded");
       expect(ok(await fact(d, step.id, "case-end")).outcome).toBe(
         "not-recorded",
       );
@@ -864,7 +872,33 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "SELECT 1 FROM learning_facts WHERE person_id = $1 AND step_id = $2",
         [d.personId, step.id],
       );
-      expect(rows).toHaveLength(0);
+      expect(rows).toHaveLength(questions.length + 1);
+    });
+
+    it("024 EARS-21: WHILE repeat is off a card not seen yet is recorded in a done lesson, a seen one is not", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const step = ok(
+        await create<Cards>(c.lessonId, "microlearning", newCards(2)),
+        201,
+      );
+      await goLive(c, step.id);
+      const opened = { condition: "opened", step: c.downloadId };
+      ok(
+        await setRules(h, "lesson", c.lessonId, {
+          "repeat.allowed": false,
+          "completion.step": opened,
+          "completion.lesson": opened,
+        }),
+      );
+      ok(await setRules(h, "module", c.moduleId, { order: "free" }));
+      const d = await doctor(h);
+      ok(await fact(d, c.downloadId, "opened"));
+      const [first, second] = step.payload.cards;
+      const view = async (cardId: string) =>
+        ok(await fact(d, step.id, "card-viewed", { cardId })).outcome;
+      expect(await view(first!.cardId)).toBe("recorded");
+      expect(await view(first!.cardId)).toBe("not-recorded");
+      expect(await view(second!.cardId)).toBe("recorded");
     });
 
     it("024 EARS-10: progress read for one doctor is refused under another's session with nothing stored, for every kind of fact; the same doctor's and one naming no reader are taken", async () => {

@@ -206,12 +206,22 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the doctor selects the video step of lesson 1 on the path
     Then the summary offers «Открыть» and not «Повторить»
     When the doctor watches that video again
-    Then the fact is answered "not-recorded" and no fact is stored
+    Then the fact is answered "not-recorded" with the stored progress and no fact is stored
     When the doctor opens the test of lesson 1
     Then its result is shown with neither «Начать тест» nor «Повторить тест»
     And starting an attempt answers 409 "LEARNING_ATTEMPT_UNAVAILABLE"
     When the course's completion rule starts to read the result of that test
     Then the doctor may take the test again
+
+  @EARS-21 @EARS-37 @EARS-39 @rule
+  Scenario: The other opinion of a done series is recorded while repeat is not allowed
+    Given the course "ortho-basic" overrides "repeat allowed" to no
+    And a signed-in doctor has done a lesson whose series they watched with one opinion
+    When the doctor chooses the other opinion and watches it to its end
+    Then the choice and the positions are answered "recorded"
+    And the closing screen shows both opinions watched and the step counted
+    When the doctor watches that opinion again
+    Then the facts are answered "not-recorded" with 100 % watched
 
   @EARS-22 @EARS-10 @learning-guest-journeys
   Scenario: A guest sees the lesson and the honest registration gate

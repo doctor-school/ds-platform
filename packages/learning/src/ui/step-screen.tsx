@@ -112,21 +112,23 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
   // never put on it, and after a refusal only the doctor's reload goes on.
   const reader = step?.reader;
   const gone = useReaderGone(reader);
+  const reread = useCallback(async () => {
+    const client = createLearningClient();
+    const balances = hasPlate ? client.myPoints().catch(() => null) : null;
+    await Promise.all([client.lesson(lessonId), client.step(stepId), balances])
+      .then(([l, s, a]) => {
+        if (readForAnother(s, reader)) return;
+        setLesson(l);
+        setStep(s);
+        if (a) setPoints(pointsPlateBalances(a));
+      })
+      .catch(() => undefined);
+  }, [lessonId, stepId, hasPlate, reader]);
   const onChanged = useCallback<OnChanged>(
     (changed) => {
-      if (changed.length === 0) return;
-      const client = createLearningClient();
-      const balances = hasPlate ? client.myPoints().catch(() => null) : null;
-      void Promise.all([client.lesson(lessonId), client.step(stepId), balances])
-        .then(([l, s, a]) => {
-          if (readForAnother(s, reader)) return;
-          setLesson(l);
-          setStep(s);
-          if (a) setPoints(pointsPlateBalances(a));
-        })
-        .catch(() => undefined);
+      if (changed.length > 0) void reread();
     },
-    [lessonId, stepId, hasPlate, reader],
+    [reread],
   );
   // EARS-16 — the browser's «Назад» restores the router's cached read, older
   // than the cards and answers stored since: such a step is read again and its
@@ -320,6 +322,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   step={step}
                   gone={gone !== null}
                   onChanged={onChanged}
+                  reread={reread}
                   statusReason={l.statusReason}
                   lessonNo={l.number}
                   steps={lesson.steps}
@@ -469,7 +472,13 @@ function EntryLockedStep({
   );
 }
 
+/** The test takes no attempt now: repeat is off, no attempts are left, or a pause runs. */
+const isAttemptUnavailable = (e: unknown): boolean =>
+  e instanceof LearningClientError && e.code === "LEARNING_ATTEMPT_UNAVAILABLE";
+
 interface TestContext {
+  /** Read the lesson and the step again and show them. */
+  reread: () => Promise<void>;
   /** The lesson's steps: a corrective step of this lesson is named in the result (EARS-19). */
   steps: LearningLessonRead["steps"];
   /** The test step on screen: the entry test's result names the step after it (EARS-18). */
@@ -648,8 +657,7 @@ function DownloadBody({
       data: {},
     })
       .then((res) => {
-        // EARS-21 — a repeat that is switched off stores no `opened`.
-        if (res.outcome !== "not-recorded") setOpened(true);
+        setOpened(true);
         onChanged(res.changed);
       })
       .catch(() => undefined);
@@ -693,6 +701,7 @@ function TestBody({
   durationMin,
   onChanged,
   statusReason,
+  reread,
   steps,
   stepId,
   config,
@@ -728,11 +737,7 @@ function TestBody({
       setQ(0);
       setResult(null);
     } catch (e) {
-      setError(
-        e instanceof LearningClientError && e.code === "LEARNING_ATTEMPT_UNAVAILABLE"
-          ? C.unavailableTest
-          : C.actionFailed,
-      );
+      setError(isAttemptUnavailable(e) ? C.unavailableTest : C.actionFailed);
     } finally {
       setBusy(false);
     }
@@ -750,8 +755,14 @@ function TestBody({
       setResult({ attempt, result: r });
       setAttempt(null);
       onChanged(r.changed);
-    } catch {
-      setError(C.actionFailed);
+    } catch (e) {
+      if (isAttemptUnavailable(e)) {
+        // EARS-21 — the rules changed since the start: this attempt can no
+        // longer be submitted, so the test shows as it reads now.
+        await reread();
+        setAttempt(null);
+        setError(C.unavailableTest);
+      } else setError(C.actionFailed);
     } finally {
       setBusy(false);
     }
@@ -778,8 +789,8 @@ function TestBody({
         blind={blind}
         scoreLine={blind ? E.blindScoreLine(score) : E.scoreLine(score, r ? r.threshold : body.threshold)}
         afterLine={E.after({
-          // Nothing is left to retake once the test may not be taken again.
-          passed: passed || !mayTake,
+          passed,
+          mayTake,
           counts: body.counts,
           next: next?.type ?? null,
           attemptsLeft,

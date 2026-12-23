@@ -267,14 +267,12 @@ const stepPayloadRefused = (path: string, message: string) =>
 
 /**
  * EARS-10 — a card, answer or case-end fact names only what the step holds
- * now, and a case ends once every question has an answer — EARS-21: not asked
- * of a step that may not be redone, whose answers are not stored either.
+ * now, and a case ends once every question has an answer.
  */
 function assertStepFact(
   fact: ReturnType<typeof RecordLearningFactRequestSchema.parse>,
   step: LearningStepModel,
   facts: LearningFactIndex,
-  redoable: boolean,
 ): void {
   if (fact.kind === "card-viewed") {
     const { cardId } = fact.data;
@@ -296,7 +294,6 @@ function assertStepFact(
   }
   if (
     fact.kind === "case-end" &&
-    redoable &&
     caseStages(step).some((s) => s.question && !caseAnswerOf(step, s, facts))
   )
     throw new LearningServerError(
@@ -316,6 +313,37 @@ const caseAnswerOf = (
     stage.stageId,
     stage.question?.options.map((o) => o.optionId) ?? [],
   );
+
+/**
+ * EARS-21 — whether the doctor already holds what a fact other than a position
+ * says: the branch, the card, the question's standing answer, the case end or
+ * the opened file.
+ */
+function holdsFact(
+  fact: Exclude<
+    ReturnType<typeof RecordLearningFactRequestSchema.parse>,
+    { kind: "position" }
+  >,
+  step: LearningStepModel,
+  facts: LearningFactIndex,
+): boolean {
+  switch (fact.kind) {
+    case "branch-chosen":
+      return facts.chosen(step.id, fact.data.partId);
+    case "card-viewed":
+      return facts.cardViewed(step.id, fact.data.cardId);
+    case "case-answered":
+      return caseStages(step).some(
+        (s) =>
+          s.stageId === fact.data.stageId &&
+          caseAnswerOf(step, s, facts) !== null,
+      );
+    case "case-end":
+      return facts.caseEnded(step.id);
+    case "opened":
+      return facts.opened(step.id);
+  }
+}
 
 /** The questions one attempt draws: `test.questions`, or every live question. */
 const drawnPerAttempt = (perAttempt: number | "all", live: number): number =>
@@ -1342,9 +1370,7 @@ export class LearningDoctorService {
           ),
         )
         .limit(1);
-      const redoable = before.evaluator.redoable(fact.stepId);
-      if (!stored)
-        assertStepFact(fact, stepModel, before.evaluator.facts, redoable);
+      if (!stored) assertStepFact(fact, stepModel, before.evaluator.facts);
       const seriesAt = series ? seriesPartOf(stepModel, partId!) : null;
       if (series) {
         if (!seriesAt) throw partInvalid("the part is not of this step");
@@ -1353,7 +1379,6 @@ export class LearningDoctorService {
         if (
           fact.kind === "position" &&
           !seriesAt.intro &&
-          (redoable || stored) &&
           !before.evaluator.facts.chosen(fact.stepId, partId!)
         )
           throw partInvalid(
@@ -1388,14 +1413,6 @@ export class LearningDoctorService {
           watchedPercent: Math.min(100, watchedPercent(step, evaluator)),
         };
       };
-      // EARS-21 — nothing more is stored for a step that may not be redone. Not
-      // an error: a player may still report when the lesson turns done.
-      if (!stored && !redoable)
-        return {
-          outcome: "not-recorded" as const,
-          changed: [],
-          progress: progressOf(before.evaluator),
-        };
       // The server's clock is the fact's time; the client's is informational.
       const occurredAt = this.now();
       const data: Record<string, unknown> = fact.clientOccurredAt
@@ -1404,7 +1421,10 @@ export class LearningDoctorService {
       if (partId !== undefined) data["partId"] = partId;
       if (fact.kind === "card-viewed" || fact.kind === "case-answered")
         Object.assign(data, fact.data);
-      if (fact.kind === "position") {
+      let held: boolean;
+      if (fact.kind !== "position") {
+        held = holdsFact(fact, stepModel, before.evaluator.facts);
+      } else {
         const step = stepModel;
         // The allowance is anchored on the step's (a series: the part's) first accepted report.
         const [first] = await tx
@@ -1433,15 +1453,16 @@ export class LearningDoctorService {
           fact.data.mediaDurationSec,
         );
         if (mediaSec !== undefined) data["mediaDurationSec"] = mediaSec;
-        data["positionSec"] = clampReportedPosition({
+        const previousMaxSec = before.evaluator.facts.maxPosition(
+          fact.stepId,
+          partId,
+        );
+        const positionSec = clampReportedPosition({
           reportedSec: fact.data.positionSec,
           durationSec: seriesAt
             ? seriesAt.part.durationSec
             : videoDurationSec(step),
-          previousMaxSec: before.evaluator.facts.maxPosition(
-            fact.stepId,
-            partId,
-          ),
+          previousMaxSec,
           sinceFirstSec: first
             ? (occurredAt.getTime() - first.at.getTime()) / 1000
             : null,
@@ -1451,7 +1472,19 @@ export class LearningDoctorService {
           ),
           slackSec: before.evaluator.setting("progress.slackSec", step),
         });
+        data["positionSec"] = positionSec;
+        // The first report is always new: it starts the time allowance.
+        held = first !== undefined && positionSec <= previousMaxSec;
       }
+      // EARS-21 — a step that may not be redone still takes the rest of a first
+      // pass; only what the doctor already holds is not stored again. Not an
+      // error: a done step is watched and read as before.
+      if (!stored && held && !before.evaluator.redoable(fact.stepId))
+        return {
+          outcome: "not-recorded" as const,
+          changed: [],
+          progress: progressOf(before.evaluator),
+        };
       const inserted = await tx
         .insert(learningFacts)
         .values({

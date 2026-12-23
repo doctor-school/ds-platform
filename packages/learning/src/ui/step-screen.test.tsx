@@ -666,6 +666,29 @@ describe("024 EARS-15…18 — the step screen", () => {
       expect(screen.getByTestId("entry-test-result")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Повторить тест" })).toBeNull();
       expect(screen.queryByText(/пересдайте/)).toBeNull();
+      expect(screen.queryByText(/засчитан/)).toBeNull();
+      expect(screen.getByText(/^Урок открыт — дальше по шагам/)).toBeInTheDocument();
+    });
+
+    it("024 EARS-21: a submit refused because repeat was switched off shows the test as it reads now, with no start and no «Попробуйте ещё раз»", async () => {
+      const refused = new Response(JSON.stringify({ errorCode: "LEARNING_ATTEMPT_UNAVAILABLE" }), { status: 409 });
+      const routes: Record<string, unknown> = {
+        [START]: ATTEMPT,
+        [`GET /v1/learning/lessons/${ID.l2}`]: testLesson(),
+        [`GET /v1/me/learning/steps/${ID.s4}`]: done({ repeatAllowed: false }, {}),
+      };
+      const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+        const key = `${init?.method ?? "GET"} ${url}`;
+        if (key === SUBMIT) return refused;
+        return new Response(JSON.stringify(routes[key] ?? {}), { status: key in routes ? 200 : 404 });
+      });
+      vi.stubGlobal("fetch", fetch);
+      renderStep(done({ repeatAllowed: true }, {}), ID.s4, testLesson());
+      await answerAndSubmit();
+      expect(await screen.findByText("Новая попытка сейчас недоступна.")).toBeInTheDocument();
+      expect(screen.getByText("Тест сдан: 90 % при пороге 70 %")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Начать тест" })).toBeNull());
+      expect(screen.queryByText(/Попробуйте ещё раз/)).toBeNull();
     });
   });
 

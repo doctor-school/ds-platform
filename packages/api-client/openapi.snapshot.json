@@ -3933,18 +3933,6 @@
           "nmo": {
             "type": "boolean"
           },
-          "partners": {
-            "items": {
-              "properties": {
-                "label": {
-                  "type": "string"
-                }
-              },
-              "required": ["label"],
-              "type": "object"
-            },
-            "type": "array"
-          },
           "programPdfUrl": {
             "type": "string"
           },
@@ -4168,7 +4156,6 @@
           "description",
           "speakers",
           "specialties",
-          "partners",
           "state",
           "cancellation",
           "recording",

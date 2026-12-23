@@ -49,7 +49,6 @@ const ENDED_WITH_RECORDING: EventPageView = {
   description: "Разбор клинического случая.",
   speakers: [],
   specialties: [],
-  partners: [],
   state: "ended",
   recording: {
     state: "montage",

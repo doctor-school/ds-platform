@@ -5396,9 +5396,6 @@ export interface components {
                 }[];
             };
             nmo: boolean;
-            partners: {
-                label: string;
-            }[];
             programPdfUrl?: string;
             pulCost: number;
             recording: {

@@ -86,7 +86,6 @@ const EVENT_PAGE = {
   description: "Разбор показаний.",
   speakers: [],
   specialties: ["Травматология"],
-  partners: [],
   links: { speakerPages: [] },
   nmo: false,
   pulCost: 0,

@@ -49,7 +49,6 @@ const VIEW: HostFreeEventPageView = {
     },
   ],
   specialties: ["Кардиология"],
-  partners: [],
   state: "published",
   recording: {
     state: "preparing",

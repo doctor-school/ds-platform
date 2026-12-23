@@ -425,7 +425,6 @@ function expectPageAllowlist(event: PublicRow) {
       "description",
       "speakers",
       "specialties",
-      "partners",
       "state",
       "recording",
       "format",
@@ -450,7 +449,7 @@ function expectPageAllowlist(event: PublicRow) {
       "role",
     ]);
   // 020 EARS-17 (#4985) — the public read names no partner.
-  expect(event.partners).toEqual([]);
+  expect(event).not.toHaveProperty("partners");
   exactKeys(event.recording, [
     "state",
     "primaryKind",

@@ -3,7 +3,6 @@ import { RecordingProjectionSchema } from "../recordings/recordings.schema.js";
 import {
   PublicEventPageSpeakerSchema,
   PublicEventStateSchema,
-  PublicPartnerSchema,
 } from "./events.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
@@ -160,8 +159,6 @@ export const EventPageViewBaseSchema = z.object({
   // resolver that also feeds `/events/:key/speakers` and the upcoming card.
   speakers: z.array(PublicEventPageSpeakerSchema),
   specialties: z.array(z.string()),
-  // Always `[]` — the names are the signed-in read `EventPartnersSchema`; the field goes once the page that ignores it is live (#4985).
-  partners: z.array(PublicPartnerSchema),
   programPdfUrl: z.string().optional(),
   state: PublicEventStateSchema,
   /**

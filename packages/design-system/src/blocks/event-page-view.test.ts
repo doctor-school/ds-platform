@@ -60,7 +60,6 @@ const VIEW: EventPageView = {
     },
   ],
   specialties: ["Травматология и ортопедия", "Ортобиология"],
-  partners: [],
   state: "published",
   recording: {
     state: "preparing",

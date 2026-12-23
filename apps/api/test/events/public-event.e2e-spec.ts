@@ -199,8 +199,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
             ].sort(),
           );
         // #4985 — the seeded event HAS a partner, and the public read names
-        // nobody: neither in the field nor anywhere else in the body.
-        expect(body.partners).toEqual([]);
+        // nobody: no such key, and no name anywhere in the body.
+        expect(body).not.toHaveProperty("partners");
         expect(res.payload).not.toContain("Фарм-партнёр");
         expect(typeof body.programPdfUrl).toBe("string");
       },
@@ -341,7 +341,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
           // below is untouched. Never a rouble price: 020's invariants forbid
           // commerce and any financing statement on this page.
           "nmo",
-          "partners",
           "pulCost",
           "programPdfUrl",
           // 014 EARS-4 (#1341): the source-free recording projection. It joins

@@ -108,7 +108,6 @@ const EVENT = {
     },
   ],
   specialties: ["Травматология", "Ортопедия"],
-  partners: [],
   links: { speakerPages: [] },
   nmo: false,
   pulCost: 0,

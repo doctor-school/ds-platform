@@ -1,0 +1,307 @@
+import { randomUUID } from "node:crypto";
+import { golden } from "@ds/db/seed/golden";
+import { formatEventTime } from "../../schemas/dist/index.js";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { signInAsAdmin } from "../admin";
+import {
+  provisionConfirmedAccount,
+  signInPageThroughHost,
+} from "../lib/host-sign-in";
+import { waitForClientReady } from "../lib/page-ready";
+
+// Live drive of #4984 on production builds, golden data: the start is moved and
+// the room is closed only through the admin API of a signed-in administrator.
+const SHOTS = process.env.E2E_SHOT_DIR!;
+const MIN = 60_000;
+const SIZES = [
+  ["desktop", 1280, 900],
+  ["mobile", 390, 844],
+  ["narrow", 360, 740],
+] as const;
+const pill = (page: Page) => page.getByTestId("room-pill");
+const minutes = (page: Page) => page.getByTestId("room-live-duration");
+
+async function command(admin: Page, id: string, close: boolean, startsAtMsk?: string) {
+  const result = await admin.evaluate(
+    async ({ id, close, startsAtMsk }) => {
+      const read = await fetch(`/v1/admin/events/${id}`, { credentials: "include" });
+      const { version } = (await read.json()) as { version: number };
+      const csrf = document.cookie.split("; ").find((c) => c.startsWith("__Host-ds_admin_csrf="))?.split("=")[1] ?? "";
+      const headers: Record<string, string> = {
+        "x-ds-admin-csrf": decodeURIComponent(csrf),
+        "idempotency-key": crypto.randomUUID(),
+        "if-match": `W/"${version}"`,
+      };
+      const body = new FormData();
+      body.append("payload", JSON.stringify({ startsAtMsk }));
+      const res = close
+        ? await fetch(`/v1/admin/events/${id}/close`, { method: "POST", credentials: "include", headers })
+        : await fetch(`/v1/admin/events/${id}`, { method: "PATCH", credentials: "include", headers, body });
+      return { status: res.status, text: await res.text() };
+    },
+    { id, close, startsAtMsk },
+  );
+  expect(result.status, result.text.slice(0, 400)).toBe(200);
+}
+
+/** Move the start to a whole minute `offset` minutes from now; returns the instant. */
+async function moveStart(admin: Page, id: string, offset: number): Promise<Date> {
+  const start = new Date(Math.floor(Date.now() / MIN) * MIN + offset * MIN);
+  const msk = new Date(start.getTime() + 180 * MIN).toISOString().slice(0, 16);
+  await command(admin, id, false, msk);
+  return start;
+}
+
+const label = (start: Date, viewerZone: string) => {
+  const { time, zoneLabel } = formatEventTime({ startsAt: start, participationFormat: "online", viewerZone });
+  return `${time} ${zoneLabel}`;
+};
+
+/** Any React hydration complaint or page error of a production bundle. */
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && /hydrat|react error|#4\d\d/iu.test(m.text())) errors.push(m.text());
+  });
+  return errors;
+}
+
+async function openRoom(page: Page, url: string) {
+  await page.goto(url, { waitUntil: "load" });
+  await waitForClientReady(page);
+  await expect(pill(page)).toBeVisible();
+}
+
+const LIVE_CLAIM = /В эфире|Идёт эфир|Эфир идёт/iu;
+const KEEPS = "Плеер и чат обновляются автоматически — обновлять страницу не нужно.";
+type Phase = "before" | "running" | "ended";
+const EYEBROW = { before: "Эфир не начался", running: "Идёт эфир", ended: "Эфир завершён" };
+
+/** Every other live claim of the room: the player badge, the strip, the «О эфире» tab. */
+async function claims(page: Page, phase: Phase, at: string, shot?: string) {
+  const player = page.locator('[data-testid^="room-player-"]').first().locator("..");
+  await expect(player.getByText("В эфире", { exact: true })).toHaveCount(phase === "running" ? 1 : 0);
+  await expect(page.getByTestId("room-player-ended")).toHaveCount(phase === "ended" ? 1 : 0);
+  if (page.viewportSize()!.width < 1024) {
+    await expect(page.locator("span.truncate").locator("xpath=preceding-sibling::span")).toHaveText(EYEBROW[phase]);
+    await page.getByRole("button", { name: "О эфире" }).click();
+    const text = { before: `Эфир начнётся в ${at}. ${KEEPS}`, running: `Эфир идёт. ${KEEPS}`, ended: "Эфир завершён" }[phase];
+    await expect(page.getByTestId("room-context").getByText(text, { exact: true })).toBeVisible();
+    // Let the pressed tab finish its colour transition.
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(500);
+    if (shot) await page.screenshot({ path: `${SHOTS}/${shot}.png` });
+  }
+  const body = await page.locator("main").innerText();
+  if (phase !== "running") expect(body).not.toMatch(LIVE_CLAIM);
+}
+
+const headerHeight = (page: Page) =>
+  page.locator("main > header").evaluate((el) => el.getBoundingClientRect().height);
+/** Header heights by «host size», to compare the phases. */
+const heights: Record<string, Record<string, number>> = {};
+
+/** The pill is one whole box: inside its clipping group, clear of its neighbours. */
+async function pillIsWhole(page: Page, what: string) {
+  const box = await pill(page).evaluate((el) => {
+    const group = el.parentElement!;
+    const side = group.nextElementSibling!;
+    const r = (e: Element) => e.getBoundingClientRect();
+    return {
+      width: Math.round(r(el).width),
+      height: Math.round(r(el).height),
+      room: Math.round(r(group).right - r(el).right),
+      gapToControls: Math.round(r(side).left - r(el).right),
+      clipped: el.scrollWidth > el.clientWidth || r(el).right > r(group).right + 0.5,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+    };
+  });
+  console.log(`${what}: ${JSON.stringify(box)}`);
+  expect.soft(box.clipped, `${what} clipped`).toBe(false);
+  expect.soft(box.overflow, `${what} page overflow`).toBe(false);
+}
+
+async function shots(page: Page, url: string, host: string, phase: Phase, at: string, check: () => Promise<void>) {
+  const name = `${host}-${phase}`;
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate((t) => localStorage.setItem("ds-theme", t), theme);
+    for (const [size, width, height] of SIZES) {
+      if (size === "narrow" && theme === "dark") continue;
+      await page.setViewportSize({ width, height });
+      await openRoom(page, url);
+      expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
+      await check();
+      await pillIsWhole(page, `${name} ${size} ${theme}`);
+      (heights[`${host} ${size}`] ??= {})[phase] = await headerHeight(page);
+      await page.screenshot({ path: `${SHOTS}/${name}-${size}-${theme}.png` });
+      await claims(page, phase, at, `${name}-info-${size}-${theme}`);
+    }
+  }
+  await page.evaluate(() => localStorage.setItem("ds-theme", "light"));
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
+async function inKolkata(browser: Browser, page: Page) {
+  const context = await browser.newContext({
+    locale: "ru-RU",
+    timezoneId: "Asia/Kolkata",
+    storageState: await page.context().storageState(),
+  });
+  return context.newPage();
+}
+
+test.describe.configure({ mode: "serial" });
+let admin: Page;
+test.beforeAll(async ({ browser }) => {
+  admin = await (await browser.newContext({ locale: "ru-RU", baseURL: process.env.E2E_ADMIN_URL! })).newPage();
+  await signInAsAdmin(admin);
+});
+
+for (const [host, base, path, event] of [
+  ["academy", process.env.E2E_PORTAL_URL!, "/webinars", golden.events.academyLive],
+  ["doctor", process.env.E2E_DOCTOR_URL!, "/events", golden.events.live],
+] as const) {
+  test(host, async ({ browser }) => {
+    test.setTimeout(900_000);
+    const context = await browser.newContext({ locale: "ru-RU", timezoneId: "Europe/Moscow" });
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    const eventUrl = `${base}${path}/${event.slug}`;
+    const url = `${eventUrl}/room`;
+    const nonce = randomUUID();
+    const account = { email: `e2e-4984-${nonce}@ds.test`, password: `Doc-${nonce}-aA1!` };
+
+    await test.step("a registered doctor with a saved name", async () => {
+      await provisionConfirmedAccount(browser, host, base, account);
+      await signInPageThroughHost(page, base, account);
+      await page.goto(eventUrl, { waitUntil: "load" });
+      await waitForClientReady(page);
+      await page.getByTestId("event-register-one-tap").first().click();
+      await expect(page.getByRole("link", { name: "Войти в эфир" }).first()).toBeVisible({ timeout: 45_000 });
+      await page.goto(url, { waitUntil: "load" });
+      await waitForClientReady(page);
+      await page.getByTestId("display-name-input").fill("Тест Врачов");
+      await page.getByTestId("display-name-submit").click();
+      await expect(pill(page)).toBeVisible();
+    });
+
+    await test.step("40 minutes before the start: the time, no «В эфире», no minutes", async () => {
+      const start = await moveStart(admin, event.id, 40);
+      const isBefore = (at: string) => async () => {
+        const wide = page.viewportSize()!.width >= 1024;
+        await expect(pill(page).locator("span:visible")).toHaveText(wide ? `Начало в ${at}` : `В ${at}`);
+        await expect(minutes(page)).toHaveCount(0);
+        await expect(pill(page)).not.toContainText("В эфире");
+      };
+      const msk = label(start, "Europe/Moscow");
+      await shots(page, url, host, "before", msk, isBefore(msk));
+
+      const far = await inKolkata(browser, page);
+      const farErrors = watchErrors(far);
+      const at = label(start, "Asia/Kolkata");
+      expect(at).toContain("GMT+5:30");
+      for (const [size, width, height] of SIZES) {
+        await far.setViewportSize({ width, height });
+        await openRoom(far, url);
+        await expect(pill(far).locator("span:visible")).toHaveText(size === "desktop" ? `Начало в ${at}` : `В ${at}`);
+        await pillIsWhole(far, `${host}-before-zone ${size}`);
+        console.log(`${host}-before-zone ${size}: header ${await headerHeight(far)}`);
+        await far.screenshot({ path: `${SHOTS}/${host}-before-zone-${size}-light.png` });
+        await claims(far, "before", at);
+      }
+      expect(farErrors).toEqual([]);
+      await far.context().close();
+    });
+
+    await test.step("the start passes while the page is open: the live pill, no reload", async () => {
+      const start = await moveStart(admin, event.id, 3);
+      const at = label(start, "Europe/Moscow");
+      await openRoom(page, url);
+      // The same room on a phone, with the «О эфире» tab open across the switch.
+      const phone = await (await browser.newContext({
+        locale: "ru-RU", timezoneId: "Europe/Moscow", viewport: { width: 390, height: 844 },
+        storageState: await context.storageState(),
+      })).newPage();
+      const phoneErrors = watchErrors(phone);
+      await openRoom(phone, url);
+      await claims(phone, "before", at);
+      await claims(page, "before", at);
+      const before = await headerHeight(phone);
+      // The stand's stream is refused by its provider, so the room's own retry (EARS-18)
+      // re-creates the embed too: log every remount and compare its time with the switch.
+      await phone.evaluate(() => {
+        const log = { remounts: [] as number[], live: 0 };
+        (window as unknown as { log: typeof log }).log = log;
+        let frame = document.querySelector("iframe");
+        new MutationObserver(() => {
+          const next = document.querySelector("iframe");
+          if (next !== frame) log.remounts.push(performance.now());
+          frame = next;
+          if (!log.live && document.querySelector('[data-testid="room-live-duration"]')) log.live = performance.now();
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      await expect(pill(page)).toContainText("Начало в");
+      await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="room-pill"]')!;
+        (window as unknown as { kept: Element }).kept = el;
+      });
+      await expect(pill(page)).toHaveAttribute("role", "status");
+      await expect(minutes(page)).toHaveText("· 0 мин", { timeout: 210_000 });
+      const late = Date.now() - start.getTime();
+      console.log(`${host}: switched ${late} ms after the start`);
+      expect(late).toBeGreaterThanOrEqual(0);
+      expect(late).toBeLessThan(17_000);
+      await expect(pill(page)).toContainText("В эфире");
+      await expect(pill(page)).toHaveAttribute("role", "status");
+      expect(await page.evaluate(() => (window as unknown as { kept: Element }).kept === document.querySelector('[data-testid="room-pill"]'))).toBe(true);
+      await expect(pill(phone)).toContainText("В эфире", { timeout: 17_000 });
+      await claims(page, "running", at);
+      await claims(phone, "running", at);
+      const log = await phone.evaluate(() => (window as unknown as { log: { remounts: number[]; live: number } }).log);
+      const offsets = log.remounts.map((t) => Math.round(t - log.live));
+      console.log(`${host}: player remounts, ms from the switch: ${JSON.stringify(offsets)}`);
+      expect(log.live).toBeGreaterThan(0);
+      expect(offsets.filter((ms) => Math.abs(ms) < 1_000), "the switch does not remount the player").toEqual([]);
+      expect(await headerHeight(phone), "phone header height at the switch").toBe(before);
+      expect(phoneErrors).toEqual([]);
+      await phone.context().close();
+    });
+
+    await test.step("the start was 5 minutes ago: «5 мин»", async () => {
+      await moveStart(admin, event.id, -5);
+      await openRoom(page, url);
+      await expect(minutes(page)).toHaveText("· 5 мин");
+      await shots(page, url, host, "running", "", async () => {
+        await expect(pill(page)).toContainText("В эфире");
+        if (page.viewportSize()!.width >= 1024) await expect(minutes(page)).toBeVisible();
+        else await expect(minutes(page)).toBeHidden();
+      });
+    });
+
+    await test.step("the room is closed: the ended pill, also before the start", async () => {
+      const at = label(await moveStart(admin, event.id, 30), "Europe/Moscow");
+      await openRoom(page, url);
+      const phone = await (await browser.newContext({
+        locale: "ru-RU", timezoneId: "Europe/Moscow", viewport: { width: 390, height: 844 },
+        storageState: await context.storageState(),
+      })).newPage();
+      await openRoom(phone, url);
+      await claims(phone, "before", at);
+      await expect(pill(page)).toContainText("Начало в");
+      await command(admin, event.id, true);
+      await expect(pill(page)).toHaveText("Эфир завершён", { timeout: 60_000 });
+      await pillIsWhole(page, `${host}-ended desktop`);
+      await page.screenshot({ path: `${SHOTS}/${host}-ended-desktop-light.png` });
+      await claims(page, "ended", at);
+      await expect(pill(phone)).toHaveText("Эфир завершён", { timeout: 60_000 });
+      await claims(phone, "ended", at, `${host}-ended-info-mobile-light`);
+      await phone.context().close();
+    });
+
+    console.log(`header heights: ${JSON.stringify(heights)}`);
+    for (const [what, h] of Object.entries(heights)) expect.soft(h.before, what).toBe(h.running);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}

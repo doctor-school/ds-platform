@@ -204,6 +204,31 @@ describe("<FilterBar>", () => {
         expect(screen.getByLabelText("Поиск")).toHaveValue("эфир");
       });
 
+      it.each([
+        ["nothing", ""],
+        ["the next word", "b"],
+      ])(
+        "051 EARS-5: a withdrawn commit the list shows late leaves the field with %s typed since",
+        (_name, typedSince) => {
+          const onCommit = vi.fn();
+          const { rerender } = render(bar("", onCommit));
+          act(() => screen.getByLabelText("Поиск").focus());
+          type("a");
+          pause();
+          type("");
+          pause();
+          if (typedSince) type(typedSince);
+          rerender(bar("a", onCommit));
+          expect(screen.getByLabelText("Поиск")).toHaveValue(typedSince);
+          rerender(bar("", onCommit));
+          expect(screen.getByLabelText("Поиск")).toHaveValue(typedSince);
+          pause();
+          expect(onCommit.mock.calls.map(([text]) => text)).toEqual(
+            typedSince ? ["a", "", typedSince] : ["a", ""],
+          );
+        },
+      );
+
       it("051 EARS-7: a commit taken back before the list showed it leaves no echo to wait for", () => {
         const { rerender } = render(bar(""));
         type("a");

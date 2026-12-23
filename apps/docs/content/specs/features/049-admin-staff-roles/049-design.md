@@ -108,6 +108,8 @@ Before = today's `@Authz` row (generated matrix `apps/api/docs/endpoint-authz-ma
 
 Every director row keeps `check: "fast-path"` — the director is global, so there is no `EventGrantPolicy` binding check. The lifecycle commands already record `actorSub(req)` in their `audit_ledger` row; the director's subject lands there with no change. The `tests:` field of each widened row adds `EARS-7` so the matrix test coverage names this spec.
 
+**[Amended 2026-12-23 ([#4995](https://github.com/doctor-school/ds-platform/issues/4995))]** The poll endpoints of an event (`/v1/admin/events/:id/polls*`) join this table with `platform_admin, broadcast_director` in the first slice of [052](../052-room-polls/052-design.md).
+
 **How the table was checked against the admin.** The table was re-checked against every admin API call made by the event list, card and create screens and their panels: `app/events/page.tsx`, `app/events/[id]/page.tsx`, `app/events/create/page.tsx`, `components/event-form.tsx`, `stream-config-form.tsx`, `lifecycle-actions.tsx`, `event-experts-panel.tsx`, `event-projects-panel.tsx`, `event-directions-panel.tsx`, `lifecycle-impact-dialog.tsx` and `relationship-endpoint-picker.tsx` / `use-relationship-combobox.ts`. The check covered the Refine `useList` / `useOne` / `useCustom` / `useCustomMutation` / `useCreate` / `useUpdate` resources and the explicit URLs. It added `GET /v1/admin/projects/:id` and `GET /v1/admin/experts/:id`. Every other call is already a director row, or it belongs to a surface drawn only for `access.full`: the legacy create (`legacy-broadcasts`), the recordings panel, the roster, congress intake and submissions.
 
 ## Admin chrome (EARS-3, EARS-8)

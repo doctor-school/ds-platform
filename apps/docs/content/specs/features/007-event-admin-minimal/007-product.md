@@ -57,7 +57,7 @@ The minimal operator/director tooling that makes the other three features possib
 
 ## Out of scope
 
-- Widget / «титровальные объекты» authoring, polls console, question-to-lecturer moderation (wave 2).
+- Widget / «титровальные объекты» authoring, polls console, question-to-lecturer moderation (wave 2). **[Amended 2026-12-23 ([#4995](https://github.com/doctor-school/ds-platform/issues/4995)) — polls: [052](../052-room-polls/052-product.md).]**
 - Program constructor (legacy had one; nobody used it — final PDF upload is the real workflow).
 - Reporting UI / report export buttons (first webinar's sponsor report is a manual export from presence data — feature 006's data).
 - NMO configuration (codes, points, accreditation) — wave 2.

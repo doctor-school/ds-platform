@@ -70,7 +70,7 @@ const accounts = accountMatcher({
   survivor: (id) => id,
 });
 const plan = (r: RawRequests, carried = new Map<string, CarriedRequest>()) =>
-  planRequests({ requests: buildRequests(r), accounts, carried });
+  planRequests({ ...buildRequests(r), accounts, carried });
 const only = (r: RawRequests) => {
   const { rows } = plan(r);
   expect(rows).toHaveLength(1);
@@ -135,6 +135,36 @@ describe("#4613 old support requests: the rows", () => {
       outcome: "accepted",
       closedAt: closed,
       statusChangedAt: closed,
+    });
+  });
+
+  it("#4613: a question sent from a device with a wrong clock keeps the dates of the server, and the report counts it", () => {
+    const wrongClock = (id: string, createdAt: string) =>
+      question(id, {
+        "unique id": bubbleId(id, createdAt),
+        status: "Одобрено",
+      });
+    const p = plan(
+      raw({
+        questions: [
+          ...Array.from({ length: 121 }, (_, i) => question(`ok${i}`)),
+          wrongClock("fast1", "2023-03-28T08:57:00Z"),
+          wrongClock("fast2", "2023-03-28T08:58:00Z"),
+          wrongClock("fast3", "2023-03-28T09:00:00Z"),
+          wrongClock("slow", "2023-03-23T08:47:00Z"),
+        ],
+      }),
+    );
+    const off = p.rows.filter((r) => r.request.closed);
+    expect(off).toHaveLength(4);
+    for (const { values } of off)
+      expect(values).toMatchObject({
+        submittedAt: new Date("2023-03-28T08:47:00Z"),
+        closedAt: new Date("2023-03-29T08:47:00Z"),
+      });
+    expect(requestsReport(p, true)).toMatchObject({
+      support_questions: { read: 125, written: 125 },
+      questionsWithOtherOffset: 4,
     });
   });
 

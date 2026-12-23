@@ -119,8 +119,14 @@ const QUESTION_CLOSED: ReadonlyMap<string, boolean> = new Map([
   ["Одобрено", true],
 ]);
 
+export interface OldRequests {
+  readonly requests: readonly OldRequest[];
+  /** Rows of `support_questions` sent from a device with a wrong clock. */
+  readonly questionsWithOtherOffset: number;
+}
+
 /** The raw rows → the requests. Pure. */
-export function buildRequests(raw: RawRequests): OldRequest[] {
+export function buildRequests(raw: RawRequests): OldRequests {
   const unknown = raw.questions.filter(
     (r) => !QUESTION_CLOSED.has(cell(r, "status")),
   ).length;
@@ -133,6 +139,7 @@ export function buildRequests(raw: RawRequests): OldRequest[] {
     "raw_bubble.support_questions",
     raw.questions,
     ImportRefusal,
+    { idsFromDevice: true },
   );
   const requests = [
     ...raw.feedback.map((r): OldRequest => {
@@ -187,5 +194,5 @@ export function buildRequests(raw: RawRequests): OldRequest[] {
     }),
   ];
   assertDistinctIds(requests);
-  return requests;
+  return { requests, questionsWithOtherOffset: dates.otherOffsetRows };
 }

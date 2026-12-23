@@ -289,13 +289,19 @@ describe("#4859 the zone of a Bubble export", () => {
       row("Aug 13, 2023 3:04 pm"),
       { "unique id": "no date" },
     );
-    expect(plus7).toEqual({ offsetMinutes: 420 });
+    expect(plus7).toEqual({ offsetMinutes: 420, otherOffsetRows: 0 });
     expect(parseBubbleDate("Aug 13, 2023 3:05 pm", plus7)).toEqual(
       new Date("2023-08-13T08:05:00.000Z"),
     );
-    expect(zone(row("Aug 13, 2023 8:05 am"))).toEqual({ offsetMinutes: 0 });
-    expect(zone(row("Aug 13, 2023 3:05 am"))).toEqual({ offsetMinutes: -300 });
-    expect(zone(row("Aug 13, 2023 1:35 pm"))).toEqual({ offsetMinutes: 330 });
+    expect(zone(row("Aug 13, 2023 8:05 am"))).toMatchObject({
+      offsetMinutes: 0,
+    });
+    expect(zone(row("Aug 13, 2023 3:05 am"))).toMatchObject({
+      offsetMinutes: -300,
+    });
+    expect(zone(row("Aug 13, 2023 1:35 pm"))).toMatchObject({
+      offsetMinutes: 330,
+    });
   });
 
   it("#4859: rows of two zones, an id with no instant or an unreadable date refuse the run with counts only; an export with no dated row has no zone", () => {
@@ -310,8 +316,54 @@ describe("#4859 the zone of a Bubble export", () => {
       expect(() => zone(bad)).toThrow(/no offset; 1 dated row/);
       expect(() => zone(bad)).not.toThrow(/secret/);
     }
-    expect(zone()).toEqual({ offsetMinutes: null });
-    expect(zone({ "unique id": "b1" })).toEqual({ offsetMinutes: null });
+    expect(zone()).toMatchObject({ offsetMinutes: null });
+    expect(zone({ "unique id": "b1" })).toMatchObject({ offsetMinutes: null });
+  });
+
+  describe("#4613 ids made on the sender's device", () => {
+    const TEXT = "Aug 13, 2023 3:05 pm";
+    const HOUR = 60 * 60_000;
+    /** `ok` rows at +420 min, then one row per clock error of a device. */
+    const table = (ok: number, ...errors: number[]) => [
+      ...Array.from({ length: ok }, () => row(TEXT)),
+      ...errors.map((e) => row(TEXT, INSTANT + e)),
+    ];
+    const deviceZone = (rows: Record<string, string>[]) =>
+      bubbleExport("raw_bubble.support_questions", rows, Refused, {
+        idsFromDevice: true,
+      });
+    const FAST = HOUR / 4;
+    const SLOW = -120 * HOUR;
+
+    it("#4613: the zone at least 95% of 20 or more dated rows give is the zone, and the other rows are counted", () => {
+      expect(deviceZone(table(121, FAST, FAST, FAST, SLOW))).toEqual({
+        offsetMinutes: 420,
+        otherOffsetRows: 4,
+      });
+      expect(deviceZone(table(19, SLOW))).toMatchObject({ otherOffsetRows: 1 });
+      expect(deviceZone(table(3))).toEqual({
+        offsetMinutes: 420,
+        otherOffsetRows: 0,
+      });
+    });
+
+    it("#4613: below 95%, a deviation among fewer than 20 dated rows and a dated row that cannot be read refuse the run", () => {
+      expect(() => deviceZone(table(37, FAST, SLOW))).toThrow(
+        /420 min on 37 row\(s\), 405 min on 1 row\(s\), 7620 min on 1 row\(s\)/,
+      );
+      expect(() =>
+        deviceZone([...table(18, FAST), { "unique id": "no date" }]),
+      ).toThrow(Refused);
+      for (const bad of [
+        row(TEXT, INSTANT, "secret"),
+        row("2023-08-13 secret"),
+      ])
+        expect(() => deviceZone([...table(121), bad])).toThrow(/; 1 dated row/);
+    });
+
+    it("#4613: without the option one deviating row refuses the run", () => {
+      expect(() => zone(...table(124, FAST))).toThrow(Refused);
+    });
   });
 
   it("#4859: a payload date is an ISO instant with its offset; the epoch is no date", () => {

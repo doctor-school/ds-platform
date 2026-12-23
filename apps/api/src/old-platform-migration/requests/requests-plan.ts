@@ -7,7 +7,11 @@ import type {
   NoAccount,
 } from "../account-match.js";
 import { touchedRecords, traceKey, type Carried } from "../source-traces.js";
-import type { OldRequest, RequestTable } from "./request-records.js";
+import type {
+  OldRequest,
+  OldRequests,
+  RequestTable,
+} from "./request-records.js";
 
 /** Why a request stays raw. */
 export const REQUEST_NOT_CARRIED = [
@@ -35,7 +39,10 @@ export interface PlannedRequest {
   readonly applicant: ApplicantState;
 }
 
-export interface RequestsPlan {
+export interface RequestsPlan extends Pick<
+  OldRequests,
+  "questionsWithOtherOffset"
+> {
   readonly rows: readonly PlannedRequest[];
   /** Carried requests without an applicant whose account is known now. */
   readonly applicants: readonly {
@@ -93,11 +100,12 @@ function requestRow(
  * administrator may have worked on a carried request, so nothing of it changes
  * but an empty applicant.
  */
-export function planRequests(input: {
-  readonly requests: readonly OldRequest[];
-  readonly accounts: AccountMatcher;
-  readonly carried: ReadonlyMap<string, CarriedRequest>;
-}): RequestsPlan {
+export function planRequests(
+  input: OldRequests & {
+    readonly accounts: AccountMatcher;
+    readonly carried: ReadonlyMap<string, CarriedRequest>;
+  },
+): RequestsPlan {
   const { requests, accounts, carried } = input;
   const rows: PlannedRequest[] = [];
   const applicants: { applicationId: string; userId: string }[] = [];
@@ -137,5 +145,6 @@ export function planRequests(input: {
     applicants,
     outcomes,
     touched: touchedRecords(requests, carried),
+    questionsWithOtherOffset: input.questionsWithOtherOffset,
   };
 }

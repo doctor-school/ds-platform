@@ -39,7 +39,7 @@ export class OldPlatformRequests {
       dryRun,
       async (client, tx) => {
         const plan = planRequests({
-          requests: buildRequests(await readRawRequests(client, rawPrefix)),
+          ...buildRequests(await readRawRequests(client, rawPrefix)),
           accounts: await readAccountMatcher(client, {
             system: "bubble",
             entity: "users",

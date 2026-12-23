@@ -22,6 +22,8 @@ export interface RequestsReport extends Readonly<
   Record<RequestTable, RequestCounts>
 > {
   readonly dryRun: boolean;
+  /** Dated `support_questions` whose id gives another offset than the zone of the export; their dates are read as all others. */
+  readonly questionsWithOtherOffset: number;
   /** Per written request: its account is known, or why the applicant is empty. */
   readonly applicants: Readonly<Record<ApplicantState, number>>;
   /** What the run wrote; all 0 on a second run. A dry run: what a run would write. */
@@ -55,6 +57,7 @@ export function requestsReport(
     dryRun,
     feedback_form_ds: table("feedback_form_ds"),
     support_questions: table("support_questions"),
+    questionsWithOtherOffset: plan.questionsWithOtherOffset,
     applicants: countBy(
       ["known", "no-address", "address-shared", "account-unknown"],
       plan.rows.map((r) => r.applicant),

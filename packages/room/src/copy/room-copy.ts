@@ -71,6 +71,8 @@ export interface RoomCopyStrings {
   themeToggle: string;
   // Room body (EARS-2 / EARS-9 / EARS-11 / EARS-18).
   onAir: string;
+  /** The mobile eyebrow before the scheduled start (EARS-10). */
+  notStarted: string;
   chatTab: string;
   infoTab: string;
   chatHeading: string;
@@ -137,6 +139,8 @@ export interface RoomCopy extends RoomCopyStrings {
   startsAt: (time: string) => string;
   /** The same on a narrow header, where the full wording does not fit. */
   startsAtShort: (time: string) => string;
+  /** The «О эфире» text before the scheduled start, in place of `programNow` (EARS-10). */
+  programBefore: (time: string) => string;
   /** «Ваш профиль: <name>» — the host renders it inside `userCluster`. */
   avatarLabel: (name: string) => string;
   /** «N новых сообщений» — the collapsed-chat unread tally. */
@@ -156,6 +160,7 @@ export const ROOM_COPY_KEYS = [
   "exit",
   "themeToggle",
   "onAir",
+  "notStarted",
   "chatTab",
   "infoTab",
   "chatHeading",
@@ -209,6 +214,7 @@ export const ROOM_COPY_CALLBACK_KEYS = [
   "liveDuration",
   "startsAt",
   "startsAtShort",
+  "programBefore",
   "avatarLabel",
   "chatUnread",
 ] as const;

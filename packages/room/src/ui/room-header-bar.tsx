@@ -45,7 +45,7 @@ import {
  */
 export interface RoomHeaderBarProps extends Pick<
   BroadcastPillProps,
-  "startsAt" | "startTime" | "renderedAt"
+  "minutes" | "startTime"
 > {
   /** The host's room routes — the wordmark target and the truthful exit target. */
   routes: RoomRoutes;
@@ -71,9 +71,8 @@ export const PlainAnchor: RoomLinkComponent = ({ href, children, ...rest }) => (
 
 export function RoomHeaderBar({
   routes,
-  startsAt,
+  minutes,
   startTime,
-  renderedAt,
   copy,
   linkComponent,
   userCluster,
@@ -101,9 +100,8 @@ export function RoomHeaderBar({
           </LinkImpl>
         </DsLink>
         <BroadcastPill
-          startsAt={startsAt}
+          minutes={minutes}
           startTime={startTime}
-          renderedAt={renderedAt}
           ended={ended}
           copy={copy}
         />

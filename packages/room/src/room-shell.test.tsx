@@ -769,7 +769,7 @@ describe("006 EARS-10 no part of the room claims a broadcast before its start", 
 
   /** The «О эфире» text lives in its mobile tab. */
   const openInfoTab = () =>
-    fireEvent.click(screen.getByRole("tab", { name: ru.infoTab }));
+    fireEvent.click(screen.getByRole("button", { name: ru.infoTab }));
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -838,6 +838,11 @@ describe("006 EARS-10 no part of the room claims a broadcast before its start", 
       expect(screen.queryByText(ru.liveBadge)).toBeNull();
       expect(screen.queryByText(ru.onAir)).toBeNull();
       expect(screen.queryByText(ru.notStarted)).toBeNull();
+      openInfoTab();
+      expect(screen.getByTestId("room-context").textContent).toContain(
+        ru.endedTitle,
+      );
+      expect(container.textContent).not.toMatch(/Эфир (идёт|начнётся)/u);
     },
   );
 });

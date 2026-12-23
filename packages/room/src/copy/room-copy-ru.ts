@@ -3,7 +3,7 @@ import type { RoomCopy, RoomCopyStrings } from "./room-copy";
 /**
  * 006 EARS-10 — the room's default RU copy (wave-4 gate row 24).
  *
- * The room paints 48 strings (44 room + 4 validation); 47 are the same on both
+ * The room paints 49 strings (45 room + 4 validation); 48 are the same on both
  * storefronts, and the one host value is the brand-home label, which pairs
  * with the brand-home TARGET of the host's route
  * table (row 22) — «На страницу эфиров» → `/webinars` on the Academy,
@@ -24,6 +24,7 @@ export const ROOM_COPY_RU = {
   exit: "Выйти из комнаты",
   themeToggle: "Переключить тему",
   onAir: "Идёт эфир",
+  notStarted: "Эфир не начался",
   chatTab: "Чат",
   infoTab: "О эфире",
   chatHeading: "Чат эфира",
@@ -120,6 +121,8 @@ export const ROOM_FORMATTERS_RU = {
   liveDuration: (minutes: number): string => `· ${minutes} мин`,
   startsAt: (time: string): string => `Начало в ${time}`,
   startsAtShort: (time: string): string => `В ${time}`,
+  programBefore: (time: string): string =>
+    `Эфир начнётся в ${time}. Плеер и чат обновляются автоматически — обновлять страницу не нужно.`,
   avatarLabel: (name: string): string => `Ваш профиль: ${name}`,
   chatUnread: (count: number): string =>
     ruPlural(count, {
@@ -133,6 +136,7 @@ export const ROOM_FORMATTERS_RU = {
   | "liveDuration"
   | "startsAt"
   | "startsAtShort"
+  | "programBefore"
   | "avatarLabel"
   | "chatUnread"
 >;

@@ -103,29 +103,44 @@ export function PresenceCount({
 /** A minute counter needs no per-second churn. */
 const CLOCK_TICK_MS = 15_000;
 
+/** Whole minutes since the scheduled start; `null` before it. */
+function minutesSince(startsAt: string, now: number): number | null {
+  const elapsedMs = now - Date.parse(startsAt);
+  return elapsedMs < 0 ? null : Math.floor(elapsedMs / 60_000);
+}
+
 /**
- * The current instant on a coarse tick. It is seeded with the instant the SERVER
- * rendered at, so the hydration pass repeats the served text even when the clock
- * crosses a minute or the start in between; the browser clock takes over on mount.
+ * The room's ONE broadcast clock (006 EARS-10, #4984): whole minutes since the
+ * scheduled start, `null` before it. The shell calls it once and hands the phase
+ * to every part that claims something about the broadcast.
+ *
+ * It is seeded with the instant the SERVER rendered at, so the hydration pass
+ * repeats the served text even when the clock crosses a minute or the start in
+ * between; the browser clock takes over on mount. The state holds the minute, not
+ * the instant, so a tick inside the same minute re-renders nothing.
  */
-function useRoomClock(renderedAt: string): number {
-  const [now, setNow] = useState(() => Date.parse(renderedAt));
+export function useBroadcastMinutes(
+  startsAt: string,
+  /** The instant of the server render. */
+  renderedAt: string,
+): number | null {
+  const [minutes, setMinutes] = useState(() =>
+    minutesSince(startsAt, Date.parse(renderedAt)),
+  );
   useEffect(() => {
-    const tick = () => setNow(Date.now());
+    const tick = () => setMinutes(minutesSince(startsAt, Date.now()));
     tick();
     const timer = setInterval(tick, CLOCK_TICK_MS);
     return () => clearInterval(timer);
-  }, []);
-  return now;
+  }, [startsAt]);
+  return minutes;
 }
 
 export interface BroadcastPillProps {
-  /** The scheduled start, as the page read it (006 EARS-10). */
-  startsAt: string;
+  /** The room's clock — see {@link useBroadcastMinutes}. */
+  minutes: number | null;
   /** The start as the host formatted it — «19:00 МСК» (004 EARS-12 zone rule). */
   startTime: string;
-  /** The instant of the server render — see {@link useRoomClock}. */
-  renderedAt: string;
   /** 006 EARS-7 — the server-proven ended phase; it wins over the clock. */
   ended?: boolean;
   copy: Pick<
@@ -140,15 +155,12 @@ export interface BroadcastPillProps {
  * is announced only when it was in the document before its text changed.
  */
 export function BroadcastPill({
-  startsAt,
+  minutes,
   startTime,
-  renderedAt,
   ended = false,
   copy,
 }: BroadcastPillProps) {
-  const now = useRoomClock(renderedAt);
-  const elapsedMs = now - Date.parse(startsAt);
-  const live = !ended && elapsedMs >= 0;
+  const live = !ended && minutes !== null;
   return (
     <Badge
       data-testid="room-pill"
@@ -171,7 +183,7 @@ export function BroadcastPill({
             data-testid="room-live-duration"
             className="hidden layout:inline"
           >
-            {copy.liveDuration(Math.floor(elapsedMs / 60_000))}
+            {copy.liveDuration(minutes)}
           </span>
         </>
       ) : null}

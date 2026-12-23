@@ -19,6 +19,7 @@ export {
   BroadcastPill,
   PresenceCount,
   RoomPresenceProvider,
+  useBroadcastMinutes,
   usePresenceCount,
   usePresenceCountSetter,
 } from "./room-presence";

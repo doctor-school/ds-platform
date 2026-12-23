@@ -575,3 +575,67 @@ describe("024 EARS-22: the learning family lands and carries on the doctor host 
     expect(isCoursesReturnTarget(host, STEP)).toBe(false);
   });
 });
+
+/**
+ * 018 EARS-11 (#1501) — the lesson card of the specialty feed sends a guest to
+ * registration with THAT feed as the return target. The feed is one more page
+ * landing of the learning kind, declared only by the doctor host: one path
+ * segment of the specialty-code shape, nothing else.
+ */
+describe("018 EARS-11: a specialty feed lands and carries on the doctor host only", () => {
+  const FEED = "/feed/travmatologiya-i-ortopediya";
+  const DOCTOR_HOSTS = [
+    ["the package fixture", DOCTOR_FIXTURE],
+    ["the shipped doctor host", DOCTOR_AUTH_FLOW],
+  ] as const;
+
+  it.each(DOCTOR_HOSTS)(
+    "018 EARS-11: on %s the feed lands and carries as itself, and registers nothing",
+    (_label, host) => {
+      expect(resolveReturnLandingPath(host, FEED)).toBe(FEED);
+      expect(resolveCarriedReturnTarget(host, FEED)).toBe(FEED);
+      expect(isCoursesReturnTarget(host, FEED)).toBe(true);
+      expect(resolveReturnTargetPath(FEED)).toBeNull();
+      expect(withReturnContext(host, "/register", FEED)).toBe(
+        "/register?returnTo=%2Ffeed%2Ftravmatologiya-i-ortopediya",
+      );
+      // A foreign query and a fragment never survive the shared guard.
+      expect(resolveReturnLandingPath(host, `${FEED}?next=//evil#x`)).toBe(FEED);
+    },
+  );
+
+  it.each([
+    ["the bare root", "/feed"],
+    ["an empty segment", "/feed/"],
+    ["a prefix collision", "/feedX/terapiya"],
+    ["an extra segment", "/feed/terapiya/more"],
+    ["a trailing slash", "/feed/terapiya/"],
+    ["an encoded slash", "/feed/terapiya%2Fmore"],
+    ["an encoded leading slash", "/feed/%2Fevil.example"],
+    ["a backslash", "/feed/terapiya\\evil"],
+    ["an encoded backslash", "/feed/terapiya%5Cevil"],
+    ["traversal", "/feed/../account"],
+    ["encoded traversal", "/feed/%2e%2e/account"],
+    ["protocol-relative", "//evil.example/feed/terapiya"],
+    ["cross-origin", "https://evil.example/feed/terapiya"],
+    ["a value outside the code shape", "/feed/Terapiya"],
+    ["an encoded code character", "/feed/%74erapiya"],
+    ["an over-long code", `/feed/${"a".repeat(129)}`],
+  ])("018 EARS-11: %s is refused on the doctor host", (_label, value) => {
+    for (const [, host] of DOCTOR_HOSTS) {
+      expect(resolveReturnLandingPath(host, value)).toBeNull();
+      expect(resolveCarriedReturnTarget(host, value)).toBeNull();
+      expect(isCoursesReturnTarget(host, value)).toBe(false);
+    }
+  });
+
+  it.each([
+    ["the package fixture", ACADEMY_FIXTURE],
+    ["the shipped Academy host", ACADEMY_AUTH_FLOW],
+  ])("018 EARS-11: %s declares no feed and admits none", (_label, host) => {
+    expect("feed" in host.routes).toBe(false);
+    expect(resolveReturnLandingPath(host, FEED)).toBeNull();
+    expect(resolveCarriedReturnTarget(host, FEED)).toBeNull();
+    expect(isCoursesReturnTarget(host, FEED)).toBe(false);
+  });
+});

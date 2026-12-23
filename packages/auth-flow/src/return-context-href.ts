@@ -1,4 +1,5 @@
 import {
+  SpecialtyCodeSchema,
   parseLandOnlyReturnTarget,
   parseLearningReturnTarget,
   parseReturnPathFamily,
@@ -43,9 +44,26 @@ export function resolveRoomReturnTarget(
 }
 
 /**
+ * 018 EARS-11 - this host's specialty FEED return (`routes.feed`, then exactly
+ * one segment of the specialty-code shape), or `null`. A host that serves no
+ * feed admits none.
+ */
+function resolveFeedReturnTarget(
+  host: ReturnContextHost,
+  returnTo: string | undefined,
+): string | null {
+  const { feed } = host.routes;
+  const path = parseReturnPathFamily(returnTo, feed);
+  if (!feed || path === null) return null;
+  const code = path.slice(feed.length + 1);
+  return SpecialtyCodeSchema.safeParse(code).success ? path : null;
+}
+
+/**
  * 024 EARS-22 - this host's LEARNING return (`routes.courses` and every page
  * below it; 023 EARS-8 - `routes.schools` likewise; 033 EARS-3 - the
- * application page `routes.apply`), or `null`. A host that serves no learning path admits none.
+ * application page `routes.apply`; 018 EARS-11 - the specialty feed
+ * `routes.feed`), or `null`. A host that serves no learning path admits none.
  */
 export function resolveCoursesReturnTarget(
   host: ReturnContextHost,
@@ -56,7 +74,10 @@ export function resolveCoursesReturnTarget(
   // no эфир card, nothing registers, the page's own gate re-runs on arrival.
   return (
     parseLearningReturnTarget(returnTo, host.routes) ??
-    parseReturnPathFamily(returnTo, host.routes.apply)
+    parseReturnPathFamily(returnTo, host.routes.apply) ??
+    // 018 EARS-11 — the feed the gated lesson card stood on: again a page
+    // landing, and an explicit one, so it wins over the remembered specialty.
+    resolveFeedReturnTarget(host, returnTo)
   );
 }
 

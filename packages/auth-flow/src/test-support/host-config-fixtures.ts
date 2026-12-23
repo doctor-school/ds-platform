@@ -88,6 +88,7 @@ export const DOCTOR_FIXTURE: AuthFlowHostConfig = {
     room: "/events/:slug/room",
     courses: "/courses",
     schools: "/schools",
+    feed: "/feed",
   },
   landing: {
     afterLogin: "/",

@@ -86,6 +86,9 @@ export const DOCTOR_AUTH_FLOW = {
     // 023 EARS-8 — the school screen a gated guest returns to (the same
     // literal `lib/learning.host-config.ts` states; pinned by the test).
     schools: "/schools",
+    // 018 EARS-11 — the specialty feed a guest gated on its lesson card returns
+    // to (the root of `landing.specialtyFeed` below; pinned by the test).
+    feed: "/feed",
   },
   // 021 EARS-3 / LD-4 — a remembered specialty lands on ITS 018 feed
   // (`/feed/<code>`, the route `app/(storefront)/feed/[specialty]` serves); no

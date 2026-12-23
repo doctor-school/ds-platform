@@ -569,10 +569,24 @@
 030 | The results block fails alone and retries
 030 | The scale line is computed from the platform
 032 | A congress registrar cannot reach the registry
+032 | A failed section does not look like an absent one | #5006
+032 | A guest is not told about a partner's events | #5006
 032 | A look-alike organization is flagged but not blocked
+032 | A partner hidden from the catalogue is named without a link | #5009
+032 | A partner known only by name and role has a finished page | #5006
 032 | A retired organization leaves the site and comes back only after a new publish
+032 | A search with no match still leads on | #5007
+032 | A signed-in visitor opens a partner from an event page | #5009
+032 | A signed-in visitor sees a partner's events and their experts | #5007
+032 | A visitor finds a partner by role and name | #5007
+032 | A visitor goes from a project to its partner | #5008
+032 | An organization that may not be shown looks like one that never existed | #5007
 032 | An organization with no role cannot be published
+032 | Hiding a name takes the page and the links down, allowing it brings them back | #5006
 032 | The administrator extends the role list and cannot retire a role still held
+032 | The administrator hides an organization from the partners catalogue and shows it again | #5007
+032 | The doctor storefront has no partner pages | #5006
+032 | The partner pages work on a phone | #5007
 032 | The partners already entered appear as investor organizations
 032 | The registry list is searched and filtered on a narrow screen
 033 | An application nobody took up expires and is later erased

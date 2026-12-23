@@ -1,5 +1,5 @@
-@feature:032 @track:academy @host:admin
-Feature: 032 — Organization registry and its admin
+@feature:032 @track:academy @host:academy
+Feature: 032 — Organization registry, partners catalogue and partner page
   As a platform administrator
   I want one registry of the organizations Doctor.School works with, each with a set of roles
   So that every surface names an organization from one record and the Academy's partner figure is true
@@ -82,3 +82,118 @@ Feature: 032 — Organization registry and its admin
     When the administrator filters «Организации» by the role «Клиническая площадка» and searches "здоровье"
     Then only "Клиника Здоровье" is listed
     And the page does not scroll horizontally
+
+  @EARS-15 @EARS-16 @EARS-17 @EARS-19 @EARS-24 @journey
+  Scenario: A visitor goes from a project to its partner
+    Given a visitor is on the page of the project "Школа кардиологии"
+    When the visitor opens "Фарма Плюс" in «Организации в проекте»
+    Then the partner page of "Фарма Плюс" shows its name and the role «Инвестор»
+    And its «Проекты» holds the card of "Школа кардиологии" without a partner line
+    And the page ends with «Стать инвестором» leading to the page for investors
+
+  @EARS-21 @EARS-22 @EARS-25 @journey
+  Scenario: A visitor finds a partner by role and name
+    Given the published organization "Клиника Здоровье" holds the role «Клиническая площадка»
+    When the visitor opens «Партнёры» from the Academy menu
+    And the visitor picks the role «Клиническая площадка» and searches "здоровье"
+    Then only the card of "Клиника Здоровье" is shown
+    When the visitor opens the card and goes back
+    Then the picked role and the search are still there
+
+  @EARS-15 @EARS-20 @EARS-21 @EARS-22 @rule
+  Scenario Outline: An organization that may not be shown looks like one that never existed
+    Given the organization "Скрытая Фарма" is <state>
+    When a visitor opens its partner page by a direct link
+    Then the Academy not-found page is shown with nothing about "Скрытая Фарма"
+    And "Скрытая Фарма" is not in the partners catalogue, its count or its search
+
+    Examples:
+      | state                          |
+      | a draft                        |
+      | retired                        |
+      | published with its name hidden |
+      | hidden from the catalogue      |
+
+  @EARS-16 @EARS-17 @rule
+  Scenario: A partner known only by name and role has a finished page
+    Given the published organization "Реабмед" has no logo, no description and no project
+    When a visitor opens the partner page of "Реабмед"
+    Then the header shows the name, its two-letter mark and the role
+    And the page has no «Проекты» heading and no word about what is missing
+
+  @EARS-18 @rule
+  Scenario: A failed section does not look like an absent one
+    Given the projects of "Фарма Плюс" cannot be read
+    When a visitor opens the partner page of "Фарма Плюс"
+    Then the header is shown and the projects section says it could not be loaded
+    When the projects can be read again and the visitor chooses «Повторить»
+    Then the card of "Школа кардиологии" is shown
+
+  @EARS-23 @rule
+  Scenario: A search with no match still leads on
+    When a visitor searches the partners catalogue for "Фармкомм"
+    Then the page says that there is no partner "Фармкомм" and offers «Сбросить всё»
+    And «Стать инвестором» is still shown
+
+  @EARS-26 @rule
+  Scenario: Hiding a name takes the page and the links down, allowing it brings them back
+    When the administrator switches off «Показывать название публично» for "Фарма Плюс"
+    Then its partner page answers as not found
+    And the card of "Школа кардиологии" names no partner
+    When the administrator switches it on again
+    Then the partner page of "Фарма Плюс" opens at the same address
+
+  @EARS-27 @rule
+  Scenario: The partner pages work on a phone
+    Given the viewport is 390 px wide
+    When a visitor opens the partners catalogue and a partner page with a name of 160 characters
+    Then neither page scrolls sideways and the name is shown in full
+
+  @EARS-29 @EARS-31 @rule
+  Scenario: A guest is not told about a partner's events
+    Given "Фарма Плюс" is a partner of a past event with the speaker "Анна Петрова"
+    And "Анна Петрова" takes part in no project of "Фарма Плюс"
+    And the expert "Пётр Гущин" takes part in the project "Школа кардиологии"
+    When a visitor who is not signed in opens the partner page of "Фарма Плюс"
+    Then «Эксперты проектов» holds "Пётр Гущин" and not "Анна Петрова"
+    And the page has no «Мероприятия» and no word about signing in to see more
+    And no public answer about "Фарма Плюс" holds the event, its number or "Анна Петрова"
+
+  @EARS-30 @EARS-31 @EARS-32 @rule
+  Scenario: A signed-in visitor sees a partner's events and their experts
+    Given "Фарма Плюс" is a partner of a past event for doctors with the speaker "Анна Петрова"
+    And the expert "Пётр Гущин" takes part in the project "Школа кардиологии"
+    And the visitor is signed in
+    When the visitor opens the partners catalogue
+    Then the card of "Фарма Плюс" shows one project and one event
+    When the visitor opens the card
+    Then «Мероприятия» holds the event marked «Для врачей»
+    And «Эксперты проектов и мероприятий» holds "Пётр Гущин" and "Анна Петрова", each once
+
+  @EARS-33 @rule
+  Scenario: The administrator hides an organization from the partners catalogue and shows it again
+    When the administrator switches on «Скрыть из каталога партнёров» for "Фарма Плюс" and saves
+    Then the partners catalogue, its count and its search do not have "Фарма Плюс"
+    And its partner page answers as not found, for a signed-in visitor too
+    And the project "Школа кардиологии" still names "Фарма Плюс"
+    And the public partner count still includes "Фарма Плюс"
+    When the administrator switches it off and saves
+    Then the partner page of "Фарма Плюс" opens at the same address
+
+  @EARS-24 @EARS-33 @EARS-34 @rule
+  Scenario: A partner hidden from the catalogue is named without a link
+    Given "Фарма Плюс" is hidden from the partners catalogue and is a partner of an event
+    When a signed-in visitor opens the project "Школа кардиологии" and the event page
+    Then both name "Фарма Плюс" in plain text
+
+  @EARS-34 @rule
+  Scenario: A signed-in visitor opens a partner from an event page
+    Given "Фарма Плюс" is a partner of an event
+    And the visitor is signed in
+    When the visitor opens "Фарма Плюс" on the event page
+    Then the partner page of "Фарма Плюс" is shown
+
+  @EARS-28 @rule
+  Scenario: The doctor storefront has no partner pages
+    When a visitor requests the partners catalogue and a partner page on doctor.school
+    Then both answer as a page that does not exist

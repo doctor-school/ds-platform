@@ -230,12 +230,11 @@ async function count(page: Page) {
   }
 }
 Before(async ({ page, $tags, $testInfo }) => {
-  const is030 = $tags.includes("@feature:030");
-  expect($tags).toContain(is030 ? "@host:academy" : "@host:admin");
-  expect($tags).not.toContain(is030 ? "@host:admin" : "@host:academy");
+  expect($tags).toContain("@host:academy");
+  expect($tags).not.toContain("@host:admin");
   $testInfo.annotations.push({
     type: "source-host",
-    description: is030 ? "academy" : "admin",
+    description: "academy",
   });
   states.set(page, {
     backgrounds: [],

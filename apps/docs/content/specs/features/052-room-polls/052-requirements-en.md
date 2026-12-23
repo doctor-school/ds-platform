@@ -76,8 +76,9 @@ The owner's decision is that polls need no separate discussion. The rules below 
 - **LD-10.** The first real poll comes after a load test in which every viewer votes at once.
 - **LD-11.** Where an event hides its number of participants (006 EARS-19), viewers get percents only, because the number of voters gives an idea of the audience.
 
-What live specs settle:
+What the ADRs and live specs settle:
 
+- **ADR-0002, ADR-0003** — every write carries an `Idempotency-Key`; a deleted draft is retired, its row stays.
 - **049 EARS-7** — the director's reach is a closed list, so this spec amends it (049 → «Amendment — 2026-12-23 — polls»).
 - **007 EARS-22** — the list of what a copy carries is closed too; it gains the polls, as drafts without votes.
 

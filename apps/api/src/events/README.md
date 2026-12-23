@@ -361,9 +361,13 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   `cancellation` (public text + the replacement only while it is
   `published`/`live`/`ended`) — and projects the publish-safe
   allow-list `PublicEventPage`, mapping the internal `regalia` to the public
-  `credentials` and the event's active `event_organisations` links whose
-  organisation is publicly displayed to `partners[].label` (the primary one
-  first, then by title), omitting `programPdfUrl` when absent), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events,
+  `credentials`, always answering `partners: []` (020 EARS-17, #4985), and
+  omitting `programPdfUrl` when absent), `eventPartners()` (020 EARS-17, #4985:
+  the active `event_organisations` links whose organisation is publicly displayed,
+  as `partners[].label`, the primary one first, then by title; served only to a
+  signed-in caller by `events.partners.controller.ts` —
+  `GET /v1/events/:idOrSlug/partners`, `no-store`, a guest is 401, a draft and an
+  unknown event are one 404), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events,
   at or after `now − AIR_WINDOW_MS`, plus the event cancelled from `published`
   (004 EARS-21) while its start is in the future (`stillToComeWhere`, #4636),
   nearest air date first, and projects the

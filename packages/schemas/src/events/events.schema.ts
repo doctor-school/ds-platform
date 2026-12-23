@@ -1061,14 +1061,25 @@ export type PublicEventSpeakerList = z.infer<
 >;
 
 /**
- * A backing partner as shown publicly — a display `label` only. No commercial
- * terms, sponsor contract data, or operator notes cross onto the public body
- * (EARS-10).
+ * A backing partner as shown to a signed-in user — a display `label` only. No
+ * commercial terms, sponsor contract data, or operator notes cross onto the
+ * wire (EARS-10).
  */
 export const PublicPartnerSchema = z.object({
   label: z.string(),
 });
 export type PublicPartner = z.infer<typeof PublicPartnerSchema>;
+
+/**
+ * `EventPartners` — the answer of `GET /v1/events/:idOrSlug/partners`, the
+ * SIGNED-IN read of an event's partners (020 EARS-17, #4985): the primary
+ * first, then by title; an event with no publicly shown partner answers an
+ * empty list. A guest is refused with a 401 and never receives this body.
+ */
+export const EventPartnersSchema = z.object({
+  partners: z.array(PublicPartnerSchema),
+});
+export type EventPartners = z.infer<typeof EventPartnersSchema>;
 
 /**
  * The two lifecycle states an event may carry on the upcoming listing (004

@@ -11,6 +11,7 @@ import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -18,6 +19,7 @@ import {
 } from "../setup/rate-limit.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
+import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 
 // ADR-0016 design §2.17 (#4609) — an event's partners are `event_organisations`
 // links to «Организации» with a role, a partnership level and the primary
@@ -30,9 +32,9 @@ import { eventClassificationSql } from "../setup/event-classification.js";
 //      second primary are 409 with zero mutation and zero ledger row, a role
 //      the organisation does not hold and an unknown level are 400 on the
 //      field, every edit carries the If-Match of the version it read;
-//   2. the public event page fills `partners` from the active links — one
-//      label per organisation whose name is public, primary first — so both
-//      storefronts render what they rendered from the hand-typed text.
+//   2. the signed-in partners read (#4985) answers from the active links — one
+//      label per organisation whose name is public, primary first — and the
+//      public event read names no partner to anyone, with or without a session.
 
 /** The 032 seed roles (migration 0054) — stable ids. */
 const INVESTOR_ROLE_ID = "03200000-0000-4000-8000-000000000001";
@@ -58,6 +60,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const createdPartnerIds: string[] = [];
     const usedKeys: string[] = [];
     let adminSid: string;
+    /** A signed-in doctor with no registration for any event (#4985). */
+    let doctorSid: string;
 
     function key(): string {
       const k = randomUUID();
@@ -87,16 +91,29 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return admin.sid;
     }
 
+    /** Register + log in a plain `doctor_guest`; return the portal session. */
+    async function doctorSession(): Promise<string> {
+      const email = `ep-doc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@ds.test`;
+      createdEmails.push(email);
+      const reg = await app.inject({
+        method: "POST",
+        url: "/v1/auth/register",
+        payload: { email, password, consent },
+      });
+      expect(reg.statusCode).toBe(200);
+      return signIn(app, email, password, { device });
+    }
+
     // ── Fixtures ───────────────────────────────────────────────────────────
 
-    /** A PUBLISHED event, so its public page answers. */
-    async function insertEvent() {
+    /** By default a PUBLISHED event, so its public page answers. */
+    async function insertEvent(state: "published" | "draft" = "published") {
       const slug = `e-4609-${randomUUID()}`;
       const { rows } = await pool.query<{ id: string }>(
         `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
-         VALUES ($1, 'Событие 4609', 'Кардиология', now() + interval '7 days', 90, 'published', ${eventClassificationSql()})
+         VALUES ($1, 'Событие 4609', 'Кардиология', now() + interval '7 days', 90, $2, ${eventClassificationSql()})
          RETURNING id`,
-        [slug],
+        [slug, state],
       );
       createdEventIds.push(rows[0]!.id);
       return { id: rows[0]!.id, slug };
@@ -215,14 +232,39 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     }
 
-    async function publicPartners(slug: string): Promise<unknown> {
-      const res = await app.inject({
+    /** The #4985 read, on a doctor's session unless `sid` is `null`. */
+    function readPartners(idOrSlug: string, sid: string | null = doctorSid) {
+      return app.inject({
         method: "GET",
-        url: `/v1/public/events/${slug}`,
-        headers: { ...device },
+        url: `/v1/events/${idOrSlug}/partners`,
+        headers: {
+          ...device,
+          ...(sid === null ? {} : { cookie: `${SESSION_COOKIE_NAME}=${sid}` }),
+        },
       });
-      expect(res.statusCode, res.payload).toBe(200);
-      return (JSON.parse(res.payload) as { partners: unknown }).partners;
+    }
+
+    /** Both storefronts' public event reads, with and without a session. */
+    async function publicBodies(slug: string): Promise<string[]> {
+      const bodies: string[] = [];
+      for (const path of [
+        "/v1/public/events",
+        "/v1/storefront/doctor/events",
+      ]) {
+        for (const headers of [
+          device,
+          { ...device, cookie: `${SESSION_COOKIE_NAME}=${doctorSid}` },
+        ]) {
+          const res = await app.inject({
+            method: "GET",
+            url: `${path}/${slug}`,
+            headers,
+          });
+          expect(res.statusCode, res.payload).toBe(200);
+          bodies.push(res.payload);
+        }
+      }
+      return bodies;
     }
 
     function json(res: { payload: string }): Record<string, unknown> {
@@ -230,14 +272,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     }
 
     beforeAll(async () => {
-      const moduleRef: TestingModule = await Test.createTestingModule({
-        imports: [AppModule],
-      })
-        .overrideProvider(IDP_CLIENT)
-        .useValue(fake)
-        .overrideProvider(RATE_LIMIT_THRESHOLDS)
-        .useValue(RELAXED_RATE_LIMIT)
-        .compile();
+      const moduleRef: TestingModule = await withSignInHost(
+        Test.createTestingModule({
+          imports: [AppModule],
+        })
+          .overrideProvider(IDP_CLIENT)
+          .useValue(fake)
+          .overrideProvider(RATE_LIMIT_THRESHOLDS)
+          .useValue(RELAXED_RATE_LIMIT),
+      ).compile();
 
       app = moduleRef.createNestApplication<NestFastifyApplication>(
         new FastifyAdapter(),
@@ -247,6 +290,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.getHttpAdapter().getInstance().ready();
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
       adminSid = await adminSession();
+      doctorSid = await doctorSession();
     });
 
     afterEach(async () => {
@@ -504,9 +548,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ]);
     });
 
-    // ── Public read ────────────────────────────────────────────────────────
+    // ── Partners read: signed-in only (#4985) ──────────────────────────────
 
-    it("020 EARS-17 (#4609): the public event page shows one label per active link to an organisation whose name is public, primary first", async () => {
+    it("020 EARS-17 (#4985): when a signed-in user reads an event's partners, the system shall name each publicly shown organisation behind an active link, primary first, while the public event read names none of them to anyone", async () => {
       const event = await insertEvent();
       const primary = await insertPartner({ title: "Яблоко 4609" });
       const second = await insertPartner({ title: "Альфа 4609" });
@@ -544,15 +588,54 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         }
       }
 
-      expect(await publicPartners(event.slug)).toEqual([
-        { label: "Яблоко 4609" },
-        { label: "Альфа 4609" },
-      ]);
+      for (const key of [event.slug, event.id]) {
+        const res = await readPartners(key);
+        expect(res.statusCode, res.payload).toBe(200);
+        expect(res.headers["cache-control"]).toBe("no-store");
+        expect(json(res)).toEqual({
+          partners: [{ label: "Яблоко 4609" }, { label: "Альфа 4609" }],
+        });
+      }
+
+      for (const body of await publicBodies(event.slug)) {
+        expect(JSON.parse(body)).toMatchObject({ partners: [] });
+        for (const name of ["Яблоко", "Альфа", "Скрытое", "Черновик", "Снятая"])
+          expect(body).not.toContain(`${name} `);
+      }
+    });
+
+    it("020 EARS-17 (#4985): when a guest asks for an event's partners, the system shall answer 401 and name nobody", async () => {
+      const event = await insertEvent();
+      const partnerId = await insertPartner({ title: "Яблоко 4985" });
+      expect(
+        (await createLink({ eventId: event.id, partnerId })).statusCode,
+      ).toBe(201);
+
+      const res = await readPartners(event.slug, null);
+      expect(res.statusCode).toBe(401);
+      expect(res.payload).not.toContain("Яблоко 4985");
+    });
+
+    it("020 EARS-17 (#4985): when a signed-in user asks for a draft or an unknown event's partners, the system shall answer one and the same 404", async () => {
+      const draft = await insertEvent("draft");
+      const partnerId = await insertPartner({ title: "Яблоко 4985" });
+      expect(
+        (await createLink({ eventId: draft.id, partnerId })).statusCode,
+      ).toBe(201);
+
+      const hidden = await readPartners(draft.slug);
+      const unknown = await readPartners(randomUUID());
+      expect(hidden.statusCode, hidden.payload).toBe(404);
+      expect(unknown.statusCode, unknown.payload).toBe(404);
+      expect(json(hidden).message).toEqual(json(unknown).message);
+      expect(hidden.payload).not.toContain("Яблоко 4985");
     });
 
     it("020 EARS-17 (#4609): an event with no link shows no partner", async () => {
       const event = await insertEvent();
-      expect(await publicPartners(event.slug)).toEqual([]);
+      const res = await readPartners(event.slug);
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(json(res)).toEqual({ partners: [] });
     });
   },
 );

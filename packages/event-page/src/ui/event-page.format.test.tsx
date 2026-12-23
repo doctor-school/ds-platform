@@ -45,6 +45,9 @@ vi.mock("@ds/events-storefront/server", async (importOriginal) => ({
   fetchEventRegistrationState,
 }));
 vi.mock("../server/event-playback", () => ({ fetchEventPlayback }));
+vi.mock("../server/event-partners", () => ({
+  fetchEventPartners: async () => null,
+}));
 vi.mock("next/headers", () => ({ headers }));
 vi.mock("next/navigation", () => ({
   notFound: () => {

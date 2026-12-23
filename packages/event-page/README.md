@@ -29,12 +29,13 @@ The page composes the recording player, which needs `@ds/room/embed`, and
 
 ## Layout
 
-| Path              | Holds                                                                                                                   |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `src/ui/**`       | `EventPage` (server component) and the recording units: `RecordingGate` (server) and `RecordingPlayer` (`"use client"`) |
-| `src/server/**`   | `fetchEventPlayback` — the authenticated 014 source read (`/v1/events/:slug/recordings`), `no-store`, never for a guest |
-| `src/copy/**`     | `EVENT_PAGE_COPY` — every fixed sentence of the page, the Academy's catalogue sentences moved verbatim (gate D7)        |
-| `src/host-config` | `EventPageHostConfig` — the data a host states (gate §4.4)                                                              |
+| Path              | Holds                                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/ui/**`       | `EventPage` (server component) and the recording units: `RecordingGate` (server) and `RecordingPlayer` (`"use client"`)                                       |
+| `src/server/**`   | `fetchEventPlayback` — the authenticated 014 source read (`/v1/events/:slug/recordings`), `no-store`, never for a guest                                       |
+| `src/server/**`   | `fetchEventPartners` — the authenticated partners read (`/v1/events/:slug/partners`, 020 EARS-17), `no-store`, never for a guest; a failed read is «no plate» |
+| `src/copy/**`     | `EVENT_PAGE_COPY` — every fixed sentence of the page, the Academy's catalogue sentences moved verbatim (gate D7)                                              |
+| `src/host-config` | `EventPageHostConfig` — the data a host states (gate §4.4)                                                                                                    |
 
 The event and participation reads are `@ds/events-storefront/server`
 (`fetchPublicEventPage`, `fetchParticipationCta`, `fetchEventRegistrationState`,

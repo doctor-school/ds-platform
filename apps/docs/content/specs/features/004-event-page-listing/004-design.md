@@ -264,3 +264,7 @@ The cancelled page's own sub-reads take the page's visibility (EARS-20), not a l
 **Shared cores.** The card mark and the calendar mark are one variant each in `@ds/design-system` `webinar-card`, `month-calendar-grid` and `month-dot-grid`, threaded through the feed sections of `@ds/events-storefront`; both storefronts render them from those cores (ADR-0013 A1). The copy «Отменено» lives in the shared events copy; the look is the owner's Stage-A pick on `events-feed.dc.html` and `unit-event-card.dc.html` before implementation.
 
 **Tests.** API e2e: the draft-cancelled 404 and absence from every read; the published-cancelled page and its `cancellation` shape (no category); membership and counts of each read in the «Reads» table, including the teasers' exclusion with their cap filled from the other events. Browser: the feed and the month view on both storefronts show the mark and link the cancelled page.
+
+## Amendment — 2026-12-22 — the public event read names no partner (source: [#4985](https://github.com/doctor-school/ds-platform/issues/4985), owner decision 2026-12-22)
+
+`PublicEventPage` always answers `partners: []`: the body is one and the same for every caller and shared-cacheable, so a name in it would reach a guest. The names are the authenticated `GET /v1/events/:idOrSlug/partners` ([`020-design.md`](../020-event-page-two-storefronts/020-design.md) → «Amendment — 2026-12-22»). The field stays on the wire, empty, for the release in which the previous storefront build still reads `event.partners.length`; the next release removes it.

@@ -350,3 +350,9 @@ stateDiagram-v2
 **Stage A.** New states on `event-page.dc.html` (cancelled, with and without a replacement link) and `account-my-events.dc.html` (cancelled row) are the owner's picks before implementation, as are the two letters on `design-source/email-event-change.dc.html` (007).
 
 **Tests.** Core unit tests for the cancelled render (guest and registered viewer, with and without a public replacement); Playwright on both hosts for the cancelled page; the «Мои события» item mapping and row render.
+
+## Amendment — 2026-12-22 — the signed-in partners read (source: [#4985](https://github.com/doctor-school/ds-platform/issues/4985), owner decision 2026-12-22)
+
+**Read.** `GET /v1/events/:idOrSlug/partners` → `{ partners: { label }[] }` (`EventPartnersSchema`), served by `events.partners.controller.ts` in the events module. It has the shape of the 014 playback read: `access: authenticated`, role `doctor_guest`, `check: fast-path`, `Cache-Control: no-store`, no registration check. The query and its display predicate are the ones described above for the public read, which now answers `partners: []`. A draft and an unknown key are the same 404, through the public read's own reachability gate.
+
+**Page.** `@ds/event-page` calls `fetchEventPartners` (`src/server/event-partners.ts`) on the server for both hosts, beside the registration read. No session cookie means no request; a 401, a network failure or a malformed body means no plate. The page does not read `partners` of the public projection.

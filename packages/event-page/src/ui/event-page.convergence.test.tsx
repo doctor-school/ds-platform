@@ -116,6 +116,14 @@ const UNAVAILABLE: ParticipationCta = {
 };
 
 const GUEST = new Headers({ "user-agent": "vitest" });
+const SIGNED_IN = new Headers({
+  cookie: "__Host-ds_session=abc",
+  "user-agent": "vitest",
+});
+
+/** The api behind the page's own signed-in partners read (#4985). */
+const partnersApi = vi.fn<typeof fetch>();
+vi.stubGlobal("fetch", partnersApi);
 
 const renderPage = async (config: EventPageHostConfig) =>
   renderToStaticMarkup(
@@ -134,16 +142,58 @@ beforeEach(() => {
   fetchParticipationCta.mockResolvedValue(UNAVAILABLE);
   fetchEventRegistrationState.mockResolvedValue(null);
   headers.mockResolvedValue(GUEST);
+  partnersApi.mockReset();
 });
 
 describe.each(Object.entries(HOSTS))(
   "wave-3 PR 3.2 convergences on the %s mount",
   (_host, config) => {
-    it("020 EARS-19: the partners plate carries the partner-material mark, names the partners and states no financing on both hosts (gate row 26, D5)", async () => {
+    // `ENDED` still carries names in the public read's `partners`, as an api of
+    // the previous release would answer: the page must not take them from there.
+    it("020 EARS-17 (#4985): a guest's HTML carries no partners plate, no mark and no partner name, and the partners read is never issued", async () => {
       const html = await renderPage(config);
+      expect(html).toContain(ENDED.title);
+      expect(html).not.toContain('data-testid="event-partners"');
+      expect(html).not.toContain("Партнёрский материал");
+      expect(html).not.toMatch(/Партнёр [АБВГ]/u);
+      expect(partnersApi).not.toHaveBeenCalled();
+    });
+
+    it("020 EARS-17 (#4985): a failed, refused or empty partners read leaves the signed-in page whole and without the plate", async () => {
+      headers.mockResolvedValue(SIGNED_IN);
+      for (const answer of [
+        () => Promise.reject(new TypeError("fetch failed")),
+        () => Promise.resolve(new Response("{}", { status: 401 })),
+        () => Promise.resolve(new Response("oops", { status: 200 })),
+        () => Promise.resolve(Response.json({ partners: [] })),
+      ]) {
+        partnersApi.mockImplementationOnce(answer);
+        const html = await renderPage(config);
+        expect(html).toContain(ENDED.title);
+        expect(html).not.toContain('data-testid="event-partners"');
+        expect(html).not.toMatch(/Партнёр [АБВГ]/u);
+      }
+      expect(partnersApi).toHaveBeenCalledTimes(4);
+    });
+
+    it("020 EARS-17, EARS-19: a signed-in user's partners plate carries the partner-material mark, names the partners of the signed-in read and states no financing on both hosts (gate row 26, D5)", async () => {
+      headers.mockResolvedValue(SIGNED_IN);
+      partnersApi.mockResolvedValue(
+        Response.json({
+          partners: [{ label: "Партнёр В" }, { label: "Партнёр Г" }],
+        }),
+      );
+      const html = await renderPage(config);
+      const [url, init] = partnersApi.mock.calls[0]!;
+      expect(String(url)).toMatch(/\/v1\/events\/prp-gonartroz\/partners$/u);
+      expect(init?.cache).toBe("no-store");
+      expect(new Headers(init?.headers).get("cookie")).toBe(
+        "__Host-ds_session=abc",
+      );
+      expect(html).not.toMatch(/Партнёр [АБ]/u);
       const plate = html.slice(html.indexOf('data-testid="event-partners"'));
       expect(plate).toContain("Партнёрский материал");
-      expect(plate).toContain("Партнёр А · Партнёр Б");
+      expect(plate).toContain("Партнёр В · Партнёр Г");
       expect(html).not.toMatch(/оплачивает|финансир|Спонсор/u);
     });
 

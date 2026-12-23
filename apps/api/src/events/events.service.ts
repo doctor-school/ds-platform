@@ -14,6 +14,7 @@ import {
   type EventAdminListItem,
   type EventAdminListQuery,
   type EventLifecycleState,
+  type EventPartners,
   type EventOrigin,
   type ExpertBroadcasts,
   isNamedCancellationReplacement,
@@ -1618,6 +1619,20 @@ export class EventsService {
   }
 
   /**
+   * 020 EARS-17 (#4985) — the partners of one event for a SIGNED-IN caller, one
+   * display label per publicly shown organisation behind an active link. Behind
+   * the same reachability gate as {@link publicEventPage}: a draft and an
+   * unknown key are both `null` (the controller's one 404).
+   */
+  async eventPartners(idOrSlug: string): Promise<EventPartners | null> {
+    const found = await this.repo.findByIdOrSlug(idOrSlug);
+    if (!found) return null;
+    if (!isPublicEventPageReachable(publicPageGateOf(found.event))) return null;
+    const labels = await this.repo.publicPartnerLabels(found.event.id);
+    return { partners: labels.map((label) => ({ label })) };
+  }
+
+  /**
    * 004 EARS-20 (#4434) — the cancellation a public page carries: non-null
    * only on a `cancelled` event (the gate has already refused one cancelled
    * from `draft`). It projects the public text and, when one is marked, the
@@ -2021,12 +2036,10 @@ export class EventsService {
       // resolver — byte-identical to `GET /v1/public/events/:key/speakers`.
       speakers: await this.speakerProjection.resolve(e.id),
       specialties: e.specialties,
-      // ADR-0016 design §2.17 (#4609): one display label per publicly shown
-      // organisation the event's active partner links name (no commercial
-      // terms). No link ⇒ empty list, never a null entry.
-      partners: (await this.repo.publicPartnerLabels(e.id)).map((label) => ({
-        label,
-      })),
+      // 020 EARS-17 (#4985): this body is one and the same for a guest and a
+      // signed-in user, so it names no partner to anyone; the names are
+      // `eventPartners`.
+      partners: [],
       // `draft` is excluded above, so the residual states are the public subset.
       state: state as PublicEventState,
       // 014 EARS-4: the recording answer comes from the ONE canonical resolver

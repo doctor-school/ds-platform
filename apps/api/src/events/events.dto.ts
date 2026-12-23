@@ -5,6 +5,7 @@ import {
   EventAdminListSchema,
   EventLiveStripSchema,
   EventPageViewSchema,
+  EventPartnersSchema,
   LegacyBroadcastCreateBodySchema,
   ParticipationCtaSchema,
   MonthBroadcastListSchema,
@@ -71,6 +72,9 @@ export class ParticipationCtaDto extends createZodDto(ParticipationCtaSchema) {}
  * there is only one projection to answer with.
  */
 export class EventPageViewDto extends createZodDto(EventPageViewSchema) {}
+
+/** 020 EARS-17 (#4985) — the signed-in `GET /v1/events/:idOrSlug/partners`. */
+export class EventPartnersDto extends createZodDto(EventPartnersSchema) {}
 
 /** Public bare-path response without a selector (004 EARS-7). */
 export class UpcomingBroadcastListDto extends createZodDto(

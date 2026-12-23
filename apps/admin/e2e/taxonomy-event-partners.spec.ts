@@ -14,12 +14,12 @@ import { evidenceShot } from "./support/evidence-shot";
  * «Спонсор / партнёр» field of the event form.
  *
  * `apps/api/test/taxonomy/event-partners.e2e-spec.ts` proves the contract at
- * the API. This proves the operator's arc and the public read it feeds: two
+ * the API. This proves the operator's arc: two
  * partners added, one primary, a save that survives a reload, and the refusals
  * — an organisation already linked is not offered again, a second primary is
  * withheld and, when it won a race, refused on the mark with its holder named,
  * and a stale edit (412) offers a reload, never a retry. The public event read
- * then lists the partners' names, the primary first.
+ * then names neither partner (020 EARS-17, #4985).
  *
  * Dev-stand-gated + MANUAL like every other `apps/admin/e2e` flow spec. Run
  * against a booted admin + api:
@@ -230,9 +230,9 @@ test.describe("#4609 — an event's partners in the live admin", () => {
       "Партнёр добавлен к событию.",
     );
     const firstId = await rowIdOf(page, first.title);
-    await expect(page.getByTestId(`event-partner-primary-${firstId}`)).toHaveText(
-      "Основной партнёр",
-    );
+    await expect(
+      page.getByTestId(`event-partner-primary-${firstId}`),
+    ).toHaveText("Основной партнёр");
     await expect(page.getByTestId(`event-partner-level-${firstId}`)).toHaveText(
       "Генеральный партнёр",
     );
@@ -270,19 +270,21 @@ test.describe("#4609 — an event's partners in the live admin", () => {
     // ── A reload reads the same two partners back ───────────────────────────
     await page.reload();
     await page.getByTestId("tab-partners").click();
-    await expect(page.getByTestId(`event-partner-row-${firstId}`)).toContainText(
-      first.title,
-    );
+    await expect(
+      page.getByTestId(`event-partner-row-${firstId}`),
+    ).toContainText(first.title);
     await expect(
       page.getByTestId(`event-partner-row-${secondId}`),
     ).toContainText(second.title);
-    await expect(page.getByTestId(`event-partner-primary-${firstId}`)).toBeVisible();
     await expect(
-      page.getByTestId(`event-partner-role-${secondId}`),
-    ).toHaveText("Клиническая площадка");
+      page.getByTestId(`event-partner-primary-${firstId}`),
+    ).toBeVisible();
+    await expect(page.getByTestId(`event-partner-role-${secondId}`)).toHaveText(
+      "Клиническая площадка",
+    );
     await evidenceShot(page, "event-partners-rows");
 
-    // ── The public read names both partners, the primary first ──────────────
+    // ── The public read names neither partner (020 EARS-17, #4985) ──────────
     const detail = await adminApi<Row>(page, `/v1/admin/events/${event.id}`);
     await adminApi(
       page,
@@ -293,12 +295,12 @@ test.describe("#4609 — an event's partners in the live admin", () => {
     );
     const publicPage = await page.evaluate(async (id) => {
       const response = await fetch(`/v1/public/events/${id}`);
-      return (await response.json()) as { partners: { label: string }[] };
+      return { status: response.status, body: await response.text() };
     }, event.id);
-    expect(publicPage.partners).toEqual([
-      { label: first.title },
-      { label: second.title },
-    ]);
+    expect(publicPage.status).toBe(200);
+    expect(JSON.parse(publicPage.body)).toMatchObject({ partners: [] });
+    expect(publicPage.body).not.toContain(first.title);
+    expect(publicPage.body).not.toContain(second.title);
   });
 
   test("#4609: a second primary that won a race and a stale edit are refused, and nothing is saved", async ({
@@ -370,8 +372,8 @@ test.describe("#4609 — an event's partners in the live admin", () => {
     await dialog
       .getByTestId(`event-organisation-edit-${clinicId}-reload`)
       .click();
-    await expect(
-      page.getByTestId(`event-partner-note-${clinicId}`),
-    ).toHaveText("Правка из другого окна");
+    await expect(page.getByTestId(`event-partner-note-${clinicId}`)).toHaveText(
+      "Правка из другого окна",
+    );
   });
 });

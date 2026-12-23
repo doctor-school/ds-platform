@@ -271,13 +271,22 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
       And no rating control, review form or partner mini-survey is rendered
 
     @EARS-17 @rule @happy @proof:api
-    Scenario: The event page names its partner organisations, the primary first
+    # Amended 2026-12-22 (#4985): only a signed-in user sees the partners. Read under 020 «Amendment — 2026-12-22».
+    Scenario: The event page names its partner organisations to a signed-in user, the primary first
       Given an event linked to two published organisations, the second of them marked as the primary partner
       And a third linked organisation that hides its name
-      When a visitor opens the event page on either storefront
+      When a signed-in user opens the event page on either storefront
       Then the page names the two organisations, the primary first
       And the organisation that hides its name is not named
       And nothing on the page says who pays for the event
+
+    @EARS-17 @rule @failure @proof:api
+    Scenario: A guest never sees an event's partners
+      Given an event linked to a published organisation that shows its name
+      When a guest opens the event page on either storefront
+      Then the page renders no partner plate and names no partner
+      And the public event read names no partner, with or without a session
+      And the partners read refuses the guest
 
     # Amended 2026-10-02 (#2537): add to calendar leaves this deferral — the registered card carries «Вы записаны» plus 005 EARS-14's add-to-calendar control (see the amendment scenario at the end of this file); the add-to-calendar absence step below no longer holds once #2545 lands. Read under 020 «Amendment — 2026-10-02».
     @EARS-6 @deferred @failure

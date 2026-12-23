@@ -294,7 +294,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         durationMin: 90,
         description: "Три реальных случая — от выбора техники до реабилитации.",
         specialties: ["Травматология", "Ортопедия"],
-        partners: [{ label: "Фарм-партнёр" }],
+        // #4985 — the event has a partner; the public read names nobody.
+        partners: [],
         state: "ended",
       });
       // The start instant is the canonical UTC ISO-8601 value every surface

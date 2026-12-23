@@ -260,6 +260,8 @@ async function createEvent(
       `/v1/public/events/${event.slug}`,
     );
     expect(read.status()).toBe(200);
+    // #4985 — the event has a partner, and the public read names nobody.
+    expect(await read.text()).not.toContain(state.partner!.title);
     expect(await read.json()).toMatchObject({
       id,
       title: event.title,
@@ -271,7 +273,7 @@ async function createEvent(
           credentials: state.expert!.credentials,
         }),
       ],
-      partners: [{ label: state.partner!.title }],
+      partners: [],
     });
   }
   return event;
@@ -297,12 +299,14 @@ async function completeProjection(world: StepWorld): Promise<void> {
     event.school,
     event.description,
     ...event.specialties,
-    state.partner.title,
     state.expert.name,
     state.expert.credentials,
   ]) {
     await expect(main).toContainText(text);
   }
+  // 020 EARS-17 (#4985) — this reader is a guest: no plate, no partner name.
+  await expect(state.page.getByTestId("event-partners")).toHaveCount(0);
+  expect(await state.page.content()).not.toContain(state.partner.title);
   const instant = new Date(event.startsAt);
   const time = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Moscow",
@@ -330,7 +334,7 @@ async function downloadPdf(world: StepWorld): Promise<void> {
   expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");
 }
 Then(
-  /^the page shows the title, school\/series, start date and start time labeled МСК, description, speakers with credentials, target specialty chips, and backing partners$/u,
+  /^the page shows the title, school\/series, start date and start time labeled МСК, description, speakers with credentials and target specialty chips, and names no partner to the guest$/u,
   async ({ world }) => completeProjection(world),
 );
 Then("a downloadable program PDF link is present", async ({ world }) =>

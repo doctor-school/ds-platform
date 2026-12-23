@@ -4180,6 +4180,24 @@
         ],
         "type": "object"
       },
+      "EventPartnersDto": {
+        "properties": {
+          "partners": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": ["label"],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["partners"],
+        "type": "object"
+      },
       "ExpertAdminDetailDto": {
         "properties": {
           "affiliation": {
@@ -20231,6 +20249,34 @@
           }
         },
         "tags": ["Room"]
+      }
+    },
+    "/v1/events/{idOrSlug}/partners": {
+      "get": {
+        "operationId": "EventsPartnersController_read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "idOrSlug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPartnersDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["EventsPartners"]
       }
     },
     "/v1/events/{idOrSlug}/recordings": {

@@ -11,7 +11,7 @@ lang: en
 A **sponsor** is the pharma partner backing a webinar — the B2B side of the
 Doctor.School model (a pharma sponsor reaching a B2D doctor audience). An event
 carries a sponsor/partner reference authored in feature 007 (007 EARS-1), and the
-event page surfaces the backing partners in its public decision set (004 EARS-2).
+event page surfaces the backing partners in its public decision set (004 EARS-2), to signed-in users only (020 EARS-17).
 "Sponsor" and "partner" name the same party from the commercial and the page-content
 angles respectively.
 

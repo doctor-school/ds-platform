@@ -42,6 +42,7 @@ import { RegisterOneTap } from "@ds/events-storefront/ui";
 import { forwardedSessionFrom, withReturnTarget } from "@ds/schemas";
 import { EVENT_PAGE_COPY as COPY } from "../copy/event-page-copy";
 import type { EventPageHostConfig } from "../host-config";
+import { fetchEventPartners } from "../server/event-partners";
 import { fetchEventPlayback } from "../server/event-playback";
 import { cancelledNotice } from "../model/cancelled-notice";
 import { EventCancelledCard } from "./event-cancelled-card";
@@ -177,9 +178,12 @@ export async function EventPage({
   // A non-null per-user state means a session rode the request. The CTA already
   // says WHAT to render; this read survives only to gate the authenticated
   // playback call and to choose the one-tap ELEMENT below.
-  const registrationState = cancelled
-    ? null
-    : await fetchEventRegistrationState(slug, session);
+  // Beside it, the signed-in partners read (020 EARS-17): the public read above
+  // names no partner, so a guest's HTML has nothing to hide.
+  const [registrationState, partners] = await Promise.all([
+    cancelled ? null : fetchEventRegistrationState(slug, session),
+    fetchEventPartners(slug, session),
+  ]);
   const isAuthenticated = registrationState !== null;
 
   // The canvas lifecycle enum drives the hero status plate and the recording
@@ -546,12 +550,13 @@ export async function EventPage({
           />
         ) : null}
 
-        {/* The sponsor plate — the legally required partner-material mark
-            and the event's declared partners. 020 EARS-19 (gate row 26, D5):
-            no rendered string states who finances the event, so the plate
-            carries the mark and the partner names and nothing else, on both
-            hosts (#2534). */}
-        {event.partners.length > 0 ? (
+        {/* The sponsor plate — the partner-material mark and the event's
+            declared partners, for a signed-in user only: a guest gets no plate
+            at all, the mark included (020 EARS-17, #4985). 020 EARS-19 (gate
+            row 26, D5): no rendered string states who finances the event, so
+            the plate carries the mark and the partner names and nothing else,
+            on both hosts (#2534). */}
+        {partners && partners.length > 0 ? (
           <div
             data-testid="event-partners"
             className="mt-14 border-2 border-hairline px-7 py-6"
@@ -560,7 +565,7 @@ export async function EventPage({
               {COPY.page.sponsorEyebrow}
             </div>
             <div className="mt-2 text-base font-bold text-foreground">
-              {event.partners.map((partner) => partner.label).join(" · ")}
+              {partners.map((partner) => partner.label).join(" · ")}
             </div>
           </div>
         ) : null}

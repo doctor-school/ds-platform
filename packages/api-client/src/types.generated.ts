@@ -2932,6 +2932,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/events/{idOrSlug}/partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EventsPartnersController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/{idOrSlug}/recordings": {
         parameters: {
             query?: never;
@@ -5324,6 +5340,11 @@ export interface components {
             state: "published" | "live" | "ended" | "hidden" | "in_archive" | "cancelled";
             title: string;
             viewers: number | null;
+        };
+        EventPartnersDto: {
+            partners: {
+                label: string;
+            }[];
         };
         ExpertAdminDetailDto: {
             affiliation: string | null;
@@ -12281,6 +12302,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    EventsPartnersController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPartnersDto"];
+                };
             };
         };
     };

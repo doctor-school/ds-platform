@@ -176,6 +176,46 @@ describe.each(Object.entries(HOSTS))(
       expect(partnersApi).toHaveBeenCalledTimes(4);
     });
 
+    it.each([
+      ["never answers", () => new Promise<Response>(() => undefined)],
+      [
+        "answers 200 and then never finishes the body",
+        () => Promise.resolve(new Response(new ReadableStream())),
+      ],
+    ])(
+      "020 EARS-17 (#4985): a partners read that %s costs the signed-in page the plate after 10 s, never the page",
+      async (_case, answer) => {
+        headers.mockResolvedValue(SIGNED_IN);
+        // As the real `fetch`: an abort ends the call and a body still arriving.
+        partnersApi.mockImplementationOnce(async (_url, init) => {
+          const aborted = new Promise<never>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(init.signal?.reason as Error),
+            );
+          });
+          aborted.catch(() => undefined);
+          const res = await Promise.race([answer(), aborted]);
+          const json = res.json.bind(res);
+          res.json = () => Promise.race([json(), aborted]);
+          return res;
+        });
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+          let html: string | undefined;
+          const page = renderPage(config).then((out) => (html = out));
+          await vi.advanceTimersByTimeAsync(9_999);
+          expect(html).toBeUndefined();
+          await vi.advanceTimersByTimeAsync(1);
+          expect(html).toBeDefined();
+          await page;
+          expect(html).toContain(ENDED.title);
+          expect(html).not.toContain('data-testid="event-partners"');
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
     it("020 EARS-17, EARS-19: a signed-in user's partners plate carries the partner-material mark, names the partners of the signed-in read and states no financing on both hosts (gate row 26, D5)", async () => {
       headers.mockResolvedValue(SIGNED_IN);
       partnersApi.mockResolvedValue(

@@ -1,6 +1,7 @@
 export { fetchEventRegistrationState } from "./registration-state";
 export { registerForEventAction } from "./register-action";
 export {
+  EVENT_PAGE_READ_TIMEOUT_MS,
   type PublicEventPageRead,
   fetchPublicEventPage,
 } from "./public-events";

@@ -1,3 +1,4 @@
+import { EVENT_PAGE_READ_TIMEOUT_MS } from "@ds/events-storefront/server";
 import {
   type EventPartners,
   forwardedHeaders,
@@ -19,23 +20,35 @@ const API_BASE = (
  * nobody. Per-user ⇒ `no-store`.
  *
  * `null` means «nothing to name», and the page renders no plate. That covers a
- * failed read too — an unreachable api or a malformed body must not cost the
- * reader the event page.
+ * failed read too — an unreachable api, a malformed body or an answer not
+ * complete within the page's read timeout must not cost the reader the event
+ * page.
  */
 export async function fetchEventPartners(
   idOrSlug: string,
   session: ForwardedSession,
 ): Promise<PublicPartner[] | null> {
   if (!session.cookie) return null;
+  const abort = new AbortController();
+  const timer = setTimeout(
+    () => abort.abort(new Error("event partners read timed out")),
+    EVENT_PAGE_READ_TIMEOUT_MS,
+  );
   try {
     const res = await fetch(
       `${API_BASE}/v1/events/${encodeURIComponent(idOrSlug)}/partners`,
-      { headers: forwardedHeaders(session), cache: "no-store" },
+      {
+        headers: forwardedHeaders(session),
+        cache: "no-store",
+        signal: abort.signal,
+      },
     );
     if (!res.ok) return null;
     const body = (await res.json()) as Partial<EventPartners> | null;
     return Array.isArray(body?.partners) ? body.partners : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }

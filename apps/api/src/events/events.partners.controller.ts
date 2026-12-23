@@ -20,8 +20,10 @@ import { EventsService } from "./events.service.js";
  * that body is identical for every caller and shared-cacheable (004 EARS-1).
  * This route is the second read beside it, on the model of the 014 playback
  * read: the global `AuthzGuard` answers a guest 401 before the handler runs, and
- * `no-store` keeps the body out of any shared cache. Any signed-in account may
- * read it; no registration for the event is checked.
+ * `no-store` keeps the body out of any shared cache. The role check admits a
+ * session holding `doctor_guest`, the baseline every doctor account carries; a
+ * session without it (a staff account holding only `platform_admin`) is 403, as
+ * on the playback read. No registration for the event is checked.
  */
 @Controller({ path: "events", version: "1" })
 export class EventsPartnersController {
@@ -34,7 +36,8 @@ export class EventsPartnersController {
   @ApiOkResponse({ type: EventPartnersDto })
   @Authz({
     access: "authenticated",
-    // The v1 authenticated baseline: «signed in» is the whole condition.
+    // The v1 authenticated baseline (authz.types §ROLES), as on the 014
+    // playback read.
     roles: ["doctor_guest"],
     check: "fast-path",
     audit: "none",

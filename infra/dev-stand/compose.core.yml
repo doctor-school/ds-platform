@@ -477,7 +477,7 @@ services:
   # replaced with real auth (SSO / a rotated admin) behind Caddy; never expose the
   # default credential off the dev-stand.
   unleash:
-    image: unleashorg/unleash-server:8.0.0
+    image: unleashorg/unleash-server:8.4.0
     restart: unless-stopped
     environment:
       # Connect as the owner user `ds` (has perms on the `unleash` schema). The

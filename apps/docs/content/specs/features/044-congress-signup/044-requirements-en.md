@@ -185,6 +185,12 @@ This amendment overrides only the source of the allowed days in EARS-34 and, wit
 | V-41 | Vitest e2e — `apps/api`  | A registrar bound to an ordinary event sees, sets, filters by and clears its one day; an event over Moscow midnight has two days, one ending exactly at midnight has one; a congress day the event does not have is refused and stores nothing; all of it works with no congress configuration, while the congress keeps its days and its refusal; a mark on a former day of a moved event is shown, cannot be set, and its clearing is audited and withdraws the attendance fact only when no other mark stands. |
 | V-42 | Playwright / E2E — admin | On the roster of an ordinary event over two days the registrar sets and clears a mark, filters by presence, and sees a refused mark revert with its message; after the event is moved they see a mark on its former day and clear it (EARS-34).                                                                                                                                                                                                                                                                   |
 
+## Production amendment — every staff role reads «Что умеет платформа» (2026-12-23, #4906)
+
+This amendment adds one entry to the admin navigation of EARS-20 and EARS-38, whose text says «no other section»; the server refusals of EARS-19 and EARS-38, the landing rule of #3098 and every other handler are unchanged, and the running-production baseline is retained below. The product owner decided in #4906 that the functional map lives in the platform for the whole team. Production keeps the baseline until the section of 051 (EARS-1) is released; that slice also updates the navigation scenarios of `044-scenarios.feature`.
+
+- **EARS-20, EARS-38 navigation amended** (`realizes: US-8, US-16`) — THE SYSTEM SHALL show a principal holding only `event-registrar`, bound to an event or not, «Что умеет платформа» (051 EARS-1) as the last navigation entry after the entries of EARS-20, and SHALL serve it `/capabilities`. The entry is never a landing: a principal with no other entry keeps the refusal on the admin landing, with this one entry in the navigation.
+
 ## Outcomes
 
 - A congress sign-up submitted on the congress site becomes, in one transaction, a Doctor.School account and a registration on the existing `registrations` table — the participant never registers a second time.

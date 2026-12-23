@@ -26,7 +26,7 @@ function report() {
                       contentType: "application/json",
                       body: Buffer.from(
                         JSON.stringify({
-                          sourceHost: index === 0 ? "academy" : "admin",
+                          sourceHost: "academy",
                           runtime: "admin",
                           backgrounds: (index === 0
                             ? [

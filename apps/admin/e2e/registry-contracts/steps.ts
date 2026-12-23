@@ -655,7 +655,7 @@ After(async ({ page, $testInfo, $tags }) => {
   await $testInfo.attach("registry-contracts", {
     contentType: "application/json",
     body: JSON.stringify({
-      sourceHost: $tags.includes("@feature:030") ? "academy" : "admin",
+      sourceHost: $tags.includes("@host:academy") ? "academy" : "admin",
       runtime: "admin",
       backgrounds: value.backgrounds,
       editors: value.editors,

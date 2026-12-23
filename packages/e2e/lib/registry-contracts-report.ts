@@ -41,10 +41,7 @@ export function assertRegistryContractsReport(value: unknown) {
         editors: string[];
       };
       const is030 = spec.title === registryContractTitles[0];
-      if (
-        receipt.sourceHost !== (is030 ? "academy" : "admin") ||
-        receipt.runtime !== "admin"
-      )
+      if (receipt.sourceHost !== "academy" || receipt.runtime !== "admin")
         throw new Error(
           "Registry source host identity or Admin runtime mismatch",
         );

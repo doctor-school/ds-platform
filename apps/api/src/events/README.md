@@ -67,8 +67,11 @@ The webinar event module. It hosts two surfaces over one aggregate:
   a 400. A horizon listing page also carries the facet `options` block
   (`facets`, each option counted under the other facets' selections). The
   broadcasts of one expert (`GET /v1/public/experts/:idOrSlug/broadcasts` →
-  `ExpertBroadcasts`, 031 EARS-3) are the one read here that holds both
-  audiences; it reuses the listing cards and does not touch `listingWhere`. All are
+  `ExpertBroadcasts`, 031 EARS-3) and the events of one partner
+  (`GET /v1/organisations/:slug/events` → `OrganisationEvents`, 032 EARS-30) are
+  the two reads here that hold both audiences; `EventsService.listBroadcastsOf`
+  serves both, reuses the listing cards and does not touch `listingWhere`. The
+  partner's is for a signed-in visitor only, `no-store`; all the others are
   unauthenticated, cacheable, with no per-session variation (004 EARS-10). The
   page's **non-public visibility policy** (004 EARS-6 + EARS-20: `draft`/unknown
   → 404, byte-for-byte indistinguishable so a hidden draft leaks no oracle; hidden →

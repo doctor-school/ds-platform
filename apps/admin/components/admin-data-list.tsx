@@ -90,6 +90,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   searchable = true,
   searchLabel,
   searchPlaceholder,
+  searchDebounceMs,
   filterable = true,
   statusFilterLabel,
   statusAnyLabel,
@@ -110,6 +111,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   error,
   query,
   onQueryChange,
+  onPageChange,
   rowHref,
   onRowClick,
   actions,
@@ -119,6 +121,8 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   sortActionLabel,
   emptyTitle,
   emptyDescription,
+  noResults,
+  rowAlign,
   testId,
 }: {
   title: string;
@@ -146,6 +150,8 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   searchable?: boolean;
   searchLabel?: string;
   searchPlaceholder?: string;
+  /** For a list searched in the browser, where the 400ms server pause is not due. */
+  searchDebounceMs?: number;
   /** Whether the resource has a lifecycle to filter by at all. */
   filterable?: boolean;
   /**
@@ -200,6 +206,11 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   query: AdminDataListQueryState<Status>;
   onQueryChange: (next: AdminDataListQueryState<Status>) => void;
   /**
+   * The pager on its own, for a list that must tell it from a search for the same
+   * text; without it a page change goes through `onQueryChange` like the rest.
+   */
+  onPageChange?: (page: number) => void;
+  /**
    * Omitted by a list whose records have no detail route — the Минздрав book
    * (EARS-19) is read-only end to end, so its rows are inert by design rather
    * than by an unfinished surface. `DataTable` then renders plain rows.
@@ -225,6 +236,13 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   sortActionLabel?: (action: DataTableSortAction) => string;
   emptyTitle: string;
   emptyDescription: string;
+  /**
+   * The page's own answer to «nothing matches»; without it the shared copy and
+   * «Сбросить всё».
+   */
+  noResults?: { title: string; description: ReactNode; action?: ReactNode };
+  /** `first-line` for a list whose record opens inside its row (051 EARS-3). */
+  rowAlign?: "middle" | "first-line";
   testId: string;
 }) {
   const t = useTranslations();
@@ -338,6 +356,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
                     label: searchLabel ?? t("common.list.search"),
                     placeholder:
                       searchPlaceholder ?? t("common.list.searchPlaceholder"),
+                    debounceMs: searchDebounceMs,
                   }
                 : undefined
             }
@@ -421,6 +440,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
           rows={rows}
           getRowKey={getRowKey}
           rowHref={rowHref}
+          rowAlign={rowAlign}
           onRowClick={onRowClick}
           actions={actions}
           actionsHeader={actionsHeader}
@@ -455,15 +475,17 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
                 </Button>
               ) : undefined,
           }}
-          emptyNoResults={{
-            title: t("common.list.noResultsTitle"),
-            description: t("common.list.noResultsDescription"),
-            action: (
-              <Button variant="outline" size="sm" onClick={resetAll}>
-                {t("common.list.resetAll")}
-              </Button>
-            ),
-          }}
+          emptyNoResults={
+            noResults ?? {
+              title: t("common.list.noResultsTitle"),
+              description: t("common.list.noResultsDescription"),
+              action: (
+                <Button variant="outline" size="sm" onClick={resetAll}>
+                  {t("common.list.resetAll")}
+                </Button>
+              ),
+            }
+          }
           pagination={{
             ...(pager.mode === "cursor"
               ? {
@@ -473,7 +495,9 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
                 }
               : { pageCount: pager.pageCount }),
             page: query.page,
-            onPageChange: (page: number) => onQueryChange({ ...query, page }),
+            onPageChange:
+              onPageChange ??
+              ((page: number) => onQueryChange({ ...query, page })),
             navLabel: t("common.list.paginationNav"),
             previousLabel: t("common.list.previous"),
             nextLabel: t("common.list.next"),

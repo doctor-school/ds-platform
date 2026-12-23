@@ -66,6 +66,14 @@ export interface AdminWorld {
    * lifecycle command POST the page sent, by command name, in order.
    */
   lifecycleConfirm?: { commands: string[] };
+  /** The 051 journeys (`capabilities/steps.ts`): what the next step compares with. */
+  capabilities?: {
+    /** Every request the page sent since the typing began. */
+    requests?: string[];
+    related?: string;
+    topic?: string;
+    asked?: string;
+  };
   /** Retired curator row refused while another Expert holds the seat (012). */
   projectCuratorRestoreConflict?: {
     projectTitle: string;

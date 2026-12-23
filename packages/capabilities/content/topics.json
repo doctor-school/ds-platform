@@ -1,0 +1,74 @@
+[
+  {
+    "id": "access",
+    "title": "Вход и регистрация",
+    "topics": [
+      {
+        "id": "sign-in",
+        "title": "Вход"
+      },
+      {
+        "id": "registration",
+        "title": "Регистрация"
+      },
+      {
+        "id": "account",
+        "title": "Личный кабинет"
+      },
+      {
+        "id": "admin-access",
+        "title": "Доступ в админку"
+      }
+    ]
+  },
+  {
+    "id": "events",
+    "title": "Мероприятия и эфиры",
+    "topics": [
+      {
+        "id": "event-editing",
+        "title": "Создание и правка мероприятия"
+      },
+      {
+        "id": "event-status",
+        "title": "Статусы и показ на сайте"
+      },
+      {
+        "id": "broadcast",
+        "title": "Трансляция"
+      },
+      {
+        "id": "event-recordings",
+        "title": "Записи эфиров"
+      },
+      {
+        "id": "participants",
+        "title": "Участники и заявки"
+      },
+      {
+        "id": "event-search",
+        "title": "Поиск и список мероприятий"
+      },
+      {
+        "id": "event-page",
+        "title": "Страница мероприятия"
+      },
+      {
+        "id": "event-signup",
+        "title": "Запись на мероприятие"
+      },
+      {
+        "id": "live-chat",
+        "title": "Эфир и чат"
+      },
+      {
+        "id": "watching",
+        "title": "Просмотр записей"
+      },
+      {
+        "id": "mail",
+        "title": "Письма и напоминания"
+      }
+    ]
+  }
+]

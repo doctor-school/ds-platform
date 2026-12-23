@@ -123,6 +123,9 @@ importers:
       '@ds/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@ds/capabilities':
+        specifier: workspace:*
+        version: link:../../packages/capabilities
       '@ds/congress-submissions':
         specifier: workspace:*
         version: link:../../packages/congress-submissions
@@ -907,6 +910,22 @@ importers:
       react-dom:
         specifier: ^19.2.8
         version: 19.2.8(react@19.2.8)
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@26.5.0)(jsdom@30.0.1(@noble/hashes@1.8.0))(vite@8.3.7(@types/node@26.5.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.13)(yaml@2.9.0))
+
+  packages/capabilities:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.5.0
+        version: 26.5.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

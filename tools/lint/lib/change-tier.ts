@@ -369,7 +369,7 @@ const APP_NON_RUNTIME_RE =
 /** Packages with no UI of their own (contracts, data, tooling); any other one,
  * a new one included, counts. `change-tier.spec.ts` pins this to the manifests. */
 const NON_UI_PACKAGE_RE =
-  /^packages\/(?:api-client|db|e2e|eslint-config|glossary|hooks|legal-content|llm-utils|observability|schemas|tsconfig|utils)\//;
+  /^packages\/(?:api-client|capabilities|db|e2e|eslint-config|glossary|hooks|legal-content|llm-utils|observability|schemas|tsconfig|utils)\//;
 /** Parts of a UI package no storefront user sees: admin, server, test helpers,
  * docs and generated data. */
 const PACKAGE_UNSEEN_RE =

@@ -27,6 +27,24 @@ export async function setPalette(page: Page, palette: "light" | "dark") {
   }, palette);
 }
 
+/**
+ * The controls fade their colours (`transition-colors`): a shot or a contrast
+ * scan taken mid-fade after a palette or width switch reads washed-out fields.
+ * A looping animation (a focused OTP cell's blinking caret) never finishes, so
+ * only finite ones are waited out.
+ */
+export async function coloursSettled(page: Page) {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) =>
+          a.playState !== "running" ||
+          a.effect?.getTiming().iterations === Infinity,
+      ),
+  );
+}
+
 export interface EvidenceShotOptions {
   /**
    * Runs after every width/palette switch, before the shot: a DS `Sheet` swaps
@@ -65,19 +83,7 @@ export async function evidenceShot(
     for (const palette of ["light", "dark"] as const) {
       await setPalette(page, palette);
       await prepare?.();
-      // The controls fade their colours (`transition-colors`): a shot taken
-      // mid-fade after a palette or width switch shows washed-out fields.
-      // A looping animation (a focused OTP cell's blinking caret) never
-      // finishes, so only finite ones are waited out.
-      await page.waitForFunction(() =>
-        document
-          .getAnimations()
-          .every(
-            (a) =>
-              a.playState !== "running" ||
-              a.effect?.getTiming().iterations === Infinity,
-          ),
-      );
+      await coloursSettled(page);
       await page.screenshot({
         path: path.join(SHOT_DIR, `${name}-${label}-${palette}.png`),
         fullPage,

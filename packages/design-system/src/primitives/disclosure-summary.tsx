@@ -18,24 +18,57 @@ import { buttonVariants } from "./button";
  * pseudo-element) and the larger glyph step — belong to the control, so they live
  * here and both storefronts get the same disclosure by construction.
  *
+ * `variant="text"` (051 EARS-3) is the same control as a line of text: a question
+ * that opens its answer under it, with the direction arrow after the text and the
+ * 44px target kept.
+ *
  * The element stays a native `<summary>`: `<details>`/`<summary>` already own the
  * open/close semantics, keyboard activation and the `aria-expanded` mapping, so
  * no JS state and no ARIA of our own is needed.
  */
-const DisclosureSummary = React.forwardRef<
-  HTMLElement,
-  React.ComponentPropsWithoutRef<"summary">
->(({ className, ...props }, ref) => (
-  <summary
-    ref={ref as React.Ref<HTMLElement>}
-    className={cn(
-      buttonVariants({ variant: "on-primary", size: "icon" }),
-      "cursor-pointer list-none text-xl [&::-webkit-details-marker]:hidden",
-      className,
-    )}
-    {...props}
-  />
-));
+export interface DisclosureSummaryProps extends React.ComponentPropsWithoutRef<"summary"> {
+  /** `chip` — the on-header icon control; `text` — a line of text with an arrow. */
+  variant?: "chip" | "text";
+}
+
+const DisclosureSummary = React.forwardRef<HTMLElement, DisclosureSummaryProps>(
+  ({ className, variant = "chip", children, ...props }, ref) => (
+    <summary
+      ref={ref as React.Ref<HTMLElement>}
+      className={cn(
+        variant === "chip"
+          ? [
+              buttonVariants({ variant: "on-primary", size: "icon" }),
+              "cursor-pointer list-none text-xl [&::-webkit-details-marker]:hidden",
+            ]
+          : "flex min-h-11 items-center justify-between gap-3 text-left font-bold text-foreground transition-colors hover:text-primary-action hover:underline focus-visible:shadow-focus focus-visible:outline-none active:text-primary-action/80 cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+        className,
+      )}
+      {...props}
+    >
+      {variant === "chip" ? (
+        children
+      ) : (
+        <>
+          <span className="min-w-0">{children}</span>
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="square"
+            className="shrink-0 transition-transform [details[open]>summary>&]:rotate-180"
+          >
+            <path d="M3.5 6 8 10.5 12.5 6" />
+          </svg>
+        </>
+      )}
+    </summary>
+  ),
+);
 DisclosureSummary.displayName = "DisclosureSummary";
 
 export { DisclosureSummary };

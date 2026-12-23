@@ -391,6 +391,14 @@ routes:
     route: /events/[id]/submissions
     file: apps/admin/app/events/[id]/submissions/page.tsx
     status: product-ready
+  # 051 (#4979): «Что умеет платформа» — the questions and answers about the
+  # platform for every staff role, on the shared AdminDataList shell. Driven live
+  # in `apps/admin/e2e/capabilities.spec.ts` and the `capabilities` journeys, and
+  # scanned by `apps/admin/e2e/a11y/capabilities-axe.e2e.spec.ts`.
+  - app: admin
+    route: /capabilities
+    file: apps/admin/app/capabilities/page.tsx
+    status: product-ready
   # 012 EARS-1 (#1283): the project authoring vertical — the shared taxonomy admin
   # list shell plus the Stage-A composition-B tabbed detail (#1282, owner pick
   # 2026-08-17). Real product deliverables, driven live in

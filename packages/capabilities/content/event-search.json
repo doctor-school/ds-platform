@@ -1,0 +1,331 @@
+[
+  {
+    "id": "list-guest",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Видны ли мероприятия без входа на сайт?",
+    "state": "works",
+    "answer": "Да. Список, календарь, фильтры и страницы мероприятий открыты всем. Войти нужно, чтобы записаться, попасть в эфир или посмотреть запись.",
+    "words": [
+      "гость",
+      "неавторизованный",
+      "без регистрации",
+      "закрыто",
+      "открытый доступ"
+    ],
+    "related": ["signup-guest", "recording-who"],
+    "source": {
+      "rules": ["004 EARS-1", "004 EARS-10", "019 EARS-12"],
+      "code": [
+        "apps/doctor/lib/events-storefront.host-config.ts",
+        "apps/api/src/events/participation-cta.resolver.ts"
+      ],
+      "live_check": "Открыть /events или /webinars в окне инкогнито."
+    }
+  },
+  {
+    "id": "list-difference",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Почему на {doctorSite.prep} и в Академии разные мероприятия?",
+    "state": "works",
+    "answer": "Так задумано: у мероприятия указана аудитория. Мероприятия для врачей видны в списке на {doctorSite.prep}, мероприятия для экспертов — в Академии. Сами страницы и запись устроены одинаково.",
+    "words": [
+      "не вижу эфир",
+      "пропало мероприятие",
+      "аудитория",
+      "другой список",
+      "нет на сайте"
+    ],
+    "related": ["list-specialty"],
+    "source": {
+      "rules": ["019 EARS-16", "019 EARS-18"],
+      "code": [
+        "apps/doctor/lib/events-storefront.host-config.ts",
+        "apps/api/src/events/event-registrant-notices.ts"
+      ],
+      "live_check": "Сравнить {doctorSite.host}/events и academy.doctor.school/webinars."
+    }
+  },
+  {
+    "id": "list-specialty",
+    "topic": "event-search",
+    "place": ["doctor"],
+    "question": "Почему врач видит не все мероприятия?",
+    "state": "works",
+    "answer": "По умолчанию показаны мероприятия по его специальности и смежным. Чтобы увидеть остальные, нужно выбрать в фильтре «Все специальности» или указать нужные. Если по своей и смежным ничего не запланировано, сайт сам показывает все специальности.",
+    "steps": [
+      "Нажать «Эфиры» в меню",
+      "В блоке «Фильтры» найти «Специальность»",
+      "Выбрать «Все специальности»"
+    ],
+    "words": [
+      "не показывает",
+      "пустой список",
+      "моя специальность",
+      "смежные",
+      "пропали эфиры"
+    ],
+    "related": ["filter-doctor", "list-difference"],
+    "source": {
+      "rules": ["019 EARS-9", "019 EARS-3", "019 Amendment 2026-10-05"],
+      "code": ["packages/events-storefront/src/copy/filter-copy.ts"],
+      "live_check": "На {doctorSite.host}/events переключить «Моя и смежные» на «Все специальности»."
+    }
+  },
+  {
+    "id": "filter-doctor",
+    "topic": "event-search",
+    "place": ["doctor"],
+    "question": "По чему можно отфильтровать мероприятия на {doctorSite.prep}?",
+    "state": "works",
+    "answer": "По специальности, формату («Онлайн», «Очно», «Очно и онлайн») и виду события. Есть и поиск по названию. В одном фильтре можно выбрать несколько значений. На телефоне всё это спрятано за кнопкой «Фильтры».",
+    "words": [
+      "отобрать",
+      "сортировка",
+      "рубрики",
+      "вид события",
+      "очные",
+      "онлайн"
+    ],
+    "related": ["filter-city-nmo", "search-doctor", "list-specialty"],
+    "source": {
+      "rules": ["019 EARS-7", "019 EARS-13", "019 EARS-17"],
+      "code": [
+        "packages/events-storefront/src/copy/filter-copy.ts",
+        "apps/api/src/storefront/doctor-events.repository.ts"
+      ],
+      "live_check": "Открыть «Фильтры» на {doctorSite.host}/events."
+    }
+  },
+  {
+    "id": "filter-academy",
+    "topic": "event-search",
+    "place": ["academy"],
+    "question": "По чему можно отфильтровать эфиры в Академии?",
+    "state": "works",
+    "answer": "По проекту и эксперту. Фильтр по теме появляется, только если у эфиров в списке указаны темы. В каждом фильтре можно выбрать несколько значений. На телефоне фильтры открываются кнопкой «Фильтры».",
+    "words": ["отобрать", "спикер", "лектор", "рубрика", "найти по эксперту"],
+    "related": ["search-academy"],
+    "source": {
+      "rules": ["014 EARS-12", "014 EARS-13", "014 Amendment 2026-12-15"],
+      "code": ["packages/events-storefront/src/copy/filter-copy.ts"],
+      "live_check": "Открыть «Фильтры» на academy.doctor.school/webinars."
+    }
+  },
+  {
+    "id": "filter-city-nmo",
+    "topic": "event-search",
+    "place": ["doctor"],
+    "question": "Можно ли найти мероприятия в своём городе или только с НМО?",
+    "state": "missing",
+    "answer": "Пока нет. У мероприятий ещё не заполняются город и отметка НМО, поэтому таких фильтров на сайте не видно. Задача на это заведена.",
+    "words": [
+      "город",
+      "рядом со мной",
+      "баллы НМО",
+      "аккредитация",
+      "очные в Москве"
+    ],
+    "related": ["filter-doctor", "page-nmo"],
+    "source": {
+      "rules": ["019 EARS-7", "019 EARS-2"],
+      "code": [
+        "apps/api/src/events/event-economy-facts.ts",
+        "apps/api/src/storefront/doctor-events.service.ts"
+      ],
+      "issue": 2739,
+      "live_check": "В «Фильтрах» на {doctorSite.host}/events нет «Город» и «Только с НМО»."
+    }
+  },
+  {
+    "id": "search-doctor",
+    "topic": "event-search",
+    "place": ["doctor"],
+    "question": "Можно ли найти мероприятие по названию на {doctorSite.prep}?",
+    "state": "works",
+    "answer": "Да. Поле «Поиск по названию» есть в фильтрах. Поиск смотрит название мероприятия и школы, достаточно части слова. По описанию и фамилии лектора он не ищет.",
+    "warning": "Поиск работает внутри выбранных фильтров и вкладки. Чтобы искать везде, выберите «Все специальности».",
+    "words": [
+      "поиск",
+      "строка поиска",
+      "найти эфир",
+      "по лектору",
+      "по фамилии"
+    ],
+    "related": ["search-academy", "filter-doctor"],
+    "source": {
+      "rules": ["019 EARS-7"],
+      "code": [
+        "packages/events-storefront/src/copy/filter-copy.ts",
+        "apps/api/src/storefront/doctor-events.repository.ts"
+      ],
+      "live_check": "Ввести часть названия в поле «Поиск по названию» на {doctorSite.host}/events."
+    }
+  },
+  {
+    "id": "search-academy",
+    "topic": "event-search",
+    "place": ["academy"],
+    "question": "Можно ли найти эфир по названию в Академии?",
+    "state": "missing",
+    "answer": "Пока нет, поиска по названию там нет. Сейчас помогают фильтры «Проект», «Эксперт» и «Тема». Задача на поиск заведена.",
+    "words": ["строка поиска", "найти вебинар", "поисковик", "искать"],
+    "related": ["search-doctor", "filter-academy"],
+    "source": {
+      "rules": ["050 EARS-23"],
+      "code": ["packages/events-storefront/src/copy/filter-copy.ts"],
+      "issue": 4822,
+      "live_check": "В «Фильтрах» на academy.doctor.school/webinars нет поля поиска по названию."
+    }
+  },
+  {
+    "id": "filter-share",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Можно ли отправить коллеге ссылку на список с уже выбранными фильтрами?",
+    "state": "works",
+    "answer": "Да. Выбранные фильтры и вкладка сохраняются в адресе страницы. Скопируйте адрес из браузера, и у коллеги откроется такой же отбор.",
+    "warning": "Режим «Моя и смежные» у каждого свой: коллега с другой специальностью увидит другой список.",
+    "words": [
+      "ссылка на подборку",
+      "поделиться",
+      "скопировать адрес",
+      "сохранить фильтр"
+    ],
+    "related": [],
+    "source": {
+      "rules": ["019 EARS-8", "014 EARS-11"],
+      "code": ["packages/events-storefront/src/model/feed.ts"],
+      "live_check": "Выбрать фильтр, скопировать адрес и открыть его в другом браузере."
+    }
+  },
+  {
+    "id": "list-past",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Где посмотреть прошедшие мероприятия?",
+    "state": "works",
+    "answer": "На той же странице списка, на вкладке «Прошедшие». Они сгруппированы по месяцам, новые сверху. На карточке видно, есть ли запись.",
+    "warning": "Новое мероприятие попадает в «Прошедшие», только когда сотрудник провёл его в Админке через эфир и завершил. Если этого не сделать, оно пропадёт из «Будущих», а в «Прошедших» не появится. Исключение — старые мероприятия, которые завели в Админке с отметкой «Это архивный эфир».",
+    "words": [
+      "архив",
+      "старые эфиры",
+      "история",
+      "прошлые вебинары",
+      "архив записей",
+      "архив прошедших событий"
+    ],
+    "related": ["recording-where", "list-more"],
+    "source": {
+      "rules": ["019 EARS-10", "014 Amendment 2026-10-01"],
+      "code": ["packages/events-storefront/src/copy/feed-copy.ts"],
+      "live_check": "Открыть вкладку «Прошедшие» на /events или /webinars."
+    }
+  },
+  {
+    "id": "list-more",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Почему в списке мероприятий видно только часть?",
+    "state": "works",
+    "answer": "Сначала список показывает около десяти мероприятий. Дальше нужно нажать «Показать ещё» — добавятся следующие. На кнопке написано, сколько осталось.",
+    "warning": "В «Прошедших» день показывается целиком, поэтому за раз может появиться больше десяти.",
+    "words": ["не все эфиры", "страницы", "подгрузить", "листать", "пагинация"],
+    "related": [],
+    "source": {
+      "rules": ["019 Amendment 2026-10-12", "019 Amendment 2026-10-13"],
+      "code": [
+        "apps/api/src/events/event-horizon.ts",
+        "packages/events-storefront/src/copy/feed-copy.ts"
+      ],
+      "live_check": "Прокрутить «Прошедшие» до кнопки «Показать ещё»."
+    }
+  },
+  {
+    "id": "list-month",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Есть ли календарь мероприятий на месяц?",
+    "state": "works",
+    "answer": "Да. На странице списка нажмите «Календарь на месяц →». Там видны и прошедшие, и будущие мероприятия, месяцы можно листать. Вернуться к списку — «← Лента событий».",
+    "words": ["расписание", "сетка", "месяц", "по датам", "план"],
+    "related": ["calendar-add"],
+    "source": {
+      "rules": [
+        "004 EARS-15",
+        "004 EARS-16",
+        "004 EARS-17",
+        "004 EARS-19",
+        "019 Amendment 2026-10-12"
+      ],
+      "code": ["packages/events-storefront/src/copy/listing-copy.ts"],
+      "live_check": "Нажать «Календарь на месяц →» на /events или /webinars."
+    }
+  },
+  {
+    "id": "list-live",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Как увидеть, что идёт прямо сейчас?",
+    "state": "works",
+    "answer": "На вкладке «Будущие» над списком появляется блок «Идёт сейчас». В нём до двух эфиров, остальные — по ссылке «Ещё … в эфире». Если эфиров нет, блока тоже нет. Он учитывает выбранные фильтры. На вкладке «Прошедшие» и в календаре на месяц этого блока нет.",
+    "warning": "Блок появляется, когда сотрудник вывел мероприятие в эфир, а не по времени начала.",
+    "words": ["прямой эфир", "онлайн сейчас", "live", "трансляция", "текущий"],
+    "related": ["room-open", "filter-doctor"],
+    "source": {
+      "rules": [
+        "019 EARS-6",
+        "019 Amendment 2026-10-05",
+        "019 Amendment 2026-10-13"
+      ],
+      "code": [
+        "packages/events-storefront/src/copy/feed-copy.ts",
+        "packages/events-storefront/src/model/feed.ts"
+      ],
+      "live_check": "Во время эфира открыть {doctorSite.host}/events или academy.doctor.school/webinars, вкладку «Будущие»."
+    }
+  },
+  {
+    "id": "list-cancelled",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Исчезает ли отменённое мероприятие из списка?",
+    "state": "works",
+    "answer": "Нет. Если оно уже было опубликовано, оно остаётся на своём месте с пометкой «Отменено» до времени начала. В календаре оно остаётся на своём дне. В «Прошедшие» и «Идёт сейчас» оно не попадает.",
+    "words": ["отмена", "сняли эфир", "не состоится", "перечёркнуто"],
+    "related": ["page-cancelled", "mail-cancelled"],
+    "source": {
+      "rules": ["004 EARS-21", "019 Amendment 2026-12-01"],
+      "code": [
+        "packages/events-storefront/src/copy/listing-copy.ts",
+        "apps/api/src/events/still-to-come.ts"
+      ],
+      "live_check": "Найти в календаре день отменённого мероприятия."
+    }
+  },
+  {
+    "id": "list-count",
+    "topic": "event-search",
+    "place": ["doctor", "academy"],
+    "question": "Видно ли посетителям, сколько человек записалось?",
+    "state": "works",
+    "answer": "По умолчанию нет: число записавшихся скрыто и на карточке, и на странице мероприятия. Его можно открыть для отдельного мероприятия в Админке, сняв «Скрыть число записавшихся», и видно оно только до завершения. На странице завершённого эфира показано другое число: «Смотрели» и сколько коллег было в эфире.",
+    "warning": "«Смотрели» появляется само, если в эфире был хотя бы один участник, и галочкой не скрывается. Просмотры записи в него не входят.",
+    "words": [
+      "сколько участников",
+      "счётчик",
+      "коллег записались",
+      "популярность"
+    ],
+    "related": ["room-count"],
+    "source": {
+      "rules": ["019 EARS-19", "019 Amendment 2026-10-29", "020 EARS-3"],
+      "code": [
+        "packages/db/src/schema/events.ts",
+        "packages/events-storefront/src/copy/feed-copy.ts"
+      ],
+      "live_check": "Открыть карточку предстоящего мероприятия без входа."
+    }
+  }
+]

@@ -144,9 +144,18 @@ function useInstantCommit({
 }) {
   const [draft, setDraft] = React.useState(value);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The last value THIS control handed to the app. An arriving committed value
-  // equal to it is our own echo, not an external change.
-  const lastCommitted = React.useRef(value);
+  // The value the app showed last, and the ones this control handed over that it
+  // has not shown yet, oldest first. An arriving value found among them is our own
+  // echo, not an external change. Compared trimmed: a list keeps its query without
+  // the space the operator has just typed before the next word (051 EARS-5).
+  const seen = React.useRef(value.trim());
+  const sent = React.useRef<string[]>([]);
+  const fieldRef = React.useRef<HTMLInputElement>(null);
+  const send = (next: string) => {
+    const query = next.trim();
+    if (query !== (sent.current.at(-1) ?? seen.current))
+      sent.current.push(query);
+  };
   // A debounce window is open: the field, not the list, owns the newest keystrokes.
   const [isPending, setIsPending] = React.useState(false);
 
@@ -163,8 +172,24 @@ function useInstantCommit({
   commitRef.current = onCommit;
 
   React.useEffect(() => {
-    if (value === lastCommitted.current) return;
-    lastCommitted.current = value;
+    const query = value.trim();
+    if (query === seen.current) return;
+    // The newest commit went back to what the list shows, so the ones before it may
+    // never be shown. Such a value is a late echo while the operator is still in the
+    // field, and an outside change (a link, a chip) once they have left it.
+    const isWithdrawn = sent.current.at(-1) === seen.current;
+    const isInField =
+      timer.current !== null || document.activeElement === fieldRef.current;
+    seen.current = query;
+    const echoed = sent.current.indexOf(query);
+    if (echoed >= 0 && (!isWithdrawn || isInField)) {
+      sent.current = sent.current.slice(echoed + 1);
+      return;
+    }
+    sent.current = [];
+    // A text still inside its pause would otherwise undo the change after it.
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
     setDraft(value);
     setIsPending(false);
   }, [value]);
@@ -186,7 +211,8 @@ function useInstantCommit({
     if (timer.current) clearTimeout(timer.current);
     setIsPending(true);
     timer.current = setTimeout(() => {
-      lastCommitted.current = next;
+      timer.current = null;
+      send(next);
       setIsPending(false);
       commitRef.current?.(next);
     }, debounceMs);
@@ -194,13 +220,17 @@ function useInstantCommit({
 
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
     setIsPending(false);
-    lastCommitted.current = "";
+    send("");
     setDraft("");
   };
 
-  return { draft, change, clear, isPending };
+  return { draft, change, clear, isPending, fieldRef };
 }
+
+/** How «Сбросить всё» reaches the text fields the app put inside the bar. */
+const FieldClearsContext = React.createContext<Set<() => void> | null>(null);
 
 /** The in-field busy cue for a debounce window or a query in flight. */
 function BusyCue({ label }: { label?: string | undefined }) {
@@ -247,16 +277,24 @@ export function FilterBarTextField({
 }: FilterBarTextFieldProps) {
   const generated = React.useId();
   const fieldId = id ?? generated;
-  const { draft, change, isPending } = useInstantCommit({
+  const { draft, change, clear, isPending, fieldRef } = useInstantCommit({
     value,
     onCommit,
     debounceMs,
   });
+  const fieldClears = React.useContext(FieldClearsContext);
+  React.useEffect(() => {
+    fieldClears?.add(clear);
+    return () => {
+      fieldClears?.delete(clear);
+    };
+  }, [fieldClears, clear]);
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <Label htmlFor={fieldId}>{label}</Label>
       <div className="relative">
         <Input
+          ref={fieldRef}
           id={fieldId}
           type="text"
           value={draft}
@@ -296,6 +334,19 @@ export function FilterBar({
     moreFilters?.defaultOpen ?? false,
   );
 
+  const {
+    draft,
+    change: onSearchChange,
+    clear: clearSearch,
+    isPending,
+    fieldRef: searchRef,
+  } = useInstantCommit({
+    value: search?.value ?? "",
+    onCommit: search?.onCommit,
+    debounceMs: search?.debounceMs,
+    enabled: applyMode === "instant" && Boolean(search),
+  });
+
   // A removed chip takes its button out of the DOM; the focus would fall to
   // <body> and a keyboard operator would lose their place. It moves to the next
   // chip, else the previous one, else the «Все фильтры» toggle, else the search
@@ -303,7 +354,6 @@ export function FilterBar({
   // render later, e.g. through the address).
   const chipRefs = React.useRef(new Map<string, HTMLButtonElement>());
   const toggleRef = React.useRef<HTMLButtonElement>(null);
-  const searchRef = React.useRef<HTMLInputElement>(null);
   const pendingFocus = React.useRef<{
     removed: string;
     next: string | undefined;
@@ -320,17 +370,7 @@ export function FilterBar({
       searchRef.current;
     target?.focus();
   });
-  const {
-    draft,
-    change: onSearchChange,
-    clear: clearSearch,
-    isPending,
-  } = useInstantCommit({
-    value: search?.value ?? "",
-    onCommit: search?.onCommit,
-    debounceMs: search?.debounceMs,
-    enabled: applyMode === "instant" && Boolean(search),
-  });
+  const [fieldClears] = React.useState(() => new Set<() => void>());
 
   const showBusy = isBusy || isPending;
 
@@ -344,6 +384,7 @@ export function FilterBar({
         variant="ghost"
         onClick={() => {
           clearSearch();
+          for (const clear of fieldClears) clear();
           onResetAll();
         }}
       >
@@ -354,7 +395,10 @@ export function FilterBar({
   return (
     <section
       aria-label={label}
-      className={cn("flex flex-col gap-3 border-2 border-border bg-card p-4", className)}
+      className={cn(
+        "flex flex-col gap-3 border-2 border-border bg-card p-4",
+        className,
+      )}
     >
       <form
         className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
@@ -445,7 +489,9 @@ export function FilterBar({
               </span>
             ) : null}
           </div>
-          {moreFilters.children}
+          <FieldClearsContext.Provider value={fieldClears}>
+            {moreFilters.children}
+          </FieldClearsContext.Provider>
         </div>
       ) : null}
 

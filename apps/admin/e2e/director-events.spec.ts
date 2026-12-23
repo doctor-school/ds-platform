@@ -49,6 +49,9 @@ function mskInput(offsetMs: number): string {
     .slice(0, 16);
 }
 
+/** The director's section, then the entry of every staff role (051 EARS-1). */
+const DIRECTOR_LINKS = ["Мероприятия", "Что умеет платформа"];
+
 test.describe.configure({ mode: "serial" });
 
 test.describe("049 EARS-8 — the broadcast director's admin is «Мероприятия»", () => {
@@ -63,8 +66,7 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
     await signInAsAdmin(page, director);
     await page.waitForURL(/\/events$/);
     await expect(page.getByTestId("access-refused")).toHaveCount(0);
-    await expect(headerLinks(page)).toHaveCount(1);
-    await expect(page.getByTestId("nav-events")).toHaveText("Мероприятия");
+    await expect(headerLinks(page)).toHaveText(DIRECTOR_LINKS);
     expect(await axeViolations(page), "axe on the event list").toEqual([]);
     await evidenceShot(page, "director-events-list");
 
@@ -128,7 +130,7 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
     ]) {
       await page.goto(route);
       await expect(page.getByTestId("access-refused")).toHaveText(REFUSAL);
-      await expect(headerLinks(page)).toHaveCount(1);
+      await expect(headerLinks(page)).toHaveText(DIRECTOR_LINKS);
       if (route === "/projects") await evidenceShot(page, "director-refusal");
     }
 

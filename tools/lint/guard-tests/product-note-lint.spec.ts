@@ -1,6 +1,13 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -277,5 +284,112 @@ describe("product-note wiring (#4802)", () => {
     expect(own[0]).toContain("PR_BODY:");
     expect(own[0]).not.toContain("continue-on-error");
     expect(workflow("ci.yml")).not.toMatch(/run: pnpm lint:product-note\s/);
+  });
+});
+
+/**
+ * 051 EARS-10: a source file that a changed record of the functional map cites is
+ * in the repository. The diff is real: each case is a small git repository.
+ */
+describe("product-note-lint: the source files of the functional map", () => {
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const CONTENT = "packages/capabilities/content/events.json";
+  const record = (id: string, code: string[], answer = "Да.") => ({
+    id,
+    answer,
+    source: { rules: [], code },
+  });
+
+  /** `null` in `head` deletes the file. */
+  function run(
+    base: Record<string, unknown>,
+    head: Record<string, unknown>,
+    diffBase = "main",
+  ) {
+    const root = mkdtempSync(join(tmpdir(), "capability-map-"));
+    dirs.push(root);
+    // A hook of the outer repository must not redirect these commands to it.
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+    );
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+        { cwd: root, env, stdio: "ignore" },
+      );
+    const commit = (files: Record<string, unknown>) => {
+      for (const [path, content] of Object.entries(files)) {
+        if (content === null) {
+          rmSync(join(root, path));
+          continue;
+        }
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), JSON.stringify(content));
+      }
+      git("add", "-A");
+      git("commit", "--no-verify", "-m", "x");
+    };
+    git("init", "-b", "main");
+    commit(base);
+    git("checkout", "-b", "pr");
+    commit(head);
+    return runGuard(GUARD, root, {
+      env: { ...prEnv("203", "chore-none"), LINT_DIFF_BASE: diffBase },
+    });
+  }
+
+  it("051 EARS-10: red — an added record cites a file that is not there", () => {
+    const { code, stderr } = run(
+      { [CONTENT]: [record("old", ["a.ts"])], "a.ts": 1 },
+      { [CONTENT]: [record("old", ["a.ts"]), record("new", ["gone.ts"])] },
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain("new");
+    expect(stderr).toContain("gone.ts");
+  });
+
+  it("051 EARS-10: red — a changed record still cites a lost file", () => {
+    const { code, stderr } = run(
+      { [CONTENT]: [record("old", ["gone.ts"])] },
+      { [CONTENT]: [record("old", ["gone.ts"], "Нет.")] },
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain("gone.ts");
+  });
+
+  it("051 EARS-10: green — a record the pull request leaves alone is not its business", () => {
+    const { code } = run(
+      { [CONTENT]: [record("old", ["gone.ts"])], "a.ts": 1 },
+      { [CONTENT]: [record("old", ["gone.ts"]), record("new", ["a.ts"])] },
+    );
+    expect(code).toBe(0);
+  });
+
+  it("051 EARS-10: green — no record changed, a topic file removed", () => {
+    expect(
+      run({ [CONTENT]: [record("old", ["gone.ts"])], "a.ts": 1 }, { "a.ts": 2 })
+        .code,
+    ).toBe(0);
+    expect(
+      run(
+        { [CONTENT]: [record("old", ["gone.ts"])], "a.ts": 1 },
+        { [CONTENT]: null },
+      ).code,
+    ).toBe(0);
+  });
+
+  it("051 EARS-10: red — the changes cannot be read", () => {
+    const { code, stderr } = run(
+      { [CONTENT]: [record("old", ["a.ts"])], "a.ts": 1 },
+      { "a.ts": 2 },
+      "no-such-branch",
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain("no-such-branch");
   });
 });

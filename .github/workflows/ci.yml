@@ -2580,6 +2580,9 @@ jobs:
       - name: Admin event list journey
         if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         run: pnpm --filter @ds/admin test:e2e --project event-list
+      - name: Admin functional map journeys
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
+        run: pnpm --filter @ds/admin test:e2e --project capabilities
       - name: Admin spec-owned edit-audit contracts
         if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:

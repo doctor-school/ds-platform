@@ -71,6 +71,7 @@ import { Checkbox } from "@ds/design-system/checkbox";
 import { Radio } from "@ds/design-system/radio";
 import { Switch } from "@ds/design-system/switch";
 import { Alert } from "@ds/design-system/alert";
+import { DisclosureSummary } from "@ds/design-system/disclosure-summary";
 import { Skeleton } from "@ds/design-system/skeleton";
 import { ContactChip } from "@ds/design-system/contact-chip";
 import { DayBand } from "@ds/design-system/day-band";
@@ -1820,6 +1821,43 @@ function SwitchSection() {
   );
 }
 
+function DisclosureSummarySection() {
+  return (
+    <PrimitiveSection
+      title="DisclosureSummary"
+      exportsLine="DisclosureSummary — variant (chip | text), inside a native <details>"
+    >
+      <SubRow label='variant="text" — closed and open, light + dark (click / tab + enter)'>
+        <ThemePair
+          render={() => (
+            <div className="flex flex-col gap-4">
+              {[false, true].map((open) => (
+                <details key={String(open)} open={open}>
+                  <DisclosureSummary variant="text">
+                    {open ? "Как перенести эфир?" : "Как отменить эфир?"}
+                  </DisclosureSummary>
+                  <p className="pt-1 text-sm">
+                    Откройте мероприятие и измените дату и время.
+                  </p>
+                </details>
+              ))}
+            </div>
+          )}
+        />
+      </SubRow>
+      <SubRow label='variant="chip" — the on-header icon control'>
+        <div className="inline-block bg-primary-surface p-4">
+          <details>
+            <DisclosureSummary aria-label="Меню">
+              <span aria-hidden="true">≡</span>
+            </DisclosureSummary>
+          </details>
+        </div>
+      </SubRow>
+    </PrimitiveSection>
+  );
+}
+
 function AlertSection() {
   return (
     <PrimitiveSection
@@ -3549,6 +3587,7 @@ export function PrimitivesView() {
       <CheckboxSection />
       <RadioSection />
       <SwitchSection />
+      <DisclosureSummarySection />
       <StarRatingSection />
       <AlertSection />
       <SkeletonSection />

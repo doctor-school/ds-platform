@@ -11,7 +11,7 @@ Feature: 051 — Functional map in the admin
     And the last entry of the admin navigation is «Что умеет платформа»
     When the registrar chooses «Что умеет платформа»
     Then the shell lands on "/capabilities" showing "Что умеет платформа"
-    When the registrar types "скрыть прошедший эфир"
+    When the registrar types "отменить мероприятие"
     Then the best answer stands first and is open, with its state, places and numbered steps
     And no request to a server was sent while typing
     When the registrar chooses a related question under the answer
@@ -39,14 +39,14 @@ Feature: 051 — Functional map in the admin
     When the administrator presses «Скопировать вопрос»
     Then the typed question is in the clipboard and the page confirms it
 
-  @rule @EARS-8
+  @rule @EARS-8 @proof:app-e2e
   Scenario: Filters that hide the answers are named as the reason
     Given a search has answers only among the records in the state «Работает»
     When the staff member adds the filter «Пока нет»
     Then the page says that there are answers without the filters and offers to remove them
     And «Скопировать вопрос» is not offered
 
-  @rule @EARS-1
+  @rule @EARS-1 @proof:app-e2e
   Scenario Outline: The new entry changes nothing else for a limited role
     Given a staff member holding only <role> is signed in to the admin
     Then the first screen after sign-in is <first screen>
@@ -60,13 +60,13 @@ Feature: 051 — Functional map in the admin
       | the broadcast director role                | the event list                                |
       | the registrar role with no event bound     | the refusal, with this one entry in the navigation |
 
-  @rule @EARS-1
+  @rule @EARS-1 @proof:app-e2e
   Scenario: A visitor without an admin session is sent to sign in
     Given a visitor has no admin session
     When the visitor opens "/capabilities" directly
     Then the visitor is on the admin sign-in page
 
-  @rule @EARS-5
+  @rule @EARS-5 @proof:unit
   Scenario Outline: The search forgives how people type
     When a staff member searches for <query>
     Then the expected record is among the first three
@@ -78,24 +78,24 @@ Feature: 051 — Functional map in the admin
       | a synonym of the record                      |
       | the same word with «е» instead of «ё»        |
 
-  @rule @EARS-7
+  @rule @EARS-7 @proof:app-e2e
   Scenario: An unknown value in the link is dropped alone
     When a staff member opens a link with a known topic and an unknown state
     Then the list is narrowed by the topic and no state filter is applied
 
-  @rule @EARS-3
+  @rule @EARS-3 @proof:app-e2e
   Scenario: Internal sources never reach the browser
     When a staff member opens any record
     Then neither the page nor its files carry rule numbers, code paths or Issue numbers of the records
 
-  @rule @EARS-9
+  @rule @EARS-9 @proof:unit
   Scenario: One setting changes the address of the doctor site everywhere
     Given the setting names "new.doctor.school" as the doctor site
     Then the note and every record about the doctor site name "new.doctor.school"
     When the setting is changed to "doctor.school"
     Then the note and every record about the doctor site name "doctor.school"
 
-  @rule @EARS-10
+  @rule @EARS-10 @proof:unit
   Scenario Outline: A broken record does not pass the check
     Given a pull request adds a record that <defect>
     Then the check refuses it and names the record

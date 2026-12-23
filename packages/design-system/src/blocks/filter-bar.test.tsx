@@ -21,7 +21,9 @@ afterEach(cleanup);
  * submit control exists and the text field commits itself after the debounce window;
  * in `batch` nothing commits before submit.
  */
-function renderBar(props: Partial<React.ComponentProps<typeof FilterBar>> = {}) {
+function renderBar(
+  props: Partial<React.ComponentProps<typeof FilterBar>> = {},
+) {
   return render(
     <FilterBar
       applyMode="instant"
@@ -114,7 +116,12 @@ describe("<FilterBar>", () => {
       // `search.value` deletes those characters under the cursor.
       const onCommit = vi.fn();
       const { rerender } = renderBar({
-        search: { value: "", onCommit, label: "Поиск по названию", debounceMs: 400 },
+        search: {
+          value: "",
+          onCommit,
+          label: "Поиск по названию",
+          debounceMs: 400,
+        },
       });
       const field = screen.getByLabelText("Поиск по названию");
 
@@ -133,10 +140,114 @@ describe("<FilterBar>", () => {
           applyMode="instant"
           label="Фильтры списка"
           resetLabel="Сбросить всё"
-          search={{ value: "карди", onCommit, label: "Поиск по названию", debounceMs: 400 }}
+          search={{
+            value: "карди",
+            onCommit,
+            label: "Поиск по названию",
+            debounceMs: 400,
+          }}
         />,
       );
       expect(field).toHaveValue("кардиоло");
+    });
+
+    describe("the list's echo of a commit is never an outside change (051 EARS-5)", () => {
+      const bar = (value: string, onCommit = vi.fn()) => (
+        <FilterBar
+          applyMode="instant"
+          label="Фильтры списка"
+          resetLabel="Сбросить всё"
+          search={{ value, onCommit, label: "Поиск", debounceMs: 400 }}
+        />
+      );
+      const type = (value: string) =>
+        fireEvent.change(screen.getByLabelText("Поиск"), { target: { value } });
+      const pause = () =>
+        act(() => {
+          vi.advanceTimersByTime(400);
+        });
+
+      it("051 EARS-5: a list that keeps the query trimmed does not take the space or the next word away", () => {
+        const { rerender } = render(bar(""));
+        type("отменить ");
+        pause();
+        rerender(bar("отменить"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("отменить ");
+
+        type("отменить меро");
+        pause();
+        type("отменить меропр");
+        rerender(bar("отменить меро"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("отменить меропр");
+      });
+
+      it("051 EARS-5: an earlier commit that lands after a later one was sent changes nothing", () => {
+        const { rerender } = render(bar(""));
+        type("отменить");
+        pause();
+        type("отменить меро");
+        pause();
+        rerender(bar("отменить"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("отменить меро");
+        rerender(bar("отменить меро"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("отменить меро");
+      });
+
+      it("051 EARS-7: a value a finished search held before is outside, not a late echo", () => {
+        const { rerender } = render(bar(""));
+        type("эфир ");
+        pause();
+        rerender(bar("эфир"));
+        rerender(bar(""));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("");
+        rerender(bar("эфир"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("эфир");
+      });
+
+      it.each([
+        ["nothing", ""],
+        ["the next word", "b"],
+      ])(
+        "051 EARS-5: a withdrawn commit the list shows late leaves the field with %s typed since",
+        (_name, typedSince) => {
+          const onCommit = vi.fn();
+          const { rerender } = render(bar("", onCommit));
+          act(() => screen.getByLabelText("Поиск").focus());
+          type("a");
+          pause();
+          type("");
+          pause();
+          if (typedSince) type(typedSince);
+          rerender(bar("a", onCommit));
+          expect(screen.getByLabelText("Поиск")).toHaveValue(typedSince);
+          rerender(bar("", onCommit));
+          expect(screen.getByLabelText("Поиск")).toHaveValue(typedSince);
+          pause();
+          expect(onCommit.mock.calls.map(([text]) => text)).toEqual(
+            typedSince ? ["a", "", typedSince] : ["a", ""],
+          );
+        },
+      );
+
+      it("051 EARS-7: a commit taken back before the list showed it leaves no echo to wait for", () => {
+        const { rerender } = render(bar(""));
+        type("a");
+        pause();
+        type("");
+        pause();
+        rerender(bar("a"));
+        expect(screen.getByLabelText("Поиск")).toHaveValue("a");
+      });
+
+      it("051 EARS-7: an outside change drops the text whose pause has not ended", () => {
+        const onCommit = vi.fn();
+        const { rerender } = render(bar("эфир", onCommit));
+        type("эфир запись");
+        rerender(bar("", onCommit));
+        pause();
+        expect(screen.getByLabelText("Поиск")).toHaveValue("");
+        expect(onCommit).not.toHaveBeenCalled();
+      });
     });
 
     it("fires the LATEST onCommit, so a facet toggled inside the debounce window is not rolled back", () => {
@@ -147,7 +258,12 @@ describe("<FilterBar>", () => {
       const first = vi.fn();
       const second = vi.fn();
       const { rerender } = renderBar({
-        search: { value: "", onCommit: first, label: "Поиск по названию", debounceMs: 400 },
+        search: {
+          value: "",
+          onCommit: first,
+          label: "Поиск по названию",
+          debounceMs: 400,
+        },
       });
       const field = screen.getByLabelText("Поиск по названию");
 
@@ -158,7 +274,12 @@ describe("<FilterBar>", () => {
           applyMode="instant"
           label="Фильтры списка"
           resetLabel="Сбросить всё"
-          search={{ value: "", onCommit: second, label: "Поиск по названию", debounceMs: 400 }}
+          search={{
+            value: "",
+            onCommit: second,
+            label: "Поиск по названию",
+            debounceMs: 400,
+          }}
         />,
       );
       act(() => {
@@ -199,10 +320,7 @@ describe("<FilterBar>", () => {
         onSubmit,
         search: { value: "", onCommit, label: "Поиск по названию" },
       });
-      await userEvent.type(
-        screen.getByLabelText("Поиск по названию"),
-        "карди",
-      );
+      await userEvent.type(screen.getByLabelText("Поиск по названию"), "карди");
       expect(onCommit).not.toHaveBeenCalled();
 
       await userEvent.click(screen.getByRole("button", { name: "Применить" }));
@@ -223,7 +341,9 @@ describe("<FilterBar>", () => {
         label="Фильтры списка"
         resetLabel="Сбросить всё"
         onResetAll={vi.fn()}
-        applied={[{ id: "status", label: "Статус: Черновик", onRemove: vi.fn() }]}
+        applied={[
+          { id: "status", label: "Статус: Черновик", onRemove: vi.fn() },
+        ]}
       />,
     );
     expect(
@@ -244,7 +364,9 @@ describe("<FilterBar>", () => {
     const chip = screen.getByRole("button", { name: "Статус: Черновик" });
     await userEvent.click(chip);
     expect(onRemove).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "Показывать снятые" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Показывать снятые" }),
+    ).toBeInTheDocument();
   });
 
   describe("keyboard removal keeps the focus in the bar (044 EARS-23)", () => {
@@ -348,14 +470,21 @@ describe("<FilterBar>", () => {
   });
   describe("moreFilters — the opt-in «Все фильтры» panel (044 EARS-23, F1)", () => {
     const more = (
-      props: Partial<NonNullable<React.ComponentProps<typeof FilterBar>["moreFilters"]>> = {},
+      props: Partial<
+        NonNullable<React.ComponentProps<typeof FilterBar>["moreFilters"]>
+      > = {},
     ) => ({
       label: "Все фильтры",
       appliedCount: 0,
       appliedCountLabel: (count: number) => `применено: ${count}`,
       heading: "Фильтры по данным участника",
       hint: "Применяются сразу",
-      children: <label>ФИО<input /></label>,
+      children: (
+        <label>
+          ФИО
+          <input />
+        </label>
+      ),
       ...props,
     });
 
@@ -408,7 +537,9 @@ describe("<FilterBar>", () => {
     });
 
     it("badges the number of applied panel filters and names it, only while there is one", () => {
-      const { rerender } = renderBar({ moreFilters: more({ appliedCount: 0 }) });
+      const { rerender } = renderBar({
+        moreFilters: more({ appliedCount: 0 }),
+      });
       expect(screen.queryByText("0")).not.toBeInTheDocument();
       rerender(
         <FilterBar
@@ -476,6 +607,35 @@ describe("<FilterBar>", () => {
       expect(screen.getByLabelText("ФИО")).toHaveValue("Иван");
       rerender(<FilterBarTextField label="ФИО" value="" onCommit={vi.fn()} />);
       expect(screen.getByLabelText("ФИО")).toHaveValue("");
+    });
+
+    it("051 EARS-7: «Сбросить всё» cancels its text whose pause has not ended", () => {
+      const onCommit = vi.fn();
+      const onResetAll = vi.fn();
+      renderBar({
+        onResetAll,
+        applied: [{ id: "status", label: "Черновик", onRemove: vi.fn() }],
+        moreFilters: {
+          label: "Все фильтры",
+          appliedCount: 0,
+          appliedCountLabel: (count) => `применено: ${count}`,
+          heading: "Фильтры",
+          defaultOpen: true,
+          children: (
+            <FilterBarTextField label="ФИО" value="" onCommit={onCommit} />
+          ),
+        },
+      });
+      const field = screen.getByLabelText("ФИО");
+      fireEvent.change(field, { target: { value: "Иван" } });
+      fireEvent.click(screen.getByRole("button", { name: "Сбросить всё" }));
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(onResetAll).toHaveBeenCalledTimes(1);
+      expect(field).toHaveValue("");
+      expect(field).not.toHaveAttribute("aria-busy");
+      expect(onCommit).not.toHaveBeenCalled();
     });
   });
 });

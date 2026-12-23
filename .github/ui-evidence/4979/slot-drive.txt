@@ -1,0 +1,13 @@
+Running 11 tests using 1 worker
+  ✓   1 e2e\capabilities (slot copy).spec.ts:82:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-2 / EARS-7: the second page of the list is kept over a reload (7.7s)
+  ✓   2 e2e\capabilities (slot copy).spec.ts:96:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-3 / EARS-7: a record opens and closes, and the address follows it (3.3s)
+  ✓   3 e2e\capabilities (slot copy).spec.ts:121:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-7: a record opened by hand does not come back with its page (2.5s)
+  ✓   4 e2e\capabilities (slot copy).spec.ts:134:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-7: a space typed after the search keeps the page and the open record (2.4s)
+  ✓   5 e2e\capabilities (slot copy).spec.ts:152:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-5: what is typed stays whole while the list searches between the words (5.4s)
+  ✓   6 e2e\capabilities (slot copy).spec.ts:169:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-3 / EARS-7: a related question the filters hide opens in the full list (2.3s)
+  ✓   7 e2e\capabilities (slot copy).spec.ts:188:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-7: an unknown value in the link is dropped alone (1.8s)
+  ✓   8 e2e\capabilities (slot copy).spec.ts:197:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-6: the filters stand as chips, removable alone and together with the search (8.3s)
+  ✓   9 e2e\capabilities (slot copy).spec.ts:211:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-8: filters that hide the answers are named as the reason (2.6s)
+  ✓  10 e2e\capabilities (slot copy).spec.ts:232:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-8: a question that could not be copied is said so and stays selectable (10.2s)
+  ✓  11 e2e\capabilities (slot copy).spec.ts:261:3 › 051 EARS-2…EARS-8 — finding an answer › 051 EARS-3: neither the page nor its files carry the sources of the records (20.4s)
+  11 passed (1.1m)

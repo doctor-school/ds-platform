@@ -158,6 +158,19 @@ const eventListTestDir = defineBddConfig({
   tags: "@event-list-journey or @lifecycle-confirm-journey",
 });
 
+// 051 V-5 (#4979): «Что умеет платформа» on the real Admin — a registrar finds
+// an answer and shares the link, an administrator narrows the list, a question
+// without an answer is copied. The @rule scenarios are `capabilities.spec.ts`
+// and the unit tests.
+const capabilitiesTestDir = defineBddConfig({
+  features:
+    "../docs/content/specs/features/051-functional-map/051-scenarios.feature",
+  featuresRoot: "../docs/content/specs/features",
+  steps: ["e2e/capabilities/steps.ts", "e2e/support/fixtures.ts"],
+  outputDir: ".features-gen/capabilities",
+  tags: "@feature:051 and @journey",
+});
+
 const registryContractsTestDir = defineBddConfig({
   features: [
     "../docs/content/specs/features/030-projects-catalog-and-page/030-scenarios.feature",
@@ -249,6 +262,11 @@ export default defineConfig({
     {
       name: "event-list",
       testDir: eventListTestDir,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "capabilities",
+      testDir: capabilitiesTestDir,
       use: { ...devices["Desktop Chrome"] },
     },
   ],

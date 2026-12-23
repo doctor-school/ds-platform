@@ -182,8 +182,8 @@ Feature: 044 — Congress sign-up
   Scenario: Failure branch — the registrar is refused everywhere else
     Given a principal holds only the event-registrar role, bound to the congress event
     When they sign in to the admin app
-    Then the navigation shows the congress event's roster entry and no other section or event link
-    When they request any other admin section or API endpoint
+    Then the navigation shows the congress event's roster entry, then «Что умеет платформа», and no other section or event link
+    When they request any admin section other than «Что умеет платформа», or any other API endpoint
     Then the server refuses the request
     And no create, edit or delete affordance for a registration is rendered anywhere
 
@@ -256,7 +256,7 @@ Feature: 044 — Congress sign-up
   Scenario: Failure branch — the registrar is bound to one event
     Given a principal holds only the event-registrar role, bound to the congress event
     When they sign in to the admin app
-    Then the navigation shows only the congress event's roster and no other section or event link
+    Then the navigation shows the congress event's roster, then «Что умеет платформа», and no other section or event link
     When they request the roster, a card, an attendance mark or a desk entry of any other event, or the event list
     Then the server refuses the request
     Given another principal holds the event-registrar role with no event binding

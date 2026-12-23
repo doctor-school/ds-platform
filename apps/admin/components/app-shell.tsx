@@ -23,8 +23,9 @@ import { useAdminAccess } from "@/lib/use-admin-access";
  *
  * 044 EARS-20: the navigation AND the page body are a projection of the
  * principal's own session read (`roles` + `eventGrants`, `lib/admin-access.ts`).
- * A route the principal may not open — every route but its bound roster, for a
- * congress registrar — renders the existing refusal copy in place of the page;
+ * A route the principal may not open — for a congress registrar, every route but
+ * its bound roster and «Что умеет платформа» — renders the existing refusal copy
+ * in place of the page;
  * the server refuses that page's data regardless (EARS-19/38), so this gate only
  * keeps the screen honest, it never replaces the refusal. A principal with at
  * least one link who lands on an admin landing it may not open (every sign-in
@@ -91,7 +92,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 would have been chrome without a function. Since 044 EARS-20 the
                 links are drawn from the principal's role AND event binding
                 (`lib/admin-access.ts`): a platform administrator gets every
-                section, a congress registrar exactly its bound event's roster.
+                section, a congress registrar its bound event's roster and
+                «Что умеет платформа», which every staff role gets (051 EARS-1).
                 Nothing is drawn until the session read answers, so a registrar
                 never sees a flash of sections it cannot open. */}
             <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">

@@ -65,3 +65,19 @@ locally it skips without it, in CI (`CI=true`) it has no skip path. The receipt
 refuses a missing/extra title, skip, retry or flake. The phone original swipes
 the rail with CDP touch events and opens a card with a click, because headless
 Chromium sends no click after a touch drag.
+
+## The functional map
+
+`--project capabilities` executes the three 051 originals tagged `@journey`
+(#4979). Expected questions, answers, order and states come from
+`@ds/capabilities`, so a corrected text turns no test red. Two things the
+journeys do need from the content: the best answer to «отменить мероприятие» has
+at least two steps and a related question, and at least one record is planned.
+«В планах» is compared with `issue-states.json` of the checkout, so run them
+against an Admin built from the same checkout, as CI does: an image built with
+another snapshot shows other states (EARS-12). Refusals, filters and
+the address are in `capabilities.spec.ts`, the flows tier.
+
+```sh
+pnpm --filter @ds/admin test:e2e --project capabilities
+```

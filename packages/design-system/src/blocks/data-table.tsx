@@ -209,6 +209,12 @@ export interface DataTableProps<Row> {
   sortActionLabel?: (action: DataTableSortAction) => string;
   /** Renders the below-`md` «Сортировка» select over the sortable columns. */
   sortSelect?: DataTableSortSelect;
+  /**
+   * Where the cells of a row stand beside a tall record cell: in its `middle`, or
+   * on its `first-line` — for a record that opens its content inside the row
+   * (051 EARS-3), whose state would otherwise sink away from its title.
+   */
+  rowAlign?: "middle" | "first-line";
   className?: string;
 }
 
@@ -319,6 +325,7 @@ export function DataTable<Row>({
   defaultSort,
   sortActionLabel,
   sortSelect,
+  rowAlign = "middle",
   className,
 }: DataTableProps<Row>) {
   const sortSelectId = React.useId();
@@ -413,6 +420,7 @@ export function DataTable<Row>({
     );
   };
   const clickable = Boolean(rowHref || onRowClick);
+  const rowClass = rowAlign === "first-line" ? "align-baseline" : undefined;
   /**
    * S1: the body cells of the column the table is sorted by sit on the faint
    * `table-sorted` surface at rest (the header keeps no fill). A cell paints over
@@ -473,9 +481,8 @@ export function DataTable<Row>({
         </button>
       );
     }
-    return (
-      <span className="font-bold text-foreground">{record.title(row)}</span>
-    );
+    // A block element: the title may hold a disclosure, which no `<span>` may.
+    return <div className="font-bold text-foreground">{record.title(row)}</div>;
   };
 
   const body = () => {
@@ -519,8 +526,10 @@ export function DataTable<Row>({
             "cursor-pointer hover:bg-tint has-[:active]:bg-tint-pressed focus-within:bg-tint focus-within:shadow-focus",
         )}
       >
-        <TableCell className={cn("py-3.5", sortedCell(record.sortKey))}>
-          <span className="block">{activation(row)}</span>
+        <TableCell
+          className={cn("py-3.5", rowClass, sortedCell(record.sortKey))}
+        >
+          <div>{activation(row)}</div>
           {record.context ? (
             <span
               className={cn(
@@ -540,6 +549,7 @@ export function DataTable<Row>({
               title={column.fullValue?.(row)}
               className={cn(
                 alignClass(column.align),
+                rowClass,
                 // A `wrap` cell breaks an unbroken token (a 64-character email
                 // local part) rather than letting it run into the next column.
                 ellipsis ? "truncate" : "wrap-anywhere",
@@ -552,7 +562,7 @@ export function DataTable<Row>({
           );
         })}
         {actions ? (
-          <TableCell className="relative z-10 text-right">
+          <TableCell className={cn("relative z-10 text-right", rowClass)}>
             {actions(row)}
           </TableCell>
         ) : null}

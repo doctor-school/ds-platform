@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AdminSessionResponse } from "@ds/schemas";
 import {
   ADMIN_SECTION_NAV,
+  STAFF_ROLES,
   adminAccess,
   adminNavItems,
   canAccessPath,
@@ -38,6 +40,13 @@ const superadmin: AdminSessionResponse = {
   eventGrants: [],
 };
 
+/** 051 EARS-1: the last entry of every staff role, after the role's own ones. */
+const CAPABILITIES_LINK = {
+  href: "/capabilities",
+  testId: "nav-capabilities",
+  labelKey: "app.nav.capabilities",
+};
+
 describe("044 EARS-20 admin access projection", () => {
   it("044 EARS-20.1: a registrar bound to an event gets only that event's roster", () => {
     const access = adminAccess(registrarBoundToA);
@@ -48,6 +57,7 @@ describe("044 EARS-20 admin access projection", () => {
         testId: "nav-roster",
         labelKey: "congressRoster.entryLink",
       },
+      CAPABILITIES_LINK,
     ]);
     expect(canAccessPath(access, `/events/${EVENT_A}/roster`)).toBe(true);
     expect(canAccessPath(access, `/events/congress-a/roster`)).toBe(true);
@@ -64,10 +74,10 @@ describe("044 EARS-20 admin access projection", () => {
     expect(canAccessResource(access, "events", { id: EVENT_A })).toBe(false);
   });
 
-  it("044 EARS-20.2: a registrar without a binding row gets nothing", () => {
+  it("044 EARS-20.2: a registrar without a binding row gets no event entry", () => {
     const access = adminAccess(registrarUnbound);
 
-    expect(adminNavItems(access)).toEqual([]);
+    expect(adminNavItems(access)).toEqual([CAPABILITIES_LINK]);
     expect(canAccessPath(access, `/events/${EVENT_A}/roster`)).toBe(false);
     expect(canAccessPath(access, "/events")).toBe(false);
     expect(canAccessResource(access, "congress-roster", { id: EVENT_A })).toBe(
@@ -79,9 +89,10 @@ describe("044 EARS-20 admin access projection", () => {
     const access = adminAccess(platformAdmin);
 
     // 049 EARS-3: «Доступы» is the superadministrator's, not the platform administrator's.
-    expect(adminNavItems(access)).toEqual(
-      ADMIN_SECTION_NAV.filter((item) => item.href !== "/access"),
-    );
+    expect(adminNavItems(access)).toEqual([
+      ...ADMIN_SECTION_NAV.filter((item) => item.href !== "/access"),
+      CAPABILITIES_LINK,
+    ]);
     expect(ADMIN_SECTION_NAV.map((item) => item.href)).toEqual([
       "/events",
       "/materials",
@@ -115,7 +126,10 @@ describe("044 EARS-20 admin access projection", () => {
     const owner = adminAccess(superadmin);
     expect(owner.full).toBe(true);
     expect(owner.superadmin).toBe(true);
-    expect(adminNavItems(owner)).toEqual(ADMIN_SECTION_NAV);
+    expect(adminNavItems(owner)).toEqual([
+      ...ADMIN_SECTION_NAV,
+      CAPABILITIES_LINK,
+    ]);
     expect(adminNavItems(owner)).toContainEqual({
       href: "/access",
       testId: "nav-access",
@@ -235,6 +249,7 @@ describe("046 EARS-31 programme committee access projection", () => {
         testId: "nav-submissions",
         labelKey: "congressSubmissions.entryLink",
       },
+      CAPABILITIES_LINK,
     ]);
     expect(canAccessPath(access, `/events/${EVENT_A}/submissions`)).toBe(true);
     expect(canAccessPath(access, `/events/congress-b/submissions`)).toBe(true);
@@ -276,6 +291,7 @@ describe("046 EARS-31 programme committee access projection", () => {
     expect(adminNavItems(access).map(({ href }) => href)).toEqual([
       roster,
       `/events/${EVENT_A}/submissions`,
+      "/capabilities",
     ]);
     expect(landingRedirect(access, "/events")).toBe(roster);
     expect(landingRedirect(access, "/events/")).toBe(roster);
@@ -302,13 +318,13 @@ describe("046 EARS-31 programme committee access projection", () => {
     expect(canAccessPath(access, `/events/${EVENT_B}/submissions`)).toBe(false);
   });
 
-  it("046 EARS-31: a committee member without a binding row gets nothing", () => {
+  it("046 EARS-31: a committee member without a binding row gets no event entry", () => {
     const access = adminAccess({
       roles: ["congress-program-committee"],
       eventGrants: [],
     });
 
-    expect(adminNavItems(access)).toEqual([]);
+    expect(adminNavItems(access)).toEqual([CAPABILITIES_LINK]);
     expect(canAccessPath(access, `/events/${EVENT_A}/submissions`)).toBe(false);
   });
 
@@ -321,7 +337,7 @@ describe("046 EARS-31 programme committee access projection", () => {
           eventGrants: committeeBoundToAB.eventGrants,
         }),
       ),
-    ).toEqual([]);
+    ).toEqual([CAPABILITIES_LINK]);
     // Registrar of A and committee of B: the union, each on its own screen.
     const both = adminAccess({
       roles: ["event-registrar", "congress-program-committee"],
@@ -333,6 +349,7 @@ describe("046 EARS-31 programme committee access projection", () => {
     expect(adminNavItems(both).map((item) => item.href)).toEqual([
       `/events/${EVENT_A}/roster`,
       `/events/${EVENT_B}/submissions`,
+      "/capabilities",
     ]);
     expect(canAccessPath(both, `/events/${EVENT_A}/roster`)).toBe(true);
     expect(canAccessPath(both, `/events/${EVENT_B}/submissions`)).toBe(true);
@@ -367,12 +384,12 @@ describe("049 EARS-8 broadcast director access projection", () => {
     labelKey: "app.nav.events",
   };
 
-  it("049 EARS-8: a director-only session draws «Мероприятия» alone and opens the event list, create and card only", () => {
+  it("049 EARS-8: a director-only session draws «Мероприятия» as its one section and opens the event list, create and card only", () => {
     const access = adminAccess(director);
 
     expect(access.full).toBe(false);
     expect(access.director).toBe(true);
-    expect(adminNavItems(access)).toEqual([EVENTS_LINK]);
+    expect(adminNavItems(access)).toEqual([EVENTS_LINK, CAPABILITIES_LINK]);
     for (const path of [
       "/events",
       "/events/",
@@ -439,6 +456,7 @@ describe("049 EARS-8 broadcast director access projection", () => {
         testId: "nav-roster",
         labelKey: "congressRoster.entryLink",
       },
+      CAPABILITIES_LINK,
     ]);
     expect(canAccessPath(access, "/events")).toBe(true);
     expect(canAccessPath(access, `/events/${EVENT_A}/roster`)).toBe(true);
@@ -455,4 +473,108 @@ describe("049 EARS-8 broadcast director access projection", () => {
     expect(access.full).toBe(true);
     expect(access.director).toBe(false);
   });
+});
+
+describe("051 EARS-1 «Что умеет платформа» for every staff role", () => {
+  const session = (
+    roles: string[],
+    eventGrants: AdminSessionResponse["eventGrants"] = [],
+  ): AdminSessionResponse => ({ roles, eventGrants });
+  const grant = (role: "event-registrar" | "congress-program-committee") => ({
+    role,
+    eventId: EVENT_A,
+    eventSlug: "congress-a",
+  });
+
+  it.each([
+    ["platform_admin", session(["platform_admin"])],
+    ["superadmin", session(["superadmin", "platform_admin"])],
+    ["broadcast_director", session(["broadcast_director"])],
+    [
+      "event-registrar",
+      session(["event-registrar"], [grant("event-registrar")]),
+    ],
+    ["event-registrar with no event", session(["event-registrar"])],
+    [
+      "congress-program-committee",
+      session(
+        ["congress-program-committee"],
+        [grant("congress-program-committee")],
+      ),
+    ],
+    [
+      "congress-program-committee with no event",
+      session(["congress-program-committee"]),
+    ],
+    ["learning_rules_editor", session(["learning_rules_editor"])],
+  ])("051 EARS-1: %s has it as the last entry and opens it", (_role, read) => {
+    const access = adminAccess(read);
+
+    expect(adminNavItems(access).at(-1)).toEqual(CAPABILITIES_LINK);
+    expect(canAccessPath(access, "/capabilities")).toBe(true);
+    expect(canAccessPath(access, "/capabilities/")).toBe(true);
+  });
+
+  it("051 EARS-1: the entry is never a landing", () => {
+    for (const role of [
+      "event-registrar",
+      "congress-program-committee",
+      "learning_rules_editor",
+    ]) {
+      const unbound = adminAccess(session([role]));
+      for (const landing of ["/", "/events", "/events/"])
+        expect(landingRedirect(unbound, landing), role).toBeNull();
+    }
+    expect(
+      landingRedirect(
+        adminAccess(session(["event-registrar"], [grant("event-registrar")])),
+        "/events",
+      ),
+    ).toBe(`/events/${EVENT_A}/roster`);
+  });
+
+  it("051 EARS-1: it opens no other section and no path that only looks like it", () => {
+    for (const role of ["event-registrar", "learning_rules_editor"]) {
+      const access = adminAccess(session([role]));
+
+      for (const path of [
+        "/capabilities-old",
+        "/capabilities/export",
+        "/events",
+        "/learning",
+        "/projects",
+        "/access",
+        `/events/${EVENT_A}/roster`,
+      ])
+        expect(canAccessPath(access, path), `${role} ${path}`).toBe(false);
+      expect(canAccessResource(access, "capabilities")).toBe(false);
+    }
+  });
+
+  it("051 EARS-1: an unreadable session or one with no staff role does not get it", () => {
+    for (const read of [null, session([]), session(["doctor"])]) {
+      const access = adminAccess(read);
+      expect(adminNavItems(access)).toEqual([]);
+      expect(canAccessPath(access, "/capabilities")).toBe(false);
+    }
+  });
+});
+
+/**
+ * The api's map decides who signs in to the admin. An app does not import
+ * another app, so the test reads its source.
+ */
+it("051 EARS-1: the staff roles are those the admin sign-in admits", () => {
+  const policy = readFileSync(
+    new URL("../../api/src/auth/admin-session/mfa-policy.ts", import.meta.url),
+    "utf8",
+  );
+  const map = /MFA_REQUIRED_BY_ROLE[^=]*=\s*Object\.freeze\(\{([^}]*)\}\)/.exec(
+    policy,
+  )?.[1];
+  const admitted = [
+    ...(map ?? "").matchAll(/^\s*"?([\w-]+)"?\s*:\s*true,?\s*$/gm),
+  ].map(([, role]) => role);
+  expect(admitted).toContain("platform_admin");
+  expect([...STAFF_ROLES].sort()).toEqual(admitted.sort());
 });

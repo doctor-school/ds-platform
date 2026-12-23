@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@ds/api-client": "workspace:*",
+    "@ds/capabilities": "workspace:*",
     "@ds/congress-submissions": "workspace:*",
     "@ds/design-system": "workspace:*",
     "@ds/learning": "workspace:*",

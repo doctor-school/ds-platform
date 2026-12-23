@@ -2480,6 +2480,13 @@ const DATA_TABLE_PROPS: PropRow[] = [
       "Renders a trailing actions column — ONLY for rows with ≥2 actions.",
   },
   {
+    name: "rowAlign",
+    type: '"middle" | "first-line"',
+    required: false,
+    description:
+      "`first-line` keeps the other cells beside the title of a record that opens its content inside the row. Default `middle`.",
+  },
+  {
     name: "isLoading / error",
     type: "boolean / ReactNode",
     required: false,
@@ -2511,7 +2518,7 @@ function DataTableSection() {
   return (
     <BlockSection
       title="DataTable"
-      exportsLine="DataTable · Table family — props: record · columns · rows · getRowKey · caption · rowHref/onRowClick · actions · isLoading · error · isFiltered · emptyNoRecords/emptyNoResults · pagination"
+      exportsLine="DataTable · Table family — props: record · columns · rows · getRowKey · caption · rowHref/onRowClick · actions · rowAlign · isLoading · error · isFiltered · emptyNoRecords/emptyNoResults · pagination"
     >
       <p className="text-sm text-muted-foreground">
         The operator list block: adopted shadcn/ui{" "}

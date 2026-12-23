@@ -3,8 +3,9 @@
 # (ADR-0004 §3/§5; next.config.ts `output: "standalone"`). Webinars wave-1
 # operator surface (admin.doctor.school) — #729 / DSO-134, deploy-slice spec §2.1.
 #
-# Built ON-BOX (no registry) with the REPO ROOT as build context — see
-# infra/deploy/compose/api-prod/compose.yml. Mirrors apps/portal/Dockerfile:
+# Built by GitHub Actions (.github/workflows/runtime-images.yml) with the REPO ROOT
+# as build context; the production box only pulls the image by digest. Mirrors
+# apps/portal/Dockerfile:
 #   1. install the whole workspace (frozen lockfile),
 #   2. `turbo run build` @ds/admin + its workspace deps (@ds/design-system token
 #      generation, @ds/schemas dist) in dependency order,

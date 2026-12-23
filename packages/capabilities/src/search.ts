@@ -29,7 +29,10 @@ const PHRASE_BONUS = 1.6;
 const WHOLE_QUESTION_BONUS = 0.3;
 /** A record far behind the first one is noise under a good answer. */
 const TAIL_CUT = 0.3;
-/** A record that lacks some of the asked words and stays below does not answer (EARS-8). */
+/**
+ * Below it a record answers only if it holds every asked word, one of them at least
+ * outside its answer text, where any word can stand by chance (EARS-8).
+ */
 const RELEVANCE_FLOOR = 7;
 
 const STOP_WORDS = new Set(
@@ -52,6 +55,8 @@ interface Score {
   sum: number;
   hits: number;
   inQuestion: number;
+  /** A word was found in the question, the synonyms or the topic. */
+  named: boolean;
 }
 
 function toWords(text: string): string[] {
@@ -100,7 +105,13 @@ function closeness(asked: Word, known: Word, unfinished: boolean): number {
     known.raw.startsWith(asked.raw)
   )
     return PREFIX_MATCH;
-  if (asked.stem.length >= 3 && known.stem.startsWith(asked.stem))
+  // Three letters do not tell words apart («стоит» and «стойка»): one more agrees.
+  if (
+    known.stem.startsWith(asked.stem) &&
+    (asked.stem.length >= 4 ||
+      (asked.stem.length === 3 &&
+        asked.raw.slice(0, 4) === known.raw.slice(0, 4)))
+  )
     return PREFIX_MATCH;
   if (
     known.stem.length >= 4 &&
@@ -163,7 +174,10 @@ export function createCapabilitySearch<T extends SearchableCapability>(
 
     const scores = new Map<number, Score>();
     for (const word of asked) {
-      const best = new Map<number, { value: number; inQuestion: boolean }>();
+      const best = new Map<
+        number,
+        { value: number; inQuestion: boolean; named: boolean }
+      >();
       for (const { word: known, weights } of index.values()) {
         const close = closeness(word, known, word.raw === last);
         if (!close) continue;
@@ -174,28 +188,35 @@ export function createCapabilitySearch<T extends SearchableCapability>(
             value: Math.max(before?.value ?? 0, close * weight * rare),
             inQuestion:
               (before?.inQuestion ?? false) || weight === FIELD_WEIGHT.question,
+            named: (before?.named ?? false) || weight > FIELD_WEIGHT.text,
           });
         }
       }
-      for (const [at, { value, inQuestion }] of best) {
-        const score = scores.get(at) ?? { sum: 0, hits: 0, inQuestion: 0 };
+      for (const [at, { value, inQuestion, named }] of best) {
+        const score = scores.get(at) ?? {
+          sum: 0,
+          hits: 0,
+          inQuestion: 0,
+          named: false,
+        };
         scores.set(at, {
           sum: score.sum + value,
           hits: score.hits + 1,
           inQuestion: score.inQuestion + Number(inQuestion),
+          named: score.named || named,
         });
       }
     }
 
     const ranked = [...scores]
-      .map(([at, { sum, hits, inQuestion }]) => {
+      .map(([at, { sum, hits, inQuestion, named }]) => {
         const said =
           phrase.length > 4 &&
           phrases[at]?.some((text) => text.includes(phrase));
         const share = Math.min(1, inQuestion / (questionLengths[at] ?? 1));
         return {
           at,
-          complete: hits === asked.length,
+          complete: named && hits === asked.length,
           score:
             sum *
             (hits / asked.length) ** 2 *

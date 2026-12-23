@@ -68,6 +68,12 @@ describe("the search on the first content", () => {
     expect(search(" ? ")).toBeNull();
   });
 
+  it("051 EARS-5: a short stem does not reach into another word", () => {
+    expect(ids("стоит")).toEqual([]);
+    expect(firstThree("дата")).toContain("event-reschedule");
+    expect(ids("скрыть запись")[0]).toBe("recording-unpublish");
+  });
+
   it("051 EARS-5: word forms, «ё» and letter case do not matter", () => {
     expect(firstThree("сертификатами")).toContain("certificates");
     expect(ids("отменённый партнёр")).toEqual(ids("отмененный партнер"));
@@ -81,6 +87,7 @@ describe("the search on the first content", () => {
     "расписание автобусов",
     "курс доллара",
     "купить билет на поезд",
+    "сколько стоит",
   ])("051 EARS-8: «%s» has no answer", (query) => {
     expect(search(query)).toEqual([]);
   });
@@ -106,6 +113,16 @@ describe("the order of the answers", () => {
       "in-question",
       "in-words",
     ]);
+  });
+
+  it("051 EARS-8: a word that only answer texts hold is under the floor, one of the synonyms is not", () => {
+    const find = createCapabilitySearch([
+      record("in-answer", "Первый вопрос", "Тут есть логотип."),
+      record("in-words", "Второй вопрос", "", "баннер"),
+      record("elsewhere", "Другое"),
+    ]);
+    expect(find("логотип")).toEqual([]);
+    expect(find("баннер")?.map((r) => r.id)).toEqual(["in-words"]);
   });
 });
 

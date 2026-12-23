@@ -57,7 +57,7 @@
           "max-file": "3"
         }
       },
-      "image": "redis:7-alpine",
+      "image": "redis:7.4.12-alpine",
       "restart": "unless-stopped",
       "command": [
         "redis-server",

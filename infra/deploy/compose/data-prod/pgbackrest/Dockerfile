@@ -8,8 +8,8 @@
 # archive_command). Built by `tools/deploy/postgres-artifact-prepare.mjs` on the
 # approved build host and certified before release (tools/deploy/README.md).
 #
-# Build inputs are pinned (#3992): the base by digest (the `postgres:17.11-bookworm`
-# digest — PostgreSQL 17.11, the same server build as the pgvector base of
+# Build inputs are pinned (#3992): the base by digest (the `postgres:17.12-bookworm`
+# digest — PostgreSQL 17.12, the same server build as the pgvector base of
 # ../postgres) and pgbackrest by exact package version. Unpinned, each rebuild took
 # whatever PGDG published that day, and the two prod containers ended up on
 # different pgBackRest builds. PGDG keeps earlier builds in the bookworm-pgdg index
@@ -18,7 +18,7 @@
 # containers read the same repository, so they run the same pgBackRest. Locked
 # buckets need pgBackRest >= 2.59.2 (infra/deploy/RECOVERY.md §1.4). Bump the base
 # digest with the ../postgres base, to the same PostgreSQL patch release.
-FROM postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
+FROM postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
 
 ARG PGBACKREST_PACKAGE=2.60.0-1.pgdg12+1
 # lock-extend.py's S3 client (#4281): bookworm's own boto3 and botocore, pinned like

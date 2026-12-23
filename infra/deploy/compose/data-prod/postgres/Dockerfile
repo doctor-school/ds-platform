@@ -11,19 +11,11 @@
 # `tools/deploy/postgres-artifact-prepare.mjs` on the approved build host and
 # certified before release (tools/deploy/README.md).
 #
-# Build inputs are pinned (#3992): the base by digest (PostgreSQL 17.11, bookworm —
-# the dev-stand digest, #4026), pg_partman and pgbackrest by exact package version.
-# Unpinned, a rebuild installs whatever PGDG publishes that day: the two prod
-# containers ended up on different pgBackRest builds, and PGDG's pg_partman
-# 5.5.0-1.pgdg12+2 (Depends: postgresql-17 >> 17.12) no longer installs on the
-# 17.11 base. PGDG keeps earlier builds in the bookworm-pgdg index alongside the
-# newest one (`apt-cache madison <package>`).
-# Bump together: the base digest with a pg_partman build whose `postgresql-17`
-# Depends the new base satisfies (`apt-cache show postgresql-17-partman`), and
-# PGBACKREST_PACKAGE together with the one in ../pgbackrest/Dockerfile — both
-# containers read the same repository, so they run the same pgBackRest. Locked
-# buckets need pgBackRest >= 2.59.2 (infra/deploy/RECOVERY.md §1.4).
-FROM pgvector/pgvector:pg17@sha256:7d0a41464797aeb9862dfdc0bbf1526b82cfd324cdd8036df19e3545f4a9ccb8
+# Keep the base and pg_partman together (#4976). PGDG rebuild +2 requires
+# postgresql-17 >> 17.12, satisfied by Debian 17.12-1.pgdg12+1.
+# Pin the same pgBackRest as ../pgbackrest/Dockerfile for repository compatibility.
+# Locked buckets need pgBackRest >= 2.59.2 (infra/deploy/RECOVERY.md §1.4).
+FROM pgvector/pgvector:pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
 
 ARG PGBACKREST_PACKAGE=2.60.0-1.pgdg12+1
 
@@ -35,7 +27,7 @@ ARG PGBACKREST_PACKAGE=2.60.0-1.pgdg12+1
 # The last step fails the build unless the pgbackrest on PATH is the pinned version.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       postgresql-17-partman=5.5.0-1.pgdg12+1 \
+       postgresql-17-partman=5.5.0-1.pgdg12+2 \
        "pgbackrest=${PGBACKREST_PACKAGE}" \
        ca-certificates \
     && rm -rf /var/lib/apt/lists/* \

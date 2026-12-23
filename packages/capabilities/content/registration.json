@@ -34,7 +34,7 @@
     "place": ["doctor", "academy"],
     "question": "Спрашивает ли регистрация имя, специальность или диплом?",
     "state": "works",
-    "answer": "Нет, только почту и пароль. На {doctorSite.prep} есть ещё необязательное поле «Промокод — если есть». Имя можно добавить потом в личном кабинете.",
+    "answer": "Нет, только почту и пароль. На {doctorSite.prep} есть ещё необязательное поле «Промокод — если есть», но введённый код пока не сохраняется. Имя можно добавить потом в личном кабинете.",
     "words": [
       "анкета",
       "фио при регистрации",
@@ -43,7 +43,7 @@
       "поля формы",
       "место работы"
     ],
-    "related": ["account-name", "medical-worker-check"],
+    "related": ["account-name", "medical-worker-check", "register-promo-code"],
     "source": {
       "rules": ["021 EARS-1", "021 EARS-11"],
       "code": [
@@ -52,6 +52,28 @@
         "packages/account/src/copy/account-copy.ts"
       ],
       "live_check": "Открыть форму регистрации на обоих сайтах."
+    }
+  },
+  {
+    "id": "register-promo-code",
+    "topic": "registration",
+    "place": ["doctor"],
+    "question": "Что даёт промокод при регистрации?",
+    "state": "missing",
+    "answer": "Пока ничего. Поле «Промокод — если есть» на форме уже есть, но введённый код не сохраняется и к аккаунту не привязывается. Регистрация проходит одинаково с кодом и без него.",
+    "words": [
+      "промокод",
+      "код приглашения",
+      "по приглашению",
+      "ввести промокод",
+      "скидка"
+    ],
+    "related": ["register-fields"],
+    "source": {
+      "rules": ["021 EARS-8"],
+      "code": ["packages/auth-flow/src/register/register-door.tsx"],
+      "issue": 1544,
+      "live_check": "На форме регистрации {doctorSite.gen} есть поле «Промокод — если есть»."
     }
   },
   {

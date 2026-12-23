@@ -106,8 +106,11 @@
     "related": ["room-name"],
     "source": {
       "rules": ["006 EARS-16", "006 EARS-17"],
-      "code": ["packages/account/src/ui/account-cabinet.tsx"],
-      "live_check": "Изменить имя в аккаунте и написать в чат."
+      "code": [
+        "packages/account/src/ui/account-cabinet.tsx",
+        "apps/api/src/room/room.service.ts"
+      ],
+      "live_check": "Написать в чат, изменить имя в аккаунте, заново войти в эфир и написать ещё раз: у первого сообщения имя прежнее, у второго новое."
     }
   },
   {

@@ -155,8 +155,11 @@
     "related": [],
     "source": {
       "rules": ["004 EARS-6"],
-      "code": ["apps/api/src/recordings/recordings.playback.service.ts"],
-      "live_check": "Открыть ссылку на черновик в окне инкогнито."
+      "code": [
+        "apps/api/src/events/events.service.ts",
+        "packages/schemas/src/events/events.schema.ts"
+      ],
+      "live_check": "Взять в Админке адрес страницы любого черновика и открыть его в окне инкогнито: страница не найдена."
     }
   },
   {

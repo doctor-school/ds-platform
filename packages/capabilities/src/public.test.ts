@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DOCTOR_SITE, type DoctorSite } from "./places";
+import { capabilityFiles } from "./content";
 import { projectCapabilities, publicCapabilities } from "./public";
 import type { CapabilityRecord } from "./schema";
 
@@ -75,7 +76,9 @@ describe("the public projection", () => {
 
   it("051 EARS-3: no source field leaves the package", () => {
     const result = publicCapabilities();
-    expect(result.records).toHaveLength(258);
+    expect(result.records).toHaveLength(
+      Object.values(capabilityFiles).flat().length,
+    );
     const allowed = new Set([
       "id",
       "topic",

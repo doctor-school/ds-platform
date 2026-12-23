@@ -70,4 +70,11 @@ describe("050 the server read of a list page", () => {
     expect(readShownCount({ count: "15" }, 5)).toBe(15);
     expect(readShownCount({ count: "5000" }, 5)).toBe(1000);
   });
+
+  it("050 EARS-21: each section of a page reads its own length", () => {
+    const raw = { projects: "18", events: "x", count: "40" };
+    expect(readShownCount(raw, 6, "projects")).toBe(18);
+    expect(readShownCount(raw, 5, "events")).toBe(5);
+    expect(readShownCount(raw, 8, "experts")).toBe(8);
+  });
 });

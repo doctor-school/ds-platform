@@ -671,6 +671,26 @@ describe("050 EARS-21: paging alone", () => {
     });
   });
 
+  it("050 EARS-21: a section with its own key leaves the lengths of the others as they are", () => {
+    render(
+      <PagedSection
+        path="/partners/ortella"
+        raw={{ projects: "18", experts: "20", tab: "past" }}
+        name="projects"
+        count={18}
+        step={12}
+        total={40}
+        className="grid"
+        items={[]}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("list-show-more"));
+    expect(nav.push).toHaveBeenCalledWith(
+      "/partners/ortella?projects=30&experts=20&tab=past",
+      { scroll: false },
+    );
+  });
+
   it("050 EARS-16: a second press in a section adds its step to the one being read", async () => {
     const reading = new Promise<void>(() => {});
     function Section() {

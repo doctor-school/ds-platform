@@ -25,7 +25,8 @@ page built this way.
 rendered by the server page and the settings module carries no `"use client"`.
 
 A section that only pages its records mounts `PagedSection` and reads its length
-with `readShownCount`; it has no bar. When such a section cannot be read it shows
+with `readShownCount`; it has no bar. On a page with several such sections both
+take the section's `name`, the URL key of its own length. When such a section cannot be read it shows
 `ListFailed` with its own `retry`; without one «Повторить» reads the page again and
 `PublicList` then hands focus to the bar of the list it brought.
 

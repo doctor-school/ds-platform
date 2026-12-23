@@ -17,6 +17,8 @@
     "old-platform:cleanse": "tsx src/old-platform-migration/cleansing/cleansing.main.ts",
     "old-platform:people": "tsx src/old-platform-migration/people/people.main.ts",
     "old-platform:speakers": "tsx src/old-platform-migration/speakers/speakers.main.ts",
+    "old-platform:messages": "tsx src/old-platform-migration/messages/messages.main.ts",
+    "old-platform:requests": "tsx src/old-platform-migration/requests/requests.main.ts",
     "presence:export": "tsx scripts/presence-export.ts",
     "seed:events": "tsx scripts/seed-events.ts",
     "recordings:backfill": "tsx scripts/recordings-backfill.ts",

@@ -74,7 +74,8 @@ never its message or arguments. The investor and the author intake run under the
 same filter.
 
 The `support` kind (EARS-31) has no intake: it holds the support requests of
-the old platform (ADR-0016 design §2.22), written by an import. `payload
+the old platform (ADR-0016 design §2.22), written by
+`src/old-platform-migration/requests/`. `payload
 { number?, subject?, message }`, `contact { name?, email?, phone? }` as typed
 (at least one value), the subject line = subject, else «Обращение № …», else the
 kind's name, no consent (`applications_consent_check` refuses one), `team_notice

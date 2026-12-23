@@ -147,6 +147,10 @@ export const NOT_PERSON_REFERENCES: readonly {
  * Tables whose rows stay on the retired account and never block a merge: a
  * history nobody re-points, read for a person through the merge log. Almost
  * every account has `message_log` rows (any code sent to it writes one).
+ *
+ * `applications` is not here (#4613): a request holds personal data and the
+ * erasure of a person finds it by the account, so on a retired account it would
+ * outlive that erasure. An account with a request is not merged.
  */
 export const REFERENCES_THAT_STAY = ["message_log"] as const;
 

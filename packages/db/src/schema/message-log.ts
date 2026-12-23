@@ -65,8 +65,9 @@ const oneOf = (values: readonly string[]) =>
  * No address, body or code is stored: `template` names the text by code and
  * version. A `ds` row holds no subject either: it takes its template from the
  * closed list of the API (`apps/api/src/mailer/message-templates.ts`). The
- * template of a `migration` row is `legacy:` and the old mail subject, or
- * `legacy:other` for a rare subject or one that can hold personal data.
+ * template of a `migration` row is `legacy:` and the old mail subject, for a
+ * mailing `legacy:<template id>` of its campaign, or `legacy:other` for a rare
+ * subject, one that can hold personal data or an unknown campaign.
  *
  * Append-only. Account erasure (ADR-0009 design §3) nulls `provider_message_id`,
  * by which the provider finds the address; the rows stay (ADR-0003 design §3.6).

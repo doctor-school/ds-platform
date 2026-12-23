@@ -21,6 +21,7 @@ import {
   type TaxonomyStatus,
 } from "@ds/schemas";
 import { adminListPager, type AdminListCursor } from "@/lib/admin-list-pager";
+import { followQuery, searchText, sendQuery } from "@/lib/search-text";
 
 /**
  * The BLOCK-TIER admin list composition (017-design §9.1–§9.3, EARS-16/17) — the
@@ -237,10 +238,16 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   testId: string;
 }) {
   const t = useTranslations();
-  // The query holds the search trimmed. The field gets back the text as typed
-  // while the two agree: a resync would take the space after a word away and
-  // glue the next word to it.
-  const [typed, setTyped] = useState("");
+  const [searched, setSearched] = useState(() => searchText(query.q));
+  const field = followQuery(searched, query.q);
+  if (field !== searched) setSearched(field);
+  const changeSearch = (
+    text: string,
+    change: Partial<AdminDataListQueryState<Status>> = {},
+  ) => {
+    setSearched(sendQuery(field, text));
+    onQueryChange({ ...query, ...change, q: text.trim(), page: 1 });
+  };
   const pager = adminListPager({
     page: query.page,
     pageSize: query.pageSize,
@@ -260,7 +267,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
           {
             id: "q",
             label: `${searchLabel ?? t("common.list.search")}: ${query.q}`,
-            onRemove: () => onQueryChange({ ...query, q: "", page: 1 }),
+            onRemove: () => changeSearch(""),
           },
         ]
       : []),
@@ -292,13 +299,7 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
   const resetAll = () => {
     if (onResetExtra) onResetExtra();
     else extraApplied.forEach((filter) => filter.onRemove());
-    onQueryChange({
-      ...query,
-      q: "",
-      status: "",
-      includeRetired: false,
-      page: 1,
-    });
+    changeSearch("", { status: "", includeRetired: false });
   };
 
   return (
@@ -345,11 +346,8 @@ export function AdminDataList<Row, Status extends string = TaxonomyStatus>({
             search={
               searchable
                 ? {
-                    value: typed.trim() === query.q ? typed : query.q,
-                    onCommit: (value: string) => {
-                      setTyped(value);
-                      onQueryChange({ ...query, q: value.trim(), page: 1 });
-                    },
+                    value: field.text,
+                    onCommit: (value: string) => changeSearch(value),
                     label: searchLabel ?? t("common.list.search"),
                     placeholder:
                       searchPlaceholder ?? t("common.list.searchPlaceholder"),

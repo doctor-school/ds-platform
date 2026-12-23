@@ -1,19 +1,19 @@
-import signIn from "../content/sign-in.json";
-import registration from "../content/registration.json";
-import account from "../content/account.json";
-import adminAccess from "../content/admin-access.json";
-import eventEditing from "../content/event-editing.json";
-import eventStatus from "../content/event-status.json";
-import broadcast from "../content/broadcast.json";
-import eventRecordings from "../content/event-recordings.json";
-import participants from "../content/participants.json";
-import eventSearch from "../content/event-search.json";
-import eventPage from "../content/event-page.json";
-import eventSignup from "../content/event-signup.json";
-import liveChat from "../content/live-chat.json";
-import watching from "../content/watching.json";
-import mail from "../content/mail.json";
-import topics from "../content/topics.json";
+import signIn from "../content/sign-in.json" with { type: "json" };
+import registration from "../content/registration.json" with { type: "json" };
+import account from "../content/account.json" with { type: "json" };
+import adminAccess from "../content/admin-access.json" with { type: "json" };
+import eventEditing from "../content/event-editing.json" with { type: "json" };
+import eventStatus from "../content/event-status.json" with { type: "json" };
+import broadcast from "../content/broadcast.json" with { type: "json" };
+import eventRecordings from "../content/event-recordings.json" with { type: "json" };
+import participants from "../content/participants.json" with { type: "json" };
+import eventSearch from "../content/event-search.json" with { type: "json" };
+import eventPage from "../content/event-page.json" with { type: "json" };
+import eventSignup from "../content/event-signup.json" with { type: "json" };
+import liveChat from "../content/live-chat.json" with { type: "json" };
+import watching from "../content/watching.json" with { type: "json" };
+import mail from "../content/mail.json" with { type: "json" };
+import topics from "../content/topics.json" with { type: "json" };
 import type { CapabilitySection } from "./schema";
 
 /** One file per topic, keyed by the topic id. */

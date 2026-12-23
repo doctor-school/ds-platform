@@ -11,7 +11,7 @@ Feature: 051 — Functional map in the admin
     And the last entry of the admin navigation is «Что умеет платформа»
     When the registrar chooses «Что умеет платформа»
     Then the shell lands on "/capabilities" showing "Что умеет платформа"
-    When the registrar types "скрыть прошедший эфир"
+    When the registrar types "отменить мероприятие"
     Then the best answer stands first and is open, with its state, places and numbered steps
     And no request to a server was sent while typing
     When the registrar chooses a related question under the answer

@@ -1,0 +1,290 @@
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Page,
+  type Response,
+} from "@playwright/test";
+import {
+  ADMIN_ORIGIN,
+  bootstrapRegistrarAccount,
+  bootstrapRulesEditorOnlyAccount,
+  signInAsAdmin,
+} from "@ds/e2e/admin-events";
+import {
+  PAGE_SIZE,
+  answer,
+  chips,
+  map,
+  openIds,
+  openSection,
+  question,
+  search,
+  searchField,
+  shownIds,
+  total,
+} from "./support/capabilities";
+import { evidenceShot } from "./support/evidence-shot";
+import { visible } from "./support/visible";
+
+/**
+ * 051 V-5 (#4979) — the variants and refusals of «Что умеет платформа» in the
+ * browser; the journeys are `capabilities/steps.ts`. The limited roles that have
+ * a screen of their own are driven where that screen is: `congress-registrar-nav`,
+ * `congress-submissions` and `director-events`. `E2E_SHOT_DIR` opts into the
+ * evidence shots of the section's states.
+ */
+const REFUSAL = "У этой учётной записи нет доступа к этому разделу.";
+const NO_SUCH_QUESTION = "шахматный турнир на Марсе";
+const SHOT = { desktopWidth: 1280 } as const;
+
+const contentDir = fileURLToPath(
+  new URL("../../../packages/capabilities/content", import.meta.url),
+);
+
+interface StoredSource {
+  rules?: string[];
+  code?: string[];
+  issue?: number;
+  live_check?: string;
+}
+
+function storedSources(): StoredSource[] {
+  return readdirSync(contentDir)
+    .filter((file) => file !== "topics.json")
+    .flatMap((file) =>
+      (
+        JSON.parse(readFileSync(path.join(contentDir, file), "utf8")) as {
+          source: StoredSource;
+        }[]
+      ).map(({ source }) => source),
+    );
+}
+
+test.describe("051 EARS-1 — who gets the section", () => {
+  for (const [name, bootstrap] of [
+    ["a registrar with no event bound", bootstrapRegistrarAccount],
+    ["a learning rules editor", bootstrapRulesEditorOnlyAccount],
+  ] as const)
+    test(`051 EARS-1: ${name} keeps the refusal after sign-in and has this one entry`, async ({
+      page,
+    }) => {
+      await signInAsAdmin(page, await bootstrap(ADMIN_ORIGIN));
+      await expect(page.getByTestId("access-refused")).toHaveText(REFUSAL);
+      expect(new URL(page.url()).pathname).toBe("/events");
+      await expect(page.locator("header nav a")).toHaveText([
+        "Что умеет платформа",
+      ]);
+
+      await page.getByTestId("nav-capabilities").click();
+      await page.waitForURL(/\/capabilities$/);
+      await expect(total(page)).toHaveText(`Найдено: ${map.records.length}`);
+      await expect(page.getByTestId("access-refused")).toHaveCount(0);
+      await evidenceShot(page, "1-nav-limited-role", {
+        ...SHOT,
+        fullPage: false,
+      });
+
+      for (const refused of ["/projects", "/learning", "/capabilities-old"]) {
+        await page.goto(refused);
+        await expect(page.getByTestId("access-refused")).toHaveText(REFUSAL);
+      }
+    });
+
+  test("051 EARS-1: a visitor without an admin session is sent to sign in", async ({
+    page,
+  }) => {
+    await page.goto("/capabilities");
+    await page.waitForURL(({ pathname }) => pathname === "/login");
+    await expect(page.locator("#email")).toBeVisible();
+  });
+});
+
+test.describe("051 EARS-2…EARS-8 — finding an answer", () => {
+  test.describe.configure({ mode: "serial" });
+  let context: BrowserContext;
+  let page: Page;
+
+  test.beforeAll(async ({ browser }) => {
+    context = await browser.newContext({
+      baseURL: ADMIN_ORIGIN,
+      viewport: { width: 1280, height: 900 },
+    });
+    page = await context.newPage();
+    await signInAsAdmin(page);
+  });
+  test.afterAll(() => context.close());
+
+  test("051 EARS-2 / EARS-7: the second page of the list is kept over a reload", async () => {
+    await openSection(page);
+    await evidenceShot(page, "2-list", SHOT);
+    await page.getByRole("button", { name: "Вперёд" }).click();
+    const second = map.records
+      .slice(PAGE_SIZE, 2 * PAGE_SIZE)
+      .map(({ id }) => id);
+    await expect.poll(() => shownIds(page)).toEqual(second);
+    expect(new URL(page.url()).search).toBe("?page=2");
+    await page.reload();
+    await expect.poll(() => shownIds(page)).toEqual(second);
+  });
+
+  test("051 EARS-3 / EARS-7: a record opens and closes, and the address follows it", async () => {
+    const record = map.records.find(
+      (candidate) =>
+        candidate.steps && candidate.warning && candidate.related.length,
+    )!;
+    await openSection(page, `?topic=${record.topic}`);
+    await question(page, record.id).click();
+    const shown = answer(page, record.id);
+    await expect(shown).toContainText(record.answer);
+    await expect(shown.locator("ol > li")).toHaveText(record.steps!);
+    await expect(shown.getByRole("note")).toContainText(record.warning!);
+    await expect(shown.locator("ul a")).toHaveCount(record.related.length);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("record"))
+      .toBe(record.id);
+    await evidenceShot(page, "3-record-open", {
+      ...SHOT,
+      fullPage: false,
+      prepare: () => question(page, record.id).scrollIntoViewIfNeeded(),
+    });
+
+    await question(page, record.id).click();
+    await expect(shown).toHaveCount(0);
+    await expect
+      .poll(() => new URL(page.url()).search)
+      .toBe(`?topic=${record.topic}`);
+  });
+
+  test("051 EARS-5: what is typed stays whole while the list searches between the words", async () => {
+    await openSection(page);
+    const asked = "как отменить мероприятие";
+    for (const word of asked.split(/(?<= )/)) {
+      await searchField(page).pressSequentially(word, { delay: 30 });
+      // Longer than the pause the search waits for.
+      await page.waitForTimeout(500);
+    }
+    await expect(searchField(page)).toHaveValue(asked);
+    const found = search(asked)!;
+    await expect
+      .poll(() => shownIds(page))
+      .toEqual(found.slice(0, PAGE_SIZE).map(({ id }) => id));
+    expect(await openIds(page)).toEqual([found[0]!.id]);
+    await evidenceShot(page, "4-search-results", SHOT);
+  });
+
+  test("051 EARS-3 / EARS-7: a related question the filters hide opens in the full list", async () => {
+    const [record, hidden] = map.records
+      .flatMap((from) =>
+        from.related.map(
+          (id) => [from, map.records.find((to) => to.id === id)!] as const,
+        ),
+      )
+      .find(([from, to]) => from.topic !== to.topic)!;
+    await openSection(page, `?topic=${record.topic}&record=${record.id}`);
+    await answer(page, record.id)
+      .getByTestId(`capability-related-${hidden.id}`)
+      .click();
+    await expect(question(page, hidden.id)).toBeInViewport();
+    await expect(question(page, hidden.id)).toBeFocused();
+    expect(await openIds(page)).toEqual([hidden.id]);
+    await expect(total(page)).toHaveText(`Найдено: ${map.records.length}`);
+    await expect(chips(page)).toHaveCount(0);
+  });
+
+  test("051 EARS-7: an unknown value in the link is dropped alone", async () => {
+    const { topic } = map.records[0]!;
+    await openSection(page, `?topic=${topic}&status=retired`);
+    const known = map.records.filter((record) => record.topic === topic);
+    await expect(total(page)).toHaveText(`Найдено: ${known.length}`);
+    await expect(chips(page)).toHaveCount(1);
+    await expect(page.getByLabel("Статус")).toHaveValue("");
+  });
+
+  test("051 EARS-6: the filters stand as chips, removable alone and together with the search", async () => {
+    await openSection(page, "?q=эфир&status=works&place=admin");
+    await expect(chips(page)).toHaveCount(3);
+    await evidenceShot(page, "5-filters-applied", { ...SHOT, fullPage: false });
+    await chips(page).filter({ hasText: "Где" }).click();
+    await expect(chips(page)).toHaveCount(2);
+    await expect(searchField(page)).toHaveValue("эфир");
+    await page.getByRole("button", { name: "Сбросить всё" }).first().click();
+    await expect(chips(page)).toHaveCount(0);
+    await expect(searchField(page)).toHaveValue("");
+    await expect(total(page)).toHaveText(`Найдено: ${map.records.length}`);
+    expect(new URL(page.url()).search).toBe("");
+  });
+
+  test("051 EARS-8: filters that hide the answers are named as the reason", async () => {
+    const asked = "скрыть прошедший эфир";
+    const answers = search(asked)!;
+    expect(answers.every(({ state }) => state === "works")).toBe(true);
+    await openSection(page, `?q=${encodeURIComponent(asked)}`);
+    await page.getByLabel("Статус").selectOption({ label: "Пока нет" });
+    await expect(
+      visible(page.getByText("Ответы есть, но их скрывают фильтры")),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "Скопировать вопрос" }),
+    ).toHaveCount(0);
+    await evidenceShot(page, "7-hidden-by-filters", SHOT);
+    await page.getByRole("button", { name: "Убрать фильтры" }).click();
+    await expect(total(page)).toHaveText(`Найдено: ${answers.length}`);
+    await expect(searchField(page)).toHaveValue(asked);
+  });
+
+  test("051 EARS-8: a question that could not be copied is said so and stays selectable", async () => {
+    await openSection(page);
+    await searchField(page).fill(NO_SUCH_QUESTION);
+    const copy = page.getByRole("button", { name: "Скопировать вопрос" });
+    await expect(copy).toBeVisible();
+    await evidenceShot(page, "6-no-answer", SHOT);
+
+    // The browser refuses the clipboard, as it does for a denied permission.
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () =>
+        Promise.reject(new DOMException("denied", "NotAllowedError"));
+    });
+    await copy.click();
+    await expect(
+      visible(page.getByText(/^Не получилось скопировать\./)),
+    ).toHaveCount(1);
+    const asked = visible(page.getByTestId("capabilities-asked"));
+    await expect(asked).toHaveText(NO_SUCH_QUESTION);
+    await asked.click();
+    expect(await page.evaluate(() => String(getSelection()))).toBe(
+      NO_SUCH_QUESTION,
+    );
+  });
+
+  test("051 EARS-3: neither the page nor its files carry the sources of the records", async () => {
+    const bodies: Promise<string>[] = [];
+    const collect = (response: Response) => {
+      const type = response.request().resourceType();
+      if (["document", "script", "fetch"].includes(type) && response.ok())
+        bodies.push(response.text());
+    };
+    page.on("response", collect);
+    const record = map.records[0]!;
+    await openSection(page, `?record=${record.id}`);
+    await expect(answer(page, record.id)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    page.off("response", collect);
+    const received = [...(await Promise.all(bodies)), await page.content()];
+    // The records themselves came, so an empty catch cannot pass.
+    expect(received.some((text) => text.includes(record.question))).toBe(true);
+
+    const leaked = storedSources().flatMap((source) =>
+      [
+        ...(source.code ?? []),
+        ...(source.rules ?? []),
+        ...(source.live_check ? [source.live_check] : []),
+        ...(source.issue ? [`#${source.issue}`] : []),
+      ].filter((text) => received.some((body) => body.includes(text))),
+    );
+    expect(leaked).toEqual([]);
+  });
+});

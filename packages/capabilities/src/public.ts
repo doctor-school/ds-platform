@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { capabilityFiles, topicSections } from "./content";
-import issueStates from "./issue-states.json";
+import issueStates from "./issue-states.json" with { type: "json" };
 import {
   DOCTOR_SITE,
   type DoctorSite,

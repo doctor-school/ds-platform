@@ -345,3 +345,19 @@ export async function bootstrapRulesEditorAccount(
   await new Promise((r) => setTimeout(r, 2500));
   return { email, password: E2E_PASSWORD };
 }
+
+/**
+ * Provision a staff member who holds `learning_rules_editor` alone (051
+ * EARS-1): the admin sign-in admits the role, and no section is its own. Signs
+ * in through `signInAsAdmin`.
+ */
+export async function bootstrapRulesEditorOnlyAccount(
+  adminOrigin: string,
+): Promise<BootstrapResult> {
+  const email = uniqueEmail("rules-editor-only");
+  await register(adminOrigin, email, E2E_PASSWORD);
+  const sub = await resolveSub(email);
+  await grantProjectRole(sub, RULES_EDITOR_ROLE);
+  await new Promise((r) => setTimeout(r, 2500));
+  return { email, password: E2E_PASSWORD };
+}

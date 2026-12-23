@@ -65,13 +65,13 @@ Take over the trial's code (stemming, stop words, synonyms, typo tolerance, weig
 
 Small additions, through the `build-ui-from-design-system` gate: a debounce setting for the FilterBar search (today 400 ms); a slot for the page's own no-results content (copy button, or «убрать фильтры»); a text disclosure for the question row, since `DisclosureSummary` is an icon chip only.
 
-Address (EARS-7): `q`, `status`, `place`, `topic`, `page`, `record`, written with `window.history.replaceState` as `app/events/page.tsx` does. The composition is an existing one, so there is no Stage A (049 precedent).
+Address (EARS-7): `q`, `status`, `place`, `topic`, `page`, `record`, written with `window.history.replaceState` as `app/events/page.tsx` does. A related question that the search or the filters hide clears them and opens in the full list. The composition is an existing one, so there is no Stage A (049 precedent).
 
 ## Access (EARS-1)
 
 `apps/admin/lib/admin-access.ts`:
 
-- `AdminAccess` gains `staff: boolean`: the session holds any of the module's five role keys. `NO_ACCESS` has `false`. The field is needed because today a registrar or a committee member with no bound event yields the same value as an unreadable session.
+- `AdminAccess` gains `staff: boolean`: the session holds any role the admin sign-in admits: `platform_admin`, `superadmin`, `event-registrar`, `congress-program-committee`, `broadcast_director` or `learning_rules_editor`. The last one has no section of its own, so this entry is all its navigation holds. `NO_ACCESS` has `false`. The field is needed because today a registrar or a committee member with no bound event yields the same value as an unreadable session.
 - `adminNavItems` appends the entry, and `canAccessPath` admits `/capabilities`, when `staff` is true.
 - `landingRedirect` picks the first item **other than** this one. Without that, a registrar with no event would be sent here instead of seeing the refusal.
 

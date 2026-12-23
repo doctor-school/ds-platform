@@ -25,7 +25,7 @@ import type { AdminSessionResponse } from "@ds/schemas";
  *   event's roster / intake / submissions screens nor any other section.
  * - several of these roles → the union, each grant opening only its own role's
  *   screen of its own event.
- * - any of the five staff roles → also «Что умеет платформа», the last entry
+ * - any staff role, `learning_rules_editor` included → also «Что умеет платформа», the last entry
  *   (051 EARS-1), a grant bound or not. It is never a landing.
  * - an unreadable session (`null`) → nothing: fail closed, like
  *   `readAdminAuthState`.
@@ -36,12 +36,16 @@ const SUPERADMIN = "superadmin";
 const EVENT_REGISTRAR = "event-registrar";
 const PROGRAM_COMMITTEE = "congress-program-committee";
 const BROADCAST_DIRECTOR = "broadcast_director";
+/** 024 EARS-30 — signs in to the admin, but has no section of its own. */
+const LEARNING_RULES_EDITOR = "learning_rules_editor";
+/** Every role the admin sign-in admits (`mfa-policy.ts` in `apps/api`). */
 const STAFF_ROLES = [
   PLATFORM_ADMIN,
   SUPERADMIN,
   EVENT_REGISTRAR,
   PROGRAM_COMMITTEE,
   BROADCAST_DIRECTOR,
+  LEARNING_RULES_EDITOR,
 ];
 
 /** 049 EARS-8 — the director's routes: the event list, create and card. */

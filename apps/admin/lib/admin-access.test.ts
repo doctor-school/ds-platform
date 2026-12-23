@@ -504,6 +504,7 @@ describe("051 EARS-1 «Что умеет платформа» for every staff ro
       "congress-program-committee with no event",
       session(["congress-program-committee"]),
     ],
+    ["learning_rules_editor", session(["learning_rules_editor"])],
   ])("051 EARS-1: %s has it as the last entry and opens it", (_role, read) => {
     const access = adminAccess(read);
 
@@ -513,7 +514,11 @@ describe("051 EARS-1 «Что умеет платформа» for every staff ro
   });
 
   it("051 EARS-1: the entry is never a landing", () => {
-    for (const role of ["event-registrar", "congress-program-committee"]) {
+    for (const role of [
+      "event-registrar",
+      "congress-program-committee",
+      "learning_rules_editor",
+    ]) {
       const unbound = adminAccess(session([role]));
       for (const landing of ["/", "/events", "/events/"])
         expect(landingRedirect(unbound, landing), role).toBeNull();
@@ -527,17 +532,21 @@ describe("051 EARS-1 «Что умеет платформа» for every staff ro
   });
 
   it("051 EARS-1: it opens no other section and no path that only looks like it", () => {
-    const access = adminAccess(session(["event-registrar"]));
+    for (const role of ["event-registrar", "learning_rules_editor"]) {
+      const access = adminAccess(session([role]));
 
-    for (const path of [
-      "/capabilities-old",
-      "/capabilities/export",
-      "/projects",
-      "/access",
-      `/events/${EVENT_A}/roster`,
-    ])
-      expect(canAccessPath(access, path), path).toBe(false);
-    expect(canAccessResource(access, "capabilities")).toBe(false);
+      for (const path of [
+        "/capabilities-old",
+        "/capabilities/export",
+        "/events",
+        "/learning",
+        "/projects",
+        "/access",
+        `/events/${EVENT_A}/roster`,
+      ])
+        expect(canAccessPath(access, path), `${role} ${path}`).toBe(false);
+      expect(canAccessResource(access, "capabilities")).toBe(false);
+    }
   });
 
   it("051 EARS-1: an unreadable session or one with no staff role does not get it", () => {

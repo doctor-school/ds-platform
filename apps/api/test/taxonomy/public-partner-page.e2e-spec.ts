@@ -677,7 +677,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "SELECT slug FROM events WHERE id = $1",
           [eventId],
         );
-        return (await get(`/v1/public/events/${rows[0]!.slug}`)).payload;
+        const slug = rows[0]!.slug;
+        // An event names its partners to a signed-in visitor only (#4985).
+        expect((await get(`/v1/public/events/${slug}`)).payload).not.toContain(
+          title,
+        );
+        return (await get(`/v1/events/${slug}/partners`, sid)).payload;
       };
       const shown = await named();
 

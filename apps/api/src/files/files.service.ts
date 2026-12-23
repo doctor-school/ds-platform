@@ -80,7 +80,7 @@ export class FilesService {
       .where(eq(files.id, fileId))
       .for("update");
     const [freed] = await tx
-      .delete(files)
+      .delete(files) // retained-data-ok: the row describes an object the cleanup job deletes (ADR-0016 design §2.21); the owner row is retained and its link change is a feature-010 ledger row
       .where(
         and(
           eq(files.id, fileId),

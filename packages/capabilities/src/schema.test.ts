@@ -11,7 +11,7 @@ const good = {
   question: "Можно ли скрыть прошедший эфир?",
   state: "works",
   answer: "Да.",
-  words: ["убрать"],
+  words: ["убрать", "спрятать", "снять", "архив"],
   related: [] as string[],
   source: {
     rules: ["007 EARS-6"],
@@ -59,6 +59,12 @@ describe("the records of the map", () => {
   it.each([
     ["a missing answer", { ...good, answer: "" }, "answer"],
     ["an unknown field", { ...good, confidence: "high" }, "confidence"],
+    ["three synonyms", { ...good, words: good.words.slice(1) }, "words"],
+    [
+      "eleven synonyms",
+      { ...good, words: Array.from({ length: 11 }, (_, at) => `слово ${at}`) },
+      "words",
+    ],
     ["an unknown state", { ...good, state: "in_work" }, "state"],
     ["an unknown place", { ...good, place: ["mars"] }, "place"],
     ["an unknown topic", { ...good, topic: "nope" }, "topic"],
@@ -94,7 +100,7 @@ describe("the records of the map", () => {
   it.each([
     { ...good, answer: "Открыть new.doctor.school." },
     { ...good, steps: ["Открыть https://doctor.school/events"] },
-    { ...good, words: ["doctor.school"] },
+    { ...good, words: [...good.words, "doctor.school"] },
     { ...good, question: "Что есть на новом сайте врача?" },
     source({ live_check: "Открыть doctor.school." }),
   ])("051 EARS-9: refuses a doctor site spelled in the record", (record) => {

@@ -27,7 +27,7 @@ export const capabilitySchema = z
     answer: text,
     steps: z.array(text).min(1).optional(),
     warning: text.optional(),
-    words: z.array(text),
+    words: z.array(text).min(4).max(10),
     related: z.array(slug),
     help: z.url({ protocol: /^https$/ }).optional(),
     source: sourceSchema,

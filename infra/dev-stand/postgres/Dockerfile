@@ -12,7 +12,8 @@
 #
 # Keep the base and pg_partman together (#4976). PGDG rebuild +2 requires
 # postgresql-17 >> 17.12, satisfied by Debian 17.12-1.pgdg12+1.
-FROM pgvector/pgvector:pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
+# Digest of 0.8.7-pg17-bookworm to keep the existing vector library on PG 17.12.
+FROM pgvector/pgvector:pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
 
 # pg_partman from PGDG (apt.postgresql.org is already configured in the
 # pgvector/postgres base — `/etc/apt/sources.list.d/pgdg.list`). PGDG keeps

@@ -35,11 +35,11 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * repo ends, a lost reader stopping no repo (#4568), and leaves BBM's key-onboarding
  * self-test objects at the bucket root out of its young-marker anomalies (#4586), and whose
  * cron jobs log to the container through cron-log.sh, never to a file (#4646). #4976
- * moves both bases to PostgreSQL 17.12, uses the matching pg_partman rebuild and
+ * moves both bases to PostgreSQL 17.12, keeps pgvector 0.8.7, rebuilds pg_partman and
  * pins Redis 7.4.12. postgres-artifact.yml certifies the images before release.
  */
 const ACCEPTED_SOURCE_HASH =
-  "3a77f9bb184ec912ef626917b72400dd8729d07022923a4ecb30c70cf0f4844e";
+  "4c1a7319653c844ec223e0d41c56dcde7a76e4bbf8200d41d7e077451e431612";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

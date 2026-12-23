@@ -200,6 +200,7 @@ export class OldPlatformSpeakers {
         affiliation: null,
         bio: null,
         photoRef: null,
+        photoFileId: null,
         ...(t.createdAt === null ? {} : { createdAt: t.createdAt }),
         ...(t.updatedAt === null ? {} : { updatedAt: t.updatedAt }),
       });

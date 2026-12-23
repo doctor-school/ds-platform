@@ -100,9 +100,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
     });
 
-    it("3572: the registry shall hold the three taxonomy slots", () => {
+    it("3572: the registry shall hold the file rows and the three taxonomy slots", () => {
       expect(app.get(MediaSlotRegistry).names()).toEqual(
         expect.arrayContaining([
+          "files.storage_key",
           "projects.cover_ref",
           "experts.photo_ref",
           "organisations.logo_ref",

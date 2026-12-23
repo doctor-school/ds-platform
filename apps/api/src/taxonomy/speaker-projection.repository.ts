@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DrizzleHandle } from "@ds/db";
-import { eventExperts, events, experts } from "@ds/db";
+import { eventExperts, events, experts, storageKeyOf } from "@ds/db";
 import { PUBLIC_EVENT_STATES } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { LISTED_CANCELLED } from "../events/listed-cancelled.js";
@@ -33,7 +33,7 @@ export interface ExpertSpeakerProjectionRow {
   expertName: string | null;
   expertCredentials: string | null;
   expertProfessionalRole: string | null;
-  photoRef: string | null;
+  photoKey: string | null;
 }
 
 /** The §5.2 public key: a canonical UUID addresses by id, anything else by slug. */
@@ -86,7 +86,7 @@ export class SpeakerProjectionRepository {
         expertName: sql<string | null>`CASE WHEN ${experts.familyName} IS NULL OR ${experts.givenName} IS NULL THEN NULL ELSE concat_ws(' ', ${experts.familyName}, ${experts.givenName}, ${experts.patronymic}) END`,
         expertCredentials: experts.credentials,
         expertProfessionalRole: experts.professionalRole,
-        photoRef: experts.photoRef,
+        photoKey: storageKeyOf(experts.photoFileId),
       })
       .from(eventExperts)
       .innerJoin(experts, eq(experts.id, eventExperts.expertId))

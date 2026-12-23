@@ -1,4 +1,6 @@
 CREATE TYPE "public"."file_kind" AS ENUM('person_photo', 'expert_photo', 'logo', 'cover', 'poster', 'programme_file', 'document');--> statement-breakpoint
+ALTER TYPE "public"."media_entity_kind" ADD VALUE 'event_recording';--> statement-breakpoint
+ALTER TYPE "public"."media_slot" ADD VALUE 'poster';--> statement-breakpoint
 CREATE TABLE "files" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"storage_key" text NOT NULL,

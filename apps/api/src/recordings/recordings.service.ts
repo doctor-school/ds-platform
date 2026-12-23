@@ -13,10 +13,12 @@ import {
   type UpdateRecordingRequest,
   validRecordingCommands,
 } from "@ds/schemas";
+import { FilesService } from "../files/index.js";
 import {
   type IdempotencyLease,
   IdempotencyService,
 } from "../taxonomy/idempotency.service.js";
+import { MediaCleanupService } from "../taxonomy/media/media-cleanup.service.js";
 import { markReplayable, TaxonomyError } from "../taxonomy/taxonomy.errors.js";
 import { RecordingsRepository } from "./recordings.repository.js";
 
@@ -76,6 +78,8 @@ export class RecordingsService {
     @Inject(RecordingsRepository) private readonly repo: RecordingsRepository,
     @Inject(IdempotencyService)
     private readonly idempotency: IdempotencyService,
+    @Inject(FilesService) private readonly files: FilesService,
+    @Inject(MediaCleanupService) private readonly cleanup: MediaCleanupService,
   ) {}
 
   /**
@@ -212,6 +216,12 @@ export class RecordingsService {
         );
       }
 
+      // The linked file wins on every read, so an editor who changes the typed
+      // poster unlinks it. A form that sends the stored value back does not.
+      const posterChanged =
+        input.payload.posterRef !== undefined &&
+        (input.payload.posterRef ?? null) !== locked.posterRef;
+
       const updated = await this.repo.updateVersioned(
         tx,
         input.recordingId,
@@ -226,12 +236,27 @@ export class RecordingsService {
           ...(input.payload.posterRef !== undefined
             ? { posterRef: input.payload.posterRef ?? null }
             : {}),
+          ...(posterChanged ? { posterFileId: null } : {}),
           ...(input.payload.durationSec !== undefined
             ? { durationSec: input.payload.durationSec ?? null }
             : {}),
         },
       );
       if (!updated) throw stalePrecondition();
+      const freedKey = await this.files.release(
+        tx,
+        locked.posterFileId,
+        updated.posterFileId,
+      );
+      if (freedKey) {
+        await this.cleanup.enqueue(tx, {
+          cleanupKind: updated.posterRef === null ? "clear" : "replace",
+          entityKind: "event_recording",
+          entityId: updated.id,
+          slot: "poster",
+          objectKey: freedKey,
+        });
+      }
       await this.idempotency.complete(tx, input.lease, {
         status: 200,
         body: toDetail(updated, recordingPublishable(lockedEvent)),

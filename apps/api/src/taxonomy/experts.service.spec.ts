@@ -1,5 +1,6 @@
 import type { Expert } from "@ds/db";
 import { describe, expect, it, vi } from "vitest";
+import type { FilesService } from "../files/index.js";
 import type { ObjectStorage } from "../storage/index.js";
 import type {
   ExpertEventSlot,
@@ -100,6 +101,7 @@ function serviceWith(
     {} as unknown as IdempotencyService,
     {} as unknown as MediaCleanupService,
     {} as unknown as ObjectStorage,
+    {} as unknown as FilesService,
     {} as unknown as LifecycleImpactService,
     {} as unknown as PublicExpertResolver,
   );

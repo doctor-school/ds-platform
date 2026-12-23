@@ -24,6 +24,11 @@ import {
   type UpdateExpertRequest,
 } from "@ds/schemas";
 import {
+  FilesService,
+  type FilesTx,
+  type StoredUpload,
+} from "../files/index.js";
+import {
   OBJECT_STORAGE,
   ObjectAlreadyExistsError,
   type ObjectStorage,
@@ -45,7 +50,6 @@ import {
 } from "./lifecycle-impact.service.js";
 import { MediaCleanupService } from "./media/media-cleanup.service.js";
 import {
-  type NormalizedImage,
   StillImageNormalizer,
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
@@ -122,6 +126,7 @@ export class ExpertsService {
     private readonly idempotency: IdempotencyService,
     @Inject(MediaCleanupService) private readonly cleanup: MediaCleanupService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(FilesService) private readonly files: FilesService,
     @Inject(LifecycleImpactService)
     private readonly impact: LifecycleImpactService,
     @Inject(PublicExpertResolver)
@@ -221,6 +226,7 @@ export class ExpertsService {
         );
         this.assertUserLinkState(link);
       }
+      const fileId = uploaded ? await this.files.store(tx, uploaded) : null;
       const created = await this.repo.insert(tx, {
         slug,
         familyName: input.payload.familyName,
@@ -231,9 +237,10 @@ export class ExpertsService {
         credentials: input.payload.credentials ?? null,
         affiliation: input.payload.affiliation ?? null,
         bio: input.payload.bio ?? null,
-        photoRef: uploaded?.key ?? null,
+        photoRef: uploaded?.storageKey ?? null,
+        photoFileId: fileId,
       });
-      const detail = await this.toDetail(created);
+      const detail = await this.toDetail(created, tx);
       await this.idempotency.complete(tx, input.lease, {
         status: 201,
         body: detail,
@@ -287,8 +294,6 @@ export class ExpertsService {
       ? await this.normalizeAndUpload(input.photo, input.lease)
       : null;
     const clearing = input.payload.mediaAction === "clear";
-    const releasedRef =
-      (uploaded || clearing) && current.photoRef ? current.photoRef : null;
 
     const row = await this.repo.transaction(async (tx) => {
       // Re-read under the row lock: everything above was optimistic.
@@ -326,6 +331,7 @@ export class ExpertsService {
         );
       }
 
+      const fileId = uploaded ? await this.files.store(tx, uploaded) : null;
       const updated = await this.repo.updateVersioned(
         tx,
         input.id,
@@ -355,8 +361,9 @@ export class ExpertsService {
           ...(input.payload.bio !== undefined
             ? { bio: input.payload.bio ?? null }
             : {}),
-          ...(uploaded ? { photoRef: uploaded.key } : {}),
-          ...(clearing && !uploaded ? { photoRef: null } : {}),
+          ...(uploaded || clearing
+            ? { photoRef: uploaded?.storageKey ?? null, photoFileId: fileId }
+            : {}),
         },
       );
       if (!updated) {
@@ -366,17 +373,22 @@ export class ExpertsService {
         );
       }
       // The released object's deletion obligation is durable and rides the SAME
-      // transaction as the ref change (012-design §5.1).
-      if (releasedRef && releasedRef !== updated.photoRef) {
+      // transaction as the link change (012-design §5.1).
+      const freedKey = await this.files.release(
+        tx,
+        locked.photoFileId,
+        updated.photoFileId,
+      );
+      if (freedKey) {
         await this.cleanup.enqueue(tx, {
           cleanupKind: uploaded ? "replace" : "clear",
           entityKind: "expert",
           entityId: updated.id,
           slot: "photo",
-          objectKey: releasedRef,
+          objectKey: freedKey,
         });
       }
-      const detail = await this.toDetail(updated);
+      const detail = await this.toDetail(updated, tx);
       await this.idempotency.complete(tx, input.lease, {
         status: 200,
         body: detail,
@@ -490,7 +502,7 @@ export class ExpertsService {
           "the expert changed since it was read; reload and retry",
         );
       }
-      const detail = await this.toDetail(moved);
+      const detail = await this.toDetail(moved, tx);
       await this.idempotency.complete(tx, input.lease, {
         status: 200,
         body: detail,
@@ -570,7 +582,7 @@ export class ExpertsService {
               { status: "draft", deletedAt: null },
         );
         if (!moved) throw staleExpert();
-        const detail = await this.toDetail(moved);
+        const detail = await this.toDetail(moved, tx);
         await this.idempotency.complete(tx, input.lease, {
           status: 200,
           body: detail,
@@ -637,24 +649,27 @@ export class ExpertsService {
       rows.map((expert) => expert.id),
       pickedProjects,
     );
-    return Promise.all(
-      rows.map(async (expert) => ({
-        ...(await this.publicSummary(expert)),
-        firstProject: firstProjects.get(expert.id) ?? null,
-      })),
+    const photos = await this.files.urlsOf(
+      rows.map((expert) => expert.photoFileId),
     );
+    return rows.map((expert) => ({
+      ...this.publicSummary(expert, photos.get(expert.photoFileId) ?? null),
+      firstProject: firstProjects.get(expert.id) ?? null,
+    }));
   }
 
   /** `GET /v1/public/experts/:idOrSlug` (031 EARS-1) — `PublicExpert` of 012 §5.2. */
   async publicExpert(idOrSlug: string): Promise<PublicExpert> {
     const expert = await this.publicExperts.resolve(idOrSlug);
-    return { ...(await this.publicSummary(expert)), bio: expert.bio ?? "" };
+    const photoUrl = await this.files.urlOf(expert.photoFileId);
+    return { ...this.publicSummary(expert, photoUrl), bio: expert.bio ?? "" };
   }
 
   /** The 012 §5.2 public summary of one public expert, plus the `initials`. */
-  private async publicSummary(
+  private publicSummary(
     expert: Expert,
-  ): Promise<Omit<PublicExpert, "bio">> {
+    photoUrl: string | null,
+  ): Omit<PublicExpert, "bio"> {
     // A public row has a display name by its query; the optional regalia
     // become "" on every public read (012 §5.2).
     const name = expertDisplayName(expert) ?? "";
@@ -665,9 +680,7 @@ export class ExpertsService {
       professionalRole: expert.professionalRole ?? "",
       credentials: expert.credentials ?? "",
       affiliation: expert.affiliation ?? "",
-      photoUrl: expert.photoRef
-        ? await this.storage.urlFor(expert.photoRef)
-        : null,
+      photoUrl,
       initials: expertInitials(name),
     };
   }
@@ -723,7 +736,7 @@ export class ExpertsService {
   private async normalizeAndUpload(
     photo: UploadedImage,
     lease: IdempotencyLease,
-  ): Promise<{ key: string; normalized: NormalizedImage }> {
+  ): Promise<StoredUpload> {
     const normalized = await this.normalizer.normalize(photo);
     const key = this.idempotency.objectKeyFor({
       lease,
@@ -731,6 +744,13 @@ export class ExpertsService {
       canonicalSha256: normalized.canonicalSha256,
       extension: "webp",
     });
+    const upload: StoredUpload = {
+      storageKey: key,
+      kind: "expert_photo",
+      mimeType: normalized.contentType,
+      sizeBytes: normalized.body.length,
+      checksum: normalized.canonicalSha256,
+    };
     // Record the locator BEFORE the PUT: an orphan we know about is reclaimable.
     await this.idempotency.noteUploadLocator(lease, key);
     try {
@@ -745,7 +765,7 @@ export class ExpertsService {
         this.logger.log(
           `photo object ${key} already present — resumed request`,
         );
-        return { key, normalized };
+        return upload;
       }
       this.logger.error(
         `object storage refused the photo PUT: ${
@@ -757,10 +777,13 @@ export class ExpertsService {
         "the photo could not be stored; no expert data changed",
       );
     }
-    return { key, normalized };
+    return upload;
   }
 
-  private async toDetail(row: Expert): Promise<ExpertAdminDetail> {
+  private async toDetail(
+    row: Expert,
+    tx?: FilesTx,
+  ): Promise<ExpertAdminDetail> {
     const name = expertDisplayName(row);
     return {
       id: row.id,
@@ -774,7 +797,7 @@ export class ExpertsService {
       credentials: row.credentials,
       affiliation: row.affiliation,
       bio: row.bio,
-      photoUrl: row.photoRef ? await this.storage.urlFor(row.photoRef) : null,
+      photoUrl: await this.files.urlOf(row.photoFileId, tx),
       // Computed ONCE, server-side: the admin avatar, the public projection
       // (#1294) and the merged speaker projection (#1290) all render the same
       // fallback for the same person (012-design §2.2).

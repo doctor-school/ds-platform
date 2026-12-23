@@ -12312,13 +12312,14 @@
         "material",
         "feed_entry",
         "learning_step",
-        "learning_question"
+        "learning_question",
+        "event_recording"
       ]
     },
     "public.media_slot": {
       "name": "media_slot",
       "schema": "public",
-      "values": ["cover", "photo", "logo", "file", "image"]
+      "values": ["cover", "photo", "logo", "file", "image", "poster"]
     },
     "public.recording_kind": {
       "name": "recording_kind",

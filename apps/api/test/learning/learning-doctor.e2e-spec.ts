@@ -256,6 +256,23 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
+    it("4606: the author photo is the linked file, whatever the old key says", async () => {
+      const course = await buildCourse(h);
+      const { expertId } = course.f;
+      const key = `experts/linked-${expertId}.webp`;
+      await h.pool.query(
+        `WITH f AS (INSERT INTO files (storage_key, kind, mime_type) VALUES ($2, 'expert_photo', 'image/webp') RETURNING id)
+         UPDATE experts SET photo_ref = 'experts/old.webp', photo_file_id = f.id FROM f WHERE experts.id = $1`,
+        [expertId, key],
+      );
+      const res = await call<{ author: { photoUrl: string | null } }>(
+        h,
+        "GET",
+        `/learning/courses/${course.courseSlug}/path`,
+      );
+      expect(res.body.author.photoUrl).toContain(key);
+    });
+
     it("EARS-14: a non-public expert is no author and a non-public direction is no breadcrumb segment; the course still reads", async () => {
       const course = await buildCourse(h);
       const { expertId, directionId } = course.f;

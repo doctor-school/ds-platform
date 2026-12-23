@@ -7,6 +7,7 @@ import {
   learningLessonEvents,
   learningLessonRatings,
   learningTests,
+  storageKeyOf,
   type LearningCourseRow,
   type LearningSchoolRow,
   type LearningStepRow,
@@ -578,7 +579,7 @@ export class LearningDoctorService {
       role: x.professionalRole,
       credentials: x.credentials,
       affiliation: x.affiliation,
-      photoUrl: x.photoRef ? await this.deps.media.signedUrl(x.photoRef) : null,
+      photoUrl: x.photoKey ? await this.deps.media.signedUrl(x.photoKey) : null,
     };
   }
 
@@ -1392,7 +1393,7 @@ export class LearningDoctorService {
               familyName: experts.familyName,
               givenName: experts.givenName,
               patronymic: experts.patronymic,
-              photoRef: experts.photoRef,
+              photoKey: storageKeyOf(experts.photoFileId),
             })
             .from(experts)
             .where(and(inArray(experts.id, ids), expertPubliclyVisible));
@@ -1407,8 +1408,8 @@ export class LearningDoctorService {
         id,
         name,
         photo:
-          name && r?.photoRef
-            ? { url: await this.deps.media.signedUrl(r.photoRef), alt: name }
+          name && r?.photoKey
+            ? { url: await this.deps.media.signedUrl(r.photoKey), alt: name }
             : null,
       };
     };

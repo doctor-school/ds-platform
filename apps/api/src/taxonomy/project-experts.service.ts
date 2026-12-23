@@ -13,7 +13,7 @@ import {
   taxonomyETag,
   type UpdateProjectExpertRequest,
 } from "@ds/schemas";
-import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
+import { FilesService } from "../files/index.js";
 import {
   type IdempotencyLease,
   IdempotencyService,
@@ -116,7 +116,7 @@ export class ProjectExpertsService {
     private readonly idempotency: IdempotencyService,
     @Inject(PublicProjectSummaryService)
     private readonly summaries: PublicProjectSummaryService,
-    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(FilesService) private readonly files: FilesService,
     @Inject(PublicExpertResolver)
     private readonly publicExperts: PublicExpertResolver,
     @Inject(PublicProjectsRepository)
@@ -203,24 +203,23 @@ export class ProjectExpertsService {
     const page = rows.slice(0, query.limit);
     const hasMore = rows.length > query.limit;
     const last = page.at(-1);
+    const photos = await this.files.urlsOf(
+      page.map((row) => row.expert.photoFileId),
+    );
     return {
-      data: await Promise.all(
-        page.map(async (row) => ({
-          id: row.expert.id,
-          slug: row.expert.slug,
-          // The public item is a string DTO; the query already excludes rows
-          // with no name, and the remaining optional regalia become "" rather
-          // than null or a missing key (the §5.2 shape the 007 projection uses).
-          name: expertDisplayName(row.expert) ?? "",
-          professionalRole: row.expert.professionalRole ?? "",
-          credentials: row.expert.credentials ?? "",
-          affiliation: row.expert.affiliation ?? "",
-          photoUrl: row.expert.photoRef
-            ? await this.storage.urlFor(row.expert.photoRef)
-            : null,
-          role: row.role,
-        })),
-      ),
+      data: page.map((row) => ({
+        id: row.expert.id,
+        slug: row.expert.slug,
+        // The public item is a string DTO; the query already excludes rows
+        // with no name, and the remaining optional regalia become "" rather
+        // than null or a missing key (the §5.2 shape the 007 projection uses).
+        name: expertDisplayName(row.expert) ?? "",
+        professionalRole: row.expert.professionalRole ?? "",
+        credentials: row.expert.credentials ?? "",
+        affiliation: row.expert.affiliation ?? "",
+        photoUrl: photos.get(row.expert.photoFileId) ?? null,
+        role: row.role,
+      })),
       pagination: {
         nextCursor:
           hasMore && last

@@ -6,9 +6,13 @@ import {
   type PlayableRecording,
   type RecordingKind,
 } from "@ds/schemas";
+import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
 import type { PlayableRow } from "./recordings.repository.js";
 import { RecordingsRepository } from "./recordings.repository.js";
-import { foldRecordingProjection } from "./recordings.projection.js";
+import {
+  foldRecordingProjection,
+  withPosterUrls,
+} from "./recordings.projection.js";
 
 // 014 EARS-5 (#1343) — the source-bearing half of the login gate (014-design §5).
 //
@@ -42,6 +46,7 @@ export class RecordingsPlaybackService {
   constructor(
     @Inject(RecordingsRepository)
     private readonly repository: RecordingsRepository,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
   ) {}
 
   /**
@@ -82,7 +87,10 @@ export class RecordingsPlaybackService {
       return NOTHING_TO_PLAY;
     }
 
-    const rows = await this.repository.playableRowsByEvent(event.id);
+    const rows = await withPosterUrls(
+      await this.repository.playableRowsByEvent(event.id),
+      this.storage,
+    );
     // THE display rule is not re-decided here. `foldRecordingProjection` is the
     // EARS-3 resolver (#1340) and it already answers «which cut is primary»;
     // this method only turns its two kind answers back into the rows they came

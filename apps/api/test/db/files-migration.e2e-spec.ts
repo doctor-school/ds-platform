@@ -16,7 +16,11 @@ const STATEMENTS = readFileSync(
   "utf8",
 )
   .split("--> statement-breakpoint")
-  .filter((statement) => statement.trim());
+  // Postgres cannot drop an enum value, so the rewound database still has the two
+  // that this file adds.
+  .filter(
+    (statement) => statement.trim() && !statement.includes(" ADD VALUE "),
+  );
 
 describe.skipIf(!process.env.DATABASE_URL)(
   "4606 files migration 0110 (e2e)",

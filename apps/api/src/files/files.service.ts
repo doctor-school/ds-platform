@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, inArray, notExists, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { DrizzleHandle, NewStoredFile } from "@ds/db";
 import {
@@ -14,7 +14,7 @@ import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
 
 type Db = DrizzleHandle["db"];
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type FilesTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
  * Every column that links to `files.id`; `test/files/files.e2e-spec.ts`
@@ -28,13 +28,6 @@ export const FILE_LINKS: readonly AnyPgColumn[] = [
   projects.coverFileId,
   eventRecordings.posterFileId,
 ];
-
-/** The storage key behind a file link, as a column of a query that selects single columns. */
-export function storageKeyOf(link: AnyPgColumn): SQL<string | null> {
-  return sql<
-    string | null
-  >`(SELECT ${files.storageKey} FROM ${files} WHERE ${files.id} = ${link})`;
-}
 
 /** An object already in the store, as its row describes it. */
 export interface StoredUpload {
@@ -54,7 +47,7 @@ export class FilesService {
   ) {}
 
   /** Record an uploaded object in the transaction that links it; returns the file id. */
-  async store(tx: Tx, upload: StoredUpload): Promise<string> {
+  async store(tx: FilesTx, upload: StoredUpload): Promise<string> {
     const { storageKey, ...described } = upload;
     const [row] = await tx
       .insert(files)
@@ -68,11 +61,17 @@ export class FilesService {
   }
 
   /**
-   * Drop a file its entity no longer links to, in the same transaction, after
-   * the link was moved. Returns the storage key whose object must now be
-   * cleaned up, or `null` while another entity still links to the file.
+   * Drop the file an entity linked to before a write of its link, in the same
+   * transaction and after that write. Returns the storage key whose object must
+   * now be cleaned up, or `null`: the link did not move, or another entity still
+   * links to the file.
    */
-  async release(tx: Tx, fileId: string): Promise<string | null> {
+  async release(
+    tx: FilesTx,
+    fileId: string | null,
+    current: string | null,
+  ): Promise<string | null> {
+    if (!fileId || fileId === current) return null;
     // Two entities releasing one shared file queue here. The delete below then
     // starts after the first commit and sees its link gone.
     await tx
@@ -100,16 +99,15 @@ export class FilesService {
   }
 
   /** The signed URL of one linked file. Pass `tx` to read a file it has just stored. */
-  async urlOf(fileId: string | null, tx?: Tx): Promise<string | null> {
-    if (!fileId) return null;
+  async urlOf(fileId: string | null, tx?: FilesTx): Promise<string | null> {
     return (await this.urlsOf([fileId], tx)).get(fileId) ?? null;
   }
 
-  /** The signed URLs of the linked files of one page of rows, in one query. */
+  /** The signed URLs of the linked files of one page of rows, in one query; look a link up as it is. */
   async urlsOf(
     fileIds: readonly (string | null)[],
-    tx?: Tx,
-  ): Promise<Map<string, string>> {
+    tx?: FilesTx,
+  ): Promise<Map<string | null, string>> {
     const ids = [...new Set(fileIds.filter((id) => id !== null))];
     if (ids.length === 0) return new Map();
     const rows = await (tx ?? this.db)
@@ -119,7 +117,7 @@ export class FilesService {
     return new Map(
       await Promise.all(
         rows.map(
-          async (row): Promise<[string, string]> => [
+          async (row): Promise<[string | null, string]> => [
             row.id,
             await this.storage.urlFor(row.storageKey),
           ],

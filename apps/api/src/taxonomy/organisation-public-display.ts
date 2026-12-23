@@ -1,5 +1,5 @@
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
-import { organisations } from "@ds/db";
+import { organisations, storageKeyOf } from "@ds/db";
 
 // 032 EARS-5 (#3494) — the ONE public display predicate of an organisation.
 //
@@ -13,7 +13,7 @@ import { organisations } from "@ds/db";
 //     non-retired, and the name rule on. A name-hidden organisation is OMITTED,
 //     never returned without a title: `PublicPartner.title` is required and the
 //     logo alone would still identify it.
-//   - `publicOrganisationColumns` — the projection: `logoRef` is resolved only
+//   - `publicOrganisationColumns` — the projection: `logoKey` is resolved only
 //     while the logo rule is on, so a logo-hidden organisation keeps its exact
 //     wire shape and answers `logoUrl: null` (the no-logo fallback).
 //
@@ -43,10 +43,10 @@ export const publicOrganisationColumns = {
   id: organisations.id,
   slug: organisations.slug,
   title: organisations.title,
-  logoRef: sql<
+  logoKey: sql<
     string | null
-  >`CASE WHEN ${organisations.publicLogoVisible} THEN ${organisations.logoRef} END`.as(
-    "public_logo_ref",
+  >`CASE WHEN ${organisations.publicLogoVisible} THEN ${storageKeyOf(organisations.logoFileId)} END`.as(
+    "public_logo_key",
   ),
   websiteUrl: organisations.websiteUrl,
 };
@@ -56,6 +56,6 @@ export interface PublicOrganisationRow {
   id: string;
   slug: string;
   title: string;
-  logoRef: string | null;
+  logoKey: string | null;
   websiteUrl: string | null;
 }

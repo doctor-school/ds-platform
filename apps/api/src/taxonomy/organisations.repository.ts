@@ -39,6 +39,7 @@ export interface OrganisationInsert {
   title: string;
   websiteUrl: string | null;
   logoRef: string | null;
+  logoFileId: string | null;
   description: string | null;
   publicNameVisible: boolean;
   publicLogoVisible: boolean;
@@ -55,6 +56,8 @@ export interface OrganisationPatch {
   catalogueHidden?: boolean;
   /** `undefined` keeps the current reference; `null` clears it; a string replaces it. */
   logoRef?: string | null;
+  /** Moves together with `logoRef`. */
+  logoFileId?: string | null;
 }
 
 /** The lifecycle columns a publish/retire/restore moves (012-design §2.1). */

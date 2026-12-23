@@ -16,6 +16,7 @@ import {
   learningSteps,
   expertPubliclyVisible,
   organisations,
+  storageKeyOf,
   type LearningCourseRow,
   type LearningSchoolRow,
   type LearningLessonRow,
@@ -826,7 +827,7 @@ export async function coursePlaces(db: Handle, schoolId: string) {
         professionalRole: experts.professionalRole,
         credentials: experts.credentials,
         affiliation: experts.affiliation,
-        photoRef: experts.photoRef,
+        photoKey: storageKeyOf(experts.photoFileId),
       },
     })
     .from(learningSchools)

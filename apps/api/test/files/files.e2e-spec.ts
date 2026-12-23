@@ -203,6 +203,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       options: { field?: string; file?: Buffer; version?: number } = {},
     ) {
       const boundary = `----ds4606${tag()}`;
+      // Without a file the request is JSON: a multipart body has to carry one.
+      const contentType = options.file
+        ? `multipart/form-data; boundary=${boundary}`
+        : "application/json";
       const parts: Buffer[] = [
         Buffer.from(
           `--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(payload)}\r\n`,
@@ -226,11 +230,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         headers: {
           ...device,
           ...adminHeaders(adminSid),
-          "content-type": `multipart/form-data; boundary=${boundary}`,
+          "content-type": contentType,
           "idempotency-key": idempotencyKey,
           ...(options.version ? { "if-match": `W/"${options.version}"` } : {}),
         },
-        payload: Buffer.concat(parts),
+        payload: options.file ? Buffer.concat(parts) : payload,
       });
       expect(res.statusCode, res.payload).toBeLessThan(300);
       return { body: res.json<Record<string, string>>(), idempotencyKey };
@@ -289,7 +293,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     }
 
     /** An object with its `files` row, made outside the upload commands. */
-    async function storedFile(kind: string): Promise<{ id: string; key: string }> {
+    async function storedFile(
+      kind: string,
+    ): Promise<{ id: string; key: string }> {
       const key = `test/4606/${randomUUID()}.webp`;
       const body = Buffer.from(key);
       await storage.put({ key, body, contentType: "image/webp" });
@@ -506,6 +512,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         cover_file_id: cover.id,
         ...published,
       });
+      const { rows: kinds } = await pool.query<{ id: string }>(
+        "SELECT id FROM project_output_kinds LIMIT 1",
+      );
+      // A project is public from its first result (030 EARS-17).
+      await insert("project_results", {
+        project_id: projectId,
+        output_kind_id: kinds[0]!.id,
+        position: 1,
+        title: "Результат",
+      });
       const organisationId = await insert("organisations", {
         slug: `organisation-${mark}`,
         title: `Организация ${mark}`,
@@ -585,8 +601,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(await read(url), url).not.toContain(logo.key);
     });
 
-    it("4606: the poster link shall win over the typed poster_ref, and poster_ref alone shall still be answered as typed", async () => {
-      const poster = await storedFile("poster");
+    /** A published recording with a typed poster and, when given, a linked one. */
+    async function recordingWithPoster(fileId: string | null = null) {
       const { rows: events } = await pool.query<{ id: string }>(
         `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
          VALUES ($1, 'Эфир', 'Школа', now(), 60, 'ended', ${eventClassificationSql()}) RETURNING id`,
@@ -595,11 +611,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const eventId = events[0]!.id;
       rowsToDrop.push({ table: "events", id: eventId });
       const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO event_recordings (event_id, kind, provider, embed_ref, poster_ref, status, first_published_at)
-         VALUES ($1, 'edited', 'rutube', 'embed', 'https://example.test/typed.jpg', 'published', now()) RETURNING id`,
-        [eventId],
+        `INSERT INTO event_recordings (event_id, kind, provider, embed_ref, poster_ref, status, first_published_at, poster_file_id)
+         VALUES ($1, 'edited', 'rutube', 'embed', 'https://example.test/typed.jpg', 'published', now(), $2) RETURNING id`,
+        [eventId, fileId],
       );
       rowsToDrop.push({ table: "event_recordings", id: rows[0]!.id });
+      return { eventId, id: rows[0]!.id };
+    }
+
+    it("4606: the poster link shall win over the typed poster_ref, and poster_ref alone shall still be answered as typed", async () => {
+      const poster = await storedFile("poster");
+      const { eventId, id } = await recordingWithPoster();
 
       const answered = async () => ({
         page: (
@@ -616,10 +638,61 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       await pool.query(
         "UPDATE event_recordings SET poster_file_id = $2 WHERE id = $1",
-        [rows[0]!.id, poster.id],
+        [id, poster.id],
       );
       const url = await storage.urlFor(poster.key);
       expect(await answered()).toEqual({ page: url, player: url });
+    });
+
+    describe("an editor writes the typed poster of a recording with a linked file", () => {
+      async function edit(posterRef?: string | null) {
+        const poster = await storedFile("poster");
+        const { eventId, id } = await recordingWithPoster(poster.id);
+        await send(
+          "PATCH",
+          `/v1/admin/events/${eventId}/recordings/${id}`,
+          {
+            durationSec: 60,
+            ...(posterRef === undefined ? {} : { posterRef }),
+          },
+          { version: 1 },
+        );
+        const { rows } = await pool.query<{
+          poster_ref: string | null;
+          poster_file_id: string | null;
+        }>(
+          "SELECT poster_ref, poster_file_id FROM event_recordings WHERE id = $1",
+          [id],
+        );
+        return { poster, row: rows[0]! };
+      }
+
+      it.each([
+        ["another value", "https://example.test/new.jpg", "replace"],
+        ["an empty field", null, "clear"],
+      ])(
+        "4606: %s shall unlink the file, drop its row and enqueue the cleanup",
+        async (_case, posterRef, cleanupKind) => {
+          const { poster, row } = await edit(posterRef);
+          expect(row).toEqual({ poster_ref: posterRef, poster_file_id: null });
+          expect(await fileExists(poster.id)).toBe(false);
+          expect(await jobsFor(poster.key)).toMatchObject([
+            { cleanup_kind: cleanupKind },
+          ]);
+        },
+      );
+
+      it.each([
+        ["the stored value", "https://example.test/typed.jpg"],
+        ["no poster field", undefined],
+      ])("4606: %s shall keep the link", async (_case, posterRef) => {
+        const { poster, row } = await edit(posterRef);
+        expect(row).toEqual({
+          poster_ref: "https://example.test/typed.jpg",
+          poster_file_id: poster.id,
+        });
+        expect(await jobsFor(poster.key)).toEqual([]);
+      });
     });
   },
 );

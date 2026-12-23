@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { eq, getTableName, type SQL } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
-import { experts, organisations, projects } from "@ds/db";
+import { experts, files, organisations, projects } from "@ds/db";
 
 // The ONE list of media slots: every column whose value is an object-storage
 // key the two media sweeps may be handed, and every json document that holds
@@ -42,7 +42,8 @@ export class MediaSlotRegistry {
   private readonly slots = new Map<string, MediaSlotReference>();
 
   constructor() {
-    this.register(...TAXONOMY_MEDIA_SLOT_COLUMNS);
+    // An object a `files` row describes is in use whichever entity links to the row.
+    this.register(files.storageKey, ...TAXONOMY_MEDIA_SLOT_COLUMNS);
   }
 
   /** Register media-slot columns. Idempotent per `table.column`. */

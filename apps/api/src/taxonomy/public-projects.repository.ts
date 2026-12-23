@@ -45,7 +45,7 @@ export const BROADCAST_EVENT_STATES = [
 export interface PublicCatalogInvestorRow {
   projectId: string;
   title: string;
-  logoRef: string | null;
+  logoKey: string | null;
 }
 
 export interface PublicProjectOrganisationRow extends PublicOrganisationRow {
@@ -173,7 +173,7 @@ export class PublicProjectsRepository {
       .select({
         projectId: projectOrganisations.projectId,
         title: publicOrganisationColumns.title,
-        logoRef: publicOrganisationColumns.logoRef,
+        logoKey: publicOrganisationColumns.logoKey,
       })
       .from(projectOrganisations)
       .innerJoin(

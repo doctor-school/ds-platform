@@ -473,8 +473,9 @@ export function DataTable<Row>({
         </button>
       );
     }
+    // A block element: the title may hold a disclosure, which no `<span>` may.
     return (
-      <span className="font-bold text-foreground">{record.title(row)}</span>
+      <div className="font-bold text-foreground">{record.title(row)}</div>
     );
   };
 
@@ -520,7 +521,7 @@ export function DataTable<Row>({
         )}
       >
         <TableCell className={cn("py-3.5", sortedCell(record.sortKey))}>
-          <span className="block">{activation(row)}</span>
+          <div>{activation(row)}</div>
           {record.context ? (
             <span
               className={cn(

@@ -234,11 +234,29 @@ describe("<DataTable>", () => {
       rowHref: (row) => `/directions/${row.id}`,
     });
     const desktopTitle = container.querySelector(
-      ".md\\:block tbody td:first-child > span:first-child",
+      ".md\\:block tbody td:first-child > :first-child",
     );
     expect(desktopTitle).not.toBeNull();
     expect(desktopTitle?.className).not.toContain("line-clamp");
     expect(desktopTitle?.className).not.toContain("truncate");
+  });
+
+  it("051 EARS-3: a disclosure in the record cell of an inert row stands in no inline element", () => {
+    const { container } = renderTable({
+      record: {
+        header: "Вопрос",
+        label: (row) => row.id,
+        title: (row) => (
+          <details>
+            <summary>{row.id}</summary>
+          </details>
+        ),
+      },
+    });
+    const disclosures = [...container.querySelectorAll("details")];
+    expect(disclosures.length).toBeGreaterThan(0);
+    for (const disclosure of disclosures)
+      expect(disclosure.closest("span")).toBeNull();
   });
 
   it("aligns a numeric column to the end so figures scan as a column", () => {

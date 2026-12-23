@@ -445,16 +445,25 @@ export function OrganisationForm({
               control={form.control}
               name="catalogueHidden"
               render={({ field }) => (
-                <Checkbox
-                  id="catalogueHidden"
-                  data-testid="organisation-catalogue-hidden"
-                  name={field.name}
-                  checked={field.value}
-                  onBlur={field.onBlur}
-                  onChange={(e) => field.onChange(e.target.checked)}
-                >
-                  {t("organisations.fields.catalogueHidden")}
-                </Checkbox>
+                <div className="flex flex-col gap-1.5">
+                  <Checkbox
+                    id="catalogueHidden"
+                    data-testid="organisation-catalogue-hidden"
+                    aria-describedby="organisation-catalogue-hidden-hint"
+                    name={field.name}
+                    checked={field.value}
+                    onBlur={field.onBlur}
+                    onChange={(e) => field.onChange(e.target.checked)}
+                  >
+                    {t("organisations.fields.catalogueHidden")}
+                  </Checkbox>
+                  <p
+                    id="organisation-catalogue-hidden-hint"
+                    className="text-caption text-muted-foreground"
+                  >
+                    {t("organisations.fields.catalogueHiddenHint")}
+                  </p>
+                </div>
               )}
             />
           </div>

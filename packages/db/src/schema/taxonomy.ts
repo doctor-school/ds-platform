@@ -17,6 +17,7 @@ import { eventAudience, eventParticipationFormat } from "./event-vocabulary.js";
 // Lazy `references(() => events.id)` only — events.ts imports this file back
 // for `events.kind_id → event_kinds.id`.
 import { events } from "./events.js";
+import { files } from "./files.js";
 import { medOrganisations } from "./med-organisations.js";
 import { specialtiesMinzdrav } from "./specialties.js";
 import { users } from "./users.js";
@@ -139,6 +140,10 @@ export const projects = pgTable(
     description: text("description"),
     /** Server-generated object-storage key of the normalized WebP cover; never a client value. */
     coverRef: text("cover_ref"),
+    /** The cover file; reads use it, `cover_ref` is written beside it for the previous release. */
+    coverFileId: uuid("cover_file_id").references(() => files.id, {
+      onDelete: "restrict",
+    }),
     /** 030 EARS-1 — «Проект идёт» / «Скоро» / «Завершён»; the service defaults a new project to `soon`. */
     stage: projectStage("stage").notNull(),
     /** 030 EARS-1 — «Что происходит сейчас», present iff `stage = soon` (CHECK below). */
@@ -180,6 +185,7 @@ export const projects = pgTable(
     // retired project keeps holding its slug, so the URL cannot later resolve
     // to a different project. Deliberately NOT a partial index.
     uniqueIndex("projects_slug_key").on(t.slug),
+    index("projects_cover_file_id_idx").on(t.coverFileId),
     check(
       "projects_retired_iff_deleted",
       sql`(${t.status} = 'retired') = (${t.deletedAt} IS NOT NULL)`,
@@ -272,6 +278,10 @@ export const experts = pgTable(
     userId: uuid("user_id"),
     /** Server-generated object-storage key of the normalized WebP photo. */
     photoRef: text("photo_ref"),
+    /** The photo file; reads use it, `photo_ref` is written beside it for the previous release. */
+    photoFileId: uuid("photo_file_id").references(() => files.id, {
+      onDelete: "restrict",
+    }),
     /**
      * A published expert has at least one of professional role and credentials
      * (012 EARS-5); affiliation and bio are optional. All four are null on a
@@ -307,6 +317,7 @@ export const experts = pgTable(
       foreignColumns: [users.id],
       name: "experts_user_id_users_id_fk",
     }).onDelete("restrict"),
+    index("experts_photo_file_id_idx").on(t.photoFileId),
     check(
       "experts_retired_iff_deleted",
       sql`(${t.status} = 'retired') = (${t.deletedAt} IS NOT NULL)`,
@@ -374,6 +385,7 @@ export const experts = pgTable(
         AND ${t.givenName} IS NULL
         AND ${t.patronymic} IS NULL
         AND ${t.photoRef} IS NULL
+        AND ${t.photoFileId} IS NULL
         AND ${t.professionalRole} IS NULL
         AND ${t.credentials} IS NULL
         AND ${t.affiliation} IS NULL
@@ -587,6 +599,10 @@ export const organisations = pgTable(
     title: text("title").notNull(),
     /** Server-generated object-storage key of the normalized WebP logo; never a client value. */
     logoRef: text("logo_ref"),
+    /** The logo file; reads use it, `logo_ref` is written beside it for the previous release. */
+    logoFileId: uuid("logo_file_id").references(() => files.id, {
+      onDelete: "restrict",
+    }),
     /** Optional absolute HTTPS site — the only outbound link a partner carries. */
     websiteUrl: text("website_url"),
     /** 032 EARS-1 — optional plain-text description, trimmed 0–1000. */
@@ -620,6 +636,7 @@ export const organisations = pgTable(
     // holding its slug, so a bookmarked partner URL can never later resolve to a
     // different organization. Deliberately NOT a partial index.
     uniqueIndex("organisations_slug_key").on(t.slug),
+    index("organisations_logo_file_id_idx").on(t.logoFileId),
     check(
       "organisations_retired_iff_deleted",
       sql`(${t.status} = 'retired') = (${t.deletedAt} IS NOT NULL)`,

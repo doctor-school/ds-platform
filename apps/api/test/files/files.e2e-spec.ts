@@ -1,0 +1,625 @@
+import { createHash, randomUUID } from "node:crypto";
+import multipart from "@fastify/multipart";
+import { VersioningType } from "@nestjs/common";
+import {
+  FastifyAdapter,
+  type NestFastifyApplication,
+} from "@nestjs/platform-fastify";
+import { Test } from "@nestjs/testing";
+import * as dbSchema from "@ds/db";
+import { is } from "drizzle-orm";
+import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import type pg from "pg";
+import sharp from "sharp";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { AppModule } from "../../src/app.module.js";
+import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
+import {
+  DRIZZLE_DB,
+  DRIZZLE_POOL,
+} from "../../src/database/database.tokens.js";
+import { FILE_LINKS } from "../../src/files/index.js";
+import { RecordingsPlaybackService } from "../../src/recordings/recordings.playback.service.js";
+import { RecordingsProjectionService } from "../../src/recordings/recordings.projection.js";
+import { FakeObjectStorage, OBJECT_STORAGE } from "../../src/storage/index.js";
+import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
+import { mediaSlotName } from "../../src/taxonomy/media/media-slot.registry.js";
+import { UploadReconcileService } from "../../src/taxonomy/media/upload-reconcile.service.js";
+import { SpeakerProjectionService } from "../../src/taxonomy/speaker-projection.service.js";
+import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
+import { eventClassificationSql } from "../setup/event-classification.js";
+import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import {
+  RATE_LIMIT_THRESHOLDS,
+  RELAXED_RATE_LIMIT,
+} from "../setup/rate-limit.js";
+
+// #4606 (ADR-0016 design §2.21) — `files` and the links to it, against a real
+// database: what an upload, a replace and a clear leave behind for each entity,
+// when an object may be deleted, and that every read signs the link's file.
+
+interface Entity {
+  name: string;
+  path: string;
+  table: string;
+  /** The multipart field. */
+  field: string;
+  ref: string;
+  link: string;
+  kind: string;
+  urlKey: string;
+  payload: () => Record<string, unknown>;
+}
+
+const ENTITIES: readonly Entity[] = [
+  {
+    name: "expert",
+    path: "/v1/admin/experts",
+    table: "experts",
+    field: "photo",
+    ref: "photo_ref",
+    link: "photo_file_id",
+    kind: "expert_photo",
+    urlKey: "photoUrl",
+    payload: () => ({ familyName: `Файлова ${tag()}`, givenName: "Анна" }),
+  },
+  {
+    name: "organisation",
+    path: "/v1/admin/organisations",
+    table: "organisations",
+    field: "logo",
+    ref: "logo_ref",
+    link: "logo_file_id",
+    kind: "logo",
+    urlKey: "logoUrl",
+    payload: () => ({ title: `Организация файлов ${tag()}` }),
+  },
+  {
+    name: "project",
+    path: "/v1/admin/projects",
+    table: "projects",
+    field: "cover",
+    ref: "cover_ref",
+    link: "cover_file_id",
+    kind: "cover",
+    urlKey: "coverUrl",
+    payload: () => ({
+      title: `Проект файлов ${tag()}`,
+      stage: "running",
+      defaultAudience: "doctors",
+    }),
+  },
+];
+
+function tag(): string {
+  return randomUUID().slice(0, 8);
+}
+
+describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
+  "4606 files and file links (e2e)",
+  () => {
+    let app: NestFastifyApplication;
+    let pool: pg.Pool;
+    let cleanup: MediaCleanupService;
+    let adminSid: string;
+    const storage = new FakeObjectStorage();
+    const fake = new FakeIdpClient();
+    const device = {
+      "user-agent": "AdminTest/1.0",
+      "accept-language": "en-US",
+    };
+    const email = `files-${Date.now()}@ds.test`;
+    const usedKeys: string[] = [];
+    const jobIds: string[] = [];
+    /** Rows to delete, newest first. */
+    const rowsToDrop: { table: string; id: string }[] = [];
+    const storageKeys: string[] = [];
+
+    beforeAll(async () => {
+      const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(IDP_CLIENT)
+        .useValue(fake)
+        .overrideProvider(RATE_LIMIT_THRESHOLDS)
+        .useValue(RELAXED_RATE_LIMIT)
+        .overrideProvider(OBJECT_STORAGE)
+        .useValue(storage)
+        .compile();
+      app = moduleRef.createNestApplication<NestFastifyApplication>(
+        new FastifyAdapter(),
+      );
+      await app.register(multipart, { limits: { fileSize: 25 * 1024 * 1024 } });
+      app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
+      await app.init();
+      await app.getHttpAdapter().getInstance().ready();
+      pool = app.get<pg.Pool>(DRIZZLE_POOL);
+      cleanup = app.get(MediaCleanupService);
+
+      const password = "Aa1!ufficiently-long-pw";
+      await app.inject({
+        method: "POST",
+        url: "/v1/auth/register",
+        payload: {
+          email,
+          password,
+          consent: [{ purpose: "tos", version: "2026-01" }],
+        },
+      });
+      const { rows } = await pool.query<{ zitadel_sub: string }>(
+        "SELECT zitadel_sub FROM users WHERE email = $1",
+        [email],
+      );
+      await fake.grantProjectRole(rows[0]!.zitadel_sub, "platform_admin");
+      adminSid = (
+        await establishAdminSession(app, {
+          identifier: email,
+          password,
+          device,
+        })
+      ).sid;
+    });
+
+    afterEach(async () => {
+      for (const id of jobIds.splice(0)) {
+        await pool.query("DELETE FROM media_cleanup_jobs WHERE id = $1", [id]);
+      }
+      for (const { table, id } of rowsToDrop.splice(0).reverse()) {
+        await pool.query(
+          "DELETE FROM media_cleanup_jobs WHERE entity_id = $1",
+          [id],
+        );
+        await pool.query(`DELETE FROM ${table} WHERE id = $1`, [id]);
+      }
+      for (const key of storageKeys.splice(0)) {
+        await pool.query("DELETE FROM files WHERE storage_key = $1", [key]);
+      }
+      for (const key of usedKeys.splice(0)) {
+        await pool.query("DELETE FROM idempotency_keys WHERE key = $1", [key]);
+      }
+    });
+
+    afterAll(async () => {
+      await deleteUserFixture(pool, "email", email);
+      await app.close();
+    });
+
+    async function png(width: number): Promise<Buffer> {
+      return sharp({
+        create: {
+          width,
+          height: 30,
+          channels: 3,
+          background: { r: 10, g: 40, b: 90 },
+        },
+      })
+        .png()
+        .toBuffer();
+    }
+
+    async function send(
+      method: "POST" | "PATCH",
+      url: string,
+      payload: Record<string, unknown>,
+      options: { field?: string; file?: Buffer; version?: number } = {},
+    ) {
+      const boundary = `----ds4606${tag()}`;
+      const parts: Buffer[] = [
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(payload)}\r\n`,
+        ),
+      ];
+      if (options.file) {
+        parts.push(
+          Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="${options.field}"; filename="f.png"\r\nContent-Type: image/png\r\n\r\n`,
+          ),
+          options.file,
+          Buffer.from("\r\n"),
+        );
+      }
+      parts.push(Buffer.from(`--${boundary}--\r\n`));
+      const idempotencyKey = randomUUID();
+      usedKeys.push(idempotencyKey);
+      const res = await app.inject({
+        method,
+        url,
+        headers: {
+          ...device,
+          ...adminHeaders(adminSid),
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+          "idempotency-key": idempotencyKey,
+          ...(options.version ? { "if-match": `W/"${options.version}"` } : {}),
+        },
+        payload: Buffer.concat(parts),
+      });
+      expect(res.statusCode, res.payload).toBeLessThan(300);
+      return { body: res.json<Record<string, string>>(), idempotencyKey };
+    }
+
+    interface Media {
+      ref: string | null;
+      fileId: string | null;
+      storageKey: string | null;
+      kind: string | null;
+      mimeType: string | null;
+      sizeBytes: number | null;
+      checksum: string | null;
+      sourceUrl: string | null;
+    }
+
+    async function mediaOf(entity: Entity, id: string): Promise<Media> {
+      const { rows } = await pool.query<Media>(
+        `SELECT e."${entity.ref}" AS "ref", e."${entity.link}" AS "fileId",
+                f."storage_key" AS "storageKey", f."kind"::text AS "kind",
+                f."mime_type" AS "mimeType", f."size_bytes"::int AS "sizeBytes",
+                f."checksum", f."source_url" AS "sourceUrl"
+           FROM "${entity.table}" e LEFT JOIN "files" f ON f."id" = e."${entity.link}"
+          WHERE e."id" = $1`,
+        [id],
+      );
+      if (rows[0]!.storageKey) storageKeys.push(rows[0]!.storageKey);
+      return rows[0]!;
+    }
+
+    async function createWithFile(entity: Entity) {
+      const { body, idempotencyKey } = await send(
+        "POST",
+        entity.path,
+        entity.payload(),
+        { field: entity.field, file: await png(40) },
+      );
+      rowsToDrop.push({ table: entity.table, id: body.id! });
+      return { id: body.id!, body, idempotencyKey };
+    }
+
+    async function fileExists(fileId: string): Promise<boolean> {
+      const { rowCount } = await pool.query(
+        "SELECT 1 FROM files WHERE id = $1",
+        [fileId],
+      );
+      return rowCount === 1;
+    }
+
+    async function jobsFor(key: string) {
+      const { rows } = await pool.query<{ id: string; cleanup_kind: string }>(
+        "SELECT id, cleanup_kind::text FROM media_cleanup_jobs WHERE object_key = $1",
+        [key],
+      );
+      return rows;
+    }
+
+    /** An object with its `files` row, made outside the upload commands. */
+    async function storedFile(kind: string): Promise<{ id: string; key: string }> {
+      const key = `test/4606/${randomUUID()}.webp`;
+      const body = Buffer.from(key);
+      await storage.put({ key, body, contentType: "image/webp" });
+      storageKeys.push(key);
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO files (storage_key, kind, mime_type, size_bytes, checksum)
+         VALUES ($1, $2, 'image/webp', $3, $4) RETURNING id`,
+        [
+          key,
+          kind,
+          body.length,
+          createHash("sha256").update(body).digest("hex"),
+        ],
+      );
+      return { id: rows[0]!.id, key };
+    }
+
+    it("4606: FILE_LINKS shall name every column of the schema that links to files", () => {
+      const linking = new Set<string>();
+      for (const value of Object.values(dbSchema)) {
+        if (!is(value, PgTable)) continue;
+        const config = getTableConfig(value);
+        for (const foreignKey of config.foreignKeys) {
+          const { columns, foreignTable } = foreignKey.reference();
+          if (foreignTable !== dbSchema.files) continue;
+          for (const column of columns)
+            linking.add(`${config.name}.${column.name}`);
+        }
+      }
+      expect(linking.size).toBeGreaterThan(0);
+      expect(FILE_LINKS.map(mediaSlotName).sort()).toEqual([...linking].sort());
+    });
+
+    describe.each(ENTITIES)("$name", (entity) => {
+      it(`4606: an upload shall store a file row with the size and checksum of the stored bytes, the link and the old key`, async () => {
+        const { id, body } = await createWithFile(entity);
+        const media = await mediaOf(entity, id);
+        const bytes = (await storage.getBytes(media.storageKey!))!;
+        expect(media).toMatchObject({
+          ref: media.storageKey,
+          kind: entity.kind,
+          mimeType: "image/webp",
+          sizeBytes: bytes.length,
+          checksum: createHash("sha256").update(bytes).digest("hex"),
+          sourceUrl: null,
+        });
+        expect(body[entity.urlKey]).toBe(
+          await storage.urlFor(media.storageKey!),
+        );
+      });
+
+      it("4606: a replace shall drop the old file row and enqueue the cleanup of its object", async () => {
+        const { id } = await createWithFile(entity);
+        const before = await mediaOf(entity, id);
+        const { body } = await send(
+          "PATCH",
+          `${entity.path}/${id}`,
+          {},
+          { field: entity.field, file: await png(48), version: 1 },
+        );
+        const after = await mediaOf(entity, id);
+        expect(after.storageKey).not.toBe(before.storageKey);
+        expect(after.ref).toBe(after.storageKey);
+        expect(body[entity.urlKey]).toBe(
+          await storage.urlFor(after.storageKey!),
+        );
+        expect(await fileExists(before.fileId!)).toBe(false);
+        expect(await jobsFor(before.storageKey!)).toMatchObject([
+          { cleanup_kind: "replace" },
+        ]);
+      });
+
+      it("4606: a clear shall unlink the file, drop its row and let the worker delete the object", async () => {
+        const { id } = await createWithFile(entity);
+        const before = await mediaOf(entity, id);
+        const { body } = await send(
+          "PATCH",
+          `${entity.path}/${id}`,
+          { mediaAction: "clear" },
+          { version: 1 },
+        );
+        expect(await mediaOf(entity, id)).toMatchObject({
+          ref: null,
+          fileId: null,
+        });
+        expect(body[entity.urlKey]).toBeNull();
+        expect(await fileExists(before.fileId!)).toBe(false);
+        expect(await jobsFor(before.storageKey!)).toMatchObject([
+          { cleanup_kind: "clear" },
+        ]);
+        await cleanup.runDueJobs(100);
+        expect(await storage.exists(before.storageKey!)).toBe(false);
+      });
+
+      it("4606: a replace of a file another entity still links to shall keep the row and the object", async () => {
+        const { id } = await createWithFile(entity);
+        const shared = await mediaOf(entity, id);
+        const { rows } = await pool.query<{ id: string }>(
+          `INSERT INTO organisations (slug, title, logo_file_id) VALUES ($1, 'Общий файл', $2) RETURNING id`,
+          [`shared-${tag()}`, shared.fileId],
+        );
+        rowsToDrop.push({ table: "organisations", id: rows[0]!.id });
+
+        await send(
+          "PATCH",
+          `${entity.path}/${id}`,
+          {},
+          { field: entity.field, file: await png(48), version: 1 },
+        );
+        await mediaOf(entity, id);
+        expect(await fileExists(shared.fileId!)).toBe(true);
+        expect(await jobsFor(shared.storageKey!)).toEqual([]);
+      });
+
+      it("4606: a write of the old key alone — the previous release — shall move the link with it", async () => {
+        const { id } = await createWithFile(entity);
+        await mediaOf(entity, id);
+        const key = `test/4606/${randomUUID()}.webp`;
+        await pool.query(
+          `UPDATE ${entity.table} SET ${entity.ref} = $2 WHERE id = $1`,
+          [id, key],
+        );
+        expect(await mediaOf(entity, id)).toMatchObject({
+          storageKey: key,
+          kind: entity.kind,
+          sizeBytes: null,
+          checksum: null,
+        });
+        await pool.query(
+          `UPDATE ${entity.table} SET ${entity.ref} = NULL WHERE id = $1`,
+          [id],
+        );
+        expect((await mediaOf(entity, id)).fileId).toBeNull();
+      });
+    });
+
+    it("4606: neither sweep shall delete an object that only a file link still holds", async () => {
+      const organisation = ENTITIES[1]!;
+      const { id, idempotencyKey } = await createWithFile(organisation);
+      const media = await mediaOf(organisation, id);
+      // The link stays, the old key goes — the state after the contract step.
+      await pool.query(
+        "UPDATE organisations SET logo_ref = NULL, logo_file_id = NULL WHERE id = $1",
+        [id],
+      );
+      await pool.query(
+        "UPDATE organisations SET logo_file_id = $2 WHERE id = $1",
+        [id, media.fileId],
+      );
+      const jobId = await cleanup.enqueue(app.get(DRIZZLE_DB), {
+        cleanupKind: "replace",
+        entityKind: "partner",
+        entityId: id,
+        slot: "logo",
+        objectKey: media.storageKey!,
+      });
+      jobIds.push(jobId);
+      await cleanup.runDueJobs(100);
+      const { rows } = await pool.query(
+        "SELECT status::text, last_error::text FROM media_cleanup_jobs WHERE id = $1",
+        [jobId],
+      );
+      expect(rows[0]).toEqual({
+        status: "active",
+        last_error: "still_referenced",
+      });
+
+      await pool.query(
+        `UPDATE idempotency_keys
+            SET created_at = now() - interval '2 days',
+                lease_expires_at = CASE WHEN lease_expires_at IS NULL THEN NULL
+                                        ELSE now() - interval '2 days' END
+          WHERE key = $1`,
+        [idempotencyKey],
+      );
+      await app.get(UploadReconcileService).reconcileDueLocators();
+      expect(await storage.exists(media.storageKey!)).toBe(true);
+    });
+
+    it("4606: every public read shall sign the file of the link, and a hidden logo shall stay hidden", async () => {
+      const mark = tag();
+      const insert = async (
+        table: string,
+        values: Record<string, unknown>,
+      ): Promise<string> => {
+        const columns = Object.keys(values);
+        const { rows } = await pool.query<{ id: string }>(
+          `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
+          Object.values(values),
+        );
+        rowsToDrop.push({ table, id: rows[0]!.id });
+        return rows[0]!.id;
+      };
+      const published = { status: "published", first_published_at: new Date() };
+      const photo = await storedFile("expert_photo");
+      const cover = await storedFile("cover");
+      const logo = await storedFile("logo");
+      // Only the links are set: a read that still used the old key answers null.
+      const expertId = await insert("experts", {
+        slug: `expert-${mark}`,
+        family_name: `Файлова${mark}`,
+        given_name: "Анна",
+        professional_role: "Кардиолог",
+        bio: "О враче",
+        photo_file_id: photo.id,
+        ...published,
+      });
+      const projectId = await insert("projects", {
+        slug: `project-${mark}`,
+        title: `Проект ${mark}`,
+        description: "О проекте",
+        stage: "running",
+        default_audience: "experts",
+        cover_file_id: cover.id,
+        ...published,
+      });
+      const organisationId = await insert("organisations", {
+        slug: `organisation-${mark}`,
+        title: `Организация ${mark}`,
+        logo_file_id: logo.id,
+        ...published,
+      });
+      await insert("project_experts", {
+        project_id: projectId,
+        expert_id: expertId,
+        role: "curator",
+        status: "active",
+      });
+      await insert("project_organisations", {
+        project_id: projectId,
+        organisation_id: organisationId,
+        is_primary: true,
+        role_id: "03200000-0000-4000-8000-000000000001",
+      });
+      const { rows: events } = await pool.query<{ id: string }>(
+        `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
+         VALUES ($1, 'Эфир', 'Школа', now(), 60, 'published', ${eventClassificationSql()}) RETURNING id`,
+        [`event-${mark}`],
+      );
+      const eventId = events[0]!.id;
+      rowsToDrop.push({ table: "events", id: eventId });
+      await insert("event_experts", {
+        event_id: eventId,
+        expert_id: expertId,
+        program_role: "speaker",
+        role: "Спикер",
+        position: 1,
+        status: "active",
+      });
+
+      const read = async (url: string): Promise<string> => {
+        const res = await app.inject({ method: "GET", url });
+        expect(res.statusCode, `${url}: ${res.payload}`).toBe(200);
+        return res.payload;
+      };
+      const photoUrl = await storage.urlFor(photo.key);
+      const coverUrl = await storage.urlFor(cover.key);
+      const logoUrl = await storage.urlFor(logo.key);
+
+      const withPhoto = [
+        `/v1/public/experts/expert-${mark}`,
+        `/v1/public/experts?q=${encodeURIComponent(`Файлова${mark}`)}`,
+        `/v1/public/projects/project-${mark}/experts`,
+      ];
+      const withCover = [
+        "/v1/public/projects",
+        `/v1/public/projects/project-${mark}`,
+        `/v1/public/experts/expert-${mark}/projects`,
+        `/v1/public/partners/organisation-${mark}/projects`,
+      ];
+      const withLogo = [
+        "/v1/public/projects",
+        `/v1/public/projects/project-${mark}`,
+        `/v1/public/projects/project-${mark}/partners`,
+        `/v1/public/experts/expert-${mark}/projects`,
+      ];
+      for (const url of withPhoto)
+        expect(await read(url), url).toContain(photoUrl);
+      for (const url of withCover)
+        expect(await read(url), url).toContain(coverUrl);
+      for (const url of withLogo)
+        expect(await read(url), url).toContain(logoUrl);
+      const speakers = await app
+        .get(SpeakerProjectionService)
+        .resolveMany([eventId]);
+      expect(speakers.get(eventId)).toMatchObject([{ photoUrl }]);
+
+      await pool.query(
+        "UPDATE organisations SET public_logo_visible = false WHERE id = $1",
+        [organisationId],
+      );
+      for (const url of withLogo)
+        expect(await read(url), url).not.toContain(logo.key);
+    });
+
+    it("4606: the poster link shall win over the typed poster_ref, and poster_ref alone shall still be answered as typed", async () => {
+      const poster = await storedFile("poster");
+      const { rows: events } = await pool.query<{ id: string }>(
+        `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
+         VALUES ($1, 'Эфир', 'Школа', now(), 60, 'ended', ${eventClassificationSql()}) RETURNING id`,
+        [`poster-${tag()}`],
+      );
+      const eventId = events[0]!.id;
+      rowsToDrop.push({ table: "events", id: eventId });
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO event_recordings (event_id, kind, provider, embed_ref, poster_ref, status, first_published_at)
+         VALUES ($1, 'edited', 'rutube', 'embed', 'https://example.test/typed.jpg', 'published', now()) RETURNING id`,
+        [eventId],
+      );
+      rowsToDrop.push({ table: "event_recordings", id: rows[0]!.id });
+
+      const answered = async () => ({
+        page: (
+          await app
+            .get(RecordingsProjectionService)
+            .resolveRecordingProjection(eventId)
+        ).posterUrl,
+        player: (await app.get(RecordingsPlaybackService).playback(eventId))
+          .primary?.posterRef,
+      });
+      expect(await answered()).toEqual({
+        page: "https://example.test/typed.jpg",
+        player: "https://example.test/typed.jpg",
+      });
+      await pool.query(
+        "UPDATE event_recordings SET poster_file_id = $2 WHERE id = $1",
+        [rows[0]!.id, poster.id],
+      );
+      const url = await storage.urlFor(poster.key);
+      expect(await answered()).toEqual({ page: url, player: url });
+    });
+  },
+);

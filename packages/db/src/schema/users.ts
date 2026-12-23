@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { settlements } from "./addresses.js";
+import { files } from "./files.js";
 import { recordStatus } from "./lifecycle.js";
 
 // `citext` (case-insensitive text) is a Postgres extension type, not a native
@@ -68,6 +69,10 @@ export const users = pgTable(
     firstName: text("first_name"),
     patronymic: text("patronymic"),
     gender: userGender("gender"),
+    /** The profile photo. */
+    avatarFileId: uuid("avatar_file_id").references(() => files.id, {
+      onDelete: "restrict",
+    }),
     // The link to the settlement reference book (§2.15), empty until a match.
     // The old platform's string beside it marks the link the import made from
     // it: whoever chooses a settlement later, the person or the staff, clears
@@ -137,6 +142,8 @@ export const users = pgTable(
     index("users_active_zitadel_sub_idx")
       .on(t.zitadelSub)
       .where(sql`${t.recordStatus} = 'active'`),
+    // Every file link is indexed: a file row is deleted only after a search for links.
+    index("users_avatar_file_id_idx").on(t.avatarFileId),
   ],
 );
 

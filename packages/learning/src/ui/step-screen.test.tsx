@@ -44,7 +44,7 @@ const testStep = (attemptsLeft: number | null = 2): LearningStepRead =>
       type: "test",
       title: "Итоговый тест",
       durationMin: 10, test: { kind: "exit", questionCount: 1, threshold: 70, counts: true }, file: null,
-      state: { status: "open" },
+      repeatAllowed: true, state: { status: "open" },
       completionSentence: "Сдайте тест на 70 % и выше.",
     },
     body: {
@@ -98,7 +98,7 @@ const testLesson = () =>
         type: "test",
         title: "Итоговый тест",
         durationMin: 10, test: { kind: "exit", questionCount: 10, threshold: 80, counts: true }, file: null,
-        state: { status: "open" },
+        repeatAllowed: true, state: { status: "open" },
         completionSentence: "Сдайте тест на 70 % и выше.",
       },
     ],
@@ -138,7 +138,7 @@ describe("024 EARS-15…18 — the step screen", () => {
           type: "download",
           title: "Памятка по ЭКГ",
           durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 },
-          state: {
+          repeatAllowed: true, state: {
             status: "locked",
             reason: { kind: "date", at: "2026-12-01T09:00:00.000Z" },
           },
@@ -557,7 +557,7 @@ describe("024 EARS-15…18 — the step screen", () => {
           type: "download",
           title: "Памятка по ЭКГ",
           durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 2_621_440 },
-          state: { status: "open" },
+          repeatAllowed: true, state: { status: "open" },
           completionSentence: "Откройте материал.",
         },
         body: {
@@ -751,15 +751,15 @@ describe("024 EARS-15/17 — the step screen follows the evaluated state in plac
   const before = () =>
     lessonRead({
       steps: [
-        { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "current" }, completionSentence: "Досмотрите видео до конца." },
-        { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, state: { status: "locked", reason: { kind: "previous" } }, completionSentence: "Откройте материал." },
+        { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, repeatAllowed: true, state: { status: "current" }, completionSentence: "Досмотрите видео до конца." },
+        { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, repeatAllowed: true, state: { status: "locked", reason: { kind: "previous" } }, completionSentence: "Откройте материал." },
       ],
     });
   const after = () =>
     lessonRead({
       steps: [
-        { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "done" }, completionSentence: "Досмотрите видео до конца." },
-        { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, state: { status: "current" }, completionSentence: "Откройте материал." },
+        { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, repeatAllowed: true, state: { status: "done" }, completionSentence: "Досмотрите видео до конца." },
+        { id: ID.s3, type: "download", title: "Памятка по ЭКГ", durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 }, repeatAllowed: true, state: { status: "current" }, completionSentence: "Откройте материал." },
       ],
     });
   const account = (pul: number) => ({
@@ -906,7 +906,7 @@ const downloadStep = (partner: LearningStepRead["partner"]): LearningStepRead =>
       type: "download",
       title: "Памятка по ЭКГ",
       durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 },
-      state: { status: "open" },
+      repeatAllowed: true, state: { status: "open" },
       completionSentence: "Откройте материал.",
     },
     body: {

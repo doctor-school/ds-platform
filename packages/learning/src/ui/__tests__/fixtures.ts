@@ -238,7 +238,7 @@ export function multiModulePath(modules: number, lessonsPer: number, hereLesson:
           : here && si === 0
             ? ({ status: "current" } as const)
             : locked;
-        return { id, type, title: `${type === "video" ? "Серия" : type === "download" ? "Памятка" : "Тест"} урока ${n}`, durationMin: 5, ...KICKER_FACTS[type], state };
+        return { id, type, title: `${type === "video" ? "Серия" : type === "download" ? "Памятка" : "Тест"} урока ${n}`, durationMin: 5, ...KICKER_FACTS[type], repeatAllowed: true, state };
       });
       if (here) hereLessonId = lessonId;
       lessons.push({

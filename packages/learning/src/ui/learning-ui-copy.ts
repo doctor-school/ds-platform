@@ -333,6 +333,7 @@ export const LEARNING_UI_COPY = {
     start: "Начать",
     continue: "Продолжить",
     repeat: "Повторить",
+    read: "Открыть",
     guest: "Открыть",
   },
   sheetNote: "Шаг пути курса",

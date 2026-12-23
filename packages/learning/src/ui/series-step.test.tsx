@@ -78,7 +78,7 @@ const seriesStep = (body: SeriesBody = seriesBody()): LearningStepRead => ({
     durationMin: 14,
     test: null,
     file: null,
-    state: { status: body.done ? "done" : "current" },
+    repeatAllowed: true, state: { status: body.done ? "done" : "current" },
     completionSentence: "Шаг засчитывается, когда одно из мнений досмотрено до конца",
   },
   lessonCompletionSentence: "Урок пройден, когда пройдены все шаги.",

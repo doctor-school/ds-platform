@@ -529,6 +529,7 @@ function StepBody({
       return (
         <TestBody
           body={step.body}
+          repeatAllowed={step.step.repeatAllowed}
           gone={gone}
           lessonId={step.lessonId}
           lessonRating={step.lessonRating}
@@ -647,7 +648,8 @@ function DownloadBody({
       data: {},
     })
       .then((res) => {
-        setOpened(true);
+        // EARS-21 — a repeat that is switched off stores no `opened`.
+        if (res.outcome !== "not-recorded") setOpened(true);
         onChanged(res.changed);
       })
       .catch(() => undefined);
@@ -684,6 +686,7 @@ function DownloadBody({
  */
 function TestBody({
   body,
+  repeatAllowed,
   gone,
   lessonId,
   lessonRating,
@@ -696,6 +699,8 @@ function TestBody({
   courseSlug,
 }: {
   body: Body<"test">;
+  /** EARS-21 — the doctor may take the test now; always true before it is done. */
+  repeatAllowed: boolean;
   gone: boolean;
   lessonId: string;
   lessonRating: LearningStepRead["lessonRating"];
@@ -757,6 +762,8 @@ function TestBody({
   const at = steps.findIndex((s) => s.id === stepId);
   const next = at >= 0 ? (steps[at + 1] ?? null) : null;
   const last = body.lastResult;
+  // The submission may itself end the right to take the test again.
+  const mayTake = result ? result.result.repeatAllowed : repeatAllowed;
 
   if (entry && (result || (!attempt && last))) {
     const r = result?.result ?? null;
@@ -771,7 +778,8 @@ function TestBody({
         blind={blind}
         scoreLine={blind ? E.blindScoreLine(score) : E.scoreLine(score, r ? r.threshold : body.threshold)}
         afterLine={E.after({
-          passed,
+          // Nothing is left to retake once the test may not be taken again.
+          passed: passed || !mayTake,
           counts: body.counts,
           next: next?.type ?? null,
           attemptsLeft,
@@ -781,7 +789,7 @@ function TestBody({
         next={next ? { href: stepHref(config, courseSlug, next.id), label: E.toNext(at + 2, next.type) } : null}
         // A counting entry test not passed is taken again, its attempts allowing.
         retry={
-          !passed && body.counts ? (
+          !passed && body.counts && mayTake ? (
             <Button variant="outline" disabled={!hydrated || busy || attemptsLeft === 0} onClick={() => void start()}>
               {C.retryTest}
             </Button>
@@ -838,11 +846,13 @@ function TestBody({
           <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">{E.notCounts}</p>
         )}
         {error ? <Alert variant="danger">{error}</Alert> : null}
-        <div>
-          <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
-            {E.start}
-          </Button>
-        </div>
+        {mayTake ? (
+          <div>
+            <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
+              {E.start}
+            </Button>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -870,14 +880,18 @@ function TestBody({
     ) : (
       <div className="flex flex-col gap-4">
         <Alert variant="warn">{C.failed(r.score, r.threshold)}</Alert>
-        <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">
-          {[C.attemptsLeft(r.attemptsLeft), r.nextAt ? C.nextAttemptAt(r.nextAt) : ""].filter(Boolean).join(" ")}
-        </p>
-        <div>
-          <Button variant="outline" disabled={busy || r.attemptsLeft === 0} onClick={() => void start()}>
-            {C.retryTest}
-          </Button>
-        </div>
+        {mayTake ? (
+          <>
+            <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">
+              {[C.attemptsLeft(r.attemptsLeft), r.nextAt ? C.nextAttemptAt(r.nextAt) : ""].filter(Boolean).join(" ")}
+            </p>
+            <div>
+              <Button variant="outline" disabled={busy || r.attemptsLeft === 0} onClick={() => void start()}>
+                {C.retryTest}
+              </Button>
+            </div>
+          </>
+        ) : null}
         {list}
       </div>
     );
@@ -898,11 +912,13 @@ function TestBody({
           </p>
         ) : null}
         {error ? <Alert variant="danger">{error}</Alert> : null}
-        <div>
-          <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
-            {C.startTest}
-          </Button>
-        </div>
+        {mayTake ? (
+          <div>
+            <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
+              {C.startTest}
+            </Button>
+          </div>
+        ) : null}
         {/* EARS-23 — once the test is passed the rating stays here to see and replace, a later failed attempt included. */}
         {body.everPassed ? <LessonRating rating={rating} /> : null}
       </div>

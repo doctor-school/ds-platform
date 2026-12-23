@@ -118,7 +118,8 @@ export class UploadReconcileService {
     // A referenced object belongs to the domain now — the command committed and
     // the upload is no orphan. Clear the locator, delete NOTHING: deleting here
     // would blank a live cover, the worst outcome this sweep could produce.
-    if (await this.cleanup.isObjectReferenced(objectKey)) return true;
+    // Otherwise the claim has dropped the `files` row, if the object had one.
+    if (!(await this.cleanup.claimUnreferenced(objectKey))) return true;
 
     // Absence already acknowledged (e.g. the PUT itself failed) — nothing to do.
     if (!(await this.storage.exists(objectKey))) return true;

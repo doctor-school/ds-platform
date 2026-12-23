@@ -6,12 +6,17 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
-import * as dbSchema from "@ds/db";
-import { is } from "drizzle-orm";
-import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import type pg from "pg";
 import sharp from "sharp";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { AppModule } from "../../src/app.module.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
@@ -23,12 +28,16 @@ import { FILE_LINKS } from "../../src/files/index.js";
 import { RecordingsPlaybackService } from "../../src/recordings/recordings.playback.service.js";
 import { RecordingsProjectionService } from "../../src/recordings/recordings.projection.js";
 import { FakeObjectStorage, OBJECT_STORAGE } from "../../src/storage/index.js";
-import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
+import {
+  type CleanupJobInput,
+  MediaCleanupService,
+} from "../../src/taxonomy/media/media-cleanup.service.js";
 import { mediaSlotName } from "../../src/taxonomy/media/media-slot.registry.js";
 import { UploadReconcileService } from "../../src/taxonomy/media/upload-reconcile.service.js";
 import { SpeakerProjectionService } from "../../src/taxonomy/speaker-projection.service.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
+import { schemaFileLinks } from "../setup/file-links.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -43,8 +52,10 @@ interface Entity {
   name: string;
   path: string;
   table: string;
-  /** The multipart field. */
-  field: string;
+  /** The entity kind of its cleanup jobs. */
+  jobKind: CleanupJobInput["entityKind"];
+  /** The multipart field, also the slot of its cleanup jobs. */
+  field: CleanupJobInput["slot"];
   ref: string;
   link: string;
   kind: string;
@@ -57,6 +68,7 @@ const ENTITIES: readonly Entity[] = [
     name: "expert",
     path: "/v1/admin/experts",
     table: "experts",
+    jobKind: "expert",
     field: "photo",
     ref: "photo_ref",
     link: "photo_file_id",
@@ -68,6 +80,7 @@ const ENTITIES: readonly Entity[] = [
     name: "organisation",
     path: "/v1/admin/organisations",
     table: "organisations",
+    jobKind: "partner",
     field: "logo",
     ref: "logo_ref",
     link: "logo_file_id",
@@ -79,6 +92,7 @@ const ENTITIES: readonly Entity[] = [
     name: "project",
     path: "/v1/admin/projects",
     table: "projects",
+    jobKind: "project",
     field: "cover",
     ref: "cover_ref",
     link: "cover_file_id",
@@ -292,6 +306,63 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return rows;
     }
 
+    /**
+     * Replace (`key`) or clear (`null`) the file as the previous release does:
+     * the old key alone, and a cleanup job for the key it held.
+     */
+    async function writeAsPreviousRelease(
+      entity: Entity,
+      id: string,
+      key: string | null,
+    ): Promise<{ jobId: string; released: Media }> {
+      const released = await mediaOf(entity, id);
+      await pool.query(
+        `UPDATE ${entity.table} SET ${entity.ref} = $2 WHERE id = $1`,
+        [id, key],
+      );
+      const jobId = await cleanup.enqueue(app.get(DRIZZLE_DB), {
+        cleanupKind: key ? "replace" : "clear",
+        entityKind: entity.jobKind,
+        entityId: id,
+        slot: entity.field,
+        objectKey: released.storageKey!,
+      });
+      jobIds.push(jobId);
+      return { jobId, released };
+    }
+
+    async function jobState(jobId: string) {
+      const { rows } = await pool.query<{
+        status: string;
+        last_error: string | null;
+      }>(
+        "SELECT status::text, last_error::text FROM media_cleanup_jobs WHERE id = $1",
+        [jobId],
+      );
+      return rows[0]!;
+    }
+
+    /** Whether the object and its `files` row are there. */
+    async function stored(media: Media) {
+      return {
+        object: await storage.exists(media.storageKey!),
+        row: await fileExists(media.fileId!),
+      };
+    }
+
+    /** Let the upload reconcile see the locator of a finished request as due. */
+    async function reconcileUpload(idempotencyKey: string): Promise<void> {
+      await pool.query(
+        `UPDATE idempotency_keys
+            SET created_at = now() - interval '2 days',
+                lease_expires_at = CASE WHEN lease_expires_at IS NULL THEN NULL
+                                        ELSE now() - interval '2 days' END
+          WHERE key = $1`,
+        [idempotencyKey],
+      );
+      await app.get(UploadReconcileService).reconcileDueLocators();
+    }
+
     /** An object with its `files` row, made outside the upload commands. */
     async function storedFile(
       kind: string,
@@ -314,19 +385,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     }
 
     it("4606: FILE_LINKS shall name every column of the schema that links to files", () => {
-      const linking = new Set<string>();
-      for (const value of Object.values(dbSchema)) {
-        if (!is(value, PgTable)) continue;
-        const config = getTableConfig(value);
-        for (const foreignKey of config.foreignKeys) {
-          const { columns, foreignTable } = foreignKey.reference();
-          if (foreignTable !== dbSchema.files) continue;
-          for (const column of columns)
-            linking.add(`${config.name}.${column.name}`);
-        }
-      }
-      expect(linking.size).toBeGreaterThan(0);
-      expect(FILE_LINKS.map(mediaSlotName).sort()).toEqual([...linking].sort());
+      const linking = schemaFileLinks();
+      expect(linking.length).toBeGreaterThan(0);
+      expect(FILE_LINKS.map(mediaSlotName).sort()).toEqual(linking);
     });
 
     describe.each(ENTITIES)("$name", (entity) => {
@@ -430,6 +491,143 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         );
         expect((await mediaOf(entity, id)).fileId).toBeNull();
       });
+
+      it.each(["clear", "replace"] as const)(
+        "4606: after a %s by the previous release the worker shall delete the object and its file row",
+        async (change) => {
+          const { id } = await createWithFile(entity);
+          const { jobId, released } = await writeAsPreviousRelease(
+            entity,
+            id,
+            change === "clear" ? null : `test/4606/${randomUUID()}.webp`,
+          );
+          const current = await mediaOf(entity, id);
+          await cleanup.runDueJobs(100);
+          expect(await stored(released)).toEqual({ object: false, row: false });
+          expect((await jobState(jobId)).status).toBe("expired");
+          expect(await mediaOf(entity, id)).toEqual(current);
+        },
+      );
+
+      it("4606: the old key alone shall keep the object and its file row", async () => {
+        const { id } = await createWithFile(entity);
+        const media = await mediaOf(entity, id);
+        await pool.query(
+          `UPDATE ${entity.table} SET ${entity.link} = NULL WHERE id = $1`,
+          [id],
+        );
+        expect(await mediaOf(entity, id)).toMatchObject({
+          ref: media.storageKey,
+          fileId: null,
+        });
+        const jobId = await cleanup.enqueue(app.get(DRIZZLE_DB), {
+          cleanupKind: "replace",
+          entityKind: entity.jobKind,
+          entityId: id,
+          slot: entity.field,
+          objectKey: media.storageKey!,
+        });
+        jobIds.push(jobId);
+        await cleanup.runDueJobs(100);
+        expect(await stored(media)).toEqual({ object: true, row: true });
+        expect((await jobState(jobId)).last_error).toBe("still_referenced");
+      });
+    });
+
+    describe("the previous release cleared an expert's photo", () => {
+      const expert = ENTITIES[0]!;
+
+      it("4606: a file another entity still links to shall keep the object and the row", async () => {
+        const { id } = await createWithFile(expert);
+        const { fileId } = await mediaOf(expert, id);
+        const { rows } = await pool.query<{ id: string }>(
+          `INSERT INTO organisations (slug, title, logo_file_id) VALUES ($1, 'Общий файл', $2) RETURNING id`,
+          [`shared-${tag()}`, fileId],
+        );
+        rowsToDrop.push({ table: "organisations", id: rows[0]!.id });
+        const { jobId, released } = await writeAsPreviousRelease(
+          expert,
+          id,
+          null,
+        );
+        await cleanup.runDueJobs(100);
+        expect(await stored(released)).toEqual({ object: true, row: true });
+        expect((await jobState(jobId)).last_error).toBe("still_referenced");
+      });
+
+      it("4606: a link another transaction is setting shall keep the object and the row", async () => {
+        const { id } = await createWithFile(expert);
+        const { jobId, released } = await writeAsPreviousRelease(
+          expert,
+          id,
+          null,
+        );
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const { rows: linking } = await client.query<{
+            id: string;
+            pid: number;
+          }>(
+            `INSERT INTO organisations (slug, title, logo_file_id) VALUES ($1, 'Новая связь', $2)
+             RETURNING id, pg_backend_pid() AS pid`,
+            [`linking-${tag()}`, released.fileId],
+          );
+          rowsToDrop.push({ table: "organisations", id: linking[0]!.id });
+          const run = cleanup.runDueJobs(100);
+          // The worker must be waiting for this transaction before it commits.
+          await vi.waitFor(
+            async () => {
+              const { rowCount } = await pool.query(
+                "SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))",
+                [linking[0]!.pid],
+              );
+              expect(rowCount).toBe(1);
+            },
+            { timeout: 5_000, interval: 50 },
+          );
+          await client.query("COMMIT");
+          await run;
+        } finally {
+          await client.query("ROLLBACK");
+          client.release();
+        }
+        expect(await stored(released)).toEqual({ object: true, row: true });
+        expect((await jobState(jobId)).last_error).toBe("still_referenced");
+      });
+
+      it("4606: when the store refuses the delete, the retry shall finish it", async () => {
+        const { id } = await createWithFile(expert);
+        const { jobId, released } = await writeAsPreviousRelease(
+          expert,
+          id,
+          null,
+        );
+        const refusal = vi
+          .spyOn(storage, "delete")
+          .mockRejectedValue(new Error("the store is down"));
+        try {
+          await cleanup.runDueJobs(100);
+        } finally {
+          refusal.mockRestore();
+        }
+        // No row describes an object that a delete may already have reached.
+        expect(await stored(released)).toEqual({ object: true, row: false });
+        expect(await jobState(jobId)).toEqual({
+          status: "active",
+          last_error: "object_storage_unavailable",
+        });
+        await cleanup.runDueJobs(100);
+        expect(await stored(released)).toEqual({ object: false, row: false });
+        expect((await jobState(jobId)).status).toBe("expired");
+      });
+
+      it("4606: the upload reconcile shall delete the object and its file row", async () => {
+        const { id, idempotencyKey } = await createWithFile(expert);
+        const { released } = await writeAsPreviousRelease(expert, id, null);
+        await reconcileUpload(idempotencyKey);
+        expect(await stored(released)).toEqual({ object: false, row: false });
+      });
     });
 
     it("4606: neither sweep shall delete an object that only a file link still holds", async () => {
@@ -454,24 +652,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       jobIds.push(jobId);
       await cleanup.runDueJobs(100);
-      const { rows } = await pool.query(
-        "SELECT status::text, last_error::text FROM media_cleanup_jobs WHERE id = $1",
-        [jobId],
-      );
-      expect(rows[0]).toEqual({
+      expect(await jobState(jobId)).toEqual({
         status: "active",
         last_error: "still_referenced",
       });
 
-      await pool.query(
-        `UPDATE idempotency_keys
-            SET created_at = now() - interval '2 days',
-                lease_expires_at = CASE WHEN lease_expires_at IS NULL THEN NULL
-                                        ELSE now() - interval '2 days' END
-          WHERE key = $1`,
-        [idempotencyKey],
-      );
-      await app.get(UploadReconcileService).reconcileDueLocators();
+      await reconcileUpload(idempotencyKey);
       expect(await storage.exists(media.storageKey!)).toBe(true);
     });
 

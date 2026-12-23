@@ -23,8 +23,9 @@ Spec: ADR-0016 design §2.21 (`apps/docs/content/adr/0016-core-domain-model-desi
 ## What it does not own
 
 - The upload itself, the retained cleanup jobs and the two object sweeps:
-  `../taxonomy/README.md`. `files.storage_key` is registered in
-  `MediaSlotRegistry`, so no sweep deletes an object that a row describes.
+  `../taxonomy/README.md`. `MediaSlotRegistry` counts a `files` row as a
+  reference only while a `FILE_LINKS` column points at it. A sweep that is handed
+  the key of a row without links deletes the row first, then the object.
 - The keys of materials, feed cards and learning content, which are still text
   columns of their tables.
 
@@ -39,11 +40,15 @@ long as a rollback can start a release that knows only them:
   writes, between the migration and the switch to the new release and after a
   rollback. The file row a trigger makes has no size or checksum.
 
+When the older release replaces or clears a file, the trigger unlinks the old
+`files` row and that release enqueues the cleanup job. The worker of this release
+deletes the row and the object. The worker of the older release deletes only the
+object and leaves the row.
+
 This ends with the migration that drops the three keys (#4606), once the release
 with this module is live in production. It also drops the triggers and their
-function, deletes the `files` rows that no link points at (the older release
-leaves one behind when it replaces a file) and makes `size_bytes` and `checksum`
-required.
+function, deletes the `files` rows that no link points at (those the older
+worker left) and makes `size_bytes` and `checksum` required.
 
 ## The recording poster
 

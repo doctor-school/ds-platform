@@ -4,13 +4,14 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { is } from "drizzle-orm";
-import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
+import { PgDialect, PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as dbSchema from "@ds/db";
 import { AppModule } from "../../src/app.module.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { MediaSlotRegistry } from "../../src/taxonomy/media/media-slot.registry.js";
+import { schemaFileLinks } from "../setup/file-links.js";
 
 // #3572 — schema coverage of the ONE media-slot registry both sweeps' reference
 // predicate iterates. Every `*_ref` column in `packages/db/src/schema/` is a
@@ -98,6 +99,22 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         );
         expect(registered.has(name), `${name} is registered`).toBe(false);
       }
+    });
+
+    it("4606: every column of the schema that links to files shall keep the object of its file", () => {
+      const dialect = new PgDialect();
+      const conditions = app
+        .get(MediaSlotRegistry)
+        .references()
+        .filter((reference) => reference.table === dbSchema.files)
+        .map((reference) => dialect.sqlToQuery(reference.holds("key")).sql)
+        .join("\n");
+      const links = schemaFileLinks();
+      expect(links).toContain("organisations.logo_file_id");
+      const missing = links.filter(
+        (name) => !conditions.includes(`"${name.replace(".", '"."')}"`),
+      );
+      expect(missing).toEqual([]);
     });
 
     it("3572: the registry shall hold the file rows and the three taxonomy slots", () => {

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, not, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { DrizzleHandle, NewStoredFile } from "@ds/db";
 import {
@@ -28,6 +28,17 @@ export const FILE_LINKS: readonly AnyPgColumn[] = [
   projects.coverFileId,
   eventRecordings.posterFileId,
 ];
+
+/** The condition «some entity links to this file», for a query over `files`. */
+export function isFileLinked(): SQL {
+  return sql`(${sql.join(
+    FILE_LINKS.map(
+      (link) =>
+        sql`EXISTS (SELECT 1 FROM ${link.table} WHERE ${link} = ${files.id})`,
+    ),
+    sql` OR `,
+  )})`;
+}
 
 /** An object already in the store, as its row describes it. */
 export interface StoredUpload {
@@ -81,19 +92,7 @@ export class FilesService {
       .for("update");
     const [freed] = await tx
       .delete(files) // retained-data-ok: the row describes an object the cleanup job deletes (ADR-0016 design §2.21); the owner row is retained and its link change is a feature-010 ledger row
-      .where(
-        and(
-          eq(files.id, fileId),
-          ...FILE_LINKS.map((link) =>
-            notExists(
-              tx
-                .select({ hit: sql`1` })
-                .from(link.table)
-                .where(eq(link, fileId)),
-            ),
-          ),
-        ),
-      )
+      .where(and(eq(files.id, fileId), not(isFileLinked())))
       .returning({ storageKey: files.storageKey });
     return freed?.storageKey ?? null;
   }

@@ -3,7 +3,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { and, eq, lte, or, sql } from "drizzle-orm";
 import type { DrizzleHandle } from "@ds/db";
-import { mediaCleanupJobs, mediaEntityKind, mediaSlot } from "@ds/db";
+import { files, mediaCleanupJobs, mediaEntityKind, mediaSlot } from "@ds/db";
 import { DRIZZLE_DB } from "../../database/database.tokens.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../../storage/index.js";
 import { MediaSlotRegistry } from "./media-slot.registry.js";
@@ -112,11 +112,11 @@ export class MediaCleanupService {
   }
 
   /**
-   * Acquire → recheck references → delete every version/derivative → purge the
-   * CDN key → complete under the matching owner+epoch. Any provider failure
-   * records an ENUM-only error and leaves the job active for a later attempt:
-   * the obligation is never dropped, and the row never accumulates free-text
-   * provider output.
+   * Acquire → recheck references and drop the `files` row → delete every
+   * version/derivative → purge the CDN key → complete under the matching
+   * owner+epoch. Any provider failure records an ENUM-only error and leaves the
+   * job active for a later attempt: the obligation is never dropped, and the row
+   * never accumulates free-text provider output.
    */
   private async processOne(
     id: string,
@@ -150,7 +150,7 @@ export class MediaCleanupService {
     // Re-check every CURRENT media reference before deleting. An operator can
     // have re-pointed the row back at this key between enqueue and now; deleting
     // it then would break a live public projection.
-    if (await this.isObjectReferenced(objectKey)) {
+    if (!(await this.claimUnreferenced(objectKey))) {
       await this.recordFailure(id, nextEpoch, owner, "still_referenced");
       return false;
     }
@@ -206,10 +206,24 @@ export class MediaCleanupService {
   }
 
   /**
-   * Whether any current domain row still references `objectKey`, asked of
-   * every media slot in {@link MediaSlotRegistry}. The registry is the
-   * only list of slots: a slot absent from it is one whose live objects both
-   * sweeps delete after their window.
+   * Claim `objectKey` for deletion: `true` when nothing references the object,
+   * and then no `files` row describes it any more; `false` keeps both.
+   *
+   * The row goes in its own short transaction, BEFORE the object. A failed or
+   * interrupted object delete therefore leaves an object without a row, which
+   * the caller's job or upload locator still names, so the retry finishes it.
+   * The other order could leave a row that describes a missing object.
+   *
+   * The row lock closes the gap between the check and the delete. A transaction
+   * that is setting a link to the row holds a key-share lock on it, so the claim
+   * waits for that commit and then sees the link. A link set after the claim
+   * fails on its foreign key. A link that `FILE_LINKS` misses makes the delete
+   * fail on `RESTRICT`, before the object is touched.
+   *
+   * An upload that has not committed has no row to lock. The callers exclude
+   * it: a cleanup job names a key only after the request that uploaded it has
+   * committed, and the reconcile holds the stolen request lease, so the
+   * command's fenced completion fails and rolls its row back.
    *
    * PUBLIC because `UploadReconcileService` asks the same question about a
    * different handle (an upload locator rather than a cleanup job). Keeping ONE
@@ -217,9 +231,29 @@ export class MediaCleanupService {
    * sweep and forgotten in the other — which would let that sweep delete a live
    * object.
    */
-  async isObjectReferenced(objectKey: string): Promise<boolean> {
+  async claimUnreferenced(objectKey: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const described = eq(files.storageKey, objectKey);
+      await tx
+        .select({ id: files.id })
+        .from(files)
+        .where(described)
+        .for("update");
+      if (await this.isObjectReferenced(tx, objectKey)) return false;
+      await tx.delete(files).where(described); // retained-data-ok: the row describes an object the caller deletes next, and no entity links to it (ADR-0016 design §2.21)
+      return true;
+    });
+  }
+
+  /**
+   * Whether any current domain row still references `objectKey`, asked of
+   * every media slot in {@link MediaSlotRegistry}. The registry is the
+   * only list of slots: a slot absent from it is one whose live objects both
+   * sweeps delete after their window.
+   */
+  private async isObjectReferenced(tx: Tx, objectKey: string): Promise<boolean> {
     for (const slot of this.slots.references()) {
-      const [hit] = await this.db
+      const [hit] = await tx
         .select({ hit: sql<number>`1` })
         .from(slot.table)
         .where(slot.holds(objectKey))

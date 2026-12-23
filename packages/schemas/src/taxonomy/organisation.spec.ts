@@ -29,7 +29,6 @@ describe("032 organisation contract", () => {
         publicNameVisible: false,
         publicLogoVisible: true,
         catalogueHidden: true,
-        catalogueHidden: true,
       }),
     ).toEqual({
       title: "Фармкомпания",

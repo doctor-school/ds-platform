@@ -8,9 +8,10 @@
 // and of the experts catalogue; and the reads of one expert page (031) and of
 // two partner pages (032), each of which a spec can make fail.
 //
-// Two values of the session cookie stand for a refused one: `ended` (every read
-// answers 401) and `no-role` (the session is valid, and the signed-in reads of a
-// partner page answer 403).
+// Three values of the session cookie stand for one that is not good: `ended`
+// (every read answers 401), `no-role` (the session is valid, and the signed-in
+// reads of a partner page answer 403) and `unconfirmed` (the session read itself
+// answers 500). A partner read made to fail does so before it looks at the session.
 //
 // Every other path drops the connection, exactly what the tier's absent API
 // did before this double existed (a refused connection), so a server read of
@@ -218,9 +219,10 @@ function partnerAnswer(pathname, session) {
     ? (part ?? "organisation")
     : { events: "events", experts: "all-experts" }[part];
   if (!read || (isPublic && read === "events")) return null;
+  if (partnerFailures.has(read)) return [500];
   if (!isPublic && (session === null || session === "ended")) return [401];
   if (!isPublic && session === "no-role") return [403];
-  return partnerFailures.has(read) ? [500] : [200, reads[read]];
+  return [200, reads[read]];
 }
 
 createServer((req, res) => {
@@ -231,6 +233,7 @@ createServer((req, res) => {
     null;
   const signedIn = session !== null && session !== "ended";
   if (url.pathname === "/v1/auth/session") {
+    if (session === "unconfirmed") return json(res, 500, { status: 500 });
     if (!signedIn) return json(res, 401, { status: 401 });
     return json(res, 200, {
       sub: "00000000-0000-4000-8000-000000000001",

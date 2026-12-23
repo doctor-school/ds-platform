@@ -494,11 +494,11 @@ test.describe("032 the partner page against the session double", () => {
     };
     const guest = await content();
     expect(guest).toContain("Школа кардиологии");
-    expect(await content("ended")).toBe(guest);
-    expect(await content("no-role")).toBe(guest);
+    for (const session of ["ended", "no-role", "unconfirmed"])
+      expect(await content(session), session).toBe(guest);
     await request.put(fail("events"));
-    expect(await content("ended")).toBe(guest);
-    expect(await content("no-role")).toBe(guest);
+    for (const session of ["ended", "no-role", "unconfirmed"])
+      expect(await content(session), session).toBe(guest);
   });
 
   for (const { read, heading, failure, back, kept } of [
@@ -560,23 +560,29 @@ test.describe("032 the partner page against the session double", () => {
     });
   }
 
-  test("032 EARS-29: «Повторить» of the events after the session has ended opens the page of a guest", async ({
-    page,
-    request,
-  }) => {
-    await signIn(page);
-    await request.put(fail("events"));
-    await page.goto(PAGE);
-    const retry = region(page, EVENTS).getByRole("button", {
-      name: "Повторить",
-    });
-    await expect(retry).toBeVisible();
-    await signIn(page, "ended");
-    await retry.click();
-    await expect(region(page, GUEST_EXPERTS)).toBeVisible();
-    await expectHeadings(page, [PROJECTS, GUEST_EXPERTS]);
-    await expect(page.getByRole("main")).not.toContainText(/мероприят/i);
-  });
+  for (const { read, heading } of [
+    { read: "events", heading: EVENTS },
+    { read: "all-experts", heading: ALL_EXPERTS },
+  ])
+    for (const session of [undefined, "ended", "unconfirmed"])
+      test(`032 EARS-29: «Повторить» of «${read}», still failing, with ${session ? `the session «${session}»` : "no session"} opens the page of a guest`, async ({
+        page,
+        request,
+      }) => {
+        await signIn(page);
+        await request.put(fail(read));
+        await page.goto(PAGE);
+        const retry = region(page, heading).getByRole("button", {
+          name: "Повторить",
+        });
+        await expect(retry).toBeVisible();
+        if (session) await signIn(page, session);
+        else await page.setExtraHTTPHeaders({});
+        await retry.click();
+        await expect(region(page, GUEST_EXPERTS)).toBeVisible();
+        await expectHeadings(page, [PROJECTS, GUEST_EXPERTS]);
+        await expect(page.getByRole("main")).not.toContainText(/мероприят/i);
+      });
 
   test("032 EARS-15: a failed read of the organisation is the error page, not a 404, and «Повторить» opens the page", async ({
     page,

@@ -1,11 +1,11 @@
 "use server";
 
-import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { retryOrganisationEvents } from "@ds/events-storefront/organisation-events";
-import { type RawQueryRecord, forwardedSessionFrom } from "@ds/schemas";
+import type { ForwardedSession, RawQueryRecord } from "@ds/schemas";
 import { z } from "zod";
 
+import { confirmedSession } from "./confirmed-session";
 import { GuestAgain } from "./guest-again";
 import {
   ALL_EXPERTS,
@@ -19,8 +19,8 @@ import {
 /**
  * 032 EARS-18 (#5006) — «Повторить» of one section of the partner page reads
  * that section again and answers it alone. The input comes from the browser, so
- * it is parsed; what only a signed-in visitor may see is refused by its read,
- * and the page is then opened again as a guest's (EARS-29).
+ * it is parsed; a section for signed-in visitors is read only with a confirmed
+ * session, and otherwise the page is opened again as a guest's (EARS-29).
  */
 
 const InputSchema = z.object({
@@ -30,6 +30,13 @@ const InputSchema = z.object({
     z.union([z.string(), z.array(z.string())]).optional(),
   ),
 });
+
+async function forSignedIn(
+  answer: (session: ForwardedSession) => Promise<ReactNode>,
+): Promise<ReactNode> {
+  const session = await confirmedSession();
+  return session ? answer(session) : <GuestAgain />;
+}
 
 export async function retryProjects(
   slug: string,
@@ -64,14 +71,15 @@ export async function retryAllExperts(
   raw: RawQueryRecord,
 ): Promise<ReactNode> {
   const input = InputSchema.parse({ slug, raw });
-  const session = forwardedSessionFrom(await headers());
-  const read = await readPart(ALL_EXPERTS, input, session);
-  if (read === "guest") return <GuestAgain />;
-  return retriedPart({
-    ...input,
-    part: ALL_EXPERTS,
-    read,
-    retry: retryAllExperts.bind(null, input.slug, input.raw),
+  return forSignedIn(async (session) => {
+    const read = await readPart(ALL_EXPERTS, input, session);
+    if (read === "guest") return <GuestAgain />;
+    return retriedPart({
+      ...input,
+      part: ALL_EXPERTS,
+      read,
+      retry: retryAllExperts.bind(null, input.slug, input.raw),
+    });
   });
 }
 
@@ -80,9 +88,11 @@ export async function retryEvents(
   raw: RawQueryRecord,
 ): Promise<ReactNode> {
   const input = InputSchema.parse({ slug, raw });
-  return retryOrganisationEvents({
-    ...eventsProps(input),
-    retry: retryEvents.bind(null, input.slug, input.raw),
-    guest: <GuestAgain />,
-  });
+  return forSignedIn(() =>
+    retryOrganisationEvents({
+      ...eventsProps(input),
+      retry: retryEvents.bind(null, input.slug, input.raw),
+      guest: <GuestAgain />,
+    }),
+  );
 }

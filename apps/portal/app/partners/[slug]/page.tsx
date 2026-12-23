@@ -1,11 +1,9 @@
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import NextLink from "next/link";
 import { notFound } from "next/navigation";
 
 import type { paths } from "@ds/api-client";
-import { resolveServerAuth } from "@ds/auth-flow/server";
 import {
   ActionPlate,
   ExpertSectionSkeleton,
@@ -21,10 +19,10 @@ import {
   type PublicOrganisation,
   PublicOrganisationSchema,
   type RawQueryRecord,
-  forwardedSessionFrom,
 } from "@ds/schemas";
 
 import { requestOrigin } from "../../experts/request-origin";
+import { confirmedSession } from "./confirmed-session";
 import { partnerJsonLd, partnerMetadata } from "./partner-metadata";
 import {
   ALL_EXPERTS,
@@ -85,12 +83,11 @@ const readOrganisation = cache(
  * taken back when they refuse it.
  */
 async function readForSignedIn(slug: string, raw: RawQueryRecord) {
-  const requestHeaders = await headers();
-  const auth = await resolveServerAuth(requestHeaders);
-  if (auth.status === "guest") return null;
+  const session = await confirmedSession();
+  if (!session) return null;
   const [events, experts] = await Promise.all([
     readOrganisationEvents({ slug, raw }),
-    readPart(ALL_EXPERTS, { slug, raw }, forwardedSessionFrom(requestHeaders)),
+    readPart(ALL_EXPERTS, { slug, raw }, session),
   ]);
   return events === "guest" || experts === "guest" ? null : { events, experts };
 }

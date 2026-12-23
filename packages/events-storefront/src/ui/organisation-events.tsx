@@ -87,7 +87,11 @@ export function OrganisationEventsSection({
   return read.ok ? section : <BlockRetry retry={retry}>{section}</BlockRetry>;
 }
 
-/** The section read again by «Повторить»; `guest` — what stands for an ended session. */
+/**
+ * The section read again by «Повторить». The host confirms the session before it
+ * calls this, as before the first read: a failed read does not tell a guest from
+ * a signed-in visitor. `guest` — what stands for a session the read refuses.
+ */
 export async function retryOrganisationEvents(
   props: OrganisationEventsProps & { guest: ReactNode },
 ): Promise<ReactNode> {

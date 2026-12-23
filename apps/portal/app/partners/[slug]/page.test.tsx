@@ -334,6 +334,81 @@ describe("the partner page", () => {
     });
   }
 
+  describe.each([
+    ["is absent", "", 200],
+    ["has ended", "__Host-ds_session=sid", 401],
+    ["cannot be confirmed", "__Host-ds_session=sid", 500],
+  ] as const)("while the session %s", (_state, sent, confirmed) => {
+    const enter = () => {
+      cookie = sent;
+      answers["/v1/auth/session"] = [confirmed];
+    };
+    const signedInReads = () =>
+      asked.filter((path) => path.startsWith(`${SIGNED_IN}/`));
+
+    for (const [failure, breakReads] of [
+      [
+        "fail with 500",
+        () => {
+          answers[`${SIGNED_IN}/events`] = [500];
+          answers[`${SIGNED_IN}/experts`] = [500];
+        },
+      ],
+      [
+        "do not answer in time",
+        () => {
+          hanging = [`${SIGNED_IN}/events`, `${SIGNED_IN}/experts`];
+          vi.spyOn(AbortSignal, "timeout").mockImplementation(() =>
+            AbortSignal.abort(),
+          );
+        },
+      ],
+    ] as const) {
+      for (const query of [{}, { events: "15", experts: "20" }] as Record<
+        string,
+        string
+      >[]) {
+        it(`032 EARS-29: the page (${JSON.stringify(query)}) is a guest's when the signed-in reads ${failure}`, async () => {
+          const guest = markup((await open(query)).container);
+          expect(screen.queryByRole("alert")).toBeNull();
+          cleanup();
+          enter();
+          breakReads();
+          expect(markup((await open(query)).container)).toBe(guest);
+          expect(signedInReads()).toEqual([]);
+        });
+      }
+
+      for (const [name, retry] of [
+        ["events", retryEvents],
+        ["experts", retryAllExperts],
+      ] as const) {
+        it(`032 EARS-29: «Повторить» of the ${name} opens the page of a guest when the signed-in reads ${failure}`, async () => {
+          enter();
+          breakReads();
+          const { container } = render(<>{await retry("ortella", {})}</>);
+          expect(container).toBeEmptyDOMElement();
+          expect(refresh).toHaveBeenCalledTimes(1);
+          expect(signedInReads()).toEqual([]);
+        });
+      }
+    }
+  });
+
+  for (const [name, retry, title] of [
+    ["events", retryEvents, "Не удалось загрузить мероприятия"],
+    ["experts", retryAllExperts, "Не удалось загрузить экспертов"],
+  ] as const) {
+    it(`032 EARS-18: «Повторить» of the ${name} that fails again for a valid session keeps the failed section`, async () => {
+      signIn();
+      answers[`${SIGNED_IN}/${name}`] = [500];
+      render(<>{await retry("ortella", {})}</>);
+      expect(screen.getByRole("alert")).toHaveTextContent(title);
+      expect(screen.getByRole("button", { name: "Повторить" })).toBeVisible();
+      expect(refresh).not.toHaveBeenCalled();
+    });
+  }
+
   it("032 EARS-18: a retry refuses an address that is no slug", async () => {
     await expect(retryProjects("", {})).rejects.toThrow();
   });

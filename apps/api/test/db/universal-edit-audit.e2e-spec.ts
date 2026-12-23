@@ -67,6 +67,8 @@ const ALLOWLISTED_TABLES = [
   "media_cleanup_jobs",
   // ADR-0016 §2.20 (#4775) — the crosswalk row is itself the import's record.
   "migration_crosswalk",
+  // ADR-0016 §2.21 (#4606) — the owner row's link change is the audited fact.
+  "files",
 ] as const;
 
 interface LedgerRow {

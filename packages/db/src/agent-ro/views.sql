@@ -18,10 +18,10 @@
 -- manifest with it.
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, email_verified, phone_verified, record_status, deactivated_at, deleted_at, created_at, updated_at) ON public.users TO agent_ro_owner;
+  GRANT SELECT (id, email_verified, phone_verified, record_status, deactivated_at, deleted_at, created_at, updated_at, avatar_file_id) ON public.users TO agent_ro_owner;
   CREATE VIEW agent_ro.users AS
     SELECT id, email_verified, phone_verified, record_status, deactivated_at, deleted_at, created_at,
-           updated_at
+           updated_at, avatar_file_id
     FROM public.users;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.users is not re-created: %', SQLERRM;
@@ -49,10 +49,10 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, event_id, kind, provider, duration_sec, status, first_published_at, deleted_at, version, created_at, updated_at) ON public.event_recordings TO agent_ro_owner;
+  GRANT SELECT (id, event_id, kind, provider, duration_sec, status, first_published_at, deleted_at, version, created_at, updated_at, poster_file_id) ON public.event_recordings TO agent_ro_owner;
   CREATE VIEW agent_ro.event_recordings AS
     SELECT id, event_id, kind, provider, duration_sec, status, first_published_at, deleted_at,
-           version, created_at, updated_at
+           version, created_at, updated_at, poster_file_id
     FROM public.event_recordings;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.event_recordings is not re-created: %', SQLERRM;
@@ -257,10 +257,10 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, user_id, first_published_at, status, deleted_at, content_removed_at, version, created_at, updated_at) ON public.experts TO agent_ro_owner;
+  GRANT SELECT (id, user_id, first_published_at, status, deleted_at, content_removed_at, version, created_at, updated_at, photo_file_id) ON public.experts TO agent_ro_owner;
   CREATE VIEW agent_ro.experts AS
     SELECT id, user_id, first_published_at, status, deleted_at, content_removed_at, version,
-           created_at, updated_at
+           created_at, updated_at, photo_file_id
     FROM public.experts;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.experts is not re-created: %', SQLERRM;
@@ -312,6 +312,15 @@ DO $agent_ro$ BEGIN
     FROM public.feed_vk_call_months;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.feed_vk_call_months is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, kind, size_bytes, created_at) ON public.files TO agent_ro_owner;
+  CREATE VIEW agent_ro.files AS
+    SELECT id, kind, size_bytes, created_at
+    FROM public.files;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.files is not re-created: %', SQLERRM;
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
@@ -621,10 +630,10 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, public_name_visible, public_logo_visible, catalogue_hidden, med_organisation_id, first_published_at, status, deleted_at, version, created_at, updated_at) ON public.organisations TO agent_ro_owner;
+  GRANT SELECT (id, public_name_visible, public_logo_visible, catalogue_hidden, med_organisation_id, first_published_at, status, deleted_at, version, created_at, updated_at, logo_file_id) ON public.organisations TO agent_ro_owner;
   CREATE VIEW agent_ro.organisations AS
     SELECT id, public_name_visible, public_logo_visible, catalogue_hidden, med_organisation_id, first_published_at, status,
-           deleted_at, version, created_at, updated_at
+           deleted_at, version, created_at, updated_at, logo_file_id
     FROM public.organisations;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.organisations is not re-created: %', SQLERRM;
@@ -743,10 +752,10 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, legacy_kind, stage, show_on_home, display_position, default_audience, first_published_at, status, deleted_at, version, created_at, updated_at) ON public.projects TO agent_ro_owner;
+  GRANT SELECT (id, legacy_kind, stage, show_on_home, display_position, default_audience, first_published_at, status, deleted_at, version, created_at, updated_at, cover_file_id) ON public.projects TO agent_ro_owner;
   CREATE VIEW agent_ro.projects AS
     SELECT id, legacy_kind, stage, show_on_home, display_position, default_audience,
-           first_published_at, status, deleted_at, version, created_at, updated_at
+           first_published_at, status, deleted_at, version, created_at, updated_at, cover_file_id
     FROM public.projects;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.projects is not re-created: %', SQLERRM;

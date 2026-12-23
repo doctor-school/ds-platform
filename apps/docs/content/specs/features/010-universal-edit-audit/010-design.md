@@ -144,6 +144,7 @@ Inherited invariants: append-only enforcement trigger (UPDATE/DELETE on any ledg
    - `idempotency_keys` — technical request-dedup cache, no domain truth;
    - `presence_beats` — append-only telemetry stream, itself an event log; auditing would duplicate the stream 1:1 with no WHO/WHAT gain;
    - `migration_crosswalk` — the old-platform migration's provenance crosswalk (ADR-0016 design §2.20): the writer is always a migration run, so its ledger rows carried no actor; never re-pointed (a merge is recorded in the audited `merge_log`), each row already the record of its import — source key, target row, first and last run time. Accepted loss: a manual SQL correction of a row leaves no trace. `merge_log`, `merge_candidates`, `value_crosswalk` and `old_platform_people` stay audited: they hold decisions or consent evidence.
+   - `files` — the stored files (ADR-0016 design §2.21): a row describes one object and is written only together with the link of its owner row, whose audited change records who set or replaced the file; the storage key and source address of an old upload can hold a person's name.
 4. Any table in (1) missing from (2)∪(3) ⇒ red, listing the offenders — a new table cannot ship unaudited _silently_; allowlisting it is a visible, reviewed, rationale-carrying diff.
 
 ```mermaid

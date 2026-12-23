@@ -60,3 +60,24 @@ describe("DisclosureSummary (#2180, canvas ds-shell.dc.html line 43)", () => {
     expect(screen.getByLabelText("Menu")).toHaveClass("ml-auto", "text-xl");
   });
 });
+
+describe("DisclosureSummary variant=text (051 EARS-3)", () => {
+  it("051 EARS-3: a line of text with a 44px target, a hover and a focus cue, and no chip surface", () => {
+    render(
+      <details>
+        <DisclosureSummary variant="text">Как скрыть эфир?</DisclosureSummary>
+      </details>,
+    );
+    const summary = screen.getByText("Как скрыть эфир?").closest("summary")!;
+    expect(summary).toHaveClass(
+      "min-h-11",
+      "cursor-pointer",
+      "hover:underline",
+      "focus-visible:shadow-focus",
+      "list-none",
+    );
+    expect(summary).not.toHaveClass("text-xl");
+    expect(summary.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(summary).toHaveTextContent(/^Как скрыть эфир\?$/);
+  });
+});

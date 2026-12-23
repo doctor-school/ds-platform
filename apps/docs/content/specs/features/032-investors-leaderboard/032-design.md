@@ -1,11 +1,11 @@
 ---
-title: "032 — Organization registry and its admin (Design, slice 1)"
-description: "Where the organization registry lives, the absorbing migration of feature-012 partners into organisations, the role reference book and the role-set storage, the display rules on the existing public partner reads, the public partner count, the duplicate hint, the organization and role lifecycles, the endpoints, the capability owner, the approved-non-canvas admin composition and the delivery slices."
+title: "032 — Organization registry, partners catalogue and partner page (Design, slices 1 and 2)"
+description: "Where the organization registry lives, the absorbing migration of feature-012 partners into organisations, the role reference book and the role-set storage, the display rules on the existing public partner reads, the public partner count, the duplicate hint, the organization and role lifecycles, the endpoints, the capability owner, the approved-non-canvas admin composition and the delivery slices. Slice 2: the public reads of the partner page and the catalogue, addresses, block placement, list settings, metadata and slices."
 slug: 032-organization-registry
 lang: en
 ---
 
-# 032 — Organization registry and its admin (Design, slice 1)
+# 032 — Organization registry, partners catalogue and partner page (Design, slices 1 and 2)
 
 Requirements: [`032-requirements-en.md`](./032-requirements-en.md) · PRD: [`032-product.md`](./032-product.md) · Domain: ADR-0016 §2 / design §2.3 (organisation), §8 (storefront ownership), §9 (absorb, never rewrite) · Absorbed vertical: [`012-design.md`](../012-content-taxonomy/012-design.md) (partners, lifecycle, impact preview, media) · Access: [`047-design.md`](../047-staff-access/047-design.md) (`platform_admin`, admin session).
 
@@ -19,7 +19,7 @@ Requirements: [`032-requirements-en.md`](./032-requirements-en.md) · PRD: [`032
 
 ### Capability owner (ADR-0013 §A1)
 
-`apps/docs/content/specs/product/two-site-ia/capability-ownership.md` has no organisation row today. Slice 1 has no cross-front UI — the admin is one app, and the Academy home renders a number — so the owner is the backend contract: **`packages/schemas` (`taxonomy/organisation*.ts`) + `apps/api/src/taxonomy/organisations*`**. The first implementation PR adds the row «Organisation registry» naming that owner, `academy` as the only storefront, and the doctor column «none (ADR-0016 §8)». The late slice's public investor page adds its own shared-package row when it exists.
+`apps/docs/content/specs/product/two-site-ia/capability-ownership.md` has no organisation row today. Slice 1 has no cross-front UI — the admin is one app, and the Academy home renders a number — so the owner is the backend contract: **`packages/schemas` (`taxonomy/organisation*.ts`) + `apps/api/src/taxonomy/organisations*`**. The first implementation PR adds the row «Organisation registry» naming that owner, `academy` as the only storefront, and the doctor column «none (ADR-0016 §8)». Slice 2 adds the row of its page blocks («Slice 2» below).
 
 No stub package is graduated.
 
@@ -173,3 +173,119 @@ flowchart LR
 
 - **Registry and roles** goes first: the migration, the renamed module and the replaced admin section must ship together — a release with the rename but without the admin section would leave the operator with no way to edit partners.
 - The other three depend only on it and can run in parallel; the **Admin browser journey** (V-8) closes the slice and waits on Registry and roles, Lifecycle and Find and dedupe. 030 slice 1 (project ↔ organisation panel) and 029 (home count line) depend on «Registry and roles» and «Public projections» respectively.
+
+# Slice 2 — the partners catalogue and the partner page
+
+Builds on [`050-design.md`](../050-list-module/050-design.md) (list module), [`030-design.md`](../030-projects-catalog-and-page/030-design.md) (public project, project card) and, as the pattern to follow, [`031-design.md`](../031-experts-catalog-and-page/031-design.md).
+
+**On hold until [#4985](https://github.com/doctor-school/ds-platform/issues/4985):** the events of the partner page, its experts (they come from the events too), the event number on a card, the link on the event page. The design below names no read, field or block for them.
+
+## Lead decisions (2026-12-23)
+
+| #   | Decision                                                                                     | Reason                                                                                                                |
+| --- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| P1  | The page ships first; the catalogue and the links from projects follow, in either order      | a link never leads to a page that is not there                                                                        |
+| P2  | The catalogue counts what it lists; the header has no number; the home keeps EARS-12         | the number says how many cards there are to look through, and a larger one would give away that hidden partners exist |
+| P3  | The name is always written, with a logo too                                                  | a logo alone does not tell a stranger what the company is called                                                      |
+| P4  | No link to the organization's own site; both pages end with «Стать инвестором»               | the pages lead on inside the Academy                                                                                  |
+| P5  | One display condition for the page, the catalogue and every name on a project                | a name that is shown always has a page, so a link needs no check of its own                                           |
+| P6  | Projects on the partner page are paged, 6 and then 12, and their cards carry no partner line | as on the approved canvas                                                                                             |
+
+## Addresses
+
+No migration. `organisations.slug` exists, is unique over every retained row, system-generated and permanent (slice 1, 012 authoring contract), so hiding, retiring and restoring an organization keeps its address. `description`, `public_name_visible` and `public_logo_visible` exist too, and the links are indexed by organization and by role.
+
+The public reads stand under `/v1/public/organisations`, where the static route `count` (EARS-12) already is. It wins over `{slug}`, so the slug generator refuses `count` for an organization from the first slice on.
+
+## Public reads
+
+| Read                                                  | State     | Answer                                                                                                                                                                                     |
+| ----------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/public/organisations/{slug}`                 | new, S2.1 | `{ slug, title, logoUrl, roles: string[], description }`                                                                                                                                   |
+| `GET /v1/public/organisations/{slug}/projects?limit=` | new, S2.1 | `{ data: PublicProjectCatalogItem[], total }`; `limit` 1–1000, default 6                                                                                                                   |
+| `GET /v1/public/organisations`                        | new, S2.2 | `{ data, total, listTotal, facets }` of 050 EARS-19; the item is the organization above plus `projectCount`; the facet is `role`, its value the role's slug and its label the role's title |
+
+- All are anonymous, follow `experts.public.controller.ts` (`@Public()`, `@Authz({ access: "public" })`, `Cache-Control: public, max-age=30`) and have Zod contracts in `packages/schemas/src/taxonomy/`. `max-age=30` is the delay EARS-26 allows between a change and the next read.
+- **One condition.** `organisationPubliclyDisplayed` and `publicOrganisationColumns` of `organisation-public-display.ts` serve all three; both `{slug}` reads check it first and answer everything else with the same `404 RESOURCE_NOT_FOUND`. `websiteUrl`, the display rules and the id are not in any answer.
+- **Roles** are the active ones, by title.
+- **Projects.** `projectPubliclyVisible` (`project-public-visibility.ts`) and an active `project_organisations` link in any role, distinct by project, in the catalogue's order. The card items are built by the method of `public-projects.service.ts` that builds the catalogue's. `projectCount` is the same condition counted in one grouped query for the organizations on the screen, so the number of queries does not depend on the number of cards.
+- **Order of the list:** `first_published_at`, then title, then id.
+- The older `GET /v1/public/partners/{idOrSlug}/projects` and `GET /v1/public/projects/{idOrSlug}/partners` (EARS-5) keep their shapes. They answer cursor pages of summaries, not cards, and slice 2 does not read them.
+
+## Pages
+
+```mermaid
+flowchart LR
+  K["project card<br/>partner name (S2.3)"] --> E["/partners/{slug}"]
+  P["project page<br/>organization names (S2.3)"] --> E
+  M["menu, footer (S2.2)"] --> C["/partners (S2.2)"]
+  C --> E
+  E -.->|"breadcrumb, «Все партнёры» (S2.2)"| C
+  E --> J["/projects/{slug}"]
+  E --> I["/investors"]
+  C --> I
+```
+
+- **Routes and 404.** `apps/portal/app/partners/[slug]/page.tsx` and `apps/portal/app/partners/(catalog)/page.tsx`, as in `experts/`: rendered per request, the organization is read first, `notFound()` on `404`; no `loading.tsx` stands above `[slug]`, or it would send `200` before the read answers. A failed read of the organization is the site's error page, not a `404`.
+- **Section.** Projects are read on their own, with their own skeleton, failure text and retry.
+- **Page length in the address.** The page is to hold several sections that page on their own once the hold is lifted. `PagedSection` and `readShownCount` know one `count` per page today; they gain a key per section (050 EARS-21 as amended on 2026-12-23), and this section takes `projects`.
+- **Menu and footer** take one added entry of `ITEMS` in `apps/portal/lib/navigation-model.ts`, after «Эксперты», as on `design-source/ds-shell.dc.html`.
+- **doctor.school** gets no route: its catch-all answers `404`.
+
+## Where the blocks live
+
+| Block                                               | Owner                                                                                                                                                                                  |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header of the partner page, card of an organization | `packages/design-system/src/blocks/` — a new registry row «Partner page blocks (032)», built from `design-source/academy-partner.dc.html` and `design-source/academy-partners.dc.html` |
+| Logo or two-letter mark                             | one unit beside the card, used by the card and the header; the logo has an empty `alt`, because the name stands next to it                                                             |
+| Project card                                        | `FeedCard`, `kind: "project"`; `projectFeedCard` leaves the partner line out on the partner page                                                                                       |
+| Section frame, skeleton, retry                      | `ExpertSection` family of `expert-sections.tsx`, taken as it is or renamed to a neutral name, never copied                                                                             |
+| Closing block, invitation, empty list               | `ActionPlate` in `action-plate.tsx`                                                                                                                                                    |
+| Search, facet, chips, count, paging, states         | `@ds/listing` (050)                                                                                                                                                                    |
+
+## The catalogue's settings
+
+| Setting          | Value                                                                  |
+| ---------------- | ---------------------------------------------------------------------- |
+| `path`, `layout` | `/partners`, `top`                                                     |
+| `search`         | «Название», «Поиск по названию»; the name                              |
+| `facets`         | `role`, kind `pick`: «Роль», «Все роли», «Добавить роль», «Найти роль» |
+| `size`           | 24 first, 24 more                                                      |
+| `renderItem`     | the organization card, three, two or one in a row                      |
+| Count line       | «Всего: 62 партнёра», «Найдено: 3 партнёра»                            |
+
+## Links from projects (S2.3)
+
+`investor` of the catalogue item and every entry of `organisations` of the project read gain `slug` (030 «Amendment — 2026-12-23»). They are projected by the condition of the page itself, so a name in the answer always has a page.
+
+The project card stops being one `<a>`: the card is a container, the project's title is the link whose hit area covers the card, and the partner's name is a second link lying above that area, never inside the first. The resting look does not change. Where the card shows no partner, it has one link, as today. The card is drawn in the projects catalogue, on the Academy home, on `/apply` (033 EARS-21) and on the partner page; the first three carry the link.
+
+The response schemas are strict: a storefront that does not know `slug` refuses the whole answer. The field and its readers therefore ship in one pull request, and the API and the storefront in one release.
+
+## Metadata
+
+| Field           | Partner page                                                                | Catalogue                 |
+| --------------- | --------------------------------------------------------------------------- | ------------------------- |
+| Title           | the name                                                                    | «Партнёры»                |
+| Description     | the description; without one, the roles; with neither the field is left out | the lead of the page      |
+| Canonical       | `/partners/{slug}`, without the lengths                                     | `/partners` (050 EARS-11) |
+| Open Graph      | type `website`, title, description, address                                 | the same                  |
+| Structured data | `Organization`: `name`, and `description` when filled                       | none                      |
+
+The logo is in none of them: its address is signed when it is read and expires (031 D5). Structured data has no `url`: there it means the organization's own site, which the page does not name. Its text is serialised with `<` escaped.
+
+## Slices
+
+|                          | S2.1 — the partner page                                                     | S2.2 — the catalogue                                                                         | S2.3 — the links                               |
+| ------------------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| EARS                     | 15–18; «Стать инвестором» of 19; 20, 26–28 for the page                     | 21–23, 25; the rest of 19; 20, 26–28 for the catalogue                                       | 24; 030 as amended                             |
+| API                      | the two `{slug}` reads, the refused slug                                    | the list read                                                                                | `slug` in two answers of 030                   |
+| UI                       | route, header, projects, closing block, metadata; the key of `PagedSection` | route, settings, card, closing block, menu, footer, the links from the page to the catalogue | project card, «Организации в проекте»          |
+| Blocked by               | —                                                                           | S2.1                                                                                         | S2.1                                           |
+| Key journey (`@journey`) | —                                                                           | «A visitor finds a partner by role and name»                                                 | «A visitor goes from a project to its partner» |
+
+A key action enters the regression register (tech spec 2026-09-08 §6.7) under the next free Academy number in the pull request of its slice.
+
+**Not a blocker: #3493.** Retiring and restoring an organization in the admin is not built yet. The operator can already take a page down by switching off «Показывать название публично» (EARS-1), so the pages do not wait for it, as 031 had to wait for its own. The retire half of EARS-26 is proved in #3493 if it lands later.
+
+Golden seed: organizations with a name and a role only, with two roles, with a hidden logo, with a hidden name, with a name of 160 characters, with 0, 1 and 14 public projects; 62 published organizations for the catalogue.

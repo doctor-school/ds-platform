@@ -241,7 +241,7 @@ function syncToRemote() {
 // Run a `docker compose <sub...>` invocation against the active recipe. The
 // SSH recipe runs against the already-synced remote dir (see syncToRemote —
 // only up/reset-db re-sync); if it is missing, `cd` fails with a clear error.
-function compose(sub, { tty = false } = {}) {
+export function compose(sub, { tty = false } = {}) {
   const { sshHost, remoteDir, useSudo, hasOverride, overrideFile, serviceEnv } =
     cfg();
   if (sshHost) {
@@ -672,7 +672,7 @@ function cmdResetDb() {
 // Compose vars referenced without a default — `${VAR}`, not `${VAR:-x}` /
 // `${VAR-x}` / `${VAR:?x}` — are the required ones. Parsed from the contract so
 // the list tracks compose.core.yml automatically (no hardcoded secret names).
-function requiredComposeVars() {
+export function requiredComposeVars() {
   const text = readFileSync(join(STAND_DIR, "compose.core.yml"), "utf8");
   const required = new Set();
   for (const m of text.matchAll(

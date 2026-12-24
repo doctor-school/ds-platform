@@ -330,7 +330,7 @@ describe("route-mount-lint", () => {
     expect(stderr).toContain("glob row");
   });
 
-  it("4824: green — `module` reached directly, through `@/` and through a workspace package's `dist` export, an exception with its reason, `—` on a page that imports only the module's types and error state → exit 0", () => {
+  it("4824: green — `module` reached directly, through `@/` and through a workspace package's `dist` export, an exception with its reason on a page that only pages a section, `—` on a page that imports only the module's types and error state → exit 0", () => {
     const { code, stdout } = runGuard(GUARD, dir("green-list"), {
       env: TREE_ONLY,
     });
@@ -338,12 +338,12 @@ describe("route-mount-lint", () => {
     expect(stdout).toContain("3 on the list module, 1 exception(s)");
   });
 
-  it("4824: red — a missing or unknown `list` value, an exception without a reason, `module` that reaches no list, `—` that reaches one, a layout with a list → exit 1", () => {
+  it("4824: red — a missing or unknown `list` value, an exception without a reason, `module` that reaches no list, `—` that reaches one, an exception whose page mounts `PublicList`, a layout with a list → exit 1", () => {
     const { code, stderr } = runGuard(GUARD, dir("red-list"), {
       env: TREE_ONLY,
     });
     expect(code).toBe(1);
-    expect(stderr).toContain("7 finding(s)");
+    expect(stderr).toContain("8 finding(s)");
     for (const [file, finding] of [
       ["short/page.tsx", "no `list` value"],
       ["missing/page.tsx", "no `list` value"],
@@ -354,6 +354,7 @@ describe("route-mount-lint", () => {
         "undeclared/page.tsx",
         "declared `—`, but packages/feed/src/feed.tsx imports `PagedSection`",
       ],
+      ["stale/page.tsx", "a stale exception"],
       ["layout.tsx", "a layout row takes `—`"],
     ])
       expect(stderr).toContain(`\`apps/portal/app/${file}\`: ${finding}`);

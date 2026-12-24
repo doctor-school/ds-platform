@@ -104,8 +104,17 @@ export class MediaCleanupService {
 
     let completed = 0;
     for (const job of due) {
-      if (await this.processOne(job.id, job.leaseEpoch, owner, now)) {
-        completed += 1;
+      try {
+        if (await this.processOne(job.id, job.leaseEpoch, owner, now)) {
+          completed += 1;
+        }
+      } catch (err) {
+        // One job must not stop the rest of the batch.
+        this.logger.warn(
+          `media cleanup job ${job.id} failed; retrying later: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
       }
     }
     return completed;
@@ -150,7 +159,16 @@ export class MediaCleanupService {
     // Re-check every CURRENT media reference before deleting. An operator can
     // have re-pointed the row back at this key between enqueue and now; deleting
     // it then would break a live public projection.
-    if (!(await this.claimUnreferenced(objectKey))) {
+    let unreferenced: boolean;
+    try {
+      unreferenced = await this.claimUnreferenced(objectKey);
+    } catch (err) {
+      // Give the job back now, not when its lease lapses. `last_error` names
+      // provider failures only; the caller logs this one.
+      await this.recordFailure(id, nextEpoch, owner, null);
+      throw err;
+    }
+    if (!unreferenced) {
       await this.recordFailure(id, nextEpoch, owner, "still_referenced");
       return false;
     }
@@ -220,10 +238,18 @@ export class MediaCleanupService {
    * fails on its foreign key. A link that `FILE_LINKS` misses makes the delete
    * fail on `RESTRICT`, before the object is touched.
    *
-   * An upload that has not committed has no row to lock. The callers exclude
-   * it: a cleanup job names a key only after the request that uploaded it has
-   * committed, and the reconcile holds the stolen request lease, so the
-   * command's fenced completion fails and rolls its row back.
+   * An upload that has not committed has no row to lock. For a key made of the
+   * request (`IdempotencyService.objectKeyFor`) the callers exclude it: a
+   * cleanup job names it only after that request has committed, and the
+   * reconcile holds the stolen request lease, so the command's fenced
+   * completion fails and rolls its row back.
+   *
+   * A key made of the content comes back with the same content, so an open job
+   * can name the key of a new upload. The files import
+   * (`old-platform-migration/files/`) refuses to run then. The preview of a
+   * Telegram post (`materials/telegram/telegram-preview.service.ts`) does not
+   * check: a preview that changes and changes back before its job has run loses
+   * its object if the claim falls between its upload and its commit (`DEBT.md`).
    *
    * PUBLIC because `UploadReconcileService` asks the same question about a
    * different handle (an upload locator rather than a cleanup job). Keeping ONE
@@ -267,7 +293,11 @@ export class MediaCleanupService {
     id: string,
     epoch: number,
     owner: string,
-    error: "object_storage_unavailable" | "cdn_unavailable" | "still_referenced",
+    error:
+      | "object_storage_unavailable"
+      | "cdn_unavailable"
+      | "still_referenced"
+      | null,
   ): Promise<void> {
     await this.db
       .update(mediaCleanupJobs)

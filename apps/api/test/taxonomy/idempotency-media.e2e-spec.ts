@@ -560,6 +560,70 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
+    it("012 EARS-1: when one job's check fails, the worker shall record it, leave that job open and go on with the batch", async () => {
+      const keys = [0, 1].map(
+        () => `taxonomy/projects/covers/${randomUUID()}.webp`,
+      );
+      const ids: string[] = [];
+      for (const objectKey of keys) {
+        await storage.put({
+          key: objectKey,
+          body: Buffer.from("released bytes"),
+          contentType: "image/webp",
+        });
+        ids.push(
+          await cleanup.enqueue(db, {
+            cleanupKind: "replace",
+            entityKind: "project",
+            entityId: randomUUID(),
+            slot: "cover",
+            objectKey,
+          }),
+        );
+      }
+      createdJobIds.push(...ids);
+      // The batch has no order: whichever job comes first fails.
+      const failed: string[] = [];
+      const claim = cleanup.claimUnreferenced.bind(cleanup);
+      const spy = vi
+        .spyOn(cleanup, "claimUnreferenced")
+        .mockImplementation(async (objectKey) => {
+          if (failed.length === 0 && keys.includes(objectKey)) {
+            failed.push(objectKey);
+            throw new Error("the database refused the claim");
+          }
+          return claim(objectKey);
+        });
+      try {
+        expect(await cleanup.runDueJobs()).toBeGreaterThanOrEqual(1);
+      } finally {
+        spy.mockRestore();
+      }
+      const [kept] = failed;
+      const done = keys.find((k) => k !== kept)!;
+      expect(await storage.exists(kept!)).toBe(true);
+      expect(await storage.exists(done)).toBe(false);
+      const { rows } = await pool.query(
+        `SELECT object_key, status, execution_state, lease_owner
+           FROM media_cleanup_jobs WHERE id = ANY($1::uuid[]) ORDER BY object_key NULLS LAST`,
+        [ids],
+      );
+      expect(rows).toEqual([
+        {
+          object_key: kept,
+          status: "active",
+          execution_state: "pending",
+          lease_owner: null,
+        },
+        {
+          object_key: null,
+          status: "expired",
+          execution_state: "completed",
+          lease_owner: null,
+        },
+      ]);
+    });
+
     it("012 EARS-17: the quiescent reconciler shall reclaim an unreferenced upload and clear its locator, and never touch a referenced one", async () => {
       // (a) An ORPHAN: a record that uploaded its canonical object and then ended
       // in a stored refusal, so no domain row ever referenced the bytes. Built

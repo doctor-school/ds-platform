@@ -1,21 +1,30 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { request } from "node:http";
-import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import {
   CLOUD_ENV_MARKER,
   assertCloudEnv,
-  parseEnv,
   renderCloudEnv,
   setEnvValues,
   startAptRelay,
 } from "../../dev/cloud.mjs";
+import { parseEnv } from "../../dev/run.mjs";
 
 /**
  * Unit cover for `tools/dev/cloud.mjs` (#5044): the env file it generates and
- * the refusal to touch one it did not. The stand itself is proven live.
+ * the refusal of one that is not its own or names another stand (#5070). The
+ * stand itself is proven live.
  */
 const REPO_ROOT = resolve(__dirname, "..", "..", "..");
 const template = readFileSync(
@@ -76,15 +85,103 @@ describe("renderCloudEnv()", () => {
 });
 
 describe("assertCloudEnv()", () => {
+  const check = (text: string, shell = {}) =>
+    assertCloudEnv(text, "/state/.env.local", { template, shell });
+  const withValues = (values: Record<string, string>) =>
+    setEnvValues(render(), values);
+
   it("accepts a file this command generated", () => {
     expect(render().startsWith(CLOUD_ENV_MARKER)).toBe(true);
-    expect(() => assertCloudEnv(render(), "x")).not.toThrow();
+    expect(() => check(render())).not.toThrow();
   });
 
   it("refuses a developer's own file", () => {
-    expect(() => assertCloudEnv("DEV_SSH_HOST=box\n", "x")).toThrow(
-      /was not generated/,
+    expect(() => check("DEV_SSH_HOST=box\n")).toThrow(/was not generated/);
+  });
+
+  it.each([
+    ["DEV_SSH_HOST", "box"],
+    ["DEV_SSH_HOST", "localhost"],
+    ["DOCKER_HOST", "ssh://box"],
+    ["DATABASE_URL", "postgres://ds:pw@box:5432/ds_dev"],
+    ["DATABASE_URL", '"postgres://ds:pw@box:5432/ds_dev"'],
+    ["DATABASE_URL", "postgres://ds:pw@localhost,box:5432/ds_dev"],
+    ["IDP_ISSUER", "http://box:9080"],
+    ["IDP_EXTERNAL_DOMAIN", "box"],
+    ["S3_ENDPOINT", "http://localhost.example.test:9000"],
+    ["MAILER_SMTP_HOST", "box:1025"],
+  ])("refuses a generated file with %s=%s, by name only", (name, value) => {
+    let message = "";
+    try {
+      check(withValues({ [name]: value }));
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toMatch(/another machine/);
+    expect(message).toContain(name);
+    expect(message).not.toContain("pw");
+  });
+
+  it("refuses a host the shell supplies for a name the file leaves empty", () => {
+    expect(() => check(render(), { DOCKER_HOST: "tcp://box:2375" })).toThrow(
+      /DOCKER_HOST/,
     );
+    const noDatabase = render().replace(/^DATABASE_URL=.*\n/m, "");
+    expect(() =>
+      check(noDatabase, { DATABASE_URL: "postgres://ds:pw@box/ds_dev" }),
+    ).toThrow(/DATABASE_URL/);
+  });
+
+  it("lets a local socket and a value the file overrides pass", () => {
+    expect(() =>
+      check(render(), {
+        DOCKER_HOST: "unix:///var/run/docker.sock",
+        DATABASE_URL: "postgres://ds:pw@box/ds_dev",
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("dev:cloud start", () => {
+  it.each([
+    ["a foreign env file", () => "DEV_SSH_HOST=box\n", /was not generated/],
+    [
+      "a generated env file that names a remote stand",
+      () => setEnvValues(render(), { DEV_SSH_HOST: "box" }),
+      /another machine.*DEV_SSH_HOST/,
+    ],
+  ])("refuses %s before it touches Docker", (_case, text, message) => {
+    const dir = mkdtempSync(join(tmpdir(), "dev-cloud-"));
+    try {
+      const file = join(dir, ".env.local");
+      writeFileSync(file, text());
+      // Stand-ins ahead of the real commands: each leaves a file when called.
+      for (const name of ["docker", "dockerd", "ssh"])
+        writeFileSync(
+          join(dir, name),
+          `#!/bin/sh\n: > "${join(dir, `${name}.called`)}"\nexit 1\n`,
+          { mode: 0o755 },
+        );
+      const before = readdirSync(dir).sort();
+      const r = spawnSync(
+        process.execPath,
+        [join(REPO_ROOT, "tools/dev/cloud.mjs"), "start"],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: `${dir}${delimiter}${process.env.PATH}`,
+            DS_PLATFORM_ENV_FILE: file,
+          },
+        },
+      );
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(message);
+      expect(readdirSync(dir).sort()).toEqual(before);
+      expect(readFileSync(file, "utf8")).toContain("DEV_SSH_HOST=box");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

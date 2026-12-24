@@ -9,6 +9,7 @@ Empty.
 | path                                   | package     | until     | list                                    |
 | -------------------------------------- | ----------- | --------- | --------------------------------------- |
 | `apps/portal/app/exception/page.tsx`   | — host-only | permanent | exception:                              |
+| `apps/portal/app/neighbour/page.tsx`   | — host-only | permanent | module                                  |
 | `apps/portal/app/layout.tsx`           | — host-only | permanent | module                                  |
 | `apps/portal/app/missing/page.tsx`     | — host-only | permanent |                                         |
 | `apps/portal/app/not-mounted/page.tsx` | — host-only | permanent | module                                  |

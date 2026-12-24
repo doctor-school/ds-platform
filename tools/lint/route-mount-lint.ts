@@ -78,9 +78,10 @@
  *      `@ds/listing`; `exception: <reason>` a list drawn otherwise. A layout row
  *      takes `—`. A missing or unknown value and an exception without a reason
  *      are findings, and so is a stale exception, whose page already reaches
- *      `PublicList` (`PagedSection` alone may page one section of it). The declaration is compared with the page's static imports
- *      (`lib/listing-mount.ts`): `module` must reach one of the two parts, `—`
- *      must not. Markup is never read, so a list drawn by hand on a page
+ *      `PublicList` (`PagedSection` alone may page one section of it). The
+ *      declaration is compared with what the page's default export uses,
+ *      followed declaration by declaration (`lib/listing-mount.ts`, limits
+ *      included): `module` must reach one of the two parts, `—` must not. Markup is never read, so a list drawn by hand on a page
  *      declared `—` is the reviewer's to see; the registry diff shows the claim.
  *
  * Out of scope by design: `loading` / `error` / `not-found` / `template` /
@@ -203,7 +204,7 @@ function checkList(
     return `\`${path}\`: unknown \`list\` value «${list}» — one of ${LIST_VALUES}`;
   const mount = mountOf(path);
   if (list === "module" && !mount)
-    return `\`${path}\`: declared \`module\`, but no static import from it reaches \`PublicList\` or \`PagedSection\` of \`@ds/listing\``;
+    return `\`${path}\`: declared \`module\`, but nothing it uses reaches \`PublicList\` or \`PagedSection\` of \`@ds/listing\``;
   if (list === "—" && mount)
     return `\`${path}\`: declared \`—\`, but ${mount.file} imports \`${mount.part}\` of \`@ds/listing\` — the page shows a list, declare \`module\``;
   return null;

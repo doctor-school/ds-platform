@@ -29,13 +29,19 @@ export function parseImportArgs(
 }
 
 /** Opens the application context of an import. */
-export type OpenImport = () => Promise<{
-  run: (o: ImportOptions) => Promise<object>;
-  close: () => Promise<void>;
-}>;
+export type OpenImport<O extends ImportOptions = ImportOptions> =
+  () => Promise<{
+    run: (o: O) => Promise<object>;
+    close: () => Promise<void>;
+  }>;
 
-export interface ImportCliIo {
-  readonly open: OpenImport;
+/** Reads the arguments of an import that takes more than the common ones; throws its usage line. */
+export type ParseImport<O extends ImportOptions> = (
+  argv: readonly string[],
+) => O;
+
+export interface ImportCliIo<O extends ImportOptions = ImportOptions> {
+  readonly open: OpenImport<O>;
   readonly stdout: (s: string) => void;
   readonly stderr: (s: string) => void;
 }
@@ -47,14 +53,15 @@ export interface ImportCliIo {
  * prints the error class and the driver code only — a driver message can echo
  * a value.
  */
-export async function runImportCli(
+export async function runImportCli<O extends ImportOptions = ImportOptions>(
   command: string,
   argv: readonly string[],
-  io: ImportCliIo,
+  io: ImportCliIo<O>,
+  parse?: ParseImport<O>,
 ): Promise<number> {
-  let options: ImportOptions;
+  let options: O;
   try {
-    options = parseImportArgs(command, argv);
+    options = parse?.(argv) ?? (parseImportArgs(command, argv) as O);
   } catch (err) {
     io.stderr(`[${command}] ${(err as Error).message}\n`);
     return 1;
@@ -76,7 +83,11 @@ export async function runImportCli(
 }
 
 /** The process of an operator entry (`*.main.ts`). */
-export function runImportProcess(command: string, open: OpenImport): void {
+export function runImportProcess<O extends ImportOptions = ImportOptions>(
+  command: string,
+  open: OpenImport<O>,
+  parse?: ParseImport<O>,
+): void {
   // Stdout is the operator's machine contract: it carries the report line only.
   const writeReport = process.stdout.write.bind(process.stdout);
   process.stdout.write = process.stderr.write.bind(
@@ -85,11 +96,16 @@ export function runImportProcess(command: string, open: OpenImport): void {
 
   // The exit CODE is set, never forced with `process.exit()`: the Nest context
   // and the pg pool are still closing their handles when the run resolves.
-  void runImportCli(command, process.argv.slice(2), {
-    open,
-    stdout: (s) => void writeReport(s),
-    stderr: (s) => void process.stderr.write(s),
-  }).then(
+  void runImportCli(
+    command,
+    process.argv.slice(2),
+    {
+      open,
+      stdout: (s) => void writeReport(s),
+      stderr: (s) => void process.stderr.write(s),
+    },
+    parse,
+  ).then(
     (code) => {
       process.exitCode = code;
     },

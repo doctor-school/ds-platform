@@ -45,10 +45,18 @@ When the older release replaces or clears a file, the trigger unlinks the old
 deletes the row and the object. The worker of the older release deletes only the
 object and leaves the row.
 
-This ends with the migration that drops the three keys (#4606), once the release
-with this module is live in production. It also drops the triggers and their
-function, deletes the `files` rows that no link points at (those the older
-worker left) and makes `size_bytes` and `checksum` required.
+This ends with the migration that drops the three keys (#4606), in two releases:
+the first no longer names the key columns anywhere, and only when it is live in
+production the next one drops them — a release that still reads a dropped column
+would fail between the migration and the switch, and after a rollback. The first
+one also reads the objects of the rows without a size and checksum and fills
+both. The migration also drops the triggers and their function and makes `size_bytes` and
+`checksum` required.
+
+It deletes the `files` rows no link points at only where `source_url` is empty:
+those the older worker left. An unlinked row with a `source_url` came from the
+old platform (`../old-platform-migration/files/README.md`) and waits for its
+owner, a recording or an event, which #4612 brings.
 
 ## The recording poster
 

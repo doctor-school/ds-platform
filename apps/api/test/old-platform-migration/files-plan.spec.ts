@@ -1,0 +1,416 @@
+import "reflect-metadata";
+
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+
+import {
+  FILE_COLUMNS,
+  RAW_FILE_TABLES,
+} from "../../src/old-platform-migration/files/file-columns.js";
+import {
+  planContents,
+  planFiles,
+  planLinks,
+  sourceRowKey,
+  type AddressUse,
+  type LinkSource,
+  type OwnerState,
+  type Prepared,
+} from "../../src/old-platform-migration/files/files-plan.js";
+import { parseManifest } from "../../src/old-platform-migration/files/files-input.js";
+import { parseFilesArgs } from "../../src/old-platform-migration/files/files.service.js";
+import { fileUses } from "../../src/old-platform-migration/files/files-state.js";
+import {
+  addressesIn,
+  type OldFile,
+} from "../../src/old-platform-migration/files/old-files.js";
+import {
+  storedForm,
+  typeOfBytes,
+} from "../../src/old-platform-migration/files/stored-form.js";
+import { StillImageNormalizer } from "../../src/taxonomy/media/still-image-normalizer.js";
+
+const HEAD = "source_url,status,file,size_bytes,sha256,mime_type";
+const sha = (c: string) => c.repeat(64);
+const at = (name: string) => `https://cdn.example/${name}`;
+const ok = (name: string, c: string) => ({
+  address: at(name),
+  sha256: sha(c),
+  path: `blobs/${c}`,
+});
+const use = (
+  kinds: AddressUse["kinds"] extends ReadonlySet<infer K> ? K[] : never,
+  system: AddressUse["system"] = "bubble",
+): AddressUse => ({ kinds: new Set(kinds), system });
+const stored = (key: string): Prepared => ({
+  storageKey: key,
+  mimeType: "image/webp",
+  sizeBytes: 1,
+  checksum: sha("0"),
+});
+const held = (fileId: string): OldFile => ({
+  fileId,
+  held: { kind: "logo", storageKey: `key-${fileId}` },
+});
+
+describe("#4606 the addresses of a raw cell", () => {
+  it("#4606: one form for `//`, `http:` and `https:`; a list gives each address once; no host is left out", () => {
+    expect(
+      addressesIn(
+        " //cdn.example/a b.png , https://cdn.example/c.jpg?x=1&y=2 http://site.example/cdn/d.pdf,//cdn.example/a b.png",
+      ),
+    ).toEqual([
+      "https://cdn.example/a b.png",
+      "https://cdn.example/c.jpg?x=1&y=2",
+      "https://site.example/cdn/d.pdf",
+    ]);
+    expect(addressesIn("")).toEqual([]);
+    expect(addressesIn("no file")).toEqual([]);
+  });
+
+  it("#4606: a raw table is read once, with the id and the dates of its link", () => {
+    expect(Object.keys(RAW_FILE_TABLES)).toHaveLength(
+      new Set(FILE_COLUMNS.map((c) => `${c.schema}.${c.table}`)).size,
+    );
+    expect(RAW_FILE_TABLES["bubble.projects"]!.columns).toEqual([
+      "cover",
+      "unique id",
+      "Modified Date",
+      "Creation Date",
+      "logo",
+    ]);
+  });
+
+  it("#4606: an address held by both platforms is Bubble's and has the kinds of every column", () => {
+    const { uses, sources } = fileUses(
+      new Map([
+        ["directual.project", [{ logo: "//cdn.example/x", cover: "" }]],
+        ["bubble.events", [{ place_image: "//cdn.example/x" }]],
+        ["directual.all_users", [{ id: "7", avatar: "//cdn.example/y" }]],
+      ]),
+    );
+    expect(uses.get(at("x"))).toEqual(use(["poster", "logo"]));
+    expect(uses.get(at("y"))).toEqual(use(["person_photo"], "directual"));
+    expect(sources).toEqual([
+      {
+        target: "users",
+        system: "intake-2024",
+        entity: "all_users",
+        id: "7",
+        addresses: [at("y")],
+        modifiedAt: null,
+      },
+    ]);
+  });
+});
+
+describe("#4606 the manifest", () => {
+  it("#4606: an address with its content, or the reason it has none", () => {
+    const { entries } = parseManifest(
+      `\uFEFF${HEAD}\r\nhttps://cdn.example/a,ok,files/blobs/a.png,5,${sha("a")},image/png\r\n"//cdn.example/b",http-404,,,,\r\nhttps://cdn.example/c,"error: at https://x.example, twice",,,,\r\n`,
+      "dir",
+    );
+    expect(entries).toEqual([
+      {
+        address: at("a"),
+        sha256: sha("a"),
+        path: expect.stringMatching(/^dir[\\/]blobs[\\/]a\.png$/),
+      },
+      { address: at("b"), sha256: null, reason: "http-404" },
+      { address: at("c"), sha256: null, reason: "other" },
+    ]);
+  });
+
+  it.each([
+    ["a column is missing", "source_url,status,file,size_bytes\n", /sha256/],
+    [
+      "an address stands twice",
+      `${HEAD}\nhttps://cdn.example/a,http-404,,,,\n//cdn.example/a,http-404,,,,\n`,
+      /1 row/,
+    ],
+    [
+      "a downloaded row has no sha256",
+      `${HEAD}\nhttps://cdn.example/a,ok,a.png,5,,image/png\n`,
+      /1 row/,
+    ],
+    ["the file is cut", `${HEAD}\n"https://cdn.example/a`, /not a CSV/],
+  ])("#4606: refuses when %s", (_, text, message) => {
+    expect(() => parseManifest(text, "dir")).toThrow(message);
+  });
+});
+
+describe("#4606 the arguments", () => {
+  it("#4606: the directory is required; the rest is what every import takes", () => {
+    const parsed = { files: "/f", rawPrefix: "x_", dryRun: true };
+    expect(
+      parseFilesArgs(["--", "--files", "/f", "--raw-prefix=x_", "--dry-run"]),
+    ).toEqual(parsed);
+    expect(
+      parseFilesArgs(["--dry-run", "--files=/f", "--raw-prefix", "x_"]),
+    ).toEqual(parsed);
+    for (const bad of [
+      [],
+      ["--files"],
+      ["--files", "--dry-run"],
+      ["--files", "/f", "--files", "/g"],
+      ["--files", "/f", "--other"],
+    ])
+      expect(() => parseFilesArgs(bad)).toThrow(/^usage: old-platform:files/);
+  });
+});
+
+describe("#4606 the files plan", () => {
+  const plan = (input: {
+    manifest: Parameters<typeof planContents>[0];
+    uses: [string, AddressUse][];
+    carried?: [string, OldFile][];
+    prepared?: [string, Prepared][];
+    byKey?: [string, string][];
+  }) => {
+    const uses = new Map(input.uses);
+    const carried = new Map(input.carried ?? []);
+    let n = 0;
+    return planFiles({
+      manifest: input.manifest,
+      uses,
+      carried,
+      contents: planContents(input.manifest, uses, carried),
+      prepared: new Map(input.prepared ?? []),
+      byKey: new Map(input.byKey ?? []),
+      newId: () => `new-${++n}`,
+    });
+  };
+
+  it("#4606: one content under two addresses and two kinds is one file of the first kind; every address is traced", () => {
+    const p = plan({
+      manifest: [ok("a", "a"), ok("b", "a"), ok("c", "a")],
+      uses: [
+        [at("a"), use(["person_photo"], "directual")],
+        [at("b"), use(["expert_photo"])],
+      ],
+      prepared: [[sha("a"), stored("k1")]],
+    });
+    expect(p.files).toEqual([
+      expect.objectContaining({
+        id: "new-1",
+        kind: "expert_photo",
+        sourceUrl: at("a"),
+      }),
+    ]);
+    expect(
+      p.traces.map(({ record: r, targetId }) => [
+        r.system,
+        r.entity,
+        r.id,
+        targetId,
+      ]),
+    ).toEqual([
+      ["directual", "files", at("a"), "new-1"],
+      ["bubble", "files", at("b"), "new-1"],
+      ["bubble", "files", at("c"), "new-1"],
+    ]);
+  });
+
+  it("#4606: two contents that are one picture once stored are one file, of an earlier run too", () => {
+    const manifest = [ok("a", "a"), ok("b", "b")];
+    const uses: [string, AddressUse][] = [
+      [at("a"), use(["cover"])],
+      [at("b"), use(["logo"])],
+    ];
+    const prepared: [string, Prepared][] = [
+      [sha("a"), stored("k1")],
+      [sha("b"), stored("k1")],
+    ];
+    const p = plan({ manifest, uses, prepared });
+    expect(p.files.map((f) => [f.kind, f.sourceUrl])).toEqual([
+      ["logo", at("a")],
+    ]);
+    const again = plan({ manifest, uses, prepared, byKey: [["k1", "old"]] });
+    expect(again.files).toEqual([]);
+    expect(again.traces.map((t) => t.targetId)).toEqual(["old", "old"]);
+  });
+
+  it("#4606: a carried address is left alone, a new one of its content is traced to the same file, and a removed file does not come back", () => {
+    const p = plan({
+      manifest: [ok("a", "a"), ok("a2", "a"), ok("b", "b"), ok("b2", "b")],
+      uses: [
+        [at("a"), use(["logo"])],
+        [at("b"), use(["logo"])],
+      ],
+      carried: [
+        [at("a"), held("f1")],
+        [at("b"), { fileId: "f2", held: null }],
+      ],
+    });
+    expect(p.files).toEqual([]);
+    expect(p.traces.map((t) => [t.record.id, t.targetId])).toEqual([
+      [at("a2"), "f1"],
+    ]);
+    expect(p.addresses.map((a) => a.outcome)).toEqual([
+      "carried",
+      "stored",
+      "removed",
+      "removed",
+    ]);
+    expect([...p.fileOf.keys()]).toEqual([at("a"), at("a2")]);
+  });
+
+  it("#4606: what is not stored is said by reason, an address the manifest does not know included", () => {
+    const p = plan({
+      manifest: [
+        ok("a", "a"),
+        ok("b", "b"),
+        { address: at("c"), sha256: null, reason: "http-404" },
+      ],
+      uses: [
+        [at("b"), use(["logo"])],
+        [at("d"), use(["poster"])],
+      ],
+      prepared: [[sha("b"), "image-broken"]],
+    });
+    expect(p.files).toEqual([]);
+    expect(p.addresses).toEqual([
+      { address: at("a"), outcome: "withoutKind" },
+      { address: at("b"), outcome: "undecodable" },
+      { address: at("c"), outcome: "missing", reason: "http-404" },
+      { address: at("d"), outcome: "notInManifest" },
+    ]);
+  });
+});
+
+describe("#4606 the links plan", () => {
+  const row = (id: string, name: string, over: Partial<LinkSource> = {}) => ({
+    target: "users" as const,
+    system: "bubble" as const,
+    entity: "users",
+    id,
+    addresses: [at(name)],
+    modifiedAt: new Date("2026-01-01T00:00:00Z"),
+    ...over,
+  });
+  const links = (
+    sources: LinkSource[],
+    state: Partial<OwnerState> & Pick<OwnerState, "ownerOf">,
+  ) => {
+    const users: OwnerState = {
+      owners: new Map(
+        ["p1", "p2"].map((id) => [
+          id,
+          { id, open: true, linked: false, published: id === "p1" },
+        ]),
+      ),
+      linkedBefore: new Set(),
+      ...state,
+    };
+    return planLinks(
+      sources,
+      { users, experts: users, organisations: users, projects: users },
+      new Map(
+        ["a", "b"].map((n) => [at(n), { id: `f-${n}`, storageKey: `k-${n}` }]),
+      ),
+    );
+  };
+
+  it("#4606: the newer photo of a person wins; one that has no file is an empty value", () => {
+    const older = row("1", "a");
+    const newer = row("2", "b", {
+      system: "directual",
+      entity: "webuser",
+      modifiedAt: new Date("2026-02-01T00:00:00Z"),
+    });
+    const ownerOf = new Map([older, newer].map((r) => [sourceRowKey(r), "p1"]));
+    expect(links([older, newer], { ownerOf }).links).toEqual([
+      {
+        target: "users",
+        ownerId: "p1",
+        published: true,
+        fileId: "f-b",
+        storageKey: "k-b",
+      },
+    ]);
+    const lost = { ...newer, addresses: [at("lost")] };
+    expect(links([older, lost], { ownerOf }).links[0]!.fileId).toBe("f-a");
+    expect(links([lost], { ownerOf })).toEqual({
+      links: [],
+      outcomes: [{ target: "users", outcome: "noFile" }],
+    });
+  });
+
+  it.each([
+    ["alreadyLinked", { open: true, linked: true }, []],
+    ["linkCleared", { open: true, linked: false }, ["p1"]],
+    ["ownerClosed", { open: false, linked: false }, []],
+  ])("#4606: no link when %s", (outcome, owner, before) => {
+    const source = row("1", "a");
+    expect(
+      links([source], {
+        ownerOf: new Map([[sourceRowKey(source), "p1"]]),
+        owners: new Map([["p1", { id: "p1", published: false, ...owner }]]),
+        linkedBefore: new Set(before),
+      }),
+    ).toEqual({ links: [], outcomes: [{ target: "users", outcome }] });
+  });
+});
+
+describe("#4606 the stored form", () => {
+  const normalizer = new StillImageNormalizer();
+  const picture = (width: number, height: number) =>
+    sharp({ create: { width, height, channels: 3, background: "#369" } });
+  const image = async (body: Buffer) => {
+    const f = await storedForm(normalizer, body);
+    if (typeof f === "string") throw new Error(f);
+    const { width, height, format } = await sharp(f.body).metadata();
+    return { ...f, width, height, format };
+  };
+
+  it("#4606: an image is stored as an upload is; the key and the row describe the stored bytes", async () => {
+    const f = await image(await picture(40, 20).png().toBuffer());
+    expect(f).toMatchObject({ width: 40, height: 20, format: "webp" });
+    expect(f.mimeType).toBe("image/webp");
+    expect(f.sizeBytes).toBe(f.body.length);
+    expect(f.storageKey).toBe(`old-platform/${f.checksum}.webp`);
+  });
+
+  it("#4606: an image over the limits of an upload is scaled down to fit", async () => {
+    expect(
+      await image(await picture(6400, 3200).jpeg().toBuffer()),
+    ).toMatchObject({ width: 6000, height: 3000 });
+    const { width, height } = await image(
+      await picture(5600, 5600).png().toBuffer(),
+    );
+    expect(width * height).toBeLessThanOrEqual(25_000_000);
+    expect(width).toBeGreaterThan(4900);
+  }, 60_000);
+
+  it("#4606: a JPEG with a further frame behind it is one still image", async () => {
+    const frame = await picture(40, 20).jpeg().toBuffer();
+    expect(await image(Buffer.concat([frame, frame]))).toMatchObject({
+      width: 40,
+      height: 20,
+    });
+  });
+
+  it("#4606: a drawing becomes a picture; a PDF goes in as it is", async () => {
+    const svg = Buffer.from(
+      `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10"/></svg>`,
+    );
+    expect(await image(svg)).toMatchObject({ width: 1024, height: 512 });
+    const pdf = Buffer.from("%PDF-1.7 text");
+    expect(await storedForm(normalizer, pdf)).toMatchObject({
+      body: pdf,
+      mimeType: "application/pdf",
+      storageKey: expect.stringMatching(/^old-platform\/[0-9a-f]{64}\.pdf$/),
+    });
+  });
+
+  it("#4606: what cannot be stored comes back as a reason", async () => {
+    const heic = Buffer.concat([
+      Buffer.from([0, 0, 0, 24]),
+      Buffer.from("ftypheic0000"),
+    ]);
+    expect(typeOfBytes(heic)).toBeNull();
+    expect(await storedForm(normalizer, heic)).toBe("unsupported-type");
+    const cut = (await picture(400, 400).png().toBuffer()).subarray(0, 60);
+    expect(await storedForm(normalizer, cut)).toBe("image-broken");
+  });
+});

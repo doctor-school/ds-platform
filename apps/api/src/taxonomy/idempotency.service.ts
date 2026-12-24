@@ -94,6 +94,15 @@ export class IdempotencyFenceError extends Error {
 }
 
 /**
+ * How long the sweeper owns a record while it reclaims the upload. Longer than
+ * its store calls can take together: `exists`, `delete` and `exists`, each two
+ * attempts of up to about 28 s (`storage.s3.ts`). With a request's lease of
+ * 60 s a repeat of the request could take the record over during a stalled
+ * delete, resume on the object still there and commit a link to it.
+ */
+export const RECLAIM_LEASE_MS = 5 * 60 * 1000;
+
+/**
  * The QUIESCENCE predicate of an upload locator (012-design §6): no owner can
  * still be writing to the object, i.e. `cutoff >= coalesce(lease_expires_at,
  * created_at + lease window)`, where `cutoff` already carries the caller's
@@ -529,7 +538,7 @@ export class IdempotencyService {
    * - zero rows → the retry got there first; the sweep skips the row entirely
    *   (the locator stays, so a later sweep reclaims the object if that attempt
    *   fails too).
-   * - one row → the sweeper owns the record for a full lease window, so `begin`
+   * - one row → the sweeper owns the record for {@link RECLAIM_LEASE_MS}, so `begin`
    *   refuses a concurrent retry with `IDEMPOTENCY_REQUEST_IN_PROGRESS` instead
    *   of resuming on bytes that are about to be deleted.
    *
@@ -550,7 +559,7 @@ export class IdempotencyService {
       .set({
         leaseEpoch: params.leaseEpoch + 1,
         leaseOwner,
-        leaseExpiresAt: new Date(now.getTime() + IDEMPOTENCY_LEASE_MS),
+        leaseExpiresAt: new Date(now.getTime() + RECLAIM_LEASE_MS),
       })
       .where(
         and(

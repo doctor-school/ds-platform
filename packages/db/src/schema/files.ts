@@ -37,7 +37,8 @@ export const files = pgTable(
     mimeType: text("mime_type").notNull(),
     /**
      * Size and checksum are NULL only on a row made from an old `*_ref` key: a
-     * migration cannot read the object. The import of #4606 fills them.
+     * migration cannot read the object. The release that stops naming those keys
+     * fills them (#4606).
      */
     sizeBytes: bigint("size_bytes", { mode: "number" }),
     /** SHA-256 of the stored bytes, lowercase hex. */

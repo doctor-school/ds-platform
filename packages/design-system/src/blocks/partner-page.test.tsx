@@ -42,6 +42,21 @@ describe("OrganisationHero", () => {
     expect(screen.getByText("ОБ")).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("032 EARS-19: with a catalogue the header leads to it above the name, without one it has no navigation", () => {
+    const { rerender } = render(<OrganisationHero organisation={FULL} />);
+    expect(screen.queryByRole("navigation")).toBeNull();
+    rerender(<OrganisationHero organisation={FULL} catalogHref="/partners" />);
+    const trail = screen.getByRole("navigation", { name: "Навигация" });
+    expect(trail).toHaveTextContent(/^Партнёры\/Ортелла Биотех$/);
+    expect(screen.getByRole("link", { name: "Партнёры" })).toHaveAttribute(
+      "href",
+      "/partners",
+    );
+    expect(
+      trail.compareDocumentPosition(screen.getByRole("heading", { level: 1 })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("032 EARS-16: a name of any length keeps the canvas line height at every size", () => {
     for (const title of [FULL.title, "Ассоциация ".repeat(12)]) {
       const { container, unmount } = render(

@@ -3,6 +3,7 @@ import type { PublicExpert } from "@ds/schemas";
 
 import { Container } from "../primitives/container";
 import { distinctCredentials } from "./expert-card";
+import { HeroTrail } from "./hero-trail";
 
 /**
  * `<ExpertHero>` — 031 EARS-2 (#4827): the person in the header of the expert
@@ -48,23 +49,11 @@ export function ExpertHero({ expert, catalogHref }: ExpertHeroProps) {
     >
       <Container>
         {catalogHref === undefined ? null : (
-          <nav
-            aria-label="Навигация"
-            className="mb-6 flex min-w-0 flex-wrap gap-2 text-caption font-bold layout:mb-8"
-          >
-            <a
-              href={catalogHref}
-              className="text-blue-200 underline underline-offset-4 transition-colors hover:text-hero-foreground focus-visible:shadow-focus focus-visible:outline-none active:opacity-60"
-            >
-              {EXPERT_HERO_COPY.catalog}
-            </a>
-            <span aria-hidden="true" className="text-hero-muted opacity-50">
-              /
-            </span>
-            <span aria-current="page" className="wrap-anywhere text-hero-muted">
-              {expert.name}
-            </span>
-          </nav>
+          <HeroTrail
+            catalog={EXPERT_HERO_COPY.catalog}
+            href={catalogHref}
+            current={expert.name}
+          />
         )}
         <div className="flex min-w-0 flex-wrap items-start gap-6 layout:gap-10">
           <div className="flex aspect-square w-35 flex-none items-center justify-center overflow-hidden border-2 border-hero-foreground/55 bg-blue-800 layout:w-50">

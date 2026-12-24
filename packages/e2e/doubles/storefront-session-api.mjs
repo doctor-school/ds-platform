@@ -209,9 +209,9 @@ const PARTNERS = {
 
 /**
  * 032 EARS-23, EARS-29, EARS-32 (#5007) — what the partners catalogue reads.
- * `PUT /__partners-catalogue/<state>` switches the list and `DELETE` drops the
- * connection again (the FAILED state); the event numbers fail on
- * `PUT /__public-partner/fail/event-counts`.
+ * `PUT /__partners-catalogue/<state>` switches the list, which the search
+ * narrows by name, and `DELETE` drops the connection again (the FAILED state);
+ * the event numbers fail on `PUT /__public-partner/fail/event-counts`.
  */
 const LISTED_PARTNERS = [
   { ...partner("double-partner", "Фарма Плюс"), projectCount: 1 },
@@ -362,7 +362,11 @@ createServer((req, res) => {
     });
   }
   if (url.pathname === "/v1/public/organisations" && partnersCatalogue) {
-    return json(res, 200, partnersCatalogue);
+    const word = (url.searchParams.get("q") ?? "").toLowerCase();
+    const data = partnersCatalogue.data.filter(({ title }) =>
+      title.toLowerCase().includes(word),
+    );
+    return json(res, 200, { ...partnersCatalogue, data, total: data.length });
   }
   const answer = partnerAnswer(url.pathname, session);
   if (answer) {

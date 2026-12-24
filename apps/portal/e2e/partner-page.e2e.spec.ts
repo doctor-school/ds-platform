@@ -400,16 +400,18 @@ test.describe("032 the partner page against the session double", () => {
       await request.delete(fail(read));
   });
 
-  test("032 EARS-30, EARS-31: a signed-in visitor sees the event of the partner and the experts of both", async ({
+  test("032 EARS-30, EARS-31: a signed-in visitor sees the event of the partner, marked «Для врачей», and the experts of both, each once", async ({
     page,
   }) => {
     await signIn(page);
     await page.goto(PAGE);
     await expectHeadings(page, [PROJECTS, EVENTS, ALL_EXPERTS]);
     await expect(pastEvents(page)).toHaveText(["Боль в спине: разбор случая"]);
-    await expect(
-      region(page, ALL_EXPERTS).locator("[data-expert-card]"),
-    ).toHaveCount(2);
+    await expect(region(page, EVENTS)).toContainText("Для врачей");
+    const people = region(page, ALL_EXPERTS).locator("[data-expert-card]");
+    await expect(people).toHaveCount(2);
+    for (const name of ["Гущин Пётр", "Тайная Анна"])
+      await expect(people.filter({ hasText: name })).toHaveCount(1);
   });
 
   for (const slug of ["double-partner", "double-partner-events"]) {

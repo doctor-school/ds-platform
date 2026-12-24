@@ -455,6 +455,8 @@ describe("the partner page", () => {
     });
     answers[PUBLIC] = [200, { ...partner, description: " ", roles: [] }];
     expect(await read()).not.toHaveProperty("description");
+    answers[PUBLIC] = [404];
+    await expect(read()).rejects.toThrow(NOT_FOUND);
   });
 
   it("032 EARS-20: the structured data name the organisation, its text escaped", () => {

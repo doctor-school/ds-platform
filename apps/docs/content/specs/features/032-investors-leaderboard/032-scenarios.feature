@@ -100,7 +100,7 @@ Feature: 032 — Organization registry, partners catalogue and partner page
     When the visitor opens the card and goes back
     Then the picked role and the search are still there
 
-  @EARS-15 @EARS-20 @EARS-21 @EARS-22 @rule
+  @EARS-15 @EARS-20 @EARS-21 @EARS-22 @rule @proof:unit @proof:api
   Scenario Outline: An organization that may not be shown looks like one that never existed
     Given the organization "Скрытая Фарма" is <state>
     When a visitor opens its partner page by a direct link
@@ -129,7 +129,7 @@ Feature: 032 — Organization registry, partners catalogue and partner page
     When the projects can be read again and the visitor chooses «Повторить»
     Then the card of "Школа кардиологии" is shown
 
-  @EARS-23 @rule
+  @EARS-23 @rule @proof:app-e2e
   Scenario: A search with no match still leads on
     When a visitor searches the partners catalogue for "Фармкомм"
     Then the page says that there is no partner "Фармкомм" and offers «Сбросить всё»
@@ -159,7 +159,7 @@ Feature: 032 — Organization registry, partners catalogue and partner page
     And the page has no «Мероприятия» and no word about signing in to see more
     And no public answer about "Фарма Плюс" holds the event, its number or "Анна Петрова"
 
-  @EARS-30 @EARS-31 @EARS-32 @rule
+  @EARS-30 @EARS-31 @EARS-32 @rule @proof:app-e2e
   Scenario: A signed-in visitor sees a partner's events and their experts
     Given "Фарма Плюс" is a partner of a past event for doctors with the speaker "Анна Петрова"
     And the expert "Пётр Гущин" takes part in the project "Школа кардиологии"

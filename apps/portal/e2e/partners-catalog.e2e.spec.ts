@@ -121,7 +121,7 @@ test.describe("032 the partners catalogue over the real API", () => {
     await expect(plate(page)).toContainText(
       "Здесь может быть ваша организация",
     );
-    await page.getByRole("button", { name: "Сбросить всё" }).first().click();
+    await page.getByRole("link", { name: "Сбросить всё" }).first().click();
     await expect(cards(page)).toHaveCount(24);
     await page.goBack();
     await invest(page).click();
@@ -378,6 +378,25 @@ test.describe("032 the partners catalogue against the session double", () => {
     });
   }
 
+  test("032 EARS-23: a search with no match says so, keeps the way to «Стать инвестором» and is cleared by «Сбросить всё»", async ({
+    page,
+    request,
+  }) => {
+    await request.put(state("list"));
+    await page.goto(CATALOGUE);
+    await search(page).pressSequentially(NOBODY);
+    await expect(
+      page.getByText(`Партнёра «${NOBODY}» в каталоге нет`),
+    ).toBeVisible();
+    await expect(cards(page)).toHaveCount(0);
+    await expect(plate(page)).toContainText(
+      "Здесь может быть ваша организация",
+    );
+    await expect(invest(page)).toHaveAttribute("href", "/investors");
+    await page.getByRole("link", { name: "Сбросить всё" }).first().click();
+    await expect(names(page)).toHaveText(["Фарма Плюс", "Верба Мед"]);
+  });
+
   test("032 EARS-32, EARS-29: the event numbers are for a signed-in visitor, and no answer to a guest or a refused session holds one or a word about them", async ({
     page,
     request,
@@ -390,6 +409,12 @@ test.describe("032 the partners catalogue against the session double", () => {
       "1 проект · 1 мероприятие",
       "1 мероприятие",
     ]);
+    // The page it opens is proved on the double by `partner-page.e2e.spec.ts`,
+    // the file that switches the reads of that page.
+    await expect(cards(page).first()).toHaveAttribute(
+      "href",
+      `${CATALOGUE}/double-partner`,
+    );
 
     const query = `${CATALOGUE}?role=investor&count=48`;
     for (const session of [undefined, "ended", "no-role", "unconfirmed"])
@@ -415,7 +440,6 @@ test.describe("032 the partners catalogue against the session double", () => {
     await expect(counts(page)).toHaveText(["1 проект"]);
     await expect(page.getByText(/Не удалось/)).toHaveCount(0);
     await search(page).pressSequentially("фарма");
-    await expect(page).toHaveURL(/\?q=/);
-    await expect(cards(page).first()).toBeVisible();
+    await expect(names(page)).toHaveText(["Фарма Плюс"]);
   });
 });

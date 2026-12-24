@@ -74,7 +74,7 @@
         <sc-if value="{{ deskTabs }}" hint-placeholder-val="{{ false }}">
           <div style="flex:none;display:grid;grid-template-columns:1fr 1fr;border-left:2px solid {{ border }};border-bottom:2px solid {{ border }}">
             <button data-tab="{{ chatOn }}" onClick="{{ setChat }}" style="{{ dTabChatStyle }}">Чат</button>
-            <button data-tab="{{ pollOn }}" onClick="{{ setPoll }}" style="{{ dTabPollStyle }}">Опрос<sc-if value="{{ pollMark }}" hint-placeholder-val="{{ false }}"><span style="{{ dotStyle }}"></span></sc-if></button>
+            <button data-tab="{{ pollOn }}" onClick="{{ setPoll }}" style="{{ dTabPollStyle }}">Опрос<sc-if value="{{ pollDot }}" hint-placeholder-val="{{ false }}"><span style="{{ dotStyle }}"></span></sc-if></button>
           </div>
         </sc-if>
         <sc-if value="{{ deskTabPoll }}" hint-placeholder-val="{{ false }}">
@@ -132,7 +132,7 @@
     </sc-if>
     <div style="display:grid;grid-template-columns:{{ tabCols }};border-bottom:2px solid {{ border }};flex:none">
       <button data-tab="{{ chatOn }}" onClick="{{ setChat }}" style="{{ tabChatStyle }}">Чат</button>
-      <sc-if value="{{ mobTabs }}" hint-placeholder-val="{{ false }}"><button data-tab="{{ pollOn }}" onClick="{{ setPoll }}" style="{{ tabPollStyle }}">Опрос<sc-if value="{{ pollMark }}" hint-placeholder-val="{{ false }}"><span style="{{ dotStyle }}"></span></sc-if></button></sc-if>
+      <sc-if value="{{ mobTabs }}" hint-placeholder-val="{{ false }}"><button data-tab="{{ pollOn }}" onClick="{{ setPoll }}" style="{{ tabPollStyle }}">Опрос<sc-if value="{{ pollDot }}" hint-placeholder-val="{{ false }}"><span style="{{ dotStyle }}"></span></sc-if></button></sc-if>
       <button data-tab="{{ infoOn }}" onClick="{{ setInfo }}" style="{{ tabInfoStyle }}">О эфире</button>
     </div>
     <sc-if value="{{ mobTabPoll }}" hint-placeholder-val="{{ false }}">
@@ -226,12 +226,12 @@ class Component extends DCLogic {
       deskTabs: !m && poll && !collapsed, deskMark: !m && !collapsed,
       deskTabPoll: !m && poll && !collapsed && tab === 'poll', deskChatShown: collapsed || !(poll && tab === 'poll'),
       deskHint: !m && poll && collapsed,
-      hintText: pollLive ? 'Идёт опрос' : 'Опрос закрыт', hintButton: waits ? 'Ответить' : 'Показать результаты',
+      hintText: pollLive ? 'Идёт опрос' : 'Опрос закрыт', hintButton: waits ? 'Ответить' : (['отправляется', 'закрыт, ответов нет'].includes(pollNow) ? 'Открыть опрос' : 'Показать результаты'),
       openPoll: () => this.setState({ colOv: false, tabOv: poll ? 'poll' : 'chat' }),
       chatOn: tab === 'chat' || (tab === 'poll' && !poll) ? 'true' : 'false', pollOn: tab === 'poll' ? 'true' : 'false', infoOn: tab === 'info' ? 'true' : 'false',
       mobTabs: poll, mobTabPoll: poll && tab === 'poll',
       tabCols: poll ? '1fr 1fr 1fr' : '1fr 1fr',
-      pollMark: pollLive && waits && tab !== 'poll',
+      pollMark: pollLive && waits && tab !== 'poll', pollDot: pollLive && tab !== 'poll',
       dotStyle: 'display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:7px;background:#C81E1E',
       setPoll: () => this.setState({ tabOv: 'poll' }),
       tabPollStyle: tabStyle(tab === 'poll') + ';border-right:2px solid ' + border,

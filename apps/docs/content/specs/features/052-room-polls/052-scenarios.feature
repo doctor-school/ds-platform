@@ -73,7 +73,7 @@ Feature: 052 — Polls in the broadcast room
     Then the doctor sees it within one heartbeat interval
     And a vote is accepted and the results are shown
 
-  @rule @EARS-1
+  @rule @EARS-1 @proof:api @proof:app-e2e
   Scenario Outline: A poll that cannot be asked is refused
     When the director saves a poll with <fault>
     Then the poll is not saved and the reason stands at the field
@@ -85,20 +85,20 @@ Feature: 052 — Polls in the broadcast room
       | eleven options          |
       | two identical options   |
 
-  @rule @EARS-1
+  @rule @EARS-1 @proof:api @proof:app-e2e
   Scenario: An opened poll can no longer be changed or deleted
     Given a poll was opened and closed
     Then the event card offers neither a change nor a deletion of it
     And the server refuses both
 
-  @rule @EARS-3
+  @rule @EARS-3 @proof:api @proof:app-e2e
   Scenario: Only one poll is open at a time
     Given a poll of the event is open
     When the director opens another one
     Then the opening is refused and the open poll is named
     And the open poll stays open
 
-  @rule @EARS-2
+  @rule @EARS-2 @proof:api @proof:app-e2e
   Scenario: A poll opens only during the broadcast
     Given an event that is published but not live, with a draft poll
     When the director opens the poll
@@ -111,20 +111,20 @@ Feature: 052 — Polls in the broadcast room
     Then it is open with a new deadline and the same votes
     And a doctor who has voted sees the results and cannot vote again, even if another poll ran and the page was reloaded in between
 
-  @rule @EARS-4
+  @rule @EARS-4 @proof:api
   Scenario: The server closes the poll at its deadline
     Given a poll opened for one minute
     When the minute has passed and no browser is open
     Then the poll reads as closed
     And the audit shows a closing by the system because of the deadline
 
-  @rule @EARS-4
+  @rule @EARS-4 @proof:api @proof:app-e2e
   Scenario: Closing the room closes its poll
     Given a poll of the event is open
     When the director closes the room
     Then the poll is closed together with the room
 
-  @rule @EARS-4
+  @rule @EARS-4 @proof:api
   Scenario: Closing a closed poll changes nothing
     Given two members of staff see an open poll
     When both press «Закрыть»
@@ -206,7 +206,7 @@ Feature: 052 — Polls in the broadcast room
     When all of them vote within ten seconds
     Then no vote is refused because of the address
 
-  @rule @EARS-14
+  @rule @EARS-14 @proof:api @proof:app-e2e
   Scenario: Polls are off in production until the load test has passed
     Given polls are switched off
     Then the event card does not offer polls

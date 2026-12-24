@@ -705,3 +705,21 @@
 051 | A source file lost on main does not refuse an unrelated pull request | #4980
 051 | A visible change that leaves the map alone gets a warning | #4980
 051 | The state of unfinished work follows its Issue | #4981
+052 | A closed poll that nobody answered | #5026
+052 | A hospital behind one address can vote | #5026
+052 | A poll does not interrupt typing in the chat | #5026
+052 | A viewer who comes late finds the open poll | #5026
+052 | A viewer who lost the connection catches up without a reload | #5027
+052 | A vote after staff closed the poll is refused | #5026
+052 | A vote not confirmed when the broadcast ends is settled | #5027
+052 | A vote that arrived in time counts | #5026
+052 | A vote that got no answer is repeated and counted once | #5027
+052 | An older read does not take the vote away | #5026
+052 | Opening again gives more time and keeps the votes | #5026
+052 | Percents of a poll with several answers are of voters | #5026
+052 | Polls work with the live channel down | #5027
+052 | Staff run a poll and a viewer in the room answers it | #5026
+052 | The number of voters follows the number of participants | #5026
+052 | The results build up in front of those who voted | #5027
+052 | Two tabs give one vote | #5026
+052 | Who may not vote or run polls | #5026

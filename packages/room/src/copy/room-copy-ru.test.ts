@@ -107,6 +107,18 @@ describe("006 EARS-10 ROOM_FORMATTERS_RU — parity with the Academy ICU message
     },
   );
 
+  it.each([
+    [1, "Проголосовал 1 человек"],
+    [2, "Проголосовали 2 человека"],
+    [5, "Проголосовали 5 человек"],
+    [11, "Проголосовали 11 человек"],
+    [21, "Проголосовал 21 человек"],
+    [143, "Проголосовали 143 человека"],
+    [1000, `Проголосовали 1${NBSP}000 человек`],
+  ])("052 EARS-8: %i voters → «%s»", (count, line) => {
+    expect(ROOM_FORMATTERS_RU.pollVoters(count)).toBe(line);
+  });
+
   it("EARS-10: the live duration interpolates the minutes ungrouped, like the ICU simple argument", () => {
     expect(ROOM_FORMATTERS_RU.liveDuration(0)).toBe("· 0 мин");
     expect(ROOM_FORMATTERS_RU.liveDuration(21)).toBe("· 21 мин");

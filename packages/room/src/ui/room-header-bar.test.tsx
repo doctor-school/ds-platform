@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { initialsFromDisplayName } from "../model/display-name";
 import type { RoomCopy, RoomLinkComponent, RoomRoutes } from "../types";
+import { ROOM_COPY_RU, ROOM_FORMATTERS_RU } from "../copy/room-copy-ru";
 import { RoomHeaderBar } from "./room-header-bar";
 import { RoomPresenceProvider } from "./room-presence";
 
@@ -64,6 +65,10 @@ const copy: RoomCopy = {
   endedBodyLink: "Мои события",
   endedBadge: "Эфир завершён",
   chatEnded: "Эфир завершён — сообщения больше не отправляются",
+  poll: ROOM_COPY_RU.poll,
+  pollVoters: ROOM_FORMATTERS_RU.pollVoters,
+  pollTimeLeft: ROOM_FORMATTERS_RU.pollTimeLeft,
+  pollOpened: ROOM_FORMATTERS_RU.pollOpened,
   displayNamePrompt: {
     title: "Имя и фамилия",
     description: "Ваше имя будут видеть участники чата эфира",

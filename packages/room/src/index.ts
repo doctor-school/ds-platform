@@ -31,6 +31,13 @@ export {
   type PlayerStatus,
 } from "./model/room-player-state";
 export { applyPresenceCountPublication } from "./model/presence-channel";
+export {
+  roomPollSlot,
+  type RoomPollOption,
+  type RoomPollResults,
+  type RoomPollState,
+  type RoomPollView,
+} from "./model/room-poll";
 
 // Client — "use client" hooks and the browser transport.
 export {
@@ -76,6 +83,7 @@ export type {
   RoomCopyStrings,
   RoomDisplayNamePromptCopy,
   RoomLinkComponent,
+  RoomPollCopy,
   RoomRoutes,
   RoomShellProps,
   RoomShellServerProps,

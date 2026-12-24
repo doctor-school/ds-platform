@@ -153,6 +153,7 @@ export {
 export {
   WebinarRoomLayout,
   type WebinarRoomLayoutProps,
+  type WebinarRoomPollSlot,
 } from "./primitives/webinar-room";
 
 // ── Layout primitive (#514, source §09 «Раскладка и ритм») ─────────────────────

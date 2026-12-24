@@ -3159,10 +3159,23 @@ function WebinarRoomSection() {
       </div>
     </div>
   );
+  // The slot of the layout, not the product's poll block (`RoomPoll` of `@ds/room`).
+  const pollContent = (theme: "light" | "dark") => (
+    <div className="flex flex-col gap-controls p-gutter-sm">
+      <p className="text-base leading-snug font-extrabold text-foreground">
+        Какой доступ вы выбираете?
+      </p>
+      <Radio name={`room-poll-${theme}`}>Открытый</Radio>
+      <Radio name={`room-poll-${theme}`}>Малоинвазивный</Radio>
+      <div>
+        <Button size="sm">Проголосовать</Button>
+      </div>
+    </div>
+  );
   return (
     <PrimitiveSection
       title="Webinar-room"
-      exportsLine="WebinarRoomLayout — the viewport-bounded webinar room shell (maximized player + collapsible chat; mobile Чат / О эфире tabs)"
+      exportsLine="WebinarRoomLayout — the viewport-bounded webinar room shell (maximized player + collapsible chat; mobile Чат / О эфире tabs; an optional poll tab)"
     >
       <p className="text-sm text-muted-foreground">
         The webinar room layout (source{" "}
@@ -3191,6 +3204,35 @@ function WebinarRoomSection() {
                 contextStrip={contextStrip}
                 context={context}
                 chat={chat}
+              />
+            </div>
+          )}
+        />
+      </SubRow>
+      <SubRow label="with a poll (052 EARS-11)">
+        <ThemePair
+          render={(theme) => (
+            <div className="flex w-full" style={{ height: "34rem" }}>
+              <WebinarRoomLayout
+                chatTabLabel="Чат"
+                infoTabLabel="О эфире"
+                chatHeading="Чат эфира"
+                chatCount={214}
+                collapseLabel="Свернуть чат"
+                expandLabel="Развернуть чат"
+                player={playerFrame}
+                contextStrip={contextStrip}
+                context={context}
+                chat={chat}
+                poll={{
+                  content: pollContent(theme),
+                  tabLabel: "Опрос",
+                  openLabel: "идёт сейчас",
+                  open: true,
+                  awaitsAnswer: true,
+                  noticeText: "Идёт опрос",
+                  noticeAction: "Ответить",
+                }}
               />
             </div>
           )}

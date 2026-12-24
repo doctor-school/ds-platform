@@ -1,0 +1,54 @@
+# DS Platform dev-stand — overlay of the cloud recipe (#5044).
+#
+# `pnpm dev:cloud` puts this file on top of compose.core.yml (DEV_COMPOSE_OVERRIDE in
+# the env file it generates). Relative paths resolve from infra/dev-stand/.
+#
+# Builds use the host network: a container on the default bridge of a cloud VM has no
+# name resolution to the outside.
+services:
+  postgres:
+    build:
+      network: host
+      args:
+        # Set by `prepare` behind an HTTPS-only proxy: apt's sources are `http://`.
+        http_proxy: ${DEV_CLOUD_HTTP_PROXY:-}
+
+  # `minio/minio` cannot be pulled anonymously any more: see minio/Dockerfile.
+  minio:
+    image: ds-platform/minio:7aac2a2
+    build:
+      context: ./cloud/minio
+      network: host
+      secrets:
+        - ca
+    # The core check calls `mc`, which only the upstream image carries.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-qO",
+          "/dev/null",
+          "http://127.0.0.1:9000/minio/health/ready",
+        ]
+
+  # A cloud VM caps open files below the 65536 of the core file and lets no container
+  # raise the cap; without the setting the service gets what the machine has.
+  centrifugo:
+    ulimits: !reset {}
+
+  # The bootstrap PAT lands on the machine's disk, not on the core file's tmpfs, so a
+  # start interrupted before it is read does not lose it.
+  idp:
+    tmpfs: !reset []
+    volumes:
+      - ${IDP_PAT_DIR:-/var/lib/ds-platform/idp-pat}:/pat
+
+  # The kernel of a cloud VM has no IPv6, and the image listens on `::`.
+  idp-login:
+    environment:
+      HOSTNAME: 0.0.0.0
+
+secrets:
+  ca:
+    file: ${DEV_CLOUD_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}

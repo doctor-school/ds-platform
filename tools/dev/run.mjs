@@ -241,7 +241,7 @@ function syncToRemote() {
 // Run a `docker compose <sub...>` invocation against the active recipe. The
 // SSH recipe runs against the already-synced remote dir (see syncToRemote —
 // only up/reset-db re-sync); if it is missing, `cd` fails with a clear error.
-function compose(sub, { tty = false } = {}) {
+export function compose(sub, { tty = false } = {}) {
   const { sshHost, remoteDir, useSudo, hasOverride, overrideFile, serviceEnv } =
     cfg();
   if (sshHost) {

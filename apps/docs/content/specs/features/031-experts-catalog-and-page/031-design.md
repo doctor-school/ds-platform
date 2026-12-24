@@ -1,6 +1,6 @@
 ---
 title: "031 — Experts: the catalogue and the expert page (Design)"
-description: "How the expert page and the catalogue of the Academy are built from what exists: two new public reads and one added field, the selection of an expert's broadcasts across both audiences, the routes and the 404, the settings passed to the list module, where each block lives, metadata without the photo, and the two slices with their blockers, key journeys and register rows."
+description: "How the expert page of both sites and the catalogue of the Academy are built from what exists: two new public reads and one added field, the selection of an expert's broadcasts across both audiences, the routes and the 404, the settings passed to the list module, where each block lives, metadata without the photo, and the two slices with their blockers, key journeys and register rows."
 slug: 031-experts-catalog-and-page
 lang: en
 ---
@@ -84,13 +84,13 @@ flowchart LR
   C --> J["/apply"]
 ```
 
-- **Route and 404.** `apps/portal/app/experts/[slug]/page.tsx` follows `projects/[slug]/page.tsx`: rendered per request, the expert is read first, `notFound()` on `404`. No `loading.tsx` may stand above it: one in `experts/` would wrap `[slug]` too and send status `200` before the read answers. So the catalogue's page and its skeleton live in the route group `experts/(catalog)/`, as in `projects/(catalog)/`. A failed read of the expert is the site's error page, not a `404`.
+- **Route and 404.** `apps/portal/app/experts/[slug]/page.tsx` follows `projects/[slug]/page.tsx`: rendered per request, the expert is read first, `notFound()` on `404`. No `loading.tsx` may stand above it: one in `experts/` would wrap `[slug]` too and send status `200` before the read answers. So the catalogue's page and its skeleton live in the route group `experts/(catalog)/`, as in `projects/(catalog)/`. A failed read of the expert is the site's error page, not a `404`. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — the page is a module of `@ds/events-storefront` mounted by both sites; see «Amendment — 2026-12-24».]**
 - **Sections.** Broadcasts and projects are read independently; each has its own skeleton, failure text and retry. A retry reads that section only.
 - **Closing block** (S2). It reads `facets.project` of `GET /v1/public/experts?limit=1`: an option there means that a public project has a published expert, so the text names projects. When that read fails, the shorter text stands.
-- **Links to events.** The path comes from the event route of the item's audience. The doctor.school origin is `readSiblingOrigin` of `@ds/storefront-shell`, read at request time. The link opens in the same tab, as other links between the sites.
-- **Speaker names.** The mechanism exists: `AroundEventRoutes.expertPath` in `around-event.resolver.ts`. The Academy route table returns `/experts/{slug}`, the doctor one keeps `null`. Speakers are already only public experts (012 EARS-8).
+- **Links to events.** The path comes from the event route of the item's audience. The doctor.school origin is `readSiblingOrigin` of `@ds/storefront-shell`, read at request time. The link opens in the same tab, as other links between the sites. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — either site may be the other one, and a project link follows the same rule; see «Amendment — 2026-12-24».]**
+- **Speaker names.** The mechanism exists: `AroundEventRoutes.expertPath` in `around-event.resolver.ts`. The Academy route table returns `/experts/{slug}`, the doctor one keeps `null`. Speakers are already only public experts (012 EARS-8). **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — the doctor route table returns `/experts/{slug}` too; see «Amendment — 2026-12-24».]**
 - **Menu and footer** take one added entry of `portalTopNav` in `apps/portal/lib/navigation-model.ts`.
-- **doctor.school** gets no route: its catch-all answers `404`.
+- **doctor.school** gets no route: its catch-all answers `404`. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — it has the route of the expert page; `/experts` still answers `404`; see «Amendment — 2026-12-24».]**
 
 ## Where the blocks live
 
@@ -147,3 +147,33 @@ Golden seed: experts with a name only, with equal role and credentials, with bro
 
 - **The home link differs by screen.** The block shows up to 7, 5 or 4 people by width, so with 6 experts a phone has «Все N экспертов» and a desktop does not. This is intended: the link is there when somebody is not shown.
 - **Crossing to doctor.school** leaves the Academy's session behind. The visitor signs in there as today; 031 changes nothing in it.
+
+## Amendment — 2026-12-24 — one page module on both sites (source: [#3614](https://github.com/doctor-school/ds-platform/issues/3614), [owner decision 2026-12-24](https://github.com/doctor-school/ds-platform/issues/3614#issuecomment-8027165681))
+
+Read with [`031-requirements-en.md`](./031-requirements-en.md) → «Amendment — 2026-12-24». The Academy page is live in production, so «Pages» and «Where the blocks live» are read under this section.
+
+**The module.** The whole composition is `ExpertPage` of `@ds/events-storefront/expert-page` (`packages/events-storefront/src/ui/expert-page.tsx`): the read of the expert and its `404`, the metadata and the structured data, the header, the two sections with their failures, and the closing block. The screen of a failed expert read is `@ds/events-storefront/expert-page-error`. The blocks in `packages/design-system/src/blocks/` stay where they are; `ExpertProjects` takes the base of the project pages from its caller. The package is the owner because the broadcasts section, the retry of a section and the event routes were already there; a package of its own would have to import all three.
+
+**What a site gives.** Three files under `experts/[slug]/` — `page.tsx`, `error.tsx` and `retry-section-action.ts` — and its routes, as data, in `lib/events-storefront.host-config.ts`:
+
+| Route in `ExpertPageHostConfig` | Academy, `ACADEMY_EXPERT_PAGE` | doctor.school, `DOCTOR_EXPERT_PAGE`   |
+| ------------------------------- | ------------------------------ | ------------------------------------- |
+| `expertPage`                    | `/experts`                     | `/experts`                            |
+| `catalogue`                     | `/experts`                     | none: no breadcrumb, no closing block |
+| `eventPage.doctors`             | `/events` of the other site    | `/events`                             |
+| `eventPage.experts`             | `/webinars`                    | `/webinars` of the other site         |
+| `projectPage`                   | `/projects`                    | `/projects` of the other site         |
+
+- **The other site.** A route of the other site is `{ sibling: path }`. Its origin belongs to the environment, so the route file and the retry action read it per request with `readSiblingOrigin` of `@ds/storefront-shell` and hand it to the module.
+- **Retry.** The server action is the host's one-line binding over `renderExpertSection`. An action owned by the package could learn its site only from the browser; bound by the host, it takes from the browser only the section, the slug and the query, and the module parses them.
+- **Route and 404.** On doctor.school too no `loading.tsx` may stand at the route or above it. `/experts` has no route there, so the site's not-found page answers it.
+
+**The ways in on doctor.school.**
+
+| Where                                                             | Mechanism                                                                                                                                 |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Speakers of an event                                              | `DOCTOR_AROUND_ROUTES.expertPath` in `apps/api/src/storefront/doctor-events.public.controller.ts`                                         |
+| Author of a course: the course header and the block «Автор курса» | `routes.expertPage` of `LearningHostConfig` (`packages/learning/src/ui/host-config.ts`), set in `apps/doctor/lib/learning.host-config.ts` |
+| Leading expert in the header of a school                          | the same route                                                                                                                            |
+
+The course and school reads answer no expert at all when the person is not public, and event speakers are only public experts, so none of the links needs a check of its own.

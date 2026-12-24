@@ -13,7 +13,11 @@ import {
   PLAYER_RETRY_DELAY_MS,
   ROOM_STATUS_PROBE_WAIT_MS,
 } from "./model/room-player-state";
-import { roomCopyRu } from "./copy/room-copy-ru";
+import {
+  ROOM_COPY_RU,
+  ROOM_FORMATTERS_RU,
+  roomCopyRu,
+} from "./copy/room-copy-ru";
 import { RoomShell } from "./room-shell";
 import type { RoomContext, RoomCopy, RoomRoutes } from "./types";
 
@@ -128,6 +132,7 @@ const copy: RoomCopy = {
   chatDisconnected: "Связь потеряна",
   composerPlaceholder: "Написать сообщение",
   composerSend: "Отправить",
+  poll: ROOM_COPY_RU.poll,
   displayNamePrompt: {
     title: "Имя и фамилия",
     description: "Ваше имя будут видеть участники чата эфира",
@@ -148,6 +153,9 @@ const copy: RoomCopy = {
   startsAtShort: (time) => `В ${time}`,
   programBefore: (time) => `Эфир начнётся в ${time}`,
   avatarLabel: (name) => `Ваш профиль: ${name}`,
+  pollVoters: ROOM_FORMATTERS_RU.pollVoters,
+  pollTimeLeft: ROOM_FORMATTERS_RU.pollTimeLeft,
+  pollOpened: ROOM_FORMATTERS_RU.pollOpened,
   chatUnread: (count) => `${count} новых сообщений`,
 };
 

@@ -12,6 +12,8 @@ import { cn } from "../lib/utils";
  *               10px inner `primary-action` dot is revealed;
  *   • disabled  `hairline` border, `muted` fill;
  *   • focus     the flush 3px `shadow-focus` ring rides the box.
+ * The circle never shrinks (`shrink-0`), as the checkbox box: a label long enough
+ * to wrap (a poll option, 052) would squeeze it into an ellipse.
  * Token-only → light + `.dark` flip automatically.
  */
 export interface RadioProps
@@ -39,7 +41,7 @@ const Radio = React.forwardRef<HTMLInputElement, RadioProps>(
       <span
         aria-hidden="true"
         className={cn(
-          "grid size-5.5 place-items-center rounded-full border-2 border-border bg-card transition-colors",
+          "grid size-5.5 shrink-0 place-items-center rounded-full border-2 border-border bg-card transition-colors",
           "[&>span]:opacity-0 peer-checked:[&>span]:opacity-100",
           "peer-checked:border-primary-action",
           "peer-focus-visible:shadow-focus",

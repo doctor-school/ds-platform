@@ -82,5 +82,6 @@ export type {
   RoomCopy,
   RoomCopyStrings,
   RoomDisplayNamePromptCopy,
+  RoomPollCopy,
   RoomValidationCopy,
 } from "./copy/room-copy";

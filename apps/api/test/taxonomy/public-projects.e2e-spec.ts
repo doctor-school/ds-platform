@@ -385,11 +385,40 @@ describe.skipIf(!process.env.DATABASE_URL)(
     it("EARS-8: a name-hidden investor shall be absent and a logo-hidden one shall carry logoUrl null", async () => {
       const [rheuma, ortho] = await catalogMine();
       expect(ortho!.investor).toEqual({
+        slug: slug("pharma"),
         title: `pharma ${tag}`,
         logoUrl: null,
       });
       expect(rheuma!.investor).toBeNull();
       expect(JSON.stringify(rheuma)).not.toContain(`hidden ${tag}`);
+    });
+
+    it("032 EARS-24, 030 EARS-8, EARS-13: an organisation hidden from the partners catalogue shall keep its name and logo rules and carry slug null in both reads", async () => {
+      const hide = (hidden: boolean) =>
+        pool.query(
+          "UPDATE organisations SET catalogue_hidden = $2 WHERE id = ANY($1)",
+          [[ids.farma, ids.cito], hidden],
+        );
+      await hide(true);
+      try {
+        const [rheuma, ortho] = await catalogMine();
+        expect(ortho!.investor).toEqual({
+          slug: null,
+          title: `pharma ${tag}`,
+          logoUrl: null,
+        });
+        // The name rule still omits the whole organisation, not only its link.
+        expect(rheuma!.investor).toBeNull();
+        const page = PublicProjectSchema.parse(
+          (await get(`/v1/public/projects/${slug("Ортобиология")}`)).json(),
+        );
+        expect(page.organisations).toMatchObject([
+          { slug: null, title: `pharma ${tag}`, logoUrl: null },
+          { slug: null, title: `cito ${tag}`, logoUrl: expect.any(String) },
+        ]);
+      } finally {
+        await hide(false);
+      }
     });
 
     it("EARS-8: a published project without results, a draft and a retired project shall be absent from the catalog", async () => {
@@ -469,6 +498,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           sinceYear: 2024,
           organisations: [
             {
+              slug: slug("pharma"),
               title: `pharma ${tag}`,
               logoUrl: null,
               roleTitle: investorRoleTitle,
@@ -476,6 +506,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
               isInvestor: true,
             },
             {
+              slug: slug("cito"),
               title: `cito ${tag}`,
               logoUrl: expect.any(String),
               roleTitle: `Клиническая площадка ${tag}`,
@@ -571,7 +602,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const res = await get("/v1/public/projects?onHome=true");
       expect(res.statusCode, res.payload).toBe(200);
       const body = res.json() as { data: Record<string, unknown>[] };
-      for (const item of body.data) expect(item).not.toHaveProperty("showOnHome");
+      for (const item of body.data)
+        expect(item).not.toHaveProperty("showOnHome");
       return PublicProjectCatalogSchema.parse(body).data.filter((item) =>
         item.slug.endsWith(`-${tag}`),
       );

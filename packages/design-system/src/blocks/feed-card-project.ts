@@ -1,5 +1,7 @@
 import type { PublicProjectCatalogItem } from "@ds/schemas";
 
+import { partnerPath } from "./partner-path";
+
 /*
  * The project variant's data of `<FeedCard>` (030 EARS-11) — plain functions
  * outside the `"use client"` card module, so a server component (the Academy
@@ -10,7 +12,8 @@ import type { PublicProjectCatalogItem } from "@ds/schemas";
 /**
  * The project card (030 EARS-11): one catalog item of `GET /v1/public/projects`
  * as the card draws it. `outputs` are the kind titles in result order;
- * `partnerName` is the investor's name, `null` without one.
+ * `partnerName` is the investor's name, `null` without one; `partnerHref` is the
+ * page the name leads to, `null` when the organisation has none (032 EARS-24).
  */
 export interface FeedProjectCardData {
   kind: "project";
@@ -22,6 +25,7 @@ export interface FeedProjectCardData {
   stageNote: string | null;
   outputs: readonly string[];
   partnerName: string | null;
+  partnerHref: string | null;
 }
 
 /**
@@ -33,6 +37,7 @@ export function projectFeedCard(
   item: PublicProjectCatalogItem,
   { partner = true }: { partner?: boolean } = {},
 ): FeedProjectCardData {
+  const investor = partner ? item.investor : null;
   return {
     kind: "project",
     href: `/projects/${item.slug}`,
@@ -42,7 +47,8 @@ export function projectFeedCard(
     stage: item.stage,
     stageNote: item.stageNote,
     outputs: item.outputs,
-    partnerName: partner ? (item.investor?.title ?? null) : null,
+    partnerName: investor?.title ?? null,
+    partnerHref: investor?.slug ? partnerPath(investor.slug) : null,
   };
 }
 

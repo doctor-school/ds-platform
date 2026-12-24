@@ -117,7 +117,7 @@ describe("the shared blocks on the partner page", () => {
       stage: "running",
       stageNote: null,
       outputs: [],
-      investor: { title: "Ортелла Биотех" },
+      investor: { slug: "ortella", title: "Ортелла Биотех" },
     } as unknown as Parameters<typeof projectFeedCard>[0];
     expect(projectFeedCard(item).partnerName).toBe("Ортелла Биотех");
     expect(projectFeedCard(item, { partner: false }).partnerName).toBeNull();

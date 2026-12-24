@@ -616,8 +616,8 @@ export async function saveShowOnHome(
 /** The project cards of a page, as their `/projects/{slug}` addresses. */
 export function projectCardHrefs(scope: Locator): Promise<string[]> {
   return scope
-    .locator('[data-feed-card="project"]')
-    .evaluateAll((cards) =>
-      cards.map((card) => card.getAttribute("href") ?? ""),
+    .locator("[data-project-card-link]")
+    .evaluateAll((links) =>
+      links.map((link) => link.getAttribute("href") ?? ""),
     );
 }

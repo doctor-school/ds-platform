@@ -63,7 +63,7 @@ const project = {
   stage: "running",
   stageNote: null,
   outputs: [],
-  investor: { title: "Ортелла Биотех", logoUrl: null },
+  investor: { slug: "ortella", title: "Ортелла Биотех", logoUrl: null },
 } satisfies PublicProjectCatalogItem;
 const person = (n: number, name: string): PublicExpertListItem => ({
   id: uuid(n),

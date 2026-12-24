@@ -4,6 +4,7 @@ import {
   ActionPlate,
   OrganisationCard,
   OrganisationCardSkeleton,
+  partnerPath,
 } from "@ds/design-system/blocks";
 import { Button } from "@ds/design-system/button";
 import { Link } from "@ds/design-system/link";
@@ -11,7 +12,6 @@ import type { ListSettings } from "@ds/listing/model";
 import type { PublicOrganisationListItem } from "@ds/schemas";
 
 import { CatalogueFrame } from "../catalogue-frame";
-import { partnerPath } from "./[slug]/partner-metadata";
 
 /**
  * 032 EARS-21…EARS-23, EARS-32 (#5007) — what the Academy says about its

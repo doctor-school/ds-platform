@@ -125,6 +125,10 @@
       "status": "FULL",
       "gap": null
     },
+    "A11": {
+      "status": "FULL",
+      "gap": null
+    },
     "S1": {
       "status": "FULL",
       "gap": null
@@ -2542,6 +2546,22 @@
         [
           "032 the partners catalogue over the real API",
           "032 EARS-23 @journey: a visitor whom no partner matched is told so, can clear the search and still reaches «Стать инвестором»"
+        ]
+      ]
+    },
+    {
+      "rows": ["A11"],
+      "leg": "live/academy/default",
+      "file": "e2e/project-partner-links.e2e.spec.ts",
+      "project": "e2e",
+      "titles": [
+        [
+          "032 the links from a project to its partners over the real API",
+          "032 EARS-24, EARS-15, EARS-16, EARS-17, EARS-19 @journey: a visitor goes from a project to its partner and on to the page for investors"
+        ],
+        [
+          "032 the links from a project to its partners over the real API",
+          "032 EARS-24, 030 EARS-11 @journey: anywhere on a card opens the project, the partner's name opens the partner"
         ]
       ]
     }

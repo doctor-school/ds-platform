@@ -15,6 +15,7 @@ function org(
   overrides: Partial<PublicProjectOrganisation> = {},
 ): PublicProjectOrganisation {
   return {
+    slug: "ortella",
     title: "Ортелла Биотех",
     logoUrl: "https://cdn.example/ortella.png",
     roleTitle: "Инвестор проекта",
@@ -25,6 +26,7 @@ function org(
 }
 
 const CLINIC = org({
+  slug: "cito",
   title: "ЦИТО им. Приорова",
   logoUrl: null,
   roleTitle: "Клиническая база",
@@ -44,11 +46,12 @@ describe("ProjectOrganisations", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Организации в проекте" }),
     ).toBeInTheDocument();
-    const card = screen.getByText("Инвестор проекта").closest("[data-project-org]")!;
-    expect(within(card as HTMLElement).getByRole("img", { name: "Ортелла Биотех" })).toHaveAttribute(
-      "src",
-      "https://cdn.example/ortella.png",
-    );
+    const card = screen
+      .getByText("Инвестор проекта")
+      .closest("[data-project-org]")!;
+    expect(
+      within(card as HTMLElement).getByRole("img", { name: "Ортелла Биотех" }),
+    ).toHaveAttribute("src", "https://cdn.example/ortella.png");
     expect(card).toHaveTextContent(
       "Партнёр не участвует в отборе тем и спикеров — программа остаётся за экспертами.",
     );
@@ -99,13 +102,57 @@ describe("ProjectOrganisations", () => {
         investorsHref="/investors"
       />,
     );
-    const clinic = screen.getByText("ЦИТО им. Приорова").closest("[data-project-org]")!;
+    const clinic = screen
+      .getByText("ЦИТО им. Приорова")
+      .closest("[data-project-org]")!;
     expect(clinic).toHaveTextContent("Клиническая база");
     expect(clinic).toHaveTextContent("Очные разборы и стажировки школы");
-    const other = screen.getByText("ГКБ им. Юдина").closest("[data-project-org]")!;
+    const other = screen
+      .getByText("ГКБ им. Юдина")
+      .closest("[data-project-org]")!;
     expect(other).toHaveTextContent("Клиническая база");
     expect(other.textContent).toBe("Клиническая базаГКБ им. Юдина");
     expect(screen.queryByText("Стать инвестором проекта")).toBeNull();
+  });
+
+  it("030 EARS-15, 032 EARS-24: the investor's logo, or its name without one, and every other organization's name lead to the partner page", () => {
+    const { rerender } = render(
+      <ProjectOrganisations
+        organisations={[org(), CLINIC]}
+        investorPlaceOpen={false}
+        investorsHref="/investors"
+      />,
+    );
+    const logo = screen.getByRole("link", { name: "Ортелла Биотех" });
+    expect(logo).toHaveAttribute("href", "/partners/ortella");
+    expect(within(logo).getByRole("img")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "ЦИТО им. Приорова" }),
+    ).toHaveAttribute("href", "/partners/cito");
+
+    rerender(
+      <ProjectOrganisations
+        organisations={[org({ logoUrl: null })]}
+        investorPlaceOpen={false}
+        investorsHref="/investors"
+      />,
+    );
+    const name = screen.getByRole("link", { name: "Ортелла Биотех" });
+    expect(name).toHaveAttribute("href", "/partners/ortella");
+    expect(name).toHaveTextContent("Ортелла Биотех");
+  });
+
+  it("030 EARS-15, 032 EARS-24: an organization without a page is shown by its name or logo with no link", () => {
+    render(
+      <ProjectOrganisations
+        organisations={[org({ slug: null }), { ...CLINIC, slug: null }]}
+        investorPlaceOpen={false}
+        investorsHref="/investors"
+      />,
+    );
+    expect(screen.getByRole("img", { name: "Ортелла Биотех" })).toBeVisible();
+    expect(screen.getByText("ЦИТО им. Приорова")).toBeVisible();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("030 EARS-15: an investor hidden by its name rule shows neither its card nor the free place; with nothing else the block is hidden", () => {

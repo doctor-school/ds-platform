@@ -474,7 +474,7 @@ describe("030 V-9 — the Academy home «Что мы делаем» block", () =
       "Что мы делаем",
     );
     const cards = (section as HTMLElement).querySelectorAll(
-      '[data-feed-card="project"]',
+      "[data-project-card-link]",
     );
     expect(Array.from(cards).map((a) => a.getAttribute("href"))).toEqual([
       "/projects/running-0",
@@ -502,7 +502,7 @@ describe("030 V-9 — the Academy home «Что мы делаем» block", () =
     });
     const view = await renderHome();
     const cards = sectionOf(view.container)!.querySelectorAll(
-      '[data-feed-card="project"]',
+      "[data-project-card-link]",
     );
     expect(Array.from(cards).map((a) => a.getAttribute("href"))).toEqual([
       "/projects/running-0",

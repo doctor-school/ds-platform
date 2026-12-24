@@ -399,6 +399,7 @@ export type {
 // 030 EARS-11 (#3506) — the project variant's card object, server-safe.
 export { projectEmblem, projectFeedCard } from "./feed-card-project";
 export type { FeedProjectCardData } from "./feed-card-project";
+export { partnerPath } from "./partner-path";
 // 030 EARS-14 / EARS-15 / EARS-16 / EARS-21 (#3507) — the Academy project
 // page blocks (`design-source/academy-project.dc.html`), all server-safe.
 export {

@@ -47,9 +47,9 @@ function text(node: Element | null): string {
 }
 
 function cardHrefs(container: HTMLElement): (string | null)[] {
-  return Array.from(
-    container.querySelectorAll('[data-feed-card="project"]'),
-  ).map((a) => a.getAttribute("href"));
+  return Array.from(container.querySelectorAll("[data-project-card-link]")).map(
+    (a) => a.getAttribute("href"),
+  );
 }
 
 beforeEach(() => {

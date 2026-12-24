@@ -192,7 +192,7 @@ const PARTNERS = {
       stage: "running",
       stageNote: null,
       outputs: ["Школа"],
-      investor: { title: "Фарма Плюс", logoUrl: null },
+      investor: { slug: "double-partner", title: "Фарма Плюс", logoUrl: null },
     }),
     experts: listOf(PROJECT_PERSON),
     events: PARTNER_EVENTS,

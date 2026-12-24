@@ -16,6 +16,7 @@ import {
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { ACTIVE_EVENT } from "../events/events.repository.js";
 import {
+  organisationPageSlug,
   organisationPubliclyDisplayed,
   publicOrganisationColumns,
   type PublicOrganisationRow,
@@ -47,11 +48,15 @@ export const BROADCAST_EVENT_STATES = [
 
 export interface PublicCatalogInvestorRow {
   projectId: string;
+  /** The partner page, `null` when the organisation has none (032 EARS-24). */
+  pageSlug: string | null;
   title: string;
   logoKey: string | null;
 }
 
 export interface PublicProjectOrganisationRow extends PublicOrganisationRow {
+  /** The partner page, `null` when the organisation has none (032 EARS-24). */
+  pageSlug: string | null;
   roleTitle: string;
   note: string | null;
   isPrimary: boolean;
@@ -201,6 +206,7 @@ export class PublicProjectsRepository {
     return this.db
       .select({
         projectId: projectOrganisations.projectId,
+        pageSlug: organisationPageSlug,
         title: publicOrganisationColumns.title,
         logoKey: publicOrganisationColumns.logoKey,
       })
@@ -320,6 +326,7 @@ export class PublicProjectsRepository {
     return this.db
       .select({
         ...publicOrganisationColumns,
+        pageSlug: organisationPageSlug,
         roleTitle: organisationRoles.title,
         note: projectOrganisations.note,
         isPrimary: projectOrganisations.isPrimary,

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 
 import { expectNoPageSideScroll } from "./support/admin-write";
@@ -222,10 +222,19 @@ async function shots(page: Page, name: string): Promise<void> {
   await page.setViewportSize(WIDE);
 }
 
-function cardHrefs(page: Page) {
-  return page
+/** The link of a card to its project: the title, whose area covers the card. */
+const projectLink = (page: Page, slug: string) =>
+  page.locator(`a[href="/projects/${slug}"]`);
+
+const cardOf = (page: Page, slug: string) =>
+  page
     .locator('[data-feed-card="project"]')
-    .evaluateAll((cards) => cards.map((a) => a.getAttribute("href")));
+    .filter({ has: projectLink(page, slug) });
+
+function cardHrefs(scope: Page | Locator) {
+  return scope
+    .locator("[data-project-card-link]")
+    .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
 }
 
 test.describe("030 «Все проекты» and «Что мы делаем» — Academy storefront", () => {
@@ -270,10 +279,8 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
       /^\d+ проект(а|ов)? · \d+ партн(ёр|ёра|ёров)/,
     );
 
-    const soonCard = page.locator(`a[href="/projects/${seeded.soon.slug}"]`);
-    const runningCard = page.locator(
-      `a[href="/projects/${seeded.running.slug}"]`,
-    );
+    const soonCard = cardOf(page, seeded.soon.slug);
+    const runningCard = cardOf(page, seeded.running.slug);
     await expect(soonCard).toContainText("Скоро");
     await expect(soonCard).toContainText("идёт набор команды");
     await expect(runningCard).not.toContainText("Скоро");
@@ -299,9 +306,7 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
       `/projects/${seeded.extra[seeded.extra.length - 1]!.slug}`,
     );
     expect(completedAt).toBeGreaterThan(lastExtra);
-    await expect(
-      page.locator(`a[href="/projects/${seeded.completed.slug}"]`),
-    ).toContainText("Завершён");
+    await expect(cardOf(page, seeded.completed.slug)).toContainText("Завершён");
     await expect(
       page.locator('[data-feed-card="project"]').first(),
     ).not.toContainText(/Школа ·|Медиа|Программа/);
@@ -315,13 +320,16 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
       plate.getByRole("link", { name: "Стать партнёром" }),
     ).toHaveAttribute("href", "/investors");
 
-    // The whole card is one keyboard-reachable link to its page.
-    await runningCard.focus();
-    await expect(runningCard).toBeFocused();
+    // From the keyboard the project comes first, then its partner (032 EARS-24).
+    const runningLink = projectLink(page, seeded.running.slug);
+    await runningLink.focus();
+    await page.keyboard.press("Tab");
+    await expect(
+      runningCard.getByRole("link", { name: `Фарма Плюс ${RUN}` }),
+    ).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(runningLink).toBeFocused();
     if (SHOT_DIR) {
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
-      await expect(runningCard).toBeFocused();
       // The card's focus ring and cast sit outside its box: clip around it.
       const box = (await runningCard.boundingBox())!;
       await page.screenshot({
@@ -354,9 +362,7 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
     await expect(
       block.getByRole("heading", { level: 2, name: "Что мы делаем" }),
     ).toBeVisible();
-    const home = await block
-      .locator('[data-feed-card="project"]')
-      .evaluateAll((cards) => cards.map((a) => a.getAttribute("href")));
+    const home = await cardHrefs(block);
     expect(home).toEqual(catalog.slice(0, 3));
 
     await expectNoAxeViolations(page, "/");

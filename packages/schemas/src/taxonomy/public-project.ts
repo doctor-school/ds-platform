@@ -13,6 +13,11 @@ import { ProjectStageSchema, SlugSchema } from "./taxonomy.schema.js";
 /** The investor of a catalog card, projected by 032 EARS-5. */
 export const PublicProjectInvestorSchema = z
   .object({
+    /**
+     * The address of the organisation's partner page, `null` when it is hidden
+     * from the partners catalogue and has no page (032 EARS-24, EARS-33).
+     */
+    slug: SlugSchema.nullable(),
     title: z.string(),
     /** `null` when the organisation's logo rule is off or it has no logo. */
     logoUrl: z.string().nullable(),
@@ -78,6 +83,8 @@ export type PublicProjectScale = z.infer<typeof PublicProjectScaleSchema>;
 /** EARS-13 — one organisation of the project page, projected by 032 EARS-5. */
 export const PublicProjectOrganisationSchema = z
   .object({
+    /** As in {@link PublicProjectInvestorSchema}: the partner page, or `null` without one. */
+    slug: SlugSchema.nullable(),
     title: z.string(),
     logoUrl: z.string().nullable(),
     /** The title of the role the organisation plays in the project. */

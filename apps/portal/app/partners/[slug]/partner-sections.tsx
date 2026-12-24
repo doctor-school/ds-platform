@@ -5,6 +5,7 @@ import {
   ExpertCard,
   ExpertSection,
   FeedCard,
+  partnerPath,
   projectFeedCard,
 } from "@ds/design-system/blocks";
 import {
@@ -32,7 +33,6 @@ import {
 import { eventPages } from "../../experts/[slug]/expert-broadcasts-props";
 import { expertPath } from "../../experts/[slug]/expert-metadata";
 import { ExpertLink } from "../../experts/experts-list";
-import { partnerPath } from "./partner-metadata";
 
 /**
  * 032 EARS-17, EARS-18, EARS-31 (#5006) — the projects and the experts of the

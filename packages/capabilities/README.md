@@ -26,7 +26,8 @@ A browser component takes the records as props and imports only types from the r
 ## Rules for a record
 
 1. One record answers one question about one behaviour, not about a section or a
-   screen. Behaviour that is half ready is two records.
+   screen. Behaviour that is half ready is two records. The question is one concrete
+   situation: «Вошёл в Академии, а на {doctorSite.prep} снова просят войти. Почему?»
 2. `state` is `works`, `limit` or `missing`. A question whether something can be done,
    answered «нет» by design, is `limit`. «Работает» stays right for a «нет» that only
    removes a duty («отдельный аккаунт не нужен») or describes what happens.
@@ -39,10 +40,13 @@ A browser component takes the records as props and imports only types from the r
    English terms outside `source`. Never «бесплатно».
 5. `words` holds four to ten things people type that the question does not say, wrong
    and old names included.
-6. Write the doctor site as a token: `{doctorSite}` («новый сайт врача»),
-   `{doctorSite.gen}` («нового сайта врача»), `{doctorSite.prep}` («новом сайте
-   врача»), `{doctorSite.host}` (the address), `{doctorSite.oldPlatform}` (the note on
-   the main address). A capital letter is put at the start of a sentence.
+6. Name the site a text talks about: `{doctorSite}` or «Академия». Never «второй»,
+   «первый» or «другой сайт»; «оба сайта» only after both are named in the same text.
+   `words` are free of this rule. Write the doctor site as a token: `{doctorSite}`
+   («новый сайт врача»), `{doctorSite.gen}` («нового сайта врача»),
+   `{doctorSite.prep}` («новом сайте врача»), `{doctorSite.host}` (the address),
+   `{doctorSite.oldPlatform}` (the note on the main address). A capital letter is put
+   at the start of a sentence.
 7. `source.code` names the files that do it, without line numbers; take limits, button
    names and messages from the code, not from the spec. `source.live_check` says in
    one sentence how to see the behaviour live. Both are required for `works` and

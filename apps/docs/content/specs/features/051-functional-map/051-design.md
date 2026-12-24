@@ -28,7 +28,7 @@ Only `apps/admin` imports it. It joins `NON_UI_PACKAGE_RE` in `tools/lint/lib/ch
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `content/<topic>.json`  | The records, one file per topic: 15 topics in two sections, «Вход и регистрация» and «Мероприятия и эфиры»                                                                         |
 | `content/topics.json`   | Section and topic titles in display order                                                                                                                                          |
-| `src/places.ts`         | The places. The doctor site is one object: label, host, note about the old platform                                                                                                |
+| `src/places.ts`         | The places. The doctor site is one object: label, host, note about the old platform. The Academy has its address                                                                   |
 | `src/schema.ts`         | Zod schema and the cross-record checks of EARS-10                                                                                                                                  |
 | `src/public.ts`         | `publicCapabilities()`: substitutes the place tokens, computes the shown state, drops `source`                                                                                     |
 | `src/search.ts`         | Pure ranked search, exported separately as `@ds/capabilities/search`                                                                                                               |

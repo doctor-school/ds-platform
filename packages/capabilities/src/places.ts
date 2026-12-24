@@ -27,14 +27,14 @@ export type PlaceId = (typeof PLACE_IDS)[number];
 export interface Place {
   id: PlaceId;
   label: string;
-  /** The current address; only the doctor site has one worth repeating. */
+  /** The current address; `null` for the admin: the reader is already in it. */
   host: string | null;
 }
 
 export function placesFor(site: DoctorSite): Place[] {
   return [
     { id: "doctor", label: capitalise(site.label), host: site.host },
-    { id: "academy", label: "Академия", host: null },
+    { id: "academy", label: "Академия", host: "academy.doctor.school" },
     { id: "admin", label: "Админка", host: null },
   ];
 }

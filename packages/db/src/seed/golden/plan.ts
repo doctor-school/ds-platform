@@ -735,7 +735,8 @@ export function buildGoldenSeedPlan(
     // 052 (#5025) — a stand moves these rows on: a tester closes the open poll,
     // opens the draft, votes. A re-run puts the polls back whole, because an
     // upsert in place meets `event_polls_one_open_per_event` and leaves the
-    // tester's votes behind. Votes go before the options they name.
+    // tester's votes behind. Votes go before the options they name. A poll the
+    // tester created stays, closed by the executor if it is open on a golden event.
     step("event_polls", eventPolls, dataset.eventPolls, ["id"], {
       replacesVolumeNamespace: GOLDEN_GROUP.eventPolls,
       volumeNamespaceChildren: [

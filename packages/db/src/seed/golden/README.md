@@ -550,9 +550,12 @@ ordinals included. Three steps declare it today:
 | `event_recordings` | `0006`   | `event_recordings_event_kind_active_uniq` | a running ordinal over the pin-dependent recorded эфиры  |
 
 `event_polls` (#5025) declares it for another reason: a tester closes the open
-poll, opens the draft and votes, and a re-run puts the polls back whole. An open
-poll a tester created on `golden.events.live` is a non-golden row: the re-run
-then fails on `event_polls_one_open_per_event` until that poll is closed.
+poll, opens the draft and votes, and a re-run puts the polls back whole. A poll
+a tester created is a non-golden row and stays, with its options and votes. If it
+is still open on a golden event, the seed closes it before it writes its own rows,
+because an event holds one open poll (`event_polls_one_open_per_event`): at its
+deadline if that has passed, otherwise at the moment of the run as `staff`. Open
+polls of all other events are untouched.
 
 Named catalogue ids sit BELOW ordinal 1000 and all non-golden rows carry no
 golden UUID, so neither is inside the replaced range — product-created rows for

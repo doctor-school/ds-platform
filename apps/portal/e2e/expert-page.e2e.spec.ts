@@ -1,5 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
-import { MAIN_LANDMARK_RULES } from "@ds/e2e";
+import { expectFitsAndPassesAxe, tabStops } from "@ds/e2e/expert-page";
 import { expectStorefrontNotFound } from "@ds/e2e/not-found-page";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -16,7 +15,6 @@ import { expect, test, type Page } from "@playwright/test";
 const LIVE_PORTAL = Boolean(process.env.E2E_PORTAL_URL);
 const DOCTOR_URL = process.env.E2E_DOCTOR_URL?.replace(/\/$/, "");
 const SESSION_DOUBLE = `http://127.0.0.1:${process.env.STOREFRONT_SESSION_DOUBLE_PORT ?? 3218}`;
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 const EXPERT = "/experts/golden-expert-published";
 const EXPERT_NAME = "Ветров Дмитрий Аркадьевич";
@@ -32,28 +30,6 @@ const group = (page: Page, key: "live" | "upcoming" | "past") =>
 /** The broadcasts of a group, each by its title link. */
 const titles = (page: Page, key: "live" | "upcoming" | "past") =>
   group(page, key).locator("li h3");
-
-async function expectFitsAndPassesAxe(page: Page) {
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-    "no sideways scroll",
-  ).toBe(true);
-  const { violations } = await new AxeBuilder({ page })
-    .options({ rules: MAIN_LANDMARK_RULES })
-    .withTags(WCAG_TAGS)
-    // #2189 / #2180 — the leaf exclusions every storefront axe scan carries.
-    .exclude('[data-testid="shell-topbar"]')
-    .exclude('[data-testid="footer-giant"]')
-    .analyze();
-  expect(
-    violations.map(({ id, nodes }) => ({
-      id,
-      nodes: nodes.flatMap((node) => node.target),
-    })),
-  ).toEqual([]);
-}
 
 test.describe("031 the expert page over the real API", () => {
   test.skip(
@@ -328,22 +304,11 @@ test.describe("031 the expert page over the real API", () => {
       await expect(page.locator("[data-expert-project-row]")).toBeVisible();
       await expectFitsAndPassesAxe(page);
 
-      const last = page.locator("[data-expert-project-row]");
-      const names: string[] = [];
-      await page
-        .getByRole("link", { name: "Идущий сейчас эфир (эталон)" })
-        .focus();
-      for (let stop = 0; stop < 30; stop += 1) {
-        names.push(
-          (await page.evaluate(() => {
-            const at = document.activeElement;
-            const label = at?.getAttribute("aria-labelledby");
-            return (label ? document.getElementById(label) : at)?.textContent;
-          })) ?? "",
-        );
-        if (await last.evaluate((row) => row === document.activeElement)) break;
-        await page.keyboard.press("Tab");
-      }
+      const names = await tabStops(
+        page,
+        page.getByRole("link", { name: "Идущий сейчас эфир (эталон)" }),
+        page.locator("[data-expert-project-row]"),
+      );
       expect(names).toEqual([
         "Идущий сейчас эфир (эталон)",
         "Идущий сейчас эфир Академии (эталон)",

@@ -1,7 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
-import { MAIN_LANDMARK_RULES } from "@ds/e2e";
+import { expectFitsAndPassesAxe, tabStops } from "@ds/e2e/expert-page";
 import { expectStorefrontNotFound } from "@ds/e2e/not-found-page";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 /**
  * 031 (#3614) — the expert page `/experts/{slug}` on doctor.school, the module
@@ -15,31 +14,8 @@ const ACADEMY = process.env.ACADEMY_PUBLIC_ORIGIN;
 const EXPERT = "/experts/double-expert";
 const BROADCAST = "Боль в груди на амбулаторном приёме";
 const PROJECT = "Школа кардиолога";
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 const fail = (read: string) => `${API}/__public-expert/fail/${read}`;
-
-async function expectFitsAndPassesAxe(page: Page) {
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-    "no sideways scroll",
-  ).toBe(true);
-  const { violations } = await new AxeBuilder({ page })
-    .options({ rules: MAIN_LANDMARK_RULES })
-    .withTags(WCAG_TAGS)
-    // #2189 / #2180 — the leaf exclusions every storefront axe scan carries.
-    .exclude('[data-testid="shell-topbar"]')
-    .exclude('[data-testid="footer-giant"]')
-    .analyze();
-  expect(
-    violations.map(({ id, nodes }) => ({
-      id,
-      nodes: nodes.flatMap((node) => node.target),
-    })),
-  ).toEqual([]);
-}
 
 test.afterEach(async ({ request }) => {
   for (const read of ["expert", "broadcasts", "projects"])
@@ -48,7 +24,7 @@ test.afterEach(async ({ request }) => {
 
 for (const width of [1280, 390]) {
   for (const theme of ["light", "dark"] as const) {
-    test(`031 EARS-9, EARS-20: at ${width} px, ${theme}, the page has neither the breadcrumb nor the closing block`, async ({
+    test(`031 EARS-9, EARS-19: at ${width} px, ${theme}, the page has no way to a catalogue, fits, passes axe and gives each card one tab stop`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -65,6 +41,13 @@ for (const width of [1280, 390]) {
       await expect(main.locator('a[href$="/experts"]')).toHaveCount(0);
       await expect(main).not.toContainText("Кто ещё стоит за Doctor.School");
       await expectFitsAndPassesAxe(page);
+      expect(
+        await tabStops(
+          page,
+          main.getByRole("link", { name: BROADCAST }),
+          main.locator("[data-expert-project-row]"),
+        ),
+      ).toEqual([BROADCAST, PROJECT]);
     });
   }
 }

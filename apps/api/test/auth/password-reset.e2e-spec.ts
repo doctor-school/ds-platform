@@ -24,7 +24,13 @@ import {
 import { FakeIdpClient, FAKE_VALID_CODE } from "../../src/auth/idp/idp.fake.js";
 import { FakeMailer } from "../../src/mailer/mailer.fake.js";
 import { MAILER } from "../../src/mailer/mailer.types.js";
+import { TOTP_STEP_SECONDS, totpCode } from "../../src/auth/idp/totp.js";
+import {
+  ADMIN_PENDING_COOKIE_NAME,
+  ADMIN_SESSION_COOKIE_NAME,
+} from "../../src/auth/admin-session/admin-session.cookie.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
+import { ADMIN_DEVICE, establishAdminSession } from "../setup/admin-session.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 import { phoneSequence } from "../support/phone-sequence.js";
 import {
@@ -95,6 +101,7 @@ function redeemed(
 describe.skipIf(!process.env.DATABASE_URL)("Password reset (e2e)", () => {
   let app: NestFastifyApplication;
   let pool: pg.Pool;
+  let fake: FakeIdpClient;
   const consent = [{ purpose: "tos", version: "2026-01" }];
   const password = "Aa1!ufficiently-long-pw";
   const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -130,13 +137,63 @@ describe.skipIf(!process.env.DATABASE_URL)("Password reset (e2e)", () => {
     return res.statusCode === 200;
   }
 
+  /** Register an admin with an enrolled second factor; answers its subject and TOTP secret. */
+  async function registerAdmin(
+    email: string,
+  ): Promise<{ sub: string; secret: string }> {
+    await register(email);
+    const { rows } = await pool.query<{ zitadel_sub: string }>(
+      "SELECT zitadel_sub FROM users WHERE email = $1",
+      [email],
+    );
+    const sub = rows[0]!.zitadel_sub;
+    await fake.grantProjectRole(sub, "platform_admin");
+    fake.setTotpFactor(sub, true);
+    return { sub, secret: fake.totpSecretFor(sub)! };
+  }
+
+  /** The admin password step; answers the pending sign-in awaiting its second factor. */
+  async function startAdminSignIn(email: string, pw: string): Promise<string> {
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/admin/auth/login",
+      headers: ADMIN_DEVICE,
+      payload: { identifier: email, password: pw },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ state: "mfa_pending_challenge" });
+    return res.cookies.find((c) => c.name === ADMIN_PENDING_COOKIE_NAME)!.value;
+  }
+
+  function finishAdminSignIn(pendingRef: string, code: string) {
+    return app.inject({
+      method: "POST",
+      url: "/v1/admin/auth/mfa/verify",
+      headers: {
+        ...ADMIN_DEVICE,
+        cookie: `${ADMIN_PENDING_COOKIE_NAME}=${pendingRef}`,
+      },
+      payload: { code },
+    });
+  }
+
+  async function adminStatus(headers: Record<string, string>): Promise<number> {
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/admin/auth/session",
+      headers,
+    });
+    return res.statusCode;
+  }
+
   beforeAll(async () => {
+    fake = new FakeIdpClient();
     const moduleRef: TestingModule = await withSignInHost(
       Test.createTestingModule({
         imports: [AppModule],
       })
         .overrideProvider(IDP_CLIENT)
-        .useValue(new FakeIdpClient())
+        .useValue(fake)
         .overrideProvider(RATE_LIMIT_THRESHOLDS)
         .useValue(RELAXED_RATE_LIMIT),
     ).compile();
@@ -237,6 +294,69 @@ describe.skipIf(!process.env.DATABASE_URL)("Password reset (e2e)", () => {
       { device },
     );
     expect(stale.statusCode).toBe(401);
+  });
+
+  it("003 EARS-12: a completed reset ends every admin session and pending admin sign-in of the person, and no one else's", async () => {
+    const email = uniqueEmail("admin");
+    const { sub, secret } = await registerAdmin(email);
+    const admin = await establishAdminSession(app, {
+      identifier: email,
+      password,
+    });
+    const pendingRef = await startAdminSignIn(email, password);
+
+    const otherEmail = uniqueEmail("other-admin");
+    await registerAdmin(otherEmail);
+    const other = await establishAdminSession(app, {
+      identifier: otherEmail,
+      password,
+    });
+    expect(await adminStatus(admin.headers)).toBe(200);
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/auth/password/reset",
+      headers: device,
+      payload: { identifier: email },
+    });
+    const newPassword = "Brand-new-password-9!";
+    const complete = await hostResetComplete(
+      app,
+      email,
+      FAKE_VALID_CODE,
+      newPassword,
+      device,
+    );
+    expect(complete.statusCode).toBe(200);
+
+    // The next admin request is refused.
+    expect(await adminStatus(admin.headers)).toBe(401);
+
+    // The pending sign-in is over: a valid second factor does not finish it…
+    const code = totpCode(secret, Date.now() + TOTP_STEP_SECONDS * 1000);
+    const finished = await finishAdminSignIn(pendingRef, code);
+    expect(finished.statusCode).toBe(401);
+    expect(finished.cookies.map((c) => c.name)).not.toContain(
+      ADMIN_SESSION_COOKIE_NAME,
+    );
+    // …while the same code finishes a new sign-in with the new password.
+    const fresh = await finishAdminSignIn(
+      await startAdminSignIn(email, newPassword),
+      code,
+    );
+    expect(fresh.statusCode).toBe(200);
+
+    // One terminal row, for the one admin session that ended.
+    const { rows } = await pool.query<{ reason: string; tier: string }>(
+      `SELECT reason, metadata->>'tier' AS tier FROM audit_ledger
+        WHERE subject_id = $1 AND event_type = 'auth.session.terminated'`,
+      [sub],
+    );
+    expect(rows).toEqual([{ reason: "force", tier: "admin" }]);
+
+    // The storefront session of the reset itself and another admin's session work.
+    expect(await authenticates(await redeemed(app, device))).toBe(true);
+    expect(await adminStatus(other.headers)).toBe(200);
   });
 
   it("EARS-12: an invalid or expired reset code is refused with a generic failure", async () => {

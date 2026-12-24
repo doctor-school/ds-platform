@@ -25,6 +25,7 @@ import {
   RedisPendingAuthStore,
 } from "./admin-session-store.redis.js";
 import { AdminSessionService } from "./admin-session.service.js";
+import { AdminSessionSubjectRevocation } from "./admin-session-subject-revocation.js";
 import { AdminSessionAuthHook } from "./admin-session-auth.hook.js";
 import { AdminAuthorityGuard } from "./admin-authority.guard.js";
 import { AdminAuthController } from "./admin-auth.controller.js";
@@ -101,6 +102,9 @@ import { AdminUsersController } from "./admin-users.controller.js";
       },
     },
     AdminSessionService,
+    // 003 EARS-12: every «revoke every session of this subject» path ends the
+    // admin tier too.
+    AdminSessionSubjectRevocation,
     AdminSessionAuthHook,
     MfaLockoutService,
     // #1304: a SECOND global guard beside `AuthzGuard`. It lives in this module

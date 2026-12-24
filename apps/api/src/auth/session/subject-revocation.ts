@@ -20,8 +20,9 @@ export async function attemptAll(
 
 /**
  * A holder of sessions for a subject outside the storefront session store —
- * the sign-in host's shared browser-session records (003 EARS-64) — that must
- * end with them whenever every session of that subject is revoked.
+ * the sign-in host's shared browser-session records (003 EARS-64), the admin
+ * sessions and pending admin sign-ins (011 EARS-10) — that must end with them
+ * whenever every session of that subject is revoked.
  */
 export interface SubjectRevocationListener {
   /**
@@ -39,9 +40,9 @@ export interface SubjectRevocationListener {
  * The one hook every «revoke every session of this subject» path goes through
  * (003 EARS-12 reset, EARS-41 first verification): {@link SessionService}
  * revokes every registered holder, then its own store, then runs the holders'
- * `last` steps, in that one place, so no revocation path can forget the
- * sign-in host. Holders register at module init (the
- * sign-in-host module depends on the auth module, never the reverse).
+ * `last` steps, in that one place, so no revocation path can forget one.
+ * Holders register at module init (the sign-in-host and admin-session modules
+ * depend on the session module, never the reverse).
  *
  * Fail-closed: a holder that throws fails the revocation, and with it the
  * credential step that asked for it — no fresh session is minted over a

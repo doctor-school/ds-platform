@@ -282,9 +282,11 @@ const timings = [];
 async function step(name, action) {
   console.log(`\n── ${name}`);
   const start = performance.now();
-  const result = await action();
-  timings.push([name, (performance.now() - start) / 1000]);
-  return result;
+  try {
+    return await action();
+  } finally {
+    timings.push([name, (performance.now() - start) / 1000]);
+  }
 }
 
 function printTimings(command) {

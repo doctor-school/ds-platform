@@ -37,6 +37,7 @@ const TEAM_QUERIES: [query: string, expected: string][] = [
   ["выгрузить участников в эксель", "roster-export"],
   ["промокод", "promo-code"],
   ["скачать запись", "recording-download"],
+  ["второй сайт просит войти", "login-second-site-idle"],
 ];
 
 describe("the search on the first content", () => {

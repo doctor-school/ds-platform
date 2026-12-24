@@ -112,6 +112,16 @@ describe("the public projection", () => {
     );
   });
 
+  it("051 EARS-3: the Academy shows its address, the admin has none", () => {
+    const [shown] = project([
+      record("a", { place: ["academy", "admin"] }),
+    ]).records;
+    expect(shown?.places.map((place) => place.host)).toEqual([
+      "academy.doctor.school",
+      null,
+    ]);
+  });
+
   it("051 EARS-9: one change of the site setting changes every text", () => {
     const [before] = project([record("a")]).records;
     expect(before?.question).toBe("Есть ли это на новом сайте врача?");

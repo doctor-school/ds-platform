@@ -1,3 +1,5 @@
+import { Feed } from "@ds/feed";
+
 export default function Page() {
-  return null;
+  return <Feed cards={[]} />;
 }

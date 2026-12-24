@@ -77,7 +77,8 @@
  *      none; `module` its list is `PublicList` or `PagedSection` of
  *      `@ds/listing`; `exception: <reason>` a list drawn otherwise. A layout row
  *      takes `—`. A missing or unknown value and an exception without a reason
- *      are findings. The declaration is compared with the page's static imports
+ *      are findings, and so is a stale exception, whose page already reaches
+ *      `PublicList` (`PagedSection` alone may page one section of it). The declaration is compared with the page's static imports
  *      (`lib/listing-mount.ts`): `module` must reach one of the two parts, `—`
  *      must not. Markup is never read, so a list drawn by hand on a page
  *      declared `—` is the reviewer's to see; the registry diff shows the claim.
@@ -180,7 +181,7 @@ function classifyUntil(until: string): string | null {
 /** Class 4 for one row: the declared `list` value against the page's imports. */
 function checkList(
   row: Row,
-  mountOf: (rel: string) => ListingMount | null,
+  mountOf: (rel: string, parts?: readonly string[]) => ListingMount | null,
 ): string | null {
   const { path, list } = row;
   if (basename(path) === "layout.tsx")
@@ -190,10 +191,14 @@ function checkList(
   if (list === "")
     return `\`${path}\`: no \`list\` value — declare whether the page shows a list of records: ${LIST_VALUES}`;
   const exception = /^exception:\s*(.*)$/.exec(list);
-  if (exception)
-    return exception[1]
-      ? null
-      : `\`${path}\`: an exception without a reason — name the row of the 050 table «Which lists use the module» or the Issue that moves the list (\`#N\`)`;
+  if (exception && !exception[1])
+    return `\`${path}\`: an exception without a reason — name the row of the 050 table «Which lists use the module» or the Issue that moves the list (\`#N\`)`;
+  if (exception) {
+    const moved = mountOf(path, ["PublicList"]);
+    return moved
+      ? `\`${path}\`: a stale exception — ${moved.file} imports \`PublicList\` of \`@ds/listing\`, declare \`module\``
+      : null;
+  }
   if (list !== "—" && list !== "module")
     return `\`${path}\`: unknown \`list\` value «${list}» — one of ${LIST_VALUES}`;
   const mount = mountOf(path);

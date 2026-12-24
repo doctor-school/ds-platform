@@ -41,21 +41,23 @@ lang: en
 
 **Which lists use the module**
 
-| List                                                  | Uses it                | Reason                                                                                                                                          |
-| ----------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Experts (Academy `/experts`)                          | yes                    | first consumer; the page itself is feature 031                                                                                                  |
-| Partners (Academy `/partners`)                        | yes                    | search by name and the facet «Роль»; the page itself is feature 032 (added 2026-12-23)                                                          |
-| Projects (Academy `/projects`)                        | yes                    | closes REQ-138 for 030                                                                                                                          |
-| Courses of a school (doctor `/schools/{slug}`)        | yes, above six courses | 023 EARS-5 keeps plain cards up to six                                                                                                          |
-| Events (Academy `/webinars`, doctor `/events`)        | yes                    | the source of the module                                                                                                                        |
-| «Мои события» (both sites)                            | yes                    | search by title and paging in each tab; no facets                                                                                               |
-| Broadcasts on an expert's or a project's page         | paging only, no bar    | one person's or project's list is a section of the page, not a catalogue                                                                        |
-| Projects, events and experts on a partner's page      | paging only, no bar    | the lists of one organization are sections of the page, not a catalogue; the events are for signed-in visitors (032 EARS-29) (added 2026-12-23) |
-| Home blocks, specialty-feed blocks, a school's events | no                     | previews with a cap and a link to the full list                                                                                                 |
-| Materials rail (Academy home)                         | no                     | a carousel; a future materials index page must use the module                                                                                   |
-| Specialty picker (doctor home)                        | no                     | it chooses a setting, it does not list content                                                                                                  |
-| Legal documents (`/documents`)                        | no                     | a closed legal set, one row today; moves to the module once it outgrows one page                                                                |
-| Admin lists                                           | no                     | they already have one module, `AdminDataList`, with numbered pages and column sorting for operators; it is not moved                            |
+| List                                                             | Uses it                | Reason                                                                                                                                          |
+| ---------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Experts (Academy `/experts`)                                     | yes                    | first consumer; the page itself is feature 031                                                                                                  |
+| Partners (Academy `/partners`)                                   | yes                    | search by name and the facet «Роль»; the page itself is feature 032 (added 2026-12-23)                                                          |
+| Projects (Academy `/projects`)                                   | yes                    | closes REQ-138 for 030                                                                                                                          |
+| Courses of a school (doctor `/schools/{slug}`)                   | yes, above six courses | 023 EARS-5 keeps plain cards up to six                                                                                                          |
+| Events (Academy `/webinars`, doctor `/events`)                   | yes                    | the source of the module                                                                                                                        |
+| «Мои события» (both sites)                                       | yes                    | search by title and paging in each tab; no facets                                                                                               |
+| Broadcasts on an expert's or a project's page                    | paging only, no bar    | one person's or project's list is a section of the page, not a catalogue                                                                        |
+| Projects, events and experts on a partner's page                 | paging only, no bar    | the lists of one organization are sections of the page, not a catalogue; the events are for signed-in visitors (032 EARS-29) (added 2026-12-23) |
+| Home blocks, specialty-feed blocks, a school's events            | no                     | previews with a cap and a link to the full list                                                                                                 |
+| Materials rail (Academy home)                                    | no                     | a carousel; a future materials index page must use the module                                                                                   |
+| Specialty picker (doctor home)                                   | no                     | it chooses a setting, it does not list content                                                                                                  |
+| Legal documents (`/documents`)                                   | no                     | a closed legal set, one row today; moves to the module once it outgrows one page                                                                |
+| Results of a project (Academy `/projects/{slug}`)                | no                     | the parts of one project, set by its editor, not a catalogue (added 2026-12-24)                                                                 |
+| A doctor's own congress submissions (doctor `/account/congress`) | no                     | a few records of one person (added 2026-12-24)                                                                                                  |
+| Admin lists                                                      | no                     | they already have one module, `AdminDataList`, with numbered pages and column sorting for operators; it is not moved                            |
 
 ### Out of scope
 

@@ -18,7 +18,7 @@ import ts from "typescript";
 
 const LISTING = "@ds/listing";
 /** The parts of the module that draw a list; the rest is states and rules. */
-const LIST_PARTS = new Set(["PublicList", "PagedSection"]);
+const LIST_PARTS = ["PublicList", "PagedSection"];
 
 /** The module that mounts a list part, repo-relative, and the part's name. */
 export interface ListingMount {
@@ -27,8 +27,8 @@ export interface ListingMount {
 }
 
 interface ModuleImports {
-  /** The list part this module imports itself, if any. */
-  part: string | null;
+  /** The list parts this module imports itself. */
+  parts: string[];
   /** Repo-relative files it imports at run time. */
   next: string[];
 }
@@ -41,10 +41,13 @@ interface WorkspacePackage {
 
 type ExportsMap = Record<string, string | Record<string, string>>;
 
-/** A lookup over one repo tree; every module is read once. */
+/**
+ * A lookup over one repo tree; every module is read once. It answers with the
+ * first module that imports one of `parts` (either list part by default).
+ */
 export function createListingLookup(
   root: string,
-): (rel: string) => ListingMount | null {
+): (rel: string, parts?: readonly string[]) => ListingMount | null {
   const isFile = (rel: string) =>
     statSync(resolve(root, rel), { throwIfNoEntry: false })?.isFile() ?? false;
 
@@ -109,7 +112,7 @@ export function createListingLookup(
       false,
       rel.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
     );
-    const out: ModuleImports = { part: null, next: [] };
+    const out: ModuleImports = { parts: [], next: [] };
     for (const st of sf.statements) {
       const names = runtimeNames(st);
       if (!names) continue;
@@ -118,7 +121,7 @@ export function createListingLookup(
           .moduleSpecifier as ts.StringLiteral
       ).text;
       if (spec === LISTING) {
-        out.part ??= names.find((n) => LIST_PARTS.has(n)) ?? null;
+        out.parts.push(...names.filter((n) => LIST_PARTS.includes(n)));
         continue;
       }
       const target = resolveSpec(rel, spec);
@@ -128,10 +131,11 @@ export function createListingLookup(
     return out;
   };
 
-  return (start) => {
+  return (start, wanted = LIST_PARTS) => {
     const seen = new Set([start]);
     for (const rel of seen) {
-      const { part, next } = read(rel);
+      const { parts, next } = read(rel);
+      const part = parts.find((p) => wanted.includes(p));
       if (part) return { file: rel, part };
       for (const n of next) seen.add(n);
     }

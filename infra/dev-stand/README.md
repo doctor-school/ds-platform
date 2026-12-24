@@ -87,8 +87,9 @@ pnpm dev:cloud start     # env file, containers, IdP, migrations, seeds
 - `start` can be repeated: after a pause of the VM it brings the containers back and
   keeps the env file and the data. It starts `dockerd` itself when nothing else does.
 - The env file is `~/.ds-platform/.env.local` (`DS_PLATFORM_ENV_FILE` overrides it),
-  generated from `.env.example`. A file the command did not generate is never touched:
-  `start` stops with an error.
+  generated from `.env.example`. `start` stops with an error, before it starts anything,
+  on a file it did not generate and on settings that name another machine: a
+  `DEV_SSH_HOST`, or a service host other than `localhost`, in the file or in the shell.
 - What the core file needs changed for such a VM is in [`cloud/compose.yml`](cloud/compose.yml),
   each line with its reason. All other `dev:*` commands work as usual.
 
@@ -96,16 +97,28 @@ The apps are not part of the stand. Build and start them with the same env file:
 
 ```sh
 set -a; . ~/.ds-platform/.env.local; set +a
-pnpm exec turbo run build --filter=@ds/portal --filter=@ds/login
+pnpm exec turbo run build --filter=@ds/portal --filter=@ds/doctor --filter=@ds/admin --filter=@ds/login
 pnpm --filter @ds/api start                  # :3000, /v1/ready
-PORT=3001 pnpm --filter @ds/portal start
-PORT=3005 pnpm --filter @ds/login start      # the sign-in host
+PORT=3001 pnpm --filter @ds/portal start     # the Academy
+PORT=3004 pnpm --filter @ds/doctor start     # the doctor storefront
+PORT=3005 pnpm --filter @ds/login start      # the sign-in host of both storefronts
+pnpm --filter @ds/admin start                # :3200, has its own sign-in form
 ```
 
-Sign in as `golden.doctor.verified@example.test`; its password is
+Each `start` stays in the foreground; build and run only the apps the task needs.
+
+**Storefronts.** Sign in as `golden.doctor.verified@example.test`; its password is
 `DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED` in the env file. A Playwright context needs a
 `locale`: without one Chromium sends no `accept-language`, the session fingerprint
 differs between the sign-in host and the storefront, and the sign-in is discarded.
+
+**Admin.** Sign in as `golden.admin@example.test` with `DS_GOLDEN_PASSWORD_ADMIN`. The
+admin app requires a second factor and a new stand has none enrolled: the first sign-in
+shows a QR code and the same secret as text, and asks for a code made from it. Every
+later sign-in asks for a code from that secret, so keep it for the life of the stand. A
+Playwright script uses `signInAsAdmin` of `@ds/e2e/admin-events`, which goes through both
+steps and returns the secret. Called without credentials it creates a new admin, which
+also helps when the secret of the golden one is lost.
 
 ### Settings of the cloud environment
 

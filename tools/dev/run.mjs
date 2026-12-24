@@ -80,21 +80,10 @@ function usage() {
 
 // --- env -------------------------------------------------------------------
 
-function loadEnv() {
-  const candidates = [
-    process.env.DS_PLATFORM_ENV_FILE,
-    join(homedir(), ".ds-platform", ".env.local"),
-    join(STAND_DIR, ".env.local"),
-  ].filter(Boolean);
-  const file = candidates.find((p) => existsSync(p));
-  if (!file) {
-    fail(
-      `no .env.local found. Looked in:\n  ${candidates.join("\n  ")}\n` +
-        "Copy infra/dev-stand/.env.example to ~/.ds-platform/.env.local and fill it in.",
-    );
-  }
+/** The one reader of `.env.local`, shared with cloud.mjs. */
+export function parseEnv(text) {
   const env = {};
-  for (const raw of readFileSync(file, "utf8").split(/\r?\n/)) {
+  for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
     const eq = line.indexOf("=");
@@ -109,7 +98,23 @@ function loadEnv() {
     }
     env[key] = val;
   }
-  return { file, env };
+  return env;
+}
+
+function loadEnv() {
+  const candidates = [
+    process.env.DS_PLATFORM_ENV_FILE,
+    join(homedir(), ".ds-platform", ".env.local"),
+    join(STAND_DIR, ".env.local"),
+  ].filter(Boolean);
+  const file = candidates.find((p) => existsSync(p));
+  if (!file) {
+    fail(
+      `no .env.local found. Looked in:\n  ${candidates.join("\n  ")}\n` +
+        "Copy infra/dev-stand/.env.example to ~/.ds-platform/.env.local and fill it in.",
+    );
+  }
+  return { file, env: parseEnv(readFileSync(file, "utf8")) };
 }
 
 // Resolve the active recipe config from .env.local. Memoised — the first

@@ -14,10 +14,11 @@ import {
 // path block (`design-source/doctor-course.dc.html` v16 «d-course · шапка»):
 // the school breadcrumb, the eyebrow with lessons and academic hours (no module
 // count for a one-module course), the title, the description, then the
-// author, whose name leads to the expert page (031 EARS-16), the document with its prerequisites (no row for a course that leads to
-// no document), the rules summary the 024 sentence builder made for the course scope (what opens when, what counts as
-// done, the certificate needs the whole course — never a preset's name) and the
-// partner mark WHILE the course carries one.
+// author, whose name leads to the expert page (031 EARS-16), the document with
+// its prerequisites (no row for a course that leads to no document), the rules
+// summary the 024 sentence builder made for the course scope (what opens when,
+// what counts as done, the certificate needs the whole course — never a preset's
+// name) and the partner mark WHILE the course carries one.
 
 export function CourseHeader({
   path,

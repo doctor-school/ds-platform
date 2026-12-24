@@ -131,9 +131,7 @@ describe("023 — the course header", () => {
     ).toEqual(["Ведущий эксперт", "Как проходить курс"]);
     expect(container.querySelector("#node-document")).toBeNull();
     expect(container.querySelector('a[href="#node-document"]')).toBeNull();
-    expect(container.textContent).not.toMatch(
-      /сертификат|НМО|документ|диплом/i,
-    );
+    expect(container.textContent).not.toMatch(/сертификат|НМО|документ|диплом/i);
   });
 
   it("023 EARS-11: no prerequisites row without prerequisites", () => {

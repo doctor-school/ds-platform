@@ -81,9 +81,7 @@ export function SchoolScreen({ config, read }: SchoolScreenProps) {
         </section>
       ) : null}
 
-      {school.status === "soon" ? (
-        <SoonSections config={config} read={read} />
-      ) : null}
+      {school.status === "soon" ? <SoonSections config={config} read={read} /> : null}
 
       {courses.length > 0 ? (
         <section
@@ -102,9 +100,7 @@ export function SchoolScreen({ config, read }: SchoolScreenProps) {
               />
             ) : (
               <CourseCards
-                cards={courses.map((c) =>
-                  schoolCourseCard(config, school.title, c),
-                )}
+                cards={courses.map((c) => schoolCourseCard(config, school.title, c))}
               />
             )}
             {!signedIn ? (
@@ -146,27 +142,14 @@ function EmptyBlock({ children }: { children: React.ReactNode }) {
 function SoonSections({ config, read }: SchoolScreenProps) {
   const { school, signedIn, interested } = read;
   const sections = [
-    {
-      id: "school-events",
-      heading: C.soon.eventsHeading,
-      text: C.soon.eventsEmpty,
-    },
-    {
-      id: "school-reviews",
-      heading: C.soon.reviewsHeading,
-      text: C.soon.reviewsEmpty,
-    },
+    { id: "school-events", heading: C.soon.eventsHeading, text: C.soon.eventsEmpty },
+    { id: "school-reviews", heading: C.soon.reviewsHeading, text: C.soon.reviewsEmpty },
   ];
   return (
     <>
-      <section
-        aria-labelledby="school-courses"
-        className="px-gutter pt-section"
-      >
+      <section aria-labelledby="school-courses" className="px-gutter pt-section">
         <div className="mx-auto max-w-content">
-          <SectionHeading id="school-courses">
-            {C.coursesHeading}
-          </SectionHeading>
+          <SectionHeading id="school-courses">{C.coursesHeading}</SectionHeading>
           <EmptyBlock>
             <div className="text-lg font-extrabold tracking-tight">
               {C.soon.title}
@@ -187,11 +170,7 @@ function SoonSections({ config, read }: SchoolScreenProps) {
         </div>
       </section>
       {sections.map((s) => (
-        <section
-          key={s.id}
-          aria-labelledby={s.id}
-          className="px-gutter pt-section"
-        >
+        <section key={s.id} aria-labelledby={s.id} className="px-gutter pt-section">
           <div className="mx-auto max-w-content">
             <SectionHeading id={s.id}>{s.heading}</SectionHeading>
             <EmptyBlock>

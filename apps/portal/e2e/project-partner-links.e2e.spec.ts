@@ -203,10 +203,9 @@ test.describe("032 the links from a project to its partners over the real API", 
         link.textContent = "Межобластная ассоциация ортопедов ".repeat(5);
       });
       const after = (await card.boundingBox())!;
-      expect([after.width, after.height]).toEqual([
-        before.width,
-        before.height,
-      ]);
+      // A new layout may move a size by a rounding error, 320 to 320.00003.
+      expect(after.width).toBeCloseTo(before.width, 1);
+      expect(after.height).toBeCloseTo(before.height, 1);
       const link = (await partnerLink(card).boundingBox())!;
       expect(link.x + link.width).toBeLessThan(after.x + after.width);
       expect(

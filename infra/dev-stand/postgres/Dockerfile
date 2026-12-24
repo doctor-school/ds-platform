@@ -5,26 +5,19 @@
 # RANGE partitions on `audit_ledger` (#367) can be auto-created and retained by
 # the #136 retention follow-up. Both extensions MUST coexist.
 #
-# This Dockerfile is the single image source:
-#   - dev-stand — `infra/dev-stand/compose.core.yml` builds it (`build:` →
-#     `image: ds-platform/postgres:pg17-partman`).
-#   - prod data layer — the deploy pipeline builds + pushes the same Dockerfile
-#     to the registry; the prod Postgres runs this image so pgvector + pg_partman
-#     are present in every environment (engineering-readiness data-layer plan).
+# Dev, stage and CI build this image. The certified production image adds
+# pgBackRest to the same base and partman build (infra/deploy/compose/data-prod).
 #
 # Reproducible from git — no manual `docker exec` install step (the #369 AC).
 #
-# Build inputs are pinned (#4026): the base by digest (PostgreSQL 17.11, bookworm)
-# and pg_partman by exact package version. Unpinned, PGDG published
-# 5.5.0-1.pgdg12+2 (Depends: postgresql-17 >> 17.12), which the 17.11 base cannot
-# install. Bump both together: pick a partman build whose `postgresql-17` Depends
-# the new base satisfies (`apt-cache show postgresql-17-partman`).
-FROM pgvector/pgvector:pg17@sha256:7d0a41464797aeb9862dfdc0bbf1526b82cfd324cdd8036df19e3545f4a9ccb8
+# Keep the base and pg_partman together (#4976). PGDG rebuild +2 requires
+# postgresql-17 >> 17.12, satisfied by Debian 17.12-1.pgdg12+1.
+# Digest of 0.8.7-pg17-bookworm to keep the existing vector library on PG 17.12.
+FROM pgvector/pgvector:pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
 
 # pg_partman from PGDG (apt.postgresql.org is already configured in the
 # pgvector/postgres base — `/etc/apt/sources.list.d/pgdg.list`). PGDG keeps
 # earlier builds in the bookworm-pgdg index alongside the newest one.
-# 5.5.0-1.pgdg12+1 is the build the last green CI image installed (#4026).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-17-partman=5.5.0-1.pgdg12+1 \
+    && apt-get install -y --no-install-recommends postgresql-17-partman=5.5.0-1.pgdg12+2 \
     && rm -rf /var/lib/apt/lists/*

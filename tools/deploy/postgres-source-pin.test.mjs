@@ -34,11 +34,12 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * and the pinned python3-boto3/botocore) and writes each repo's summary line out as that
  * repo ends, a lost reader stopping no repo (#4568), and leaves BBM's key-onboarding
  * self-test objects at the bucket root out of its young-marker anomalies (#4586), and whose
- * cron jobs log to the container through cron-log.sh, never to a file (#4646), certified by
- * postgres-artifact.yml before the release that ships them.
+ * cron jobs log to the container through cron-log.sh, never to a file (#4646). #4976
+ * moves both bases to PostgreSQL 17.12, keeps pgvector 0.8.7, rebuilds pg_partman and
+ * pins Redis 7.4.12. postgres-artifact.yml certifies the images before release.
  */
 const ACCEPTED_SOURCE_HASH =
-  "817b00a42217918665a542d9a44ec690352d04153fa62b6c60d977fe80585405";
+  "4c1a7319653c844ec223e0d41c56dcde7a76e4bbf8200d41d7e077451e431612";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

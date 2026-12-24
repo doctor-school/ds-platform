@@ -43,7 +43,7 @@ Custody of `PGBACKREST_REPO1_CIPHER_PASS` (without it every backup is unreadable
 ## Services
 
 - **postgres** — a pgvector + pg_partman + pgbackrest build (`postgres/Dockerfile`):
-  `pgvector/pgvector:pg17` by digest + `postgresql-17-partman` (parity with the
+  `pgvector/pgvector:pg17-bookworm` by digest + `postgresql-17-partman` (parity with the
   dev-stand data-layer image, `infra/dev-stand/postgres/Dockerfile`) + pgbackrest,
   every version pinned. Built by `tools/deploy/postgres-artifact-prepare.mjs` on the
   approved build host and certified before release, no registry
@@ -54,8 +54,8 @@ Custody of `PGBACKREST_REPO1_CIPHER_PASS` (without it every backup is unreadable
   and `partman` on a FRESH cluster (Zitadel creates its own `zitadel` database via
   the admin credentials on first boot — no init here, dev-stand parity);
   `pgsocket` is shared with the pgbackrest sidecar.
-- **redis** — `redis:7-alpine` with AOF (`--appendonly yes`, ADR-0003 §8).
-- **pgbackrest** — a small build: `postgres:17-bookworm` by digest (uid-999
+- **redis** — `redis:7.4.12-alpine` with AOF (`--appendonly yes`, ADR-0003 §8).
+- **pgbackrest** — a small build: `postgres:17.12-bookworm` by digest (uid-999
   parity + libpq/gosu) + pgbackrest (the same pinned version as postgres) + cron,
   prepared and certified with the postgres image. Daily full at 02:30 MSK (`TZ=Europe/Moscow`, so
   it fires in the maintenance window) + incremental every 6 h; `retention-full=7`;
@@ -80,9 +80,10 @@ Custody of `PGBACKREST_REPO1_CIPHER_PASS` (without it every backup is unreadable
 ## Guard contract
 
 `postgres-guard.mjs` checks the raw file strictly: exact short-form volume strings;
-`extends`, `tmpfs` and `volumes_from` are refused. Any byte change to this file, or
-to the `postgres/` and `pgbackrest/` build contexts, changes the PostgreSQL source
-hash and needs an artifact certification (`tools/deploy/README.md`).
+`extends`, `tmpfs` and `volumes_from` are refused. Changes to compose image
+inputs (including Redis) or either PostgreSQL
+build context change the v2 source hash and require artifact certification.
+Runtime-only exclusions are listed in `tools/deploy/README.md`.
 
 ## The agent_ro boundary (`pg-boundary/`)
 

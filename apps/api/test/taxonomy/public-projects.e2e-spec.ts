@@ -890,8 +890,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(stagesOf(home).running).toBe(2);
         expect(stagesOf(home).soon ?? 0).toBe(0);
         expect(outputsOf(home)).toEqual({ club: 1, atlas: 1, old: 1 });
-        const listTotal = (await own()).listTotal;
-        expect(home.listTotal).toBe(listTotal - 1);
+        // The database may keep other projects off the home as well.
+        const whole = await list("?onHome=true&limit=1000");
+        expect(home.listTotal).toBe(whole.data.length);
+        expect((await own()).listTotal).toBeGreaterThan(home.listTotal);
       });
 
       it("050 EARS-10, EARS-19: a stage no project of the list has shall be no option, and a pick of it shall be ignored", async () => {

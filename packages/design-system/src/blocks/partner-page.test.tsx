@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { ActionPlate } from "./action-plate";
 import { ExpertSection } from "./expert-sections";
+import { withFailedImages } from "../../failed-images.test-support";
 import { projectFeedCard } from "./feed-card-project";
 import { OrganisationHero, organisationMonogram } from "./organisation-hero";
 
@@ -40,6 +41,37 @@ describe("OrganisationHero", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container).toHaveTextContent(/^ОБПартнёр АкадемииОртелла Биотех$/);
     expect(screen.getByText("ОБ")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("032 EARS-16: a logo that does not load leaves the header of an organisation without one", () => {
+    const { container } = render(<OrganisationHero organisation={FULL} />);
+    fireEvent.error(container.querySelector("img")!);
+    const absent = render(
+      <OrganisationHero organisation={{ ...FULL, logoUrl: null }} />,
+    );
+    expect(container.innerHTML).toBe(absent.container.innerHTML);
+  });
+
+  it("032 EARS-16: a logo that failed before the header mounted (a server-rendered page) leaves the letters", () => {
+    withFailedImages(() => {
+      const { container } = render(<OrganisationHero organisation={FULL} />);
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.getByText("ОБ")).toHaveAttribute("aria-hidden", "true");
+    });
+  });
+
+  it("032 EARS-16: a logo that loads stays, and another address is tried after a failed one", () => {
+    const { container, rerender } = render(
+      <OrganisationHero organisation={FULL} />,
+    );
+    fireEvent.load(container.querySelector("img")!);
+    expect(container.querySelector("img")).toHaveAttribute("src", FULL.logoUrl);
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    const logoUrl = "https://cdn.example/logo-2.png";
+    rerender(<OrganisationHero organisation={{ ...FULL, logoUrl }} />);
+    expect(container.querySelector("img")).toHaveAttribute("src", logoUrl);
+    expect(screen.queryByText("ОБ")).toBeNull();
   });
 
   it("032 EARS-19: with a catalogue the header leads to it above the name, without one it has no navigation", () => {

@@ -5305,13 +5305,19 @@ const ORGANISATION_PAGE_PROPS: PropRow[] = [
     type: "string / string | null",
     required: true,
     description:
-      "The logo on its white plate, or two letters of the name without one; silent for a screen reader, because the name stands beside it.",
+      "The logo on its white plate, or two letters of the name without one or when it does not load; silent for a screen reader, because the name stands beside it.",
   },
   {
     name: "OrganisationMark · className",
     type: "string",
     required: false,
     description: "The size of the plate and its border.",
+  },
+  {
+    name: "OrganisationMark · logoClassName / lettersClassName",
+    type: "string / string",
+    required: false,
+    description: "Classes of the drawn state only: the logo or the letters.",
   },
   {
     name: "OrganisationCard · href / linkComponent",
@@ -5439,6 +5445,11 @@ function OrganisationPageSection() {
           <OrganisationMark
             title={ORGANISATION_SAMPLE.title}
             logoUrl={null}
+            className="h-28 w-50"
+          />
+          <OrganisationMark
+            title={ORGANISATION_SAMPLE.title}
+            logoUrl="data:image/png;base64,"
             className="h-28 w-50"
           />
         </div>

@@ -13,6 +13,7 @@ import { Badge } from "../primitives/badge";
 import { Card } from "../primitives/card";
 import { Skeleton } from "../primitives/skeleton";
 import { type FeedProjectCardData, projectEmblem } from "./feed-card-project";
+import { useImageFallback } from "./image-fallback";
 
 /**
  * `<FeedCard>` — 048 EARS-13 / EARS-19 (#3516): the ONE shared feed card,
@@ -678,27 +679,18 @@ const MEDIA =
 function FeedCardImage({
   url,
   referenced = false,
-  onBroken,
+  ...imageProps
 }: {
   url: string;
-  /** A preview on the platform's servers (VK): no referrer, a load error reported. */
+  /** A preview on the platform's servers (VK): no referrer. */
   referenced?: boolean;
-  onBroken?: () => void;
-}) {
-  const ref = React.useRef<HTMLImageElement>(null);
-  // An image of a server-rendered page can fail before React attaches
-  // `onError`: a finished load with no pixels is that missed error.
-  React.useEffect(() => {
-    const img = ref.current;
-    if (onBroken && img?.complete && img.naturalWidth === 0) onBroken();
-  }, [url, onBroken]);
+} & Partial<ReturnType<typeof useImageFallback>["imageProps"]>) {
   return (
     <img
-      ref={ref}
+      {...imageProps}
       src={url}
       alt=""
       referrerPolicy={referenced ? "no-referrer" : undefined}
-      onError={onBroken}
       className="absolute inset-0 block size-full object-cover"
     />
   );
@@ -757,8 +749,10 @@ function FeedNetworkCardView({
         : FEED_CARD_COPY.telegram;
   // EARS-49 — a referenced VK preview that fails to load: the no-image layout.
   const referenced = card.source.platform === "vk";
-  const [brokenUrl, setBrokenUrl] = React.useState<string | null>(null);
-  const image = card.image && card.image.url !== brokenUrl ? card.image : null;
+  const { broken, imageProps } = useImageFallback(
+    referenced ? (card.image?.url ?? null) : null,
+  );
+  const image = broken ? null : card.image;
   return (
     <a
       href={card.href}
@@ -773,9 +767,7 @@ function FeedNetworkCardView({
               <FeedCardImage
                 url={image.url}
                 referenced={referenced}
-                {...(referenced
-                  ? { onBroken: () => setBrokenUrl(image.url) }
-                  : {})}
+                {...(referenced ? imageProps : {})}
               />
               {card.duration !== null ? (
                 <>

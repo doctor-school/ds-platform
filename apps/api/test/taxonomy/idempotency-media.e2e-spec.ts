@@ -813,6 +813,62 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await storage.delete(racedObject);
     });
 
+    it("012 EARS-17: when the store stalls past the request lease during a reclaim, a repeat of the request shall be refused, not resumed on the object being deleted", async () => {
+      const k = key();
+      const params = {
+        key: k,
+        scope: "taxonomy.projects",
+        actorId: "actor-stall",
+        method: "POST",
+        route: "/v1/admin/projects",
+        fingerprint: "fp-stall",
+      };
+      const first = await idempotency.begin(params);
+      if (first.kind !== "owned") throw new Error("expected to own the record");
+      const objectKey = `taxonomy/projects/covers/${k}-stall.webp`;
+      await idempotency.noteUploadLocator(first.lease, objectKey);
+      await storage.put({
+        key: objectKey,
+        body: Buffer.from("orphan"),
+        contentType: "image/webp",
+      });
+      await pool.query(
+        `UPDATE idempotency_keys
+            SET created_at = now() - interval '2 days',
+                lease_expires_at = now() - interval '2 days'
+          WHERE key = $1`,
+        [k],
+      );
+      // `exists` and `delete` can each take two attempts of about 28 s.
+      const remove = storage.delete.bind(storage);
+      let repeated: unknown;
+      const spy = vi
+        .spyOn(storage, "delete")
+        .mockImplementation(async (deleted) => {
+          if (deleted === objectKey) {
+            await pool.query(
+              `UPDATE idempotency_keys
+                  SET lease_expires_at = lease_expires_at - interval '2 minutes'
+                WHERE key = $1`,
+              [k],
+            );
+            repeated = await idempotency.begin(params).catch((e: unknown) => e);
+          }
+          return remove(deleted);
+        });
+      try {
+        await reconciler.reconcileDueLocators();
+      } finally {
+        spy.mockRestore();
+      }
+      expect(repeated).toMatchObject({
+        errorCode: "IDEMPOTENCY_REQUEST_IN_PROGRESS",
+      });
+      expect(await storage.exists(objectKey)).toBe(false);
+      // The sweeper lets go of the record when it is done.
+      expect((await idempotency.begin(params)).kind).toBe("owned");
+    });
+
     it("012 EARS-17: when a refused upload left no object at all, the reconciler shall acknowledge the absence and clear the locator", async () => {
       refusePuts = true;
       const k = key();

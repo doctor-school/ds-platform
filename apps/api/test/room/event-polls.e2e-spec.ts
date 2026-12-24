@@ -23,6 +23,7 @@ import { GENERIC_THROTTLED } from "../../src/auth/rate-limit/index.js";
 import { SessionService } from "../../src/auth/session/session.service.js";
 import { EventPollDeadlines } from "../../src/event-polls/event-poll-deadlines.js";
 import { EventPollsRepository } from "../../src/event-polls/event-polls.repository.js";
+import { AttendanceFactsProducer } from "../../src/room/attendance-facts.producer.js";
 import {
   type Answer,
   RoomPollsHarness,
@@ -745,6 +746,29 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expect(h.publications).toHaveLength(2);
         },
       );
+
+      it("052 EARS-5: a closing that was rolled back is not told", async () => {
+        const eventId = await room();
+        const poll = await h.opened(eventId, {}, 3);
+        await sent(1);
+        vi.spyOn(
+          app(AttendanceFactsProducer),
+          "recordEventEnd",
+        ).mockRejectedValueOnce(new Error("no connection"));
+        expect((await h.endEvent(eventId)).statusCode).toBe(500);
+
+        // The refused opening had settled the expired poll before it was refused.
+        await h.moveDeadline(poll.id, new Date(Date.now() - 1_000));
+        const refusal = await h.staff(eventId, `/${randomUUID()}/open`, {});
+        expect(refusal.statusCode).toBe(404);
+        await settled();
+        expect(h.publications).toHaveLength(1);
+        const { rows } = await h.pool.query(
+          "SELECT state FROM event_polls WHERE id = $1",
+          [poll.id],
+        );
+        expect(rows).toEqual([{ state: "open" }]);
+      });
 
       it("052 EARS-5: a publication that fails is logged and fails no command", async () => {
         const eventId = await room();

@@ -1,7 +1,8 @@
 -- #4606 — the code no longer declares `experts.photo_ref`, `organisations.logo_ref`
 -- and `projects.cover_ref`, so this migration's snapshot has no such columns. The
 -- columns themselves stay: the release running between migrate and swap, and an app
--- rolled back to it, still name them in every read and write of the three tables.
+-- rolled back to it, still name them in every insert, RETURNING and full-row select
+-- of the three tables and in each write that changes a picture.
 -- Their drop is a separate PR of #4606, shipped once no such release is live or a
 -- rollback target. drizzle-kit generated three `DROP COLUMN` here; do not restore them.
 ALTER TABLE "experts" DROP CONSTRAINT "experts_content_removed_shape";--> statement-breakpoint

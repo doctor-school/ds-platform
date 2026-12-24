@@ -197,23 +197,35 @@ export function EventPollForm({
                 data-testid="event-poll-option"
               >
                 <Label htmlFor={field}>{t("option", { position })}</Label>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <Input
-                    id={field}
-                    value={option.label}
-                    onChange={(event) => {
-                      const label = event.target.value;
-                      setOptions(
-                        options.map((o) =>
-                          o.key === option.key ? { ...o, label } : o,
-                        ),
-                      );
-                    }}
-                    aria-invalid={error ? true : undefined}
-                    aria-describedby={error ? `${field}-error` : undefined}
-                    data-control={`option-${option.key}`}
-                    data-testid={`event-poll-option-${position}`}
-                  />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <Input
+                      id={field}
+                      value={option.label}
+                      onChange={(event) => {
+                        const label = event.target.value;
+                        setOptions(
+                          options.map((o) =>
+                            o.key === option.key ? { ...o, label } : o,
+                          ),
+                        );
+                      }}
+                      aria-invalid={error ? true : undefined}
+                      aria-describedby={error ? `${field}-error` : undefined}
+                      data-control={`option-${option.key}`}
+                      data-testid={`event-poll-option-${position}`}
+                    />
+                    {error ? (
+                      <FormError
+                        id={`${field}-error`}
+                        data-testid={`event-poll-option-error-${position}`}
+                      >
+                        {t(`errors.option.${error}`, {
+                          max: EVENT_POLL_OPTION_MAX,
+                        })}
+                      </FormError>
+                    ) : null}
+                  </div>
                   <div className="flex shrink-0 gap-2">
                     <Button
                       type="button"
@@ -253,16 +265,6 @@ export function EventPollForm({
                     ) : null}
                   </div>
                 </div>
-                {error ? (
-                  <FormError
-                    id={`${field}-error`}
-                    data-testid={`event-poll-option-error-${position}`}
-                  >
-                    {t(`errors.option.${error}`, {
-                      max: EVENT_POLL_OPTION_MAX,
-                    })}
-                  </FormError>
-                ) : null}
               </li>
             );
           })}

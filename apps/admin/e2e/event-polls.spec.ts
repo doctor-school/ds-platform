@@ -141,7 +141,19 @@ test.describe("052 — polls in the event card", () => {
 
   test("052 EARS-2, EARS-3, EARS-4, EARS-12: opens a poll, sees the votes come in without a reload, is refused a second one by name, closes and opens again", async () => {
     test.setTimeout(300_000);
-    await liveEvent("ход эфира");
+    // The device's clock is an hour ahead from here on: the time left must
+    // come from the server's.
+    await page.addInitScript(() => {
+      const Real = Date;
+      const ahead = () => Real.now() + 3_600_000;
+      window.Date = new Proxy(Real, {
+        construct: (target, args) =>
+          Reflect.construct(target, args.length ? args : [ahead()]),
+        get: (target, key) =>
+          key === "now" ? ahead : Reflect.get(target, key),
+      });
+    });
+    const eventId = await liveEvent("ход эфира");
     const first = await addPoll(
       page,
       "Первый опрос",
@@ -157,6 +169,8 @@ test.describe("052 — polls in the event card", () => {
     await second.getByTestId("event-poll-open").click();
     await expect(second.getByTestId("event-poll-duration-error")).toBeVisible();
     await expect(second).toHaveAttribute("data-state", "draft");
+    await checkState(page, "event-poll-duration-refused");
+    await second.getByText("3 минуты", { exact: true }).click();
 
     await first.getByTestId("event-poll-open").click();
     await expect(first).toHaveAttribute("data-state", "open");
@@ -180,6 +194,7 @@ test.describe("052 — polls in the event card", () => {
     );
     await checkState(page, "event-poll-open");
 
+    await second.getByText("Другое время", { exact: true }).click();
     await second.getByTestId("event-poll-duration-minutes").fill("22");
     await expect(second).toContainText("минуты");
     await second.getByTestId("event-poll-open").click();
@@ -197,6 +212,10 @@ test.describe("052 — polls in the event card", () => {
     );
     await expect(first.getByTestId("event-poll-edit")).toHaveCount(0);
     await expect(first.getByTestId("event-poll-delete")).toHaveCount(0);
+    // The advice to close it is gone with it.
+    await expect(second.getByTestId("event-poll-refusal")).toHaveCount(0);
+    await second.getByText("3 минуты", { exact: true }).click();
+    await checkState(page, "event-poll-reopen");
 
     await first.getByText("Без ограничения", { exact: true }).click();
     await first.getByTestId("event-poll-open").click();
@@ -206,6 +225,27 @@ test.describe("052 — polls in the event card", () => {
     await expect(first.getByTestId("event-poll-voters")).toHaveText(
       "Проголосовали 3 человека",
     );
+
+    // The reads fail under an open poll: the last numbers stay, with a notice;
+    // the first read that succeeds takes the notice away.
+    const polls = `**/v1/admin/events/${eventId}/polls`;
+    await page.route(polls, (route) => route.abort());
+    await votes.cast(first, 1);
+    await expect(page.getByTestId("event-polls-stale")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(first).toHaveAttribute("data-state", "open");
+    await expect(first.getByTestId("event-poll-voters")).toHaveText(
+      "Проголосовали 3 человека",
+    );
+    await checkState(page, "event-polls-stale");
+    await page.unroute(polls);
+    await expect(first.getByTestId("event-poll-voters")).toHaveText(
+      "Проголосовали 4 человека",
+      { timeout: 20_000 },
+    );
+    await expect(page.getByTestId("event-polls-stale")).toHaveCount(0);
+
     await first.getByTestId("event-poll-close").click();
     await expect(first).toHaveAttribute("data-state", "closed");
   });
@@ -335,6 +375,9 @@ test.describe("052 — polls in the event card", () => {
     await expect(long.getByTestId("event-poll-result").first()).toHaveText(
       /60%\s*3 голоса$/,
     );
+    await expect(page.getByTestId("event-polls-description")).toHaveText(
+      "Опросы этого мероприятия и их результаты.",
+    );
     await expect(page.getByTestId("event-poll-open")).toHaveCount(0);
     await expect(page.getByTestId("event-poll-add")).toHaveCount(0);
     await checkState(page, "event-polls-closed");
@@ -352,6 +395,16 @@ test.describe("052 — polls in the event card", () => {
     );
     await expect(card).toHaveAttribute("data-state", "draft");
     await expect(page.getByTestId("state-ended")).toBeVisible();
+
+    // An event that ended without polls promises none.
+    await liveEvent("без опросов");
+    await page.getByTestId("tab-main").click();
+    await runLifecycleAction(page, "action-close");
+    await expect(page.getByTestId("state-ended")).toBeVisible();
+    await page.getByTestId("tab-polls").click();
+    await expect(page.getByTestId("event-polls-empty")).toBeVisible();
+    await expect(page.getByTestId("event-polls-description")).toHaveCount(0);
+    await expect(page.getByTestId("event-poll-add")).toHaveCount(0);
   });
 
   test("052 EARS-14: no tab with the switch off or a refused read; a read that fails later keeps the last data", async () => {

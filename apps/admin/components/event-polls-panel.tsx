@@ -167,7 +167,14 @@ export function EventPollsPanel({
       className="flex flex-col gap-6 focus-visible:outline-none"
       data-testid="event-polls-panel"
     >
-      <p className="text-sm text-muted-foreground">{t("description")}</p>
+      {preparable || polls.length > 0 ? (
+        <p
+          className="text-sm text-muted-foreground"
+          data-testid="event-polls-description"
+        >
+          {t(preparable ? "description" : "descriptionPast")}
+        </p>
+      ) : null}
       <p className="sr-only" role="status" data-testid="event-polls-status">
         {status}
       </p>
@@ -304,6 +311,13 @@ function PollCard({
 
   const draft = poll.state === "draft";
   const live = eventState === "live";
+
+  // «Close that one first» is out of date as soon as that one has closed.
+  const someOpen = read.polls.some(({ state }) => state === "open");
+  useEffect(() => {
+    if (!someOpen && refusal?.reason === "another-poll-open") clear();
+    // Only the closing asks for this.
+  }, [someOpen]);
 
   function finish(message: string) {
     setEditing(false);

@@ -2249,6 +2249,9 @@ jobs:
           RATE_LIMIT_PER_IP_15MIN: "100000"
           RATE_LIMIT_PER_USER_15MIN: "100000"
           RATE_LIMIT_PER_ASN_1H: "1000000"
+          # 052 EARS-14 — polls are off by default, and the event card then has
+          # no «Опросы» tab for `e2e/event-polls.spec.ts` to drive.
+          ROOM_POLLS_ENABLED: "true"
           # 044 — the congress settings, the same set and values the Vitest
           # runner supplies (apps/api/test/setup/test-env.ts). EARS-35: the
           # registrar's desk entry runs through the congress intake use-case,

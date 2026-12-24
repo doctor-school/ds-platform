@@ -359,22 +359,6 @@ test.describe("031 the expert page over the real API", () => {
       ]);
     });
   }
-
-  test("031 EARS-16, EARS-20: doctor.school has neither address and leaves the speaker's name plain text", async ({
-    page,
-  }) => {
-    test.skip(!DOCTOR_URL, "requires the doctor storefront (E2E_DOCTOR_URL)");
-    for (const path of ["/experts", EXPERT]) {
-      const answer = await page.goto(`${DOCTOR_URL}${path}`);
-      expect(answer?.status(), path).toBe(404);
-    }
-    await page.goto(`${DOCTOR_URL}/events/golden-expert-page-past-1`);
-    const speaker = page.getByTestId("event-speaker-card");
-    await expect(speaker).toContainText(EXPERT_NAME);
-    await expect(speaker.getByRole("link", { name: EXPERT_NAME })).toHaveCount(
-      0,
-    );
-  });
 });
 
 test.describe("031 the expert page with a failed read", () => {

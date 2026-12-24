@@ -137,6 +137,10 @@ export default defineConfig({
     // 020 EARS-30 (#4436): the cancelled page provisions its events through
     // the real admin and api, so it rides the live event-page tier.
     "event-page-states.spec.ts",
+    // 031 (#3614): the expert page needs its reads: the events stand-in makes
+    // them fail one at a time, and the live event-page tier reads golden rows.
+    "expert-page.spec.ts",
+    "expert-page-live.spec.ts",
     // #2027 wave 1 (rows 73 + 77): the duplicate-registration notice is a REAL
     // email through Mailpit, so the spec rides the live
     // `playwright.register-live.config.ts`.

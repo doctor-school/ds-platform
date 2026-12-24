@@ -16,8 +16,9 @@ import { join } from "node:path";
  * be able to DECIDE about the event without registering, and nothing in that
  * open part may be a dead control. This is the live twin of the unit tiers —
  * the schema/resolver/mapper specs pin that a missing target yields an ABSENT
- * key, and this spec pins what that means on the rendered page: plain speaker
- * names and a plain school kicker rather than links to nowhere.
+ * key, and this spec pins what that means on the rendered page: speaker names
+ * that lead to the expert page of this site (031 EARS-16) and a plain school
+ * kicker rather than a link to nowhere.
  *
  * Live-stand-gated exactly like its sibling `event-page.spec.ts`: it starts
  * nothing, `test.skip`s when the stand env is absent, and so is inert in CI.
@@ -112,15 +113,15 @@ test.describe("020 EARS-2 — the registration-free decision set", () => {
       expect(href?.trim().toLowerCase().startsWith("javascript:")).toBe(false);
     }
 
-    // No expert page exists on either host today, so a speaker NAME is plain
-    // text — the read model omits the key rather than shipping a dead link.
-    // When `#d-expert` ships, `links.speakerPages` fills and this flips by
-    // design; the assertion is the honest record of TODAY's shipped behaviour.
-    const speakerNames = openPart
+    // 031 EARS-16 — each speaker's name leads to the expert page of this site.
+    for (const card of await openPart
       .getByTestId("event-speaker-card")
-      .getByRole("heading");
-    for (let i = 0; i < (await speakerNames.count()); i += 1) {
-      await expect(speakerNames.nth(i).locator("a")).toHaveCount(0);
+      .all()) {
+      await expect(card.getByRole("link")).toHaveCount(1);
+      await expect(card.getByRole("link")).toHaveAttribute(
+        "href",
+        /^\/experts\/[a-z0-9-]+$/,
+      );
     }
 
     await shoot(page, "doctor-event-page-desktop-light");

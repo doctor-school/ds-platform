@@ -43,6 +43,15 @@ describe("resolveRoute", () => {
     expect(routeParams.doctor["/materials/[slug]"]).toBeUndefined();
   });
 
+  it("#3614: resolves the expert page of both hosts to the golden published expert", () => {
+    // 031 EARS-1 — one page module, mounted on both storefronts.
+    for (const host of ["academy", "doctor"] as const) {
+      expect(resolveRoute(host, "/experts/[slug]")).toBe(
+        "/experts/golden-expert-published",
+      );
+    }
+  });
+
   it("resolves /documents/[slug] from the legal-content catalogue the pages enumerate", () => {
     // The documents are FILES, not DB rows: both hosts' `generateStaticParams`
     // enumerate `listDocuments()`, so the walk must address the same catalogue.

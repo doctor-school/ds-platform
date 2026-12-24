@@ -107,6 +107,8 @@ export const routeParams: RouteParamsMap = Object.freeze({
   doctor: Object.freeze({
     "/events/[slug]": () => golden.events.upcoming.slug,
     "/events/[slug]/room": () => golden.events.live.slug,
+    /** 031 EARS-1 — the page of the golden published expert, on this site too (#3614). */
+    "/experts/[slug]": () => golden.experts.published.slug,
     "/documents/[slug]": firstPublishedDocumentSlug,
     /**
      * The 018 specialty feed: any code of the closed `specialties_minzdrav`

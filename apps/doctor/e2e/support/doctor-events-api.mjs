@@ -1,5 +1,7 @@
 import { createServer } from "node:http";
 
+import { publicExpertAnswer } from "../../../../packages/e2e/doubles/public-expert.mjs";
+
 /**
  * 019 EARS-3 (#1518) — the upstream stand-in for the `/events` route tier
  * (wave-2 entry gate §2.4: the one feed view of both storefronts).
@@ -1229,6 +1231,10 @@ const server = createServer((request, response) => {
         : { specialty: null, storedIn: "none" },
     );
   }
+
+  // 031 — the reads of the one expert page, the double both storefronts share.
+  const expert = publicExpertAnswer(request.method, url.pathname);
+  if (expert) return json(response, ...expert);
 
   return json(response, 404, { status: 404 });
 });

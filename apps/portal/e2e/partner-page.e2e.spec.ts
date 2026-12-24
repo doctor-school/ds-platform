@@ -1,5 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
-import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import { expectStorefrontNotFound } from "@ds/e2e/not-found-page";
 import {
   type APIRequestContext,
@@ -10,6 +8,13 @@ import {
 import type { OrganisationEvents, OrganisationExperts } from "@ds/schemas";
 
 import { LIVE_STAND, provisionLoggedInDoctor } from "./support/doctor-session";
+import {
+  VIEWS,
+  answersOf,
+  cookieOf,
+  expectFitsAndPassesAxe,
+  openIn,
+} from "./support/public-page";
 
 /**
  * 032 V-14, V-16, V-20 (#5006) — the Academy partner page `/partners/{slug}`.
@@ -22,15 +27,6 @@ import { LIVE_STAND, provisionLoggedInDoctor } from "./support/doctor-session";
  */
 const LIVE_PORTAL = Boolean(process.env.E2E_PORTAL_URL);
 const SESSION_DOUBLE = `http://127.0.0.1:${process.env.STOREFRONT_SESSION_DOUBLE_PORT ?? 3218}`;
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
-const VIEWS = [
-  { width: 1280, theme: "light" },
-  { width: 1280, theme: "dark" },
-  { width: 390, theme: "light" },
-  { width: 390, theme: "dark" },
-] as const;
-const cookieOf = (session: string) => `__Host-ds_session=${session}`;
-
 const region = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
 const PROJECTS = "Проекты";
@@ -46,25 +42,6 @@ const projectTitle = (page: Page) =>
   projectCards(page).first().locator('[lang="ru"]');
 const pastEvents = (page: Page) =>
   page.locator('[data-expert-broadcasts="past"] li h3');
-
-/** The bytes a visitor gets for an address: the page and its RSC payload. */
-async function answersOf(
-  request: APIRequestContext,
-  path: string,
-  cookie?: string,
-): Promise<string[]> {
-  const own: Record<string, string> = cookie ? { cookie } : {};
-  const texts: string[] = [];
-  for (const headers of [own, { ...own, RSC: "1" }]) {
-    const res = await request.get(path, { headers });
-    expect(res.status(), path).toBe(200);
-    texts.push(await res.text());
-  }
-  const [html, payload] = texts;
-  expect(html).toContain("<title>");
-  expect(payload).not.toContain("<!DOCTYPE");
-  return texts;
-}
 
 /**
  * EARS-29 — nothing in the answer names an event of the partner, a person known
@@ -84,28 +61,6 @@ async function expectNoEventIn(
       /мероприят|партнёрский материал|organisation-events|data-expert-broadcasts/i,
     );
   }
-}
-
-async function expectFitsAndPassesAxe(page: Page) {
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-    "no sideways scroll",
-  ).toBe(true);
-  const { violations } = await new AxeBuilder({ page })
-    .options({ rules: MAIN_LANDMARK_RULES })
-    .withTags(WCAG_TAGS)
-    // #2189 / #2180 — the leaf exclusions every storefront axe scan carries.
-    .exclude('[data-testid="shell-topbar"]')
-    .exclude('[data-testid="footer-giant"]')
-    .analyze();
-  expect(
-    violations.map(({ id, nodes }) => ({
-      id,
-      nodes: nodes.flatMap((node) => node.target),
-    })),
-  ).toEqual([]);
 }
 
 test.describe("032 the partner page over the real API", () => {
@@ -128,9 +83,8 @@ test.describe("032 the partner page over the real API", () => {
       " · ",
     );
     await expectHeadings(page, [PROJECTS, GUEST_EXPERTS]);
-    // No own site of the partner and no way to a catalogue that is not open.
+    // No own site of the partner.
     await expect(page.locator('a[href*="severny-most"]')).toHaveCount(0);
-    await expect(page.locator('a[href="/partners"]')).toHaveCount(0);
 
     const title = (await projectTitle(page).textContent()) ?? "";
     await projectCards(page).first().click();
@@ -185,12 +139,16 @@ test.describe("032 the partner page over the real API", () => {
     expect(
       (await page.getByRole("main").innerText()).split(/\n+/).filter(Boolean),
     ).toEqual([
+      "Партнёры",
+      "/",
+      "Общество клинической практики",
       "ОК",
       "ПАРТНЁР АКАДЕМИИ",
       "Общество клинической практики",
       "Профессиональная ассоциация",
       "Здесь может быть ваша организация",
       "Расскажем, как устроено участие в проектах Академии и с чего начать.",
+      "Все партнёры",
       "Стать инвестором",
     ]);
   });
@@ -262,16 +220,11 @@ test.describe("032 the partner page over the real API", () => {
     });
   });
 
-  for (const { width, theme } of VIEWS) {
-    test(`032 EARS-27: at ${width} px, ${theme}, the page and a name of 160 characters fit, pass axe and give each card one tab stop`, async ({
+  for (const view of VIEWS) {
+    test(`032 EARS-27: at ${view.width} px, ${view.theme}, the page and a name of 160 characters fit, pass axe and give each card one tab stop`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: theme });
-      await page.goto("/partners/golden-partner-long-name");
-      await expect(page.locator("html")).toHaveClass(
-        theme === "dark" ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b)/,
-      );
+      await openIn(page, view, "/partners/golden-partner-long-name");
       const name = page.getByRole("heading", { level: 1 });
       await expect(name).toHaveText(/^Межобластная .* суставов$/);
       expect(
@@ -308,6 +261,7 @@ test.describe("032 the partner page over the real API", () => {
         `/partners/golden-partner-full?projects=18`,
         ...people,
         `/partners/golden-partner-full?experts=20`,
+        "/partners",
         "/investors",
       ]);
     });

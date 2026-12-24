@@ -6,11 +6,12 @@
 // absent ⇒ 401; the public specialty book `GET /v1/public/specialties`; and,
 // on request, the published-experts read `GET /v1/public/experts` of the home
 // and of the experts catalogue; and the reads of one expert page (031) and of
-// two partner pages (032), each of which a spec can make fail.
+// two partner pages and of the partners catalogue (032), each of which a spec can
+// make fail.
 //
 // Three values of the session cookie stand for one that is not good: `ended`
 // (every read answers 401), `no-role` (the session is valid, and the signed-in
-// reads of a partner page answer 403) and `unconfirmed` (the session read itself
+// reads of partners answer 403) and `unconfirmed` (the session read itself
 // answers 500). A partner read made to fail does so before it looks at the session.
 //
 // Every other path drops the connection, exactly what the tier's absent API
@@ -156,7 +157,7 @@ const EXPERT_READS = {
  * read answer 500, and `DELETE` brings it back.
  */
 const PARTNER_FAILS =
-  /^\/__public-partner\/fail\/(organisation|projects|experts|events|all-experts)$/;
+  /^\/__public-partner\/fail\/(organisation|projects|experts|events|all-experts|event-counts)$/;
 const partnerFailures = new Set();
 const partner = (slug, title) => ({
   slug,
@@ -206,8 +207,36 @@ const PARTNERS = {
   },
 };
 
+/**
+ * 032 EARS-23, EARS-29, EARS-32 (#5007) — what the partners catalogue reads.
+ * `PUT /__partners-catalogue/<state>` switches the list and `DELETE` drops the
+ * connection again (the FAILED state); the event numbers fail on
+ * `PUT /__public-partner/fail/event-counts`.
+ */
+const LISTED_PARTNERS = [
+  { ...partner("double-partner", "Фарма Плюс"), projectCount: 1 },
+  { ...partner("double-partner-events", "Верба Мед"), projectCount: 0 },
+];
+const PARTNERS_CATALOGUE = {
+  empty: { data: [], total: 0, listTotal: 0, facets: { role: [] } },
+  list: {
+    data: LISTED_PARTNERS,
+    total: 2,
+    listTotal: 2,
+    facets: { role: [{ value: "investor", label: "Инвестор", count: 2 }] },
+  },
+};
+let partnersCatalogue = null;
+const EVENT_COUNTS = {
+  counts: LISTED_PARTNERS.map(({ slug }) => ({ slug, eventCount: 1 })),
+};
+
 /** The answer of one read of a partner page, or `null` for any other path. */
 function partnerAnswer(pathname, session) {
+  if (pathname === "/v1/organisations/event-counts") {
+    if (partnerFailures.has("event-counts")) return [500];
+    return signedInAnswer(session, EVENT_COUNTS);
+  }
   const asked =
     /^\/v1\/(public\/)?organisations\/([\w-]+)(?:\/(projects|experts|events))?$/.exec(
       pathname,
@@ -220,9 +249,13 @@ function partnerAnswer(pathname, session) {
     : { events: "events", experts: "all-experts" }[part];
   if (!read || (isPublic && read === "events")) return null;
   if (partnerFailures.has(read)) return [500];
-  if (!isPublic && (session === null || session === "ended")) return [401];
-  if (!isPublic && session === "no-role") return [403];
-  return [200, reads[read]];
+  return isPublic ? [200, reads[read]] : signedInAnswer(session, reads[read]);
+}
+
+/** A signed-in read refuses a guest, an ended session and one without the role. */
+function signedInAnswer(session, body) {
+  if (session === null || session === "ended") return [401];
+  return session === "no-role" ? [403] : [200, body];
 }
 
 createServer((req, res) => {
@@ -317,6 +350,19 @@ createServer((req, res) => {
     if (req.method === "PUT") partnerFailures.add(partnerFailing[1]);
     else partnerFailures.delete(partnerFailing[1]);
     return json(res, 200, { failing: [...partnerFailures] });
+  }
+  const partnersState = /^\/__partners-catalogue\/(empty|list)$/.exec(
+    url.pathname,
+  );
+  if (partnersState) {
+    partnersCatalogue =
+      req.method === "PUT" ? PARTNERS_CATALOGUE[partnersState[1]] : null;
+    return json(res, 200, {
+      state: partnersCatalogue ? partnersState[1] : null,
+    });
+  }
+  if (url.pathname === "/v1/public/organisations" && partnersCatalogue) {
+    return json(res, 200, partnersCatalogue);
   }
   const answer = partnerAnswer(url.pathname, session);
   if (answer) {

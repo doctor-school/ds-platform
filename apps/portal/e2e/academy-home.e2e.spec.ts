@@ -412,6 +412,7 @@ test.describe("Academy home at /", () => {
       "Эфиры",
       "Проекты",
       "Эксперты",
+      "Партнёры",
     ]);
 
     await page.setViewportSize({ width: 1440, height: 900 });

@@ -3,8 +3,10 @@ import {
   shellHeader,
   DISCOVERY_HREF,
   EXPERTS_HREF,
+  PARTNERS_HREF,
   NAV_BROADCASTS,
   NAV_EXPERTS,
+  NAV_PARTNERS,
   NAV_PROJECTS,
   PROJECTS_HREF,
 } from "../support/shell";
@@ -48,12 +50,13 @@ test.describe("008 EARS-11 mobile nav collapses into a ≡ dropdown (e2e)", () =
     await expect(mobileNav).toBeVisible();
     // The SAME configured targets as the desktop nav — one host config value
     // feeds both, so the two lists cannot drift apart. On the Academy that list
-    // is «Эфиры», «Проекты» and «Эксперты»; this drive is a GUEST, so the
+    // is «Эфиры», «Проекты», «Эксперты» and «Партнёры»; this drive is a GUEST, so the
     // signed-in auth link «Мои события» (#2243) is absent by design.
     await expect(mobileNav.getByRole("link")).toHaveText([
       NAV_BROADCASTS,
       NAV_PROJECTS,
       NAV_EXPERTS,
+      NAV_PARTNERS,
     ]);
     const broadcasts = mobileNav.getByRole("link", { name: NAV_BROADCASTS });
     await expect(broadcasts).toHaveAttribute("href", DISCOVERY_HREF);
@@ -63,6 +66,9 @@ test.describe("008 EARS-11 mobile nav collapses into a ≡ dropdown (e2e)", () =
     await expect(
       mobileNav.getByRole("link", { name: NAV_EXPERTS }),
     ).toHaveAttribute("href", EXPERTS_HREF);
+    await expect(
+      mobileNav.getByRole("link", { name: NAV_PARTNERS }),
+    ).toHaveAttribute("href", PARTNERS_HREF);
 
     // It closes again — a native `<details>`, trapping nothing.
     await menu.locator("summary").click();

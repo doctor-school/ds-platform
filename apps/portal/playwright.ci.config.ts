@@ -83,6 +83,9 @@ export default defineConfig({
     // 032: the partner page of a guest, of a refused session and of a signed-in
     // visitor, and its failed reads, against the session double.
     /[\\/]e2e[\\/]partner-page\.e2e\.spec\.ts$/,
+    // 032: the partners catalogue with a failed read, with nobody published and
+    // with the event numbers of a signed-in visitor, a guest and a refused session.
+    /[\\/]e2e[\\/]partners-catalog\.e2e\.spec\.ts$/,
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

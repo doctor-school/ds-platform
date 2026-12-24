@@ -36,6 +36,9 @@ export const PROJECTS_HREF = "/projects";
 /** The third one, «Эксперты» → the 031 catalogue (031 EARS-17). */
 export const NAV_EXPERTS = "Эксперты";
 export const EXPERTS_HREF = "/experts";
+/** The fourth one, «Партнёры» → the 032 catalogue (032 EARS-25). */
+export const NAV_PARTNERS = "Партнёры";
+export const PARTNERS_HREF = "/partners";
 
 /** The signed-in auth cluster's own link — canvas `user.links` line 209 (#2243). */
 export const MY_EVENTS_LABEL = "Мои события";

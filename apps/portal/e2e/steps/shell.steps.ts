@@ -13,6 +13,7 @@ import {
   MY_EVENTS_LABEL,
   NAV_BROADCASTS,
   NAV_EXPERTS,
+  NAV_PARTNERS,
   NAV_PROJECTS,
   setMyDisplayName,
   shellHeader,
@@ -98,11 +99,12 @@ Then(
     const myEvents = nav.getByRole("link", { name: MY_EVENTS_LABEL });
     await expect(myEvents).toBeVisible();
     await expect(myEvents).toHaveAttribute("href", MY_EVENTS_HREF);
-    // …and exactly those, in the canvas order «Эфиры · Проекты · Эксперты · Мои события».
+    // …and exactly those, in the canvas order «Эфиры · Проекты · Эксперты · Партнёры · Мои события».
     await expect(nav.getByRole("link")).toHaveText([
       NAV_BROADCASTS,
       NAV_PROJECTS,
       NAV_EXPERTS,
+      NAV_PARTNERS,
       MY_EVENTS_LABEL,
     ]);
     await expect(themeToggle(page)).toBeVisible();
@@ -202,7 +204,7 @@ Then(
   "the ≡ dropdown carries the same nav items as the desktop bar",
   async ({ page }) => {
     // ONE host config value feeds both lists, so they cannot drift apart: the
-    // configured «Эфиры», «Проекты» and «Эксперты» plus the signed-in auth
+    // configured «Эфиры», «Проекты», «Эксперты» and «Партнёры» plus the signed-in auth
     // link «Мои события» the canvas draws as a ≡ row (canvas line 50, 008
     // EARS-11/#2243) — the same items the desktop bar shows to this doctor.
     const mobileNav = page.getByTestId("shell-nav-mobile");
@@ -217,6 +219,7 @@ Then(
       NAV_BROADCASTS,
       NAV_PROJECTS,
       NAV_EXPERTS,
+      NAV_PARTNERS,
       MY_EVENTS_LABEL,
     ]);
   },

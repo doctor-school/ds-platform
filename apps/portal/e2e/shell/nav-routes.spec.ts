@@ -5,8 +5,10 @@ import {
   shellLogo,
   DISCOVERY_HREF,
   EXPERTS_HREF,
+  PARTNERS_HREF,
   NAV_BROADCASTS,
   NAV_EXPERTS,
+  NAV_PARTNERS,
   NAV_PROJECTS,
   PROJECTS_HREF,
 } from "../support/shell";
@@ -57,12 +59,18 @@ test.describe("008 EARS-2 header nav targets resolve to shipped surfaces (e2e)",
       "href",
       EXPERTS_HREF,
     );
+    // «Партнёры» → the 032 catalogue (032 EARS-25).
+    await expect(nav.getByRole("link", { name: NAV_PARTNERS })).toHaveAttribute(
+      "href",
+      PARTNERS_HREF,
+    );
     // For a GUEST the nav ships exactly what the host config declares — no
     // inert extras and no signed-in auth link (#2243).
     await expect(nav.getByRole("link")).toHaveText([
       NAV_BROADCASTS,
       NAV_PROJECTS,
       NAV_EXPERTS,
+      NAV_PARTNERS,
     ]);
   });
 });

@@ -10,7 +10,10 @@ import { AdminSessionService } from "./admin-session.service.js";
  * revoked, its admin sessions and pending admin sign-ins end too. Registered on
  * the auth layer's one {@link SubjectRevocationHub}, whose fail-closed contract
  * holds here: a failure of the admin store fails the revocation. The admin tier
- * fences by access generation, not by an instant, so there is none to answer.
+ * fences inside its own store, by access generation plus the revocation instant
+ * recorded in the same atomic step (`bumpAccessGeneration`). It answers no
+ * instant: that answer is for the fresh storefront session the credential step
+ * mints ({@link SubjectRevocationHub.revoke}), and none is minted here.
  */
 @Injectable()
 export class AdminSessionSubjectRevocation

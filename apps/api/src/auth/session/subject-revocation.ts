@@ -26,9 +26,10 @@ export async function attemptAll(
  */
 export interface SubjectRevocationListener {
   /**
-   * Ends the subject's sessions; answers the revocation instant it fenced, if
-   * any. A step that may wait long and that no revocation depends on goes to
-   * `last`, which the caller runs after every store is cleared (#4883).
+   * Ends the subject's sessions; answers the revocation instant the credential
+   * step's fresh session has to be stamped with, if its fence needs one. A step
+   * that may wait long and that no revocation depends on goes to `last`,
+   * which the caller runs after every store is cleared (#4883).
    */
   revokeSubject(
     sub: string,
@@ -58,8 +59,8 @@ export class SubjectRevocationHub {
   }
 
   /**
-   * Answers the latest revocation instant a holder fenced (`null` when none
-   * fences), so the step that asked for the revocation can stamp its own fresh
+   * Answers the latest revocation instant the holders answered (`null` when none
+   * did), so the step that asked for the revocation can stamp its own fresh
    * session as made at that instant and survive only its own fence.
    */
   async revoke(

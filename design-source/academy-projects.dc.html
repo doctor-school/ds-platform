@@ -31,7 +31,55 @@
   </div>
 
   <main style="flex:1;padding:0 var(--space-gutter);padding-bottom:clamp(var(--space-section-sm),4vw,var(--space-section))">
-    <div style="max-width:var(--container-content);margin:clamp(var(--space-section-sm),6vw,var(--space-section)) auto 0">
+    <div style="max-width:var(--container-content);margin:clamp(var(--space-8),5vw,var(--space-12)) auto 0">
+
+      <!-- Полоса списка: та же, что в каталогах экспертов и партнёров (050); на телефоне два фасета уходят в «Фильтры» -->
+      <sc-if value="{{ isNormal }}" hint-placeholder-val="{{ true }}">
+      <div style="margin-bottom:clamp(var(--space-6),4vw,var(--space-8))">
+        <div style="{{ barStyle }}">
+          <div style="{{ fieldStyle }}">
+            <label for="project-q" style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Проект</label>
+            <x-import component-from-global-scope="DsDesignSystem.Input" id="project-q" type="search" placeholder="Поиск по названию и описанию" value="{{ q }}" onChange="{{ setQ }}" hint-size="100%,48px"></x-import>
+          </div>
+          <sc-if value="{{ isWide }}" hint-placeholder-val="{{ true }}">
+            <div style="min-width:calc(var(--space-16) * 4);max-width:var(--container-search);flex:1 1 0"><div role="group" aria-label="Стадия"><span style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Стадия</span><div style="display:flex;flex-wrap:wrap;gap:var(--space-2)"><sc-for list="{{ stageChips }}" as="s" hint-placeholder-count="3"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ s.on }}" onClick="{{ s.toggle }}" hint-size="100px,40px">{{ s.label }}</x-import></sc-for></div></div></div>
+            <div style="min-width:calc(var(--space-16) * 4);max-width:var(--container-search);flex:1 1 0"><div role="group" aria-label="Результат"><span style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Результат</span><x-import component-from-global-scope="DsDesignSystem.Combobox" dc-props="{{ outputCombo }}" hint-size="100%,48px"></x-import></div></div>
+          </sc-if>
+          <sc-if value="{{ isPhone }}" hint-placeholder-val="{{ false }}">
+            <div><x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ openSheet }}" hint-size="140px,44px">{{ filterBtn }}</x-import></div>
+          </sc-if>
+        </div>
+        <sc-if value="{{ narrowed }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-4)">
+            <sc-for list="{{ chips }}" as="c" hint-placeholder-count="1"><button data-check onClick="{{ c.remove }}" aria-label="{{ c.aria }}" style="font:inherit;display:inline-flex;align-items:center;gap:var(--space-2);max-width:100%;font-size:var(--font-size-caption);font-weight:var(--font-weight-bold);text-align:left;color:var(--color-tint-foreground);background:var(--color-tint);border:var(--border-width-2) solid var(--color-chip-border);padding:var(--space-2) var(--space-3);cursor:pointer" style-hover="border-color:var(--color-primary-action)"><span style="min-width:0;overflow-wrap:anywhere">{{ c.label }}</span><span aria-hidden="true">✕</span></button></sc-for>
+            <button data-link onClick="{{ resetAll }}" style="font:inherit;font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--color-primary-action);background:transparent;border:0;padding:var(--space-2) var(--space-1);cursor:pointer;text-decoration:underline;text-underline-offset:var(--space-1)">Сбросить всё</button>
+          </div>
+        </sc-if>
+        <p role="status" style="margin:var(--space-4) 0 0;font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--color-muted-foreground)">{{ countNote }}</p>
+        <sc-if value="{{ isPhone }}" hint-placeholder-val="{{ false }}">
+        <x-import component-from-global-scope="DsDesignSystem.Sheet" open="{{ sheetOpen }}" on-open-change="{{ setSheet }}" hint-size="0px,0px">
+          <x-import component-from-global-scope="DsDesignSystem.SheetContent" side="right" hint-size="0px,0px">
+            <x-import component-from-global-scope="DsDesignSystem.SheetHeader" hint-size="100%,72px">
+              <x-import component-from-global-scope="DsDesignSystem.SheetTitle" hint-size="120px,28px">Фильтры</x-import>
+              <x-import component-from-global-scope="DsDesignSystem.SheetDescription" class-name="sr-only" hint-size="0px,0px">Фильтры списка</x-import>
+            </x-import>
+            <x-import component-from-global-scope="DsDesignSystem.SheetBody" hint-size="100%,420px">
+              <div style="display:flex;flex-direction:column;gap:var(--space-8)">
+                <div role="group" aria-label="Стадия"><span style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Стадия</span><div style="display:flex;flex-wrap:wrap;gap:var(--space-2)"><sc-for list="{{ stageChips }}" as="s" hint-placeholder-count="3"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ s.on }}" onClick="{{ s.toggle }}" hint-size="100px,40px">{{ s.label }}</x-import></sc-for></div></div>
+                <div><div role="group" aria-label="Результат"><span style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Результат</span><x-import component-from-global-scope="DsDesignSystem.Combobox" dc-props="{{ outputCombo }}" hint-size="100%,48px"></x-import></div>
+                  <sc-if value="{{ hasOutputs }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-3)"><sc-for list="{{ outputChips }}" as="c" hint-placeholder-count="1"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ true }}" onClick="{{ c.remove }}" aria-label="{{ c.aria }}" hint-size="100px,36px"><span style="display:inline-flex;align-items:center;gap:var(--space-1-5)"><span>{{ c.label }}</span><span aria-hidden="true">✕</span></span></x-import></sc-for></div></sc-if>
+                </div>
+              </div>
+            </x-import>
+            <x-import component-from-global-scope="DsDesignSystem.SheetFooter" hint-size="100%,120px">
+              <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ resetAll }}" hint-size="100%,44px">Сбросить</x-import>
+              <x-import component-from-global-scope="DsDesignSystem.Button" onClick="{{ closeSheet }}" hint-size="100%,44px">{{ showN }}</x-import>
+            </x-import>
+          </x-import>
+        </x-import>
+        </sc-if>
+      </div>
+      </sc-if>
 
       <!-- Загрузка: скелеты карточек в форме сетки -->
       <sc-if value="{{ isLoading }}" hint-placeholder-val="{{ false }}">
@@ -51,7 +99,11 @@
 
       <!-- Ошибка чтения -->
       <sc-if value="{{ isError }}" hint-placeholder-val="{{ false }}">
-        <x-import component-from-global-scope="DsDesignSystem.EmptyState" dc-props="{{ errorProps }}" hint-size="100%,96px"></x-import>
+        <div role="alert" style="border:var(--border-width-2) dashed var(--color-border);padding:clamp(var(--space-8),6vw,var(--space-12));text-align:center">
+          <div style="font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);color:var(--color-foreground)">Не удалось загрузить проекты</div>
+          <p style="margin:var(--space-2-5) auto var(--space-5);max-width:var(--container-search);font-size:var(--font-size-sm);line-height:var(--font-line-height-assurance);color:var(--color-muted-foreground)">Проверьте соединение и попробуйте ещё раз.</p>
+          <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ retry }}" hint-size="140px,44px">Повторить</x-import>
+        </div>
       </sc-if>
 
       <!-- Сетка карточек: идущие и «Скоро» в порядке оператора, «Завершён» — в конце -->
@@ -68,6 +120,15 @@
             <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ showMore }}" hint-size="auto,44px">Показать ещё</x-import>
           </div>
         </sc-if>
+      </sc-if>
+
+      <!-- Ничего не подошло: панель и плашка остаются -->
+      <sc-if value="{{ showNoMatch }}" hint-placeholder-val="{{ false }}">
+        <div style="border:var(--border-width-2) dashed var(--color-border);padding:clamp(var(--space-8),6vw,var(--space-12));text-align:center">
+          <div style="font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);color:var(--color-foreground)">{{ noMatchTitle }}</div>
+          <p style="margin:var(--space-2-5) auto var(--space-5);max-width:var(--container-search);font-size:var(--font-size-sm);line-height:var(--font-line-height-assurance);color:var(--color-muted-foreground)">{{ noMatchHint }}</p>
+          <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ resetAll }}" hint-size="140px,44px">Сбросить всё</x-import>
+        </div>
       </sc-if>
 
       <!-- Закрывающая плашка: всегда, кроме загрузки -->
@@ -88,7 +149,7 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"tsType":"boolean","section":"Состояние"},"state":{"editor":"enum","options":["обычное","загрузка","пусто","ошибка"],"default":"обычное","tsType":"string","section":"Состояние"},"projectCount":{"editor":"enum","options":["6","22","62"],"default":"6","tsType":"string","section":"Данные"},"broadcasts":{"editor":"enum","options":[">0","0"],"default":">0","tsType":"string","section":"Данные"}}'>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"tsType":"boolean","section":"Состояние"},"state":{"editor":"enum","options":["обычное","загрузка","пусто","ошибка"],"default":"обычное","tsType":"string","section":"Состояние"},"projectCount":{"editor":"enum","options":["62","6","3","22","200"],"default":"62","tsType":"string","section":"Данные"},"broadcasts":{"editor":"enum","options":[">0","0"],"default":">0","tsType":"string","section":"Данные"},"picked":{"editor":"enum","options":["нет","стадия","результат","стадия и 2 результата"],"default":"нет","tsType":"string","section":"Состояние"},"search":{"editor":"enum","options":["нет","кардио","ничего не нашли"],"default":"нет","tsType":"string","section":"Состояние"}}'>
 // Проекты в порядке оператора: [название, описание, результаты, инвестор, стадия r|s|c, эфиров, год первого эфира, заметка стадии]. Обложка — у каждого второго.
 // r — идёт, s — «Скоро» (вместо результатов — заметка стадии), c — «Завершён». Каталог: идущие и «Скоро», затем завершённые.
 const PROJECTS = [
@@ -155,37 +216,45 @@ const PROJECTS = [
   ['Школа лабораторной диагностики', 'Как читать анализы: референсы, ошибки преаналитики, клинически значимые отклонения.', 'школа', 'Фарматек', 'r', 9, 2025, ''],
   ['Конгресс «Неврология и боль»', 'Хроническая боль, мигрень, нейропатическая боль: междисциплинарный взгляд.', '', 'Нейрофарм', 's', 0, null, 'готовится']
 ];
+// До 200 проектов: темы повторяются с номером потока, чтобы проверить длину списка.
+for (let i = 0; PROJECTS.length < 200; i++) { const b = PROJECTS[i % 62].slice(); b[0] = b[0] + ', поток ' + (2 + Math.floor(i / 62)); PROJECTS.push(b); }
 const FIRST = 12, PAGE = 12;
+const STAGES = [['running', 'Проект идёт'], ['soon', 'Скоро'], ['completed', 'Завершён']];
+const SEARCH = { 'нет': '', 'кардио': 'кардио', 'ничего не нашли': 'гомеопатия' };
+const PICKED = { 'нет': [[], []], 'стадия': [['running'], []], 'результат': [[], ['Конгресс']], 'стадия и 2 результата': [['running'], ['Конгресс', 'Клуб']] };
+const words = (s) => s.toLowerCase().replace(/ё/g, 'е').split(/\s+/).filter(Boolean);
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); };
 class Component extends DCLogic {
-  state = { isMobile: false, cols: 3, shown: FIRST, retried: false };
-  countV() { return Number(this.props.projectCount || '6'); }
+  state = { isMobile: false, phone: false, cols: 3, shown: FIRST, retried: false, q: null, stages: null, kinds: null, sheet: false };
+  key() { const p = this.props; return [this.countV(), p.state, p.picked, p.search].join('|'); }
+  countV() { return Number(this.props.projectCount || '62'); }
   componentDidMount() {
     // Брейкпоинты — из токенов дизайн-системы: < --breakpoint-md одна колонка, < --breakpoint-lg две, иначе три.
     const bp = (name, fb) => { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb; } catch (e) { return fb; } };
     this.mqM = window.matchMedia('(width < ' + bp('--breakpoint-md', '48rem') + ')');
     this.mqL = window.matchMedia('(width < ' + bp('--breakpoint-lg', '64rem') + ')');
-    this.upd = () => this.setState({ isMobile: this.mqL.matches, cols: this.mqM.matches ? 1 : this.mqL.matches ? 2 : 3 });
+    this.mqS = window.matchMedia('(width < ' + bp('--breakpoint-sm', '40rem') + ')');
+    this.upd = () => this.setState({ isMobile: this.mqL.matches, phone: this.mqS.matches, cols: this.mqM.matches ? 1 : this.mqL.matches ? 2 : 3 });
     this.upd();
-    [this.mqM, this.mqL].forEach(q => q.addEventListener ? q.addEventListener('change', this.upd) : q.addListener(this.upd));
-    this._pDark = this.props.dark; this._key = this.countV() + '|' + this.props.state;
+    [this.mqS, this.mqM, this.mqL].forEach(q => q.addEventListener ? q.addEventListener('change', this.upd) : q.addListener(this.upd));
+    this._pDark = this.props.dark; this._key = this.key();
   }
   componentWillUnmount() {
-    [this.mqM, this.mqL].forEach(q => q && (q.removeEventListener ? q.removeEventListener('change', this.upd) : q.removeListener(this.upd)));
+    [this.mqS, this.mqM, this.mqL].forEach(q => q && (q.removeEventListener ? q.removeEventListener('change', this.upd) : q.removeListener(this.upd)));
   }
   componentDidUpdate() {
     if (this.props.dark !== this._pDark) { this._pDark = this.props.dark; if (this.state.darkV !== undefined) this.setState({ darkV: undefined }); }
-    const k = this.countV() + '|' + this.props.state;
-    if (k !== this._key) { this._key = k; this.setState({ shown: FIRST, retried: false }); }
+    const k = this.key();
+    if (k !== this._key) { this._key = k; this.setState({ shown: FIRST, retried: false, q: null, stages: null, kinds: null, sheet: false }); }
   }
   renderVals() {
     const d = this.state.darkV ?? (this.props.dark ?? false), m = this.state.isMobile;
-    const DS = window.DsDesignSystem, h = React.createElement;
     let st = this.props.state || 'обычное';
     if (st === 'ошибка' && this.state.retried) st = 'обычное';
     const noBroadcasts = this.props.broadcasts === '0';
     const set = PROJECTS.slice(0, this.countV()).map(([title, description, outputs, partner, s, broadcasts, year, note], i) => ({
-      title, description, outputs, partner, note, year, s,
+      title, description, outputs: outputs || ['школа', 'курс', 'школа · курс'][i % 3], partner, note, year, s,
       broadcasts: noBroadcasts ? 0 : broadcasts,
       stage: s === 's' ? 'soon' : s === 'c' ? 'completed' : 'running',
       cover: i % 2 === 0,
@@ -196,7 +265,18 @@ class Component extends DCLogic {
     const broadcasts = projects.reduce((sum, p) => sum + p.broadcasts, 0);
     const since = broadcasts > 0 ? Math.min(...projects.filter(p => p.broadcasts > 0).map(p => p.year)) : null;
     const shown = this.state.shown, cols = this.state.cols;
-    const normal = st === 'обычное';
+    const normal = st === 'обычное', phone = this.state.phone;
+    // Поиск, стадия и результат: внутри фильтра — «или», между фильтрами — «и».
+    const preset = PICKED[this.props.picked || 'нет'] || PICKED['нет'];
+    const q = this.state.q ?? SEARCH[this.props.search || 'нет'] ?? '', w = words(q);
+    const stages = this.state.stages ?? preset[0], kinds = this.state.kinds ?? preset[1];
+    const kindsOf = (p) => p.outputs ? p.outputs.split(' · ').map(cap) : [];
+    const offered = [...new Set(projects.flatMap(kindsOf))].sort((a, b) => a.localeCompare(b, 'ru'));
+    const found = projects.filter(p => { const t = words(p.title + ' ' + p.description).join(' '); return w.every(x => t.includes(x)) && (!stages.length || stages.includes(p.stage)) && (!kinds.length || kindsOf(p).some(k => kinds.includes(k))); });
+    const picked = stages.length + kinds.length, narrowed = w.length > 0 || picked > 0;
+    const set1 = (next) => this.setState({ shown: FIRST, ...next });
+    const outputChips = kinds.map(k => ({ label: k, aria: 'Убрать фильтр: ' + k, remove: () => set1({ kinds: kinds.filter(x => x !== k) }) }));
+    const part = shown < found.length;
     return {
       dark: d, isMobile: m,
       themeClass: d ? 'dark' : 'light', theme: d ? 'dark' : 'light',
@@ -205,9 +285,24 @@ class Component extends DCLogic {
       gridStyle: 'display:grid;grid-template-columns:repeat(' + cols + ',minmax(0,1fr));gap:clamp(var(--space-4),3vw,var(--space-6))',
       skeletons: Array.from({ length: cols === 1 ? 2 : 6 }, (_, i) => ({ i })),
       emptyProps: { variant: 'no-records', title: 'Проекты готовятся', description: 'Первые проекты Академии появятся здесь вместе с командами экспертов и партнёрами индустрии.' },
-      errorProps: { variant: 'error', title: 'Не удалось загрузить проекты', description: 'Проверьте соединение и попробуйте ещё раз.', action: DS ? h(DS.Button, { variant: 'outline', onClick: () => this.setState({ retried: true }) }, 'Повторить') : null },
-      projects, visibleProjects: projects.slice(0, shown),
-      hasMore: shown < projects.length,
+      retry: () => this.setState({ retried: true }),
+      visibleProjects: found.slice(0, shown),
+      hasMore: part,
+      isWide: !phone, isPhone: phone,
+      barStyle: 'display:flex;gap:var(--space-5);' + (phone ? 'flex-direction:column' : 'flex-wrap:wrap'),
+      fieldStyle: phone ? 'min-width:0' : 'min-width:calc(var(--space-16) * 4);max-width:var(--container-search);flex:1 1 0',
+      q, setQ: (e) => set1({ q: e.target.value }),
+      stageChips: STAGES.filter(([v]) => projects.some(p => p.stage === v)).map(([v, label]) => ({ label, on: stages.includes(v), toggle: () => set1({ stages: stages.includes(v) ? stages.filter(x => x !== v) : [...stages, v] }) })),
+      outputCombo: { options: offered.filter(x => !kinds.includes(x)).map(x => ({ value: x, label: x })), value: null, onValueChange: (v) => set1({ kinds: [...kinds, v] }), placeholder: kinds.length ? 'Добавить результат' : 'Все результаты', searchLabel: 'Найти результат', searchPlaceholder: 'Название результата', emptyLabel: 'Такого результата нет', countLabel: (a, b) => a === b ? 'Всего результатов: ' + b : 'Подходит ' + a + ' из ' + b, 'aria-label': 'Результат' },
+      narrowed, outputChips, hasOutputs: kinds.length > 0,
+      chips: [...(w.length ? [{ label: 'Проект: ' + q.trim(), aria: 'Убрать фильтр: Проект: ' + q.trim(), remove: () => set1({ q: '' }) }] : []), ...outputChips],
+      countNote: found.length ? (narrowed ? 'Найдено: ' : 'Всего: ') + plural(found.length, 'проект', 'проекта', 'проектов') + (part ? ' · показаны первые ' + shown : '') : '',
+      resetAll: () => set1({ q: '', stages: [], kinds: [] }),
+      sheetOpen: this.state.sheet, setSheet: (v) => this.setState({ sheet: v }), openSheet: () => this.setState({ sheet: true }), closeSheet: () => this.setState({ sheet: false }),
+      filterBtn: picked ? 'Фильтры (' + picked + ')' : 'Фильтры', showN: 'Показать ' + found.length,
+      showNoMatch: normal && found.length === 0,
+      noMatchTitle: picked && w.length ? 'Ничего не нашли' : picked ? 'Таких проектов нет' : 'Проекта «' + q.trim() + '» в каталоге нет',
+      noMatchHint: picked ? 'Уберите часть фильтров — возможно, проект на другой стадии или с другим результатом.' : 'Проверьте написание или введите одно слово из названия или описания.',
       showMore: () => this.setState(s => ({ shown: s.shown + PAGE })),
       scaleMain: plural(projects.length, 'проект', 'проекта', 'проектов') + ' · ' + plural(partners, 'партнёр', 'партнёра', 'партнёров'),
       hasBroadcasts: broadcasts > 0,

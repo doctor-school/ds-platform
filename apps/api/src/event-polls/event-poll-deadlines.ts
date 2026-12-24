@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { EventPollNews } from "./event-poll-news.js";
 import { EventPollsRepository } from "./event-polls.repository.js";
 
 /** The longest delay `setTimeout` keeps; a longer one would fire at once. */
@@ -29,6 +30,7 @@ export class EventPollDeadlines implements OnModuleDestroy {
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
     @Inject(EventPollsRepository) private readonly repo: EventPollsRepository,
+    @Inject(EventPollNews) private readonly news: EventPollNews,
   ) {}
 
   /** Arm every open poll again after a restart. Never rejects. */
@@ -54,12 +56,18 @@ export class EventPollDeadlines implements OnModuleDestroy {
     );
   }
 
-  /** Settle in a transaction of its own; a no-op when nothing has expired. */
+  /**
+   * Settle in a transaction of its own and tell the room; a no-op when nothing
+   * has expired or another call was first.
+   */
   async settle(
     target: { eventId: string } | { pollId: string },
     now: Date,
   ): Promise<void> {
-    await this.db.transaction((tx) => this.repo.settleExpired(tx, target, now));
+    const news = await this.db.transaction(async (tx) =>
+      this.news.describe(tx, await this.repo.settleExpired(tx, target, now)),
+    );
+    this.news.publish(news);
   }
 
   private schedule(

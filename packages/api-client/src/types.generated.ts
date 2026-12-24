@@ -3012,6 +3012,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/events/{idOrSlug}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RoomPollsController_current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/events/{idOrSlug}/polls/{pollId}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RoomPollsController_vote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/{idOrSlug}/recordings": {
         parameters: {
             query?: never;
@@ -4816,6 +4848,9 @@ export interface components {
             /** @enum {string} */
             reason: "moved" | "partner" | "speaker" | "other";
         };
+        CastEventPollVoteRequestDto: {
+            optionIds: string[];
+        };
         ClinicalCaseIntakeDto: {
             captchaToken?: string;
             caseText: string;
@@ -5308,6 +5343,42 @@ export interface components {
             /** Format: uuid */
             userId?: string;
         };
+        CurrentEventPollDto: {
+            ownVote: {
+                optionIds: string[];
+            } | null;
+            poll: {
+                closedAt: string | null;
+                closesAt: string | null;
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                kind: "single" | "multiple";
+                /** Format: date-time */
+                openedAt: string;
+                options: {
+                    /** Format: uuid */
+                    id: string;
+                    label: string;
+                }[];
+                question: string;
+                /** @enum {string} */
+                state: "open" | "closed";
+            } | null;
+            results: {
+                /** Format: date-time */
+                asOf: string;
+                percents: {
+                    /** Format: uuid */
+                    optionId: string;
+                    percent: number;
+                }[];
+                voters: number | null;
+            } | null;
+            /** Format: date-time */
+            serverNow: string;
+            version: number;
+        };
         DoctorEventsFeedDto: {
             days: {
                 day: string;
@@ -5603,6 +5674,39 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 question: string;
+            };
+        };
+        EventPollVoteAckDto: {
+            ownVote: {
+                optionIds: string[];
+            };
+            results: {
+                /** Format: date-time */
+                asOf: string;
+                percents: {
+                    /** Format: uuid */
+                    optionId: string;
+                    percent: number;
+                }[];
+                voters: number | null;
+            };
+        };
+        EventPollVoteRefusalDto: {
+            /** @enum {string} */
+            code: "already-voted" | "poll-closed" | "invalid-choice";
+            message: string;
+            ownVote?: {
+                optionIds: string[];
+            };
+            results?: {
+                /** Format: date-time */
+                asOf: string;
+                percents: {
+                    /** Format: uuid */
+                    optionId: string;
+                    percent: number;
+                }[];
+                voters: number | null;
             };
         };
         ExpertAdminDetailDto: {
@@ -12793,6 +12897,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventPartnersDto"];
+                };
+            };
+        };
+    };
+    RoomPollsController_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentEventPollDto"];
+                };
+            };
+        };
+    };
+    RoomPollsController_vote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastEventPollVoteRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollVoteAckDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollVoteRefusalDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollVoteRefusalDto"];
                 };
             };
         };

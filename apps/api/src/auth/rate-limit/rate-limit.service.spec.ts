@@ -40,6 +40,18 @@ describe("RateLimitService (EARS-13)", () => {
     expect(await svc.tryConsume({ ip, identifier, asn })).toBe(true);
   });
 
+  it("052 EARS-13: an account's ceiling on one surface is per minute and counts neither other accounts nor other surfaces nor the sign-in", async () => {
+    const sub = "sub-1";
+    for (let i = 0; i < 3; i++)
+      expect(await svc.tryConsumeAccount("poll-vote", sub, 3)).toBe(true);
+    expect(await svc.tryConsumeAccount("poll-vote", sub, 3)).toBe(false);
+    expect(await svc.tryConsumeAccount("poll-vote", "sub-2", 3)).toBe(true);
+    expect(await svc.tryConsumeAccount("poll-read", sub, 3)).toBe(true);
+    expect(await svc.tryConsumeUser(sub)).toBe(true);
+    now += 60_000;
+    expect(await svc.tryConsumeAccount("poll-vote", sub, 3)).toBe(true);
+  });
+
   it("EARS-13: a scope with its own per-address ceiling is held to that ceiling, not the platform one (#2294)", async () => {
     const scope = "test:wide";
     // 60, not the platform 20: the scoped bucket declares its own number.

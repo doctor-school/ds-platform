@@ -3,10 +3,11 @@ import { Inject, Injectable } from "@nestjs/common";
 import type {
   RoomChatCredential,
   RoomChatMessage,
+  RoomPollStateMessage,
   RoomPresenceCountMessage,
 } from "@ds/schemas";
 import type { ApiEnv } from "../config/env.schema.js";
-import { ROOM_CHAT_CONFIG } from "./room.tokens.js";
+import { ROOM_CHAT_CONFIG } from "./room-channel.tokens.js";
 
 /**
  * The resolved Centrifugo chat configuration (design §4). Present only when the
@@ -257,14 +258,28 @@ export class CentrifugoChatGateway {
   }
 
   /**
-   * The single Centrifugo HTTP-API publish primitive both the chat fan-out and the
-   * presence-count push ride — one server-only `X-API-Key` POST, one error-mapping
+   * 052 EARS-5 — tell the room that a poll was opened or closed. Without history:
+   * it would push chat messages out and reach a late client as stale news. A
+   * failure is the caller's to swallow, as with {@link publishPresenceCount}.
+   */
+  async publishPollState(
+    eventId: string,
+    message: RoomPollStateMessage,
+  ): Promise<void> {
+    await this.publishToChannel(this.channelForEvent(eventId), message, {
+      skipHistory: true,
+    });
+  }
+
+  /**
+   * The single Centrifugo HTTP-API publish primitive the chat fan-out, the
+   * presence-count and the poll messages ride — one server-only `X-API-Key` POST, one error-mapping
    * contract (a transport failure or a Centrifugo error body both raise
    * {@link ChatUnavailableError}, never a phantom success).
    */
   private async publishToChannel(
     channel: string,
-    data: RoomChatMessage | RoomPresenceCountMessage,
+    data: RoomChatMessage | RoomPresenceCountMessage | RoomPollStateMessage,
     options: { skipHistory?: boolean } = {},
   ): Promise<void> {
     const config = this.config;

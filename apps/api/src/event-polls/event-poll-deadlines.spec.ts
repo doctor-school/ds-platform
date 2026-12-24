@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DrizzleHandle } from "@ds/db";
 import { EventPollDeadlines } from "./event-poll-deadlines.js";
-import type { EventPollsRepository } from "./event-polls.repository.js";
+import type { EventPollNews } from "./event-poll-news.js";
+import type {
+  EventPollsRepository,
+  PollRef,
+} from "./event-polls.repository.js";
 
 const NOW = new Date("2026-12-24T10:00:00Z");
 const DAY_MS = 86_400_000;
@@ -11,6 +15,8 @@ describe("052 poll deadlines", () => {
   /** The open polls with a deadline, as the database holds them. */
   let stored: Map<string, Date>;
   const settled: string[] = [];
+  /** The polls whose closing the rooms were told about. */
+  const told: string[] = [];
   const settleExpired = vi.fn<EventPollsRepository["settleExpired"]>();
   const openDeadlines = vi.fn<EventPollsRepository["openDeadlines"]>();
   let deadlines: EventPollDeadlines;
@@ -19,13 +25,16 @@ describe("052 poll deadlines", () => {
     vi.useFakeTimers({ now: NOW });
     stored = new Map();
     settled.length = 0;
+    told.length = 0;
     settleExpired.mockReset().mockImplementation(async (_tx, target, now) => {
       const id = (target as { pollId: string }).pollId;
       const closesAt = stored.get(id);
       if (closesAt && closesAt <= now) {
         stored.delete(id);
         settled.push(id);
+        return [{ id, eventId: `event of ${id}` }];
       }
+      return [];
     });
     openDeadlines
       .mockReset()
@@ -40,6 +49,10 @@ describe("052 poll deadlines", () => {
     deadlines = new EventPollDeadlines(
       db as unknown as DrizzleHandle["db"],
       { settleExpired, openDeadlines } as unknown as EventPollsRepository,
+      {
+        describe: async (_tx: unknown, polls: unknown[]) => polls,
+        publish: (news: PollRef[]) => told.push(...news.map((p) => p.id)),
+      } as unknown as EventPollNews,
     );
   });
 
@@ -59,6 +72,7 @@ describe("052 poll deadlines", () => {
     expect(settleExpired).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toEqual(["a"]);
+    expect(told).toEqual(["a"]);
     expect(vi.getTimerCount()).toBe(0);
   });
 

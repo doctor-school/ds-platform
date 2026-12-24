@@ -19,6 +19,7 @@ import {
   dropAgentRoViews,
 } from "../setup/agent-ro-views.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
+import { RoomPollsHarness } from "../setup/room-polls-harness.js";
 import { checkAll, type Manifest } from "./agent-ro-checks.js";
 
 // Release-pipeline spec A1 «CI test» (#4399): the schema `agent_ro`, its column
@@ -189,6 +190,25 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
 
+    /** Everything `agent_ro` can read that contains `key`, by view. */
+    async function naming(
+      c: pg.PoolClient,
+      key: string,
+    ): Promise<Record<string, unknown[]>> {
+      await c.query("SET LOCAL ROLE agent_ro");
+      const found: Record<string, unknown[]> = {};
+      for (const view of Object.keys(MANIFEST)) {
+        const { rows } = await c.query<{ row: unknown }>(
+          `SELECT to_jsonb(v) AS row FROM agent_ro.${view} v
+            WHERE strpos(to_jsonb(v)::text, $1) > 0
+            ORDER BY to_jsonb(v)::text`,
+          [key],
+        );
+        if (rows.length > 0) found[view] = rows.map((r) => r.row);
+      }
+      return found;
+    }
+
     it("052: no view ties a poll vote to the account that cast it, by a key or by the moment of voting", async () => {
       await inRollback(async (c) => {
         const id = async (sql: string, values: unknown[]): Promise<string> =>
@@ -220,33 +240,54 @@ describe.skipIf(!process.env.DATABASE_URL)(
           [poll, vote, option],
         );
 
-        await c.query("SET LOCAL ROLE agent_ro");
-        const naming = async (key: string) => {
-          const found: Record<string, unknown[]> = {};
-          for (const view of Object.keys(MANIFEST)) {
-            const { rows } = await c.query<{ row: unknown }>(
-              `SELECT to_jsonb(v) AS row FROM agent_ro.${view} v
-                WHERE strpos(to_jsonb(v)::text, $1) > 0`,
-              [key],
-            );
-            if (rows.length > 0) found[view] = rows.map((r) => r.row);
-          }
-          return found;
-        };
         // The whole of what `agent_ro` can learn about the vote: neither the
         // account, nor a time to compare with the account's `presence_beats`.
-        expect(await naming(vote)).toEqual({
+        expect(await naming(c, vote)).toEqual({
           event_poll_votes: [{ id: vote, poll_id: poll }],
           event_poll_vote_options: [
             { vote_id: vote, option_id: option, poll_id: poll },
           ],
         });
         // And from the side of the account: nothing names the poll.
-        const account = JSON.stringify(await naming(user));
+        const account = JSON.stringify(await naming(c, user));
         expect(account).toContain(user);
         expect(account).not.toContain(poll);
       });
     }, 60_000);
+
+    it("052 EARS-13: a vote cast in the room leaves nothing about its account in any view", async () => {
+      const h = new RoomPollsHarness();
+      try {
+        await h.boot();
+        const voter = await h.viewer();
+        const eventId = await h.event([voter]);
+        const poll = await h.opened(eventId);
+        const about = async (...keys: string[]) => {
+          const views: Record<string, unknown[]>[] = [];
+          await inRollback(async (c) => {
+            for (const key of keys) views.push(await naming(c, key));
+          });
+          return views;
+        };
+        // The database id and the subject: the two names of an account here.
+        const before = await about(voter.userId, voter.sub);
+        expect(before[0]).toHaveProperty("users");
+
+        const optionId = poll.options[0]!.id;
+        const res = await h.vote(eventId, poll.id, voter, [optionId]);
+        expect(res.statusCode, res.body).toBe(200);
+
+        expect(await about(voter.userId, voter.sub)).toEqual(before);
+        const [ofPoll] = await about(poll.id);
+        expect(ofPoll!.event_poll_votes).toEqual([
+          { id: expect.any(String) as string, poll_id: poll.id },
+        ]);
+        expect(ofPoll!.event_poll_vote_options).toHaveLength(1);
+      } finally {
+        await h.clean();
+        await h.close();
+      }
+    }, 90_000);
 
     describe("each A1 violation class is caught", () => {
       const expectKind = (found: string[], kind: string): void => {

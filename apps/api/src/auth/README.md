@@ -459,6 +459,10 @@ The mandatory v1 baseline (ADR-0001 §7) is enforced as additive global guards /
 interceptor that no-op on unmarked handlers (the `@BotProtected` pattern), so each
 gate touches no other call site:
 
+- **Per-account ceiling of a signed-in surface** (052 EARS-13) —
+  `RateLimitService.tryConsumeAccount(surface, sub, perMinute)`: the same store, a
+  one-minute window of its own, no count by address and no effect on the windows
+  below. Its caller answers the generic `429`.
 - **Rate limiting** (EARS-13) — `rate-limit/`: `@RateLimited` + a global guard
   over `RateLimitService` (per-user 10/15 min, per-IP 20/15 min, per-ASN 100/h;
   the per-user window is forgiven on a successful login or reset-complete),

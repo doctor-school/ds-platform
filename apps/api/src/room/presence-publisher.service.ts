@@ -2,7 +2,7 @@ import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
 import {
   CentrifugoChatGateway,
   type PresenceAudience,
-} from "./chat.gateway.js";
+} from "../room-channel/chat.gateway.js";
 import { PresenceRepository } from "./presence.repository.js";
 import { RoomRepository } from "./room.repository.js";
 import {

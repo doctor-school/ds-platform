@@ -113,7 +113,7 @@ sequenceDiagram
   participant API as apps/api
   participant PG as Postgres
   B->>API: POST vote {optionIds}, Idempotency-Key
-  API->>API: receivedAt = now; signed in and registered (006 gate without its live check)
+  API->>API: receivedAt = the whole request is here; signed in and registered (006 gate without its live check)
   API->>PG: begin; lock the poll row FOR SHARE; look up the account's vote
   alt a vote exists, same choice
     API-->>B: 200 stored vote and results
@@ -130,7 +130,7 @@ sequenceDiagram
 ```
 
 - **The lock.** `FOR SHARE` conflicts with every change of the poll row, so a vote and a closing never overlap; votes share it and do not queue behind each other. An insert that meets a parallel vote of the same account reads that vote and answers as above.
-- **What counts as in time.** `receivedAt` is taken as the request enters the API. Against the **deadline** it decides: a vote with `receivedAt` before `closes_at` is stored even if its transaction runs after the poll was settled, and one more `poll-results` message corrects the final numbers. Against **staff or the end of the event** the lock decides: a vote that got it first counts, a later one is refused. A vote that meets a poll opened again is stored, because the poll is open.
+- **What counts as in time.** `receivedAt` is the moment the API has the whole request, its body included, and is taken before the gate and the database. The headers alone are not an arrival: a browser that held the body back could wait for the final results and then choose. Against the **deadline** it decides: a vote with `receivedAt` before `closes_at` is stored even if its transaction runs after the poll was settled, and one more `poll-results` message corrects the final numbers. Against **staff or the end of the event** the lock decides: a vote that got it first counts, a later one is refused. A vote that meets a poll opened again is stored, because the poll is open.
 - **No separate check that the event is live.** An open poll proves it, because the end of the event closes the poll in the same transaction. An existing vote is looked up first, so repeating it succeeds after the closing and after the end of the broadcast.
 - **The key.** ADR-0002 asks for `Idempotency-Key` on every mutation. It is reserved inside the vote's transaction, so a repeat waits for the first attempt; `IDEMPOTENCY_REQUEST_IN_PROGRESS`, should it arrive, means «not confirmed», not a refusal. The choice is locked while a vote is unconfirmed, so «Повторить» always sends the same body with the same key and `IDEMPOTENCY_KEY_REUSED` cannot follow. The record keeps no answer body: own vote and results are read anew, so a repeat never brings back a number that has been hidden since.
 
@@ -141,6 +141,8 @@ Results are one grouped query over `event_poll_votes` and `event_poll_vote_optio
 Percent of an option = its votes divided by the number of voters, rounded to a whole number. With one answer allowed the rounded percents may add up to 99 or 101; they are not adjusted.
 
 **What a viewer gets** is `{ asOf, percents, voters }`. `asOf` is the database's time at the snapshot the results were computed from. `percents` is empty when nobody has voted. `voters` is `null` while «Показывать зрителям число участников» (006 EARS-19) is off; the setting is read at each answer and each publication, so a change shows with the next one. Votes per option are never sent to a viewer. Everybody in the room gets this form, staff included: the numbers of staff are on the admin screen.
+
+**When a poll is opened again,** a viewer who has not voted gets no results until they vote or the poll closes, like everybody before a first vote. Results of the earlier closing that are already on such a screen are hidden.
 
 ## Keeping every room current
 
@@ -208,7 +210,7 @@ A question has up to 300 characters and an option up to 150. A question must not
 | `POST /v1/admin/events/:id/polls` · `PATCH` / `DELETE …/polls/:pollId` | the same                                                                          |
 | `POST …/polls/:pollId/open` · `POST …/polls/:pollId/close`             | the same                                                                          |
 
-All of them join the generated endpoint-authz matrix, and the admin rows join «Director reach» of 049. The heartbeat answer gains `pollVersion`. Refusals carry a machine-readable code: `poll-not-draft`, `poll-not-open` (closing a draft), `event-not-live`, `event-not-editable` (preparing a poll outside a platform event in draft, published or live), `another-poll-open`, `polls-disabled`, `already-voted`, `poll-closed`, `invalid-choice`.
+All of them join the generated endpoint-authz matrix, and the admin rows join «Director reach» of 049. The heartbeat answer gains `pollVersion`. Refusals carry a machine-readable code: `poll-not-draft`, `poll-not-open` (closing a draft), `event-not-live`, `event-not-editable` (preparing a poll outside a platform event in draft, published or live), `another-poll-open`, `polls-disabled`, `already-voted`, `poll-closed`, `invalid-choice`. A refused vote is a `409`, an invalid choice a `400`; a draft or a poll of another event is a `404`.
 
 **Limits.** Per account: 30 votes and 60 reads a minute, far above what the client does. None per address. The per-address limits of sign-in (ADR-0001 §7) are not touched.
 

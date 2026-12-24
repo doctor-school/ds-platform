@@ -33,6 +33,7 @@ import {
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { EventPollDeadlines } from "../../src/event-polls/event-poll-deadlines.js";
+import { EventPollNews } from "../../src/event-polls/event-poll-news.js";
 import {
   EventPollsRepository,
   POLL_DEADLINE_SOURCE,
@@ -796,6 +797,7 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
       const restarted = new EventPollDeadlines(
         app.get<DrizzleHandle["db"]>(DRIZZLE_DB),
         app.get(EventPollsRepository),
+        app.get(EventPollNews),
       );
       try {
         await restarted.start();

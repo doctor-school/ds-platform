@@ -228,7 +228,7 @@ function service(
       cancelled: () => {},
     } as unknown as EventRegistrantNotices,
     {
-      closeAtEventEnd: () => Promise.resolve(),
+      closeAtEventEnd: () => Promise.resolve(() => {}),
       copyToEvent: () => Promise.resolve(),
     } as unknown as EventPollsService,
   );

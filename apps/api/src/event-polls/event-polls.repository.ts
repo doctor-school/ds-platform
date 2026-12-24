@@ -13,7 +13,17 @@ import {
   withSystemAuditSource,
 } from "@ds/db";
 import type { EventPollClosedBy, EventPollKind } from "@ds/schemas";
-import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  lte,
+  ne,
+  sql,
+} from "drizzle-orm";
 import type { AuditedTransaction } from "../audit/audit-context.tx.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 
@@ -40,6 +50,28 @@ export interface PollWithResults {
   poll: EventPoll;
   options: { id: string; label: string; votes: number }[];
   voters: number;
+}
+
+/** A poll that was opened or closed. */
+export interface PollRef {
+  id: string;
+  eventId: string;
+}
+
+/** What the answers and messages to a room share, as of one statement. */
+export interface RoomState {
+  /** Openings and closings of all polls of the event (052-design «The version»). */
+  version: number;
+  /** 006 EARS-19 — the event shows its viewers how many people take part. */
+  showVoters: boolean;
+  asOf: Date;
+}
+
+export interface NewVote {
+  pollId: string;
+  userId: string;
+  receivedAt: Date;
+  optionIds: readonly string[];
 }
 
 export interface PollContent {
@@ -84,6 +116,7 @@ export class EventPollsRepository {
     tx: Tx,
     eventId: string,
     pollId: string,
+    strength: "no key update" | "share" = "no key update",
   ): Promise<EventPoll | null> {
     const [row] = await tx
       .select()
@@ -95,7 +128,7 @@ export class EventPollsRepository {
           ACTIVE_POLL,
         ),
       )
-      .for("no key update");
+      .for(strength);
     return row ?? null;
   }
 
@@ -134,6 +167,40 @@ export class EventPollsRepository {
         ),
       )
       .orderBy(asc(eventPolls.createdAt), asc(eventPolls.id));
+    return this.withResults(exec, polls);
+  }
+
+  /** The poll a viewer is shown: the open one, else the one closed last. */
+  async shown(
+    exec: Db | Tx,
+    eventId: string,
+    pollId?: string,
+  ): Promise<PollWithResults | null> {
+    const polls = await exec
+      .select()
+      .from(eventPolls)
+      .where(
+        and(
+          eq(eventPolls.eventId, eventId),
+          ACTIVE_POLL,
+          ne(eventPolls.state, "draft"),
+          pollId ? eq(eventPolls.id, pollId) : undefined,
+        ),
+      )
+      .orderBy(
+        desc(eq(eventPolls.state, "open")),
+        desc(eventPolls.closedAt),
+        desc(eventPolls.openedAt),
+      )
+      .limit(1);
+    const [row] = await this.withResults(exec, polls);
+    return row ?? null;
+  }
+
+  private async withResults(
+    exec: Db | Tx,
+    polls: EventPoll[],
+  ): Promise<PollWithResults[]> {
     if (polls.length === 0) return [];
     const ids = polls.map((p) => p.id);
     const options = await exec
@@ -153,6 +220,75 @@ export class EventPollsRepository {
         .map(({ id, label }) => ({ id, label, votes: counts.get(id) ?? 0 })),
       voters: counts.get(poll.id) ?? 0,
     }));
+  }
+
+  async roomState(exec: Db | Tx, eventId: string): Promise<RoomState | null> {
+    const [row] = await exec
+      .select({
+        version: sql<number>`coalesce(sum(${eventPolls.transitions}), 0)::int`,
+        showVoters: events.showPresenceCount,
+        asOf: sql`statement_timestamp()`.mapWith(events.createdAt),
+      })
+      .from(events)
+      .leftJoin(eventPolls, eq(eventPolls.eventId, events.id))
+      .where(eq(events.id, eventId))
+      .groupBy(events.id);
+    return row ?? null;
+  }
+
+  /** The options an account chose, in the order of the options. */
+  async findVote(
+    exec: Db | Tx,
+    pollId: string,
+    userId: string,
+  ): Promise<string[] | null> {
+    const rows = await exec
+      .select({ optionId: eventPollOptions.id })
+      .from(eventPollVotes)
+      .innerJoin(
+        eventPollVoteOptions,
+        eq(eventPollVoteOptions.voteId, eventPollVotes.id),
+      )
+      .innerJoin(
+        eventPollOptions,
+        eq(eventPollOptions.id, eventPollVoteOptions.optionId),
+      )
+      .where(
+        and(
+          eq(eventPollVotes.pollId, pollId),
+          eq(eventPollVotes.userId, userId),
+        ),
+      )
+      .orderBy(asc(eventPollOptions.position));
+    return rows.length > 0 ? rows.map((r) => r.optionId) : null;
+  }
+
+  async optionIds(tx: Tx, pollId: string): Promise<string[]> {
+    const rows = await tx
+      .select({ id: eventPollOptions.id })
+      .from(eventPollOptions)
+      .where(and(eq(eventPollOptions.pollId, pollId), ACTIVE_OPTION));
+    return rows.map((r) => r.id);
+  }
+
+  /** False when the account has a vote in the poll already (052 EARS-6). */
+  async insertVote(tx: Tx, { optionIds, ...vote }: NewVote): Promise<boolean> {
+    const [stored] = await tx
+      .insert(eventPollVotes)
+      .values(vote)
+      .onConflictDoNothing({
+        target: [eventPollVotes.pollId, eventPollVotes.userId],
+      })
+      .returning({ id: eventPollVotes.id });
+    if (!stored) return false;
+    await tx.insert(eventPollVoteOptions).values(
+      optionIds.map((optionId) => ({
+        voteId: stored.id,
+        optionId,
+        pollId: vote.pollId,
+      })),
+    );
+    return true;
   }
 
   /**
@@ -292,14 +428,14 @@ export class EventPollsRepository {
       .where(eq(eventPolls.id, pollId));
   }
 
-  /** Close the open poll of an event, or one poll if it is open. */
+  /** Close the open poll of an event, or one poll if it is open; what closed. */
   async close(
     tx: Tx,
     target: { eventId: string } | { pollId: string },
     by: Exclude<EventPollClosedBy, "deadline">,
     at: Date,
     actor: string | null,
-  ): Promise<void> {
+  ): Promise<PollRef[]> {
     const closed = await tx
       .update(eventPolls)
       .set({
@@ -313,19 +449,20 @@ export class EventPollsRepository {
       .returning({ id: eventPolls.id, eventId: eventPolls.eventId });
     for (const poll of closed)
       await this.audit(tx, "event_poll.closed", poll, actor, { cause: by });
+    return closed;
   }
 
   /**
    * Record the passed deadline of an open poll. The condition admits one winner,
-   * so a deadline met by several requests at once is recorded once
-   * (052-design «The deadline»).
+   * so a deadline met by several requests at once is recorded and told to the
+   * room once (052-design «The deadline»). Returns what this call settled.
    */
   async settleExpired(
     tx: Tx,
     target: { eventId: string } | { pollId: string },
     now: Date,
-  ): Promise<void> {
-    await withSystemAuditSource(tx, POLL_DEADLINE_SOURCE, async (inner) => {
+  ): Promise<PollRef[]> {
+    return withSystemAuditSource(tx, POLL_DEADLINE_SOURCE, async (inner) => {
       const settled = await inner
         .update(eventPolls)
         .set({
@@ -348,6 +485,7 @@ export class EventPollsRepository {
           cause: "deadline",
           source: POLL_DEADLINE_SOURCE,
         });
+      return settled;
     });
   }
 

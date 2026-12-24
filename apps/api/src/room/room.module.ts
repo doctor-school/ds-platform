@@ -1,24 +1,20 @@
 import { Module } from "@nestjs/common";
 import { loadEnv } from "../config/env.schema.js";
 import { RegistrationModule } from "../registration/registration.module.js";
-import {
-  CentrifugoChatGateway,
-  resolveRoomChatConfig,
-  type RoomChatConfig,
-} from "./chat.gateway.js";
+import { EventPollsModule } from "../event-polls/event-polls.module.js";
+import { RoomChannelModule } from "../room-channel/room-channel.module.js";
 import { LearningAttendanceModule } from "../learning/learning-attendance.module.js";
+import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
 import { PointsModule } from "../points/points.module.js";
 import { AttendanceFactsProducer } from "./attendance-facts.producer.js";
 import { PresenceDerivationService } from "./presence-derivation.service.js";
 import { PresencePublisher } from "./presence-publisher.service.js";
 import { PresenceRepository } from "./presence.repository.js";
 import { RoomController } from "./room.controller.js";
+import { RoomPollsController } from "./room-polls.controller.js";
 import { RoomRepository } from "./room.repository.js";
 import { RoomService } from "./room.service.js";
-import {
-  ROOM_CHAT_CONFIG,
-  ROOM_HEARTBEAT_INTERVAL_SECONDS,
-} from "./room.tokens.js";
+import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
 
 /**
  * 006 room module (EARS-1) — the server-side admission gate + the `RoomConfig`
@@ -38,7 +34,7 @@ import {
  * onto the same gate: {@link CentrifugoChatGateway} mints the gate-scoped
  * subscribe-only connection token the `RoomConfig` grant carries and publishes a
  * gated doctor's message to the Centrifugo room channel — the ONLY publish path
- * (design §4). Its config (`ROOM_CHAT_CONFIG`) is bound from `CENTRIFUGO_*` env; a
+ * (design §4). Its config (`ROOM_CHAT_CONFIG`, `RoomChannelModule`) is bound from `CENTRIFUGO_*` env; a
  * Centrifugo-less runtime binds `null` and chat degrades to the truthful
  * unavailable state (grant carries `chat: null`).
  *
@@ -60,8 +56,17 @@ import {
   // 025 EARS-9 (#3845): the room reports attendance at the event's end
   // through `PointsEngine.record` ({@link AttendanceFactsProducer}).
   // 024 EARS-63 (#4198): the same end writes the learning attendance facts.
-  imports: [RegistrationModule, PointsModule, LearningAttendanceModule],
-  controllers: [RoomController],
+  // 052 (#5026): the viewer's poll read and vote pass this module's one gate;
+  // `TaxonomyModule` brings the shared `Idempotency-Key` record of the vote.
+  imports: [
+    RegistrationModule,
+    PointsModule,
+    LearningAttendanceModule,
+    RoomChannelModule,
+    EventPollsModule,
+    TaxonomyModule,
+  ],
+  controllers: [RoomController, RoomPollsController],
   providers: [
     RoomService,
     RoomRepository,
@@ -69,14 +74,9 @@ import {
     PresenceDerivationService,
     PresencePublisher,
     AttendanceFactsProducer,
-    CentrifugoChatGateway,
     {
       provide: ROOM_HEARTBEAT_INTERVAL_SECONDS,
       useFactory: (): number => loadEnv().ROOM_HEARTBEAT_INTERVAL_SECONDS,
-    },
-    {
-      provide: ROOM_CHAT_CONFIG,
-      useFactory: (): RoomChatConfig | null => resolveRoomChatConfig(loadEnv()),
     },
   ],
   // 020 EARS-7 (#1770): the participation CTA reads the live presence aggregate

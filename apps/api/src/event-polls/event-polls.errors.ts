@@ -1,4 +1,10 @@
-import type { EventPollRefusal, EventPollRefusalCode } from "@ds/schemas";
+import type {
+  EventPollRefusal,
+  EventPollRefusalCode,
+  EventPollVoteAck,
+  EventPollVoteRefusal,
+  EventPollVoteRefusalCode,
+} from "@ds/schemas";
 
 const MESSAGES: Record<EventPollRefusalCode, string> = {
   "poll-not-draft": "a poll cannot be changed or deleted once it was opened",
@@ -24,6 +30,23 @@ export class EventPollRefusedError extends Error {
       message: MESSAGES[code],
       ...(openPoll ? { openPoll } : {}),
     };
+  }
+}
+
+const VOTE_MESSAGES: Record<EventPollVoteRefusalCode, string> = {
+  "already-voted": "this account has another vote in the poll, and it is final",
+  "poll-closed": "the poll is closed",
+  "invalid-choice":
+    "choose one option of the poll, or several where the poll allows it",
+};
+
+/** A refused vote (052 EARS-6); `already-voted` comes with the stored one. */
+export class EventPollVoteRefusedError extends Error {
+  readonly refusal: EventPollVoteRefusal;
+
+  constructor(code: EventPollVoteRefusalCode, stored?: EventPollVoteAck) {
+    super(VOTE_MESSAGES[code]);
+    this.refusal = { code, message: VOTE_MESSAGES[code], ...stored };
   }
 }
 

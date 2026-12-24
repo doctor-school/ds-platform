@@ -1,17 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import type {
+  CurrentEventPoll,
   EventLifecycleState,
+  EventPollVoteAck,
   PostChatMessageAck,
   PresenceHeartbeatAck,
   RoomChatMessage,
   RoomConfig,
 } from "@ds/schemas";
+import type { PollCommand } from "../event-polls/event-poll-commands.js";
+import { EventPollViewerService } from "../event-polls/event-poll-viewer.service.js";
 import {
   RegistrationService,
   UnknownSubjectError,
 } from "../registration/registration.service.js";
-import { CentrifugoChatGateway } from "./chat.gateway.js";
+import { CentrifugoChatGateway } from "../room-channel/chat.gateway.js";
 import { PresencePublisher } from "./presence-publisher.service.js";
 import { PresenceRepository } from "./presence.repository.js";
 import { presenceVisibleTo } from "./presence-visibility.js";
@@ -103,6 +107,8 @@ export class RoomService {
     private readonly presencePublisher: PresencePublisher,
     @Inject(ROOM_HEARTBEAT_INTERVAL_SECONDS)
     private readonly heartbeatIntervalSeconds: number,
+    @Inject(EventPollViewerService)
+    private readonly polls: EventPollViewerService,
   ) {}
 
   /**
@@ -121,6 +127,21 @@ export class RoomService {
    * resolved event on success.
    */
   private async admit(idOrSlug: string, sub: string): Promise<EventForRoom> {
+    const event = await this.admitRegistered(idOrSlug, sub);
+    // Live condition — the room is open only while the event is `live`.
+    if (event.state !== "live") throw new RoomNotLiveError(event.state);
+    return event;
+  }
+
+  /**
+   * The gate without its live condition, for the vote alone: an open poll proves
+   * that the event is live, and a repeated vote succeeds after its end (052
+   * EARS-6).
+   */
+  private async admitRegistered(
+    idOrSlug: string,
+    sub: string,
+  ): Promise<EventForRoom> {
     // Resolve the event first: a missing event is a 404, and the `live` check
     // needs its canonical state + id (the grant's / beat's room identity).
     const event = await this.rooms.findEventForRoom(idOrSlug);
@@ -133,9 +154,6 @@ export class RoomService {
     // unregistered caller is routed to register (403), per design §2.
     const { registered } = await this.registration.state(idOrSlug, sub);
     if (!registered) throw new NotRegisteredError();
-
-    // Live condition — the room is open only while the event is `live`.
-    if (event.state !== "live") throw new RoomNotLiveError(event.state);
 
     return event;
   }
@@ -275,5 +293,29 @@ export class RoomService {
       beatAt: beatAt.toISOString(),
       presenceCount: presenceVisibleTo(event, staff) ? presenceCount : null,
     };
+  }
+
+  /** 052 EARS-5 — the poll of the event with the caller's own vote. */
+  async currentPoll(idOrSlug: string, sub: string): Promise<CurrentEventPoll> {
+    const event = await this.admit(idOrSlug, sub);
+    return this.polls.current(event.id, await this.userId(sub));
+  }
+
+  /** 052 EARS-6 — `CastVote`, behind the gate without its live condition. */
+  async castVote(
+    idOrSlug: string,
+    sub: string,
+    vote: { pollId: string; optionIds: readonly string[]; receivedAt: Date },
+    command: PollCommand,
+  ): Promise<EventPollVoteAck> {
+    const event = await this.admitRegistered(idOrSlug, sub);
+    const userId = await this.userId(sub);
+    return this.polls.vote({ ...vote, eventId: event.id, userId }, command);
+  }
+
+  private async userId(sub: string): Promise<string> {
+    const userId = await this.presence.findUserIdBySub(sub);
+    if (!userId) throw new UnknownSubjectError(sub);
+    return userId;
   }
 }

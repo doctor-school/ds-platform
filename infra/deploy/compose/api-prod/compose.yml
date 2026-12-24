@@ -316,7 +316,7 @@ services:
   # No published ports: browsers reach it ONLY via Caddy on api.doctor.school
   # (/connection/websocket + /api/* — Caddyfile), which is also what the api's
   # CENTRIFUGO_URL points at (one origin derives both the wss URL and the
-  # HTTP-API base — apps/api/src/room/chat.gateway.ts).
+  # HTTP-API base — apps/api/src/room-channel/chat.gateway.ts).
   centrifugo:
     logging: *default-logging
     image: centrifugo/centrifugo:v6.10.6

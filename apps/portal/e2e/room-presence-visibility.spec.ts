@@ -8,7 +8,7 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *
  * The API e2e (`apps/api/test/room/presence-count-visibility.e2e-spec.ts`) proves
  * the three paths (RoomConfig, heartbeat ack, realtime channel) carry no number to
- * a doctor, and `apps/api/src/room/chat.gateway.spec.ts` pins the channel each
+ * a doctor, and `apps/api/src/room-channel/chat.gateway.spec.ts` pins the channel each
  * count is published to; the component rows (`packages/room/src/room-shell.test.tsx`,
  * `ui/room-presence.test.tsx`, `ui/room-chat.test.tsx`) prove a `null` renders
  * nothing and the staff channel feeds the header. RoomConfig is read server-side

@@ -28,9 +28,16 @@ for (const width of [1280, 390]) {
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: theme });
+      // This site follows the remembered choice, not the system scheme.
+      await page.addInitScript(
+        (value) => window.localStorage.setItem("ds-theme", value),
+        theme,
+      );
       const answer = await page.goto(EXPERT);
       expect(answer?.status()).toBe(200);
+      await expect(page.locator("html")).toHaveClass(
+        theme === "dark" ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b)/,
+      );
       const main = page.getByRole("main");
       await expect(
         main.getByRole("heading", { level: 1, name: /Соколовская/ }),

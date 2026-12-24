@@ -139,7 +139,11 @@ test.describe("031 the expert page of doctor.school over the real API", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: theme });
+      // This site follows the remembered choice, not the system scheme.
+      await page.addInitScript(
+        (value) => window.localStorage.setItem("ds-theme", value),
+        theme,
+      );
       await page.goto(EXPERT);
       await expect(page.locator("html")).toHaveClass(
         theme === "dark" ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b)/,

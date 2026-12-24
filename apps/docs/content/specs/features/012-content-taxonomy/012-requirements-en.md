@@ -312,7 +312,7 @@ Every mutating taxonomy HTTP endpoint requires `Idempotency-Key` as one canonica
 
 **What changes.**
 
-- **LD-12, EARS-29 — one exception.** The page of an expert on the Academy lists the broadcasts of both audiences in which the person takes part. Its read returns the audience of each; a broadcast for doctors is marked «Для врачей» and opens on doctor.school. The exception covers this page and its read `GET /v1/public/experts/{slug}/broadcasts`, and nothing else.
+- **LD-12, EARS-29 — one exception.** The page of an expert on the Academy lists the broadcasts of both audiences in which the person takes part. Its read returns the audience of each; a broadcast for doctors is marked «Для врачей» and opens on doctor.school. The exception covers this page and its read `GET /v1/public/experts/{slug}/broadcasts`, and nothing else. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — the same page is served on doctor.school too; the exception covers it on both sites. See [031 «Amendment — 2026-12-24»](../031-experts-catalog-and-page/031-requirements-en.md).]**
 - **LD-9, the read models and EARS-12 — the expert catalogue.** Where they give the catalogue to feature 016 with one project filter, the owner is feature 031 on the list module of feature 050: search by name and a «Проект» facet that takes several projects, any of which matches.
 - **The expert's projects.** The public item of `GET /v1/public/experts/:idOrSlug/projects` carries `outputs`, the titles of the project's kinds of result (030 EARS-8), beside the role.
 

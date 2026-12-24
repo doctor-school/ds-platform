@@ -12,13 +12,13 @@ import {
   OrganisationEventsSection,
   readOrganisationEvents,
 } from "@ds/events-storefront/organisation-events";
+import { requestOrigin } from "@ds/events-storefront/server";
 import {
   type PublicOrganisation,
   PublicOrganisationSchema,
   type RawQueryRecord,
 } from "@ds/schemas";
 
-import { requestOrigin } from "../../experts/request-origin";
 import { confirmedSession } from "../confirmed-session";
 import { PARTNERS_PATH, PartnerClosing } from "../partners-list";
 import { partnerJsonLd, partnerMetadata } from "./partner-metadata";

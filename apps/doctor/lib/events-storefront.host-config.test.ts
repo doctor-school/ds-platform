@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  DOCTOR_EVENT_PAGE,
   DOCTOR_EVENTS_STOREFRONT,
+  DOCTOR_EVENT_PAGE,
+  DOCTOR_EXPERT_PAGE,
   DOCTOR_ROOM_PAGE,
 } from "./events-storefront.host-config";
 import { DOCTOR_ROOM_RETURN_ROUTES } from "./room-config";
@@ -55,6 +56,18 @@ describe("019 EARS-3 DOCTOR_EVENTS_STOREFRONT — the doctor host forwards the s
     expect(DOCTOR_EVENTS_STOREFRONT.contentSet).toMatchObject({
       relayCookie: "__Host-ds_specialty",
       forwardSession: true,
+    });
+  });
+});
+
+describe("031 DOCTOR_EXPERT_PAGE — the expert page's host config (#3614)", () => {
+  it("031 EARS-5, EARS-7, EARS-9: the doctor host states its own events, sends experts' events and projects to the Academy, and has no catalogue", () => {
+    expect(DOCTOR_EXPERT_PAGE).toEqual({
+      routes: {
+        expertPage: "/experts",
+        eventPage: { doctors: "/events", experts: { sibling: "/webinars" } },
+        projectPage: { sibling: "/projects" },
+      },
     });
   });
 });

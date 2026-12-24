@@ -1,24 +1,17 @@
 import type { ReactNode } from "react";
 
-import type { paths } from "@ds/api-client";
 import {
   ExpertProjects,
   ExpertSection,
   expertProjectsHeading,
 } from "@ds/design-system/blocks";
 import {
-  BlockFailed,
-  BlockRetry,
-  EmptiedBlock,
-  RecoveredBlock,
-} from "@ds/events-storefront/block";
-import {
   PublicExpertProjectItemPageSchema,
   type PublicExpertProjectItem,
 } from "@ds/schemas";
 
-const PROJECTS_PATH =
-  "/v1/public/experts/{idOrSlug}/projects" satisfies keyof paths;
+import { BlockFailed, EmptiedBlock, RecoveredBlock } from "./block-failed";
+import { BlockRetry } from "./block-retry";
 
 const HEADING_ID = "expert-projects";
 
@@ -34,7 +27,7 @@ const API_BASE = (
 async function readProjects(
   slug: string,
 ): Promise<PublicExpertProjectItem[] | null> {
-  const path = PROJECTS_PATH.replace("{idOrSlug}", encodeURIComponent(slug));
+  const path = `/v1/public/experts/${encodeURIComponent(slug)}/projects`;
   const projects: PublicExpertProjectItem[] = [];
   let cursor: string | null = null;
   try {
@@ -56,8 +49,11 @@ async function readProjects(
   }
 }
 
-interface SectionProps {
+export interface ExpertProjectsSectionProps {
   slug: string;
+  /** The base of the project pages, with the origin when they are on the other site. */
+  projectPage: string;
+  /** The host's server action answering {@link retryExpertProjects}. */
   retry: () => Promise<ReactNode>;
 }
 
@@ -65,28 +61,27 @@ interface SectionProps {
  * 031 EARS-7 / EARS-8 (#4827) — the projects section over its own read: nothing
  * without a project, and its own failure with «Повторить» when the read fails.
  */
-export async function ExpertProjectsSection({ slug, retry }: SectionProps) {
-  return sectionOf(await readProjects(slug), retry);
+export async function ExpertProjectsSection(props: ExpertProjectsSectionProps) {
+  return sectionOf(await readProjects(props.slug), props);
 }
 
 /** The section read again by «Повторить», with focus kept on it or in its place. */
-export async function retriedProjects({
-  slug,
-  retry,
-}: SectionProps): Promise<ReactNode> {
-  const projects = await readProjects(slug);
-  if (projects === null) return sectionOf(projects, retry);
+export async function retryExpertProjects(
+  props: ExpertProjectsSectionProps,
+): Promise<ReactNode> {
+  const projects = await readProjects(props.slug);
+  if (projects === null) return sectionOf(projects, props);
   if (projects.length === 0) return <EmptiedBlock message="Проектов нет" />;
   return (
     <RecoveredBlock labelledBy={HEADING_ID}>
-      {sectionOf(projects, retry)}
+      {sectionOf(projects, props)}
     </RecoveredBlock>
   );
 }
 
 function sectionOf(
   projects: readonly PublicExpertProjectItem[] | null,
-  retry: () => Promise<ReactNode>,
+  { projectPage, retry }: ExpertProjectsSectionProps,
 ): ReactNode {
   if (projects === null) {
     return (
@@ -108,7 +103,7 @@ function sectionOf(
       heading={expertProjectsHeading(projects.length)}
       headingId={HEADING_ID}
     >
-      <ExpertProjects projects={projects} />
+      <ExpertProjects projects={projects} projectPage={projectPage} />
     </ExpertSection>
   );
 }

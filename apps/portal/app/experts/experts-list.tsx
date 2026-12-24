@@ -6,11 +6,12 @@ import {
   ExpertCardSkeleton,
 } from "@ds/design-system/blocks";
 import { Button } from "@ds/design-system/button";
+import { expertPath } from "@ds/events-storefront/host-config";
 import { type ListSettings, formatCount } from "@ds/listing/model";
 import type { PublicExpertListItem } from "@ds/schemas";
 
 import { CatalogueFrame } from "../catalogue-frame";
-import { expertPath } from "./[slug]/expert-metadata";
+import { ACADEMY_EXPERT_PAGE } from "../../lib/events-storefront.host-config";
 
 /**
  * 031 EARS-11…EARS-14 (#4828) — what the Academy says about its experts
@@ -20,7 +21,7 @@ import { expertPath } from "./[slug]/expert-metadata";
  * module's.
  */
 
-export const EXPERTS_PATH = "/experts";
+export const EXPERTS_PATH = ACADEMY_EXPERT_PAGE.routes.catalogue;
 
 /** The 033 «Подать заявку» page (033 EARS-2). */
 const APPLY_HREF = "/apply";
@@ -68,7 +69,7 @@ export const EXPERTS_LIST: ListSettings<PublicExpertListItem> = {
   itemKey: (expert) => expert.slug,
   renderItem: (expert) => (
     <ExpertCard
-      href={expertPath(expert.slug)}
+      href={expertPath(ACADEMY_EXPERT_PAGE, expert.slug)}
       linkComponent={ExpertLink}
       name={expert.name}
       role={expert.professionalRole}

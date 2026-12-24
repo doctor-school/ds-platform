@@ -8,9 +8,6 @@ import type { PublicExpert } from "@ds/schemas";
  * signed and expires (031 design D5).
  */
 
-export const expertPath = (slug: string): string =>
-  `/experts/${encodeURIComponent(slug)}`;
-
 /** Role, else credentials, then affiliation; `undefined` with none of them. */
 function descriptionOf(expert: PublicExpert): string | undefined {
   const line = [
@@ -22,9 +19,9 @@ function descriptionOf(expert: PublicExpert): string | undefined {
   return line === "" ? undefined : line;
 }
 
-export function expertMetadata(expert: PublicExpert, origin: URL): Metadata {
+/** `url` — the full address of the page on the site it is served by. */
+export function expertMetadata(expert: PublicExpert, url: string): Metadata {
   const description = descriptionOf(expert);
-  const url = new URL(expertPath(expert.slug), origin).href;
   const about = {
     title: expert.name,
     ...(description ? { description } : {}),
@@ -37,7 +34,7 @@ export function expertMetadata(expert: PublicExpert, origin: URL): Metadata {
 }
 
 /** The structured data of the person, safe inside a `<script>`: `<` is escaped. */
-export function expertJsonLd(expert: PublicExpert, origin: URL): string {
+export function expertJsonLd(expert: PublicExpert, url: string): string {
   const jobTitle =
     expert.professionalRole.trim() ||
     distinctCredentials(null, expert.credentials);
@@ -47,7 +44,7 @@ export function expertJsonLd(expert: PublicExpert, origin: URL): string {
     "@context": "https://schema.org",
     "@type": "Person",
     name: expert.name,
-    url: new URL(expertPath(expert.slug), origin).href,
+    url,
     ...(jobTitle ? { jobTitle } : {}),
     ...(affiliation
       ? { affiliation: { "@type": "Organization", name: affiliation } }

@@ -18,6 +18,9 @@
     "./event-cards": "./src/ui/event-cards.ts",
     "./block": "./src/ui/block.ts",
     "./expert-broadcasts": "./src/ui/expert-broadcasts.tsx",
+    "./expert-page": "./src/ui/expert-page.tsx",
+    "./expert-page-error": "./src/ui/expert-page-error.tsx",
+    "./record-read-error": "./src/ui/record-read-error.tsx",
     "./organisation-events": "./src/ui/organisation-events.tsx",
     "./month-grid": "./src/model/month-grid.ts"
   },

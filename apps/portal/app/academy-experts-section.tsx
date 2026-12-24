@@ -3,9 +3,10 @@ import NextLink from "next/link";
 import { ExpertCard, ExpertCardSkeleton } from "@ds/design-system/blocks";
 import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
+import { expertPath } from "@ds/events-storefront/host-config";
 import type { PublicExpertList, PublicExpertListItem } from "@ds/schemas";
 
-import { expertPath } from "./experts/[slug]/expert-metadata";
+import { ACADEMY_EXPERT_PAGE } from "../lib/events-storefront.host-config";
 import { EXPERTS_PATH, expertsTotal } from "./experts/experts-list";
 
 /**
@@ -161,7 +162,7 @@ function ExpertsGrid({
           className={`min-w-0 ${expertCellVisibility(index, available)}`}
         >
           <ExpertCard
-            href={expertPath(expert.slug)}
+            href={expertPath(ACADEMY_EXPERT_PAGE, expert.slug)}
             name={expert.name}
             role={expert.professionalRole}
             credentials={expert.credentials}

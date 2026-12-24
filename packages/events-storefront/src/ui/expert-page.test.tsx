@@ -5,12 +5,18 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { renderToReadableStream } from "react-dom/server.browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ExpertPastBroadcast } from "@ds/schemas";
+
+import type { ExpertPageHostConfig } from "../host-config";
+import type { ExpertSectionRetryAction } from "./expert-page";
 
 /**
- * 031 V-3 (#4827) — the Academy expert page: the read that decides between the
- * page, the site's 404 and the error page; the metadata; and the two sections,
- * each with its own failure. The real status is pinned in the Playwright tier.
+ * 031 V-3 (#4827, #3614) — the expert page both sites mount: the read that
+ * decides between the page, the site's 404 and the error page; the metadata; the
+ * two sections, each with its own failure; and what differs by site. The real
+ * status is pinned in the Playwright tier.
  */
 
 const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
@@ -28,17 +34,40 @@ vi.mock("next/headers", () => ({
     }),
 }));
 
-const { default: ExpertPage, generateMetadata } = await import("./page");
-const { expertJsonLd } = await import("./expert-metadata");
+const { ExpertPage, expertPageMetadata, renderExpertSection } =
+  await import("./expert-page");
+const { expertJsonLd } = await import("../model/expert-metadata");
 const { ExpertClosing } = await import("./expert-closing");
 const { ExpertProjectsSection } = await import("./expert-projects-section");
-const { ExpertBroadcastsSection } =
-  await import("@ds/events-storefront/expert-broadcasts");
-const { broadcastsProps } = await import("./expert-broadcasts-props");
-const { retryBroadcasts, retryProjects } =
-  await import("./retry-section-actions");
+const { ExpertBroadcastsSection } = await import("./expert-broadcasts");
 
-const ORIGIN = new URL("https://academy.example");
+const ACADEMY = {
+  routes: {
+    expertPage: "/experts",
+    catalogue: "/experts",
+    eventPage: { doctors: { sibling: "/events" }, experts: "/webinars" },
+    projectPage: "/projects",
+  },
+} satisfies ExpertPageHostConfig;
+const DOCTOR = {
+  routes: {
+    expertPage: "/experts",
+    eventPage: { doctors: "/events", experts: { sibling: "/webinars" } },
+    projectPage: { sibling: "/projects" },
+  },
+} satisfies ExpertPageHostConfig;
+
+/** What a host's route file and its server action give the package. */
+const hostOf = (config: ExpertPageHostConfig) => {
+  const siblingOrigin =
+    config === ACADEMY ? "https://doctor.example" : "https://academy.example";
+  const retry: ExpertSectionRetryAction = (input) =>
+    renderExpertSection({ config, siblingOrigin, retry }, input);
+  return { config, siblingOrigin, retry };
+};
+const { retry } = hostOf(ACADEMY);
+
+const ADDRESS = "https://academy.example/experts/anna";
 const expert = {
   id: "00000000-0000-4000-8000-000000000001",
   slug: "anna",
@@ -66,6 +95,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn<(url: string) => Promise<Response>>();
 const props = {
+  ...hostOf(ACADEMY),
   params: Promise.resolve({ slug: "anna" }),
   searchParams: Promise.resolve({}),
 };
@@ -73,19 +103,19 @@ const props = {
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubEnv("DOCTOR_PUBLIC_ORIGIN", "https://doctor.example");
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });
 
 describe("the expert read", () => {
   it("031 EARS-1: when the person is not public, system shall answer the site's 404, in the page and in its metadata", async () => {
     fetchMock.mockImplementation(async () => json({}, 404));
     await expect(ExpertPage(props)).rejects.toThrow(NOT_FOUND);
-    await expect(generateMetadata(props)).rejects.toThrow(NOT_FOUND);
+    await expect(expertPageMetadata(ACADEMY, props.params)).rejects.toThrow(
+      NOT_FOUND,
+    );
   });
 
   it("031 EARS-8: when the person cannot be read, system shall fail into the error page, never a 404", async () => {
@@ -97,7 +127,7 @@ describe("the expert read", () => {
 describe("metadata", () => {
   it("031 EARS-10: when the page is served, system shall name the person by filled-in fields only and without the photo", async () => {
     fetchMock.mockImplementation(async () => json(expert));
-    const metadata = await generateMetadata(props);
+    const metadata = await expertPageMetadata(ACADEMY, props.params);
     expect(metadata).toEqual({
       title: "Анна Соколова",
       description: "Хирург",
@@ -115,11 +145,13 @@ describe("metadata", () => {
     fetchMock.mockImplementation(async () =>
       json({ ...expert, professionalRole: "", credentials: "", bio: "" }),
     );
-    expect(await generateMetadata(props)).not.toHaveProperty("description");
+    expect(await expertPageMetadata(ACADEMY, props.params)).not.toHaveProperty(
+      "description",
+    );
   });
 
   it("031 EARS-10: when the structured data holds typed text, system shall escape it and leave out the photo and empty fields", () => {
-    const text = expertJsonLd(expert, ORIGIN);
+    const text = expertJsonLd(expert, ADDRESS);
     expect(text).not.toContain("<");
     expect(text).not.toContain("signed.jpg");
     expect(JSON.parse(text)).toEqual({
@@ -151,7 +183,7 @@ describe("the closing block", () => {
     "031 EARS-9: when %s, system shall offer «Все эксперты» and name projects only if there are some",
     async (_, read, text) => {
       fetchMock.mockImplementation(async () => read());
-      render(await ExpertClosing());
+      render(await ExpertClosing({ catalogue: "/experts" }));
       expect(fetchMock.mock.lastCall?.[0]).toContain("/experts?limit=1");
       expect(screen.getByText(text)).toBeTruthy();
       expect(
@@ -162,7 +194,11 @@ describe("the closing block", () => {
 });
 
 describe("the projects section", () => {
-  const retry = () => retryProjects("anna");
+  const section = {
+    slug: "anna",
+    projectPage: "/projects",
+    retry: () => retry({ section: "projects", slug: "anna" }),
+  };
 
   it("031 EARS-7: when the projects take several pages of the read, system shall show every one of them", async () => {
     fetchMock.mockImplementation(async (url) =>
@@ -176,7 +212,7 @@ describe("the projects section", () => {
             pagination: { nextCursor: "next", hasMore: true },
           }),
     );
-    render(await ExpertProjectsSection({ slug: "anna", retry }));
+    render(await ExpertProjectsSection(section));
     expect(
       screen.getByRole("heading", {
         name: "Участие в проектах — роль в каждом своя",
@@ -189,12 +225,12 @@ describe("the projects section", () => {
     fetchMock.mockImplementation(async () =>
       json({ data: [], pagination: { nextCursor: null, hasMore: false } }),
     );
-    expect(await ExpertProjectsSection({ slug: "anna", retry })).toBeNull();
+    expect(await ExpertProjectsSection(section)).toBeNull();
   });
 
   it("031 EARS-8: when the projects cannot be read, system shall say so and read that section again by «Повторить»", async () => {
     fetchMock.mockImplementation(async () => json({}, 500));
-    render(await ExpertProjectsSection({ slug: "anna", retry }));
+    render(await ExpertProjectsSection(section));
     expect(screen.getByRole("alert").textContent).toContain(
       "Не удалось загрузить участие в проектах",
     );
@@ -222,7 +258,7 @@ describe("the projects section", () => {
 
   it("031 EARS-8, EARS-19: when «Повторить» finds no project, system shall announce it and keep focus in the section's place", async () => {
     fetchMock.mockImplementation(async () => json({}, 500));
-    render(await ExpertProjectsSection({ slug: "anna", retry }));
+    render(await ExpertProjectsSection(section));
     fetchMock.mockImplementation(async () =>
       json({ data: [], pagination: { nextCursor: null, hasMore: false } }),
     );
@@ -237,14 +273,20 @@ describe("the projects section", () => {
 });
 
 describe("the broadcasts section", () => {
+  const section = {
+    slug: "anna",
+    path: "/experts/anna",
+    raw: {},
+    eventPages: {
+      doctors: "https://doctor.example/events",
+      experts: "/webinars",
+    },
+    retry: async () => null,
+  };
+
   it("031 EARS-8: when the broadcasts cannot be read, system shall say so and never look empty", async () => {
     fetchMock.mockImplementation(async () => json({}, 500));
-    render(
-      await ExpertBroadcastsSection({
-        ...broadcastsProps({ slug: "anna", raw: {} }),
-        retry: async () => null,
-      }),
-    );
+    render(await ExpertBroadcastsSection(section));
     expect(screen.getByRole("heading", { name: "Эфиры" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain(
       "Не удалось загрузить эфиры",
@@ -255,15 +297,10 @@ describe("the broadcasts section", () => {
     fetchMock.mockImplementation(async () =>
       json({ live: [], upcoming: [], past: { data: [], total: 0 } }),
     );
-    const section = async (raw: Record<string, string>) =>
-      ExpertBroadcastsSection({
-        ...broadcastsProps({ slug: "anna", raw }),
-        retry: async () => null,
-      });
-    render(await section({}));
+    render(await ExpertBroadcastsSection(section));
     expect(fetchMock.mock.lastCall?.[0]).toContain("broadcasts?limit=5");
     expect(document.body.textContent).toBe("");
-    await section({ count: "15" });
+    await ExpertBroadcastsSection({ ...section, raw: { count: "15" } });
     expect(fetchMock.mock.lastCall?.[0]).toContain("broadcasts?limit=15");
   });
 
@@ -271,8 +308,8 @@ describe("the broadcasts section", () => {
     fetchMock.mockImplementation(async () => json({}, 500));
     render(
       await ExpertBroadcastsSection({
-        ...broadcastsProps({ slug: "anna", raw: {} }),
-        retry: () => retryBroadcasts("anna", {}),
+        ...section,
+        retry: () => retry({ section: "broadcasts", slug: "anna", raw: {} }),
       }),
     );
     fetchMock.mockImplementation(async () =>
@@ -285,5 +322,115 @@ describe("the broadcasts section", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("status"));
     await new Promise((done) => setTimeout(done, 0));
+  });
+});
+
+describe("the page on each site", () => {
+  const uuid = (n: number) => `00000000-0000-4000-8000-0000000000${n}`;
+  const card = (
+    slug: string,
+    audience: ExpertPastBroadcast["audience"],
+  ): ExpertPastBroadcast => ({
+    id: uuid(audience === "doctors" ? 21 : 22),
+    slug,
+    title: `Эфир ${slug}`,
+    school: "Doctor.School",
+    startsAt: "2026-09-07T10:00:00.000Z",
+    specialties: [],
+    speakers: [],
+    state: "ended",
+    kind: { id: uuid(99), slug: "efir", title: "Эфир" },
+    format: "online",
+    signUpCount: null,
+    recording: {
+      state: "preparing",
+      primaryKind: null,
+      secondaryKind: null,
+      posterUrl: null,
+      expectedBy: null,
+      durationSec: null,
+    },
+    audience,
+  });
+  /** The reads of a person with a broadcast for each audience and one project. */
+  const answer = async (url: string) => {
+    if (url.includes("/broadcasts"))
+      return json({
+        live: [],
+        upcoming: [],
+        past: {
+          data: [card("d", "doctors"), card("e", "experts")],
+          total: 2,
+        },
+      });
+    if (url.includes("/projects"))
+      return json({
+        data: [project(1)],
+        pagination: { nextCursor: null, hasMore: false },
+      });
+    if (url.includes("/experts?"))
+      return json({
+        data: [],
+        total: 9,
+        listTotal: 9,
+        facets: { project: [] },
+      });
+    return json(expert);
+  };
+  /** The whole page as the server sends it, its sections included. */
+  const served = async (config: ExpertPageHostConfig) => {
+    const stream = await renderToReadableStream(
+      await ExpertPage({ ...props, ...hostOf(config) }),
+    );
+    await stream.allReady;
+    const page = new DOMParser().parseFromString(
+      await new Response(stream).text(),
+      "text/html",
+    );
+    const hrefs = [...page.querySelectorAll("a")].map((a) =>
+      a.getAttribute("href"),
+    );
+    return { page, hrefs: [...new Set(hrefs)] };
+  };
+
+  it("031 EARS-5, EARS-7, EARS-9: on the Academy, system shall open its own events, projects and catalogue there and a broadcast for doctors on doctor.school", async () => {
+    fetchMock.mockImplementation(answer);
+    const { page, hrefs } = await served(ACADEMY);
+    expect(hrefs).toEqual([
+      "/experts",
+      "https://doctor.example/events/d",
+      "/webinars/e",
+      "/projects/project-1",
+    ]);
+    expect(page.body.textContent).toContain("Кто ещё стоит за Doctor.School");
+  });
+
+  it("031 EARS-5, EARS-7, EARS-9: on doctor.school, system shall open a broadcast for doctors there, any other and a project on the Academy, and offer no catalogue", async () => {
+    fetchMock.mockImplementation(answer);
+    const { page, hrefs } = await served(DOCTOR);
+    expect(hrefs).toEqual([
+      "/events/d",
+      "https://academy.example/webinars/e",
+      "https://academy.example/projects/project-1",
+    ]);
+    expect(page.querySelector("h1")?.textContent).toBe("Анна Соколова");
+    expect(page.querySelector("nav")).toBeNull();
+    expect(page.body.textContent).not.toContain(
+      "Кто ещё стоит за Doctor.School",
+    );
+    expect(fetchMock.mock.calls.flat().join()).not.toContain("/experts?");
+  });
+
+  it("031 EARS-8: when a section is read again on doctor.school, system shall keep the links of that site and refuse an input it does not know", async () => {
+    fetchMock.mockImplementation(answer);
+    const { retry: again } = hostOf(DOCTOR);
+    render(await again({ section: "projects", slug: "anna" }));
+    expect(
+      screen.getByRole("link", { name: "Проект 1" }).getAttribute("href"),
+    ).toBe("https://academy.example/projects/project-1");
+    await expect(again({ section: "projects", slug: "" })).rejects.toThrow();
+    await expect(
+      again({ section: "other", slug: "anna" } as never),
+    ).rejects.toThrow();
   });
 });

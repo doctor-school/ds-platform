@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import type { paths } from "@ds/api-client";
+import { requestOrigin } from "@ds/events-storefront/server";
 import { PublicList } from "@ds/listing";
 import { listMetadata, readPublicList } from "@ds/listing/server";
 import { PUBLIC_EXPERT_LIST, type RawQueryRecord } from "@ds/schemas";
@@ -13,7 +14,6 @@ import {
   ExpertsFrame,
   ExpertsInvite,
 } from "../experts-list";
-import { requestOrigin } from "../request-origin";
 
 /**
  * 031 EARS-11…EARS-14 (#4828) — the experts catalogue

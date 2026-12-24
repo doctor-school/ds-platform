@@ -1,5 +1,8 @@
 import { adaptPublicEventListing } from "@ds/events-storefront/adapters";
-import type { EventsStorefrontHostConfig } from "@ds/events-storefront/host-config";
+import type {
+  EventsStorefrontHostConfig,
+  ExpertPageHostConfig,
+} from "@ds/events-storefront/host-config";
 import type { EventPageHostConfig } from "@ds/event-page/host-config";
 import type { RoomPageHostConfig } from "@ds/room-page/host-config";
 
@@ -58,6 +61,24 @@ export const ACADEMY_EVENT_PAGE = {
     breadcrumb: "Эфиры",
   },
 } satisfies EventPageHostConfig;
+
+/**
+ * What the Academy states about itself so the ONE expert page
+ * (`@ds/events-storefront/expert-page`, 031) can serve it at `/experts/:slug`
+ * (#3614). DATA only: its expert pages and their catalogue, its projects, and
+ * where the event of each audience opens (031 EARS-5).
+ */
+export const ACADEMY_EXPERT_PAGE = {
+  routes: {
+    expertPage: "/experts",
+    catalogue: "/experts",
+    eventPage: {
+      doctors: { sibling: "/events" },
+      experts: ACADEMY_EVENTS_STOREFRONT.routes.eventPage,
+    },
+    projectPage: "/projects",
+  },
+} satisfies ExpertPageHostConfig;
 
 /**
  * What the Academy states about itself so the ONE live-room route

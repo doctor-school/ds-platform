@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ACADEMY_EVENT_PAGE,
   ACADEMY_EVENTS_STOREFRONT,
+  ACADEMY_EVENT_PAGE,
+  ACADEMY_EXPERT_PAGE,
   ACADEMY_ROOM_PAGE,
 } from "./events-storefront.host-config";
 import { ACADEMY_ROOM_ROUTES } from "./room-config";
@@ -76,5 +77,18 @@ describe("019 EARS-3 ACADEMY_EVENTS_STOREFRONT — the Academy's feed reads forw
     expect(ACADEMY_EVENTS_STOREFRONT.contentSet).not.toHaveProperty(
       "forwardSession",
     );
+  });
+});
+
+describe("031 ACADEMY_EXPERT_PAGE — the expert page's host config (#3614)", () => {
+  it("031 EARS-5, EARS-7, EARS-9: the Academy states its catalogue, projects and own events, and sends doctors' events to doctor.school", () => {
+    expect(ACADEMY_EXPERT_PAGE).toEqual({
+      routes: {
+        expertPage: "/experts",
+        catalogue: "/experts",
+        eventPage: { doctors: { sibling: "/events" }, experts: "/webinars" },
+        projectPage: "/projects",
+      },
+    });
   });
 });

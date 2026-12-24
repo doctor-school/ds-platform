@@ -136,13 +136,18 @@ describe("ExpertProjects", () => {
             outputs: ["Курс", "Клуб"],
           },
         ]}
+        projectPage="https://academy.example/projects"
       />,
     );
     const first = screen.getByRole("link", { name: "Ортобиология" });
     const second = screen.getByRole("link", { name: "Клуб хирургов" });
-    expect(first.getAttribute("href")).toBe("/projects/a");
+    expect(first.getAttribute("href")).toBe(
+      "https://academy.example/projects/a",
+    );
     expect(first.textContent).toContain("Куратор");
-    expect(second.getAttribute("href")).toBe("/projects/b");
+    expect(second.getAttribute("href")).toBe(
+      "https://academy.example/projects/b",
+    );
     expect(second.textContent).toContain("Участник");
     const lines = container.querySelectorAll("[data-expert-project-outputs]");
     expect([...lines].map((line) => line.textContent)).toEqual(["курс · клуб"]);

@@ -76,10 +76,15 @@ export interface ExpertProjectsProps {
     PublicExpertProjectItem,
     "slug" | "title" | "role" | "outputs"
   >[];
+  /**
+   * The base of the project pages: `/projects`, or an address on the Academy
+   * from a site without them.
+   */
+  projectPage: string;
 }
 
 /** The project rows: flush with the screen edge on a phone, two a row above it. */
-export function ExpertProjects({ projects }: ExpertProjectsProps) {
+export function ExpertProjects({ projects, projectPage }: ExpertProjectsProps) {
   return (
     <ul
       role="list"
@@ -88,7 +93,7 @@ export function ExpertProjects({ projects }: ExpertProjectsProps) {
       {projects.map(({ slug, title, role, outputs }) => (
         <li key={slug} className="grid min-w-0">
           <ProjectRow
-            href={`/projects/${slug}`}
+            href={`${projectPage}/${slug}`}
             title={title}
             role={ROLE_LABEL[role]}
             outputs={outputs

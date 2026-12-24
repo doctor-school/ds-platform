@@ -1,6 +1,8 @@
 import type { EventsFilterHost } from "@ds/design-system/blocks";
+import type { EventAudience } from "@ds/schemas";
 
 import type { PluralNoun } from "./model/event-count";
+import type { EventPagesByAudience } from "./model/expert-broadcasts";
 import type { SpecialtyScopeKind } from "./model/facets";
 import type { EventsStorefrontAdapter } from "./model/feed";
 
@@ -99,3 +101,48 @@ export function eventPageHref(
 ): string {
   return `${config.routes.eventPage}/${slug}`;
 }
+
+/**
+ * A route of this site, or of the other one. A host states the path only: the
+ * origin of the other site belongs to the environment, so the route file reads
+ * it per request and hands it to the page.
+ */
+export type SiteRoute = string | { readonly sibling: string };
+
+/**
+ * What a storefront states about itself so the ONE expert page
+ * (`./expert-page`, 031) can serve it (#3614). DATA only.
+ */
+export type ExpertPageHostConfig = {
+  routes: {
+    /** The base of the expert pages: a person is at `${expertPage}/${slug}`. */
+    expertPage: string;
+    /**
+     * The experts catalogue (031 EARS-9). Unset — the site has none, and the page
+     * draws neither the breadcrumb nor the closing block.
+     */
+    catalogue?: string;
+    /** The base of the event pages of each audience (031 EARS-5). */
+    eventPage: Readonly<Record<EventAudience, SiteRoute>>;
+    /** The base of the project pages (031 EARS-7). */
+    projectPage: SiteRoute;
+  };
+};
+
+/** The address of a person on the site of `config`. */
+export const expertPath = (
+  { routes }: ExpertPageHostConfig,
+  slug: string,
+): string => `${routes.expertPage}/${encodeURIComponent(slug)}`;
+
+export const siteRoute = (route: SiteRoute, siblingOrigin: string): string =>
+  typeof route === "string" ? route : `${siblingOrigin}${route.sibling}`;
+
+/** Both event routes: an event opens on the site of its audience (031 EARS-5). */
+export const eventPagesOf = (
+  { routes: { eventPage } }: ExpertPageHostConfig,
+  siblingOrigin: string,
+): EventPagesByAudience => ({
+  doctors: siteRoute(eventPage.doctors, siblingOrigin),
+  experts: siteRoute(eventPage.experts, siblingOrigin),
+});

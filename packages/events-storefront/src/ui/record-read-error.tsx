@@ -8,7 +8,7 @@ import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
 
 /**
- * The error page of one record of the Academy (031 EARS-1, 032 EARS-15): its
+ * The error page of one record: an expert, a partner (031 EARS-1, 032 EARS-15): its
  * read failed with anything but a `404`. «Повторить» re-runs the server read
  * (`router.refresh`) and re-renders the segment.
  */

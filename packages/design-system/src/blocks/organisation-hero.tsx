@@ -3,6 +3,7 @@ import type { PublicOrganisation } from "@ds/schemas";
 import { cn } from "../lib/utils";
 import { Container } from "../primitives/container";
 import { HeroTrail } from "./hero-trail";
+import { FallbackImage, ImageFallback } from "./image-fallback";
 
 /**
  * `<OrganisationHero>` — 032 EARS-16 (#5006): the organisation in the header of
@@ -29,25 +30,25 @@ export function organisationMonogram(title: string): string {
 }
 
 /**
- * The logo on its white plate, or the mark without one, with no word about why.
- * The name stands beside it, so a screen reader hears neither.
+ * The logo on its white plate, or the mark without one or when it does not
+ * load, with no word about why. The name stands beside it, so a screen reader
+ * hears neither.
  */
 export function OrganisationMark({
   title,
   logoUrl,
   className,
+  logoClassName,
+  lettersClassName,
 }: Pick<PublicOrganisation, "title" | "logoUrl"> & {
   className?: string | undefined;
+  /** Only for the drawn logo. */
+  logoClassName?: string | undefined;
+  /** Only for the drawn letters. */
+  lettersClassName?: string | undefined;
 }) {
   const plate = "flex flex-none items-center justify-center overflow-hidden";
-  return logoUrl ? (
-    <span
-      data-organisation-mark="logo"
-      className={cn(plate, "bg-white px-5 py-4", className)}
-    >
-      <img src={logoUrl} alt="" className="size-full object-contain" />
-    </span>
-  ) : (
+  const letters = (
     <span
       data-organisation-mark="letters"
       aria-hidden="true"
@@ -55,10 +56,23 @@ export function OrganisationMark({
         plate,
         "bg-blue-800 text-3xl font-extrabold tracking-tight text-hero-foreground",
         className,
+        lettersClassName,
       )}
     >
       {organisationMonogram(title)}
     </span>
+  );
+  return logoUrl ? (
+    <ImageFallback src={logoUrl} fallback={letters}>
+      <span
+        data-organisation-mark="logo"
+        className={cn(plate, "bg-white px-5 py-4", className, logoClassName)}
+      >
+        <FallbackImage alt="" className="size-full object-contain" />
+      </span>
+    </ImageFallback>
+  ) : (
+    letters
   );
 }
 

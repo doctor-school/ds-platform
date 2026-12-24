@@ -1,7 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { PublicProjectOrganisation } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 
+import { withFailedImages } from "../../failed-images.test-support";
 import {
   PROJECT_ORGANISATIONS_COPY,
   ProjectOrganisations,
@@ -153,6 +154,37 @@ describe("ProjectOrganisations", () => {
     expect(screen.getByRole("img", { name: "Ортелла Биотех" })).toBeVisible();
     expect(screen.getByText("ЦИТО им. Приорова")).toBeVisible();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("030 EARS-15: an investor whose logo does not load is named as text, linked as before, without the compliance line", () => {
+    const block = (slug: string | null) => (
+      <ProjectOrganisations
+        organisations={[org({ slug })]}
+        investorPlaceOpen={false}
+        investorsHref="/investors"
+      />
+    );
+    const { container, unmount } = render(block("ortella"));
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    const name = screen.getByRole("link", { name: "Ортелла Биотех" });
+    expect(name).toHaveAttribute("href", "/partners/ortella");
+    expect(name).toHaveTextContent("Ортелла Биотех");
+    expect(container).not.toHaveTextContent(
+      PROJECT_ORGANISATIONS_COPY.nameOnly,
+    );
+    expect(container).toHaveTextContent(
+      PROJECT_ORGANISATIONS_COPY.independence,
+    );
+    unmount();
+
+    // Failed before the page became interactive, and without a partner page.
+    withFailedImages(() => {
+      const failed = render(block(null)).container;
+      expect(failed.querySelector("img")).toBeNull();
+      expect(screen.getByText("Ортелла Биотех")).toBeVisible();
+      expect(screen.queryByRole("link")).toBeNull();
+    });
   });
 
   it("030 EARS-15: an investor hidden by its name rule shows neither its card nor the free place; with nothing else the block is hidden", () => {

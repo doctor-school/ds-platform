@@ -1,7 +1,6 @@
 import * as React from "react";
 import type { PublicOrganisationListItem } from "@ds/schemas";
 
-import { cn } from "../lib/utils";
 import { Skeleton } from "../primitives/skeleton";
 import { OrganisationMark } from "./organisation-hero";
 
@@ -68,10 +67,9 @@ export function OrganisationCard({
       <OrganisationMark
         title={title}
         logoUrl={logoUrl}
-        className={cn(
-          "h-32 border-b-2 border-border",
-          logoUrl ? "px-6" : "bg-tint text-tint-foreground",
-        )}
+        className="h-32 border-b-2 border-border"
+        logoClassName="px-6"
+        lettersClassName="bg-tint text-tint-foreground"
       />
       <span className="flex min-w-0 flex-1 flex-col gap-2 px-5 pt-4 pb-5">
         <span

@@ -2,6 +2,7 @@ import * as React from "react";
 import type { PublicProject, PublicProjectOrganisation } from "@ds/schemas";
 
 import { Container } from "../primitives/container";
+import { FallbackImage, ImageFallback } from "./image-fallback";
 import { partnerPath } from "./partner-path";
 
 /**
@@ -12,7 +13,8 @@ import { partnerPath } from "./partner-path";
  *
  * The investor sits under «Инвестор проекта» with its logo, or — `logoUrl`
  * `null` — its name as text with the compliance line, and the approved
- * sentence that the partner does not choose topics or speakers. A free place
+ * sentence that the partner does not choose topics or speakers. A logo that does
+ * not load leaves the name alone: the compliance line would be untrue. A free place
  * («Стать инвестором проекта», «Инвесторам →» to the 034 page) shows only when
  * the read says `investorPlaceOpen`. Every other organisation sits under its
  * role title with its note. An investor hidden by its name rule is absent from
@@ -103,30 +105,31 @@ function OrganisationName({
 }
 
 function InvestorLogo({
-  org: { slug, title, logoUrl },
+  org,
 }: {
   org: PublicProjectOrganisation & { logoUrl: string };
 }) {
   const logo = (
-    <img
-      src={logoUrl}
-      alt={title}
+    <FallbackImage
+      alt={org.title}
       className="block h-full w-auto max-w-full object-contain"
     />
   );
   return (
-    <div className="flex h-12 items-center">
-      {slug ? (
-        <a
-          href={partnerPath(slug)}
-          className="block h-full max-w-full min-w-0 focus-visible:shadow-focus focus-visible:outline-none"
-        >
-          {logo}
-        </a>
-      ) : (
-        logo
-      )}
-    </div>
+    <ImageFallback src={org.logoUrl} fallback={<OrganisationName org={org} />}>
+      <div className="flex h-12 items-center">
+        {org.slug ? (
+          <a
+            href={partnerPath(org.slug)}
+            className="block h-full max-w-full min-w-0 focus-visible:shadow-focus focus-visible:outline-none"
+          >
+            {logo}
+          </a>
+        ) : (
+          logo
+        )}
+      </div>
+    </ImageFallback>
   );
 }
 

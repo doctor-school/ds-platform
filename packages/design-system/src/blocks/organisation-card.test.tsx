@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { OrganisationCard, organisationCounts } from "./organisation-card";
+import { withFailedImages } from "../../failed-images.test-support";
 
 // 032 V-13 (#5007) — the card of the partners catalogue
 // (`design-source/academy-partners.dc.html`).
@@ -41,6 +42,25 @@ describe("OrganisationCard", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText("ОБ")).toHaveAttribute("aria-hidden", "true");
     expect(container).toHaveTextContent(/^ОБОртелла БиотехИнвестор$/);
+  });
+
+  it("032 EARS-21: a logo that does not load leaves the card of an organisation without one", () => {
+    const { container } = render(<OrganisationCard {...FULL} />);
+    fireEvent.error(container.querySelector("img")!);
+    const mark = container.querySelector("[data-organisation-mark]")!;
+    const absent = render(<OrganisationCard {...FULL} logoUrl={null} />);
+    expect(mark).toHaveTextContent("ОБ");
+    expect(mark.outerHTML).toBe(
+      absent.container.querySelector("[data-organisation-mark]")!.outerHTML,
+    );
+  });
+
+  it("032 EARS-21: a logo that failed before the card mounted (a server-rendered page) leaves the letters", () => {
+    withFailedImages(() => {
+      const { container } = render(<OrganisationCard {...FULL} />);
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.getByText("ОБ")).toHaveAttribute("aria-hidden", "true");
+    });
   });
 
   it("032 EARS-21, EARS-32: the counts line takes the Russian forms and never says zero", () => {

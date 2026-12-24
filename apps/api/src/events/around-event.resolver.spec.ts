@@ -5,6 +5,7 @@ import {
   type AroundEventRoutes,
   resolveAroundEvent,
 } from "./around-event.resolver.js";
+import { DOCTOR_AROUND_ROUTES } from "../storefront/doctor-events.public.controller.js";
 import { ACADEMY_AROUND_ROUTES } from "./events.public.controller.js";
 
 /**
@@ -19,7 +20,7 @@ const FULL_ROUTES: AroundEventRoutes = {
   communityPath: (event) => `/community/${event.slug}`,
 };
 
-/** The doctor host's table: no school, no expert page, no community. */
+/** A host with no school, no expert page and no community. */
 const NO_ROUTES: AroundEventRoutes = {
   schoolPath: () => null,
   expertPath: () => null,
@@ -101,13 +102,19 @@ describe("resolveAroundEvent", () => {
     expect(resolveAroundEvent(VIEW, NO_ROUTES)).toEqual({ speakerPages: [] });
   });
 
-  it("031 EARS-16: when the Academy names a speaker, system shall link the expert's page there", () => {
-    expect(resolveAroundEvent(VIEW, ACADEMY_AROUND_ROUTES)).toEqual({
-      speakerPages: [
-        { speakerKey: "mihail-strahov", href: "/experts/mihail-strahov" },
-      ],
-    });
-  });
+  it.each([
+    ["the Academy", ACADEMY_AROUND_ROUTES],
+    ["doctor.school", DOCTOR_AROUND_ROUTES],
+  ])(
+    "031 EARS-16: when %s names a speaker, system shall link the expert's page there",
+    (_, routes) => {
+      expect(resolveAroundEvent(VIEW, routes)).toEqual({
+        speakerPages: [
+          { speakerKey: "mihail-strahov", href: "/experts/mihail-strahov" },
+        ],
+      });
+    },
+  );
 
   it("020 EARS-2.2: an event with no speakers yields an empty page list, never a null entry", () => {
     const noSpeakers: HostFreeEventPageView = { ...VIEW, speakers: [] };

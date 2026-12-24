@@ -1,5 +1,8 @@
 import { adaptDoctorEventsFeed } from "@ds/events-storefront/adapters";
-import type { EventsStorefrontHostConfig } from "@ds/events-storefront/host-config";
+import type {
+  EventsStorefrontHostConfig,
+  ExpertPageHostConfig,
+} from "@ds/events-storefront/host-config";
 import type { EventPageHostConfig } from "@ds/event-page/host-config";
 import type { RoomPageHostConfig } from "@ds/room-page/host-config";
 
@@ -75,6 +78,24 @@ export const DOCTOR_EVENT_PAGE = {
     breadcrumb: "События",
   },
 } satisfies EventPageHostConfig;
+
+/**
+ * What the doctor storefront states about itself so the ONE expert page
+ * (`@ds/events-storefront/expert-page`, 031) can serve it at `/experts/:slug`
+ * (#3614). DATA only. This site has no experts catalogue, so it states none
+ * (031 EARS-9), and no project pages: a project and a broadcast for experts
+ * open on the Academy (EARS-5, EARS-7).
+ */
+export const DOCTOR_EXPERT_PAGE = {
+  routes: {
+    expertPage: "/experts",
+    eventPage: {
+      doctors: DOCTOR_EVENTS_STOREFRONT.routes.eventPage,
+      experts: { sibling: "/webinars" },
+    },
+    projectPage: { sibling: "/projects" },
+  },
+} satisfies ExpertPageHostConfig;
 
 /**
  * What the doctor storefront states about itself so the ONE live-room route

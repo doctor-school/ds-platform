@@ -5156,6 +5156,13 @@ const EXPERT_PAGE_PROPS: PropRow[] = [
     description:
       "One linked row per project: the role is «Куратор» or «Участник», the outputs line is left out when empty.",
   },
+  {
+    name: "ExpertProjects · projectPage",
+    type: "string",
+    required: true,
+    description:
+      "The base of the project pages: a path, or an address on the other site.",
+  },
 ];
 
 const EXPERT_SAMPLE: ExpertHeroProps["expert"] = {
@@ -5219,10 +5226,9 @@ function ExpertPageSection() {
       exportsLine="ExpertHero · ExpertSection · ExpertSectionSkeleton · ExpertProjects; expertProjectsHeading"
     >
       <p className="text-sm text-muted-foreground">
-        The blocks of the Academy expert page (031), canvas
-        academy-expert.dc.html. The broadcasts section mounts the shared event
-        card, and a failed section the plate of the list module, inside the same
-        ExpertSection frame.
+        The blocks of the expert page (031), canvas academy-expert.dc.html. The
+        broadcasts section mounts the shared event card, and a failed section
+        the plate of the list module, inside the same ExpertSection frame.
       </p>
       <SubRow label="ExpertHero">
         <div className="grid gap-6">
@@ -5248,7 +5254,10 @@ function ExpertPageSection() {
                 heading={expertProjectsHeading(EXPERT_PROJECTS_SAMPLE.length)}
                 headingId="showcase-expert-projects"
               >
-                <ExpertProjects projects={EXPERT_PROJECTS_SAMPLE} />
+                <ExpertProjects
+                  projects={EXPERT_PROJECTS_SAMPLE}
+                  projectPage="/projects"
+                />
               </ExpertSection>
             </div>
           </StateCase>
@@ -5259,7 +5268,10 @@ function ExpertPageSection() {
                 heading={expertProjectsHeading(1)}
                 headingId="showcase-expert-project"
               >
-                <ExpertProjects projects={EXPERT_PROJECTS_SAMPLE.slice(0, 1)} />
+                <ExpertProjects
+                  projects={EXPERT_PROJECTS_SAMPLE.slice(0, 1)}
+                  projectPage="/projects"
+                />
               </ExpertSection>
             </div>
           </StateCase>
@@ -5269,7 +5281,10 @@ function ExpertPageSection() {
                 heading="Проекты"
                 headingId="showcase-section-no-kicker"
               >
-                <ExpertProjects projects={EXPERT_PROJECTS_SAMPLE.slice(0, 1)} />
+                <ExpertProjects
+                  projects={EXPERT_PROJECTS_SAMPLE.slice(0, 1)}
+                  projectPage="/projects"
+                />
               </ExpertSection>
             </div>
           </StateCase>

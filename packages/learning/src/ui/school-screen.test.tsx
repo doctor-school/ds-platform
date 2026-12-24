@@ -92,7 +92,17 @@ describe("023 — the school screen", () => {
       screen.getByText("Образовательный трек ортобиологии."),
     ).toBeInTheDocument();
     expect(screen.getByText("2 курса · 11 уроков")).toBeInTheDocument();
-    expect(screen.getByText(/Пётр Петров/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Ведущий эксперт/).parentElement,
+    ).toHaveTextContent("Ведущий эксперт · Пётр Петров, Ортопед");
+  });
+
+  it("031 EARS-16: the leading expert's name, and the name alone, links to the expert page", () => {
+    render(<SchoolScreen config={CONFIG} read={school()} />);
+    expect(screen.getByRole("link", { name: "Пётр Петров" })).toHaveAttribute(
+      "href",
+      "/experts/petrov",
+    );
   });
 
   it("023 EARS-4: without facts there is no «О школе» section", () => {

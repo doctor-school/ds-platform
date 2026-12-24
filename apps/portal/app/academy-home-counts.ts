@@ -86,11 +86,10 @@ export function readPublicExpertCount(): Promise<number | null> {
  */
 export const HOME_EXPERTS_LIMIT = 7;
 
-export function readPublicExperts(
-  limit = HOME_EXPERTS_LIMIT,
-): Promise<PublicExpertList | null> {
-  return readPublic(`${PUBLIC_EXPERTS_PATH}?limit=${limit}`, (body) =>
-    PublicExpertListSchema.parse(body),
+export function readPublicExperts(): Promise<PublicExpertList | null> {
+  return readPublic(
+    `${PUBLIC_EXPERTS_PATH}?limit=${HOME_EXPERTS_LIMIT}`,
+    (body) => PublicExpertListSchema.parse(body),
   );
 }
 

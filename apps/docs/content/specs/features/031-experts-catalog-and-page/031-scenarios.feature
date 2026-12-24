@@ -184,9 +184,11 @@ Feature: 031 — Experts: the catalogue and the expert page
       | the catalogue   |
       | an expert page  |
 
-  @rule @EARS-16 @EARS-20 @proof:app-e2e
-  Scenario: The doctors' site has no expert pages
-    Given a published expert who speaks at a broadcast for doctors
-    When a guest opens that event on doctor.school
-    Then the speaker's name is plain text
-    And the expert's address and the address of the catalogue answer 404 on doctor.school
+  @rule @EARS-5 @EARS-7 @EARS-9 @EARS-16 @EARS-20 @proof:app-e2e
+  Scenario: The doctors' site has the expert page and no catalogue
+    Given a published expert who speaks at a broadcast for doctors and takes part in a public project
+    When a guest opens that event on doctor.school and presses the speaker's name
+    Then the expert's page opens on doctor.school, with neither the breadcrumb «Эксперты» nor the closing block
+    And the broadcast for doctors links to its event page on doctor.school
+    And the project links to its page on the Academy
+    And the address of an expert who is not public and the address of the catalogue answer 404 on doctor.school

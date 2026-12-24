@@ -14,6 +14,7 @@ import {
   EmptiedBlock,
   RecoveredBlock,
 } from "@ds/events-storefront/block";
+import { eventPagesOf, expertPath } from "@ds/events-storefront/host-config";
 import type { OrganisationEventsProps } from "@ds/events-storefront/organisation-events";
 import { EVENT_PAGE_READ_TIMEOUT_MS } from "@ds/events-storefront/server";
 import { type ListCard, PagedSection } from "@ds/listing";
@@ -29,9 +30,9 @@ import {
   type RawQueryRecord,
   forwardedHeaders,
 } from "@ds/schemas";
+import { readSiblingOrigin } from "@ds/storefront-shell/sibling-origin";
 
-import { eventPages } from "../../experts/[slug]/expert-broadcasts-props";
-import { expertPath } from "../../experts/[slug]/expert-metadata";
+import { ACADEMY_EXPERT_PAGE } from "../../../lib/events-storefront.host-config";
 import { ExpertLink } from "../../experts/experts-list";
 
 /**
@@ -92,7 +93,7 @@ const EXPERTS = {
     key: expert.slug,
     card: (
       <ExpertCard
-        href={expertPath(expert.slug)}
+        href={expertPath(ACADEMY_EXPERT_PAGE, expert.slug)}
         linkComponent={ExpertLink}
         name={expert.name}
         role={expert.professionalRole}
@@ -229,6 +230,9 @@ export function eventsProps(input: {
   return {
     ...input,
     path: partnerPath(input.slug),
-    eventPages: eventPages(),
+    eventPages: eventPagesOf(
+      ACADEMY_EXPERT_PAGE,
+      readSiblingOrigin(process.env, "academy"),
+    ),
   };
 }

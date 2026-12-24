@@ -300,21 +300,21 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect("school" in body.links).toBe(false);
         expect("communityHref" in body.links).toBe(false);
       }
-      // 031 EARS-16 — a speaker's name leads to the expert page on the Academy
-      // and is plain text on doctor.school.
+      // 031 EARS-16 — a speaker's name leads to the expert page of the same site.
       type Speakers = {
         speakers: { expertSlug: string }[];
         links: { speakerPages: unknown[] };
       };
-      const onAcademy = academy.json() as Speakers;
-      expect(onAcademy.speakers.length).toBeGreaterThan(0);
-      expect(onAcademy.links.speakerPages).toEqual(
-        onAcademy.speakers.map(({ expertSlug }) => ({
-          speakerKey: expertSlug,
-          href: `/experts/${expertSlug}`,
-        })),
-      );
-      expect((doctor.json() as Speakers).links.speakerPages).toEqual([]);
+      for (const res of [academy, doctor]) {
+        const { speakers, links } = res.json() as Speakers;
+        expect(speakers.length).toBeGreaterThan(0);
+        expect(links.speakerPages).toEqual(
+          speakers.map(({ expertSlug }) => ({
+            speakerKey: expertSlug,
+            href: `/experts/${expertSlug}`,
+          })),
+        );
+      }
 
       // The page read takes no principal at all (it is `@Public()` and is
       // served `public, max-age=30`, which a per-viewer body would make unsafe).

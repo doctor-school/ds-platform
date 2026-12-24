@@ -28,8 +28,9 @@ export default defineConfig({
   // 020 EARS-1 (`event-page.spec.ts`) + 020 EARS-2 (`event-page-open-part.spec.ts`)
   // + #3889 the canvas-structure check (`event-page-canvas-structure-live.spec.ts`).
   // 020 EARS-30 (#4436): `event-page-states` — the cancelled page.
+  // 031 (#3614): `expert-page-live` — the expert page, reached from an event page.
   testMatch:
-    /event-page(-open-part|-canvas-structure-live|-states)?\.spec\.ts$/,
+    /(event-page(-open-part|-canvas-structure-live|-states)?|expert-page-live)\.spec\.ts$/,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,

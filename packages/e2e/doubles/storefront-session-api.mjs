@@ -21,6 +21,8 @@
 // Env: STOREFRONT_SESSION_DOUBLE_PORT (listen port).
 import { createServer } from "node:http";
 
+import { EXPERT_READS, publicExpertAnswer } from "./public-expert.mjs";
+
 const PORT = Number(process.env.STOREFRONT_SESSION_DOUBLE_PORT ?? 3218);
 
 function json(res, status, body) {
@@ -77,78 +79,6 @@ const CATALOGUE = {
   },
 };
 let catalogue = null;
-
-/**
- * 031 EARS-8 — the expert `double-expert`: the person, one past broadcast and
- * one project. `PUT /__public-expert/fail/<read>` makes the read `expert`,
- * `broadcasts` or `projects` answer 500, and `DELETE` brings it back.
- */
-const EXPERT_PATH = "/v1/public/experts/double-expert";
-const expertFailures = new Set();
-const EXPERT_READS = {
-  expert: {
-    id: "00000000-0000-4000-8000-000000000201",
-    slug: "double-expert",
-    name: "Соколовская Вера Павловна",
-    professionalRole: "Врач-кардиолог",
-    credentials: "к.м.н.",
-    affiliation: "",
-    photoUrl: null,
-    initials: "СВ",
-    bio: "",
-  },
-  broadcasts: {
-    live: [],
-    upcoming: [],
-    past: {
-      data: [
-        {
-          id: "00000000-0000-4000-8000-000000000202",
-          slug: "double-past-broadcast",
-          title: "Боль в груди на амбулаторном приёме",
-          school: "Doctor.School",
-          startsAt: "2026-09-07T10:00:00.000Z",
-          specialties: ["Кардиология"],
-          speakers: [{ name: "Соколовская Вера Павловна" }],
-          state: "ended",
-          kind: {
-            id: "00460046-0000-4000-8000-000000000002",
-            slug: "efir",
-            title: "Эфир",
-          },
-          format: "online",
-          signUpCount: null,
-          recording: {
-            state: "montage",
-            primaryKind: "edited",
-            secondaryKind: null,
-            posterUrl: null,
-            durationSec: 3600,
-            expectedBy: null,
-          },
-          audience: "experts",
-        },
-      ],
-      total: 1,
-    },
-  },
-  projects: {
-    data: [
-      {
-        id: "00000000-0000-4000-8000-000000000203",
-        slug: "double-project",
-        title: "Школа кардиолога",
-        description: "",
-        coverUrl: null,
-        stage: "running",
-        primaryPartner: null,
-        role: "curator",
-        outputs: ["Школа"],
-      },
-    ],
-    pagination: { nextCursor: null, hasMore: false },
-  },
-};
 
 /**
  * 032 EARS-18, EARS-29…EARS-31 (#5006) — two partners: `double-partner` with a
@@ -329,22 +259,8 @@ createServer((req, res) => {
     const answer = home ? (expertsEmpty ? CATALOGUE.empty : null) : catalogue;
     if (answer) return json(res, 200, answer);
   }
-  const failing =
-    /^\/__public-expert\/fail\/(expert|broadcasts|projects)$/.exec(
-      url.pathname,
-    );
-  if (failing) {
-    if (req.method === "PUT") expertFailures.add(failing[1]);
-    else expertFailures.delete(failing[1]);
-    return json(res, 200, { failing: [...expertFailures] });
-  }
-  for (const [read, body] of Object.entries(EXPERT_READS)) {
-    const path = read === "expert" ? EXPERT_PATH : `${EXPERT_PATH}/${read}`;
-    if (url.pathname !== path) continue;
-    return expertFailures.has(read)
-      ? json(res, 500, { status: 500 })
-      : json(res, 200, body);
-  }
+  const expert = publicExpertAnswer(req.method, url.pathname);
+  if (expert) return json(res, ...expert);
   const partnerFailing = PARTNER_FAILS.exec(url.pathname);
   if (partnerFailing) {
     if (req.method === "PUT") partnerFailures.add(partnerFailing[1]);

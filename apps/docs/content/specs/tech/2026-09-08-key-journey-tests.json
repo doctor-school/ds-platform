@@ -85,6 +85,10 @@
       "status": "NONE",
       "gap": 4950
     },
+    "D21": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -2455,6 +2459,30 @@
         [
           "024 V-32 — the events of a lesson",
           "024 EARS-22, EARS-59, EARS-60: a guest opens an event from the path and from a step screen on the phone, with no registration asked"
+        ]
+      ]
+    },
+    {
+      "rows": ["D21"],
+      "leg": "live/doctor/event-page",
+      "file": "expert-page-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "031 the expert page of doctor.school over the real API",
+          "031 EARS-16, EARS-5: a speaker's name on an event page opens the expert page here, and a past broadcast for doctors opens here too"
+        ],
+        [
+          "031 the expert page of doctor.school over the real API",
+          "031 EARS-16, EARS-5: the author's name in the course header opens the expert page here, and a past broadcast for doctors opens here too"
+        ],
+        [
+          "031 the expert page of doctor.school over the real API",
+          "031 EARS-16, EARS-5: the author's name in «Автор курса» opens the expert page here, and a past broadcast for doctors opens here too"
+        ],
+        [
+          "031 the expert page of doctor.school over the real API",
+          "031 EARS-16, EARS-5: the leading expert's name on a school page opens the expert page here, and a past broadcast for doctors opens here too"
         ]
       ]
     },

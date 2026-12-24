@@ -1,10 +1,11 @@
 import type { LearningSchoolRead } from "@ds/schemas";
-import { Button, Skeleton } from "@ds/design-system";
+import { Button, Link, Skeleton } from "@ds/design-system";
 
 import { CourseCards, schoolCourseCard } from "./school-cards";
 import { SchoolCourseList } from "./school-course-list";
 import { SchoolInterest } from "./school-interest";
 import {
+  expertHref,
   registerHref,
   schoolHref,
   type LearningHostConfig,
@@ -53,7 +54,7 @@ export function SchoolScreen({ config, read }: SchoolScreenProps) {
   const facts = school.facts.slice(0, MAX_FACTS);
   return (
     <div className="bg-background pb-16 text-foreground">
-      <SchoolPoster read={read} />
+      <SchoolPoster config={config} read={read} />
 
       {facts.length > 0 ? (
         <section
@@ -184,7 +185,7 @@ function SoonSections({ config, read }: SchoolScreenProps) {
   );
 }
 
-function SchoolPoster({ read }: { read: LearningSchoolRead }) {
+function SchoolPoster({ config, read }: SchoolScreenProps) {
   const { school, direction, expert } = read;
   return (
     <section className="bg-hero px-gutter pt-10 pb-12 text-hero-foreground sm:pt-12 sm:pb-16">
@@ -224,7 +225,15 @@ function SchoolPoster({ read }: { read: LearningSchoolRead }) {
         {expert ? (
           <p className="m-0 mt-4 text-sm font-semibold">
             <span className="text-hero-muted">{C.expert} · </span>
-            {[expert.name, expert.role].filter(Boolean).join(", ")}
+            <Link
+              href={expertHref(config, expert.slug)}
+              tone="on-primary"
+              variant="inline"
+              weight="semibold"
+            >
+              {expert.name}
+            </Link>
+            {expert.role ? `, ${expert.role}` : null}
           </p>
         ) : null}
       </div>

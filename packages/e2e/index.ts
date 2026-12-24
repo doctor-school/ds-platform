@@ -38,10 +38,6 @@ export {
 export { MAIN_LANDMARK_RULES } from "./lib/axe-landmarks.js";
 export { withoutPresignNonces } from "./lib/presigned-url.js";
 export {
-  expectedSpeakerPages,
-  splitSpeakerPages,
-} from "./lib/host-speaker-links.js";
-export {
   eventPageHonestyFindings,
   offlineSoldOutFindings,
 } from "./lib/event-page-honesty.js";

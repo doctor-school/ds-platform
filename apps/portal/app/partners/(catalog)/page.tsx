@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 
 import type { paths } from "@ds/api-client";
-import { EVENT_PAGE_READ_TIMEOUT_MS } from "@ds/events-storefront/server";
+import {
+  EVENT_PAGE_READ_TIMEOUT_MS,
+  requestOrigin,
+} from "@ds/events-storefront/server";
 import { PublicList } from "@ds/listing";
 import { listMetadata, readPublicList } from "@ds/listing/server";
 import {
@@ -11,7 +14,6 @@ import {
   forwardedHeaders,
 } from "@ds/schemas";
 
-import { requestOrigin } from "../../experts/request-origin";
 import { confirmedSession } from "../confirmed-session";
 import {
   type EventCounts,

@@ -1,6 +1,6 @@
 "use client";
 
-import { RecordReadError } from "../../record-read-error";
+import { RecordReadError } from "@ds/events-storefront/record-read-error";
 
 /** 032 EARS-15 (#5006) — a failed read of the organisation. */
 export default function PartnerReadError({

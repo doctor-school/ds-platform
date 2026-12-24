@@ -87,18 +87,17 @@ import { SpecialtyChoiceService } from "./specialty-choice.service.js";
  */
 /**
  * 020 EARS-2 (#1765) — the DOCTOR host's «вокруг события» table, the twin of
- * the Academy one. Every entry is `null` for the same reason: doctor.school
- * serves `/`, `/events`, `/events/:slug` and `/register` and nothing else —
- * no school page, no expert page, no community screen (`#d-school` /
- * `#d-community`, `specs/product/two-site-ia/functional-map-ru.md` L42, L46,
- * L106, L123). A `null` path drops the key, so this page renders plain text
- * where the link will one day be: absent, never dead (EARS-2 / EARS-19).
+ * the Academy one. A speaker's name leads to the expert page of this site (031
+ * EARS-16). An event states its school as text, not as a school of 023, and
+ * there is no community screen (`#d-community`, unbuilt): a `null` path drops
+ * the key, so the page renders plain text — absent, never dead (EARS-2 /
+ * EARS-19).
  */
-const DOCTOR_AROUND_ROUTES: AroundEventRoutes = {
-  // No public school page on doctor.school yet (#d-school, unbuilt).
+export const DOCTOR_AROUND_ROUTES: AroundEventRoutes = {
+  // The event's school is text with no page of its own.
   schoolPath: () => null,
-  // No public expert page on doctor.school yet (admin CRUD is not a surface).
-  expertPath: () => null,
+  // Speakers are already only public experts (012 EARS-8), so the page opens.
+  expertPath: ({ slug }) => `/experts/${slug}`,
   // No community screen on doctor.school yet (#d-community, unbuilt).
   communityPath: () => null,
 };

@@ -195,6 +195,15 @@ routes:
     status: deferred
     issue: "#1792"
 
+  # 031 EARS-1…EARS-10, EARS-20 (#3614) — the page of one expert, the same
+  # module as on the Academy, built from the Stage-A-approved canvas
+  # `design-source/academy-expert.dc.html`. This site has no experts catalogue:
+  # `/experts` answers 404.
+  - app: doctor
+    route: /experts/[slug]
+    file: apps/doctor/app/(storefront)/experts/[slug]/page.tsx
+    status: product-ready
+
   # 018 EARS-1 / EARS-4 (#1496, #1499) — the specialty feed inside 017's shell:
   # breadcrumbs, the specialty heading with «сменить специальность», and the
   # connected blocks only (release 1: the nearest events through the events

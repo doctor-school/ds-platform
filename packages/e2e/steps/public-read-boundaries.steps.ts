@@ -10,10 +10,6 @@ import { expect, type Browser } from "@playwright/test";
 import ts from "typescript";
 
 import { HOSTS, baseUrlFor, type HostId } from "../hosts.js";
-import {
-  expectedSpeakerPages,
-  splitSpeakerPages,
-} from "../lib/host-speaker-links.js";
 import { withoutPresignNonces } from "../lib/presigned-url.js";
 import { standHttpCredentials } from "../lib/stand-http-credentials.js";
 import { When, Then, type StepWorld } from "./support/fixtures.js";
@@ -53,34 +49,9 @@ async function readHost(browser: Browser, world: StepWorld, id: HostId) {
       await expect(page.getByTestId("storefront-header")).toBeVisible();
       const shell = page.getByTestId("event-page-shell");
       await expect(shell).toBeVisible();
-      // The name of a speaker with a page on this host is a link, of any other
-      // plain text: the link is checked here, the rest of the render below.
-      const speakerLinks = shell
-        .getByTestId("event-speaker-card")
-        .locator('a[href^="/experts/"]');
-      expect(
-        await speakerLinks.evaluateAll((links) =>
-          links.map((link) => link.getAttribute("href")),
-        ),
-      ).toEqual(expectedSpeakerPages(body, id).map(({ href }) => href));
       result.push({
         body,
-        html: await shell.evaluate(
-          (element, names: string[]) => {
-            const copy = element.cloneNode(true) as Element;
-            for (const node of copy.querySelectorAll(
-              '[data-testid="event-speaker-card"] :is(a, div)',
-            )) {
-              const text = node.textContent ?? "";
-              if (node.childElementCount > 0 || !names.includes(text)) continue;
-              const name = node.ownerDocument.createElement("speaker-name");
-              name.textContent = text;
-              node.replaceWith(name);
-            }
-            return copy.outerHTML;
-          },
-          (body.speakers as { name: string }[]).map(({ name }) => name),
-        ),
+        html: await shell.evaluate((element) => element.outerHTML),
       });
       await page.close();
     }
@@ -115,13 +86,9 @@ function pair(world: StepWorld) {
 
 Then("the two public bodies are content-identical", async ({ world }) => {
   const state = pair(world);
-  const split = (id: HostId) =>
-    state[id as "doctor" | "academy"].map(({ body }) => {
-      const { common, speakerPages } = splitSpeakerPages(body);
-      expect(speakerPages).toEqual(expectedSpeakerPages(body, id));
-      return common;
-    });
-  expect(split("doctor")).toEqual(split("academy"));
+  expect(state.doctor.map((read) => read.body)).toEqual(
+    state.academy.map((read) => read.body),
+  );
 });
 
 Then(

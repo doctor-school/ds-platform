@@ -1,8 +1,4 @@
-import {
-  expectedSpeakerPages,
-  splitSpeakerPages,
-  withoutPresignNonces,
-} from "@ds/e2e";
+import { withoutPresignNonces } from "@ds/e2e";
 import {
   PLAYER_SIGNAL_BINDING,
   watchOwnSite,
@@ -165,15 +161,10 @@ test.describe("020 EARS-1 / EARS-18 — cross-host identity", () => {
     // presigned object-storage URL minted per request, so two reads a second
     // apart carry a different signing instant and signature (#3521); those
     // request nonces are blanked, every other byte — the object key included —
-    // must still match. The speaker links are the one per-host part of the
-    // body (020 `AroundEvent`, 031 EARS-16/EARS-20), checked on their own.
+    // must still match.
     const body = async (res: typeof academy) =>
       JSON.parse(withoutPresignNonces(await res.text())) as unknown;
-    const [onAcademy, onDoctor] = [await body(academy), await body(doctor)];
-    const [a, d] = [splitSpeakerPages(onAcademy), splitSpeakerPages(onDoctor)];
-    expect(d.common).toEqual(a.common);
-    expect(a.speakerPages).toEqual(expectedSpeakerPages(onAcademy, "academy"));
-    expect(d.speakerPages).toEqual(expectedSpeakerPages(onDoctor, "doctor"));
+    expect(await body(doctor)).toEqual(await body(academy));
   });
 });
 

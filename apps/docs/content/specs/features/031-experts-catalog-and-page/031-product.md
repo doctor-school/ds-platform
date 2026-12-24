@@ -1,12 +1,11 @@
 ---
 title: "Feature 031 — Experts: the catalog and the expert page (PRD, first version)"
-description: "Product requirements for the first version of feature 031: the public «Эксперты» catalog on academy.doctor.school with search by name, a filter by project and the «Присоединиться» invitation, and a page for every published expert with who they are, their broadcasts with the way to the recordings, and their projects with the role in each. Links from the Academy home and from event pages lead to it. Only what is known about a person is shown; nothing is shown empty. Re-specifies PRD 016 for the Academy's audience of experts and partners. Feature 031 of the two-site IA epic; source of the 031 EARS triplet (ADR-0014)."
+description: "Product requirements for the first version of feature 031: the public «Эксперты» catalog on academy.doctor.school with search by name, a filter by project and the «Присоединиться» invitation, and a page for every published expert, the same on academy.doctor.school and doctor.school, with who they are, their broadcasts with the way to the recordings, and their projects with the role in each. Links from the Academy home, from event pages and from the course and school pages of doctor.school lead to it. Only what is known about a person is shown; nothing is shown empty. Re-specifies PRD 016 for the Academy's audience of experts and partners. Feature 031 of the two-site IA epic; source of the 031 EARS triplet (ADR-0014)."
 slug: two-site-ia-031-experts-catalog-product
 epic: ../../product/two-site-ia/brief.md
 status: Draft
 surface: user-facing
-storefronts: academy-only
-storefronts_reason: "This PRD covers only the Academy half: the catalog and the expert page on academy.doctor.school. ADR-0016 design §4 puts the public expert card on both storefronts; the doctor-storefront half is tracked in #3614 and will read the same expert records and the same shared card."
+storefronts: both
 lang: en
 ---
 
@@ -25,7 +24,7 @@ Feature 031 adds two public places on `academy.doctor.school`:
 - **the «Эксперты» catalog** — everyone whose card is published, with search by name, a filter by project and the «Присоединиться» invitation;
 - **the expert page** — who the person is, their broadcasts with the way to the recordings, and their projects with the role in each.
 
-The expert cards on the Academy home and the speakers on event pages start leading to the expert page.
+The expert cards on the Academy home and the speakers on event pages start leading to the expert page. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — The expert page opens on doctor.school too: the same page, without a catalogue beside it. See [«Amendment — 2026-12-24»](./031-requirements-en.md).]**
 
 **Whom it is for.** The Academy's visitors are experts and partners, not doctors looking for training. The experts themselves are not all doctors either: among them are people from pharma marketing, a facilitator and a medical lawyer. No text on these pages calls the whole community «врачи» or assumes the reader is a doctor.
 
@@ -54,7 +53,7 @@ The expert cards on the Academy home and the speakers on event pages start leadi
 **Ways in and out**
 
 - **US-12** — As a **visitor of the Academy home**, I open an expert from their card in «Кто стоит за Doctor.School», and I can go from the block to the whole catalog.
-- **US-13** — As a **visitor of an event page on the Academy**, I open a speaker's page from their name.
+- **US-13** — As a **visitor of an event page on the Academy**, I open a speaker's page from their name. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — As a visitor of doctor.school I do the same from an event page, from the author of a course and from the leading expert of a school. See [«Amendment — 2026-12-24»](./031-requirements-en.md).]**
 - **US-14** — As an **expert who is not with the Academy yet**, I see in the catalog an invitation to join, and «Присоединиться» takes me to the application page.
 
 **Operator and access**
@@ -99,17 +98,17 @@ The filter is part of the first version by [owner decision](https://github.com/d
 
 The page goes in this order: the person in the page header, the broadcasts, the projects, the link to the whole catalog. The owner chose the header for the person and approved the composition [on the mockup](https://github.com/doctor-school/ds-platform/issues/1801#issuecomment-7735916538).
 
-1. The visitor opens the page from a card, a speaker's name or a direct link. From the page they can go to the whole catalog: by the link above the name and by «Все эксперты» at the end of the page. _(way to the catalog: lead decision)_
+1. The visitor opens the page from a card, a speaker's name or a direct link. From the page they can go to the whole catalog: by the link above the name and by «Все эксперты» at the end of the page. _(way to the catalog: lead decision)_ **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — The page on doctor.school has neither: that site has no experts catalog. See [«Amendment — 2026-12-24»](./031-requirements-en.md).]**
 2. First comes the person: the name, and whatever is known of photo, role, credentials, affiliation and biography. When the role and the credentials are word for word the same, the text is shown once, here and on the card. _(lead decision)_
 3. Then come all the broadcasts they took part in, for the Academy's audience and for doctors. Those for doctors are marked «Для врачей». _([owner decision](https://github.com/doctor-school/ds-platform/issues/1801#issuecomment-7729478079))_ Both kinds stand in one list ordered by date. _(lead decision)_ Upcoming ones stand before past ones; the nearest upcoming and the most recent past come first. _(lead decision)_ The 5 most recent past broadcasts are shown first, and «Показать ещё» adds 10 more at a time; while only a part is shown, the page says how many of them there are. _(lead decision)_ The section is about taking part: broadcasts where the person spoke and those they moderated stand in one list, and no text says the person was the speaker. _(lead decision)_
 4. Each broadcast leads to its event page: one marked «Для врачей» opens on doctor.school, any other on the Academy. A past one leads to the recording: whoever is not signed in is invited to sign in there, as now, and returns to the same recording. On doctor.school the visitor meets that site's own event page, where signing in, registration and the recording work as they do there today. If a broadcast has no recording yet, the list does not promise one and the event page says what to expect.
-5. Then come the public projects the expert takes part in, each with their role — the project's curator or a member — and a way to the project page. Today nobody has one, so the section is not on any page; it appears by itself with the first project.
+5. Then come the public projects the expert takes part in, each with their role — the project's curator or a member — and a way to the project page. Today nobody has one, so the section is not on any page; it appears by itself with the first project. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — From doctor.school a project opens on the Academy: that site has no project pages. See [«Amendment — 2026-12-24»](./031-requirements-en.md).]**
 
 **Come from other pages (US-12, US-13)**
 
 1. On the home page every card in «Кто стоит за Doctor.School» opens the expert's page. When more experts are published than the block shows, the block also has a link to the whole catalog.
 2. On an Academy event page the speaker's name opens their page.
-3. The same event page on doctor.school gets no link: that storefront has no expert page yet (#3614).
+3. The same event page on doctor.school gets no link: that storefront has no expert page yet (#3614). **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — Replaced by an owner decision: on doctor.school the names of the speakers of an event, of the author of a course and of the leading expert of a school open the expert's page on that site. See [«Amendment — 2026-12-24»](./031-requirements-en.md).]**
 
 **Join (US-14)**
 
@@ -159,11 +158,11 @@ Publishing already works for experts. Retiring, restoring and removal do not exi
 - The search and the picked projects are kept when the visitor opens an expert and goes back, and when a link to the result is sent to someone.
 - Every number on these pages is counted from the platform's data when the page is viewed. There are no typed-in numbers, ratings or achievement counters.
 - The expert page shows the known facts about the person, their broadcasts and their public projects with the role, and shows no section, label or line that has no content. The same text is never shown twice as the role and as the credentials.
-- The expert page lists the broadcasts the person took part in for both audiences. Each one for doctors is marked «Для врачей» and opens on doctor.school; each of the others opens on the Academy.
+- The expert page lists the broadcasts the person took part in for both audiences. Each one for doctors is marked «Для врачей» and opens on doctor.school; each of the others opens on the Academy. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — This holds whichever of the two sites the page is opened on. See [«Amendment — 2026-12-24»](./031-requirements-en.md).]**
 - This is an exception to the rule that a broadcast is listed on one site only (012 EARS-29), and it holds for the expert page alone: the lists, counts and calendars of both sites stay as they are.
 - From any past broadcast that has a recording, the visitor reaches the recording through the event page; from an upcoming one, the registration.
 - A draft, retired or removed expert is in no list, count or search result, and their address does not reveal that such a person exists.
-- The home page cards, the link from the home page to the catalog and the speaker names on Academy event pages work from the day the pages open; no link leads to a page that is not there.
+- The home page cards, the link from the home page to the catalog and the speaker names on Academy event pages work from the day the pages open; no link leads to a page that is not there. **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — On doctor.school the names of speakers, course authors and leading experts of schools lead to the page of that site; an expert who is not public is linked nowhere. See [«Amendment — 2026-12-24»](./031-requirements-en.md).]**
 - «Присоединиться» leads to the application page 033.
 - Texts address the reader as «вы», do not call all experts doctors, and contain no wording about price or payment.
 - Both pages work on a phone and from the keyboard, and pass the platform's accessibility check.
@@ -177,7 +176,7 @@ Deferred by the owner decision of 2026-12-15:
 - **«Сколько намайнил»**, turnover and other earnings figures (REQ-127, the figures of REQ-77).
 - **The citation index** (REQ-132) and **the growth path** (REQ-131).
 - **«Это я»** — connecting an account with an expert card (REQ-98, 106): [#1828](https://github.com/doctor-school/ds-platform/issues/1828).
-- **doctor.school** — where the expert card appears there, and the place of «Это я» under ADR-0016 §4: [#3614](https://github.com/doctor-school/ds-platform/issues/3614).
+- **doctor.school** — where the expert card appears there, and the place of «Это я» under ADR-0016 §4: [#3614](https://github.com/doctor-school/ds-platform/issues/3614). **[Amended 2026-12-24 ([#3614](https://github.com/doctor-school/ds-platform/issues/3614)) — The expert page is on doctor.school now. Still deferred there: an experts catalog, which is not decided, and «Это я» ([#1828](https://github.com/doctor-school/ds-platform/issues/1828)). See [«Amendment — 2026-12-24»](./031-requirements-en.md).]**
 
 Not part of this version either:
 

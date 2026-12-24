@@ -7,6 +7,7 @@ export const DOCTOR_LEARNING = {
     schools: "/schools",
     register: "/register",
     eventPage: "/events",
+    expertPage: "/experts",
   },
   myEventsPath: "/v1/storefront/doctor/me/events",
 } satisfies LearningHostConfig;

@@ -1,110 +1,43 @@
-import { Suspense, cache } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-
-import type { paths } from "@ds/api-client";
-import { ExpertHero, ExpertSectionSkeleton } from "@ds/design-system/blocks";
-import { Container } from "@ds/design-system/container";
-import { ExpertBroadcastsSection } from "@ds/events-storefront/expert-broadcasts";
 import {
-  PublicExpertSchema,
-  type PublicExpert,
-  type RawQueryRecord,
-} from "@ds/schemas";
+  ExpertPage,
+  expertPageMetadata,
+} from "@ds/events-storefront/expert-page";
+import { readSiblingOrigin } from "@ds/storefront-shell/sibling-origin";
 
-import { EXPERTS_PATH } from "../experts-list";
-import { requestOrigin } from "../request-origin";
-import { broadcastsProps } from "./expert-broadcasts-props";
-import { ExpertClosing } from "./expert-closing";
-import { expertJsonLd, expertMetadata } from "./expert-metadata";
-import { ExpertProjectsSection } from "./expert-projects-section";
-import { retryBroadcasts, retryProjects } from "./retry-section-actions";
+import { ACADEMY_EXPERT_PAGE } from "../../../lib/events-storefront.host-config";
+import { retryAcademyExpertSection } from "./retry-section-action";
 
 /**
- * 031 EARS-1…EARS-10 (#4827, #4828) — the Academy expert page
- * `/experts/{slug}`, built from `design-source/academy-expert.dc.html`: the
- * person in the header, then «Эфиры» and the projects, each over its own read,
- * and the way to the catalogue, above the name and at the end.
- *
- * The expert is read per request and before anything is sent: a person who is
- * not public answers the site's ordinary 404, any other failure throws into
- * this segment's `error.tsx`. No `loading.tsx` may stand here or above: it
- * would commit a `200` before `notFound()` can run.
+ * 031 EARS-1…EARS-10 (#4827, #3614) — the Academy page of one expert, mounted from
+ * `@ds/events-storefront/expert-page` with this site's host config. No
+ * `loading.tsx` may stand here or above: it would commit a `200` before the
+ * page can answer `404`.
  */
 export const dynamic = "force-dynamic";
 
-const EXPERT_PATH = "/v1/public/experts/{idOrSlug}" satisfies keyof paths;
-
-const API_BASE = (
-  process.env.API_PROXY_TARGET ?? "http://localhost:3000"
-).replace(/\/$/, "");
-
-/** One read per request, shared by `generateMetadata` and the page. */
-const readExpert = cache(async (slug: string): Promise<PublicExpert | null> => {
-  const res = await fetch(
-    `${API_BASE}${EXPERT_PATH.replace("{idOrSlug}", encodeURIComponent(slug))}`,
-    { headers: { accept: "application/json" }, cache: "no-store" },
-  );
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`expert read failed: ${res.status}`);
-  return PublicExpertSchema.parse(await res.json());
-});
-
-interface ExpertPageProps {
+interface ExpertRouteProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<RawQueryRecord>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function generateMetadata({
+export function generateMetadata({
   params,
-}: Pick<ExpertPageProps, "params">): Promise<Metadata> {
-  const { slug } = await params;
-  const expert = await readExpert(slug);
-  if (!expert) notFound();
-  return expertMetadata(expert, await requestOrigin());
+}: Pick<ExpertRouteProps, "params">): Promise<Metadata> {
+  return expertPageMetadata(ACADEMY_EXPERT_PAGE, params);
 }
 
-export default async function ExpertPage({
+export default async function AcademyExpertPage({
   params,
   searchParams,
-}: ExpertPageProps) {
-  const { slug } = await params;
-  const expert = await readExpert(slug);
-  if (!expert) notFound();
-  const raw = { ...(await searchParams) };
-  // The content landmark is the Academy root layout's one `<main>`.
+}: ExpertRouteProps) {
   return (
-    <div lang="ru" className="bg-background text-foreground">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: expertJsonLd(expert, await requestOrigin()),
-        }}
-      />
-      <ExpertHero expert={expert} catalogHref={EXPERTS_PATH} />
-      <Container>
-        <div className="flex min-w-0 flex-col gap-10 pt-8 pb-section-sm layout:gap-16 layout:pt-12 layout:pb-section">
-          <Suspense
-            fallback={<ExpertSectionSkeleton label="Загружаем эфиры" />}
-          >
-            <ExpertBroadcastsSection
-              {...broadcastsProps({ slug: expert.slug, raw })}
-              retry={retryBroadcasts.bind(null, expert.slug, raw)}
-            />
-          </Suspense>
-          <Suspense
-            fallback={<ExpertSectionSkeleton label="Загружаем проекты" />}
-          >
-            <ExpertProjectsSection
-              slug={expert.slug}
-              retry={retryProjects.bind(null, expert.slug)}
-            />
-          </Suspense>
-          <Suspense>
-            <ExpertClosing />
-          </Suspense>
-        </div>
-      </Container>
-    </div>
+    <ExpertPage
+      config={ACADEMY_EXPERT_PAGE}
+      siblingOrigin={readSiblingOrigin(process.env, "academy")}
+      retry={retryAcademyExpertSection}
+      params={params}
+      searchParams={searchParams}
+    />
   );
 }

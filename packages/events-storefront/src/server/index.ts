@@ -18,3 +18,4 @@ export {
   fetchSpecialtyFeedEvents,
   readRequestFrom,
 } from "./events-feed";
+export { requestOrigin } from "./request-origin";

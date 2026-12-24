@@ -14,6 +14,8 @@ export type LearningHostConfig = {
     register: string;
     /** EARS-59, EARS-60 — the event page base: an event's page is `${eventPage}/${slug}`. */
     eventPage: string;
+    /** 031 EARS-16 — the expert page base: a person is at `${expertPage}/${slug}`. */
+    expertPage: string;
   };
   /** EARS-59, EARS-60 — the «Мои события» read that decides «Вы записаны», the events feed's own. */
   myEventsPath: string;
@@ -25,6 +27,10 @@ export const coursePathHref = (c: LearningHostConfig, slug: string): string =>
 /** 023 EARS-4 — the school screen; the course header's breadcrumb leads back to it. */
 export const schoolHref = (c: LearningHostConfig, slug: string): string =>
   `${c.routes.schools}/${encodeURIComponent(slug)}`;
+
+/** 031 EARS-16 — the page of a public expert, the author of a course or a school's leading one. */
+export const expertHref = (c: LearningHostConfig, slug: string): string =>
+  `${c.routes.expertPage}/${encodeURIComponent(slug)}`;
 
 export const stepHref = (
   c: LearningHostConfig,

@@ -30,6 +30,7 @@
     "./canvas-structure": "./lib/rendered-structure.ts",
     "./canvas-slots": "./lib/rendered-slots.ts",
     "./canvas-runtime": "./lib/canvas-runtime.ts",
+    "./expert-page": "./lib/expert-page.ts",
     "./expert-portrait": "./lib/expert-portrait.ts",
     "./lesson-video": "./lib/lesson-video.ts",
     "./page-ready": "./lib/page-ready.ts",

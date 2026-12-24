@@ -18,6 +18,8 @@ export class InMemoryAdminSessionStore implements AdminSessionStore {
   private readonly bySub = new Map<string, Set<string>>();
   /** 047 EARS-7 — per-person access generation (absent = 0). */
   private readonly generations = new Map<string, number>();
+  /** 003 EARS-12 — per-person instant of the last access revocation. */
+  private readonly revokedAt = new Map<string, number>();
 
   /**
    * Holds the pending store it upgrades from, so {@link createFromPending} can
@@ -30,9 +32,14 @@ export class InMemoryAdminSessionStore implements AdminSessionStore {
     return Promise.resolve(this.generations.get(sub) ?? 0);
   }
 
-  bumpAccessGeneration(sub: string): Promise<void> {
+  bumpAccessGeneration(sub: string, atMs: number): Promise<void> {
     this.generations.set(sub, (this.generations.get(sub) ?? 0) + 1);
+    this.revokedAt.set(sub, Math.max(atMs, this.revokedAt.get(sub) ?? atMs));
     return Promise.resolve();
+  }
+
+  accessRevokedAtMs(sub: string): Promise<number | null> {
+    return Promise.resolve(this.revokedAt.get(sub) ?? null);
   }
 
   createFromPending(

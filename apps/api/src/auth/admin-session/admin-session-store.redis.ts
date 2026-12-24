@@ -17,13 +17,14 @@ const PENDING_AUTH_PREFIX = "ds:admin-pending:";
 const PENDING_AUTH_SUB_INDEX_PREFIX = "ds:admin-pending:sub:";
 /** 047 EARS-7 — per-person admin access generation; no TTL (a bump must outlive every session). */
 const ACCESS_GENERATION_PREFIX = "ds:admin-access-gen:";
+/** 003 EARS-12 — instant of the last bump (epoch ms); no TTL, like the generation. */
+const ACCESS_REVOKED_AT_PREFIX = "ds:admin-access-revoked-at:";
 
 /**
  * The Redis surface the admin session store needs beyond {@link RedisLike}:
- * `INCR` for the access generation and `EVAL` for the atomic session write.
+ * `EVAL` for the atomic session write and the atomic access revocation.
  */
 export interface AdminRedisLike extends RedisLike {
-  incr(key: string): Promise<number>;
   eval(
     script: string,
     numKeys: number,
@@ -51,6 +52,21 @@ redis.call('EXPIRE', KEYS[5], ARGV[4])
 return 1
 `;
 
+/**
+ * 047 EARS-7, 003 EARS-12 — bump the access generation and record the revocation
+ * instant in ONE atomic step, so a sign-in that reads the new generation also
+ * reads its instant. KEYS: access generation, revocation instant. ARGV: instant
+ * (epoch ms). An earlier instant never replaces a later one.
+ */
+const BUMP_ACCESS_GENERATION_LUA = `
+redis.call('INCR', KEYS[1])
+local last = redis.call('GET', KEYS[2])
+if not last or tonumber(last) < tonumber(ARGV[1]) then
+  redis.call('SET', KEYS[2], ARGV[1])
+end
+return 1
+`;
+
 /** Remaining lifetime in whole seconds, floored at 1 (Redis rejects `EX 0`). */
 function ttlSecondsUntil(expiresAtMs: number): number {
   return Math.max(1, Math.ceil((expiresAtMs - Date.now()) / 1000));
@@ -74,8 +90,19 @@ export class RedisAdminSessionStore implements AdminSessionStore {
     return raw === null ? 0 : Number(raw);
   }
 
-  async bumpAccessGeneration(sub: string): Promise<void> {
-    await this.redis.incr(`${ACCESS_GENERATION_PREFIX}${sub}`);
+  async bumpAccessGeneration(sub: string, atMs: number): Promise<void> {
+    await this.redis.eval(
+      BUMP_ACCESS_GENERATION_LUA,
+      2,
+      `${ACCESS_GENERATION_PREFIX}${sub}`,
+      `${ACCESS_REVOKED_AT_PREFIX}${sub}`,
+      String(atMs),
+    );
+  }
+
+  async accessRevokedAtMs(sub: string): Promise<number | null> {
+    const raw = await this.redis.get(`${ACCESS_REVOKED_AT_PREFIX}${sub}`);
+    return raw === null ? null : Number(raw);
   }
 
   async createFromPending(

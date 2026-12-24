@@ -359,6 +359,55 @@ describe.skipIf(!process.env.DATABASE_URL)("Password reset (e2e)", () => {
     expect(await adminStatus(other.headers)).toBe(200);
   });
 
+  it("003 EARS-12: an admin sign-in whose password check began before the reset completed is refused; one started after it works", async () => {
+    const email = uniqueEmail("admin-overlap");
+    const { secret } = await registerAdmin(email);
+    const newPassword = "Brand-new-password-9!";
+    await app.inject({
+      method: "POST",
+      url: "/v1/auth/password/reset",
+      headers: device,
+      payload: { identifier: email },
+    });
+
+    // The reset completes while the admin sign-in is at its password check.
+    const passwordLogin = fake.passwordLogin.bind(fake);
+    const check = vi
+      .spyOn(fake, "passwordLogin")
+      .mockImplementationOnce(async (...args) => {
+        const checked = await passwordLogin(...args);
+        const complete = await hostResetComplete(
+          app,
+          email,
+          FAKE_VALID_CODE,
+          newPassword,
+          device,
+        );
+        expect(complete.statusCode).toBe(200);
+        return checked;
+      });
+    try {
+      const overlapped = await app.inject({
+        method: "POST",
+        url: "/v1/admin/auth/login",
+        headers: ADMIN_DEVICE,
+        payload: { identifier: email, password },
+      });
+      expect(overlapped.statusCode).toBe(401);
+      expect(overlapped.cookies.map((c) => c.name)).not.toContain(
+        ADMIN_PENDING_COOKIE_NAME,
+      );
+    } finally {
+      check.mockRestore();
+    }
+
+    const fresh = await finishAdminSignIn(
+      await startAdminSignIn(email, newPassword),
+      totpCode(secret),
+    );
+    expect(fresh.statusCode).toBe(200);
+  });
+
   it("EARS-12: an invalid or expired reset code is refused with a generic failure", async () => {
     const email = uniqueEmail("badcode");
     await register(email);

@@ -71,12 +71,14 @@ export type AdminSessionEndReason = "logout" | "force";
  * at the admin origin by a principal the `role → mfa_required` policy does not
  * cover. That row is the forensically interesting one this tier exists to
  * produce (a stolen doctor password probed against the admin login), and
- * recording it as `no_user` would file it as enumeration noise. **Audit-only**:
+ * recording it as `no_user` would file it as enumeration noise. `access_revoked`
+ * is a sign-in that a revocation of the person's admin access overtook (003
+ * EARS-12, 047 EARS-7). **Audit-only**:
  * the HTTP answer stays the one uniform 401 every refusal branch returns, so
  * nothing here is an existence oracle (EARS-16).
  */
 export type AdminPrimaryAuthFailureReason =
-  LoginFailureReason | "not_permitted";
+  LoginFailureReason | "not_permitted" | "access_revoked";
 
 /**
  * 011 EARS-7: which TOTP verification surface produced a row. Enrollment verify,
@@ -225,11 +227,11 @@ export type AuthAuditEvent =
   // the tier field is the whole of the difference — and emits NO session (the
   // policy fork of EARS-3 runs immediately after).
   | { type: "AdminPrimaryAuthSucceeded"; sub: string }
-  // The `sub` is present ONLY on the branch where the IdP already asserted the
+  // The `sub` is present ONLY on the branches where the IdP already asserted the
   // principal — `not_permitted` (credentials were valid, the policy was not
-  // met). Every pre-identity branch (wrong password, unknown identifier, lock)
-  // carries `null`: there is no subject to name, and inventing one would put an
-  // enumeration signal in the ledger's subject column.
+  // met) and `access_revoked`. Every pre-identity branch (wrong password,
+  // unknown identifier, lock) carries `null`: there is no subject to name, and
+  // inventing one would put an enumeration signal in the ledger's subject column.
   | {
       type: "AdminPrimaryAuthFailed";
       identifier: string;

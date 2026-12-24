@@ -177,8 +177,17 @@ export interface AdminSessionStore {
    * bumps after its IdP step and before ending access. `0` when never bumped.
    */
   accessGeneration(sub: string): Promise<number>;
-  /** 047 EARS-7 — bump {@link accessGeneration} for `sub` (never expires). */
-  bumpAccessGeneration(sub: string): Promise<void>;
+  /**
+   * 047 EARS-7 — bump {@link accessGeneration} for `sub` and, in the same atomic
+   * step, record `atMs` as its revocation instant (003 EARS-12). Neither expires;
+   * of overlapping revocations the latest instant stays.
+   */
+  bumpAccessGeneration(sub: string, atMs: number): Promise<void>;
+  /**
+   * 003 EARS-12 — epoch ms of the person's last admin access revocation, `null`
+   * when there was none. A sign-in started at or before it is refused.
+   */
+  accessRevokedAtMs(sub: string): Promise<number | null>;
   /**
    * The ONLY way a session is minted from a pending sign-in (011 LD-1 upgrade,
    * 047 EARS-7). In one atomic step: consume the pending record `pendingRef`

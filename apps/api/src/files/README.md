@@ -48,8 +48,9 @@ object and leaves the row.
 This ends with the migration that drops the three keys (#4606), in two releases:
 the first no longer names the key columns anywhere, and only when it is live in
 production the next one drops them — a release that still reads a dropped column
-would fail between the migration and the switch, and after a rollback. The
-migration also drops the triggers and their function and makes `size_bytes` and
+would fail between the migration and the switch, and after a rollback. The first
+one also reads the objects of the rows without a size and checksum and fills
+both. The migration also drops the triggers and their function and makes `size_bytes` and
 `checksum` required.
 
 It deletes the `files` rows no link points at only where `source_url` is empty:

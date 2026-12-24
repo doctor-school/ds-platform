@@ -79,9 +79,9 @@
       "note": "030 Stage A GO 2026-12-08 on board v1796700604-9938 (#3507); pulled at board v1796700807-40d4"
     },
     "academy-projects.dc.html": {
-      "sha256": "6f089e9c3ab3465e9cd02de27897a3e7feedb488e72254a60b8d53002c2919c2",
-      "pulledSha256": "bcbe1f0fe2c81e795df0f5c42ec1486c13da894c08a29fbc49d449d7b7698b5f",
-      "pulledAt": "2026-12-24T10:00:05.925Z",
+      "sha256": "65f240121a29f1ea361ce74b65b56577f27b5890f26706d46c02784231599874",
+      "pulledSha256": "08a106aa22c7af9c938d3095988b66ac437f310379a0a3d5c3de587f30f39225",
+      "pulledAt": "2026-12-24T10:13:56.940Z",
       "remotePath": "project/academy-projects.dc.html"
     },
     "account-my-events.dc.html": {

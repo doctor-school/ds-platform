@@ -67,7 +67,7 @@
               <div style="display:flex;flex-direction:column;gap:var(--space-8)">
                 <div role="group" aria-label="Стадия"><span style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Стадия</span><div style="display:flex;flex-wrap:wrap;gap:var(--space-2)"><sc-for list="{{ stageChips }}" as="s" hint-placeholder-count="3"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ s.on }}" onClick="{{ s.toggle }}" hint-size="100px,40px">{{ s.label }}</x-import></sc-for></div></div>
                 <div><div role="group" aria-label="Результат"><span style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Результат</span><x-import component-from-global-scope="DsDesignSystem.Combobox" dc-props="{{ outputCombo }}" hint-size="100%,48px"></x-import></div>
-                  <sc-if value="{{ hasOutputs }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-3)"><sc-for list="{{ outputChips }}" as="c" hint-placeholder-count="1"><button data-check onClick="{{ c.remove }}" aria-label="{{ c.aria }}" style="font:inherit;display:inline-flex;align-items:center;gap:var(--space-2);max-width:100%;font-size:var(--font-size-caption);font-weight:var(--font-weight-bold);text-align:left;color:var(--color-tint-foreground);background:var(--color-tint);border:var(--border-width-2) solid var(--color-chip-border);padding:var(--space-2) var(--space-3);cursor:pointer" style-hover="border-color:var(--color-primary-action)"><span style="min-width:0;overflow-wrap:anywhere">{{ c.label }}</span><span aria-hidden="true">✕</span></button></sc-for></div></sc-if>
+                  <sc-if value="{{ hasOutputs }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-3)"><sc-for list="{{ outputChips }}" as="c" hint-placeholder-count="1"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ true }}" onClick="{{ c.remove }}" aria-label="{{ c.aria }}" hint-size="100px,36px"><span style="display:inline-flex;align-items:center;gap:var(--space-1-5)"><span>{{ c.label }}</span><span aria-hidden="true">✕</span></span></x-import></sc-for></div></sc-if>
                 </div>
               </div>
             </x-import>
@@ -99,7 +99,11 @@
 
       <!-- Ошибка чтения -->
       <sc-if value="{{ isError }}" hint-placeholder-val="{{ false }}">
-        <x-import component-from-global-scope="DsDesignSystem.EmptyState" dc-props="{{ errorProps }}" hint-size="100%,96px"></x-import>
+        <div role="alert" style="border:var(--border-width-2) dashed var(--color-border);padding:clamp(var(--space-8),6vw,var(--space-12));text-align:center">
+          <div style="font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);color:var(--color-foreground)">Не удалось загрузить проекты</div>
+          <p style="margin:var(--space-2-5) auto var(--space-5);max-width:var(--container-search);font-size:var(--font-size-sm);line-height:var(--font-line-height-assurance);color:var(--color-muted-foreground)">Проверьте соединение и попробуйте ещё раз.</p>
+          <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ retry }}" hint-size="140px,44px">Повторить</x-import>
+        </div>
       </sc-if>
 
       <!-- Сетка карточек: идущие и «Скоро» в порядке оператора, «Завершён» — в конце -->
@@ -224,7 +228,7 @@ const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n 
 class Component extends DCLogic {
   state = { isMobile: false, phone: false, cols: 3, shown: FIRST, retried: false, q: null, stages: null, kinds: null, sheet: false };
   key() { const p = this.props; return [this.countV(), p.state, p.picked, p.search].join('|'); }
-  countV() { return Number(this.props.projectCount || '6'); }
+  countV() { return Number(this.props.projectCount || '62'); }
   componentDidMount() {
     // Брейкпоинты — из токенов дизайн-системы: < --breakpoint-md одна колонка, < --breakpoint-lg две, иначе три.
     const bp = (name, fb) => { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb; } catch (e) { return fb; } };
@@ -246,12 +250,11 @@ class Component extends DCLogic {
   }
   renderVals() {
     const d = this.state.darkV ?? (this.props.dark ?? false), m = this.state.isMobile;
-    const DS = window.DsDesignSystem, h = React.createElement;
     let st = this.props.state || 'обычное';
     if (st === 'ошибка' && this.state.retried) st = 'обычное';
     const noBroadcasts = this.props.broadcasts === '0';
     const set = PROJECTS.slice(0, this.countV()).map(([title, description, outputs, partner, s, broadcasts, year, note], i) => ({
-      title, description, outputs, partner, note, year, s,
+      title, description, outputs: outputs || ['школа', 'курс', 'школа · курс'][i % 3], partner, note, year, s,
       broadcasts: noBroadcasts ? 0 : broadcasts,
       stage: s === 's' ? 'soon' : s === 'c' ? 'completed' : 'running',
       cover: i % 2 === 0,
@@ -282,7 +285,7 @@ class Component extends DCLogic {
       gridStyle: 'display:grid;grid-template-columns:repeat(' + cols + ',minmax(0,1fr));gap:clamp(var(--space-4),3vw,var(--space-6))',
       skeletons: Array.from({ length: cols === 1 ? 2 : 6 }, (_, i) => ({ i })),
       emptyProps: { variant: 'no-records', title: 'Проекты готовятся', description: 'Первые проекты Академии появятся здесь вместе с командами экспертов и партнёрами индустрии.' },
-      errorProps: { variant: 'error', title: 'Не удалось загрузить проекты', description: 'Проверьте соединение и попробуйте ещё раз.', action: DS ? h(DS.Button, { variant: 'outline', onClick: () => this.setState({ retried: true }) }, 'Повторить') : null },
+      retry: () => this.setState({ retried: true }),
       visibleProjects: found.slice(0, shown),
       hasMore: part,
       isWide: !phone, isPhone: phone,

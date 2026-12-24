@@ -1431,7 +1431,7 @@ data_storage_driver() {
 }
 
 # The persistence plane's recreate on the recorded image ids (.postgres-artifacts.json,
-# data-env's), from the data-prod compose dir: data-up's first line, and the only
+# data-env's), from the data-prod compose dir: the only
 # command secret-apply's unit recreates postgres + pgbackrest with (#4068).
 DATA_UP_PERSISTENCE='docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --wait --wait-timeout 120 postgres pgbackrest'
 # The S3 repository check of the running pgbackrest container (the box-key runbook's).
@@ -1589,11 +1589,14 @@ data_step() {
       # before the port opens. #4423: the agent_ro boundary goes on postgres right
       # after `--wait` has it healthy, inside the unit: its failure is the unit's
       # recorded verdict, its lines go to the unit's journal, never data-up's stdout.
+      # Resolve Redis before restarting PostgreSQL. A registry refusal must leave
+      # the running persistence services untouched (#5039).
       script="cd '$DATA_COMPOSE'
+docker compose pull --policy missing redis
 $DATA_UP_PERSISTENCE
 '$DS_DEPLOY_ENTRYPOINT' pg-boundary data-up
 $DATA_UP_TUNNEL
-docker compose up -d --no-deps redis
+docker compose up -d --no-deps --pull never redis
 docker compose -f glitchtip/compose.yml --env-file .env up -d --no-build --pull missing --wait --wait-timeout 300"
       ;;
     backup)

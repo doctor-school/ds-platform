@@ -1571,7 +1571,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   };
   // ps: "running" (postgres up), "stopped" (no running container), "fail" (compose errors).
   // restore: false makes the in-container put-back of pg_hba.conf.prev fail.
-  const boundaryDocker = ({ live = IMAGE_DEFAULT_HBA, errors = "0", ps = "running", restore = true, logSettings = "3" } = {}) => {
+  const boundaryDocker = ({ live = IMAGE_DEFAULT_HBA, errors = "0", ps = "running", restore = true, logSettings = "3", redisPull = 0 } = {}) => {
     writeFileSync(join(dir, "live-hba"), live);
     writeFileSync(
       join(stubs, "docker"),
@@ -1579,6 +1579,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         "#!/usr/bin/env bash",
         'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
         'case "$*" in',
+        `  "compose pull --policy missing redis") exit ${redisPull} ;;`,
         `  "compose ps -q --status running postgres") ${
           { running: "echo pgid", stopped: ":", fail: 'echo "no configuration file provided" >&2; exit 14' }[ps]
         } ;;`,
@@ -1984,8 +1985,17 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
     assert.equal(r.stdout, UNIT_STARTED, "no pg boundary line on the verb's stdout (runDurableStep reads its last line)");
     assert.equal(log("docker"), "", "the verb itself touches no container");
     const lines = read("unit.sh").split("\n");
-    assert.match(lines[1], /--wait --wait-timeout 120 postgres pgbackrest$/);
-    assert.equal(lines[2], `'${installedEntrypoint()}' pg-boundary data-up`);
+    assert.equal(lines[1], "docker compose pull --policy missing redis");
+    assert.match(lines[2], /--wait --wait-timeout 120 postgres pgbackrest$/);
+    assert.equal(lines[3], `'${installedEntrypoint()}' pg-boundary data-up`);
+  });
+
+  it("5039: a refused Redis pull fails the data-up unit before any service restart", () => {
+    dataUpBox();
+    boundaryDocker({ redisPull: 17 });
+    assert.equal(run(`data-up ${SHA}`).status, 0);
+    assert.equal(runUpUnit().status, 17);
+    assert.equal(log("docker"), "compose pull --policy missing redis\n");
   });
 
   it("4423: inside the data-up unit the boundary follows the healthy postgres — agent_ro NOLOGIN without the activation marker", () => {
@@ -2004,7 +2014,7 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
     const at = (re) => calls.findIndex((l) => re.test(l));
     assert.ok(at(PERSISTENCE_RE) >= 0, log("docker"));
     assert.ok(at(PERSISTENCE_RE) < at(/^compose ps -q --status running postgres$/), log("docker"));
-    assert.ok(at(/ALTER ROLE agent_ro/) < at(/^compose up -d --no-deps redis$/), log("docker"));
+    assert.ok(at(/ALTER ROLE agent_ro/) < at(/^compose up -d --no-deps --pull never redis$/), log("docker"));
   });
 
   it("4423: with the activation marker the data-up unit sets agent_ro LOGIN", () => {
@@ -2059,7 +2069,9 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
     assert.match(u.stderr, /pg boundary: the installed pg_hba\.conf does not parse \(2\)/);
     assert.equal(read("reload.log"), "");
     assert.equal(read("boundary.sql"), "");
-    assert.doesNotMatch(log("docker"), /redis|glitchtip/);
+    assert.deepEqual(log("docker").split("\n").filter((line) => /redis|glitchtip/.test(line)), [
+      "compose pull --policy missing redis",
+    ]);
   });
 
   it("4423: postgres not running in the data-up unit after --wait refuses — never left to the next converge", () => {
@@ -2123,6 +2135,7 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
     assert.equal(
       log("ds-release"),
       `ds-release-called release prod ${SHA} up\ncd '${compose}'\n` +
+        "docker compose pull --policy missing redis\n" +
         "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --wait --wait-timeout 120 postgres pgbackrest\n" +
         // #4423: the agent_ro boundary on the healthy postgres, inside the unit.
         `'${join(root, "usr/local/bin/ds-deploy-entrypoint")}' pg-boundary data-up\n` +
@@ -2131,7 +2144,7 @@ CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
         "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel" +
         " || echo 'repo2-tunnel: WARNING: the tunnel could not be started; repo2 waits for it, repo1 is unaffected'; " +
         "else echo 'repo2-tunnel: no key yet (repo2-tunnel-key generates it)'; fi\n" +
-        "docker compose up -d --no-deps redis\n" +
+        "docker compose up -d --no-deps --pull never redis\n" +
         "docker compose -f glitchtip/compose.yml --env-file .env up -d --no-build --pull missing --wait --wait-timeout 300\n" +
         `ds-release-called release --retry-failed prod ${SHA} backup\ncd '${compose}'\n` +
         "docker compose exec -T pgbackrest /usr/local/bin/backup.sh incr\n",

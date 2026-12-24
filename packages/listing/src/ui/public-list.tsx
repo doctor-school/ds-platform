@@ -136,7 +136,7 @@ export function ListSkeleton({
       className={layout.className}
     >
       {Array.from({ length: layout.skeletons }, (_, index) => (
-        <div key={index} aria-hidden="true" className="grid min-w-0">
+        <div key={index} aria-hidden="true" className="grid min-w-0 grid-cols-1">
           {layout.renderSkeleton()}
         </div>
       ))}

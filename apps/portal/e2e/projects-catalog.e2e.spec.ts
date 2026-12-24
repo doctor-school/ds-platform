@@ -240,6 +240,16 @@ test.describe("030 the projects catalogue over the real API", () => {
       await openIn(page, view, CATALOGUE);
       await expect(cards(page)).toHaveCount(12);
       await expectFitsAndPassesAxe(page);
+      // A long partner's name is cut; it never widens the card past its column.
+      const wider = await cards(page).evaluateAll((nodes) =>
+        nodes
+          .filter((node) => {
+            const cell = node.closest("li")!.getBoundingClientRect();
+            return node.getBoundingClientRect().right > cell.right + 1;
+          })
+          .map((node) => node.textContent),
+      );
+      expect(wider).toEqual([]);
 
       const inCards = await cards(page)
         .getByRole("link")
@@ -247,7 +257,7 @@ test.describe("030 the projects catalogue over the real API", () => {
       const facets =
         view.width === 390
           ? ["Фильтры"]
-          : ["Проект идёт", "Скоро", "Завершён", "Результат"];
+          : ["Проект идёт", "Скоро", "Завершён", "РезультатВсе результаты"];
       const expected = [
         ...facets,
         ...inCards,

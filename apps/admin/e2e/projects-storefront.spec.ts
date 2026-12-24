@@ -297,9 +297,12 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
     ]);
 
     // «Показать ещё» reads the next ones; «Завершён» comes last of the running
-    // and soon projects.
-    await page.getByRole("link", { name: "Показать ещё" }).click();
-    await expect(page).toHaveURL(`${PORTAL}/projects?count=24`);
+    // and soon projects, so the list is read to its end.
+    const more = page.getByRole("link", { name: "Показать ещё" });
+    for (let count = 24; await more.isVisible(); count += 12) {
+      await more.click();
+      await expect(page).toHaveURL(`${PORTAL}/projects?count=${count}`);
+    }
     const all = await cardHrefs(page);
     expect(all.length).toBeGreaterThan(12);
     const completedAt = all.indexOf(`/projects/${seeded.completed.slug}`);

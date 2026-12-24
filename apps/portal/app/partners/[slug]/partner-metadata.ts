@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { partnerPath } from "@ds/design-system/blocks";
 import type { PublicOrganisation } from "@ds/schemas";
 
 /**
@@ -6,9 +7,6 @@ import type { PublicOrganisation } from "@ds/schemas";
  * and search engines: filled public fields only, the same for a guest and a
  * signed-in visitor; never the logo, whose address is signed and expires.
  */
-
-export const partnerPath = (slug: string): string =>
-  `/partners/${encodeURIComponent(slug)}`;
 
 const oneLine = (text: string | null) =>
   (text ?? "").replace(/\s+/g, " ").trim();

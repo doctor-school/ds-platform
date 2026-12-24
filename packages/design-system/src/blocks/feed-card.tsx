@@ -45,7 +45,8 @@ import { type FeedProjectCardData, projectEmblem } from "./feed-card-project";
  * the title, the description, the outputs line or the stage note, and the
  * investor line. It is the one card of the Academy catalog and home block.
  *
- * The whole card is ONE link — no nested interactive element: own cards open
+ * The whole card is ONE link — no nested interactive element (the project card
+ * holds a second link beside the first, see `FeedProjectCard`): own cards open
  * in the same tab, a `post` or `video` opens its original in a new tab with
  * `rel="noopener noreferrer"`. The frame presses its offset shadow
  * `shadow-lg` → `shadow-md` on hover and shows `shadow-focus` on keyboard
@@ -553,6 +554,11 @@ function FeedContentRow({
 /**
  * The project variant (canvas `unit-project-card`): the bordered card with the
  * offset shadow, pressed on hover; the media plate 16/9 above the body.
+ *
+ * The frame is a container with up to two sibling links (030 EARS-11, 032
+ * EARS-24): the title, whose `::after` covers the card with its border, and the
+ * partner's name, positioned after it and so above that area. The frame shows
+ * the focus ring of the title link, as it did when it was that link.
  */
 function FeedProjectCard({
   card,
@@ -568,11 +574,10 @@ function FeedProjectCard({
     ? (card.stageNote ?? "")
     : card.outputs.map((o) => o.toLocaleLowerCase("ru")).join(" · ");
   return (
-    <a
-      href={card.href}
+    <div
       data-feed-card="project"
       className={cn(
-        "flex h-full flex-col border-2 border-border bg-card text-inherit no-underline shadow-lg transition duration-150 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-md focus-visible:shadow-focus focus-visible:outline-none",
+        "relative flex h-full flex-col border-2 border-border bg-card shadow-lg transition duration-150 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-md has-[[data-project-card-link]:focus-visible]:shadow-focus",
         className,
       )}
     >
@@ -605,7 +610,15 @@ function FeedProjectCard({
           lang="ru"
           className="text-lg leading-tight font-extrabold tracking-title wrap-break-word text-balance hyphens-auto text-foreground"
         >
-          {card.title}
+          {/* A block: inside an inline link the browser breaks and hyphenates
+              the balanced lines differently than those of the bare title. */}
+          <a
+            href={card.href}
+            data-project-card-link=""
+            className="block text-inherit no-underline after:absolute after:-inset-0.5 focus-visible:outline-none"
+          >
+            {card.title}
+          </a>
         </div>
         {card.description ? (
           <div className="line-clamp-3 text-chip leading-prose text-muted-foreground">
@@ -631,14 +644,31 @@ function FeedProjectCard({
               >
                 {card.partnerName.charAt(0)}
               </span>
-              <span className="truncate text-eyebrow font-extrabold tracking-micro text-muted-foreground uppercase">
-                {copy.partner(card.partnerName)}
-              </span>
+              {card.partnerHref ? (
+                // The link truncates itself: inside a truncated line its focus
+                // ring would be cut off. Its padding widens the target only.
+                <span className="flex min-w-0 text-eyebrow font-extrabold tracking-micro text-muted-foreground uppercase">
+                  <span className="flex-none whitespace-pre">
+                    {copy.partner("")}
+                  </span>
+                  <a
+                    href={card.partnerHref}
+                    data-project-card-partner=""
+                    className="relative -my-1 truncate py-1 text-inherit no-underline hover:text-primary-action hover:underline hover:underline-offset-4 focus-visible:shadow-focus focus-visible:outline-none"
+                  >
+                    {card.partnerName}
+                  </a>
+                </span>
+              ) : (
+                <span className="truncate text-eyebrow font-extrabold tracking-micro text-muted-foreground uppercase">
+                  {copy.partner(card.partnerName)}
+                </span>
+              )}
             </span>
           ) : null}
         </div>
       </div>
-    </a>
+    </div>
   );
 }
 

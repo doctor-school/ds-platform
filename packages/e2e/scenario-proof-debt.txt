@@ -572,7 +572,6 @@
 032 | A partner hidden from the catalogue is named without a link | #5009
 032 | A retired organization leaves the site and comes back only after a new publish
 032 | A signed-in visitor opens a partner from an event page | #5009
-032 | A visitor goes from a project to its partner | #5008
 032 | An organization with no role cannot be published
 032 | The administrator extends the role list and cannot retire a role still held
 032 | The partners already entered appear as investor organizations

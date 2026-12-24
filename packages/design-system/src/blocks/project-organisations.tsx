@@ -2,6 +2,7 @@ import * as React from "react";
 import type { PublicProject, PublicProjectOrganisation } from "@ds/schemas";
 
 import { Container } from "../primitives/container";
+import { partnerPath } from "./partner-path";
 
 /**
  * `<ProjectOrganisations>` — 030 EARS-15 (#3507): the block «Организации в
@@ -17,6 +18,9 @@ import { Container } from "../primitives/container";
  * role title with its note. An investor hidden by its name rule is absent from
  * the read and keeps the place closed, so it shows neither; with nothing to
  * show the block renders nothing.
+ *
+ * A name leads to the organisation's partner page (032 EARS-24), and so does the
+ * investor's logo in its place; without a page (`slug` null) it is plain.
  *
  * No `"use client"`: server-safe, like its view helper.
  */
@@ -55,8 +59,10 @@ export function projectOrganisationsView({
   return { investor, investorPlaceOpen: open, others };
 }
 
-export interface ProjectOrganisationsProps
-  extends Pick<PublicProject, "organisations" | "investorPlaceOpen"> {
+export interface ProjectOrganisationsProps extends Pick<
+  PublicProject,
+  "organisations" | "investorPlaceOpen"
+> {
   /** The 034 «Инвесторам» page the free place leads to. */
   investorsHref: string;
 }
@@ -75,6 +81,55 @@ const NAME =
 const NOTE =
   "mt-auto border-t-2 border-hairline pt-3 text-caption leading-prose text-muted-foreground";
 
+function OrganisationName({
+  org: { slug, title },
+}: {
+  org: PublicProjectOrganisation;
+}) {
+  return (
+    <div className={NAME}>
+      {slug ? (
+        <a
+          href={partnerPath(slug)}
+          className="inline-block max-w-full text-inherit no-underline hover:text-primary-action hover:underline hover:underline-offset-4 focus-visible:shadow-focus focus-visible:outline-none"
+        >
+          {title}
+        </a>
+      ) : (
+        title
+      )}
+    </div>
+  );
+}
+
+function InvestorLogo({
+  org: { slug, title, logoUrl },
+}: {
+  org: PublicProjectOrganisation & { logoUrl: string };
+}) {
+  const logo = (
+    <img
+      src={logoUrl}
+      alt={title}
+      className="block h-full w-auto max-w-full object-contain"
+    />
+  );
+  return (
+    <div className="flex h-12 items-center">
+      {slug ? (
+        <a
+          href={partnerPath(slug)}
+          className="block h-full max-w-full min-w-0 focus-visible:shadow-focus focus-visible:outline-none"
+        >
+          {logo}
+        </a>
+      ) : (
+        logo
+      )}
+    </div>
+  );
+}
+
 function InvestorCard({ investor }: { investor: PublicProjectOrganisation }) {
   return (
     <div data-project-org="investor" className={`${CARD} gap-3`}>
@@ -82,16 +137,10 @@ function InvestorCard({ investor }: { investor: PublicProjectOrganisation }) {
         {PROJECT_ORGANISATIONS_COPY.investorRole}
       </div>
       {investor.logoUrl ? (
-        <div className="flex h-12 items-center">
-          <img
-            src={investor.logoUrl}
-            alt={investor.title}
-            className="block h-full w-auto max-w-full object-contain"
-          />
-        </div>
+        <InvestorLogo org={{ ...investor, logoUrl: investor.logoUrl }} />
       ) : (
         <>
-          <div className={NAME}>{investor.title}</div>
+          <OrganisationName org={investor} />
           <div className="border-2 border-dashed border-hairline px-3 py-2.5 text-xs leading-prose text-muted-foreground">
             {PROJECT_ORGANISATIONS_COPY.nameOnly}
           </div>
@@ -126,7 +175,7 @@ function OrganisationCard({ org }: { org: PublicProjectOrganisation }) {
   return (
     <div data-project-org="" className={`${CARD} gap-2`}>
       <div className={`${EYEBROW} text-muted-foreground`}>{org.roleTitle}</div>
-      <div className={NAME}>{org.title}</div>
+      <OrganisationName org={org} />
       {org.note ? <div className={NOTE}>{org.note}</div> : null}
     </div>
   );

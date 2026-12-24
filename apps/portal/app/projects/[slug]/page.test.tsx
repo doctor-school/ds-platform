@@ -43,6 +43,7 @@ const project = {
   sinceYear: 2024,
   organisations: [
     {
+      slug: "ortella",
       title: "Ортелла Биотех",
       logoUrl: null,
       roleTitle: "Инвестор проекта",
@@ -178,7 +179,10 @@ describe("030 Academy project page", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Организации в проекте" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Ортелла Биотех")).toBeInTheDocument();
+    // 032 EARS-24 — the name leads to the partner page.
+    expect(
+      screen.getByRole("link", { name: "Ортелла Биотех" }),
+    ).toHaveAttribute("href", "/partners/ortella");
     expect(
       screen.getByText("Проект ищет эксперта по регенеративной медицине."),
     ).toBeInTheDocument();

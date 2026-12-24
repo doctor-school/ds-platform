@@ -92,6 +92,7 @@ export class PublicProjectsService {
           outputs: outputs.get(row.id) ?? [],
           investor: investor
             ? {
+                slug: investor.pageSlug,
                 title: investor.title,
                 logoUrl: await this.url(investor.logoKey),
               }
@@ -144,6 +145,7 @@ export class PublicProjectsService {
       sinceYear: broadcast.firstYear ?? sinceYearOfPublish(row),
       organisations: await Promise.all(
         organisations.map(async (org) => ({
+          slug: org.pageSlug,
           title: org.title,
           logoUrl: await this.url(org.logoKey),
           roleTitle: org.roleTitle,

@@ -38,6 +38,16 @@ export const organisationHasPublicPage: SQL = and(
   eq(organisations.catalogueHidden, false),
 )!;
 
+/**
+ * 032 EARS-24 — where a name leads: the slug of the organisation's page, `null`
+ * when {@link organisationHasPublicPage} does not hold and there is no page.
+ */
+export const organisationPageSlug = sql<
+  string | null
+>`CASE WHEN ${organisationHasPublicPage} THEN ${organisations.slug} END`.as(
+  "public_page_slug",
+);
+
 /** The public projection of an organisation: the logo key only while the logo rule is on. */
 export const publicOrganisationColumns = {
   id: organisations.id,

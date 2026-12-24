@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { PublicProjectCatalogItem } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 
@@ -86,7 +86,9 @@ describe("FeedCard — project variant", () => {
   });
 
   it("EARS-11: shows «Партнёр · <название>» when the item carries an investor", () => {
-    renderItem({ investor: { title: "Ортелла Биотех", logoUrl: null } });
+    renderItem({
+      investor: { slug: null, title: "Ортелла Биотех", logoUrl: null },
+    });
     expect(screen.getByText("Партнёр · Ортелла Биотех")).toBeTruthy();
   });
 
@@ -95,15 +97,39 @@ describe("FeedCard — project variant", () => {
     expect(screen.queryByText(/Партнёр ·/)).toBeNull();
   });
 
-  it("EARS-11: the whole card is one link to /projects/{slug}", () => {
-    const { container } = renderItem({
-      investor: { title: "Санофарм", logoUrl: null },
-    });
-    const links = container.querySelectorAll("a, button");
-    expect(links).toHaveLength(1);
-    const link = links[0] as HTMLAnchorElement;
-    expect(link.getAttribute("href")).toBe("/projects/ortobiologiya");
-    expect(within(link).getByText("Ортобиология")).toBeTruthy();
+  const SANOFARM = { slug: "sanofarm", title: "Санофарм", logoUrl: null };
+
+  it("030 EARS-11, 032 EARS-24: the card has two links side by side, the project's title first and the partner's name second", () => {
+    const { container } = renderItem({ investor: SANOFARM });
+    const links = screen.getAllByRole("link");
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Ортобиология", "/projects/ortobiologiya"],
+      ["Санофарм", "/partners/sanofarm"],
+    ]);
+    expect(container.querySelector("a a")).toBeNull();
+    const card = container.querySelector('[data-feed-card="project"]')!;
+    expect(card.closest("a")).toBeNull();
+    expect(card.textContent).toContain("Партнёр · Санофарм");
+  });
+
+  it("030 EARS-11, 032 EARS-24: a partner without a page is plain text, and the card has one link", () => {
+    renderItem({ investor: { ...SANOFARM, slug: null } });
+    expect(screen.getByText("Партнёр · Санофарм").closest("a")).toBeNull();
+    expect(screen.getByRole("link").textContent).toBe("Ортобиология");
+  });
+
+  it("030 EARS-11: a card without an investor, or drawn without the partner line, has one link", () => {
+    for (const card of [
+      projectFeedCard(item({ investor: null })),
+      projectFeedCard(item({ investor: SANOFARM }), { partner: false }),
+    ]) {
+      const { unmount } = render(<FeedCard card={card} />);
+      expect(screen.getByRole("link").getAttribute("href")).toBe(
+        "/projects/ortobiologiya",
+      );
+      expect(screen.queryByText(/Партнёр|Санофарм/)).toBeNull();
+      unmount();
+    }
   });
 
   it("EARS-11: the project skeleton is decorative and has no link", () => {

@@ -20,7 +20,7 @@ const item = {
   stage: "soon",
   stageNote: "идёт набор команды",
   outputs: ["Школа", "Подкаст"],
-  investor: { title: "Фарма Плюс", logoUrl: null },
+  investor: { slug: "farma-plus", title: "Фарма Плюс", logoUrl: null },
 };
 
 const page = {
@@ -36,6 +36,7 @@ const page = {
   sinceYear: 2024,
   organisations: [
     {
+      slug: "farma-plus",
       title: "Фарма Плюс",
       logoUrl: null,
       roleTitle: "Инвестор проекта",
@@ -65,9 +66,28 @@ describe("030 public project contract", () => {
     expect(
       PublicProjectCatalogItemSchema.safeParse({
         ...item,
-        investor: { ...item.investor, slug: "farma" },
+        investor: { ...item.investor, id: "farma" },
       }).success,
     ).toBe(false);
+  });
+
+  it("030 EARS-8, EARS-13: an organization shall carry the address of its partner page or null, never leave it out", () => {
+    const { slug: _investor, ...investor } = item.investor;
+    const { slug: _organisation, ...organisation } = page.organisations[0]!;
+    const catalog = (value: object) =>
+      PublicProjectCatalogItemSchema.safeParse({ ...item, investor: value })
+        .success;
+    const project = (value: object) =>
+      PublicProjectSchema.safeParse({ ...page, organisations: [value] })
+        .success;
+    for (const slug of ["farma-plus", null]) {
+      expect(catalog({ ...investor, slug })).toBe(true);
+      expect(project({ ...organisation, slug })).toBe(true);
+    }
+    for (const wrong of [{}, { slug: "" }, { slug: "Фарма Плюс" }]) {
+      expect(catalog({ ...investor, ...wrong })).toBe(false);
+      expect(project({ ...organisation, ...wrong })).toBe(false);
+    }
   });
 
   it("EARS-13: the project read shall carry the curator's name and nothing else of the curator", () => {

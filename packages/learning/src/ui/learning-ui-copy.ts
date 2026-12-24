@@ -350,6 +350,8 @@ export const LEARNING_UI_COPY = {
   continueTo: (n: number) => `Продолжить — урок ${n}`,
   continueLabel: "Продолжить",
   startCourse: "Начать курс",
+  /** Canvas `completed`: the progress band after the last lesson. */
+  allLessonsDone: "Все уроки пройдены",
   /** Canvas `notStartedText`: «18 уроков в трёх модулях»; one module — «4 урока и клуб». */
   notStarted: (lessons: number, modules: number, club: boolean) =>
     modules > 1

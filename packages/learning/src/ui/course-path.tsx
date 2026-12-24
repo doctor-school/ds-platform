@@ -48,11 +48,12 @@ import { useClamped } from "./use-clamped";
 // 024 EARS-14 — the course path block per `design-source/doctor-course.dc.html`
 // v16: the «snake» of step nodes in module sections, the «Вы здесь» step with
 // «Продолжить» while the doctor is in progress («Начать курс» before the first
-// done step; a guest's steps are plain), a locked node's reason, the «Модули и уроки» outline (one
-// module open — the one in view — and the lesson in view marked, by the
-// canvas scroll-spy), and the loading / empty / error states. Multi-module is
-// the canvas default; one module drops the module plates and rows. No game
-// layer (streaks, hearts, XP).
+// done step, «Все уроки пройдены» after the last one; a guest's steps are
+// plain), a locked node's reason, the «Модули и уроки» outline (one module
+// open — the one in view — and the lesson in view marked, by the canvas
+// scroll-spy), and the loading / empty / error states. Multi-module is the
+// canvas default; one module drops the module plates and rows. No game layer
+// (streaks, hearts, XP).
 
 const NODE_TONE: Record<NodeTone, string> = {
   done: "bg-primary-action text-primary-foreground border-primary-action",
@@ -295,7 +296,7 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
     if (n.lessonNumber) setNavN(n.lessonNumber);
     if (narrow) setSheetOpen(true);
   };
-  /** An outline row: select the node and bring it into view (no Sheet — desktop). */
+  /** An outline row or the finished band's document link: select the node and bring it into view (no Sheet). */
   const navPick = (nodeId: string, lessonNumber: number | null) => (e: React.MouseEvent) => {
     e.preventDefault();
     setSelectedId(nodeId);
@@ -357,6 +358,23 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
             <Button asChild>
               <a href={href(view.startStepId)}>{C.startCourse}</a>
             </Button>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Canvas `completed`: every lesson done; a course without a document names none (023 EARS-13). */}
+      {path?.signedIn && view && !view.empty && view.phase === "completed" ? (
+        <section className="px-gutter pt-8">
+          <div className="mx-auto flex max-w-content flex-wrap items-center gap-x-6 gap-y-4 border-2 border-border bg-card px-6 py-4 shadow-lg">
+            <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+              <Badge variant="success">{C.allLessonsDone}</Badge>
+            </div>
+            {/* The canvas's `#doc` block is #4020; until then the document is its node on the path. */}
+            {documentRow ? (
+              <Link href={`#node-${documentRow.nodeId}`} onClick={navPick(documentRow.nodeId, null)}>
+                {C.document.title}
+              </Link>
+            ) : null}
           </div>
         </section>
       ) : null}

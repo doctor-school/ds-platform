@@ -104,6 +104,10 @@ const TARGETS: Readonly<
       readonly open: string;
       readonly merges: "person" | "expert" | null;
       readonly versioned: boolean;
+      /** Whether visitors see the row, and so a new picture at once. */
+      readonly published: string;
+      /** The names of the table in the audit ledger, a former one included. */
+      readonly ledger: readonly string[];
     }
   >
 > = {
@@ -113,6 +117,8 @@ const TARGETS: Readonly<
     open: "record_status = 'active' AND deactivated_at IS NULL",
     merges: "person",
     versioned: false,
+    published: "false",
+    ledger: ["users"],
   },
   experts: {
     link: "photo_file_id",
@@ -120,6 +126,8 @@ const TARGETS: Readonly<
     open: "status <> 'retired'",
     merges: "expert",
     versioned: true,
+    published: "status = 'published'",
+    ledger: ["experts"],
   },
   organisations: {
     link: "logo_file_id",
@@ -127,6 +135,9 @@ const TARGETS: Readonly<
     open: "status <> 'retired'",
     merges: null,
     versioned: true,
+    published: "status = 'published'",
+    // Migration 0054 renamed the table and left the older ledger rows as they were.
+    ledger: ["organisations", "partners"],
   },
   projects: {
     link: "cover_file_id",
@@ -134,6 +145,8 @@ const TARGETS: Readonly<
     open: "status <> 'retired'",
     merges: null,
     versioned: true,
+    published: "status = 'published'",
+    ledger: ["projects"],
   },
 };
 
@@ -144,7 +157,7 @@ async function ownerState(
   const t = TARGETS[target];
   const columns = [t.link, ...(t.key === null ? [] : [t.key])];
   const owners = await client.query<OwnerRow>(
-    `SELECT id, (${t.open}) AS open,
+    `SELECT id, (${t.open}) AS open, (${t.published}) AS published,
             (${columns.map((c) => `${c} IS NOT NULL`).join(" OR ")}) AS linked
        FROM ${target}`,
   );
@@ -159,15 +172,19 @@ async function ownerState(
        FROM migration_crosswalk WHERE target_table = $1`,
     [target],
   );
-  // Every state of a row is in the ledger: the trigger writes an insert with
-  // all its columns and an update with the changed ones, whoever made it.
+  // Every state of a row is in the ledger, under the name its table had then:
+  // the trigger writes an insert with all its columns and an update with the
+  // changed ones, whoever made it.
   const before = await client.query<{ id: string }>(
     `SELECT DISTINCT metadata->'pk'->>'id' AS id
        FROM audit_ledger, unnest($2::text[]) AS c(name)
       WHERE event_type = ANY($1::text[])
         AND (metadata->'diff'->c.name->>'new' IS NOT NULL
           OR metadata->'diff'->c.name->>'old' IS NOT NULL)`,
-    [[`data.${target}.insert`, `data.${target}.update`], columns],
+    [
+      t.ledger.flatMap((n) => [`data.${n}.insert`, `data.${n}.update`]),
+      columns,
+    ],
   );
   const survivor =
     t.merges === null

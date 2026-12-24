@@ -42,7 +42,7 @@ import { storedForm } from "./stored-form.js";
 
 export const FILES_COMMAND = "old-platform:files";
 
-/** Images decoded, and objects sent, at one time. */
+/** Images decoded, and objects sent or looked up, at one time. */
 const WIDTH = 4;
 
 export interface FilesRunOptions extends ImportOptions {
@@ -74,9 +74,9 @@ export function parseFilesArgs(argv: readonly string[]): FilesRunOptions {
 /**
  * #4606 — the old platform's files → object storage, `files` and the links.
  * The objects go first, outside a transaction, under a key made of their bytes;
- * then one transaction (`runImport`) reads the state again and writes the rows.
- * So a row never describes a missing object, and a run that died in between is
- * run again. The same input a second time writes nothing.
+ * then one transaction (`runImport`) reads the state again, looks every object
+ * up and writes the rows. A run that died in between is run again. The same
+ * input a second time writes nothing.
  */
 @Injectable()
 export class OldPlatformFiles {
@@ -162,6 +162,22 @@ export class OldPlatformFiles {
     }
   }
 
+  /**
+   * The media cleanup can delete an object between its upload and this
+   * transaction. A key sent by this run is checked too: the job may have
+   * repeated a delete it had not completed.
+   */
+  private async assertStored(keys: readonly string[]): Promise<void> {
+    let absent = 0;
+    await eachOf([...new Set(keys)], WIDTH, async (key) => {
+      if (!(await this.storage.exists(key))) absent++;
+    });
+    if (absent > 0)
+      throw new ImportRefusal(
+        `${absent} of the objects are gone from the store since the upload; run again`,
+      );
+  }
+
   private async record(
     client: pg.ClientBase,
     input: {
@@ -181,6 +197,8 @@ export class OldPlatformFiles {
       typeof p === "string" ? [] : [p.storageKey],
     );
     await assertNotBeingDeleted(client, keys);
+    // Only after it: a job that is not active any more has deleted its object.
+    if (!dryRun) await this.assertStored(keys);
     const held = await client.query<{ key: string; id: string }>(
       `SELECT storage_key AS key, id FROM files WHERE storage_key = ANY($1::text[])`,
       [keys],

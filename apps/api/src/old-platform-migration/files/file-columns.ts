@@ -5,7 +5,7 @@ import type { RawTable } from "../raw-layer.js";
 
 export type FileKind = StoredFile["kind"];
 
-/** The rows an old file can be linked to; `./files-links.ts` names their columns. */
+/** The rows an old file can be linked to; `./files-state.ts` names their columns. */
 export const LINK_TARGETS = [
   "users",
   "experts",

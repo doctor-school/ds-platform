@@ -241,6 +241,8 @@ export interface OwnerRow {
   /** Not retired; an account not deactivated either. */
   readonly open: boolean;
   readonly linked: boolean;
+  /** Visitors see the row. */
+  readonly published: boolean;
 }
 
 export interface OwnerState {
@@ -266,6 +268,8 @@ export type LinkOutcome = (typeof LINK_OUTCOMES)[number];
 export interface PlannedLink {
   readonly target: LinkTarget;
   readonly ownerId: string;
+  /** Visitors see the picture as soon as the run commits. */
+  readonly published: boolean;
   readonly fileId: string;
   readonly storageKey: string;
 }
@@ -329,7 +333,8 @@ export function planLinks(
       );
       if (!winner?.value) return "noFile";
       const { id: fileId, storageKey } = winner.value;
-      links.push({ target, ownerId: owner.id, fileId, storageKey });
+      const { id: ownerId, published } = owner;
+      links.push({ target, ownerId, published, fileId, storageKey });
       return "set";
     })();
     outcomes.push({ target, outcome });

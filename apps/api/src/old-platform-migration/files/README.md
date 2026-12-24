@@ -31,7 +31,7 @@ Before any write the run refuses when a manifest or raw column is missing, a dow
 - An image that cannot be read and a type the platform does not know (HEIC too) are counted by reason; they stop nothing.
 - An address no column of `file-columns.ts` holds is counted as `withoutKind` and not stored.
 
-The objects go to the store first, outside a transaction; then one transaction reads the state again and writes the rows. A row therefore never describes a missing object. A run that died in between leaves objects without rows, and the next run finds them in place.
+The objects go to the store first, outside a transaction; then one transaction reads the state again and writes the rows. Before it writes, it refuses when an active media cleanup job names one of the objects or when one is no longer in the store; run again then. A run that died in between leaves objects without rows, and the next run finds them in place.
 
 ## Every address is kept
 
@@ -46,13 +46,19 @@ const file = addressesIn(cell).map((a) => files.get(a));
 
 The rows with no link (logos and covers without an owner, posters, programme files) wait for #4612. Nothing sweeps them: `../../files/README.md`.
 
+A file that has a link goes with its last one, and an owner who is not in DS yet does not count. So when two source rows share a picture (a speaker's photo is often also the user's) and the first owner's is replaced or removed, the owner that arrives later finds the address `removed` and gets no picture. **Keep the downloaded files until the import of #4612 and the final run (#4453) are reconciled**: such a picture has to be set by hand, from them.
+
 ## Links
 
 A link is set only when the DS row stands (through the crosswalk and any merge), is not retired or closed, has no file and never had one (read from the audit ledger). `experts.photo_ref`, `organisations.logo_ref` and `projects.cover_ref` are written with it while they live. When several source rows give a photo for one person, the people import's comparison picks it (`survive`, ADR-0016 design §2.20); an address with no file counts as empty, so the next source fills the gap.
 
+Undoing a merge of two people leaves the photo on the survivor, even when it is the other person's: the undo restores only the merged row. It has to be taken off by hand, because no code clears `users.avatar_file_id` yet; account erasure is #816.
+
 ## The report
 
 `expected` is the sum of the other counts in `addresses`, `contents` and each target of `links`; a sum that does not close fails the run. `links` counts a DS row once and a source row without a DS row as `ownerNotCarried`. `writes` is what the run wrote; in a dry run, what it would write.
+
+`linksToCheck` lists the experts, organisations and projects that are already published and get a picture in this run, by `target` and DS `id`. The picture is public at once, and the speakers import can match an expert by full name alone (`../speakers/README.md`). Look at these cards after the dry run, before the writing run.
 
 ## Running
 

@@ -49,6 +49,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     let files: OldPlatformFiles;
     let store: FakeObjectStorage;
     let puts: string[];
+    /** What the media cleanup does between an upload and the writing transaction. */
+    let afterPut: (key: string) => Promise<void>;
     let dir: string;
     let tag = "";
     let lines: string[];
@@ -104,6 +106,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
           [`${tag}-${randomUUID().slice(0, 8)}`, photoRef],
         )
       ).rows[0]!.id;
+    const addOrganisation = async () =>
+      (
+        await pool.query<{ id: string }>(
+          `INSERT INTO organisations (slug, title) VALUES ($1, 'Файлы') RETURNING id`,
+          [`${tag}-${randomUUID().slice(0, 8)}`],
+        )
+      ).rows[0]!.id;
+    const publish = (table: "experts" | "organisations", id: string) =>
+      pool.query(
+        `UPDATE ${table} SET status = 'published', first_published_at = now() WHERE id = $1`,
+        [id],
+      );
     const became = (
       entity: string,
       source: string,
@@ -151,10 +165,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     beforeAll(async () => {
       const target: Partial<ObjectStorage> = {
-        put: (input: PutObjectInput) => {
+        put: async (input: PutObjectInput) => {
           puts.push(input.key);
-          return store.put(input);
+          try {
+            return await store.put(input);
+          } finally {
+            await afterPut(input.key);
+          }
         },
+        exists: (key: string) => store.exists(key),
       };
       module = await Test.createTestingModule({
         imports: [OldPlatformFilesModule],
@@ -169,6 +188,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       tag = randomUUID().slice(0, 8);
       store = new FakeObjectStorage();
       puts = [];
+      afterPut = () => Promise.resolve();
       lines = [];
       dir = await mkdtemp(join(tmpdir(), "old-files-"));
       await mkdir(join(dir, "blobs"));
@@ -178,6 +198,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const like = [`%${tag}%`];
       await pool.query(`DELETE FROM users WHERE email::text LIKE $1`, like);
       await pool.query(`DELETE FROM experts WHERE slug LIKE $1`, like);
+      await pool.query(`DELETE FROM organisations WHERE slug LIKE $1`, like);
       await pool.query(
         `DELETE FROM files WHERE source_url LIKE $1 OR storage_key LIKE $1`,
         like,
@@ -393,6 +414,65 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect((await photoOf("experts", cleared)).key).toBeNull();
     });
 
+    it("#4606: a logo removed while the organisations were still `partners` stays away", async () => {
+      const cleared = await addOrganisation();
+      const never = await addOrganisation();
+      const row = (id: string, logo: { old: string | null; new: null }) =>
+        pool.query(
+          `INSERT INTO audit_ledger (event_id, event_type, metadata)
+           VALUES ($1, 'data.partners.update', $2)`,
+          [randomUUID(), { pk: { id }, diff: { logo_ref: logo } }],
+        );
+      await row(cleared, { old: `${tag}/was.webp`, new: null });
+      await row(never, { old: null, new: null });
+      const rows = [];
+      for (const [name, id] of Object.entries({ cleared, never })) {
+        await became("partners", name, "organisations", id);
+        await listed(`${name}.png`, await picture(name));
+        rows.push({ "unique id": `${tag}-${name}`, logo: url(`${name}.png`) });
+      }
+      await load({ "bubble.partners": rows });
+      expect((await run()).links.organisations).toMatchObject({
+        expected: 2,
+        set: 1,
+        linkCleared: 1,
+      });
+      const { rows: linked } = await pool.query<{ id: string }>(
+        `SELECT id FROM organisations
+          WHERE id = ANY($1::uuid[]) AND (logo_file_id IS NOT NULL OR logo_ref IS NOT NULL)`,
+        [[cleared, never]],
+      );
+      expect(linked).toEqual([{ id: never }]);
+    });
+
+    it("#4606: the report lists the published cards that get a picture, a dry run too", async () => {
+      const shown = await addExpert();
+      const draft = await addExpert();
+      const logo = await addOrganisation();
+      const kept = await addExpert(`${tag}/own.webp`);
+      await publish("experts", shown);
+      await publish("experts", kept);
+      await publish("organisations", logo);
+      const speakers = [];
+      for (const [name, id] of Object.entries({ shown, draft, kept })) {
+        await became("speakers", name, "experts", id);
+        speakers.push({ "unique id": `${tag}-${name}`, photo: url("a.png") });
+      }
+      await became("partners", "p", "organisations", logo);
+      await listed("a.png", await picture("a"));
+      await load({
+        "bubble.speakers": speakers,
+        "bubble.partners": [{ "unique id": `${tag}-p`, logo: url("a.png") }],
+      });
+      const linksToCheck = [
+        { target: "experts", id: shown },
+        { target: "organisations", id: logo },
+      ];
+      expect(await run(true)).toMatchObject({ linksToCheck });
+      expect(await run()).toMatchObject({ linksToCheck, writes: { links: 3 } });
+      expect(await run()).toMatchObject({ linksToCheck: [] });
+    });
+
     it("#4606: an owner that comes later is linked by a later run, through a merge too", async () => {
       await listed("face.png", await picture("face"));
       await load({
@@ -472,6 +552,38 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(puts).toEqual([]);
       expect(await contents()).toEqual([]);
     });
+
+    it.each([
+      ["was there already", true],
+      ["was sent by this run", false],
+    ])(
+      "#4606: refuses when the media cleanup has deleted an object that %s; the next run stores it",
+      async (_, there) => {
+        await listed("logo.png", await picture("logo"));
+        await load({
+          "bubble.partners": [
+            { "unique id": `${tag}-p`, logo: url("logo.png") },
+          ],
+        });
+        const key = await storedKey();
+        if (there)
+          await store.put({
+            key,
+            body: Buffer.from("x"),
+            contentType: "image/webp",
+          });
+        afterPut = (k) => store.delete(k);
+        await expect(run()).rejects.toThrow("1 of the objects");
+        expect(puts).toEqual([key]);
+        expect(await contents()).toEqual([]);
+
+        afterPut = () => Promise.resolve();
+        expect(await run()).toMatchObject({
+          objects: { uploaded: 1, present: 0 },
+          writes: { files: 1, crosswalk: 1 },
+        });
+      },
+    );
 
     it("#4606: refuses while the media cleanup still has to delete one of the objects", async () => {
       await listed("logo.png", await picture("logo"));

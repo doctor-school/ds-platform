@@ -294,7 +294,10 @@ describe("#4606 the links plan", () => {
   ) => {
     const users: OwnerState = {
       owners: new Map(
-        ["p1", "p2"].map((id) => [id, { id, open: true, linked: false }]),
+        ["p1", "p2"].map((id) => [
+          id,
+          { id, open: true, linked: false, published: id === "p1" },
+        ]),
       ),
       linkedBefore: new Set(),
       ...state,
@@ -317,7 +320,13 @@ describe("#4606 the links plan", () => {
     });
     const ownerOf = new Map([older, newer].map((r) => [sourceRowKey(r), "p1"]));
     expect(links([older, newer], { ownerOf }).links).toEqual([
-      { target: "users", ownerId: "p1", fileId: "f-b", storageKey: "k-b" },
+      {
+        target: "users",
+        ownerId: "p1",
+        published: true,
+        fileId: "f-b",
+        storageKey: "k-b",
+      },
     ]);
     const lost = { ...newer, addresses: [at("lost")] };
     expect(links([older, lost], { ownerOf }).links[0]!.fileId).toBe("f-a");
@@ -336,7 +345,7 @@ describe("#4606 the links plan", () => {
     expect(
       links([source], {
         ownerOf: new Map([[sourceRowKey(source), "p1"]]),
-        owners: new Map([["p1", { id: "p1", ...owner }]]),
+        owners: new Map([["p1", { id: "p1", published: false, ...owner }]]),
         linkedBefore: new Set(before),
       }),
     ).toEqual({ links: [], outcomes: [{ target: "users", outcome }] });

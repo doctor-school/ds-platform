@@ -21,7 +21,7 @@ export interface FilesWrites {
   readonly links: number;
 }
 
-/** The run's one JSON line: counts and reasons; never an address. */
+/** The run's one JSON line: counts, reasons and DS ids; never an address or a name. */
 export interface FilesReport {
   readonly dryRun: boolean;
   /** `expected` = the sum of the others. */
@@ -63,6 +63,14 @@ export interface FilesReport {
       Readonly<Record<LinkOutcome, number>> & { readonly expected: number }
     >
   >;
+  /**
+   * The published cards that get a picture: it is public at once, and an expert
+   * can have been matched by full name alone.
+   */
+  readonly linksToCheck: readonly {
+    readonly target: LinkTarget;
+    readonly id: string;
+  }[];
   /** Objects sent to the store, and those an interrupted run had left there. */
   readonly objects: { readonly uploaded: number; readonly present: number };
   readonly writes: FilesWrites;
@@ -161,6 +169,13 @@ export function filesReport(input: {
       ]),
     ) as FilesReport["kinds"],
     links,
+    linksToCheck: LINK_TARGETS.flatMap((target) =>
+      input.links.links
+        .filter((l) => l.target === target && l.published)
+        .map((l) => l.ownerId)
+        .sort()
+        .map((id) => ({ target, id })),
+    ),
     objects,
     writes,
   };

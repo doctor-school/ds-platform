@@ -191,6 +191,36 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(settledRead.version).toBe(2);
       });
 
+      it("052 EARS-5: a read held back past the deadline answers with the time and the state after the wait", async () => {
+        const eventId = await room();
+        const poll = await h.opened(eventId, {}, 3);
+        const deadline = new Date(Date.now() + 1_000);
+        await h.moveDeadline(poll.id, deadline);
+        const gate = await h.pool.connect();
+        let answer: Promise<CurrentEventPoll>;
+        try {
+          await gate.query("BEGIN");
+          await gate.query(
+            "LOCK TABLE event_poll_votes IN ACCESS EXCLUSIVE MODE",
+          );
+          answer = read(eventId);
+          await h.untilBlocked(1);
+          expect(Date.now()).toBeLessThan(deadline.getTime());
+          await sleep(deadline.getTime() - Date.now() + 20);
+        } finally {
+          await gate.query("COMMIT");
+          gate.release();
+        }
+        const { poll: shown, serverNow } = await answer;
+        expect(shown).toMatchObject({
+          state: "closed",
+          closedAt: deadline.toISOString(),
+        });
+        expect(Date.parse(serverNow)).toBeGreaterThanOrEqual(
+          deadline.getTime(),
+        );
+      });
+
       it("052 EARS-13: a closing by the deadline met by a viewer's read is recorded once, to the system", async () => {
         const eventId = await room();
         const poll = await h.opened(eventId, {}, 3);

@@ -21,7 +21,7 @@ export interface CastVote {
   pollId: string;
   userId: string;
   optionIds: readonly string[];
-  /** When the whole request had arrived, before the gate and the database. */
+  /** When the whole request had arrived (052-design «What counts as in time»). */
   receivedAt: Date;
 }
 
@@ -49,8 +49,9 @@ export class EventPollViewerService {
 
   /** The open poll, otherwise the one closed last, otherwise none. */
   async current(eventId: string, userId: string): Promise<CurrentEventPoll> {
-    let now = new Date();
     let shown = await this.snapshot(eventId, userId);
+    // After the snapshot: a read can wait for the database past the deadline.
+    let now = new Date();
     if (shown.row && isExpired(shown.row.poll, now)) {
       const settled = await this.deadlines.settle({ eventId }, now).then(
         () => true,
@@ -63,8 +64,8 @@ export class EventPollViewerService {
         },
       );
       if (settled) {
-        now = new Date();
         shown = await this.snapshot(eventId, userId);
+        now = new Date();
       }
     }
 

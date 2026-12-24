@@ -96,7 +96,8 @@ type FastifyLike = {
  * - The arrival of the whole request is taken once Node has parsed the chunk its
  *   headers came in: with a small body that is all of it, and the session hooks
  *   that follow, which wait for Redis and the database, do not delay it. A body
- *   that comes later is whole at `preValidation`, right after its parsing.
+ *   that comes later is timed when it is read, at `preValidation`: after the
+ *   session hooks, before the guards and the handler.
  * - `preHandler` re-enters the same scope: body parsing resumes on the socket's
  *   stream events, which do not carry the `onRequest` scope, and the Nest route
  *   handler (guards, interceptors, controller) is invoked synchronously from the

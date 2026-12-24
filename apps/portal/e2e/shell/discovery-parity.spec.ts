@@ -30,6 +30,10 @@ test.describe("008 EARS-8 /webinars renders identically for guest and doctor (e2
     await expect(
       page.getByRole("heading", { name: DISCOVERY_HEADING }),
     ).toBeVisible();
+    // The heading is painted before the list, so a single read may find no links.
+    await expect
+      .poll(async () => (await mainWebinarHrefs(page)).length)
+      .toBeGreaterThan(0);
     const guestHrefs = await mainWebinarHrefs(page);
     // The guest's account affordance is «Войти» (no avatar).
     await expect(page.getByTestId("shell-login")).toBeVisible();
@@ -41,12 +45,11 @@ test.describe("008 EARS-8 /webinars renders identically for guest and doctor (e2
     await expect(
       page.getByRole("heading", { name: DISCOVERY_HEADING }),
     ).toBeVisible();
-    const doctorHrefs = await mainWebinarHrefs(page);
     // The doctor's account affordance is the avatar icon (no «Войти»).
     await expect(page.getByTestId("shell-avatar")).toBeVisible();
     await expect(page.getByTestId("shell-login")).toHaveCount(0);
 
     // The listing content itself is identical — `/` does not branch on auth.
-    expect(doctorHrefs).toEqual(guestHrefs);
+    await expect.poll(() => mainWebinarHrefs(page)).toEqual(guestHrefs);
   });
 });

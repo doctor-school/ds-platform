@@ -353,9 +353,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
           kind: "poster",
           source_url: "https://cdn.example/poster.png",
         });
-        const gone: { key: string }[] = [];
-        for (const [, , , kind] of MEDIA) {
-          gone.push(await file(c, { kind, size_bytes: null, checksum: null }));
+        const gone: { key: string; owner: [string, string] }[] = [];
+        for (const [kind, ...owner] of [
+          ["expert_photo", "expert", "photo"],
+          ["logo", "partner", "logo"],
+          ["cover", "project", "cover"],
+        ] as const) {
+          const { key } = await file(c, {
+            kind,
+            size_bytes: null,
+            checksum: null,
+          });
+          gone.push({ key, owner });
         }
         // A release has already scheduled the object of this one.
         const scheduled = await file(c);
@@ -388,11 +397,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
           id: string;
           object_key: string;
         }>(
-          `SELECT "id", "object_key", "cdn_key", "status"::text, "execution_state"::text
+          `SELECT "id", "entity_kind"::text, "slot"::text, "object_key", "cdn_key",
+                  "status"::text, "execution_state"::text
              FROM "media_cleanup_jobs" WHERE "object_key" LIKE 'm-0112/%'`,
         );
-        const pending = (key: string, id: unknown = expect.any(String)) => ({
+        const pending = (
+          key: string,
+          [entity_kind, slot]: [string, string],
+          id: unknown = expect.any(String),
+        ) => ({
           id,
+          entity_kind,
+          slot,
           object_key: key,
           cdn_key: key,
           status: "active",
@@ -402,8 +418,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
           a.object_key < b.object_key ? -1 : 1;
         expect(jobs.sort(byKey)).toEqual(
           [
-            ...gone.map(({ key }) => pending(key)),
-            pending(scheduled.key, job.rows[0]!.id),
+            ...gone.map(({ key, owner }) => pending(key, owner)),
+            pending(scheduled.key, ["partner", "logo"], job.rows[0]!.id),
           ].sort(byKey),
         );
       });

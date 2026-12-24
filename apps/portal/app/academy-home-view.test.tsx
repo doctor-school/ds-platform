@@ -60,12 +60,38 @@ function project(slug: string, stage: "running" | "soon") {
   };
 }
 
+/** The answer of the catalog read over `list`: its first `limit`, 12 without one. */
+function catalogAnswer(
+  list: ReturnType<typeof project>[],
+  query: URLSearchParams,
+) {
+  const stages = [
+    { value: "running", label: "Проект идёт" },
+    { value: "soon", label: "Скоро" },
+  ];
+  return {
+    data: list.slice(0, Number(query.get("limit") ?? 12)),
+    total: list.length,
+    listTotal: list.length,
+    facets: {
+      stage: stages
+        .map((option) => ({
+          ...option,
+          count: list.filter((item) => item.stage === option.value).length,
+        }))
+        .filter((option) => option.count > 0),
+      output: [],
+    },
+  };
+}
+
 /** The platform behind the three public reads (the scenarios' Background by default). */
 function stubPlatform(counts: Counts) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    const onHome = url.endsWith("/v1/public/projects?onHome=true");
-    if (onHome || url.endsWith("/v1/public/projects")) {
+    const { pathname, searchParams } = new URL(url, "http://api.test");
+    if (pathname === "/v1/public/projects") {
+      const onHome = searchParams.get("onHome") === "true";
       if (counts.running === "fail") return json({}, 503);
       const data = [
         ...Array.from({ length: counts.running }, (_, i) =>
@@ -75,11 +101,10 @@ function stubPlatform(counts: Counts) {
           project(`soon-${i}`, "soon"),
         ),
       ];
-      return json({
-        data: onHome
-          ? data.filter((item) => !(counts.offHome ?? []).includes(item.slug))
-          : data,
-      });
+      const list = onHome
+        ? data.filter((item) => !(counts.offHome ?? []).includes(item.slug))
+        : data;
+      return json(catalogAnswer(list, searchParams));
     }
     if (url.endsWith("/v1/public/experts/count")) {
       if (counts.experts === "fail") throw new TypeError("fetch failed");
@@ -320,11 +345,39 @@ describe("029 V-3 — the Academy home composition", () => {
     ).toHaveLength(7);
   });
 
+  it("029 EARS-3, 030 EARS-12: a catalog longer than its first twelve gives the whole number and the same three projects, from reads of 1 and 3 records", async () => {
+    const fetchMock = stubPlatform({
+      ...BACKGROUND,
+      running: 15,
+      soon: 2,
+      offHome: ["running-0"],
+    });
+    const view = await renderHome();
+    expect(text(view.getByTestId("academy-expert-count-line"))).toBe(
+      "15 проектов в производстве · 12 экспертов",
+    );
+    expect(
+      Array.from(
+        view.container.querySelectorAll("[data-project-card-link]"),
+        (link) => link.getAttribute("href"),
+      ),
+    ).toEqual([
+      "/projects/running-1",
+      "/projects/running-2",
+      "/projects/running-3",
+    ]);
+    expect(
+      fetchMock.mock.calls
+        .map(([input]) => String(input).split("/v1/public/projects")[1])
+        .filter((query) => query !== undefined),
+    ).toEqual(["?limit=1", "?onHome=true&limit=3"]);
+  });
+
   it("029 EARS-3: the catalog is read once per render", async () => {
     const fetchMock = stubPlatform(BACKGROUND);
     await renderHome();
     const projectReads = fetchMock.mock.calls.filter(([input]) =>
-      String(input).endsWith("/v1/public/projects"),
+      String(input).endsWith("/v1/public/projects?limit=1"),
     );
     expect(projectReads).toHaveLength(1);
   });
@@ -514,7 +567,7 @@ describe("030 V-9 — the Academy home «Что мы делаем» block", () =
     );
     const reads = fetchMock.mock.calls.map(([input]) => String(input));
     expect(
-      reads.filter((url) => url.endsWith("/v1/public/projects?onHome=true")),
+      reads.filter((url) => url.includes("/v1/public/projects?onHome=true")),
     ).toHaveLength(1);
   });
 

@@ -12,9 +12,11 @@ import {
   CANONICAL_UUID_REGEX,
   type PublicProject,
   type PublicProjectCatalog,
-  PublicProjectCatalogQuerySchema,
   type PublicProjectResultList,
   type PublicProjectScale,
+  PublicProjectSelectionSchema,
+  PUBLIC_PROJECT_LIST,
+  type RawQueryRecord,
 } from "@ds/schemas";
 import { Authz, Public } from "../authz/index.js";
 import {
@@ -48,8 +50,9 @@ export class PublicProjectsController {
   ) {}
 
   /**
-   * EARS-8 — `GET /v1/public/projects`: the catalog cards; EARS-22 —
-   * `?onHome=true` is the home selection, any other `onHome` value `400`.
+   * EARS-8, 050 EARS-19 / EARS-20 — `GET /v1/public/projects`: the catalog on
+   * its list contract; EARS-22 — `onHome=true` is the home selection, any
+   * other `onHome` value `400`.
    */
   @Get()
   @Public()
@@ -61,21 +64,23 @@ export class PublicProjectsController {
     audit: "none",
     tests: ["EARS-8", "EARS-22"],
   })
-  catalog(
-    @Query() rawQuery: Record<string, string>,
-  ): Promise<PublicProjectCatalog> {
-    const parsed = PublicProjectCatalogQuerySchema.safeParse(rawQuery);
-    if (!parsed.success) {
+  catalog(@Query() rawQuery: RawQueryRecord): Promise<PublicProjectCatalog> {
+    const { onHome, ...listQuery } = rawQuery;
+    const selection = PublicProjectSelectionSchema.safeParse({ onHome });
+    const list = PUBLIC_PROJECT_LIST.parseQuery(listQuery);
+    if (!selection.success || !list.success) {
       throw new TaxonomyError(
         "VALIDATION_FAILED",
         "invalid catalog query",
-        parsed.error.issues.map((i) => ({
-          path: i.path.join("."),
-          message: i.message,
-        })),
+        [selection, list].flatMap(({ error }) =>
+          (error?.issues ?? []).map((i) => ({
+            path: i.path.join("."),
+            message: i.message,
+          })),
+        ),
       );
     }
-    return this.projects.catalog(parsed.data);
+    return this.projects.catalog(list.data, selection.data);
   }
 
   /** EARS-9 — `GET /v1/public/projects/scale`: the scale line. */

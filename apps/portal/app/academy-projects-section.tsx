@@ -6,9 +6,9 @@ import type { PublicProjectCatalog } from "@ds/schemas";
 /**
  * 030 EARS-12 — «Что мы делаем» on the Academy home, built from
  * `design-source/academy-home.dc.html` (block between «Кто стоит за
- * Doctor.School» and «Ближайшие эфиры»): the first three items of the home
- * selection `GET /v1/public/projects?onHome=true` (030 EARS-22) in the shared
- * project card (`FeedCard`, `kind: "project"`) and «Все проекты →» to
+ * Doctor.School» and «Ближайшие эфиры»): the home selection
+ * `GET /v1/public/projects?onHome=true` (030 EARS-22), read for its first
+ * `HOME_PROJECTS_LIMIT` items, in the shared project card (`FeedCard`, `kind: "project"`) and «Все проекты →» to
  * `/projects`. A failed read (`null`) or an empty selection — no public
  * project, or none marked «Показывать на главной» — leaves the block out.
  */
@@ -24,7 +24,7 @@ export async function ProjectsSection({
   projects: Promise<PublicProjectCatalog | null>;
 }) {
   const catalog = await projects;
-  const items = catalog?.data.slice(0, HOME_PROJECTS_LIMIT) ?? [];
+  const items = catalog?.data ?? [];
   if (items.length === 0) return null;
   return (
     <section

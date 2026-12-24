@@ -203,8 +203,15 @@ describe("030 V-9 — the /projects route", () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url.endsWith("/v1/public/projects/scale")) return json(SCALE);
-        if (url.endsWith("/v1/public/projects")) {
-          return catalog === "fail" ? json({}, 503) : json({ data: catalog });
+        if (url.endsWith("/v1/public/projects?limit=1000")) {
+          return catalog === "fail"
+            ? json({}, 503)
+            : json({
+                data: catalog,
+                total: catalog.length,
+                listTotal: catalog.length,
+                facets: { stage: [], output: [] },
+              });
         }
         return json({}, 404);
       }),

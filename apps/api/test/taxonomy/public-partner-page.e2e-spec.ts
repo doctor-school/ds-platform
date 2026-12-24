@@ -257,7 +257,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(page.total).toBe(3);
 
       const catalogue = JSON.parse(
-        (await get("/v1/public/projects")).payload,
+        (await get("/v1/public/projects?limit=1000")).payload,
       ) as { data: { slug: string }[] };
       const own = new Set(slugsOf(page));
       expect(page.data).toEqual(
@@ -500,7 +500,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         const reads = [
           `/v1/public/projects/${own.slug}`,
           `/v1/public/projects/${own.slug}/partners`,
-          "/v1/public/projects",
+          "/v1/public/projects?limit=1000",
         ];
         for (const url of reads) {
           expect((await get(url)).payload, url).toContain(title);
@@ -575,7 +575,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const page = `/v1/public/organisations/${partner.slug}`;
       const partnerOnCard = async () => {
         const { data } = PublicProjectCatalogSchema.parse(
-          await read("/v1/public/projects"),
+          await read("/v1/public/projects?limit=1000"),
         );
         return data.find((item) => item.slug === own.slug)!.investor;
       };

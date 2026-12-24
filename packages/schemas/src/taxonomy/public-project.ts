@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  createPublicListContract,
+  type PublicListQuery,
+} from "../listing/public-list.js";
 import { ProjectStageSchema, SlugSchema } from "./taxonomy.schema.js";
 
 // 030 EARS-8 / EARS-9 / EARS-13 (#3505) — the public project reads of the
@@ -44,26 +48,38 @@ export type PublicProjectCatalogItem = z.infer<
   typeof PublicProjectCatalogItemSchema
 >;
 
-/** EARS-8 — `GET /v1/public/projects`: active (running, soon) first, then completed, each in the operator's order. */
-export const PublicProjectCatalogSchema = z
-  .object({ data: z.array(PublicProjectCatalogItemSchema) })
-  .strict();
+/**
+ * EARS-8, 050 EARS-20 — `GET /v1/public/projects` on the list contract of 050:
+ * active (running, soon) first, then completed, each in the operator's order;
+ * search by title and description, the facets «Стадия» and «Результат» (slugs
+ * of the kinds of result), 12 projects first.
+ */
+export const PUBLIC_PROJECT_LIST = createPublicListContract({
+  item: PublicProjectCatalogItemSchema,
+  facets: { stage: ProjectStageSchema, output: SlugSchema },
+  first: 12,
+});
+export type PublicProjectListQuery = PublicListQuery<{
+  stage: typeof ProjectStageSchema;
+  output: typeof SlugSchema;
+}>;
+export const PublicProjectCatalogSchema = PUBLIC_PROJECT_LIST.answerSchema;
 export type PublicProjectCatalog = z.infer<typeof PublicProjectCatalogSchema>;
 
 /**
- * EARS-12 / EARS-22 — the query of `GET /v1/public/projects`. Absent `onHome`
- * is the full catalog; `onHome=true` narrows it to the projects marked
- * «Показывать на главной» (the home selection), same order and item shape.
- * Any other value of `onHome` is refused `400`.
+ * EARS-12 / EARS-22 — the one parameter `GET /v1/public/projects` takes beside
+ * {@link PUBLIC_PROJECT_LIST}: `onHome=true` narrows the whole list to the
+ * projects marked «Показывать на главной» (the home selection); any other
+ * value is refused `400`. It is no facet, so no page URL carries it.
  */
-export const PublicProjectCatalogQuerySchema = z.object({
+export const PublicProjectSelectionSchema = z.object({
   onHome: z
     .literal("true")
     .transform(() => true as const)
     .optional(),
 });
-export type PublicProjectCatalogQuery = z.infer<
-  typeof PublicProjectCatalogQuerySchema
+export type PublicProjectSelection = z.infer<
+  typeof PublicProjectSelectionSchema
 >;
 
 /** EARS-9 — `GET /v1/public/projects/scale`, computed per request. */

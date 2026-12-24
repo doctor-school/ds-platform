@@ -24,8 +24,8 @@ import { projectScaleLine } from "../academy-count-lines";
  * the 033 and 034 pages. Its states — loading, empty («Проекты готовятся»)
  * and the read error with «Повторить» — are the canvas `state` switch.
  *
- * «Показать ещё» reveals the next cards of the ONE full catalog read (the
- * read has no paging): 12 first, 12 more per press (canvas `FIRST` / `PAGE`).
+ * «Показать ещё» reveals the next cards of the ONE catalog read (the page
+ * asks for its longest extent, 1000): 12 first, 12 more per press (canvas `FIRST` / `PAGE`).
  */
 
 export const PROJECTS_PAGE_SIZE = 12;

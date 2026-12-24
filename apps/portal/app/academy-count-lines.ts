@@ -6,12 +6,18 @@ import type { PublicProjectCatalog, PublicProjectScale } from "@ds/schemas";
  * `academy-home-counts.ts`, so the client catalog imports no fetch code.
  */
 
-/** The number of catalog items at the stage `running`, or `null` when the read failed. */
+/**
+ * The number of public projects at the stage `running` — the option of the
+ * facet «Стадия», which an answer of any length carries for the whole list; no
+ * such option is no such project. `null` when the read failed.
+ */
 export function runningProjectCount(
   catalog: PublicProjectCatalog | null,
 ): number | null {
   if (catalog === null) return null;
-  return catalog.data.filter((project) => project.stage === "running").length;
+  return (
+    catalog.facets.stage.find(({ value }) => value === "running")?.count ?? 0
+  );
 }
 
 type PluralForms = readonly [one: string, few: string, many: string];

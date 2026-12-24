@@ -18,7 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function project(slug: string, stage: "running" | "soon" | "completed") {
+function project(slug: string, stage: Stage) {
   return {
     slug,
     title: slug,
@@ -29,6 +29,27 @@ function project(slug: string, stage: "running" | "soon" | "completed") {
     outputs: [],
     investor: null,
   };
+}
+
+type Stage = "running" | "soon" | "completed";
+
+/** One card of a longer catalog, with the number of its projects at each stage. */
+function catalog(
+  data: ReturnType<typeof project>[],
+  stages: Partial<Record<Stage, number>>,
+) {
+  const label = {
+    running: "Проект идёт",
+    soon: "Скоро",
+    completed: "Завершён",
+  };
+  const stage = (Object.keys(stages) as Stage[]).map((value) => ({
+    value,
+    label: label[value],
+    count: stages[value]!,
+  }));
+  const listTotal = stage.reduce((sum, { count }) => sum + count, 0);
+  return { data, total: listTotal, listTotal, facets: { stage, output: [] } };
 }
 
 function json(body: unknown, status = 200): Response {
@@ -74,19 +95,19 @@ describe("029 V-2 — the hero count lines", () => {
     expect(expertCountLine({ running: 0, experts: null })).toBeNull();
   });
 
-  it("029 EARS-3: the running count is the number of catalog items at the stage `running`; a failed catalog read gives no count", () => {
+  it("029 EARS-3: the running count is the option `running` of the stage facet, whatever part of the catalog the answer holds; no option is no project, a failed catalog read gives no count", () => {
     expect(
-      runningProjectCount({
-        data: [
-          project("a", "running"),
-          project("b", "soon"),
-          project("c", "running"),
-          project("d", "completed"),
-          project("e", "running"),
-        ],
-      }),
-    ).toBe(3);
-    expect(runningProjectCount({ data: [project("b", "soon")] })).toBe(0);
+      runningProjectCount(
+        catalog([project("b", "soon")], {
+          running: 15,
+          soon: 1,
+          completed: 2,
+        }),
+      ),
+    ).toBe(15);
+    expect(
+      runningProjectCount(catalog([project("b", "soon")], { soon: 1 })),
+    ).toBe(0);
     expect(runningProjectCount(null)).toBeNull();
   });
 
@@ -117,11 +138,10 @@ describe("029 V-2 — the hero count lines", () => {
 
 describe("029 V-2 — the three public reads, each settled on its own", () => {
   it("029 EARS-3: each read answers its value at the moment of the request, uncached", async () => {
+    const answer = catalog([project("a", "running")], { running: 1, soon: 1 });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.endsWith("/v1/public/projects")) {
-        return json({ data: [project("a", "running"), project("b", "soon")] });
-      }
+      if (url.endsWith("/v1/public/projects?limit=1")) return json(answer);
       if (url.endsWith("/v1/public/experts/count")) return json({ count: 12 });
       if (url.endsWith("/v1/public/organisations/count")) {
         return json({ count: 14 });
@@ -130,9 +150,7 @@ describe("029 V-2 — the three public reads, each settled on its own", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(readPublicProjects()).resolves.toEqual({
-      data: [project("a", "running"), project("b", "soon")],
-    });
+    await expect(readPublicProjects({ limit: 1 })).resolves.toEqual(answer);
     await expect(readPublicExpertCount()).resolves.toBe(12);
     await expect(readPublicOrganisationCount()).resolves.toBe(14);
     for (const [, init] of fetchMock.mock.calls as unknown as Array<
@@ -142,16 +160,17 @@ describe("029 V-2 — the three public reads, each settled on its own", () => {
     }
   });
 
-  it("030 EARS-12: the home selection reads GET /v1/public/projects?onHome=true, uncached", async () => {
+  it("030 EARS-12: the home selection reads GET /v1/public/projects?onHome=true with its limit, uncached", async () => {
+    const answer = catalog([project("a", "running")], { running: 1 });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
-      String(input).endsWith("/v1/public/projects?onHome=true")
-        ? json({ data: [project("a", "running")] })
+      String(input).endsWith("/v1/public/projects?onHome=true&limit=3")
+        ? json(answer)
         : json({}, 404),
     );
     vi.stubGlobal("fetch", fetchMock);
-    await expect(readPublicProjects({ onHome: true })).resolves.toEqual({
-      data: [project("a", "running")],
-    });
+    await expect(
+      readPublicProjects({ onHome: true, limit: 3 }),
+    ).resolves.toEqual(answer);
     const [, init] = fetchMock.mock.calls[0] as unknown as [
       unknown,
       RequestInit,
@@ -166,7 +185,7 @@ describe("029 V-2 — the three public reads, each settled on its own", () => {
         throw new TypeError("fetch failed");
       }),
     );
-    await expect(readPublicProjects()).resolves.toBeNull();
+    await expect(readPublicProjects({ limit: 1 })).resolves.toBeNull();
     await expect(readPublicExpertCount()).resolves.toBeNull();
     await expect(readPublicOrganisationCount()).resolves.toBeNull();
 

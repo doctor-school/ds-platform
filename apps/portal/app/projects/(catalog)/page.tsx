@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { PUBLIC_LIST_LIMIT_MAX } from "@ds/schemas";
+
 import {
   readPublicProjectScale,
   readPublicProjects,
@@ -21,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ProjectsPage() {
   const [catalog, scale] = await Promise.all([
-    readPublicProjects(),
+    readPublicProjects({ limit: PUBLIC_LIST_LIMIT_MAX }),
     readPublicProjectScale(),
   ]);
   return (

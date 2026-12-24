@@ -67,7 +67,7 @@ Given(
   'the published partner "Фарма Плюс" is the primary partner of the project "Школа кардиологии"',
   async ({ request, host }) => {
     expect(host.id).toBe("academy");
-    const response = await request.get("/v1/public/projects");
+    const response = await request.get("/v1/public/projects?limit=1000");
     expect(response.status(), "GET /v1/public/projects").toBe(200);
     const { data } = (await response.json()) as {
       data: { investor: { title: string } | null }[];

@@ -1,5 +1,14 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { DrizzleHandle, Project } from "@ds/db";
 import {
   eventProjects,
@@ -13,6 +22,14 @@ import {
   projectResults,
   projects,
 } from "@ds/db";
+import {
+  type ProjectStage,
+  ProjectStageSchema,
+  PUBLIC_LIST_FACET_OPTIONS_MAX,
+  type PublicProjectListQuery,
+  type PublicProjectSelection,
+} from "@ds/schemas";
+import { textSearchCondition } from "../common/text-search.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { ACTIVE_EVENT } from "../events/events.repository.js";
 import {
@@ -45,6 +62,17 @@ export const BROADCAST_EVENT_STATES = [
   "ended",
   "in_archive",
 ] as const;
+
+/** 050 EARS-19 — one answer of the catalog, before its cards are built. */
+export interface PublicProjectListRows {
+  rows: Project[];
+  total: number;
+  listTotal: number;
+  /** In the declared order of the stages. */
+  stageOptions: { value: ProjectStage; count: number }[];
+  /** By title. */
+  outputOptions: { value: string; label: string; count: number }[];
+}
 
 export interface PublicCatalogInvestorRow {
   projectId: string;
@@ -91,17 +119,154 @@ export function outputsByProject(
   return outputs;
 }
 
+interface OutputKindRow {
+  value: string;
+  label: string;
+  stage: ProjectStage;
+  count: number;
+}
+
+const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+
+/**
+ * 050 EARS-19 — the options of «Результат»: `count` is the projects of the
+ * picked stages, one project having one stage. The picked kinds come before
+ * the cap.
+ */
+function outputOptions(
+  kinds: readonly OutputKindRow[],
+  stages: readonly ProjectStage[],
+  picked: readonly string[],
+): PublicProjectListRows["outputOptions"] {
+  const options = new Map<
+    string,
+    PublicProjectListRows["outputOptions"][number]
+  >();
+  for (const { value, label, stage, count } of kinds) {
+    const option = options.get(value) ?? { value, label, count: 0 };
+    if (stages.length === 0 || stages.includes(stage)) option.count += count;
+    options.set(value, option);
+  }
+  const answered = new Set(
+    [...picked, ...options.keys()].slice(0, PUBLIC_LIST_FACET_OPTIONS_MAX),
+  );
+  return [...options.values()].filter(({ value }) => answered.has(value));
+}
+
+/** The projects with a result of any of the named kinds; no kind is no condition. */
+function withOutputOf(
+  db: DrizzleHandle["db"],
+  slugs: readonly string[],
+): SQL | undefined {
+  if (slugs.length === 0) return undefined;
+  return inArray(
+    projects.id,
+    db
+      .select({ id: projectResults.projectId })
+      .from(projectResults)
+      .innerJoin(
+        projectOutputKinds,
+        eq(projectOutputKinds.id, projectResults.outputKindId),
+      )
+      .where(inArray(projectOutputKinds.slug, [...slugs])),
+  );
+}
+
 @Injectable()
 export class PublicProjectsRepository {
   constructor(@Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"]) {}
 
-  /** EARS-8 — the public projects, active stages first, then the operator's order. */
-  listCatalog(options: { onHome?: boolean } = {}): Promise<Project[]> {
-    // 030 EARS-22 — the home selection narrows the same predicate to the
-    // projects marked «Показывать на главной»; order and shape unchanged.
-    return this.inCatalogOrder(
-      options.onHome ? eq(projects.showOnHome, true) : undefined,
+  /**
+   * EARS-8, 050 EARS-20 — the catalog: the first `limit` matches, active stages
+   * first, then the operator's order; both totals; the options of «Стадия» and
+   * «Результат». `onHome` (EARS-22) narrows the whole list, so the totals and
+   * the options are counted under it too.
+   */
+  async listCatalog(
+    query: PublicProjectListQuery,
+    { onHome }: PublicProjectSelection,
+  ): Promise<PublicProjectListRows> {
+    const list = and(
+      projectPubliclyVisible,
+      onHome ? eq(projects.showOnHome, true) : undefined,
+    )!;
+    const search = textSearchCondition(
+      [projects.title, projects.description],
+      query.q,
     );
+    const kinds = await this.outputKindsByStage(list, search);
+    // A picked value that is no option of the list is ignored (050 EARS-10).
+    // A public project has a result, so `kinds` names every stage of the list.
+    const stages = query.stage.filter((stage) =>
+      kinds.some((kind) => kind.stage === stage),
+    );
+    const outputs = query.output.filter((slug) =>
+      kinds.some((kind) => kind.value === slug),
+    );
+    const matchesButStage = and(search, withOutputOf(this.db, outputs));
+    const [rows, byStage] = await Promise.all([
+      this.inCatalogOrder(
+        and(
+          list,
+          matchesButStage,
+          stages.length > 0 ? inArray(projects.stage, stages) : undefined,
+        ),
+      ).limit(query.limit),
+      this.db
+        .select({
+          value: projects.stage,
+          listed: count(),
+          count: matchesButStage
+            ? sql<number>`(count(*) FILTER (WHERE ${matchesButStage}))::int`
+            : count(),
+        })
+        .from(projects)
+        .where(list)
+        .groupBy(projects.stage),
+    ]);
+    const picked = byStage.filter(
+      ({ value }) => stages.length === 0 || stages.includes(value),
+    );
+    return {
+      rows,
+      total: sum(picked.map((stage) => stage.count)),
+      listTotal: sum(byStage.map((stage) => stage.listed)),
+      stageOptions: ProjectStageSchema.options.flatMap((value) =>
+        byStage
+          .filter((stage) => stage.value === value)
+          .map((stage) => ({ value, count: stage.count })),
+      ),
+      outputOptions: outputOptions(kinds, stages, outputs),
+    };
+  }
+
+  /**
+   * 050 EARS-4 — the kinds of result the projects of the list declare, by
+   * title, each split by stage with its projects under the search. A retired
+   * kind stays while a project declares it: the card names it too.
+   */
+  private outputKindsByStage(
+    list: SQL,
+    search: SQL | undefined,
+  ): Promise<OutputKindRow[]> {
+    return this.db
+      .select({
+        value: projectOutputKinds.slug,
+        label: projectOutputKinds.title,
+        stage: projects.stage,
+        count: search
+          ? sql<number>`(count(DISTINCT ${projects.id}) FILTER (WHERE ${search}))::int`
+          : sql<number>`count(DISTINCT ${projects.id})::int`,
+      })
+      .from(projectResults)
+      .innerJoin(
+        projectOutputKinds,
+        eq(projectOutputKinds.id, projectResults.outputKindId),
+      )
+      .innerJoin(projects, eq(projects.id, projectResults.projectId))
+      .where(list)
+      .groupBy(projectOutputKinds.id, projects.stage)
+      .orderBy(asc(projectOutputKinds.title), asc(projectOutputKinds.slug));
   }
 
   /** 032 EARS-17 — the first `limit` public projects of an organisation, and how many it has. */

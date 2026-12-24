@@ -160,7 +160,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     }
 
     /** `ids` with `mine` placed, in that order, where `mine` used to sit. */
-    function reorder(ids: readonly string[], mine: readonly string[]): string[] {
+    function reorder(
+      ids: readonly string[],
+      mine: readonly string[],
+    ): string[] {
       const slots = new Set(mine);
       const queue = [...mine];
       return ids.map((id) => (slots.has(id) ? queue.shift()! : id));
@@ -184,7 +187,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     async function catalogSlugs(query = ""): Promise<string[]> {
       const res = await app.inject({
         method: "GET",
-        url: `/v1/public/projects${query}`,
+        url: `/v1/public/projects?limit=1000${query}`,
         headers: { ...device },
       });
       expect(res.statusCode, res.payload).toBe(200);
@@ -315,7 +318,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const slugOf = new Map([a, b, c].map((p) => [p.id, p.slug]));
       const wantedSlugs = wanted.map((id) => slugOf.get(id)!);
       expect(relative(await catalogSlugs(), wantedSlugs)).toEqual(wantedSlugs);
-      expect(relative(await catalogSlugs("?onHome=true"), wantedSlugs)).toEqual(
+      expect(relative(await catalogSlugs("&onHome=true"), wantedSlugs)).toEqual(
         wantedSlugs,
       );
     });

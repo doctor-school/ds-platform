@@ -149,9 +149,8 @@ async function readSpecialties(
 }
 
 /**
- * EARS-21 — the first item of the 030 public catalog read (030 EARS-8: the
- * plain `GET /v1/public/projects`, not the home selection), read at the
- * request like the catalog page, so a publish, retire or reorder shows on the
+ * EARS-21 — the first item of the 030 public catalog read (030 EARS-8:
+ * `GET /v1/public/projects`, not the home selection), read at the request like the catalog page, so a publish, retire or reorder shows on the
  * next visit. An empty catalog or any failed read is `null`: the block keeps
  * its link and shows no card.
  */
@@ -159,9 +158,10 @@ async function readFirstProject(
   fetchImpl: typeof fetch,
 ): Promise<PublicProjectCatalogItem | null> {
   try {
-    const res = await fetchImpl(`${serverApiBase()}/v1/public/projects`, {
-      cache: "no-store",
-    });
+    const res = await fetchImpl(
+      `${serverApiBase()}/v1/public/projects?limit=1`,
+      { cache: "no-store" },
+    );
     if (!res.ok) return null;
     const parsed = PublicProjectCatalogSchema.safeParse(await res.json());
     return parsed.success ? (parsed.data.data[0] ?? null) : null;

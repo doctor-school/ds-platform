@@ -179,35 +179,45 @@ const CATALOG_ITEM = {
   outputs: [],
   investor: null,
 };
-const SECOND_ITEM = { ...CATALOG_ITEM, slug: "vtoroy", title: "Второй" };
+const catalog = (data: object[]) => ({
+  data,
+  total: 14,
+  listTotal: 14,
+  facets: {
+    stage: [{ value: "running", label: "Проект идёт", count: 14 }],
+    output: [],
+  },
+});
 
 describe("ApplyRoute — the projects of «Пока не готовы?»", () => {
   const catalogAnswer = (answer: () => Promise<Response>) =>
     fetchImpl.mockImplementation(async (input) =>
-      String(input).endsWith("/v1/public/projects")
+      String(input).endsWith("/v1/public/projects?limit=1")
         ? answer()
         : new Response("{}", { status: 404 }),
     );
 
   beforeEach(() => resolveServerAuth.mockResolvedValue({ status: "guest" }));
 
-  it("033 EARS-21: the page gets /projects and the first item of the plain catalog read, never the home selection", async () => {
+  it("033 EARS-21: the page gets /projects and the first item of the catalog read with limit=1, never the home selection", async () => {
     catalogAnswer(
       async () =>
-        new Response(JSON.stringify({ data: [CATALOG_ITEM, SECOND_ITEM] }), {
+        new Response(JSON.stringify(catalog([CATALOG_ITEM])), {
           status: 200,
         }),
     );
     const props = page(await ApplyRoute({ config: CONFIG, fetchImpl }));
     expect(props.projects).toEqual({ href: "/projects", first: CATALOG_ITEM });
     const urls = fetchImpl.mock.calls.map(([u]) => String(u));
-    expect(urls.some((u) => u.endsWith("/v1/public/projects"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/v1/public/projects?limit=1"))).toBe(
+      true,
+    );
     expect(urls.some((u) => u.includes("onHome"))).toBe(false);
   });
 
   it("033 EARS-21: an empty catalog gives no first project", async () => {
     catalogAnswer(
-      async () => new Response(JSON.stringify({ data: [] }), { status: 200 }),
+      async () => new Response(JSON.stringify(catalog([])), { status: 200 }),
     );
     const props = page(await ApplyRoute({ config: CONFIG, fetchImpl }));
     expect(props.projects).toEqual({ href: "/projects", first: null });

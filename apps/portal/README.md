@@ -51,7 +51,8 @@ composition built from the owner-approved `design-source/academy-home.dc.html`
 canvas: the host-only hero, «Кто мы» and persona entries, plus the mounted owner
 blocks — the shared `EventsFeed` of `@ds/events-storefront/feed` (`limit: 3`)
 and the 048 materials rail (`app/materials-feed-section.tsx`). The hero's count
-lines (`app/academy-home-counts.ts`) read `GET /v1/public/projects`,
+lines (`app/academy-home-counts.ts`) read `GET /v1/public/projects?limit=1`
+(the number is the `running` option of its stage facet),
 `GET /v1/public/experts/count` and `GET /v1/public/organisations/count` per
 request, each settled on its own: a failed or zero read drops only its own
 segment. The home carries no fixture data and no form; its expert entries lead

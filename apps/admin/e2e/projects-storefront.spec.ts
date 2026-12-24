@@ -13,7 +13,7 @@ import { withNoPublicProject } from "./support/project-page";
  * - EARS-5 / EARS-8 / EARS-10 / EARS-11 — «Проекты» in the Academy navigation
  *   opens the catalog; the cards follow the operator's order with «Завершён»
  *   last, carry their stage badge, outputs line or stage note and investor
- *   line, and «Показать ещё» reveals the rest of the same read.
+ *   line, and «Показать ещё» reads the next ones.
  * - EARS-9 / EARS-10 — the header's scale line in Russian plural forms.
  * - EARS-12 — the home block shows the first three catalog cards, and
  *   «Все проекты →» opens the catalog.
@@ -25,7 +25,7 @@ import { withNoPublicProject } from "./support/project-page";
  * EARS-19 (the doctor storefront's not-found page for `/projects`) runs live
  * in the 030 BDD original «The doctor storefront has no projects»
  * (`packages/e2e/steps/public-project-refusals.steps.ts`); the read-error
- * state is unit-pinned (`apps/portal/app/projects/projects-catalog.test.tsx`).
+ * state is unit-pinned (`apps/portal/app/projects/(catalog)/page.test.tsx`).
  * The empty catalog takes the projects of the run's OWN database off the site
  * and publishes them again; the shared `ds_dev` is refused.
  *
@@ -296,9 +296,10 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
       `/projects/${seeded.running.slug}`,
     ]);
 
-    // «Показать ещё» reveals the rest of the same read; «Завершён» comes last
-    // of the running and soon projects.
-    await page.getByRole("button", { name: "Показать ещё" }).click();
+    // «Показать ещё» reads the next ones; «Завершён» comes last of the running
+    // and soon projects.
+    await page.getByRole("link", { name: "Показать ещё" }).click();
+    await expect(page).toHaveURL(`${PORTAL}/projects?count=24`);
     const all = await cardHrefs(page);
     expect(all.length).toBeGreaterThan(12);
     const completedAt = all.indexOf(`/projects/${seeded.completed.slug}`);

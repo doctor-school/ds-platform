@@ -7,7 +7,7 @@
 // on request, the published-experts read `GET /v1/public/experts` of the home
 // and of the experts catalogue; and the reads of one expert page (031) and of
 // two partner pages and of the partners catalogue (032), each of which a spec can
-// make fail.
+// make fail; and, on request, the list of the projects catalogue (030).
 //
 // Three values of the session cookie stand for one that is not good: `ended`
 // (every read answers 401), `no-role` (the session is valid, and the signed-in
@@ -161,6 +161,54 @@ const EVENT_COUNTS = {
   counts: LISTED_PARTNERS.map(({ slug }) => ({ slug, eventCount: 1 })),
 };
 
+/**
+ * 030 EARS-10, 050 EARS-20 (#4824) — the list of the projects catalogue. `PUT
+ * /__projects-catalogue/<state>` switches it, and the search narrows it by title
+ * and description; `DELETE` drops the connection again (the FAILED state). The
+ * reads of the home and of «Подать заявку» are never answered here, so that
+ * their spec files can run at once: they ask for `onHome` or for one project.
+ */
+const LISTED_PROJECTS = [
+  {
+    ...PARTNERS["double-partner"].projects.data[0],
+    description: "Разборы случаев с амбулаторного приёма.",
+  },
+  {
+    slug: "double-project-soon",
+    title: "Клуб хирургов",
+    description: null,
+    coverUrl: null,
+    stage: "soon",
+    stageNote: "идёт набор команды",
+    outputs: ["Курс"],
+    investor: null,
+  },
+];
+const PROJECTS_CATALOGUE = {
+  empty: {
+    data: [],
+    total: 0,
+    listTotal: 0,
+    facets: { stage: [], output: [] },
+  },
+  list: {
+    data: LISTED_PROJECTS,
+    total: 2,
+    listTotal: 2,
+    facets: {
+      stage: [
+        { value: "running", label: "Проект идёт", count: 1 },
+        { value: "soon", label: "Скоро", count: 1 },
+      ],
+      output: [
+        { value: "kurs", label: "Курс", count: 1 },
+        { value: "shkola", label: "Школа", count: 1 },
+      ],
+    },
+  },
+};
+let projectsCatalogue = null;
+
 /** The answer of one read of a partner page, or `null` for any other path. */
 function partnerAnswer(pathname, session) {
   if (pathname === "/v1/organisations/event-counts") {
@@ -283,6 +331,28 @@ createServer((req, res) => {
       title.toLowerCase().includes(word),
     );
     return json(res, 200, { ...partnersCatalogue, data, total: data.length });
+  }
+  const projectsState = /^\/__projects-catalogue\/(empty|list)$/.exec(
+    url.pathname,
+  );
+  if (projectsState) {
+    projectsCatalogue =
+      req.method === "PUT" ? PROJECTS_CATALOGUE[projectsState[1]] : null;
+    return json(res, 200, {
+      state: projectsCatalogue ? projectsState[1] : null,
+    });
+  }
+  if (
+    url.pathname === "/v1/public/projects" &&
+    projectsCatalogue &&
+    !url.searchParams.has("onHome") &&
+    url.searchParams.get("limit") !== "1"
+  ) {
+    const word = (url.searchParams.get("q") ?? "").toLowerCase();
+    const data = projectsCatalogue.data.filter(({ title, description }) =>
+      `${title} ${description ?? ""}`.toLowerCase().includes(word),
+    );
+    return json(res, 200, { ...projectsCatalogue, data, total: data.length });
   }
   const answer = partnerAnswer(url.pathname, session);
   if (answer) {

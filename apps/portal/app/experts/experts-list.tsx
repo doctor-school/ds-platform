@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import NextLink from "next/link";
 import {
   ActionPlate,
@@ -10,6 +10,7 @@ import { expertPath } from "@ds/events-storefront/host-config";
 import { type ListSettings, formatCount } from "@ds/listing/model";
 import type { PublicExpertListItem } from "@ds/schemas";
 
+import { CardLink } from "../card-link";
 import { CatalogueFrame } from "../catalogue-frame";
 import { ACADEMY_EXPERT_PAGE } from "../../lib/events-storefront.host-config";
 
@@ -34,15 +35,6 @@ const EXPERTS_NOUN = { one: "эксперт", few: "эксперта", many: "э
 /** «62 эксперта» — the whole community, whatever is searched for (031 D6). */
 export const expertsTotal = (total: number): string =>
   formatCount(total, EXPERTS_NOUN);
-
-/**
- * The router's link of a card: «назад» then returns to the same place in the
- * list. Without prefetch — a screen of cards would ask for every page on it.
- */
-export function ExpertLink(props: ComponentProps<"a">) {
-  const { href = "", ...rest } = props;
-  return <NextLink {...rest} href={href} prefetch={false} />;
-}
 
 export const EXPERTS_LIST: ListSettings<PublicExpertListItem> = {
   path: EXPERTS_PATH,
@@ -70,7 +62,7 @@ export const EXPERTS_LIST: ListSettings<PublicExpertListItem> = {
   renderItem: (expert) => (
     <ExpertCard
       href={expertPath(ACADEMY_EXPERT_PAGE, expert.slug)}
-      linkComponent={ExpertLink}
+      linkComponent={CardLink}
       name={expert.name}
       role={expert.professionalRole}
       credentials={expert.credentials}

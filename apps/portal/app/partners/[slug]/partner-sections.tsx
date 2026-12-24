@@ -33,7 +33,7 @@ import {
 import { readSiblingOrigin } from "@ds/storefront-shell/sibling-origin";
 
 import { ACADEMY_EXPERT_PAGE } from "../../../lib/events-storefront.host-config";
-import { ExpertLink } from "../../experts/experts-list";
+import { CardLink } from "../../card-link";
 
 /**
  * 032 EARS-17, EARS-18, EARS-31 (#5006) — the projects and the experts of the
@@ -94,7 +94,7 @@ const EXPERTS = {
     card: (
       <ExpertCard
         href={expertPath(ACADEMY_EXPERT_PAGE, expert.slug)}
-        linkComponent={ExpertLink}
+        linkComponent={CardLink}
         name={expert.name}
         role={expert.professionalRole}
         credentials={expert.credentials}

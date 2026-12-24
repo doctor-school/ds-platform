@@ -245,10 +245,21 @@ export interface FeedCardProps {
    * `assets/ds-logo-icon.svg`); host-supplied like every brand asset.
    */
   logo?: React.ReactNode;
+  /**
+   * The link element of the host's router for both links of a project card; a
+   * plain `<a>` without it.
+   */
+  linkComponent?: React.ElementType<React.ComponentProps<"a">> | undefined;
   className?: string | undefined;
 }
 
-export function FeedCard({ card, now, logo, className }: FeedCardProps) {
+export function FeedCard({
+  card,
+  now,
+  logo,
+  linkComponent,
+  className,
+}: FeedCardProps) {
   if (card.kind === "content") {
     return <FeedContentCard card={card} className={className} />;
   }
@@ -256,7 +267,13 @@ export function FeedCard({ card, now, logo, className }: FeedCardProps) {
     return <FeedContentRow card={card} className={className} />;
   }
   if (card.kind === "project") {
-    return <FeedProjectCard card={card} className={className} />;
+    return (
+      <FeedProjectCard
+        card={card}
+        linkComponent={linkComponent}
+        className={className}
+      />
+    );
   }
   const link = cn(
     "relative block text-inherit no-underline shadow-lg transition-shadow duration-150 hover:shadow-md focus-visible:shadow-focus focus-visible:outline-none",
@@ -563,9 +580,11 @@ function FeedContentRow({
  */
 function FeedProjectCard({
   card,
+  linkComponent: CardLink = "a",
   className,
 }: {
   card: FeedProjectCardData;
+  linkComponent: FeedCardProps["linkComponent"];
   className?: string | undefined;
 }) {
   const copy = FEED_CARD_COPY.project;
@@ -613,13 +632,13 @@ function FeedProjectCard({
         >
           {/* A block: inside an inline link the browser breaks and hyphenates
               the balanced lines differently than those of the bare title. */}
-          <a
+          <CardLink
             href={card.href}
             data-project-card-link=""
             className="block text-inherit no-underline after:absolute after:-inset-0.5 focus-visible:outline-none"
           >
             {card.title}
-          </a>
+          </CardLink>
         </div>
         {card.description ? (
           <div className="line-clamp-3 text-chip leading-prose text-muted-foreground">
@@ -652,13 +671,13 @@ function FeedProjectCard({
                   <span className="flex-none whitespace-pre">
                     {copy.partner("")}
                   </span>
-                  <a
+                  <CardLink
                     href={card.partnerHref}
                     data-project-card-partner=""
                     className="relative -my-1 truncate py-1 text-inherit no-underline hover:text-primary-action hover:underline hover:underline-offset-4 focus-visible:shadow-focus focus-visible:outline-none"
                   >
                     {card.partnerName}
-                  </a>
+                  </CardLink>
                 </span>
               ) : (
                 <span className="truncate text-eyebrow font-extrabold tracking-micro text-muted-foreground uppercase">

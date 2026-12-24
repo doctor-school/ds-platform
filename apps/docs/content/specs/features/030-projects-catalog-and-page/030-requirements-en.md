@@ -163,9 +163,9 @@ Each Issue is a sub-issue of #1800 and ships its UI with its backend; slices and
 
 > **Status:** the catalog is live in production, so this is an amendment of «Out of scope», EARS-8 and EARS-10 (AGENTS.md §6). The RU twin is [`030-requirements-ru.md`](./030-requirements-ru.md) → «Amendment — 2026-12-15». The live behaviour changes with slice S2 of [050](../050-list-module/050-requirements-en.md), which closes REQ-138 for this catalog.
 
-**What changes.** The catalog gets search by title and description and the facets «Стадия» and «Результат» from the list module (050 EARS-20). `GET /v1/public/projects` takes `q`, the facets and `limit` and answers the matching cards, their total and the options of the facets (050 EARS-19); the rest of the catalog is read by «Показать ещё» with the state in the URL, not revealed from one full read.
+**What changes.** The catalog gets search by title and description and the facets «Стадия» and «Результат» from the list module (050 EARS-20). `GET /v1/public/projects` takes `q`, the facets and `limit` and answers the matching cards, their total and the options of the facets (050 EARS-19); the rest of the catalog is read by «Показать ещё» with the state in the URL, not revealed from one full read. A failed read is told by the plate of the module with «Повторить» (050 EARS-15), and a search that finds nothing by its no-match message (050 EARS-14); the closing invitation stands under both.
 
-**What does not change.** The order of EARS-8 and its item, the card of EARS-11, the steps of twelve, the scale line, which counts all public projects whatever is filtered, the empty and error states, the closing invitation and the home selection of EARS-22.
+**What does not change.** The order of EARS-8 and its item, the card of EARS-11, the steps of twelve, the scale line, which counts all public projects whatever is filtered, the empty state, the closing invitation and the home selection of EARS-22.
 
 ## Amendment — 2026-12-23 — organization names lead to the partner page (source: [#1823](https://github.com/doctor-school/ds-platform/issues/1823), owner decision 2026-12-23)
 

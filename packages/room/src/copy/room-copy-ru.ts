@@ -3,7 +3,7 @@ import type { RoomCopy, RoomCopyStrings } from "./room-copy";
 /**
  * 006 EARS-10 — the room's default RU copy (wave-4 gate row 24).
  *
- * The room paints 48 strings (44 room + 4 validation); 47 are the same on both
+ * The room paints 49 strings (45 room + 4 validation); 48 are the same on both
  * storefronts, and the one host value is the brand-home label, which pairs
  * with the brand-home TARGET of the host's route
  * table (row 22) — «На страницу эфиров» → `/webinars` on the Academy,
@@ -24,6 +24,7 @@ export const ROOM_COPY_RU = {
   exit: "Выйти из комнаты",
   themeToggle: "Переключить тему",
   onAir: "Идёт эфир",
+  notStarted: "Эфир не начался",
   chatTab: "Чат",
   infoTab: "О эфире",
   chatHeading: "Чат эфира",
@@ -106,8 +107,8 @@ function ruPlural(
 }
 
 /**
- * The four parameterised members of {@link RoomCopy} (D22), in RU. Their output
- * is exactly what the Academy ICU messages produced: `#` grouped by the locale,
+ * The parameterised members of {@link RoomCopy} (D22), in RU. The
+ * counts are formatted the way ICU messages do it: `#` grouped by the locale,
  * the `{minutes}` simple argument interpolated as-is.
  */
 export const ROOM_FORMATTERS_RU = {
@@ -118,6 +119,10 @@ export const ROOM_FORMATTERS_RU = {
       many: "врачей в комнате",
     }),
   liveDuration: (minutes: number): string => `· ${minutes} мин`,
+  startsAt: (time: string): string => `Начало в ${time}`,
+  startsAtShort: (time: string): string => `В ${time}`,
+  programBefore: (time: string): string =>
+    `Эфир начнётся в ${time}. Плеер и чат обновляются автоматически — обновлять страницу не нужно.`,
   avatarLabel: (name: string): string => `Ваш профиль: ${name}`,
   chatUnread: (count: number): string =>
     ruPlural(count, {
@@ -127,7 +132,13 @@ export const ROOM_FORMATTERS_RU = {
     }),
 } satisfies Pick<
   RoomCopy,
-  "presenceCount" | "liveDuration" | "avatarLabel" | "chatUnread"
+  | "presenceCount"
+  | "liveDuration"
+  | "startsAt"
+  | "startsAtShort"
+  | "programBefore"
+  | "avatarLabel"
+  | "chatUnread"
 >;
 
 /** The one host value of the room copy (row 24). */
@@ -138,7 +149,7 @@ export interface RoomCopyHostValues {
 
 /**
  * The full RU {@link RoomCopy}: the default strings with the host's brand-home
- * label, plus the four formatters. Functions inside — build it on the client.
+ * label, plus the formatters. Functions inside — build it on the client.
  */
 export function roomCopyRu(host: RoomCopyHostValues): RoomCopy {
   return { ...ROOM_COPY_RU, brandHome: host.brandHome, ...ROOM_FORMATTERS_RU };

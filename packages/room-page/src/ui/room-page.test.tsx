@@ -61,6 +61,8 @@ const GRANT = { roomUrl: "https://example.test/room" };
 const EVENT = {
   school: "Школа кардиологии",
   title: "Аритмии",
+  startsAt: "2026-12-24T16:00:00.000Z",
+  format: "online",
   speakers: [{ name: "А. Иванов" }, { name: "Б. Петрова" }],
 };
 
@@ -98,6 +100,7 @@ beforeEach(() => {
   vi.stubEnv("API_PROXY_TARGET", "http://api.test/");
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -149,7 +152,8 @@ describe("006 EARS-2 / EARS-14: a granted doctor gets the room, or the name prom
     );
   });
 
-  it("006 EARS-2: a granted doctor with a saved name gets the room with the host's copy, links and event context", async () => {
+  it("006 EARS-2 / EARS-10: a granted doctor with a saved name gets the room with the host's copy, links, event context and schedule", async () => {
+    vi.setSystemTime("2026-12-24T15:20:00.000Z");
     signedIn();
     fetchMock
       .mockResolvedValueOnce(respond(200, GRANT))
@@ -164,6 +168,9 @@ describe("006 EARS-2 / EARS-14: a granted doctor gets the room, or the name prom
         title: "Аритмии",
         speakers: "А. Иванов · Б. Петрова",
       },
+      startsAt: EVENT.startsAt,
+      participationFormat: "online",
+      renderedAt: "2026-12-24T15:20:00.000Z",
       copy: { ...ROOM_COPY_RU, brandHome: "На страницу эфиров" },
       routes: {
         brandHome: "/webinars",

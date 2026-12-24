@@ -13,9 +13,10 @@
  *   may pass across the RSC boundary (D14), so a host's server page passes the
  *   package default `ROOM_COPY_RU` (`./room-copy-ru`), with only its `brandHome`
  *   label overridden, to its `"use client"` wrapper untouched.
- * - {@link RoomCopy} — `RoomCopyStrings` plus the four ICU-parameterised values,
+ * - {@link RoomCopy} — `RoomCopyStrings` plus the ICU-parameterised values,
  *   which are FUNCTIONS because their arguments are live client state (a presence
- *   push, an unread tally, the elapsed live minutes, the doctor's own name). They
+ *   push, an unread tally, the elapsed live minutes, the start in the viewer's
+ *   zone, the doctor's own name). They
  *   cannot be pre-rendered server-side, and a function cannot cross the RSC
  *   boundary — so the host's client wrapper adds them (`ROOM_FORMATTERS_RU`).
  *
@@ -70,6 +71,8 @@ export interface RoomCopyStrings {
   themeToggle: string;
   // Room body (EARS-2 / EARS-9 / EARS-11 / EARS-18).
   onAir: string;
+  /** The mobile eyebrow before the scheduled start (EARS-10). */
+  notStarted: string;
   chatTab: string;
   infoTab: string;
   chatHeading: string;
@@ -125,13 +128,19 @@ export interface RoomCopyStrings {
 
 /**
  * The FULL copy contract the room composition consumes — the strings plus the
- * four ICU-parameterised values as callbacks (D22).
+ * ICU-parameterised values as callbacks (D22).
  */
 export interface RoomCopy extends RoomCopyStrings {
   /** «N врачей в комнате» — Russian plural over the live presence aggregate. */
   presenceCount: (count: number) => string;
-  /** «· N мин» — elapsed minutes since the real go-live instant. */
+  /** «· N мин» — whole minutes since the scheduled start (EARS-10). */
   liveDuration: (minutes: number) => string;
+  /** «Начало в 19:00 МСК» — the pill before the scheduled start (EARS-10). */
+  startsAt: (time: string) => string;
+  /** The same on a narrow header, where the full wording does not fit. */
+  startsAtShort: (time: string) => string;
+  /** The «О эфире» text before the scheduled start, in place of `programNow` (EARS-10). */
+  programBefore: (time: string) => string;
   /** «Ваш профиль: <name>» — the host renders it inside `userCluster`. */
   avatarLabel: (name: string) => string;
   /** «N новых сообщений» — the collapsed-chat unread tally. */
@@ -151,6 +160,7 @@ export const ROOM_COPY_KEYS = [
   "exit",
   "themeToggle",
   "onAir",
+  "notStarted",
   "chatTab",
   "infoTab",
   "chatHeading",
@@ -198,10 +208,13 @@ export const ROOM_COPY_KEYS = [
   "errors.fallback",
 ] as const;
 
-/** The four ICU-parameterised members of {@link RoomCopy} (D22). */
+/** The ICU-parameterised members of {@link RoomCopy} (D22). */
 export const ROOM_COPY_CALLBACK_KEYS = [
   "presenceCount",
   "liveDuration",
+  "startsAt",
+  "startsAtShort",
+  "programBefore",
   "avatarLabel",
   "chatUnread",
 ] as const;

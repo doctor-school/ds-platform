@@ -1,11 +1,19 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { RoomChatCredential, RoomConfig } from "@ds/schemas";
 import {
   PLAYER_MAX_AUTO_RETRIES,
   PLAYER_RETRY_DELAY_MS,
   ROOM_STATUS_PROBE_WAIT_MS,
 } from "./model/room-player-state";
+import { roomCopyRu } from "./copy/room-copy-ru";
 import { RoomShell } from "./room-shell";
 import type { RoomContext, RoomCopy, RoomRoutes } from "./types";
 
@@ -72,12 +80,19 @@ const config = {
   chat,
 } as unknown as RoomConfig;
 
+const schedule = {
+  startsAt: "2026-07-23T16:00:00.000Z",
+  startTime: "19:00 МСК",
+  renderedAt: "2026-07-23T16:24:00.000Z",
+};
+
 const copy: RoomCopy = {
   liveBadge: "В эфире",
   brandHome: "К списку эфиров",
   exit: "Выйти",
   themeToggle: "Переключить тему",
   onAir: "Идёт эфир",
+  notStarted: "Эфир не начался",
   chatTab: "Чат",
   infoTab: "О эфире",
   chatHeading: "Чат эфира",
@@ -129,6 +144,9 @@ const copy: RoomCopy = {
   },
   presenceCount: (count) => `${count} врачей в комнате`,
   liveDuration: (minutes) => ` · ${minutes} мин`,
+  startsAt: (time) => `Начало в ${time}`,
+  startsAtShort: (time) => `В ${time}`,
+  programBefore: (time) => `Эфир начнётся в ${time}`,
   avatarLabel: (name) => `Ваш профиль: ${name}`,
   chatUnread: (count) => `${count} новых сообщений`,
 };
@@ -163,6 +181,7 @@ describe("006 EARS-11 the viewport-bounded room shell", () => {
         slug="hsn-therapy"
         config={config}
         context={context}
+        {...schedule}
         displayName="Иван Петров"
         copy={copy}
         routes={routes}
@@ -248,6 +267,7 @@ describe("006 EARS-7 the close reaches every region of the mounted shell", () =>
         slug="hsn-therapy"
         config={config}
         context={context}
+        {...schedule}
         displayName="Иван Петров"
         copy={copy}
         routes={routes}
@@ -347,12 +367,38 @@ describe("006 EARS-19 the withheld count is absent from the room", () => {
     vi.restoreAllMocks();
   });
 
+  it("006 EARS-10: a room opened late still counts from the scheduled start, not from the grant's liveAt", () => {
+    const start = Date.now() - 12 * 60_000;
+    render(
+      <RoomShell
+        slug="hsn-therapy"
+        config={
+          {
+            ...config,
+            liveAt: new Date(start + 10 * 60_000).toISOString(),
+          } as unknown as RoomConfig
+        }
+        context={context}
+        startsAt={new Date(start).toISOString()}
+        startTime="19:00 МСК"
+        renderedAt={new Date().toISOString()}
+        displayName="Иван Петров"
+        copy={copy}
+        routes={routes}
+      />,
+    );
+    expect(screen.getByTestId("room-live-duration")).toHaveTextContent(
+      "· 12 мин",
+    );
+  });
+
   it("006 EARS-19: a null presenceCount renders no header count and no chat-heading count", () => {
     render(
       <RoomShell
         slug="hsn-therapy"
         config={{ ...config, presenceCount: null } as unknown as RoomConfig}
         context={context}
+        {...schedule}
         displayName="Иван Петров"
         copy={copy}
         routes={routes}
@@ -500,6 +546,7 @@ describe("006 EARS-7 a player failure re-probes the room status", () => {
         slug="hsn-therapy"
         config={youtubeConfig}
         context={context}
+        {...schedule}
         displayName="Иван Петров"
         copy={copy}
         routes={routes}
@@ -684,4 +731,118 @@ describe("006 EARS-7 a player failure re-probes the room status", () => {
     expect(screen.queryByTestId("room-player-ended")).toBeNull();
     expect(screen.getByTestId("room-player-failure")).toBeInTheDocument();
   });
+});
+
+/**
+ * 006 EARS-10 (#4984) — every live claim of the room follows ONE clock: the header
+ * pill, the player badge, the mobile eyebrow and the «О эфире» text.
+ */
+describe("006 EARS-10 no part of the room claims a broadcast before its start", () => {
+  const START = Date.parse("2026-12-24T16:00:00.000Z");
+  const LIVE_CLAIM = /В эфире|Идёт эфир|Эфир идёт/u;
+  const ru = roomCopyRu({ brandHome: "На главную" });
+
+  function mount(offsetMinutes: number, answer?: () => Promise<Response>) {
+    vi.setSystemTime(START + offsetMinutes * 60_000);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: unknown) =>
+        answer && String(input).includes("/heartbeat")
+          ? answer()
+          : ({ ok: true, json: async () => ({}) } as unknown as Response),
+      ),
+    );
+    return render(
+      <RoomShell
+        slug="hsn-therapy"
+        config={config}
+        context={context}
+        startsAt={new Date(START).toISOString()}
+        startTime="19:00 МСК"
+        renderedAt={new Date().toISOString()}
+        displayName="Иван Петров"
+        copy={ru}
+        routes={routes}
+      />,
+    );
+  }
+
+  /** The «О эфире» text lives in its mobile tab. */
+  const openInfoTab = () =>
+    fireEvent.click(screen.getByRole("button", { name: ru.infoTab }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("006 EARS-10: before the start nothing says the broadcast is on; the eyebrow and the tab text say it has not begun", () => {
+    const { container } = mount(-40);
+    openInfoTab();
+    expect(container.textContent).not.toMatch(LIVE_CLAIM);
+    expect(container.querySelector("iframe")).not.toBeNull();
+    expect(screen.getByText("Эфир не начался")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Эфир начнётся в 19:00 МСК. Плеер и чат обновляются автоматически — обновлять страницу не нужно.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("006 EARS-10: at the start all of them turn live on one tick, without remounting the player", () => {
+    const { container } = mount(-1);
+    openInfoTab();
+    const player = container.querySelector("iframe");
+    act(() => vi.advanceTimersByTime(45_000));
+    expect(container.textContent).not.toMatch(LIVE_CLAIM);
+
+    act(() => vi.advanceTimersByTime(15_000));
+    // The header pill and the player badge.
+    expect(screen.getAllByText(ru.liveBadge)).toHaveLength(2);
+    expect(screen.getByText(ru.onAir)).toBeInTheDocument();
+    expect(screen.getByText(ru.programNow)).toBeInTheDocument();
+    expect(screen.queryByText(ru.notStarted)).toBeNull();
+    expect(container.querySelector("iframe")).toBe(player);
+  });
+
+  it.each([-40, 5])(
+    "006 EARS-7: the ended state wins %i minutes from the start",
+    async (offset) => {
+      const { container } = mount(
+        offset,
+        async () =>
+          ({
+            ok: false,
+            status: 409,
+            json: async () => ({ message: "not live", state: "ended" }),
+          }) as unknown as Response,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(screen.getByTestId("room-player-ended")).toBeInTheDocument();
+      expect(container.querySelector("header")?.textContent).toContain(
+        ru.endedBadge,
+      );
+      expect(screen.queryByText(ru.liveBadge)).toBeNull();
+      expect(screen.queryByText(ru.onAir)).toBeNull();
+      expect(screen.queryByText(ru.notStarted)).toBeNull();
+      openInfoTab();
+      expect(screen.getByTestId("room-context").textContent).toContain(
+        ru.endedTitle,
+      );
+      expect(container.textContent).not.toMatch(/Эфир (идёт|начнётся)/u);
+    },
+  );
 });

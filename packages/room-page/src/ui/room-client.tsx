@@ -12,7 +12,12 @@ import {
   type RoomShellServerProps,
 } from "@ds/room";
 import { initialsFromDisplayName } from "@ds/room/display-name";
-import { guestBounceMarker } from "@ds/schemas";
+import { useViewerZone } from "@ds/events-storefront/ui";
+import {
+  formatEventTime,
+  guestBounceMarker,
+  type EventParticipationFormat,
+} from "@ds/schemas";
 import { HeaderUserCluster } from "@ds/storefront-shell/user-cluster";
 
 /**
@@ -21,7 +26,7 @@ import { HeaderUserCluster } from "@ds/storefront-shell/user-cluster";
  *
  * The server page ({@link RoomPage}) resolves entry, fetches the event envelope
  * and the doctor's saved name, and hands this component SERIALIZABLE props only.
- * Everything a function or a React element — the four RU formatters, `next/link`
+ * Everything a function or a React element — the RU formatters, `next/link`
  * (D7), `router.refresh` and the shell's header cluster (D17a) — is constructed
  * HERE, on the client side of the RSC boundary, because none of it can cross it.
  *
@@ -36,6 +41,8 @@ export interface RoomClientProps extends Omit<
 > {
   /** The doctor's saved display name, or `null` → the EARS-14 JIT prompt. */
   displayName: string | null;
+  /** The event's format — it decides the zone of the start time (004 EARS-12). */
+  participationFormat: EventParticipationFormat;
   /** The room's own guest bounce (its route table's login, carrying the room
    *  return) — declared for the shell's return re-check (003 EARS-73). */
   guestBounce: string;
@@ -45,6 +52,9 @@ export function RoomClient({
   slug,
   config,
   context,
+  startsAt,
+  participationFormat,
+  renderedAt,
   copy,
   routes,
   displayName,
@@ -57,7 +67,15 @@ export function RoomClient({
   // path; the shell builds its own from the same slug once the room composes.
   const api = useMemo(() => createBrowserRoomApi({ slug }), [slug]);
 
-  // D22 — the four parameterised values take live client state as arguments (a
+  // 006 EARS-10 — the start time follows the one zone rule of 004 EARS-12.
+  const viewerZone = useViewerZone();
+  const { time, zoneLabel } = formatEventTime({
+    startsAt,
+    participationFormat,
+    viewerZone,
+  });
+
+  // D22 — the parameterised values take live client state as arguments (a
   // presence push, the elapsed live minutes, the doctor's own name, an unread
   // tally), so they are FUNCTIONS and cannot be pre-rendered server-side.
   const roomCopy: RoomCopy = useMemo(
@@ -91,6 +109,9 @@ export function RoomClient({
         slug={slug}
         config={config}
         context={context}
+        startsAt={startsAt}
+        startTime={`${time} ${zoneLabel}`}
+        renderedAt={renderedAt}
         copy={roomCopy}
         routes={routes}
         displayName={displayName}

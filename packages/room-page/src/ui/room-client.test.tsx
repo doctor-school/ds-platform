@@ -63,6 +63,9 @@ const PROPS: Omit<RoomClientProps, "displayName"> = {
     chat: null,
   },
   context: { school: "Школа", title: "Эфир", speakers: "А. Иванов" },
+  startsAt: "2026-12-24T16:00:00.000Z",
+  participationFormat: "online",
+  renderedAt: "2026-12-24T15:20:00.000Z",
   copy: { ...ROOM_COPY_RU, brandHome: "На страницу эфиров" },
   routes: {
     brandHome: "/webinars",
@@ -98,6 +101,9 @@ describe("006 EARS-11: a saved name — the room composes with the host values",
     expect(props.copy).toMatchObject(PROPS.copy);
     expect(props.copy.presenceCount).toBe(ROOM_FORMATTERS_RU.presenceCount);
     expect(props.copy.liveDuration).toBe(ROOM_FORMATTERS_RU.liveDuration);
+    expect(props.copy.startsAt).toBe(ROOM_FORMATTERS_RU.startsAt);
+    expect(props.copy.startsAtShort).toBe(ROOM_FORMATTERS_RU.startsAtShort);
+    expect(props.copy.programBefore).toBe(ROOM_FORMATTERS_RU.programBefore);
     expect(props.copy.avatarLabel).toBe(ROOM_FORMATTERS_RU.avatarLabel);
     expect(props.copy.chatUnread).toBe(ROOM_FORMATTERS_RU.chatUnread);
     expect(props.routes).toEqual(PROPS.routes);
@@ -118,6 +124,43 @@ describe("006 EARS-11: a saved name — the room composes with the host values",
       screen.getByRole("button", { name: "Переключить тему" }),
     ).toBeInTheDocument();
   });
+});
+
+describe("006 EARS-10: the start time the pill names before the broadcast", () => {
+  /** jsdom's zone is the machine's own; the viewer's zone is pinned per case. */
+  function inZone(timeZone: string): void {
+    const resolved = Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      ...resolved,
+      timeZone,
+    });
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["online", "Asia/Kolkata", "21:30 GMT+5:30"],
+    ["hybrid", "Asia/Kolkata", "21:30 GMT+5:30"],
+    ["offline", "Asia/Kolkata", "19:00 МСК"],
+    ["online", "Europe/Moscow", "19:00 МСК"],
+  ] as const)(
+    "006 EARS-10: an %s event for a viewer in %s starts at %s",
+    (participationFormat, zone, expected) => {
+      inZone(zone);
+      render(
+        <RoomClient
+          {...PROPS}
+          participationFormat={participationFormat}
+          displayName="Иван Петров"
+        />,
+      );
+      const props = shellProps as RoomShellProps;
+      expect(props.startTime).toBe(expected);
+      expect(props.startsAt).toBe(PROPS.startsAt);
+      expect(props.renderedAt).toBe(PROPS.renderedAt);
+    },
+  );
 });
 
 describe("003 EARS-73 / EARS-74: the room is a signed-in storefront document", () => {

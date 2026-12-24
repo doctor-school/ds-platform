@@ -10,7 +10,7 @@ import { usePlayerFailureState } from "../client/use-player-failure-state";
 import { ROOM_STATUS_PROBE_WAIT_MS } from "../model/room-player-state";
 import type { BrowserRoomApi } from "../client/room-api";
 import type { RoomStatusProbeAnswer } from "./presence-heartbeat";
-import type { RoomCopyStrings } from "../copy/room-copy";
+import type { RoomCopy, RoomCopyStrings } from "../copy/room-copy";
 import type { RoomContext, RoomLinkComponent } from "../types";
 import { RoomChat, type RoomChatCopy } from "./room-chat";
 import { PlainAnchor } from "./room-header-bar";
@@ -45,6 +45,7 @@ export type RoomViewCopy = Pick<
   RoomCopyStrings,
   | "liveBadge"
   | "onAir"
+  | "notStarted"
   | "chatTab"
   | "infoTab"
   | "chatCollapse"
@@ -73,6 +74,7 @@ export type RoomViewCopy = Pick<
   | "endedBodyLink"
   | "endedBadge"
 > &
+  Pick<RoomCopy, "programBefore"> &
   RoomChatCopy & {
     /** «N новых сообщений» — the collapsed-chat unread tally (EARS-3). */
     chatUnread: (count: number) => string;
@@ -250,6 +252,7 @@ export function PlayerFrame({
   copy,
   accountEventsHref,
   linkComponent,
+  started = true,
   ended = false,
   probeRoomClosed,
 }: {
@@ -259,6 +262,8 @@ export function PlayerFrame({
   accountEventsHref: string;
   /** D7 — the host's link component; defaults to a plain anchor. */
   linkComponent?: RoomLinkComponent | undefined;
+  /** 006 EARS-10 — the scheduled start has passed; before it the frame claims nothing. */
+  started?: boolean;
   /** 006 EARS-7 — the broadcast is over (server-proven); render the end card. */
   ended?: boolean;
   /**
@@ -421,9 +426,11 @@ export function PlayerFrame({
       : embed.src;
   return (
     <>
-      <Badge variant="live" className="absolute left-4 top-4 z-10">
-        {copy.liveBadge}
-      </Badge>
+      {started ? (
+        <Badge variant="live" className="absolute left-4 top-4 z-10">
+          {copy.liveBadge}
+        </Badge>
+      ) : null}
       <iframe
         // EARS-18.3 — the mount key: each auto-retry / «Перезапустить плеер» bumps it,
         // re-creating the embed in place (never a full page reload).
@@ -483,13 +490,13 @@ function ContextStrip({ context }: { context: RoomContext }) {
   );
 }
 
-/** Mobile О эфире tab: the full event-context block (title, speakers, "now on air"). */
+/** Mobile О эфире tab: the full event-context block (title, speakers, the broadcast's phase). */
 function EventContext({
   context,
-  copy,
+  phaseText,
 }: {
   context: RoomContext;
-  copy: Pick<RoomViewCopy, "programNow">;
+  phaseText: string;
 }) {
   return (
     <div data-testid="room-context">
@@ -504,7 +511,7 @@ function EventContext({
       </p>
       <div className="mt-7 flex items-center gap-5 border-2 border-hairline px-6 py-4">
         <span className="text-sm leading-snug text-muted-foreground">
-          {copy.programNow}
+          {phaseText}
         </span>
       </div>
     </div>
@@ -533,6 +540,7 @@ export function RoomView({
   copy,
   accountEventsHref,
   linkComponent,
+  pendingStart,
   ended = false,
   probeRoomClosed,
 }: {
@@ -546,6 +554,11 @@ export function RoomView({
   /** D7 — the host's link component; defaults to a plain anchor. */
   linkComponent?: RoomLinkComponent | undefined;
   /**
+   * 006 EARS-10 — the formatted start («19:00 МСК») while it is still ahead, absent
+   * once it has passed. The shell's clock decides; the view runs no timer.
+   */
+  pendingStart?: string | undefined;
+  /**
    * 006 EARS-7 — the server-proven ended phase, lifted by {@link RoomShell}. The
    * view does not derive it; it only projects it onto the player region, the
    * mobile eyebrow and the chat composer.
@@ -555,6 +568,13 @@ export function RoomView({
   probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
 }) {
   const presenceCount = usePresenceCount();
+  // The phase in the view's own words, ended first: the eyebrow and the «О эфире»
+  // text state the phase the room is in (EARS-7 / EARS-10).
+  const phase = ended
+    ? { eyebrow: copy.endedBadge, text: copy.endedTitle }
+    : pendingStart !== undefined
+      ? { eyebrow: copy.notStarted, text: copy.programBefore(pendingStart) }
+      : { eyebrow: copy.onAir, text: copy.programNow };
   // Desktop chat collapse + the unread counter (messages missed while folded).
   // Owned here so the DS shell stays presentation-only and RoomChat — which holds
   // the live Centrifugo connection — is never unmounted by the fold.
@@ -586,12 +606,13 @@ export function RoomView({
           copy={copy}
           accountEventsHref={accountEventsHref}
           linkComponent={linkComponent}
+          started={pendingStart === undefined}
           ended={ended}
           probeRoomClosed={probeRoomClosed}
         />
       }
       contextStrip={<ContextStrip context={context} />}
-      context={<EventContext context={context} copy={copy} />}
+      context={<EventContext context={context} phaseText={phase.text} />}
       chat={
         config.chat ? (
           <RoomChat
@@ -608,11 +629,8 @@ export function RoomView({
       }
       slimBar={
         <div className="flex items-center gap-2.5 border-b-2 border-border bg-card px-4 py-2.5">
-          {/* EARS-7 — the mobile eyebrow states the phase it is actually in: once
-              the broadcast is over «Идёт эфир» would be the same lie the end card
-              exists to remove. */}
           <span className="text-2xs font-extrabold uppercase tracking-micro text-primary-action whitespace-nowrap">
-            {ended ? copy.endedBadge : copy.onAir}
+            {phase.eyebrow}
           </span>
           <span className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
             {context.title}

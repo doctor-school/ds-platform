@@ -5,7 +5,7 @@ import { createBrowserRoomApi } from "./client/room-api";
 import type { RoomShellProps } from "./types";
 import { PresenceHeartbeat, type RoomStatusProbeAnswer } from "./ui/presence-heartbeat";
 import { RoomHeaderBar } from "./ui/room-header-bar";
-import { RoomPresenceProvider } from "./ui/room-presence";
+import { RoomPresenceProvider, useBroadcastMinutes } from "./ui/room-presence";
 import { RoomView } from "./ui/room-view";
 
 /**
@@ -38,12 +38,18 @@ export function RoomShell({
   slug,
   config,
   context,
+  startsAt,
+  startTime,
+  renderedAt,
   copy,
   routes,
   linkComponent,
   userCluster,
 }: RoomShellProps) {
   const api = useMemo(() => createBrowserRoomApi({ slug }), [slug]);
+  // 006 EARS-10 (#4984) — the start side of the phase, read off one clock here for
+  // the same reason: the header and the view must turn live on the same tick.
+  const minutes = useBroadcastMinutes(startsAt, renderedAt);
   // 006 EARS-7 — the room's LIFECYCLE phase, lifted here because the close is one
   // fact three children must agree on (header pill, player region, chat composer).
   // It flips only on server proof — a gated request refused with the event no
@@ -68,7 +74,8 @@ export function RoomShell({
       <RoomPresenceProvider initialCount={config.presenceCount}>
         <RoomHeaderBar
           routes={routes}
-          liveAt={config.liveAt}
+          minutes={minutes}
+          startTime={startTime}
           copy={copy}
           linkComponent={linkComponent}
           userCluster={userCluster}
@@ -87,6 +94,7 @@ export function RoomShell({
           copy={copy}
           accountEventsHref={routes.accountEvents}
           linkComponent={linkComponent}
+          pendingStart={minutes === null ? startTime : undefined}
           ended={ended}
           probeRoomClosed={probeRoomClosed}
         />

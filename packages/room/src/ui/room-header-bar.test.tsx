@@ -28,6 +28,7 @@ const copy: RoomCopy = {
   exit: "Выйти",
   themeToggle: "Переключить тему",
   onAir: "Идёт эфир",
+  notStarted: "Эфир не начался",
   chatTab: "Чат",
   infoTab: "О эфире",
   chatHeading: "Чат эфира",
@@ -79,6 +80,9 @@ const copy: RoomCopy = {
   },
   presenceCount: (count) => `${count} врачей в комнате`,
   liveDuration: (minutes) => ` · ${minutes} мин`,
+  startsAt: (time) => `Начало в ${time}`,
+  startsAtShort: (time) => `В ${time}`,
+  programBefore: (time) => `Эфир начнётся в ${time}`,
   avatarLabel: (name) => `Ваш профиль: ${name}`,
   chatUnread: (count) => `${count} новых сообщений`,
 };
@@ -86,7 +90,13 @@ const copy: RoomCopy = {
 function renderBar(props: Partial<Parameters<typeof RoomHeaderBar>[0]> = {}) {
   return render(
     <RoomPresenceProvider initialCount={3}>
-      <RoomHeaderBar routes={routes} liveAt={null} copy={copy} {...props} />
+      <RoomHeaderBar
+        routes={routes}
+        minutes={24}
+        startTime="19:00 МСК"
+        copy={copy}
+        {...props}
+      />
     </RoomPresenceProvider>,
   );
 }
@@ -170,9 +180,8 @@ describe("006 EARS-12/EARS-15 the host-injected room header bar", () => {
   });
 
   it("EARS-5/10: the live indicators render the INJECTED ICU callbacks, not a catalogue", () => {
-    const liveAt = new Date(Date.now() - 24 * 60_000).toISOString();
     const presenceCount = vi.fn((count: number) => `${count} врачей в комнате`);
-    renderBar({ liveAt, copy: { ...copy, presenceCount } });
+    renderBar({ copy: { ...copy, presenceCount } });
 
     expect(presenceCount).toHaveBeenCalledWith(3);
     expect(screen.getByTestId("room-presence-count").textContent).toBe(
@@ -191,14 +200,14 @@ describe("006 EARS-12/EARS-15 the host-injected room header bar", () => {
  */
 describe("006 EARS-7 the ended room's header pill", () => {
   it("EARS-7.9: the pill reads «Эфир завершён» and drops the live wording", () => {
-    renderBar({ ended: true, liveAt: new Date(Date.now() - 24 * 60_000).toISOString() });
+    renderBar({ ended: true });
 
     expect(screen.getByText(copy.endedBadge)).toBeInTheDocument();
     expect(screen.queryByText(copy.liveBadge)).toBeNull();
   });
 
   it("EARS-7.9: the ended pill shows NO duration suffix", () => {
-    renderBar({ ended: true, liveAt: new Date(Date.now() - 24 * 60_000).toISOString() });
+    renderBar({ ended: true });
 
     expect(screen.queryByTestId("room-live-duration")).toBeNull();
   });
@@ -215,7 +224,7 @@ describe("006 EARS-7 the ended room's header pill", () => {
   });
 
   it("EARS-7.9: a live room still shows the live pill with its duration", () => {
-    renderBar({ liveAt: new Date(Date.now() - 24 * 60_000).toISOString() });
+    renderBar();
 
     expect(screen.getByText(copy.liveBadge)).toBeInTheDocument();
     expect(screen.getByTestId("room-live-duration")).toBeInTheDocument();

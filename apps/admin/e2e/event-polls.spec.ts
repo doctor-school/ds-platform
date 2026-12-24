@@ -12,6 +12,7 @@ import {
   PollVotes,
   addPoll,
   checkState,
+  expectAlignedResults,
   openPollsTab,
   pollCard,
   writeOptions,
@@ -341,20 +342,29 @@ test.describe("052 — polls in the event card", () => {
   test("052 EARS-2, EARS-4, EARS-12: closes by the deadline and with the broadcast, refuses to open outside it, and keeps the results on the ended event", async () => {
     test.setTimeout(300_000);
     const eventId = await liveEvent("завершение");
-    const long = await addPoll(page, "Ваша тактика в этом случае?", TEN_LONG);
+    const long = await addPoll(
+      page,
+      "Ваша тактика в этом случае?",
+      TEN_LONG,
+      "multiple",
+    );
     const silent = await addPoll(page, "Опрос без ответов", ["Да", "Нет"]);
     const left = await addPoll(page, "Не успели открыть", ["Да", "Нет"]);
 
     await long.getByTestId("event-poll-open").click();
     await expect(long).toHaveAttribute("data-state", "open");
-    for (const place of [0, 0, 0, 1, 9]) await votes.cast(long, place);
+    // One, two and three digits, and the three forms of «голос».
+    await votes.castMany(long, 109, 0);
+    await votes.castMany(long, 1, 0, 1);
+    await votes.castMany(long, 3, 0, 5);
+    await votes.castMany(long, 12, 0, 9);
     await votes.deadlineIn(long, 5);
     await expect(long.getByTestId("event-poll-closed-by")).toContainText(
       "Закрыт по времени",
       { timeout: 15_000 },
     );
     await expect(long.getByTestId("event-poll-voters")).toHaveText(
-      "Проголосовали 5 человек",
+      "Проголосовали 125 человек",
     );
 
     await silent.getByTestId("event-poll-open").click();
@@ -373,8 +383,9 @@ test.describe("052 — polls in the event card", () => {
 
     await openPollsTab(page, eventId);
     await expect(long.getByTestId("event-poll-result").first()).toHaveText(
-      /60%\s*3 голоса$/,
+      /100%\s*125 голосов$/,
     );
+    await expectAlignedResults(page, long);
     await expect(page.getByTestId("event-polls-description")).toHaveText(
       "Опросы этого мероприятия и их результаты.",
     );

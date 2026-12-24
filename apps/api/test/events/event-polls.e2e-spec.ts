@@ -4,7 +4,7 @@ import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
-import { VersioningType } from "@nestjs/common";
+import { Logger, VersioningType } from "@nestjs/common";
 import multipart from "@fastify/multipart";
 import {
   afterAll,
@@ -845,6 +845,32 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
         closed_at: deadline,
       });
       expect((await read(eventId)).polls[0]).toMatchObject(expected);
+    });
+
+    it("052 EARS-12: staff read the polls also when an expired one cannot be settled; it reads as closed, the failure is logged, and a command still fails", async () => {
+      const eventId = await makeEvent();
+      const { id } = await openedPoll(eventId);
+      const deadline = seconds(-5);
+      await moveDeadline(id, deadline);
+      const settling = vi
+        .spyOn(app.get(EventPollsRepository), "settleExpired")
+        .mockRejectedValue(new Error("no connection"));
+      const logged = vi.spyOn(Logger.prototype, "error");
+
+      expect((await read(eventId)).polls[0]).toMatchObject({
+        state: "closed",
+        closedBy: "deadline",
+        closedAt: deadline.toISOString(),
+      });
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`${eventId}.*no connection`)),
+      );
+      expect((await close(eventId, id)).statusCode).toBe(500);
+      expect((await pollRow(id)).state).toBe("open");
+
+      settling.mockRestore();
+      await read(eventId);
+      expect((await pollRow(id)).state).toBe("closed");
     });
 
     it("052 EARS-4: a poll past its deadline stays closed by the deadline when staff press «Закрыть», and does not stop another opening", async () => {

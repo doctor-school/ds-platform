@@ -80,6 +80,23 @@ export async function checkState(page: Page, name: string) {
   await evidenceShot(page, name, { desktopWidth: 1280 });
 }
 
+/** At 1280 the percents and the numbers of votes each end at one line. */
+export async function expectAlignedResults(page: Page, card: Locator) {
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const rows = await card.getByTestId("event-poll-result").all();
+  for (const number of [/^\d+%$/, /^\d+$/]) {
+    const ends = await Promise.all(
+      rows.map(async (row) => {
+        const box = await row.getByText(number).boundingBox();
+        return Math.round(box!.x + box!.width);
+      }),
+    );
+    expect(new Set(ends).size, `${number}: ${ends}`).toBe(1);
+  }
+  await page.setViewportSize(viewport);
+}
+
 /**
  * Votes written straight to the database: the room that sends them is a later
  * slice of 052. The voters are removed with their votes afterwards.
@@ -111,6 +128,11 @@ export class PollVotes {
          AND o.position = ANY($3::int[])`,
       [pollId, userId, places],
     );
+  }
+
+  /** `voters` people who made the same choice. */
+  async castMany(card: Locator, voters: number, ...places: number[]) {
+    for (let i = 0; i < voters; i++) await this.cast(card, ...places);
   }
 
   /** Moves the deadline of an open poll to `seconds` from now. */

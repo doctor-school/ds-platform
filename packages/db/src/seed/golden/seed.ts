@@ -336,9 +336,11 @@ async function adoptMirroredGoldenIdentities(
  * The seed opens a poll of its own there, and an event holds one open poll
  * (`event_polls_one_open_per_event`): a poll a tester forgot to close would
  * fail every later seed, and stage `main` seeds itself before each automatic
- * release. The row closes as the API closes it (`EventPollsRepository.close` /
- * `settleExpired`), so its options and votes stay; the instant is the clock's
- * and not the pin's, because a tester opened the poll on the clock.
+ * release. The poll row gets the values the API gives it
+ * (`EventPollsRepository.close` / `settleExpired`), so its options and votes
+ * stay; unlike the API, the seed writes no `event_poll.closed` audit row. The
+ * instant is the clock's and not the pin's, because a tester opened the poll on
+ * the clock.
  */
 async function closeOpenPollsOfGoldenEvents(
   tx: GoldenExecutor,

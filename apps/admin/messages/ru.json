@@ -507,7 +507,7 @@
     },
     "results": {
       "percent": "{percent}%",
-      "votes": "{count, plural, one {# голос} few {# голоса} many {# голосов} other {# голоса}}",
+      "votes": "{count, plural, one {<number>#</number> голос} few {<number>#</number> голоса} many {<number>#</number> голосов} other {<number>#</number> голоса}}",
       "voters": "{count, plural, one {Проголосовал # человек} few {Проголосовали # человека} many {Проголосовали # человек} other {Проголосовали # человека}}",
       "noneYet": "Пока никто не проголосовал",
       "none": "Ответов нет",

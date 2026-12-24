@@ -214,7 +214,7 @@ All of them join the generated endpoint-authz matrix, and the admin rows join «
 
 **Audit.** `event_poll.created`, `.updated`, `.deleted`, `.opened`, `.closed` with the poll, the event, the actor and, for a closing, its cause: one event row beside the trigger rows of 010 on `event_polls` and `event_poll_options`. `event_poll_votes` and `event_poll_vote_options` join `AUDIT_CAPTURE_ALLOWLIST`: they are append-only, and each row is its own record of who voted, for what and when.
 
-**Personal data.** A vote links an account to an answer. It is read only as totals or percents; the only per-person read is the viewer's own. An erasure request (ADR-0009) leaves the vote with the depersonalised account, and the totals do not change.
+**Personal data.** A vote links an account to an answer. It is read only as totals or percents; the only per-person read is the viewer's own. The `agent_ro` views show the chosen options without the account and the time of the vote. An erasure request (ADR-0009) leaves the vote with the depersonalised account, and the totals do not change.
 
 **The copy of an event** (007 EARS-22) copies the active polls, in their order, as drafts.
 

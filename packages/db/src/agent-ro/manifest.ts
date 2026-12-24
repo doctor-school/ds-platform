@@ -151,8 +151,6 @@ export const AGENT_RO_VIEWS = {
   event_poll_votes: {
     id: "internal-id",
     poll_id: "internal-id",
-    user_id: "internal-id",
-    received_at: "timestamp",
   },
   event_poll_vote_options: {
     vote_id: "internal-id",
@@ -1020,8 +1018,6 @@ export const AGENT_RO_SOURCE_COLUMNS = {
   event_poll_votes: {
     id: "internal-id",
     poll_id: "internal-id",
-    user_id: "internal-id",
-    received_at: "timestamp",
   },
   event_poll_vote_options: {
     vote_id: "internal-id",
@@ -1847,6 +1843,9 @@ export const AGENT_RO_DENIED_SOURCE_COLUMNS: Readonly<
   event_recordings: ["embed_ref", "poster_ref"],
   event_polls: ["question"],
   event_poll_options: ["label"],
+  // Who chose what (052-design «Personal data»): the chosen options are read,
+  // so neither the account nor the moment, which `presence_beats` could match.
+  event_poll_votes: ["user_id", "received_at"],
   registrations: ["answers"],
   // The file names of old uploads hold people's names.
   files: ["storage_key", "source_url"],

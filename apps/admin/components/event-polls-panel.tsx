@@ -565,12 +565,21 @@ function PollOptions({ poll }: { poll: EventPollAdmin }) {
           >
             <span className="min-w-0 wrap-anywhere">{option.label}</span>
             {voters > 0 ? (
-              <span className="flex shrink-0 gap-2">
-                <span className="font-bold">
+              // Fixed widths: every row is a flex box of its own, and the
+              // columns must meet across the rows.
+              <span className="flex shrink-0 gap-2 tabular-nums">
+                <span className="font-bold sm:w-12 sm:text-right">
                   {t("percent", { percent: option.percent ?? 0 })}
                 </span>
-                <span className="text-muted-foreground">
-                  {t("votes", { count: option.votes ?? 0 })}
+                <span className="text-muted-foreground sm:w-28">
+                  {t.rich("votes", {
+                    count: option.votes ?? 0,
+                    number: (chunks) => (
+                      <span className="sm:inline-block sm:w-10 sm:text-right">
+                        {chunks}
+                      </span>
+                    ),
+                  })}
                 </span>
               </span>
             ) : null}

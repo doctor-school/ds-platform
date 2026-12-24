@@ -28,7 +28,8 @@ module reads the `events` table itself.
 2. **A passed deadline means closed, settled or not.** The timers only make the
    closing prompt. A new read or command must treat an expired poll as closed and
    settle it through `settleExpired`, which records the system as the actor
-   whoever's request met it.
+   whoever's request met it. A read answers even when the settling fails, and
+   logs it; a command fails.
 3. **Counts come from the stored votes** in one statement; no table holds a total.
 4. **A refusal frees its `Idempotency-Key`**: the key is reserved inside the
    command's transaction, because a refusal depends on the state it met.

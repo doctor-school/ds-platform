@@ -149,7 +149,9 @@ describe("052 EARS-12 — Russian numbers", () => {
     [21, "21 голос", "Проголосовал 21 человек", "минута"],
     [22, "22 голоса", "Проголосовали 22 человека", "минуты"],
   ])("052 EARS-12: %i", (count, votes, voters, minutes) => {
-    expect(t("eventPolls.results.votes", { count })).toBe(votes);
+    expect(
+      t.markup("eventPolls.results.votes", { count, number: (n) => n }),
+    ).toBe(votes);
     expect(t("eventPolls.results.voters", { count })).toBe(voters);
     expect(t("eventPolls.duration.minutes", { count })).toBe(minutes);
   });

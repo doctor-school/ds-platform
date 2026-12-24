@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { DrizzleHandle, EventPoll } from "@ds/db";
 import type {
   CreateEventPollRequest,
@@ -50,6 +50,8 @@ const isExpired = (poll: EventPoll, now: Date): boolean =>
 /** 052 slice 1 — staff prepare, run and read the polls of an event. */
 @Injectable()
 export class EventPollsService {
+  private readonly logger = new Logger(EventPollsService.name);
+
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
     @Inject(EventPollsRepository) private readonly repo: EventPollsRepository,
@@ -65,7 +67,13 @@ export class EventPollsService {
     const rows = await this.repo.list(eventId);
     const now = new Date();
     if (rows.some((r) => isExpired(r.poll, now)))
-      await this.deadlines.settle({ eventId }, now);
+      // The answer does not depend on it: `toAdmin` shows an expired poll as
+      // closed, and the timer or the next read settles the row.
+      await this.deadlines.settle({ eventId }, now).catch((err: unknown) => {
+        this.logger.error(
+          `expired polls of event ${eventId} not settled by a read: ${String(err)}`,
+        );
+      });
     return {
       enabled: this.enabled,
       serverNow: now.toISOString(),

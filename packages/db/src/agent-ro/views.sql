@@ -78,9 +78,9 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, poll_id, user_id, received_at) ON public.event_poll_votes TO agent_ro_owner;
+  GRANT SELECT (id, poll_id) ON public.event_poll_votes TO agent_ro_owner;
   CREATE VIEW agent_ro.event_poll_votes AS
-    SELECT id, poll_id, user_id, received_at
+    SELECT id, poll_id
     FROM public.event_poll_votes;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.event_poll_votes is not re-created: %', SQLERRM;

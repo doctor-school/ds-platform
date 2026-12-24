@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { InMemoryPendingAuthStore } from "./admin-session-store.fake.js";
+import {
+  InMemoryAdminSessionStore,
+  InMemoryPendingAuthStore,
+} from "./admin-session-store.fake.js";
 import {
   type AdminRedisLike,
   RedisAdminSessionStore,
@@ -9,6 +12,7 @@ import {
 } from "./admin-session-store.redis.js";
 import type {
   AdminSessionRecord,
+  AdminSessionStore,
   PendingAuthRecord,
   PendingAuthStore,
 } from "./admin-session.types.js";
@@ -61,13 +65,8 @@ class FakeRedis implements AdminRedisLike {
   expire(): Promise<unknown> {
     return Promise.resolve(1);
   }
-  incr(key: string): Promise<number> {
-    const next = Number(this.strings.get(key) ?? "0") + 1;
-    this.strings.set(key, String(next));
-    return Promise.resolve(next);
-  }
 
-  /** No Lua here — `createFromPending` is proven on a real Redis below. */
+  /** No Lua here — the scripts are proven on a real Redis below. */
   eval(): Promise<unknown> {
     return Promise.reject(new Error("FakeRedis runs no scripts"));
   }
@@ -230,6 +229,56 @@ describe("047 EARS-7 — PendingAuthStore.deleteBySub drops every pending sign-i
   });
 });
 
+/** 003 EARS-12 — the generation and the revocation instant move together. */
+async function expectRevocationInstantContract(
+  store: AdminSessionStore,
+  sub: string,
+): Promise<void> {
+  await expect(store.accessRevokedAtMs(sub)).resolves.toBeNull();
+  const at = Date.now();
+  await store.bumpAccessGeneration(sub, at);
+  await expect(store.accessGeneration(sub)).resolves.toBe(1);
+  await expect(store.accessRevokedAtMs(sub)).resolves.toBe(at);
+  // Overlapping revocations: the latest instant stays, whichever writes last.
+  await store.bumpAccessGeneration(sub, at - 1000);
+  await expect(store.accessGeneration(sub)).resolves.toBe(2);
+  await expect(store.accessRevokedAtMs(sub)).resolves.toBe(at);
+  await store.bumpAccessGeneration(sub, at + 1000);
+  await expect(store.accessRevokedAtMs(sub)).resolves.toBe(at + 1000);
+  await expect(store.accessRevokedAtMs(`${sub}-other`)).resolves.toBeNull();
+}
+
+describe("003 EARS-12 — the admin access revocation instant", () => {
+  it("003 EARS-12: InMemoryAdminSessionStore keeps the latest revocation instant with the generation", async () => {
+    await expectRevocationInstantContract(
+      new InMemoryAdminSessionStore(new InMemoryPendingAuthStore()),
+      "sub-instant",
+    );
+  });
+
+  it.skipIf(!process.env.REDIS_URL)(
+    "003 EARS-12: RedisAdminSessionStore keeps the latest revocation instant with the generation, without expiry (real Redis)",
+    async () => {
+      const redis = new Redis(process.env.REDIS_URL!);
+      const sub = `sub-${randomUUID()}`;
+      const keys = [
+        `ds:admin-access-gen:${sub}`,
+        `ds:admin-access-revoked-at:${sub}`,
+      ];
+      try {
+        await expectRevocationInstantContract(
+          new RedisAdminSessionStore(redis),
+          sub,
+        );
+        for (const key of keys) expect(await redis.ttl(key)).toBe(-1);
+      } finally {
+        await redis.del(...keys);
+        await redis.quit();
+      }
+    },
+  );
+});
+
 /**
  * 047 EARS-7 — the session write from a pending sign-in is one atomic step on a
  * REAL Redis (the Lua script cannot run on the double above): the pending record
@@ -272,7 +321,7 @@ describe.skipIf(!process.env.REDIS_URL)(
 
     it("047 EARS-7: a bumped access generation refuses the create — no session written", async () => {
       const { sub, ref, store, generation } = await seeded();
-      await store.bumpAccessGeneration(sub);
+      await store.bumpAccessGeneration(sub, Date.now());
       const session = record(`sid-${randomUUID()}`, sub);
 
       await expect(
@@ -280,7 +329,10 @@ describe.skipIf(!process.env.REDIS_URL)(
       ).resolves.toBe(false);
       await expect(store.get(session.sid)).resolves.toBeUndefined();
       await expect(store.deleteBySub(sub)).resolves.toEqual([]);
-      await redis.del(`ds:admin-access-gen:${sub}`);
+      await redis.del(
+        `ds:admin-access-gen:${sub}`,
+        `ds:admin-access-revoked-at:${sub}`,
+      );
     });
 
     it("047 EARS-7: a consumed pending record refuses the create — no session written", async () => {

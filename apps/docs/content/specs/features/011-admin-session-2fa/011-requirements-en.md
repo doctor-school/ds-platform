@@ -172,6 +172,7 @@ The legacy Doctor.School admin is a **Bubble `page_admin`** page driven by **Dir
 - **On a failed verify** → count against the §7 per-user/per-IP budgets, return the uniform failure, and at threshold soft-lock + notify (EARS-7).
 - **On every admin route** → resolve `AdminSessionPrincipal` from `__Host-ds_admin_session` only, re-check fingerprint + `platform_admin` + `mfa = true`, and refuse otherwise with an audit row (EARS-2, EARS-10, EARS-11).
 - **On logout / force-logout** → delete the server-side record and the IdP session, clear the cookie, leave the portal session untouched (EARS-2, EARS-10).
+- **On a completed password reset** → end every admin session of the person (`auth.session.terminated`, `reason: force`) and delete their pending admin sign-ins; an admin sign-in started at or before the revocation instant is refused with the uniform refusal. Every step of ending the access is attempted, then the first failure is returned (EARS-10, 003 EARS-12).
 
 ## EARS requirements
 

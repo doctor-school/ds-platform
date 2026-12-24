@@ -324,7 +324,7 @@ describe("047 EARS-7 — a revocation racing an admin sign-in (unit)", () => {
     );
     const established = () =>
       audit.events.filter((e) => e.type === "AdminSessionEstablished");
-    return { idp, email, sub, store, audit, svc, established };
+    return { idp, email, sub, store, pending, audit, svc, established };
   }
 
   it("047 EARS-7: a revocation whose pending delete runs between the sign-in's role read and its pending write leaves no session", async () => {
@@ -393,6 +393,100 @@ describe("047 EARS-7 — a revocation racing an admin sign-in (unit)", () => {
     });
     expect(established()).toEqual([]);
     await expect(store.deleteBySub(sub)).resolves.toEqual([]);
+  });
+});
+
+/**
+ * 003 EARS-12, 011 EARS-10: ending all admin access attempts every step, and it
+ * covers a sign-in whose password check overlaps it.
+ */
+describe("011 EARS-10 — ending all admin access of a person (unit)", () => {
+  const FP = "fp-admin-device";
+  const password = "Aa1!ufficiently-long-pw";
+
+  async function harness() {
+    const idp = new FakeIdpClient();
+    const email = `end-access-${randomUUID()}@ds.test`;
+    const { sub } = await idp.createUser({ email, password });
+    await idp.grantProjectRole(sub, "platform_admin");
+    const pending = new InMemoryPendingAuthStore();
+    const store = new InMemoryAdminSessionStore(pending);
+    const audit = new InMemoryAuthAuditLog();
+    const svc = new AdminSessionService(
+      idp,
+      store,
+      pending,
+      audit,
+      new FakeMailer(),
+      new RateLimitService(DEFAULT_RATE_LIMIT_THRESHOLDS, () => Date.now()),
+      new MfaLockoutService(() => Date.now()),
+    );
+    const signIn = async () => {
+      const login = await svc.startLogin(email, password, FP);
+      expect(login.status).toBe("pending");
+      return pendingRefFrom(
+        (login as { status: "pending"; cookie: string }).cookie,
+      );
+    };
+    return { idp, email, sub, store, pending, audit, svc, signIn };
+  }
+
+  it("003 EARS-12: a failed generation bump still ends the live session and the pending sign-in, and the failure is passed on", async () => {
+    const { sub, store, pending, audit, svc, signIn } = await harness();
+    const session = await svc.upgradePending(await signIn(), FP);
+    const ref = await signIn();
+    vi.spyOn(store, "bumpAccessGeneration").mockRejectedValueOnce(
+      new Error("bump down"),
+    );
+
+    await expect(svc.endAllAdminAccess(sub)).rejects.toThrow("bump down");
+
+    await expect(svc.getBySid(session!.principal.sid)).resolves.toBeUndefined();
+    await expect(pending.get(ref)).resolves.toBeUndefined();
+    expect(audit.events.at(-1)).toMatchObject({
+      type: "AdminSessionEnded",
+      sub,
+      reason: "force",
+    });
+  });
+
+  it("003 EARS-12: a failed pending delete still ends the live session, the pending sign-in stays unusable, and the first failure is passed on", async () => {
+    const { sub, pending, svc, signIn } = await harness();
+    const session = await svc.upgradePending(await signIn(), FP);
+    const ref = await signIn();
+    vi.spyOn(pending, "deleteBySub").mockRejectedValueOnce(
+      new Error("pending down"),
+    );
+
+    await expect(svc.endAllAdminAccess(sub)).rejects.toThrow("pending down");
+
+    await expect(svc.getBySid(session!.principal.sid)).resolves.toBeUndefined();
+    await expect(svc.upgradePending(ref, FP)).resolves.toBeUndefined();
+  });
+
+  it("003 EARS-12: a sign-in whose password check began before the revocation is refused and its Zitadel session disposed; one started after it works", async () => {
+    const { idp, email, sub, audit, svc, signIn } = await harness();
+    const passwordLogin = idp.passwordLogin.bind(idp);
+    const terminate = vi.spyOn(idp, "terminateSession");
+    vi.spyOn(idp, "passwordLogin").mockImplementationOnce(async (...args) => {
+      const checked = await passwordLogin(...args);
+      await svc.endAllAdminAccess(sub);
+      return checked;
+    });
+
+    await expect(svc.startLogin(email, password, FP)).resolves.toEqual({
+      status: "refused",
+    });
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(audit.events.at(-1)).toMatchObject({
+      type: "AdminPrimaryAuthFailed",
+      sub,
+      reason: "access_revoked",
+    });
+
+    // The next millisecond is after the revocation instant.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await expect(svc.upgradePending(await signIn(), FP)).resolves.toBeDefined();
   });
 });
 

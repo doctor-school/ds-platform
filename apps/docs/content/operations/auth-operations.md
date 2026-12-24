@@ -247,6 +247,9 @@ ORDER BY created_at;
   refused their password login — they are failing the password, not the code;
 - `auth.login.failure` with `reason: "not_permitted"` ⇒ the credentials are
   valid but the principal holds no `platform_admin` grant;
+- `auth.login.failure` with `reason: "access_revoked"` ⇒ the person's admin access
+  was ended (a password reset, a revoked staff role) while this sign-in was in
+  progress — they start the sign-in again;
 - a `429` with no ledger row at all ⇒ the ADR-0001 §7 rate limit, not a lock.
 
 **What clears it?** The soft-lock expires **on its own, 30 minutes after the

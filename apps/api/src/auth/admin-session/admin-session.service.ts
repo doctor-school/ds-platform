@@ -16,6 +16,7 @@ import {
   type AdminMfaStage,
   type AdminSessionEndReason,
 } from "../session/auth-audit.types.js";
+import { attemptAll } from "../session/subject-revocation.js";
 import { MfaLockoutService } from "./mfa-lockout.service.js";
 import {
   clearAdminCsrfCookie,
@@ -197,6 +198,8 @@ export class AdminSessionService {
     password: string,
     fingerprint: string,
   ): Promise<AdminLoginOutcome> {
+    // 003 EARS-12: a revocation from this instant on refuses the sign-in.
+    const startedAtMs = Date.now();
     const result = await this.idp.passwordLogin(identifier, password);
     if (result.outcome !== "authenticated") {
       await this.audit.record({
@@ -220,6 +223,7 @@ export class AdminSessionService {
         identifier,
         fingerprint,
         result.session,
+        startedAtMs,
       );
     } catch (cause) {
       try {
@@ -262,11 +266,28 @@ export class AdminSessionService {
     identifier: string,
     fingerprint: string,
     session: IdpSession,
+    startedAtMs: number,
   ): Promise<AdminLoginOutcome> {
     // 047 EARS-7: the access generation BEFORE the roles are read — a revocation
     // that lands after this read bumps it, and the upgrade then refuses to turn
     // these (possibly pre-revocation) roles into a session.
     const accessGeneration = await this.sessions.accessGeneration(session.sub);
+    // 003 EARS-12: a revocation BEFORE that read, but not before this sign-in
+    // started, covers the password check too. Read after the generation: the two
+    // are written in one step, so a generation already bumped brings its instant.
+    // Both instants come from the api host's clock (one api instance; the
+    // superadmin command runs in the same container).
+    const revokedAtMs = await this.sessions.accessRevokedAtMs(session.sub);
+    if (revokedAtMs !== null && revokedAtMs >= startedAtMs) {
+      await this.idp.terminateSession(session);
+      await this.audit.record({
+        type: "AdminPrimaryAuthFailed",
+        identifier,
+        sub: session.sub,
+        reason: "access_revoked",
+      });
+      return { status: "refused" };
+    }
     const tokens = await this.idp.exchangeSessionForTokens(session);
     const { sub, roles } = tokens.claims;
 
@@ -1108,11 +1129,16 @@ export class AdminSessionService {
    * Order: bump the access generation → drop pending sign-ins → end sessions.
    * The bump first means a sign-in already in flight (it read the old roles)
    * can no longer mint a session even if its pending record is written after
-   * the delete, or its session write lands after the force-logout.
+   * the delete, or its session write lands after the force-logout. The bump
+   * records its instant too, which refuses a sign-in that started before it
+   * (003 EARS-12). Every step is attempted; the first failure is then thrown.
    */
   async endAllAdminAccess(sub: string): Promise<void> {
-    await this.sessions.bumpAccessGeneration(sub);
-    await this.pending.deleteBySub(sub);
-    await this.forceLogout(sub);
+    const atMs = Date.now();
+    await attemptAll([
+      () => this.sessions.bumpAccessGeneration(sub, atMs),
+      () => this.pending.deleteBySub(sub),
+      () => this.forceLogout(sub),
+    ]);
   }
 }

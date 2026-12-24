@@ -259,7 +259,8 @@ export class SessionService {
   /**
    * The one «every session of `sub` ends» step both revocations above share:
    * every holder registered on the {@link SubjectRevocationHub} (the sign-in
-   * host's fence and records, 003 EARS-64), then the storefront session store,
+   * host's fence and records, 003 EARS-64; the admin sessions and pending admin
+   * sign-ins, 011 EARS-10), then the storefront session store,
    * then the holders' slow last steps (the Zitadel sessions).
    * All are attempted whatever the other does, then a failure is thrown, so no
    * path can revoke one and leave the other live.

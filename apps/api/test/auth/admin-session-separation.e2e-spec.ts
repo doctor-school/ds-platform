@@ -286,6 +286,42 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(res.statusCode).toBe(200);
     });
 
+    it("EARS-2: a storefront sign-out leaves a concurrent admin session valid", async () => {
+      const email = uniqueEmail();
+      await registerAdmin(email);
+      const portal = await portalSession(email);
+      const admin = await establishAdminSession(app, {
+        identifier: email,
+        password,
+      });
+
+      const out = await app.inject({
+        method: "POST",
+        url: "/v1/auth/logout",
+        headers: {
+          ...ADMIN_DEVICE,
+          cookie: `${SESSION_COOKIE_NAME}=${portal}`,
+        },
+      });
+      expect(out.statusCode).toBe(200);
+
+      const afterPortal = await app.inject({
+        method: "GET",
+        url: "/v1/auth/session",
+        headers: {
+          ...ADMIN_DEVICE,
+          cookie: `${SESSION_COOKIE_NAME}=${portal}`,
+        },
+      });
+      expect(afterPortal.statusCode).toBe(401);
+      const afterAdmin = await app.inject({
+        method: "GET",
+        url: "/v1/admin/events",
+        headers: admin.headers,
+      });
+      expect(afterAdmin.statusCode).toBe(200);
+    });
+
     it("EARS-2: admin logout clears only the admin cookies and leaves a concurrent portal session valid", async () => {
       const email = uniqueEmail();
       await registerAdmin(email);

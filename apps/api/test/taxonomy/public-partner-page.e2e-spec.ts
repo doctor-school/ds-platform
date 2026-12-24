@@ -15,14 +15,11 @@ import {
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import {
-  eventClassificationSql,
-  type TestEventAudience,
-} from "../setup/event-classification.js";
-import { deleteEventFixture } from "../setup/fixture-cleanup.js";
-import {
-  deleteProjectResults,
-  seedProjectResult,
-} from "../setup/project-results.js";
+  CLINICAL_BASE,
+  INVESTOR,
+  partnerRows,
+  RETIRED,
+} from "../setup/partner-rows.js";
 import {
   DEVICE,
   signIn,
@@ -32,8 +29,6 @@ import {
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-const INVESTOR = "03200000-0000-4000-8000-000000000001";
-const CLINICAL_BASE = "03200000-0000-4000-8000-000000000002";
 
 // 032 V-11, V-18 and the page half of V-19 (#5006): the reads behind the
 // Academy partner page on real Postgres. The saving half of V-19 is in
@@ -45,192 +40,29 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     let app: NestFastifyApplication;
     let pool: pg.Pool;
     let sid: string;
-    const ids = {
-      organisations: [] as string[],
-      projects: [] as string[],
-      experts: [] as string[],
-      events: [] as string[],
-      roles: [] as string[],
-    };
+    let rows: ReturnType<typeof partnerRows>;
+    let organisation: typeof rows.organisation;
+    let project: typeof rows.project;
+    let event: typeof rows.event;
+    let expert: typeof rows.expert;
 
     beforeAll(async () => {
       harness = await storefrontHarness();
       app = harness.app;
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
+      rows = partnerRows(pool);
+      ({ organisation, project, event, expert } = rows);
       sid = await signIn(app, await harness.account("partner-page"));
     });
 
     afterEach(async () => {
-      const own = {
-        organisations: ids.organisations.splice(0),
-        projects: ids.projects.splice(0),
-        experts: ids.experts.splice(0),
-      };
-      const drop = (table: string, column: string, list: string[]) =>
-        pool.query(`DELETE FROM ${table} WHERE ${column} = ANY($1)`, [list]);
-      await drop("event_organisations", "organisation_id", own.organisations);
-      await drop("project_organisations", "organisation_id", own.organisations);
-      await drop(
-        "organisation_role_assignments",
-        "organisation_id",
-        own.organisations,
-      );
-      await drop("event_experts", "expert_id", own.experts);
-      await drop("project_experts", "expert_id", own.experts);
-      for (const id of ids.events.splice(0)) await deleteEventFixture(pool, id);
-      await deleteProjectResults(pool, own.projects);
-      await drop("projects", "id", own.projects);
-      await drop("experts", "id", own.experts);
-      await drop("organisations", "id", own.organisations);
-      await drop("organisation_roles", "id", ids.roles.splice(0));
+      await rows.cleanup();
     });
 
     afterAll(async () => {
       await harness?.cleanup();
       await harness?.close();
     });
-
-    // ── Rows ──────────────────────────────────────────────────────────────
-
-    async function insert(
-      table: string,
-      row: Record<string, unknown>,
-    ): Promise<string> {
-      const cols = Object.keys(row);
-      const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO ${table} (${cols.join(", ")})
-         VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
-        Object.values(row),
-      );
-      return rows[0]!.id;
-    }
-
-    interface Row {
-      id: string;
-      slug: string;
-    }
-    const PUBLISHED = {
-      status: "published",
-      first_published_at: new Date("2026-01-15T00:00:00Z"),
-    };
-    const RETIRED = { status: "retired", deleted_at: new Date() };
-
-    async function organisation(
-      row: Record<string, unknown> = {},
-    ): Promise<Row> {
-      const slug = `o-5006-${randomUUID()}`;
-      const id = await insert("organisations", {
-        slug,
-        title: "Партнёр 5006",
-        ...PUBLISHED,
-        ...row,
-      });
-      ids.organisations.push(id);
-      return { id, slug };
-    }
-
-    /** A project with a result, linked to the organisation unless told otherwise. */
-    async function project(
-      organisationId: string,
-      row: Record<string, unknown> = {},
-      opts: { link?: Record<string, unknown>; result?: boolean } = {},
-    ): Promise<Row> {
-      const slug = `p-5006-${randomUUID()}`;
-      const id = await insert("projects", {
-        slug,
-        stage: "running",
-        default_audience: "doctors",
-        title: "Проект 5006",
-        ...PUBLISHED,
-        ...row,
-      });
-      ids.projects.push(id);
-      if (opts.result !== false) await seedProjectResult(pool, id);
-      await insert("project_organisations", {
-        project_id: id,
-        organisation_id: organisationId,
-        role_id: INVESTOR,
-        ...opts.link,
-      });
-      return { id, slug };
-    }
-
-    async function event(
-      organisationId: string | null,
-      state: string,
-      offset: number,
-      opts: {
-        audience?: TestEventAudience;
-        title?: string;
-        row?: Record<string, unknown>;
-        link?: Record<string, unknown>;
-      } = {},
-    ): Promise<string> {
-      const row: Record<string, unknown> = {
-        slug: `e-5006-${randomUUID()}`,
-        title: opts.title ?? "Эфир 5006",
-        school: "Кардиология",
-        starts_at: new Date(Date.now() + offset),
-        duration_min: 90,
-        state,
-        ...opts.row,
-      };
-      const cols = Object.keys(row);
-      const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO events (${cols.join(", ")}, kind_id, audience)
-         VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}, ${eventClassificationSql(opts.audience)})
-         RETURNING id`,
-        Object.values(row),
-      );
-      const id = rows[0]!.id;
-      ids.events.push(id);
-      if (organisationId) {
-        await insert("event_organisations", {
-          event_id: id,
-          organisation_id: organisationId,
-          role_id: INVESTOR,
-          ...opts.link,
-        });
-      }
-      return id;
-    }
-
-    /** Experts are ordered by first publish: `order` is that day of 2020. */
-    async function expert(
-      familyName: string,
-      order: number,
-      on: { projects?: string[]; events?: string[] },
-      row: Record<string, unknown> = {},
-      link: Record<string, unknown> = {},
-    ): Promise<Row> {
-      const slug = `x-5006-${randomUUID()}`;
-      const id = await insert("experts", {
-        slug,
-        family_name: familyName,
-        given_name: "Вера",
-        status: "published",
-        first_published_at: new Date(Date.UTC(2020, 0, order)),
-        ...row,
-      });
-      ids.experts.push(id);
-      for (const projectId of on.projects ?? []) {
-        await insert("project_experts", {
-          project_id: projectId,
-          expert_id: id,
-          role: "member",
-          ...link,
-        });
-      }
-      for (const eventId of on.events ?? []) {
-        await insert("event_experts", {
-          event_id: eventId,
-          expert_id: id,
-          position: order,
-          ...link,
-        });
-      }
-      return { id, slug };
-    }
 
     // ── Reads ─────────────────────────────────────────────────────────────
 
@@ -301,19 +133,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         logo_ref: "taxonomy/partners/logos/5006.webp",
         website_url: "https://partner.example",
       });
-      const retiredRole = await insert("organisation_roles", {
-        slug: `r-5006-${randomUUID()}`,
-        title: `Снятая роль ${randomUUID()}`,
-        status: "retired",
-        deleted_at: new Date(),
-      });
-      ids.roles.push(retiredRole);
-      for (const roleId of [CLINICAL_BASE, INVESTOR, retiredRole]) {
-        await pool.query(
-          "INSERT INTO organisation_role_assignments (organisation_id, role_id) VALUES ($1, $2)",
-          [full.id, roleId],
-        );
-      }
+      await rows.assign(full.id, CLINICAL_BASE);
+      await rows.assign(full.id, INVESTOR);
+      await rows.role(`Снятая роль ${randomUUID()}`, [full.id], RETIRED);
       const body = await read(`/v1/public/organisations/${full.slug}`);
       expect(body).toEqual({
         slug: full.slug,

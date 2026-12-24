@@ -121,6 +121,10 @@
       "status": "FULL",
       "gap": null
     },
+    "A10": {
+      "status": "FULL",
+      "gap": null
+    },
     "S1": {
       "status": "FULL",
       "gap": null
@@ -2522,6 +2526,22 @@
         [
           "031 the experts catalogue over the real API",
           "031 EARS-14 @journey: a visitor whom nobody matched is told so and is still invited to join"
+        ]
+      ]
+    },
+    {
+      "rows": ["A10"],
+      "leg": "live/academy/default",
+      "file": "e2e/partners-catalog.e2e.spec.ts",
+      "project": "e2e",
+      "titles": [
+        [
+          "032 the partners catalogue over the real API",
+          "032 EARS-25, EARS-21, EARS-22, EARS-19 @journey: a visitor finds a partner by role and name, opens the page and returns to the same list"
+        ],
+        [
+          "032 the partners catalogue over the real API",
+          "032 EARS-23 @journey: a visitor whom no partner matched is told so, can clear the search and still reaches «Стать инвестором»"
         ]
       ]
     }

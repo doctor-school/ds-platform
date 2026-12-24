@@ -31,6 +31,8 @@ import {
   ExpertProjects,
   ExpertSection,
   ExpertSectionSkeleton,
+  OrganisationCard,
+  OrganisationCardSkeleton,
   OrganisationHero,
   OrganisationMark,
   expertProjectsHeading,
@@ -95,6 +97,7 @@ import {
   type PasswordRecoveryStage,
   type ExpertCardProps,
   type ExpertHeroProps,
+  type OrganisationCardProps,
   type OrganisationHeroProps,
   type ExpertProjectsProps,
   type FeedContentCardData,
@@ -5291,6 +5294,13 @@ const ORGANISATION_PAGE_PROPS: PropRow[] = [
       "The organisation of the public read. No role or no description leaves no line; the description is split into paragraphs at line breaks.",
   },
   {
+    name: "OrganisationHero · catalogHref",
+    type: "string",
+    required: false,
+    description:
+      "The partners catalogue: draws the breadcrumb «Партнёры / name» above the organisation.",
+  },
+  {
     name: "OrganisationMark · title / logoUrl",
     type: "string / string | null",
     required: true,
@@ -5302,6 +5312,27 @@ const ORGANISATION_PAGE_PROPS: PropRow[] = [
     type: "string",
     required: false,
     description: "The size of the plate and its border.",
+  },
+  {
+    name: "OrganisationCard · href / linkComponent",
+    type: "string / ElementType",
+    required: true,
+    description:
+      "The organisation's page: the whole card is one link named by the organisation. linkComponent is the router's link; a plain <a> without it.",
+  },
+  {
+    name: "OrganisationCard · title / logoUrl / roles / description",
+    type: "PublicOrganisationListItem",
+    required: true,
+    description:
+      "As in the header; the description takes three lines at most and an empty one leaves no line.",
+  },
+  {
+    name: "OrganisationCard · projectCount / eventCount",
+    type: "number / number",
+    required: true,
+    description:
+      "The counts line «3 проекта · 1 мероприятие»; a zero is not written. eventCount is passed for a signed-in visitor only.",
   },
 ];
 
@@ -5316,7 +5347,39 @@ const ORGANISATION_SAMPLE: OrganisationHeroProps["organisation"] = {
 const ORGANISATION_SAMPLE_LOGO =
   "data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 60 20%27%3E%3Ccircle cx=%2710%27 cy=%2710%27 r=%278%27 fill=%27%232D84F2%27/%3E%3Crect x=%2724%27 y=%277%27 width=%2734%27 height=%276%27 fill=%27%232D84F2%27/%3E%3C/svg%3E";
 
-/** 032 EARS-16 (#5006) — the header of the partner page (academy-partner.dc.html). */
+const ORGANISATION_CARDS: Array<[string, Omit<OrganisationCardProps, "href">]> =
+  [
+    [
+      "all fields · signed in",
+      {
+        ...ORGANISATION_SAMPLE,
+        logoUrl: ORGANISATION_SAMPLE_LOGO,
+        projectCount: 3,
+        eventCount: 1,
+      },
+    ],
+    [
+      "no logo · guest",
+      { ...ORGANISATION_SAMPLE, roles: ["Инвестор"], projectCount: 1 },
+    ],
+    [
+      "only the name and a role, nothing to count",
+      {
+        title:
+          "Межрегиональная ассоциация организаций дополнительного профессионального медицинского образования",
+        logoUrl: null,
+        roles: ["Образовательный лицензиат"],
+        description: null,
+        projectCount: 0,
+      },
+    ],
+  ];
+
+/**
+ * 032 EARS-16, EARS-21 (#5006, #5007) — the header of the partner page
+ * (academy-partner.dc.html) and the card of the catalogue
+ * (academy-partners.dc.html).
+ */
 function OrganisationPageSection() {
   const heroes: Array<[string, OrganisationHeroProps["organisation"]]> = [
     [
@@ -5346,7 +5409,7 @@ function OrganisationPageSection() {
   return (
     <BlockSection
       title="Страница партнёра"
-      exportsLine="OrganisationHero · OrganisationMark; organisationMonogram"
+      exportsLine="OrganisationHero · OrganisationMark · OrganisationCard · OrganisationCardSkeleton; organisationMonogram · organisationCounts"
     >
       <p className="text-sm text-muted-foreground">
         The header of the Academy partner page (032), canvas
@@ -5358,7 +5421,10 @@ function OrganisationPageSection() {
         <div className="grid gap-6">
           {heroes.map(([label, organisation]) => (
             <StateCase key={label} label={label}>
-              <OrganisationHero organisation={organisation} />
+              <OrganisationHero
+                organisation={organisation}
+                catalogHref="#partners"
+              />
             </StateCase>
           ))}
         </div>
@@ -5375,6 +5441,18 @@ function OrganisationPageSection() {
             logoUrl={null}
             className="h-28 w-50"
           />
+        </div>
+      </SubRow>
+      <SubRow label="OrganisationCard">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {ORGANISATION_CARDS.map(([label, card]) => (
+            <StateCase key={label} label={label}>
+              <OrganisationCard {...card} href="#organisation-card" />
+            </StateCase>
+          ))}
+          <StateCase label="OrganisationCardSkeleton">
+            <OrganisationCardSkeleton />
+          </StateCase>
         </div>
       </SubRow>
       <SubRow label="Slots / props">

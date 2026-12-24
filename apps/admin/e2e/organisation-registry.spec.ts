@@ -1,6 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signInAsAdmin } from "@ds/e2e/admin-events";
 
+import {
+  newLedger,
+  openProjectPage,
+  portal,
+  removeSeed,
+  seedProject,
+} from "./support/project-page";
+import { signInDoctorOnAdminOrigin } from "./support/storefront-session";
+
 /**
  * 032 EARS-14 (#3492), with the EARS-1 / EARS-2 / EARS-3 journeys it covers —
  * the organisation registry and its role book on the REAL Refine → NestJS →
@@ -10,6 +19,10 @@ import { signInAsAdmin } from "@ds/e2e/admin-events";
  * titles shown on the field, rename), and every one of these screens at a
  * 390 px phone width without horizontal scrolling of the page. The axe half of
  * EARS-14 is `e2e/a11y/a11y-axe.e2e.spec.ts` («the organisation registry …»).
+ *
+ * 032 EARS-33 (#5007) also reads the Academy storefront (`E2E_PORTAL_URL`) as a
+ * guest and as a signed-in visitor, over a project and two organisations of the
+ * run's own (`DATABASE_URL`).
  *
  * Dev-stand-gated like every `apps/admin/e2e` flow spec; run against a booted
  * admin + api with `--config=playwright.flows.config.ts`.
@@ -353,5 +366,100 @@ test.describe("032 EARS-14 — the organisation registry in the live admin", () 
       ).toBeChecked();
       if (hidden) await shot(page, "form-catalogue-hidden");
     }
+  });
+
+  test.describe("on the Academy", () => {
+    const ledger = newLedger("5007");
+    test.afterAll(() => removeSeed(ledger));
+
+    test("032 EARS-33: an organisation hidden from the partners catalogue leaves the list, its count, its search and its page, the project still names it, and switched off it is back at the same address", async ({
+      page,
+      browser,
+      baseURL,
+    }) => {
+      test.setTimeout(240_000);
+      const project = await seedProject(ledger, {
+        name: "Школа кардиологии",
+        stage: "running",
+        results: [{ kind: "school", title: "Школа" }],
+        organisations: [
+          { name: "Фарма Плюс", role: "investor" },
+          { name: "Клиника Здоровье", role: "clinic" },
+        ],
+      });
+      const [partnerId] = ledger.organisations;
+      const partner = `Фарма Плюс ${ledger.run}`;
+      const clinic = `Клиника Здоровье ${ledger.run}`;
+      const address = `${portal()}/partners/e2e-${ledger.run}-org-0`;
+
+      const visitorContext = await browser.newContext({ baseURL });
+      const visitor = await visitorContext.newPage();
+      await visitor.goto("/login");
+      await signInDoctorOnAdminOrigin(visitor, "e2e-5007");
+      const guestContext = await browser.newContext();
+      const guest = await guestContext.newPage();
+
+      /** The partners the catalogue counts, read off its count line. */
+      const catalogueCount = async () => {
+        await guest.goto(`${portal()}/partners`);
+        const line = await guest.getByTestId("list-count").textContent();
+        return Number(/^Всего: (\d+) /.exec(line ?? "")![1]);
+      };
+      const publicCount = async () => {
+        const answer = await guest.request.get(
+          `${portal()}/v1/public/organisations/count`,
+        );
+        expect(answer.status()).toBe(200);
+        return ((await answer.json()) as { count: number }).count;
+      };
+      const found = guest.locator("a[data-organisation-card]");
+      const listed = await catalogueCount();
+      const published = await publicCount();
+
+      await signInAsAdmin(page);
+      await page.goto(`/organisations/${partnerId}`);
+      const setting = page.getByTestId("organisation-catalogue-hidden");
+      const save = async (hidden: boolean) => {
+        await expect(setting).toBeChecked({ checked: !hidden });
+        await toggle(page, "organisation-catalogue-hidden");
+        await page.getByTestId("submit-organisation").click();
+        await expect(page.getByTestId("update-saved")).toBeVisible();
+      };
+
+      await save(true);
+      expect(await catalogueCount()).toBe(listed - 1);
+      await guest.goto(`${portal()}/partners?q=${ledger.run}`);
+      await expect(found).toHaveCount(1);
+      await expect(found).toContainText(clinic);
+      for (const reader of [guest, visitor]) {
+        const answer = await reader.goto(address);
+        expect(answer!.status()).toBe(404);
+        await expect(reader.getByText(partner)).toHaveCount(0);
+        await openProjectPage(reader, project);
+        await expect(reader.getByText(partner).first()).toBeVisible();
+      }
+      expect(await publicCount()).toBe(published);
+
+      await page.reload();
+      await save(false);
+      expect(await catalogueCount()).toBe(listed);
+      await guest.goto(`${portal()}/partners?q=${ledger.run}`);
+      await expect(found).toHaveCount(2);
+      for (const reader of [guest, visitor]) {
+        const answer = await reader.goto(address);
+        expect(answer!.status()).toBe(200);
+        await expect(
+          reader.getByRole("heading", { level: 1, name: partner }),
+        ).toBeVisible();
+      }
+      // The second reader was a signed-in one on the Academy all along.
+      expect(
+        await visitor.evaluate(
+          async () => (await fetch("/v1/me/profile")).status,
+        ),
+      ).toBe(200);
+      await visitorContext.close();
+      await guestContext.close();
+    });
   });
 });

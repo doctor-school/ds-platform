@@ -78,8 +78,15 @@ guest causes the public reads alone. For a visitor with a session the page waits
 for the events (`@ds/events-storefront/organisation-events`) and the signed-in
 experts read, ten seconds at most: a `401` or `403` from either gives exactly the
 guest's page, which cannot be done once a part of «Мероприятия» is sent. Every
-section has its own length in the address (`projects`, `events`, `experts`). The
-page has no link to a partners catalogue until that ships (#5007).
+section has its own length in the address (`projects`, `events`, `experts`).
+
+The partners catalogue (`app/partners/(catalog)/`, `/partners`) is the list module
+under the settings of `app/partners/partners-list.tsx`, built from
+`design-source/academy-partners.dc.html`; it shares the page frame with the experts
+catalogue (`app/catalogue-frame.tsx`). For a confirmed session each render reads
+`GET /v1/organisations/event-counts` once, ten seconds at most, and puts the numbers
+on the cards; without them the cards stand as a guest sees them. A guest causes the
+public read alone.
 
 ## Commands
 

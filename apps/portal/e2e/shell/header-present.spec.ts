@@ -44,8 +44,8 @@ test.describe("008 EARS-1 persistent app-shell header presence (e2e)", () => {
       // Logo → the discovery front-door.
       await expect(shellLogo(page)).toBeVisible();
       // Top-nav — the configured Academy list is «Эфиры», «Проекты» (030
-      // EARS-10) and «Эксперты» (031 EARS-17); for this signed-in doctor the auth link «Мои события» joins
-      // the same nav group (#2243, owned by `shell/doctor-header.spec.ts`).
+      // EARS-10), «Эксперты» (031 EARS-17) and «Партнёры» (032 EARS-25); for this
+      // signed-in doctor the auth link «Мои события» joins the same nav group (#2243, owned by `shell/doctor-header.spec.ts`).
       const nav = page.getByTestId("shell-nav-desktop");
       await expect(nav, `top-nav present on ${route}`).toBeVisible();
       await expect(

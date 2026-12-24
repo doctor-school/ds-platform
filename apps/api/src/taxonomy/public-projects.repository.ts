@@ -20,7 +20,10 @@ import {
   publicOrganisationColumns,
   type PublicOrganisationRow,
 } from "./organisation-public-display.js";
-import { projectIdsOfOrganisation } from "./organisation-links.js";
+import {
+  activeProjectOrganisationLink,
+  projectIdsOfOrganisation,
+} from "./organisation-links.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
 
 // 030 EARS-8 / EARS-9 / EARS-13 (#3505) — the reads behind the Academy's
@@ -113,6 +116,32 @@ export class PublicProjectsRepository {
         .where(and(projectPubliclyVisible, own)),
     ]);
     return { rows, total: totals[0]?.value ?? 0 };
+  }
+
+  /**
+   * 032 EARS-21 — the `total` of {@link listOfOrganisation} for each named
+   * organisation, in one query; one without a public project is absent.
+   */
+  async countsOfOrganisations(
+    organisationIds: readonly string[],
+  ): Promise<Map<string, number>> {
+    if (organisationIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        organisationId: projectOrganisations.organisationId,
+        value: sql<number>`count(DISTINCT ${projects.id})::int`,
+      })
+      .from(projectOrganisations)
+      .innerJoin(projects, eq(projects.id, projectOrganisations.projectId))
+      .where(
+        and(
+          inArray(projectOrganisations.organisationId, [...organisationIds]),
+          activeProjectOrganisationLink,
+          projectPubliclyVisible,
+        ),
+      )
+      .groupBy(projectOrganisations.organisationId);
+    return new Map(rows.map((row) => [row.organisationId, row.value]));
   }
 
   private inCatalogOrder(narrow: SQL | undefined) {

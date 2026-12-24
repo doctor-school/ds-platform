@@ -21403,6 +21403,18 @@
         "tags": ["OrganisationExperts"]
       }
     },
+    "/v1/organisations/event-counts": {
+      "get": {
+        "operationId": "OrganisationEventsController_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationEvents"]
+      }
+    },
     "/v1/public/applications/clinical-case": {
       "post": {
         "operationId": "ApplicationsPublicController_submitClinicalCase",
@@ -22023,6 +22035,18 @@
           }
         },
         "tags": ["MedOrganisationsPublic"]
+      }
+    },
+    "/v1/public/organisations": {
+      "get": {
+        "operationId": "PublicOrganisationsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["PublicOrganisations"]
       }
     },
     "/v1/public/organisations/{slug}": {

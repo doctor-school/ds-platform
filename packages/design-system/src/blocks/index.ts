@@ -461,6 +461,14 @@ export {
   organisationMonogram,
 } from "./organisation-hero";
 export type { OrganisationHeroProps } from "./organisation-hero";
+// 032 EARS-21 (#5007) — the card of the partners catalogue
+// (`design-source/academy-partners.dc.html`).
+export {
+  OrganisationCard,
+  OrganisationCardSkeleton,
+  organisationCounts,
+} from "./organisation-card";
+export type { OrganisationCardProps } from "./organisation-card";
 // 048 EARS-14 / EARS-15 / EARS-16 (#3516) — the Academy home rail
 // «Новости, блог и видео» (`design-source/academy-home.dc.html`).
 export { FeedRail, FEED_RAIL_COPY, FEED_RAIL_SIZES } from "./feed-rail";

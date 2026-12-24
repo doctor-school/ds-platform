@@ -1354,6 +1354,42 @@ describe("#5006 golden states of the partner page", () => {
   });
 });
 
+describe("#5007 golden volume of the partners catalogue", () => {
+  const dataset = buildGoldenDataset(now, subjects);
+  const listed = dataset.partners.filter(
+    (p) =>
+      p.status === "published" &&
+      (p.publicNameVisible ?? true) &&
+      !p.catalogueHidden,
+  );
+  const listedIds = new Set(listed.map((p) => p.id as string));
+
+  it("032 EARS-21: the catalogue holds 62 organisations of distinct names and leaves out the two hidden ones", () => {
+    expect(listed).toHaveLength(62);
+    expect(new Set(listed.map((p) => p.title)).size).toBe(62);
+    expect(listedIds).not.toContain(golden.partnerPage.nameHidden.id);
+    expect(listedIds).not.toContain(golden.partnerPage.catalogueHidden.id);
+    for (const state of ["nameOnly", "full", "logoHidden", "longName"] as const)
+      expect(listedIds, state).toContain(golden.partnerPage[state].id);
+    // Some are published at one moment, so the name orders them.
+    expect(
+      new Set(listed.map((p) => p.firstPublishedAt!.getTime())).size,
+    ).toBeLessThan(listed.length);
+  });
+
+  it("032 EARS-22: every role of the book has matches in the catalogue, and some organisations hold two", () => {
+    const held = dataset.organisationRoleAssignments.filter((a) =>
+      listedIds.has(a.organisationId),
+    );
+    for (const role of Object.values(SEED_ORGANISATION_ROLES))
+      expect(
+        held.filter((a) => a.roleId === role.id).length,
+        role.slug,
+      ).toBeGreaterThan(3);
+    expect(held.length).toBeGreaterThan(listed.length);
+  });
+});
+
 describe("#2213 golden dataset at volume", () => {
   const dataset = buildGoldenDataset(now, subjects);
 

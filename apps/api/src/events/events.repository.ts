@@ -60,8 +60,14 @@ import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { eventsOnActiveDirections } from "./event-direction-restriction.js";
 import { listedStateWhere } from "./listed-cancelled.js";
 import { stillToComeWhere } from "./still-to-come.js";
-import { eventIdsOfOrganisation } from "../taxonomy/organisation-links.js";
-import { organisationPubliclyDisplayed } from "../taxonomy/organisation-public-display.js";
+import {
+  activeEventOrganisationLink,
+  eventIdsOfOrganisation,
+} from "../taxonomy/organisation-links.js";
+import {
+  organisationHasPublicPage,
+  organisationPubliclyDisplayed,
+} from "../taxonomy/organisation-public-display.js";
 import { countEventSignUps, partitionEventSignUps } from "./event-sign-ups.js";
 import { countEventViewers } from "./event-viewers.js";
 import { eventStartsInRange } from "./event-horizon-where.js";
@@ -1115,6 +1121,36 @@ export class EventsRepository {
       past: aggregates(pastRows),
       pastTotal: totals[0]!.value,
     };
+  }
+
+  /**
+   * 032 EARS-32 — how many broadcasts {@link listBroadcastsOf} has in its three
+   * groups for each organisation of the partners catalogue, in one query; one
+   * without any is absent.
+   */
+  countBroadcastsByOrganisation(
+    now: Date,
+  ): Promise<{ slug: string; eventCount: number }[]> {
+    return this.db
+      .select({
+        slug: organisations.slug,
+        eventCount: sql<number>`count(DISTINCT ${events.id})::int`,
+      })
+      .from(eventOrganisations)
+      .innerJoin(events, eq(events.id, eventOrganisations.eventId))
+      .innerJoin(
+        organisations,
+        eq(organisations.id, eventOrganisations.organisationId),
+      )
+      .where(
+        and(
+          activeEventOrganisationLink,
+          organisationHasPublicPage,
+          inBroadcastGroup(now),
+        ),
+      )
+      .groupBy(organisations.id)
+      .orderBy(asc(organisations.slug));
   }
 
   /** Counts backing the two controlled `/webinars` tabs. */

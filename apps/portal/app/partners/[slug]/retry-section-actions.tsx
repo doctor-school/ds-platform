@@ -5,7 +5,7 @@ import { retryOrganisationEvents } from "@ds/events-storefront/organisation-even
 import type { ForwardedSession, RawQueryRecord } from "@ds/schemas";
 import { z } from "zod";
 
-import { confirmedSession } from "./confirmed-session";
+import { confirmedSession } from "../confirmed-session";
 import { GuestAgain } from "./guest-again";
 import {
   ALL_EXPERTS,

@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { type ReactNode, isValidElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -259,8 +260,25 @@ describe("the partner page", () => {
     expect(
       screen.getByRole("link", { name: "Стать инвестором" }),
     ).toHaveAttribute("href", "/investors");
-    expect(screen.queryByText(/Все партнёры/)).toBeNull();
-    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("032 EARS-19: the page leads to the catalogue by the breadcrumb above the name and by «Все партнёры» in the closing block", async () => {
+    await open();
+    const trail = screen.getByRole("navigation", { name: "Навигация" });
+    expect(
+      within(trail).getByRole("link", { name: "Партнёры" }),
+    ).toHaveAttribute("href", "/partners");
+    const plate = screen
+      .getByText("Здесь может быть ваша организация")
+      .closest<HTMLElement>("[data-action-plate]")!;
+    expect(
+      within(plate)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Все партнёры", "/partners"],
+      ["Стать инвестором", "/investors"],
+    ]);
   });
 
   it("032 EARS-17: the project card leads to the project and names no partner", async () => {
@@ -437,6 +455,8 @@ describe("the partner page", () => {
     });
     answers[PUBLIC] = [200, { ...partner, description: " ", roles: [] }];
     expect(await read()).not.toHaveProperty("description");
+    answers[PUBLIC] = [404];
+    await expect(read()).rejects.toThrow(NOT_FOUND);
   });
 
   it("032 EARS-20: the structured data name the organisation, its text escaped", () => {

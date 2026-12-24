@@ -17,6 +17,7 @@ import {
   type EventPartners,
   type EventOrigin,
   type ExpertBroadcasts,
+  type OrganisationEventCounts,
   isNamedCancellationReplacement,
   isPublicEventPageReachable,
   type CancelledFrom,
@@ -1867,6 +1868,13 @@ export class EventsService {
         total: pastTotal,
       },
     };
+  }
+
+  /** 032 EARS-32 — the event numbers of the partners catalogue. */
+  async organisationEventCounts(
+    now: Date = new Date(),
+  ): Promise<OrganisationEventCounts> {
+    return { counts: await this.repo.countBroadcastsByOrganisation(now) };
   }
 
   /** One listing page → its cards; a past page carries each event's recording answer. */

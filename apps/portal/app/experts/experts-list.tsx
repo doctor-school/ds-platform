@@ -6,10 +6,10 @@ import {
   ExpertCardSkeleton,
 } from "@ds/design-system/blocks";
 import { Button } from "@ds/design-system/button";
-import { Container } from "@ds/design-system/container";
 import { type ListSettings, formatCount } from "@ds/listing/model";
 import type { PublicExpertListItem } from "@ds/schemas";
 
+import { CatalogueFrame } from "../catalogue-frame";
 import { expertPath } from "./[slug]/expert-metadata";
 
 /**
@@ -109,36 +109,23 @@ export function ExpertsFrame({
   children: ReactNode;
 }) {
   return (
-    <div lang="ru" className="bg-background text-foreground">
-      <div className="bg-hero pt-8 pb-10 layout:pt-12 layout:pb-16">
-        <Container>
-          <div className="flex flex-wrap items-end justify-between gap-8">
-            <div className="min-w-0">
-              <p className="mb-4 text-xs font-extrabold tracking-eyebrow text-hero-muted uppercase">
-                Эксперты
-              </p>
-              <h1 className="text-2xl leading-none font-extrabold tracking-display text-hero-foreground md:text-3xl layout:text-4xl">
-                Кто стоит за Doctor.School
-              </h1>
-              <p className="mt-4 max-w-140 text-body-compact leading-assurance font-semibold text-hero-muted">
-                {EXPERTS_LEAD}
-              </p>
-            </div>
-            {total === undefined ? null : (
-              <p
-                data-experts-total=""
-                className="pb-1.5 text-xs leading-reading font-extrabold tracking-micro text-hero-foreground uppercase"
-              >
-                {expertsTotal(total)}
-              </p>
-            )}
-          </div>
-        </Container>
-      </div>
-      <div className="pb-section-sm layout:pb-section">
-        <Container className="mt-8 layout:mt-12">{children}</Container>
-      </div>
-    </div>
+    <CatalogueFrame
+      eyebrow="Эксперты"
+      title="Кто стоит за Doctor.School"
+      lead={EXPERTS_LEAD}
+      aside={
+        total === undefined ? null : (
+          <p
+            data-experts-total=""
+            className="pb-1.5 text-xs leading-reading font-extrabold tracking-micro text-hero-foreground uppercase"
+          >
+            {expertsTotal(total)}
+          </p>
+        )
+      }
+    >
+      {children}
+    </CatalogueFrame>
   );
 }
 

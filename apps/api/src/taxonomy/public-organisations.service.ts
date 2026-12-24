@@ -2,6 +2,8 @@ import { Inject, Injectable } from "@nestjs/common";
 import type {
   OrganisationExperts,
   PublicOrganisation,
+  PublicOrganisationList,
+  PublicOrganisationListQuery,
   PublicOrganisationProjects,
 } from "@ds/schemas";
 import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
@@ -14,7 +16,8 @@ import { PublicProjectsService } from "./public-projects.service.js";
 import { TaxonomyError } from "./taxonomy.errors.js";
 
 /**
- * 032 slice 2 (#5006) — the reads of the Academy partner page. {@link resolve}
+ * 032 slice 2 (#5006, #5007) — the reads of the Academy partner page and of the
+ * partners catalogue. {@link resolve}
  * is the one check in front of every `{slug}` read, the signed-in ones and the
  * events read of the events module included (EARS-15).
  */
@@ -39,18 +42,44 @@ export class PublicOrganisationsService {
 
   /** EARS-16. */
   async organisation(slug: string): Promise<PublicOrganisation> {
-    const row = await this.resolve(slug);
-    const [roles, logoUrl] = await Promise.all([
-      this.repo.activeRoleTitles(row.id),
-      row.logoKey ? this.storage.urlFor(row.logoKey) : null,
+    const [card] = await this.cards([await this.resolve(slug)]);
+    return card!;
+  }
+
+  /** EARS-21, EARS-22 — the queries are the same whatever the number of cards. */
+  async list(
+    query: PublicOrganisationListQuery,
+  ): Promise<PublicOrganisationList> {
+    const { rows, total, listTotal, roleOptions } =
+      await this.repo.listWithPublicPage(query);
+    const [cards, projectCounts] = await Promise.all([
+      this.cards(rows),
+      this.projectReads.countsOfOrganisations(rows.map((row) => row.id)),
     ]);
     return {
-      slug: row.slug,
-      title: row.title,
-      logoUrl,
-      roles,
-      description: row.description,
+      data: cards.map((card, i) => ({
+        ...card,
+        projectCount: projectCounts.get(rows[i]!.id) ?? 0,
+      })),
+      total,
+      listTotal,
+      facets: { role: roleOptions },
     };
+  }
+
+  private async cards(
+    rows: readonly PublicOrganisationPageRow[],
+  ): Promise<PublicOrganisation[]> {
+    const roles = await this.repo.activeRoleTitles(rows.map((row) => row.id));
+    return Promise.all(
+      rows.map(async (row) => ({
+        slug: row.slug,
+        title: row.title,
+        logoUrl: row.logoKey ? await this.storage.urlFor(row.logoKey) : null,
+        roles: roles.get(row.id) ?? [],
+        description: row.description,
+      })),
+    );
   }
 
   /** EARS-17. */

@@ -2,12 +2,14 @@ import type { PublicOrganisation } from "@ds/schemas";
 
 import { cn } from "../lib/utils";
 import { Container } from "../primitives/container";
+import { HeroTrail } from "./hero-trail";
 
 /**
  * `<OrganisationHero>` — 032 EARS-16 (#5006): the organisation in the header of
  * the partner page, built from `design-source/academy-partner.dc.html`. The logo
  * or the two-letter mark; the name, always as text; the roles and the
  * description only when there are any — an absent one leaves no line or label.
+ * `catalogHref` draws the breadcrumb «Партнёры» above it (EARS-19).
  */
 
 /** A name longer than this takes the smaller heading of the canvas. */
@@ -65,9 +67,14 @@ export interface OrganisationHeroProps {
     PublicOrganisation,
     "title" | "logoUrl" | "roles" | "description"
   >;
+  /** The partners catalogue; absent — no breadcrumb. */
+  catalogHref?: string | undefined;
 }
 
-export function OrganisationHero({ organisation }: OrganisationHeroProps) {
+export function OrganisationHero({
+  organisation,
+  catalogHref,
+}: OrganisationHeroProps) {
   const { title, logoUrl, roles } = organisation;
   const paragraphs = (organisation.description ?? "")
     .split(/\n+/)
@@ -79,6 +86,9 @@ export function OrganisationHero({ organisation }: OrganisationHeroProps) {
       className="bg-hero pt-6 pb-10 layout:pt-8 layout:pb-16"
     >
       <Container>
+        {catalogHref === undefined ? null : (
+          <HeroTrail catalog="Партнёры" href={catalogHref} current={title} />
+        )}
         <div className="flex min-w-0 flex-wrap items-start gap-6 layout:gap-10">
           <OrganisationMark
             title={title}

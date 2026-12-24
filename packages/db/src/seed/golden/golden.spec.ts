@@ -14,6 +14,7 @@ import {
   APPLICATION_NOTE_ERASED_SENTINEL,
   AUTHOR_APPLICATION_PERSONAL_DATA_PURPOSE,
   AuthorApplicationPayloadSchema,
+  CreateEventPollRequestSchema,
   SupportRequestContactSchema,
   SupportRequestPayloadSchema,
   materialBodySchema,
@@ -70,6 +71,7 @@ import {
   MESSAGE_FAILURE_CLASSES,
   MESSAGE_PROVIDERS,
 } from "../../schema/message-log.js";
+import { GOLDEN_ROOM_VIEWERS } from "./event-polls-volume.js";
 import { GOLDEN_FEED_IMAGES, goldenFeedImageOfKey } from "./feed-volume.js";
 import {
   GOLDEN_SOON_SCHOOL,
@@ -702,7 +704,9 @@ describe("#2063 golden seed plan", () => {
       ["congress_submissions", "registrationId"],
     ]);
     for (const step of plan) {
-      if (step.name === "registrations") continue;
+      // `event_polls` clears its own children (052, #5025).
+      if (step.name === "registrations" || step.name === "event_polls")
+        continue;
       expect(step.volumeNamespaceChildren).toBeUndefined();
     }
   });
@@ -2011,9 +2015,12 @@ describe("#2213 golden dataset at volume", () => {
     }
 
     // #4012 — the long paths' learners are the learning population, not the
-    // эфир one: registrations for them would inflate every roster count.
+    // эфир one: with the room viewers of #5025, they hold the two poll events
+    // and nothing else.
     const learners = new Set(
-      Array.from({ length: GOLDEN_LEARNERS }, (_, i) => goldenLearnerId(i)),
+      Array.from({ length: GOLDEN_LEARNERS + GOLDEN_ROOM_VIEWERS }, (_, i) =>
+        goldenLearnerId(i),
+      ),
     );
     const volumeDoctors = volumeUsers.filter(
       (u) =>
@@ -5520,5 +5527,140 @@ describe("#4613 golden message log", () => {
       fileRows,
     ).find((s) => s.name === "message_log");
     expect(step?.replacesVolumeNamespace).toBe(GOLDEN_GROUP.messageLog);
+  });
+});
+
+describe("#5025 golden event polls (052)", () => {
+  const LIVE = golden.events.live.id;
+  const ENDED = golden.events.pastWithRecording.id;
+  // The second pin is a minute past 00:00 МСК: the live event is a minute old.
+  const pins = [now, new Date("2026-09-15T21:01:00.000Z")];
+  const built = pins.map(
+    (pin) => [pin, buildGoldenDataset(pin, subjects)] as const,
+  );
+  const dataset = built[0]![1];
+  const pollsOf = (eventId: string) =>
+    dataset.eventPolls.filter((p) => p.eventId === eventId);
+  const votesOf = (pollId: string) =>
+    dataset.eventPollVotes.filter((v) => v.pollId === pollId);
+  const optionsOf = (pollId: string) =>
+    dataset.eventPollOptions.filter((o) => o.pollId === pollId);
+
+  it("holds a draft and closed polls of both kinds in a live event and an ended one, an open poll without a limit only in the live one", () => {
+    expect(new Set(dataset.eventPolls.map((p) => p.eventId))).toEqual(
+      new Set([LIVE, ENDED]),
+    );
+    for (const eventId of [LIVE, ENDED]) {
+      const polls = pollsOf(eventId);
+      expect(polls.filter((p) => p.state === "draft")).toHaveLength(1);
+      expect(
+        new Set(polls.filter((p) => p.state === "closed").map((p) => p.kind)),
+      ).toEqual(new Set(["single", "multiple"]));
+    }
+    const open = dataset.eventPolls.filter((p) => p.state === "open");
+    expect(open.map((p) => [p.eventId, p.closesAt])).toEqual([[LIVE, null]]);
+    expect(votesOf(open[0]!.id!).length).toBeGreaterThan(0);
+    expect(
+      new Set(dataset.eventPolls.map((p) => p.closedBy).filter(Boolean)),
+    ).toEqual(new Set(["staff", "deadline", "event_end"]));
+    expect(pollsOf(LIVE).some((p) => p.closedBy === "event_end")).toBe(false);
+    const shows = (id: string) =>
+      dataset.events.find((e) => e.id === id)!.showPresenceCount ?? false;
+    expect([shows(LIVE), shows(ENDED)]).toEqual([true, false]);
+  });
+
+  it("holds a closed poll with no votes and one with 10 long options and several hundred votes", () => {
+    const closed = dataset.eventPolls.filter((p) => p.state === "closed");
+    expect(closed.filter((p) => votesOf(p.id!).length === 0)).toHaveLength(1);
+    const big = closed.filter((p) => optionsOf(p.id!).length === 10);
+    expect(big).toHaveLength(1);
+    expect(votesOf(big[0]!.id!).length).toBeGreaterThanOrEqual(300);
+    for (const o of optionsOf(big[0]!.id!))
+      expect(o.label.length).toBeGreaterThanOrEqual(80);
+  });
+
+  it("holds only polls the admin accepts, in the shape the table's CHECK demands", () => {
+    for (const p of dataset.eventPolls) {
+      const options = optionsOf(p.id!);
+      const labels = options.map((o) => o.label);
+      const { question, kind } = p;
+      expect(
+        CreateEventPollRequestSchema.parse({ question, kind, options: labels }),
+      ).toEqual({ question, kind, options: labels });
+      expect(options.map((o) => o.position)).toEqual(labels.map((_, i) => i));
+      expect(p.transitions).toBe({ draft: 0, open: 1, closed: 2 }[p.state!]);
+      expect(p.openedAt != null).toBe(p.state !== "draft");
+      expect(p.closedAt != null).toBe(p.state === "closed");
+      expect(p.closedBy != null).toBe(p.state === "closed");
+      if (p.closedBy === "deadline") expect(p.closesAt).toEqual(p.closedAt);
+      if (p.state === "draft") expect(votesOf(p.id!)).toEqual([]);
+    }
+  });
+
+  it("takes one vote per poll from an active registrant, while the poll is open and never ahead of the pin", () => {
+    for (const [pin, data] of built) {
+      const polls = new Map(data.eventPolls.map((p) => [p.id, p]));
+      const registered = new Set(
+        data.registrations
+          .filter((r) => r.recordStatus === "active")
+          .map((r) => `${r.eventId}:${r.userId}`),
+      );
+      const seen = new Set<string>();
+      for (const v of data.eventPollVotes) {
+        const poll = polls.get(v.pollId)!;
+        expect(registered.has(`${poll.eventId}:${v.userId}`)).toBe(true);
+        seen.add(`${v.pollId}:${v.userId}`);
+        const at = +v.receivedAt;
+        expect(at).toBeGreaterThanOrEqual(+poll.openedAt!);
+        expect(at).toBeLessThanOrEqual(+(poll.closedAt ?? pin));
+      }
+      expect(seen.size).toBe(data.eventPollVotes.length);
+      for (const p of data.eventPolls)
+        if (p.closedAt) expect(+p.closedAt).toBeLessThanOrEqual(+pin);
+    }
+    // A drive votes as a worker-pool doctor.
+    const pool = new Set<string>(
+      golden.workerPool.verifiedCardiologist.map((d) => d.id),
+    );
+    expect(dataset.eventPollVotes.filter((v) => pool.has(v.userId))).toEqual(
+      [],
+    );
+  });
+
+  it("chooses options of the vote's own poll, exactly one for «Один ответ»", () => {
+    const pollOfVote = new Map(
+      dataset.eventPollVotes.map((v) => [v.id!, v.pollId]),
+    );
+    const pollOfOption = new Map(
+      dataset.eventPollOptions.map((o) => [o.id!, o.pollId]),
+    );
+    const chosen = new Map<string, number>();
+    for (const c of dataset.eventPollVoteOptions) {
+      expect(pollOfVote.get(c.voteId)).toBe(c.pollId);
+      expect(pollOfOption.get(c.optionId)).toBe(c.pollId);
+      chosen.set(c.voteId, (chosen.get(c.voteId) ?? 0) + 1);
+    }
+    expect(chosen.size).toBe(dataset.eventPollVotes.length);
+    for (const p of dataset.eventPolls.filter((x) => x.kind === "single"))
+      for (const v of votesOf(p.id!)) expect(chosen.get(v.id!)).toBe(1);
+  });
+
+  it("a re-run puts the polls back whole, the votes removed before the options and the polls", () => {
+    const steps = buildGoldenSeedPlan(
+      dataset,
+      specialtyIdByName,
+      learningPresetByName,
+      pointsContext,
+      fileRows,
+    );
+    const step = steps.find((s) => s.name === "event_polls");
+    expect(step?.replacesVolumeNamespace).toBe(GOLDEN_GROUP.eventPolls);
+    expect(step?.volumeNamespaceChildren?.map((c) => c.name)).toEqual([
+      "event_poll_vote_options",
+      "event_poll_votes",
+      "event_poll_options",
+    ]);
+    for (const p of dataset.eventPolls)
+      expect(isGoldenVolumeUuid(p.id!)).toBe(true);
   });
 });

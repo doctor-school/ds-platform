@@ -3,6 +3,10 @@ import {
   createDrizzle,
   directions,
   eventDirections,
+  eventPollOptions,
+  eventPolls,
+  eventPollVoteOptions,
+  eventPollVotes,
   eventRecordings,
   events,
   experts,
@@ -33,7 +37,7 @@ import {
   resolveGoldenSubjects,
   seedGolden,
 } from "../../../../packages/db/src/seed/golden/index.js";
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { PointsLedgerService } from "../../src/points/points-ledger.service.js";
 import { projectPubliclyVisible } from "../../src/taxonomy/project-public-visibility.js";
 import { afterAll, describe, expect, it } from "vitest";
@@ -730,6 +734,173 @@ describe("golden seed project results (030 EARS-17)", () => {
           .select({ n: sql<number>`count(*)::int` })
           .from(pointsPostings);
         expect(after).toBe(postings);
+        throw rollback;
+      })
+      .catch((error) => {
+        if (error !== rollback) throw error.cause ?? error;
+      });
+  }, 120_000);
+});
+
+// #5025 — stage `main` re-seeds itself before every automatic release, so a poll
+// a tester left open on a golden event must not stop it.
+describe("golden seed over a poll a tester left open (052, #5025)", () => {
+  if (!process.env.DATABASE_URL)
+    throw new Error("DATABASE_URL is required by the e2e harness");
+  const { db, pool } = createDrizzle(process.env.DATABASE_URL);
+  const subjects = resolveGoldenSubjects(
+    Object.fromEntries(
+      GOLDEN_IDP_ACCOUNTS.map((account, i) => [
+        account.subjectEnvVar,
+        `5025-subject-${i}`,
+      ]),
+    ),
+  );
+  const env = { GOLDEN_NOW: "2026-09-16T08:00:00.000Z" };
+  const rollback = new Error("5025 fixture rollback");
+  afterAll(() => pool.end());
+
+  it("#5025: closes it with its votes kept, and leaves the open poll of any other event alone", async () => {
+    await db
+      .transaction(async (tx) => {
+        await seedGolden(tx, { subjects, env });
+        const goldenPolls = async () =>
+          (await tx.select().from(eventPolls).orderBy(eventPolls.id)).filter(
+            (row) => isGoldenUuid(row.id),
+          );
+        const seeded = await goldenPolls();
+
+        // An event of the product, a copy of the golden one under its own id.
+        const [live] = await tx
+          .select()
+          .from(events)
+          .where(eq(events.id, golden.events.live.id));
+        const productEvent = randomUUID();
+        await tx.insert(events).values({
+          ...live!,
+          id: productEvent,
+          slug: `product-event-${productEvent}`,
+        });
+
+        // The tester closes the golden open poll and opens one of their own.
+        await tx
+          .update(eventPolls)
+          .set({
+            state: "closed",
+            closedAt: new Date(),
+            closedBy: "staff",
+            transitions: 2,
+          })
+          .where(
+            and(
+              eq(eventPolls.eventId, golden.events.live.id),
+              eq(eventPolls.state, "open"),
+            ),
+          );
+        const openedAt = new Date(Date.now() - 60 * 60_000);
+        const passed = new Date(Date.now() - 30 * 60_000);
+        const ahead = new Date(Date.now() + 30 * 60_000);
+        const openPoll = async (eventId: string, closesAt: Date | null) => {
+          const [poll] = await tx
+            .insert(eventPolls)
+            .values({
+              eventId,
+              question: "Какой препарат вы назначаете первым?",
+              state: "open",
+              openedAt,
+              closesAt,
+              transitions: 1,
+            })
+            .returning();
+          const [option] = await tx
+            .insert(eventPollOptions)
+            .values([
+              { pollId: poll!.id, position: 0, label: "Первый" },
+              { pollId: poll!.id, position: 1, label: "Второй" },
+            ])
+            .returning();
+          const [vote] = await tx
+            .insert(eventPollVotes)
+            .values({
+              pollId: poll!.id,
+              userId: golden.doctors.verifiedCardiologist.id,
+              receivedAt: openedAt,
+            })
+            .returning();
+          await tx.insert(eventPollVoteOptions).values({
+            pollId: poll!.id,
+            voteId: vote!.id,
+            optionId: option!.id,
+          });
+          return poll!;
+        };
+        const noLimit = await openPoll(golden.events.live.id, null);
+        const pastDeadline = await openPoll(
+          golden.events.pastWithRecording.id,
+          passed,
+        );
+        const beforeDeadline = await openPoll(
+          golden.events.academyLive.id,
+          ahead,
+        );
+        const product = await openPoll(productEvent, null);
+        const own = [noLimit, pastDeadline, beforeDeadline, product].map(
+          (poll) => poll.id,
+        );
+        const ownVotes = async () => [
+          await tx
+            .select()
+            .from(eventPollVotes)
+            .where(inArray(eventPollVotes.pollId, own))
+            .orderBy(eventPollVotes.id),
+          await tx
+            .select()
+            .from(eventPollVoteOptions)
+            .where(inArray(eventPollVoteOptions.pollId, own))
+            .orderBy(eventPollVoteOptions.voteId),
+        ];
+        const votesBefore = await ownVotes();
+        expect(votesBefore.map((rows) => rows.length)).toEqual([4, 4]);
+
+        // Without the settling the seed fails here with
+        // event_polls_one_open_per_event (23505).
+        const seedStart = Date.now();
+        await seedGolden(tx, { subjects, env });
+
+        const read = async (id: string) =>
+          (await tx.select().from(eventPolls).where(eq(eventPolls.id, id)))[0]!;
+        for (const poll of [noLimit, beforeDeadline]) {
+          const after = await read(poll.id);
+          expect(after).toEqual({
+            ...poll,
+            state: "closed",
+            closedBy: "staff",
+            closedAt: after.closedAt,
+            transitions: 2,
+            updatedAt: after.closedAt,
+          });
+          expect(+after.closedAt!).toBeGreaterThanOrEqual(seedStart);
+        }
+        // A deadline that has passed closes at the deadline, as the API settles it.
+        expect(await read(pastDeadline.id)).toMatchObject({
+          state: "closed",
+          closedBy: "deadline",
+          closedAt: passed,
+          transitions: 2,
+        });
+        expect(await read(product.id)).toEqual(product);
+        expect(await ownVotes()).toEqual(votesBefore);
+        expect(await goldenPolls()).toEqual(seeded);
+
+        // Settled once: the next seed finds nothing to close.
+        const settled = await tx
+          .select()
+          .from(eventPolls)
+          .orderBy(eventPolls.id);
+        await seedGolden(tx, { subjects, env });
+        expect(
+          await tx.select().from(eventPolls).orderBy(eventPolls.id),
+        ).toEqual(settled);
         throw rollback;
       })
       .catch((error) => {

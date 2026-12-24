@@ -130,6 +130,10 @@ export const GOLDEN_GROUP = Object.freeze({
   // two groups, because portraits and logos share those ordinals.
   expertPhotoFiles: 0x0032,
   partnerLogoFiles: 0x0033,
+  // 052 (#5025) — the polls of the two poll events (`event-polls-volume.ts`).
+  eventPolls: 0x0034,
+  eventPollOptions: 0x0035,
+  eventPollVotes: 0x0036,
 });
 
 /**

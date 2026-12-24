@@ -25,6 +25,7 @@ import { EventCancellationPanel } from "@/components/event-cancellation-panel";
 import { EventCopyAction } from "@/components/event-copy-action";
 import { EventExpertsPanel } from "@/components/event-experts-panel";
 import { EventForm } from "@/components/event-form";
+import { EventPollsPanel } from "@/components/event-polls-panel";
 import { StreamConfigForm } from "@/components/stream-config-form";
 import { LifecycleActions } from "@/components/lifecycle-actions";
 import { LifecycleGraph } from "@/components/lifecycle-graph";
@@ -36,6 +37,7 @@ import { StateBadge } from "@/components/state-badge";
 import { eventUpdateVars } from "@/lib/event-update-vars";
 import { formatMskDateTime } from "@/lib/msk";
 import { useAdminAccess } from "@/lib/use-admin-access";
+import { useEventPolls } from "@/lib/use-event-polls";
 
 /**
  * Event edit page (design §8) — the single detail surface carrying the aggregate
@@ -75,6 +77,8 @@ export default function EventEditPage() {
   // page offers neither form on it (the server would refuse both 409) and
   // shows the cancellation read-only instead.
   const cancelled = detail?.state === "cancelled";
+  const [tab, setTab] = useState("main");
+  const polls = useEventPolls(id, detail, () => void refetch());
 
   return (
     <Authenticated key="events-edit" redirectOnFail="/login">
@@ -154,7 +158,11 @@ export default function EventEditPage() {
               </div>
             </div>
 
-            <Tabs defaultValue="main">
+            {/* «Опросы» can leave the card while it is open (052 EARS-14). */}
+            <Tabs
+              value={tab === "polls" && !polls ? "main" : tab}
+              onValueChange={setTab}
+            >
               <TabsList>
                 <TabsTrigger value="main" data-testid="tab-main">
                   {t("events.tabs.main")}
@@ -184,6 +192,11 @@ export default function EventEditPage() {
                     {t("events.tabs.partners")}
                   </TabsTrigger>
                 )}
+                {polls ? (
+                  <TabsTrigger value="polls" data-testid="tab-polls">
+                    {t("events.tabs.polls")}
+                  </TabsTrigger>
+                ) : null}
               </TabsList>
 
               <TabsContent value="main" className="flex flex-col gap-6">
@@ -379,6 +392,26 @@ export default function EventEditPage() {
                   </Card>
                 </TabsContent>
               )}
+
+              {/* «Опросы» (052) — for the platform administrator and the
+                  broadcast director alike (EARS-13). */}
+              {polls ? (
+                <TabsContent value="polls">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>{t("eventPolls.title")}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <EventPollsPanel
+                        eventId={id}
+                        eventState={detail.state}
+                        read={polls}
+                        onEventChanged={() => refetch()}
+                      />
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              ) : null}
             </Tabs>
           </div>
         )}

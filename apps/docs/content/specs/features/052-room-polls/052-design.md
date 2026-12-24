@@ -208,13 +208,13 @@ A question has up to 300 characters and an option up to 150. A question must not
 | `POST /v1/admin/events/:id/polls` · `PATCH` / `DELETE …/polls/:pollId` | the same                                                                          |
 | `POST …/polls/:pollId/open` · `POST …/polls/:pollId/close`             | the same                                                                          |
 
-All of them join the generated endpoint-authz matrix, and the admin rows join «Director reach» of 049. The heartbeat answer gains `pollVersion`. Refusals carry a machine-readable code: `poll-not-draft`, `event-not-live`, `another-poll-open`, `polls-disabled`, `already-voted`, `poll-closed`, `invalid-choice`.
+All of them join the generated endpoint-authz matrix, and the admin rows join «Director reach» of 049. The heartbeat answer gains `pollVersion`. Refusals carry a machine-readable code: `poll-not-draft`, `poll-not-open` (closing a draft), `event-not-live`, `event-not-editable` (preparing a poll outside a platform event in draft, published or live), `another-poll-open`, `polls-disabled`, `already-voted`, `poll-closed`, `invalid-choice`.
 
 **Limits.** Per account: 30 votes and 60 reads a minute, far above what the client does. None per address. The per-address limits of sign-in (ADR-0001 §7) are not touched.
 
 **Audit.** `event_poll.created`, `.updated`, `.deleted`, `.opened`, `.closed` with the poll, the event, the actor and, for a closing, its cause: one event row beside the trigger rows of 010 on `event_polls` and `event_poll_options`. `event_poll_votes` and `event_poll_vote_options` join `AUDIT_CAPTURE_ALLOWLIST`: they are append-only, and each row is its own record of who voted, for what and when.
 
-**Personal data.** A vote links an account to an answer. It is read only as totals or percents; the only per-person read is the viewer's own. An erasure request (ADR-0009) leaves the vote with the depersonalised account, and the totals do not change.
+**Personal data.** A vote links an account to an answer. It is read only as totals or percents; the only per-person read is the viewer's own. The `agent_ro` views show the chosen options without the account and the time of the vote. An erasure request (ADR-0009) leaves the vote with the depersonalised account, and the totals do not change.
 
 **The copy of an event** (007 EARS-22) copies the active polls, in their order, as drafts.
 

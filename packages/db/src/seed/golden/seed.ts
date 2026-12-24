@@ -19,6 +19,7 @@ import {
 
 import { goldenUuid } from "./ids.js";
 import { GOLDEN_VOLUME_ORDINAL_BASE } from "./volume.js";
+import { eventPolls } from "../../schema/event-polls.js";
 import { messageLog } from "../../schema/message-log.js";
 import { specialtiesMinzdrav } from "../../schema/specialties.js";
 import { users, type NewUser } from "../../schema/users.js";
@@ -35,7 +36,11 @@ import {
   type GoldenPointsLedger,
 } from "./points-ledger.js";
 import { seedSpecialtiesMinzdrav } from "../specialties-minzdrav.js";
-import { buildGoldenDataset, GoldenDatasetError } from "./dataset.js";
+import {
+  buildGoldenDataset,
+  GoldenDatasetError,
+  type GoldenDataset,
+} from "./dataset.js";
 import { resolveGoldenSubjects, type GoldenSubjectMap } from "./idp.js";
 import {
   buildGoldenMediaPlan,
@@ -325,6 +330,54 @@ async function adoptMirroredGoldenIdentities(
 }
 
 /**
+ * #5025 — closes a poll that is not the seed's own and is still open on a
+ * golden event.
+ *
+ * The seed opens a poll of its own there, and an event holds one open poll
+ * (`event_polls_one_open_per_event`): a poll a tester forgot to close would
+ * fail every later seed, and stage `main` seeds itself before each automatic
+ * release. The poll row gets the values the API gives it
+ * (`EventPollsRepository.close` / `settleExpired`), so its options and votes
+ * stay; unlike the API, the seed writes no `event_poll.closed` audit row. The
+ * instant is the clock's and not the pin's, because a tester opened the poll on
+ * the clock.
+ */
+async function closeOpenPollsOfGoldenEvents(
+  tx: GoldenExecutor,
+  dataset: Pick<GoldenDataset, "events" | "eventPolls">,
+): Promise<void> {
+  const at = new Date();
+  const foreignOpen = and(
+    eq(eventPolls.state, "open"),
+    inArray(
+      eventPolls.eventId,
+      dataset.events.map((e) => e.id!),
+    ),
+    notInArray(
+      eventPolls.id,
+      dataset.eventPolls.map((p) => p.id!),
+    ),
+  );
+  const closed = {
+    state: "closed" as const,
+    transitions: sql`${eventPolls.transitions} + 1`,
+    updatedAt: at,
+  };
+  await tx
+    .update(eventPolls)
+    .set({
+      ...closed,
+      closedAt: sql`${eventPolls.closesAt}`,
+      closedBy: "deadline",
+    })
+    .where(and(foreignOpen, lte(eventPolls.closesAt, at)));
+  await tx
+    .update(eventPolls)
+    .set({ ...closed, closedAt: at, closedBy: "staff" })
+    .where(foreignOpen);
+}
+
+/**
  * The bind parameters one statement may carry (the Postgres wire protocol's
  * 16-bit count): a step whose rows would carry more is written in several
  * INSERTs of the same transaction.
@@ -467,6 +520,9 @@ export async function seedGolden(
     const steps: { name: string; rows: number }[] = [];
     await adoptMirroredGoldenIdentities(tx, dataset.users);
     for (const step of plan) {
+      // Right before the step: a poll opened while the earlier steps ran counts too.
+      if (step.table === eventPolls)
+        await closeOpenPollsOfGoldenEvents(tx, dataset);
       await clearVolumeNamespace(tx, step);
       steps.push({ name: step.name, rows: await applyGoldenStep(tx, step) });
     }

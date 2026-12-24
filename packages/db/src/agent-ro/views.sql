@@ -59,6 +59,43 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, event_id, kind, state, opened_at, closes_at, closed_at, closed_by, transitions, record_status, deleted_at, created_at, updated_at) ON public.event_polls TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_polls AS
+    SELECT id, event_id, kind, state, opened_at, closes_at, closed_at, closed_by, transitions,
+           record_status, deleted_at, created_at, updated_at
+    FROM public.event_polls;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_polls is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, poll_id, position, record_status, deleted_at, created_at) ON public.event_poll_options TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_poll_options AS
+    SELECT id, poll_id, position, record_status, deleted_at, created_at
+    FROM public.event_poll_options;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_poll_options is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, poll_id) ON public.event_poll_votes TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_poll_votes AS
+    SELECT id, poll_id
+    FROM public.event_poll_votes;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_poll_votes is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (vote_id, option_id, poll_id) ON public.event_poll_vote_options TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_poll_vote_options AS
+    SELECT vote_id, option_id, poll_id
+    FROM public.event_poll_vote_options;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_poll_vote_options is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, user_id, event_id, created_at, role) ON public.event_role_grants TO agent_ro_owner;
   CREATE VIEW agent_ro.event_role_grants AS
     SELECT id, user_id, event_id, created_at, role

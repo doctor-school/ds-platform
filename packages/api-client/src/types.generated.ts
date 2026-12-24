@@ -1044,6 +1044,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/events/{id}/polls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EventPollsAdminController_list"];
+        put?: never;
+        post: operations["EventPollsAdminController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/events/{id}/polls/{pollId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["EventPollsAdminController_delete"];
+        options?: never;
+        head?: never;
+        patch: operations["EventPollsAdminController_update"];
+        trace?: never;
+    };
+    "/v1/admin/events/{id}/polls/{pollId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EventPollsAdminController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/events/{id}/polls/{pollId}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EventPollsAdminController_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/events/{id}/publish": {
         parameters: {
             query?: never;
@@ -5224,6 +5288,15 @@ export interface components {
             /** @enum {string} */
             expectedStatus: "draft" | "submitted" | "in_review" | "accepted" | "rejected" | "needs_revision" | "withdrawn";
         };
+        CreateEventPollRequestDto: {
+            /**
+             * @default single
+             * @enum {string}
+             */
+            kind: "single" | "multiple";
+            options: string[];
+            question: string;
+        };
         CreateExpertRequestDto: {
             affiliation?: string | null;
             bio?: string | null;
@@ -5470,6 +5543,67 @@ export interface components {
             partners: {
                 label: string;
             }[];
+        };
+        EventPollAdminDto: {
+            closedAt: string | null;
+            closedBy: ("staff" | "deadline" | "event_end") | null;
+            closesAt: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "single" | "multiple";
+            openedAt: string | null;
+            options: {
+                /** Format: uuid */
+                id: string;
+                label: string;
+                percent: number | null;
+                votes: number | null;
+            }[];
+            question: string;
+            /** @enum {string} */
+            state: "draft" | "open" | "closed";
+            voters: number | null;
+        };
+        EventPollAdminListDto: {
+            enabled: boolean;
+            polls: {
+                closedAt: string | null;
+                closedBy: ("staff" | "deadline" | "event_end") | null;
+                closesAt: string | null;
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                kind: "single" | "multiple";
+                openedAt: string | null;
+                options: {
+                    /** Format: uuid */
+                    id: string;
+                    label: string;
+                    percent: number | null;
+                    votes: number | null;
+                }[];
+                question: string;
+                /** @enum {string} */
+                state: "draft" | "open" | "closed";
+                voters: number | null;
+            }[];
+            /** Format: date-time */
+            serverNow: string;
+        };
+        EventPollDeletedDto: {
+            /** Format: uuid */
+            id: string;
+        };
+        EventPollRefusalDto: {
+            /** @enum {string} */
+            code: "poll-not-draft" | "poll-not-open" | "event-not-live" | "event-not-editable" | "another-poll-open" | "polls-disabled";
+            message: string;
+            openPoll?: {
+                /** Format: uuid */
+                id: string;
+                question: string;
+            };
         };
         ExpertAdminDetailDto: {
             affiliation: string | null;
@@ -7355,6 +7489,10 @@ export interface components {
             count: number;
             month: number;
         }[];
+        OpenEventPollRequestDto: {
+            /** @default 3 */
+            durationMinutes: number | null;
+        };
         OtpRequestDto: {
             captchaToken?: string;
             /** @enum {string} */
@@ -7916,6 +8054,12 @@ export interface components {
             state: "published" | "live" | "cancelled";
             title: string;
         }[];
+        UpdateEventPollRequestDto: {
+            /** @enum {string} */
+            kind?: "single" | "multiple";
+            options?: string[];
+            question?: string;
+        };
         UpdateExpertRequestDto: {
             affiliation?: string | null;
             bio?: string | null;
@@ -9502,6 +9646,188 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    EventPollsAdminController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollAdminListDto"];
+                };
+            };
+        };
+    };
+    EventPollsAdminController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEventPollRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollAdminDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollRefusalDto"];
+                };
+            };
+        };
+    };
+    EventPollsAdminController_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollDeletedDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollRefusalDto"];
+                };
+            };
+        };
+    };
+    EventPollsAdminController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEventPollRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollAdminDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollRefusalDto"];
+                };
+            };
+        };
+    };
+    EventPollsAdminController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollAdminDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollRefusalDto"];
+                };
+            };
+        };
+    };
+    EventPollsAdminController_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenEventPollRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollAdminDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPollRefusalDto"];
+                };
             };
         };
     };

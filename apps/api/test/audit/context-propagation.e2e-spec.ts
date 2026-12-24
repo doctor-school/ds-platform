@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDrizzle, events, withAuditContext } from "@ds/db";
+import {
+  createDrizzle,
+  events,
+  withAuditContext,
+  withSystemAuditSource,
+} from "@ds/db";
+import { sql } from "drizzle-orm";
 import { eventClassification } from "../setup/event-classification.js";
 
 // 010 — Universal edit audit, EARS-3 (Issue #1088): the API's Drizzle
@@ -133,5 +139,56 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await single.pool.end();
       }
     });
+
+    it.each([
+      ["finishes", null],
+      ["finishes early", "early"],
+      ["fails in the code", "code"],
+      ["fails in the database", "database"],
+    ])(
+      "052 EARS-13: after system work that %s, the transaction writes under its own actor and source again",
+      async (_name, ending) => {
+        const actorSub = `audit-ctx-actor-${randomUUID()}`;
+        let inside: string | undefined;
+        let after!: string;
+        await withAuditContext(
+          handle.db,
+          { actorSub, source: "admin-ui" },
+          async (tx) => {
+            const insert = async (exec: typeof tx) => {
+              const [row] = await exec
+                .insert(events)
+                .values(newEventValues())
+                .returning({ id: events.id });
+              return row!.id;
+            };
+            const work = withSystemAuditSource(
+              tx,
+              "system:audit-ctx-e2e",
+              async (inner) => {
+                if (ending === "early") return;
+                inside = await insert(inner);
+                if (ending === "code") throw new Error("in the code");
+                if (ending === "database")
+                  await inner.execute(sql`select 1 / 0`);
+              },
+            );
+            if (ending === "code" || ending === "database")
+              await expect(work).rejects.toThrow();
+            else await work;
+            after = await insert(tx);
+          },
+        );
+        expect(await insertTrailRow(handle.pool, after)).toMatchObject({
+          subject_id: actorSub,
+          metadata: { source: "admin-ui" },
+        });
+        if (ending === null)
+          expect(await insertTrailRow(handle.pool, inside!)).toMatchObject({
+            subject_id: null,
+            metadata: { source: "system:audit-ctx-e2e" },
+          });
+      },
+    );
   },
 );

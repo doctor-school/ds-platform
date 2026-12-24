@@ -151,6 +151,13 @@ const DIRECTOR_REACH = [
   "GET /v1/admin/experts",
   "GET /v1/admin/experts/:id",
   "GET /v1/admin/directions",
+  // 052 EARS-13 (#5025) — the polls of an event.
+  "GET /v1/admin/events/:id/polls",
+  "POST /v1/admin/events/:id/polls",
+  "PATCH /v1/admin/events/:id/polls/:pollId",
+  "DELETE /v1/admin/events/:id/polls/:pollId",
+  "POST /v1/admin/events/:id/polls/:pollId/open",
+  "POST /v1/admin/events/:id/polls/:pollId/close",
 ];
 const DIRECTOR_REACH_ROUTES: Record<string, string[]> = Object.fromEntries(
   DIRECTOR_REACH.map((endpoint) => [
@@ -421,6 +428,42 @@ const FLOOR_ROUTES: {
     method: "POST",
     url: `/v1/admin/events/${ABSENT_ID}/cancel`,
     payload: { reason: "other" },
+  },
+  // 052 EARS-13 (#5025) — the polls of an event, excluded from the EARS-11.7
+  // count: a different feature with its own EARS coverage.
+  {
+    endpoint: "GET /v1/admin/events/:id/polls",
+    method: "GET",
+    url: `/v1/admin/events/${ABSENT_ID}/polls`,
+  },
+  {
+    endpoint: "POST /v1/admin/events/:id/polls",
+    method: "POST",
+    url: `/v1/admin/events/${ABSENT_ID}/polls`,
+    payload: {},
+  },
+  {
+    endpoint: "PATCH /v1/admin/events/:id/polls/:pollId",
+    method: "PATCH",
+    url: `/v1/admin/events/${ABSENT_ID}/polls/${ABSENT_ID}`,
+    payload: {},
+  },
+  {
+    endpoint: "DELETE /v1/admin/events/:id/polls/:pollId",
+    method: "DELETE",
+    url: `/v1/admin/events/${ABSENT_ID}/polls/${ABSENT_ID}`,
+  },
+  {
+    endpoint: "POST /v1/admin/events/:id/polls/:pollId/open",
+    method: "POST",
+    url: `/v1/admin/events/${ABSENT_ID}/polls/${ABSENT_ID}/open`,
+    payload: { durationMinutes: 3 },
+  },
+  {
+    endpoint: "POST /v1/admin/events/:id/polls/:pollId/close",
+    method: "POST",
+    url: `/v1/admin/events/${ABSENT_ID}/polls/${ABSENT_ID}/close`,
+    payload: {},
   },
   // 044 EARS-18 — the congress roster read. It hangs under the `admin/events`
   // prefix but is a 044 read model rather than a 007 event command, so it is
@@ -1962,11 +2005,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // for the same reason as the recordings routes: they share the path
       // prefix but are a different feature with its own EARS coverage (and its
       // own role set), and the floor-table rows above assert them. 046's
-      // congress intake settings and committee routes are excluded likewise.
+      // congress intake settings and committee routes are excluded likewise, and
+      // so are the polls of 052.
       const events = adminRows().filter(
         (r) =>
           r.endpoint.includes(" /v1/admin/events") &&
           !r.endpoint.includes("/recordings") &&
+          !r.endpoint.includes("/polls") &&
           !r.endpoint.endsWith("/roster") &&
           !r.endpoint.endsWith("/:idOrSlug/registrations") &&
           !r.endpoint.endsWith("/attendance/:day") &&

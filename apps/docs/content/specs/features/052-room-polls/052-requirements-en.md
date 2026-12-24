@@ -2,7 +2,7 @@
 title: "052 — Polls in the broadcast room (Requirements)"
 description: "Requirements for polls in the live room of both storefronts: staff prepare a poll in the event card, open and close it during the broadcast; every viewer in the room sees it without a reload, votes once, and watches the results build up; staff keep the results. The server owns the state and the count, and polls work with the live channel down."
 slug: 052-room-polls
-status: Draft
+status: In dev
 issues: [5025, 5026, 5027, 5028]
 surface: user-facing
 storefronts: both

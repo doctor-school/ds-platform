@@ -268,6 +268,8 @@ export interface TaxonomyHttpError extends HttpError {
    * own problem schema.
    */
   problems?: unknown[];
+  /** 052 EARS-3 — with `another-poll-open`: the poll to close first. */
+  openPoll?: unknown;
   /**
    * 047 EARS-8 — only on `401 STEP_UP_REQUIRED`: the admin path where the
    * operator re-elevates the current session (ADR-0001 §10). The step-up branch
@@ -282,6 +284,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
   let traceId: string | undefined;
   let fieldErrors: { path: string; message: string }[] | undefined;
   let problems: unknown[] | undefined;
+  let openPoll: unknown;
   let stepUpUrl: string | undefined;
   try {
     const body = (await res.json()) as {
@@ -293,6 +296,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
       traceId?: unknown;
       errors?: unknown;
       problems?: unknown;
+      openPoll?: unknown;
       stepUpUrl?: unknown;
     };
     if (typeof body.message === "string") message = body.message;
@@ -313,6 +317,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
       fieldErrors = body.errors as { path: string; message: string }[];
     }
     if (Array.isArray(body.problems)) problems = body.problems;
+    openPoll = body.openPoll;
     if (typeof body.stepUpUrl === "string") stepUpUrl = body.stepUpUrl;
   } catch {
     // Non-JSON / empty body — keep the generic message.
@@ -324,6 +329,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
     ...(traceId ? { traceId } : {}),
     ...(fieldErrors ? { fieldErrors } : {}),
     ...(problems ? { problems } : {}),
+    ...(openPoll ? { openPoll } : {}),
     ...(stepUpUrl ? { stepUpUrl } : {}),
   };
 }
@@ -1031,6 +1037,17 @@ export const eventPartnersUrl = {
     `${ADMIN_BASE}/event-partners/${id}/lifecycle-impact?transition=${transition}`,
   transition: (id: string, transition: TaxonomyLifecycleTransition) =>
     `${ADMIN_BASE}/event-partners/${id}/${transition}`,
+};
+
+/** 052 — the polls of one event, read and written through `custom`. */
+export const eventPollsUrl = {
+  collection: (eventId: string) => `${ADMIN_BASE}/events/${eventId}/polls`,
+  one: (eventId: string, pollId: string) =>
+    `${ADMIN_BASE}/events/${eventId}/polls/${pollId}`,
+  open: (eventId: string, pollId: string) =>
+    `${ADMIN_BASE}/events/${eventId}/polls/${pollId}/open`,
+  close: (eventId: string, pollId: string) =>
+    `${ADMIN_BASE}/events/${eventId}/polls/${pollId}/close`,
 };
 
 /** The partnership level reference book (ADR-0016 design §2.17, #4609). */

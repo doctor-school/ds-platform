@@ -18,6 +18,7 @@ import {
   applyAgentRoViews,
   dropAgentRoViews,
 } from "../setup/agent-ro-views.js";
+import { eventClassificationSql } from "../setup/event-classification.js";
 import { checkAll, type Manifest } from "./agent-ro-checks.js";
 
 // Release-pipeline spec A1 «CI test» (#4399): the schema `agent_ro`, its column
@@ -187,6 +188,65 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ).toBe("42501");
       });
     });
+
+    it("052: no view ties a poll vote to the account that cast it, by a key or by the moment of voting", async () => {
+      await inRollback(async (c) => {
+        const id = async (sql: string, values: unknown[]): Promise<string> =>
+          (await c.query<{ id: string }>(`${sql} RETURNING id`, values))
+            .rows[0]!.id;
+        const user = await id(
+          "INSERT INTO users (zitadel_sub, email) VALUES ('agent-ro-voter', 'agent-ro-voter@ds.test')",
+          [],
+        );
+        const event = await id(
+          `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
+           VALUES ('agent-ro-vote', 'Vote', 'S', now(), 90, 'live', ${eventClassificationSql()})`,
+          [],
+        );
+        const poll = await id(
+          "INSERT INTO event_polls (event_id, question) VALUES ($1, 'Q')",
+          [event],
+        );
+        const option = await id(
+          "INSERT INTO event_poll_options (poll_id, position, label) VALUES ($1, 0, 'A')",
+          [poll],
+        );
+        const vote = await id(
+          "INSERT INTO event_poll_votes (poll_id, user_id, received_at) VALUES ($1, $2, now())",
+          [poll, user],
+        );
+        await c.query(
+          "INSERT INTO event_poll_vote_options (poll_id, vote_id, option_id) VALUES ($1, $2, $3)",
+          [poll, vote, option],
+        );
+
+        await c.query("SET LOCAL ROLE agent_ro");
+        const naming = async (key: string) => {
+          const found: Record<string, unknown[]> = {};
+          for (const view of Object.keys(MANIFEST)) {
+            const { rows } = await c.query<{ row: unknown }>(
+              `SELECT to_jsonb(v) AS row FROM agent_ro.${view} v
+                WHERE strpos(to_jsonb(v)::text, $1) > 0`,
+              [key],
+            );
+            if (rows.length > 0) found[view] = rows.map((r) => r.row);
+          }
+          return found;
+        };
+        // The whole of what `agent_ro` can learn about the vote: neither the
+        // account, nor a time to compare with the account's `presence_beats`.
+        expect(await naming(vote)).toEqual({
+          event_poll_votes: [{ id: vote, poll_id: poll }],
+          event_poll_vote_options: [
+            { vote_id: vote, option_id: option, poll_id: poll },
+          ],
+        });
+        // And from the side of the account: nothing names the poll.
+        const account = JSON.stringify(await naming(user));
+        expect(account).toContain(user);
+        expect(account).not.toContain(poll);
+      });
+    }, 60_000);
 
     describe("each A1 violation class is caught", () => {
       const expectKind = (found: string[], kind: string): void => {

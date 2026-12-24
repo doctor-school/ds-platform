@@ -59,7 +59,7 @@ import {
   classificationProblem,
   EventClassificationError,
 } from "./event-classification.js";
-import { withProtocolRefusalShape } from "./protocol-refusal-shape.js";
+import { withProtocolRefusalShape } from "../taxonomy/protocol-refusal-shape.js";
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 

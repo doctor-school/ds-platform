@@ -11,6 +11,7 @@ import { EventsService } from "./events.service.js";
 import { LegacyBroadcastsAdminController } from "./legacy-broadcasts.admin.controller.js";
 import { RegistrationModule } from "../registration/registration.module.js";
 import { RoomModule } from "../room/room.module.js";
+import { EventPollsModule } from "../event-polls/event-polls.module.js";
 import { ParticipationService } from "./participation.service.js";
 import { EventsLiveService } from "./events-live.service.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
@@ -50,12 +51,15 @@ import { MailerModule } from "../mailer/mailer.module.js";
   // no cycle.
   // 007 EARS-20 (#4430): `MailerModule` for the reschedule letter to the
   // event's registrants, sent after the `UpdateEvent` commit.
+  // 052 EARS-1, EARS-4: the end of an event closes its poll and a copy carries
+  // the polls, each inside the event's own transaction.
   imports: [
     TaxonomyModule,
     RecordingsModule,
     RegistrationModule,
     RoomModule,
     MailerModule,
+    EventPollsModule,
   ],
   // 014 EARS-24 (#1741): the «Архивный эфир» creation entry is its own
   // controller because it is the entry to the LEGACY machine, not a variant of

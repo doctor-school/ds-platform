@@ -3,7 +3,7 @@ export type { DrizzleHandle, CreateDrizzleOptions } from "./client.js";
 export * from "./schema/index.js";
 export * from "./seed/index.js";
 export * from "./audit.js";
-export { withAuditContext } from "./audit-context.js";
+export { withAuditContext, withSystemAuditSource } from "./audit-context.js";
 export { expertPubliclyVisible } from "./public-visibility.js";
 export { storageKeyOf } from "./file-links.js";
 export {

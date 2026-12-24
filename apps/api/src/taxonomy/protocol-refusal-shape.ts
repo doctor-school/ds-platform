@@ -1,5 +1,5 @@
 import { HttpException } from "@nestjs/common";
-import { TaxonomyError } from "../taxonomy/taxonomy.errors.js";
+import { TaxonomyError } from "./taxonomy.errors.js";
 
 /**
  * Run the 012 idempotency protocol preamble and re-shape its `TaxonomyError`
@@ -9,11 +9,12 @@ import { TaxonomyError } from "../taxonomy/taxonomy.errors.js";
  * reshape live sibling routes, which that filter's own doc rules out and
  * `EventsModule`'s header comment records as a deliberate non-choice.
  *
- * It lives in its own file rather than inside one controller because BOTH admin
- * surfaces of the 007/014 events module run the same preamble — the fenced
- * lifecycle commands (`EventsAdminController.fencedTransition`) and the legacy
- * broadcast create (`LegacyBroadcastsAdminController.create`) — and a second
- * copy of the mapping would let the two envelopes drift apart.
+ * It lives beside the protocol rather than inside one controller because every
+ * admin surface of an event runs the same preamble — the fenced lifecycle
+ * commands (`EventsAdminController.fencedTransition`), the legacy broadcast
+ * create (`LegacyBroadcastsAdminController.create`) and the polls
+ * (`EventPollsAdminController`) — and a second copy of the mapping would let the
+ * envelopes drift apart.
  */
 export async function withProtocolRefusalShape<T>(
   run: () => Promise<T>,

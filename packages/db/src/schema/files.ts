@@ -35,14 +35,9 @@ export const files = pgTable(
     storageKey: text("storage_key").notNull(),
     kind: fileKind("kind").notNull(),
     mimeType: text("mime_type").notNull(),
-    /**
-     * Size and checksum are NULL only on a row made from an old `*_ref` key: a
-     * migration cannot read the object. `FilesService.describeFiles` fills them
-     * hourly; the migration that drops those keys makes both NOT NULL (#4606).
-     */
-    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     /** SHA-256 of the stored bytes, lowercase hex. */
-    checksum: text("checksum"),
+    checksum: text("checksum").notNull(),
     /** The address the file was copied from; NULL for an upload. */
     sourceUrl: text("source_url"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -53,10 +48,6 @@ export const files = pgTable(
     uniqueIndex("files_storage_key_key").on(t.storageKey),
     // Not unique: two uploads may hold equal bytes.
     index("files_checksum_idx").on(t.checksum),
-    check(
-      "files_size_and_checksum_together",
-      sql`(${t.sizeBytes} IS NULL) = (${t.checksum} IS NULL)`,
-    ),
     check("files_size_bytes_positive", sql`${t.sizeBytes} > 0`),
     check("files_checksum_sha256", sql`${t.checksum} ~ '^[0-9a-f]{64}$'`),
   ],

@@ -29,41 +29,16 @@ Spec: ADR-0016 design §2.21 (`apps/docs/content/adr/0016-core-domain-model-desi
 - The keys of materials, feed cards and learning content, which are still text
   columns of their tables.
 
-## The old keys, until they are dropped
+## Rows without a link
 
-The columns `experts.photo_ref`, `organisations.logo_ref` and
-`projects.cover_ref` still stand in the database, because the previous release
-names them in its queries until the switch and after a rollback. The code of this
-release does not name them: it writes and reads only the link.
+A row and its last link go in one transaction (`release`), so an unlinked row is
+one of two things:
 
-**Triggers** (`link_file_of_media_key`, migration 0110, replaced by 0111) keep
-key and link equal in both directions:
-
-- a write that changes only the link sets the key to the storage key of the
-  linked file, or to NULL;
-- a write that changes only the key moves the link, and makes a `files` row when
-  the key has none;
-- a write that changes both passes as it is.
-
-A `files` row made from an old key, by the backfill of 0110 or by a trigger, has
-no size or checksum. **`FilesService.describeFiles`** fills them: once an hour it
-goes through all such rows in pages by id, reads each object and writes its size
-and SHA-256. A row is tried once per run. A missing object is logged by file id
-and its row stays as it is.
-
-All this is temporary. A later pull request of #4606, shipped when no release
-that names the keys is live or a rollback target, ends it:
-
-- it refuses to run while a row has a key and no link;
-- it removes the three columns, the triggers, their function and
-  `describeFiles`;
-- it makes `size_bytes` and `checksum` required, so a row `describeFiles` could
-  not fill has to be settled before;
-- it deletes the `files` rows no link points at only where `source_url` is
-  empty: a release older than 0110 left those. An unlinked row with a
-  `source_url` came from the old platform
-  (`../old-platform-migration/files/README.md`) and waits for its owner, a
-  recording or an event, which #4612 brings.
+- a file of the old platform, with its `source_url`, that waits for its owner, a
+  recording or an event, which #4612 brings
+  (`../old-platform-migration/files/README.md`). Nothing sweeps it;
+- a row somebody unlinked by hand. Its object goes only when a cleanup job is
+  enqueued for the key.
 
 ## The recording poster
 

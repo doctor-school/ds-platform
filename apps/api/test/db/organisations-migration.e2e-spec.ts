@@ -72,6 +72,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await c.query(
         `ALTER TABLE "organisations" DROP COLUMN "description", DROP COLUMN "public_name_visible", DROP COLUMN "public_logo_visible", DROP COLUMN "med_organisation_id"`,
       );
+      // Dropped by 0112 (#4606).
+      await c.query(`ALTER TABLE "organisations" ADD COLUMN "logo_ref" text`);
       await c.query(`ALTER TABLE "organisations" RENAME TO "partners"`);
       for (const name of ORG_CONSTRAINTS) {
         await c.query(
@@ -322,8 +324,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
           "organisation_roles_audit",
           "organisations_audit",
           "organisations_first_published_at_set_once",
-          // From 0110 (#4606), which the rewind of 0054 leaves in place.
-          "organisations_logo_file_link",
           "project_organisations_audit",
         ]);
         const { rows: constraints } = await c.query<{ conname: string }>(
@@ -333,7 +333,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           [
             ...ORG_CONSTRAINTS.map((n) => `organisations_${n}`),
             "organisations_description_bounds",
-            // From 0110 (#4606), like the trigger above.
+            // From 0110 (#4606), which the rewind of 0054 leaves in place.
             "organisations_logo_file_id_files_id_fk",
           ].sort(),
         );

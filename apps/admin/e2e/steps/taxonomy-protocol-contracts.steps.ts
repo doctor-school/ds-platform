@@ -886,6 +886,8 @@ async function refusalSnapshot(world: AdminWorld, prefixes: string[]) {
     partners: await rows(
       "SELECT to_jsonb(t) AS row FROM organisations t ORDER BY id",
     ),
+    // The rows above hold only the link of a picture; its key is in `files`.
+    files: await rows("SELECT to_jsonb(t) AS row FROM files t ORDER BY id"),
     events: await rows("SELECT to_jsonb(t) AS row FROM events t ORDER BY id"),
     links: await rows(
       "SELECT to_jsonb(t) AS row FROM event_experts t ORDER BY id",
@@ -910,18 +912,21 @@ const mediaKinds = {
     route: "projects",
     part: "cover",
     reference: "coverRef",
+    link: "cover_file_id",
     prefix: "taxonomy/projects/covers/",
   },
   expert: {
     route: "experts",
     part: "photo",
     reference: "photoRef",
+    link: "photo_file_id",
     prefix: "taxonomy/experts/photos/",
   },
   partner: {
     route: "organisations",
     part: "logo",
     reference: "logoRef",
+    link: "logo_file_id",
     prefix: "taxonomy/partners/logos/",
   },
 } as const;
@@ -972,7 +977,7 @@ async function mediaTarget(
   expect(uploaded.body.version).toBe(2);
   expect(uploaded.etag).toBe('W/"2"');
   const [stored] = await rows<{ ref: string }>(
-    `SELECT ${shape.part}_ref AS ref FROM ${shape.route} WHERE id=$1`,
+    `SELECT f.storage_key AS ref FROM ${shape.route} t JOIN files f ON f.id=t.${shape.link} WHERE t.id=$1`,
     [created.body.id],
   );
   expect(stored.ref).toMatch(

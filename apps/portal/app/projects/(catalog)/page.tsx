@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 
 import type { paths } from "@ds/api-client";
+import { requestOrigin } from "@ds/events-storefront/server";
 import { PublicList } from "@ds/listing";
 import { listMetadata, readPublicList } from "@ds/listing/server";
 import { PUBLIC_PROJECT_LIST, type RawQueryRecord } from "@ds/schemas";
 
 import { readPublicProjectScale } from "../../academy-home-counts";
-import { requestOrigin } from "../../experts/request-origin";
 import {
   PROJECTS_LEAD,
   PROJECTS_LIST,

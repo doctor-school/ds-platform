@@ -173,6 +173,29 @@ test.describe("032 the links from a project to its partners over the real API", 
         await openIn(page, view, path);
         await expectFitsAndPassesAxe(page);
       }
+      // The title breaks its lines as the bare text does, without its link.
+      const [linked, bare] = await cards(page).evaluateAll((nodes) => {
+        const widths = () =>
+          nodes.map((node) => {
+            const title = node.querySelector('[lang="ru"]')!;
+            const range = document.createRange();
+            range.selectNodeContents(
+              document
+                .createTreeWalker(title, NodeFilter.SHOW_TEXT)
+                .nextNode()!,
+            );
+            return [...range.getClientRects()].map((line) =>
+              Math.round(line.width),
+            );
+          });
+        const linked = widths();
+        for (const node of nodes) {
+          const title = node.querySelector('[lang="ru"]')!;
+          title.replaceChildren(title.textContent!);
+        }
+        return [linked, widths()];
+      });
+      expect(linked).toEqual(bare);
       const card = await cardInCatalogue(page, PROJECT);
       const before = (await card.boundingBox())!;
       // No golden card names a long partner first; the layout is what is asked.

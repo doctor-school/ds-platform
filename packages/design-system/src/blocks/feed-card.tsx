@@ -610,10 +610,12 @@ function FeedProjectCard({
           lang="ru"
           className="text-lg leading-tight font-extrabold tracking-title wrap-break-word text-balance hyphens-auto text-foreground"
         >
+          {/* A block: inside an inline link the browser breaks and hyphenates
+              the balanced lines differently than those of the bare title. */}
           <a
             href={card.href}
             data-project-card-link=""
-            className="text-inherit no-underline after:absolute after:-inset-0.5 focus-visible:outline-none"
+            className="block text-inherit no-underline after:absolute after:-inset-0.5 focus-visible:outline-none"
           >
             {card.title}
           </a>

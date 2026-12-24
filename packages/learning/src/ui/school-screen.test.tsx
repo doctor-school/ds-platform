@@ -92,7 +92,17 @@ describe("023 — the school screen", () => {
       screen.getByText("Образовательный трек ортобиологии."),
     ).toBeInTheDocument();
     expect(screen.getByText("2 курса · 11 уроков")).toBeInTheDocument();
-    expect(screen.getByText(/Пётр Петров/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Ведущий эксперт/).parentElement,
+    ).toHaveTextContent("Ведущий эксперт · Пётр Петров, Ортопед");
+  });
+
+  it("031 EARS-16: the leading expert's name, and the name alone, links to the expert page", () => {
+    render(<SchoolScreen config={CONFIG} read={school()} />);
+    expect(screen.getByRole("link", { name: "Пётр Петров" })).toHaveAttribute(
+      "href",
+      "/experts/petrov",
+    );
   });
 
   it("023 EARS-4: without facts there is no «О школе» section", () => {
@@ -183,8 +193,11 @@ describe("023 — the school screen", () => {
       expect(card).not.toHaveTextContent(/сертификат|НМО|документ/i);
     expect(cards[1]).not.toHaveTextContent(/академическ/);
     expect(
-      schoolCourseCard(CONFIG, "Школа", course(2, { document: none, academicHours: 0 }))
-        .facts,
+      schoolCourseCard(
+        CONFIG,
+        "Школа",
+        course(2, { document: none, academicHours: 0 }),
+      ).facts,
     ).toEqual([]);
   });
 
@@ -215,7 +228,9 @@ describe("023 — the school screen", () => {
     render(
       <SchoolScreen
         config={CONFIG}
-        read={school({ courses: [course(2, { state: "started", nextLessonNumber: null })] })}
+        read={school({
+          courses: [course(2, { state: "started", nextLessonNumber: null })],
+        })}
       />,
     );
     const card = screen
@@ -223,7 +238,10 @@ describe("023 — the school screen", () => {
       .find((a) => a.textContent?.includes("Продолжить"))!;
     expect(card).toHaveTextContent("Продолжить →");
     expect(card).not.toHaveTextContent(/Продолжить — урок|null|undefined/);
-    expect(card).toHaveAttribute("href", expect.stringMatching(/^\/courses\/[^/]+$/));
+    expect(card).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/courses\/[^/]+$/),
+    );
   });
 
   it("023 EARS-22: the partner mark appears only on a course with a partner", () => {
@@ -293,25 +311,42 @@ describe("023 — the school screen", () => {
   });
 
   describe("023 EARS-5: more than six courses", () => {
-    const many = (n: number, over: (i: number) => Partial<LearningSchoolCourse> = () => ({})) =>
+    const many = (
+      n: number,
+      over: (i: number) => Partial<LearningSchoolCourse> = () => ({}),
+    ) =>
       Array.from({ length: n }, (_, i) =>
-        course(i + 1, { title: i === 4 ? "Тендинопатии" : `Курс номер ${i + 1}`, ...over(i + 1) }),
+        course(i + 1, {
+          title: i === 4 ? "Тендинопатии" : `Курс номер ${i + 1}`,
+          ...over(i + 1),
+        }),
       );
     const rows = (container: HTMLElement) =>
-      [...container.querySelectorAll('[data-feed-card="content-row"]')] as HTMLAnchorElement[];
+      [
+        ...container.querySelectorAll('[data-feed-card="content-row"]'),
+      ] as HTMLAnchorElement[];
     const cards = (container: HTMLElement) =>
-      [...container.querySelectorAll('[data-feed-card="content"]')] as HTMLAnchorElement[];
+      [
+        ...container.querySelectorAll('[data-feed-card="content"]'),
+      ] as HTMLAnchorElement[];
 
     it("023 EARS-5: at six courses every course is a card and there is no search", () => {
-      const { container } = render(<SchoolScreen config={CONFIG} read={school({ courses: many(6) })} />);
+      const { container } = render(
+        <SchoolScreen config={CONFIG} read={school({ courses: many(6) })} />,
+      );
       expect(cards(container)).toHaveLength(6);
       expect(rows(container)).toHaveLength(0);
-      expect(screen.queryByRole("searchbox", { name: "Найти курс" })).toBeNull();
+      expect(
+        screen.queryByRole("searchbox", { name: "Найти курс" }),
+      ).toBeNull();
     });
 
     it("023 EARS-5: a guest sees no «Вы учитесь» — every course is a row in school order, ten at a time", () => {
       const { container } = render(
-        <SchoolScreen config={CONFIG} read={school({ signedIn: false, courses: many(22) })} />,
+        <SchoolScreen
+          config={CONFIG}
+          read={school({ signedIn: false, courses: many(22) })}
+        />,
       );
       expect(screen.queryByText("Вы учитесь")).toBeNull();
       expect(cards(container)).toHaveLength(0);
@@ -324,10 +359,16 @@ describe("023 — the school screen", () => {
     });
 
     it("023 EARS-5: «Показать ещё 10» reveals the next ten rows until none is left", () => {
-      const { container } = render(<SchoolScreen config={CONFIG} read={school({ courses: many(22) })} />);
-      fireEvent.click(screen.getByRole("button", { name: "Показать ещё 10 · осталось 12" }));
+      const { container } = render(
+        <SchoolScreen config={CONFIG} read={school({ courses: many(22) })} />,
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Показать ещё 10 · осталось 12" }),
+      );
       expect(rows(container)).toHaveLength(20);
-      fireEvent.click(screen.getByRole("button", { name: "Показать ещё 2 · осталось 2" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Показать ещё 2 · осталось 2" }),
+      );
       expect(rows(container)).toHaveLength(22);
       expect(screen.queryByRole("button", { name: /Показать ещё/ })).toBeNull();
     });
@@ -338,17 +379,28 @@ describe("023 — the school screen", () => {
           config={CONFIG}
           read={school({
             courses: many(22, (i) =>
-              i === 2 ? { state: "started", nextLessonNumber: 8 } : i === 6 ? { state: "done" } : { state: "not-started" },
+              i === 2
+                ? { state: "started", nextLessonNumber: 8 }
+                : i === 6
+                  ? { state: "done" }
+                  : { state: "not-started" },
             ),
           })}
         />,
       );
-      expect(screen.getByRole("heading", { level: 3, name: "Вы учитесь" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { level: 3, name: "Вы учитесь" }),
+      ).toBeInTheDocument();
       const mine = cards(container);
-      expect(mine.map((a) => a.getAttribute("href"))).toEqual(["/courses/course-2", "/courses/course-6"]);
+      expect(mine.map((a) => a.getAttribute("href"))).toEqual([
+        "/courses/course-2",
+        "/courses/course-6",
+      ]);
       expect(mine[0]).toHaveTextContent("Продолжить — урок 8 →");
       expect(mine[1]).toHaveTextContent("Открыть путь курса →");
-      expect(screen.getByText("Остальные курсы школы · 20")).toBeInTheDocument();
+      expect(
+        screen.getByText("Остальные курсы школы · 20"),
+      ).toBeInTheDocument();
       const hrefs = rows(container).map((a) => a.getAttribute("href"));
       expect(hrefs).toHaveLength(10);
       expect(hrefs).not.toContain("/courses/course-2");
@@ -356,23 +408,35 @@ describe("023 — the school screen", () => {
     });
 
     it("023 EARS-5: «Найти курс» filters the rows by title over the whole list", () => {
-      const { container } = render(<SchoolScreen config={CONFIG} read={school({ courses: many(62) })} />);
+      const { container } = render(
+        <SchoolScreen config={CONFIG} read={school({ courses: many(62) })} />,
+      );
       const search = screen.getByRole("searchbox", { name: "Найти курс" });
       fireEvent.change(search, { target: { value: "тенд" } });
-      expect(rows(container).map((a) => a.textContent)).toEqual([expect.stringContaining("Тендинопатии")]);
+      expect(rows(container).map((a) => a.textContent)).toEqual([
+        expect.stringContaining("Тендинопатии"),
+      ]);
       expect(screen.getByText("Все курсы школы · 1")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Показать ещё/ })).toBeNull();
       // A title past the first ten rows is found too: the search runs over the whole list.
       fireEvent.change(search, { target: { value: "номер 61" } });
-      expect(rows(container).map((a) => a.getAttribute("href"))).toEqual(["/courses/course-61"]);
+      expect(rows(container).map((a) => a.getAttribute("href"))).toEqual([
+        "/courses/course-61",
+      ]);
     });
 
     it("023 EARS-5: a search with no match names the query", () => {
-      const { container } = render(<SchoolScreen config={CONFIG} read={school({ courses: many(22) })} />);
-      fireEvent.change(screen.getByRole("searchbox", { name: "Найти курс" }), { target: { value: "гастро" } });
+      const { container } = render(
+        <SchoolScreen config={CONFIG} read={school({ courses: many(22) })} />,
+      );
+      fireEvent.change(screen.getByRole("searchbox", { name: "Найти курс" }), {
+        target: { value: "гастро" },
+      });
       expect(rows(container)).toHaveLength(0);
       expect(
-        screen.getByText("По запросу «гастро» курсов в этой школе нет. Попробуйте другое слово."),
+        screen.getByText(
+          "По запросу «гастро» курсов в этой школе нет. Попробуйте другое слово.",
+        ),
       ).toBeInTheDocument();
     });
   });
@@ -400,14 +464,14 @@ describe("023 — the «скоро» school and the interest capture", () => {
       courses.getByRole("button", { name: "Сообщить об открытии" }),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole("region", { name: "Вебинары-разборы" })).getByText(
-        /Событий школы пока нет/,
-      ),
+      within(
+        screen.getByRole("region", { name: "Вебинары-разборы" }),
+      ).getByText(/Событий школы пока нет/),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole("region", { name: "Отзывы выпускников" })).getByText(
-        /Отзывов пока нет/,
-      ),
+      within(
+        screen.getByRole("region", { name: "Отзывы выпускников" }),
+      ).getByText(/Отзывов пока нет/),
     ).toBeInTheDocument();
   });
 
@@ -435,10 +499,15 @@ describe("023 — the «скоро» school and the interest capture", () => {
   });
 
   it("EARS-7: a signed-in doctor's capture stores the interest and shows «Вы в списке»; a withdraw shows the capture again", async () => {
-    const fetch = schoolInterestFetch({ [PUT]: "active", [DELETE]: "withdrawn" });
+    const fetch = schoolInterestFetch({
+      [PUT]: "active",
+      [DELETE]: "withdrawn",
+    });
     render(<SchoolScreen config={CONFIG} read={soon()} />);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Сообщить об открытии" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Сообщить об открытии" }),
+      );
     });
     expect(await screen.findByText("Вы в списке")).toBeInTheDocument();
     expect(fetch.calls()).toEqual([PUT]);
@@ -454,17 +523,23 @@ describe("023 — the «скоро» school and the interest capture", () => {
   it("EARS-7: a doctor already in the list sees «Вы в списке» from the read", () => {
     render(<SchoolScreen config={CONFIG} read={soon({ interested: true })} />);
     expect(screen.getByText("Вы в списке")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Не сообщать" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Не сообщать" }),
+    ).toBeInTheDocument();
   });
 
   it("EARS-7: a failed interest write keeps the capture and says so", async () => {
     schoolInterestFetch({ [PUT]: 500 });
     render(<SchoolScreen config={CONFIG} read={soon()} />);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Сообщить об открытии" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Сообщить об открытии" }),
+      );
     });
     expect(
-      await screen.findByText("Не удалось записать вас в список. Попробуйте ещё раз."),
+      await screen.findByText(
+        "Не удалось записать вас в список. Попробуйте ещё раз.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Вы в списке")).not.toBeInTheDocument();
     expect(
@@ -474,7 +549,10 @@ describe("023 — the «скоро» school and the interest capture", () => {
 
   it("EARS-7: a guest's capture leads to registration with the school and the capture marker as the return target", () => {
     render(
-      <SchoolScreen config={CONFIG} read={soon({ signedIn: false, interested: null })} />,
+      <SchoolScreen
+        config={CONFIG}
+        read={soon({ signedIn: false, interested: null })}
+      />,
     );
     const link = screen.getByRole("link", { name: "Сообщить об открытии" });
     expect(link).toHaveAttribute(

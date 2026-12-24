@@ -22,6 +22,7 @@ import { createLearningClient } from "../client/index";
 import {
   type LearningHostConfig,
   coursePathHref,
+  expertHref,
   registerHref,
   stepHref,
 } from "./host-config";
@@ -590,6 +591,7 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
             <EventSpeakerCard
               heading={C.authorHeading}
               name={path.author.name}
+              href={expertHref(config, path.author.slug)}
               roleKicker={path.author.role}
               affiliation={[path.author.credentials, path.author.affiliation]
                 .filter(Boolean)

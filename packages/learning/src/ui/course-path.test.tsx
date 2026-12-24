@@ -69,7 +69,9 @@ describe("024 EARS-14 — the course path", () => {
   it("EARS-14: the author block shows a public author and is absent without one", () => {
     const { unmount } = render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
     expect(screen.getByText("Автор курса")).toBeInTheDocument();
-    expect(screen.getByText("Анна Иванова")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("event-speaker-card")).getByText("Анна Иванова"),
+    ).toBeInTheDocument();
     unmount();
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath({ author: null })} />);
     expect(screen.queryByText("Автор курса")).toBeNull();

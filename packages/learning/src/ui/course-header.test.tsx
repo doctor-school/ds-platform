@@ -55,7 +55,31 @@ describe("023 — the course header", () => {
     expect(
       screen.getByText("Курс · 2 урока · 12 академических часов"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Анна Иванова, Кардиолог")).toBeInTheDocument();
+    const author = screen.getByText("Ведущий эксперт").nextElementSibling;
+    expect(author).toHaveTextContent(/^Анна Иванова, Кардиолог$/);
+  });
+
+  it("031 EARS-16: the header and the author card link the author's name, and the name alone, to the expert page", () => {
+    render(
+      <CoursePath courseSlug="kardio" config={CONFIG} initial={header()} />,
+    );
+    const links = screen.getAllByRole("link", { name: "Анна Иванова" });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/experts/ivanova",
+      "/experts/ivanova",
+    ]);
+  });
+
+  it("031 EARS-16: a course whose author is not public names and links nobody", () => {
+    render(
+      <CoursePath
+        courseSlug="kardio"
+        config={CONFIG}
+        initial={header({ author: null })}
+      />,
+    );
+    expect(screen.queryByText("Ведущий эксперт")).toBeNull();
+    expect(document.querySelector('a[href^="/experts"]')).toBeNull();
   });
 
   it("023 EARS-11, EARS-13: the header shows the document with its prerequisites and the rules summary with the certificate sentence", () => {
@@ -107,7 +131,9 @@ describe("023 — the course header", () => {
     ).toEqual(["Ведущий эксперт", "Как проходить курс"]);
     expect(container.querySelector("#node-document")).toBeNull();
     expect(container.querySelector('a[href="#node-document"]')).toBeNull();
-    expect(container.textContent).not.toMatch(/сертификат|НМО|документ|диплом/i);
+    expect(container.textContent).not.toMatch(
+      /сертификат|НМО|документ|диплом/i,
+    );
   });
 
   it("023 EARS-11: no prerequisites row without prerequisites", () => {

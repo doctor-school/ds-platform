@@ -1,10 +1,11 @@
 import type { LearningSchoolRead } from "@ds/schemas";
-import { Button, Skeleton } from "@ds/design-system";
+import { Button, Link, Skeleton } from "@ds/design-system";
 
 import { CourseCards, schoolCourseCard } from "./school-cards";
 import { SchoolCourseList } from "./school-course-list";
 import { SchoolInterest } from "./school-interest";
 import {
+  expertHref,
   registerHref,
   schoolHref,
   type LearningHostConfig,
@@ -53,7 +54,7 @@ export function SchoolScreen({ config, read }: SchoolScreenProps) {
   const facts = school.facts.slice(0, MAX_FACTS);
   return (
     <div className="bg-background pb-16 text-foreground">
-      <SchoolPoster read={read} />
+      <SchoolPoster config={config} read={read} />
 
       {facts.length > 0 ? (
         <section
@@ -80,7 +81,9 @@ export function SchoolScreen({ config, read }: SchoolScreenProps) {
         </section>
       ) : null}
 
-      {school.status === "soon" ? <SoonSections config={config} read={read} /> : null}
+      {school.status === "soon" ? (
+        <SoonSections config={config} read={read} />
+      ) : null}
 
       {courses.length > 0 ? (
         <section
@@ -99,7 +102,9 @@ export function SchoolScreen({ config, read }: SchoolScreenProps) {
               />
             ) : (
               <CourseCards
-                cards={courses.map((c) => schoolCourseCard(config, school.title, c))}
+                cards={courses.map((c) =>
+                  schoolCourseCard(config, school.title, c),
+                )}
               />
             )}
             {!signedIn ? (
@@ -141,14 +146,27 @@ function EmptyBlock({ children }: { children: React.ReactNode }) {
 function SoonSections({ config, read }: SchoolScreenProps) {
   const { school, signedIn, interested } = read;
   const sections = [
-    { id: "school-events", heading: C.soon.eventsHeading, text: C.soon.eventsEmpty },
-    { id: "school-reviews", heading: C.soon.reviewsHeading, text: C.soon.reviewsEmpty },
+    {
+      id: "school-events",
+      heading: C.soon.eventsHeading,
+      text: C.soon.eventsEmpty,
+    },
+    {
+      id: "school-reviews",
+      heading: C.soon.reviewsHeading,
+      text: C.soon.reviewsEmpty,
+    },
   ];
   return (
     <>
-      <section aria-labelledby="school-courses" className="px-gutter pt-section">
+      <section
+        aria-labelledby="school-courses"
+        className="px-gutter pt-section"
+      >
         <div className="mx-auto max-w-content">
-          <SectionHeading id="school-courses">{C.coursesHeading}</SectionHeading>
+          <SectionHeading id="school-courses">
+            {C.coursesHeading}
+          </SectionHeading>
           <EmptyBlock>
             <div className="text-lg font-extrabold tracking-tight">
               {C.soon.title}
@@ -169,7 +187,11 @@ function SoonSections({ config, read }: SchoolScreenProps) {
         </div>
       </section>
       {sections.map((s) => (
-        <section key={s.id} aria-labelledby={s.id} className="px-gutter pt-section">
+        <section
+          key={s.id}
+          aria-labelledby={s.id}
+          className="px-gutter pt-section"
+        >
           <div className="mx-auto max-w-content">
             <SectionHeading id={s.id}>{s.heading}</SectionHeading>
             <EmptyBlock>
@@ -184,7 +206,7 @@ function SoonSections({ config, read }: SchoolScreenProps) {
   );
 }
 
-function SchoolPoster({ read }: { read: LearningSchoolRead }) {
+function SchoolPoster({ config, read }: SchoolScreenProps) {
   const { school, direction, expert } = read;
   return (
     <section className="bg-hero px-gutter pt-10 pb-12 text-hero-foreground sm:pt-12 sm:pb-16">
@@ -224,7 +246,15 @@ function SchoolPoster({ read }: { read: LearningSchoolRead }) {
         {expert ? (
           <p className="m-0 mt-4 text-sm font-semibold">
             <span className="text-hero-muted">{C.expert} · </span>
-            {[expert.name, expert.role].filter(Boolean).join(", ")}
+            <Link
+              href={expertHref(config, expert.slug)}
+              tone="on-primary"
+              variant="inline"
+              weight="semibold"
+            >
+              {expert.name}
+            </Link>
+            {expert.role ? `, ${expert.role}` : null}
           </p>
         ) : null}
       </div>

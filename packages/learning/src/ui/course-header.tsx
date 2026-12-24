@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import type { LearningCoursePath } from "@ds/schemas";
 import { Link } from "@ds/design-system";
 import { FEED_CARD_COPY } from "@ds/design-system/blocks";
 
-import { schoolHref, type LearningHostConfig } from "./host-config";
+import { expertHref, schoolHref, type LearningHostConfig } from "./host-config";
 import {
   COURSE_HEADER_COPY as H,
   DOCUMENT_LABEL,
@@ -13,7 +14,7 @@ import {
 // path block (`design-source/doctor-course.dc.html` v16 «d-course · шапка»):
 // the school breadcrumb, the eyebrow with lessons and academic hours (no module
 // count for a one-module course), the title, the description, then the
-// author, the document with its prerequisites (no row for a course that leads to
+// author, whose name leads to the expert page (031 EARS-16), the document with its prerequisites (no row for a course that leads to
 // no document), the rules summary the 024 sentence builder made for the course scope (what opens when, what counts as
 // done, the certificate needs the whole course — never a preset's name) and the
 // partner mark WHILE the course carries one.
@@ -27,12 +28,23 @@ export function CourseHeader({
 }) {
   const { course, direction, school, author } = path;
   const documentLabel = DOCUMENT_LABEL[course.document.kind];
-  const facts: { label: string; value: string }[] = [
+  const facts: { label: string; value: ReactNode }[] = [
     ...(author
       ? [
           {
             label: H.author,
-            value: [author.name, author.role].filter(Boolean).join(", "),
+            value: (
+              <>
+                <Link
+                  href={expertHref(config, author.slug)}
+                  variant="inline"
+                  weight="semibold"
+                >
+                  {author.name}
+                </Link>
+                {author.role ? `, ${author.role}` : null}
+              </>
+            ),
           },
         ]
       : []),

@@ -13,7 +13,7 @@ import type { LearningHostConfig } from "../host-config";
 // one module, three lessons — done · «Вы здесь» · locked behind the previous.
 
 export const CONFIG: LearningHostConfig = {
-  routes: { courses: "/courses", schools: "/schools", register: "/register", eventPage: "/events" },
+  routes: { courses: "/courses", schools: "/schools", register: "/register", eventPage: "/events", expertPage: "/experts" },
   myEventsPath: "/v1/storefront/doctor/me/events",
 };
 

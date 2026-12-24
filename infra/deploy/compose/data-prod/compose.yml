@@ -57,7 +57,7 @@
           "max-file": "3"
         }
       },
-      "image": "redis:7.4.12-alpine",
+      "image": "public.ecr.aws/docker/library/redis:7.4.12-alpine@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446",
       "restart": "unless-stopped",
       "command": [
         "redis-server",

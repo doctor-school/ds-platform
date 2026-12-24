@@ -54,7 +54,11 @@ Custody of `PGBACKREST_REPO1_CIPHER_PASS` (without it every backup is unreadable
   and `partman` on a FRESH cluster (Zitadel creates its own `zitadel` database via
   the admin credentials on first boot — no init here, dev-stand parity);
   `pgsocket` is shared with the pgbackrest sidecar.
-- **redis** — `redis:7.4.12-alpine` with AOF (`--appendonly yes`, ADR-0003 §8).
+- **redis** — `public.ecr.aws/docker/library/redis:7.4.12-alpine` pinned to the
+  official linux/amd64 manifest digest, with AOF (`--appendonly yes`, ADR-0003 §8).
+  The release fetches a missing image before restarting PostgreSQL and starts
+  Redis from the local image. A registry refusal therefore stops the step before
+  the database restart (#5039).
 - **pgbackrest** — a small build: `postgres:17.12-bookworm` by digest (uid-999
   parity + libpq/gosu) + pgbackrest (the same pinned version as postgres) + cron,
   prepared and certified with the postgres image. Daily full at 02:30 MSK (`TZ=Europe/Moscow`, so

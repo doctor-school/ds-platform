@@ -1,10 +1,15 @@
 import { z } from "zod";
-import { PUBLIC_LIST_LIMIT_MAX } from "../listing/public-list.js";
+import {
+  createPublicListContract,
+  PUBLIC_LIST_LIMIT_MAX,
+  type PublicListQuery,
+} from "../listing/public-list.js";
 import { ExpertBroadcastsQuerySchema } from "./public-expert.js";
 import { PublicProjectCatalogItemSchema } from "./public-project.js";
 import { PublicExpertListItemSchema, SlugSchema } from "./taxonomy.schema.js";
 
-// 032 slice 2 (#5006) — the reads behind the Academy partner page (032-design
+// 032 slice 2 — the reads behind the Academy partner page (#5006) and the
+// partners catalogue (#5007) (032-design
 // «Public reads», «Signed-in reads»). `.strict()` is the disclosure boundary:
 // no id, display rule or site of the organisation crosses it (EARS-16).
 
@@ -21,6 +26,50 @@ export const PublicOrganisationSchema = z
   })
   .strict();
 export type PublicOrganisation = z.infer<typeof PublicOrganisationSchema>;
+
+/** EARS-21 — a card of the catalogue: the organisation and the `total` of its projects read. */
+export const PublicOrganisationListItemSchema = PublicOrganisationSchema.extend(
+  { projectCount: z.number().int().nonnegative() },
+).strict();
+export type PublicOrganisationListItem = z.infer<
+  typeof PublicOrganisationListItemSchema
+>;
+
+/**
+ * EARS-21, EARS-22 — `GET /v1/public/organisations` on the list contract of
+ * 050: search by name, the facet «Роль» (role slugs), 24 organisations first.
+ */
+export const PUBLIC_ORGANISATION_LIST = createPublicListContract({
+  item: PublicOrganisationListItemSchema,
+  facets: { role: SlugSchema },
+  first: 24,
+});
+export type PublicOrganisationListQuery = PublicListQuery<{
+  role: typeof SlugSchema;
+}>;
+export const PublicOrganisationListSchema =
+  PUBLIC_ORGANISATION_LIST.answerSchema;
+export type PublicOrganisationList = z.infer<
+  typeof PublicOrganisationListSchema
+>;
+
+/**
+ * EARS-32 — `GET /v1/organisations/event-counts` (signed-in): the number of
+ * events each organisation of the catalogue shows on its page; one without
+ * events has no entry.
+ */
+export const OrganisationEventCountsSchema = z
+  .object({
+    counts: z.array(
+      z
+        .object({ slug: SlugSchema, eventCount: z.number().int().positive() })
+        .strict(),
+    ),
+  })
+  .strict();
+export type OrganisationEventCounts = z.infer<
+  typeof OrganisationEventCountsSchema
+>;
 
 /** EARS-17 — the projects a partner page shows first. */
 export const ORGANISATION_PROJECTS_FIRST = 6;

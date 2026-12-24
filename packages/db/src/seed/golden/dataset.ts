@@ -78,6 +78,7 @@ import { buildGoldenMessageLogVolume } from "./message-log-volume.js";
 import type { NewMessageLogRow } from "../../schema/message-log.js";
 import { buildGoldenExpertPage } from "./expert-page.js";
 import { buildGoldenPartnerPage } from "./partner-page.js";
+import { buildGoldenPartnersCatalogue } from "./partners-catalogue.js";
 import { buildGoldenFeedVolume, type GoldenFeedVolume } from "./feed-volume.js";
 import { buildGoldenLearners } from "./learning-results.js";
 import {
@@ -291,6 +292,8 @@ export function buildGoldenDataset(
   const learners = buildGoldenLearners(now);
   // #4827 — the states of an Academy expert page.
   const expertPage = buildGoldenExpertPage(now, created);
+  // #5007 — the volume of the Academy partners catalogue.
+  const partnersCatalogue = buildGoldenPartnersCatalogue(now, created);
   // #5006 — the states of an Academy partner page.
   const partnerPage = buildGoldenPartnerPage(now, created, {
     expertPageEvents: expertPage.events,
@@ -895,6 +898,7 @@ export function buildGoldenDataset(
   const partners: NewOrganisation[] = [
     ...volume.partners,
     ...partnerPage.partners,
+    ...partnersCatalogue.partners,
   ];
   const directionSpecialties: GoldenDirectionSpecialtyLink[] = [
     ...volume.directionSpecialties,
@@ -1110,6 +1114,7 @@ export function buildGoldenDataset(
         roleId: SEED_ORGANISATION_ROLES.investor.id,
       })),
       ...partnerPage.roleAssignments,
+      ...partnersCatalogue.roleAssignments,
     ],
     directionSpecialties,
     directionAdjacency,

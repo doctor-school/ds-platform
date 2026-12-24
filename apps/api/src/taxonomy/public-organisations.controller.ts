@@ -11,18 +11,21 @@ import {
   type OrganisationExperts,
   OrganisationExpertsQuerySchema,
   OrganisationProjectsQuerySchema,
+  PUBLIC_ORGANISATION_LIST,
   type PublicOrganisation,
+  type PublicOrganisationList,
   type PublicOrganisationProjects,
   type RawQueryRecord,
 } from "@ds/schemas";
 import { Authz, Public } from "../authz/index.js";
 import { PublicOrganisationsService } from "./public-organisations.service.js";
 import { parseExtent } from "./section-extent.js";
+import { TaxonomyError } from "./taxonomy.errors.js";
 import { TaxonomyProblemFilter } from "./taxonomy.problem-filter.js";
 
 /**
- * 032 EARS-15…EARS-17, EARS-31 (#5006) — the reads of the partner page open to
- * anyone. Their answers are the same for a guest and a signed-in visitor and
+ * 032 EARS-15…EARS-17, EARS-21, EARS-22, EARS-31 (#5006, #5007) — the reads of
+ * the partner page and of the partners catalogue open to anyone. Their answers are the same for a guest and a signed-in visitor and
  * hold nothing of the organisation's events (EARS-29). The literal segment
  * `count` (`OrganisationCountPublicController`) keeps winning over `:slug`.
  */
@@ -35,6 +38,31 @@ export class PublicOrganisationsController {
     @Inject(PublicOrganisationsService)
     private readonly organisations: PublicOrganisationsService,
   ) {}
+
+  /** The catalogue on the list contract of 050 (`PUBLIC_ORGANISATION_LIST`). */
+  @Get()
+  @Public()
+  @Header("Cache-Control", "public, max-age=30")
+  @Authz({
+    access: "public",
+    check: "none",
+    audit: "none",
+    tests: ["EARS-21", "EARS-22", "EARS-26"],
+  })
+  list(@Query() rawQuery: RawQueryRecord): Promise<PublicOrganisationList> {
+    const parsed = PUBLIC_ORGANISATION_LIST.parseQuery(rawQuery);
+    if (!parsed.success) {
+      throw new TaxonomyError(
+        "VALIDATION_FAILED",
+        "invalid list query",
+        parsed.error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      );
+    }
+    return this.organisations.list(parsed.data);
+  }
 
   @Get(":slug")
   @Public()

@@ -64,6 +64,13 @@ export class PublicProjectsService {
     return { data: await this.cards(rows), total };
   }
 
+  /** 032 EARS-21 — how many projects {@link ofOrganisation} has for each organisation. */
+  countsOfOrganisations(
+    organisationIds: readonly string[],
+  ): Promise<Map<string, number>> {
+    return this.repo.countsOfOrganisations(organisationIds);
+  }
+
   private async cards(
     rows: readonly Project[],
   ): Promise<PublicProjectCatalogItem[]> {

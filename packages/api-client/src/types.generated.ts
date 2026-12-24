@@ -3508,6 +3508,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organisations/event-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrganisationEventsController_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/applications/clinical-case": {
         parameters: {
             query?: never;
@@ -3820,6 +3836,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["MedOrganisationsPublicController_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/organisations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicOrganisationsController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13338,6 +13370,23 @@ export interface operations {
             };
         };
     };
+    OrganisationEventsController_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ApplicationsPublicController_submitClinicalCase: {
         parameters: {
             query?: never;
@@ -13762,6 +13811,23 @@ export interface operations {
         };
     };
     MedOrganisationsPublicController_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicOrganisationsController_list: {
         parameters: {
             query?: never;
             header?: never;

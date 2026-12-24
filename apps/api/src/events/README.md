@@ -70,8 +70,11 @@ The webinar event module. It hosts two surfaces over one aggregate:
   `ExpertBroadcasts`, 031 EARS-3) and the events of one partner
   (`GET /v1/organisations/:slug/events` → `OrganisationEvents`, 032 EARS-30) are
   the two reads here that hold both audiences; `EventsService.listBroadcastsOf`
-  serves both, reuses the listing cards and does not touch `listingWhere`. The
-  partner's is for a signed-in visitor only, `no-store`; all the others are
+  serves both, reuses the listing cards and does not touch `listingWhere`.
+  `GET /v1/organisations/event-counts` → `OrganisationEventCounts` (032 EARS-32)
+  is the size of the same groups for every organisation of the partners
+  catalogue, from one grouped query. These two partner reads are for a signed-in
+  visitor only, `no-store`; all the others are
   unauthenticated, cacheable, with no per-session variation (004 EARS-10). The
   page's **non-public visibility policy** (004 EARS-6 + EARS-20: `draft`/unknown
   → 404, byte-for-byte indistinguishable so a hidden draft leaks no oracle; hidden →

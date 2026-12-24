@@ -81,6 +81,7 @@ opaque reference).
 | Record shapes + the two store ports                                                          | `admin-session.types.ts`              |
 | Store adapters (in-memory / Redis)                                                           | `admin-session-store.{fake,redis}.ts` |
 | Login → pending → session lifecycle                                                          | `admin-session.service.ts`            |
+| Ends the tier with every session of the subject (003 EARS-12)                                | `admin-session-subject-revocation.ts` |
 | Admin-tier request hook (separation + CSRF)                                                  | `admin-session-auth.hook.ts`          |
 | Second-factor soft-lock counter (011 EARS-7)                                                 | `mfa-lockout.service.ts`              |
 | `/v1/admin/auth/{login,logout,state,session}` + `/mfa/verify` + `/mfa/enroll/{start,verify}` | `admin-auth.controller.ts`            |

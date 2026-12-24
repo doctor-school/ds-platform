@@ -989,6 +989,26 @@
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/4979#issuecomment-7982353908"
       ]
+    },
+    "feature-052-event-polls-admin-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/app/events/[id]/page.tsx",
+        "apps/admin/components/event-polls-panel.tsx",
+        "apps/admin/components/event-poll-form.tsx",
+        "apps/admin/messages/ru.json"
+      ],
+      "states": [
+        "event-polls-empty",
+        "event-poll-form",
+        "event-polls-draft",
+        "event-poll-open",
+        "event-polls-closed",
+        "event-poll-refused"
+      ],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/5025#issuecomment-8027784573"
+      ]
     }
   }
 }

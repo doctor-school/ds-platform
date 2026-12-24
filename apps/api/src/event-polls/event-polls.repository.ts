@@ -325,8 +325,8 @@ export class EventPollsRepository {
     target: { eventId: string } | { pollId: string },
     now: Date,
   ): Promise<void> {
-    await withSystemAuditSource(tx, POLL_DEADLINE_SOURCE, async () => {
-      const settled = await tx
+    await withSystemAuditSource(tx, POLL_DEADLINE_SOURCE, async (inner) => {
+      const settled = await inner
         .update(eventPolls)
         .set({
           state: "closed",
@@ -344,7 +344,7 @@ export class EventPollsRepository {
         )
         .returning({ id: eventPolls.id, eventId: eventPolls.eventId });
       for (const poll of settled)
-        await this.audit(tx, "event_poll.closed", poll, null, {
+        await this.audit(inner, "event_poll.closed", poll, null, {
           cause: "deadline",
           source: POLL_DEADLINE_SOURCE,
         });

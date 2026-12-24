@@ -55,6 +55,9 @@ const AUDITED_TABLES = [
   "merge_candidates",
   "value_crosswalk",
   "old_platform_people",
+  // 052 EARS-13 (#5025) — the polls of a broadcast and their options.
+  "event_polls",
+  "event_poll_options",
 ] as const;
 
 /** Design §5 allowlist — tables that must NOT carry the capture trigger. */
@@ -69,6 +72,9 @@ const ALLOWLISTED_TABLES = [
   "migration_crosswalk",
   // ADR-0016 §2.21 (#4606) — the owner row's link change is the audited fact.
   "files",
+  // 052 (#5025) — append-only votes are their own record.
+  "event_poll_votes",
+  "event_poll_vote_options",
 ] as const;
 
 interface LedgerRow {

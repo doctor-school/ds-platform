@@ -81,27 +81,31 @@ export async function withAuditContext<T>(
  * somebody's request only happens to meet, such as an expired deadline
  * (052 EARS-13).
  *
- * If `fn` throws, the attribution is not restored: let the error abort the
- * transaction.
+ * It runs in a savepoint: when `fn` throws, PostgreSQL itself puts the settings
+ * back together with the writes, so a caller that catches the error goes on
+ * under its own attribution. A failed transaction accepts no statement that
+ * could restore them.
  */
 export async function withSystemAuditSource<T>(
   tx: Transaction,
   source: Extract<AuditSource, `system:${string}`>,
-  fn: () => Promise<T>,
+  fn: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
-  const { rows } = await tx.execute<{ actor: string; source: string }>(
-    sql`select coalesce(current_setting('app.actor_sub', true), '') as actor,
-               coalesce(current_setting('app.source', true), '') as source`,
-  );
-  const outer = rows[0]!;
-  // The trigger reads an empty setting as an absent one.
-  const attribute = (actor: string, from: string) =>
-    tx.execute(
-      sql`select set_config('app.actor_sub', ${actor}, true),
-                 set_config('app.source', ${from}, true)`,
+  return tx.transaction(async (inner) => {
+    const { rows } = await inner.execute<{ actor: string; source: string }>(
+      sql`select coalesce(current_setting('app.actor_sub', true), '') as actor,
+                 coalesce(current_setting('app.source', true), '') as source`,
     );
-  await attribute("", source);
-  const result = await fn();
-  await attribute(outer.actor, outer.source);
-  return result;
+    const outer = rows[0]!;
+    // The trigger reads an empty setting as an absent one.
+    const attribute = (actor: string, from: string) =>
+      inner.execute(
+        sql`select set_config('app.actor_sub', ${actor}, true),
+                   set_config('app.source', ${from}, true)`,
+      );
+    await attribute("", source);
+    const result = await fn(inner);
+    await attribute(outer.actor, outer.source);
+    return result;
+  });
 }

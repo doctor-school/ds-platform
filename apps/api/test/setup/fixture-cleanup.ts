@@ -48,7 +48,23 @@ const EVENT_CHILDREN = [
   // ADR-0016 design §2.17 (#4609) — the event↔partner relationship, FK
   // `ON DELETE RESTRICT` like its siblings; a copied event carries these links.
   "event_organisations",
+  // 052 (#5025) — the options and votes of a poll go before it, see below.
+  "event_polls",
 ] as const;
+
+/** 052 (#5025) — delete votes with their choices. */
+async function deletePollVotes(
+  pool: pg.Pool,
+  votes: string,
+  id: string,
+): Promise<void> {
+  await pool.query(
+    `DELETE FROM event_poll_vote_options WHERE vote_id IN
+       (SELECT id FROM event_poll_votes WHERE ${votes})`,
+    [id],
+  );
+  await pool.query(`DELETE FROM event_poll_votes WHERE ${votes}`, [id]);
+}
 
 /** Child tables of `users`, in the order they must be removed. */
 const USER_CHILDREN = [
@@ -79,6 +95,11 @@ export async function deleteEventFixture(
        (SELECT id FROM registrations WHERE event_id = $1)`,
     [eventId],
   );
+  const ofEvent = "poll_id IN (SELECT id FROM event_polls WHERE event_id = $1)";
+  await deletePollVotes(pool, ofEvent, eventId);
+  await pool.query(`DELETE FROM event_poll_options WHERE ${ofEvent}`, [
+    eventId,
+  ]);
   for (const table of EVENT_CHILDREN)
     await pool.query(`DELETE FROM ${table} WHERE event_id = $1`, [eventId]);
   await pool.query("DELETE FROM events WHERE id = $1", [eventId]);
@@ -153,6 +174,7 @@ export async function deleteUserFixture(
     await pool.query(`DELETE FROM applications WHERE id IN (${ofUser})`, [
       row.id,
     ]);
+    await deletePollVotes(pool, "user_id = $1", row.id);
     for (const table of USER_CHILDREN)
       await pool.query(`DELETE FROM ${table} WHERE user_id = $1`, [row.id]);
     // 024 EARS-10, EARS-63 (#4198) — an attended event leaves the doctor

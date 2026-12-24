@@ -47,6 +47,7 @@ import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
 import { RecordingsProjectionService } from "../recordings/recordings.projection.js";
 import { PresencePublisher } from "../room/presence-publisher.service.js";
 import { AttendanceFactsProducer } from "../room/attendance-facts.producer.js";
+import { EventPollsService } from "../event-polls/event-polls.service.js";
 import { SpeakerProjectionService } from "../taxonomy/speaker-projection.service.js";
 import {
   type CancellationWrite,
@@ -609,17 +610,24 @@ export class EventsService {
     // 007 EARS-20 (#4430) — the reschedule letter to the event's registrants.
     @Inject(EventRegistrantNotices)
     private readonly registrantNotices: EventRegistrantNotices,
+    // 052 EARS-1, EARS-4 — the polls end with the event and are copied with it.
+    @Inject(EventPollsService)
+    private readonly polls: EventPollsService,
   ) {}
 
   /**
    * 025 EARS-9 (#3845) — the work an `ended` target adds to its transition:
    * `fence` records one `attendance.confirmed` per doctor with presence inside
    * the transaction that commits the end, and `publish` (run only after that
-   * transaction committed) fires their `PointsCredited`. Every other target
-   * gets neither. `live → ended` is the only edge into `ended`, reached by
-   * `CloseRoom` and by the generic {@link transition}; both run this.
+   * transaction committed) fires their `PointsCredited`. The open poll closes in
+   * the same `fence` (052 EARS-4). Every other target gets neither.
+   * `live → ended` is the only edge into `ended`, reached by `CloseRoom` and by
+   * the generic {@link transition}; both run this.
    */
-  private endOfEvent(to: EventLifecycleState): {
+  private endOfEvent(
+    to: EventLifecycleState,
+    actorSub: string | null,
+  ): {
     fence?: (tx: Tx, row: EventAggregate) => Promise<void>;
     publish: () => Promise<void>;
   } {
@@ -627,6 +635,7 @@ export class EventsService {
     let publish: () => Promise<void> = async () => {};
     return {
       fence: async (tx, row) => {
+        await this.polls.closeAtEventEnd(tx, row.event.id, actorSub);
         publish = await this.attendanceFacts.recordEventEnd(tx, {
           id: row.event.id,
           durationMin: row.event.durationMin,
@@ -772,9 +781,10 @@ export class EventsService {
         },
         sourceId,
         actor,
-        fence
-          ? async (tx, row) => fence(tx, await this.toDetail(row))
-          : undefined,
+        async (tx, row) => {
+          await this.polls.copyToEvent(tx, sourceId, row.event.id, actor);
+          if (fence) await fence(tx, await this.toDetail(row));
+        },
         replacement && expectedSourceVersion !== undefined
           ? { expectedSourceVersion }
           : undefined,
@@ -1110,7 +1120,7 @@ export class EventsService {
       PLATFORM_TRANSITION_AUDIT_TYPE[to as PlatformTarget];
     if (!auditType) throw new InvalidTransitionError(from, to);
     assertVersion(current.event, expectedVersion);
-    const end = this.endOfEvent(to);
+    const end = this.endOfEvent(to, actorSub);
 
     const updated = await this.repo.updateStateWithAudit(
       id,
@@ -1516,7 +1526,7 @@ export class EventsService {
     extraGuard?.(current.event, from, to);
     await asyncGuard?.(current.event, from);
     assertVersion(current.event, expectedVersion);
-    const end = this.endOfEvent(to);
+    const end = this.endOfEvent(to, actorSub);
     const cancelled = cancellation?.(from);
 
     const updated = await this.repo.updateStateWithAudit(

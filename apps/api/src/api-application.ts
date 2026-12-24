@@ -12,6 +12,7 @@ import multipart from "@fastify/multipart";
 import { AppModule } from "./app.module.js";
 import { ReconcileScheduler } from "./auth/reconcile.scheduler.js";
 import { resolveTrustProxy } from "./config/trust-proxy.js";
+import { EventPollDeadlines } from "./event-polls/event-poll-deadlines.js";
 import { TelegramUpdatePoller } from "./materials/telegram/telegram-update-poller.service.js";
 
 export async function createApiApplication(
@@ -44,7 +45,7 @@ export async function createApiApplication(
  * server entry (`main.ts`) calls it: a one-off command boots the same graph
  * with `NestFactory.createApplicationContext` and must neither poll Telegram
  * (048 EARS-24 — one poller per environment, never an operator command) nor
- * sync accounts in the background (003 EARS-19).
+ * sync accounts in the background (003 EARS-19) nor close polls (052 EARS-4).
  */
 export async function listenApiServer(
   app: INestApplication,
@@ -53,4 +54,5 @@ export async function listenApiServer(
   await app.listen(port, "0.0.0.0");
   app.get(TelegramUpdatePoller).start();
   app.get(ReconcileScheduler).start();
+  void app.get(EventPollDeadlines).start();
 }

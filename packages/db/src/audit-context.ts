@@ -73,3 +73,35 @@ export async function withAuditContext<T>(
     return fn(tx);
   }, config);
 }
+
+/**
+ * Run `fn` inside an open transaction as the system: the capture trigger
+ * attributes its writes to `source` and to no actor, and the attribution of the
+ * surrounding transaction is back in force afterwards. For a change that
+ * somebody's request only happens to meet, such as an expired deadline
+ * (052 EARS-13).
+ *
+ * If `fn` throws, the attribution is not restored: let the error abort the
+ * transaction.
+ */
+export async function withSystemAuditSource<T>(
+  tx: Transaction,
+  source: Extract<AuditSource, `system:${string}`>,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const { rows } = await tx.execute<{ actor: string; source: string }>(
+    sql`select coalesce(current_setting('app.actor_sub', true), '') as actor,
+               coalesce(current_setting('app.source', true), '') as source`,
+  );
+  const outer = rows[0]!;
+  // The trigger reads an empty setting as an absent one.
+  const attribute = (actor: string, from: string) =>
+    tx.execute(
+      sql`select set_config('app.actor_sub', ${actor}, true),
+                 set_config('app.source', ${from}, true)`,
+    );
+  await attribute("", source);
+  const result = await fn();
+  await attribute(outer.actor, outer.source);
+  return result;
+}

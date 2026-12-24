@@ -92,6 +92,16 @@ export const AUDIT_CAPTURE_ALLOWLIST: readonly {
       "append-only telemetry stream, itself an event log — auditing would duplicate the stream 1:1 with no WHO/WHAT gain (010-design §5)",
   },
   {
+    table: "event_poll_votes",
+    rationale:
+      "the 052 poll votes — append-only, one final row per account and poll, itself the record of who voted and when; auditing would duplicate it 1:1 (052-design «Endpoints and access»)",
+  },
+  {
+    table: "event_poll_vote_options",
+    rationale:
+      "the options of a 052 poll vote — append-only and written only with their vote, so the pair is itself the record of who voted for what; auditing would duplicate it 1:1 (052-design «Endpoints and access»)",
+  },
+  {
     table: "points_postings",
     rationale:
       "the 025 attention-points ledger itself — append-only double-entry postings (UPDATE/DELETE refused by trigger, 025 EARS-27), each row already the WHO/WHAT/WHEN record of one domain fact; auditing would duplicate the ledger 1:1 (the audit_ledger recursion argument, 010-design §5)",

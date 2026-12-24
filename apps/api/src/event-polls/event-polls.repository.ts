@@ -1,0 +1,390 @@
+import { randomUUID } from "node:crypto";
+import { Inject, Injectable } from "@nestjs/common";
+import {
+  auditLedger,
+  type AuditSource,
+  type DrizzleHandle,
+  type EventPoll,
+  eventPollOptions,
+  eventPolls,
+  events,
+  eventPollVoteOptions,
+  eventPollVotes,
+  withSystemAuditSource,
+} from "@ds/db";
+import type { EventPollClosedBy, EventPollKind } from "@ds/schemas";
+import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+import type { AuditedTransaction } from "../audit/audit-context.tx.js";
+import { DRIZZLE_DB } from "../database/database.tokens.js";
+
+type Db = DrizzleHandle["db"];
+type Tx = AuditedTransaction;
+
+/** Who a closing by the deadline is recorded to (052 EARS-13). */
+export const POLL_DEADLINE_SOURCE =
+  "system:event-poll-deadline" satisfies AuditSource;
+
+export type PollAuditType =
+  | "event_poll.created"
+  | "event_poll.updated"
+  | "event_poll.deleted"
+  | "event_poll.opened"
+  | "event_poll.closed";
+
+export type PollEvent = Pick<
+  typeof events.$inferSelect,
+  "id" | "state" | "origin"
+>;
+
+export interface PollWithResults {
+  poll: EventPoll;
+  options: { id: string; label: string; votes: number }[];
+  voters: number;
+}
+
+export interface PollContent {
+  question: string;
+  kind: EventPollKind;
+  options: readonly string[];
+}
+
+const ACTIVE_POLL = eq(eventPolls.recordStatus, "active");
+const ACTIVE_OPTION = eq(eventPollOptions.recordStatus, "active");
+
+/**
+ * Reads the `events` table itself, as `room` does: the dependency points
+ * events → event-polls and never back.
+ */
+@Injectable()
+export class EventPollsRepository {
+  constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
+
+  async findEvent(id: string): Promise<PollEvent | null> {
+    const [row] = await this.eventQuery(this.db, id);
+    return row ?? null;
+  }
+
+  /**
+   * `NO KEY UPDATE` conflicts with the state change of the event and lets
+   * heartbeats and registrations insert rows that reference it.
+   */
+  async lockEvent(tx: Tx, id: string): Promise<PollEvent | null> {
+    const [row] = await this.eventQuery(tx, id).for("no key update");
+    return row ?? null;
+  }
+
+  private eventQuery(exec: Db | Tx, id: string) {
+    return exec
+      .select({ id: events.id, state: events.state, origin: events.origin })
+      .from(events)
+      .where(and(eq(events.id, id), eq(events.recordStatus, "active")));
+  }
+
+  async lockPoll(
+    tx: Tx,
+    eventId: string,
+    pollId: string,
+  ): Promise<EventPoll | null> {
+    const [row] = await tx
+      .select()
+      .from(eventPolls)
+      .where(
+        and(
+          eq(eventPolls.id, pollId),
+          eq(eventPolls.eventId, eventId),
+          ACTIVE_POLL,
+        ),
+      )
+      .for("no key update");
+    return row ?? null;
+  }
+
+  async findOtherOpen(
+    tx: Tx,
+    eventId: string,
+    pollId: string,
+  ): Promise<{ id: string; question: string } | null> {
+    const [row] = await tx
+      .select({ id: eventPolls.id, question: eventPolls.question })
+      .from(eventPolls)
+      .where(
+        and(
+          eq(eventPolls.eventId, eventId),
+          eq(eventPolls.state, "open"),
+          ne(eventPolls.id, pollId),
+        ),
+      );
+    return row ?? null;
+  }
+
+  /** The active polls in the order of creation, with their counted votes. */
+  async list(
+    eventId: string,
+    exec: Db | Tx = this.db,
+    pollId?: string,
+  ): Promise<PollWithResults[]> {
+    const polls = await exec
+      .select()
+      .from(eventPolls)
+      .where(
+        and(
+          eq(eventPolls.eventId, eventId),
+          ACTIVE_POLL,
+          pollId ? eq(eventPolls.id, pollId) : undefined,
+        ),
+      )
+      .orderBy(asc(eventPolls.createdAt), asc(eventPolls.id));
+    if (polls.length === 0) return [];
+    const ids = polls.map((p) => p.id);
+    const options = await exec
+      .select({
+        id: eventPollOptions.id,
+        pollId: eventPollOptions.pollId,
+        label: eventPollOptions.label,
+      })
+      .from(eventPollOptions)
+      .where(and(inArray(eventPollOptions.pollId, ids), ACTIVE_OPTION))
+      .orderBy(asc(eventPollOptions.position));
+    const counts = await this.count(exec, ids);
+    return polls.map((poll) => ({
+      poll,
+      options: options
+        .filter((o) => o.pollId === poll.id)
+        .map(({ id, label }) => ({ id, label, votes: counts.get(id) ?? 0 })),
+      voters: counts.get(poll.id) ?? 0,
+    }));
+  }
+
+  /**
+   * Votes per option id and voters per poll id, from one statement: the percents
+   * and the number of voters then come from the same votes.
+   */
+  private async count(
+    exec: Db | Tx,
+    pollIds: string[],
+  ): Promise<Map<string, number>> {
+    const rows = await exec
+      .select({
+        pollId: eventPollVotes.pollId,
+        optionId: sql<string | null>`${eventPollVoteOptions.optionId}`,
+        people: sql<number>`count(distinct ${eventPollVotes.id})::int`,
+      })
+      .from(eventPollVotes)
+      .innerJoin(
+        eventPollVoteOptions,
+        eq(eventPollVoteOptions.voteId, eventPollVotes.id),
+      )
+      .where(inArray(eventPollVotes.pollId, pollIds))
+      .groupBy(
+        sql`grouping sets ((${eventPollVotes.pollId}), (${eventPollVotes.pollId}, ${eventPollVoteOptions.optionId}))`,
+      );
+    return new Map(rows.map((r) => [r.optionId ?? r.pollId, r.people]));
+  }
+
+  async insertDraft(
+    tx: Tx,
+    eventId: string,
+    content: PollContent,
+    createdAt?: Date,
+  ): Promise<string> {
+    const [row] = await tx
+      .insert(eventPolls)
+      .values({
+        eventId,
+        question: content.question,
+        kind: content.kind,
+        ...(createdAt ? { createdAt } : {}),
+      })
+      .returning({ id: eventPolls.id });
+    const pollId = row!.id;
+    await this.insertOptions(
+      tx,
+      pollId,
+      content.options.map((label, position) => ({ label, position })),
+    );
+    return pollId;
+  }
+
+  async updateDraft(
+    tx: Tx,
+    pollId: string,
+    set: { question: string; kind: EventPollKind },
+  ): Promise<void> {
+    await tx
+      .update(eventPolls)
+      .set({ ...set, updatedAt: new Date() })
+      .where(eq(eventPolls.id, pollId));
+  }
+
+  /** Retire the options whose place has another text now, and add the new ones. */
+  async replaceOptions(
+    tx: Tx,
+    pollId: string,
+    current: readonly { id: string; label: string }[],
+    next: readonly string[],
+  ): Promise<void> {
+    const gone = current.filter((o, i) => o.label !== next[i]);
+    await this.retireOptions(
+      tx,
+      gone.map((o) => o.id),
+    );
+    await this.insertOptions(
+      tx,
+      pollId,
+      next
+        .map((label, position) => ({ label, position }))
+        .filter(({ label, position }) => current[position]?.label !== label),
+    );
+  }
+
+  private async insertOptions(
+    tx: Tx,
+    pollId: string,
+    options: { label: string; position: number }[],
+  ): Promise<void> {
+    if (options.length === 0) return;
+    await tx
+      .insert(eventPollOptions)
+      .values(options.map((o) => ({ pollId, ...o })));
+  }
+
+  private async retireOptions(tx: Tx, ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await tx
+      .update(eventPollOptions)
+      .set({ recordStatus: "retired", deletedAt: new Date() })
+      .where(inArray(eventPollOptions.id, ids));
+  }
+
+  async retireDraft(
+    tx: Tx,
+    pollId: string,
+    options: readonly { id: string }[],
+  ): Promise<void> {
+    const now = new Date();
+    await this.retireOptions(
+      tx,
+      options.map((o) => o.id),
+    );
+    await tx
+      .update(eventPolls)
+      .set({ recordStatus: "retired", deletedAt: now, updatedAt: now })
+      .where(eq(eventPolls.id, pollId));
+  }
+
+  async open(
+    tx: Tx,
+    pollId: string,
+    openedAt: Date,
+    closesAt: Date | null,
+  ): Promise<void> {
+    await tx
+      .update(eventPolls)
+      .set({
+        state: "open",
+        openedAt,
+        closesAt,
+        closedAt: null,
+        closedBy: null,
+        transitions: sql`${eventPolls.transitions} + 1`,
+        updatedAt: openedAt,
+      })
+      .where(eq(eventPolls.id, pollId));
+  }
+
+  /** Close the open poll of an event, or one poll if it is open. */
+  async close(
+    tx: Tx,
+    target: { eventId: string } | { pollId: string },
+    by: Exclude<EventPollClosedBy, "deadline">,
+    at: Date,
+    actor: string | null,
+  ): Promise<void> {
+    const closed = await tx
+      .update(eventPolls)
+      .set({
+        state: "closed",
+        closedAt: at,
+        closedBy: by,
+        transitions: sql`${eventPolls.transitions} + 1`,
+        updatedAt: at,
+      })
+      .where(and(eq(eventPolls.state, "open"), targetOf(target)))
+      .returning({ id: eventPolls.id, eventId: eventPolls.eventId });
+    for (const poll of closed)
+      await this.audit(tx, "event_poll.closed", poll, actor, { cause: by });
+  }
+
+  /**
+   * Record the passed deadline of an open poll. The condition admits one winner,
+   * so a deadline met by several requests at once is recorded once
+   * (052-design «The deadline»).
+   */
+  async settleExpired(
+    tx: Tx,
+    target: { eventId: string } | { pollId: string },
+    now: Date,
+  ): Promise<void> {
+    await withSystemAuditSource(tx, POLL_DEADLINE_SOURCE, async () => {
+      const settled = await tx
+        .update(eventPolls)
+        .set({
+          state: "closed",
+          closedAt: sql`${eventPolls.closesAt}`,
+          closedBy: "deadline",
+          transitions: sql`${eventPolls.transitions} + 1`,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(eventPolls.state, "open"),
+            lte(eventPolls.closesAt, now),
+            targetOf(target),
+          ),
+        )
+        .returning({ id: eventPolls.id, eventId: eventPolls.eventId });
+      for (const poll of settled)
+        await this.audit(tx, "event_poll.closed", poll, null, {
+          cause: "deadline",
+          source: POLL_DEADLINE_SOURCE,
+        });
+    });
+  }
+
+  /** The open polls with a deadline, past ones included. */
+  async openDeadlines(
+    pollId?: string,
+  ): Promise<{ pollId: string; closesAt: Date }[]> {
+    const rows = await this.db
+      .select({ pollId: eventPolls.id, closesAt: eventPolls.closesAt })
+      .from(eventPolls)
+      .where(
+        and(
+          eq(eventPolls.state, "open"),
+          isNotNull(eventPolls.closesAt),
+          pollId ? eq(eventPolls.id, pollId) : undefined,
+        ),
+      );
+    return rows.map((r) => ({ pollId: r.pollId, closesAt: r.closesAt! }));
+  }
+
+  async audit(
+    tx: Tx,
+    eventType: PollAuditType,
+    poll: { id: string; eventId: string },
+    actor: string | null,
+    extra: Record<string, string> = {},
+  ): Promise<void> {
+    await tx.insert(auditLedger).values({
+      eventId: randomUUID(),
+      eventType,
+      subjectId: actor,
+      metadata: { ...extra, aggregateId: poll.id, eventId: poll.eventId },
+    });
+  }
+}
+
+const targetOf = (target: { eventId: string } | { pollId: string }) =>
+  "eventId" in target
+    ? eq(eventPolls.eventId, target.eventId)
+    : eq(eventPolls.id, target.pollId);

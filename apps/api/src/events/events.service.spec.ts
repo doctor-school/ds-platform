@@ -1,4 +1,5 @@
 import type { EventRegistrantNotices } from "./event-registrant-notices.js";
+import type { EventPollsService } from "../event-polls/event-polls.service.js";
 import { Logger } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@ds/db";
@@ -226,6 +227,10 @@ function service(
       rescheduled: () => {},
       cancelled: () => {},
     } as unknown as EventRegistrantNotices,
+    {
+      closeAtEventEnd: () => Promise.resolve(),
+      copyToEvent: () => Promise.resolve(),
+    } as unknown as EventPollsService,
   );
 }
 

@@ -24,7 +24,7 @@ import {
   classificationProblem,
   EventClassificationError,
 } from "./event-classification.js";
-import { withProtocolRefusalShape } from "./protocol-refusal-shape.js";
+import { withProtocolRefusalShape } from "../taxonomy/protocol-refusal-shape.js";
 
 /**
  * 014 EARS-24 (#1741) — the «Архивный эфир» creation surface

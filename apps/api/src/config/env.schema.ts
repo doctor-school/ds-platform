@@ -549,6 +549,12 @@ export const ApiEnvSchema = z.looseObject({
     .positive()
     .default(60),
 
+  // 052 EARS-14 — polls in the broadcast room stay off in production until the
+  // recorded load test passes; the pull request with its report removes this.
+  ROOM_POLLS_ENABLED: z
+    .stringbool({ truthy: ["true", "1"], falsy: ["false", "0", ""] })
+    .default(false),
+
   // 006 EARS-3 — live chat over Centrifugo (design §4). Centrifugo is already in
   // the stack (dev stand + engineering-readiness); the room adds a
   // `room:event:<id>` channel + a gate-scoped subscribe-only connection token, not

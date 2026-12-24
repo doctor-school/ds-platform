@@ -72,6 +72,61 @@ directory) — they hold per-machine secrets and must never be committed.
 
 ---
 
+## Cloud VM
+
+The whole stand on a clean Linux VM (a Claude Code cloud session), unattended (#5044).
+It is a throwaway stand of its own: random secrets, no access to any other stand.
+
+```sh
+pnpm dev:cloud prepare   # dependencies, images, api build: files on disk only
+pnpm dev:cloud start     # env file, containers, IdP, migrations, seeds
+```
+
+- `prepare` leaves no container, volume or secret behind, so it can run while the VM
+  image is being prepared.
+- `start` can be repeated: after a pause of the VM it brings the containers back and
+  keeps the env file and the data. It starts `dockerd` itself when nothing else does.
+- The env file is `~/.ds-platform/.env.local` (`DS_PLATFORM_ENV_FILE` overrides it),
+  generated from `.env.example`. A file the command did not generate is never touched:
+  `start` stops with an error.
+- What the core file needs changed for such a VM is in [`cloud/compose.yml`](cloud/compose.yml),
+  each line with its reason. All other `dev:*` commands work as usual.
+
+The apps are not part of the stand. Build and start them with the same env file:
+
+```sh
+set -a; . ~/.ds-platform/.env.local; set +a
+pnpm exec turbo run build --filter=@ds/portal --filter=@ds/login
+pnpm --filter @ds/api start                  # :3000, /v1/ready
+PORT=3001 pnpm --filter @ds/portal start
+PORT=3005 pnpm --filter @ds/login start      # the sign-in host
+```
+
+Sign in as `golden.doctor.verified@example.test`; its password is
+`DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED` in the env file. A Playwright context needs a
+`locale`: without one Chromium sends no `accept-language`, the session fingerprint
+differs between the sign-in host and the storefront, and the sign-in is discarded.
+
+### Settings of the cloud environment
+
+Made by hand, once, in the environment dialog:
+
+- **Network access** — limited, with package managers allowed, plus these hosts:
+  - `pkg-containers.githubusercontent.com` — the layers of the `ghcr.io` images (Zitadel,
+    its Login UI, Cerbos);
+  - `deb.debian.org` and `apt.postgresql.org` — the packages of the Postgres image.
+- **Setup script** (optional; without it run `prepare` in the session):
+
+  ```sh
+  if [ -f ds-platform/tools/dev/cloud.mjs ]; then
+    (cd ds-platform && pnpm dev:cloud prepare) || echo "dev:cloud prepare failed: run it again in the session"
+  fi
+  ```
+
+- **Environment variables** — none. No secret belongs in the dialog.
+
+---
+
 ## Data layer (Postgres image)
 
 The `postgres` service runs a **repo-built** image (`postgres/Dockerfile`), not a

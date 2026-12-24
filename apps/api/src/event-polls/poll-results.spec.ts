@@ -9,7 +9,7 @@ describe("052 poll results", () => {
     [2, 3, 67],
     [1, 200, 1],
     [7, 7, 100],
-  ])("052 EARS-8: %i of %i voters is %i%%", (votes, voters, percent) => {
+  ])("052 EARS-8: %i of %i voters is %i percent", (votes, voters, percent) => {
     expect(percentOfVoters(votes, voters)).toBe(percent);
   });
 });

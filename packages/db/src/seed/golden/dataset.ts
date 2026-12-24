@@ -74,6 +74,11 @@ import {
 } from "./applications-volume.js";
 import { buildGoldenMessageLogVolume } from "./message-log-volume.js";
 import type { NewMessageLogRow } from "../../schema/message-log.js";
+import {
+  buildGoldenEventPollsVolume,
+  buildGoldenRoomViewers,
+  type GoldenEventPollsVolume,
+} from "./event-polls-volume.js";
 import { buildGoldenExpertPage } from "./expert-page.js";
 import { buildGoldenPartnerPage } from "./partner-page.js";
 import { buildGoldenPartnersCatalogue } from "./partners-catalogue.js";
@@ -224,6 +229,11 @@ export interface GoldenDataset {
   applicationNotes: GoldenApplicationsVolume["applicationNotes"];
   /** ADR-0016 design §2.22 (#4613) — the outgoing-message log. */
   messageLog: NewMessageLogRow[];
+  /** 052 (#5025) — the polls of a live event and an ended one, with their votes. */
+  eventPolls: GoldenEventPollsVolume["eventPolls"];
+  eventPollOptions: GoldenEventPollsVolume["eventPollOptions"];
+  eventPollVotes: GoldenEventPollsVolume["eventPollVotes"];
+  eventPollVoteOptions: GoldenEventPollsVolume["eventPollVoteOptions"];
 }
 
 /** Raised when the dataset itself is inconsistent — a fixture defect, not a run defect. */
@@ -292,6 +302,8 @@ export function buildGoldenDataset(
   // scenario compiled against the named dataset sees exactly what it saw before.
   const volume = buildGoldenVolume(now);
   const learners = buildGoldenLearners(now);
+  // 052 (#5025) — the viewers of the two poll events who are no learners.
+  const roomViewers = buildGoldenRoomViewers(now);
   // #4827 — the states of an Academy expert page.
   const expertPage = buildGoldenExpertPage(now, created);
   // #5007 — the volume of the Academy partners catalogue.
@@ -361,6 +373,7 @@ export function buildGoldenDataset(
     ...volume.users,
     // #4012 — the non-login learners of the 30-module course's results.
     ...learners.users,
+    ...roomViewers.users,
   ];
   if (committeeSubject) {
     users.push(
@@ -519,6 +532,9 @@ export function buildGoldenDataset(
       // «Идёт сейчас» block reads only `doctors` live events.
       kindId: SEED_EVENT_KINDS.vebinar.id,
       audience: "doctors",
+      // 052 EARS-8 (#5025) — viewers read the number of voters here, and only
+      // percents where the count is hidden (`pastWithRecording`).
+      showPresenceCount: true,
     },
     {
       ...baseEvent({
@@ -747,6 +763,8 @@ export function buildGoldenDataset(
     ...volume.eventProjects,
   ];
 
+  const polls = buildGoldenEventPollsVolume(now, events);
+
   const registrations: NewRegistration[] = [
     {
       id: golden.registrations.verifiedOnUpcoming.id,
@@ -807,6 +825,7 @@ export function buildGoldenDataset(
     ...buildGoldenAttendeeRegistrations(now),
     ...volume.registrations,
     ...congressVolume.registrations,
+    ...polls.registrations,
   ];
 
   const eventRecordings: NewEventRecording[] = [
@@ -863,6 +882,7 @@ export function buildGoldenDataset(
     ),
     ...volume.consentRecords,
     ...learners.consentRecords,
+    ...roomViewers.consentRecords,
     ...applicationQueue.consentRecords,
   ];
 
@@ -890,6 +910,7 @@ export function buildGoldenDataset(
     })),
     ...volume.doctorSpecialties,
     ...learners.doctorSpecialties,
+    ...roomViewers.doctorSpecialties,
   ];
 
   // The taxonomy top-level rows are authored wholly in the catalogue
@@ -1101,6 +1122,10 @@ export function buildGoldenDataset(
       ...volume.users,
       ...learners.users,
     ]),
+    eventPolls: polls.eventPolls,
+    eventPollOptions: polls.eventPollOptions,
+    eventPollVotes: polls.eventPollVotes,
+    eventPollVoteOptions: polls.eventPollVoteOptions,
     registrationAttendance: congressVolume.registrationAttendance,
     eventExperts,
     eventProjects,

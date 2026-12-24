@@ -156,6 +156,12 @@ export {
   type GoldenLessonEvent,
 } from "./learning-lesson-events.js";
 export {
+  buildGoldenEventPollsVolume,
+  buildGoldenRoomViewers,
+  GOLDEN_ROOM_VIEWERS,
+  type GoldenEventPollsVolume,
+} from "./event-polls-volume.js";
+export {
   buildGoldenLearners,
   buildGoldenLearningResults,
   GOLDEN_LEARNERS,

@@ -131,13 +131,22 @@ export interface GoldenLearners {
  * and a specialty, created a year before «now» — before any fact they hold.
  */
 export function buildGoldenLearners(now: Date): GoldenLearners {
+  return buildGoldenNonLoginDoctors(now, 0, GOLDEN_LEARNERS);
+}
+
+/** `count` accounts of the learners' shape, from the ordinal of learner `from`. */
+export function buildGoldenNonLoginDoctors(
+  now: Date,
+  from: number,
+  count: number,
+): GoldenLearners {
   const day = (d: number) => new Date(now.getTime() + d * 86_400_000);
   const out: GoldenLearners = {
     users: [],
     consentRecords: [],
     doctorSpecialties: [],
   };
-  for (let i = 0; i < GOLDEN_LEARNERS; i++) {
+  for (let i = from; i < from + count; i++) {
     const ordinal = LEARNER_ORDINAL_BASE + i;
     const id = goldenLearnerId(i);
     const created = day(-365 + (i % 60));

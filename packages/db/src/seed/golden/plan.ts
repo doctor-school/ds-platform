@@ -17,6 +17,12 @@ import { auditLedger } from "../../schema/audit-ledger.js";
 import { eventRoleGrants } from "../../schema/event-role-grants.js";
 import { files, type NewStoredFile } from "../../schema/files.js";
 import { eventRecordings } from "../../schema/event-recordings.js";
+import {
+  eventPollOptions,
+  eventPolls,
+  eventPollVoteOptions,
+  eventPollVotes,
+} from "../../schema/event-polls.js";
 import { events, streamConfig } from "../../schema/events.js";
 import {
   feedEntries,
@@ -259,6 +265,11 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "application_notes",
   // ADR-0016 design §2.22 (#4613) — after the people it names.
   "message_log",
+  // 052 (#5025) — after their event and the voters.
+  "event_polls",
+  "event_poll_options",
+  "event_poll_votes",
+  "event_poll_vote_options",
 ]);
 
 /**
@@ -721,6 +732,40 @@ export function buildGoldenSeedPlan(
     step("message_log", messageLog, dataset.messageLog, ["id", "sentAt"], {
       replacesVolumeNamespace: GOLDEN_GROUP.messageLog,
     }),
+    // 052 (#5025) — a stand moves these rows on: a tester closes the open poll,
+    // opens the draft, votes. A re-run puts the polls back whole, because an
+    // upsert in place meets `event_polls_one_open_per_event` and leaves the
+    // tester's votes behind. Votes go before the options they name.
+    step("event_polls", eventPolls, dataset.eventPolls, ["id"], {
+      replacesVolumeNamespace: GOLDEN_GROUP.eventPolls,
+      volumeNamespaceChildren: [
+        {
+          name: "event_poll_vote_options",
+          table: eventPollVoteOptions,
+          parentKey: "pollId",
+        },
+        {
+          name: "event_poll_votes",
+          table: eventPollVotes,
+          parentKey: "pollId",
+        },
+        {
+          name: "event_poll_options",
+          table: eventPollOptions,
+          parentKey: "pollId",
+        },
+      ],
+    }),
+    step("event_poll_options", eventPollOptions, dataset.eventPollOptions, [
+      "id",
+    ]),
+    step("event_poll_votes", eventPollVotes, dataset.eventPollVotes, ["id"]),
+    step(
+      "event_poll_vote_options",
+      eventPollVoteOptions,
+      dataset.eventPollVoteOptions,
+      ["voteId", "optionId"],
+    ),
   ];
 
   const planned = steps.map((s) => s.name);
@@ -1165,6 +1210,25 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     dataset.learningFeedback,
     "personId",
     idSet(dataset.users),
+  );
+
+  // 052 (#5025) — a poll hangs off its event, a vote off its poll and voter.
+  const pollIds = idSet(dataset.eventPolls);
+  check("event_polls", dataset.eventPolls, "eventId", eventIds);
+  check("event_poll_options", dataset.eventPollOptions, "pollId", pollIds);
+  check("event_poll_votes", dataset.eventPollVotes, "pollId", pollIds);
+  check("event_poll_votes", dataset.eventPollVotes, "userId", userIds);
+  check(
+    "event_poll_vote_options",
+    dataset.eventPollVoteOptions,
+    "voteId",
+    idSet(dataset.eventPollVotes),
+  );
+  check(
+    "event_poll_vote_options",
+    dataset.eventPollVoteOptions,
+    "optionId",
+    idSet(dataset.eventPollOptions),
   );
 
   return issues;

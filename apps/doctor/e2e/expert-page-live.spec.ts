@@ -99,6 +99,20 @@ test.describe("031 the expert page of doctor.school over the real API", () => {
       "href",
       `${DOCTOR_URL}${EXPERT}`,
     );
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      "content",
+      `${DOCTOR_URL}${EXPERT}`,
+    );
+    const person = JSON.parse(
+      (await page
+        .locator('script[type="application/ld+json"]')
+        .textContent()) ?? "",
+    ) as Record<string, unknown>;
+    expect(person).toMatchObject({
+      "@type": "Person",
+      name: EXPERT_NAME,
+      url: `${DOCTOR_URL}${EXPERT}`,
+    });
   });
 
   test("031 EARS-5: a broadcast for experts opens on the Academy", async ({

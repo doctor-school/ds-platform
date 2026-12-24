@@ -404,7 +404,7 @@ describe("020 EARS-1 — shared event-page view projection", () => {
     expect(cards[1]).toMatchObject({ name: "Анна Петрова", initials: "АП" });
   });
 
-  it("020 EARS-1: no speaker card links out to an expert page neither host owns yet", () => {
+  it("020 EARS-1: a speaker whose expert page the read does not name has no link", () => {
     for (const card of eventSpeakerCards(VIEW)) {
       expect(card.href).toBeUndefined();
       expect(card.footerHref).toBeUndefined();

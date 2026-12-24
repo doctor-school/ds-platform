@@ -672,7 +672,7 @@ function cmdResetDb() {
 // Compose vars referenced without a default — `${VAR}`, not `${VAR:-x}` /
 // `${VAR-x}` / `${VAR:?x}` — are the required ones. Parsed from the contract so
 // the list tracks compose.core.yml automatically (no hardcoded secret names).
-export function requiredComposeVars() {
+function requiredComposeVars() {
   const text = readFileSync(join(STAND_DIR, "compose.core.yml"), "utf8");
   const required = new Set();
   for (const m of text.matchAll(

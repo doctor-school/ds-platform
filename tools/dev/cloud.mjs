@@ -24,6 +24,8 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import { Agent, request as httpsRequest } from "node:https";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -37,7 +39,7 @@ import {
   convergeGoldenIdentities,
   createIdpClient,
 } from "../staging/idp.mjs";
-import { compose, requiredComposeVars } from "./run.mjs";
+import { compose } from "./run.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const STAND_DIR = join(REPO_ROOT, "infra", "dev-stand");
@@ -146,6 +148,11 @@ function writeEnv(text) {
   renameSync(`${ENV_FILE}.tmp`, ENV_FILE);
 }
 
+const newEnvText = () =>
+  renderCloudEnv(readFileSync(join(STAND_DIR, ".env.example"), "utf8"), {
+    override: OVERRIDE,
+    home: STATE_DIR,
+  });
 const readEnv = () => parseEnv(readFileSync(ENV_FILE, "utf8"));
 const updateEnv = (values) =>
   writeEnv(setEnvValues(readFileSync(ENV_FILE, "utf8"), values));
@@ -164,12 +171,7 @@ function ensureEnvFile() {
       `the database volume ${POSTGRES_VOLUME} exists, but ${ENV_FILE} with its password does not — ` +
         "restore the file, or remove the stand's volumes if its data is not needed",
     );
-  writeEnv(
-    renderCloudEnv(readFileSync(join(STAND_DIR, ".env.example"), "utf8"), {
-      override: OVERRIDE,
-      home: STATE_DIR,
-    }),
-  );
+  writeEnv(newEnvText());
   return "generated";
 }
 
@@ -218,6 +220,64 @@ async function ensureDocker() {
   throw new Error(`dockerd did not start (${ended ?? "60 s"}): see ${logFile}`);
 }
 
+/** Like run(), but leaves the event loop free for a server of this process. */
+async function runAsync(cmd, args, opts = {}) {
+  const child = spawn(cmd, args, { stdio: "inherit", cwd: REPO_ROOT, ...opts });
+  const code = await new Promise((done, fail) => {
+    child.on("error", fail);
+    child.on("exit", done);
+  });
+  if (code !== 0)
+    throw new Error(`\`${cmd} ${args.join(" ")}\` exited ${code}`);
+}
+
+const APT_HOSTS = ["deb.debian.org", "apt.postgresql.org"];
+
+/**
+ * An HTTP proxy for apt on a machine whose only way out is an HTTPS proxy: it asks the
+ * same host for the same path over HTTPS. The Debian images name their sources with
+ * `http://`; apt checks the signatures of what it gets either way.
+ */
+export async function startAptRelay(env = process.env) {
+  const agent = new Agent({ keepAlive: true, maxSockets: 8, proxyEnv: env });
+  const server = createServer((req, res) => {
+    const url = URL.canParse(req.url) ? new URL(req.url) : null;
+    if (!url || !APT_HOSTS.includes(url.hostname) || req.method !== "GET") {
+      res.writeHead(403).end();
+      return;
+    }
+    const upstream = httpsRequest(
+      {
+        agent,
+        host: url.hostname,
+        path: url.pathname + url.search,
+        headers: { ...req.headers, host: url.hostname },
+      },
+      (answer) => {
+        res.writeHead(answer.statusCode, answer.headers);
+        answer.pipe(res);
+      },
+    );
+    upstream.on("error", (err) => {
+      if (res.headersSent) res.destroy();
+      else res.writeHead(502).end(err.message);
+    });
+    upstream.end();
+  });
+  await new Promise((done, fail) => {
+    server.on("error", fail);
+    server.listen(0, "127.0.0.1", done);
+  });
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close() {
+      agent.destroy();
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
 const timings = [];
 async function step(name, action) {
   console.log(`\n── ${name}`);
@@ -245,10 +305,13 @@ async function prepare() {
   );
   const stopDocker = await step("Docker daemon", ensureDocker);
   try {
-    // No env file yet, by design: this part leaves no secret on the disk. Pull and
-    // build use none of the values, compose only wants them set.
-    const env = { ...process.env, DEV_CLOUD_CA_FILE: caFile() };
-    for (const name of requiredComposeVars()) env[name] ||= "unused";
+    // Pull and build use none of the secrets, compose only wants them set: throwaway
+    // values that stay in memory. The env file is written by `start`.
+    const env = {
+      ...process.env,
+      ...parseEnv(newEnvText()),
+      DEV_CLOUD_CA_FILE: caFile(),
+    };
     const files = ["-f", "compose.core.yml", "-f", OVERRIDE];
     const opts = { cwd: STAND_DIR, env };
     await step("images: pull", () =>
@@ -258,9 +321,16 @@ async function prepare() {
         opts,
       ),
     );
-    await step("images: build", () =>
-      run("docker", ["compose", ...files, "build"], opts),
-    );
+    await step("images: build", async () => {
+      const behindProxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+      const relay = behindProxy ? await startAptRelay() : null;
+      if (relay) env.DEV_CLOUD_HTTP_PROXY = relay.url;
+      try {
+        await runAsync("docker", ["compose", ...files, "build"], opts);
+      } finally {
+        relay?.close();
+      }
+    });
   } finally {
     await stopDocker();
   }

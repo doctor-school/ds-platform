@@ -9,6 +9,9 @@ services:
   postgres:
     build:
       network: host
+      args:
+        # Set by `prepare` behind an HTTPS-only proxy: apt's sources are `http://`.
+        http_proxy: ${DEV_CLOUD_HTTP_PROXY:-}
 
   # `minio/minio` cannot be pulled anonymously any more: see minio/Dockerfile.
   minio:

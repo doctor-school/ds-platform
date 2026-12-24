@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { request } from "node:http";
 import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -9,6 +10,7 @@ import {
   parseEnv,
   renderCloudEnv,
   setEnvValues,
+  startAptRelay,
 } from "../../dev/cloud.mjs";
 
 /**
@@ -95,5 +97,23 @@ describe("setEnvValues()", () => {
 
   it("writes a value holding `$&` literally", () => {
     expect(setEnvValues("A=1\n", { A: "x$&y" })).toBe("A=x$&y\n");
+  });
+});
+
+describe("startAptRelay()", () => {
+  it("serves only the apt hosts of the images it builds", async () => {
+    const relay = await startAptRelay({});
+    try {
+      const ask = (path: string) =>
+        new Promise((done, fail) => {
+          request(relay.url, { path }, (res) => done(res.statusCode))
+            .on("error", fail)
+            .end();
+        });
+      expect(await ask("http://example.test/")).toBe(403);
+      expect(await ask("/")).toBe(403);
+    } finally {
+      relay.close();
+    }
   });
 });

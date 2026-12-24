@@ -1137,6 +1137,8 @@ jobs:
       # (#2002, tech spec 2026-09-07-one-code-two-storefronts-plan-en.md §3 rule 3
       # «Route mount», §5 on why the three checks travel together). POSTURE: BLOCK, a
       # plain step; the honest-limit class is a non-blocking annotation (exit 0).
+      # Every page row also declares its list — `—`, `module` or an exception with
+      # its reason — and the declaration is checked against the page's imports (#4824).
       - name: route-mount
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

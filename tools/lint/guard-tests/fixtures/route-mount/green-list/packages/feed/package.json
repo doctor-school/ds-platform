@@ -1,0 +1,13 @@
+{
+  "name": "@ds/feed",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./plain": "./src/plain.tsx"
+  },
+  "dependencies": {
+    "@ds/listing": "workspace:*"
+  }
+}

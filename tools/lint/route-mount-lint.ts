@@ -15,7 +15,7 @@
  * the package's page export, hands it the host-config object, and does nothing
  * else.
  *
- * What it checks (three classes, each its own finding):
+ * What it checks (four classes, each its own finding):
  *   1. TREE — every `apps/{portal,doctor,login}/app/**\/{page,layout}.tsx` needs an
  *      exact-path row in the checked-in answer key
  *      (`capability-ownership.md` → «Route-file registry»); every row must name
@@ -72,6 +72,15 @@
  *      them yet) and their body is deliberately NOT read, so the claim stays
  *      honest: growth of a doomed route file is an annotation, never a
  *      blocking finding (tech spec §3 rule 3 «Honest limit»).
+ *   4. LIST — every page row declares in the `list` column whether the page
+ *      shows a list of records (#4824, feature 050 design D9): `—` it shows
+ *      none; `module` its list is `PublicList` or `PagedSection` of
+ *      `@ds/listing`; `exception: <reason>` a list drawn otherwise. A layout row
+ *      takes `—`. A missing or unknown value and an exception without a reason
+ *      are findings. The declaration is compared with the page's static imports
+ *      (`lib/listing-mount.ts`): `module` must reach one of the two parts, `—`
+ *      must not. Markup is never read, so a list drawn by hand on a page
+ *      declared `—` is the reviewer's to see; the registry diff shows the claim.
  *
  * Out of scope by design: `loading` / `error` / `not-found` / `template` /
  * `default` / `route` files. The first five are presentational shells and
@@ -79,11 +88,11 @@
  * extracts, and all of them stay excluded from the allowlist too.
  *
  * Severity: BLOCK (ADR-0007 §2.6; tech spec §5) — a plain step of the
- * `guards-block` batch, which is in the `ci` needs-list. Classes 1 and 2 exit 1;
+ * `guards-block` batch, which is in the `ci` needs-list. Classes 1, 2 and 4 exit 1;
  * class 3 alone prints its annotation and exits 0.
  *
  * Outside a `pull_request` event class 3 is skipped with an info line; classes
- * 1 and 2 always run (that is what `pnpm pr:preflight --static` executes).
+ * 1, 2 and 4 always run (that is what `pnpm pr:preflight --static` executes).
  *
  * Run: `pnpm lint:route-mount`. Findings: stderr, exit 1. Clean: stdout
  * summary, exit 0.
@@ -94,6 +103,7 @@ import fg from "fast-glob";
 import ts from "typescript";
 
 import { ghViewJson } from "./lib/gh";
+import { type ListingMount, createListingLookup } from "./lib/listing-mount";
 import {
   GLOB_CHARS_RE,
   REGISTRY_REL,
@@ -133,6 +143,8 @@ const SCAN_IGNORE = [
 /** The three recorded lifetimes of a route-file row. */
 const UNTIL_WAVE_RE = /^wave\s+\d+\s*\(#\d+\)$/;
 const UNTIL_STATES = ["`wave N (#Issue)`", "`mounted`", "`permanent`"];
+/** The values of the `list` column. */
+const LIST_VALUES = "`—`, `module`, `exception: <reason>`";
 /** The package cell of a mounted/wave row: a backticked `@ds/<name>`. */
 const PACKAGE_RE = /`(@ds\/[a-z0-9-]+)`/;
 /** A host-config module, by the file convention the import-boundary guard uses. */
@@ -163,6 +175,33 @@ function scanRouteFiles(): string[] {
 function classifyUntil(until: string): string | null {
   if (until === "mounted" || until === "permanent") return until;
   return UNTIL_WAVE_RE.test(until) ? "wave" : null;
+}
+
+/** Class 4 for one row: the declared `list` value against the page's imports. */
+function checkList(
+  row: Row,
+  mountOf: (rel: string) => ListingMount | null,
+): string | null {
+  const { path, list } = row;
+  if (basename(path) === "layout.tsx")
+    return list === "—"
+      ? null
+      : `\`${path}\`: a layout row takes \`—\` in the \`list\` column, got «${list}»`;
+  if (list === "")
+    return `\`${path}\`: no \`list\` value — declare whether the page shows a list of records: ${LIST_VALUES}`;
+  const exception = /^exception:\s*(.*)$/.exec(list);
+  if (exception)
+    return exception[1]
+      ? null
+      : `\`${path}\`: an exception without a reason — name the row of the 050 table «Which lists use the module» or the Issue that moves the list (\`#N\`)`;
+  if (list !== "—" && list !== "module")
+    return `\`${path}\`: unknown \`list\` value «${list}» — one of ${LIST_VALUES}`;
+  const mount = mountOf(path);
+  if (list === "module" && !mount)
+    return `\`${path}\`: declared \`module\`, but no static import from it reaches \`PublicList\` or \`PagedSection\` of \`@ds/listing\``;
+  if (list === "—" && mount)
+    return `\`${path}\`: declared \`—\`, but ${mount.file} imports \`${mount.part}\` of \`@ds/listing\` — the page shows a list, declare \`module\``;
+  return null;
 }
 
 /**
@@ -961,7 +1000,7 @@ async function honestLimit(rows: Row[]): Promise<string[]> {
     .map(
       (r) =>
         `${r.path}: PR #${prNumber} grows a route file that still carries inline host logic until its extraction wave — ` +
-        `row: | \`${r.path}\` | ${r.reason} | ${r.until} |`,
+        `row: | \`${r.path}\` | ${r.reason} | ${r.until} | ${r.list} |`,
     );
 }
 
@@ -973,6 +1012,7 @@ async function main(): Promise<void> {
     fail((e as Error).message);
   }
   const listed = new Map(rows.map((r) => [r.path, r]));
+  const mountOf = createListingLookup(REPO_ROOT);
   const findings: string[] = [];
 
   // Class 1a — the answer key checks itself first: a rotten key cannot judge a tree.
@@ -1006,10 +1046,13 @@ async function main(): Promise<void> {
     if (!row) {
       findings.push(
         `${rel}: no route-file registry row — add one to ${REGISTRY_REL} under «${SECTION_HEADING}» in THIS PR ` +
-          `(the \`@ds/<name>\` it mounts or will mount, and one of ${UNTIL_STATES.join(", ")})`,
+          `(the \`@ds/<name>\` it mounts or will mount, one of ${UNTIL_STATES.join(", ")}, and its \`list\`: ${LIST_VALUES})`,
       );
       continue;
     }
+    // Class 4 — the declared list.
+    const list = checkList(row, mountOf);
+    if (list) findings.push(list);
     if (classifyUntil(row.until) !== "mounted") continue;
     mountedCount += 1;
     const pkg = PACKAGE_RE.exec(row.reason)?.[1];
@@ -1035,17 +1078,20 @@ async function main(): Promise<void> {
 
   if (findings.length > 0) {
     process.stderr.write(
-      `${TAG} ${findings.length} finding(s) — a route file assigned to a package is a thin projection (#2002, tech spec §3 rule 3):\n`,
+      `${TAG} ${findings.length} finding(s) — a route file assigned to a package is a thin projection (#2002, tech spec §3 rule 3) and every page declares its list (#4824):\n`,
     );
     for (const f of findings) process.stderr.write(`${TAG}   ${f}\n`);
     process.exit(1);
   }
 
+  const declared = files.map((f) => listed.get(f)?.list ?? "");
   info(
     `OK — ${files.length} route file(s) under apps/portal/app + apps/doctor/app + apps/login/app all carry a registry row, ` +
       `all ${rows.length} row(s) name an exact, existing path with a recorded lifetime, ` +
       `and all ${mountedCount} \`mounted\` route(s) are mount + config only, ` +
-      `with ${bindingCount} server-action binding(s) bound to their host config only.`,
+      `with ${bindingCount} server-action binding(s) bound to their host config only; ` +
+      `lists: ${declared.filter((l) => l === "module").length} on the list module, ` +
+      `${declared.filter((l) => l.startsWith("exception:")).length} exception(s).`,
   );
   process.exit(0);
 }

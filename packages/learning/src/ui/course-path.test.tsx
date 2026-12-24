@@ -205,6 +205,23 @@ function freshPath(signedIn: boolean): LearningCoursePath {
   });
 }
 
+/** The read of a course with every lesson done: no `current`; the document open, or none at all. */
+function finishedPath(document: LearningCoursePath["document"]): LearningCoursePath {
+  const done = { status: "done" } as const;
+  const base = coursePath();
+  const lessons = base.modules[0]!.lessons.map((l) => ({
+    ...l,
+    state: done,
+    steps: l.steps.map((s) => ({ ...s, state: done })),
+  }));
+  return coursePath({
+    course: { ...base.course, document: { kind: document ? "certificate" : "none", prerequisites: "" } },
+    modules: [{ ...base.modules[0]!, state: done, lessons }],
+    current: null,
+    document,
+  });
+}
+
 // `design-source/doctor-course.dc.html` `renderVals`: a guest's lesson steps
 // are all `plain`; a signed-in doctor's are done / here (only while
 // `inProgress`, `hereG`) / closed / open; `defaultSel` = hereG or 's1'.
@@ -262,6 +279,47 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
     expect(hereBadges()).toHaveLength(1);
     expect(screen.queryByRole("link", { name: "Начать курс" })).toBeNull();
     expect(screen.getByRole("link", { name: "Продолжить — урок 2" })).toBeInTheDocument();
+  });
+
+  // Canvas `completed`: the badge and the entry to the document — no bar, no counter, no button.
+  const FINISHED = "Все уроки пройдены";
+  const finishedBand = () => screen.getByText(FINISHED).closest("section")!;
+
+  it("EARS-14: a doctor with every lesson done sees «Все уроки пройдены» and the entry to the document node", () => {
+    const { container } = render(
+      <CoursePath courseSlug="kardio" config={CONFIG} initial={finishedPath({ state: { status: "open" } })} />,
+    );
+    const band = within(finishedBand());
+    const link = band.getByRole("link", { name: "Документ по итогам" });
+    expect(link).toHaveAttribute("href", "#node-document");
+    expect(container.querySelector("#node-document")).not.toBeNull();
+    expect(band.queryByRole("img")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Продолжить|Начать курс/ })).toBeNull();
+    // The link selects the document node, as its outline row does.
+    fireEvent.click(node(/Сбор анамнеза\. Пройден/));
+    const summary = within(screen.getByTestId("node-summary"));
+    expect(summary.getByRole("heading", { name: "Сбор анамнеза" })).toBeInTheDocument();
+    fireEvent.click(link);
+    expect(summary.getByRole("heading", { name: "Документ по итогам" })).toBeInTheDocument();
+  });
+
+  it("EARS-14: a finished course without a document shows the badge alone — no link, no document named", () => {
+    const { container } = render(<CoursePath courseSlug="kardio" config={CONFIG} initial={finishedPath(null)} />);
+    expect(finishedBand()).toHaveTextContent(new RegExp(`^${FINISHED}$`));
+    expect(within(finishedBand()).queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Продолжить|Начать курс/ })).toBeNull();
+    expect(container.textContent).not.toMatch(/документ/i);
+  });
+
+  it.each([
+    ["a guest", freshPath(false)],
+    ["a doctor who has not started", freshPath(true)],
+    ["a doctor in progress", coursePath()],
+    ["a guest on a read with every lesson done", { ...finishedPath(null), signedIn: false }],
+    ["a doctor on a course with no lessons", coursePath({ modules: [], current: null })],
+  ])("EARS-14: %s sees no «Все уроки пройдены»", (_viewer, initial) => {
+    render(<CoursePath courseSlug="kardio" config={CONFIG} initial={initial} />);
+    expect(screen.queryByText(FINISHED)).toBeNull();
   });
 
   // Canvas `reason: st === 'closed' && g === doneSteps + 2 ? 'Откроется после предыдущего шага' : ''`:

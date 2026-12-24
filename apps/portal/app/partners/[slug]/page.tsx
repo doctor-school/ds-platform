@@ -1,15 +1,12 @@
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
-import NextLink from "next/link";
 import { notFound } from "next/navigation";
 
 import type { paths } from "@ds/api-client";
 import {
-  ActionPlate,
   ExpertSectionSkeleton,
   OrganisationHero,
 } from "@ds/design-system/blocks";
-import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
 import {
   OrganisationEventsSection,
@@ -22,7 +19,8 @@ import {
 } from "@ds/schemas";
 
 import { requestOrigin } from "../../experts/request-origin";
-import { confirmedSession } from "./confirmed-session";
+import { confirmedSession } from "../confirmed-session";
+import { PARTNERS_PATH, PartnerClosing } from "../partners-list";
 import { partnerJsonLd, partnerMetadata } from "./partner-metadata";
 import {
   ALL_EXPERTS,
@@ -44,7 +42,7 @@ import {
  * 032 EARS-15…EARS-20, EARS-29…EARS-31 (#5006) — the Academy partner page
  * `/partners/{slug}`, built from `design-source/academy-partner.dc.html`: the
  * organisation in the header, its projects, for a signed-in visitor its events,
- * the experts, and «Стать инвестором».
+ * the experts, «Стать инвестором» and the ways to the catalogue (#5007).
  *
  * The organisation is read per request and before anything is sent: one that may
  * not be shown answers the site's ordinary 404, any other failure throws into
@@ -55,9 +53,6 @@ export const dynamic = "force-dynamic";
 
 const ORGANISATION_PATH =
   "/v1/public/organisations/{slug}" satisfies keyof paths;
-
-/** The 034 «Инвесторам» page. */
-const INVESTORS_HREF = "/investors";
 
 const API_BASE = (
   process.env.API_PROXY_TARGET ?? "http://localhost:3000"
@@ -126,7 +121,10 @@ export default async function PartnerPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: partnerJsonLd(organisation) }}
       />
-      <OrganisationHero organisation={organisation} />
+      <OrganisationHero
+        organisation={organisation}
+        catalogHref={PARTNERS_PATH}
+      />
       <Container>
         <div className="flex min-w-0 flex-col gap-10 pt-8 pb-section-sm layout:gap-16 layout:pt-12 layout:pb-section">
           <Suspense
@@ -166,15 +164,7 @@ export default async function PartnerPage({
               />
             </Suspense>
           )}
-          <ActionPlate
-            density="compact"
-            title="Здесь может быть ваша организация"
-            text="Расскажем, как устроено участие в проектах Академии и с чего начать."
-          >
-            <Button asChild>
-              <NextLink href={INVESTORS_HREF}>Стать инвестором</NextLink>
-            </Button>
-          </ActionPlate>
+          <PartnerClosing />
         </div>
       </Container>
     </div>

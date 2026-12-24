@@ -48,6 +48,7 @@ export type ShellConfigKey =
   | "navBroadcasts"
   | "navProjects"
   | "navExperts"
+  | "navPartners"
   | "footerSections"
   | "footerDocumentsTitle"
   | "footerDocuments"
@@ -116,9 +117,9 @@ export function academyShellConfig(
     search: null,
 
     /**
-     * «Эфиры», «Проекты» (030 EARS-10, #3506) and «Эксперты» (031 EARS-17,
-     * #4828), in the order of the `ds-shell` canvas nav; the nav grows with each delivered section. The
-     * footer's «Разделы» lists the same items. The doctor host carries its own
+     * «Эфиры», «Проекты» (030 EARS-10, #3506), «Эксперты» (031 EARS-17, #4828)
+     * and «Партнёры» (032 EARS-25, #5007), in the order of the `ds-shell` canvas
+     * nav; the nav grows with each delivered section. The footer's «Разделы» lists the same items. The doctor host carries its own
      * set («Эфиры» + «Моя лента», 017 EARS-1, #3674).
      */
     nav: portalTopNav.map((item) => ({

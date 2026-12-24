@@ -50,7 +50,7 @@ A file that has a link goes with its last one, and an owner who is not in DS yet
 
 ## Links
 
-A link is set only when the DS row stands (through the crosswalk and any merge), is not retired or closed, has no file and never had one (read from the audit ledger). `experts.photo_ref`, `organisations.logo_ref` and `projects.cover_ref` are written with it while they live. When several source rows give a photo for one person, the people import's comparison picks it (`survive`, ADR-0016 design §2.20); an address with no file counts as empty, so the next source fills the gap.
+A link is set only when the DS row stands (through the crosswalk and any merge), is not retired or closed, has no file and never had one (read from the audit ledger, also under `photo_ref`, `logo_ref` and `cover_ref`: a ledger row older than migration 0110 knows the picture only by these names). When several source rows give a photo for one person, the people import's comparison picks it (`survive`, ADR-0016 design §2.20); an address with no file counts as empty, so the next source fills the gap.
 
 Undoing a merge of two people leaves the photo on the survivor, even when it is the other person's: the undo restores only the merged row. It has to be taken off by hand, because no code clears `users.avatar_file_id` yet; account erasure is #816.
 

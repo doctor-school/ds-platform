@@ -11,6 +11,7 @@ import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { mediaFile } from "../setup/media-files.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -1304,12 +1305,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const projectId = await insertProject();
       const logoHidden = await insertPartner({
         title: "Альфа без логотипа",
-        logo_ref: "partners/logos/032-ears5-hidden.webp",
+        logo_file_id: await mediaFile(pool, "logo", "partners/logos/032-ears5-hidden.webp"),
         public_logo_visible: false,
       });
       const logoShown = await insertPartner({
         title: "Бета с логотипом",
-        logo_ref: "partners/logos/032-ears5-shown.webp",
+        logo_file_id: await mediaFile(pool, "logo", "partners/logos/032-ears5-shown.webp"),
       });
       await seedRelation(projectId, logoHidden, true);
       await seedRelation(projectId, logoShown, false);

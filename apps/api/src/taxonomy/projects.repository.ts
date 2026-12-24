@@ -41,7 +41,6 @@ export interface ProjectInsert {
   /** 030 EARS-5 — a new project goes last. */
   displayPosition: number;
   description: string | null;
-  coverRef: string | null;
   coverFileId: string | null;
   /** 012 EARS-30 — prefills the audience of a new event linked to the project. */
   defaultAudience: EventAudience;
@@ -69,9 +68,7 @@ export interface ProjectPatch {
   /** 012 EARS-30 — changing it rewrites no existing event. */
   defaultAudience?: EventAudience;
   description?: string | null;
-  /** `undefined` keeps the current reference; `null` clears it; a string replaces it. */
-  coverRef?: string | null;
-  /** Moves together with `coverRef`. */
+  /** `undefined` keeps the current file; `null` unlinks it; an id replaces it. */
   coverFileId?: string | null;
 }
 

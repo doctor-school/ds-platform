@@ -26,6 +26,7 @@ import {
   storefrontHarness,
   type StorefrontHarness,
 } from "../setup/storefront-harness.js";
+import { mediaFile } from "../setup/media-files.js";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -130,7 +131,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const full = await organisation({
         title: "Фарма 5006",
         description: "Описание",
-        logo_ref: "taxonomy/partners/logos/5006.webp",
+        logo_file_id: await mediaFile(
+          pool,
+          "logo",
+          "taxonomy/partners/logos/5006.webp",
+        ),
         website_url: "https://partner.example",
       });
       await rows.assign(full.id, CLINICAL_BASE);
@@ -148,7 +153,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       // The logo rule off reads as no logo; absent fields are empty.
       const bare = await organisation({
-        logo_ref: "taxonomy/partners/logos/hidden.webp",
+        logo_file_id: await mediaFile(
+          pool,
+          "logo",
+          "taxonomy/partners/logos/hidden.webp",
+        ),
         public_logo_visible: false,
       });
       expect(await read(`/v1/public/organisations/${bare.slug}`)).toEqual({

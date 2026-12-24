@@ -32,6 +32,7 @@ import {
   type ObjectStorage,
   type PutObjectInput,
 } from "../../src/storage/index.js";
+import { mediaFile } from "../setup/media-files.js";
 import { dropRawLayer, loadRawLayer } from "./people-fixtures.js";
 
 /**
@@ -98,18 +99,29 @@ describe.skipIf(!process.env.DATABASE_URL)(
           [`sub-${randomUUID()}`, `${randomUUID()}.${tag}@x.example`],
         )
       ).rows[0]!.id;
-    const addExpert = async (photoRef: string | null = null) =>
+    const addExpert = async (photoKey: string | null = null) =>
       (
         await pool.query<{ id: string }>(
-          `INSERT INTO experts (slug, family_name, given_name, photo_ref)
+          `INSERT INTO experts (slug, family_name, given_name, photo_file_id)
            VALUES ($1, 'Файлова', 'Анна', $2) RETURNING id`,
-          [`${tag}-${randomUUID().slice(0, 8)}`, photoRef],
+          [
+            `${tag}-${randomUUID().slice(0, 8)}`,
+            photoKey && (await mediaFile(pool, "expert_photo", photoKey)),
+          ],
         )
       ).rows[0]!.id;
     const addOrganisation = async () =>
       (
         await pool.query<{ id: string }>(
           `INSERT INTO organisations (slug, title) VALUES ($1, 'Файлы') RETURNING id`,
+          [`${tag}-${randomUUID().slice(0, 8)}`],
+        )
+      ).rows[0]!.id;
+    const addProject = async () =>
+      (
+        await pool.query<{ id: string }>(
+          `INSERT INTO projects (slug, title, stage, default_audience)
+           VALUES ($1, 'Файлы', 'running', 'doctors') RETURNING id`,
           [`${tag}-${randomUUID().slice(0, 8)}`],
         )
       ).rows[0]!.id;
@@ -136,7 +148,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           table === "users"
             ? `SELECT f.source_url AS address, f.storage_key AS key
                  FROM users o LEFT JOIN files f ON f.id = o.avatar_file_id WHERE o.id = $1`
-            : `SELECT f.source_url AS address, o.photo_ref AS key
+            : `SELECT f.source_url AS address, f.storage_key AS key
                  FROM experts o LEFT JOIN files f ON f.id = o.photo_file_id WHERE o.id = $1`,
           [id],
         )
@@ -199,6 +211,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await pool.query(`DELETE FROM users WHERE email::text LIKE $1`, like);
       await pool.query(`DELETE FROM experts WHERE slug LIKE $1`, like);
       await pool.query(`DELETE FROM organisations WHERE slug LIKE $1`, like);
+      await pool.query(`DELETE FROM projects WHERE slug LIKE $1`, like);
       await pool.query(
         `DELETE FROM files WHERE source_url LIKE $1 OR storage_key LIKE $1`,
         like,
@@ -384,13 +397,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
 
-    it("#4606: a picture an editor set stays, one cleared under the old key too; a retired expert gets none", async () => {
+    it("#4606: a picture an editor set stays, one that was cleared stays empty; a retired expert gets none", async () => {
       const own = `${tag}/own.webp`;
       const kept = await addExpert(own);
       const cleared = await addExpert(`${tag}/was.webp`);
-      await pool.query(`UPDATE experts SET photo_ref = NULL WHERE id = $1`, [
-        cleared,
-      ]);
+      await pool.query(
+        `UPDATE experts SET photo_file_id = NULL WHERE id = $1`,
+        [cleared],
+      );
       const retired = await addExpert();
       await pool.query(
         `UPDATE experts SET status = 'retired', deleted_at = now() WHERE id = $1`,
@@ -414,36 +428,75 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect((await photoOf("experts", cleared)).key).toBeNull();
     });
 
-    it("#4606: a logo removed while the organisations were still `partners` stays away", async () => {
-      const cleared = await addOrganisation();
-      const never = await addOrganisation();
-      const row = (id: string, logo: { old: string | null; new: null }) =>
-        pool.query(
-          `INSERT INTO audit_ledger (event_id, event_type, metadata)
-           VALUES ($1, 'data.partners.update', $2)`,
-          [randomUUID(), { pk: { id }, diff: { logo_ref: logo } }],
+    // The rows are inserted as the ledger got them before migration 0110: it knew
+    // a picture only under the old key, and an organisation as a partner.
+    it.each([
+      {
+        target: "experts",
+        add: () => addExpert(),
+        entity: "speakers",
+        column: "photo",
+        link: "photo_file_id",
+        event: "data.experts.update",
+        ledgerKey: "photo_ref",
+      },
+      {
+        target: "organisations",
+        add: () => addOrganisation(),
+        entity: "partners",
+        column: "logo",
+        link: "logo_file_id",
+        event: "data.partners.update",
+        ledgerKey: "logo_ref",
+      },
+      {
+        target: "projects",
+        add: () => addProject(),
+        entity: "projects",
+        column: "cover",
+        link: "cover_file_id",
+        event: "data.projects.update",
+        ledgerKey: "cover_ref",
+      },
+    ] as const)(
+      "#4606: a picture of $target the ledger knows only under $ledgerKey stays away once removed",
+      async (t) => {
+        const cleared = await t.add();
+        const never = await t.add();
+        const row = (id: string, key: { old: string | null; new: null }) =>
+          pool.query(
+            `INSERT INTO audit_ledger (event_id, event_type, metadata)
+           VALUES ($1, $2, $3)`,
+            [
+              randomUUID(),
+              t.event,
+              { pk: { id }, diff: { [t.ledgerKey]: key } },
+            ],
+          );
+        await row(cleared, { old: `${tag}/was.webp`, new: null });
+        await row(never, { old: null, new: null });
+        const rows = [];
+        for (const [name, id] of Object.entries({ cleared, never })) {
+          await became(t.entity, name, t.target, id);
+          await listed(`${name}.png`, await picture(name));
+          rows.push({
+            "unique id": `${tag}-${name}`,
+            [t.column]: url(`${name}.png`),
+          });
+        }
+        await load({ [`bubble.${t.entity}`]: rows });
+        expect((await run()).links[t.target]).toMatchObject({
+          expected: 2,
+          set: 1,
+          linkCleared: 1,
+        });
+        const { rows: linked } = await pool.query<{ id: string }>(
+          `SELECT id FROM ${t.target} WHERE id = ANY($1::uuid[]) AND ${t.link} IS NOT NULL`,
+          [[cleared, never]],
         );
-      await row(cleared, { old: `${tag}/was.webp`, new: null });
-      await row(never, { old: null, new: null });
-      const rows = [];
-      for (const [name, id] of Object.entries({ cleared, never })) {
-        await became("partners", name, "organisations", id);
-        await listed(`${name}.png`, await picture(name));
-        rows.push({ "unique id": `${tag}-${name}`, logo: url(`${name}.png`) });
-      }
-      await load({ "bubble.partners": rows });
-      expect((await run()).links.organisations).toMatchObject({
-        expected: 2,
-        set: 1,
-        linkCleared: 1,
-      });
-      const { rows: linked } = await pool.query<{ id: string }>(
-        `SELECT id FROM organisations
-          WHERE id = ANY($1::uuid[]) AND (logo_file_id IS NOT NULL OR logo_ref IS NOT NULL)`,
-        [[cleared, never]],
-      );
-      expect(linked).toEqual([{ id: never }]);
-    });
+        expect(linked).toEqual([{ id: never }]);
+      },
+    );
 
     it("#4606: the report lists the published cards that get a picture, a dry run too", async () => {
       const shown = await addExpert();

@@ -38,7 +38,6 @@ export interface OrganisationInsert {
   slug: string;
   title: string;
   websiteUrl: string | null;
-  logoRef: string | null;
   logoFileId: string | null;
   description: string | null;
   publicNameVisible: boolean;
@@ -54,9 +53,7 @@ export interface OrganisationPatch {
   publicNameVisible?: boolean;
   publicLogoVisible?: boolean;
   catalogueHidden?: boolean;
-  /** `undefined` keeps the current reference; `null` clears it; a string replaces it. */
-  logoRef?: string | null;
-  /** Moves together with `logoRef`. */
+  /** `undefined` keeps the current file; `null` unlinks it; an id replaces it. */
   logoFileId?: string | null;
 }
 

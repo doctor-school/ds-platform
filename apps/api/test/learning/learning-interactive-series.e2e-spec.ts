@@ -15,6 +15,7 @@ import {
   type Problem,
   type Reply,
 } from "./harness.js";
+import { mediaFile } from "../setup/media-files.js";
 
 // 024 EARS-35, EARS-36, EARS-37, EARS-38, EARS-43 (V-18, #4517) — the
 // interactive series over the API: the step write (server part ids, registry
@@ -92,14 +93,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const id = randomUUID();
       await h.pool.query(
         // A retired expert carries its `deleted_at` (012: retired iff deleted).
-        `INSERT INTO experts (id, slug, family_name, given_name, status, photo_ref, first_published_at, deleted_at)
+        `INSERT INTO experts (id, slug, family_name, given_name, status, photo_file_id, first_published_at, deleted_at)
          VALUES ($1, $2, 'Мнение', $3, $4::taxonomy_status, $5, now(), CASE WHEN $4 = 'retired' THEN now() END)`,
         [
           id,
           `series-exp-${suffix}`,
           `Эксперт ${suffix}`,
           opts.status ?? "published",
-          opts.photo === false ? null : `experts/${id}.webp`,
+          opts.photo === false ? null : await mediaFile(h.pool, "expert_photo", `experts/${id}.webp`),
         ],
       );
       return { id, name: `Мнение Эксперт ${suffix}` };
@@ -337,9 +338,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "steps.1.payload.options.1.expertId",
       ]);
       await h.pool.query("UPDATE experts SET status = 'published' WHERE id = $1", [withPhoto.id]);
-      await h.pool.query("UPDATE experts SET photo_ref = $2 WHERE id = $1", [
+      await h.pool.query("UPDATE experts SET photo_file_id = $2 WHERE id = $1", [
         noPhoto.id,
-        `experts/${noPhoto.id}.webp`,
+        await mediaFile(h.pool, "expert_photo", `experts/${noPhoto.id}.webp`),
       ]);
       expect((await tryPublish()).status).toBe(200);
     });
@@ -590,7 +591,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(locked.body.errorCode).toBe("LEARNING_STEP_LOCKED");
       await watchVideo(d.headers, c);
       // A later photo-less expert reads with a null photo; the name comes from the record.
-      await h.pool.query("UPDATE experts SET photo_ref = NULL WHERE id = $1", [experts[1]!.id]);
+      await h.pool.query("UPDATE experts SET photo_file_id = NULL WHERE id = $1", [experts[1]!.id]);
       const read = ok(await call<SeriesRead>(h, "GET", `/me/learning/steps/${step.id}`, d.headers));
       expect(read.body).toMatchObject({
         type: "interactive-series",

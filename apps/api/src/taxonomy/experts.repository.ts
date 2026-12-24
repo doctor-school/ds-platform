@@ -98,7 +98,6 @@ export interface ExpertInsert {
   credentials: string | null;
   affiliation: string | null;
   bio: string | null;
-  photoRef: string | null;
   photoFileId: string | null;
   /** The source's own dates (the old-platform import); left out — now. */
   createdAt?: Date;
@@ -116,9 +115,7 @@ export interface ExpertPatch {
   credentials?: string | null;
   affiliation?: string | null;
   bio?: string | null;
-  /** `undefined` keeps the current reference; `null` clears it; a string replaces it. */
-  photoRef?: string | null;
-  /** Moves together with `photoRef`. */
+  /** `undefined` keeps the current file; `null` unlinks it; an id replaces it. */
   photoFileId?: string | null;
 }
 

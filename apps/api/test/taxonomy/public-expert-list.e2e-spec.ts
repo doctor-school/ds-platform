@@ -20,6 +20,7 @@ import {
   deleteProjectResults,
   TEST_OUTPUT_KIND_ID,
 } from "../setup/project-results.js";
+import { mediaFile } from "../setup/media-files.js";
 
 /**
  * 029 EARS-16 (#4512) — `GET /v1/public/experts` (V-9): the `published` experts
@@ -82,7 +83,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       status: "draft" | "published" | "retired",
       fields: {
         publishedAt?: string;
-        photoRef?: string;
+        photoKey?: string;
         role?: string;
         credentials?: string;
         family?: string;
@@ -92,7 +93,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const { rows } = await pool.query<{ id: string }>(
         `INSERT INTO experts
            (slug, given_name, status, first_published_at, deleted_at,
-            photo_ref, professional_role, credentials, bio, family_name, patronymic)
+            photo_file_id, professional_role, credentials, bio, family_name, patronymic)
          VALUES ($1, $2, $3::taxonomy_status,
                  CASE WHEN $3::taxonomy_status <> 'draft' THEN $4::timestamptz END,
                  CASE WHEN $3::taxonomy_status = 'retired' THEN now() END,
@@ -103,7 +104,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           name,
           status,
           fields.publishedAt ?? "1901-01-01T00:00:00Z",
-          fields.photoRef ?? null,
+          fields.photoKey
+            ? await mediaFile(pool, "expert_photo", fields.photoKey)
+            : null,
           fields.role ?? null,
           fields.credentials ?? null,
           fields.family ?? "Спискова",
@@ -199,7 +202,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       await insertExpert("c", "published", {
         publishedAt: "1900-06-01T00:00:00Z",
-        photoRef: `taxonomy/experts/photos/el-${tag}.webp`,
+        photoKey: `taxonomy/experts/photos/el-${tag}.webp`,
       });
       await insertExpert("draft", "draft");
       await insertExpert("retired", "retired");
@@ -371,7 +374,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           family,
           patronymic: "Петровна",
           // First of the list, so the one-record read signs a photo as well.
-          photoRef: `taxonomy/experts/photos/one-${tag}.webp`,
+          photoKey: `taxonomy/experts/photos/one-${tag}.webp`,
         });
         const two = await insertExpert("two", "published", {
           ...at(2),

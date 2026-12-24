@@ -99,8 +99,12 @@ const TARGETS: Readonly<
     LinkTarget,
     {
       readonly link: string;
-      /** The old text key, written with the link while it lives (`src/files/README.md`). */
-      readonly key: string | null;
+      /**
+       * The names a picture of the row has in the audit ledger: the link and,
+       * for a row older than migration 0110, the text key alone. The keys leave
+       * the code and the tables, the ledger keeps them.
+       */
+      readonly ledgerColumns: readonly string[];
       readonly open: string;
       readonly merges: "person" | "expert" | null;
       readonly versioned: boolean;
@@ -113,7 +117,7 @@ const TARGETS: Readonly<
 > = {
   users: {
     link: "avatar_file_id",
-    key: null,
+    ledgerColumns: ["avatar_file_id"],
     open: "record_status = 'active' AND deactivated_at IS NULL",
     merges: "person",
     versioned: false,
@@ -122,7 +126,7 @@ const TARGETS: Readonly<
   },
   experts: {
     link: "photo_file_id",
-    key: "photo_ref",
+    ledgerColumns: ["photo_file_id", "photo_ref"],
     open: "status <> 'retired'",
     merges: "expert",
     versioned: true,
@@ -131,7 +135,7 @@ const TARGETS: Readonly<
   },
   organisations: {
     link: "logo_file_id",
-    key: "logo_ref",
+    ledgerColumns: ["logo_file_id", "logo_ref"],
     open: "status <> 'retired'",
     merges: null,
     versioned: true,
@@ -141,7 +145,7 @@ const TARGETS: Readonly<
   },
   projects: {
     link: "cover_file_id",
-    key: "cover_ref",
+    ledgerColumns: ["cover_file_id", "cover_ref"],
     open: "status <> 'retired'",
     merges: null,
     versioned: true,
@@ -155,10 +159,9 @@ async function ownerState(
   target: LinkTarget,
 ): Promise<OwnerState> {
   const t = TARGETS[target];
-  const columns = [t.link, ...(t.key === null ? [] : [t.key])];
   const owners = await client.query<OwnerRow>(
     `SELECT id, (${t.open}) AS open, (${t.published}) AS published,
-            (${columns.map((c) => `${c} IS NOT NULL`).join(" OR ")}) AS linked
+            (${t.link} IS NOT NULL) AS linked
        FROM ${target}`,
   );
   const crosswalk = await client.query<{
@@ -183,7 +186,7 @@ async function ownerState(
           OR metadata->'diff'->c.name->>'old' IS NOT NULL)`,
     [
       t.ledger.flatMap((n) => [`data.${n}.insert`, `data.${n}.update`]),
-      columns,
+      t.ledgerColumns,
     ],
   );
   const survivor =
@@ -215,19 +218,14 @@ export async function writeLinks(
   for (const target of LINK_TARGETS) {
     const rows = links.filter((l) => l.target === target);
     if (rows.length === 0) continue;
-    const { link, key, versioned } = TARGETS[target];
+    const { link, versioned } = TARGETS[target];
     const { rowCount } = await client.query(
       `UPDATE ${target} o
           SET ${link} = s.file, updated_at = now()
-              ${key === null ? "" : `, ${key} = s.key`}
               ${versioned ? ", version = o.version + 1" : ""}
-         FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS s(id, file, key)
+         FROM unnest($1::uuid[], $2::uuid[]) AS s(id, file)
         WHERE o.id = s.id AND o.${link} IS NULL`,
-      [
-        rows.map((r) => r.ownerId),
-        rows.map((r) => r.fileId),
-        rows.map((r) => r.storageKey),
-      ],
+      [rows.map((r) => r.ownerId), rows.map((r) => r.fileId)],
     );
     if (rowCount !== rows.length)
       throw new ImportRefusal(`a row of ${target} changed during the run`);

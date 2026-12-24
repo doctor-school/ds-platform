@@ -109,11 +109,8 @@ export interface FilesPlan {
       "stored" | "carried" | "removed" | "withoutKind" | "undecodable";
     readonly reason?: Undecodable;
   }[];
-  /** Address → the file it now stands for. */
-  readonly fileOf: ReadonlyMap<
-    string,
-    { readonly id: string; readonly storageKey: string }
-  >;
+  /** Address → the id of the file it now stands for. */
+  readonly fileOf: ReadonlyMap<string, string>;
 }
 
 /** Contents + their stored forms → the `files` and crosswalk rows. Pure but for the new ids. */
@@ -131,17 +128,15 @@ export function planFiles(input: {
   const { manifest, uses, carried, contents, prepared, byKey, newId } = input;
   const files = new Map<string, NewFile>();
   const traces: FilesPlan["traces"][number][] = [];
-  const fileOf = new Map<string, { id: string; storageKey: string }>();
+  const fileOf = new Map<string, string>();
   const contentOf = new Map<string, FilesPlan["contents"][number]>();
 
   for (const [address, { fileId, held }] of carried)
-    if (held !== null)
-      fileOf.set(address, { id: fileId, storageKey: held.storageKey });
+    if (held !== null) fileOf.set(address, fileId);
 
   for (const c of contents) {
-    let file: { id: string; storageKey: string } | null = null;
-    if (c.state === "carried" && c.file?.held)
-      file = { id: c.file.fileId, storageKey: c.file.held.storageKey };
+    let file: string | null = null;
+    if (c.state === "carried" && c.file?.held) file = c.file.fileId;
     if (c.state === "new") {
       const p = prepared.get(c.sha256)!;
       if (typeof p === "string") {
@@ -162,7 +157,7 @@ export function planFiles(input: {
           kind: KIND_PRECEDENCE.find((k) => k === twin?.kind || k === c.kind)!,
           sourceUrl: twin?.sourceUrl ?? c.addresses[0]!,
         });
-      file = { id, storageKey: p.storageKey };
+      file = id;
     }
     contentOf.set(c.sha256, {
       kind: c.kind,
@@ -180,7 +175,7 @@ export function planFiles(input: {
           id: address,
           modifiedAt: null,
         },
-        targetId: file.id,
+        targetId: file,
       });
     }
   }
@@ -271,7 +266,6 @@ export interface PlannedLink {
   /** Visitors see the picture as soon as the run commits. */
   readonly published: boolean;
   readonly fileId: string;
-  readonly storageKey: string;
 }
 
 export interface LinksPlan {
@@ -326,15 +320,14 @@ export function planLinks(
           rowId: r.id,
         })),
         {
-          key: (f) => f?.id ?? "",
+          key: (f) => f ?? "",
           completeness: () => 0,
           isEmpty: (f) => f === null,
         },
       );
       if (!winner?.value) return "noFile";
-      const { id: fileId, storageKey } = winner.value;
       const { id: ownerId, published } = owner;
-      links.push({ target, ownerId, published, fileId, storageKey });
+      links.push({ target, ownerId, published, fileId: winner.value });
       return "set";
     })();
     outcomes.push({ target, outcome });

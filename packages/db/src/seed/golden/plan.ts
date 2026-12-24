@@ -413,9 +413,9 @@ export function buildGoldenSeedPlan(
     step(
       "experts",
       experts,
-      dataset.experts.map((row) => ({
+      dataset.experts.map(({ photoKey, ...row }) => ({
         ...row,
-        photoFileId: fileIdOf(row.photoRef),
+        photoFileId: fileIdOf(photoKey),
       })),
       ["id"],
     ),
@@ -424,9 +424,9 @@ export function buildGoldenSeedPlan(
     step(
       "organisations",
       organisations,
-      dataset.partners.map((row) => ({
+      dataset.partners.map(({ logoKey, ...row }) => ({
         ...row,
-        logoFileId: fileIdOf(row.logoRef),
+        logoFileId: fileIdOf(logoKey),
       })),
       ["id"],
     ),

@@ -38,6 +38,7 @@ import { taxonomySlugBase } from "../../src/taxonomy/taxonomy-slug.js";
 import { IdempotencyService } from "../../src/taxonomy/idempotency.service.js";
 import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
 import { UploadReconcileService } from "../../src/taxonomy/media/upload-reconcile.service.js";
+import { linkedKey, mediaFile } from "../setup/media-files.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -526,9 +527,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         contentType: "image/webp",
       });
       const { rows: created } = await pool.query<{ id: string }>(
-        `INSERT INTO projects (slug, stage, title, cover_ref, default_audience)
+        `INSERT INTO projects (slug, stage, title, cover_file_id, default_audience)
          VALUES ($1, 'running', 'Живой проект', $2, 'doctors') RETURNING id`,
-        [`p-live-${randomUUID()}`, objectKey],
+        [`p-live-${randomUUID()}`, await mediaFile(pool, "cover", objectKey)],
       );
       const projectId = created[0]!.id;
       createdProjectIds.push(projectId);
@@ -674,12 +675,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(created.statusCode).toBe(201);
       const liveProject = JSON.parse(created.payload) as { id: string };
       createdProjectIds.push(liveProject.id);
-      const liveObject = (
-        await pool.query<{ cover_ref: string }>(
-          "SELECT cover_ref FROM projects WHERE id = $1",
-          [liveProject.id],
-        )
-      ).rows[0]!.cover_ref;
+      const liveObject = (await linkedKey(pool, "projects.cover_file_id", liveProject.id))!;
 
       // Not yet quiescent: both records were created just now, so the sweep must
       // leave them alone — a late PUT from a superseded owner could still land.
@@ -724,7 +720,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // `processing`, lease lapsed past the grace), then a retry CAS-takes the
       // record over and resumes on the still-present deterministic object. If
       // the sweep acted on that stale read it would delete the bytes the
-      // resumed request is about to commit `cover_ref` to.
+      // resumed request is about to link the cover to.
       const k = key();
       const params = {
         key: k,

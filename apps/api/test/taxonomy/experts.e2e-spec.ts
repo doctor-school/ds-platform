@@ -15,6 +15,7 @@ import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../../src/storage/index.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
+import { linkedKey, linkedKeys } from "../setup/media-files.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
@@ -646,11 +647,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const body = await created(res);
       expect(body.photoUrl).toBeTypeOf("string");
 
-      const { rows } = await pool.query<{ photo_ref: string }>(
-        "SELECT photo_ref FROM experts WHERE id = $1",
-        [body.id],
-      );
-      const ref = rows[0]!.photo_ref;
+      const ref = (await linkedKey(pool, "experts.photo_file_id", body.id))!;
       // A server-generated key — never a client value, never the filename.
       expect(ref).toMatch(/^taxonomy\/experts\/photos\//);
       expect(ref).not.toContain("photo.png");
@@ -715,12 +712,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         payload: mp.body,
       });
       const body = await created(createRes);
-      const firstRef = (
-        await pool.query<{ photo_ref: string }>(
-          "SELECT photo_ref FROM experts WHERE id = $1",
-          [body.id],
-        )
-      ).rows[0]!.photo_ref;
+      const firstRef = (await linkedKey(
+        pool,
+        "experts.photo_file_id",
+        body.id,
+      ))!;
 
       // Replace with different bytes.
       const mp2 = multipartBody({ payload: JSON.stringify({}) }, [
@@ -744,12 +740,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         payload: mp2.body,
       });
       expect(replace.statusCode).toBe(200);
-      const secondRef = (
-        await pool.query<{ photo_ref: string }>(
-          "SELECT photo_ref FROM experts WHERE id = $1",
-          [body.id],
-        )
-      ).rows[0]!.photo_ref;
+      const secondRef = (await linkedKey(
+        pool,
+        "experts.photo_file_id",
+        body.id,
+      ))!;
       // A replacement never overwrites the referenced object in place.
       expect(secondRef).not.toBe(firstRef);
 
@@ -1118,7 +1113,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `UPDATE experts
             SET content_removed_at = now(), status = 'retired', deleted_at = now(),
                 family_name = NULL, given_name = NULL, patronymic = NULL,
-                photo_ref = NULL, professional_role = NULL,
+                photo_file_id = NULL, professional_role = NULL,
                 credentials = NULL, affiliation = NULL, bio = NULL
           WHERE id = $1`,
         [body.id],
@@ -1523,7 +1518,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await pool.query(
         `UPDATE experts SET status = 'retired', deleted_at = now(),
             content_removed_at = now(), family_name = NULL, given_name = NULL,
-            patronymic = NULL, photo_ref = NULL, professional_role = NULL,
+            patronymic = NULL, photo_file_id = NULL, professional_role = NULL,
             credentials = NULL, affiliation = NULL, bio = NULL
           WHERE id = $1`,
         [body.id],
@@ -1653,13 +1648,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     /** How many expert-photo objects the store currently holds. */
     async function photoObjectCount(): Promise<number> {
-      const { rows } = await pool.query<{ photo_ref: string | null }>(
-        "SELECT photo_ref FROM experts WHERE photo_ref IS NOT NULL",
-      );
       let present = 0;
-      for (const row of rows) {
-        if (row.photo_ref && (await storage.exists(row.photo_ref)))
-          present += 1;
+      for (const ref of await linkedKeys(pool, "experts.photo_file_id")) {
+        if (await storage.exists(ref)) present += 1;
       }
       return present;
     }

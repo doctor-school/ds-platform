@@ -59,7 +59,7 @@ erDiagram
     text slug UK
     text title
     text description
-    text cover_ref
+    uuid cover_file_id FK "nullable"
     project_stage stage
     text stage_note
     project_kind legacy_kind
@@ -75,7 +75,7 @@ erDiagram
     text family_name
     text given_name
     text patronymic "nullable"
-    text photo_ref
+    uuid photo_file_id FK "nullable"
     text professional_role
     text credentials
     text affiliation
@@ -99,7 +99,7 @@ erDiagram
     uuid id PK
     text slug UK
     text title
-    text logo_ref
+    uuid logo_file_id FK "nullable"
     text website_url
     timestamptz first_published_at
     taxonomy_status status
@@ -128,7 +128,7 @@ erDiagram
   }
 ```
 
-The omitted joins use the same envelope: UUID id, their two endpoint FKs, `active | retired`, `deleted_at`, `version`, `created_at`, `updated_at`; `project_partners` additionally has `is_primary boolean NOT NULL DEFAULT false`. Logical endpoint pairs are unique across active and ordinarily retained rows: a retired relation is restored, never reinserted. `cover_ref`, `logo_ref`, `website_url`, `user_id`, `patronymic` and `first_published_at` are nullable; publish-required draft fields may remain null only until publication. Expert `name` is a derived display value from structured person fields, never a stored identity column.
+The omitted joins use the same envelope: UUID id, their two endpoint FKs, `active | retired`, `deleted_at`, `version`, `created_at`, `updated_at`; `project_partners` additionally has `is_primary boolean NOT NULL DEFAULT false`. Logical endpoint pairs are unique across active and ordinarily retained rows: a retired relation is restored, never reinserted. `cover_file_id`, `photo_file_id` and `logo_file_id` link to `files`, one row per stored object (ADR-0016 design §2.21). These links, `website_url`, `user_id`, `patronymic` and `first_published_at` are nullable; publish-required draft fields may remain null only until publication. Expert `name` is a derived display value from structured person fields, never a stored identity column.
 
 ### 2.1 Database constraints
 
@@ -355,7 +355,7 @@ Every error is `application/problem+json` with RFC 7807 fields plus `errorCode` 
 - A successful domain transaction rechecks method-specific conditions, mutates taxonomy/relationship rows, writes feature-010 audit, stores the response and completes the record where its status and `lease_epoch` still match. A zero-row fence rolls back all domain/audit/record writes. POST create requires the UUID key; PATCH/publish/remove-content require `If-Match`; retire/restore additionally require the lifecycle token.
 - At 24 hours, one database transaction sets `expired` + `deleted_at`, closes replay and every upload capability, and clears actor/request/response/header/fingerprint content while permanently retaining the globally unique `key`, the terminal enum/timestamps and the non-content object-cleanup locator/state until the quiescent reconciler acknowledges absence, after which that locator is cleared too. The row is never deleted, reactivated or reused. Record cleanup remains distinct from §5.1 `media_cleanup_jobs`; §6's exact two-table technical allowlist covers both with explicit parity tests.
 - Shared invariant protocols add pessimistic serialization where per-row ETags are insufficient: commands that lock several of these rows take them in the §3.1 order: experts, events, event kinds, projects and directions, organisations, then link rows. Every `event_experts` mutation therefore claims affected experts before its parent event, expert publication locks the expert before its linked events, and curator eligibility locks experts before the project. An event copy claims the experts of the links it carries first, then the source when it marks a replacement, then the kind. A learning-school create claims its lead expert, then the direction; the insert's foreign key locks the project last. In addition, lifecycle-fingerprint confirmation is `SERIALIZABLE` while each link write claims its parent rows and each event write that changes the kind claims the kind (§3.1). All commands revalidate after acquiring their shared dependencies; invariant failures and serialization aborts write no domain audit row. Unique constraints remain the final race guard.
-- Feature 010 wraps taxonomy entities and relationships. Expert audited columns are `family_name/given_name/patronymic/professional_role/credentials/affiliation/bio/photo_ref`; the Experts and `event_experts` links created during the manual cutover are audited as the ordinary taxonomy mutations they are. Coordination tables remain explicit tested exclusions.
+- Feature 010 wraps taxonomy entities and relationships. Expert audited columns are `family_name/given_name/patronymic/professional_role/credentials/affiliation/bio/photo_file_id`; the Experts and `event_experts` links created during the manual cutover are audited as the ordinary taxonomy mutations they are. Coordination tables remain explicit tested exclusions.
 
 ## 7. Refine admin composition
 

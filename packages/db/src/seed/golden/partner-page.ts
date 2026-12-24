@@ -14,7 +14,6 @@
 import type { NewEvent } from "../../schema/events.js";
 import {
   type NewEventOrganisation,
-  type NewOrganisation,
   type NewOrganisationRoleAssignment,
   type NewProject,
   type NewProjectExpert,
@@ -24,7 +23,7 @@ import {
 import { VOLUME_PROJECTS } from "./content.js";
 import { golden, GOLDEN_GROUP, goldenUuid } from "./ids.js";
 import { shiftFromNow } from "./now.js";
-import { partnerLogoKey } from "./programme.js";
+import { partnerLogoKey, type GoldenPartnerRow } from "./programme.js";
 import { GOLDEN_VOLUME_ORDINAL_BASE, goldenVolumeExpertId } from "./volume.js";
 
 /** First ordinal of these rows in every group: above the hand-numbered ones. */
@@ -87,7 +86,7 @@ const DESCRIPTION =
   "Проводит совместные образовательные проекты для врачей и экспертов: клинические разборы, циклы встреч и практикумы.";
 
 export interface GoldenPartnerPage {
-  partners: NewOrganisation[];
+  partners: GoldenPartnerRow[];
   roleAssignments: NewOrganisationRoleAssignment[];
   projects: NewProject[];
   projectExperts: NewProjectExpert[];
@@ -110,7 +109,7 @@ export function buildGoldenPartnerPage(
   type Key = keyof typeof own;
   const specs: Record<
     Key,
-    Partial<NewOrganisation> & {
+    Partial<GoldenPartnerRow> & {
       title: string;
       roles: readonly { id: string }[];
     }
@@ -119,14 +118,14 @@ export function buildGoldenPartnerPage(
       title: "Клиника «Северный мост»",
       roles: [roles.investor, roles.clinicalBase],
       description: DESCRIPTION,
-      logoRef: partnerLogoKey(ORDINAL),
+      logoKey: partnerLogoKey(ORDINAL),
       websiteUrl: "https://severny-most.example",
     },
     volume: {
       title: "Фонд «Медицинская перспектива»",
       roles: [roles.investor],
       description: DESCRIPTION,
-      logoRef: partnerLogoKey(ORDINAL + 1),
+      logoKey: partnerLogoKey(ORDINAL + 1),
     },
     nameOnly: {
       title: "Общество клинической практики",
@@ -141,14 +140,14 @@ export function buildGoldenPartnerPage(
       title: "Медицинский центр «Ладога»",
       roles: [roles.clinicalBase],
       description: DESCRIPTION,
-      logoRef: partnerLogoKey(ORDINAL + 4),
+      logoKey: partnerLogoKey(ORDINAL + 4),
       publicLogoVisible: false,
     },
     eventsOnly: {
       title: "Компания «Верба Мед»",
       roles: [roles.investor],
       description: DESCRIPTION,
-      logoRef: partnerLogoKey(ORDINAL + 5),
+      logoKey: partnerLogoKey(ORDINAL + 5),
     },
     longName: { title: LONG_NAME, roles: [roles.professionalAssociation] },
     nameHidden: {

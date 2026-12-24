@@ -13,6 +13,7 @@ import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { mediaFile } from "../setup/media-files.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -845,10 +846,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await expert(),
         await expert(),
       ];
-      await pool.query(
-        "UPDATE experts SET photo_ref = 'experts/' || id || '.webp' WHERE id = ANY($1)",
-        [[other, expertId]],
-      );
+      for (const id of [other, expertId])
+        await pool.query(
+          "UPDATE experts SET photo_file_id = $2 WHERE id = $1",
+          [id, await mediaFile(pool, "expert_photo", `experts/${id}.webp`)],
+        );
       const { rows } = await pool.query<{ id: string }>(
         `WITH s AS (
            INSERT INTO learning_schools (direction_id, lead_expert_id, project_id, slug, title)

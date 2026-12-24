@@ -2,10 +2,19 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import pg from "pg";
 
 import { dropAgentRoViews } from "../setup/agent-ro-views.js";
+import { mediaFile } from "../setup/media-files.js";
 
 // #4606 (ADR-0016 design §2.21) — migration 0110 on a database that already
 // holds media keys. Same harness as `organisations-migration.e2e-spec.ts`: one
@@ -198,6 +207,150 @@ describe.skipIf(!process.env.DATABASE_URL)(
           ).rejects.toThrow(constraint);
           await c.query("ROLLBACK TO SAVEPOINT attempt");
         }
+      });
+    });
+  },
+);
+
+// Migration 0111 — the key columns stay and the triggers keep them equal to the
+// links. This is the only suite that still writes the keys by name, with 0110's.
+const MEDIA = [
+  {
+    table: "experts",
+    key: "photo_ref",
+    link: "photo_file_id",
+    kind: "expert_photo",
+    row: { family_name: "Иванова", given_name: "Анна" },
+  },
+  {
+    table: "organisations",
+    key: "logo_ref",
+    link: "logo_file_id",
+    kind: "logo",
+    row: { title: "Первая" },
+  },
+  {
+    table: "projects",
+    key: "cover_ref",
+    link: "cover_file_id",
+    kind: "cover",
+    row: { title: "Проект", stage: "running", default_audience: "doctors" },
+  },
+] as const;
+
+describe.skipIf(!process.env.DATABASE_URL)(
+  "4606 the old media keys follow the links, migration 0111 (e2e)",
+  () => {
+    let pool: pg.Pool;
+    let c: pg.PoolClient;
+
+    beforeAll(() => {
+      pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+    });
+    afterAll(async () => {
+      await pool.end();
+    });
+    beforeEach(async () => {
+      c = await pool.connect();
+      await c.query("BEGIN");
+    });
+    afterEach(async () => {
+      await c.query("ROLLBACK");
+      c.release();
+    });
+
+    describe.each(MEDIA)("$table", ({ table, key, link, kind, row }) => {
+      const newKey = () => `m-0111/${randomUUID()}.webp`;
+      const stored = async () => {
+        const storageKey = newKey();
+        return { key: storageKey, id: await mediaFile(c, kind, storageKey) };
+      };
+      const insert = async (media: Record<string, string | null>) => {
+        const values = { slug: `m-${randomUUID()}x`, ...row, ...media };
+        const columns = Object.keys(values);
+        const { rows } = await c.query<{ id: string }>(
+          `INSERT INTO ${table} (${columns.join(", ")})
+           VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
+          Object.values(values),
+        );
+        return rows[0]!.id;
+      };
+      const update = (id: string, media: Record<string, string | null>) =>
+        c.query(
+          `UPDATE ${table} SET ${Object.keys(media)
+            .map((name, i) => `${name} = $${i + 2}`)
+            .join(", ")} WHERE id = $1`,
+          [id, ...Object.values(media)],
+        );
+      /** The key and the link of the row, and the key of the linked file. */
+      const read = async (id: string) =>
+        (
+          await c.query<{
+            key: string | null;
+            link: string | null;
+            file: string | null;
+          }>(
+            `SELECT o.${key} AS key, o.${link} AS link, f.storage_key AS file
+               FROM ${table} o LEFT JOIN files f ON f.id = o.${link} WHERE o.id = $1`,
+            [id],
+          )
+        ).rows[0]!;
+      const holds = (file: { key: string; id: string }) => ({
+        key: file.key,
+        link: file.id,
+        file: file.key,
+      });
+      const EMPTY = { key: null, link: null, file: null };
+
+      it("4606: a write of the link alone — this release — shall set, replace and clear the key", async () => {
+        const [first, second] = [await stored(), await stored()];
+        const id = await insert({ [link]: first.id });
+        expect(await read(id)).toEqual(holds(first));
+        await update(id, { [link]: second.id });
+        expect(await read(id)).toEqual(holds(second));
+        await update(id, { [link]: null });
+        expect(await read(id)).toEqual(EMPTY);
+        await update(id, { [link]: first.id });
+        expect(await read(id)).toEqual(holds(first));
+      });
+
+      it("4606: a write of the key alone — a release before 0110 — shall set, replace and clear the link", async () => {
+        const [first, second] = [newKey(), newKey()];
+        const id = await insert({ [key]: first });
+        const inserted = await read(id);
+        expect(inserted).toMatchObject({ key: first, file: first });
+        await update(id, { [key]: second });
+        const replaced = await read(id);
+        expect(replaced).toMatchObject({ key: second, file: second });
+        expect(replaced.link).not.toBe(inserted.link);
+        await update(id, { [key]: null });
+        expect(await read(id)).toEqual(EMPTY);
+      });
+
+      it("4606: a write of both — the previous release — shall pass unchanged", async () => {
+        const [first, second] = [await stored(), await stored()];
+        const both = (file: { key: string; id: string }) => ({
+          [key]: file.key,
+          [link]: file.id,
+        });
+        const id = await insert(both(first));
+        expect(await read(id)).toEqual(holds(first));
+        await update(id, both(second));
+        expect(await read(id)).toEqual(holds(second));
+        await update(id, { [key]: null, [link]: null });
+        expect(await read(id)).toEqual(EMPTY);
+      });
+
+      it("4606: a write that names the key and the link and changes neither, or another column, shall keep both", async () => {
+        const file = await stored();
+        const id = await insert({ [link]: file.id });
+        await update(id, { [key]: file.key, [link]: file.id });
+        await c.query(
+          `UPDATE ${table} SET version = version + 1 WHERE id = $1`,
+          [id],
+        );
+        expect(await read(id)).toEqual(holds(file));
+        expect(await read(await insert({}))).toEqual(EMPTY);
       });
     });
   },

@@ -67,7 +67,9 @@ select 'I1.8 expert -> missing, retired or deactivated account', count(*), '0'
 from e left join u on u.id = e.user_id
 where e.user_id is not null and (u.id is null or rs <> 'active' or deactivated_at is not null);
 
-with cw as materialized (select source_entity ent, source_id sid from migration_crosswalk),
+with cw as materialized (
+  select source_entity ent, source_id sid from migration_crosswalk where source_entity <> 'files'
+),
 r as materialized (
   select 'users' ent, "unique id" sid from raw_bubble.users
   union all select 'webuser', id from raw_directual.webuser
@@ -89,6 +91,40 @@ select 'I1.9 crosswalk row whose source record is not in raw: ' || ent, count(*)
 from cw left join r using (ent, sid)
 group by ent
 order by 1;
+
+-- The crosswalk row of a file has a normalized address for its source record. The cells are FILE_COLUMNS of
+-- apps/api/src/old-platform-migration/files/file-columns.ts; they are split and normalized as addressesIn of
+-- old-files.ts does it. Keep both equal to those files.
+with cell(v) as (
+  select "profilePhoto" from raw_bubble.users
+  union all select "profilePhoto" from raw_directual.webuser
+  union all select avatar from raw_directual.all_users
+  union all select photo from raw_bubble.speakers
+  union all select logo from raw_bubble.partners
+  union all select unnest(array[cover, logo]) from raw_bubble.projects
+  union all select unnest(array[place_image, program_file, logo]) from raw_bubble.events
+  union all select unnest(array[place_image, program_file, logo]) from raw_directual.event
+  union all select file from raw_bubble.eventprogramfiles
+  union all select logo from raw_directual.partner
+  union all select unnest(array[logo, cover]) from raw_directual.project
+  union all select "newsCover" from raw_bubble.news
+),
+a as materialized (
+  select distinct regexp_replace(btrim(part, E' \t\u00a0'), '^(https?:)?//', 'https://', 'i') address
+  from cell, regexp_split_to_table(v, E'[],;|"\'[\r\n]+|\\s+(?=(?:https?:)?//)', 'i') part
+  where btrim(part, E' \t\u00a0') ~* '^(https?:)?//[^/[:space:]]'
+),
+f as materialized (
+  -- in_raw: the address itself; file_in_raw: this or another address of the same file.
+  select address is not null in_raw, bool_or(address is not null) over (partition by target_id) file_in_raw
+  from migration_crosswalk left join a on address = source_id
+  where source_entity = 'files'
+)
+select 'I1.15 crosswalk row of a file whose address is in no raw cell', count(*) filter (where not file_in_raw), '0'
+from f
+union all
+select 'I1.15   left out, another address of the same file is in a raw cell', count(*) filter (where file_in_raw and not in_raw), 'track'
+from f;
 
 -- The old letters and support requests: a crosswalk row for every row, a row for every crosswalk row.
 with cw as materialized (

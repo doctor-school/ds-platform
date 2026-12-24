@@ -149,7 +149,6 @@ export class OrganisationsService {
         slug,
         title: input.payload.title,
         websiteUrl: input.payload.websiteUrl ?? null,
-        logoRef: uploaded?.storageKey ?? null,
         logoFileId: fileId,
         description: emptyToNull(input.payload.description),
         publicNameVisible: input.payload.publicNameVisible ?? true,
@@ -243,7 +242,7 @@ export class OrganisationsService {
             ? { catalogueHidden: input.payload.catalogueHidden }
             : {}),
           ...(uploaded || clearing
-            ? { logoRef: uploaded?.storageKey ?? null, logoFileId: fileId }
+            ? { logoFileId: fileId }
             : {}),
         },
       );

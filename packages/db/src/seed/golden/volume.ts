@@ -45,8 +45,6 @@ import type {
   NewEventDirection,
   NewEventExpert,
   NewEventProject,
-  NewExpert,
-  NewOrganisation,
   NewProject,
   NewProjectExpert,
   NewProjectOrganisation,
@@ -85,6 +83,8 @@ import {
   hasProgramme,
   partnerLogoKey,
   programmeTotalMinutes,
+  type GoldenExpertRow,
+  type GoldenPartnerRow,
 } from "./programme.js";
 import {
   directionIndexOf,
@@ -133,7 +133,7 @@ export function isGoldenVolumeUuid(id: string): boolean {
 /** The volume rows, in the same families the dataset writes. */
 export interface GoldenVolume {
   users: NewUser[];
-  experts: NewExpert[];
+  experts: GoldenExpertRow[];
   projects: NewProject[];
   events: NewEvent[];
   streamConfig: NewStreamConfigRow[];
@@ -144,7 +144,7 @@ export interface GoldenVolume {
   consentRecords: NewConsentRecord[];
   doctorSpecialties: GoldenDoctorSpecialtyLink[];
   directions: NewDirection[];
-  partners: NewOrganisation[];
+  partners: GoldenPartnerRow[];
   directionSpecialties: GoldenDirectionSpecialtyLink[];
   directionAdjacency: NewDirectionAdjacency[];
   eventDirections: NewEventDirection[];
@@ -701,7 +701,7 @@ function buildEvent(plan: VolumeEventPlan, now: Date): NewEvent {
  * published after the эфир they spoke at is a shape the editorial flow cannot
  * produce, and the season now reaches two hundred days back.
  */
-function buildExperts(at: At): NewExpert[] {
+function buildExperts(at: At): GoldenExpertRow[] {
   return VOLUME_EXPERTS.map((spec, i) => ({
     id: goldenVolumeExpertId(i),
     slug: `golden-volume-expert-${i + 1}`,
@@ -712,7 +712,7 @@ function buildExperts(at: At): NewExpert[] {
     credentials: spec.credentials,
     affiliation: spec.affiliation,
     bio: spec.bio,
-    photoRef: expertPhotoKey(GOLDEN_VOLUME_ORDINAL_BASE + i),
+    photoKey: expertPhotoKey(GOLDEN_VOLUME_ORDINAL_BASE + i),
     status: "published" as const,
     firstPublishedAt: at({ days: -300 - i * 3 }),
     version: 1,
@@ -1279,14 +1279,14 @@ function buildDirections(at: At): NewDirection[] {
   });
 }
 
-function buildPartners(at: At): NewOrganisation[] {
+function buildPartners(at: At): GoldenPartnerRow[] {
   return GOLDEN_PARTNERS.map((spec, i) => {
-    const row: NewOrganisation = {
+    const row: GoldenPartnerRow = {
       id: goldenPartnerId(i),
       slug: spec.slug,
       title: spec.title,
       // The logo object itself is planned by `media.ts` under this key.
-      logoRef: partnerLogoKey(GOLDEN_VOLUME_ORDINAL_BASE + i),
+      logoKey: partnerLogoKey(GOLDEN_VOLUME_ORDINAL_BASE + i),
       websiteUrl: spec.website,
       status: spec.status,
       version: 1,

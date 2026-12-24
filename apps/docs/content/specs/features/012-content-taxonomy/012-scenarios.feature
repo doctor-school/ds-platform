@@ -241,7 +241,7 @@ Feature: Operators maintain one retained taxonomy that every Academy surface can
       And the operator confirms the removal action with the expert If-Match and a canonical UUID Idempotency-Key
       When the removal transaction commits
       Then the experts row keeps its stable id slug and first_published_at with status retired and non-null deleted_at and content_removed_at
-      And family_name given_name patronymic professional_role credentials affiliation bio and photo_ref are null rather than sentinel text
+      And family_name given_name patronymic professional_role credentials affiliation bio and photo_file_id are null rather than sentinel text
       And the admin renders the fixed label instead of a stored placeholder
       And every incident event_experts and project_experts row is retired and event_experts role is cleared
       And one active pending media_cleanup_jobs row releases the old photo object and CDN key

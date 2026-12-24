@@ -45,8 +45,6 @@ import type {
   NewEventDirection,
   NewEventExpert,
   NewEventProject,
-  NewExpert,
-  NewOrganisation,
   NewOrganisationRoleAssignment,
   NewProject,
   NewProjectExpert,
@@ -93,7 +91,11 @@ import {
   goldenMskMidnight,
   shiftFromNow,
 } from "./now.js";
-import { expertPhotoKey } from "./programme.js";
+import {
+  expertPhotoKey,
+  type GoldenExpertRow,
+  type GoldenPartnerRow,
+} from "./programme.js";
 import {
   buildGoldenVolume,
   goldenDirectionId,
@@ -146,7 +148,7 @@ export interface GoldenDirectionSpecialtyLink {
 export interface GoldenDataset {
   eventRoleGrants?: EventRoleGrant[];
   users: NewUser[];
-  experts: NewExpert[];
+  experts: GoldenExpertRow[];
   projects: NewProject[];
   events: NewEvent[];
   /** 024 EARS-63 (#4880) — the marks of the replaced events, and no other ledger row. */
@@ -164,7 +166,7 @@ export interface GoldenDataset {
   consentRecords: NewConsentRecord[];
   doctorSpecialties: GoldenDoctorSpecialtyLink[];
   directions: NewDirection[];
-  partners: NewOrganisation[];
+  partners: GoldenPartnerRow[];
   /** 032 EARS-11 — every volume partner holds «Инвестор»; #5006 adds the other roles. */
   organisationRoleAssignments: NewOrganisationRoleAssignment[];
   directionSpecialties: GoldenDirectionSpecialtyLink[];
@@ -382,7 +384,7 @@ export function buildGoldenDataset(
       ]
     : [];
 
-  const experts: NewExpert[] = [
+  const experts: GoldenExpertRow[] = [
     {
       id: golden.experts.published.id,
       slug: golden.experts.published.slug,
@@ -395,7 +397,7 @@ export function buildGoldenDataset(
       bio: "Эталонный эксперт золотого набора: опубликован, привязан к опубликованному событию и к проекту-школе.",
       // Ordinals 1 and 2 of the `experts` group — the two named portraits,
       // committed next to the volume ones (golden README → Media).
-      photoRef: expertPhotoKey(1),
+      photoKey: expertPhotoKey(1),
       status: "published",
       firstPublishedAt: at({ days: -60 }),
       version: 1,
@@ -410,7 +412,7 @@ export function buildGoldenDataset(
       patronymic: "Викторовна",
       professionalRole: "Врач-невролог",
       bio: "Эталонный эксперт-черновик: заполнен так же, как опубликованный, чтобы предпросмотр карточки в админке показывал настоящую карточку, а не пустой каркас.",
-      photoRef: expertPhotoKey(2),
+      photoKey: expertPhotoKey(2),
       status: "draft",
       version: 1,
       createdAt: created,
@@ -895,7 +897,7 @@ export function buildGoldenDataset(
   // admin has to reconcile, and the curated scenarios address directions by
   // slug through `goldenDirectionId` instead.
   const directions: NewDirection[] = [...volume.directions];
-  const partners: NewOrganisation[] = [
+  const partners: GoldenPartnerRow[] = [
     ...volume.partners,
     ...partnerPage.partners,
     ...partnersCatalogue.partners,
@@ -1176,11 +1178,9 @@ function mergeGoldenLearning(
     learningCourses: [...course.learningCourses, ...volume.learningCourses],
     learningModules: [...course.learningModules, ...volume.learningModules],
     // 024 EARS-62 — a lesson published now carries its first publish.
-    learningLessons: [
-      ...course.learningLessons,
-      ...volume.learningLessons,
-    ].map((l) =>
-      l.state === "published" ? { ...l, firstPublishedAt: l.createdAt } : l,
+    learningLessons: [...course.learningLessons, ...volume.learningLessons].map(
+      (l) =>
+        l.state === "published" ? { ...l, firstPublishedAt: l.createdAt } : l,
     ),
     learningSteps: [...course.learningSteps, ...volume.learningSteps],
     learningTests: [...course.learningTests, ...volume.learningTests],

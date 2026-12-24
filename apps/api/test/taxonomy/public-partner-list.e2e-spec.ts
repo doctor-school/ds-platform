@@ -31,6 +31,7 @@ import {
   storefrontHarness,
   type StorefrontHarness,
 } from "../setup/storefront-harness.js";
+import { mediaFile } from "../setup/media-files.js";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -115,7 +116,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const early = await partner("Яуза", {
         ...publishedOn(1),
         description: "Описание",
-        logo_ref: "taxonomy/partners/logos/5007.webp",
+        logo_file_id: await mediaFile(
+          pool,
+          "logo",
+          "taxonomy/partners/logos/5007.webp",
+        ),
         website_url: "https://partner.example",
       });
       await partner("Черновик", { status: "draft", first_published_at: null });
@@ -151,7 +156,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("032 EARS-21: a hidden logo shall read as none, and the roles of a card shall be the active ones by title", async () => {
       const { id } = await partner("Роли", {
-        logo_ref: "taxonomy/partners/logos/hidden.webp",
+        logo_file_id: await mediaFile(
+          pool,
+          "logo",
+          "taxonomy/partners/logos/hidden.webp",
+        ),
         public_logo_visible: false,
       });
       await rows.assign(id, CLINICAL_BASE);

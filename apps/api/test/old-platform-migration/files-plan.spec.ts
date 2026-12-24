@@ -306,7 +306,7 @@ describe("#4606 the links plan", () => {
       sources,
       { users, experts: users, organisations: users, projects: users },
       new Map(
-        ["a", "b"].map((n) => [at(n), { id: `f-${n}`, storageKey: `k-${n}` }]),
+        ["a", "b"].map((n) => [at(n), `f-${n}`]),
       ),
     );
   };
@@ -325,7 +325,6 @@ describe("#4606 the links plan", () => {
         ownerId: "p1",
         published: true,
         fileId: "f-b",
-        storageKey: "k-b",
       },
     ]);
     const lost = { ...newer, addresses: [at("lost")] };

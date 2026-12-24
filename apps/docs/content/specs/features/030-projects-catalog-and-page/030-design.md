@@ -55,7 +55,7 @@ erDiagram
     text slug UK "kept"
     text title "1-160"
     text description "publish-required"
-    text cover_ref "nullable"
+    uuid cover_file_id FK "nullable"
     enum stage "new: running|soon|completed"
     text stage_note "new: 1-80 iff soon"
     int display_position "new, dense"

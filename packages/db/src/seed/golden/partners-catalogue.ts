@@ -4,14 +4,11 @@
 // All names are invented. None is linked to a project or an event: those rows
 // belong to the two files above, and a card without numbers is the common one.
 
-import type {
-  NewOrganisation,
-  NewOrganisationRoleAssignment,
-} from "../../schema/taxonomy.js";
+import type { NewOrganisationRoleAssignment } from "../../schema/taxonomy.js";
 import { SEED_ORGANISATION_ROLES } from "../../schema/taxonomy.js";
 import { GOLDEN_GROUP, goldenUuid } from "./ids.js";
 import { shiftFromNow } from "./now.js";
-import { partnerLogoKey } from "./programme.js";
+import { partnerLogoKey, type GoldenPartnerRow } from "./programme.js";
 
 /** First ordinal of these rows: above those of `partner-page.ts`. */
 const ORDINAL = 200;
@@ -178,7 +175,7 @@ export function buildGoldenPartnersCatalogue(
   now: Date,
   created: Date,
 ): {
-  partners: NewOrganisation[];
+  partners: GoldenPartnerRow[];
   roleAssignments: NewOrganisationRoleAssignment[];
 } {
   const id = (i: number) => goldenUuid(GOLDEN_GROUP.partners, ORDINAL + i);
@@ -192,7 +189,7 @@ export function buildGoldenPartnersCatalogue(
         slug: `golden-partners-catalogue-${i + 1}`,
         title,
         ...(description ? { description } : {}),
-        ...(hasLogo(i) ? { logoRef: partnerLogoKey(ORDINAL + i) } : {}),
+        ...(hasLogo(i) ? { logoKey: partnerLogoKey(ORDINAL + i) } : {}),
         status: "published",
         firstPublishedAt: published,
         version: 1,

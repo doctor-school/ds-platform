@@ -1,14 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import { eq, getTableName, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
-import { experts, files, organisations, projects } from "@ds/db";
+import { files } from "@ds/db";
 import { isFileLinked } from "../../files/index.js";
 
-// The ONE list of media slots: every column whose value is an object-storage
-// key the two media sweeps may be handed, and every json document that holds
-// such keys inside. `MediaCleanupService`
-// (a released key from a `media_cleanup_jobs` row) and `UploadReconcileService`
-// (an upload locator on `idempotency_keys`) both ask
+// The ONE list of media slots: the `files` rows an entity links to (ADR-0016
+// design §2.21, the project cover, the expert photo and the organisation logo
+// among them), every other column whose value is an object-storage key the two
+// media sweeps may be handed, and every json document that holds such keys
+// inside. `MediaCleanupService` (a released key from a `media_cleanup_jobs` row)
+// and `UploadReconcileService` (an upload locator on `idempotency_keys`) both ask
 // `MediaCleanupService.claimUnreferenced`, and its reference check iterates THIS
 // registry — so a slot is taught to both sweeps at once or to neither. A slot
 // missing here is a live object a sweep deletes after its window.
@@ -19,13 +20,6 @@ import { isFileLinked } from "../../files/index.js";
 // coverage e2e (`test/taxonomy/media-slots.e2e-spec.ts`) reads the booted app's
 // registry, so a `*_ref` media column in `packages/db/src/schema/` that nobody
 // registered fails CI.
-
-/** The slots taxonomy itself writes (012-design §2.2; 032 for organisations). */
-export const TAXONOMY_MEDIA_SLOT_COLUMNS: readonly AnyPgColumn[] = [
-  projects.coverRef,
-  experts.photoRef,
-  organisations.logoRef,
-];
 
 /** `table.column` — the identity a slot is registered and compared under. */
 export function mediaSlotName(column: AnyPgColumn): string {
@@ -49,7 +43,6 @@ export class MediaSlotRegistry {
       holds: (objectKey) =>
         sql`${eq(files.storageKey, objectKey)} AND ${isFileLinked()}`,
     });
-    this.register(...TAXONOMY_MEDIA_SLOT_COLUMNS);
   }
 
   /** Register media-slot columns. Idempotent per `table.column`. */

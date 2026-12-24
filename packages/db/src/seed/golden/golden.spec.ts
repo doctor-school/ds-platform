@@ -1146,7 +1146,7 @@ describe("#4827 golden states of the expert page", () => {
     const expert = bySlug(golden.experts.nameOnly.slug);
     expect(expert.status).toBe("published");
     for (const key of [
-      "photoRef",
+      "photoKey",
       "bio",
       "professionalRole",
       "credentials",
@@ -1299,7 +1299,7 @@ describe("#5006 golden states of the partner page", () => {
         SEED_ORGANISATION_ROLES.clinicalBase.id,
       ]),
     );
-    for (const field of ["description", "logoRef", "websiteUrl"] as const)
+    for (const field of ["description", "logoKey", "websiteUrl"] as const)
       expect(full.row[field], field).toBeTruthy();
     expect(full.eventExperts).toContain(golden.experts.published.id);
     expect(full.projectExperts).not.toContain(golden.experts.published.id);
@@ -1308,7 +1308,7 @@ describe("#5006 golden states of the partner page", () => {
   it("032 EARS-15: one partner has a name and a role alone, one a name of 160 characters", () => {
     const nameOnly = pageOf(dataset, "nameOnly");
     expect(nameOnly.roles).toHaveLength(1);
-    for (const field of ["description", "logoRef", "websiteUrl"] as const)
+    for (const field of ["description", "logoKey", "websiteUrl"] as const)
       expect(nameOnly.row[field], field).toBeUndefined();
     expect(nameOnly.projects).toEqual([]);
     expect(nameOnly.eventExperts.size + nameOnly.past.length).toBe(0);
@@ -1318,10 +1318,10 @@ describe("#5006 golden states of the partner page", () => {
 
   it("032 EARS-15: one partner has no logo and one project, one a stored logo that is hidden", () => {
     const noLogo = pageOf(dataset, "noLogo");
-    expect(noLogo.row.logoRef).toBeUndefined();
+    expect(noLogo.row.logoKey).toBeUndefined();
     expect(noLogo.projects).toHaveLength(1);
     expect(pageOf(dataset, "logoHidden").row).toMatchObject({
-      logoRef: expect.stringMatching(/\.svg$/),
+      logoKey: expect.stringMatching(/\.svg$/),
       publicLogoVisible: false,
     });
   });
@@ -2464,8 +2464,8 @@ describe("#2213 golden taxonomy and targeting", () => {
     // plaintext origin aborts the whole seed transaction.
     for (const partner of dataset.partners) {
       expect(partner.title, String(partner.slug)).toBeTruthy();
-      if (isGoldenVolumeUuid(partner.id as string) || partner.logoRef != null) {
-        expect(String(partner.logoRef), String(partner.slug)).toMatch(
+      if (isGoldenVolumeUuid(partner.id as string) || partner.logoKey != null) {
+        expect(String(partner.logoKey), String(partner.slug)).toMatch(
           /^golden\/partners\/\d+\.svg$/,
         );
       }
@@ -3048,9 +3048,9 @@ describe("#2213 golden volume content and media", () => {
   it("#2213: gives every expert a face, a biography and a place of work", () => {
     expect(volumeExperts.length).toBeGreaterThanOrEqual(32);
     for (const expert of volumeExperts) {
-      expect(expert.photoRef).toBeTruthy();
+      expect(expert.photoKey).toBeTruthy();
       expect(
-        ordinalFromExpertPhotoKey(expert.photoRef as string),
+        ordinalFromExpertPhotoKey(expert.photoKey as string),
       ).not.toBeNull();
       expect((expert.bio ?? "").length).toBeGreaterThanOrEqual(120);
       expect(expert.credentials).toBeTruthy();
@@ -3066,15 +3066,15 @@ describe("#2213 golden volume content and media", () => {
     for (const expert of named) {
       // #4827: this row exists to be empty (031 EARS-2, a name and nothing else).
       if (expert.slug === golden.experts.nameOnly.slug) continue;
-      expect(expert.photoRef, expert.slug).toBeTruthy();
+      expect(expert.photoKey, expert.slug).toBeTruthy();
       expect(expert.bio, expert.slug).toBeTruthy();
     }
-    expect(named[0]?.photoRef).toBe(expertPhotoKey(1));
+    expect(named[0]?.photoKey).toBe(expertPhotoKey(1));
   });
 
   it("#2213: backs every portrait key with a committed file", () => {
     const keys = dataset.experts
-      .map((e) => e.photoRef)
+      .map((e) => e.photoKey)
       .filter((key): key is string => Boolean(key));
     expect(keys.length).toBeGreaterThanOrEqual(34);
     for (const key of keys) {
@@ -3091,8 +3091,8 @@ describe("#2213 golden volume content and media", () => {
   it("#4606: describes every portrait and logo object in one files row", () => {
     const rows = goldenFileRows(dataset, plan);
     const owners = [
-      ...dataset.experts.map((e) => [e.photoRef, "expert_photo"] as const),
-      ...dataset.partners.map((p) => [p.logoRef, "logo"] as const),
+      ...dataset.experts.map((e) => [e.photoKey, "expert_photo"] as const),
+      ...dataset.partners.map((p) => [p.logoKey, "logo"] as const),
     ].filter(([key]) => Boolean(key));
     expect(rows.map((r) => [r.storageKey, r.kind])).toEqual(owners);
     expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
@@ -3124,13 +3124,13 @@ describe("#2213 golden volume content and media", () => {
 
     const promised = new Set<string>([
       ...dataset.experts
-        .map((e) => e.photoRef)
+        .map((e) => e.photoKey)
         .filter((key): key is string => Boolean(key)),
       ...dataset.events
         .map((e) => e.programPdfRef)
         .filter((key): key is string => Boolean(key)),
       ...dataset.partners
-        .map((p) => p.logoRef)
+        .map((p) => p.logoKey)
         .filter((key): key is string => Boolean(key)),
       ...dataset.learningSteps
         .map((s) => s.mediaRef)

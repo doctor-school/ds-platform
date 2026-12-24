@@ -83,7 +83,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const registered = new Set(app.get(MediaSlotRegistry).names());
       const refColumns = schemaRefColumns();
       // The scan itself must see the schema — an empty scan proves nothing.
-      expect(refColumns).toContain("organisations.logo_ref");
+      expect(refColumns).toContain("materials.cover_ref");
       const missing = refColumns.filter(
         (name) => !registered.has(name) && !(name in NOT_MEDIA_SLOTS),
       );
@@ -117,15 +117,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(missing).toEqual([]);
     });
 
-    it("3572: the registry shall hold the file rows and the three taxonomy slots", () => {
-      expect(app.get(MediaSlotRegistry).names()).toEqual(
-        expect.arrayContaining([
-          "files.storage_key",
-          "projects.cover_ref",
-          "experts.photo_ref",
-          "organisations.logo_ref",
-        ]),
-      );
+    it("4606: the registry shall hold the file rows", () => {
+      expect(app.get(MediaSlotRegistry).names()).toContain("files.storage_key");
     });
   },
 );

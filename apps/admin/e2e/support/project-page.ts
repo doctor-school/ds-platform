@@ -105,9 +105,9 @@ export async function seedProject(
     const status = project.status ?? "published";
     const { rows } = await c.query<{ id: string }>(
       `INSERT INTO projects
-         (slug, stage, stage_note, sought_expert, title, description, cover_ref,
+         (slug, stage, stage_note, sought_expert, title, description,
           default_audience, status, first_published_at, display_position)
-       VALUES ($1, $2, $3, $4, $5, $6, NULL, 'experts', $7::taxonomy_status,
+       VALUES ($1, $2, $3, $4, $5, $6, 'experts', $7::taxonomy_status,
                CASE WHEN $7::text = 'published' THEN now() END, $8)
        RETURNING id`,
       [

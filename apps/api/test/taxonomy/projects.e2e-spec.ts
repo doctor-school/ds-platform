@@ -15,6 +15,7 @@ import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../../src/storage/index.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
+import { linkedKey, linkedKeys } from "../setup/media-files.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
@@ -324,11 +325,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const body = await created(res);
       expect(body.coverUrl).toBeTypeOf("string");
 
-      const { rows } = await pool.query<{ cover_ref: string }>(
-        "SELECT cover_ref FROM projects WHERE id = $1",
-        [body.id],
-      );
-      const ref = rows[0]!.cover_ref;
+      const ref = (await linkedKey(pool, "projects.cover_file_id", body.id))!;
       // A server-generated key — never a client value, never the filename.
       expect(ref).toMatch(/^taxonomy\/projects\/covers\//);
       expect(ref).not.toContain("cover.png");
@@ -389,12 +386,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         payload: mp.body,
       });
       const body = await created(createRes);
-      const firstRef = (
-        await pool.query<{ cover_ref: string }>(
-          "SELECT cover_ref FROM projects WHERE id = $1",
-          [body.id],
-        )
-      ).rows[0]!.cover_ref;
+      const firstRef = (await linkedKey(pool, "projects.cover_file_id", body.id))!;
 
       // Replace with different bytes.
       const mp2 = multipartBody({ payload: JSON.stringify({}) }, [
@@ -418,12 +410,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         payload: mp2.body,
       });
       expect(replace.statusCode).toBe(200);
-      const secondRef = (
-        await pool.query<{ cover_ref: string }>(
-          "SELECT cover_ref FROM projects WHERE id = $1",
-          [body.id],
-        )
-      ).rows[0]!.cover_ref;
+      const secondRef = (await linkedKey(pool, "projects.cover_file_id", body.id))!;
       // A replacement never overwrites the referenced object in place.
       expect(secondRef).not.toBe(firstRef);
 
@@ -1850,13 +1837,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     /** How many project-cover objects the store currently holds. */
     async function coverObjectCount(): Promise<number> {
-      const { rows } = await pool.query<{ cover_ref: string | null }>(
-        "SELECT cover_ref FROM projects WHERE cover_ref IS NOT NULL",
-      );
       let present = 0;
-      for (const row of rows) {
-        if (row.cover_ref && (await storage.exists(row.cover_ref)))
-          present += 1;
+      for (const ref of await linkedKeys(pool, "projects.cover_file_id")) {
+        if (await storage.exists(ref)) present += 1;
       }
       return present;
     }

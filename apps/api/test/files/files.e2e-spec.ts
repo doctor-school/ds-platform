@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import multipart from "@fastify/multipart";
-import { VersioningType } from "@nestjs/common";
+import { Logger, VersioningType } from "@nestjs/common";
 import {
   FastifyAdapter,
   type NestFastifyApplication,
@@ -24,7 +24,7 @@ import {
   DRIZZLE_DB,
   DRIZZLE_POOL,
 } from "../../src/database/database.tokens.js";
-import { FILE_LINKS } from "../../src/files/index.js";
+import { FILE_LINKS, FilesService } from "../../src/files/index.js";
 import { RecordingsPlaybackService } from "../../src/recordings/recordings.playback.service.js";
 import { RecordingsProjectionService } from "../../src/recordings/recordings.projection.js";
 import { FakeObjectStorage, OBJECT_STORAGE } from "../../src/storage/index.js";
@@ -56,6 +56,7 @@ interface Entity {
   jobKind: CleanupJobInput["entityKind"];
   /** The multipart field, also the slot of its cleanup jobs. */
   field: CleanupJobInput["slot"];
+  /** The old key column: the previous release still reads and writes it. */
   ref: string;
   link: string;
   kind: string;
@@ -307,10 +308,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     }
 
     /**
-     * Replace (`key`) or clear (`null`) the file as the previous release does:
-     * the old key alone, and a cleanup job for the key it held.
+     * Replace (`key`) or clear (`null`) the file as a release without the links
+     * does: the old key alone, and a cleanup job for the key it held.
      */
-    async function writeAsPreviousRelease(
+    async function writeOldKeyAlone(
       entity: Entity,
       id: string,
       key: string | null,
@@ -391,7 +392,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     describe.each(ENTITIES)("$name", (entity) => {
-      it(`4606: an upload shall store a file row with the size and checksum of the stored bytes, the link and the old key`, async () => {
+      it(`4606: an upload shall store a file row with the size and checksum of the stored bytes, the link and, through the trigger, the old key`, async () => {
         const { id, body } = await createWithFile(entity);
         const media = await mediaOf(entity, id);
         const bytes = (await storage.getBytes(media.storageKey!))!;
@@ -471,7 +472,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(await jobsFor(shared.storageKey!)).toEqual([]);
       });
 
-      it("4606: a write of the old key alone — the previous release — shall move the link with it", async () => {
+      it("4606: a write of the old key alone — a release without the links — shall move the link with it", async () => {
         const { id } = await createWithFile(entity);
         await mediaOf(entity, id);
         const key = `test/4606/${randomUUID()}.webp`;
@@ -493,10 +494,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
 
       it.each(["clear", "replace"] as const)(
-        "4606: after a %s by the previous release the worker shall delete the object and its file row",
+        "4606: after a %s by a release without the links the worker shall delete the object and its file row",
         async (change) => {
           const { id } = await createWithFile(entity);
-          const { jobId, released } = await writeAsPreviousRelease(
+          const { jobId, released } = await writeOldKeyAlone(
             entity,
             id,
             change === "clear" ? null : `test/4606/${randomUUID()}.webp`,
@@ -508,33 +509,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           expect(await mediaOf(entity, id)).toEqual(current);
         },
       );
-
-      it("4606: the old key alone shall keep the object and its file row", async () => {
-        const { id } = await createWithFile(entity);
-        const media = await mediaOf(entity, id);
-        await pool.query(
-          `UPDATE ${entity.table} SET ${entity.link} = NULL WHERE id = $1`,
-          [id],
-        );
-        expect(await mediaOf(entity, id)).toMatchObject({
-          ref: media.storageKey,
-          fileId: null,
-        });
-        const jobId = await cleanup.enqueue(app.get(DRIZZLE_DB), {
-          cleanupKind: "replace",
-          entityKind: entity.jobKind,
-          entityId: id,
-          slot: entity.field,
-          objectKey: media.storageKey!,
-        });
-        jobIds.push(jobId);
-        await cleanup.runDueJobs(100);
-        expect(await stored(media)).toEqual({ object: true, row: true });
-        expect((await jobState(jobId)).last_error).toBe("still_referenced");
-      });
     });
 
-    describe("the previous release cleared an expert's photo", () => {
+    describe("a release without the links cleared an expert's photo", () => {
       const expert = ENTITIES[0]!;
 
       it("4606: a file another entity still links to shall keep the object and the row", async () => {
@@ -545,11 +522,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           [`shared-${tag()}`, fileId],
         );
         rowsToDrop.push({ table: "organisations", id: rows[0]!.id });
-        const { jobId, released } = await writeAsPreviousRelease(
-          expert,
-          id,
-          null,
-        );
+        const { jobId, released } = await writeOldKeyAlone(expert, id, null);
         await cleanup.runDueJobs(100);
         expect(await stored(released)).toEqual({ object: true, row: true });
         expect((await jobState(jobId)).last_error).toBe("still_referenced");
@@ -557,11 +530,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       it("4606: a link another transaction is setting shall keep the object and the row", async () => {
         const { id } = await createWithFile(expert);
-        const { jobId, released } = await writeAsPreviousRelease(
-          expert,
-          id,
-          null,
-        );
+        const { jobId, released } = await writeOldKeyAlone(expert, id, null);
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
@@ -598,11 +567,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       it("4606: when the store refuses the delete, the retry shall finish it", async () => {
         const { id } = await createWithFile(expert);
-        const { jobId, released } = await writeAsPreviousRelease(
-          expert,
-          id,
-          null,
-        );
+        const { jobId, released } = await writeOldKeyAlone(expert, id, null);
         const refusal = vi
           .spyOn(storage, "delete")
           .mockRejectedValue(new Error("the store is down"));
@@ -624,25 +589,148 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       it("4606: the upload reconcile shall delete the object and its file row", async () => {
         const { id, idempotencyKey } = await createWithFile(expert);
-        const { released } = await writeAsPreviousRelease(expert, id, null);
+        const { released } = await writeOldKeyAlone(expert, id, null);
         await reconcileUpload(idempotencyKey);
         expect(await stored(released)).toEqual({ object: false, row: false });
       });
     });
 
-    it("4606: neither sweep shall delete an object that only a file link still holds", async () => {
+    it("4606: an expert's content removal that names only the link shall leave no old key and let the object go", async () => {
+      const expert = ENTITIES[0]!;
+      const { id } = await createWithFile(expert);
+      const media = await mediaOf(expert, id);
+      expect(media.ref).toBe(media.storageKey);
+      await pool.query(
+        `UPDATE experts
+            SET content_removed_at = now(), status = 'retired', deleted_at = now(),
+                family_name = NULL, given_name = NULL, patronymic = NULL,
+                photo_file_id = NULL, professional_role = NULL,
+                credentials = NULL, affiliation = NULL, bio = NULL
+          WHERE id = $1`,
+        [id],
+      );
+      expect(await mediaOf(expert, id)).toMatchObject({
+        ref: null,
+        fileId: null,
+      });
+      await cleanup.enqueue(app.get(DRIZZLE_DB), {
+        cleanupKind: "content_removal",
+        entityKind: "expert",
+        entityId: id,
+        slot: "photo",
+        objectKey: media.storageKey!,
+      });
+      await cleanup.runDueJobs(100);
+      expect(await stored(media)).toEqual({ object: false, row: false });
+    });
+
+    describe("size and checksum of the rows made from an old key", () => {
+      /** A row without size and checksum; its object is stored when `body` is given. */
+      async function undescribed(id: string, body?: Buffer): Promise<string> {
+        const key = `test/4606/${randomUUID()}.webp`;
+        if (body) await storage.put({ key, body, contentType: "image/webp" });
+        storageKeys.push(key);
+        await pool.query(
+          "INSERT INTO files (id, storage_key, kind, mime_type) VALUES ($1, $2, 'logo', 'image/webp')",
+          [id, key],
+        );
+        return key;
+      }
+      async function described(id: string) {
+        const { rows } = await pool.query<{
+          size: number | null;
+          checksum: string | null;
+        }>(
+          'SELECT size_bytes::int AS "size", checksum FROM files WHERE id = $1',
+          [id],
+        );
+        return rows[0]!;
+      }
+      const sha256 = (body: Buffer) =>
+        createHash("sha256").update(body).digest("hex");
+      /** An id before or after every random one. */
+      const edgeId = (edge: "0" | "f", n: number) =>
+        `${edge.repeat(8)}-0000-4000-8000-${tag()}${edge.repeat(3)}${n}`;
+
+      it("4606: the pass shall reach every row behind unreadable, missing and empty objects and invent nothing for those", async () => {
+        const missing = edgeId("0", 1);
+        const refused = edgeId("0", 2);
+        const empty = edgeId("0", 3);
+        const last = edgeId("f", 1);
+        const body = Buffer.from(`the bytes of ${last}`);
+        await undescribed(missing);
+        const refusedKey = await undescribed(refused, body);
+        await undescribed(empty, Buffer.alloc(0));
+        await undescribed(last, body);
+        const read = storage.getBytes.bind(storage);
+        const reads = vi
+          .spyOn(storage, "getBytes")
+          .mockImplementation((key) =>
+            key === refusedKey
+              ? Promise.reject(new Error(`refused ${key}`))
+              : read(key),
+          );
+        const warn = vi.spyOn(Logger.prototype, "warn");
+        try {
+          await app.get(FilesService).describeFiles(1);
+          const log = JSON.stringify(warn.mock.calls);
+          for (const id of [missing, refused, empty]) {
+            expect(await described(id)).toEqual({ size: null, checksum: null });
+            expect(log).toContain(id);
+          }
+          expect(log).not.toContain("test/4606/");
+          // One attempt per row and run.
+          expect(
+            reads.mock.calls.filter(([key]) => key === refusedKey),
+          ).toHaveLength(1);
+        } finally {
+          reads.mockRestore();
+          warn.mockRestore();
+        }
+        expect(await described(last)).toEqual({
+          size: body.length,
+          checksum: sha256(body),
+        });
+
+        // The refusal was a passing one: the next run fills the row.
+        await app.get(FilesService).describeFiles();
+        expect(await described(refused)).toEqual({
+          size: body.length,
+          checksum: sha256(body),
+        });
+      });
+
+      it("4606: the pass shall leave a row somebody described meanwhile as it is", async () => {
+        const id = edgeId("f", 2);
+        const theirs = Buffer.from("described by an upload");
+        const key = await undescribed(id, Buffer.from("read by the pass"));
+        const read = storage.getBytes.bind(storage);
+        const reads = vi
+          .spyOn(storage, "getBytes")
+          .mockImplementation(async (asked) => {
+            if (asked === key)
+              await pool.query(
+                "UPDATE files SET size_bytes = $2, checksum = $3 WHERE id = $1",
+                [id, theirs.length, sha256(theirs)],
+              );
+            return read(asked);
+          });
+        try {
+          await app.get(FilesService).describeFiles();
+        } finally {
+          reads.mockRestore();
+        }
+        expect(await described(id)).toEqual({
+          size: theirs.length,
+          checksum: sha256(theirs),
+        });
+      });
+    });
+
+    it("4606: neither sweep shall delete an object a file link still holds", async () => {
       const organisation = ENTITIES[1]!;
       const { id, idempotencyKey } = await createWithFile(organisation);
       const media = await mediaOf(organisation, id);
-      // The link stays, the old key goes — the state after the contract step.
-      await pool.query(
-        "UPDATE organisations SET logo_ref = NULL, logo_file_id = NULL WHERE id = $1",
-        [id],
-      );
-      await pool.query(
-        "UPDATE organisations SET logo_file_id = $2 WHERE id = $1",
-        [id, media.fileId],
-      );
       const jobId = await cleanup.enqueue(app.get(DRIZZLE_DB), {
         cleanupKind: "replace",
         entityKind: "partner",
@@ -679,7 +767,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const photo = await storedFile("expert_photo");
       const cover = await storedFile("cover");
       const logo = await storedFile("logo");
-      // Only the links are set: a read that still used the old key answers null.
       const expertId = await insert("experts", {
         slug: `expert-${mark}`,
         family_name: `Файлова${mark}`,

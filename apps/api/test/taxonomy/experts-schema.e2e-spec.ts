@@ -56,7 +56,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const id = await insertExpert({ slug: s });
       const { rows } = await pool.query(
         `SELECT slug, family_name, given_name, patronymic, user_id, status, version, deleted_at, first_published_at,
-                photo_ref, professional_role, credentials, affiliation, bio,
+                photo_file_id, professional_role, credentials, affiliation, bio,
                 content_removed_at
            FROM experts WHERE id = $1`,
         [id],
@@ -71,7 +71,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         version: 1,
         deleted_at: null,
         first_published_at: null,
-        photo_ref: null,
+        photo_file_id: null,
         professional_role: null,
         credentials: null,
         affiliation: null,
@@ -184,7 +184,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `UPDATE experts
             SET content_removed_at = now(), status = 'retired', deleted_at = now(),
                 family_name = NULL, given_name = NULL, patronymic = NULL,
-                photo_ref = NULL, professional_role = NULL,
+                photo_file_id = NULL, professional_role = NULL,
                 credentials = NULL, affiliation = NULL, bio = NULL
           WHERE id = $1`,
         [id],

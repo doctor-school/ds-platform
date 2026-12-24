@@ -56,7 +56,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const id = await insertPartner({ slug: s });
       const { rows } = await pool.query(
         `SELECT slug, title, status, version, deleted_at, first_published_at,
-                logo_ref, website_url
+                logo_file_id, website_url
            FROM organisations WHERE id = $1`,
         [id],
       );
@@ -67,7 +67,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         version: 1,
         deleted_at: null,
         first_published_at: null,
-        logo_ref: null,
+        logo_file_id: null,
         website_url: null,
       });
     });

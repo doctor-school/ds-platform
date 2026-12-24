@@ -88,9 +88,9 @@ async function seed(): Promise<{
       const title = `${name} ${RUN}`;
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO projects
-           (slug, stage, stage_note, title, description, cover_ref, default_audience,
+           (slug, stage, stage_note, title, description, default_audience,
             status, first_published_at, display_position)
-         VALUES ($1, $2, $3, $4, $5, NULL, 'experts', 'published', now(), $6)
+         VALUES ($1, $2, $3, $4, $5, 'experts', 'published', now(), $6)
          RETURNING id`,
         [slug, stage, stageNote, title, `О проекте «${name}».`, position],
       );

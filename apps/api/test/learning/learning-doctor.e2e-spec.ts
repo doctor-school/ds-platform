@@ -15,6 +15,7 @@ import {
   setRules,
   VIDEO_SEC,
 } from "./harness.js";
+import { mediaFile } from "../setup/media-files.js";
 
 // 024 EARS-10, EARS-11, EARS-12, EARS-13, EARS-15, EARS-17, EARS-18, EARS-22
 // (#4011) — the doctor side over HTTP: the public path and lesson reads, the
@@ -256,14 +257,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
-    it("4606: the author photo is the linked file, whatever the old key says", async () => {
+    it("4606: the author photo is the linked file", async () => {
       const course = await buildCourse(h);
       const { expertId } = course.f;
       const key = `experts/linked-${expertId}.webp`;
       await h.pool.query(
-        `WITH f AS (INSERT INTO files (storage_key, kind, mime_type) VALUES ($2, 'expert_photo', 'image/webp') RETURNING id)
-         UPDATE experts SET photo_ref = 'experts/old.webp', photo_file_id = f.id FROM f WHERE experts.id = $1`,
-        [expertId, key],
+        "UPDATE experts SET photo_file_id = $2 WHERE id = $1",
+        [expertId, await mediaFile(h.pool, "expert_photo", key)],
       );
       const res = await call<{ author: { photoUrl: string | null } }>(
         h,
@@ -282,16 +282,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "GET",
           `/learning/courses/${course.courseSlug}/path`,
         );
-      await h.pool.query("UPDATE experts SET photo_ref = $2 WHERE id = $1", [
+      await h.pool.query("UPDATE experts SET photo_file_id = $2 WHERE id = $1", [
         expertId,
-        `experts/${expertId}.webp`,
+        await mediaFile(h.pool, "expert_photo", `experts/${expertId}.webp`),
       ]);
       for (const hide of [
         "UPDATE experts SET status = 'draft' WHERE id = $1",
         "UPDATE experts SET status = 'retired', deleted_at = now() WHERE id = $1",
         // The 012 editorial-removal shape: retired, deleted, every person field cleared.
         `UPDATE experts SET status = 'retired', deleted_at = now(), content_removed_at = now(),
-           family_name = NULL, given_name = NULL, patronymic = NULL, photo_ref = NULL,
+           family_name = NULL, given_name = NULL, patronymic = NULL, photo_file_id = NULL,
            professional_role = NULL, credentials = NULL, affiliation = NULL, bio = NULL
          WHERE id = $1`,
       ]) {

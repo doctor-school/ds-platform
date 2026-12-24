@@ -18,6 +18,17 @@ import {
   PROGRAMME_CLOSING_LINES as PROGRAMME_CLOSING_SOURCE,
   SESSION_TITLES as SESSION_TITLE_SOURCE,
 } from "./content.js";
+import type { NewExpert, NewOrganisation } from "../../schema/taxonomy.js";
+
+/** An expert of the dataset; `photoKey` becomes the `files` row and the link (`plan.ts`). */
+export type GoldenExpertRow = Omit<NewExpert, "photoFileId"> & {
+  photoKey?: string;
+};
+
+/** A partner of the dataset; `logoKey` becomes the `files` row and the link (`plan.ts`). */
+export type GoldenPartnerRow = Omit<NewOrganisation, "logoFileId"> & {
+  logoKey?: string;
+};
 
 /**
  * Object-storage key of an expert's portrait.

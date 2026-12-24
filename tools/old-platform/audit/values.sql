@@ -113,7 +113,7 @@ from e, lateral (values
   ('account', user_id is not null),
   ('credentials', credentials is not null),
   ('patronymic', patronymic is not null),
-  ('photo', photo_ref is not null)
+  ('photo', photo_file_id is not null)
 ) j(k, ok)
 group by k
 order by k;

@@ -237,7 +237,6 @@ export class ExpertsService {
         credentials: input.payload.credentials ?? null,
         affiliation: input.payload.affiliation ?? null,
         bio: input.payload.bio ?? null,
-        photoRef: uploaded?.storageKey ?? null,
         photoFileId: fileId,
       });
       const detail = await this.toDetail(created, tx);
@@ -362,7 +361,7 @@ export class ExpertsService {
             ? { bio: input.payload.bio ?? null }
             : {}),
           ...(uploaded || clearing
-            ? { photoRef: uploaded?.storageKey ?? null, photoFileId: fileId }
+            ? { photoFileId: fileId }
             : {}),
         },
       );

@@ -653,24 +653,24 @@ describe("golden seed project results (030 EARS-17)", () => {
           portraits: await tx
             .select({
               id: experts.id,
-              key: experts.photoRef,
+              key: files.storageKey,
               fileId: experts.photoFileId,
               file: files,
             })
             .from(experts)
-            .leftJoin(files, eq(files.id, experts.photoFileId))
-            .where(like(experts.photoRef, "golden/%"))
+            .innerJoin(files, eq(files.id, experts.photoFileId))
+            .where(like(files.storageKey, "golden/%"))
             .orderBy(experts.id),
           logos: await tx
             .select({
               id: organisations.id,
-              key: organisations.logoRef,
+              key: files.storageKey,
               fileId: organisations.logoFileId,
               file: files,
             })
             .from(organisations)
-            .leftJoin(files, eq(files.id, organisations.logoFileId))
-            .where(like(organisations.logoRef, "golden/%"))
+            .innerJoin(files, eq(files.id, organisations.logoFileId))
+            .where(like(files.storageKey, "golden/%"))
             .orderBy(organisations.id),
         });
 
@@ -678,17 +678,17 @@ describe("golden seed project results (030 EARS-17)", () => {
         const seeded = await links();
         const dataset = buildGoldenDataset(new Date(pin), subjects);
         expect(seeded.portraits).toHaveLength(
-          dataset.experts.filter((e) => e.photoRef).length,
+          dataset.experts.filter((e) => e.photoKey).length,
         );
         expect(seeded.logos).toHaveLength(
-          dataset.partners.filter((p) => p.logoRef).length,
+          dataset.partners.filter((p) => p.logoKey).length,
         );
         for (const [rows, kind, mimeType] of [
           [seeded.portraits, "expert_photo", "image/webp"],
           [seeded.logos, "logo", "image/svg+xml"],
         ] as const) {
           for (const row of rows) {
-            expect(row.file, row.key!).toMatchObject({
+            expect(row.file, row.key).toMatchObject({
               storageKey: row.key,
               kind,
               mimeType,

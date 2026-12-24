@@ -1,5 +1,17 @@
-import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, inArray, not, type SQL, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Cron, CronExpression } from "@nestjs/schedule";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  not,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { DrizzleHandle, NewStoredFile } from "@ds/db";
 import {
@@ -52,6 +64,8 @@ export interface StoredUpload {
 
 @Injectable()
 export class FilesService {
+  private readonly logger = new Logger(FilesService.name);
+
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: Db,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
@@ -115,13 +129,70 @@ export class FilesService {
       .where(inArray(files.id, ids));
     return new Map(
       await Promise.all(
-        rows.map(
-          async (row): Promise<[string | null, string]> => [
-            row.id,
-            await this.storage.urlFor(row.storageKey),
-          ],
-        ),
+        rows.map(async (row): Promise<[string | null, string]> => [
+          row.id,
+          await this.storage.urlFor(row.storageKey),
+        ]),
       ),
     );
+  }
+
+  /**
+   * Fill size and checksum of the rows made from an old key: a migration cannot
+   * read the object. Temporary, removed with those keys (#4606). Each row is tried
+   * once per run, in pages by id, so a row that never succeeds holds up no other.
+   */
+  async describeFiles(pageSize = 50): Promise<void> {
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.db
+        .select({ id: files.id, storageKey: files.storageKey })
+        .from(files)
+        .where(
+          and(isNull(files.checksum), after ? gt(files.id, after) : undefined),
+        )
+        .orderBy(asc(files.id))
+        .limit(pageSize);
+      for (const row of page) await this.describeFile(row);
+      if (page.length < pageSize) return;
+      after = page.at(-1)!.id;
+    }
+  }
+
+  /** The log names the row only: an error of the store may quote the key. */
+  private async describeFile(row: {
+    id: string;
+    storageKey: string;
+  }): Promise<void> {
+    try {
+      const body = await this.storage.getBytes(row.storageKey);
+      if (!body?.length) {
+        this.logger.warn(`file ${row.id}: its object is missing or empty`);
+        return;
+      }
+      await this.db
+        .update(files)
+        .set({
+          sizeBytes: body.length,
+          checksum: createHash("sha256").update(body).digest("hex"),
+        })
+        .where(and(eq(files.id, row.id), isNull(files.checksum)));
+    } catch (err) {
+      this.logger.warn(
+        `file ${row.id}: not described (${err instanceof Error ? err.name : "unknown error"})`,
+      );
+    }
+  }
+
+  @Cron(CronExpression.EVERY_HOUR)
+  async describeSweep(): Promise<void> {
+    try {
+      await this.describeFiles();
+    } catch (err) {
+      this.logger.error(
+        "describing the stored files failed",
+        err instanceof Error ? err.stack : String(err),
+      );
+    }
   }
 }

@@ -11,17 +11,17 @@ plan missed (#4855).
 |                   | Sense        | `N1`–`N5` names (placeholders, wrong field, frequent values), `D1`–`D6` dates, `G1` gender, `T1`, `T2` phones, `E1`, `E2` e-mails, `S1` settlement texts, `W1`–`W3` workplaces                                         |
 | `joins-links.sql` | Joins        | `J1.*` records per person and records that contradict each other, `P1.*` possible duplicates in and outside `merge_candidates`, `N1.2`, `N1.3` exchanged names that the intake payload proves and that hide duplicates |
 |                   | Links        | `I3.*` links against the books and `value_crosswalk`, `M1` workplaces without a link                                                                                                                                   |
-|                   | Integrity    | `I1.*` crosswalk, people, experts, old letters and support requests, `L2` letters not carried, `I2.*` primary rows and duplicates                                                                                      |
+|                   | Integrity    | `I1.*` crosswalk, people, experts, files, old letters and support requests, `L2` letters not carried, `I2.*` primary rows and duplicates                                                                               |
 
 ## When
 
-After every import that writes people, their links, speakers, old letters or support requests, on stage and in the
+After every import that writes people, their links, speakers, files, old letters or support requests, on stage and in the
 production run (#4453): run both files, compare them with the previous output, and
 post the result to the Issue of that import. A new domain adds its own checks here.
 
 ## Run
 
-Stage, from the repository root, about 15 seconds each:
+Stage, from the repository root, 15 to 25 seconds each:
 
 ```bash
 for f in values joins-links; do
@@ -67,7 +67,7 @@ prints `check | count | expected`, and a detail in `N1.*` and `J1.*`.
 
 ## What is left out, and by which rule
 
-The rules are in `apps/api/src/old-platform-migration/{cleansing,people}/README.md`. A
+The rules are in `apps/api/src/old-platform-migration/{cleansing,people,files}/README.md`. A
 rule that changes there changes here.
 
 | Check                   | Left out of the number                                                                                                                           | The proof in the query                                                                                                                                                                       |
@@ -82,6 +82,7 @@ rule that changes there changes here.
 | `N1.3`                  | nothing proves the order                                                                                                                         | the same ending, and the payload has no patronymic                                                                                                                                           |
 | `I3.6`, `I3.7`          | a place linked by the code of the payload                                                                                                        | the payload is the person's, names the place, and the stored link is that of its code; for another text of the place, its crosswalk row gives no link                                        |
 | `I3.11`                 | a workplace linked by the doctor's region                                                                                                        | the only open organisation of the name in the region, derived again from the book; for a company, also its own town, a name not too general (`isGeneralName`) and no namesake that may be it |
+| `I1.15`                 | an address no raw cell holds, when the downloaded content is the same as that of another address                                                 | another address of the same `files` row is in a raw cell the files import reads                                                                                                              |
 | `P1.5`                  | a placeholder phone number                                                                                                                       | the digits                                                                                                                                                                                   |
 
 `N4` and `I2.11` leave nothing out; they print a split by cause. Expected to stay in `N4`: a name with two

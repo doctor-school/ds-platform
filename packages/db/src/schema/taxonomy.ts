@@ -30,8 +30,8 @@ import { users } from "./users.js";
 //
 // Every taxonomy value column is ORDINARY editorial text (012-design §1): no
 // digest column, no external key reference, no shadow copy. Media binaries live
-// in object storage — the row carries only the server-generated key
-// (`cover_ref`), never bytes and never a client-supplied URL.
+// in object storage — the row links to a `files` row (`cover_file_id`), never
+// bytes and never a client-supplied URL.
 
 /**
  * The shared three-state entity lifecycle of every taxonomy top-level row
@@ -138,9 +138,7 @@ export const projects = pgTable(
     title: text("title").notNull(),
     /** Publish-required; null only on an incomplete draft. */
     description: text("description"),
-    /** Server-generated object-storage key of the normalized WebP cover; never a client value. */
-    coverRef: text("cover_ref"),
-    /** The cover file; reads use it, `cover_ref` is written beside it for the previous release. */
+    /** The cover file, a normalized WebP; never a client value. */
     coverFileId: uuid("cover_file_id").references(() => files.id, {
       onDelete: "restrict",
     }),
@@ -276,9 +274,7 @@ export const experts = pgTable(
     patronymic: text("patronymic"),
     /** Optional one-to-one convergence with the retained platform User. */
     userId: uuid("user_id"),
-    /** Server-generated object-storage key of the normalized WebP photo. */
-    photoRef: text("photo_ref"),
-    /** The photo file; reads use it, `photo_ref` is written beside it for the previous release. */
+    /** The photo file, a normalized WebP; never a client value. */
     photoFileId: uuid("photo_file_id").references(() => files.id, {
       onDelete: "restrict",
     }),
@@ -384,7 +380,6 @@ export const experts = pgTable(
         AND ${t.familyName} IS NULL
         AND ${t.givenName} IS NULL
         AND ${t.patronymic} IS NULL
-        AND ${t.photoRef} IS NULL
         AND ${t.photoFileId} IS NULL
         AND ${t.professionalRole} IS NULL
         AND ${t.credentials} IS NULL
@@ -584,7 +579,7 @@ export const HTTPS_URL_PATTERN = "^https://[^\\s/?#]+[^\\s]*$";
  * Shape-wise it is the `projects` lifecycle plus ONE media slot, ONE URL, an
  * optional plain-text description and the two public display rules (both on by
  * default — the absorbed partners were all publicly shown). `title` is NOT
- * NULL; `logo_ref`, `website_url` and `description` are nullable.
+ * NULL; `logo_file_id`, `website_url` and `description` are nullable.
  *
  * It carries NO `content_removed_at`: the 012 editorial removal is about a
  * PERSON's regalia (`experts`); an organisation has no personal data to
@@ -597,9 +592,7 @@ export const organisations = pgTable(
     /** The permanent public identity. Editable only while `first_published_at IS NULL`. */
     slug: text("slug").notNull(),
     title: text("title").notNull(),
-    /** Server-generated object-storage key of the normalized WebP logo; never a client value. */
-    logoRef: text("logo_ref"),
-    /** The logo file; reads use it, `logo_ref` is written beside it for the previous release. */
+    /** The logo file, a normalized WebP; never a client value. */
     logoFileId: uuid("logo_file_id").references(() => files.id, {
       onDelete: "restrict",
     }),

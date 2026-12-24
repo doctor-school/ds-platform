@@ -20,6 +20,7 @@ import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { mediaFile } from "../setup/media-files.js";
 import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 import {
@@ -96,9 +97,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
     ) =>
       one(
         `INSERT INTO projects
-           (slug, stage, stage_note, title, description, cover_ref, default_audience,
+           (slug, stage, stage_note, title, description, default_audience,
             status, deleted_at, first_published_at, display_position)
-         VALUES ($1, $2, $3, $4, $5, NULL, 'experts', $6::taxonomy_status,
+         VALUES ($1, $2, $3, $4, $5, 'experts', $6::taxonomy_status,
                  CASE WHEN $6::taxonomy_status = 'retired' THEN now() END, $7, $8)
          RETURNING id`,
         [
@@ -233,14 +234,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await result(ids.retired, 0, TEST_OUTPUT_KIND_ID, "Итог снятого");
 
       // Organisations: a logo-hidden investor, a name-hidden investor, a site.
-      const org = (name: string, nameVisible: boolean, logoVisible: boolean) =>
+      const org = async (name: string, nameVisible: boolean, logoVisible: boolean) =>
         one(
-          `INSERT INTO organisations (slug, title, status, first_published_at, logo_ref, public_name_visible, public_logo_visible)
+          `INSERT INTO organisations (slug, title, status, first_published_at, logo_file_id, public_name_visible, public_logo_visible)
            VALUES ($1, $2, 'published', now(), $3, $4, $5) RETURNING id`,
           [
             slug(name),
             `${name} ${tag}`,
-            `organisations/${tag}/${name}.webp`,
+            await mediaFile(pool, "logo", `organisations/${tag}/${name}.webp`),
             nameVisible,
             logoVisible,
           ],

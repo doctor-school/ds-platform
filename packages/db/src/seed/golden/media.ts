@@ -1,7 +1,7 @@
 // #2213 — the BYTES half of the golden dataset.
 //
 // The golden rows reference object-storage content: an expert's portrait
-// (`experts.photo_ref`), a partner's logo (`partners.logo_ref`), an эфир's
+// (`experts.photo_file_id`), a partner's logo (`organisations.logo_file_id`), an эфир's
 // programme (`events.program_pdf_ref`), a material's cover
 // (`materials.cover_ref`) and a feed card's image (`feed_entries.image_ref`).
 // A row that names a key no object answers is worse than a null column — the
@@ -37,7 +37,6 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
 import type { NewStoredFile } from "../../schema/files.js";
-import type { NewExpert } from "../../schema/taxonomy.js";
 import type { GoldenDataset } from "./dataset.js";
 import {
   GOLDEN_FEED_IMAGES,
@@ -60,6 +59,7 @@ import {
   programmeLines,
   type ProgrammeSpeaker,
   type ProgrammeSpec,
+  type GoldenExpertRow,
 } from "./programme.js";
 import { GOLDEN_VOLUME_ORDINAL_BASE } from "./volume.js";
 
@@ -236,7 +236,7 @@ export function goldenProgrammeSpecs(dataset: GoldenDataset): ProgrammeSpec[] {
   return specs;
 }
 
-function expertFullName(expert: NewExpert): string {
+function expertFullName(expert: GoldenExpertRow): string {
   return [expert.familyName, expert.givenName, expert.patronymic]
     .filter((part): part is string => Boolean(part))
     .join(" ");
@@ -254,12 +254,12 @@ export async function buildGoldenMediaPlan(
   const plan: GoldenMediaObject[] = [];
 
   for (const expert of dataset.experts) {
-    const key = expert.photoRef;
+    const key = expert.photoKey;
     if (!key) continue;
     const ordinal = ordinalFromExpertPhotoKey(key);
     if (ordinal === null) {
       throw new GoldenMediaError(
-        `expert ${String(expert.slug)} carries photo_ref "${key}", which is not a golden portrait key`,
+        `expert ${String(expert.slug)} has the photo key "${key}", which is not a golden portrait key`,
       );
     }
     plan.push({
@@ -271,12 +271,12 @@ export async function buildGoldenMediaPlan(
   }
 
   for (const partner of dataset.partners) {
-    const key = partner.logoRef;
+    const key = partner.logoKey;
     if (!key) continue;
     const ordinal = ordinalFromPartnerLogoKey(key);
     if (ordinal === null) {
       throw new GoldenMediaError(
-        `partner ${String(partner.slug)} carries logo_ref "${key}", which is not a golden partner-logo key`,
+        `partner ${String(partner.slug)} has the logo key "${key}", which is not a golden partner-logo key`,
       );
     }
     plan.push({
@@ -413,7 +413,7 @@ export function goldenFileRows(
     };
   };
   return [
-    ...dataset.experts.flatMap(({ photoRef: key, createdAt }) =>
+    ...dataset.experts.flatMap(({ photoKey: key, createdAt }) =>
       key
         ? row(
             "expert_photo",
@@ -426,7 +426,7 @@ export function goldenFileRows(
           )
         : [],
     ),
-    ...dataset.partners.flatMap(({ logoRef: key, createdAt }) =>
+    ...dataset.partners.flatMap(({ logoKey: key, createdAt }) =>
       key
         ? row(
             "logo",
@@ -444,7 +444,7 @@ export function goldenFileRows(
 
 async function readPortrait(
   ordinal: number,
-  expert: NewExpert,
+  expert: GoldenExpertRow,
 ): Promise<Uint8Array> {
   const file = new URL(`${ordinal}.webp`, portraitDir);
   try {

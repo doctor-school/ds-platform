@@ -59,7 +59,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const s = slug();
       const id = await insertProject({ slug: s });
       const { rows } = await pool.query(
-        `SELECT slug, stage, status, version, deleted_at, first_published_at, cover_ref, description
+        `SELECT slug, stage, status, version, deleted_at, first_published_at, cover_file_id, description
            FROM projects WHERE id = $1`,
         [id],
       );
@@ -70,7 +70,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         version: 1,
         deleted_at: null,
         first_published_at: null,
-        cover_ref: null,
+        cover_file_id: null,
         description: null,
       });
     });

@@ -83,13 +83,13 @@ export const PublicExpertListSchema = PUBLIC_EXPERT_LIST.answerSchema;
 export type PublicExpertList = z.infer<typeof PublicExpertListSchema>;
 ```
 
-The item is the existing 012 §5.2 `PublicExpertSummary` (id, slug, name, `professionalRole`, `credentials`, `affiliation`, `photoUrl`) made strict, so no admin field (`photoRef`, `userId`, `bio`, `status`, `version`, timestamps) can be spread in. The query and the envelope are those of the list contract of 050 (`packages/schemas/src/listing/`): `q`, `project`, `limit` (default 24, at most 1000) and `{ data, total, listTotal, facets }`; the home asks for `limit=7` and reads `data`.
+The item is the existing 012 §5.2 `PublicExpertSummary` (id, slug, name, `professionalRole`, `credentials`, `affiliation`, `photoUrl`) made strict, so no admin field (`photoFileId`, `userId`, `bio`, `status`, `version`, timestamps) can be spread in. The query and the envelope are those of the list contract of 050 (`packages/schemas/src/listing/`): `q`, `project`, `limit` (default 24, at most 1000) and `{ data, total, listTotal, facets }`; the home asks for `limit=7` and reads `data`.
 
 **Read** — `GET /v1/public/experts`, `@Public()`, `@Authz({ access: "public", check: "none", audit: "none" })`, `Cache-Control: public, max-age=30` like the sibling public taxonomy routes; a `list` handler on the existing `ExpertsPublicController` (`apps/api/src/taxonomy/experts.public.controller.ts`, the `count` route's controller), declared so that `count` and `:idOrSlug/projects` keep resolving. Service: `ExpertsService.publicList(query)` →
 
 - rows: `experts where status = 'published' order by first_published_at asc, slug asc`, under the search and the picked projects, the first `limit` — `listTotal` counts them without the search and the projects, by the same predicate as EARS-4's `countPublished`, so the list and the count always agree; an editorially removed expert (012 §2.4) is `retired` by the `experts_content_removed_shape` check and never appears;
 - `firstProject`: one batched query over the 012 project–expert links of the page's experts, with exactly the filters and order `ProjectExpertsRepository.listProjectsForExpert` uses for `GET /v1/public/experts/:idOrSlug/projects` (active, non-deleted link; `projectPubliclyVisible`; `order by title, id`), taking the first per expert (`distinct on (expert_id)`), under the facet `project` the first of the picked ones; without the facet the two reads therefore always agree, and there is no N+1;
-- `photoUrl` signed per item with `storage.urlFor(photoRef)` exactly as `toDetail` does; `initials` from `expertInitials`.
+- `photoUrl` signed by `FilesService` for the file `photoFileId` links to, as in `toDetail`, all items of the page in one query; `initials` from `expertInitials`.
 
 No migration: every column exists (`packages/db/src/schema/taxonomy.ts` `experts`, 012 project–expert links). No new column, no stored counter.
 

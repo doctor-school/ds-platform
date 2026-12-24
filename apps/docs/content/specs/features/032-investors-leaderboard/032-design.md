@@ -35,7 +35,7 @@ erDiagram
     uuid id PK "kept from partners"
     text slug UK "kept, permanent"
     text title "1-160"
-    text logo_ref "nullable"
+    uuid logo_file_id FK "nullable"
     text website_url "nullable, https"
     text description "new, nullable, 0-1000"
     bool public_name_visible "new, default true"

@@ -20,6 +20,7 @@ import { OBJECT_STORAGE, type ObjectStorage } from "../../src/storage/index.js";
 import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
 import { UploadReconcileService } from "../../src/taxonomy/media/upload-reconcile.service.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
+import { linkedKey, linkedKeys } from "../setup/media-files.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
@@ -321,11 +322,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const body = await created(res);
       expect(body.logoUrl).toBeTypeOf("string");
 
-      const { rows } = await pool.query<{ logo_ref: string }>(
-        "SELECT logo_ref FROM organisations WHERE id = $1",
-        [body.id],
-      );
-      const ref = rows[0]!.logo_ref;
+      const ref = (await linkedKey(
+        pool,
+        "organisations.logo_file_id",
+        body.id,
+      ))!;
       // A server-generated key — never a client value, never the filename.
       expect(ref).toMatch(/^taxonomy\/partners\/logos\//);
       expect(ref).not.toContain("logo.png");
@@ -406,12 +407,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         payload: mp.body,
       });
       const body = await created(createRes);
-      const firstRef = (
-        await pool.query<{ logo_ref: string }>(
-          "SELECT logo_ref FROM organisations WHERE id = $1",
-          [body.id],
-        )
-      ).rows[0]!.logo_ref;
+      const firstRef = (await linkedKey(
+        pool,
+        "organisations.logo_file_id",
+        body.id,
+      ))!;
 
       // Replace with different bytes.
       const mp2 = multipartBody({ payload: JSON.stringify({}) }, [
@@ -435,12 +435,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         payload: mp2.body,
       });
       expect(replace.statusCode).toBe(200);
-      const secondRef = (
-        await pool.query<{ logo_ref: string }>(
-          "SELECT logo_ref FROM organisations WHERE id = $1",
-          [body.id],
-        )
-      ).rows[0]!.logo_ref;
+      const secondRef = (await linkedKey(
+        pool,
+        "organisations.logo_file_id",
+        body.id,
+      ))!;
       // A replacement never overwrites the referenced object in place.
       expect(secondRef).not.toBe(firstRef);
 
@@ -908,11 +907,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       expect(res.statusCode).toBe(400);
       expect(problem(res).errorCode).toBe("MEDIA_INPUT_CONFLICT");
-      const { rows } = await pool.query<{ version: number; logo_ref: null }>(
-        "SELECT version, logo_ref FROM organisations WHERE id = $1",
-        [body.id],
-      );
-      expect(rows[0]).toMatchObject({ version: 1, logo_ref: null });
+      const { rows } = await pool.query<{
+        version: number;
+        logo_file_id: null;
+      }>("SELECT version, logo_file_id FROM organisations WHERE id = $1", [
+        body.id,
+      ]);
+      expect(rows[0]).toMatchObject({ version: 1, logo_file_id: null });
     });
 
     it("012 EARS-4: when the logo is a GIF or an animated container, the system shall refuse with MEDIA_INVALID and write no row", async () => {
@@ -1232,12 +1233,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     /** How many partner-logo objects the store currently holds. */
     async function logoObjectCount(): Promise<number> {
-      const { rows } = await pool.query<{ logo_ref: string | null }>(
-        "SELECT logo_ref FROM organisations WHERE logo_ref IS NOT NULL",
-      );
       let present = 0;
-      for (const row of rows) {
-        if (row.logo_ref && (await storage.exists(row.logo_ref))) present += 1;
+      for (const ref of await linkedKeys(pool, "organisations.logo_file_id")) {
+        if (await storage.exists(ref)) present += 1;
       }
       return present;
     }
@@ -1535,7 +1533,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     /** Create an organisation with one logo; return its id, live key and idempotency key. */
     async function createWithLogo(): Promise<{
       id: string;
-      logoRef: string;
+      logoKey: string;
       idempotencyKey: string;
     }> {
       const mp = multipartBody({ payload: JSON.stringify(validPayload()) }, [
@@ -1560,14 +1558,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       expect(res.statusCode).toBe(201);
       const body = await created(res);
-      const logoRef = (
-        await pool.query<{ logo_ref: string }>(
-          "SELECT logo_ref FROM organisations WHERE id = $1",
-          [body.id],
-        )
-      ).rows[0]!.logo_ref;
-      expect(await storage.exists(logoRef)).toBe(true);
-      return { id: body.id, logoRef, idempotencyKey };
+      const logoKey = (await linkedKey(
+        pool,
+        "organisations.logo_file_id",
+        body.id,
+      ))!;
+      expect(await storage.exists(logoKey)).toBe(true);
+      return { id: body.id, logoKey, idempotencyKey };
     }
 
     it("3572: when a cleanup job names a logo a live organisation still references, the cleanup worker shall keep the object and leave the obligation open", async () => {
@@ -1580,12 +1577,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         entityKind: "partner",
         entityId: org.id,
         slot: "logo",
-        objectKey: org.logoRef,
+        objectKey: org.logoKey,
       });
 
       await cleanup.runDueJobs(100);
 
-      expect(await storage.exists(org.logoRef)).toBe(true);
+      expect(await storage.exists(org.logoKey)).toBe(true);
       const { rows } = await pool.query<{ status: string; last_error: string }>(
         "SELECT status, last_error FROM media_cleanup_jobs WHERE id = $1",
         [jobId],
@@ -1610,7 +1607,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       await app.get(UploadReconcileService).reconcileDueLocators();
 
-      expect(await storage.exists(org.logoRef)).toBe(true);
+      expect(await storage.exists(org.logoKey)).toBe(true);
       const { rows } = await pool.query<{ cleanup_object_key: string | null }>(
         "SELECT cleanup_object_key FROM idempotency_keys WHERE key = $1",
         [org.idempotencyKey],

@@ -30,6 +30,7 @@ import {
   S3ObjectStorage,
   type ObjectStorage,
 } from "../../src/storage/index.js";
+import { linkedKey } from "../setup/media-files.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 import { registerUniqueFakeUserFixture } from "../setup/fixture-registration.js";
@@ -168,7 +169,7 @@ describe.skipIf(!hasLiveDependencies)(
       table: "projects" | "experts" | "organisations";
       path: string;
       field: "cover" | "photo" | "logo";
-      refColumn: "cover_ref" | "photo_ref" | "logo_ref";
+      link: Parameters<typeof linkedKey>[1];
       payload: Record<string, unknown>;
     }): Promise<void> {
       const before = await rowAndAuditCounts(input.table);
@@ -212,14 +213,9 @@ describe.skipIf(!hasLiveDependencies)(
       expect(retried.statusCode, retried.payload).toBe(201);
       const id = (JSON.parse(retried.payload) as { id: string }).id;
       createdRows.push({ table: input.table, id });
-      const stored = await pool.query<{ ref: string }>(
-        `SELECT ${input.refColumn} AS ref FROM ${input.table} WHERE id = $1`,
-        [id],
-      );
-      expect(stored.rows[0]!.ref).toMatch(
-        new RegExp(`^taxonomy/${input.table}/`),
-      );
-      expect(await validStorage.exists(stored.rows[0]!.ref)).toBe(true);
+      const key = (await linkedKey(pool, input.link, id))!;
+      expect(key).toMatch(new RegExp(`^taxonomy/${input.table}/`));
+      expect(await validStorage.exists(key)).toBe(true);
     }
 
     beforeAll(async () => {
@@ -313,7 +309,7 @@ describe.skipIf(!hasLiveDependencies)(
         table: "projects",
         path: "/v1/admin/projects",
         field: "cover",
-        refColumn: "cover_ref",
+        link: "projects.cover_file_id",
         payload: {
           stage: "running",
           defaultAudience: "doctors",
@@ -328,7 +324,7 @@ describe.skipIf(!hasLiveDependencies)(
         table: "experts",
         path: "/v1/admin/experts",
         field: "photo",
-        refColumn: "photo_ref",
+        link: "experts.photo_file_id",
         payload: {
           familyName: `RealStore-${randomUUID().slice(0, 8)}`,
           givenName: "Maria",
@@ -346,7 +342,7 @@ describe.skipIf(!hasLiveDependencies)(
         table: "organisations",
         path: "/v1/admin/organisations",
         field: "logo",
-        refColumn: "logo_ref",
+        link: "organisations.logo_file_id",
         payload: {
           title: `Real store partner ${randomUUID().slice(0, 8)}`,
           websiteUrl: "https://example.test/real-store-fixture",

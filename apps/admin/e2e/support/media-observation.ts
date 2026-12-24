@@ -28,18 +28,18 @@ export async function mediaObservation(
   log: (op: string) => void,
 ) {
   const sql =
-    "SELECT cover_ref,version,COALESCE((SELECT json_agg(j ORDER BY COALESCE(array_position($2::uuid[],j.id),2147483647),j.created_at,j.id) FROM (SELECT id,cleanup_kind,entity_kind,entity_id,slot,object_key,status,execution_state,created_at FROM media_cleanup_jobs WHERE id=ANY($2::uuid[]) OR ($3::uuid[] IS NOT NULL AND NOT(id=ANY($3::uuid[])))) j),'[]'::json) AS jobs FROM projects WHERE id=$1";
+    "SELECT (SELECT storage_key FROM files WHERE id=projects.cover_file_id) AS cover_key,version,COALESCE((SELECT json_agg(j ORDER BY COALESCE(array_position($2::uuid[],j.id),2147483647),j.created_at,j.id) FROM (SELECT id,cleanup_kind,entity_kind,entity_id,slot,object_key,status,execution_state,created_at FROM media_cleanup_jobs WHERE id=ANY($2::uuid[]) OR ($3::uuid[] IS NOT NULL AND NOT(id=ANY($3::uuid[])))) j),'[]'::json) AS jobs FROM projects WHERE id=$1";
   log(`SELECT ${sql}`);
   const rows = (
     await pool.query<{
-      cover_ref: string | null;
+      cover_key: string | null;
       version: number;
       jobs: Cleanup[];
     }>(sql, [projectId, jobIds, beforeJobIds])
   ).rows;
   if (rows.length !== 1) throw new Error("Owned media project is missing");
   return {
-    ref: rows[0]!.cover_ref,
+    ref: rows[0]!.cover_key,
     version: rows[0]!.version,
     jobs: rows[0]!.jobs,
   };

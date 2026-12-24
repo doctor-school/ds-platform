@@ -304,7 +304,6 @@ export class ProjectsService {
         displayPosition: await this.repo.nextDisplayPosition(tx),
         defaultAudience: input.payload.defaultAudience,
         description: input.payload.description ?? null,
-        coverRef: uploaded?.storageKey ?? null,
         coverFileId: fileId,
       });
       const detail = await this.toDetail(created, 0, tx);
@@ -400,7 +399,7 @@ export class ProjectsService {
             ? { description: input.payload.description ?? null }
             : {}),
           ...(uploaded || clearing
-            ? { coverRef: uploaded?.storageKey ?? null, coverFileId: fileId }
+            ? { coverFileId: fileId }
             : {}),
         },
       );

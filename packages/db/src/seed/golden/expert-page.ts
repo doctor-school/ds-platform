@@ -10,10 +10,10 @@ import type { NewEvent } from "../../schema/events.js";
 import type {
   NewEventDirection,
   NewEventExpert,
-  NewExpert,
 } from "../../schema/taxonomy.js";
 import { golden, GOLDEN_GROUP, goldenUuid, SEED_EVENT_KINDS } from "./ids.js";
 import { shiftFromNow } from "./now.js";
+import type { GoldenExpertRow } from "./programme.js";
 import { goldenDirectionId } from "./volume.js";
 
 /** First ordinal of these rows in every group: above the hand-numbered ones. */
@@ -38,7 +38,7 @@ const PAST_TITLES = [
 const WITHOUT_RECORDING = 1;
 
 export interface GoldenExpertPage {
-  experts: NewExpert[];
+  experts: GoldenExpertRow[];
   events: NewEvent[];
   eventExperts: NewEventExpert[];
   eventDirections: NewEventDirection[];

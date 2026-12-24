@@ -30,6 +30,7 @@ import {
   type Problem,
   type Reply,
 } from "./harness.js";
+import { mediaFile } from "../setup/media-files.js";
 
 // 024 EARS-4/36, EARS-44…EARS-51 (#4574, 024-design §10) — lesson video on
 // Kinescope over HTTP: the master upload into the private bucket (dev-stand S3,
@@ -291,13 +292,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       for (let i = 0; i < n; i += 1) {
         const id = randomUUID();
         await h.pool.query(
-          `INSERT INTO experts (id, slug, family_name, given_name, status, photo_ref, first_published_at)
+          `INSERT INTO experts (id, slug, family_name, given_name, status, photo_file_id, first_published_at)
            VALUES ($1, $2, 'Видео', $3, 'published'::taxonomy_status, $4, now())`,
           [
             id,
             `video-exp-${id.slice(0, 8)}`,
             `Эксперт ${i}`,
-            `experts/${id}.webp`,
+            await mediaFile(h.pool, "expert_photo", `experts/${id}.webp`),
           ],
         );
         experts.push(id);
@@ -798,13 +799,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       for (let i = 0; i < 2; i += 1) {
         const id = randomUUID();
         await h.pool.query(
-          `INSERT INTO experts (id, slug, family_name, given_name, status, photo_ref, first_published_at)
+          `INSERT INTO experts (id, slug, family_name, given_name, status, photo_file_id, first_published_at)
            VALUES ($1, $2, 'Видео', $3, 'published'::taxonomy_status, $4, now())`,
           [
             id,
             `video-exp-${id.slice(0, 8)}`,
             `Эксперт ${i}`,
-            `experts/${id}.webp`,
+            await mediaFile(h.pool, "expert_photo", `experts/${id}.webp`),
           ],
         );
         experts.push(id);

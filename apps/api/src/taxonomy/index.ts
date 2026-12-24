@@ -33,7 +33,6 @@ export {
 export { MediaCleanupService } from "./media/media-cleanup.service.js";
 export {
   MediaSlotRegistry,
-  TAXONOMY_MEDIA_SLOT_COLUMNS,
   mediaSlotName,
 } from "./media/media-slot.registry.js";
 export {

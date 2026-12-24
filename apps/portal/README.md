@@ -58,13 +58,14 @@ segment. The home carries no fixture data and no form; its expert entries lead
 to `/apply` (033), its expert cards to the expert pages and its partner entries
 to `/investors` (034).
 
-The expert page (Feature 031, `app/experts/[slug]/`) is built from the
-owner-approved `design-source/academy-expert.dc.html`. The person is read before
-anything is sent, so an expert who is not public answers the site's 404; no
-`loading.tsx` may stand at or above this route. The broadcasts
-(`@ds/events-storefront/expert-broadcasts`) and the projects each read on their
-own, with their own skeleton, failure and «Повторить»; a broadcast for doctors
-opens on doctor.school (`DOCTOR_PUBLIC_ORIGIN`), one for experts on the Academy.
+The expert page (Feature 031, `app/experts/[slug]/`) is the shared module
+`@ds/events-storefront/expert-page`, which doctor.school mounts too: change the
+page there, not here. This host holds the route file, `error.tsx`, the server
+action behind «Повторить» and the routes `ACADEMY_EXPERT_PAGE`
+(`lib/events-storefront.host-config.ts`). The person is read before anything is
+sent, so an expert who is not public answers the site's 404; no `loading.tsx` may
+stand at or above this route. A broadcast for doctors opens on doctor.school
+(`DOCTOR_PUBLIC_ORIGIN`), one for experts on the Academy.
 
 The experts catalogue (`app/experts/(catalog)/`, `/experts`) is the list module
 `@ds/listing` under the settings of `app/experts/experts-list.tsx`, built from

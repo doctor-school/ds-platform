@@ -1,0 +1,6 @@
+{
+  "name": "@ds/listing",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

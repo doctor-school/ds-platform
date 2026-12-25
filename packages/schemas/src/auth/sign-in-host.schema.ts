@@ -172,6 +172,22 @@ export type SignInHostStepResponse = z.infer<
 >;
 
 /**
+ * EARS-5 (amended) — the password step's answer. An accepted password on an
+ * account whose e-mail is not confirmed yet signs nobody in: a code goes to
+ * `identifier`, the account's address, and the form continues on its code step.
+ */
+export const SignInHostLoginResponseSchema = z.discriminatedUnion("status", [
+  SignInHostStepResponseSchema,
+  z.strictObject({
+    status: z.literal("otp_sent"),
+    identifier: z.string().min(1),
+  }),
+]);
+export type SignInHostLoginResponse = z.infer<
+  typeof SignInHostLoginResponseSchema
+>;
+
+/**
  * EARS-44 on the sign-in host — redeem the hand-off reference the spent entry
  * intent carried. The body names no reference: the API reads it from the form
  * state the form-state cookie keys, so it never crosses the browser.

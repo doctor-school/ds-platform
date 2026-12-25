@@ -353,16 +353,23 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     return [...this.index.lessons.values()].some(({ lesson }) => this.testOutAllowed(lesson));
   }
 
+  /** EARS-20 — a lesson the path omits WHILE it is locked (EARS-13) has nowhere to offer its test-out. */
   private testOutAllowed(lesson: LearningLessonModel): boolean {
-    return lesson.testOut !== undefined && this.setting("testOut.allowed", { kind: "lesson", id: lesson.id });
+    const ref: LearningItemRef = { kind: "lesson", id: lesson.id };
+    return lesson.testOut !== undefined && this.setting("testOut.allowed", ref) && !this.hiddenWhileLocked(ref);
+  }
+
+  /** EARS-13 — whether the path omits this item WHILE it is locked. */
+  private hiddenWhileLocked(ref: LearningItemRef): boolean {
+    return this.setting("lockedVisibility", ref) === "hidden";
   }
 
   /**
    * EARS-20 — the lessons the doctor may pass by their test-out test now (a
-   * guest, none): not done, locked, with a test the rules allow, and held by the
-   * order alone. So no unlock of a not-done item up to and including the lesson
-   * may hold with «previous» taken as met: test-out never bypasses a date or an
-   * expression.
+   * guest, none): not done, locked but on the path (EARS-13), with a test the
+   * rules allow, and held by the order alone. So no unlock of a not-done item up
+   * to and including the lesson may hold with «previous» taken as met: test-out
+   * never bypasses a date or an expression.
    */
   private testOutReachable(): Set<string> {
     if (this.testOutMemo) return this.testOutMemo;
@@ -372,11 +379,14 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     const held = (ref: LearningItemRef): boolean =>
       !this.done(ref) && this.lockOf(ref, true, null) !== null;
     walk: for (const module of this.index.course.modules) {
-      if (held({ kind: "module", id: module.id })) break;
+      const mRef: LearningItemRef = { kind: "module", id: module.id };
+      if (held(mRef)) break;
+      const moduleOmitted = !this.done(mRef) && !!locks.get(module.id) && this.hiddenWhileLocked(mRef);
       for (const lesson of module.lessons) {
         const ref: LearningItemRef = { kind: "lesson", id: lesson.id };
         if (held(ref) || lesson.steps.some((s) => held({ kind: "step", id: s.id }))) break walk;
-        if (!this.done(ref) && locks.get(lesson.id) && this.testOutAllowed(lesson)) reachable.add(lesson.id);
+        if (!moduleOmitted && !this.done(ref) && locks.get(lesson.id) && this.testOutAllowed(lesson))
+          reachable.add(lesson.id);
       }
     }
     this.testOutMemo = reachable;

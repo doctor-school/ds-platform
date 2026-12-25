@@ -206,6 +206,49 @@ describe("024 EARS-20 — which lessons are test-out-reachable", () => {
     ).toEqual([3, 4]);
   });
 
+  it.each([
+    [
+      "the course",
+      at("course", COURSE, {
+        "testOut.allowed": true,
+        lockedVisibility: "hidden",
+      }),
+      [],
+    ],
+    ["the module", at("module", M2, { lockedVisibility: "hidden" }), [2]],
+    [
+      "the lesson itself",
+      at("lesson", lessonId(3), { lockedVisibility: "hidden" }),
+      [2, 4],
+    ],
+  ] as const)(
+    "EARS-13, EARS-20: a lesson hidden while locked by %s stays locked",
+    (_where, layer, left) => {
+      const r = run({
+        layers: layer.scopeId === COURSE ? [layer] : [ALLOWED, layer],
+      });
+      expect(reachable(r)).toEqual(left);
+      expect(r.evaluation.states.get(lessonId(3))).toEqual({
+        status: "locked",
+        reason: { kind: "previous" },
+      });
+    },
+  );
+
+  it("EARS-13, EARS-20: a lesson of a module hidden while locked stays locked, whatever its own visibility", () => {
+    const layers = [
+      ALLOWED,
+      at("module", M2, { lockedVisibility: "hidden" }),
+      at("lesson", lessonId(3), { lockedVisibility: "locked" }),
+    ];
+    expect(reachable(run({ layers }))).toEqual([2]);
+    // The module is on the path once it is open.
+    const facts = [...lessonDone(1), ...lessonDone(2), ...lessonDone(3)];
+    expect(run({ layers, facts }).evaluation.states.get(M2)?.status).toBe(
+      "current",
+    );
+  });
+
   it("EARS-20: a guest is offered no test-out: the lesson is locked with its reason", () => {
     const r = run({ guest: true });
     expect(reachable(r)).toEqual([]);
@@ -297,6 +340,11 @@ describe("023 EARS-11 — the rules summary and the test-out", () => {
     expect(summary(run())).toContain(SENTENCE);
     expect(summary(run({ model: none }))).not.toContain(SENTENCE);
     expect(summary(run({ layers: [] }))).not.toContain(SENTENCE);
+    const hidden = at("course", COURSE, {
+      "testOut.allowed": true,
+      lockedVisibility: "hidden",
+    });
+    expect(summary(run({ layers: [hidden] }))).not.toContain(SENTENCE);
     const one = course([
       lesson(1, false),
       lesson(2, false),

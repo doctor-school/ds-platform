@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
 import {
   TIERS,
+  freshReport,
   partitionProblems,
   planParts,
   playwrightFileTests,
@@ -178,6 +187,22 @@ test("#5085: the timing and cluster-wide api tests stay in the serial auth part"
     pin("test/me/phone.e2e-spec.ts", 'from "../support/live-phone.js"'),
     "a",
   );
+});
+
+test("#5085: an earlier report of the part is gone before the part runs, other parts' stay", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "test-parts-"));
+  try {
+    const stale = path.join(dir, "test-part-api-a.json");
+    const other = path.join(dir, "test-part-api-b.json");
+    writeFileSync(stale, "{}");
+    writeFileSync(other, "{}");
+    assert.equal(freshReport("api", "a", dir), stale);
+    assert.equal(existsSync(stale), false);
+    assert.equal(existsSync(other), true);
+    assert.equal(freshReport("api", "a", dir), stale);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 /** Every leg of a job that runs `test-parts.mjs run <tier> <its own leg>`. */

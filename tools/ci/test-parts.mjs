@@ -178,6 +178,13 @@ export function playwrightFileTests(report) {
   return files;
 }
 
+/** The part's report path, with the report of an earlier local run removed. */
+export function freshReport(tierName, part, dir = ROOT) {
+  const report = path.join(dir, `test-part-${tierName}-${part}.json`);
+  rmSync(report, { force: true });
+  return report;
+}
+
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 function pnpm(args, env = {}) {
@@ -334,8 +341,7 @@ async function main([mode, tierName, leg]) {
   const envs = await runner.prepare(parts);
   const results = await Promise.all(
     parts.map(async (part) => {
-      const report = path.join(ROOT, `test-part-${tierName}-${part}.json`);
-      rmSync(report, { force: true }); // an earlier local run's report proves nothing
+      const report = freshReport(tierName, part);
       const { args, env } = runner.command(plan[part], scratch, part, report);
       const prefix = parts.length > 1 ? `[${part}] ` : "";
       const code = await stream(args, { ...envs[part], ...env }, prefix);

@@ -217,6 +217,35 @@ describe("052 RoomPoll — results", () => {
     rerender(poll({ phase: "closed", vote: "refused", results }));
     expect(said()).toEqual([text.notCounted]);
   });
+
+  it("052 EARS-6: while the own vote is not known, a closed poll shows its results and says nothing of the vote", () => {
+    show(poll({ phase: "closed", vote: "unknown", results: RESULTS }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    for (const line of [text.accepted, text.notVoted, text.notCounted]) {
+      expect(screen.queryByText(line)).toBeNull();
+    }
+  });
+
+  it("052 EARS-8: results not known yet are not «nobody answered»", () => {
+    show(poll({ phase: "closed", vote: "refused", results: undefined }));
+    expect(screen.getByText(text.notCounted)).toBeInTheDocument();
+    expect(screen.queryByText(text.noAnswers)).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("052 EARS-6: a vote not confirmed when the poll closed can be repeated in a poll that says it is closed", () => {
+    const { onSubmit } = show(
+      poll(
+        { phase: "unconfirmed", selected: ["b"], closed: true },
+        { closesAt: Date.now() + 9000 },
+      ),
+    );
+    expect(screen.getByText(text.closed)).toBeInTheDocument();
+    expect(screen.queryByText(text.live)).toBeNull();
+    expect(screen.queryByText(copy.pollTimeLeft("0:09"))).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: text.retry }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("052 RoomPoll — time left", () => {
@@ -368,6 +397,36 @@ describe("052 RoomPoll — announcements", () => {
       />,
     );
     expect(said()).toBe(text.notCounted);
+  });
+
+  it("052 EARS-11: a closing under a vote on its way is spoken, and then what came of the vote", () => {
+    const sending = { phase: "sending", selected: ["a"] } as const;
+    const results = RESULTS;
+    for (const [outcome, words] of [
+      [
+        { phase: "closed", vote: "counted", own: ["a"], results },
+        text.accepted,
+      ],
+      [{ phase: "closed", vote: "refused", results }, text.notCounted],
+      [{ ...sending, phase: "unconfirmed", closed: true }, text.unconfirmed],
+    ] as [RoomPollState, string][]) {
+      const { rerender, unmount } = render(<Live view={poll(sending)} />);
+      rerender(<Live view={poll({ ...sending, closed: true })} />);
+      expect(said()).toBe(text.closed);
+      rerender(<Live view={poll(outcome)} />);
+      expect(said()).toBe(words);
+      unmount();
+    }
+  });
+
+  it("052 EARS-11: learning after the closing whether the viewer has voted is not news", () => {
+    const { rerender } = render(<Live view={poll(open())} />);
+    for (const vote of ["unknown", "none"] as const) {
+      rerender(
+        <Live view={poll({ phase: "closed", vote, results: RESULTS })} />,
+      );
+      expect(said()).toBe(text.closed);
+    }
   });
 });
 

@@ -7,12 +7,13 @@ import { Button } from "@ds/design-system/button";
 import { Checkbox } from "@ds/design-system/checkbox";
 import { Radio } from "@ds/design-system/radio";
 
-import type { RoomCopy } from "../copy/room-copy";
 import {
   formatPollTime,
+  isRoomPollClosed,
   roomPollAnnouncement,
   roomPollSecondsLeft,
   type RoomPollResults,
+  type RoomPollTexts,
   type RoomPollView,
 } from "../model/room-poll";
 
@@ -26,7 +27,7 @@ import {
  */
 export interface RoomPollProps {
   poll: RoomPollView;
-  copy: RoomCopy;
+  copy: RoomPollTexts;
   /** The server's clock minus the device's, ms. */
   serverOffsetMs: number;
   /** The whole new choice, in the order of the options. */
@@ -45,8 +46,8 @@ export function RoomPoll({
   const { state } = poll;
   const { poll: text } = copy;
   const questionId = useId();
-  const closed = state.phase === "closed";
-  const results = "results" in state ? state.results : null;
+  const closed = isRoomPollClosed(state);
+  const results = "results" in state ? (state.results ?? null) : null;
 
   return (
     <section
@@ -246,7 +247,7 @@ function PollFooter({
 }: {
   poll: RoomPollView;
   results: RoomPollResults | null;
-  copy: RoomCopy;
+  copy: RoomPollTexts;
   onSubmit: () => void;
 }) {
   const { state } = poll;
@@ -254,7 +255,7 @@ function PollFooter({
   const tooLate = state.phase === "closed" && state.vote === "refused";
 
   let lead: string | null = null;
-  if (state.phase === "closed" && results === null) lead = text.noAnswers;
+  if (state.phase === "closed" && state.results === null) lead = text.noAnswers;
   else if (state.phase === "voted") lead = text.accepted;
   else if (state.phase === "closed" && state.vote === "counted")
     lead = text.accepted;
@@ -358,7 +359,7 @@ export function RoomPollAnnouncer({
   copy,
 }: {
   poll: RoomPollView | null;
-  copy: RoomCopy;
+  copy: RoomPollTexts;
 }) {
   const [heard, setHeard] = useState({ poll, words: "" });
   if (heard.poll !== poll) {

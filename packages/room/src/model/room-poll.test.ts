@@ -25,6 +25,25 @@ describe("052 roomPollSlot — the tab and the line of a poll", () => {
     [{ phase: "closed", vote: "none", results }, false, false, showResults],
     [{ phase: "closed", vote: "refused", results }, false, false, showResults],
     [{ phase: "closed", vote: "none", results: null }, false, false, showPoll],
+    [{ phase: "closed", vote: "unknown", results }, false, false, showResults],
+    [
+      { phase: "closed", vote: "refused", results: undefined },
+      false,
+      false,
+      showPoll,
+    ],
+    [
+      { phase: "unconfirmed", selected: ["a"], closed: true },
+      false,
+      true,
+      showPoll,
+    ],
+    [
+      { phase: "sending", selected: ["a"], closed: true },
+      false,
+      false,
+      showPoll,
+    ],
   ])("052 EARS-11: %j", (state, open, awaitsAnswer, noticeAction) => {
     expect(roomPollSlot(state, copy)).toMatchObject({
       open,

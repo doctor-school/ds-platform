@@ -141,7 +141,8 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     class Steps {
       @Post("password")
       async password() {
-        if (!(await auth.passwordStep(EMAIL, PASSWORD, accept)))
+        const step = await auth.passwordStep(EMAIL, PASSWORD, accept);
+        if (step.outcome !== "established")
           throw new UnauthorizedException("invalid credentials");
       }
       @Post("code")

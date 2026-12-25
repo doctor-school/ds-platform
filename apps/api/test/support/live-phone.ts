@@ -243,8 +243,8 @@ export async function liveHarness(): Promise<LiveHarness> {
       // The account surface admits `doctor_guest` (EARS-27); the BFF
       // registration grants it, this direct create does the same.
       await idp.grantProjectRole(sub, DOCTOR_GUEST_ROLE);
-      // The session door refuses an unverified email (#2662); the projection
-      // lags the create, so the flip is retried until it lands.
+      // The password step opens a session only for a confirmed email (EARS-5);
+      // the projection lags the create, so the flip is retried until it lands.
       for (let i = 0; i < 30; i++) {
         if ((await idp.getUser(sub))?.emailVerified) break;
         await idp.markEmailVerified(sub).catch(() => false);

@@ -119,6 +119,31 @@ function confirmedPhones(
   };
 }
 
+/** `GET /v2/users/{id}`: one user as Zitadel answers it, else its own 404. */
+function readById(
+  sub: string,
+  human: {
+    email?: { email: string; isVerified: boolean };
+    phone?: { phone?: string; isVerified?: boolean };
+  },
+): (url: string, method: string) => Awaited<ReturnType<FetchLike>> | null {
+  return (url, method) => {
+    const id = /\/v2\/users\/([^/]+)$/.exec(url)?.[1];
+    if (method !== "GET" || id === undefined) return null;
+    const found = id === sub;
+    return {
+      ok: found,
+      status: found ? 200 : 404,
+      json: () =>
+        Promise.resolve(
+          found
+            ? { user: { userId: sub, state: "USER_STATE_ACTIVE", human } }
+            : { code: 5 },
+        ),
+    };
+  };
+}
+
 describe("ZitadelIdpClient OIDC session→token exchange", () => {
   it("EARS-8: completes authorize → link-session → token and parses roles[]/mfa from the id_token", async () => {
     const { fetchImpl, calls } = scriptedFetch({
@@ -856,7 +881,10 @@ describe("003 EARS-11/29 password-reset send wire shape (#910)", () => {
           },
         ],
       },
-      { queries: [{ inUserIdsQuery: { userIds: ["u-confirmed"] } }] },
+    ]);
+    // A confirmed phone's account is read by id, never searched for.
+    expect(calls.filter((c) => c.method === "GET").map((c) => c.url)).toEqual([
+      "http://idp.test:9080/v2/users/u-confirmed",
     ]);
   });
 
@@ -1285,6 +1313,12 @@ describe("ZitadelIdpClient createUser → CreateUser /v2/users/new (#203)", () =
  * and was corrected by #145/#148 — unit-pinned here, live-confirmed later.
  */
 describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
+  /** An account whose e-mail and sign-in phone are confirmed. */
+  const SMS_USER = {
+    email: { email: "doc@ds.test", isVerified: true },
+    phone: { phone: "+15551230000", isVerified: true },
+  };
+
   /**
    * A fetch double scripting the whole OTP-login surface: the User v2 search
    * (`resolveUserId`), the Session v2 create-with-challenge and verify hops, AND
@@ -1295,6 +1329,8 @@ describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
   function otpFetch(opts: {
     /** `resolveUserId` result (the User v2 search `result[0].userId`); null ⇒ unknown. */
     userId?: string | null;
+    /** The user read by id; defaults to {@link SMS_USER} for `userId`. */
+    byId?: ReturnType<typeof readById>;
     /** Status of the session create-with-challenge hop. */
     createStatus?: number;
     /**
@@ -1321,6 +1357,10 @@ describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
         headers: init.headers,
         body: init.body,
       });
+      const byId = (
+        opts.byId ?? readById(opts.userId ?? "otp-user-1", SMS_USER)
+      )(url, init.method);
+      if (byId) return Promise.resolve(byId);
       // User v2 search (resolveUserId) — a POST to /v2/users carrying `queries`.
       if (url.endsWith("/v2/users") && init.method === "POST") {
         const uid = opts.userId === undefined ? "otp-user-1" : opts.userId;
@@ -1641,6 +1681,54 @@ describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
     await expect(
       client.exchangeSessionForTokens(session!),
     ).resolves.toMatchObject({ accessToken: "A" });
+  });
+
+  it("EARS-7/58: when the number moves to another account after the code was sent, the code is not checked and the challenge is dropped", async () => {
+    const holders = { "+15551230000": "otp-user-2" };
+    const { fetchImpl, calls } = otpFetch({
+      byId: (url, method) =>
+        readById(holders["+15551230000"], SMS_USER)(url, method),
+    });
+    const client = new ZitadelIdpClient({
+      ...BASE_CONFIG,
+      mailer: new FakeMailer(),
+      fetchImpl,
+      confirmedPhones: confirmedPhones(holders),
+    });
+    await expect(client.requestSmsOtp("+15551230000")).resolves.toBe("sent");
+    holders["+15551230000"] = "otp-user-3";
+    await expect(
+      client.loginWithSmsOtp("+15551230000", "654321"),
+    ).resolves.toBeNull();
+    // Dropped: the number coming back does not revive the code.
+    holders["+15551230000"] = "otp-user-2";
+    await expect(
+      client.loginWithSmsOtp("+15551230000", "654321"),
+    ).resolves.toBeNull();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+  });
+
+  it("EARS-58: when the e-mail stops being confirmed after the code was sent, the SMS code signs nobody in", async () => {
+    let isVerified = true;
+    const { fetchImpl, calls } = otpFetch({
+      byId: (url, method) =>
+        readById("otp-user-2", {
+          ...SMS_USER,
+          email: { email: "doc@ds.test", isVerified },
+        })(url, method),
+    });
+    const client = new ZitadelIdpClient({
+      ...BASE_CONFIG,
+      mailer: new FakeMailer(),
+      fetchImpl,
+      confirmedPhones: confirmedPhones({ "+15551230000": "otp-user-2" }),
+    });
+    await expect(client.requestSmsOtp("+15551230000")).resolves.toBe("sent");
+    isVerified = false;
+    await expect(
+      client.loginWithSmsOtp("+15551230000", "654321"),
+    ).resolves.toBeNull();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
   it("EARS-16: login with no prior challenge for the identifier returns null", async () => {
@@ -2154,22 +2242,10 @@ describe("ZitadelIdpClient.markEmailVerified wire shape (003 EARS-35, #1131)", (
           status: 200,
           json: () => Promise.resolve({}),
         });
-      if (url.endsWith("/v2/users"))
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () =>
-            Promise.resolve({
-              result: [
-                {
-                  userId: "user-9",
-                  human: {
-                    email: { email: "user@ds.test", isVerified: false },
-                  },
-                },
-              ],
-            }),
-        });
+      const read = readById("user-9", {
+        email: { email: "user@ds.test", isVerified: false },
+      })(url, init.method);
+      if (read) return Promise.resolve(read);
       throw new Error(`unexpected hop: ${init.method} ${url}`);
     };
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
@@ -2198,20 +2274,10 @@ describe("ZitadelIdpClient.markEmailVerified wire shape (003 EARS-35, #1131)", (
         headers: init.headers,
         body: init.body,
       });
-      if (url.endsWith("/v2/users"))
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () =>
-            Promise.resolve({
-              result: [
-                {
-                  userId: "user-9",
-                  human: { email: { email: "user@ds.test", isVerified: true } },
-                },
-              ],
-            }),
-        });
+      const read = readById("user-9", {
+        email: { email: "user@ds.test", isVerified: true },
+      })(url, init.method);
+      if (read) return Promise.resolve(read);
       throw new Error(`unexpected hop: ${init.method} ${url}`);
     };
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
@@ -2221,13 +2287,9 @@ describe("ZitadelIdpClient.markEmailVerified wire shape (003 EARS-35, #1131)", (
   });
 
   it("003 EARS-35: an unknown sub is a no-op resolving false", async () => {
-    const fetchImpl: FetchLike = (url) => {
-      if (url.endsWith("/v2/users"))
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve({ result: [] }),
-        });
+    const fetchImpl: FetchLike = (url, init) => {
+      const read = readById("user-9", {})(url, init.method);
+      if (read) return Promise.resolve(read);
       throw new Error(`unexpected hop: ${url}`);
     };
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
@@ -3325,8 +3387,25 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
     });
   });
 
-  it("EARS-58: password sign-in by a confirmed phone checks the confirmed account by id, never by the phone as a login name", async () => {
+  /** {@link recordingFetch}, with `u-confirmed` read by id as `human`. */
+  function phoneAccountFetch(isVerified: { email: boolean; phone: boolean }) {
     const { fetchImpl, calls } = recordingFetch();
+    const read = readById("u-confirmed", {
+      email: { email: "a@ds.test", isVerified: isVerified.email },
+      phone: { phone: "+79991234567", isVerified: isVerified.phone },
+    });
+    const answering: FetchLike = (url, init) => {
+      const answer = read(url, init.method);
+      return answer ? Promise.resolve(answer) : fetchImpl(url, init);
+    };
+    return { fetchImpl: answering, calls };
+  }
+
+  it("EARS-58: password sign-in by a confirmed phone checks the confirmed account by id, never by the phone as a login name", async () => {
+    const { fetchImpl, calls } = phoneAccountFetch({
+      email: true,
+      phone: true,
+    });
     const client = new ZitadelIdpClient({
       ...BASE_CONFIG,
       fetchImpl,
@@ -3358,12 +3437,61 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
       client.completePasswordReset("+79997654321", "123456", "Aa1!aaaaaaaa"),
     ).resolves.toBeNull();
     expect(calls).toEqual([]);
+    // The password, the request, the code and the reset each ask.
     expect(directory.lookups).toEqual([
+      "+79997654321",
       "+79997654321",
       "+79997654321",
       "+79997654321",
     ]);
   });
+
+  it.each([
+    {
+      at: "the mirror",
+      emailVerified: false,
+      idp: { email: true, phone: true },
+      outcome: "email_unverified",
+    },
+    {
+      at: "the IdP",
+      emailVerified: true,
+      idp: { email: false, phone: true },
+      outcome: "email_unverified",
+    },
+    {
+      at: "the mirror only, the IdP holding the phone unconfirmed",
+      emailVerified: true,
+      idp: { email: true, phone: false },
+      outcome: "unconfirmed",
+    },
+  ])(
+    "EARS-58: a phone whose account is not confirmed at $at signs nobody in — no password, SMS code or reset reaches the IdP",
+    async ({ emailVerified, idp, outcome }) => {
+      const phone = "+79991234567";
+      const { fetchImpl, calls } = phoneAccountFetch(idp);
+      const client = new ZitadelIdpClient({
+        ...BASE_CONFIG,
+        fetchImpl,
+        confirmedPhones: {
+          accountFor: () =>
+            Promise.resolve({ sub: "u-confirmed", emailVerified }),
+        },
+      });
+      await expect(client.passwordLogin(phone, "pw")).resolves.toEqual({
+        outcome: "rejected",
+      });
+      await expect(client.requestSmsOtp(phone)).resolves.toBe(outcome);
+      await expect(client.loginWithSmsOtp(phone, "123456")).resolves.toBeNull();
+      await expect(client.requestSmsPasswordReset(phone)).resolves.toBe(
+        outcome,
+      );
+      await expect(
+        client.completePasswordReset(phone, "123456", "Aa1!aaaaaaaa"),
+      ).resolves.toBeNull();
+      expect(calls).toEqual([]);
+    },
+  );
 
   it("EARS-58: with no confirmed-phone directory wired, a phone identifier resolves no account (fail closed)", async () => {
     const { fetchImpl, calls } = recordingFetch();
@@ -3393,24 +3521,11 @@ describe("ZitadelIdpClient — reset code by SMS (003 EARS-53/56)", () => {
         headers: init.headers,
         body: init.body,
       });
-      if (url.endsWith("/v2/users")) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () =>
-            Promise.resolve({
-              result: [
-                {
-                  userId: "u-1",
-                  human: {
-                    email: { email: "a@ds.test", isVerified: emailVerified },
-                    ...(idpPhone ? { phone: idpPhone } : {}),
-                  },
-                },
-              ],
-            }),
-        });
-      }
+      const read = readById("u-1", {
+        email: { email: "a@ds.test", isVerified: emailVerified },
+        ...(idpPhone ? { phone: idpPhone } : {}),
+      })(url, init.method);
+      if (read) return Promise.resolve(read);
       return Promise.resolve({
         ok: resetStatus < 400,
         status: resetStatus,

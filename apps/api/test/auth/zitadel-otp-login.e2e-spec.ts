@@ -331,8 +331,10 @@ describe.skipIf(!LIVE_OIDC)("Zitadel OTP login (integration)", () => {
       }),
       fetchImpl: diagnosticFetch(globalThis.fetch, providerDiagnostics),
       confirmedPhones: {
-        subjectFor: (phone) =>
-          Promise.resolve(confirmedPhones.get(phone) ?? null),
+        accountFor: (phone) => {
+          const sub = confirmedPhones.get(phone);
+          return Promise.resolve(sub ? { sub, emailVerified: true } : null);
+        },
       },
       baseUrl: process.env.IDP_ISSUER!,
       serviceToken: process.env.IDP_SERVICE_TOKEN!,

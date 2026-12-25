@@ -36,6 +36,7 @@ import {
   type IdpClient,
   type IdpSession,
   type IdpUser,
+  type PasswordResetSubmission,
 } from "./idp/idp.types.js";
 import { UserMirrorService } from "./user-mirror.service.js";
 import { describeSyncFailure } from "./sync-failure.js";
@@ -541,8 +542,7 @@ export class AuthService {
         (await this.phones.confirmationUnfinished(result.sub))
       )
         revokedAt = await this.finishFirstConfirmation(result.sub, {
-          keepPhone:
-            result.verifiedNow && warm?.keepPasswordOf === result.sub,
+          keepPhone: result.verifiedNow && warm?.keepPasswordOf === result.sub,
         });
     } catch (err) {
       if (result.session) await this.idp.terminateSession(result.session);
@@ -735,28 +735,10 @@ export class AuthService {
       });
       throw new BadRequestException(GENERIC_FAILURE);
     }
-    // Global force-logout of every PRIOR session (+ the PasswordResetCompleted
-    // audit) BEFORE minting the new one, so the credential change leaves no stale
-    // session behind and the fresh session is the only survivor.
-    const revokedAt = await this.sessions.revokeAllForSub(reset.sub);
-    const { session, sub } = reset;
-    // 003 EARS-35: only after the reset code succeeded, and before the session
-    // goes out. An SMS reset code is issued only to an account whose email is
-    // already verified (EARS-53), so it never makes a first confirmation,
-    // whichever identifier the completion names.
+    const { session } = reset;
+    let revokedAt: Date | null;
     try {
-      if (
-        !reset.emailWasVerified ||
-        (await this.phones.confirmationUnfinished(sub))
-      ) {
-        // Both are attempted: an address the IdP holds confirmed is what makes
-        // an owed phone removal visible to the next sign-in step.
-        await attemptAll([
-          () => this.removeSignInPhone(sub),
-          () => this.confirmEmailAtIdp(sub),
-        ]);
-        await this.recordConfirmedEmail(sub);
-      }
+      revokedAt = await this.finishReset(reset);
     } catch (err) {
       if (session) await this.idp.terminateSession(session);
       throw err;
@@ -776,6 +758,46 @@ export class AuthService {
       method: "password",
     });
     return established;
+  }
+
+  /**
+   * 003 EARS-12/35: what a completed reset does to the account before its fresh
+   * session goes out. Every PRIOR session ends (+ the PasswordResetCompleted
+   * audit), so the fresh one is the only survivor. When the reset is the first
+   * confirmation of the e-mail, or finishes one ({@link
+   * SignInPhone.confirmationUnfinished}), the sign-in phone goes and the address
+   * becomes confirmed. An SMS reset code is issued only to an account whose
+   * e-mail is already confirmed (EARS-53), so it never makes a first
+   * confirmation, whichever identifier the completion names.
+   *
+   * Every step is attempted whatever the others did: the new password already
+   * works, and the next sign-in keeps the phone it finds. An address the IdP
+   * holds confirmed is what makes an owed phone removal visible to that sign-in.
+   * Answers the revocation instant for {@link CredentialStepFacts}.
+   */
+  private async finishReset({
+    sub,
+    emailWasVerified,
+  }: PasswordResetSubmission): Promise<Date | null> {
+    let revokedAt: Date | null = null;
+    await attemptAll([
+      async () => {
+        revokedAt = await this.sessions.revokeAllForSub(sub);
+      },
+      async () => {
+        if (
+          emailWasVerified &&
+          !(await this.phones.confirmationUnfinished(sub))
+        )
+          return;
+        await attemptAll([
+          () => this.removeSignInPhone(sub),
+          () => this.confirmEmailAtIdp(sub),
+        ]);
+        await this.recordConfirmedEmail(sub);
+      },
+    ]);
+    return revokedAt;
   }
 
   /** EARS-35: the IdP holds the address confirmed after this, or 503. */

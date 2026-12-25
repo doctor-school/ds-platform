@@ -1076,7 +1076,7 @@ export class FakeIdpClient implements IdpClient {
     // identifier existing; the outcome is a server-side decision only (the
     // EARS-18 ledger row, the EARS-56 counter), never a response (EARS-7/16).
     this.smsSends++;
-    const record = this.findByIdentifier(identifier);
+    const record = this.phoneAccountRecord(identifier);
     if (!record)
       return Promise.resolve(
         this.confirmedPhoneRecord(identifier)
@@ -1092,7 +1092,7 @@ export class FakeIdpClient implements IdpClient {
     identifier: string,
     code: string,
   ): Promise<IdpSession | null> {
-    const record = this.findByIdentifier(identifier);
+    const record = this.phoneAccountRecord(identifier);
     if (
       !record ||
       !this.smsOtpChallenges.has(record.sub) ||

@@ -202,6 +202,13 @@ function isOutage(fault: CodeSendFault): boolean {
   return fault.status >= 500 || [401, 403, 429].includes(fault.status);
 }
 
+/** A read of one user by id that the IdP answered with a non-2xx status. */
+class UserReadRefused extends Error {
+  constructor(readonly status: number) {
+    super(`zitadel user read failed: HTTP ${status}`);
+  }
+}
+
 type CodeSendFaultSink = (fault: CodeSendFault) => void;
 
 /**
@@ -1311,7 +1318,9 @@ export class ZitadelIdpClient implements IdpClient {
       user = await this.getUserOrThrow(holder.sub);
     } catch (error) {
       if (isDeadlineFailure(error)) throw error;
-      onFault?.({ error });
+      onFault?.(
+        error instanceof UserReadRefused ? { status: error.status } : { error },
+      );
       return "failed";
     }
     if (user?.phone !== phone || !user.phoneVerified) return "unconfirmed";
@@ -1914,18 +1923,24 @@ export class ZitadelIdpClient implements IdpClient {
    * Verify a login OTP against the cached challenge for `identifier` and, on
    * success, hand the now-checked session to the OIDC exchange. Returns the
    * checked {@link IdpSession} or `null` on any miss (no live challenge /
-   * wrong-or-expired code), all indistinguishable (EARS-16).
+   * wrong-or-expired code), all indistinguishable (EARS-16). With `sub` given, a
+   * challenge made for another account is dropped before the code is checked.
    */
   private async loginWithOtpChallenge(
     identifier: string,
     code: string,
     check: "otpEmail" | "otpSms",
+    sub?: string,
   ): Promise<IdpSession | null> {
     const key = identifier.toLowerCase();
     const challenge = await this.otpChallengeStore.get(key);
     // No prior `request*Otp` for this identifier (or an unknown identifier, which
     // armed nothing) → null, indistinguishable from a wrong code (EARS-16).
     if (!challenge) return null;
+    if (sub !== undefined && challenge.sub !== sub) {
+      await this.otpChallengeStore.delete(key);
+      return null;
+    }
     // Verify the code by updating the session: `PATCH /v2/sessions/{sessionId}`
     // body `{ sessionToken, checks: { otpEmail: { code } } }` (SMS: `{ otpSms: {
     // code } }`). Live wire-shape delta (#153, vs Zitadel v4.15): the session
@@ -2304,9 +2319,15 @@ export class ZitadelIdpClient implements IdpClient {
     code: string,
   ): Promise<IdpSession | null> {
     // The phone has to sign the account in now, not only when the code was
-    // sent (003 EARS-7/58).
-    if (typeof (await this.phoneAccount(identifier)) === "string") return null;
-    return this.loginWithOtpChallenge(identifier, code, "otpSms");
+    // sent, and it has to be the account the code was sent for (003 EARS-7/58).
+    const account = await this.phoneAccount(identifier);
+    if (typeof account === "string") return null;
+    return this.loginWithOtpChallenge(
+      identifier,
+      code,
+      "otpSms",
+      account.userId,
+    );
   }
 
   /**
@@ -3539,7 +3560,7 @@ export class ZitadelIdpClient implements IdpClient {
     // a 404 from anything in between says nothing about the user.
     if (res.status === 404 && body?.code === 5) return null;
     if (!res.ok) {
-      throw new Error(`zitadel user read failed: HTTP ${res.status}`);
+      throw new UserReadRefused(res.status);
     }
     const user = body?.user;
     if (user?.userId !== sub || !user.state) {

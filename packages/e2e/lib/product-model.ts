@@ -187,7 +187,12 @@ export function placeOffsets(page: Page): Promise<string> {
 
 type Point = readonly [x: number, y: number];
 
-/** Real touches through the browser's input, the way a finger sends them. */
+/**
+ * Real touches through the browser's input, the way a finger sends them. The
+ * finger rests before it is lifted. Lifted in motion it leaves the page a
+ * momentum, on Linux and on a phone though not on Windows, and the page then
+ * scrolls on through the next step and past its `scrollTo(0, 0)`.
+ */
 export async function touch(page: Page) {
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setTouchEmulationEnabled", {
@@ -202,11 +207,20 @@ export async function touch(page: Page) {
       type,
       touchPoints: points.map(([x, y], id) => ({ x, y, id })),
     });
+  // The browser takes a finger as stopped after 40 ms; the frames in between let
+  // the page catch up with what it has scrolled.
+  const rest = () =>
+    page.evaluate(async () => {
+      const since = performance.now();
+      while (performance.now() - since < 100)
+        await new Promise(requestAnimationFrame);
+    });
   const STEPS = 12;
   const move = async (at: (part: number) => readonly Point[]) => {
     await send("touchStart", at(0));
     for (let step = 1; step <= STEPS; step += 1)
       await send("touchMove", at(step / STEPS));
+    await rest();
     await send("touchEnd", []);
   };
   return {

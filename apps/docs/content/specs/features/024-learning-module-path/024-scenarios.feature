@@ -170,22 +170,28 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Given a doctor is signed in on the doctor storefront
     And lesson 2 has a test-out test with the threshold 80 %
     When the doctor chooses «Перейти сюда — сдать тест по пропущенному» on lesson 2
-    And answers the test-out test with a score of 85 %
-    Then lesson 1 is done on the path
-    And the step "Разрыв ПКС у бегуньи" is marked «Вы здесь»
+    Then the summary of lesson 2 shows «Досрочная сдача»
+    When the doctor chooses «Начать досрочную сдачу»
+    And answers the test-out test with a score of 90 %
+    Then the result reads «Урок 2 засчитан» and «Досрочная сдача: 90 % при пороге 80 %.»
+    And lessons 1 and 2 are done on the path
+    And no step is marked «Вы здесь»
+    And the summary of lesson 2 shows «Засчитан досрочно»
 
   @EARS-20
   Scenario: A failed test-out changes nothing
     Given a doctor is signed in on the doctor storefront
-    And lesson 2 has a test-out test with the threshold 80 %
+    And lesson 2 has a test-out test with the threshold 80 % and a pause of 60 minutes after a failed test-out
     When the doctor answers the test-out test of lesson 2 with a score of 50 %
-    Then lesson 1 is not done on the path
+    Then the result reads «Досрочная сдача: 50 % при пороге 80 %.» and «Досрочная сдача не засчитана — на пути ничего не изменилось.»
+    And the screen shows «Следующая попытка досрочной сдачи — через 60 минут.» and offers «Продолжить с урока 1, шаг 1»
+    And lessons 1 and 2 are not done on the path
     And the doctor stays at the step "Тест Лахмана"
-    And the screen says when the next test-out attempt is possible and offers to continue from the current step
 
   @EARS-9 @EARS-20
   Scenario: «ДПО / аккредитация» offers no test-out unless the course overrides it
     Given the course "ortho-basic" has the preset «ДПО / аккредитация» applied
+    And lesson 2 has a test-out test with the threshold 80 %
     When a signed-in doctor opens "/courses/ortho-basic"
     Then no node offers «Перейти сюда — сдать тест по пропущенному»
     When the course overrides "test-out allowed" to yes

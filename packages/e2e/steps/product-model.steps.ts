@@ -977,6 +977,9 @@ When(
     await page.setViewportSize({ width: 1280, height: 480 });
     await choice(page, SWITCH_COPY.people).click();
     await expectPerson(page, PERSON_IDS[0]!);
+    // The switch moves with the window, and Playwright scrolls the page when the
+    // button it is about to press has moved.
+    await page.evaluate(() => window.scrollTo(0, 0));
     const box = (await card(page).boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     const read = () =>

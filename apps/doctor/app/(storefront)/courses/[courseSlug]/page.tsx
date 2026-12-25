@@ -7,8 +7,10 @@ export const dynamic = "force-dynamic";
 
 export default async function DoctorCoursePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ courseSlug: string }>;
+  searchParams: Promise<{ testOut?: string | string[] }>;
 }) {
-  return <CoursePathPage config={DOCTOR_LEARNING} params={params} />;
+  return <CoursePathPage config={DOCTOR_LEARNING} params={params} searchParams={searchParams} />;
 }

@@ -3,8 +3,6 @@
 import NextLink from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
-  LearningAnswerValue,
-  LearningAttempt,
   LearningAttemptResult,
   LearningLessonRead,
   LearningStatusReason,
@@ -34,10 +32,12 @@ import {
   statusReasonText,
   stepTypeLabel,
 } from "./learning-ui-copy";
+import { useAttemptFlow } from "./attempt-flow";
 import { StatusReasonAlert } from "./node-summary";
 import { CardsBody } from "./cards-step";
 import { CaseBody } from "./case-step";
 import { readForAnother, reportFact, useReaderGone } from "./fact-report";
+import { GuestGate } from "./guest-gate";
 import { useHydrated } from "./hydrated";
 import { LessonEvents } from "./lesson-events";
 import { LessonRating, useLessonRating } from "./lesson-rating";
@@ -46,7 +46,7 @@ import { usePositionReporter } from "./position-reporter";
 import { SeriesBody } from "./series-step";
 import { ReaderGoneAlert, tookFacts } from "./step-facts";
 import { StepIcon } from "./step-icon";
-import { QuestionView, ResultList, initialAnswer } from "./test-question";
+import { ResultList } from "./test-question";
 
 // 024 EARS-15, EARS-16, EARS-18 — one screen per step per
 // `design-source/doctor-lesson.dc.html` v18: the lesson header, the strip of
@@ -281,7 +281,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
             </div>
           ) : null}
           {!lesson.signedIn ? (
-            <GuestGate href={registerHref(config, back)} lesson={lesson} />
+            <GuestGate href={registerHref(config, back)} description={l.description} />
           ) : current && entryLock ? (
             <EntryLockedStep
               no={index + 1}
@@ -372,28 +372,6 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
           </div>
         </section>
       ) : null}
-    </div>
-  );
-}
-
-function GuestGate({ href, lesson }: { href: string; lesson: LearningLessonRead }) {
-  return (
-    <div className="flex flex-col gap-6">
-      {lesson.lesson.description ? (
-        <p className="m-0 text-lead leading-prose text-muted-foreground">{lesson.lesson.description}</p>
-      ) : null}
-      <div id="gate" className="flex flex-wrap items-center gap-x-6 gap-y-4 border-2 border-border bg-tint p-6 shadow-lg">
-        <span aria-hidden="true" className="inline-flex flex-none text-tint-foreground">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="square">
-            <rect x="5" y="11" width="14" height="9" />
-            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-          </svg>
-        </span>
-        <div className="min-w-0 flex-1 basis-60 text-base font-extrabold leading-snug text-tint-foreground">{C.gate}</div>
-        <Button asChild>
-          <a href={href}>{C.gateAction}</a>
-        </Button>
-      </div>
     </div>
   );
 }
@@ -718,55 +696,21 @@ function TestBody({
   statusReason: LearningStatusReason | undefined;
 } & TestContext) {
   const hydrated = useHydrated();
-  const [attempt, setAttempt] = useState<LearningAttempt | null>(null);
-  const [answers, setAnswers] = useState<Record<string, LearningAnswerValue>>({});
-  const [q, setQ] = useState(0);
-  const [result, setResult] = useState<{ attempt: LearningAttempt; result: LearningAttemptResult } | null>(null);
-  const [pending, setBusy] = useState(false);
-  // A stopped screen starts and submits no attempt.
-  const busy = pending || gone;
-  const [error, setError] = useState<string | null>(null);
   const rating = useLessonRating(lessonId, lessonRating);
 
-  const start = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setAttempt(await createLearningClient().startAttempt(body.testId));
-      setAnswers({});
-      setQ(0);
-      setResult(null);
-    } catch (e) {
-      setError(isAttemptUnavailable(e) ? C.unavailableTest : C.actionFailed);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submit = async (all: Record<string, LearningAnswerValue>) => {
-    if (!attempt) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await createLearningClient().submitAttempt(attempt.attemptId, {
-        // In the order served; a question with no answer is left out (unanswered).
-        answers: attempt.questions.flatMap((x) => (all[x.id] ? [{ questionId: x.id, ...all[x.id] }] : [])),
-      });
-      setResult({ attempt, result: r });
-      setAttempt(null);
-      onChanged(r.changed);
-    } catch (e) {
-      if (isAttemptUnavailable(e)) {
-        // EARS-21 — the rules changed since the start: this attempt can no
-        // longer be submitted, so the test shows as it reads now.
-        await reread();
-        setAttempt(null);
-        setError(C.unavailableTest);
-      } else setError(C.actionFailed);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { start, busy, error, result, question } = useAttemptFlow<LearningAttemptResult>({
+    start: () => createLearningClient().startAttempt(body.testId),
+    submit: (attemptId, answers) => createLearningClient().submitAttempt(attemptId, answers),
+    onSubmitted: (r) => onChanged(r.changed),
+    onRefused: async (e, at) => {
+      if (!isAttemptUnavailable(e)) return { message: C.actionFailed, drop: false };
+      // EARS-21 — the rules changed since the start: this attempt can no
+      // longer be submitted, so the test shows as it reads now.
+      if (at === "submit") await reread();
+      return { message: C.unavailableTest, drop: at === "submit" };
+    },
+    gone,
+  });
 
   const entry = body.kind === "entry";
   // EARS-18 — the step after the entry test, which its result leads to.
@@ -776,7 +720,7 @@ function TestBody({
   // The submission may itself end the right to take the test again.
   const mayTake = result ? result.result.repeatAllowed : repeatAllowed;
 
-  if (entry && (result || (!attempt && last))) {
+  if (entry && (result || (!question && last))) {
     const r = result?.result ?? null;
     const passed = r ? r.passed : last!.passed;
     const score = r ? r.score : last!.score;
@@ -806,7 +750,7 @@ function TestBody({
             </Button>
           ) : null
         }
-        error={error ? <Alert variant="danger">{error}</Alert> : null}
+        error={error}
         list={
           result && !blind ? (
             <ResultList
@@ -822,7 +766,7 @@ function TestBody({
     );
   }
 
-  if (entry && !attempt) {
+  if (entry && !question) {
     return (
       <div className="flex flex-col gap-4" data-testid="entry-test-intro">
         <p className="m-0 max-w-2xl text-lead leading-prose">{E.lead}</p>
@@ -856,7 +800,7 @@ function TestBody({
         ) : (
           <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">{E.notCounts}</p>
         )}
-        {error ? <Alert variant="danger">{error}</Alert> : null}
+        {error}
         {mayTake ? (
           <div>
             <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
@@ -908,7 +852,7 @@ function TestBody({
     );
   }
 
-  if (!attempt) {
+  if (!question) {
     return (
       <div className="flex flex-col gap-4">
         <p className="m-0 text-base font-semibold">{C.testIntro(body.questionCount, body.threshold)}</p>
@@ -922,7 +866,7 @@ function TestBody({
                 : C.failed(body.lastResult.score, body.threshold)}
           </p>
         ) : null}
-        {error ? <Alert variant="danger">{error}</Alert> : null}
+        {error}
         {mayTake ? (
           <div>
             <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
@@ -936,28 +880,7 @@ function TestBody({
     );
   }
 
-  const question = attempt.questions[q];
-  if (!question) return null;
-  const current = answers[question.id] ?? initialAnswer(question);
-  return (
-    <QuestionView
-      // A new question mounts fresh controls (the match selection, the order focus).
-      key={question.id}
-      question={question}
-      no={q + 1}
-      of={attempt.questions.length}
-      answer={current}
-      onAnswer={(a) => setAnswers((all) => ({ ...all, [question.id]: a }))}
-      busy={busy}
-      error={error ? <Alert variant="danger">{error}</Alert> : null}
-      onSubmit={() => {
-        const all = current ? { ...answers, [question.id]: current } : answers;
-        setAnswers(all);
-        if (q + 1 < attempt.questions.length) setQ(q + 1);
-        else void submit(all);
-      }}
-    />
-  );
+  return question;
 }
 
 /** EARS-18 — the submitted entry test: its result and the open lesson (`doctor-lesson.dc.html` `entryResult`). */

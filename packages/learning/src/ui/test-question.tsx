@@ -6,7 +6,7 @@ import type {
   LearningAnswerValue,
   LearningAttemptQuestion,
   LearningAttemptResultQuestion,
-  LearningLessonRead,
+  LearningPathStep,
 } from "@ds/schemas";
 import { Badge, Button, Checkbox, cn, interactiveBase } from "@ds/design-system";
 
@@ -416,7 +416,8 @@ export function ResultList({
 }: {
   questions: LearningAttemptResultQuestion[];
   served: LearningAttemptQuestion[];
-  steps: LearningLessonRead["steps"];
+  /** Where a corrective step is named from (EARS-19). */
+  steps: readonly LearningPathStep[];
   config: LearningHostConfig;
   courseSlug: string;
 }) {

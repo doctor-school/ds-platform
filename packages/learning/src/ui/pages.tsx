@@ -17,6 +17,8 @@ import { CoursePath } from "./course-path";
 import type { LearningHostConfig } from "./host-config";
 import { SchoolScreen } from "./school-screen";
 import { StepScreen } from "./step-screen";
+import { TestOutScreen } from "./test-out-screen";
+import { readTestOut } from "./test-out-view";
 
 // 024 EARS-14 / EARS-15 — the server mounts of the course path and the step
 // screen: the reads ride the doctor's forwarded session (ADR-0001 §6), an
@@ -88,11 +90,15 @@ export async function SchoolPage({
 export async function CoursePathPage({
   config,
   params,
+  searchParams,
 }: {
   config: LearningHostConfig;
   params: Promise<{ courseSlug: string }>;
+  /** `testOut` — EARS-20, the lesson the doctor comes back from (`testedOutPathHref`). */
+  searchParams?: Promise<{ testOut?: string | string[] }>;
 }) {
   const { courseSlug } = await params;
+  const testOut = (await searchParams)?.testOut;
   const client = await serverClient();
   let path: LearningCoursePath | null = null;
   try {
@@ -116,6 +122,33 @@ export async function CoursePathPage({
       config={config}
       initial={path}
       registeredSlugs={registeredSlugs}
+      now={Date.now()}
+      {...(typeof testOut === "string" ? { testedOutLessonId: testOut } : {})}
+      {...(points !== undefined ? { points } : {})}
+    />
+  );
+}
+
+/** EARS-20 — a lesson's test-out test; an unknown course or a lesson not on its path is not found. */
+export async function TestOutPage({
+  config,
+  params,
+}: {
+  config: LearningHostConfig;
+  params: Promise<{ courseSlug: string; lessonId: string }>;
+}) {
+  const { courseSlug, lessonId } = await params;
+  const client = await serverClient();
+  const view = await readTestOut(client, courseSlug, lessonId).catch(() => null);
+  if (view === "not-found") notFound();
+  const points = view ? await plateBalances(client, view.signedIn) : undefined;
+  return (
+    <TestOutScreen
+      courseSlug={courseSlug}
+      config={config}
+      lessonId={lessonId}
+      initial={view}
+      now={Date.now()}
       {...(points !== undefined ? { points } : {})}
     />
   );

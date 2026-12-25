@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
 import { expertInitials, type LearningCoursePath } from "@ds/schemas";
 import {
+  Alert,
   Badge,
   Button,
   Link,
@@ -25,10 +26,11 @@ import {
   expertHref,
   registerHref,
   stepHref,
+  testOutHref,
 } from "./host-config";
 import { CourseHeader } from "./course-header";
-import { NodeSummary, summaryAction } from "./node-summary";
-import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
+import { NodeSummary, summaryAction, type TestOutLinks } from "./node-summary";
+import { LEARNING_UI_COPY as C, TEST_OUT_COPY as T } from "./learning-ui-copy";
 import { PathEvent } from "./path-event";
 import {
   type NodeTone,
@@ -45,6 +47,7 @@ import {
 } from "./path-view";
 import { StepIcon } from "./step-icon";
 import { useClamped } from "./use-clamped";
+import { usePause } from "./use-pause";
 
 // 024 EARS-14 — the course path block per `design-source/doctor-course.dc.html`
 // v16: the «snake» of step nodes in module sections, the «Вы здесь» step with
@@ -228,9 +231,21 @@ export interface CoursePathProps {
   points?: PointsPlateBalances | null;
   /** EARS-59 — the doctor's registered events («Вы записаны»); none for a guest or a failed read. */
   registeredSlugs?: readonly string[];
+  /** EARS-20 — the lesson whose test-out the doctor comes back from: selected, its pass above the path. */
+  testedOutLessonId?: string;
+  /** The instant the server rendered at (ms), see `usePause`. */
+  now?: number;
 }
 
-export function CoursePath({ courseSlug, config, initial, points, registeredSlugs = [] }: CoursePathProps) {
+export function CoursePath({
+  courseSlug,
+  config,
+  initial,
+  points,
+  registeredSlugs = [],
+  testedOutLessonId,
+  now,
+}: CoursePathProps) {
   const [path, setPath] = useState(initial);
   const [state, setState] = useState<"ready" | "loading" | "error">(
     initial ? "ready" : "error",
@@ -254,10 +269,11 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
   const nodes = view ? view.sections.flatMap((sec) => sec.nodes) : [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  // Canvas `defaultSel`: «Вы здесь» while in progress, the document once
+  // Canvas `defaultSel`: the lesson just tested out of; «Вы здесь» while in progress, the document once
   // completed (a course without one has no such node), else the first step.
   const selected =
     nodes.find((n) => n.id === selectedId) ??
+    (testedOutLessonId ? nodes.find((n) => n.firstOfLesson && n.lessonId === testedOutLessonId) : undefined) ??
     nodes.find((n) => n.here) ??
     (view?.phase === "completed" ? nodes.find((n) => n.kind === "doc") : undefined) ??
     nodes[0] ??
@@ -268,6 +284,12 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
         register: registerHref(config, coursePathHref(config, courseSlug)),
       })
     : null;
+  const testOut: TestOutLinks | undefined = selected?.lessonId
+    ? {
+        test: testOutHref(config, courseSlug, selected.lessonId),
+        here: view?.goesOn ? { href: href(view.goesOn.stepId), lessonNumber: view.goesOn.lessonNumber } : null,
+      }
+    : undefined;
   // The lesson in view (canvas `navN`): the scroll-spy moves it; a pick sets it.
   const [navN, setNavN] = useState<number | null>(null);
   const [flash, setFlash] = useState(false);
@@ -380,6 +402,10 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
         </section>
       ) : null}
 
+      {view ? (
+        <TestOutBand nodes={nodes} passedLessonId={testedOutLessonId} here={view.goesOn?.lessonNumber ?? null} now={now} />
+      ) : null}
+
       <section id="path" className="px-gutter pt-section">
         <div className="mx-auto max-w-content">
           <div className="mb-3 flex items-baseline gap-4">
@@ -452,6 +478,7 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
                               narrow={narrow}
                               selected={selected?.id === n.id}
                               flash={flash && selected?.id === n.id}
+                              now={now}
                               onSelect={() => select(n)}
                             />
                             {n.events.map(({ event, place }) => (
@@ -486,7 +513,7 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
                       aria-label={C.summaryLabel}
                       className="flex-none border-b-2 border-border p-6"
                     >
-                      <NodeSummary node={selected} action={action} />
+                      <NodeSummary node={selected} action={action} testOut={testOut} now={now} />
                     </section>
                   ) : null}
                   <nav aria-label={C.outlineHeading} className="flex flex-none flex-col">
@@ -623,6 +650,8 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
                 node={selected}
                 action={action}
                 showTitle={false}
+                testOut={testOut}
+                now={now}
                 steps={
                   selected.kind === "step"
                     ? nodes
@@ -637,6 +666,49 @@ export function CoursePath({ courseSlug, config, initial, points, registeredSlug
       ) : null}
     </div>
   );
+}
+
+/**
+ * 024 EARS-20 — the result of a test-out above the path (canvas `toBannerPass`,
+ * `toBannerFail`): a pass on the way back from the test, a fail WHILE its pause
+ * lasts — of several, the one whose pause ends last.
+ */
+function TestOutBand({
+  nodes,
+  passedLessonId,
+  here,
+  now,
+}: {
+  nodes: readonly PathNode[];
+  passedLessonId: string | undefined;
+  here: number | null;
+  now: number | undefined;
+}) {
+  const failed = nodes
+    .filter((n) => n.testOut?.nextAt && n.testOut.lastResult)
+    .sort((a, b) => Date.parse(b.testOut!.nextAt!) - Date.parse(a.testOut!.nextAt!))[0];
+  const paused = usePause(failed?.testOut?.nextAt, now);
+  const passed = passedLessonId ? nodes.find((n) => n.testedOut && n.lessonId === passedLessonId) : undefined;
+  let band: React.ReactNode = null;
+  if (passed?.testedOut && passed.lessonNumber) {
+    const { score, threshold, creditedLessons } = passed.testedOut;
+    band = (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-2 border-success bg-success-tint px-6 py-4">
+        <Badge variant="success">{T.lessonPassed(passed.lessonNumber)}</Badge>
+        <span className="min-w-0 flex-1 basis-56 text-base font-extrabold">
+          {T.bandPassed(score, threshold, passed.lessonNumber, creditedLessons.map((l) => l.number))}
+        </span>
+      </div>
+    );
+  } else if (paused !== null && failed?.testOut?.lastResult && failed.lessonNumber) {
+    const { score, threshold } = failed.testOut.lastResult;
+    band = <Alert variant="warn">{T.bandFailed(score, threshold, failed.lessonNumber, paused, here)}</Alert>;
+  }
+  return band ? (
+    <section data-testid="test-out-band" className="px-gutter pt-4">
+      <div className="mx-auto max-w-content">{band}</div>
+    </section>
+  ) : null;
 }
 
 /**
@@ -743,6 +815,7 @@ function SnakeNode({
   narrow,
   selected,
   flash,
+  now,
   onSelect,
 }: {
   node: PathNode;
@@ -750,8 +823,11 @@ function SnakeNode({
   selected: boolean;
   /** «Продолжить» just jumped here: the ring stands off further (canvas `flash`). */
   flash: boolean;
+  /** The server's render instant (ms), see `usePause`. */
+  now: number | undefined;
   onSelect: () => void;
 }) {
+  const paused = usePause(node.testOut?.nextAt, now);
   const g = snakeGeometry(narrow);
   const S = SNAKE.side;
   const off = sideOf(node.place) * g.offset;
@@ -860,6 +936,20 @@ function SnakeNode({
         ) : null}
         {node.lockNote ? (
           <span className="shrink-0 text-xs font-semibold text-muted-foreground">{node.lockNote}</span>
+        ) : null}
+        {/* EARS-20 — the canvas's line on the lesson's first node: the pass, the pause, or the way to the test. */}
+        {node.testedOut || (node.testOut && paused !== null) ? (
+          <span className="shrink-0 text-xs font-semibold text-muted-foreground">
+            {paused === null ? T.passedBadge : T.nodePaused(paused)}
+          </span>
+        ) : node.testOut ? (
+          <span className={cn("shrink-0 text-xs", right ? "text-left" : "text-right")}>
+            <Link asChild variant="inline" weight="strong">
+              <button type="button" onClick={onSelect}>
+                {T.nodeLink}
+              </button>
+            </Link>
+          </span>
         ) : null}
       </div>
     </div>

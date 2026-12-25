@@ -42,6 +42,7 @@ import {
 } from "../support/timing-oracle.js";
 import {
   Jar,
+  confirmEmail,
   hostLogin,
   lastHostSession,
   openHostForm,
@@ -222,11 +223,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const email = uniqueEmail("sms");
       const phone = uniquePhone();
       await register({ email });
-      const { rows } = await pool.query(
-        "SELECT zitadel_sub FROM users WHERE email = $1",
-        [email],
-      );
-      idp.attachPhone(rows[0].zitadel_sub as string, phone);
+      // A phone signs in only an account whose e-mail is confirmed (EARS-7).
+      idp.attachPhone(await confirmEmail(app, email), phone);
       const before = idp.smsOtpSendCount();
 
       const requested = await app.inject({

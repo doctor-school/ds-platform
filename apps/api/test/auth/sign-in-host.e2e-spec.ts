@@ -2383,6 +2383,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       expect(otp).toHaveBeenCalledExactlyOnceWith(
         { identifier: attacker, channel: "email", code: FAKE_VALID_CODE },
         expect.any(Function),
+        // No proof of the current password in this browser (EARS-39).
+        undefined,
       );
       expect(verify).toHaveBeenCalledExactlyOnceWith(
         attacker,
@@ -2594,6 +2596,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       expect(otp).toHaveBeenCalledExactlyOnceWith(
         { identifier: candidate, channel: "email", code: FAKE_VALID_CODE },
         expect.any(Function),
+        // No proof of the current password in this browser (EARS-39).
+        undefined,
       );
       expect(verify).toHaveBeenCalledExactlyOnceWith(
         candidate,
@@ -4331,6 +4335,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(otp).toHaveBeenCalledExactlyOnceWith(
           { identifier: address, channel: "email", code: FAKE_VALID_CODE },
           expect.any(Function),
+          // No proof of the current password in this browser (EARS-39).
+          undefined,
         );
         expect(verify).toHaveBeenCalledExactlyOnceWith(
           address,
@@ -4608,6 +4614,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(otp).toHaveBeenCalledExactlyOnceWith(
           { identifier: address, channel: "email", code: "000000" },
           expect.any(Function),
+          // No proof of the current password in this browser (EARS-39).
+          undefined,
         );
         expect(verify).toHaveBeenCalledExactlyOnceWith(
           address,
@@ -4967,6 +4975,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(otp).toHaveBeenCalledWith(
           { identifier: participant, channel: "email", code: FAKE_VALID_CODE },
           expect.any(Function),
+          // No proof of the current password in this browser (EARS-39).
+          undefined,
         );
         expect(JSON.stringify(accepted.json())).not.toContain(ref);
 
@@ -5173,6 +5183,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(otp).toHaveBeenCalledExactlyOnceWith(
           { identifier: participant, channel: "email", code: FAKE_VALID_CODE },
           expect.any(Function),
+          // No proof of the current password in this browser (EARS-39).
+          undefined,
         );
         expect(verify).toHaveBeenCalledExactlyOnceWith(
           participant,
@@ -6494,7 +6506,15 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       const address = email("pre-verify");
       await registerOnStorefront(address);
       const jar = new Jar();
+      // A record made while the IdP held the address confirmed.
+      const { rows } = await pool.query<{ zitadel_sub: string }>(
+        "SELECT zitadel_sub FROM users WHERE email = $1",
+        [address],
+      );
+      const sub = rows[0]!.zitadel_sub;
+      idp.setIdentity(sub, { emailVerified: true });
       await signIn(jar, address);
+      idp.setIdentity(sub, { emailVerified: false });
       expect(await recordRows(address)).toHaveLength(1);
       // The code is entered on the host in another browser.
       const other = new Jar();

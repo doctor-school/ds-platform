@@ -306,14 +306,22 @@
         "apps/admin/app/partners/",
         "apps/admin/app/providers.tsx",
         "apps/admin/components/admin-data-list.tsx",
+        "apps/admin/components/lifecycle-impact-dialog.tsx",
         "apps/admin/components/organisation-form.tsx",
+        "apps/admin/components/organisation-lifecycle-actions.tsx",
         "apps/admin/components/organisation-role-form.tsx",
         "apps/admin/components/partner-form.tsx",
         "apps/admin/components/project-partners-panel.tsx",
         "apps/admin/components/publish-action.tsx",
         "apps/admin/messages/ru.json"
       ],
-      "states": ["org-nav", "org-list", "org-form", "org-roles"],
+      "states": [
+        "org-nav",
+        "org-list",
+        "org-form",
+        "org-lifecycle",
+        "org-roles"
+      ],
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-6490331448",
         "https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-6490439540"

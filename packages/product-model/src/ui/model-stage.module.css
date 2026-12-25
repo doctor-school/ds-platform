@@ -118,9 +118,13 @@
   line-height: var(--font-line-height-normal);
 }
 
-/* Over the model these lines let a press and a drag through. */
+/* Over the model these lines let a press and a drag through, and stay readable
+   when it is zoomed in under them. */
 .through {
   pointer-events: none;
+  text-shadow:
+    0 0 2px rgb(9 45 117 / 70%),
+    0 1px 6px rgb(9 45 117 / 60%);
 }
 
 .name {
@@ -207,6 +211,9 @@
   padding: 0.25rem 0.5rem;
   line-height: 1.2;
   white-space: normal;
+  /* The weight of the letters changes at once: a switch that grows with it
+     would be a new layout for the model with every frame. */
+  transition-property: color, background-color, box-shadow;
 }
 
 .partners {

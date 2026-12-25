@@ -25,7 +25,7 @@ export function ModelLabels({ view, tags, onOpen }: ModelLabelsProps) {
           ref={tags.ref(id)}
           type="button"
           data-place={id}
-          className={`${styles.name} ${styles.place} cursor-pointer hover:underline focus-visible:shadow-focus focus-visible:outline-none active:underline`}
+          className={`${styles.name} ${styles.place} cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current active:underline`}
           onClick={(event) => onOpen(id, event)}
         >
           {PLACES[id].name}

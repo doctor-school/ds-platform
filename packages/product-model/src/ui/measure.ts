@@ -65,6 +65,20 @@ const withShadow = (box: Box): Box => ({
 });
 const CARD_SHADOW = 6;
 
+/** The same to a pixel: a smaller change is not worth stopping the camera. */
 export function sameLayout(a: Layout | null, b: Layout): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  if (!a || a.obstacles.length !== b.obstacles.length) return false;
+  const [before, after] = [lengths(a), lengths(b)];
+  return before.every((length, at) => Math.abs(length - after[at]!) < 1);
 }
+
+const lengths = ({ boxes, obstacles }: Layout): number[] => [
+  boxes.width,
+  boxes.height,
+  ...obstacles.flatMap(({ left, top, right, bottom }) => [
+    left,
+    top,
+    right,
+    bottom,
+  ]),
+];

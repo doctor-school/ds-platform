@@ -1031,7 +1031,11 @@
         "packages/product-model/src/ui/model-labels.tsx",
         "packages/product-model/src/ui/model-card.tsx",
         "packages/product-model/src/ui/view-switcher.tsx",
-        "packages/product-model/src/ui/model-story.tsx"
+        "packages/product-model/src/ui/model-story.tsx",
+        "packages/product-model/src/ui/measure.ts",
+        "packages/product-model/src/ui/name-tags.ts",
+        "packages/product-model/src/ui/use-gestures.ts",
+        "packages/product-model/src/ui/use-scene.ts"
       ],
       "states": ["whole", "case", "role", "place", "text"],
       "approvalProvenance": [

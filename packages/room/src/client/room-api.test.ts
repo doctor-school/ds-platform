@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createBrowserRoomApi, RoomApiError } from "./room-api";
+import {
+  createBrowserRoomApi,
+  provesRoomClosed,
+  RoomApiError,
+} from "./room-api";
 
 /**
  * 006 D6a — `createBrowserRoomApi` is the single home of every browser call the
@@ -27,6 +31,15 @@ const GRANT = {
     staffChannel: null,
     selfTag: "A1B2C3D4",
   },
+};
+
+const POLL_ID = "11111111-1111-4111-8111-111111111111";
+const OPTION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const OTHER_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const VOTE = {
+  pollId: POLL_ID,
+  optionIds: [OPTION_ID],
+  key: "99999999-9999-4999-8999-999999999999",
 };
 
 function fetchDouble(status: number, body?: unknown): ReturnType<typeof vi.fn> {
@@ -104,7 +117,9 @@ describe("006 createBrowserRoomApi — the room's browser transport", () => {
     await room.sendHeartbeat();
     await room.refreshChatToken();
     await room.setDisplayName("Иван");
-    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    await room.readPoll().catch(() => {});
+    await room.castPollVote(VOTE);
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
     for (const call of fetchImpl.mock.calls as [string, RequestInit][]) {
       const [url, init] = call;
       expect(url.startsWith("/v1/")).toBe(true);
@@ -155,6 +170,108 @@ describe("006 createBrowserRoomApi — the room's browser transport", () => {
     await expect(api(unparsable).sendHeartbeat()).rejects.toMatchObject({
       status: 409,
       state: undefined,
+    });
+  });
+});
+
+describe("052 createBrowserRoomApi — the poll", () => {
+  const results = {
+    asOf: "2026-12-25T10:00:00.000Z",
+    percents: [{ optionId: OPTION_ID, percent: 100 }],
+    voters: null,
+  };
+  const current = {
+    version: 1,
+    serverNow: "2026-12-25T10:00:00.000Z",
+    poll: null,
+    ownVote: null,
+    results: null,
+  };
+
+  it("052 EARS-5: the read is GET /v1/events/:slug/poll, checked against the contract", async () => {
+    const fetchImpl = fetchDouble(200, current);
+    await expect(api(fetchImpl).readPoll()).resolves.toEqual(current);
+    const [url, init] = callAt(fetchImpl, 0);
+    expect(url).toBe("/v1/events/seed-005-live/poll");
+    expect(init.method).toBeUndefined();
+    // A read that hangs would keep the room waiting for good.
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    await expect(api(fetchDouble(200, {})).readPoll()).rejects.toThrow();
+  });
+
+  it("052 EARS-5: a read refused after the end of the event carries its state", async () => {
+    const refused = api(fetchDouble(409, { message: "x", state: "ended" }));
+    const error: unknown = await refused.readPoll().catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 409, state: "ended" });
+    expect(provesRoomClosed(error)).toBe(true);
+    for (const [status, body] of [
+      [409, { state: "live" }],
+      [403, {}],
+      [500, {}],
+    ] as const) {
+      const other: unknown = await api(fetchDouble(status, body))
+        .readPoll()
+        .catch((e: unknown) => e);
+      expect(provesRoomClosed(other)).toBe(false);
+    }
+  });
+
+  it("052 EARS-6: a vote is POST …/polls/:pollId/vote with the caller's key", async () => {
+    const ack = { ownVote: { optionIds: [OPTION_ID] }, results };
+    const fetchImpl = fetchDouble(200, ack);
+    await expect(api(fetchImpl).castPollVote(VOTE)).resolves.toEqual({
+      kind: "accepted",
+      ...ack,
+    });
+    const [url, init] = callAt(fetchImpl, 0);
+    expect(url).toBe(`/v1/events/seed-005-live/polls/${POLL_ID}/vote`);
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({ "idempotency-key": VOTE.key });
+    expect(init.body).toBe(JSON.stringify({ optionIds: [OPTION_ID] }));
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("052 EARS-6: another choice refused brings the stored vote, a closed poll its own outcome", async () => {
+    const stored = { ownVote: { optionIds: [OTHER_ID] }, results };
+    await expect(
+      api(
+        fetchDouble(409, { code: "already-voted", message: "x", ...stored }),
+      ).castPollVote(VOTE),
+    ).resolves.toEqual({ kind: "already-voted", ...stored });
+    await expect(
+      api(
+        fetchDouble(409, { code: "poll-closed", message: "x" }),
+      ).castPollVote(VOTE),
+    ).resolves.toEqual({ kind: "poll-closed" });
+  });
+
+  it.each<[string, number, unknown]>([
+    ["a 500", 500, {}],
+    ["a 503 that is not JSON", 503, new SyntaxError("not json")],
+    ["a request in progress", 409, { code: "IDEMPOTENCY_REQUEST_IN_PROGRESS", message: "x" }],
+    ["a refusal of the gate", 401, { message: "x" }],
+    ["a lost registration", 403, { message: "x" }],
+    ["too many requests", 429, { message: "x" }],
+    ["an invalid choice", 400, { code: "invalid-choice", message: "x" }],
+    ["a 200 with another body", 200, {}],
+    ["an already-voted without the vote", 409, { code: "already-voted", message: "x" }],
+    ["a poll-closed from a failing server", 502, { code: "poll-closed", message: "x" }],
+  ])("052 EARS-6: %s does not confirm the vote and does not refuse it", async (_name, status, body) => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: status < 300,
+      status,
+      json: () =>
+        body instanceof Error ? Promise.reject(body) : Promise.resolve(body),
+    });
+    await expect(api(fetchImpl).castPollVote(VOTE)).resolves.toEqual({
+      kind: "unconfirmed",
+    });
+  });
+
+  it("052 EARS-6: a vote without an answer is not confirmed", async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(api(fetchImpl).castPollVote(VOTE)).resolves.toEqual({
+      kind: "unconfirmed",
     });
   });
 });

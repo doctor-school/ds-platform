@@ -17,6 +17,11 @@ export { RoomChat, type RoomChatCopy } from "./room-chat";
 export { RoomHeaderBar, type RoomHeaderBarProps } from "./room-header-bar";
 export { RoomPoll, RoomPollAnnouncer, type RoomPollProps } from "./room-poll";
 export {
+  RoomPollProvider,
+  useRoomPoll,
+  type RoomPollContextValue,
+} from "./room-poll-provider";
+export {
   BroadcastPill,
   PresenceCount,
   RoomPresenceProvider,

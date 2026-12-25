@@ -23,18 +23,28 @@ export interface RoomPollResults {
   voters: number | null;
 }
 
+/** The room copy the poll speaks with. */
+export type RoomPollTexts = Pick<
+  RoomCopy,
+  "poll" | "pollVoters" | "pollTimeLeft" | "pollOpened"
+>;
+
 export type RoomPollState =
   /** Not voted; `selected` is the choice so far. */
   | { phase: "open"; selected: readonly string[] }
-  | { phase: "sending"; selected: readonly string[] }
+  /** `closed`: the poll closed before this vote was answered. */
+  | { phase: "sending"; selected: readonly string[]; closed?: boolean }
   /** The server did not answer: the vote may or may not be stored. */
-  | { phase: "unconfirmed"; selected: readonly string[] }
+  | { phase: "unconfirmed"; selected: readonly string[]; closed?: boolean }
   /** Opened again, and it is not known yet whether this viewer has voted. */
   | { phase: "checking" }
   | { phase: "voted"; own: readonly string[]; results: RoomPollResults }
   /** Another choice was refused; `own` is the stored one. */
   | { phase: "refused"; own: readonly string[]; results: RoomPollResults }
-  /** `results` is `null` in a closed poll that nobody answered. */
+  /**
+   * `results` is `null` in a closed poll that nobody answered, `undefined` while
+   * the results are not known yet.
+   */
   | {
       phase: "closed";
       vote: "counted";
@@ -43,9 +53,12 @@ export type RoomPollState =
     }
   | {
       phase: "closed";
-      /** `refused`: this viewer's vote came after the closing. */
-      vote: "none" | "refused";
-      results: RoomPollResults | null;
+      /**
+       * `refused`: this viewer's vote came after the closing. `unknown`: whether
+       * this viewer has voted is not known yet, so the room says nothing of it.
+       */
+      vote: "none" | "refused" | "unknown";
+      results: RoomPollResults | null | undefined;
     };
 
 export interface RoomPollView {
@@ -59,29 +72,36 @@ export interface RoomPollView {
   state: RoomPollState;
 }
 
+export function isRoomPollClosed(state: RoomPollState): boolean {
+  return (
+    state.phase === "closed" || ("closed" in state && state.closed === true)
+  );
+}
+
 /** The layout's poll slot without its content — the wording rules of the canvas. */
 export function roomPollSlot(
   state: RoomPollState,
-  copy: RoomCopy,
+  copy: RoomPollTexts,
 ): Omit<WebinarRoomPollSlot, "content"> {
   const { poll: text } = copy;
-  const open = state.phase !== "closed";
+  const open = !isRoomPollClosed(state);
   const awaitsAnswer =
     state.phase === "open" ||
     state.phase === "unconfirmed" ||
     state.phase === "checking";
-  const hasResults = "results" in state && state.results !== null;
+  const hasResults = "results" in state && Boolean(state.results);
   return {
     tabLabel: text.tab,
     openLabel: text.tabOpen,
     open,
     awaitsAnswer,
     noticeText: open ? text.live : text.closed,
-    noticeAction: awaitsAnswer
-      ? text.answer
-      : hasResults
-        ? text.showResults
-        : text.showPoll,
+    noticeAction:
+      awaitsAnswer && open
+        ? text.answer
+        : hasResults
+          ? text.showResults
+          : text.showPoll,
   };
 }
 
@@ -93,7 +113,7 @@ export function roomPollSlot(
 export function roomPollAnnouncement(
   prev: RoomPollView | null,
   next: RoomPollView | null,
-  copy: RoomCopy,
+  copy: RoomPollTexts,
 ): string | null {
   const { poll: text } = copy;
   if (next === null) return prev === null ? null : "";
@@ -102,11 +122,14 @@ export function roomPollAnnouncement(
     // An entry into a poll already answered or closed is not news.
     return state.phase === "open" ? copy.pollOpened(next.question) : "";
   }
-  if (state.phase === prev.state.phase) return null;
-  if (state.phase === "closed") {
-    return state.vote === "refused" ? text.notCounted : text.closed;
+  const closed = isRoomPollClosed(state);
+  const wasClosed = isRoomPollClosed(prev.state);
+  if (state.phase === prev.state.phase && closed === wasClosed) return null;
+  if (state.phase === "closed" && state.vote === "refused") {
+    return text.notCounted;
   }
-  if (prev.state.phase === "closed") return text.reopened;
+  if (closed && !wasClosed) return text.closed;
+  if (!closed && wasClosed) return text.reopened;
   switch (state.phase) {
     case "sending":
       // Emptied, or a second failure in the same words would stay silent.
@@ -115,6 +138,9 @@ export function roomPollAnnouncement(
       return text.unconfirmed;
     case "refused":
       return text.refused;
+    case "closed":
+      // Closed before: the vote on its way then has been answered now.
+      return state.vote === "counted" ? text.accepted : null;
     case "voted":
       // Out of `checking` the vote is an old one, found again.
       return prev.state.phase === "checking" ? null : text.accepted;

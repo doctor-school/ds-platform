@@ -36,8 +36,10 @@ export {
   type RoomPollOption,
   type RoomPollResults,
   type RoomPollState,
+  type RoomPollTexts,
   type RoomPollView,
 } from "./model/room-poll";
+export type { RoomPollVoteOutcome } from "./model/room-poll-model";
 
 // Client — "use client" hooks and the browser transport.
 export {

@@ -40,6 +40,10 @@ function makeApi(overrides: Partial<BrowserRoomApi> = {}): BrowserRoomApi {
     sendHeartbeat: vi.fn(async () => ({})),
     refreshChatToken: vi.fn(async () => "token"),
     setDisplayName: vi.fn(async () => {}),
+    readPoll: vi.fn(async () => {
+      throw new Error("not used");
+    }),
+    castPollVote: vi.fn(async () => ({ kind: "unconfirmed" as const })),
     ...overrides,
   };
 }

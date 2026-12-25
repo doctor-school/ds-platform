@@ -1,0 +1,449 @@
+import type {
+  CurrentEventPoll,
+  EventPollView,
+  RoomConfig,
+  RoomPollStateMessage,
+} from "@ds/schemas";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { roomCopyRu } from "./copy/room-copy-ru";
+import { RoomShell } from "./room-shell";
+
+// 052 EARS-5 / 6 / 8 / 10 / 11 — the poll in the mounted room: only the network, the
+// live channel and the clock are doubles.
+
+const sdk = vi.hoisted(() => ({
+  connections: 0,
+  handlers: new Map<string, Set<(ctx: unknown) => void>>(),
+}));
+
+vi.mock("centrifuge", () => ({
+  Centrifuge: class {
+    constructor() {
+      sdk.connections += 1;
+    }
+    on(event: string, handler: (ctx: unknown) => void): void {
+      const set = sdk.handlers.get(event) ?? new Set();
+      sdk.handlers.set(event, set.add(handler));
+    }
+    removeListener(event: string, handler: (ctx: unknown) => void): void {
+      sdk.handlers.get(event)?.delete(handler);
+    }
+    connect(): void {}
+    disconnect(): void {}
+    history(): Promise<{ publications: unknown[] }> {
+      return Promise.resolve({ publications: [] });
+    }
+  },
+}));
+
+const copy = roomCopyRu({ brandHome: "На главную" });
+const text = copy.poll;
+const CHANNEL = "room:event:1";
+const NOW = Date.parse("2026-12-25T10:00:00.000Z");
+const P1 = "11111111-1111-4111-8111-111111111111";
+const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+const poll = (state: "open" | "closed"): EventPollView => ({
+  id: P1,
+  question: "Какой метод вы выбираете?",
+  kind: "single",
+  state,
+  options: [
+    { id: A, label: "Открытая пластика" },
+    { id: B, label: "Малоинвазивная пластика" },
+  ],
+  openedAt: "2026-12-25T09:58:00.000Z",
+  closesAt: null,
+  closedAt: state === "closed" ? "2026-12-25T10:00:00.000Z" : null,
+});
+const results = {
+  asOf: "2026-12-25T10:00:01.000Z",
+  percents: [
+    { optionId: A, percent: 40 },
+    { optionId: B, percent: 60 },
+  ],
+  voters: 10,
+};
+const NO_POLL: CurrentEventPoll = {
+  version: 0,
+  serverNow: new Date(NOW).toISOString(),
+  poll: null,
+  ownVote: null,
+  results: null,
+};
+const OPEN = { ...NO_POLL, version: 1, poll: poll("open") };
+const CLOSED = { ...NO_POLL, version: 2, poll: poll("closed"), results };
+
+const news = (
+  version: number,
+  state: "open" | "closed",
+  openedBefore = state === "closed",
+): RoomPollStateMessage => ({
+  type: "poll-state",
+  version,
+  serverNow: new Date(NOW).toISOString(),
+  poll: poll(state),
+  openedBefore,
+  results: state === "closed" ? results : null,
+});
+
+type Answer = { status: number; body: unknown } | "no answer";
+const ok = (body: unknown): Answer => ({ status: 200, body });
+
+/** What the server answers now; a test changes it as the event goes on. */
+let server: { poll: Answer; vote: Answer; heartbeat: Answer };
+let calls: { url: string; init: RequestInit }[];
+const sent = (part: string) => calls.filter(({ url }) => url.endsWith(part));
+const reads = () => sent("/poll").length;
+
+const config = {
+  presenceCount: 3,
+  liveAt: null,
+  heartbeatIntervalSeconds: 600,
+  stream: { provider: "vk", embedRef: "abc123" },
+  chat: {
+    url: "wss://rt.example/connection/websocket",
+    token: "token",
+    channel: CHANNEL,
+    staffChannel: null,
+    selfTag: "A1",
+  },
+} as unknown as RoomConfig;
+
+/** Moves the clock and lets the answers of the network land. */
+const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+async function enter(over: Partial<RoomConfig> = {}) {
+  const view = render(
+    <RoomShell
+      slug="hsn"
+      config={{ ...config, ...over }}
+      context={{ school: "Школа", title: "Эфир", speakers: "Иван Петров" }}
+      startsAt="2026-12-25T09:50:00.000Z"
+      startTime="12:50 МСК"
+      renderedAt="2026-12-25T10:00:00.000Z"
+      displayName="Иван Петров"
+      copy={copy}
+      routes={{ brandHome: "/", eventPage: "/e", accountEvents: "/a" }}
+    />,
+  );
+  await pass();
+  return view;
+}
+
+function publish(data: unknown): void {
+  act(() => {
+    for (const handler of sdk.handlers.get("publication") ?? [])
+      handler({ channel: CHANNEL, data });
+  });
+}
+
+function showTab(hidden: boolean): void {
+  Object.defineProperty(document, "hidden", {
+    configurable: true,
+    value: hidden,
+  });
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
+const tab = () =>
+  screen.queryByRole("button", { name: new RegExp(`^${text.tab}(,|$)`, "u") });
+const openTab = () => fireEvent.click(tab()!);
+const chatTab = () =>
+  fireEvent.click(screen.getByRole("button", { name: copy.chatTab }));
+const block = () => screen.getByTestId("room-poll");
+const button = (name: string) => screen.getByRole("button", { name });
+const option = (name: RegExp) => screen.getByRole("radio", { name });
+const announcer = (container: HTMLElement) =>
+  container.querySelector("p[role=status].sr-only");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  // The longest of every random delay.
+  vi.spyOn(Math, "random").mockReturnValue(1);
+  sdk.connections = 0;
+  sdk.handlers.clear();
+  calls = [];
+  server = { poll: ok(NO_POLL), vote: "no answer", heartbeat: ok({}) };
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, init });
+      const answer = url.endsWith("/poll")
+        ? server.poll
+        : url.endsWith("/vote")
+          ? server.vote
+          : url.endsWith("/heartbeat")
+            ? server.heartbeat
+            : ok({});
+      if (answer === "no answer") throw new TypeError("Failed to fetch");
+      return {
+        ok: answer.status < 300,
+        status: answer.status,
+        json: async () => answer.body,
+      } as unknown as Response;
+    }),
+  );
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(document, "hidden");
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("052 the room without a poll", () => {
+  it("052 EARS-5: no poll, no tab and no line — the region that will speak is there", async () => {
+    const { container } = await enter();
+    expect(reads()).toBe(1);
+    expect(tab()).toBeNull();
+    expect(screen.queryByTestId("room-poll-notice")).toBeNull();
+    expect(announcer(container)).toHaveTextContent("");
+  });
+
+  it("052 EARS-10: a failed read leaves the player and the chat as they are", async () => {
+    server.poll = { status: 500, body: {} };
+    const { container } = await enter();
+    expect(tab()).toBeNull();
+    expect(container.querySelector("iframe")).not.toBeNull();
+    expect(screen.getByLabelText(copy.composerPlaceholder)).toBeEnabled();
+  });
+});
+
+describe("052 the news of a poll", () => {
+  it("052 EARS-5: a late viewer finds the open poll on entry", async () => {
+    server.poll = ok(OPEN);
+    await enter();
+    expect(screen.getByTestId("room-poll-notice")).toBeInTheDocument();
+    openTab();
+    expect(block()).toHaveTextContent("Какой метод вы выбираете?");
+  });
+
+  it("052 EARS-5: a first opening comes with its message, and no room reads", async () => {
+    await enter();
+    publish(news(1, "open"));
+    expect(tab()).not.toBeNull();
+    openTab();
+    expect(option(/Открытая/)).toBeEnabled();
+    await pass(60_000);
+    expect(reads()).toBe(1);
+  });
+
+  it("052 EARS-10: the room reads again when the viewer returns to it", async () => {
+    await enter();
+    showTab(true);
+    await pass(1_000);
+    expect(reads()).toBe(1);
+    server.poll = ok(OPEN);
+    showTab(false);
+    await pass();
+    expect(reads()).toBe(2);
+    expect(tab()).not.toBeNull();
+  });
+
+  it("052 EARS-10: opened again, the own vote is read within 3 seconds, and the form waits for it", async () => {
+    server.poll = ok(CLOSED);
+    await enter();
+    publish(news(3, "open", true));
+    openTab();
+    expect(block()).toHaveTextContent(text.checking);
+    expect(screen.queryByRole("radio")).toBeNull();
+    server.poll = ok({ ...OPEN, version: 3 });
+    await pass(2_900);
+    expect(reads()).toBe(1);
+    await pass(100);
+    expect(reads()).toBe(2);
+    expect(option(/Открытая/)).toBeEnabled();
+  });
+
+  it("052 EARS-10: closed, the own vote is read within 10 seconds, and the room does not guess it", async () => {
+    server.poll = ok(OPEN);
+    await enter();
+    openTab();
+    server.poll = ok(CLOSED);
+    publish(news(2, "closed"));
+    expect(block()).toHaveTextContent("60%");
+    await pass(9_900);
+    expect(reads()).toBe(1);
+    expect(block()).not.toHaveTextContent(text.notVoted);
+    await pass(100);
+    expect(block()).toHaveTextContent(text.notVoted);
+    await pass(60_000);
+    expect(reads()).toBe(2);
+  });
+
+  it("052 EARS-10: such a read that fails is repeated until it is answered", async () => {
+    server.poll = ok(CLOSED);
+    await enter();
+    publish(news(3, "open", true));
+    openTab();
+    server.poll = { status: 503, body: {} };
+    await pass(3_000);
+    expect(reads()).toBe(2);
+    await pass(100);
+    expect(reads()).toBe(2);
+    await pass(3_000);
+    expect(reads()).toBe(3);
+    server.poll = ok({ ...OPEN, version: 3 });
+    await pass(30_000);
+    expect(option(/Открытая/)).toBeEnabled();
+    const settled = reads();
+    await pass(120_000);
+    expect(reads()).toBe(settled);
+  });
+
+  it("052 EARS-10: without a live channel the reads alone carry the poll and the vote", async () => {
+    server.poll = ok(OPEN);
+    await enter({ chat: null });
+    expect(sdk.connections).toBe(0);
+    openTab();
+    fireEvent.click(option(/Малоинвазивная/));
+    server.vote = ok({ ownVote: { optionIds: [B] }, results });
+    fireEvent.click(button(text.submit));
+    await pass();
+    expect(block()).toHaveTextContent(text.accepted);
+  });
+});
+
+describe("052 voting in the room", () => {
+  const key = (n: number) =>
+    new Headers(sent("/vote")[n]!.init.headers).get("idempotency-key");
+
+  it("052 EARS-6: the choice and an unconfirmed vote survive the tabs and the folded column; the repeat is the same request", async () => {
+    server.poll = ok(OPEN);
+    await enter();
+    openTab();
+    fireEvent.click(option(/Малоинвазивная/));
+    chatTab();
+    openTab();
+    expect(option(/Малоинвазивная/)).toBeChecked();
+    fireEvent.click(button(text.submit));
+    fireEvent.click(button(copy.chatCollapse));
+    await pass();
+    fireEvent.click(button(copy.chatExpand));
+    expect(block()).toHaveTextContent(text.unconfirmed);
+    expect(option(/Малоинвазивная/)).toBeChecked();
+
+    server.vote = ok({ ownVote: { optionIds: [B] }, results });
+    fireEvent.click(button(text.retry));
+    await pass();
+    expect(block()).toHaveTextContent(text.accepted);
+    expect(sent("/vote")).toHaveLength(2);
+    expect(key(0)).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(key(1)).toBe(key(0));
+    expect(sent("/vote")[1]!.init.body).toBe(sent("/vote")[0]!.init.body);
+  });
+
+  it("052 EARS-6: a vote that came too late is not accepted, and the results of the closing are read", async () => {
+    server.poll = ok(OPEN);
+    await enter({ chat: null });
+    openTab();
+    fireEvent.click(option(/Открытая/));
+    server.vote = { status: 409, body: { code: "poll-closed", message: "x" } };
+    server.poll = ok(CLOSED);
+    fireEvent.click(button(text.submit));
+    await pass();
+    await pass();
+    expect(block()).toHaveTextContent(text.notCounted);
+    expect(block()).toHaveTextContent("60%");
+    expect(block()).not.toHaveTextContent(text.notVoted);
+  });
+});
+
+describe("052 the poll beside the chat", () => {
+  it("052 EARS-10: the chat takes no poll message, the poll no chat message, over one connection", async () => {
+    await enter();
+    fireEvent.click(button(copy.chatCollapse));
+    publish(news(1, "open"));
+    publish({ type: "poll-results", pollId: P1 });
+    expect(screen.queryByTestId("room-chat-message")).toBeNull();
+    expect(screen.queryByText(copy.chatUnread(1))).toBeNull();
+    fireEvent.click(button(copy.chatExpand));
+    openTab();
+    const before = block().textContent;
+    publish({
+      id: "6f9b2f1e-8f1a-4b7e-9c3d-2a1b3c4d5e6f",
+      authorTag: "B2",
+      text: "Коллеги, добрый день",
+      at: "2026-12-25T10:00:00.000Z",
+    });
+    expect(screen.getAllByTestId("room-chat-message")).toHaveLength(1);
+    expect(block().textContent).toBe(before);
+    expect(sdk.connections).toBe(1);
+  });
+
+  it("052 EARS-11: a poll that opens and closes leaves the typing and the focus in the chat", async () => {
+    await enter();
+    const composer = screen.getByLabelText(copy.composerPlaceholder);
+    act(() => composer.focus());
+    fireEvent.change(composer, { target: { value: "Пишу" } });
+    publish(news(1, "open"));
+    publish(news(2, "closed"));
+    await pass(10_000);
+    expect(composer).toHaveFocus();
+    expect(composer).toHaveValue("Пишу");
+    expect(composer).toBeVisible();
+  });
+
+  it("052 EARS-11: the region that speaks is one element from the entry to the end", async () => {
+    const { container } = await enter();
+    const region = announcer(container);
+    publish(news(1, "open"));
+    expect(region).toHaveTextContent(copy.pollOpened(poll("open").question));
+    openTab();
+    publish(news(2, "closed"));
+    expect(region).toHaveTextContent(text.closed);
+    expect(announcer(container)).toBe(region);
+  });
+});
+
+describe("052 the end of the broadcast", () => {
+  const ended: Answer = {
+    status: 409,
+    body: { message: "not live", state: "ended" },
+  };
+
+  it("052 EARS-5: the poll leaves the room with the end card, and nothing reads it any more", async () => {
+    server.poll = ok(CLOSED);
+    const { container } = await enter({ heartbeatIntervalSeconds: 5 });
+    publish(news(3, "open", true));
+    openTab();
+    const region = announcer(container);
+    server.poll = "no answer";
+    await pass(3_000);
+    server.heartbeat = ended;
+    await pass(2_000);
+    expect(screen.getByTestId("room-player-ended")).toBeInTheDocument();
+    expect(tab()).toBeNull();
+    expect(screen.queryByTestId("room-poll")).toBeNull();
+    expect(announcer(container)).toBe(region);
+    const before = reads();
+    showTab(true);
+    showTab(false);
+    publish(news(5, "open", true));
+    await pass(120_000);
+    expect(reads()).toBe(before);
+    expect(tab()).toBeNull();
+  });
+
+  it("052 EARS-5: a read refused because the event has ended ends the room, as a refused heartbeat does", async () => {
+    server.poll = ended;
+    await enter();
+    expect(screen.getByTestId("room-player-ended")).toBeInTheDocument();
+  });
+});

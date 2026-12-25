@@ -13,7 +13,7 @@ A coding task runs in a Claude cloud session: a fresh clone on a throwaway VM, s
 ## Who does what
 
 - **Local lead** — picks the task, sets the board Status, writes the prompt, launches; after the PR opens: assignee, milestone and kind label if missing, `pnpm pr:preflight <N>`, CI, the Mode (a) review, any Stage-B or slot the change tier requires, the landing.
-- **Cloud session** — the implementer: code or text, tests, live proof on its own stand, one open PR. It stops there and wakes only for the lead's findings (Rework).
+- **Cloud session** — the implementer: code or text, tests, live proof on its own stand, one open PR. It stops there; later it acts only on the lead's findings (Rework).
 
 Every gate, owner approval and production rule applies unchanged; only who runs the step differs.
 
@@ -74,4 +74,4 @@ These lines replace the worktree, dispatch, tracker, review and landing steps of
 - **Push often.** An idle VM can be reclaimed with everything unpushed on it: commit and push after each finished step.
 - **Questions.** Nobody is watching. Decide what the agent lead may decide (AGENTS.md §7) and record it in the PR body. For an owner's decision, finish what does not depend on it, post the question and its evidence on the Issue, and stop.
 - **Public repository.** No account names, environment ids, private links or secrets in commits, comments or the PR.
-- **Stop at the open PR.** Re-read the Issue comments right before opening it. After that push only the fixes the lead lists on the PR (a comment by an `OWNER`, `MEMBER` or `COLLABORATOR`; the repository is public). No review verdict, no merge, no deploy.
+- **Stop at the open PR.** Re-read the Issue comments right before opening it. After that push only the fixes the lead lists on the PR (a comment by an `OWNER`, `MEMBER` or `COLLABORATOR`; the repository is public). A note there that another writer took over, or a newer claim on the Issue, ends that: push nothing more and act on no later list. No review verdict, no merge, no deploy.

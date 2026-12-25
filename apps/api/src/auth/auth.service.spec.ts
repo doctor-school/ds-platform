@@ -56,6 +56,11 @@ const CONFIRMED_ROW = {
   phoneVerified: false,
 };
 
+/** The mirror finds a row: a first confirmation has nothing to write before it. */
+const HAS_ROW = {
+  findRoleBySub: () => Promise.resolve("doctor_guest"),
+};
+
 /** Minimal IdpClient whose createUser always rejects with `err`; anything else throws if hit. */
 function createUserRejectingIdp(err: Error): IdpClient {
   const base = new FakeIdpClient() as unknown as IdpClient;
@@ -460,7 +465,7 @@ describe("AuthService.resetCompleteStep — auto-login (#221, EARS-12)", () => {
       new InMemoryLoginHandoffStore(),
       // EARS-35 (#1131): a completed reset now marks the email verified, mirroring
       // the flip onto the users row — so the reset path DOES touch the mirror.
-      { markEmailVerified: () => Promise.resolve() } as never,
+      { markEmailVerified: () => Promise.resolve(), ...HAS_ROW } as never,
       sessions,
       {} as never, // smsBudget — unused on the reset path
       noPhones(idp, audit),
@@ -584,7 +589,12 @@ describe("AuthService.resetCompleteStep — auto-login (#221, EARS-12)", () => {
       .resetCompleteStep(email, "  482916  ", newPassword, unreached)
       .catch(() => undefined);
 
-    expect(spy).toHaveBeenCalledWith(email, "482916", newPassword);
+    expect(spy).toHaveBeenCalledWith(
+      email,
+      "482916",
+      newPassword,
+      expect.any(Function),
+    );
   });
 
   it("EARS-12: a reset code that is not six digits is the generic 400 and never reaches the IdP (#2636)", async () => {
@@ -679,7 +689,7 @@ describe("AuthService.resendEmailVerification — enumeration-safe (#319, EARS-2
     ]);
     // The armed challenge accepts the fresh code: the submission signs in.
     await expect(
-      idp.submitEmailCode(email, FAKE_VALID_CODE),
+      idp.submitEmailCode(email, FAKE_VALID_CODE, () => Promise.resolve()),
     ).resolves.toMatchObject({ verifiedNow: false });
   });
 });
@@ -933,7 +943,12 @@ describe("AuthService code submission — six-digit codes (#1109, #2636, EARS-3/
       .verifyStep({ email: "u@ds.test", code: "  482916  " }, unreached)
       .catch(() => undefined);
 
-    expect(spy).toHaveBeenCalledWith("u@ds.test", "482916", undefined);
+    expect(spy).toHaveBeenCalledWith(
+      "u@ds.test",
+      "482916",
+      expect.any(Function),
+      undefined,
+    );
   });
 
   it("EARS-41: a code with letters is refused before the IdP on /verify and /login/otp email (#2636)", async () => {
@@ -1205,6 +1220,7 @@ describe("AuthService.resetCompleteStep — proof-of-mailbox email verify (003 E
     const sessions = new SessionService(store, audit);
     const mirrorFlips: string[] = [];
     const mirror = {
+      ...HAS_ROW,
       markEmailVerified: (sub: string) => {
         mirrorFlips.push(sub);
         return Promise.resolve();
@@ -1408,6 +1424,7 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
     const flips: string[] = [];
     const rows = new InMemoryPhoneMirror();
     const mirror = {
+      ...HAS_ROW,
       markEmailVerified: (sub: string) => {
         flips.push(sub);
         return Promise.resolve();

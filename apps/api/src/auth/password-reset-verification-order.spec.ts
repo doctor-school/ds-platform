@@ -33,7 +33,10 @@ it("EARS-35: verifies a proven reset before an OIDC exchange that refuses an unv
     new InMemoryRegisterNoticeThrottle("test-pepper"),
     SyntheticSuppression.disabled(),
     new InMemoryLoginHandoffStore(),
-    { markEmailVerified: mirrorFlip } as never,
+    {
+      markEmailVerified: mirrorFlip,
+      findRoleBySub: () => Promise.resolve("doctor_guest"),
+    } as never,
     sessions,
     unused as never,
     new SignInPhone(idp, new InMemoryPhoneMirror(), audit),

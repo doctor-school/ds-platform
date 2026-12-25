@@ -301,7 +301,9 @@ describe.skipIf(!LIVE_IDP)("Zitadel email verification (integration)", () => {
       expect(mail, "sign-in mail should be delivered to Mailpit").toBeTruthy();
       expect(mail!.Text).toContain("Код действует 1 час");
       const code = mail!.Subject.slice(0, 6);
-      result = await client.submitEmailCode(email, code);
+      result = await client.submitEmailCode(email, code, () =>
+        Promise.resolve(),
+      );
       if (!result) await sleep(2000);
     }
 
@@ -316,7 +318,10 @@ describe.skipIf(!LIVE_IDP)("Zitadel email verification (integration)", () => {
 
   it("003 EARS-41: the code check reads a mirror-registered subject by id, never through the lagging user search (#3525)", async () => {
     const email = newEmail();
-    const created = await client.createUser({ email, password: livePassword() });
+    const created = await client.createUser({
+      email,
+      password: livePassword(),
+    });
     expect(created.alreadyExisted).toBe(false);
     // Let the create-side code generation settle (see EARS-3 above).
     await sleep(3000);
@@ -336,9 +341,7 @@ describe.skipIf(!LIVE_IDP)("Zitadel email verification (integration)", () => {
       fetchImpl: recording,
       registeredEmails: {
         subjectFor: (address) =>
-          Promise.resolve(
-            address.toLowerCase() === email ? created.sub : null,
-          ),
+          Promise.resolve(address.toLowerCase() === email ? created.sub : null),
       },
     });
 
@@ -362,6 +365,7 @@ describe.skipIf(!LIVE_IDP)("Zitadel email verification (integration)", () => {
       result = await mirrored.submitEmailCode(
         email.toUpperCase(),
         mail!.Subject.slice(0, 6),
+        () => Promise.resolve(),
         { password: livePassword() },
       );
       if (!result) await sleep(2000);

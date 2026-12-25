@@ -7,6 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { Logger } from "@nestjs/common";
 import type pg from "pg";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import {
@@ -519,16 +520,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     // The confirmation of these accounts is not finished: the IdP holds the
-    // address confirmed, the active `users` row does not.
+    // address confirmed, the `users` row does not.
     const unfinished = {
       "a row without the confirmation": (sub: string) => {
         idp.setIdentity(sub, { emailVerified: true });
         return Promise.resolve();
       },
-      "no active row": async (sub: string) => {
+      "an inactive row without it": async (sub: string) => {
         idp.setIdentity(sub, { emailVerified: true });
         await pool.query(
-          "update users set deactivated_at = now(), email_verified = true where zitadel_sub = $1",
+          "update users set deactivated_at = now() where zitadel_sub = $1",
           [sub],
         );
       },
@@ -644,6 +645,122 @@ describe.skipIf(!process.env.DATABASE_URL)(
           phone_verified: false,
           email_verified: true,
         });
+      },
+    );
+
+    const byColdCode = async (email: string) => {
+      await idp.requestEmailLoginCode(email);
+      return hostLogin(h.app, new Jar(), email, { code: FAKE_VALID_CODE });
+    };
+
+    it.each(["password", "code"] as const)(
+      "EARS-41: when the IdP holds the e-mail confirmed and the account has no row, a sign-in by %s shall keep the password and the phone, and the sync shall add the row as the IdP holds it",
+      async (by) => {
+        const { email, sub } = await unconfirmed(`restored-${by}`);
+        const phone = await withPhone(sub);
+        idp.setIdentity(sub, { emailVerified: true });
+        await deleteUserFixture(pool, "email", email);
+
+        const res =
+          by === "password"
+            ? await hostLogin(h.app, new Jar(), email, { password: PASSWORD })
+            : await byColdCode(email);
+        expect(res.statusCode, res.body).toBe(200);
+        expect(res.json()).toMatchObject({ status: "redirect" });
+        expect(idp.signInMethods(sub)).toEqual(["password", `phone:${phone}`]);
+        await h.app.get(ReconcileService).sweep();
+        expect(await mirrored(sub)).toEqual({
+          phone,
+          phone_verified: true,
+          email_verified: true,
+        });
+        expect(await passwordWorks(email)).toBe(true);
+      },
+    );
+
+    it.each([
+      ["code", "with"],
+      ["code", "without"],
+      ["reset", "without"],
+    ] as const)(
+      "EARS-41: when a first confirmation by %s of an account without a row stops half-way, the sync shall not finish it, and the next code %s the current password shall",
+      async (by, proof) => {
+        const { email, sub } = await unconfirmed(`rowless-${by}-${proof}`);
+        const phone = await withPhone(sub);
+        await deleteUserFixture(pool, "email", email);
+        const revocation = vi
+          .spyOn(
+            h.app.get(SessionService),
+            by === "code" ? "revokeAllBeforeVerification" : "revokeAllForSub",
+          )
+          .mockRejectedValue(new Error("session store down"));
+        if (by === "reset")
+          vi.spyOn(idp, "removePhone").mockImplementation(down);
+        const stopped =
+          by === "reset"
+            ? await reset(email)
+            : proof === "with"
+              ? await byPasswordAndCode(email, PASSWORD)
+              : await byColdCode(email);
+        expect(stopped.statusCode, stopped.body).toBe(503);
+        expect(revocation).toHaveBeenCalled();
+        expect((await idp.getUser(sub))?.emailVerified).toBe(true);
+        vi.restoreAllMocks();
+
+        await h.app.get(ReconcileService).sweep();
+        expect((await mirrored(sub)).email_verified).toBe(false);
+        expect(
+          (
+            await hostLogin(h.app, new Jar(), email, {
+              password: by === "reset" ? NEW_PASSWORD : PASSWORD,
+            })
+          ).json(),
+        ).toMatchObject(
+          // A code step without the proof has replaced the password already.
+          by === "code" && proof === "without"
+            ? { message: expect.any(String) }
+            : { status: "otp_sent" },
+        );
+        const next =
+          proof === "with"
+            ? await byPasswordAndCode(email, PASSWORD)
+            : await byColdCode(email);
+        expect(next.statusCode, next.body).toBe(200);
+        expect(idp.signInMethods(sub)).toEqual(
+          proof === "with" ? ["password", `phone:${phone}`] : ["password"],
+        );
+        expect(await mirrored(sub)).toEqual({
+          phone: proof === "with" ? phone : null,
+          phone_verified: proof === "with",
+          email_verified: true,
+        });
+      },
+    );
+
+    it.each(["code", "reset"] as const)(
+      "EARS-41: when the row of an account cannot be written before its first confirmation by %s, the system shall answer unavailable, leave the e-mail unconfirmed and log the subject only",
+      async (by) => {
+        const { email, sub } = await unconfirmed(`held-${by}`);
+        await pool.query(
+          "update users set zitadel_sub = $2 where zitadel_sub = $1",
+          [sub, `other-${sub}`],
+        );
+        const error = vi.spyOn(Logger.prototype, "error");
+        const finalised = h.hostIdp.finalised.length;
+        const res =
+          by === "code" ? await byColdCode(email) : await reset(email);
+        expect(res.statusCode, res.body).toBe(503);
+        expect(h.hostIdp.finalised.length).toBe(finalised);
+        expect(await idp.getUser(sub)).toMatchObject({ emailVerified: false });
+        const lines = error.mock.calls
+          .map((call) => String(call[0]))
+          .filter((line) => line.includes(sub));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).not.toContain(email);
+        await pool.query(
+          "update users set zitadel_sub = $1 where zitadel_sub = $2",
+          [sub, `other-${sub}`],
+        );
       },
     );
 

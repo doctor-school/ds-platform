@@ -48,32 +48,32 @@ export class SignInPhone {
     await attemptAll([
       () => this.removeAtIdp(sub),
       async () => {
-        const account = await this.mirror.account(sub);
-        if (account) await this.displaceConfirmed(sub, account);
-        // An inactive row is cleared too; without a row this writes nothing.
-        else await this.mirror.clearConfirmedPhone(sub);
+        const row = await this.mirror.row(sub);
+        if (row) await this.displaceConfirmed(sub, row);
       },
     ]);
   }
 
   /**
    * 003 EARS-35/41: whether the first confirmation of this account's e-mail is
-   * still to be finished, whatever the IdP holds. `users.email_verified` is
-   * written only once every step of it is done, and the account sync never
-   * writes it on an existing row. An account without an active row has nothing
-   * that says it was finished, so it was not.
+   * still to be finished, whatever the IdP holds: its row, active or not, does
+   * not hold the address confirmed. `users.email_verified` is written only once
+   * every step is done, and the account sync never writes it on an existing row.
+   * An account without a row has nothing to finish: every first confirmation
+   * writes the row before the IdP is asked to confirm the address.
    */
   async confirmationUnfinished(sub: string): Promise<boolean> {
-    return (await this.mirror.account(sub))?.emailVerified !== true;
+    return (await this.mirror.row(sub))?.emailVerified === false;
   }
 
   /**
    * Whether a phone the IdP holds confirmed was already taken off the account:
    * {@link remove} clears the mirror even when the IdP refuses, and the sync
-   * gives an account with an unconfirmed e-mail no phone back.
+   * gives an account with an unconfirmed e-mail no phone back. The row counts
+   * whether it is active or not; without a row nothing says so.
    */
   async alreadyTakenOff(sub: string): Promise<boolean> {
-    return (await this.mirror.account(sub))?.phoneVerified === false;
+    return (await this.mirror.row(sub))?.phoneVerified === false;
   }
 
   private async removeAtIdp(sub: string): Promise<void> {

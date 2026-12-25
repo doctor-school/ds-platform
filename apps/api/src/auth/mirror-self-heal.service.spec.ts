@@ -50,7 +50,7 @@ function fakeMirror(
   const roleWrites: [string, string][] = [];
   const mirror = {
     findRoleBySub: vi.fn(() => Promise.resolve(exists ? role : undefined)),
-    upsert: vi.fn((input: { zitadelSub: string }) => {
+    upsertIfUnchanged: vi.fn((input: { zitadelSub: string }) => {
       upserted.push(input.zitadelSub);
       return Promise.resolve();
     }),
@@ -77,13 +77,16 @@ describe("003 EARS-26 MirrorSelfHealService — #709 read-path self-heal", () =>
 
     expect(upserted).toEqual(["orphan-1"]);
     expect(granted).toEqual(["orphan-1"]);
-    expect(mirror.upsert).toHaveBeenCalledWith({
-      zitadelSub: "orphan-1",
-      email: "doc@ds.test",
-      phone: undefined,
-      emailVerified: true,
-      phoneVerified: false,
-    });
+    expect(mirror.upsertIfUnchanged).toHaveBeenCalledWith(
+      {
+        zitadelSub: "orphan-1",
+        email: "doc@ds.test",
+        phone: undefined,
+        emailVerified: true,
+        phoneVerified: false,
+      },
+      undefined,
+    );
   });
 
   it("EARS-26: a present mirror row is a no-op — the IdP is never consulted (hot path stays one indexed probe)", async () => {
@@ -138,7 +141,7 @@ describe("003 EARS-26 MirrorSelfHealService — #709 read-path self-heal", () =>
     });
     const mirror = {
       findRoleBySub: vi.fn(() => Promise.resolve(undefined)),
-      upsert: vi.fn(() => Promise.reject(new Error("db down"))),
+      upsertIfUnchanged: vi.fn(() => Promise.reject(new Error("db down"))),
     } as unknown as UserMirrorService;
     const svc = new MirrorSelfHealService(idp, mirror);
 
@@ -160,7 +163,7 @@ describe("003 EARS-26 MirrorSelfHealService — #709 read-path self-heal", () =>
     });
     const mirror = {
       findRoleBySub: vi.fn(() => Promise.resolve(undefined)),
-      upsert: vi.fn(() =>
+      upsertIfUnchanged: vi.fn(() =>
         Promise.reject(
           new DrizzleQueryError(
             'insert into "users" values ($1, $2)',

@@ -93,6 +93,9 @@ function scriptedFetch(opts: {
   return { fetchImpl, calls };
 }
 
+/** The caller's step before a first confirmation, with nothing to do. */
+const beforeFirst = () => Promise.resolve();
+
 const BASE_CONFIG = {
   baseUrl: "http://idp.test:9080",
   serviceToken: "svc-token",
@@ -3050,7 +3053,7 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
     await expect(
-      client.submitEmailCode("user@ds.test", "LC7Q2M", {
+      client.submitEmailCode("user@ds.test", "LC7Q2M", beforeFirst, {
         password: "Fresh-Passw0rd!",
       }),
     ).resolves.toEqual({
@@ -3096,7 +3099,11 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M");
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+    );
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(result?.session).not.toBeNull();
     const password = calls.find((c) => c.url.endsWith("/password"));
@@ -3112,9 +3119,14 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      keepPasswordOf: "user-9",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        keepPasswordOf: "user-9",
+      },
+    );
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(result?.session).not.toBeNull();
     expect(calls.filter((c) => c.url.endsWith("/password"))).toHaveLength(0);
@@ -3127,9 +3139,14 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      keepPasswordOf: "user-other",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        keepPasswordOf: "user-other",
+      },
+    );
     expect(result?.session).not.toBeNull();
     const sets = calls.filter((c) => c.url.endsWith("/password"));
     expect(sets).toHaveLength(1);
@@ -3145,9 +3162,14 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      password: "Fresh-Passw0rd!",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        password: "Fresh-Passw0rd!",
+      },
+    );
     expect(result?.session).not.toBeNull();
     const sets = calls.filter((c) => c.url.endsWith("/password"));
     expect(sets).toHaveLength(2);
@@ -3164,9 +3186,14 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      password: "Fresh-Passw0rd!",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        password: "Fresh-Passw0rd!",
+      },
+    );
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(result?.session).not.toBeNull();
     const sets = calls.filter((c) => c.url.endsWith("/password"));
@@ -3188,7 +3215,11 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
       });
       const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-      const result = await client.submitEmailCode("user@ds.test", "LC7Q2M");
+      const result = await client.submitEmailCode(
+        "user@ds.test",
+        "LC7Q2M",
+        beforeFirst,
+      );
       expect(result).toEqual({
         sub: "user-9",
         verifiedNow: true,
@@ -3262,9 +3293,43 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     const { calls, fetchImpl } = scripted({ verified: false, methods: [] });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M");
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+    );
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(calls.some((c) => c.url.endsWith("/password"))).toBe(false);
+  });
+
+  it("003 EARS-41: the caller's step before a first confirmation runs before the code is submitted, and its refusal is passed on with the code unused", async () => {
+    const { calls, fetchImpl } = scripted({ verified: false, methods: [] });
+    const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
+    const refused = new Error("the row could not be written");
+    const step = vi.fn().mockRejectedValue(refused);
+
+    await expect(
+      client.submitEmailCode("user@ds.test", "LC7Q2M", step),
+    ).rejects.toBe(refused);
+    await expect(
+      client.completePasswordReset(
+        "user@ds.test",
+        "LC7Q2M",
+        "Fresh-Passw0rd!",
+        step,
+      ),
+    ).rejects.toBe(refused);
+    expect(step.mock.calls).toEqual([["user-9"], ["user-9"]]);
+    expect(calls.some((c) => c.url.includes("/email/verify"))).toBe(false);
+    expect(calls.some((c) => c.url.endsWith("/password"))).toBe(false);
+  });
+
+  it("003 EARS-41: an address the IdP holds confirmed needs no step before its code", async () => {
+    const { fetchImpl } = scripted({ verified: true, methods: [] });
+    const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
+    const step = vi.fn().mockResolvedValue(undefined);
+    await client.submitEmailCode("user@ds.test", "LC7Q2M", step);
+    expect(step).not.toHaveBeenCalled();
   });
 
   it("003 EARS-41: a rejected code changes nothing — no password hop, no session, null", async () => {
@@ -3276,7 +3341,7 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
     await expect(
-      client.submitEmailCode("user@ds.test", "WRONG1"),
+      client.submitEmailCode("user@ds.test", "WRONG1", beforeFirst),
     ).resolves.toBeNull();
     expect(calls.some((c) => c.url.endsWith("/password"))).toBe(false);
     expect(calls.some((c) => c.url.includes("/v2/sessions"))).toBe(false);
@@ -3517,7 +3582,12 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
       client.loginWithSmsOtp("+79997654321", "123456"),
     ).resolves.toBeNull();
     await expect(
-      client.completePasswordReset("+79997654321", "123456", "Aa1!aaaaaaaa"),
+      client.completePasswordReset(
+        "+79997654321",
+        "123456",
+        "Aa1!aaaaaaaa",
+        beforeFirst,
+      ),
     ).resolves.toBeNull();
     expect(calls).toEqual([]);
     // The password, the request, the code and the reset each ask.
@@ -3570,7 +3640,12 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
         outcome,
       );
       await expect(
-        client.completePasswordReset(phone, "123456", "Aa1!aaaaaaaa"),
+        client.completePasswordReset(
+          phone,
+          "123456",
+          "Aa1!aaaaaaaa",
+          beforeFirst,
+        ),
       ).resolves.toBeNull();
       expect(calls).toEqual([]);
     },
@@ -4094,9 +4169,14 @@ describe("ZitadelIdpClient email-code subject resolution off the mirror (003 EAR
       registeredEmails,
     });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      password: "Fresh-Passw0rd!",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        password: "Fresh-Passw0rd!",
+      },
+    );
 
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(result?.session).not.toBeNull();
@@ -4136,9 +4216,14 @@ describe("ZitadelIdpClient email-code subject resolution off the mirror (003 EAR
       registeredEmails: mirror(null),
     });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      password: "Fresh-Passw0rd!",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        password: "Fresh-Passw0rd!",
+      },
+    );
 
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(calls.some((c) => c.method === "GET")).toBe(false);
@@ -4156,7 +4241,7 @@ describe("ZitadelIdpClient email-code subject resolution off the mirror (003 EAR
     });
 
     await expect(
-      client.submitEmailCode("user@ds.test", "LC7Q2M"),
+      client.submitEmailCode("user@ds.test", "LC7Q2M", beforeFirst),
     ).resolves.toBeNull();
     expect(calls.some((c) => c.url.endsWith("/email/verify"))).toBe(false);
   });
@@ -4172,7 +4257,7 @@ describe("ZitadelIdpClient email-code subject resolution off the mirror (003 EAR
     });
 
     await expect(
-      client.submitEmailCode("user@ds.test", "LC7Q2M", {
+      client.submitEmailCode("user@ds.test", "LC7Q2M", beforeFirst, {
         password: "Fresh-Passw0rd!",
       }),
     ).resolves.toMatchObject({ sub: "user-9", verifiedNow: true });

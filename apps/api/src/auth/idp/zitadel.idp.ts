@@ -22,6 +22,7 @@ import {
   type ConfirmedPhoneDirectory,
   type RegisteredEmailDirectory,
   type CreateUserInput,
+  type BeforeFirstConfirmation,
   type EmailCodeRegistration,
   type EmailCodeSubmission,
   type EmailCodeTrigger,
@@ -1690,6 +1691,7 @@ export class ZitadelIdpClient implements IdpClient {
     identifier: string,
     code: string,
     newPassword: string,
+    beforeFirst: BeforeFirstConfirmation,
   ): Promise<PasswordResetSubmission | null> {
     // Zitadel User v2: POST /v2/users/{userId}/password with the verificationCode
     // from the reset flow sets the new password. A non-2xx (bad/expired code) or
@@ -1699,6 +1701,7 @@ export class ZitadelIdpClient implements IdpClient {
     const user = await this.resolveUserVerification(identifier);
     if (!user) return null;
     const { userId } = user;
+    if (!user.emailVerified) await beforeFirst(userId);
     const res = await this.unboundedFetch(
       this.url(`/v2/users/${userId}/password`),
       {
@@ -2109,11 +2112,21 @@ export class ZitadelIdpClient implements IdpClient {
   async submitEmailCode(
     identifier: string,
     code: string,
+    beforeFirst: BeforeFirstConfirmation,
     registration?: EmailCodeRegistration,
   ): Promise<EmailCodeSubmission | null> {
+    let user: Awaited<ReturnType<typeof this.resolveUserVerification>>;
     try {
-      const user = await this.resolveUserVerification(identifier);
-      if (!user) return null;
+      user = await this.resolveUserVerification(identifier);
+    } catch (error) {
+      // #4883: no answer in time is not a wrong code.
+      if (isDeadlineFailure(error)) throw error;
+      return null;
+    }
+    if (!user) return null;
+    // Outside the `try` below: its refusal is not a wrong code either.
+    if (!user.emailVerified) await beforeFirst(user.userId);
+    try {
       if (user.emailVerified) {
         const session = await this.loginWithOtpChallenge(
           identifier,

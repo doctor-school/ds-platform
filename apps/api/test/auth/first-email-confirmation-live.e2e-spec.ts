@@ -6,6 +6,7 @@ import {
   lastHostSession,
   openHostForm,
   postHostForm,
+  storefrontSession,
 } from "../setup/storefront-harness.js";
 import {
   DEVICE,
@@ -305,6 +306,70 @@ describe.skipIf(!LIVE_PHONE)(
       });
       expect(bySms.json(), bySms.body).toMatchObject({ status: "redirect" });
       expect(lastHostSession(h.app).sub).toBe(sub);
+    }, 120_000);
+
+    it("EARS-41: when only the IdP holds the e-mail confirmed, a code without the current password replaces the password, and the session of that code still becomes a storefront session", async () => {
+      const { email, sub, phone } = await unconfirmedWithPhone("half");
+      expect(await h.idp.markEmailVerified(sub)).toBe(true);
+
+      const code = await mailedCode(email, () => requestCode(email, "email"));
+      const res = await login(email, { code });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ status: "redirect" });
+      const session = lastHostSession(h.app);
+      expect(session.sub).toBe(sub);
+      await expect(
+        storefrontSession(h.app, session, "academy", DEVICE),
+      ).resolves.toEqual(expect.any(String));
+
+      await expectMethods(sub, {
+        methods: [EMAIL_METHOD, PASSWORD_METHOD].sort(),
+        phone: null,
+      });
+      expect((await login(email, { password: PASSWORD })).statusCode).toBe(401);
+      expect(await mirrored(sub)).toEqual({
+        phone: null,
+        phone_verified: false,
+        email_verified: true,
+      });
+      await expectPhoneIsNobodys(phone);
+    }, 120_000);
+
+    it("EARS-41: when an account has no row before its first confirmation, the code after the correct password writes one and keeps the password and the phone", async () => {
+      const { email, sub, phone } = await unconfirmedWithPhone("rowless");
+      await deleteUserFixture(h.pool, "email", email);
+      const jar = new Jar();
+      const form = await openHostForm(h.app, jar, { device: DEVICE });
+      const code = await mailedCode(email, async () => {
+        const step = await postHostForm(
+          h.app,
+          jar,
+          "login",
+          { identifier: email, password: PASSWORD, ...form },
+          DEVICE,
+        );
+        expect(step.json(), step.body).toMatchObject({ status: "otp_sent" });
+      });
+      const done = await postHostForm(
+        h.app,
+        jar,
+        "login/otp",
+        { identifier: email, code, channel: "email", ...form },
+        DEVICE,
+      );
+      expect(done.statusCode, done.body).toBe(200);
+      await expectMethods(sub, {
+        methods: [EMAIL_METHOD, SMS_METHOD, PASSWORD_METHOD].sort(),
+        phone,
+      });
+      expect(await mirrored(sub)).toEqual({
+        phone,
+        phone_verified: true,
+        email_verified: true,
+      });
+      expect((await login(email, { password: PASSWORD })).json()).toMatchObject(
+        { status: "redirect" },
+      );
     }, 120_000);
   },
 );

@@ -442,6 +442,13 @@ export interface EmailCodeSubmission {
   passwordOwed?: true;
 }
 
+/**
+ * 003 EARS-41: what the caller does for the account `sub` before the IdP is
+ * asked to confirm its e-mail for the first time. A rejection stops the step:
+ * the code is not submitted and the address stays unconfirmed.
+ */
+export type BeforeFirstConfirmation = (sub: string) => Promise<void>;
+
 /** Whether the earlier password of an account is gone (003 EARS-41). */
 export type PasswordReplacement = "replaced" | "failed";
 
@@ -723,12 +730,14 @@ export interface IdpClient {
    * (fail-soft). Resolves `null` for every failure (unknown identifier, wrong /
    * expired / used code, password step failed before the flip) —
    * indistinguishable to the caller (EARS-16). Throws when the IdP or the
-   * challenge store gave no answer in time (#4883). Never generates or compares
-   * a code itself.
+   * challenge store gave no answer in time (#4883), and when `beforeFirst`
+   * rejects, which runs on the unverified branch before the code is submitted.
+   * Never generates or compares a code itself.
    */
   submitEmailCode(
     identifier: string,
     code: string,
+    beforeFirst: BeforeFirstConfirmation,
     registration?: EmailCodeRegistration,
   ): Promise<EmailCodeSubmission | null>;
   /**
@@ -843,12 +852,14 @@ export interface IdpClient {
    * after the code that fails (#4883). Resolves to `null` on an invalid/expired code or
    * unknown identifier — the two are indistinguishable so the caller answers with
    * the same generic failure (EARS-16). The IdP is the only party that sets the
-   * password (design §2).
+   * password (design §2). `beforeFirst` runs before the code is submitted when
+   * the account's e-mail is not confirmed.
    */
   completePasswordReset(
     identifier: string,
     code: string,
     newPassword: string,
+    beforeFirst: BeforeFirstConfirmation,
   ): Promise<PasswordResetSubmission | null>;
   /**
    * #157: authorize `sub` for the Zitadel **project role** `roleKey` (the v1

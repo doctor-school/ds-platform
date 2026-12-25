@@ -33,6 +33,7 @@ import {
   IdpPasswordPolicyError,
   IdpUnavailableError,
   isPhoneIdentifier,
+  type BeforeFirstConfirmation,
   type IdpClient,
   type IdpSession,
   type IdpUser,
@@ -195,9 +196,8 @@ export class AuthService {
    *
    * A session requires a finished confirmation of the e-mail, and a password
    * never finishes one: the address is confirmed at the IdP, read there by the
-   * checked subject, and in the mirror, which holds it only once an accepted
-   * code or a completed reset did all of its steps ({@link
-   * SignInPhone.confirmationUnfinished}). Otherwise the checked session ends,
+   * checked subject, and no row says that a step of the confirmation is still
+   * owed ({@link SignInPhone.confirmationUnfinished}). Otherwise the checked session ends,
    * nothing else of the account changes, and the outcome names the address the
    * code goes to; a state that cannot be read is a 503.
    */
@@ -342,6 +342,39 @@ export class AuthService {
     );
     return new ServiceUnavailableException(GENERIC_UNAVAILABLE);
   }
+
+  /**
+   * 003 EARS-41: the account has a row before its first confirmation starts, so
+   * that a confirmation that stops half-way is on record as not finished. The
+   * row holds the address unconfirmed, and the phone the IdP holds confirmed,
+   * which signs nobody in until the confirmation is finished. A row that exists
+   * stays as it is. One that cannot be written is a 503 before the code is
+   * submitted, logged naming the subject only.
+   */
+  private readonly beforeFirstConfirmation: BeforeFirstConfirmation = async (
+    sub,
+  ) => {
+    try {
+      if ((await this.mirror.findRoleBySub(sub)) !== undefined) return;
+      const user = await this.idp.getUserOrThrow(sub);
+      if (!user?.email) throw new Error("no such user or no address");
+      await this.mirror.upsertIfUnchanged(
+        {
+          zitadelSub: sub,
+          email: user.email,
+          phone: user.phone,
+          emailVerified: false,
+          phoneVerified: user.phoneVerified,
+        },
+        undefined,
+      );
+    } catch (err) {
+      this.logger.error(
+        `003 EARS-41: the row of Zitadel user ${sub} could not be written before its first e-mail confirmation; no session was issued: ${describeSyncFailure(err)}`,
+      );
+      throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
+    }
+  };
 
   private async recordConfirmedEmail(sub: string): Promise<void> {
     await this.mirror.markEmailVerified(sub);
@@ -573,6 +606,7 @@ export class AuthService {
     const result = await this.idp.submitEmailCode(
       identifier,
       issued,
+      this.beforeFirstConfirmation,
       registration ? { password: registration.password } : warm,
     );
     if (!result) return null;
@@ -766,6 +800,7 @@ export class AuthService {
             identifier,
             resetCode,
             newPassword,
+            this.beforeFirstConfirmation,
           );
     if (!reset) {
       // #1112: record the rejected reset-complete (reason `invalid` — the

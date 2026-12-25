@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { users, type DrizzleHandle } from "@ds/db";
 import { DRIZZLE_DB } from "../../database/database.tokens.js";
 import { isUniqueViolation } from "../../database/unique-violation.js";
@@ -23,6 +23,8 @@ export interface PhoneAccount {
 export interface PhoneMirror {
   /** The active account of `sub`, or `null` without a mirror row. */
   account(sub: string): Promise<PhoneAccount | null>;
+  /** The row of `sub`, active or not, or `null` without one. */
+  row(sub: string): Promise<PhoneAccount | null>;
   /** The subject holding `phone` confirmed, or `null`. */
   confirmedOwner(phone: string): Promise<string | null>;
   /** Clear the account's confirmed phone (the EARS-47 displacement). */
@@ -40,7 +42,17 @@ export const PHONE_MIRROR = Symbol("PHONE_MIRROR");
 export class DrizzlePhoneMirror implements PhoneMirror {
   constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
 
-  async account(sub: string): Promise<PhoneAccount | null> {
+  account(sub: string): Promise<PhoneAccount | null> {
+    return this.read(
+      and(eq(users.zitadelSub, sub), isNull(users.deactivatedAt)),
+    );
+  }
+
+  row(sub: string): Promise<PhoneAccount | null> {
+    return this.read(eq(users.zitadelSub, sub));
+  }
+
+  private async read(where: SQL | undefined): Promise<PhoneAccount | null> {
     const [row] = await this.db
       .select({
         email: users.email,
@@ -49,7 +61,7 @@ export class DrizzlePhoneMirror implements PhoneMirror {
         phoneVerified: users.phoneVerified,
       })
       .from(users)
-      .where(and(eq(users.zitadelSub, sub), isNull(users.deactivatedAt)))
+      .where(where)
       .limit(1);
     return row ?? null;
   }
@@ -87,13 +99,17 @@ export class DrizzlePhoneMirror implements PhoneMirror {
   }
 }
 
-/** In-memory {@link PhoneMirror} for unit specs (UNIQUE enforced). */
+/** In-memory {@link PhoneMirror} for unit specs (UNIQUE enforced, every row active). */
 export class InMemoryPhoneMirror implements PhoneMirror {
   readonly accounts = new Map<string, PhoneAccount>();
 
   account(sub: string): Promise<PhoneAccount | null> {
     const a = this.accounts.get(sub);
     return Promise.resolve(a ? { ...a } : null);
+  }
+
+  row(sub: string): Promise<PhoneAccount | null> {
+    return this.account(sub);
   }
 
   confirmedOwner(phone: string): Promise<string | null> {

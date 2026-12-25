@@ -10,6 +10,7 @@ import {
   type AdminAuthorityVerdict,
   type CreatedUser,
   type CreateUserInput,
+  type BeforeFirstConfirmation,
   type EmailCodeRegistration,
   type EmailCodeSubmission,
   type EmailCodeTrigger,
@@ -1033,12 +1034,15 @@ export class FakeIdpClient implements IdpClient {
   async submitEmailCode(
     identifier: string,
     code: string,
+    beforeFirst: BeforeFirstConfirmation,
     registration?: EmailCodeRegistration,
   ): Promise<EmailCodeSubmission | null> {
     // 003 EARS-41 fake/real parity: the account state, never the caller,
     // picks the check; every miss is the same `null`.
     const record = this.findByIdentifier(identifier);
-    if (!record || code !== FAKE_VALID_CODE) return null;
+    if (!record) return null;
+    if (!record.emailVerified) await beforeFirst(record.sub);
+    if (code !== FAKE_VALID_CODE) return null;
     if (record.emailVerified) {
       if (!this.emailOtpChallenges.has(record.sub)) return null;
       this.emailOtpChallenges.delete(record.sub);
@@ -1188,18 +1192,20 @@ export class FakeIdpClient implements IdpClient {
     return this.smsResetSends;
   }
 
-  completePasswordReset(
+  async completePasswordReset(
     identifier: string,
     code: string,
     newPassword: string,
+    beforeFirst: BeforeFirstConfirmation,
   ): Promise<PasswordResetSubmission | null> {
     const record =
       this.byEmail.get(identifier.toLowerCase()) ??
       this.phoneAccountRecord(identifier);
     // Unknown identifier and invalid/expired code are indistinguishable (EARS-16).
-    if (!record) return Promise.resolve(null);
+    if (!record) return null;
+    if (!record.emailVerified) await beforeFirst(record.sub);
     const expected = this.resetCodes.get(record.sub);
-    if (!expected || expected !== code) return Promise.resolve(null);
+    if (!expected || expected !== code) return null;
     // The IdP is the only party that sets the password (design §2); the fake
     // updates its stored credential so a subsequent passwordLogin proves it.
     record.password = newPassword;
@@ -1208,11 +1214,11 @@ export class FakeIdpClient implements IdpClient {
     // shape passwordLogin yields) so the BFF mints a fresh session via the shared
     // establishment hop. The fake is no more permissive than the real adapter,
     // which likewise mints a post-reset session only after the password is set.
-    return Promise.resolve({
+    return {
       sub: record.sub,
       emailWasVerified: record.emailVerified,
       session: this.checkedSession(record.sub),
-    });
+    };
   }
 
   /** Test accessor: how many failed password checks the fake recorded for `identifier`. */

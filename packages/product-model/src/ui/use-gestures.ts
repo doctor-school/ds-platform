@@ -93,6 +93,8 @@ export function useGestures(options: GestureOptions) {
               (event.clientY - box.top) / box.height,
             );
           }
+          // Until it is captured, a press may end outside the stage unseen.
+          if (event.buttons === 0) return lift(event);
           if (!before || !fingers.has(event.pointerId)) return;
           fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
           const [one, two] = [...fingers.values()];

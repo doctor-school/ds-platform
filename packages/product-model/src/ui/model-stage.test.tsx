@@ -205,6 +205,15 @@ describe("053 the life of the stage", () => {
     expect(stage()).toHaveAttribute("data-state", "text");
   });
 
+  it("EARS-2: the first file that fails ends the loading of the others", async () => {
+    scene.load.mockRejectedValue(new Error("a shadow picture is refused"));
+    render(<ProductModelPage assetsPath="/model" />);
+    await act(async () => {
+      await vi.waitFor(() => expect(console.warn).toHaveBeenCalledOnce());
+    });
+    expect(scene.load.mock.calls[0]?.[1].aborted).toBe(true);
+  });
+
   it("EARS-2/9: a lost context brings the text back, and the focus of the stage goes to the heading", async () => {
     await openModel("/model?view=case-3");
     button(BUTTON_COPY.next).focus();
@@ -309,7 +318,12 @@ describe("053 the ways to look", () => {
     world().under = "clinic";
     const scenery = screen.getByRole("img", { name: PAGE_COPY.modelAlt });
     stage().setPointerCapture = vi.fn();
-    const press = { pointerId: 1, pointerType: "mouse", button: 0 };
+    const press = {
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      buttons: 1,
+    };
     fireEvent.pointerDown(scenery, { ...press, clientX: 50, clientY: 50 });
     fireEvent.pointerMove(scenery, { ...press, clientX: 90, clientY: 50 });
     fireEvent.pointerUp(scenery, { ...press, clientX: 90, clientY: 50 });
@@ -373,6 +387,7 @@ describe("053 the input", () => {
     const touch = (id: number, clientX: number, clientY: number) => ({
       pointerId: id,
       pointerType: "touch",
+      buttons: 1,
       clientX,
       clientY,
     });
@@ -383,6 +398,30 @@ describe("053 the input", () => {
     fireEvent.pointerDown(stage(), touch(2, 240, 130));
     fireEvent.pointerMove(stage(), touch(2, 340, 130));
     expect(lastShown().orbit?.zoom).toBeCloseTo(2);
+  });
+
+  it("EARS-8: a mouse released outside the stage before it turned the model turns nothing on its return", async () => {
+    await openModel();
+    stage().setPointerCapture = vi.fn();
+    const mouse = (buttons: number, clientX: number) => ({
+      pointerId: 1,
+      pointerType: "mouse",
+      buttons,
+      clientX,
+      clientY: 50,
+    });
+    fireEvent.pointerDown(stage(), mouse(1, 2));
+    const before = world().shown.length;
+    fireEvent.pointerMove(stage(), mouse(0, 40));
+    fireEvent.pointerMove(stage(), mouse(0, 80));
+    // Nor with a button pressed elsewhere: this press is over.
+    fireEvent.pointerMove(stage(), mouse(1, 90));
+    expect(world().shown).toHaveLength(before);
+    expect(stage().setPointerCapture).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(stage(), mouse(1, 50));
+    fireEvent.pointerMove(stage(), mouse(1, 90));
+    expect(lastShown().orbit?.az).toBeCloseTo(-8.8);
   });
 
   it("EARS-9: the arrows and Escape act inside the stage, and other keys stay with the page", async () => {

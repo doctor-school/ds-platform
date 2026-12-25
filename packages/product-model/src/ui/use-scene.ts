@@ -83,6 +83,8 @@ export function useScene(options: SceneOptions): {
       if (leaving.signal.aborted) return;
       // Nothing is told to the visitor: the page stays as it was served (EARS-2).
       console.warn("The 3D model is not shown:", cause);
+      // Without one file the others are of no use.
+      leaving.abort();
       letGo();
     });
     return () => {

@@ -166,6 +166,8 @@ export async function loadSceneAssets(
   const shadow = async (id: PlaceId) => {
     const image = new Image();
     image.src = `${assetsPath}/${SHADOW_FILES[id]}`;
+    // An image takes no signal: without its address it stops loading.
+    signal?.addEventListener("abort", () => (image.src = ""), { once: true });
     await image.decode();
     return [id, image] as const;
   };

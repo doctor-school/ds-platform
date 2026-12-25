@@ -39,7 +39,7 @@ import { cn } from "../lib/utils";
  *  - `chip` — one bordered entry of a wrapping row of navigation chips.
  *
  * `tone` carries the ink (`default`, `on-primary`, `header-nav` for the navy
- * band's muted nav tier, `neutral` for page ink, `muted` / `danger` for quiet secondary and
+ * band's muted nav tier, `neutral` for page ink, `name` for an organisation's name, `muted` / `danger` for quiet secondary and
  * destructive text actions), `size` the type step
  * (`default`, `sm` = the canvas 13.5px nav/footer link, `caption` = the 13px
  * quiet action) and `weight` the stroke (`default` = 700, `strong` = the canvas
@@ -82,6 +82,10 @@ const linkVariants = cva(
         // Page ink: a link that reads as a ROW of a surface (the mobile nav
         // sheet, canvas line 46) rather than as an inline action.
         neutral: "text-foreground",
+        // The name of an organisation in a text (032 EARS-34): page ink at rest,
+        // the action colour on hover, as in `ProjectOrganisations`. A long name
+        // wraps, and each of its lines has a whole focus ring.
+        name: "box-decoration-clone text-foreground hover:text-primary-action active:text-primary-action/80",
         // A quiet secondary action beside a primary one
         // (`design-source/doctor-lk-congress.dc.html` `quietBtn`): muted ink,
         // a resting underline in the dash colour, page ink on hover.

@@ -4388,9 +4388,12 @@
               "properties": {
                 "label": {
                   "type": "string"
+                },
+                "slug": {
+                  "type": ["string", "null"]
                 }
               },
-              "required": ["label"],
+              "required": ["label", "slug"],
               "type": "object"
             },
             "type": "array"

@@ -58,6 +58,7 @@ const HOSTS = {
       register: "/register",
     },
     copy: { breadcrumb: "Эфиры" },
+    partnerPages: true,
   },
   doctor: {
     contentSet: {
@@ -71,6 +72,7 @@ const HOSTS = {
       register: "/register",
     },
     copy: { breadcrumb: "События" },
+    partnerPages: false,
   },
 } satisfies Record<string, EventPageHostConfig>;
 
@@ -148,7 +150,10 @@ describe.each(Object.entries(HOSTS))(
       // The api would name them: only the skipped read keeps the guest without.
       partnersApi.mockResolvedValue(
         Response.json({
-          partners: [{ label: "Партнёр А" }, { label: "Партнёр Б" }],
+          partners: [
+            { label: "Партнёр А", slug: "partner-a" },
+            { label: "Партнёр Б", slug: null },
+          ],
         }),
       );
       const html = await renderPage(config);
@@ -156,6 +161,7 @@ describe.each(Object.entries(HOSTS))(
       expect(html).not.toContain('data-testid="event-partners"');
       expect(html).not.toContain("Партнёрский материал");
       expect(html).not.toMatch(/Партнёр [АБВГ]/u);
+      expect(html).not.toMatch(/\/partners|partner-a/u);
       expect(partnersApi).not.toHaveBeenCalled();
     });
 
@@ -220,7 +226,10 @@ describe.each(Object.entries(HOSTS))(
       headers.mockResolvedValue(SIGNED_IN);
       partnersApi.mockResolvedValue(
         Response.json({
-          partners: [{ label: "Партнёр В" }, { label: "Партнёр Г" }],
+          partners: [
+            { label: "Партнёр В", slug: null },
+            { label: "Партнёр Г", slug: null },
+          ],
         }),
       );
       const html = await renderPage(config);
@@ -251,6 +260,42 @@ describe.each(Object.entries(HOSTS))(
     });
   },
 );
+
+describe("032 EARS-34 (#5009): where a partner's name leads", () => {
+  /** The plate's line of names as a signed-in visitor of `config` gets it. */
+  const namesOf = async (config: EventPageHostConfig) => {
+    headers.mockResolvedValue(SIGNED_IN);
+    partnersApi.mockResolvedValue(
+      Response.json({
+        partners: [
+          { label: "Партнёр В", slug: "partner-v" },
+          { label: "Партнёр Г", slug: null },
+          { label: "Партнёр Д", slug: "partner-d" },
+        ],
+      }),
+    );
+    document.body.innerHTML = await renderPage(config);
+    const names = screen.getByTestId("event-partners").lastElementChild!;
+    // The names, their order and the « · » between them are the same everywhere.
+    expect(names.textContent).toBe("Партнёр В · Партнёр Г · Партнёр Д");
+    return [...names.querySelectorAll("a")].map((a) => [
+      a.textContent,
+      a.getAttribute("href"),
+    ]);
+  };
+
+  it("032 EARS-34: on the Academy the name of an organization with a page is a link to it, and any other name is plain text", async () => {
+    expect(await namesOf(HOSTS.academy)).toEqual([
+      ["Партнёр В", "/partners/partner-v"],
+      ["Партнёр Д", "/partners/partner-d"],
+    ]);
+  });
+
+  it("032 EARS-34: on doctor.school every name is plain text and the HTML holds no partner address", async () => {
+    expect(await namesOf(HOSTS.doctor)).toEqual([]);
+    expect(document.body.innerHTML).not.toMatch(/\/partners\/|partner-[vd]/u);
+  });
+});
 
 describe("020 Amendment 2026-10-02 (gate row 30, D9): the client island re-formats the time", () => {
   it("EARS-2: an online event's hero time reads in the viewer's zone with its label; an offline event stays МСК (gate row 30, D9)", () => {

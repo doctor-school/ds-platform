@@ -70,6 +70,7 @@ const HOSTS = {
       register: "/register",
     },
     copy: { breadcrumb: "Эфиры" },
+    partnerPages: true,
   },
   doctor: {
     contentSet: {
@@ -83,6 +84,7 @@ const HOSTS = {
       register: "/register",
     },
     copy: { breadcrumb: "События" },
+    partnerPages: false,
   },
 } satisfies Record<string, EventPageHostConfig>;
 

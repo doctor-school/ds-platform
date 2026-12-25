@@ -77,6 +77,7 @@ export const DOCTOR_EVENT_PAGE = {
   copy: {
     breadcrumb: "События",
   },
+  partnerPages: false,
 } satisfies EventPageHostConfig;
 
 /**

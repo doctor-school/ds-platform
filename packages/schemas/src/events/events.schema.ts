@@ -1061,12 +1061,14 @@ export type PublicEventSpeakerList = z.infer<
 >;
 
 /**
- * A backing partner as shown to a signed-in user — a display `label` only. No
- * commercial terms, sponsor contract data, or operator notes cross onto the
+ * A backing partner as shown to a signed-in user — a display `label` and
+ * `slug`, the address of its partner page, `null` when it has none (032 EARS-34).
+ * No commercial terms, sponsor contract data, or operator notes cross onto the
  * wire (EARS-10).
  */
 export const PublicPartnerSchema = z.object({
   label: z.string(),
+  slug: z.string().nullable(),
 });
 export type PublicPartner = z.infer<typeof PublicPartnerSchema>;
 

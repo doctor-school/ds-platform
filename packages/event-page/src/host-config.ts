@@ -24,4 +24,9 @@ export type EventPageHostConfig = {
   };
   /** The one word the page varies by host — the breadcrumb (gate row 7). */
   copy: { breadcrumb: string };
+  /**
+   * Whether this host serves the partner pages (`partnerPath`), so a partner's
+   * name in the plate leads to its page (032 EARS-34).
+   */
+  partnerPages: boolean;
 };

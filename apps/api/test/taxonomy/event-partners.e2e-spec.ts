@@ -593,7 +593,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(res.statusCode, res.payload).toBe(200);
         expect(res.headers["cache-control"]).toBe("no-store");
         expect(json(res)).toEqual({
-          partners: [{ label: "Яблоко 4609" }, { label: "Альфа 4609" }],
+          partners: [
+            { label: "Яблоко 4609", slug: expect.any(String) as unknown },
+            { label: "Альфа 4609", slug: expect.any(String) as unknown },
+          ],
         });
       }
 
@@ -601,6 +604,70 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(JSON.parse(body)).not.toHaveProperty("partners");
         for (const name of ["Яблоко", "Альфа", "Скрытое", "Черновик", "Снятая"])
           expect(body).not.toContain(`${name} `);
+      }
+    });
+
+    it("032 EARS-34 (#5009): when a signed-in user reads an event's partners, the system shall give each named organisation the slug of its partner page, or null when it is hidden from the partners catalogue, in the unchanged order", async () => {
+      const event = await insertEvent();
+      const slugs = {
+        primary: `pt-5009-primary-${randomUUID()}`,
+        shown: `pt-5009-shown-${randomUUID()}`,
+      };
+      const primary = await insertPartner({
+        title: "Яблоко 5009",
+        slug: slugs.primary,
+      });
+      const shown = await insertPartner({
+        title: "Берёза 5009",
+        slug: slugs.shown,
+      });
+      const hidden = await insertPartner({
+        title: "Альфа 5009",
+        catalogue_hidden: true,
+      });
+      const unnamed = [
+        await insertPartner({
+          title: "Скрытое 5009",
+          public_name_visible: false,
+        }),
+        await insertPartner({
+          title: "Черновик 5009",
+          status: "draft",
+          first_published_at: null,
+        }),
+        await insertPartner({ title: "Снятая 5009" }),
+      ];
+      for (const partnerId of [shown, hidden, ...unnamed, primary]) {
+        const res = await createLink({
+          eventId: event.id,
+          partnerId,
+          isPrimary: partnerId === primary,
+        });
+        expect(res.statusCode, res.payload).toBe(201);
+      }
+      await pool.query(
+        "UPDATE organisations SET status = 'retired', deleted_at = now() WHERE id = $1",
+        [unnamed[2]],
+      );
+
+      const res = await readPartners(event.slug);
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(json(res)).toEqual({
+        partners: [
+          { label: "Яблоко 5009", slug: slugs.primary },
+          { label: "Альфа 5009", slug: null },
+          { label: "Берёза 5009", slug: slugs.shown },
+        ],
+      });
+
+      const refused = await readPartners(event.slug, null);
+      expect(refused.statusCode).toBe(401);
+      for (const body of [
+        refused.payload,
+        ...(await publicBodies(event.slug)),
+      ]) {
+        expect(body).not.toMatch(/ 5009|pt-5009/u);
+        expect(JSON.parse(body)).not.toHaveProperty("partners");
       }
     });
 

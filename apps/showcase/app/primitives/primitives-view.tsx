@@ -399,6 +399,23 @@ function LinkSection() {
           />
         </span>
       </SubRow>
+      <SubRow label="tone=name — an organisation's name in a text">
+        <span className="text-base font-bold text-foreground">
+          <StateColumnsInline
+            states={LINK_STATES}
+            render={(state) => (
+              <Link
+                href="#"
+                tone="name"
+                aria-disabled={state === "disabled" || undefined}
+                className={state === "focus" ? FORCED_FOCUS : undefined}
+              >
+                Фарма Плюс
+              </Link>
+            )}
+          />
+        </span>
+      </SubRow>
       <SubRow label="nav links — the open section (aria-current)">
         <span className="inline-flex gap-7 bg-header p-4 text-sm">
           <Link href="#" tone="header-nav">

@@ -35,6 +35,7 @@ const CONFIG = {
     register: "/register",
   },
   copy: { breadcrumb: "События" },
+  partnerPages: false,
 } satisfies EventPageHostConfig;
 
 const ENDED_WITH_RECORDING: EventPageView = {

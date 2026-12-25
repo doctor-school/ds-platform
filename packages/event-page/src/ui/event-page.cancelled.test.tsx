@@ -40,6 +40,7 @@ const DOCTOR = {
     register: "/register",
   },
   copy: { breadcrumb: "События" },
+  partnerPages: false,
 } satisfies EventPageHostConfig;
 
 const ACADEMY = {
@@ -51,6 +52,7 @@ const ACADEMY = {
     register: "/register",
   },
   copy: { breadcrumb: "Вебинары" },
+  partnerPages: true,
 } satisfies EventPageHostConfig;
 
 const CANCELLED: EventPageView = {

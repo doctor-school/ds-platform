@@ -22,6 +22,7 @@ describe("020 EARS-18 ACADEMY_EVENT_PAGE — the Academy's event-page host value
         register: "/register",
       },
       copy: { breadcrumb: "Эфиры" },
+      partnerPages: true,
     });
   });
 

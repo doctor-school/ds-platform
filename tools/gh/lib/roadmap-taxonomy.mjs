@@ -59,13 +59,16 @@ export const FALLBACK_MILESTONE = "Platform ops & hardening";
  * The track-label taxonomy (#1583) — the product axis every new Issue carries
  * exactly one of. `track:academy` = academy.doctor.school surfaces;
  * `track:doctor` = the doctor showcase site `apps/doctor`; `track:platform` =
- * shared packages, backend, infra, process, or work serving both sites;
+ * shared packages, backend, infra (their defects included), or work serving both
+ * sites;
  * `track:migration` = moving the old Doctor.School platform's doctors onto DS
  * Platform, a track that closes with the move itself (#4289);
  * `track:requests` = a request from a colleague, partner or user that the owner
  * has accepted, wherever on the platform it lands (#4809);
  * `track:dependencies` = component updates, vulnerability fixes and regular
- * version checks (#4936).
+ * version checks (#4936);
+ * `track:process` = how we develop: CI speed, cloud sessions, agent instructions
+ * and skills, scheduled maintenance, developer tooling (#5086).
  */
 export const TRACK_LABELS = [
   "track:academy",
@@ -74,6 +77,7 @@ export const TRACK_LABELS = [
   "track:migration",
   "track:requests",
   "track:dependencies",
+  "track:process",
 ];
 
 /**

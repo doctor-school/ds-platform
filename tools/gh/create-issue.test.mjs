@@ -395,7 +395,7 @@ test("milestoneError names the standing fallback when absent", () => {
   const err = milestoneError(["--label", "tooling"]);
   assert.match(err, /needs a milestone/);
   assert.ok(err.includes(FALLBACK_MILESTONE));
-  assert.ok(err.includes("`track:platform` / `track:requests` / `track:dependencies`"));
+  assert.ok(err.includes("`track:platform` / `track:requests` / `track:dependencies` / `track:process`"));
   assert.equal(milestoneError(["-m", "Platform ops & hardening"]), null);
 });
 
@@ -684,6 +684,13 @@ test("track:requests has no releases: the fallback is its home (#4809)", () => {
   assert.equal(trackLabelError(requests), null);
   assert.match(trackLabelError([...requests, "--label", "track:doctor"]), /exactly ONE track/);
   assert.equal(productTrackMilestoneError(requests, FALLBACK_MILESTONE, neverListed), null);
+});
+
+test("track:process has no releases: the fallback is its home (#5086)", () => {
+  const process = ["--label", "tooling,track:process"];
+  assert.equal(trackLabelError(process), null);
+  assert.match(trackLabelError([...process, "--label", "track:platform"]), /exactly ONE track/);
+  assert.equal(productTrackMilestoneError(process, FALLBACK_MILESTONE, neverListed), null);
 });
 
 test("productTrackMilestoneError refuses a Latin look-alike release letter (#3375)", () => {

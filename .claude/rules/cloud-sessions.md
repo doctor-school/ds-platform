@@ -30,7 +30,7 @@ Cloud by default, when the result is code whose proof fits the cloud stand (`inf
 ## Launch
 
 1. Check the Issue as for any task: free, unblocked, owner decisions recorded, one migration in flight. Set its board Status to `In Progress`. Post no claim of your own: the cloud session posts it, and stops on anybody else's.
-2. Skill `schedule` → `RemoteTrigger` create: a one-time run a few minutes ahead, cloud environment `Default`, an Opus model, the Issue number in the name.
+2. Skill `schedule` → `RemoteTrigger` create: a one-time run that starts at once (the tool accepts only a future time, so set `run_once_at` one minute ahead, never later unless the task itself waits for something), cloud environment `Default`, an Opus model, the Issue number in the name.
 3. `list_runs` gives the session. `claude --cloud` and messages into a running cloud session do not work, so whatever the task needs goes into the prompt.
 
 ### Prompt

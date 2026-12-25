@@ -16,7 +16,7 @@ import {
 
 /** Why a downloaded file cannot be stored. */
 export const UNDECODABLE = [
-  /** Not a PDF and not an image the platform reads. */
+  /** Not a PDF, not a HEIC picture and not an image the platform reads. */
   "unsupported-type",
   "animated",
   "image-broken",
@@ -34,24 +34,32 @@ export interface StoredForm {
 
 type ByteType = "jpeg" | "png" | "webp" | "svg" | "pdf" | "heic" | null;
 
-/** The brands a HEIC picture opens with: its own, and the two general ones of HEIF. */
-const HEIC_BRANDS = /^(?:hei[cxms]|hev[cxms]|mif1|msf1)$/;
+/** The brands of a HEIC picture; it can open with one of the two general ones of HEIF. */
+const HEIC_BRANDS = /^(?:hei[cxms]|hev[cxms])$/;
+const HEIF_BRANDS = /^(?:mif1|msf1)$/;
 const AVIF_BRANDS = /^avi[fs]$/;
+
+/** Far above any real list of brands; the size is what the file says. */
+const MAX_FTYP_BYTES = 1024;
 
 /**
  * By the brands of the `ftyp` box that opens an ISO base media file: size,
- * `ftyp`, major brand, version, compatible brands. AVIF can open with a general
- * brand too and then names its own among the compatible ones.
+ * `ftyp`, major brand, version, compatible brands. Under a general brand the
+ * codec is named among the compatible ones, that of AVIF too.
  */
 function isHeic(body: Buffer): boolean {
   if (body.length < 16 || body.toString("latin1", 4, 8) !== "ftyp")
     return false;
-  const end = Math.min(body.readUInt32BE(0), body.length);
+  const size = body.readUInt32BE(0);
+  if (size < 16 || size > MAX_FTYP_BYTES) return false;
+  const end = Math.min(size, body.length);
   const brands = [body.toString("latin1", 8, 12)];
   for (let at = 16; at + 4 <= end; at += 4)
     brands.push(body.toString("latin1", at, at + 4));
   return (
-    HEIC_BRANDS.test(brands[0]!) && !brands.some((b) => AVIF_BRANDS.test(b))
+    (HEIC_BRANDS.test(brands[0]!) || HEIF_BRANDS.test(brands[0]!)) &&
+    brands.some((b) => HEIC_BRANDS.test(b)) &&
+    !brands.some((b) => AVIF_BRANDS.test(b))
   );
 }
 

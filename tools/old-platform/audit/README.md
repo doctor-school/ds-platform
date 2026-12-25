@@ -88,6 +88,8 @@ rule that changes there changes here.
 
 `I1.15` does not check that the two addresses had the same content. Its «left out» line was 108 on stage on
 2026-12-24; a rise that an import does not explain is a finding.
+Its line of attachments is to be 45 for the files of 2026-12-23: 45 addresses of 40 files. A rise with a new
+extract means a raw column with files that `file-columns.ts` does not read; `I1.16` cannot see such a column.
 
 An attachment with an address in no raw cell is right, so `I1.15` alone no longer finds a cell that the import
 failed to read: its file would be an attachment too. `I1.16` finds it. It counts the addresses of attachments

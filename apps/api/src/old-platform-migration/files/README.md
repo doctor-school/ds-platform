@@ -26,9 +26,9 @@ Before any write the run refuses when a manifest or raw column is missing, a dow
 
 ## What is stored
 
-- The type is read from the bytes. An image goes through `StillImageNormalizer`, as every upload does; one over its size or pixel limits is scaled down to fit first, and an SVG is rendered. A PDF goes in as it is, and so does a HEIC picture (`image/heic`, `.heic`): the platform has no decoder for it, and the feature that shows these photos converts them. `mime_type`, `size_bytes` and `checksum` describe the stored bytes.
+- The type is read from the bytes. An image goes through `StillImageNormalizer`, as every upload does; one over its size or pixel limits is scaled down to fit first, and an SVG is rendered. A PDF goes in as it is, and so does a HEIC picture (`image/heic`, `.heic`): the platform has no decoder for it, and the feature that shows these photos converts them. It keeps its metadata, the place of a phone photo included, so the original is never served; the conversion drops the metadata. `mime_type`, `size_bytes` and `checksum` describe the stored bytes.
 - The key is `old-platform/<sha256 of the stored bytes>.<ext>`. One stored content is one `files` row, under however many addresses and kinds; `source_url` is its first address in the manifest.
-- An image that cannot be read and a type the platform does not know are counted by reason; they stop nothing.
+- An image that cannot be read and a type the platform does not know are counted by reason; they stop nothing. Every file is to be carried, so before the final run (#4453) is accepted `contents.undecodable` is 0 or each file in it is explained.
 - A file no column of `file-columns.ts` holds is an `attachment`: an old log, a letter or the upload list names it. None is left out for want of a kind.
 - `report_photos` of an event gives `event_photo`.
 
@@ -43,7 +43,7 @@ const files = await readOldFiles(client);
 const file = addressesIn(cell).map((a) => files.get(a));
 ```
 
-`held` is `null` when the `files` row is gone: an editor or the person replaced or removed the picture. It does not come back, under another address either.
+A page can show only a file whose `held.mimeType` is `CANONICAL_IMAGE_MIME`: check it before linking a picture. `held` is `null` when the `files` row is gone: an editor or the person replaced or removed the picture. It does not come back, under another address either.
 
 The rows with no link (logos and covers without an owner, posters, programme files, event photos) wait for #4612. An attachment never gets one. Nothing sweeps them: `../../files/README.md`.
 
@@ -51,13 +51,13 @@ A file that has a link goes with its last one, and an owner who is not in DS yet
 
 ## Links
 
-A link is set only when the DS row stands (through the crosswalk and any merge), is not retired or closed, has no file and never had one (read from the audit ledger, also under `photo_ref`, `logo_ref` and `cover_ref`: a ledger row older than migration 0110 knows the picture only by these names). When several source rows give a photo for one person, the people import's comparison picks it (`survive`, ADR-0016 design §2.20); an address with no file counts as empty, so the next source fills the gap.
+A link is set only when the DS row stands (through the crosswalk and any merge), is not retired or closed, has no file and never had one (read from the audit ledger, also under `photo_ref`, `logo_ref` and `cover_ref`: a ledger row older than migration 0110 knows the picture only by these names). When several source rows give a photo for one person, the people import's comparison picks it (`survive`, ADR-0016 design §2.20); an address with no file counts as empty, so the next source fills the gap. So does a file no browser shows (HEIC, PDF): it is stored and never linked, and a row that has nothing else is counted as `notAPicture`.
 
 Undoing a merge of two people leaves the photo on the survivor, even when it is the other person's: the undo restores only the merged row. It has to be taken off by hand, because no code clears `users.avatar_file_id` yet; account erasure is #816.
 
 ## The report
 
-`expected` is the sum of the other counts in `addresses`, `contents` and each target of `links`; a sum that does not close fails the run. `kinds` splits the same `contents` by kind and has to add up to them too. `links` counts a DS row once and a source row without a DS row as `ownerNotCarried`. `writes` is what the run wrote; in a dry run, what it would write.
+`expected` is the sum of the other counts in `addresses`, `contents` and each target of `links`; a sum that does not close fails the run. `kinds` splits the same `contents` by kind and has to add up to them too. `links` counts a DS row once and a source row without a DS row as `ownerNotCarried`. `notAPicture` counts a DS row that got no link because all its files are stored in a form no browser shows; look at each such case before the final run (#4453) is accepted. `writes` is what the run wrote; in a dry run, what it would write.
 
 `linksToCheck` lists the experts, organisations and projects that are already published and get a picture in this run, by `target` and DS `id`. The picture is public at once, and the speakers import can match an expert by full name alone (`../speakers/README.md`). Look at these cards after the dry run, before the writing run.
 

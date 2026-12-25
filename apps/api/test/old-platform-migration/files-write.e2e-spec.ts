@@ -358,6 +358,82 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await contents()).toEqual(rows);
     });
 
+    it("#4606: a HEIC photo is stored and never linked, by a later run either; a picture that comes later is", async () => {
+      const expert = await addExpert();
+      await became("speakers", "s", "experts", expert);
+      await listed(
+        "photo.heic",
+        Buffer.concat([
+          Buffer.from([0, 0, 0, 24]),
+          Buffer.from(`ftypheic\0\0\0\0mif1heic${tag}`),
+        ]),
+      );
+      const speaker = (photo: string) => ({
+        "bubble.speakers": [{ "unique id": `${tag}-s`, photo }],
+      });
+      await load(speaker(url("photo.heic")));
+      const experts = { expected: 1, set: 0, notAPicture: 1 };
+      expect(await run()).toMatchObject({
+        kinds: { expert_photo: { stored: 1 } },
+        links: { experts },
+        writes: { files: 1, links: 0 },
+      });
+      expect(await run()).toMatchObject({
+        links: { experts },
+        writes: { files: 0, crosswalk: 0, links: 0 },
+      });
+      await listed("photo.png", await picture("photo"));
+      await load(speaker(`${url("photo.heic")}, ${url("photo.png")}`));
+      expect(await run()).toMatchObject({ links: { experts: { set: 1 } } });
+      expect((await photoOf("experts", expert)).address).toBe(
+        `https:${url("photo.png")}`,
+      );
+    });
+
+    it("#4606: a person whose first source has a HEIC gets the JPEG of the next one; both files are stored, and a second run writes 0", async () => {
+      const user = await addUser();
+      await became("users", "u", "users", user);
+      await pool.query(
+        `INSERT INTO migration_crosswalk
+           (source_system, source_entity, source_id, target_table, target_id, first_run_at, last_run_at)
+         VALUES ('directual', 'webuser', $1, 'users', $2, now(), now())`,
+        [`${tag}-w`, user],
+      );
+      await listed(
+        "first.heic",
+        Buffer.concat([
+          Buffer.from([0, 0, 0, 24]),
+          Buffer.from(`ftypheic\0\0\0\0mif1heic${tag}`),
+        ]),
+      );
+      await listed(
+        "next.jpg",
+        await sharp(await picture("next"))
+          .jpeg()
+          .toBuffer(),
+      );
+      await load({
+        "bubble.users": [
+          { "unique id": `${tag}-u`, profilePhoto: url("first.heic") },
+        ],
+        "directual.webuser": [
+          { id: `${tag}-w`, profilePhoto: url("next.jpg") },
+        ],
+      });
+      expect(await run()).toMatchObject({
+        kinds: { person_photo: { stored: 2 } },
+        links: { users: { expected: 1, set: 1, notAPicture: 0 } },
+        writes: { files: 2, crosswalk: 2, links: 1 },
+      });
+      const linked = await photoOf("users", user);
+      expect(linked.address).toBe(`https:${url("next.jpg")}`);
+      expect(await run()).toMatchObject({
+        links: { users: { alreadyLinked: 1 } },
+        writes: { files: 0, crosswalk: 0, links: 0 },
+      });
+      expect(await photoOf("users", user)).toEqual(linked);
+    });
+
     it("#4606: a run that died after the uploads leaves no row, and the next one finishes it with no second object", async () => {
       await listed("logo.png", await picture("logo"));
       await load({

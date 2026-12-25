@@ -94,7 +94,8 @@ order by 1;
 
 -- The crosswalk row of a file has a normalized address for its source record. The cells are FILE_COLUMNS of
 -- apps/api/src/old-platform-migration/files/file-columns.ts; they are split and normalized as addressesIn of
--- old-files.ts does it. Keep both equal to those files. A file none of these cells holds is an attachment there,
+-- old-files.ts does it. Keep both equal to those files;
+-- files-plan.spec.ts of apps/api compares the columns. A file none of these cells holds is an attachment there,
 -- so its address may be in no cell (I1.15), and one that is in a cell got the wrong kind (I1.16).
 with cell(v) as (
   select "profilePhoto" from raw_bubble.users

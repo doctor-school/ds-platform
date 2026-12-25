@@ -68,7 +68,7 @@ These lines replace the worktree, dispatch, tracker, review and landing steps of
   - open the PR: `gh api repos/doctor-school/ds-platform/pulls -f title=… -f head=<branch> -f base=main -F body=@<file>`, then the Issue's milestone, assignee and kind label by `-X PATCH …/issues/<PR>`.
 - **Bootstrap.** `pnpm bootstrap` cannot read Issues, PRs, epics or claims here: its Warnings rows mean unknown, never free. Work on the named task only and pick no next one. A follow-up you would file goes into the PR body for the lead.
 - **Stand.** `pnpm dev:cloud prepare`, then `pnpm dev:cloud start`; the apps and sign-in: `infra/dev-stand/README.md` → Cloud VM. Nobody shares it. Production and staging are out of reach; never ask for, or enter, a real credential.
-- **Checks before the PR.** The affected tests, `pnpm lint`, `pnpm pr:preflight --static`, and the live drive of a UI change. Full regression stays in CI.
+- **Checks before the PR.** The affected tests, `pnpm lint`, `pnpm pr:preflight --static` (on a fresh clone after `pnpm --filter @ds/schemas build`), and the live drive of a UI change. Full regression stays in CI.
 - **Push often.** An idle VM can be reclaimed with everything unpushed on it: commit and push after each finished step.
 - **Questions.** Nobody is watching. Decide what the agent lead may decide (AGENTS.md §7) and record it in the PR body. For an owner's decision, finish what does not depend on it, post the question and its evidence on the Issue, and stop.
 - **Public repository.** No account names, environment ids, private links or secrets in commits, comments or the PR.

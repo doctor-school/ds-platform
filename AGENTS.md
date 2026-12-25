@@ -2,8 +2,6 @@
 
 Universal AI-agent constitution for the DS Platform monorepo. At session entry read [portable agent discipline](apps/docs/content/agent-discipline.md): session plan, tool/model mappings, dispatch/context, authorization and memory policy. Claude-only bindings: `CLAUDE.md`; Codex roles: `.codex/agents/`.
 
-On-demand conventions and dev-stand rules: §0; task procedure: §3.
-
 ---
 
 ## 0. Read-before-you-act index
@@ -11,7 +9,7 @@ On-demand conventions and dev-stand rules: §0; task procedure: §3.
 Read the indexed reference in full before its action, once per session and after compaction; these scoped rules hold gates and load on demand only.
 
 - `.claude/rules/repo-conventions.md`: Branches (branch naming, closure, `pr:land`); Commits, versioning, PRs (PR creation, changesets, preflight, merge gate); Release train + skill `run-prod-deploy` (prod deploy/release); Dependency bumps; Issue conventions (Issues, claims, dependencies, resume checks); ADRs & specs (ADR/spec/PRD placement).
-- `.claude/rules/cloud-sessions.md`: before dispatching a coding task; first of all when `CLAUDE_CODE_REMOTE=true` — there it replaces the worktree, dispatch, tracker, review and landing steps of every text.
+- `.claude/rules/cloud-sessions.md`: before dispatching a coding task; first of all when `CLAUDE_CODE_REMOTE=true`, where it replaces every worktree, dispatch, tracker, review and landing step.
 - `.claude/rules/change-tiers.md`: Ship/Show/Ask tier (before any repository change; procedure, PR declaration).
 - `.claude/rules/dev-stand.md`: Endpoints, DX commands (`dev:*`, stand endpoints); Snapshot before migrate (migration); Shared-stand discipline (DB/volume operations, stand-capable brief); Parallel sessions (ports, listeners, branch DB); Rules for agents + `build-ui-from-design-system` (browser/live UI, a Stage-B handback or staging slot the tier requires; `change-tiers.md` → Stage-B and stands).
 - `apps/docs/content/operations/prod-incident-response.md`: any production question or incident — users, events, registrations, sign-in or code delivery, box state (read verbs `prod:sql` over `agent_ro`, `prod:case`, `prod:read`; Loki/Prometheus on the monitoring box; recovery verbs and their authorization).

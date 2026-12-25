@@ -55,6 +55,12 @@ routes:
     route: /investors
     file: apps/portal/app/investors/page.tsx
     status: product-ready
+  # 053 EARS-1 (#5072) — the 3D model of Doctor.School, built to the look
+  # approved as `product-model-page-v1`; there is no canvas of it.
+  - app: portal
+    route: /model
+    file: apps/portal/app/model/page.tsx
+    status: product-ready
   # 030 EARS-10 (#3506) — the Academy «Все проекты» catalog, built from the
   # Stage-A-approved canvas `design-source/academy-projects.dc.html`.
   - app: portal

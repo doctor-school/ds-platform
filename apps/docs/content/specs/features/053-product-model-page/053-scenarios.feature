@@ -169,7 +169,7 @@ Feature: 053 — The 3D model of Doctor.School
   Scenario: The model file is cached for good and loaded on its own page only
     When a guest opens the Academy home and a catalogue page
     Then neither the model file nor the WebGL library is requested
-    When the guest opens "/model"
+    When that guest opens "/model"
     Then the model file has a content hash in its name and an immutable cache header
 
   @rule @EARS-6 @EARS-11

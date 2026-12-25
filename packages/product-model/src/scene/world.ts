@@ -293,6 +293,8 @@ export class World {
   #sway: [number, number] = [0, 0];
   #request: number | null = null;
   #drawn = false;
+  /** Something has changed since the last frame. */
+  #stale = true;
   /** No more frames: the context is gone or the scene is disposed of. */
   #over = false;
 
@@ -349,6 +351,7 @@ export class World {
     { orbit = NO_ORBIT, instant = false }: ShowOptions = {},
   ): void {
     if (this.#over) return;
+    this.#stale = true;
     const resized =
       boxes.width !== this.#width || boxes.height !== this.#height;
     if (resized) {
@@ -388,11 +391,18 @@ export class World {
     const next = Math.min(ratio || 1, MAX_PIXEL_RATIO);
     if (next === this.#pixelRatio) return;
     this.#pixelRatio = next;
+    this.#stale = true;
     this.#renderer.setPixelRatio(next);
   }
 
   setReducedMotion(reduced: boolean): void {
     this.#reducedMotion = reduced;
+    this.#stale = true;
+  }
+
+  /** Draws the scene as it stands once more, for names of another size. */
+  refresh(): void {
+    this.#stale = true;
   }
 
   /** The place under a press on the stage; none in the case (EARS-6). */
@@ -439,12 +449,19 @@ export class World {
     return this.#request !== null;
   }
 
-  /** Draws frames until `stop`; time goes on from where it stood. */
+  /**
+   * Draws frames until `stop`; time goes on from where it stood. Without motion
+   * the picture is still, and only a change of it is worth a frame.
+   */
   start(): void {
     if (this.#over || this.#request !== null) return;
+    this.#stale = true;
     const frame = (stamp: number) => {
       this.#request = requestAnimationFrame(frame);
-      this.#draw(this.#clock.frame(stamp));
+      const now = this.#clock.frame(stamp);
+      if (this.#reducedMotion && !this.#stale && !this.#flight) return;
+      this.#stale = false;
+      this.#draw(now);
     };
     this.#request = requestAnimationFrame(frame);
   }
@@ -1097,9 +1114,12 @@ export class World {
 
     const still = this.#reducedMotion;
     // The model leans a little after the pointer.
-    const [px, py] = still ? [0, 0] : this.#pointer;
-    this.#sway[0] += (px * 2.4 - this.#sway[0]) * 0.06;
-    this.#sway[1] += (py * 1.6 - this.#sway[1]) * 0.06;
+    const [px, py] = this.#pointer;
+    if (still) this.#sway = [0, 0];
+    else {
+      this.#sway[0] += (px * 2.4 - this.#sway[0]) * 0.06;
+      this.#sway[1] += (py * 1.6 - this.#sway[1]) * 0.06;
+    }
     this.#aim(
       { ...view, az: view.az + this.#sway[0], el: view.el + this.#sway[1] },
       this.#camera,

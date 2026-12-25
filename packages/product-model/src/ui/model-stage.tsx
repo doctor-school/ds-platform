@@ -161,12 +161,14 @@ export function ModelStage({ assetsPath, poster, story }: ModelStageProps) {
   useEffect(() => {
     let here = true;
     void document.fonts?.ready.then(() => {
-      if (here) tags.forget();
+      if (!here) return;
+      tags.forget();
+      world?.refresh();
     });
     return () => {
       here = false;
     };
-  }, [tags]);
+  }, [tags, world]);
 
   const { handlers, isPress } = useGestures({
     stage,

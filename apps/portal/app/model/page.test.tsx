@@ -28,7 +28,7 @@ const drawPage = page.default as (props: {
 }) => ReactElement;
 
 describe("053 the route /model", () => {
-  it("EARS-1, EARS-7: the page has its own title and description, one canonical address for every view, and may be indexed", async () => {
+  it("EARS-1/7: the page has its own title and description, one canonical address for every view, and may be indexed", async () => {
     const description =
       "Врачи учатся на случаях друг друга, партнёры помогают появляться новым урокам.";
     for (const query of QUERIES)

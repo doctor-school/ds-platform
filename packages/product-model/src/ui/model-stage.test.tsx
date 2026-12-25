@@ -205,7 +205,7 @@ describe("053 the life of the stage", () => {
     expect(stage()).toHaveAttribute("data-state", "text");
   });
 
-  it("EARS-2, EARS-9: a lost context brings the text back, and the focus of the stage goes to the heading", async () => {
+  it("EARS-2/9: a lost context brings the text back, and the focus of the stage goes to the heading", async () => {
     await openModel("/model?view=case-3");
     button(BUTTON_COPY.next).focus();
     act(() => world().options.onContextLost?.());
@@ -287,7 +287,7 @@ describe("053 the ways to look", () => {
     expect(window.location.search).toBe("?view=team");
   });
 
-  it("EARS-6, EARS-9: the name of a place opens its card, and closing it gives the focus back", async () => {
+  it("EARS-6/9: the name of a place opens its card, and closing it gives the focus back", async () => {
     const user = userEvent.setup();
     await openModel();
     await user.click(button(PLACES.fund.name));

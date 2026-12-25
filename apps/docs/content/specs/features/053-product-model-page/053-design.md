@@ -2,7 +2,7 @@
 title: "053 — The 3D model of Doctor.School (Design)"
 description: "How the Academy page /model turns server-rendered text into a 3D model: the package, its files, the life of the stage, the static files and their cache, input rules, and the text of the page."
 slug: 053-product-model-page-design
-status: Draft
+status: In dev
 lang: en
 ---
 
@@ -64,7 +64,7 @@ stateDiagram-v2
 - **The swap.** The canvas replaces the poster, and the story below the stage is removed, when the first frame is ready and the whole story lies below the visible part of the window with neither the focus nor the selection in it. Otherwise the swap waits until the stage alone is in view, with no focus or selection in the story. Only content below the visible part goes away and the poster and the canvas have the same box, so the scroll position does not jump, and the text never disappears under a reader.
 - **The way back.** When the context is lost, the poster takes the box of the canvas and the story returns below it. A focus that was inside the stage goes to the heading of the page.
 - **The address** is read before the first frame, so a link opens its view directly. In the text version it has no effect. Its rules are in section 3.
-- **Frames** are drawn only while the stage intersects the viewport and the document is visible. Camera flights and particles take their time from the clock of the drawn frames, so a return after a pause does not jump.
+- **Frames** are drawn only while the stage intersects the viewport and the document is visible. Camera flights and particles take their time from the clock of the drawn frames, so a return after a pause does not jump. For a visitor who asks for reduced motion a frame is drawn only when the picture changes: another view, turn, zoom or size.
 
 ```mermaid
 sequenceDiagram

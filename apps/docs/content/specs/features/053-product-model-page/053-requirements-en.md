@@ -2,7 +2,7 @@
 title: "053 — The 3D model of Doctor.School (Requirements)"
 description: "Requirements for the public Academy page /model: the finished Doctor.School as a 3D model with three ways to look, a link to every view, a page that always scrolls, a separately cached model file, and the poster with the whole story as server-rendered text where 3D cannot run."
 slug: 053-product-model-page
-status: Draft
+status: In dev
 issues: [5072]
 surface: user-facing
 storefronts: academy-only

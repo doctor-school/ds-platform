@@ -2,7 +2,7 @@
 title: "053 — Объёмный макет Doctor.School (Требования)"
 description: "Требования к публичной странице Академии /model: готовый Doctor.School объёмным макетом с тремя способами смотреть, ссылкой на каждый вид, страницей, которая всегда прокручивается, отдельно кешируемым файлом макета и неподвижной картиной со всей историей текстом в HTML там, где 3D не работает."
 slug: 053-product-model-page
-status: Draft
+status: In dev
 issues: [5072]
 surface: user-facing
 storefronts: academy-only

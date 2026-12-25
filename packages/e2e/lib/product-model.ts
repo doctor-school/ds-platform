@@ -27,7 +27,8 @@ declare global {
 
 /**
  * Counts the drawn frames and times the flights; installed before the page.
- * All draw calls of one animation frame are one frame. The first `false` of
+ * All draw calls of one animation frame are one frame; what is drawn off the
+ * screen, the shadow map and the picture of the schools, is none. The first `false` of
  * `data-settled` starts a flight: a flight that a refit cuts short ends early,
  * and that is the defect this has to show.
  */
@@ -46,7 +47,10 @@ export async function installProbe(page: Page): Promise<void> {
       const draw = gl[name] as (...args: unknown[]) => void;
       Object.assign(gl, {
         [name](this: WebGL2RenderingContext, ...args: unknown[]) {
-          if (!drawing) {
+          if (
+            !drawing &&
+            this.getParameter(this.DRAW_FRAMEBUFFER_BINDING) === null
+          ) {
             drawing = true;
             probe.frames += 1;
             queueMicrotask(() => (drawing = false));

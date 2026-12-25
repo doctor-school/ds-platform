@@ -138,6 +138,10 @@
   text-shadow:
     0 0 2px rgb(9 45 117 / 70%),
     0 1px 6px rgb(9 45 117 / 60%);
+
+  /* A name is put in place with the frame it belongs to. For reduced motion the
+     base styles give everything a transition of no length: a frame too late. */
+  transition: none;
 }
 
 /* Shown by the frame that has placed it. A place stays focusable meanwhile. */

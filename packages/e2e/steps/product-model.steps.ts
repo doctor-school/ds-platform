@@ -51,9 +51,9 @@ const PERSON_IDS = Object.keys(PEOPLE) as PersonId[];
 const SCENE = { timeout: 90_000 };
 
 interface ModelWorld {
-  /** The page the scenario looks at: its own context when it needs one. */
+  browser: Browser;
+  /** The page the scenario looks at. */
   page: Page;
-  close?: () => Promise<void>;
   documents: Response[];
   requests: string[];
   document: Response | null;
@@ -81,10 +81,21 @@ function modelOf(world: object): ModelWorld {
   return model;
 }
 
-Before({ tags: "@feature:053" }, async ({ page, world, $testInfo }) => {
+/**
+ * The browser of these scenarios puts its page together through the same
+ * software renderer that draws the scene, as a visitor's browser does on the
+ * graphics card. As the runners start it, it reads every frame of the canvas
+ * back instead: the page stands still for a whole frame, a quarter of a second,
+ * and each click and each reading of a step waits for one.
+ */
+const RENDERER = "--use-angle=swiftshader";
+
+Before({ tags: "@feature:053" }, async ({ playwright, world, $testInfo }) => {
   $testInfo.setTimeout(300_000);
+  const browser = await playwright.chromium.launch({ args: [RENDERER] });
   worlds.set(world, {
-    page,
+    browser,
+    page: await newPage(browser),
     documents: [],
     requests: [],
     warnings: [],
@@ -97,9 +108,21 @@ Before({ tags: "@feature:053" }, async ({ page, world, $testInfo }) => {
   });
 });
 
-After({ tags: "@feature:053" }, async ({ world }) => {
-  await worlds.get(world)?.close?.();
+// The model leans after the pointer, and a gesture is told by where the names go.
+// Without motion the lean is none, so they stay to a pixel or were moved.
+Before({ tags: "@feature:053 and @EARS-8" }, ({ world }) => {
+  modelOf(world).before.push((page) =>
+    page.emulateMedia({ reducedMotion: "reduce" }),
+  );
 });
+
+After({ tags: "@feature:053" }, async ({ world }) => {
+  await worlds.get(world)?.browser.close();
+});
+
+/** Playwright gives the context the settings of the project under `options`. */
+const newPage = async (browser: Browser, options?: BrowserContextOptions) =>
+  (await browser.newContext(options)).newPage();
 
 const stage = (page: Page) => page.locator(STAGE);
 const card = (page: Page) => page.locator(CARD);
@@ -218,14 +241,9 @@ Given(
 
 When(
   /^a search engine opens "(\/model)"$/,
-  async ({ world, browser, baseURL, httpCredentials }, address: string) => {
+  async ({ world }, address: string) => {
     // A crawler reads what the server sends.
-    await ownContext(
-      world,
-      browser,
-      { baseURL, httpCredentials },
-      { javaScriptEnabled: false },
-    );
+    await reopenAs(world, { javaScriptEnabled: false });
     const model = modelOf(world);
     model.document = await model.page.goto(address);
     expect(model.document?.status()).toBe(200);
@@ -546,23 +564,22 @@ Then(
     const { page } = modelOf(world);
     await expectStep(page, step);
     await expectNoFlight(page);
-    // Frames go on, and the picture of the scene is the same in all of them.
+    // Nothing moves by itself: the picture is the same and is not drawn anew.
     const scene = page.locator(`${STAGE} canvas`);
     const before = await scene.screenshot();
-    const drawn = await framesDrawn(page);
-    await expect
-      .poll(() => framesDrawn(page), SCENE)
-      .toBeGreaterThanOrEqual(drawn + 3);
+    expect(await framesOver(page, 60)).toBe(0);
     expect(before.equals(await scene.screenshot())).toBe(true);
   },
 );
 
 When("the guest scrolls the model out of view", async ({ world }) => {
   const { page } = modelOf(world);
-  // Room for the whole stage to leave the window whatever the footer holds.
-  await page.setViewportSize({ width: 1280, height: 400 });
+  // A window lower than the footer: scrolled to its end, it holds no stage.
+  const footer = page.getByTestId("storefront-footer");
+  const { height } = (await footer.boundingBox())!;
+  await page.setViewportSize({ width: 1280, height: Math.floor(height) - 1 });
   await expectSettled(page);
-  await page.getByTestId("storefront-footer").hover();
+  await footer.hover();
   await page.mouse.wheel(0, 5_000);
   await expect(stage(page)).not.toBeInViewport();
 });
@@ -588,28 +605,14 @@ Then("frames are drawn again", async ({ world }) => {
 
 // ── Without the model ────────────────────────────────────────────────────────
 
-/** The project's own settings a second context has to repeat. */
-interface ProjectUse {
-  baseURL: string | undefined;
-  httpCredentials: BrowserContextOptions["httpCredentials"] | undefined;
-}
-
-/** Gives the scenario a page of its own where the project's page cannot do. */
-async function ownContext(
+/** Gives the scenario a page of another kind than the project's. */
+async function reopenAs(
   world: object,
-  browser: Browser,
-  { baseURL, httpCredentials }: ProjectUse,
   options: BrowserContextOptions,
 ): Promise<void> {
   const model = modelOf(world);
-  const context = await browser.newContext({
-    locale: "ru-RU",
-    ...(baseURL ? { baseURL } : {}),
-    ...(httpCredentials ? { httpCredentials } : {}),
-    ...options,
-  });
-  model.page = await context.newPage();
-  model.close = () => context.close();
+  await model.page.context().close();
+  model.page = await newPage(model.browser, options);
 }
 
 Given("the model file is refused", async ({ world }) => {
@@ -646,18 +649,10 @@ Given("the browser has no DecompressionStream", async ({ world }) => {
   });
 });
 
-Given(
-  "JavaScript is off",
-  async ({ world, browser, baseURL, httpCredentials }) => {
-    modelOf(world).text = "no scripts";
-    await ownContext(
-      world,
-      browser,
-      { baseURL, httpCredentials },
-      { javaScriptEnabled: false },
-    );
-  },
-);
+Given("JavaScript is off", async ({ world }) => {
+  modelOf(world).text = "no scripts";
+  await reopenAs(world, { javaScriptEnabled: false });
+});
 
 async function expectStory(page: Page): Promise<void> {
   await expect(stage(page)).toHaveAttribute("data-state", "text");
@@ -1016,13 +1011,12 @@ Then("the card scrolls first and the page after it", async ({ world }) => {
 
 Given(
   /^a guest opens "(\/model)" on a touch screen$/,
-  async ({ world, browser, baseURL, httpCredentials }, address: string) => {
-    await ownContext(
-      world,
-      browser,
-      { baseURL, httpCredentials },
-      { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true },
-    );
+  async ({ world }, address: string) => {
+    await reopenAs(world, {
+      viewport: { width: 390, height: 760 },
+      hasTouch: true,
+      isMobile: true,
+    });
     await open(world, address);
     await expectModel(modelOf(world).page);
   },
@@ -1140,7 +1134,8 @@ const loaded = new WeakMap<object, Response[]>();
 
 When(
   "a guest opens the Academy home and a catalogue page",
-  async ({ page, world, host }) => {
+  async ({ world, host }) => {
+    const { page } = modelOf(world);
     const responses: Response[] = [];
     loaded.set(world, responses);
     page.on("response", (response) => responses.push(response));
@@ -1306,7 +1301,13 @@ Then(
     await throughStates(page, async (state) => {
       for (const theme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: theme });
-        await expect(page.locator("html")).toHaveClass(new RegExp(theme));
+        await expect
+          .poll(() =>
+            page.evaluate(() =>
+              document.documentElement.classList.contains("dark"),
+            ),
+          )
+          .toBe(theme === "dark");
         // A colour on its way between the themes is no colour of either.
         await page.waitForFunction(() =>
           document.getAnimations().every((a) => a.playState !== "running"),

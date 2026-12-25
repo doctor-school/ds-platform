@@ -42,25 +42,22 @@ const SECONDS = JSON.parse(
 
 /**
  * api files that need a quiet runner or the whole cluster, all in the serial part:
- * the ≤50 ms spread and wall-clock deadline measurements; the golden seed, whose
- * EARS-1 takes 44-82 s alone and reached its 120 s limit beside two neighbours; and
- * the `agent_ro` suite, which alters cluster-wide roles and reads the `zitadel`
- * database's grants.
+ * the ≤50 ms spread and wall-clock deadline measurements, and the `agent_ro` suite,
+ * which alters cluster-wide roles and reads the `zitadel` database's grants.
  */
 const API_SERIAL =
-  /^(?:test\/auth\/|src\/(?:auth|mailer|outside-call|storage)\/|test\/db\/agent-ro|test\/scripts\/golden-seed)/;
-/** Real waits against the IdP and no time budget: it runs beside the others. */
-const API_WAITS = "test/auth/sign-in-host.e2e-spec.ts";
+  /^(?:test\/auth\/|src\/(?:auth|mailer|outside-call|storage)\/|test\/db\/agent-ro)/;
 
 export const TIERS = {
   api: {
-    parts: ["auth", "a", "b", "c"],
-    legs: { auth: ["auth"], rest: ["a", "b", "c"] },
+    parts: ["auth", "a", "b"],
+    // Two processes on the four cores of a runner, not three: beside two neighbours
+    // golden-seed EARS-1 (44-84 s alone) passed its 120 s limit.
+    legs: { auth: ["auth"], rest: ["a", "b"] },
     pinnedOnly: ["auth"],
     seconds: SECONDS.api,
     defaultSeconds: 1.5,
     pin(file, source) {
-      if (file === API_WAITS) return "a";
       if (API_SERIAL.test(file) || /\bmedianSpread\b/.test(source))
         return "auth";
       // Real codes out of the one SMS sink and mailbox of the runner.

@@ -182,10 +182,6 @@ test("#5085: the timing and cluster-wide api tests stay in the serial auth part"
     "auth",
   );
   assert.equal(pin("test/taxonomy/projects.e2e-spec.ts", ""), undefined);
-  // Its own 120 s limit holds only without a neighbour on the CPU.
-  assert.equal(pin("test/scripts/golden-seed.e2e-spec.ts", ""), "auth");
-  // Real waits and no time budget: 97 s the serial part does not need.
-  assert.equal(pin("test/auth/sign-in-host.e2e-spec.ts", ""), "a");
   // The suites that read real codes from the one SMS sink and mailbox share a part.
   assert.equal(
     pin("test/me/phone.e2e-spec.ts", 'from "../support/live-phone.js"'),
@@ -207,6 +203,13 @@ test("#5085: an earlier report of the part is gone before the part runs, other p
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("#5085: at most two api parts share a runner, and nothing shares the serial part's", () => {
+  // Beside two neighbours golden-seed EARS-1 passed its 120 s limit (run 51791692894).
+  const { legs } = TIERS.api;
+  assert.deepEqual(legs.auth, ["auth"]);
+  assert.ok(legs.rest.length <= 2);
 });
 
 /** Every leg of a job that runs `test-parts.mjs run <tier> <its own leg>`. */

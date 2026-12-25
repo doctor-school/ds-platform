@@ -37,10 +37,11 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * cron jobs log to the container through cron-log.sh, never to a file (#4646). #4976
  * moves both bases to PostgreSQL 17.12, keeps pgvector 0.8.7, rebuilds pg_partman and
  * pins Redis 7.4.12. #5039 pins its linux/amd64 digest on ECR Public.
+ * #5055 moves the partition worker to pg_partman 5.5.1 on the same base.
  * postgres-artifact.yml certifies the images before release.
  */
 const ACCEPTED_SOURCE_HASH =
-  "49eae79be85d96ba6c07279891f96218c2a52291d48cf0746ed6e27a62c7190b";
+  "1d2359ffa624d17cea47bafcef31eb28c5ae72f14ff9e427470d65628f863a0b";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

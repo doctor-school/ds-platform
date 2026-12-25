@@ -544,10 +544,12 @@ async function expectNoFlight(page: Page): Promise<void> {
 Then("the camera has flown to the new view", async ({ world }) => {
   const { page } = modelOf(world);
   await expectSettled(page);
-  // A flight cut short by a refit of the model ends before its time.
-  const last = (await flights(page)).at(-1)!;
-  expect(last.frames).toBeGreaterThan(1);
-  expect(Math.round(last.ms)).toBeGreaterThanOrEqual(1_500);
+  // A flight cut short by a refit of the model ends before its time. However
+  // slow the device, one frame takes a quarter of a second off a flight at most.
+  const { ms, frames } = (await flights(page)).at(-1)!;
+  const flight = `the last flight took ${Math.round(ms)} ms in ${frames} frames`;
+  expect(Math.round(ms), flight).toBeGreaterThanOrEqual(1_500);
+  expect(frames, flight).toBeGreaterThan(1_500 / 250);
 });
 
 Given("the visitor's system asks for reduced motion", async ({ world }) => {

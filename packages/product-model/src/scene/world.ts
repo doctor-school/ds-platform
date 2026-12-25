@@ -46,7 +46,7 @@ import {
 
 import { MODEL_FILE, SCENE_BLUE, SHADOW_FILES } from "../assets";
 import { PLACE_IDS, type PlaceId, type View, WHOLE } from "../model/view";
-import { FrameClock } from "./clock";
+import { FlightTime, FrameClock } from "./clock";
 import {
   type Area,
   type Arrangement,
@@ -219,8 +219,7 @@ interface CameraView {
 interface Flight {
   readonly from: CameraView;
   readonly to: CameraView;
-  readonly start: number;
-  readonly duration: number;
+  readonly time: FlightTime;
   /** The way of the marker, in turns. */
   readonly marker: readonly [number, number] | null;
 }
@@ -1070,8 +1069,7 @@ export class World {
       this.#flight = {
         from,
         to,
-        start: this.#clock.time,
-        duration: shot.flight,
+        time: new FlightTime(shot.flight),
         marker,
       };
     else {
@@ -1090,7 +1088,7 @@ export class World {
 
   #fly(ground: Ground, flight: Flight, now: number): void {
     const { from, to, marker } = flight;
-    const k = Math.min(1, (now - flight.start) / flight.duration);
+    const k = flight.time.part(now);
     const eased = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
     const mix = (a: number, b: number) => a + (b - a) * eased;
     // Between two places of the case the camera steps back a little.

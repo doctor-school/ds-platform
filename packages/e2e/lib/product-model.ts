@@ -10,8 +10,8 @@ export const CARD = '[data-testid="product-model-card"]';
 
 /**
  * One change of the view. Its length is counted as the scene counts it, from the
- * last frame before the camera is sent to the frame it rests in: by the clock on
- * the wall a slow frame would take its own length off the flight.
+ * first frame drawn after the camera is sent to the frame it rests in: with the
+ * wait for that first frame a flight cut short would look like a whole one.
  */
 export interface Flight {
   readonly ms: number;
@@ -43,6 +43,8 @@ export async function installProbe(page: Page): Promise<void> {
     let drawing = false;
     /** The time stamp of the last drawn frame. */
     let stamp = 0;
+    /** The change on its way: the frames before it, and its first own frame. */
+    let sent: { frame: number; at?: number } | null = null;
     const gl = WebGL2RenderingContext.prototype;
     for (const name of [
       "drawArrays",
@@ -60,22 +62,22 @@ export async function installProbe(page: Page): Promise<void> {
             drawing = true;
             probe.frames += 1;
             stamp = Number(document.timeline.currentTime);
+            if (sent) sent.at ??= stamp;
             queueMicrotask(() => (drawing = false));
           }
           draw.apply(this, args);
         },
       });
     }
-    let sent: { at: number; frame: number } | null = null;
     new MutationObserver((records) => {
       for (const { target } of records) {
         if (!(target instanceof HTMLElement) || !target.matches(stageSelector))
           continue;
         if (target.dataset["settled"] === "false")
-          sent ??= { at: stamp, frame: probe.frames };
+          sent ??= { frame: probe.frames };
         else if (sent) {
           probe.flights.push({
-            ms: stamp - sent.at,
+            ms: stamp - (sent.at ?? stamp),
             frames: probe.frames - sent.frame,
           });
           sent = null;

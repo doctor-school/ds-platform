@@ -4660,6 +4660,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           2,
           { identifier: address, channel: "email", code: FAKE_VALID_CODE },
           expect.any(Function),
+          undefined,
         );
         expect(verify).toHaveBeenCalledTimes(2);
         expect(verify).toHaveBeenNthCalledWith(

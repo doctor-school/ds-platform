@@ -9,6 +9,9 @@
 // journey seed of `apps/api/test/learning/harness.ts` `buildCourse` plus a second
 // lesson, «Путь (Duolingo)» applied on the course, lessons and course published):
 //
+//   * lesson 2 has a test-out test (024 EARS-20, #4014), which the preset allows
+//     («Путь (Duolingo)» sets `testOut.allowed`): it is no step, so the lesson
+//     keeps its two steps and the journey through them is unchanged;
 //   * a test step's row keeps only `{ kind }` in `payload`; its questions and
 //     options are `learning_tests` / `learning_questions` / `learning_options`
 //     rows (`LearningAdminService.createStep` → `writeTest`);
@@ -121,6 +124,24 @@ export const GOLDEN_EXIT_QUESTIONS = [
   },
 ] as const;
 
+/** Lesson 2's test-out test (024 EARS-20), «Верно» the right option of each. */
+export const GOLDEN_TEST_OUT_QUESTIONS = [
+  {
+    text: "С какой комбинации начинают терапию у большинства пациентов?",
+    options: [
+      { text: "Верно", correct: true },
+      { text: "Неверно", correct: false },
+    ],
+  },
+  {
+    text: "Через какой срок оценивают ответ на стартовую терапию?",
+    options: [
+      { text: "Неверно", correct: false },
+      { text: "Верно", correct: true },
+    ],
+  },
+] as const;
+
 /** Builds every learning row of the golden course; `created` is the dataset's creation instant. */
 export function buildGoldenLearning(created: Date): GoldenLearning {
   const L = golden.learning;
@@ -188,18 +209,24 @@ export function buildGoldenLearning(created: Date): GoldenLearning {
     },
   ];
 
-  const tests = [L.steps.firstExitTest.id, L.steps.secondExitTest.id];
+  // The test-out test is last: the exit tests keep their question ordinals.
+  const exitTests = [L.steps.firstExitTest.id, L.steps.secondExitTest.id];
+  const tests = [
+    ...exitTests.map((id) => ({ id, questions: GOLDEN_EXIT_QUESTIONS })),
+    { id: L.lessons.second.id, questions: GOLDEN_TEST_OUT_QUESTIONS },
+  ];
   const questions: GoldenLearning["learningQuestions"] = [];
   const options: GoldenLearning["learningOptions"] = [];
-  tests.forEach((testId, ti) => {
-    GOLDEN_EXIT_QUESTIONS.forEach((q, qi) => {
+  tests.forEach((test, ti) => {
+    test.questions.forEach((q, qi) => {
+      const ordinal = ti * GOLDEN_EXIT_QUESTIONS.length + qi;
       const questionId = goldenUuid(
         GOLDEN_GROUP.learningQuestions,
-        ti * GOLDEN_EXIT_QUESTIONS.length + qi + 1,
+        ordinal + 1,
       );
       questions.push({
         id: questionId,
-        testId,
+        testId: test.id,
         position: qi + 1,
         text: q.text,
         correctiveText: null,
@@ -207,10 +234,7 @@ export function buildGoldenLearning(created: Date): GoldenLearning {
       });
       q.options.forEach((o, oi) => {
         options.push({
-          id: goldenUuid(
-            GOLDEN_GROUP.learningOptions,
-            (ti * GOLDEN_EXIT_QUESTIONS.length + qi) * 2 + oi + 1,
-          ),
+          id: goldenUuid(GOLDEN_GROUP.learningOptions, ordinal * 2 + oi + 1),
           questionId,
           position: oi + 1,
           text: o.text,
@@ -301,7 +325,10 @@ export function buildGoldenLearning(created: Date): GoldenLearning {
       },
     ],
     learningSteps: steps,
-    learningTests: tests.map((stepId) => ({ stepId, kind: "exit", ...stamps })),
+    learningTests: [
+      ...exitTests.map((stepId) => ({ stepId, kind: "exit", ...stamps })),
+      { scopeItem: L.lessons.second.id, kind: "test-out", ...stamps },
+    ],
     learningQuestions: questions,
     learningOptions: options,
     learningRuleLayers: [

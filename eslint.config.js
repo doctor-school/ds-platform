@@ -229,6 +229,7 @@ export default [
       "packages/room/src/**/*.{ts,tsx}",
       "packages/room-page/src/**/*.{ts,tsx}",
       "packages/congress-submissions/src/**/*.{ts,tsx}",
+      "packages/product-model/src/**/*.{ts,tsx}",
       "packages/learning/src/ui/**/*.{ts,tsx}",
       "packages/learning/src/admin/**/*.{ts,tsx}",
     ],

@@ -6,7 +6,8 @@
   "description": "DS Platform 3D model of Doctor.School — the text, the views, the static files and the WebGL scene of the Academy page /model (feature 053).",
   "exports": {
     "./assets": "./src/assets.ts",
-    "./copy": "./src/copy.ts"
+    "./copy": "./src/copy.ts",
+    "./route": "./src/route/model-route.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

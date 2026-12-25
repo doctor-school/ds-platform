@@ -42,16 +42,28 @@ export function measure(parts: StageParts): Layout {
       width: stage.clientWidth,
       height: stage.clientHeight,
       top: label.bottom,
-      controls: controls.bottom - controls.top,
+      controls,
       heading: heading?.bottom ?? label.bottom,
       lead: lead?.bottom ?? null,
       card,
     },
-    obstacles: [heading, lead, label, controls, card].filter(
-      (box) => box !== null,
-    ),
+    obstacles: [
+      heading,
+      lead,
+      label,
+      withShadow(controls),
+      card && withShadow(card),
+    ].filter((box) => box !== null),
   };
 }
+
+/** The hard shadow of a card belongs to the card for whatever stands beside. */
+const withShadow = (box: Box): Box => ({
+  ...box,
+  right: box.right + CARD_SHADOW,
+  bottom: box.bottom + CARD_SHADOW,
+});
+const CARD_SHADOW = 6;
 
 export function sameLayout(a: Layout | null, b: Layout): boolean {
   return JSON.stringify(a) === JSON.stringify(b);

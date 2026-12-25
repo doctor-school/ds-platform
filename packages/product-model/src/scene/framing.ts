@@ -179,8 +179,8 @@ export interface Box {
 export interface StageBoxes extends StageSize {
   /** Lower edge of the band with the label. */
   readonly top: number;
-  /** Height of the switch. */
-  readonly controls: number;
+  /** The switch. */
+  readonly controls: Box;
   /** Lower edge of the heading. */
   readonly heading: number;
   /** Lower edge of the lead; `null` while the lead is hidden from view. */
@@ -201,20 +201,38 @@ export function cardOnLeft({ width, height }: StageSize): boolean {
   return width >= 900 || (width >= 600 && height <= 480);
 }
 
+/** A phone on its side, where the switch stands in the right corner. */
+const isLow = ({ height }: StageSize) => height <= 480;
+
 const upright = ({ width, height }: StageSize) => width / height < 1.12;
 
 /** The part of the stage the model is fitted into. */
 export function freeArea(view: View, boxes: StageBoxes): Area {
   const { width, height, top, card } = boxes;
-  const controls = boxes.controls + 24;
+  const controls = boxes.controls.bottom - boxes.controls.top + 24;
   if (view.kind === "whole") {
     const y = upright(boxes)
       ? Math.max(boxes.heading, boxes.lead ?? 0) + 10
       : boxes.heading + 14;
-    return area(width * 0.022, y, width * 0.956, height - y - controls - 8);
+    const x = width * 0.022;
+    const above = area(x, y, width * 0.956, height - y - controls - 8);
+    if (!isLow(boxes)) return above;
+    const beside = area(x, y, boxes.controls.left - 12 - x, height - y - 8);
+    return roomFor(beside) > roomFor(above) ? beside : above;
   }
   if (cardOnLeft(boxes)) {
     const right = card?.right ?? 0;
+    if (isLow(boxes) && showsWholeModel(view)) {
+      const y = top + 6;
+      // The names of the last row of schools stand below their models.
+      const names = isLastStep(view) ? 24 : 0;
+      return area(
+        right + 20,
+        y,
+        width - right - 32,
+        boxes.controls.top - y - 8 - names,
+      );
+    }
     return area(
       right + 20,
       top + 26,
@@ -226,14 +244,20 @@ export function freeArea(view: View, boxes: StageBoxes): Area {
   return area(8, top + 22, width - 16, below - top - 34);
 }
 
+/** How large the lying model gets in an area: it is 2.5 times as wide as high. */
+const roomFor = ({ width, height }: Area) => Math.min(width / 2.5, height);
+
 function area(x: number, y: number, width: number, height: number): Area {
   return { x, y, width: Math.max(1, width), height: Math.max(1, height) };
 }
 
+/** A view with a card that still shows the model as a whole. */
+const showsWholeModel = (view: View) =>
+  view.kind === "person" || isLastStep(view);
+
 /** The arrangement in which the model is larger: the eight lies or stands. */
 export function arrangementFor(view: View, boxes: StageBoxes): Arrangement {
-  const wholeModelByCard = view.kind === "person" || isLastStep(view);
-  if (cardOnLeft(boxes) || !wholeModelByCard)
+  if (cardOnLeft(boxes) || !showsWholeModel(view))
     return upright(boxes) ? "tall" : "wide";
   const free = freeArea(view, boxes);
   return free.width < free.height ? "tall" : "wide";
@@ -398,16 +422,22 @@ export function labelFrame(input: LabelInput): LabelFrame {
 
   const sin = Math.sin((camera.az * Math.PI) / 180);
   const cos = Math.cos((camera.az * Math.PI) / 180);
+  const scaled = camera.zoom * 0.82;
+  const placeSize = Math.max(small ? 10 : 11.5, Math.min(24, scaled));
+  // Letters that stay larger than the lying model grow down, not up onto it.
+  const lower =
+    arrangement === "wide" ? Math.max(0, placeSize - scaled) * 0.6 : 0;
   const places: Partial<Record<PlaceId, Point>> = {};
   for (const id of PLACE_IDS) {
     if (!named.includes(id)) continue;
     const [x, y] = at[id];
     const [aside, below] = tag[id];
-    places[id] = project(
+    const point = project(
       x + aside * cos + below * sin,
       0,
       -y - aside * sin + below * cos,
     );
+    places[id] = { x: point.x, y: point.y + lower };
   }
 
   const circle = (index: 0 | 1): CircleLabel | null => {
@@ -423,7 +453,7 @@ export function labelFrame(input: LabelInput): LabelFrame {
 
   return {
     places,
-    placeSize: Math.max(small ? 10 : 11.5, Math.min(24, camera.zoom * 0.82)),
+    placeSize,
     circles: [circle(0), circle(1)],
     schools:
       isLastStep(view) && !input.flying
@@ -539,7 +569,7 @@ export function circleSpot(
   let spot = name;
   for (let pass = 0; pass < 4; pass++)
     for (const box of taken) {
-      const met = overlap(spot, box, AIR);
+      const met = overlap(spot, box, 2);
       if (met) spot = shifted(spot, 0, -met.up < met.down ? met.up : met.down);
     }
   const reach = name.height * (shown ? 0.85 : 0.75);

@@ -26,7 +26,12 @@ const boxes = (
   width,
   height,
   top: 60,
-  controls: 56,
+  controls: {
+    left: width / 2 - 170,
+    top: height - 76,
+    right: width / 2 + 170,
+    bottom: height - 20,
+  },
   heading: 120,
   lead: 150,
   card,
@@ -60,6 +65,30 @@ describe("the free part of the stage", () => {
     const low = freeArea(person, boxes(844, 390, { ...LEFT, bottom: 380 }));
     expect(low.x).toBeGreaterThan(LEFT.right);
     expect(low.height).toBeGreaterThan(0);
+  });
+
+  it("EARS-12: on a low stage the model uses the room beside the switch", () => {
+    const low: StageBoxes = {
+      width: 844,
+      height: 297,
+      top: 34,
+      controls: { left: 487, top: 229, right: 832, bottom: 285 },
+      heading: 70,
+      lead: null,
+      card: null,
+    };
+    const whole = freeArea(WHOLE, low);
+    expect(whole.x + whole.width).toBeLessThan(487);
+    expect(whole.y).toBeGreaterThan(70);
+    expect(whole.height).toBeGreaterThan(200);
+
+    const card = { left: 12, top: 12, right: 392, bottom: 285 };
+    const beside = freeArea(person, { ...low, card });
+    expect(beside.x).toBeGreaterThan(392);
+    expect(beside.y).toBeGreaterThan(34);
+    expect(beside.y + beside.height).toBeLessThan(229);
+    expect(beside.height).toBeGreaterThan(175);
+    expect(beside.width).toBeGreaterThan(400);
   });
 
   it("EARS-12: a tall stage gets the tall arrangement, a card can turn it wide", () => {
@@ -152,6 +181,13 @@ describe("the anchors of the names", () => {
       expect(Object.keys(names.places)).toEqual([...PLACE_IDS]);
       expect(names.circles).toEqual([null, null]);
     }
+  });
+
+  it("EARS-12: a name larger than its lying model grows down, away from it", () => {
+    const large = labels(WHOLE).places.phone!;
+    const small = labels(WHOLE, false, 9).places.phone!;
+    expect(small.x).toBe(large.x);
+    expect(small.y - large.y).toBeCloseTo((11.5 - 9 * 0.82) * 0.6);
   });
 
   it("EARS-6: the names are hidden at an open place and in the case", () => {
@@ -259,7 +295,7 @@ describe("053 EARS-12: the names keep clear", () => {
   it("EARS-12: the name of a circle gives way a little before it is left out", () => {
     const taken = [{ left: 100, top: 100, right: 200, bottom: 120 }];
     const spot = circleSpot(name(150, 140, 80, 50), taken, stage, false);
-    expect(spot).toMatchObject({ x: 150, y: 149 });
+    expect(spot).toMatchObject({ x: 150, y: 147 });
     const between = [
       ...taken,
       { left: 100, top: 165, right: 200, bottom: 180 },

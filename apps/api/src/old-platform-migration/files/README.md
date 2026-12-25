@@ -1,6 +1,6 @@
 # Old-platform migration — the files import
 
-Issue #4606. The pictures and PDFs of the old Doctor.School platform, already downloaded → object storage, `files` rows and the links of people, experts, organisations and projects. Rules: ADR-0016 design §2.20 and §2.21; the mapping register `tools/old-platform/mapping/register/`.
+Issue #4606. The files of the old Doctor.School platform, already downloaded → object storage, `files` rows and the links of people, experts, organisations and projects. Rules: ADR-0016 design §2.20 and §2.21; the mapping register `tools/old-platform/mapping/register/`.
 
 Run it after `old-platform:people` and `old-platform:speakers`, and again after the import of partners, projects and events (#4612): a link whose owner is not in DS yet is set by a later run. A second run with the same input writes nothing.
 
@@ -26,10 +26,11 @@ Before any write the run refuses when a manifest or raw column is missing, a dow
 
 ## What is stored
 
-- The type is read from the bytes. An image goes through `StillImageNormalizer`, as every upload does; one over its size or pixel limits is scaled down to fit first, and an SVG is rendered. A PDF goes in as it is. `mime_type`, `size_bytes` and `checksum` describe the stored bytes.
+- The type is read from the bytes. An image goes through `StillImageNormalizer`, as every upload does; one over its size or pixel limits is scaled down to fit first, and an SVG is rendered. A PDF goes in as it is, and so does a HEIC picture (`image/heic`, `.heic`): the platform has no decoder for it, and the feature that shows these photos converts them. `mime_type`, `size_bytes` and `checksum` describe the stored bytes.
 - The key is `old-platform/<sha256 of the stored bytes>.<ext>`. One stored content is one `files` row, under however many addresses and kinds; `source_url` is its first address in the manifest.
-- An image that cannot be read and a type the platform does not know (HEIC too) are counted by reason; they stop nothing.
-- An address no column of `file-columns.ts` holds is counted as `withoutKind` and not stored.
+- An image that cannot be read and a type the platform does not know are counted by reason; they stop nothing.
+- A file no column of `file-columns.ts` holds is an `attachment`: an old log, a letter or the upload list names it. None is left out for want of a kind.
+- `report_photos` of an event gives `event_photo`.
 
 The objects go to the store first, outside a transaction; then one transaction reads the state again and writes the rows. Before it writes, it refuses when an active media cleanup job names one of the objects or when one is no longer in the store; run again then. A run that died in between leaves objects without rows, and the next run finds them in place.
 
@@ -44,7 +45,7 @@ const file = addressesIn(cell).map((a) => files.get(a));
 
 `held` is `null` when the `files` row is gone: an editor or the person replaced or removed the picture. It does not come back, under another address either.
 
-The rows with no link (logos and covers without an owner, posters, programme files) wait for #4612. Nothing sweeps them: `../../files/README.md`.
+The rows with no link (logos and covers without an owner, posters, programme files, event photos) wait for #4612. An attachment never gets one. Nothing sweeps them: `../../files/README.md`.
 
 A file that has a link goes with its last one, and an owner who is not in DS yet does not count. So when two source rows share a picture (a speaker's photo is often also the user's) and the first owner's is replaced or removed, the owner that arrives later finds the address `removed` and gets no picture. **Keep the downloaded files until the import of #4612 and the final run (#4453) are reconciled**: such a picture has to be set by hand, from them.
 
@@ -56,7 +57,7 @@ Undoing a merge of two people leaves the photo on the survivor, even when it is 
 
 ## The report
 
-`expected` is the sum of the other counts in `addresses`, `contents` and each target of `links`; a sum that does not close fails the run. `links` counts a DS row once and a source row without a DS row as `ownerNotCarried`. `writes` is what the run wrote; in a dry run, what it would write.
+`expected` is the sum of the other counts in `addresses`, `contents` and each target of `links`; a sum that does not close fails the run. `kinds` splits the same `contents` by kind and has to add up to them too. `links` counts a DS row once and a source row without a DS row as `ownerNotCarried`. `writes` is what the run wrote; in a dry run, what it would write.
 
 `linksToCheck` lists the experts, organisations and projects that are already published and get a picture in this run, by `target` and DS `id`. The picture is public at once, and the speakers import can match an expert by full name alone (`../speakers/README.md`). Look at these cards after the dry run, before the writing run.
 

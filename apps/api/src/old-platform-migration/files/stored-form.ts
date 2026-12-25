@@ -32,7 +32,28 @@ export interface StoredForm {
   readonly checksum: string;
 }
 
-type ByteType = "jpeg" | "png" | "webp" | "svg" | "pdf" | null;
+type ByteType = "jpeg" | "png" | "webp" | "svg" | "pdf" | "heic" | null;
+
+/** The brands a HEIC picture opens with: its own, and the two general ones of HEIF. */
+const HEIC_BRANDS = /^(?:hei[cxms]|hev[cxms]|mif1|msf1)$/;
+const AVIF_BRANDS = /^avi[fs]$/;
+
+/**
+ * By the brands of the `ftyp` box that opens an ISO base media file: size,
+ * `ftyp`, major brand, version, compatible brands. AVIF can open with a general
+ * brand too and then names its own among the compatible ones.
+ */
+function isHeic(body: Buffer): boolean {
+  if (body.length < 16 || body.toString("latin1", 4, 8) !== "ftyp")
+    return false;
+  const end = Math.min(body.readUInt32BE(0), body.length);
+  const brands = [body.toString("latin1", 8, 12)];
+  for (let at = 16; at + 4 <= end; at += 4)
+    brands.push(body.toString("latin1", at, at + 4));
+  return (
+    HEIC_BRANDS.test(brands[0]!) && !brands.some((b) => AVIF_BRANDS.test(b))
+  );
+}
 
 /** By the bytes: what the old server said is wrong on some files. */
 export function typeOfBytes(body: Buffer): ByteType {
@@ -41,6 +62,7 @@ export function typeOfBytes(body: Buffer): ByteType {
   if (head.startsWith("\x89PNG\r\n\x1a\n")) return "png";
   if (head.startsWith("RIFF") && head.endsWith("WEBP")) return "webp";
   if (head.startsWith("%PDF-")) return "pdf";
+  if (isHeic(body)) return "heic";
   const text = body.toString("utf8", 0, 1024).replace(/^\uFEFF/, "");
   return /^\s*</.test(text) && /<svg[\s>]/i.test(text) ? "svg" : null;
 }
@@ -65,7 +87,7 @@ const SVG_SIDE_PX = 1024;
  */
 async function withinLimits(
   body: Buffer,
-  type: Exclude<ByteType, "pdf" | null>,
+  type: Exclude<ByteType, "pdf" | "heic" | null>,
 ): Promise<{ body: Buffer; contentType: string }> {
   const meta = await sharp(body).metadata();
   const { width, height } = meta;
@@ -97,7 +119,10 @@ async function withinLimits(
   }
 }
 
-/** A downloaded file as it is stored: an image as every upload is, a PDF as it is. */
+/**
+ * A downloaded file as it is stored: an image as every upload is, a PDF as it
+ * is. So is a HEIC picture: the platform has no decoder for it.
+ */
 export async function storedForm(
   normalizer: StillImageNormalizer,
   body: Buffer,
@@ -105,6 +130,7 @@ export async function storedForm(
   const type = typeOfBytes(body);
   if (type === null) return "unsupported-type";
   if (type === "pdf") return form(body, "application/pdf", "pdf");
+  if (type === "heic") return form(body, "image/heic", "heic");
   if (isApng(body) || isAnimatedWebp(body)) return "animated";
   let still: Awaited<ReturnType<typeof withinLimits>>;
   try {

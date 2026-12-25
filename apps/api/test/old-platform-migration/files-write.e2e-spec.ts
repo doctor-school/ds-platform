@@ -236,7 +236,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await listed("same-face.png", face);
       await listed("logo.png", await picture("logo"));
       await listed("plan.pdf", Buffer.from(`%PDF-1.7 ${tag}`));
-      await listed("report.png", await picture("report"));
+      const heic = Buffer.concat([
+        Buffer.from([0, 0, 0, 24]),
+        Buffer.from(`ftypheic\0\0\0\0mif1heic${tag}`),
+      ]);
+      await listed("report.heic", heic);
+      await listed("letter.png", await picture("letter"));
       await listed("broken.png", Buffer.from(`not a picture ${tag}`));
       await listed("lost.png");
       await load({
@@ -251,7 +256,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
           { "unique id": `${tag}-q`, logo: url("lost.png") },
         ],
         "directual.event": [
-          { program_file: `${url("plan.pdf")}, ${url("broken.png")}` },
+          {
+            program_file: `${url("plan.pdf")}, ${url("broken.png")}`,
+            report_photos: url("report.heic"),
+          },
         ],
       });
 
@@ -263,23 +271,21 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(first).toEqual({
         ...dry,
         dryRun: false,
-        objects: { uploaded: 3, present: 0 },
+        objects: { uploaded: 5, present: 0 },
       });
       expect(first).toMatchObject({
         addresses: {
-          expected: 7,
-          stored: 4,
+          expected: 8,
+          stored: 6,
           carried: 0,
           removed: 0,
           missing: { "http-404": 1 },
           notInManifest: 0,
-          withoutKind: 1,
           undecodable: 1,
         },
         contents: {
-          expected: 5,
-          stored: 3,
-          withoutKind: 1,
+          expected: 6,
+          stored: 5,
           undecodable: { "unsupported-type": 1 },
         },
         kinds: {
@@ -287,20 +293,24 @@ describe.skipIf(!process.env.DATABASE_URL)(
           person_photo: { stored: 0 },
           logo: { stored: 1 },
           programme_file: { stored: 1, undecodable: 1 },
+          event_photo: { stored: 1 },
+          attachment: { stored: 1 },
         },
         links: {
           users: { expected: 1, set: 1 },
           experts: { expected: 1, set: 1 },
           organisations: { expected: 2, ownerNotCarried: 2 },
         },
-        writes: { files: 3, crosswalk: 4, links: 2 },
+        writes: { files: 5, crosswalk: 6, links: 2 },
       });
 
       const rows = await contents();
       expect(rows.map((r) => r.source.split("/").pop())).toEqual([
         "face.png",
+        "letter.png",
         "logo.png",
         "plan.pdf",
+        "report.heic",
         "same-face.png",
       ]);
       for (const { row } of rows) {
@@ -315,6 +325,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
         mime_type: "image/webp",
         source_url: `https:${url("face.png")}`,
       });
+      expect(rows[1]!.row).toMatchObject({
+        kind: "attachment",
+        mime_type: "image/webp",
+        source_url: `https:${url("letter.png")}`,
+      });
+      const photo = rows[4]!.row;
+      expect(photo).toMatchObject({
+        kind: "event_photo",
+        mime_type: "image/heic",
+        storage_key: expect.stringMatching(/\.heic$/),
+      });
+      expect(await store.getBytes(photo.storage_key as string)).toEqual(heic);
       const key = rows[0]!.row.storage_key;
       expect(await photoOf("users", user)).toMatchObject({ key });
       expect(await photoOf("experts", expert)).toEqual({
@@ -325,8 +347,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       puts.length = 0;
       const second = await run();
       expect(second).toMatchObject({
-        addresses: { expected: 7, stored: 0, carried: 4 },
-        contents: { stored: 0, carried: 3 },
+        addresses: { expected: 8, stored: 0, carried: 6 },
+        contents: { stored: 0, carried: 5 },
+        kinds: { event_photo: { carried: 1 }, attachment: { carried: 1 } },
         links: { users: { alreadyLinked: 1 }, experts: { alreadyLinked: 1 } },
         objects: { uploaded: 0, present: 0 },
         writes: { files: 0, crosswalk: 0, links: 0 },

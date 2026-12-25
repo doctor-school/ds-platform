@@ -3,8 +3,11 @@ import "reflect-metadata";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
+import { fileKind } from "@ds/db";
+
 import {
   FILE_COLUMNS,
+  KIND_PRECEDENCE,
   RAW_FILE_TABLES,
 } from "../../src/old-platform-migration/files/file-columns.js";
 import {
@@ -19,6 +22,7 @@ import {
 } from "../../src/old-platform-migration/files/files-plan.js";
 import { parseManifest } from "../../src/old-platform-migration/files/files-input.js";
 import { parseFilesArgs } from "../../src/old-platform-migration/files/files.service.js";
+import { filesReport } from "../../src/old-platform-migration/files/files-report.js";
 import { fileUses } from "../../src/old-platform-migration/files/files-state.js";
 import {
   addressesIn,
@@ -28,7 +32,10 @@ import {
   storedForm,
   typeOfBytes,
 } from "../../src/old-platform-migration/files/stored-form.js";
-import { StillImageNormalizer } from "../../src/taxonomy/media/still-image-normalizer.js";
+import {
+  sha256,
+  StillImageNormalizer,
+} from "../../src/taxonomy/media/still-image-normalizer.js";
 
 const HEAD = "source_url,status,file,size_bytes,sha256,mime_type";
 const sha = (c: string) => c.repeat(64);
@@ -79,6 +86,33 @@ describe("#4606 the addresses of a raw cell", () => {
       "Creation Date",
       "logo",
     ]);
+  });
+
+  it("#4606: the photo report of an event gives event photos, whichever platform holds it", () => {
+    const { uses, sources } = fileUses(
+      new Map([
+        [
+          "bubble.events",
+          [{ report_photos: "//cdn.example/x, //cdn.example/y" }],
+        ],
+        ["directual.event", [{ report_photos: "//cdn.example/z" }]],
+      ]),
+    );
+    expect(uses).toEqual(
+      new Map([
+        [at("x"), use(["event_photo"])],
+        [at("y"), use(["event_photo"])],
+        [at("z"), use(["event_photo"], "directual")],
+      ]),
+    );
+    expect(sources).toEqual([]);
+  });
+
+  it("#4606: the order of the kinds names each kind once, an attachment last", () => {
+    expect([...KIND_PRECEDENCE].sort()).toEqual(
+      [...fileKind.enumValues].sort(),
+    );
+    expect(KIND_PRECEDENCE.at(-1)).toBe("attachment");
   });
 
   it("#4606: an address held by both platforms is Bubble's and has the kinds of every column", () => {
@@ -255,6 +289,45 @@ describe("#4606 the files plan", () => {
     expect([...p.fileOf.keys()]).toEqual([at("a"), at("a2")]);
   });
 
+  it("#4606: a content no column holds is an attachment; one address in a column gives the content its kind", () => {
+    const p = plan({
+      manifest: [ok("a", "a"), ok("b", "b"), ok("b2", "b"), ok("c", "c")],
+      uses: [
+        [at("b2"), use(["logo"], "directual")],
+        [at("c"), use(["event_photo"])],
+      ],
+      prepared: [
+        [sha("a"), stored("k1")],
+        [sha("b"), stored("k2")],
+        [sha("c"), stored("k3")],
+      ],
+    });
+    expect(p.files.map((f) => [f.sourceUrl, f.kind])).toEqual([
+      [at("a"), "attachment"],
+      [at("b"), "logo"],
+      [at("c"), "event_photo"],
+    ]);
+    expect(p.addresses.map((a) => a.outcome)).toEqual(Array(4).fill("stored"));
+    expect(p.traces.map((t) => [t.record.system, t.record.id])).toEqual([
+      ["bubble", at("a")],
+      ["bubble", at("b")],
+      ["directual", at("b2")],
+      ["bubble", at("c")],
+    ]);
+  });
+
+  it("#4606: an attachment that is a known picture once stored keeps the known kind", () => {
+    const p = plan({
+      manifest: [ok("a", "a"), ok("b", "b")],
+      uses: [[at("b"), use(["event_photo"])]],
+      prepared: [
+        [sha("a"), stored("k1")],
+        [sha("b"), stored("k1")],
+      ],
+    });
+    expect(p.files.map((f) => f.kind)).toEqual(["event_photo"]);
+  });
+
   it("#4606: what is not stored is said by reason, an address the manifest does not know included", () => {
     const p = plan({
       manifest: [
@@ -266,11 +339,14 @@ describe("#4606 the files plan", () => {
         [at("b"), use(["logo"])],
         [at("d"), use(["poster"])],
       ],
-      prepared: [[sha("b"), "image-broken"]],
+      prepared: [
+        [sha("a"), "unsupported-type"],
+        [sha("b"), "image-broken"],
+      ],
     });
     expect(p.files).toEqual([]);
     expect(p.addresses).toEqual([
-      { address: at("a"), outcome: "withoutKind" },
+      { address: at("a"), outcome: "undecodable" },
       { address: at("b"), outcome: "undecodable" },
       { address: at("c"), outcome: "missing", reason: "http-404" },
       { address: at("d"), outcome: "notInManifest" },
@@ -305,9 +381,7 @@ describe("#4606 the links plan", () => {
     return planLinks(
       sources,
       { users, experts: users, organisations: users, projects: users },
-      new Map(
-        ["a", "b"].map((n) => [at(n), `f-${n}`]),
-      ),
+      new Map(["a", "b"].map((n) => [at(n), `f-${n}`])),
     );
   };
 
@@ -402,14 +476,106 @@ describe("#4606 the stored form", () => {
     });
   });
 
+  /** The first box of an ISO base media file, and bytes behind it that name a brand no reader may see. */
+  const isoMedia = (major: string, compatible: string[], behind = "") => {
+    const brands = Buffer.from(`ftyp${major}\0\0\0\0${compatible.join("")}`);
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(4 + brands.length);
+    return Buffer.concat([size, brands, Buffer.from(behind)]);
+  };
+
+  it.each([
+    ["an iPhone photo", isoMedia("heic", ["mif1", "MiHE", "heic"])],
+    ["a ten-bit one", isoMedia("heix", ["mif1", "heix"])],
+    ["one under the general brand", isoMedia("mif1", ["heic"])],
+  ])("#4606: HEIC goes in as it is: %s", async (_, body) => {
+    expect(typeOfBytes(body)).toBe("heic");
+    const f = await storedForm(normalizer, body);
+    expect(f).toMatchObject({
+      mimeType: "image/heic",
+      sizeBytes: body.length,
+      storageKey: `old-platform/${sha256(body)}.heic`,
+      checksum: sha256(body),
+    });
+    expect((f as { body: Buffer }).body.equals(body)).toBe(true);
+  });
+
   it("#4606: what cannot be stored comes back as a reason", async () => {
-    const heic = Buffer.concat([
-      Buffer.from([0, 0, 0, 24]),
-      Buffer.from("ftypheic0000"),
-    ]);
-    expect(typeOfBytes(heic)).toBeNull();
-    expect(await storedForm(normalizer, heic)).toBe("unsupported-type");
+    for (const other of [
+      isoMedia("isom", ["mp42"], "heic"),
+      isoMedia("avif", ["mif1", "miaf"]),
+      isoMedia("mif1", ["avif", "miaf"]),
+      Buffer.from("not a picture"),
+      Buffer.alloc(0),
+    ]) {
+      expect(typeOfBytes(other)).toBeNull();
+      expect(await storedForm(normalizer, other)).toBe("unsupported-type");
+    }
     const cut = (await picture(400, 400).png().toBuffer()).subarray(0, 60);
     expect(await storedForm(normalizer, cut)).toBe("image-broken");
+  });
+});
+
+describe("#4606 the report", () => {
+  const links = { links: [], outcomes: [] };
+  const report = (contents: number) => {
+    const manifest = [ok("a", "a"), ok("b", "b"), ok("c", "c")];
+    const uses = new Map([[at("b"), use(["event_photo"])]]);
+    const carried = new Map<string, OldFile>();
+    return filesReport({
+      dryRun: true,
+      expected: {
+        addresses: 3,
+        contents,
+        links: { users: 0, experts: 0, organisations: 0, projects: 0 },
+      },
+      plan: planFiles({
+        manifest,
+        uses,
+        carried,
+        contents: planContents(manifest, uses, carried),
+        prepared: new Map<string, Prepared>([
+          [sha("a"), stored("k1")],
+          [sha("b"), stored("k2")],
+          [sha("c"), "unsupported-type"],
+        ]),
+        byKey: new Map(),
+        newId: () => "new",
+      }),
+      links,
+      objects: { uploaded: 0, present: 0 },
+      writes: { files: 2, crosswalk: 2, links: 0 },
+    });
+  };
+
+  it("#4606: every content is counted under a kind, an unknown type too, and nothing is left out", () => {
+    const { addresses, contents, kinds } = report(3);
+    expect(addresses).toEqual({
+      expected: 3,
+      stored: 2,
+      carried: 0,
+      removed: 0,
+      missing: {},
+      notInManifest: 0,
+      undecodable: 1,
+    });
+    expect(contents).toEqual({
+      expected: 3,
+      stored: 2,
+      carried: 0,
+      removed: 0,
+      undecodable: { "unsupported-type": 1, animated: 0, "image-broken": 0 },
+    });
+    expect(kinds.event_photo.stored).toBe(1);
+    expect(kinds.attachment).toMatchObject({ stored: 1, undecodable: 1 });
+    expect(
+      Object.values(kinds)
+        .flatMap((k) => Object.values(k))
+        .reduce((a, b) => a + b),
+    ).toBe(contents.expected);
+  });
+
+  it("#4606: a sum that does not close fails the run", () => {
+    expect(() => report(4)).toThrow("do not add up: contents");
   });
 });

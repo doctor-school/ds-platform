@@ -94,7 +94,8 @@ order by 1;
 
 -- The crosswalk row of a file has a normalized address for its source record. The cells are FILE_COLUMNS of
 -- apps/api/src/old-platform-migration/files/file-columns.ts; they are split and normalized as addressesIn of
--- old-files.ts does it. Keep both equal to those files.
+-- old-files.ts does it. Keep both equal to those files. A file none of these cells holds is an attachment there,
+-- so its address may be in no cell (I1.15), and one that is in a cell got the wrong kind (I1.16).
 with cell(v) as (
   select "profilePhoto" from raw_bubble.users
   union all select "profilePhoto" from raw_directual.webuser
@@ -102,8 +103,8 @@ with cell(v) as (
   union all select photo from raw_bubble.speakers
   union all select logo from raw_bubble.partners
   union all select unnest(array[cover, logo]) from raw_bubble.projects
-  union all select unnest(array[place_image, program_file, logo]) from raw_bubble.events
-  union all select unnest(array[place_image, program_file, logo]) from raw_directual.event
+  union all select unnest(array[place_image, program_file, report_photos, logo]) from raw_bubble.events
+  union all select unnest(array[place_image, program_file, report_photos, logo]) from raw_directual.event
   union all select file from raw_bubble.eventprogramfiles
   union all select logo from raw_directual.partner
   union all select unnest(array[logo, cover]) from raw_directual.project
@@ -116,14 +117,22 @@ a as materialized (
 ),
 f as materialized (
   -- in_raw: the address itself; file_in_raw: this or another address of the same file.
-  select address is not null in_raw, bool_or(address is not null) over (partition by target_id) file_in_raw
-  from migration_crosswalk left join a on address = source_id
+  -- A files row that is gone has no kind, so it is no attachment.
+  select address is not null in_raw, bool_or(address is not null) over (partition by target_id) file_in_raw,
+    coalesce(files.kind::text = 'attachment', false) attachment
+  from migration_crosswalk left join a on address = source_id left join files on files.id = target_id
   where source_entity = 'files'
 )
-select 'I1.15 crosswalk row of a file whose address is in no raw cell', count(*) filter (where not file_in_raw), '0'
+select 'I1.15 crosswalk row of a file whose address is in no raw cell', count(*) filter (where not file_in_raw and not attachment), '0'
 from f
 union all
 select 'I1.15   left out, another address of the same file is in a raw cell', count(*) filter (where file_in_raw and not in_raw), 'track'
+from f
+union all
+select 'I1.15   left out, the file is an attachment', count(*) filter (where not file_in_raw and attachment), 'track'
+from f
+union all
+select 'I1.16 crosswalk row of an attachment whose address is in a raw cell', count(*) filter (where in_raw and attachment), '0'
 from f;
 
 -- The old letters and support requests: a crosswalk row for every row, a row for every crosswalk row.

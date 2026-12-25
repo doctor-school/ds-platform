@@ -41,7 +41,7 @@ qr,park,,,0 non-empty rows: never filled; kept in raw
 rated,park,,,rating-collection flag; ratings wait for 020 EARS-16
 rating_events,park,,,links to event ratings; ratings wait for 020 EARS-16
 rating_partner,park,,,0 non-empty rows: never filled; kept in raw
-report_photos,park,,,"photo report of 9 mirrored offline events; future event-gallery feature, as raw_bubble.events.report_photos"
+report_photos,model-change,event_photos.file_id,"by the rule of raw_bubble.events.report_photos; mirrored rows: Bubble wins","photo report of 9 mirrored offline events; ADR-0016 design §2.21; the files are stored by #4606, the table is #4610, its rows #4612; owner 2026-12-25 (#4606)"
 report_videos,map,event_recordings.embed_ref,"fills 4 mirrored events whose Bubble field is empty (rutube URL → provider rutube + the video id), kind edited, status published, as raw_bubble.events.report_videos; none of the 43 carried events has one; otherwise Bubble wins",
 speakers,map,event_experts.expert_id,"the 43 carried Directual-only events (see id): ids of raw_directual.event_people (66 of 66 resolve, 37 events) → its person → speaker → migration_crosswalk (Bubble speakers → experts.id); position = list order; on 3 mirrored events it fills an empty Bubble list",
 start_date,map,events.starts_at,the 43 carried Directual-only events (see id): Directual ISO text (UTC) → timestamptz; mirrored rows: Bubble wins,

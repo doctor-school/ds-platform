@@ -792,6 +792,13 @@
       "when": 1798178082229,
       "tag": "0113_4606_drop_old_media_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1798191033693,
+      "tag": "0114_4606_event_photos_attachments",
+      "breakpoints": true
     }
   ]
 }

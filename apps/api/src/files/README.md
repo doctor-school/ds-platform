@@ -37,7 +37,7 @@ A row and its last link go in one transaction (`release`), so an unlinked row is
 one of two things:
 
 - a file of the old platform, with its `source_url`, that waits for its owner, a
-  recording or an event, which #4612 brings
+  recording or an event, which #4612 brings, or is an `attachment` and has none
   (`../old-platform-migration/files/README.md`). Nothing sweeps it;
 - a row somebody unlinked by hand. Its object goes only when a cleanup job is
   enqueued for the key.

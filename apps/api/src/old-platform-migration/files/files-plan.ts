@@ -27,14 +27,14 @@ export interface Content {
   readonly path: string;
   /** In the order of the manifest. */
   readonly addresses: readonly string[];
-  /** `null`: no column with a kind names any of its addresses. */
-  readonly kind: FileKind | null;
+  /** `attachment`: no column with a kind names any of its addresses. */
+  readonly kind: FileKind;
   /**
    * `new` — to be stored; `carried` — an earlier run stored it; `removed` — it
    * did, and an editor has replaced or removed the file since: it does not
    * come back, under a new address either.
    */
-  readonly state: "new" | "carried" | "removed" | "withoutKind";
+  readonly state: "new" | "carried" | "removed";
   readonly file: OldFile | null;
 }
 
@@ -58,15 +58,11 @@ export function planContents(
     const known = addresses.flatMap((a) => carried.get(a) ?? []);
     const file = known.find((f) => f.held !== null) ?? known[0] ?? null;
     const kind =
-      file?.held?.kind ?? KIND_PRECEDENCE.find((k) => kinds.has(k)) ?? null;
+      file?.held?.kind ??
+      KIND_PRECEDENCE.find((k) => kinds.has(k)) ??
+      "attachment";
     const state =
-      file !== null
-        ? file.held === null
-          ? "removed"
-          : "carried"
-        : kind === null
-          ? "withoutKind"
-          : "new";
+      file === null ? "new" : file.held === null ? "removed" : "carried";
     return { sha256, path, addresses, kind, state, file };
   });
 }
@@ -88,7 +84,6 @@ export type AddressOutcome =
   | "removed"
   | "missing"
   | "notInManifest"
-  | "withoutKind"
   | "undecodable";
 
 export interface FilesPlan {
@@ -104,9 +99,8 @@ export interface FilesPlan {
     readonly reason?: string;
   }[];
   readonly contents: readonly {
-    readonly kind: FileKind | null;
-    readonly outcome:
-      "stored" | "carried" | "removed" | "withoutKind" | "undecodable";
+    readonly kind: FileKind;
+    readonly outcome: "stored" | "carried" | "removed" | "undecodable";
     readonly reason?: Undecodable;
   }[];
   /** Address → the id of the file it now stands for. */

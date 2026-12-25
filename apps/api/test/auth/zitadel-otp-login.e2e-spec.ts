@@ -568,12 +568,14 @@ describe.skipIf(!LIVE_OIDC)("Zitadel OTP login (integration)", () => {
     const verified = await client.verifyPhone(created.sub, verifyCode!);
     expect(verified).toBe(true);
     confirmedPhones.set(phone, created.sub);
-    // Same bound on the way out: the challenge below only sends for a phone the
-    // projection already reports verified.
+    // 003 EARS-58: a phone signs in only an account with a confirmed e-mail.
+    expect(await client.markEmailVerified(created.sub)).toBe(true);
+    // Same bound on the way out: the challenge below only sends for a phone and
+    // an e-mail the projection already reports verified.
     await untilProjected(
-      "getUser(created.sub).phoneVerified",
+      "getUser(created.sub) phoneVerified + emailVerified",
       () => client.getUser(created.sub),
-      (user) => user?.phoneVerified === true,
+      (user) => user?.phoneVerified === true && user.emailVerified,
     );
 
     // EARS-7 step 1: arm the SMS login challenge — Zitadel sends the code.

@@ -59,21 +59,19 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
   const [loading, setLoading] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
 
-  const reread = async () => {
-    const next = await readTestOut(createLearningClient(), courseSlug, lessonId);
-    setView(next);
-    return next;
-  };
+  const reread = () => readTestOut(createLearningClient(), courseSlug, lessonId);
   const retry = async () => {
     setLoading(true);
-    await reread().catch(() => undefined);
+    await reread()
+      .then(setView)
+      .catch(() => undefined);
     setLoading(false);
   };
 
   const flow = useAttemptFlow<LearningTestOutResult>({
     start: () => createLearningClient().startTestOut(lessonId),
     submit: (attemptId, body) => createLearningClient().submitTestOut(lessonId, attemptId, body),
-    onRefused: async (e) => {
+    onRefused: async (e, at) => {
       const status = e instanceof LearningClientError ? e.status : null;
       if (status === 401) {
         setSignedOut(true);
@@ -83,7 +81,13 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
       // tab, a staff edit): the screen shows it as it reads now.
       if (status === 403 || status === 404 || status === 409) {
         const next = await reread().catch(() => null);
-        if (next) return { message: next !== "not-found" && startable(next) ? C.actionFailed : null, drop: true };
+        // EARS-18 — a lesson hidden for a staff edit reads as not found: the
+        // attempt and its answers stay to send again once the lesson is back.
+        const hidden = at === "submit" && next === "not-found";
+        if (next && !hidden) {
+          setView(next);
+          return { message: next !== "not-found" && startable(next) ? C.actionFailed : null, drop: true };
+        }
       }
       return { message: C.actionFailed, drop: false };
     },

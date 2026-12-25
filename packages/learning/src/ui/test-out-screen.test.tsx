@@ -269,6 +269,31 @@ describe("024 EARS-20 — the test-out screen", () => {
     expect(await screen.findByRole("radio", { name: "Депрессия ST" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["changed", "the start of a new attempt", refusal(409, "LEARNING_ATTEMPT_UNAVAILABLE")],
+    ["unchanged", "its result", testOutResult()],
+  ])("024 EARS-20: a submit refused while the lesson is hidden for an edit keeps the attempt to send again; sent once it is back, the %s test gives %s", async (test, _, second) => {
+    await open(testOutRead());
+    fireEvent.click(await screen.findByRole("radio", { name: "Депрессия ST" }));
+    const path = testOutPath();
+    const hidden = { ...path, modules: path.modules.map((m) => ({ ...m, lessons: m.lessons.filter((l) => l.id !== ID.l3) })) };
+    serve({ [PATH]: hidden, [SUBMIT]: refusal(404, "NOT_FOUND") });
+    fireEvent.click(screen.getByRole("button", { name: "Ответить" }));
+    expect(await screen.findByText("Не получилось. Попробуйте ещё раз.")).toBeInTheDocument();
+    expect(notFound).not.toHaveBeenCalled();
+    expect(screen.getByRole("radio", { name: "Депрессия ST" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Ответить" })).toBeEnabled();
+
+    serve({ [PATH]: path, [READ]: testOutRead(), [SUBMIT]: second });
+    fireEvent.click(screen.getByRole("button", { name: "Ответить" }));
+    if (test === "changed") {
+      expect(await screen.findByRole("button", { name: "Начать досрочную сдачу" })).toBeEnabled();
+    } else {
+      expect(await screen.findByText("Урок 3 засчитан")).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: "Ответить" })).toBeNull();
+  });
+
   it("024 EARS-20: a lesson that is not on the course's path is not found", async () => {
     serve({ [PATH]: testOutPath() });
     await expect(readTestOut(createLearningClient(), "kardio", ID.course)).resolves.toBe("not-found");

@@ -1154,6 +1154,9 @@ importers:
       '@ds/legal-content':
         specifier: workspace:*
         version: link:../legal-content
+      '@ds/product-model':
+        specifier: workspace:*
+        version: link:../product-model
       '@ds/storefront-shell':
         specifier: workspace:*
         version: link:../storefront-shell

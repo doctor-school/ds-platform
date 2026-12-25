@@ -514,9 +514,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect((await get(`/v1/public/events/${slug}`)).payload).not.toContain(
           title,
         );
-        return (await get(`/v1/events/${slug}/partners`, sid)).payload;
+        return read(`/v1/events/${slug}/partners`, sid);
       };
-      const shown = await named();
+      const shown = { partners: [{ label: title, slug: partner.slug }] };
+      expect(await named()).toEqual(shown);
 
       const setHidden = (value: boolean) =>
         pool.query(
@@ -532,14 +533,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       for (const url of SIGNED_IN_READS) {
         expect((await get(url(partner.slug), sid)).statusCode).toBe(404);
       }
-      expect(await named()).toBe(shown);
-      expect(shown).toContain(title);
+      // Named still, with no address to lead to (032 EARS-34).
+      expect(await named()).toEqual({
+        partners: [{ label: title, slug: null }],
+      });
       expect(await count()).toBe(before);
 
       await setHidden(false);
       expect(
         await read(`/v1/public/organisations/${partner.slug}`),
       ).toMatchObject({ slug: partner.slug, title });
+      expect(await named()).toEqual(shown);
       expect(slugsOf(await projectsOf(partner.slug))).toEqual([own.slug]);
       expect(idsOf((await eventsOf(partner.slug)).past.data)).toEqual([
         eventId,

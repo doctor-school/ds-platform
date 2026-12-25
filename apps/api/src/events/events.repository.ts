@@ -39,6 +39,7 @@ import {
   mskDayStartInstant,
   PAST_BROADCAST_STATES,
   type PublicEventFacetOptions,
+  type PublicPartner,
   type StreamConfig,
 } from "@ds/schemas";
 import {
@@ -66,6 +67,7 @@ import {
 } from "../taxonomy/organisation-links.js";
 import {
   organisationHasPublicPage,
+  organisationPageSlug,
   organisationPubliclyDisplayed,
 } from "../taxonomy/organisation-public-display.js";
 import { countEventSignUps, partitionEventSignUps } from "./event-sign-ups.js";
@@ -389,16 +391,17 @@ export class EventsRepository {
   constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
 
   /**
-   * ADR-0016 design §2.17 (#4609) — the public partner labels of one event:
-   * the titles of the organisations its ACTIVE `event_organisations` links
+   * ADR-0016 design §2.17 (#4609) — the public partners of one event: the
+   * titles of the organisations its ACTIVE `event_organisations` links
    * name, through the ONE 032 display predicate (published, not retired, name
    * shown), so a name-hidden organisation contributes nothing. The primary
-   * first, then by title. Only the signed-in read serves them (020 EARS-17,
-   * #4985); the public event read names no partner.
+   * first, then by title, each with its partner page (032 EARS-34). Only the
+   * signed-in read serves them (020 EARS-17, #4985); the public event read
+   * names no partner.
    */
-  async publicPartnerLabels(eventId: string): Promise<string[]> {
-    const rows = await this.db
-      .select({ title: organisations.title })
+  publicPartners(eventId: string): Promise<PublicPartner[]> {
+    return this.db
+      .select({ label: organisations.title, slug: organisationPageSlug })
       .from(eventOrganisations)
       .innerJoin(
         organisations,
@@ -416,7 +419,6 @@ export class EventsRepository {
         asc(organisations.title),
         asc(eventOrganisations.id),
       );
-    return rows.map((row) => row.title);
   }
 
   /** 014 EARS-12 — the applied Academy facets as `events` predicates. */

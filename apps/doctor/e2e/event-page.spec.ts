@@ -8,6 +8,8 @@ import {
 import { submitSignInHostForm } from "@ds/e2e/sign-in";
 import { expect, test, type Page } from "@playwright/test";
 
+import { loginAsDoctor } from "./support/doctor-session";
+
 /**
  * 020 EARS-1 / EARS-18 (#1764, slice 3) — `doctor.school/events/:slug`.
  *
@@ -420,4 +422,33 @@ test("014 EARS-6/8: a doctor returns to the past event, plays the montage and op
   await expect(page.getByTestId("recording-meta")).toContainText("Монтаж");
   await expect(gate).toHaveCount(0);
   await expect(spoiler).toHaveCount(0);
+});
+
+test("032 EARS-34, 020 EARS-17: doctor.school names the partners of an event to a signed-in doctor in plain text, and a guest gets neither names nor addresses", async ({
+  page,
+  request,
+}) => {
+  test.skip(
+    !BASE || !DOCTOR_EMAIL || !DOCTOR_PASSWORD,
+    "requires the live doctor storefront and a doctor account",
+  );
+  // The golden events of `apps/portal/e2e/event-partner-links.e2e.spec.ts`,
+  // where the same names are links.
+  const events = [
+    { slug: "golden-event-upcoming", names: /^Клиника «Северный мост»$/ },
+    { slug: "golden-volume-event-145", names: /^\S.* · .*\S$/ },
+  ];
+  await loginAsDoctor(page);
+  for (const { slug, names } of events) {
+    await page.goto(`${BASE}/events/${slug}`);
+    const plate = page.getByTestId("event-partners");
+    await expect(plate.locator("> div").last()).toHaveText(names);
+    await expect(plate.getByRole("link")).toHaveCount(0);
+    expect(await page.content()).not.toContain("/partners/");
+
+    const guest = await (await request.get(`${BASE}/events/${slug}`)).text();
+    expect(guest).toContain("<title>");
+    expect(guest).not.toMatch(/event-partners|golden-partner|\/partners\//);
+    expect(guest).not.toContain("Партнёрский материал");
+  }
 });

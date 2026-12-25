@@ -60,6 +60,7 @@ export const ACADEMY_EVENT_PAGE = {
   copy: {
     breadcrumb: "Эфиры",
   },
+  partnerPages: true,
 } satisfies EventPageHostConfig;
 
 /**

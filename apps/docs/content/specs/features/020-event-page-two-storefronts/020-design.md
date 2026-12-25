@@ -356,3 +356,7 @@ stateDiagram-v2
 **Read.** `GET /v1/events/:idOrSlug/partners` → `{ partners: { label }[] }` (`EventPartnersSchema`), served by `events.partners.controller.ts` in the events module. It has the shape of the 014 playback read: `access: authenticated`, role `doctor_guest`, `check: fast-path`, `Cache-Control: no-store`, no registration check. The query and its display predicate are the ones described above for the public read, which has no `partners` field. A draft and an unknown key are the same 404, through the public read's own reachability gate.
 
 **Page.** `@ds/event-page` calls `fetchEventPartners` (`src/server/event-partners.ts`) on the server for both hosts, beside the registration read. No session cookie means no request; a 401, a network failure or a malformed body means no plate.
+
+## Amendment — 2026-12-25 — where a partner's name leads (source: [#5009](https://github.com/doctor-school/ds-platform/issues/5009), 032 EARS-34)
+
+The read of «Amendment — 2026-12-22» answers `{ partners: { label, slug }[] }`: `slug` is `organisationPageSlug`, the address of the partner page or `null` without one. The host config of `@ds/event-page` says whether the site serves partner pages (`partnerPages`): the Academy does and the name is a link to `partnerPath(slug)`; doctor.school does not and the name stays plain text (032 design, «The link from the event page (S2.4)»).

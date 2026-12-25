@@ -38,7 +38,13 @@ describe("Link variant classes", () => {
 
   it("024 EARS-59: title keeps its underline inside the line, so a title cut after its last line is underlined there too", () => {
     const cls = cn(linkVariants({ variant: "title" })).split(" ");
-    expect(cls).toEqual(expect.arrayContaining(["underline", "underline-offset-2", "line-clamp-3"]));
+    expect(cls).toEqual(
+      expect.arrayContaining([
+        "underline",
+        "underline-offset-2",
+        "line-clamp-3",
+      ]),
+    );
     expect(cls).not.toContain("underline-offset-4");
   });
 
@@ -61,6 +67,20 @@ describe("Link variant classes", () => {
  * backed by `design-source/ds-shell.dc.html`.
  */
 describe("Link storefront-chrome axes (#2180, canvas ds-shell.dc.html)", () => {
+  it("032 EARS-34: an organisation's name is page ink with no resting underline, and turns the action colour on hover", () => {
+    const cls = cn(linkVariants({ tone: "name" })).split(" ");
+    expect(cls).toEqual(
+      expect.arrayContaining([
+        "text-foreground",
+        "hover:text-primary-action",
+        "hover:underline",
+        "focus-visible:shadow-focus",
+      ]),
+    );
+    expect(cls).not.toContain("underline");
+    expect(cls).not.toContain("text-primary-action");
+  });
+
   it("008 EARS-2: the desktop nav tone is the canvas on-navy tier with the opacity press step, not the brand ink", () => {
     const cls = linkVariants({ tone: "header-nav" });
     expect(cls).toMatch(/(?:^|\s)text-header-foreground(?:\s|$)/);

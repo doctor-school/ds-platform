@@ -1623,6 +1623,8 @@ describe("grooming sections (#1873)", () => {
       expect(trackOf(["dependencies"])).toBeNull();
       // #4809: so is the track of accepted requests.
       expect(trackOf(["feature", "track:requests"])).toBe("track:requests");
+      // #5086: how we develop is a track of its own, not the platform bucket.
+      expect(trackOf(["tooling", "track:process"])).toBe("track:process");
     });
   });
 

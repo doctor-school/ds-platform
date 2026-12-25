@@ -51,6 +51,12 @@ describe("006 EARS-6 DOCTOR_ROOM_PAGE — the doctor storefront's live-room host
   });
 });
 
+describe("032 EARS-34 DOCTOR_EVENT_PAGE — doctor.school has no partner pages (#5009)", () => {
+  it("032 EARS-34: states that a partner's name on the event page leads nowhere", () => {
+    expect(DOCTOR_EVENT_PAGE.partnerPages).toBe(false);
+  });
+});
+
 describe("019 EARS-3 DOCTOR_EVENTS_STOREFRONT — the doctor host forwards the session on its feed reads (#2885)", () => {
   it("EARS-3: relays the remembered-specialty cookie and switches session forwarding on", () => {
     expect(DOCTOR_EVENTS_STOREFRONT.contentSet).toMatchObject({

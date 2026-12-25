@@ -20,6 +20,8 @@ export const fileKind = pgEnum("file_kind", [
   "poster",
   "programme_file",
   "document",
+  "event_photo",
+  "attachment",
 ]);
 
 /**

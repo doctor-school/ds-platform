@@ -5613,6 +5613,7 @@ export interface components {
         EventPartnersDto: {
             partners: {
                 label: string;
+                slug: string | null;
             }[];
         };
         EventPollAdminDto: {

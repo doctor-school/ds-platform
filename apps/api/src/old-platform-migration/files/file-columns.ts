@@ -55,8 +55,8 @@ const file = (
 /**
  * #4606 — which raw column holds addresses of which kind of file, and the DS
  * row it is linked to (the mapping register, `tools/old-platform/mapping`).
- * The one place that gives a file its kind: an address no column here holds is
- * counted as `withoutKind` and not stored.
+ * The one place that gives a file its kind: a file no column here holds is an
+ * `attachment` (`./files-plan.ts`).
  */
 export const FILE_COLUMNS: readonly FileColumn[] = [
   file("bubble", "users", "profilePhoto", "person_photo", bubble("users")),
@@ -82,6 +82,9 @@ export const FILE_COLUMNS: readonly FileColumn[] = [
   file("bubble", "eventprogramfiles", "file", "programme_file"),
   file("bubble", "events", "program_file", "programme_file"),
   file("directual", "event", "program_file", "programme_file"),
+  // No link here either: #4612 fills `event_photos` (#4610).
+  file("bubble", "events", "report_photos", "event_photo"),
+  file("directual", "event", "report_photos", "event_photo"),
   // Kept without an owner (register: park).
   file("bubble", "events", "logo", "logo"),
   file("bubble", "projects", "logo", "logo"),
@@ -100,7 +103,9 @@ export const KIND_PRECEDENCE: readonly FileKind[] = [
   "cover",
   "poster",
   "programme_file",
+  "event_photo",
   "document",
+  "attachment",
 ];
 
 export const rawTableKey = (t: Pick<FileColumn, "schema" | "table">) =>

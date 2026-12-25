@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { isUniqueViolation } from "./auth.service.js";
+import { isUniqueViolation } from "../database/unique-violation.js";
 import {
   DOCTOR_GUEST_ROLE,
   IDP_CLIENT,
@@ -272,11 +272,12 @@ export class ReconcileService {
       return;
     }
     if (!hasIdentifier(user)) return;
+    const row = pass.rows.get(sub);
     let changedIdentityFields: string[];
     try {
       ({ changedIdentityFields } = await this.mirror.upsertIfUnchanged(
-        toMirror(user),
-        pass.rows.get(sub),
+        toMirror(user, row),
+        row,
       ));
     } catch (err) {
       // `users.email` is unique and Zitadel's is not: no retry can mirror a
@@ -322,7 +323,7 @@ function isInStep(user: IdpUser, { rows, holders }: Pass): boolean {
   if (!hasIdentifier(user)) return true;
   const row = rows.get(user.sub);
   return user.active
-    ? holders.has(user.sub) && !needsMirrorWrite(row, toMirror(user))
+    ? holders.has(user.sub) && !needsMirrorWrite(row, toMirror(user, row))
     : isGone(row);
 }
 
@@ -342,12 +343,25 @@ function assertAllRead(pass: Pass): void {
   );
 }
 
-function toMirror(user: IdpUser): MirrorUpsert {
+/**
+ * What the sync writes of an IdP user onto its `row`. An existing row whose
+ * e-mail is not confirmed gets no confirmation from the sync: the sign-in step
+ * that confirms the e-mail writes it once the earlier sessions are ended and the
+ * phone is decided on (003 EARS-35/41), and the row says until then that the
+ * step is owed. Nor does it get a phone the IdP holds confirmed.
+ */
+function toMirror(
+  user: IdpUser,
+  row: MirrorIdentity | undefined,
+): MirrorUpsert {
+  const unconfirmed = row !== undefined && !row.emailVerified;
+  if (unconfirmed && user.phoneVerified)
+    return { zitadelSub: user.sub, email: user.email };
   return {
     zitadelSub: user.sub,
     email: user.email,
     phone: user.phone,
-    emailVerified: user.emailVerified,
+    ...(unconfirmed ? {} : { emailVerified: user.emailVerified }),
     phoneVerified: user.phoneVerified,
   };
 }

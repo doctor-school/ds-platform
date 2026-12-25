@@ -44,7 +44,10 @@ user type NOT wired to the standard OIDC/password/session login flows — so
 Consequence (EARS-2, #202): **email is the primary registration identifier;
 phone is a secondary identifier** added/verified post-registration. The
 phone-only register channel was removed (#204); login-by-phone + SMS-OTP login
-(EARS-7) remain valid once a phone is attached.
+(EARS-7) remain valid once a phone is attached and the account's e-mail is
+confirmed. One adapter method decides that for the password check, the SMS send,
+the SMS code and the reset: `phoneAccount` (the mirror names the holder, then
+`GET /v2/users/{id}` has to agree on the phone and the e-mail).
 
 ## Role grant — v2 `AuthorizationService.CreateAuthorization` (#157/#203)
 
@@ -64,6 +67,9 @@ claim is empty and `AuthzGuard` 403s.
   (the older `/email/_send_code` spelling 404s live); verify:
   `POST /v2/users/{id}/email/verify`. Phone symmetric (`/phone/resend`,
   `/phone/verify`).
+- Phone removal: `DELETE /v2/users/{id}/phone`. The `otp_sms` factor goes with
+  the phone. A user without a phone answers `400`, an unknown user `404`, both
+  with the error id `COMMAND-ieJ2e` (v4.15): a success. Any other refusal throws.
 - Password reset: `POST /v2/users/{userId}/password_reset` with the
   `returnCode` oneof; set: `POST /v2/users/{userId}/password` with
   `verificationCode`.

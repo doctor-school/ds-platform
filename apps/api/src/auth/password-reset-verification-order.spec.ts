@@ -3,6 +3,8 @@ import { AuthService } from "./auth.service.js";
 import { FakeIdpClient, FAKE_VALID_CODE } from "./idp/idp.fake.js";
 import { InMemoryLoginHandoffStore } from "./login-handoff/login-handoff.store.js";
 import { InMemoryAuthAuditLog } from "./session/auth-audit.fake.js";
+import { InMemoryPhoneMirror } from "./phone/phone-mirror.js";
+import { SignInPhone } from "./phone/sign-in-phone.js";
 import { InMemorySessionStore } from "./session/session-store.fake.js";
 import { SessionService } from "./session/session.service.js";
 import { InMemoryRegisterNoticeThrottle } from "../mailer/register-notice-throttle.js";
@@ -31,9 +33,13 @@ it("EARS-35: verifies a proven reset before an OIDC exchange that refuses an unv
     new InMemoryRegisterNoticeThrottle("test-pepper"),
     SyntheticSuppression.disabled(),
     new InMemoryLoginHandoffStore(),
-    { markEmailVerified: mirrorFlip } as never,
+    {
+      markEmailVerified: mirrorFlip,
+      findRoleBySub: () => Promise.resolve("doctor_guest"),
+    } as never,
     sessions,
     unused as never,
+    new SignInPhone(idp, new InMemoryPhoneMirror(), audit),
   );
   const exchange = idp.exchangeSessionForTokens.bind(idp);
   const checkedExchange = vi

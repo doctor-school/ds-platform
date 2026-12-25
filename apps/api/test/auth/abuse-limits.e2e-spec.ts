@@ -37,6 +37,7 @@ import { InMemoryRateLimitStore } from "../../src/auth/rate-limit/rate-limit.sto
 import { RATE_LIMIT_STORE } from "../../src/auth/rate-limit/rate-limit.store.js";
 import {
   Jar,
+  confirmEmail,
   lastHostSession,
   openHostForm,
   postHostForm,
@@ -183,6 +184,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Auth abuse limits (e2e)", () => {
           consent: [{ purpose: "tos", version: "2026-01" }],
         },
       });
+      await confirmEmail(app, email);
     });
     afterAll(() =>
       cleanup(app, [
@@ -671,6 +673,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Auth abuse limits (e2e)", () => {
           consent: [{ purpose: "tos", version: "2026-01" }],
         },
       });
+
+      await confirmEmail(app, email);
 
       // Two failures arm the challenge…
       for (let i = 0; i < 2; i++)

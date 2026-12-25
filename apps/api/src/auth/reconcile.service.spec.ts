@@ -364,9 +364,21 @@ describe("ReconcileService.sweep — EARS-19 backstop", () => {
   it("EARS-19: takes a value that differs at the IdP and audits the changed field names only", async () => {
     const w = world({
       users: [
-        { sub: "u1", email: "new@ds.test", phone: PHONE, phoneVerified: true },
+        {
+          sub: "u1",
+          email: "new@ds.test",
+          emailVerified: true,
+          phone: PHONE,
+          phoneVerified: true,
+        },
       ],
-      rows: [rowOf("u1", { email: "old@ds.test", role: "platform_admin" })],
+      rows: [
+        rowOf("u1", {
+          email: "old@ds.test",
+          emailVerified: true,
+          role: "platform_admin",
+        }),
+      ],
     });
     await w.sweep();
     expect(w.row("u1")).toMatchObject({
@@ -450,13 +462,18 @@ describe("ReconcileService.sweep — EARS-19 backstop", () => {
         {
           sub: "loser",
           email: "loser@ds.test",
+          emailVerified: true,
           phone: PHONE,
           phoneVerified: true,
         },
       ],
       rows: [
         rowOf("holder", { phone: PHONE, phoneVerified: true }),
-        rowOf("loser", { phone: "+79990000009", phoneVerified: true }),
+        rowOf("loser", {
+          emailVerified: true,
+          phone: "+79990000009",
+          phoneVerified: true,
+        }),
       ],
     });
     await w.sweep();
@@ -464,6 +481,40 @@ describe("ReconcileService.sweep — EARS-19 backstop", () => {
     expect(w.events).toHaveLength(1);
     await w.sweep(); // settled: no second event
     expect(w.events).toHaveLength(1);
+  });
+
+  it("EARS-19/35/41: a row whose e-mail is not confirmed gets no confirmation from the sync, nor a phone the IdP holds confirmed; both sides agree once the sign-in step has confirmed it", async () => {
+    const w = world({
+      users: [
+        {
+          sub: "u1",
+          email: "new@ds.test",
+          emailVerified: true,
+          phone: PHONE,
+          phoneVerified: true,
+        },
+      ],
+      rows: [rowOf("u1", { email: "old@ds.test" })],
+    });
+    await w.sweep();
+    expect(w.row("u1")).toMatchObject({
+      email: "new@ds.test",
+      emailVerified: false,
+      phone: null,
+      phoneVerified: false,
+    });
+    await w.sweep(); // settled: no second event
+    expect(w.events).toEqual([
+      { type: "ReconcileDivergence", sub: "u1", fields: ["email"] },
+    ]);
+
+    // The phone alone is not the whole step: the sign-in step writes the flag.
+    w.edit("u1", { phone: undefined, phoneVerified: false });
+    await w.sweep();
+    expect(w.row("u1")).toMatchObject({ emailVerified: false, phone: null });
+    await w.confirmEmail("u1");
+    await w.sweep();
+    expect(w.row("u1")).toMatchObject({ emailVerified: true, phone: null });
   });
 });
 
@@ -561,10 +612,10 @@ describe("ReconcileService.sweep — accounts that change while it runs (#4658, 
     },
     {
       column: "email_verified",
-      row: {},
-      idp: { email: "d1@ds.test", phone: PHONE, phoneVerified: true },
+      row: { email: "old@ds.test" },
+      idp: { email: "new@ds.test", phone: PHONE, phoneVerified: true },
       write: (w) => w.confirmEmail("d1"),
-      kept: { emailVerified: true, phone: null },
+      kept: { emailVerified: true, email: "old@ds.test", phone: null },
     },
     {
       column: "phone",

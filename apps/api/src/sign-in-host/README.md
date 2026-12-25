@@ -39,7 +39,7 @@ internal routes: `packages/schemas/src/auth/storefront-oidc.schema.ts`.
 | Route                                 | Does                                                      | Storefront door (same guards)                                                                                    |
 | ------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `GET entry?authRequest=`              | render / redirect decision; sets the form-state cookie    | — (own per-IP scope `sign-in-host:entry`; a storefront's `prompt=none` entry counts only in `oidc:silent-check`) |
-| `POST login`                          | password step → record + finalise                         | — (host-only)                                                                                                    |
+| `POST login`                          | password step → record + finalise, or the code step       | — (host-only)                                                                                                    |
 | `POST login/otp/request`, `login/otp` | code request / code step → record + finalise              | `POST /v1/auth/login/otp/request`                                                                                |
 | `POST login/otp/handoff`              | redeems the reference the spent intent carried            | `POST /v1/auth/login/otp/handoff`                                                                                |
 | `POST register`                       | Academy registration (Academy form only)                  | `POST /v1/auth/register`                                                                                         |
@@ -54,11 +54,20 @@ Every `POST` is refused with one `403` unless `Origin` is the host's own origin,
 bound to the pre-existing form-state cookie for that very auth request. No route
 sets a CORS header.
 
-A registration that creates an account records `{sub, email, authRequestId}` in
-that form state; the code step of the same form state, address and auth request
-keeps the password typed at registration (the warm step, 003 EARS-39 amended) and
-spends the marker. Without it the code step is cold: the code signs in and the
-pre-verification password is invalidated (EARS-41). No password is stored.
+A correct password on an account whose e-mail is not confirmed, or whose
+confirmation is unfinished ([`../auth/README.md`](../auth/README.md)), answers `{status:
+"otp_sent", identifier}` with that e-mail instead of a redirect: a code is mailed,
+no record is written and nothing is finalised (003 EARS-5 amended). The answer
+sends mail, so it takes a unit of the sending doors' per-IP window, gives none
+back and counts towards the login captcha threshold.
+
+A registration that creates an account, and that password answer, record `{sub,
+email, authRequestId}` in that form state; the code step of the same form state, address and auth request
+keeps the password and the sign-in phone (the warm step, 003 EARS-39 amended) and
+spends the marker. Without it the code step is cold: the code signs in, the
+pre-verification password is invalidated and the sign-in phone removed (EARS-41,
+[`../auth/README.md`](../auth/README.md) → First confirmation of an e-mail). No
+password is stored.
 
 ### Internal routes (storefront servers only)
 

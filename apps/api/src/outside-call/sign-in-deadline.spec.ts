@@ -115,7 +115,10 @@ describe("#4883 sign-in with an outside call that never answers", () => {
   /** The real password and code steps behind the real filter, with inert stores. */
   async function appWith(idp: ZitadelIdpClient) {
     const audit = { record: vi.fn().mockResolvedValue(undefined) };
-    const mirror = { markEmailVerified: vi.fn().mockResolvedValue(true) };
+    const mirror = {
+      markEmailVerified: vi.fn().mockResolvedValue(true),
+      findRoleBySub: vi.fn().mockResolvedValue("doctor_guest"),
+    };
     const sessions = {
       revokeAllBeforeVerification: vi.fn().mockResolvedValue(new Date()),
       revokeAllForSub: vi.fn().mockResolvedValue(new Date()),
@@ -130,6 +133,10 @@ describe("#4883 sign-in with an outside call that never answers", () => {
       mirror as never,
       sessions as never,
       {} as never,
+      {
+        remove: vi.fn().mockResolvedValue(undefined),
+        confirmationUnfinished: vi.fn().mockResolvedValue(false),
+      } as never,
     );
     const accept = vi.fn(() => Promise.resolve("accepted"));
 
@@ -137,7 +144,8 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     class Steps {
       @Post("password")
       async password() {
-        if (!(await auth.passwordStep(EMAIL, PASSWORD, accept)))
+        const step = await auth.passwordStep(EMAIL, PASSWORD, accept);
+        if (step.outcome !== "established")
           throw new UnauthorizedException("invalid credentials");
       }
       @Post("code")
@@ -324,7 +332,9 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     const idp = idpWith(late);
     await expect(idp.verifyEmail(USER_ID, CODE)).resolves.toBe(false);
     await expect(
-      idp.completePasswordReset(EMAIL, CODE, PASSWORD),
+      idp.completePasswordReset(EMAIL, CODE, PASSWORD, () =>
+        Promise.resolve(true),
+      ),
     ).resolves.toBeNull();
     expect(deadlines()).toEqual([]);
   });

@@ -217,6 +217,30 @@
     }
   },
   {
+    "id": "login-password-code",
+    "topic": "sign-in",
+    "place": ["doctor", "academy"],
+    "question": "Почему после верного пароля сайт просит код из письма?",
+    "state": "works",
+    "answer": "Потому что почта этого аккаунта ещё не подтверждена: человек начал регистрацию, но не ввёл код. Сайт сам отправляет код на эту почту. После кода вход произойдёт сразу, пароль останется прежним, и в следующий раз код после пароля не понадобится.",
+    "words": [
+      "код после пароля",
+      "проверьте почту при входе",
+      "пароль верный, а не пускает",
+      "двухфакторная",
+      "не подтверждена почта"
+    ],
+    "related": ["register-unfinished", "code-not-arrived", "login-methods"],
+    "source": {
+      "rules": ["003 EARS-5", "003 EARS-42"],
+      "code": [
+        "packages/auth-flow/src/login/login-door.tsx",
+        "apps/api/src/sign-in-host/sign-in-host.controller.ts"
+      ],
+      "live_check": "Начать регистрацию, закрыть вкладку до ввода кода и войти на ту же почту по паролю."
+    }
+  },
+  {
     "id": "login-social",
     "topic": "sign-in",
     "place": ["doctor", "academy"],

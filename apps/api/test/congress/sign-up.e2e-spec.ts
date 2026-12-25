@@ -564,6 +564,22 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
+    it("EARS-6: when the IdP holds the account and the mirror does not, the row the system adds shall say whether the e-mail is confirmed as the IdP does", async () => {
+      for (const confirmed of [true, false]) {
+        const email = uniqueEmail(`congress-unmirrored-${confirmed}`);
+        const { sub } = await fake.createUser({
+          email,
+          password: "Aa1!ufficiently-long-pw",
+        });
+        if (confirmed) await fake.markEmailVerified(sub);
+        expect((await post(submission(email))).statusCode).toBe(200);
+        expect(await accountJson(email)).toMatchObject({
+          zitadel_sub: sub,
+          email_verified: confirmed,
+        });
+      }
+    });
+
     it("EARS-6.2: when the IdP reports the address as known but cannot resolve its subject, system shall refuse as unavailable and write nothing", async () => {
       // The ONE shape the fake IdP cannot produce and the production adapter
       // can: a duplicate whose owning subject the User v2 search did not

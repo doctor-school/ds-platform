@@ -30,6 +30,8 @@ import { SyntheticSuppression } from "../mailer/synthetic-suppression.js";
 import { SmsBudgetService } from "./sms-budget/sms-budget.service.js";
 import { DEFAULT_SMS_BUDGET_THRESHOLDS } from "./sms-budget/sms-budget.types.js";
 import { SmsUnconfirmedCounter } from "./sms-unconfirmed-counter.js";
+import { InMemoryPhoneMirror } from "./phone/phone-mirror.js";
+import { SignInPhone } from "./phone/sign-in-phone.js";
 
 // AuthService.register error taxonomy (no DB). Registration is email-primary
 // (#202): the creation schema rejects baseline-violating passwords at the DTO
@@ -38,6 +40,26 @@ import { SmsUnconfirmedCounter } from "./sms-unconfirmed-counter.js";
 //   - IdpPasswordPolicyError    → generic 422 "weak password"   (#147)
 //   - IdpInvalidArgumentError   → generic 400 (deterministic 4xx) (#202)
 //   - IdpUnavailableError       → 503 "unavailable" (5xx/net)      (#202)
+
+/** The sign-in phones of accounts without one; `rows` are their `users` rows. */
+const noPhones = (
+  idp: unknown,
+  audit: InMemoryAuthAuditLog,
+  rows = new InMemoryPhoneMirror(),
+) => new SignInPhone(idp as IdpClient, rows, audit);
+
+/** The row of an account whose confirmation is finished. */
+const CONFIRMED_ROW = {
+  email: null,
+  emailVerified: true,
+  phone: null,
+  phoneVerified: false,
+};
+
+/** The mirror finds a row: a first confirmation has nothing to write before it. */
+const HAS_ROW = {
+  findRoleBySub: () => Promise.resolve("doctor_guest"),
+};
 
 /** Minimal IdpClient whose createUser always rejects with `err`; anything else throws if hit. */
 function createUserRejectingIdp(err: Error): IdpClient {
@@ -74,6 +96,7 @@ function buildService(idp: IdpClient): AuthService {
     {} as never,
     {} as never,
     {} as never,
+    {} as never, // phones — unused
   );
 }
 
@@ -171,6 +194,7 @@ describe("FakeIdpClient.createUser — no-email parity with real Zitadel (#202)"
       {} as never,
       {} as never,
       {} as never,
+      {} as never, // phones — unused
     );
 
     const res = await service.register({
@@ -264,6 +288,7 @@ function buildRegisterService(opts: {
     {} as never,
     {} as never,
     {} as never,
+    {} as never, // phones — unused
   );
 }
 
@@ -440,9 +465,10 @@ describe("AuthService.resetCompleteStep — auto-login (#221, EARS-12)", () => {
       new InMemoryLoginHandoffStore(),
       // EARS-35 (#1131): a completed reset now marks the email verified, mirroring
       // the flip onto the users row — so the reset path DOES touch the mirror.
-      { markEmailVerified: () => Promise.resolve() } as never,
+      { markEmailVerified: () => Promise.resolve(), ...HAS_ROW } as never,
       sessions,
       {} as never, // smsBudget — unused on the reset path
+      noPhones(idp, audit),
     );
     return {
       service,
@@ -563,7 +589,12 @@ describe("AuthService.resetCompleteStep — auto-login (#221, EARS-12)", () => {
       .resetCompleteStep(email, "  482916  ", newPassword, unreached)
       .catch(() => undefined);
 
-    expect(spy).toHaveBeenCalledWith(email, "482916", newPassword);
+    expect(spy).toHaveBeenCalledWith(
+      email,
+      "482916",
+      newPassword,
+      expect.any(Function),
+    );
   });
 
   it("EARS-12: a reset code that is not six digits is the generic 400 and never reaches the IdP (#2636)", async () => {
@@ -602,6 +633,7 @@ describe("AuthService.resendEmailVerification — enumeration-safe (#319, EARS-2
       {} as never, // mirror — unused on the resend path
       {} as never, // sessions — unused on the resend path
       {} as never, // smsBudget — unused on the resend path
+      {} as never, // phones — unused
     );
   }
 
@@ -657,7 +689,7 @@ describe("AuthService.resendEmailVerification — enumeration-safe (#319, EARS-2
     ]);
     // The armed challenge accepts the fresh code: the submission signs in.
     await expect(
-      idp.submitEmailCode(email, FAKE_VALID_CODE),
+      idp.submitEmailCode(email, FAKE_VALID_CODE, () => Promise.resolve(true)),
     ).resolves.toMatchObject({ verifiedNow: false });
   });
 });
@@ -720,6 +752,7 @@ describe("AuthService.requestLoginOtp — SMS synthetic-send suppression (003 EA
       {} as never, // mirror — unused
       {} as never, // sessions — unused
       allowingBudget, // smsBudget — always allows here
+      {} as never, // phones — unused
     );
   }
 
@@ -794,6 +827,7 @@ describe("AuthService — reason-coded auth-failure observability (#1112)", () =
       mirror as never,
       sessions as never,
       {} as never, // smsBudget — unused
+      noPhones(idp, audit),
     );
   }
 
@@ -894,6 +928,7 @@ describe("AuthService code submission — six-digit codes (#1109, #2636, EARS-3/
       mirror as never, // mirror — unused on a failed submission
       {} as never, // sessions — unused
       {} as never, // smsBudget — unused
+      noPhones(idp, new InMemoryAuthAuditLog()),
     );
   }
 
@@ -908,7 +943,12 @@ describe("AuthService code submission — six-digit codes (#1109, #2636, EARS-3/
       .verifyStep({ email: "u@ds.test", code: "  482916  " }, unreached)
       .catch(() => undefined);
 
-    expect(spy).toHaveBeenCalledWith("u@ds.test", "482916", undefined);
+    expect(spy).toHaveBeenCalledWith(
+      "u@ds.test",
+      "482916",
+      expect.any(Function),
+      undefined,
+    );
   });
 
   it("EARS-41: a code with letters is refused before the IdP on /verify and /login/otp email (#2636)", async () => {
@@ -974,6 +1014,7 @@ describe("AuthService.requestLoginOtp — email unverified out-of-band recovery 
       {} as never, // mirror — unused on this path
       {} as never, // sessions — unused
       {} as never, // smsBudget — unused on the email path
+      {} as never, // phones — unused
     );
   }
 
@@ -1169,12 +1210,17 @@ describe("AuthService.resetCompleteStep — proof-of-mailbox email verify (003 E
   }> {
     const idp = new FakeIdpClient();
     const created = await idp.createUser({ email, password: oldPassword });
-    if (seedVerified) await idp.verifyEmail(created.sub, FAKE_VALID_CODE);
+    const rows = new InMemoryPhoneMirror();
+    if (seedVerified) {
+      await idp.verifyEmail(created.sub, FAKE_VALID_CODE);
+      rows.accounts.set(created.sub, CONFIRMED_ROW);
+    }
     const store = new InMemorySessionStore();
     const audit = new InMemoryAuthAuditLog();
     const sessions = new SessionService(store, audit);
     const mirrorFlips: string[] = [];
     const mirror = {
+      ...HAS_ROW,
       markEmailVerified: (sub: string) => {
         mirrorFlips.push(sub);
         return Promise.resolve();
@@ -1190,6 +1236,7 @@ describe("AuthService.resetCompleteStep — proof-of-mailbox email verify (003 E
       mirror as never,
       sessions,
       {} as never, // smsBudget — unused
+      noPhones(idp, audit, rows),
     );
     return {
       service,
@@ -1375,7 +1422,9 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
     const store = new InMemorySessionStore();
     const sessions = new SessionService(store, audit);
     const flips: string[] = [];
+    const rows = new InMemoryPhoneMirror();
     const mirror = {
+      ...HAS_ROW,
       markEmailVerified: (sub: string) => {
         flips.push(sub);
         return Promise.resolve();
@@ -1392,6 +1441,7 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
       mirror as never,
       sessions,
       {} as never,
+      noPhones(idp, audit, rows),
     );
     const accept = redeemInto(idp as unknown as IdpClient, sessions, "fp");
     return {
@@ -1401,6 +1451,7 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
       sessions,
       accept,
       flips,
+      rows,
       inserted,
       service,
       mailer,
@@ -1503,12 +1554,13 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
   });
 
   it("003 EARS-23: a verified password holder who re-registers keeps the password; the submitted one is ignored", async () => {
-    const { idp, flips, service, accept } = build();
+    const { idp, flips, rows, service, accept } = build();
     const created = await idp.createUser({
       email: "owner@ds.test",
       password: first,
     });
     await idp.verifyEmail(created.sub, FAKE_VALID_CODE);
+    rows.accounts.set(created.sub, CONFIRMED_ROW);
     await idp.requestEmailLoginCode("owner@ds.test", "re-registration");
 
     await service.verifyStep(
@@ -1654,6 +1706,7 @@ describe("AuthService.requestPasswordReset — reset code by SMS (003 EARS-53/56
       {} as never,
       {} as never,
       budget,
+      {} as never, // phones — unused
     );
     const counted = vi
       .spyOn(SmsUnconfirmedCounter.prototype, "record")

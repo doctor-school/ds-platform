@@ -222,6 +222,12 @@ export interface CreatedUser {
   verificationCode?: string | undefined;
 }
 
+/** The account a confirmed phone belongs to, and whether its e-mail is confirmed. */
+export interface ConfirmedPhoneAccount {
+  sub: string;
+  emailVerified: boolean;
+}
+
 /**
  * 003 EARS-58: the account that holds `phone` as its CONFIRMED phone (the
  * `users` mirror's `phone` with `phone_verified`), or `null`. Every phone
@@ -230,7 +236,7 @@ export interface CreatedUser {
  * numbers.
  */
 export interface ConfirmedPhoneDirectory {
-  subjectFor(phone: string): Promise<string | null>;
+  accountFor(phone: string): Promise<ConfirmedPhoneAccount | null>;
 }
 
 /**
@@ -267,20 +273,14 @@ export function normalizeSignInIdentifier(identifier: string): string {
 /**
  * The outcome of an SMS send the BFF asked the IdP for (003 EARS-7/53):
  * `sent` — the IdP accepted it; `unconfirmed` — the phone is not a confirmed
- * account phone (EARS-58), nothing was sent, EARS-56 counts it; `failed` — a
- * provider fault, nothing known to be sent. Never reflected to a client.
+ * account phone (EARS-58), nothing was sent, EARS-56 counts it;
+ * `email_unverified` — the phone is a confirmed account phone but the account's
+ * e-mail is not confirmed, so it signs nobody in and nothing was sent; the
+ * number IS confirmed, so EARS-56 does not count it; `failed` — a provider
+ * fault, nothing known to be sent. Never reflected to a client.
  */
-export type SmsSendOutcome = "sent" | "unconfirmed" | "failed";
-
-/**
- * The outcome of an SMS password-reset send (003 EARS-53): an
- * {@link SmsSendOutcome}, plus `email_unverified` — the phone is a confirmed
- * account phone but the account's email is not verified, so nothing was sent
- * (EARS-35 holds by construction: an SMS reset code exists only for an
- * account whose email is verified). The number IS confirmed, so EARS-56 does
- * not count it. Never reflected to a client.
- */
-export type SmsResetOutcome = SmsSendOutcome | "email_unverified";
+export type SmsSendOutcome =
+  "sent" | "unconfirmed" | "email_unverified" | "failed";
 
 /** 047 — one user's grant on this project: its id and role keys. */
 export interface IdpProjectGrant {
@@ -431,13 +431,27 @@ export type EmailCodeRegistration =
  * happened but the session could not be established — the caller still owes
  * the mirror flip and then answers with the generic failure, or, when
  * `unanswered` says the IdP gave no answer in time, as unavailable (#4883).
+ * `passwordOwed`: the flip happened and the pre-verification password could not
+ * be replaced, so the confirmation is not finished.
  */
 export interface EmailCodeSubmission {
   sub: string;
   verifiedNow: boolean;
   session: IdpSession | null;
   unanswered?: true;
+  passwordOwed?: true;
 }
+
+/**
+ * 003 EARS-41: what the caller does for the account `sub` before the IdP is
+ * asked to confirm its e-mail for the first time. `false` answers as a refused
+ * code does, a rejection is passed on; either way the code is not submitted and
+ * the address stays unconfirmed.
+ */
+export type BeforeFirstConfirmation = (sub: string) => Promise<boolean>;
+
+/** Whether the earlier password of an account is gone (003 EARS-41). */
+export type PasswordReplacement = "replaced" | "failed";
 
 /**
  * 003 EARS-12: the IdP accepted the new password of `sub`, so the caller must
@@ -446,6 +460,11 @@ export interface EmailCodeSubmission {
  */
 export interface PasswordResetSubmission {
   sub: string;
+  /**
+   * Whether the account's e-mail was confirmed before this reset. When it was
+   * not, the reset is its first confirmation (003 EARS-35).
+   */
+  emailWasVerified: boolean;
   session: IdpSession | null;
 }
 
@@ -662,6 +681,8 @@ export interface IdpClient {
    * sync, which decides a mirror write or a soft-delete by the answer. Unlike
    * {@link getUser}, `null` means only that the IdP itself says the user does not
    * exist; every other failure throws, so it can never be read as a deleted user.
+   * The password step (003 EARS-5) and the phone identifiers (EARS-58) read the
+   * confirmed e-mail and phone through it for the same reason.
    */
   getUserOrThrow(sub: string): Promise<IdpUser | null>;
   /**
@@ -710,14 +731,28 @@ export interface IdpClient {
    * (fail-soft). Resolves `null` for every failure (unknown identifier, wrong /
    * expired / used code, password step failed before the flip) —
    * indistinguishable to the caller (EARS-16). Throws when the IdP or the
-   * challenge store gave no answer in time (#4883). Never generates or compares
-   * a code itself.
+   * challenge store gave no answer in time (#4883), and when `beforeFirst`
+   * rejects, which runs on the unverified branch before the code is submitted.
+   * Never generates or compares a code itself.
    */
   submitEmailCode(
     identifier: string,
     code: string,
+    beforeFirst: BeforeFirstConfirmation,
     registration?: EmailCodeRegistration,
   ): Promise<EmailCodeSubmission | null>;
+  /**
+   * 003 EARS-41: the replacement {@link submitEmailCode} makes on its unverified
+   * branch, for an address the IdP holds verified already while the account's
+   * confirmation is not finished: `submitted`, else a value nobody holds. An
+   * account without a password stays without one unless `submitted` is given.
+   * `failed` when the credential state could not be read or every attempt
+   * failed.
+   */
+  replacePassword(
+    sub: string,
+    submitted?: string,
+  ): Promise<PasswordReplacement>;
   /**
    * EARS-6: verify an email login OTP and, on success, return the **checked**
    * Zitadel session — the same `IdpSession` shape `passwordLogin` yields, so the
@@ -806,7 +841,7 @@ export interface IdpClient {
    * `failed` for a provider fault, `sent` when the IdP accepted the send — a
    * server-side decision only.
    */
-  requestSmsPasswordReset(phone: string): Promise<SmsResetOutcome>;
+  requestSmsPasswordReset(phone: string): Promise<SmsSendOutcome>;
   /**
    * EARS-12: set a new password using a reset code and, on success, return the
    * subject with a
@@ -818,12 +853,14 @@ export interface IdpClient {
    * after the code that fails (#4883). Resolves to `null` on an invalid/expired code or
    * unknown identifier — the two are indistinguishable so the caller answers with
    * the same generic failure (EARS-16). The IdP is the only party that sets the
-   * password (design §2).
+   * password (design §2). `beforeFirst` runs before the code is submitted when
+   * the account's e-mail is not confirmed.
    */
   completePasswordReset(
     identifier: string,
     code: string,
     newPassword: string,
+    beforeFirst: BeforeFirstConfirmation,
   ): Promise<PasswordResetSubmission | null>;
   /**
    * #157: authorize `sub` for the Zitadel **project role** `roleKey` (the v1

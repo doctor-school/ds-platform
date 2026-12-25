@@ -61,9 +61,63 @@ bounds that clearing: a row without an email keeps its number unconfirmed
 (`phone_verified = false`) rather than lose its only identifier, a new
 account with neither an email nor a confirmed phone is not mirrored, and an
 existing row is updated in place (a partial payload is never proposed as an
-INSERT tuple). Phone identifiers resolve to an
-account only through the confirmed phone of the mirror
-(`idp/confirmed-phone.directory.ts`, EARS-58).
+INSERT tuple). A phone identifier names an account — for a password, an SMS
+code and a reset alike — only while the mirror
+(`idp/confirmed-phone.directory.ts` → `accountFor`) and the IdP user read by id
+both hold that phone and the account's e-mail confirmed (EARS-7/58). An SMS code
+is accepted only for the account it was sent for.
+
+## First confirmation of an e-mail (EARS-5, 12, 35, 39, 41 — #5034)
+
+`AuthService.passwordStep` answers one of three outcomes. `established`: the
+password is correct, the IdP holds the e-mail confirmed and its confirmation is
+finished. `email_unconfirmed`: the password is correct but the other two are not
+both so; the checked session is ended, nothing else changes, and the sign-in host goes
+on to its code step ([`../sign-in-host/README.md`](../sign-in-host/README.md)).
+`rejected`: everything else. The e-mail state is read by the subject of the
+checked password; when it cannot be read the answer is `503`.
+
+The first confirmation (an accepted e-mail code, or a completed reset) ends
+every earlier session of the person and leaves the sign-in methods below. Contact
+phones and registration answers are not sign-in phones and stay.
+
+| Confirmed by                                                | Password                                               | Sign-in phone |
+| ----------------------------------------------------------- | ------------------------------------------------------ | ------------- |
+| a code, the current password proven on the same form (warm) | kept                                                   | kept          |
+| a code without that proof                                   | the one submitted with the code, else one nobody holds | removed       |
+| a completed reset                                           | the new one                                            | removed       |
+
+`phone/sign-in-phone.ts` (`SignInPhone`) is the one owner of the removal: at the
+IdP, tried twice, and in the mirror.
+
+Only an accepted e-mail code or a completed reset finishes a confirmation; a
+password never does. `users.email_verified` becomes `true` last, after the earlier
+sessions are ended, the password is replaced and the phone is decided on, so a row
+with `false` means the confirmation is unfinished, whatever the IdP holds. Until it
+is finished:
+
+- a correct password goes on by a code, and no phone of the account signs anybody in;
+- a live sign-in-host record of the account gets the form (EARS-64);
+- the account sync does not write the confirmation;
+- the next accepted code or reset does every step again before it issues a session.
+  What it keeps depends on its own proof of the password.
+
+A failed step answers `503` with no session and one error line naming the subject;
+the other steps are attempted all the same.
+
+An account the IdP holds confirmed and the mirror has no row of is not a first
+confirmation: it signs in and keeps everything, and the sync adds its row with the
+IdP's state. Every first confirmation therefore writes the missing row before the
+code is submitted (`beforeFirstConfirmation`): the e-mail unconfirmed, the phone the
+IdP holds confirmed. When another row holds the address the answer
+is that of a refused code (EARS-16); a database fault is a `503`. The code stays unused
+and one error line names the subject.
+
+**Operator's note.** The sync does not copy an e-mail confirmed by hand in the
+Zitadel console onto a row that holds it unconfirmed. Such a person signs in by the
+password and then the code, and keeps the password and the phone. A sign-in «По
+коду» without the password replaces the password and removes the sign-in phone. Tell
+the person to sign in by the password first, or to set a new one by a reset.
 
 ## Admin session tier (`admin-session/`, spec 011 — EARS-1/2/3/10)
 
@@ -348,8 +402,8 @@ against `FakeIdpClient`.
 
 A reset requested with a phone identifier passes the EARS-14 budget, then —
 off the response path, like the email send — `IdpClient.requestSmsPasswordReset`
-resolves the account through the mirror's confirmed phone (EARS-58), re-reads
-the IdP user and sends only when the IdP holds that number verified and the
+resolves the account through the mirror's confirmed phone (EARS-58), reads
+the IdP user by id and sends only when the IdP holds that number verified and the
 account's email verified (`POST /v2/users/{id}/password_reset` with `sendLink` /
 `NOTIFICATION_TYPE_SMS`; Zitadel generates, texts and later checks the code,
 which never reaches the BFF). The `passwordreset` SMS text is provisioned in
@@ -360,8 +414,8 @@ increments `auth_sms_unconfirmed_phone_requests_total{flow="reset"}` with one
 masked log line (`sms-unconfirmed-counter.ts`; SMS sign-in counts
 `flow="signin"`). A confirmed number on an account whose email is unverified
 (a console-added phone) also sends nothing and writes no row, but is not
-counted. So an SMS code exists only for a verified email, and the completion's
-EARS-35 flip is an idempotent no-op on that path whichever identifier it names
+counted. So an SMS code exists only for a verified email, and a completion on
+that path is never a first confirmation, whichever identifier it names
 (an email and a phone resolve to the same per-user Zitadel code).
 
 ## SMS toll-fraud budget (`sms-budget/`, EARS-14, design §10)
@@ -659,6 +713,11 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   | `role`                                               | **mirror**  | preserved (local authz seam)     |
   | `id`, `created_at`                                   | **mirror**  | preserved                        |
   | `deactivated_at`                                     | **mirror**  | cleared on upsert (reactivation) |
+
+  Exception (EARS-19/41): on an existing row that holds the e-mail unconfirmed
+  the sync writes neither `email_verified` nor a phone the IdP holds confirmed.
+  The accepted code or the completed reset writes them (→ First confirmation of
+  an e-mail).
 
   When an upsert actually changes an identity field on an existing row, the pass
   appends an **`auth.reconcile.divergence`** audit event (`AUTH_AUDIT`) carrying

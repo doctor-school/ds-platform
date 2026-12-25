@@ -74,6 +74,7 @@ import {
 import { FakeMailer } from "../../src/mailer/mailer.fake.js";
 import { MAILER, type Mailer } from "../../src/mailer/mailer.types.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import { confirmEmail } from "../setup/storefront-harness.js";
 import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
@@ -2383,10 +2384,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       expect(otp).toHaveBeenCalledExactlyOnceWith(
         { identifier: attacker, channel: "email", code: FAKE_VALID_CODE },
         expect.any(Function),
+        // No proof of the current password in this browser (EARS-39).
+        undefined,
       );
       expect(verify).toHaveBeenCalledExactlyOnceWith(
         attacker,
         FAKE_VALID_CODE,
+        expect.any(Function),
         undefined,
       );
       const freshCookie = jar.values.get(RECORD_COOKIE_NAME)!;
@@ -2594,10 +2598,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       expect(otp).toHaveBeenCalledExactlyOnceWith(
         { identifier: candidate, channel: "email", code: FAKE_VALID_CODE },
         expect.any(Function),
+        // No proof of the current password in this browser (EARS-39).
+        undefined,
       );
       expect(verify).toHaveBeenCalledExactlyOnceWith(
         candidate,
         FAKE_VALID_CODE,
+        expect.any(Function),
         undefined,
       );
       const freshCookie = jar.values.get(RECORD_COOKIE_NAME)!;
@@ -2723,7 +2730,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       csrfToken: form.csrf,
       storefront: "academy",
       authRequestId: form.authRequest,
-      registration: {
+      proven: {
         sub: expect.any(String),
         email: address,
         authRequestId: form.authRequest,
@@ -2748,7 +2755,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       email: address,
       emailVerified: false,
     });
-    expect(oldBinding!.registration?.sub).toBe(pending.rows[0]!.zitadel_sub);
+    expect(oldBinding!.proven?.sub).toBe(pending.rows[0]!.zitadel_sub);
     const request = await hostIdp.readAuthRequest(form.authRequest);
     expect(request).not.toBeNull();
     const reopened = await entry(jar, form.authRequest);
@@ -2773,7 +2780,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       csrfToken: freshCsrf,
       storefront: "academy",
       authRequestId: form.authRequest,
-      registration: oldBinding!.registration,
+      proven: oldBinding!.proven,
     };
     expect(await state.getForm(formId)).toEqual(binding);
     expect(reopened.res.cookies.map((cookie) => cookie.name)).toEqual([
@@ -2885,9 +2892,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect.any(Function),
         { keepPasswordOf: pending.rows[0]!.zitadel_sub },
       );
-      expect(verify).toHaveBeenCalledExactlyOnceWith(address, FAKE_VALID_CODE, {
-        keepPasswordOf: pending.rows[0]!.zitadel_sub,
-      });
+      expect(verify).toHaveBeenCalledExactlyOnceWith(
+        address,
+        FAKE_VALID_CODE,
+        expect.any(Function),
+        {
+          keepPasswordOf: pending.rows[0]!.zitadel_sub,
+        },
+      );
       const recordId = jar.values.get(RECORD_COOKIE_NAME)!;
       expect(recordId).toBeTruthy();
       const record = await records.find(recordId);
@@ -2931,7 +2943,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       expect([...oldJar.values]).toEqual(oldCookies);
       // The accepted code spends the single-use registration marker; the rest
       // of the binding is unchanged.
-      const { registration: _spent, ...unspent } = binding;
+      const { proven: _spent, ...unspent } = binding;
       expect(await state.getForm(formId)).toEqual(unspent);
     } finally {
       for (const spy of spies) spy.mockRestore();
@@ -3178,6 +3190,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(verify).toHaveBeenCalledExactlyOnceWith(
           address,
           FAKE_VALID_CODE,
+          expect.any(Function),
           { password: PASSWORD },
         );
         const newCookie = jar.values.get(RECORD_COOKIE_NAME)!;
@@ -3276,7 +3289,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         csrfToken: form.csrf,
         storefront,
         authRequestId: form.authRequest,
-        registration: {
+        proven: {
           sub: pending.rows[0]!.zitadel_sub,
           email: address,
           authRequestId: form.authRequest,
@@ -3325,9 +3338,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           message: "the request could not be completed",
         });
         expect(wrong.cookies).toEqual([]);
-        expect(verify).toHaveBeenCalledExactlyOnceWith(address, "000000", {
-          password: PASSWORD,
-        });
+        expect(verify).toHaveBeenCalledExactlyOnceWith(
+          address,
+          "000000",
+          expect.any(Function),
+          {
+            password: PASSWORD,
+          },
+        );
         expect(await verify.mock.results[0]!.value).toBeNull();
         for (const spy of spies.slice(1)) expect(spy).not.toHaveBeenCalled();
         expect([...jar.values]).toEqual(cookies);
@@ -3373,9 +3391,15 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           url: expect.stringContaining("code="),
         });
         expect(verify).toHaveBeenCalledTimes(2);
-        expect(verify).toHaveBeenNthCalledWith(2, address, FAKE_VALID_CODE, {
-          password: PASSWORD,
-        });
+        expect(verify).toHaveBeenNthCalledWith(
+          2,
+          address,
+          FAKE_VALID_CODE,
+          expect.any(Function),
+          {
+            password: PASSWORD,
+          },
+        );
         const checked = await verify.mock.results[1]!.value;
         expect(checked).toMatchObject({
           sub: pending.rows[0]!.zitadel_sub,
@@ -3433,7 +3457,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(jar.values.get(FORM_COOKIE_NAME)).toBe(formCookie);
         // The accepted code spends the single-use registration marker; the
         // rest of the binding is unchanged.
-        const { registration: _spent, ...unspent } = binding!;
+        const { proven: _spent, ...unspent } = binding!;
         expect(await state.getForm(formCookie)).toEqual(unspent);
         expect(jar.values.has(SESSION_COOKIE_NAME)).toBe(false);
       } finally {
@@ -3543,7 +3567,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         // it in this form state; the rest of the binding is unchanged.
         expect(await state.getForm(formId)).toEqual({
           ...binding,
-          registration: {
+          proven: {
             sub: pending.rows[0]!.zitadel_sub,
             email: address,
             authRequestId: authRequest,
@@ -3625,6 +3649,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(verify).toHaveBeenCalledExactlyOnceWith(
           address,
           FAKE_VALID_CODE,
+          expect.any(Function),
           undefined,
         );
         expect(verifyStep).toHaveBeenCalledTimes(1);
@@ -3697,7 +3722,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       csrfToken: form.csrf,
       storefront: "academy",
       authRequestId: form.authRequest,
-      registration: {
+      proven: {
         sub: expect.any(String),
         email: address,
         authRequestId: form.authRequest,
@@ -3715,7 +3740,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         email_verified: false,
       }),
     ]);
-    expect(binding!.registration?.sub).toBe(pending.rows[0]!.zitadel_sub);
+    expect(binding!.proven?.sub).toBe(pending.rows[0]!.zitadel_sub);
     const consents = await pool.query(
       "SELECT cr.* FROM consent_records cr JOIN users u ON u.id = cr.user_id WHERE u.email = $1 ORDER BY cr.id",
       [address],
@@ -3800,9 +3825,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect.any(Function),
         { keepPasswordOf: pending.rows[0]!.zitadel_sub },
       );
-      expect(verify).toHaveBeenCalledExactlyOnceWith(address, FAKE_VALID_CODE, {
-        keepPasswordOf: pending.rows[0]!.zitadel_sub,
-      });
+      expect(verify).toHaveBeenCalledExactlyOnceWith(
+        address,
+        FAKE_VALID_CODE,
+        expect.any(Function),
+        {
+          keepPasswordOf: pending.rows[0]!.zitadel_sub,
+        },
+      );
       const checked = await verify.mock.results[0]!.value;
       expect(checked).toMatchObject({
         sub: pending.rows[0]!.zitadel_sub,
@@ -3850,7 +3880,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       expect(jar.values.get(FORM_COOKIE_NAME)).toBe(formCookie);
       // The accepted code spends the single-use registration marker; the rest
       // of the binding is unchanged.
-      const { registration: _spent, ...unspent } = binding!;
+      const { proven: _spent, ...unspent } = binding!;
       expect(await state.getForm(formCookie)).toEqual(unspent);
       expect(jar.values.has(SESSION_COOKIE_NAME)).toBe(false);
 
@@ -3977,6 +4007,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           expect(verify).toHaveBeenCalledExactlyOnceWith(
             address,
             FAKE_VALID_CODE,
+            expect.any(Function),
             { keepPasswordOf: record!.session.sub },
           );
           expect(finalise).toHaveBeenCalledExactlyOnceWith(
@@ -4331,10 +4362,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(otp).toHaveBeenCalledExactlyOnceWith(
           { identifier: address, channel: "email", code: FAKE_VALID_CODE },
           expect.any(Function),
+          // No proof of the current password in this browser (EARS-39).
+          undefined,
         );
         expect(verify).toHaveBeenCalledExactlyOnceWith(
           address,
           FAKE_VALID_CODE,
+          expect.any(Function),
           undefined,
         );
         expect(await verify.mock.results[0]!.value).toMatchObject({
@@ -4608,10 +4642,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(otp).toHaveBeenCalledExactlyOnceWith(
           { identifier: address, channel: "email", code: "000000" },
           expect.any(Function),
+          // No proof of the current password in this browser (EARS-39).
+          undefined,
         );
         expect(verify).toHaveBeenCalledExactlyOnceWith(
           address,
           "000000",
+          expect.any(Function),
           undefined,
         );
         expect(await verify.mock.results[0]!.value).toBeNull();
@@ -4652,12 +4689,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           2,
           { identifier: address, channel: "email", code: FAKE_VALID_CODE },
           expect.any(Function),
+          undefined,
         );
         expect(verify).toHaveBeenCalledTimes(2);
         expect(verify).toHaveBeenNthCalledWith(
           2,
           address,
           FAKE_VALID_CODE,
+          expect.any(Function),
           undefined,
         );
         const checked = await verify.mock.results[1]!.value;
@@ -4967,6 +5006,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(otp).toHaveBeenCalledWith(
           { identifier: participant, channel: "email", code: FAKE_VALID_CODE },
           expect.any(Function),
+          // No proof of the current password in this browser (EARS-39).
+          undefined,
         );
         expect(JSON.stringify(accepted.json())).not.toContain(ref);
 
@@ -5173,10 +5214,13 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect(otp).toHaveBeenCalledExactlyOnceWith(
           { identifier: participant, channel: "email", code: FAKE_VALID_CODE },
           expect.any(Function),
+          // No proof of the current password in this browser (EARS-39).
+          undefined,
         );
         expect(verify).toHaveBeenCalledExactlyOnceWith(
           participant,
           FAKE_VALID_CODE,
+          expect.any(Function),
           undefined,
         );
         const newCookie = jar.values.get(RECORD_COOKIE_NAME)!;
@@ -6162,6 +6206,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           address,
           "000000",
           payload.newPassword,
+          expect.any(Function),
         );
         for (const spy of [
           terminate,
@@ -6201,6 +6246,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           address,
           FAKE_VALID_CODE,
           payload.newPassword,
+          expect.any(Function),
         );
         expect(complete).toHaveBeenCalledTimes(2);
         expect(remove).toHaveBeenCalledExactlyOnceWith(
@@ -6365,12 +6411,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           address,
           FAKE_VALID_CODE,
           "Cc3!first-racing-reset-pw",
+          expect.any(Function),
         );
         expect(complete).toHaveBeenNthCalledWith(
           2,
           address,
           FAKE_VALID_CODE,
           "Bb2!another-long-pw",
+          expect.any(Function),
         );
         const firstSession = (await complete.mock.results[0]!.value)?.session;
         const lastSession = (await complete.mock.results[1]!.value)?.session;
@@ -6494,7 +6542,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       const address = email("pre-verify");
       await registerOnStorefront(address);
       const jar = new Jar();
+      // A record made while the address was confirmed.
+      const sub = await confirmEmail(app, address);
       await signIn(jar, address);
+      idp.setIdentity(sub, { emailVerified: false });
+      await pool.query(
+        "UPDATE users SET email_verified = false WHERE zitadel_sub = $1",
+        [sub],
+      );
       expect(await recordRows(address)).toHaveLength(1);
       // The code is entered on the host in another browser.
       const other = new Jar();
@@ -7281,7 +7336,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       const state = app.get<SignInHostStateStore>(SIGN_IN_HOST_STATE_STORE);
       // Spent by the accepted code.
       const first = await register(doors.academy, "marker-spent");
-      expect((await state.getForm(first.formId))?.registration).toMatchObject({
+      expect((await state.getForm(first.formId))?.proven).toMatchObject({
         authRequestId: first.form.authRequest,
       });
       const wrong = await post(first.jar, "verify", {
@@ -7292,7 +7347,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       });
       expect(wrong.statusCode).toBe(400);
       // A mistyped code does not spend it.
-      expect((await state.getForm(first.formId))?.registration).toBeDefined();
+      expect((await state.getForm(first.formId))?.proven).toBeDefined();
       const ok = await post(first.jar, "verify", {
         email: first.address,
         code: FAKE_VALID_CODE,
@@ -7300,7 +7355,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         csrf: first.form.csrf,
       });
       expect(ok.statusCode).toBe(200);
-      expect((await state.getForm(first.formId))?.registration).toBeUndefined();
+      expect((await state.getForm(first.formId))?.proven).toBeUndefined();
       // A new auth request in the same browser does not inherit it.
       const second = await register(doors.academy, "marker-other-request");
       const next = await render(second.jar, ACADEMY, { prompt: ["create"] });
@@ -7328,7 +7383,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
       });
       expect(reg.statusCode).toBe(200);
       const formId = again.values.get(FORM_COOKIE_NAME)!;
-      expect((await state.getForm(formId))?.registration).toBeUndefined();
+      expect((await state.getForm(formId))?.proven).toBeUndefined();
     });
   });
 

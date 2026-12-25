@@ -43,7 +43,7 @@ const {
   readReturnEvent: vi.fn(),
   specialtyFetch: vi.fn(),
   push: vi.fn(),
-  login: vi.fn(async () => undefined),
+  login: vi.fn(async () => ({ status: "redirect", url: "/" })),
   registerForEvent: vi.fn(async (_slug: string) => ({ registered: true })),
 }));
 
@@ -297,7 +297,9 @@ describe("024 EARS-22: a course or step arrival signs in back onto it", () => {
     resolveServerAuth.mockResolvedValue({ status: "guest" });
 
     expect(
-      await guestLandingOf(ACADEMY_FIXTURE, { returnTo: "/courses/osnovy-prp" }),
+      await guestLandingOf(ACADEMY_FIXTURE, {
+        returnTo: "/courses/osnovy-prp",
+      }),
     ).not.toBe("/courses/osnovy-prp");
   });
 });

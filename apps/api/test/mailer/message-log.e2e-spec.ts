@@ -44,6 +44,7 @@ import {
   RELAXED_RATE_LIMIT,
 } from "../setup/rate-limit.js";
 
+import { confirmEmail } from "../setup/storefront-harness.js";
 import { medianSpread, sampleInterleaved } from "../support/timing-oracle.js";
 
 /**
@@ -243,12 +244,9 @@ describe.skipIf(!process.env.DATABASE_URL)("#4613 message log (e2e)", () => {
   it("#4613: an SMS code request leaves one `queued` row with no provider; an unknown phone gets the same answer and no row", async () => {
     const email = await register();
     await delivered(1);
-    const { rows } = await pool.query<{ zitadel_sub: string }>(
-      "SELECT zitadel_sub FROM users WHERE email = $1",
-      [email],
-    );
     const phone = `+7${Math.floor(1_000_000_000 + Math.random() * 8_999_999_999)}`;
-    idp.attachPhone(rows[0]!.zitadel_sub, phone);
+    // 003 EARS-58: a phone resolves only with the account's e-mail confirmed.
+    idp.attachPhone(await confirmEmail(app, email), phone);
     const request = (identifier: string) =>
       post("/v1/auth/login/otp/request", { identifier, channel: "sms" });
     const known = await request(phone);
@@ -282,12 +280,9 @@ describe.skipIf(!process.env.DATABASE_URL)("#4613 message log (e2e)", () => {
     const email = await register();
     await delivered(1);
     await log.flush();
-    const { rows } = await pool.query<{ zitadel_sub: string }>(
-      "SELECT zitadel_sub FROM users WHERE email = $1",
-      [email],
-    );
     const phone = `+7${Math.floor(1_000_000_000 + Math.random() * 8_999_999_999)}`;
-    idp.attachPhone(rows[0]!.zitadel_sub, phone);
+    // 003 EARS-58: a phone resolves only with the account's e-mail confirmed.
+    idp.attachPhone(await confirmEmail(app, email), phone);
     const write = vi
       .spyOn(
         DrizzleMessageLog.prototype as unknown as {

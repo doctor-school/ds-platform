@@ -141,6 +141,29 @@ export function registrationEvidence(
   };
 }
 
+/**
+ * 003 EARS-5 (amended): the password step of an account whose e-mail is not
+ * confirmed yet. The owned credentials were submitted, and the answer names the
+ * account's address and nothing else: no redirect, so no session follows.
+ */
+export function passwordCodeStepEvidence(
+  requestText: string,
+  responseText: string,
+  account: OwnedCredentials,
+) {
+  const request = parsedObject(requestText);
+  const response = parsedObject(responseText);
+  return {
+    credentialsMatch:
+      request.identifier === account.email &&
+      request.password === account.password,
+    acknowledgementMatches:
+      Object.keys(response).length === 2 &&
+      response.status === "otp_sent" &&
+      response.identifier === account.email,
+  };
+}
+
 /*
  * The evidence contract on the sign-in host (ADR-0015 §4, #3172; 003 EARS-5
  * amended, EARS-39 host, EARS-24 host warm step). The credential step moved off

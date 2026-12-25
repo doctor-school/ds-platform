@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { StrictMode } from "react";
+import { Component, StrictMode, type ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LearningTestOutRead } from "@ds/schemas";
@@ -41,15 +41,33 @@ function serve(routes: Record<string, unknown>) {
   return fn;
 }
 
+/** Stands for the site's 404 page, which the framework shows on `notFound()`. */
+class NotFoundPage extends Component<{ children: ReactNode }, { shown: boolean }> {
+  state = { shown: false };
+  static getDerivedStateFromError() {
+    return { shown: true };
+  }
+  render() {
+    return this.state.shown ? "404" : this.props.children;
+  }
+}
+
 async function open(read: LearningTestOutRead | null, routes: Record<string, unknown> = {}, path = testOutPath()) {
   serve({ [PATH]: path, ...(read ? { [READ]: read } : {}), [START]: ATTEMPT, ...routes });
   const view = await readTestOut(createLearningClient(), "kardio", ID.l3);
   if (view === "not-found") throw new Error("the lesson is on the path");
-  return render(<TestOutScreen courseSlug="kardio" config={CONFIG} lessonId={ID.l3} initial={view} />);
+  return render(<TestOutScreen courseSlug="kardio" config={CONFIG} lessonId={ID.l3} initial={view} />, {
+    wrapper: NotFoundPage,
+  });
 }
 
 /** The starts sent so far. */
 const starts = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/attempts")).length;
+
+function pathWithoutLesson() {
+  const path = testOutPath();
+  return { ...path, modules: path.modules.map((m) => ({ ...m, lessons: m.lessons.filter((l) => l.id !== ID.l3) })) };
+}
 
 async function answer() {
   fireEvent.click(await screen.findByRole("radio", { name: "Депрессия ST" }));
@@ -61,6 +79,7 @@ describe("024 EARS-20 — the test-out screen", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("024 EARS-20: opens on the first question and names the lesson, what a pass credits and the kept place", async () => {
@@ -275,16 +294,14 @@ describe("024 EARS-20 — the test-out screen", () => {
   ])("024 EARS-20: a submit refused while the lesson is hidden for an edit keeps the attempt to send again; sent once it is back, the %s test gives %s", async (test, _, second) => {
     await open(testOutRead());
     fireEvent.click(await screen.findByRole("radio", { name: "Депрессия ST" }));
-    const path = testOutPath();
-    const hidden = { ...path, modules: path.modules.map((m) => ({ ...m, lessons: m.lessons.filter((l) => l.id !== ID.l3) })) };
-    serve({ [PATH]: hidden, [SUBMIT]: refusal(404, "NOT_FOUND") });
+    serve({ [PATH]: pathWithoutLesson(), [SUBMIT]: refusal(404, "NOT_FOUND") });
     fireEvent.click(screen.getByRole("button", { name: "Ответить" }));
     expect(await screen.findByText("Не получилось. Попробуйте ещё раз.")).toBeInTheDocument();
     expect(notFound).not.toHaveBeenCalled();
     expect(screen.getByRole("radio", { name: "Депрессия ST" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Ответить" })).toBeEnabled();
 
-    serve({ [PATH]: path, [READ]: testOutRead(), [SUBMIT]: second });
+    serve({ [PATH]: testOutPath(), [READ]: testOutRead(), [SUBMIT]: second });
     fireEvent.click(screen.getByRole("button", { name: "Ответить" }));
     if (test === "changed") {
       expect(await screen.findByRole("button", { name: "Начать досрочную сдачу" })).toBeEnabled();
@@ -292,6 +309,19 @@ describe("024 EARS-20 — the test-out screen", () => {
       expect(await screen.findByText("Урок 3 засчитан")).toBeInTheDocument();
     }
     expect(screen.queryByRole("button", { name: "Ответить" })).toBeNull();
+  });
+
+  it.each([
+    [403, "LEARNING_STEP_LOCKED"],
+    [409, "LEARNING_ATTEMPT_UNAVAILABLE"],
+  ])("024 EARS-20: a submit refused %i on a lesson that left the path is not found", async (status, errorCode) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await open(testOutRead());
+    await screen.findByRole("radio", { name: "Депрессия ST" });
+    serve({ [PATH]: pathWithoutLesson(), [SUBMIT]: refusal(status, errorCode) });
+    await answer();
+    expect(await screen.findByText("404")).toBeInTheDocument();
+    expect(notFound).toHaveBeenCalled();
   });
 
   it("024 EARS-20: a lesson that is not on the course's path is not found", async () => {

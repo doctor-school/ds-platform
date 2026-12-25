@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Badge } from "@ds/design-system/badge";
@@ -27,6 +28,7 @@ import {
   eventSpeakerCards,
   eventAiredMeta,
   eventViewersMeta,
+  partnerPath,
 } from "@ds/design-system/blocks";
 import {
   resolvePlayerCard,
@@ -555,7 +557,7 @@ export async function EventPage({
             at all, the mark included (020 EARS-17, #4985). 020 EARS-19 (gate
             row 26, D5): no rendered string states who finances the event, so
             the plate carries the mark and the partner names and nothing else,
-            on both hosts (#2534). */}
+            on both hosts (#2534). Where a name leads: 032 EARS-34. */}
         {partners && partners.length > 0 ? (
           <div
             data-testid="event-partners"
@@ -565,7 +567,20 @@ export async function EventPage({
               {COPY.page.sponsorEyebrow}
             </div>
             <div className="mt-2 text-base font-bold text-foreground">
-              {partners.map((partner) => partner.label).join(" · ")}
+              {config.partnerPages
+                ? partners.map(({ label, slug }, i) => (
+                    <Fragment key={i}>
+                      {i > 0 ? " · " : null}
+                      {slug ? (
+                        <Link href={partnerPath(slug)} tone="name">
+                          {label}
+                        </Link>
+                      ) : (
+                        label
+                      )}
+                    </Fragment>
+                  ))
+                : partners.map(({ label }) => label).join(" · ")}
             </div>
           </div>
         ) : null}

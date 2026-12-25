@@ -64,6 +64,7 @@ const DOCTOR = {
     register: "/register",
   },
   copy: { breadcrumb: "События" },
+  partnerPages: false,
 } satisfies EventPageHostConfig;
 
 const EVENT: EventPageView = {

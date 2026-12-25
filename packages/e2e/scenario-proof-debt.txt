@@ -705,10 +705,10 @@
 051 | A source file lost on main does not refuse an unrelated pull request | #4980
 051 | A visible change that leaves the map alone gets a warning | #4980
 051 | The state of unfinished work follows its Issue | #4981
-052 | A viewer who comes late finds the open poll | #5026
+052 | A viewer who comes late finds the open poll | #5027
 052 | A viewer who lost the connection catches up without a reload | #5027
 052 | A vote not confirmed when the broadcast ends is settled | #5027
 052 | A vote that got no answer is repeated and counted once | #5027
 052 | Polls work with the live channel down | #5027
-052 | Staff run a poll and a viewer in the room answers it | #5026
+052 | Staff run a poll and a viewer in the room answers it | #5027
 052 | The results build up in front of those who voted | #5027

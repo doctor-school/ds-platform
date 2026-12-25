@@ -111,7 +111,7 @@ test("#2100 diagnostic is explicit opt-in and artifacts survive failure", () => 
   );
   assert.equal(
     diagnostic.if,
-    "github.event_name == 'workflow_dispatch' && inputs.otp_diagnostic",
+    "github.event_name == 'workflow_dispatch' && inputs.otp_diagnostic && matrix.leg == 'auth'",
   );
   assert.equal(
     diagnostic.run,
@@ -120,7 +120,7 @@ test("#2100 diagnostic is explicit opt-in and artifacts survive failure", () => 
   const upload = steps.find((s) => s.with?.name === "otp-delivery-diagnostic");
   assert.equal(
     upload.if,
-    "always() && github.event_name == 'workflow_dispatch' && inputs.otp_diagnostic",
+    "always() && github.event_name == 'workflow_dispatch' && inputs.otp_diagnostic && matrix.leg == 'auth'",
   );
   assert.equal(upload.with.path, "otp-delivery-diagnostic.json");
   assert.equal(upload.with["retention-days"], 7);

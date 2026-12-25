@@ -3,8 +3,8 @@
 Each spec spawns the **real** `tools/lint/*.ts` guard as a subprocess (via
 `pnpm exec tsx`) and asserts its exit code (`0` pass / `1` fail) plus a stable
 substring of the message. No mock of the guard — the production code path runs.
-Runs in CI inside the `core` job (`turbo run test`). Instruction-only edits also
-select this suite and `pnpm test:tools` through `tools/ci/discipline-changes.mjs`,
+Runs in CI inside the `unit` job (`turbo run test`); instruction-only edits select
+this suite in `core`, and `pnpm test:tools` through `tools/ci/discipline-changes.mjs`,
 without selecting product builds or browser jobs. Ordinary prose stays cheap.
 
 Guard rollout severity is shared by local preflight and both CI workflows in

@@ -110,6 +110,22 @@ describe("assert-no-skipped-e2e", () => {
     expect(result.stderr).toContain("no api e2e test executed");
   });
 
+  it("#5085: checks every part's report — a skipped part is not hidden by a green one", () => {
+    const result = runGuard(
+      GUARD,
+      caseDir("assert-no-skipped-e2e", "all-ran"),
+      {
+        extraArgs: [REPORT, "vitest-api-skipped-part.json"],
+        env: FULL_ENV,
+      },
+    );
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("assert-no-skipped-e2e: OK");
+    expect(result.stderr).toContain(
+      "apps/api/test/taxonomy/directions.e2e-spec.ts",
+    );
+  });
+
   it("fails when the report file is absent", () => {
     const result = runGuard(
       GUARD,

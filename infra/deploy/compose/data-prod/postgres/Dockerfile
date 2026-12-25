@@ -11,8 +11,8 @@
 # `tools/deploy/postgres-artifact-prepare.mjs` on the approved build host and
 # certified before release (tools/deploy/README.md).
 #
-# Keep the base and pg_partman together (#4976). PGDG rebuild +2 requires
-# postgresql-17 >> 17.12, satisfied by Debian 17.12-1.pgdg12+1.
+# The pg_partman 5.5.0 worker could create partitions on PostgreSQL 17.12
+# and still exit with a portal error during cleanup (#5055).
 # Pin the same pgBackRest as ../pgbackrest/Dockerfile for repository compatibility.
 # Locked buckets need pgBackRest >= 2.59.2 (infra/deploy/RECOVERY.md §1.4).
 # Digest of 0.8.7-pg17-bookworm to keep the existing vector library on PG 17.12.
@@ -28,7 +28,7 @@ ARG PGBACKREST_PACKAGE=2.60.0-1.pgdg12+1
 # The last step fails the build unless the pgbackrest on PATH is the pinned version.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       postgresql-17-partman=5.5.0-1.pgdg12+2 \
+       postgresql-17-partman=5.5.1-1.pgdg12+1 \
        "pgbackrest=${PGBACKREST_PACKAGE}" \
        ca-certificates \
     && rm -rf /var/lib/apt/lists/* \

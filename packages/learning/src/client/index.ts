@@ -8,6 +8,8 @@ import type {
   LearningSchoolInterest,
   LearningSchoolRead,
   LearningStepRead,
+  LearningTestOutRead,
+  LearningTestOutResult,
   PointsAccount,
   RateLearningLessonRequest,
   RecordLearningFactRequest,
@@ -60,6 +62,15 @@ export interface LearningClient {
     attemptId: string,
     body: SubmitLearningAttemptRequest,
   ): Promise<LearningAttemptResult>;
+  /** EARS-20 — a lesson's test-out test before an attempt. */
+  testOut(lessonId: string): Promise<LearningTestOutRead>;
+  /** EARS-20 — `LEARNING_STEP_LOCKED` unless the lesson is `test-out-reachable`. */
+  startTestOut(lessonId: string): Promise<LearningAttempt>;
+  submitTestOut(
+    lessonId: string,
+    attemptId: string,
+    body: SubmitLearningAttemptRequest,
+  ): Promise<LearningTestOutResult>;
   /** EARS-23 — rate a lesson one to five; a later rating replaces it. */
   rateLesson(
     lessonId: string,
@@ -135,6 +146,16 @@ export function createLearningClient(
       call("POST", `/v1/me/learning/tests/${seg(testId)}/attempts`, {}),
     submitAttempt: (attemptId, body) =>
       call("POST", `/v1/me/learning/attempts/${seg(attemptId)}/submit`, body),
+    testOut: (lessonId) =>
+      call("GET", `/v1/me/learning/test-outs/${seg(lessonId)}`),
+    startTestOut: (lessonId) =>
+      call("POST", `/v1/me/learning/test-outs/${seg(lessonId)}/attempts`, {}),
+    submitTestOut: (lessonId, attemptId, body) =>
+      call(
+        "POST",
+        `/v1/me/learning/test-outs/${seg(lessonId)}/attempts/${seg(attemptId)}/submit`,
+        body,
+      ),
     rateLesson: (lessonId, body) =>
       call("PUT", `/v1/me/learning/lessons/${seg(lessonId)}/rating`, body),
     sendFeedback: (stepId, body, idempotencyKey) =>

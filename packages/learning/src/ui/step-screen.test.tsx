@@ -18,6 +18,7 @@ import {
   stubFetch,
   videoStep,
 } from "./__tests__/fixtures";
+import { expectStageCard } from "./__tests__/stage-look";
 
 // 024 EARS-15…18, EARS-10 — the step screen of `design-source/doctor-lesson.dc.html`
 // v18: the locked reason, the guest gate, the video clock as position facts, the
@@ -149,6 +150,12 @@ describe("024 EARS-15…18 — the step screen", () => {
     renderStep(null, ID.s3, lesson);
     expect(screen.getByText("Шаг откроется 1 декабря.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Скачать" })).toBeNull();
+  });
+
+  it("EARS-15: the step's card and the lesson title look as on the canvas", () => {
+    renderStep(videoStep());
+    expectStageCard(screen.getByRole("article"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass("tracking-display");
   });
 
   it("EARS-15: the step kicker reads as the canvas — «Шаг N из M · type · meta»", () => {
@@ -624,6 +631,37 @@ describe("024 EARS-15…18 — the step screen", () => {
     expect(
       screen.getByRole("button", { name: "Повторить тест" }),
     ).toBeDisabled();
+  });
+
+  it.each([
+    ["were replaced by staff", 409, "LEARNING_ATTEMPT_UNAVAILABLE"],
+    ["were already replaced by a new attempt in another tab", 404, "NOT_FOUND"],
+  ])("024 EARS-18: a submit refused because its questions %s drops the attempt and offers a new start", async (_why, status, errorCode) => {
+    const routes: Record<string, unknown> = {
+      [START]: ATTEMPT,
+      [`GET /v1/learning/lessons/${ID.l2}`]: testLesson(),
+      [`GET /v1/me/learning/steps/${ID.s4}`]: testStep(),
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const key = `${init?.method ?? "GET"} ${url}`;
+      if (key === SUBMIT) return new Response(JSON.stringify({ errorCode, nextAt: null }), { status });
+      return new Response(JSON.stringify(routes[key] ?? {}), { status: key in routes ? 200 : 404 });
+    }));
+    renderStep(testStep(), ID.s4, testLesson());
+    await answerAndSubmit();
+    expect(await screen.findByText("Не получилось. Попробуйте ещё раз.")).toBeInTheDocument();
+    expect(screen.queryByText("Нормальный интервал PQ?")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Начать тест" }));
+    expect(await screen.findByText("Нормальный интервал PQ?")).toBeInTheDocument();
+  });
+
+  it("024 EARS-18: a submit refused while the lesson is hidden for an edit keeps the attempt to send again", async () => {
+    stubFetch({ [START]: ATTEMPT });
+    renderStep(testStep(), ID.s4, testLesson());
+    await answerAndSubmit();
+    expect(await screen.findByText("Не получилось. Попробуйте ещё раз.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "120–200 мс" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Ответить" })).toBeEnabled();
   });
 
   describe("024 EARS-21: a test the doctor may not take again", () => {

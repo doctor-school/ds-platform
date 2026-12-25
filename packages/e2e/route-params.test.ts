@@ -89,6 +89,12 @@ describe("resolveRoute", () => {
     expect(resolveRoute("doctor", "/courses/[courseSlug]/steps/[stepId]")).toBe(
       `/courses/golden-course-path/steps/${golden.learning.steps.firstVideo.id}`,
     );
+    // 024 EARS-20 — the test-out of lesson 2, the one the seed gives a test-out test.
+    expect(
+      resolveRoute("doctor", "/courses/[courseSlug]/test-outs/[lessonId]"),
+    ).toBe(
+      `/courses/golden-course-path/test-outs/${golden.learning.lessons.second.id}`,
+    );
     // The Academy answers `/courses/*` with its not-found page (024 EARS-27).
     expect(routeParams.academy["/courses/[courseSlug]"]).toBeUndefined();
   });

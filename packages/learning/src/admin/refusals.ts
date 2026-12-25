@@ -17,6 +17,7 @@ import {
   SERIES_ADMIN_COPY as SC,
   SETTING_LABEL,
   STRUCTURE_COPY,
+  TEST_OUT_COPY,
 } from "./admin-copy";
 import { contentRefusalLine, type ContentForm } from "./content-copy";
 import { asRefusal } from "./transport";
@@ -24,9 +25,30 @@ import { asRefusal } from "./transport";
 // 024 EARS-4 / EARS-28 — a refusal in the staff member's words. The server
 // names each missing item of a publish (`409 PUBLISH_REQUIREMENTS_NOT_MET`) by
 // path: `steps`, `steps.<i>.media`, `steps.<i>.source`, `steps.<i>.<payload
-// field>`, `exitTest`, `entryTest`; every other refusal names its field errors.
+// field>`, `exitTest`, `entryTest`, `testOut.questions.<i>.<field>`; every other refusal names its field errors.
 
 const PARTNER_PATH = "partnerOrganisationId";
+
+/**
+ * A question's field in a refusal: of a test step (`payload.questions.…`), of a
+ * test-out test's write (`questions.…`) or of its publish (`testOut.questions.…`).
+ */
+export const QUESTION_PATH =
+  /^(?:payload\.|testOut\.)?questions\.(\d+)\.([A-Za-z]+)/;
+
+/** EARS-4 / EARS-32 — what a publish needs of a test question; null for any other path. */
+function questionPublishNeed(
+  path: string,
+  head: (no: number) => string,
+): string | null {
+  const q = QUESTION_PATH.exec(path);
+  if (!q) return null;
+  const need =
+    q[2] === "image"
+      ? "загрузите картинку с описанием"
+      : questionFieldNeed(q[2]!, null);
+  return `${head(Number(q[1]) + 1)}: ${need}.`;
+}
 
 /** 024 EARS-28 — the partner field's own error of a refused step write, or null. */
 export function partnerRefusal(error: unknown): string | null {
@@ -95,22 +117,18 @@ export function publishRefusalItems(
       const series = seriesPublishNeed(m[2]!, message);
       if (series) return `${head}${series}`;
       // EARS-4 / EARS-32 — a test question: its image or one of its fields.
-      const q = /^payload\.questions\.(\d+)\.([A-Za-z]+)/.exec(m[2]!);
-      if (q) {
-        const qhead = `${head}, вопрос ${Number(q[1]) + 1}`;
-        if (q[2] === "image")
-          return `${qhead}: загрузите картинку с описанием.`;
-        return `${qhead}: ${questionFieldNeed(q[2]!, null)}.`;
-      }
-      return `${head}: проверьте содержимое шага (${message}).`;
+      return (
+        questionPublishNeed(m[2]!, (no) => `${head}, вопрос ${no}`) ??
+        `${head}: проверьте содержимое шага (${message}).`
+      );
     }
-    return message;
+    return questionPublishNeed(path, TEST_OUT_COPY.publishHead) ?? message;
   });
 }
 
 /**
  * The field errors of a refused write, each as «Поле: сообщение»; a test
- * question's field (`payload.questions.<i>.<field>`) as «Вопрос N: what it needs».
+ * question's field ({@link QUESTION_PATH}) as «Вопрос N: what it needs».
  */
 export function refusedFieldLines(
   error: unknown,
@@ -122,7 +140,7 @@ export function refusedFieldLines(
   return (r.fieldErrors ?? []).map(({ path, message }) => {
     const content = contentRefusalLine(path, form);
     if (content) return content;
-    const q = /^payload\.questions\.(\d+)\.([A-Za-z]+)/.exec(path);
+    const q = QUESTION_PATH.exec(path);
     if (q) {
       const qi = Number(q[1]);
       return `Вопрос ${qi + 1}: ${questionFieldNeed(q[2]!, formatAt(qi))}`;

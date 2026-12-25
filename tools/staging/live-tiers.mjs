@@ -497,6 +497,19 @@ export const LIVE_TIERS = Object.freeze([
         ],
       },
       {
+        // 024 EARS-20 (#4014): a lesson's test-out, authored by a rules editor
+        // on the admin host, failed and passed on the doctor host.
+        file: "e2e/learning-test-out-live.spec.ts",
+        slotReason:
+          "the spec grants `learning_rules_editor` through the IdP management API, whose service token is kept out of a public repo's Actions env",
+        requires: [
+          URL_DOCTOR,
+          "E2E_ADMIN_URL",
+          ...IDP_MAIL,
+          "IDP_SERVICE_TOKEN",
+        ],
+      },
+      {
         // 024 EARS-24 (#4012): the rule-change reason, authored by a rules
         // editor on the admin host and read on the doctor host.
         file: "e2e/learning-rule-change-live.spec.ts",

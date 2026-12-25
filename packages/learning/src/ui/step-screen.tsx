@@ -3,8 +3,6 @@
 import NextLink from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
-  LearningAnswerValue,
-  LearningAttempt,
   LearningAttemptResult,
   LearningLessonRead,
   LearningStatusReason,
@@ -34,19 +32,22 @@ import {
   statusReasonText,
   stepTypeLabel,
 } from "./learning-ui-copy";
+import { useAttemptFlow } from "./attempt-flow";
 import { StatusReasonAlert } from "./node-summary";
 import { CardsBody } from "./cards-step";
 import { CaseBody } from "./case-step";
 import { readForAnother, reportFact, useReaderGone } from "./fact-report";
+import { GuestGate } from "./guest-gate";
 import { useHydrated } from "./hydrated";
 import { LessonEvents } from "./lesson-events";
 import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
 import { SeriesBody } from "./series-step";
+import { SCREEN_TITLE, STAGE_BODY, STAGE_CARD, STAGE_FOOT, STAGE_HEAD } from "./stage-card";
 import { ReaderGoneAlert, tookFacts } from "./step-facts";
 import { StepIcon } from "./step-icon";
-import { QuestionView, ResultList, initialAnswer } from "./test-question";
+import { ResultList } from "./test-question";
 
 // 024 EARS-15, EARS-16, EARS-18 — one screen per step per
 // `design-source/doctor-lesson.dc.html` v18: the lesson header, the strip of
@@ -112,17 +113,18 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
   // never put on it, and after a refusal only the doctor's reload goes on.
   const reader = step?.reader;
   const gone = useReaderGone(reader);
-  const reread = useCallback(async () => {
+  const reread = useCallback(async (): Promise<LearningStepRead | null> => {
     const client = createLearningClient();
     const balances = hasPlate ? client.myPoints().catch(() => null) : null;
-    await Promise.all([client.lesson(lessonId), client.step(stepId), balances])
+    return Promise.all([client.lesson(lessonId), client.step(stepId), balances])
       .then(([l, s, a]) => {
-        if (readForAnother(s, reader)) return;
+        if (readForAnother(s, reader)) return null;
         setLesson(l);
         setStep(s);
         if (a) setPoints(pointsPlateBalances(a));
+        return s;
       })
-      .catch(() => undefined);
+      .catch(() => null);
   }, [lessonId, stepId, hasPlate, reader]);
   const onChanged = useCallback<OnChanged>(
     (changed) => {
@@ -184,7 +186,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
               lesson.steps.some((s) => s.test?.kind === "entry"),
             )}
           </div>
-          <h1 className="m-0 text-panel-headline font-extrabold leading-display">{l.title}</h1>
+          <h1 className={SCREEN_TITLE}>{l.title}</h1>
         </div>
       </section>
 
@@ -281,7 +283,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
             </div>
           ) : null}
           {!lesson.signedIn ? (
-            <GuestGate href={registerHref(config, back)} lesson={lesson} />
+            <GuestGate href={registerHref(config, back)} description={l.description} />
           ) : current && entryLock ? (
             <EntryLockedStep
               no={index + 1}
@@ -298,8 +300,8 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                 : C.errorStep.title}
             </Alert>
           ) : (
-            <article className="border-2 border-border bg-card shadow-lg">
-              <header className="flex flex-col gap-2 border-b-2 border-border px-6 py-5">
+            <article className={STAGE_CARD}>
+              <header className={STAGE_HEAD}>
                 <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
                   {C.stepKicker(
                     index + 1,
@@ -316,7 +318,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   </div>
                 ) : null}
               </header>
-              <div className="flex flex-col gap-4 p-6">
+              <div className={STAGE_BODY}>
                 <StepBody
                   key={rereads}
                   step={step}
@@ -332,7 +334,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   onHoldsNext={setBodyHoldsNext}
                 />
               </div>
-              <footer className="flex flex-wrap items-center gap-4 border-t-2 border-border px-6 py-4">
+              <footer className={cn("flex flex-wrap items-center gap-4", STAGE_FOOT)}>
                 <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
                   <p className="m-0 text-caption font-semibold leading-prose text-muted-foreground">
                     {step.step.completionSentence}
@@ -372,28 +374,6 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
           </div>
         </section>
       ) : null}
-    </div>
-  );
-}
-
-function GuestGate({ href, lesson }: { href: string; lesson: LearningLessonRead }) {
-  return (
-    <div className="flex flex-col gap-6">
-      {lesson.lesson.description ? (
-        <p className="m-0 text-lead leading-prose text-muted-foreground">{lesson.lesson.description}</p>
-      ) : null}
-      <div id="gate" className="flex flex-wrap items-center gap-x-6 gap-y-4 border-2 border-border bg-tint p-6 shadow-lg">
-        <span aria-hidden="true" className="inline-flex flex-none text-tint-foreground">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="square">
-            <rect x="5" y="11" width="14" height="9" />
-            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-          </svg>
-        </span>
-        <div className="min-w-0 flex-1 basis-60 text-base font-extrabold leading-snug text-tint-foreground">{C.gate}</div>
-        <Button asChild>
-          <a href={href}>{C.gateAction}</a>
-        </Button>
-      </div>
     </div>
   );
 }
@@ -440,14 +420,14 @@ function EntryLockedStep({
   href: string;
 }) {
   return (
-    <article data-testid="entry-locked-step" className="border-2 border-border bg-card shadow-lg">
-      <header className="flex flex-col gap-2 border-b-2 border-border px-6 py-5">
+    <article data-testid="entry-locked-step" className={STAGE_CARD}>
+      <header className={STAGE_HEAD}>
         <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
           {C.stepKicker(no, of, step)}
         </div>
         <h2 className="m-0 text-xl font-extrabold leading-tight">{step.title}</h2>
       </header>
-      <div className="flex flex-col gap-4 p-6">
+      <div className={STAGE_BODY}>
         <div className="flex flex-col items-start gap-4 border-2 border-hairline bg-muted p-6 text-foreground">
           <span aria-hidden="true" className="inline-flex text-muted-foreground">
             <LockIcon size={28} strokeWidth={2} />
@@ -463,7 +443,7 @@ function EntryLockedStep({
           </Button>
         </div>
       </div>
-      <footer className="flex flex-wrap items-center gap-4 border-t-2 border-border px-6 py-4">
+      <footer className={cn("flex flex-wrap items-center gap-4", STAGE_FOOT)}>
         <p className="m-0 min-w-0 flex-1 basis-64 text-caption font-semibold leading-prose text-muted-foreground">
           {E.lockedRule}
         </p>
@@ -473,12 +453,23 @@ function EntryLockedStep({
 }
 
 /** The test takes no attempt now: repeat is off, no attempts are left, or a pause runs. */
-const isAttemptUnavailable = (e: unknown): boolean =>
+const isAttemptUnavailable = (e: unknown): e is LearningClientError =>
   e instanceof LearningClientError && e.code === "LEARNING_ATTEMPT_UNAVAILABLE";
 
+/** The attempt is over: submitted already, or its questions were replaced, here or in another tab. */
+const isAttemptGone = (e: unknown): e is LearningClientError =>
+  e instanceof LearningClientError && (e.status === 404 || e.status === 409);
+
+/** EARS-18 — a new attempt may be started: by the step's read, and no pause named by the refusal. */
+const mayStartAgain = (now: LearningStepRead, refusal: LearningClientError): boolean =>
+  now.body.type === "test" &&
+  now.step.repeatAllowed &&
+  now.body.attemptsLeft !== 0 &&
+  !(refusal.body as { nextAt?: string | null } | null)?.nextAt;
+
 interface TestContext {
-  /** Read the lesson and the step again and show them. */
-  reread: () => Promise<void>;
+  /** Read the lesson and the step again and show them; null when that failed. */
+  reread: () => Promise<LearningStepRead | null>;
   /** The lesson's steps: a corrective step of this lesson is named in the result (EARS-19). */
   steps: LearningLessonRead["steps"];
   /** The test step on screen: the entry test's result names the step after it (EARS-18). */
@@ -718,55 +709,25 @@ function TestBody({
   statusReason: LearningStatusReason | undefined;
 } & TestContext) {
   const hydrated = useHydrated();
-  const [attempt, setAttempt] = useState<LearningAttempt | null>(null);
-  const [answers, setAnswers] = useState<Record<string, LearningAnswerValue>>({});
-  const [q, setQ] = useState(0);
-  const [result, setResult] = useState<{ attempt: LearningAttempt; result: LearningAttemptResult } | null>(null);
-  const [pending, setBusy] = useState(false);
-  // A stopped screen starts and submits no attempt.
-  const busy = pending || gone;
-  const [error, setError] = useState<string | null>(null);
   const rating = useLessonRating(lessonId, lessonRating);
 
-  const start = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setAttempt(await createLearningClient().startAttempt(body.testId));
-      setAnswers({});
-      setQ(0);
-      setResult(null);
-    } catch (e) {
-      setError(isAttemptUnavailable(e) ? C.unavailableTest : C.actionFailed);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submit = async (all: Record<string, LearningAnswerValue>) => {
-    if (!attempt) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await createLearningClient().submitAttempt(attempt.attemptId, {
-        // In the order served; a question with no answer is left out (unanswered).
-        answers: attempt.questions.flatMap((x) => (all[x.id] ? [{ questionId: x.id, ...all[x.id] }] : [])),
-      });
-      setResult({ attempt, result: r });
-      setAttempt(null);
-      onChanged(r.changed);
-    } catch (e) {
-      if (isAttemptUnavailable(e)) {
-        // EARS-21 — the rules changed since the start: this attempt can no
-        // longer be submitted, so the test shows as it reads now.
-        await reread();
-        setAttempt(null);
-        setError(C.unavailableTest);
-      } else setError(C.actionFailed);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { start, busy, error, result, question } = useAttemptFlow<LearningAttemptResult>({
+    start: () => createLearningClient().startAttempt(body.testId),
+    submit: (attemptId, answers) => createLearningClient().submitAttempt(attemptId, answers),
+    onSubmitted: (r) => onChanged(r.changed),
+    onRefused: async (e, at) => {
+      if (at === "submit" && isAttemptGone(e)) {
+        // EARS-18, EARS-21 — the rules or the questions changed since the start:
+        // this attempt can no longer be submitted, so the test shows as it reads
+        // now, with its start where a new attempt may be taken. A read that
+        // failed (a lesson hidden for the edit) keeps the attempt and its answers.
+        const now = await reread();
+        if (now) return { message: mayStartAgain(now, e) ? C.actionFailed : C.unavailableTest, drop: true };
+      }
+      return { message: isAttemptUnavailable(e) ? C.unavailableTest : C.actionFailed, drop: false };
+    },
+    gone,
+  });
 
   const entry = body.kind === "entry";
   // EARS-18 — the step after the entry test, which its result leads to.
@@ -776,7 +737,7 @@ function TestBody({
   // The submission may itself end the right to take the test again.
   const mayTake = result ? result.result.repeatAllowed : repeatAllowed;
 
-  if (entry && (result || (!attempt && last))) {
+  if (entry && (result || (!question && last))) {
     const r = result?.result ?? null;
     const passed = r ? r.passed : last!.passed;
     const score = r ? r.score : last!.score;
@@ -806,7 +767,7 @@ function TestBody({
             </Button>
           ) : null
         }
-        error={error ? <Alert variant="danger">{error}</Alert> : null}
+        error={error}
         list={
           result && !blind ? (
             <ResultList
@@ -822,7 +783,7 @@ function TestBody({
     );
   }
 
-  if (entry && !attempt) {
+  if (entry && !question) {
     return (
       <div className="flex flex-col gap-4" data-testid="entry-test-intro">
         <p className="m-0 max-w-2xl text-lead leading-prose">{E.lead}</p>
@@ -856,7 +817,7 @@ function TestBody({
         ) : (
           <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">{E.notCounts}</p>
         )}
-        {error ? <Alert variant="danger">{error}</Alert> : null}
+        {error}
         {mayTake ? (
           <div>
             <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
@@ -908,7 +869,7 @@ function TestBody({
     );
   }
 
-  if (!attempt) {
+  if (!question) {
     return (
       <div className="flex flex-col gap-4">
         <p className="m-0 text-base font-semibold">{C.testIntro(body.questionCount, body.threshold)}</p>
@@ -922,7 +883,7 @@ function TestBody({
                 : C.failed(body.lastResult.score, body.threshold)}
           </p>
         ) : null}
-        {error ? <Alert variant="danger">{error}</Alert> : null}
+        {error}
         {mayTake ? (
           <div>
             <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
@@ -936,28 +897,7 @@ function TestBody({
     );
   }
 
-  const question = attempt.questions[q];
-  if (!question) return null;
-  const current = answers[question.id] ?? initialAnswer(question);
-  return (
-    <QuestionView
-      // A new question mounts fresh controls (the match selection, the order focus).
-      key={question.id}
-      question={question}
-      no={q + 1}
-      of={attempt.questions.length}
-      answer={current}
-      onAnswer={(a) => setAnswers((all) => ({ ...all, [question.id]: a }))}
-      busy={busy}
-      error={error ? <Alert variant="danger">{error}</Alert> : null}
-      onSubmit={() => {
-        const all = current ? { ...answers, [question.id]: current } : answers;
-        setAnswers(all);
-        if (q + 1 < attempt.questions.length) setQ(q + 1);
-        else void submit(all);
-      }}
-    />
-  );
+  return question;
 }
 
 /** EARS-18 — the submitted entry test: its result and the open lesson (`doctor-lesson.dc.html` `entryResult`). */

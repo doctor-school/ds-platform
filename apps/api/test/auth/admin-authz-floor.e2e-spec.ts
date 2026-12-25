@@ -1482,6 +1482,17 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/lessons/:id/step-order",
         `/v1/admin/learning/lessons/${ABSENT_ID}/step-order`,
       ],
+      // 024 EARS-20 (#4014) — the test-out test of a lesson.
+      [
+        "PUT",
+        "/v1/admin/learning/lessons/:id/test-out",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/test-out`,
+      ],
+      [
+        "DELETE",
+        "/v1/admin/learning/lessons/:id/test-out",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/test-out`,
+      ],
       // 024 EARS-57, EARS-61, EARS-65 (#4839, #4880) — the events of a lesson.
       [
         "POST",

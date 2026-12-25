@@ -89,6 +89,10 @@
       "status": "FULL",
       "gap": null
     },
+    "D22": {
+      "status": "NONE",
+      "gap": 4950
+    },
     "A1": {
       "status": "FULL",
       "gap": null

@@ -48,7 +48,7 @@ describe("023 — the course header", () => {
         level: 1,
         name: "Кардиология для практика",
       }),
-    ).toBeInTheDocument();
+    ).toHaveClass("tracking-display");
     expect(
       screen.getByText("Курс для практикующего врача."),
     ).toBeInTheDocument();

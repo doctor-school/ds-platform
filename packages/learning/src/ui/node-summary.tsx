@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, Button } from "@ds/design-system";
+import { Alert, Badge, Button } from "@ds/design-system";
 
 import { createLearningClient } from "../client/index";
-import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
+import { LEARNING_UI_COPY as C, TEST_OUT_COPY as T } from "./learning-ui-copy";
 import type { PathNode } from "./path-view";
+import { usePause } from "./use-pause";
 
 // 024 EARS-14 — the summary of the node the doctor selected on the path, per
 // `design-source/doctor-course.dc.html` v16: the card on top of the desktop
@@ -80,11 +81,72 @@ export function StatusReasonAlert({ text }: { text: { title: string; body: strin
   );
 }
 
+/** 024 EARS-20 — the ways a lesson's summary leads to: its test-out test, and the doctor's own place. */
+export interface TestOutLinks {
+  test: string;
+  /** Null when no step is open. */
+  here: { href: string; lessonNumber: number } | null;
+}
+
+/**
+ * 024 EARS-20 — the test-out in the summary of the lesson's first step (canvas
+ * `sum.testOut`, `sum.toPaused`, `sum.toDone`): the offer; WHILE the pause
+ * lasts, the last result and the way on in its place; after a pass, the credit.
+ */
+function TestOutSummary({ node, links, now }: { node: PathNode; links: TestOutLinks; now?: number | undefined }) {
+  const paused = usePause(node.testOut?.nextAt, now);
+  const lesson = node.lessonNumber ?? 0;
+  if (node.testedOut) {
+    const { score, threshold, creditedLessons } = node.testedOut;
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-2 border-success bg-success-tint px-4 py-3">
+        <Badge variant="success">{T.passedBadge}</Badge>
+        <span className="min-w-0 flex-1 basis-48 text-sm font-semibold leading-prose">
+          {[T.scoreLine(score, threshold), T.creditedLine(creditedLessons.map((l) => l.number))].filter(Boolean).join(" ")}
+        </span>
+      </div>
+    );
+  }
+  if (!node.testOut) return null;
+  const { lastResult, questionCount, threshold } = node.testOut;
+  if (paused !== null && lastResult) {
+    return (
+      <>
+        <Alert variant="warn">
+          <b>{T.failedScoreLine(lastResult.score, lastResult.threshold)}</b>
+          <br />
+          {T.nextAttempt(paused)}
+        </Alert>
+        {links.here ? (
+          <div>
+            <Button asChild>
+              <a href={links.here.href}>{C.continueTo(links.here.lessonNumber)}</a>
+            </Button>
+          </div>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 border-t border-hairline pt-3">
+      <div className="text-base font-extrabold">{T.title}</div>
+      <p className="m-0 text-sm leading-prose text-muted-foreground">{T.intro(lesson, questionCount, threshold)}</p>
+      <div>
+        <Button asChild variant="secondary">
+          <a href={links.test}>{T.start}</a>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function NodeSummary({
   node,
   action,
   showTitle = true,
   steps,
+  testOut,
+  now,
 }: {
   node: PathNode;
   action: SummaryAction;
@@ -92,6 +154,10 @@ export function NodeSummary({
   showTitle?: boolean;
   /** The selected step's lesson, step by step (the Sheet's list). */
   steps?: LessonStepRow[] | undefined;
+  /** Where the selected lesson's test-out leads (EARS-20). */
+  testOut?: TestOutLinks | undefined;
+  /** The server's render instant (ms), see `usePause`. */
+  now?: number | undefined;
 }) {
   const sentence = useLessonSentence(node.kind === "step" ? node.lessonId : null);
   return (
@@ -134,6 +200,7 @@ export function NodeSummary({
           </Button>
         </div>
       ) : null}
+      {testOut ? <TestOutSummary node={node} links={testOut} now={now} /> : null}
     </div>
   );
 }

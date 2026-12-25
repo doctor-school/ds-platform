@@ -3641,19 +3641,25 @@ describe("#4059 golden learning course", () => {
     // A test step's row keeps only its kind; the questions are rows (`writeTest`).
     // The named course's rows; the long paths (#4172) carry their own.
     const namedTests = dataset.learningTests.filter(
-      (t) => !isGoldenVolumeUuid(t.stepId),
+      (t) => !isGoldenVolumeUuid((t.stepId ?? t.scopeItem) as string),
     );
-    expect(namedTests.map((t) => t.kind)).toEqual(["exit", "exit"]);
+    // 024 EARS-20 (#4014) — lesson 2's test-out test is no step of it.
+    expect(namedTests.map((t) => t.kind)).toEqual(["exit", "exit", "test-out"]);
+    expect(namedTests[2]).toMatchObject({ scopeItem: L.lessons.second.id });
+    expect(namedTests[2]!.stepId).toBeUndefined();
+    expect(
+      dataset.learningQuestions.filter((q) => q.testId === L.lessons.second.id),
+    ).toHaveLength(2);
     expect(
       dataset.learningQuestions.filter(
         (q) => !isGoldenVolumeUuid(q.id as string),
       ),
-    ).toHaveLength(4);
+    ).toHaveLength(6);
     expect(
       dataset.learningOptions.filter(
         (o) => !isGoldenVolumeUuid(o.id as string),
       ),
-    ).toHaveLength(8);
+    ).toHaveLength(12);
     for (const q of dataset.learningQuestions) {
       const options = dataset.learningOptions.filter(
         (o) => o.questionId === q.id,
@@ -3701,6 +3707,33 @@ describe("#4059 golden learning course", () => {
         appliedPresetId: goldenUuid(0x00fe, 1),
       }),
     ]);
+  });
+
+  it("024 EARS-20: upserts a step's test by its step and a test-out test by its lesson, and names a dangling lesson", () => {
+    const plan = buildGoldenSeedPlan(
+      dataset,
+      specialtyIdByName,
+      learningPresetByName,
+      pointsContext,
+      fileRows,
+    );
+    const testOut = plan.find((s) => s.name === "learning_tests (test-out)")!;
+    expect(testOut.conflictKeys).toEqual(["scopeItem"]);
+    expect(testOut.rows.map((r) => r.kind)).toEqual(["test-out"]);
+    expect(
+      plan.find((s) => s.name === "learning_tests")!.rows.map((r) => r.kind),
+    ).not.toContain("test-out");
+    const unknown = goldenUuid(GOLDEN_GROUP.learningLessons, 999);
+    expect(
+      goldenReferentialIssues({
+        ...dataset,
+        learningTests: [{ scopeItem: unknown, kind: "test-out" }],
+        learningQuestions: [],
+        learningAttempts: [],
+      }),
+    ).toContain(
+      `learning_tests.scopeItem references an unknown row: ${unknown}`,
+    );
   });
 
   it("refuses to plan without the preset row, naming it", () => {

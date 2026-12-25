@@ -114,7 +114,11 @@ export class GoldenPlanError extends Error {
  * column rename in the schema can never leave a stale string here.
  */
 export interface GoldenSeedStep {
-  /** Physical table name — used in logs and in the step-count report. */
+  /**
+   * Physical table name — used in logs and in the step-count report. A table
+   * whose rows have two natural keys takes two steps, the second with its
+   * qualifier in brackets.
+   */
   name: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- heterogeneous table set; the executor narrows per step
   table: any;
@@ -236,6 +240,8 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "learning_lesson_events",
   "learning_steps",
   "learning_tests",
+  // 024 EARS-20 (#4014) — the same table: a test-out test is keyed by its lesson.
+  "learning_tests (test-out)",
   "learning_questions",
   "learning_options",
   "learning_question_items",
@@ -599,7 +605,18 @@ export function buildGoldenSeedPlan(
       ["id"],
     ),
     step("learning_steps", learningSteps, dataset.learningSteps, ["id"]),
-    step("learning_tests", learningTests, dataset.learningTests, ["stepId"]),
+    step(
+      "learning_tests",
+      learningTests,
+      dataset.learningTests.filter((row) => row.stepId != null),
+      ["stepId"],
+    ),
+    step(
+      "learning_tests (test-out)",
+      learningTests,
+      dataset.learningTests.filter((row) => row.scopeItem != null),
+      ["scopeItem"],
+    ),
     step("learning_questions", learningQuestions, dataset.learningQuestions, [
       "id",
     ]),
@@ -1108,12 +1125,27 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
       .filter((row) => row.type === "test")
       .map((row) => row.id as string),
   );
-  check("learning_tests", dataset.learningTests, "stepId", testStepIds);
+  check(
+    "learning_tests",
+    dataset.learningTests.filter((row) => row.scopeItem == null),
+    "stepId",
+    testStepIds,
+  );
+  check(
+    "learning_tests",
+    dataset.learningTests.filter((row) => row.scopeItem != null),
+    "scopeItem",
+    idSet(dataset.learningLessons),
+  );
+  // A test's id is the id of what it belongs to (`learning_tests.id`).
+  const testIds = new Set(
+    dataset.learningTests.map((row) => (row.stepId ?? row.scopeItem) as string),
+  );
   check(
     "learning_questions",
     dataset.learningQuestions,
     "testId",
-    new Set(dataset.learningTests.map((row) => row.stepId)),
+    testIds,
   );
   check(
     "learning_options",
@@ -1168,7 +1200,7 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "learning_attempts",
     dataset.learningAttempts,
     "testId",
-    new Set(dataset.learningTests.map((row) => row.stepId)),
+    testIds,
   );
   check(
     "learning_attempts",

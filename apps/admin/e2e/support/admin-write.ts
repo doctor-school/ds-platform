@@ -15,8 +15,8 @@ export async function adminWrite(
   page: Page,
   input: {
     path: string;
-    /** `POST` unless the write edits a row in place. */
-    method?: "POST" | "PATCH";
+    /** `POST` unless the write edits a row in place or replaces it (`PUT`). */
+    method?: "POST" | "PATCH" | "PUT";
     payload?: unknown;
     version?: number;
     coverBase64?: string;

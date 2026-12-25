@@ -386,7 +386,8 @@ export const LEARNING_UI_COPY = {
     current: "Вы здесь",
     open: "Открыт",
     locked: "Закрыт",
-    "test-out-reachable": "Открыт",
+    // EARS-20 — its steps stay closed; only its test is open.
+    "test-out-reachable": "Закрыт",
   },
   club: { kicker: "Клуб модуля", title: "Живой эфир", outline: "Клуб модуля · живой эфир" },
   document: {
@@ -578,6 +579,104 @@ export const LEARNING_UI_COPY = {
   retryTest: "Повторить тест",
   unavailableTest: "Новая попытка сейчас недоступна.",
   actionFailed: "Не получилось. Попробуйте ещё раз.",
+} as const;
+
+/** «7 и 8», «2, 5 и 8»; three or more in a row as a range: «2 и 5–8». */
+function lessonNumbers(numbers: readonly number[]): string {
+  const parts: string[] = [];
+  for (let i = 0; i < numbers.length; ) {
+    let j = i;
+    while (numbers[j + 1] === numbers[j]! + 1) j += 1;
+    if (j - i >= 2) parts.push(`${numbers[i]}–${numbers[j]}`);
+    else for (let k = i; k <= j; k++) parts.push(String(numbers[k]));
+    i = j + 1;
+  }
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} и ${parts.at(-1)}` : (parts[0] ?? "");
+}
+
+/** «урока 8», «уроков 7 и 8». */
+const ofLessons = (numbers: readonly number[]): string =>
+  `${numbers.length > 1 ? "уроков" : "урока"} ${lessonNumbers(numbers)}`;
+
+const counted = (n: number, one: string, few: string, many: string): string =>
+  n > 0 ? `${n}\u00a0${plural(n, one, few, many)}` : "";
+
+/**
+ * 024 EARS-20 — the test-out's copy, verbatim from
+ * `design-source/doctor-course.dc.html` and `design-source/doctor-lesson.dc.html`;
+ * the canvas sample values are the read's. `lessons` are the numbers of the
+ * earlier lessons whose skipped steps a pass credits; none — no word of them.
+ */
+export const TEST_OUT_COPY = {
+  title: "Досрочная сдача",
+  nodeLink: "Перейти сюда — сдать тест по пропущенному",
+  intro: (lesson: number, questions: number, threshold: number) =>
+    `Знаете тему урока ${lesson}? Сдайте его тест досрочно: ${testMetaParts(questions, threshold).join(", ")}. Сдадите — урок ${lesson} и пропущенные шаги до него засчитаются. Не сдадите — на пути ничего не изменится.`,
+  start: "Начать досрочную сдачу",
+  passedBadge: "Засчитан досрочно",
+  scoreLine: (score: number, threshold: number) =>
+    `Досрочная сдача: ${score}\u00a0% при пороге ${threshold}\u00a0%.`,
+  failedScoreLine: (score: number, threshold: number) =>
+    `Досрочная сдача не засчитана: ${score}\u00a0% при пороге ${threshold}\u00a0%.`,
+  /** The summary's line; with the lesson's number, the screen's. */
+  creditedLine: (lessons: readonly number[], lesson?: number) =>
+    lessons.length > 0
+      ? `Вместе с уроком${lesson ? ` ${lesson}` : ""} засчитаны пропущенные шаги ${ofLessons(lessons)}.`
+      : "",
+  /** «через 60 минут», «через 1 час 30 минут», «через 3 дня». */
+  inTime: (min: number) => {
+    if (min <= 60) return `через ${counted(min, "минуту", "минуты", "минут")}`;
+    const days = Math.floor(min / 1440);
+    const hours = Math.floor((min % 1440) / 60);
+    return [
+      "через",
+      counted(days, "день", "дня", "дней"),
+      counted(hours, "час", "часа", "часов"),
+      // Beside whole days the minutes say nothing.
+      days > 0 ? "" : counted(min % 60, "минуту", "минуты", "минут"),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  },
+  nextAttempt: (min: number) => `Следующая попытка досрочной сдачи — ${TEST_OUT_COPY.inTime(min)}.`,
+  nodePaused: (min: number) => `Досрочная сдача — снова ${TEST_OUT_COPY.inTime(min)}`,
+  lessonPassed: (lesson: number) => `Урок ${lesson} засчитан`,
+  bandPassed: (score: number, threshold: number, lesson: number, lessons: readonly number[]) =>
+    `${TEST_OUT_COPY.scoreLine(score, threshold)} ` +
+    (lessons.length > 0
+      ? `Засчитаны урок ${lesson} и пропущенные шаги ${ofLessons(lessons)}.`
+      : `Засчитан урок ${lesson}.`),
+  bandFailed: (score: number, threshold: number, lesson: number, min: number, here: number | null) =>
+    `Досрочная сдача урока ${lesson} не засчитана: ${score}\u00a0% при пороге ${threshold}\u00a0%. Следующая попытка — ${TEST_OUT_COPY.inTime(min)}` +
+    (here ? `; продолжайте с урока ${here}.` : "."),
+  // The test's own screen.
+  eyebrow: (lesson: number, module: number | undefined) =>
+    `Досрочная сдача · урок ${lesson}${module ? ` · модуль ${module}` : ""}`,
+  lead: (lesson: number, lessons: readonly number[], here: { lesson: number; step: number } | null) =>
+    `Сдайте тест по уроку ${lesson} — и урок засчитается без прохождения шагов` +
+    (lessons.length > 0 ? `, вместе с пропущенными шагами ${ofLessons(lessons)}.` : ".") +
+    (here ? ` Ваше место на пути сохранено: урок ${here.lesson}, шаг ${here.step}.` : ""),
+  kicker: (questions: number, threshold: number) =>
+    ["Досрочная сдача", ...testMetaParts(questions, threshold)].join(" · "),
+  testTitle: (lesson: number) => `Тест по уроку ${lesson}`,
+  rule: (threshold: number, lesson: number, lessons: readonly number[]) =>
+    `Сдадите не ниже ${threshold}\u00a0% — ` +
+    (lessons.length > 0
+      ? `засчитаются урок ${lesson} и пропущенные шаги ${ofLessons(lessons)}.`
+      : `засчитается урок ${lesson}.`) +
+    " Не сдадите — на пути ничего не изменится.",
+  goesOn: (lesson: number) => `Дальше по пути — урок ${lesson}.`,
+  toPathAt: (lesson: number | null) => (lesson ? `К пути курса — урок ${lesson}` : "К пути курса"),
+  failedBody: "Досрочная сдача не засчитана — на пути ничего не изменилось.",
+  continueFrom: (lesson: number, step: number) => `Продолжить с урока ${lesson}, шаг ${step}`,
+  unreachable: (lesson: number) => `Досрочная сдача урока ${lesson} сейчас недоступна.`,
+  alreadyOpen: (lesson: number) => `Урок ${lesson} уже открыт — проходите его по шагам.`,
+  alreadyDone: (lesson: number) => `Урок ${lesson} уже пройден.`,
+  loading: "Тест загружается",
+  error: {
+    title: "Не удалось загрузить тест.",
+    description: "Обновите страницу или попробуйте позже. Пройденное сохранено.",
+  },
 } as const;
 
 /** 023 EARS-5, EARS-11 — what a course leads to, by its document kind; null = the surface names no document. */

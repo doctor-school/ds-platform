@@ -22,6 +22,7 @@ import {
   QUESTION_FORMAT_LABEL,
   questionFieldNeed,
 } from "./admin-copy";
+import { QUESTION_PATH } from "./refusals";
 
 // 024 EARS-28 / EARS-32 — the questions of a test step, by format: the format
 // picker, the optional context line, the text, the optional explanation, the
@@ -127,9 +128,7 @@ export function questionInputOf(d: QuestionDraft): Record<string, unknown> {
 /** Per question index, per field the API names, what the field needs. */
 export type QuestionErrors = Record<number, Record<string, string>>;
 
-const QUESTION_PATH = /^payload\.questions\.(\d+)\.([A-Za-z]+)/;
-
-/** The API's `payload.questions.<i>.<field>…` errors, in words, by question and field. */
+/** The API's errors on a test's questions ({@link QUESTION_PATH}), in words, by question and field. */
 export function questionErrorsOf(
   fieldErrors: readonly { path: string }[],
   formatAt: (qi: number) => LearningQuestionFormat | null,
@@ -416,7 +415,10 @@ function QuestionFields({
       ) : null}
 
       {q.format === "image-choice" ? (
-        <p className="text-sm text-muted-foreground">{C.imageAfterSave}</p>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-sm text-muted-foreground">{C.imageAfterSave}</p>
+          <FieldError id={errorId("image")} text={errors["image"]} />
+        </div>
       ) : null}
 
       {q.format === "statement" ? (

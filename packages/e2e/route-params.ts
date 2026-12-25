@@ -130,6 +130,14 @@ export const routeParams: RouteParamsMap = Object.freeze({
       courseSlug: golden.learning.course.slug,
       stepId: golden.learning.steps.firstVideo.id,
     }),
+    /**
+     * 024 EARS-20 — the test-out screen of its lesson 2, which has a test-out
+     * test; a guest opens it too (the screen with its registration gate).
+     */
+    "/courses/[courseSlug]/test-outs/[lessonId]": () => ({
+      courseSlug: golden.learning.course.slug,
+      lessonId: golden.learning.lessons.second.id,
+    }),
   }),
 });
 

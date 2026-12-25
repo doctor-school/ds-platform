@@ -5,6 +5,7 @@ import type { LearningLessonRead, LearningStepRead } from "@ds/schemas";
 
 import { StepScreen } from "./step-screen";
 import { CONFIG, ID, lessonRead, stubFetch, videoStep } from "./__tests__/fixtures";
+import { expectStageCard } from "./__tests__/stage-look";
 
 // 024 EARS-8, EARS-15, EARS-18 — the lesson's entry test on the step screen,
 // per `design-source/doctor-lesson.dc.html`: the note under the strip, a held
@@ -159,6 +160,7 @@ describe("024 EARS-18 — the lesson's entry test", () => {
   it("EARS-15/18: a held step opened directly shows the reason, the entry test's facts and the way to it — no content", () => {
     renderScreen(null, ID.s2);
     const view = screen.getByTestId("entry-locked-step");
+    expectStageCard(view);
     expect(within(view).getByText("Шаг 2 из 3 · Серия · видео · 12 минут")).toBeInTheDocument();
     expect(within(view).getByRole("heading", { name: "Разбор ЭКГ" })).toBeInTheDocument();
     expect(within(view).getByText("Шаг откроется после входного теста")).toBeInTheDocument();

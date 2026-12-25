@@ -16,6 +16,7 @@ import {
   validateStepPayload,
   type LearningCourseModel,
   type LearningFactModel,
+  type LearningLessonModel,
   type LearningStepModel,
 } from "./index.js";
 
@@ -42,6 +43,21 @@ const stepModel = (
   payload: row.payload as Record<string, unknown>,
 });
 
+/** The lesson's test-out test (EARS-20): its id is the lesson's. */
+const testOutOf = (
+  lessonId: string,
+): Pick<LearningLessonModel, "testOut"> =>
+  rows.learningTests.some((t) => t.scopeItem === lessonId)
+    ? {
+        testOut: {
+          testId: lessonId,
+          questionCount: rows.learningQuestions.filter(
+            (q) => q.testId === lessonId,
+          ).length,
+        },
+      }
+    : {};
+
 const COURSE: LearningCourseModel = {
   id: L.course.id,
   schoolId: L.school.id,
@@ -60,6 +76,7 @@ const COURSE: LearningCourseModel = {
             .filter((s) => s.lessonId === l.id)
             .sort((a, b) => a.position - b.position)
             .map(stepModel),
+          ...testOutOf(l.id!),
         })),
     })),
 };
@@ -162,6 +179,17 @@ describe("#4059 — the golden learning course holds the admin path's rules", ()
     )!;
     expect(download.mediaSizeBytes).toBe(goldenCourseMemoPdf().byteLength);
     expect(download.mediaContentType).toBe("application/pdf");
+  });
+
+  it("024 EARS-20: a new doctor may test out of lesson 2, its steps stay locked and nothing else changes", () => {
+    const fresh = run([]).evaluation;
+    expect(fresh.states.get(L.lessons.second.id)).toEqual({
+      status: "test-out-reachable",
+    });
+    expect(fresh.states.get(L.steps.secondVideo.id)).toMatchObject({
+      status: "locked",
+    });
+    expect(fresh.current?.lessonId).toBe(L.lessons.first.id);
   });
 
   it("walks as the live journey reads it: lesson 1 open, lesson 2 locked, then lesson 2 current once lesson 1 is done", () => {

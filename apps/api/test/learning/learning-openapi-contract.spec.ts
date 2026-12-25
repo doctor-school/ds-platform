@@ -48,8 +48,9 @@ describe("024 learning contract", () => {
     // + the lesson rating, the step feedback and the staff's feedback list
     // + the card illustration's PUT and DELETE (#4013)
     // + an event of a lesson: add, reorder, remove (#4839)
-    // + its participation, the preview of a change and the mark by hand (#4880).
-    expect(operations.length).toBe(59);
+    // + its participation, the preview of a change and the mark by hand (#4880)
+    // + the test-out: its read, start and submit, the staff's PUT and DELETE (#4014).
+    expect(operations.length).toBe(64);
     expect(
       operations.some(
         ({ path, method }) =>

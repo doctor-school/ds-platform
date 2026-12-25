@@ -24,6 +24,8 @@ import {
   type LearningLessonRating,
   type LearningSchoolInterest,
   type LearningStepRead,
+  type LearningTestOutRead,
+  type LearningTestOutResult,
   RateLearningLessonRequestSchema,
   RecordLearningFactRequestSchema,
   type RecordLearningFactResponse,
@@ -42,6 +44,8 @@ import {
   LearningLessonRatingDto,
   LearningSchoolInterestDto,
   LearningStepReadDto,
+  LearningTestOutReadDto,
+  LearningTestOutResultDto,
   RecordLearningFactResponseDto,
 } from "./learning.dto.js";
 import { LearningProblemFilter } from "./learning.errors.js";
@@ -219,6 +223,49 @@ export class LearningMeController {
     requireUuid(attemptId, "attempt");
     const body = parse(SubmitLearningAttemptRequestSchema, req.body);
     return this.learning.submitAttempt(personId, attemptId, body);
+  }
+
+  /** EARS-20 — a lesson's test-out test before an attempt; it serves no question. */
+  @Get("test-outs/:lessonId")
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...ME, audit: "none", tests: ["EARS-20"] })
+  @ApiOkResponse({ type: LearningTestOutReadDto })
+  async testOut(
+    @Param("lessonId") lessonId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningTestOutRead> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(lessonId, "lesson");
+    return this.learning.testOut(personId, lessonId);
+  }
+
+  @Post("test-outs/:lessonId/attempts")
+  @HttpCode(201)
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-20"] })
+  @ApiCreatedResponse({ type: LearningAttemptDto })
+  async startTestOut(
+    @Param("lessonId") lessonId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningAttempt> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(lessonId, "lesson");
+    return this.learning.startTestOut(personId, lessonId);
+  }
+
+  @Post("test-outs/:lessonId/attempts/:attemptId/submit")
+  @HttpCode(200)
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-20"] })
+  @ApiOkResponse({ type: LearningTestOutResultDto })
+  async submitTestOut(
+    @Param("lessonId") lessonId: string,
+    @Param("attemptId") attemptId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningTestOutResult> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(lessonId, "lesson");
+    requireUuid(attemptId, "attempt");
+    const body = parse(SubmitLearningAttemptRequestSchema, req.body);
+    return this.learning.submitTestOut(personId, lessonId, attemptId, body);
   }
 }
 

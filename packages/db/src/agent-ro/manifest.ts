@@ -592,6 +592,7 @@ export const AGENT_RO_VIEWS = {
     updated_at: "timestamp",
   },
   learning_tests: {
+    id: "internal-id",
     step_id: "internal-id",
     kind: "vocabulary",
     scope_item: "internal-id",
@@ -1459,6 +1460,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     updated_at: "timestamp",
   },
   learning_tests: {
+    id: "internal-id",
     step_id: "internal-id",
     kind: "vocabulary",
     scope_item: "internal-id",

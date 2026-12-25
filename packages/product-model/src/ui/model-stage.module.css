@@ -151,6 +151,11 @@
   pointer-events: none;
 }
 
+.circle {
+  font-size: var(--second-line);
+  font-weight: var(--font-weight-semibold);
+}
+
 .site {
   display: block;
   font-weight: var(--font-weight-extrabold);
@@ -169,7 +174,8 @@
   pointer-events: none;
 }
 
-.overlay > * {
+.card,
+.switch {
   pointer-events: auto;
 }
 

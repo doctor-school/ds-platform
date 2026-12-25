@@ -167,6 +167,14 @@ export interface StageSize {
   readonly height: number;
 }
 
+/** A box on the stage. */
+export interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 /** The measured boxes of the overlay that the model has to keep clear of. */
 export interface StageBoxes extends StageSize {
   /** Lower edge of the band with the label. */
@@ -178,12 +186,7 @@ export interface StageBoxes extends StageSize {
   /** Lower edge of the lead; `null` while the lead is hidden from view. */
   readonly lead: number | null;
   /** `null` in the whole picture and before the card has been laid out. */
-  readonly card: {
-    readonly left: number;
-    readonly top: number;
-    readonly right: number;
-    readonly bottom: number;
-  } | null;
+  readonly card: Box | null;
 }
 
 export interface Area {
@@ -445,15 +448,6 @@ function schoolPoints(
   });
 }
 
-/** Moves the centre of a name so that the whole name is inside the stage. */
-export function clampAcross(
-  x: number,
-  labelWidth: number,
-  stageWidth: number,
-): number {
-  return between(labelWidth / 2, x, stageWidth - labelWidth / 2);
-}
-
 /** Whether the name of a school has room; without it the name is left out. */
 export function schoolFits(
   { x, y }: Point,
@@ -469,4 +463,118 @@ export function schoolFits(
     y > card.top - 20 &&
     y < card.bottom + 20
   );
+}
+
+/** A name on the stage: its centre and its measured size. */
+export interface NameBox extends Point {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The air around a name that has been moved. */
+const AIR = 4;
+
+/**
+ * The centres of the names of the places, each inside the stage and clear of
+ * the overlay and of the other names. A name is moved, never left out, and by
+ * no more than it takes (EARS-12).
+ */
+export function placeNames(
+  names: readonly NameBox[],
+  obstacles: readonly Box[],
+  stage: StageSize,
+): readonly Point[] {
+  const placed = names.map((name) => within(name, stage));
+  for (let pass = 0; pass < 24; pass++) {
+    let moved = false;
+    placed.forEach((one, i) => {
+      for (let j = i + 1; j < placed.length; j++) {
+        const other = placed[j]!;
+        const [dx, dy] = wayOut(one, boxOf(other), AIR);
+        if (dx === 0 && dy === 0) continue;
+        moved = true;
+        one = placed[i] = within(shifted(one, dx / 2, dy / 2), stage);
+        placed[j] = within(shifted(other, -dx / 2, -dy / 2), stage);
+      }
+    });
+    for (const obstacle of obstacles)
+      placed.forEach((one, i) => {
+        const [dx, dy] = wayOut(one, obstacle, AIR, stage);
+        if (dx === 0 && dy === 0) return;
+        moved = true;
+        placed[i] = within(shifted(one, dx, dy), stage);
+      });
+    if (!moved) break;
+  }
+  return placed.map(({ x, y }) => ({ x, y }));
+}
+
+/**
+ * Whether the name of a circle or of a school has room where it is. The names
+ * follow the lean of the model, so one that is shown needs less room than one
+ * that is not, and none of them flickers at the limit.
+ */
+export function hasRoom(
+  name: NameBox,
+  taken: readonly Box[],
+  stage: StageSize,
+  shown: boolean,
+): boolean {
+  const air = shown ? 2 : 6;
+  const inside = within(name, stage, air);
+  if (inside.x !== name.x || inside.y !== name.y) return false;
+  return taken.every((box) => wayOut(name, box, air).every((by) => by === 0));
+}
+
+export function boxOf({ x, y, width, height }: NameBox): Box {
+  return {
+    left: x - width / 2,
+    top: y - height / 2,
+    right: x + width / 2,
+    bottom: y + height / 2,
+  };
+}
+
+const shifted = (name: NameBox, dx: number, dy: number): NameBox => ({
+  ...name,
+  x: name.x + dx,
+  y: name.y + dy,
+});
+
+function within(name: NameBox, stage: StageSize, air = 2): NameBox {
+  const [halfWidth, halfHeight] = [name.width / 2 + air, name.height / 2 + air];
+  return {
+    ...name,
+    x: between(halfWidth, name.x, stage.width - halfWidth),
+    y: between(halfHeight, name.y, stage.height - halfHeight),
+  };
+}
+
+/** The shortest way of a name out of a box, and with a stage one inside it. */
+function wayOut(
+  name: NameBox,
+  box: Box,
+  air: number,
+  stage?: StageSize,
+): readonly [number, number] {
+  const own = boxOf(name);
+  const left = box.left - air - own.right;
+  const right = box.right + air - own.left;
+  const up = box.top - air - own.bottom;
+  const down = box.bottom + air - own.top;
+  // Less than a hundredth of a pixel is what is left of a move already made.
+  if (left > -0.01 || right < 0.01 || up > -0.01 || down < 0.01) return [0, 0];
+  const ways: (readonly [number, number])[] = [
+    [left, 0],
+    [right, 0],
+    [0, up],
+    [0, down],
+  ];
+  const length = ([dx, dy]: readonly [number, number]) => {
+    const there = shifted(name, dx, dy);
+    const kept = stage ? within(there, stage) : there;
+    const cut = Math.abs(kept.x - there.x) + Math.abs(kept.y - there.y);
+    return Math.abs(dx) + Math.abs(dy) + (cut > 0.01 ? 1e6 : 0);
+  };
+  return ways.reduce((a, b) => (length(b) < length(a) ? b : a));
 }

@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import { PLACE_IDS, type View, WHOLE } from "../model/view";
 import {
   arrangementFor,
+  type Box,
   cardOnLeft,
-  clampAcross,
   freeArea,
+  hasRoom,
   labelFrame,
   NO_ORBIT,
+  placeNames,
   schoolFits,
   shotFor,
   type StageBoxes,
@@ -165,15 +167,91 @@ describe("the anchors of the names", () => {
     expect(labels(step(11)).schools).toHaveLength(7);
   });
 
-  it("EARS-12: a name is moved into the stage, a school without room is left out", () => {
-    expect(clampAcross(10, 80, 390)).toBe(40);
-    expect(clampAcross(380, 80, 390)).toBe(350);
-    expect(clampAcross(200, 80, 390)).toBe(200);
-
+  it("EARS-12: a school without room is left out", () => {
     const stage = boxes(1440, 900, LEFT);
     expect(schoolFits({ x: 900, y: 300 }, 120, stage)).toBe(true);
     expect(schoolFits({ x: 1420, y: 300 }, 120, stage)).toBe(false);
     expect(schoolFits({ x: 480, y: 300 }, 120, stage)).toBe(false);
     expect(schoolFits({ x: 900, y: 880 }, 120, stage)).toBe(false);
+  });
+});
+
+describe("053 EARS-12: the names keep clear", () => {
+  const stage = { width: 390, height: 667 };
+  const name = (x: number, y: number, width = 80, height = 14) => ({
+    x,
+    y,
+    width,
+    height,
+  });
+  const box = ({ x, y, width, height }: ReturnType<typeof name>): Box => ({
+    left: x - width / 2,
+    top: y - height / 2,
+    right: x + width / 2,
+    bottom: y + height / 2,
+  });
+  const meet = (a: Box, b: Box) =>
+    a.left < b.right &&
+    b.left < a.right &&
+    a.top < b.bottom &&
+    b.top < a.bottom;
+  const settle = (
+    names: readonly ReturnType<typeof name>[],
+    obstacles: readonly Box[] = [],
+  ) =>
+    placeNames(names, obstacles, stage).map((point, index) =>
+      box({ ...names[index]!, ...point }),
+    );
+
+  it("EARS-12: a name with room around it stays where it is", () => {
+    expect(placeNames([name(100, 100), name(300, 100)], [], stage)).toEqual([
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+    ]);
+  });
+
+  it("EARS-12: a name at the edge is moved inside the stage", () => {
+    for (const place of settle([name(2, 300), name(389, 664)])) {
+      expect(place.left).toBeGreaterThanOrEqual(0);
+      expect(place.right).toBeLessThanOrEqual(stage.width);
+      expect(place.bottom).toBeLessThanOrEqual(stage.height);
+    }
+  });
+
+  it("EARS-12: names that meet are moved apart, and out of the overlay", () => {
+    const card = { left: 12, top: 330, right: 378, bottom: 580 };
+    const label = { left: 200, top: 17, right: 374, bottom: 37 };
+    const boxes = settle(
+      [
+        name(100, 200),
+        name(120, 206),
+        name(140, 203),
+        name(200, 326),
+        name(230, 324),
+        name(300, 40),
+        name(20, 335),
+      ],
+      [card, label],
+    );
+    boxes.forEach((one, index) => {
+      expect(meet(one, card)).toBe(false);
+      expect(meet(one, label)).toBe(false);
+      for (const other of boxes.slice(index + 1))
+        expect(meet(one, other)).toBe(false);
+    });
+  });
+
+  it("EARS-12: the name of a circle or a school is left out where it has no room", () => {
+    const taken = [{ left: 100, top: 100, right: 200, bottom: 120 }];
+    expect(hasRoom(name(150, 150), taken, stage, false)).toBe(true);
+    expect(hasRoom(name(150, 126), taken, stage, false)).toBe(false);
+    expect(hasRoom(name(20, 300), [], stage, false)).toBe(false);
+  });
+
+  it("EARS-12: a name at the limit neither comes nor goes with every frame", () => {
+    const taken = [{ left: 100, top: 100, right: 200, bottom: 120 }];
+    const near = name(150, 131);
+    expect(hasRoom(near, taken, stage, true)).toBe(true);
+    expect(hasRoom(near, taken, stage, false)).toBe(false);
   });
 });

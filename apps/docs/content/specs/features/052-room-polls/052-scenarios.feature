@@ -138,13 +138,13 @@ Feature: 052 — Polls in the broadcast room
     Then the second vote is refused and the second tab shows the stored choice
     And the event card shows one voter
 
-  @rule @EARS-6
+  @rule @EARS-6 @proof:api
   Scenario: A vote that arrived in time counts
     Given a vote reached the server before the deadline
     When it is stored after the deadline
     Then it is accepted and is in the final results
 
-  @rule @EARS-6
+  @rule @EARS-6 @proof:api
   Scenario: A vote after staff closed the poll is refused
     Given the director has closed the poll before its deadline
     When a vote that was on its way reaches the poll
@@ -187,7 +187,7 @@ Feature: 052 — Polls in the broadcast room
     Then the focus and the typed text stay in the chat
     And no window covers the player
 
-  @rule @EARS-13
+  @rule @EARS-13 @proof:api
   Scenario Outline: Who may not vote or run polls
     When <person> tries to <action>
     Then the server refuses and nothing changes
@@ -200,7 +200,7 @@ Feature: 052 — Polls in the broadcast room
       | a registered doctor                       | open a poll          |
       | a registrar of the event                  | open a poll          |
 
-  @rule @EARS-13
+  @rule @EARS-13 @proof:api
   Scenario: A hospital behind one address can vote
     Given many registered doctors are in the room behind one network address
     When all of them vote within ten seconds

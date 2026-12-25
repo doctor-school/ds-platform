@@ -31,10 +31,10 @@ import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 import {
   CentrifugoChatGateway,
   type RoomChatConfig,
-} from "../../src/room/chat.gateway.js";
+} from "../../src/room-channel/chat.gateway.js";
 import { PresencePublisher } from "../../src/room/presence-publisher.service.js";
 import { PresenceDerivationService } from "../../src/room/presence-derivation.service.js";
-import { ROOM_CHAT_CONFIG } from "../../src/room/room.tokens.js";
+import { ROOM_CHAT_CONFIG } from "../../src/room-channel/room-channel.tokens.js";
 import { authHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
   RATE_LIMIT_THRESHOLDS,

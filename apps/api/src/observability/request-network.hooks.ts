@@ -72,6 +72,7 @@ interface HookRequest {
   ip?: string;
   id: string;
   routeOptions?: { url?: string };
+  raw?: { complete?: boolean };
   [NETWORK]?: RequestNetworkContext;
 }
 
@@ -92,6 +93,11 @@ type FastifyLike = {
  *
  * - `onRequest` opens the {@link requestNetworkStore} scope with `run(…, done)`;
  *   every later `onRequest` hook is invoked inside it.
+ * - The arrival of the whole request is taken once Node has parsed the chunk its
+ *   headers came in: with a small body that is all of it, and the session hooks
+ *   that follow, which wait for Redis and the database, do not delay it. A body
+ *   that comes later is timed when it is read, at `preValidation`: after the
+ *   session hooks, before the guards and the handler.
  * - `preHandler` re-enters the same scope: body parsing resumes on the socket's
  *   stream events, which do not carry the `onRequest` scope, and the Nest route
  *   handler (guards, interceptors, controller) is invoked synchronously from the
@@ -123,9 +129,22 @@ export class RequestNetworkHooks implements OnModuleInit {
         const ctx: RequestNetworkContext = {
           ip24: maskIpPrefix(req.ip),
           requestId: req.id,
+          receivedAt: null,
         };
         req[NETWORK] = ctx;
+        setImmediate(() => {
+          if (req.raw?.complete) ctx.receivedAt ??= new Date();
+        });
         requestNetworkStore.run(ctx, done);
+      },
+    );
+
+    fastify.addHook(
+      "preValidation",
+      (req: HookRequest, _reply: HookReply, done: () => void) => {
+        const ctx = req[NETWORK];
+        if (ctx) ctx.receivedAt ??= new Date();
+        done();
       },
     );
 

@@ -17,6 +17,7 @@ import {
   type RateLimitThresholds,
 } from "./rate-limit.types.js";
 
+const ONE_MIN_MS = 60 * 1000;
 const FIFTEEN_MIN_MS = 15 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -192,6 +193,29 @@ export class RateLimitService {
           key: userKey(identifier),
           windowMs: FIFTEEN_MIN_MS,
           limit: this.thresholds.perUserPer15Min,
+        },
+      ],
+      this.now(),
+    );
+    return result.allowed;
+  }
+
+  /**
+   * 052 EARS-13: a per-minute ceiling of one signed-in `surface` for the account
+   * `sub`, and for nothing else: whoever shares its address is not counted. It
+   * takes the ceiling from the caller and touches no window of the sign-in.
+   */
+  async tryConsumeAccount(
+    surface: string,
+    sub: string,
+    perMinute: number,
+  ): Promise<boolean> {
+    const result = await this.store.consume(
+      [
+        {
+          key: `account:${surface}:${sub}`,
+          windowMs: ONE_MIN_MS,
+          limit: perMinute,
         },
       ],
       this.now(),

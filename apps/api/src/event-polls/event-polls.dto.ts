@@ -1,10 +1,14 @@
 import { createZodDto } from "nestjs-zod";
 import {
+  CastEventPollVoteRequestSchema,
   CreateEventPollRequestSchema,
+  CurrentEventPollSchema,
   EventPollAdminListSchema,
   EventPollAdminSchema,
   EventPollDeletedSchema,
   EventPollRefusalSchema,
+  EventPollVoteAckSchema,
+  EventPollVoteRefusalSchema,
   OpenEventPollRequestSchema,
   UpdateEventPollRequestSchema,
 } from "@ds/schemas";
@@ -24,3 +28,11 @@ export class EventPollAdminListDto extends createZodDto(
 ) {}
 export class EventPollDeletedDto extends createZodDto(EventPollDeletedSchema) {}
 export class EventPollRefusalDto extends createZodDto(EventPollRefusalSchema) {}
+export class CurrentEventPollDto extends createZodDto(CurrentEventPollSchema) {}
+export class CastEventPollVoteRequestDto extends createZodDto(
+  CastEventPollVoteRequestSchema,
+) {}
+export class EventPollVoteAckDto extends createZodDto(EventPollVoteAckSchema) {}
+export class EventPollVoteRefusalDto extends createZodDto(
+  EventPollVoteRefusalSchema,
+) {}

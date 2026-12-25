@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import type { DrizzleHandle, EventPoll } from "@ds/db";
 import type {
   CreateEventPollRequest,
   EventPollAdmin,
@@ -8,13 +7,11 @@ import type {
   OpenEventPollRequest,
   UpdateEventPollRequest,
 } from "@ds/schemas";
-import {
-  type AuditedTransaction,
-  withRequestAuditContext,
-} from "../audit/audit-context.tx.js";
-import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { IdempotencyService } from "../taxonomy/idempotency.service.js";
+import type { AuditedTransaction } from "../audit/audit-context.tx.js";
+import { EventPollCommands, type PollCommand } from "./event-poll-commands.js";
 import { EventPollDeadlines } from "./event-poll-deadlines.js";
+import { EventPollNews, type PollNews } from "./event-poll-news.js";
+import { isExpired } from "./event-poll-views.js";
 import {
   EventPollNotFoundError,
   EventPollRefusedError,
@@ -29,35 +26,22 @@ import { percentOfVoters } from "./poll-results.js";
 
 type Tx = AuditedTransaction;
 
-/** Who sends a command, and the request its `Idempotency-Key` is bound to. */
-export interface PollCommand {
-  actor: string | null;
-  key: string;
-  method: string;
-  route: string;
-  fingerprint: string;
-}
-
 const PREPARABLE_STATES: readonly PollEvent["state"][] = [
   "draft",
   "published",
   "live",
 ];
 
-const isExpired = (poll: EventPoll, now: Date): boolean =>
-  poll.state === "open" && poll.closesAt !== null && poll.closesAt <= now;
-
-/** 052 slice 1 — staff prepare, run and read the polls of an event. */
+/** 052 — staff prepare, run and read the polls of an event. */
 @Injectable()
 export class EventPollsService {
   private readonly logger = new Logger(EventPollsService.name);
 
   constructor(
-    @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
     @Inject(EventPollsRepository) private readonly repo: EventPollsRepository,
     @Inject(EventPollDeadlines) private readonly deadlines: EventPollDeadlines,
-    @Inject(IdempotencyService)
-    private readonly idempotency: IdempotencyService,
+    @Inject(EventPollCommands) private readonly commands: EventPollCommands,
+    @Inject(EventPollNews) private readonly news: EventPollNews,
     @Inject(ROOM_POLLS_ENABLED) private readonly enabled: boolean,
   ) {}
 
@@ -86,7 +70,7 @@ export class EventPollsService {
     body: CreateEventPollRequest,
     command: PollCommand,
   ): Promise<EventPollAdmin> {
-    return this.run(command, 201, async (tx) => {
+    return this.commands.run(command, 201, async (tx) => {
       await this.lockPreparableEvent(tx, eventId);
       const id = await this.repo.insertDraft(tx, eventId, body);
       await this.repo.audit(
@@ -105,7 +89,7 @@ export class EventPollsService {
     body: UpdateEventPollRequest,
     command: PollCommand,
   ): Promise<EventPollAdmin> {
-    return this.run(command, 200, async (tx) => {
+    return this.commands.run(command, 200, async (tx) => {
       const { poll, options } = await this.lockDraft(tx, eventId, pollId);
       const question = body.question ?? poll.question;
       const kind = body.kind ?? poll.kind;
@@ -128,7 +112,7 @@ export class EventPollsService {
     pollId: string,
     command: PollCommand,
   ): Promise<EventPollDeleted> {
-    return this.run(command, 200, async (tx) => {
+    return this.commands.run(command, 200, async (tx) => {
       const { poll, options } = await this.lockDraft(tx, eventId, pollId);
       await this.repo.retireDraft(tx, pollId, options);
       await this.repo.audit(tx, "event_poll.deleted", poll, command.actor);
@@ -143,12 +127,14 @@ export class EventPollsService {
     command: PollCommand,
   ): Promise<EventPollAdmin> {
     if (!this.enabled) throw new EventPollRefusedError("polls-disabled");
-    const opened = await this.run(command, 200, async (tx) => {
+    const news: PollNews[] = [];
+    const opened = await this.commands.run(command, 200, async (tx) => {
       const event = await this.repo.lockEvent(tx, eventId);
       if (!event) throw new EventPollNotFoundError("event");
       // Read after the lock: an opening that waited for it starts now.
       const now = new Date();
-      await this.repo.settleExpired(tx, { eventId }, now);
+      const settled = await this.repo.settleExpired(tx, { eventId }, now);
+      news.push(...(await this.news.describe(tx, settled)));
       const poll = await this.repo.lockPoll(tx, eventId, pollId);
       if (!poll) throw new EventPollNotFoundError("poll");
       if (event.state !== "live")
@@ -165,45 +151,56 @@ export class EventPollsService {
             : new Date(now.getTime() + durationMinutes * 60_000),
         );
         await this.repo.audit(tx, "event_poll.opened", poll, command.actor);
+        news.push(...(await this.news.describe(tx, [poll])));
       }
       return this.view(tx, eventId, pollId);
     });
     if (opened.closesAt !== null)
       this.deadlines.arm(pollId, new Date(opened.closesAt));
+    this.news.publish(news);
     return opened;
   }
 
-  close(
+  async close(
     eventId: string,
     pollId: string,
     command: PollCommand,
   ): Promise<EventPollAdmin> {
-    return this.run(command, 200, async (tx) => {
+    let news: PollNews[] = [];
+    const closed = await this.commands.run(command, 200, async (tx) => {
       const poll = await this.repo.lockPoll(tx, eventId, pollId);
       if (!poll) throw new EventPollNotFoundError("poll");
       if (poll.state === "draft")
         throw new EventPollRefusedError("poll-not-open");
       const now = new Date();
-      if (isExpired(poll, now))
-        await this.repo.settleExpired(tx, { pollId }, now);
-      else await this.repo.close(tx, { pollId }, "staff", now, command.actor);
+      const changed = isExpired(poll, now)
+        ? await this.repo.settleExpired(tx, { pollId }, now)
+        : await this.repo.close(tx, { pollId }, "staff", now, command.actor);
+      news = await this.news.describe(tx, changed);
       return this.view(tx, eventId, pollId);
     });
+    this.news.publish(news);
+    return closed;
   }
 
   /**
    * 052 EARS-4 — run inside the transaction that ends the event, after its row
    * was changed: an opening takes the same row first, so the two cannot
-   * deadlock and no poll opens in a room that is closing.
+   * deadlock and no poll opens in a room that is closing. Returns what tells the
+   * room, to be called once that transaction has committed.
    */
   async closeAtEventEnd(
     tx: Tx,
     eventId: string,
     actor: string | null,
-  ): Promise<void> {
+  ): Promise<() => void> {
     const now = new Date();
-    await this.repo.settleExpired(tx, { eventId }, now);
-    await this.repo.close(tx, { eventId }, "event_end", now, actor);
+    const changed = [
+      ...(await this.repo.settleExpired(tx, { eventId }, now)),
+      ...(await this.repo.close(tx, { eventId }, "event_end", now, actor)),
+    ];
+    const news = await this.news.describe(tx, changed);
+    return () => this.news.publish(news);
   }
 
   /** 052 EARS-1 — the polls of a copied event, inside the copy's transaction. */
@@ -262,34 +259,6 @@ export class EventPollsService {
   ): Promise<EventPollAdmin> {
     const [row] = await this.repo.list(eventId, tx, pollId);
     return toAdmin(row!, new Date());
-  }
-
-  /**
-   * One command = one transaction, its key included: a refusal depends on the
-   * state it met, so it frees the key and the same press can be repeated.
-   */
-  private run<T>(
-    command: PollCommand,
-    status: number,
-    work: (tx: Tx) => Promise<T>,
-  ): Promise<T> {
-    return withRequestAuditContext(this.db, async (tx) => {
-      const begun = await this.idempotency.begin(
-        {
-          key: command.key,
-          scope: "event-polls",
-          actorId: command.actor,
-          method: command.method,
-          route: command.route,
-          fingerprint: command.fingerprint,
-        },
-        tx,
-      );
-      if (begun.kind === "replay") return begun.replay.body as T;
-      const body = await work(tx);
-      await this.idempotency.complete(tx, begun.lease, { status, body });
-      return body;
-    });
   }
 }
 

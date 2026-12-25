@@ -125,7 +125,7 @@ What the ADRs and live specs settle:
 ## Invariants
 
 - Every number on every screen can be computed again from the stored votes (EARS-8, EARS-9, EARS-12).
-- In an event that hides its number of participants, nothing sent to a viewer tells how many voted (EARS-8, EARS-10).
+- In an event that hides its number of participants, nothing sent to a viewer tells how many voted (EARS-8, EARS-10). One exception is accepted: «Ответов нет» on a closed poll tells that the number is zero.
 - A vote is never shown as accepted before it is stored, and once shown never disappears (EARS-6, EARS-7).
 - Nothing about polls is needed for the room to play, chat or count presence (EARS-10, EARS-11).
 

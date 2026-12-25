@@ -163,8 +163,9 @@ evaluates the resource-scoped rule and refuses server-side. See
 
 - `RoomModule` — the Nest module (controller + service + repositories + the
   `ROOM_HEARTBEAT_INTERVAL_SECONDS` config binding). Imports `RegistrationModule`
-  (the 005 `EventRoster` read), `PointsModule` (025 `PointsEngine.record`) and
-  `LearningAttendanceModule` (the 024 attendance facts).
+  (the 005 `EventRoster` read), `PointsModule` (025 `PointsEngine.record`),
+  `LearningAttendanceModule` (the 024 attendance facts), `EventPollsModule` (052,
+  the poll of a viewer) and `RoomChannelModule` (the Centrifugo gateway).
 - `AttendanceFactsProducer` — 025 EARS-9 (#3845): `recordEventEnd(tx, event)`
   reports one `attendance.confirmed` per doctor with presence when the event
   ends, inside the end's transaction (`PresenceRepository.attendanceAtEnd` —
@@ -176,7 +177,8 @@ evaluates the resource-scoped rule and refuses server-side. See
   price (`spend.settle`, 025 EARS-19). From the same rows and share it writes the
   024 learning facts (`LearningAttendanceProducer.recordOnline`: `event-attended`
   and, for the modules whose club the event is, `club-attended`; 024 EARS-63).
-- `RoomService` — the admission gate (`admit`, reused by both operations),
+- `RoomService` — the admission gate (`admit`; `admitRegistered` is the same gate
+  without its live condition, for the vote alone),
   `roomConfig(idOrSlug, sub)` issuing the `RoomConfig` grant, and
   `recordHeartbeat(idOrSlug, sub)` appending one beat + returning the ack. Domain
   errors: `RoomEventNotFoundError` (→ 404), `NotRegisteredError` (→ 403),
@@ -205,7 +207,7 @@ windowSeconds)` (the distinct-doctor count inside the `2 × N` count-only
 - `resolveRoomStream` (`provider-enum.ts`) — the pure EARS-2 read: the stream
   config → the grant's `stream`, provider from the closed enum, fail-closed to
   `null` on absent/unknown provider (never URL-sniffed).
-- `CentrifugoChatGateway` (`chat.gateway.ts`) — the EARS-3 chat gateway:
+- `CentrifugoChatGateway` (`../room-channel/chat.gateway.ts`) — the EARS-3 chat gateway:
   `credential(userId, eventId)` (mint the gate-scoped subscribe-only connection
   token, or `null` when unconfigured), `publish(eventId, message)` (the sole
   server-mediated publish over the Centrifugo HTTP API), `authorTag(userId)` (the
@@ -230,6 +232,14 @@ windowSeconds)` (the distinct-doctor count inside the `2 × N` count-only
   hook `UpdateEvent` calls when the setting changes on a `live` event: it
   re-publishes the unchanged count to the new audience at once. Fire-and-forget from `recordHeartbeat`; state is
   in-memory per api instance (Phase-0 scope — see `DEBT.md`).
+- `RoomPollsController` — `GET /v1/events/:idOrSlug/poll` + `POST
+/v1/events/:idOrSlug/polls/:pollId/vote` (052 EARS-5, EARS-6): the caller is
+  admitted here, at most 60 reads and 30 votes a minute per account and no
+  ceiling per address, and `event-polls` does the rest. The vote skips the live
+  condition because an open poll proves it, and a repeated vote must succeed
+  after the broadcast.
+- `gated` (`gated.ts`) — the shared shell of every gated handler: the subject of
+  the session, and the gate's refusals as 401 / 403 / 404 / 409.
 - `RoomController` — `GET /v1/events/:idOrSlug/room` (EARS-1) + `POST
 /v1/events/:idOrSlug/heartbeat` (EARS-4) + `POST /v1/events/:idOrSlug/chat`
   (EARS-3), all `doctor_guest`-authenticated with the resource-scoped `policy` gate

@@ -41,7 +41,8 @@ import {
   EventPollNotFoundError,
   EventPollRefusedError,
 } from "./event-polls.errors.js";
-import { EventPollsService, type PollCommand } from "./event-polls.service.js";
+import type { PollCommand } from "./event-poll-commands.js";
+import { EventPollsService } from "./event-polls.service.js";
 
 const BASE = "/v1/admin/events/:id/polls";
 

@@ -620,7 +620,7 @@ export class EventsService {
    * `fence` records one `attendance.confirmed` per doctor with presence inside
    * the transaction that commits the end, and `publish` (run only after that
    * transaction committed) fires their `PointsCredited`. The open poll closes in
-   * the same `fence` (052 EARS-4). Every other target gets neither.
+   * the same `fence` (052 EARS-4), and `publish` tells the room (052 EARS-5). Every other target gets neither.
    * `live → ended` is the only edge into `ended`, reached by `CloseRoom` and by
    * the generic {@link transition}; both run this.
    */
@@ -635,12 +635,20 @@ export class EventsService {
     let publish: () => Promise<void> = async () => {};
     return {
       fence: async (tx, row) => {
-        await this.polls.closeAtEventEnd(tx, row.event.id, actorSub);
-        publish = await this.attendanceFacts.recordEventEnd(tx, {
+        const tellRoom = await this.polls.closeAtEventEnd(
+          tx,
+          row.event.id,
+          actorSub,
+        );
+        const credit = await this.attendanceFacts.recordEventEnd(tx, {
           id: row.event.id,
           durationMin: row.event.durationMin,
           endedAt: row.event.updatedAt,
         });
+        publish = async () => {
+          tellRoom();
+          await credit();
+        };
       },
       publish: () => publish(),
     };

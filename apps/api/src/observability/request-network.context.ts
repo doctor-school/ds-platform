@@ -15,6 +15,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export interface RequestNetworkContext {
   ip24: string | null;
   requestId: string;
+  /** When the request had arrived whole, its body included; null until then. */
+  receivedAt: Date | null;
 }
 
 export const requestNetworkStore =
@@ -23,4 +25,13 @@ export const requestNetworkStore =
 /** The current request's masked network, or `null` outside an HTTP request. */
 export function currentIp24(): string | null {
   return requestNetworkStore.getStore()?.ip24 ?? null;
+}
+
+/**
+ * When the current request had arrived whole; now, outside an HTTP request. A
+ * vote is in time by this moment (052 EARS-6), so it is never the arrival of the
+ * headers alone: a client could hold the body back until it has seen the results.
+ */
+export function requestReceivedAt(): Date {
+  return requestNetworkStore.getStore()?.receivedAt ?? new Date();
 }

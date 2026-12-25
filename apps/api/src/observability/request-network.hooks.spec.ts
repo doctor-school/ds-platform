@@ -69,29 +69,38 @@ describe("withRequestNetwork (#4331 ip24 on every auth.* row)", () => {
   };
 
   it("stamps the request's masked network inside a request scope", () => {
-    requestNetworkStore.run({ ip24: "198.51.100.0/24", requestId: "r" }, () => {
-      expect(currentIp24()).toBe("198.51.100.0/24");
-      expect(withRequestNetwork(row).metadata).toEqual({
-        tier: "admin",
-        ip24: "198.51.100.0/24",
-      });
-    });
+    requestNetworkStore.run(
+      { ip24: "198.51.100.0/24", requestId: "r", receivedAt: null },
+      () => {
+        expect(currentIp24()).toBe("198.51.100.0/24");
+        expect(withRequestNetwork(row).metadata).toEqual({
+          tier: "admin",
+          ip24: "198.51.100.0/24",
+        });
+      },
+    );
   });
 
   it("keeps an explicit ip24 and adds nothing outside a request", () => {
     const explicit = { ...row, metadata: { ip24: "203.0.113.0/24" } };
-    requestNetworkStore.run({ ip24: "198.51.100.0/24", requestId: "r" }, () => {
-      expect(withRequestNetwork(explicit).metadata).toEqual({
-        ip24: "203.0.113.0/24",
-      });
-    });
+    requestNetworkStore.run(
+      { ip24: "198.51.100.0/24", requestId: "r", receivedAt: null },
+      () => {
+        expect(withRequestNetwork(explicit).metadata).toEqual({
+          ip24: "203.0.113.0/24",
+        });
+      },
+    );
     expect(withRequestNetwork(row)).toEqual(row);
   });
 
   it("leaves auth.mfa.reset unstamped (011 LD-2 shape identity with the break-glass row)", () => {
     const reset = { ...row, eventType: "auth.mfa.reset", reason: null };
-    requestNetworkStore.run({ ip24: "198.51.100.0/24", requestId: "r" }, () => {
-      expect(withRequestNetwork(reset)).toEqual(reset);
-    });
+    requestNetworkStore.run(
+      { ip24: "198.51.100.0/24", requestId: "r", receivedAt: null },
+      () => {
+        expect(withRequestNetwork(reset)).toEqual(reset);
+      },
+    );
   });
 });

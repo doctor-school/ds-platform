@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RoomChatMessage } from "@ds/schemas";
+import type { RoomChatMessage, RoomPollStateMessage } from "@ds/schemas";
 import { CentrifugoChatGateway, type RoomChatConfig } from "./chat.gateway.js";
 
 /**
@@ -90,5 +90,43 @@ describe("CentrifugoChatGateway.publishPresenceCount (006 EARS-19)", () => {
     const { body } = sentPublish();
     expect(body.channel).toBe(`room:event:${EVENT}`);
     expect(body).not.toHaveProperty("skip_history");
+  });
+});
+
+describe("CentrifugoChatGateway.publishPollState (052 EARS-5)", () => {
+  const message: RoomPollStateMessage = {
+    type: "poll-state",
+    version: 1,
+    serverNow: "2026-12-24T10:00:00.000Z",
+    poll: {
+      id: "0b0e6f5a-6d0e-4a55-9a0a-0f4f5b9f7c11",
+      question: "Назначаете статины?",
+      kind: "single",
+      state: "open",
+      options: [],
+      openedAt: "2026-12-24T10:00:00.000Z",
+      closesAt: null,
+      closedAt: null,
+    },
+    openedBefore: false,
+    results: null,
+  };
+
+  it("052 EARS-5: goes to the room channel as it is, with skip_history", async () => {
+    await new CentrifugoChatGateway(CONFIG).publishPollState(EVENT, message);
+
+    const { body } = sentPublish();
+    expect(body).toEqual({
+      channel: `room:event:${EVENT}`,
+      data: message,
+      skip_history: true,
+    });
+  });
+
+  it("052 EARS-5: a refused publication reaches the caller, who logs it", async () => {
+    fetchMock.mockResolvedValue(new Response("", { status: 500 }));
+    await expect(
+      new CentrifugoChatGateway(CONFIG).publishPollState(EVENT, message),
+    ).rejects.toThrow();
   });
 });

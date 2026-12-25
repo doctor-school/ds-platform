@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CentrifugoChatGateway } from "./chat.gateway.js";
+import type { CentrifugoChatGateway } from "../room-channel/chat.gateway.js";
 import type { PresenceRepository } from "./presence.repository.js";
 import type { RoomRepository } from "./room.repository.js";
 import { PresencePublisher } from "./presence-publisher.service.js";

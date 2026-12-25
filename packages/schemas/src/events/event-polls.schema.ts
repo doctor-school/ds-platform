@@ -137,3 +137,106 @@ export const EventPollRefusalSchema = z.object({
 });
 export type EventPollRefusal = z.infer<typeof EventPollRefusalSchema>;
 export type EventPollRefusalCode = EventPollRefusal["code"];
+
+// 052 — what a viewer in the room gets (052-design «Counting», «Keeping every
+// room current»).
+
+/** A poll as the room shows it. A draft is never sent, so it has no such state. */
+export const EventPollViewSchema = z.object({
+  id: z.uuid(),
+  question: z.string(),
+  kind: EventPollKindSchema,
+  state: EventPollStateSchema.exclude(["draft"]),
+  /** In the order staff gave. */
+  options: z.array(z.object({ id: z.uuid(), label: z.string() })),
+  /** The last opening. */
+  openedAt: z.iso.datetime(),
+  /** The deadline of the last opening; null = no limit. */
+  closesAt: z.iso.datetime().nullable(),
+  closedAt: z.iso.datetime().nullable(),
+});
+export type EventPollView = z.infer<typeof EventPollViewSchema>;
+
+/** The results a viewer gets, staff in the room included (052 EARS-8). */
+export const EventPollResultsSchema = z.object({
+  /** The database's time of the count: older results never replace newer ones. */
+  asOf: z.iso.datetime(),
+  /** Every option in whole percent of the voters; empty when nobody voted. */
+  percents: z.array(
+    z.object({
+      optionId: z.uuid(),
+      percent: z.number().int().min(0).max(100),
+    }),
+  ),
+  /** Null while the event hides its number of participants (006 EARS-19). */
+  voters: z.number().int().nonnegative().nullable(),
+});
+export type EventPollResults = z.infer<typeof EventPollResultsSchema>;
+
+/** The caller's own vote; it is final (052 EARS-6). */
+export const EventPollOwnVoteSchema = z.object({
+  /** In the order of the options. */
+  optionIds: z.array(z.uuid()).min(1),
+});
+export type EventPollOwnVote = z.infer<typeof EventPollOwnVoteSchema>;
+
+/** `GET /v1/events/:idOrSlug/poll` (052 EARS-5, EARS-8), from one snapshot. */
+export const CurrentEventPollSchema = z.object({
+  /** Grows with every opening and closing of the event's polls, not with votes. */
+  version: z.number().int().nonnegative(),
+  serverNow: z.iso.datetime(),
+  /** The open poll, otherwise the one closed last. */
+  poll: EventPollViewSchema.nullable(),
+  ownVote: EventPollOwnVoteSchema.nullable(),
+  /** Null while the poll is open and the caller has not voted. */
+  results: EventPollResultsSchema.nullable(),
+});
+export type CurrentEventPoll = z.infer<typeof CurrentEventPollSchema>;
+
+/**
+ * `POST /v1/events/:idOrSlug/polls/:pollId/vote` (052 EARS-6). Which options may
+ * be chosen depends on the poll, so the service checks it, an empty choice
+ * included, and answers `invalid-choice`.
+ */
+export const CastEventPollVoteRequestSchema = z.strictObject({
+  optionIds: z.array(z.uuid()).max(EVENT_POLL_OPTIONS_MAX),
+});
+export type CastEventPollVoteRequest = z.infer<
+  typeof CastEventPollVoteRequestSchema
+>;
+
+/** The stored vote and the results; a repeat of the request reads both anew. */
+export const EventPollVoteAckSchema = z.object({
+  ownVote: EventPollOwnVoteSchema,
+  results: EventPollResultsSchema,
+});
+export type EventPollVoteAck = z.infer<typeof EventPollVoteAckSchema>;
+
+/** The body of a refused vote: `409`, or `400` for `invalid-choice`. */
+export const EventPollVoteRefusalSchema = z.object({
+  code: z.enum(["already-voted", "poll-closed", "invalid-choice"]),
+  message: z.string(),
+  /** With `already-voted`: the stored vote and the results. */
+  ownVote: EventPollOwnVoteSchema.optional(),
+  results: EventPollResultsSchema.optional(),
+});
+export type EventPollVoteRefusal = z.infer<typeof EventPollVoteRefusalSchema>;
+export type EventPollVoteRefusalCode = EventPollVoteRefusal["code"];
+
+/**
+ * `poll-state` on the room channel, sent without history at every opening and
+ * closing. The channel is common to the room, so it says nothing about votes of
+ * one's own.
+ */
+export const RoomPollStateMessageSchema = z.object({
+  type: z.literal("poll-state"),
+  /** Computed in the transaction of this opening or closing. */
+  version: z.number().int().nonnegative(),
+  serverNow: z.iso.datetime(),
+  poll: EventPollViewSchema,
+  /** The poll had been opened before its last opening, so votes may exist. */
+  openedBefore: z.boolean(),
+  /** Null at an opening. */
+  results: EventPollResultsSchema.nullable(),
+});
+export type RoomPollStateMessage = z.infer<typeof RoomPollStateMessageSchema>;

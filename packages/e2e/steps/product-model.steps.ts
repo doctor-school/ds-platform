@@ -14,6 +14,7 @@ import {
   type BrowserContextOptions,
   expect,
   type Page,
+  type Request,
   type Response,
 } from "@playwright/test";
 
@@ -30,7 +31,7 @@ import {
   type StageReport,
   touch,
 } from "../lib/product-model.js";
-import { waitForClientReady } from "../lib/page-ready.js";
+import { settleClientTurn, waitForClientReady } from "../lib/page-ready.js";
 import { robotsOfEdge } from "../lib/robots-of-edge.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { After, Before, Given, Then, When } from "./support/fixtures.js";
@@ -1130,36 +1131,82 @@ Then(/^the person "([^"]+)" is shown$/, async ({ world }, person: string) => {
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 
-/** The scripts a page has run whose code is the WebGL library. */
-async function webglLibraries(scripts: readonly Response[]): Promise<string[]> {
+/** The scripts of the storefront itself among the requests. */
+const scriptsOf = (page: Page, requests: readonly Request[]) =>
+  requests.filter(
+    (r) =>
+      r.resourceType() === "script" &&
+      new URL(r.url()).origin === new URL(page.url()).origin,
+  );
+
+/**
+ * Waits for what an opened page loads by itself: a script may ask for the next
+ * one, and what a page asks for after it is left nobody hears of.
+ */
+async function expectLoaded(page: Page, requests: Request[]): Promise<void> {
+  await waitForClientReady(page);
+  for (let known = -1; known < requests.length;) {
+    known = requests.length;
+    for (const script of scriptsOf(page, requests))
+      await (await script.response())?.finished();
+    await settleClientTurn(page);
+  }
+}
+
+/**
+ * The scripts whose code is the WebGL library. The code is asked for by its
+ * address: the browser lets the body of an answer go with the page it came for.
+ */
+async function webglLibraries(
+  page: Page,
+  requests: readonly Request[],
+): Promise<string[]> {
   const found: string[] = [];
-  for (const script of scripts)
-    if ((await script.text()).includes("THREE.WebGLRenderer"))
-      found.push(script.url());
+  for (const url of new Set(scriptsOf(page, requests).map((r) => r.url()))) {
+    const script = await page.context().request.get(url);
+    expect(script.status(), url).toBe(200);
+    if ((await script.text()).includes("THREE.WebGLRenderer")) found.push(url);
+  }
   return found;
 }
 
-const loaded = new WeakMap<object, Response[]>();
+/** Neither the files of the model nor the library that draws it. */
+async function expectNoModel(
+  page: Page,
+  requests: readonly Request[],
+): Promise<void> {
+  expect(
+    requests
+      .map((r) => r.url())
+      .filter((url) => new URL(url).pathname.startsWith("/model/")),
+    "files of the model",
+  ).toEqual([]);
+  expect(
+    await webglLibraries(page, requests),
+    "scripts with the WebGL library",
+  ).toEqual([]);
+}
+
+/** Every request the browser of the scenario has sent. */
+const sent = new WeakMap<object, Request[]>();
 
 When(
   "a guest opens the Academy home and a catalogue page",
   async ({ world, host }) => {
     const { page } = modelOf(world);
-    const responses: Response[] = [];
-    loaded.set(world, responses);
-    page.on("response", (response) => responses.push(response));
+    const requests: Request[] = [];
+    sent.set(world, requests);
+    page.on("request", (request) => requests.push(request));
     for (const address of ["/", host.eventsPath]) {
+      const before = requests.length;
       const answer = await page.goto(address);
       expect(answer?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await waitForClientReady(page);
-      const seen = responses.splice(0);
-      const scripts = seen.filter(
-        (r) => r.request().resourceType() === "script" && r.ok(),
-      );
-      expect(scripts.length).toBeGreaterThan(0);
-      responses.push(...seen);
-      expect(await webglLibraries(scripts), address).toEqual([]);
+      await expectLoaded(page, requests);
+      expect(
+        scriptsOf(page, requests.slice(before)).length,
+        `scripts of ${address}`,
+      ).toBeGreaterThan(0);
     }
   },
 );
@@ -1167,31 +1214,35 @@ When(
 Then(
   "neither the model file nor the WebGL library is requested",
   async ({ world }) => {
-    const responses = loaded.get(world)!;
-    expect(
-      responses.filter((r) => new URL(r.url()).pathname.startsWith("/model")),
-    ).toEqual([]);
-    responses.splice(0);
+    await expectNoModel(modelOf(world).page, sent.get(world)!);
   },
 );
 
 Then(
   "the model file has a content hash in its name and an immutable cache header",
   async ({ world }) => {
-    const responses = loaded.get(world)!;
-    const model = responses.find((r) => r.url().endsWith(".bin"));
-    expect(new URL(model!.url()).pathname).toMatch(
+    const { page } = modelOf(world);
+    const requests = sent.get(world)!;
+    // What the catalogue page still asked for after the step above is before this.
+    const opened = requests.findIndex(
+      (r) =>
+        r.resourceType() === "document" &&
+        new URL(r.url()).pathname === "/model",
+    );
+    expect(opened, "the page of the model was opened").toBeGreaterThan(0);
+    await expectNoModel(page, requests.slice(0, opened));
+    const own = requests.slice(opened);
+    const file = own.find((r) => r.url().endsWith(".bin"))!;
+    expect(new URL(file.url()).pathname).toMatch(
       /^\/model\/model\.[0-9a-f]{16}\.bin$/,
     );
-    expect(model!.headers()["cache-control"]).toBe(
+    const headers = (await file.response())!.headers();
+    expect(headers["cache-control"]).toBe(
       "public, max-age=31536000, immutable",
     );
-    expect(model!.headers()["content-encoding"]).toBeUndefined();
+    expect(headers["content-encoding"]).toBeUndefined();
     // The same reading finds the library here, so its absence above is real.
-    const scripts = responses.filter(
-      (r) => r.request().resourceType() === "script" && r.ok(),
-    );
-    expect((await webglLibraries(scripts)).length).toBeGreaterThan(0);
+    expect((await webglLibraries(page, own)).length).toBeGreaterThan(0);
   },
 );
 

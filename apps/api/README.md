@@ -56,12 +56,13 @@ taxonomy, room, registration, recordings, me, admin — skipped and the check-ru
 went green having executed none of them.
 
 The job runs the tier in parts (#5085, `tools/ci/test-parts.mjs`): the leg `auth`
-holds the timing measurements and the `agent_ro` suite in one process, the leg `rest`
-runs the other files in three parallel processes, each on a database of its own. The
+holds the timing measurements, the golden seed and the `agent_ro` suite in one
+process, the leg `rest` runs the originals and then the other files in three parallel
+processes, each on a database of its own. The
 parts are computed from vitest's own file listing and the measured seconds in
 `tools/ci/test-part-seconds.json`, so a new file needs no edit; a leg fails when a file
 is in no part or in two, and when a part executed no test. A test that measures a
-≤50 ms spread or changes something cluster-wide belongs in the `auth` part: the pins
+≤50 ms spread, comes near its own time limit or changes something cluster-wide belongs in the `auth` part: the pins
 are in the same file. `node tools/ci/test-parts.mjs plan api` prints the plan.
 
 Under `pnpm test` the environment reaches vitest through `turbo.json` →

@@ -182,6 +182,10 @@ test("#5085: the timing and cluster-wide api tests stay in the serial auth part"
     "auth",
   );
   assert.equal(pin("test/taxonomy/projects.e2e-spec.ts", ""), undefined);
+  // Its own 120 s limit holds only without a neighbour on the CPU.
+  assert.equal(pin("test/scripts/golden-seed.e2e-spec.ts", ""), "auth");
+  // Real waits and no time budget: 97 s the serial part does not need.
+  assert.equal(pin("test/auth/sign-in-host.e2e-spec.ts", ""), "a");
   // The suites that read real codes from the one SMS sink and mailbox share a part.
   assert.equal(
     pin("test/me/phone.e2e-spec.ts", 'from "../support/live-phone.js"'),

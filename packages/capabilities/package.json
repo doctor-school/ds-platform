@@ -1,6 +1,6 @@
 {
   "name": "@ds/capabilities",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "The records behind «Что умеет платформа» in the admin: questions, answers and states, their checks, the public projection and the in-memory search (feature 051).",

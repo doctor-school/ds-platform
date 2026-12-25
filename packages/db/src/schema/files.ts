@@ -36,8 +36,8 @@ export const files = pgTable(
     kind: fileKind("kind").notNull(),
     mimeType: text("mime_type").notNull(),
     /**
-     * Every upload and import writes size and checksum. Both are NULL only when
-     * the object was already lost when its row was made from an old key (#4606).
+     * Every upload and import writes size and checksum. Both are NULL only on
+     * a row made from an old key whose object was never read (#4606).
      */
     sizeBytes: bigint("size_bytes", { mode: "number" }),
     /** SHA-256 of the stored bytes, lowercase hex. */

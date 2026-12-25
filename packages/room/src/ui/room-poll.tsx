@@ -169,7 +169,14 @@ function PollOptions({
               aria-disabled={locked || undefined}
               onChange={() => pick(option.id)}
             >
-              <span className="text-sm leading-normal font-normal wrap-anywhere">
+              <span
+                className={
+                  // A radio label is regular text already; a checkbox label is not.
+                  poll.multiple
+                    ? "text-sm leading-normal font-normal wrap-anywhere"
+                    : "wrap-anywhere"
+                }
+              >
                 {option.text}
               </span>
             </Control>
@@ -217,7 +224,7 @@ function PollResults({
               />
             </span>
             {mine ? (
-              <span className="flex items-center gap-1.5 text-xs font-bold text-primary-action">
+              <span className="flex items-center gap-1.5 text-xs leading-normal font-bold text-primary-action">
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 12 12"

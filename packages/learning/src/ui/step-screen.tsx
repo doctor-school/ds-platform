@@ -44,6 +44,7 @@ import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
 import { SeriesBody } from "./series-step";
+import { SCREEN_TITLE, STAGE_BODY, STAGE_CARD, STAGE_FOOT, STAGE_HEAD } from "./stage-card";
 import { ReaderGoneAlert, tookFacts } from "./step-facts";
 import { StepIcon } from "./step-icon";
 import { ResultList } from "./test-question";
@@ -184,7 +185,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
               lesson.steps.some((s) => s.test?.kind === "entry"),
             )}
           </div>
-          <h1 className="m-0 text-panel-headline font-extrabold leading-display">{l.title}</h1>
+          <h1 className={SCREEN_TITLE}>{l.title}</h1>
         </div>
       </section>
 
@@ -298,8 +299,8 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                 : C.errorStep.title}
             </Alert>
           ) : (
-            <article className="border-2 border-border bg-card shadow-lg">
-              <header className="flex flex-col gap-2 border-b-2 border-border px-6 py-5">
+            <article className={STAGE_CARD}>
+              <header className={STAGE_HEAD}>
                 <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
                   {C.stepKicker(
                     index + 1,
@@ -316,7 +317,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   </div>
                 ) : null}
               </header>
-              <div className="flex flex-col gap-4 p-6">
+              <div className={STAGE_BODY}>
                 <StepBody
                   key={rereads}
                   step={step}
@@ -332,7 +333,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   onHoldsNext={setBodyHoldsNext}
                 />
               </div>
-              <footer className="flex flex-wrap items-center gap-4 border-t-2 border-border px-6 py-4">
+              <footer className={cn("flex flex-wrap items-center gap-4", STAGE_FOOT)}>
                 <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
                   <p className="m-0 text-caption font-semibold leading-prose text-muted-foreground">
                     {step.step.completionSentence}
@@ -418,14 +419,14 @@ function EntryLockedStep({
   href: string;
 }) {
   return (
-    <article data-testid="entry-locked-step" className="border-2 border-border bg-card shadow-lg">
-      <header className="flex flex-col gap-2 border-b-2 border-border px-6 py-5">
+    <article data-testid="entry-locked-step" className={STAGE_CARD}>
+      <header className={STAGE_HEAD}>
         <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
           {C.stepKicker(no, of, step)}
         </div>
         <h2 className="m-0 text-xl font-extrabold leading-tight">{step.title}</h2>
       </header>
-      <div className="flex flex-col gap-4 p-6">
+      <div className={STAGE_BODY}>
         <div className="flex flex-col items-start gap-4 border-2 border-hairline bg-muted p-6 text-foreground">
           <span aria-hidden="true" className="inline-flex text-muted-foreground">
             <LockIcon size={28} strokeWidth={2} />
@@ -441,7 +442,7 @@ function EntryLockedStep({
           </Button>
         </div>
       </div>
-      <footer className="flex flex-wrap items-center gap-4 border-t-2 border-border px-6 py-4">
+      <footer className={cn("flex flex-wrap items-center gap-4", STAGE_FOOT)}>
         <p className="m-0 min-w-0 flex-1 basis-64 text-caption font-semibold leading-prose text-muted-foreground">
           {E.lockedRule}
         </p>

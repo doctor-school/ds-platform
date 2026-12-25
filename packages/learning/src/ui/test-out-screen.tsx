@@ -20,6 +20,7 @@ import {
 } from "./host-config";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C, TEST_OUT_COPY as T } from "./learning-ui-copy";
+import { SCREEN_TITLE, STAGE_BODY, STAGE_CARD, STAGE_FOOT, STAGE_HEAD } from "./stage-card";
 import { ReaderGoneAlert } from "./step-facts";
 import { ResultList } from "./test-question";
 import { readTestOut, type TestOutView } from "./test-out-view";
@@ -166,14 +167,14 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
     body = <Loading />;
   } else {
     body = (
-      <article data-testid="test-out" className="border-2 border-border bg-card shadow-lg">
-        <header className="flex flex-col gap-2 border-b-2 border-border px-6 py-5">
+      <article data-testid="test-out" className={STAGE_CARD}>
+        <header className={STAGE_HEAD}>
           <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
             {T.kicker(read.questionCount, read.threshold)}
           </div>
           <h2 className="m-0 text-xl font-extrabold leading-tight">{T.testTitle(n)}</h2>
         </header>
-        <div className="flex flex-col gap-4 p-6">
+        <div className={STAGE_BODY}>
           {flow.question ??
             (outcome ? (
               <>
@@ -214,7 +215,7 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
               </>
             ))}
         </div>
-        <footer className="border-t-2 border-border px-6 py-4">
+        <footer className={STAGE_FOOT}>
           <p className="m-0 text-caption font-semibold leading-prose text-muted-foreground">
             {T.rule(read.threshold, n, credits)}
           </p>
@@ -245,7 +246,7 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
           <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
             {T.eyebrow(n, module?.position)}
           </div>
-          <h1 className="m-0 text-panel-headline font-extrabold leading-display">{lesson.title}</h1>
+          <h1 className={SCREEN_TITLE}>{lesson.title}</h1>
           {asking && read ? (
             <p className="m-0 max-w-176 text-lead leading-prose text-muted-foreground">
               {T.lead(

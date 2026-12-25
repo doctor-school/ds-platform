@@ -180,40 +180,36 @@ test("#5085: the timing and cluster-wide api tests stay in the serial auth part"
   );
 });
 
-/** Every `test-parts.mjs run <tier> <parts>` a job performs, per leg. */
+/** Every leg of a job that runs `test-parts.mjs run <tier> <its own leg>`. */
 function partRuns(jobName) {
   const job = workflow.jobs[jobName];
-  const legs = job.strategy.matrix.include ?? [];
-  const runs = [];
-  for (const step of job.steps) {
-    const call = /test-parts\.mjs run (\S+) (.+)$/m.exec(step.run ?? "");
-    if (!call) continue;
+  return job.steps.flatMap((step) => {
+    const tier = /test-parts\.mjs run (\S+) \$\{\{ matrix\.leg \}\}$/m.exec(
+      step.run ?? "",
+    )?.[1];
+    if (!tier) return [];
     const only = /startsWith\(matrix\.leg, '([^']+)'\)/.exec(
       step.if ?? "",
     )?.[1];
-    for (const leg of legs) {
-      if (only && !leg.leg.startsWith(only)) continue;
-      const parts = leg[/matrix\.(\w+)/.exec(call[2])[1]];
-      if (parts) runs.push({ tier: call[1], leg: leg.leg, parts });
-    }
-  }
-  return runs;
+    return job.strategy.matrix.leg
+      .filter((leg) => !only || leg.startsWith(only))
+      .map((leg) => ({ tier, leg }));
+  });
 }
 
 test("#5085: the workflow runs every part of every tier in exactly one leg", () => {
   const runs = [...partRuns("api-e2e"), ...partRuns("admin-e2e")];
-  for (const [tier, { parts }] of Object.entries(TIERS)) {
-    const run = runs
-      .filter((r) => r.tier === tier)
-      .flatMap((r) => String(r.parts).split(" "));
-    assert.deepEqual(run.sort(), [...parts].sort(), tier);
+  for (const [name, { parts, legs }] of Object.entries(TIERS)) {
+    const ran = runs.filter((r) => r.tier === name).map((r) => r.leg);
+    assert.deepEqual(ran.sort(), Object.keys(legs).sort(), name);
+    assert.deepEqual(Object.values(legs).flat().sort(), [...parts].sort());
   }
 });
 
 test("#5085: every step tied to a matrix leg names a leg that exists, and every leg owns a step", () => {
   for (const name of ["api-e2e", "admin-e2e"]) {
     const job = workflow.jobs[name];
-    const legs = job.strategy.matrix.include.map((l) => l.leg);
+    const legs = job.strategy.matrix.leg;
     const named = new Set();
     for (const step of job.steps)
       for (const [, leg] of String(step.if ?? "").matchAll(

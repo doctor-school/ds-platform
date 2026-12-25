@@ -450,9 +450,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { leg: auth, parts: auth }
-          - { leg: rest, parts: a b c }
+        leg: [auth, rest]
     timeout-minutes: 30
     env:
       DATABASE_URL: postgres://ds:ds@localhost:5432/ds_test
@@ -969,15 +967,10 @@ jobs:
       # (`test-part-api-<part>.json`): the runner proves the part against its plan,
       # `assert-e2e-ran` proves that no IDP-gated suite of it skipped (#1595).
       - name: Run the api test tier
-        run: node tools/ci/test-parts.mjs run api ${{ matrix.parts }}
+        run: node tools/ci/test-parts.mjs run api ${{ matrix.leg }}
       - name: Assert the IDP-gated e2e suites actually ran (#1595)
         if: ${{ !cancelled() }}
-        env:
-          PARTS: ${{ matrix.parts }}
-        run: |
-          reports=()
-          for part in $PARTS; do reports+=("test-part-api-$part.json"); done
-          pnpm ci:assert-e2e-ran "${reports[@]}"
+        run: pnpm ci:assert-e2e-ran test-part-api-*.json
       # #5048: the other session of a deadlock is named only in the server log.
       - name: Print the deadlock entries of the Postgres log
         if: failure()
@@ -2038,13 +2031,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { leg: flows-1 }
-          - { leg: flows-2 }
-          - { leg: flows-3 }
-          - { leg: taxonomy }
-          - { leg: originals }
-          - { leg: journeys }
+        leg: [flows-1, flows-2, flows-3, taxonomy, originals, journeys]
     timeout-minutes: 30
     env:
       DATABASE_URL: postgres://ds:ds@localhost:5432/ds_admin_e2e

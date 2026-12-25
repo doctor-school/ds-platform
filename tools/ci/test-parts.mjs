@@ -9,8 +9,8 @@
 // one executed test). That tools/ci/test-parts.test.mjs finds every part in exactly one
 // workflow leg closes the chain.
 //
-//   node tools/ci/test-parts.mjs run api auth        one part, on DATABASE_URL
-//   node tools/ci/test-parts.mjs run api a b c       parallel processes; every part after
+//   node tools/ci/test-parts.mjs run api auth        a leg of one part, on DATABASE_URL
+//   node tools/ci/test-parts.mjs run api rest        parallel processes; every part after
 //                                                    the first gets a database of its own
 //   node tools/ci/test-parts.mjs run admin-flows flows-1
 //   node tools/ci/test-parts.mjs plan <tier>         print the plan with its seconds
@@ -45,6 +45,7 @@ const API_SERIAL =
 export const TIERS = {
   api: {
     parts: ["auth", "a", "b", "c"],
+    legs: { auth: ["auth"], rest: ["a", "b", "c"] },
     pinnedOnly: ["auth"],
     seconds: SECONDS.api,
     defaultSeconds: 1.5,
@@ -58,6 +59,11 @@ export const TIERS = {
   },
   "admin-flows": {
     parts: ["flows-1", "flows-2", "flows-3"],
+    legs: {
+      "flows-1": ["flows-1"],
+      "flows-2": ["flows-2"],
+      "flows-3": ["flows-3"],
+    },
     pinnedOnly: [],
     seconds: SECONDS["admin-flows"],
     defaultSeconds: 7,
@@ -289,12 +295,12 @@ const RUNNERS = {
   },
 };
 
-async function main([mode, tierName, ...parts]) {
+async function main([mode, tierName, leg]) {
   const tier = TIERS[tierName];
   const runner = RUNNERS[tierName];
-  const known = parts.every((part) => tier?.parts.includes(part));
-  if (!tier || !known || (mode === "run" ? !parts.length : mode !== "plan")) {
-    console.error("usage: test-parts.mjs plan <tier> | run <tier> <part>...");
+  const parts = tier?.legs[leg];
+  if (!tier || (mode === "run" ? !parts : mode !== "plan")) {
+    console.error("usage: test-parts.mjs plan <tier> | run <tier> <leg>");
     return 2;
   }
   const scratch = mkdtempSync(

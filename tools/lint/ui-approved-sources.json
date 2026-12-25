@@ -1009,6 +1009,26 @@
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/5025#issuecomment-8027784573"
       ]
+    },
+    "product-model-page-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/portal/app/model/page.tsx",
+        "apps/portal/app/globals.css",
+        "packages/product-model/src/route/model-route.tsx",
+        "packages/product-model/src/ui/index.ts",
+        "packages/product-model/src/ui/product-model-page.tsx",
+        "packages/product-model/src/ui/model-stage.tsx",
+        "packages/product-model/src/ui/model-stage.module.css",
+        "packages/product-model/src/ui/model-labels.tsx",
+        "packages/product-model/src/ui/model-card.tsx",
+        "packages/product-model/src/ui/view-switcher.tsx",
+        "packages/product-model/src/ui/model-story.tsx"
+      ],
+      "states": ["whole", "case", "role", "place"],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8034223969"
+      ]
     }
   }
 }

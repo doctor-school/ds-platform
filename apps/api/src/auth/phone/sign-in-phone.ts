@@ -54,6 +54,26 @@ export class SignInPhone {
     ]);
   }
 
+  /**
+   * 003 EARS-35/41: whether the first confirmation of this account's e-mail
+   * still owes the removal above. `users.email_verified` is written only once
+   * the phone is gone, and the account sync leaves it alone while the IdP still
+   * holds one, so an account the IdP already holds confirmed and the mirror
+   * does not has a step to finish.
+   */
+  async confirmationUnfinished(sub: string): Promise<boolean> {
+    return (await this.mirror.account(sub))?.emailVerified === false;
+  }
+
+  /**
+   * Whether a phone the IdP holds confirmed was already taken off the account:
+   * {@link remove} clears the mirror even when the IdP refuses, and the sync
+   * gives an account with an unconfirmed e-mail no phone back.
+   */
+  async alreadyTakenOff(sub: string): Promise<boolean> {
+    return (await this.mirror.account(sub))?.phoneVerified === false;
+  }
+
   private async removeAtIdp(sub: string): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {

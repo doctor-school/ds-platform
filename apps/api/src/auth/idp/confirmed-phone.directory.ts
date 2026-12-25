@@ -1,6 +1,9 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { users, type DrizzleHandle } from "@ds/db";
-import type { ConfirmedPhoneDirectory } from "./idp.types.js";
+import type {
+  ConfirmedPhoneAccount,
+  ConfirmedPhoneDirectory,
+} from "./idp.types.js";
 
 type Db = DrizzleHandle["db"];
 
@@ -12,9 +15,9 @@ type Db = DrizzleHandle["db"];
 export class DrizzleConfirmedPhoneDirectory implements ConfirmedPhoneDirectory {
   constructor(private readonly db: Db) {}
 
-  async subjectFor(phone: string): Promise<string | null> {
+  async accountFor(phone: string): Promise<ConfirmedPhoneAccount | null> {
     const [row] = await this.db
-      .select({ sub: users.zitadelSub })
+      .select({ sub: users.zitadelSub, emailVerified: users.emailVerified })
       .from(users)
       .where(
         and(
@@ -24,6 +27,6 @@ export class DrizzleConfirmedPhoneDirectory implements ConfirmedPhoneDirectory {
         ),
       )
       .limit(1);
-    return row?.sub ?? null;
+    return row ?? null;
   }
 }

@@ -6,11 +6,14 @@ import {
   type FakeIdpClient,
 } from "../../src/auth/idp/idp.fake.js";
 import { IdpUnavailableError } from "../../src/auth/idp/idp.types.js";
+import { RateLimitService } from "../../src/auth/rate-limit/index.js";
 import { AUTH_SENDING_DOOR_RATE_LIMIT_BUCKET } from "../../src/auth/rate-limit/rate-limit.types.js";
+import { ReconcileService } from "../../src/auth/reconcile.service.js";
 import { RECORD_COOKIE_NAME } from "../../src/sign-in-host/sign-in-host.cookies.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 import { RELAXED_RATE_LIMIT } from "../setup/rate-limit.js";
 import {
+  DEVICE,
   Jar,
   hostLogin,
   openHostForm,
@@ -38,6 +41,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     let pool: pg.Pool;
     let idp: FakeIdpClient;
     const emails: string[] = [];
+    const subs: string[] = [];
 
     beforeAll(async () => {
       h = await storefrontHarness();
@@ -48,6 +52,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       vi.restoreAllMocks();
       for (const email of emails.splice(0))
         await deleteUserFixture(pool, "email", email);
+      for (const sub of subs.splice(0)) idp.removeUser(sub);
     });
     afterAll(async () => {
       await h.close();
@@ -57,23 +62,27 @@ describe.skipIf(!process.env.DATABASE_URL)(
     async function unconfirmed(
       tag: string,
       on: StorefrontHarness = h,
+      device: Record<string, string> = DEVICE,
     ): Promise<{ email: string; sub: string }> {
       const email = `first-${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@ds.test`;
       emails.push(email);
       const jar = new Jar();
-      const form = await openHostForm(on.app, jar);
-      const res = await postHostForm(on.app, jar, "register", {
-        email,
-        password: PASSWORD,
-        consent: CONSENT,
-        ...form,
-      });
+      const form = await openHostForm(on.app, jar, { device });
+      const res = await postHostForm(
+        on.app,
+        jar,
+        "register",
+        { email, password: PASSWORD, consent: CONSENT, ...form },
+        device,
+      );
       expect(res.statusCode, res.body).toBe(200);
       const { rows } = await pool.query<{ zitadel_sub: string }>(
         "select zitadel_sub from users where email = $1",
         [email],
       );
-      return { email, sub: rows[0]!.zitadel_sub };
+      const sub = rows[0]!.zitadel_sub;
+      subs.push(sub);
+      return { email, sub };
     }
 
     /** Give the account a confirmed sign-in phone, at the IdP and in the mirror. */
@@ -296,26 +305,94 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(idp.signInMethods(sub)).toEqual(["password", `phone:${phone}`]);
     });
 
+    const down = () => Promise.reject(new IdpUnavailableError("down"));
+
     it.each(["code", "reset"] as const)(
-      "EARS-41: when the phone cannot be removed at the first confirmation by %s, the system shall issue no session",
+      "EARS-41: when the phone cannot be removed at the first confirmation by %s, the system shall issue no session, let that phone sign nobody in, and remove it at the next sign-in",
       async (by) => {
         const { email, sub } = await unconfirmed(`stuck-${by}`);
-        await withPhone(sub);
+        const phone = await withPhone(sub);
         const finalised = h.hostIdp.finalised.length;
-        const removal = vi
-          .spyOn(idp, "removePhone")
-          .mockRejectedValue(new IdpUnavailableError("down"));
-        const jar = new Jar();
+        const removal = vi.spyOn(idp, "removePhone").mockImplementation(down);
         const res =
           by === "code"
-            ? await hostLogin(h.app, jar, email, { code: FAKE_VALID_CODE })
+            ? await hostLogin(h.app, new Jar(), email, {
+                code: FAKE_VALID_CODE,
+              })
             : await reset(email);
         expect(res.statusCode).toBe(503);
         expect(removal).toHaveBeenCalledTimes(2);
         expect(h.hostIdp.finalised.length).toBe(finalised);
-        expect((await mirrored(sub)).phone).toBeNull();
+
+        // The IdP holds the e-mail and the phone confirmed; the account sync
+        // hands neither over while the removal is owed.
+        await h.app.get(ReconcileService).sweep();
+        expect(await mirrored(sub)).toEqual({
+          phone: null,
+          phone_verified: false,
+          email_verified: false,
+        });
+        expect(idp.signInMethods(sub)).toContain(`phone:${phone}`);
+
+        // Still refused: no sign-in step goes past an owed removal.
+        const again = async () => {
+          if (by === "reset")
+            return hostLogin(h.app, new Jar(), email, {
+              password: NEW_PASSWORD,
+            });
+          await idp.requestEmailLoginCode(email);
+          return hostLogin(h.app, new Jar(), email, { code: FAKE_VALID_CODE });
+        };
+        expect((await again()).statusCode).toBe(503);
+        removal.mockRestore();
+        const next = await again();
+        expect(next.statusCode, next.body).toBe(200);
+        expect(next.json()).toMatchObject({ status: "redirect" });
+        expect(idp.signInMethods(sub)).toEqual(["password"]);
+        expect(await mirrored(sub)).toEqual({
+          phone: null,
+          phone_verified: false,
+          email_verified: true,
+        });
+        // Finished once: the next sign-in asks for no removal.
+        const later = vi.spyOn(idp, "removePhone");
+        await idp.requestEmailLoginCode(email);
+        expect(
+          (await hostLogin(h.app, new Jar(), email, { code: FAKE_VALID_CODE }))
+            .statusCode,
+        ).toBe(200);
+        expect(later).not.toHaveBeenCalled();
       },
     );
+
+    it("EARS-35: when a reset can neither remove the phone nor confirm the e-mail, the new password shall not keep that phone", async () => {
+      const { email, sub } = await unconfirmed("stuck-both");
+      await withPhone(sub);
+      vi.spyOn(idp, "removePhone").mockImplementation(down);
+      vi.spyOn(idp, "markEmailVerified").mockResolvedValue(false);
+      expect((await reset(email)).statusCode).toBe(503);
+      await h.app.get(ReconcileService).sweep();
+      expect((await mirrored(sub)).phone).toBeNull();
+      vi.restoreAllMocks();
+
+      const jar = new Jar();
+      const form = await openHostForm(h.app, jar);
+      const step = await postHostForm(h.app, jar, "login", {
+        identifier: email,
+        password: NEW_PASSWORD,
+        ...form,
+      });
+      expect(step.json(), step.body).toMatchObject({ status: "otp_sent" });
+      const done = await postHostForm(h.app, jar, "login/otp", {
+        identifier: email,
+        code: FAKE_VALID_CODE,
+        channel: "email",
+        ...form,
+      });
+      expect(done.statusCode, done.body).toBe(200);
+      expect(idp.signInMethods(sub)).toEqual(["password"]);
+      expect(await passwordWorks(email, NEW_PASSWORD)).toBe(true);
+    });
 
     it("EARS-5: when the IdP cannot say whether the e-mail is confirmed, the system shall answer unavailable, send nothing and end the checked session", async () => {
       const { email } = await unconfirmed("unread");
@@ -331,27 +408,34 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     it("EARS-13: repeating a correct password shall stay inside the per-user window and the sending doors' per-IP budget", async () => {
-      for (const [limits, allowed] of [
-        [{ perUserPer15Min: 3 }, 3],
+      const run = Date.now() % 250;
+      for (const [limits, allowed, ip] of [
+        [{ perUserPer15Min: 3 }, 3, `198.51.100.${run}`],
         [
           { scopedPerIpPer15Min: { [AUTH_SENDING_DOOR_RATE_LIMIT_BUCKET]: 3 } },
           // The registration itself took one unit of the sending budget.
           2,
+          `203.0.113.${run}`,
         ],
       ] as const) {
+        const device = { ...DEVICE, "x-forwarded-for": ip };
         const low = await storefrontHarness({ ...RELAXED_RATE_LIMIT, ...limits });
         try {
-          const { email } = await unconfirmed("flood", low);
+          const { email } = await unconfirmed("flood", low, device);
           if ("perUserPer15Min" in limits)
             await low.app
-              .get((await import("../../src/auth/rate-limit/index.js")).RateLimitService)
-              .reset({ ip: "", identifier: email });
+              .get(RateLimitService)
+              .reset({ ip, identifier: email });
           const sent = vi.spyOn(low.idp, "resendEmailVerification");
           const statuses: number[] = [];
           for (let i = 0; i < 5; i++) {
-            const res = await hostLogin(low.app, new Jar(), email, {
-              password: PASSWORD,
-            });
+            const res = await hostLogin(
+              low.app,
+              new Jar(),
+              email,
+              { password: PASSWORD },
+              { device },
+            );
             statuses.push(res.statusCode);
           }
           expect(statuses.filter((s) => s === 200)).toHaveLength(allowed);

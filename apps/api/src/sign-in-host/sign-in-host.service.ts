@@ -449,10 +449,11 @@ export class SignInHostService {
   }
 
   /**
-   * 003 EARS-24/41 — a registration on this form CREATED the account `sub`:
-   * record it in the form state (bound to the host's form-state cookie and to
+   * 003 EARS-24/39/41 — this form proved the password of the account `sub`: a
+   * registration on it CREATED the account, or its password step accepted the
+   * password while the e-mail is not confirmed. Record it in the form state (bound to the host's form-state cookie and to
    * this auth request, for the form state's own lifetime), so the code step of
-   * the same browser is the warm step. A registration that created nothing (an
+   * the same browser is the warm step (EARS-39). A registration that created nothing (an
    * already-registered address, EARS-16/23) records nothing.
    */
   async recordRegistration(
@@ -476,8 +477,8 @@ export class SignInHostService {
   }
 
   /**
-   * 003 EARS-41 — the account whose pre-verification password the code step
-   * keeps: the one this form's registration created, for the same address and
+   * 003 EARS-39/41 — the account whose pre-verification password and phone the
+   * code step keeps: the one this form recorded, for the same address and
    * the same auth request. Anything else (another browser, a cleared cookie, a
    * new auth request, another address) ⇒ `undefined`: the cold path.
    */
@@ -492,7 +493,7 @@ export class SignInHostService {
     return r.sub;
   }
 
-  /** Spend the registration marker once its code step was accepted (single use). */
+  /** Spend the recorded proof once its code step was accepted (single use). */
   async spendRegistration(form: CheckedForm): Promise<void> {
     if (!form.state.registration) return;
     const live = await this.state.getForm(form.formCookieId);

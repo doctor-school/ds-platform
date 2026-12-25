@@ -35,8 +35,10 @@ import {
   isPhoneIdentifier,
   type IdpClient,
   type IdpSession,
+  type IdpUser,
 } from "./idp/idp.types.js";
 import { UserMirrorService } from "./user-mirror.service.js";
+import { describeSyncFailure } from "./sync-failure.js";
 import { SmsBudgetService } from "./sms-budget/sms-budget.service.js";
 import { SmsUnconfirmedCounter } from "./sms-unconfirmed-counter.js";
 import {
@@ -57,6 +59,7 @@ import {
   type RefreshOutcome,
 } from "./session/session.service.js";
 import { attemptAll } from "./session/subject-revocation.js";
+import { SignInPhone } from "./phone/sign-in-phone.js";
 
 type Db = DrizzleHandle["db"];
 
@@ -97,6 +100,17 @@ export type SessionAcceptor<T> = (
 export type CredentialStepFacts = {
   readonly subjectRevokedAt?: Date;
 };
+
+/**
+ * What the password step came to (003 EARS-5): `established` — the acceptor's
+ * answer; `email_unconfirmed` — the password is correct, but an account signs in
+ * only once its e-mail is confirmed, so no session was handed out and the step
+ * goes on by a code to `email`; `rejected` — every failure alike (EARS-16).
+ */
+export type PasswordStepOutcome<T> =
+  | { outcome: "established"; result: T }
+  | { outcome: "email_unconfirmed"; sub: string; email: string }
+  | { outcome: "rejected" };
 
 export const GENERIC_THROTTLED = "too many requests, please try again later";
 
@@ -164,6 +178,7 @@ export class AuthService {
     private readonly mirror: UserMirrorService,
     private readonly sessions: SessionService,
     private readonly smsBudget: SmsBudgetService,
+    private readonly phones: SignInPhone,
   ) {}
 
   /** 003 EARS-56: SMS requests for a phone that is not a confirmed account phone. */
@@ -172,15 +187,20 @@ export class AuthService {
   /**
    * EARS-5: the password check. Delegates the credential check to the IdP
    * port and hands the checked session to `accept` — the sign-in host (003
-   * EARS-5 amended, EARS-69) accepts it into its shared record. Returns `null`
-   * for every failure — unknown identifier and wrong password are
+   * EARS-5 amended, EARS-69) accepts it into its shared record. Every failure
+   * is `rejected` — unknown identifier and wrong password are
    * indistinguishable (EARS-16) — with the EARS-18 ledger rows.
+   *
+   * A session requires a confirmed e-mail, and this is where the password step
+   * holds that rule: the state is read at the IdP by the checked subject, not
+   * from the mirror, which can lag. Not confirmed ⇒ the checked session ends and
+   * the outcome names the address the code goes to; not readable ⇒ 503.
    */
   async passwordStep<T>(
     identifier: string,
     password: string,
     accept: SessionAcceptor<T>,
-  ): Promise<T | null> {
+  ): Promise<PasswordStepOutcome<T>> {
     const result = await this.idp.passwordLogin(identifier, password);
 
     if (result.outcome === "rejected") {
@@ -191,16 +211,103 @@ export class AuthService {
         identifier,
         reason: "wrong_password",
       });
-      return null;
+      return { outcome: "rejected" };
     }
 
-    const established = await accept(result.session);
+    const { session } = result;
+    const { sub } = session;
+    let revokedAt: Date | null = null;
+    try {
+      const user = await this.readForSignIn(sub);
+      if (!user.emailVerified) {
+        // A phone taken off earlier that the IdP still holds goes first: the
+        // code step keeps the phone of whoever proves the password here.
+        if (user.phoneVerified && (await this.phones.alreadyTakenOff(sub)))
+          await this.removeSignInPhone(sub);
+        await this.idp.terminateSession(session);
+        return { outcome: "email_unconfirmed", sub, email: user.email };
+      }
+      if (user.phoneVerified && (await this.phones.confirmationUnfinished(sub)))
+        revokedAt = await this.finishFirstConfirmation(sub);
+    } catch (err) {
+      await this.idp.terminateSession(session);
+      throw err;
+    }
+    const established = await accept(
+      session,
+      revokedAt ? { subjectRevokedAt: revokedAt } : undefined,
+    );
     await this.audit.record({
       type: "LoginSucceeded",
-      sub: result.session.sub,
+      sub,
       method: "password",
     });
-    return established;
+    return { outcome: "established", result: established };
+  }
+
+  /** The IdP user behind a checked session, or 503: an unread state admits nobody. */
+  private async readForSignIn(
+    sub: string,
+  ): Promise<IdpUser & { email: string }> {
+    let user: IdpUser | null = null;
+    let failure = "no such user or no address";
+    try {
+      user = await this.idp.getUserOrThrow(sub);
+    } catch (err) {
+      failure = describeSyncFailure(err);
+    }
+    if (user?.email) return { ...user, email: user.email };
+    this.logger.error(
+      `003 EARS-5: the e-mail state of Zitadel user ${sub} could not be read; no session was issued: ${failure}`,
+    );
+    throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
+  }
+
+  /** 003 EARS-35/41: take the sign-in phone off, or 503 ({@link SignInPhone.remove} logs why). */
+  private async removeSignInPhone(sub: string): Promise<void> {
+    try {
+      await this.phones.remove(sub);
+    } catch {
+      throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
+    }
+  }
+
+  /**
+   * 003 EARS-35/41: what the first confirmation of an e-mail does to the account
+   * once the IdP holds the address confirmed. Every earlier session ends; the
+   * sign-in phone goes, unless `keepPhone` says the person proved the current
+   * password; and only then does the mirror hold the address confirmed, with the
+   * one `auth.account.verified` row. A phone that could not be removed therefore
+   * leaves the mirror unconfirmed: until a later sign-in step finishes this
+   * ({@link SignInPhone.confirmationUnfinished}), that phone signs nobody in.
+   *
+   * Revocation comes first and a failure of it stops nothing (#4883). Answers
+   * the revocation instant for {@link CredentialStepFacts}.
+   */
+  private async finishFirstConfirmation(
+    sub: string,
+    { keepPhone = false } = {},
+  ): Promise<Date | null> {
+    let revokedAt: Date | null = null;
+    await attemptAll([
+      async () => {
+        revokedAt = await this.sessions.revokeAllBeforeVerification(sub);
+      },
+      async () => {
+        if (!keepPhone) await this.removeSignInPhone(sub);
+        await this.recordConfirmedEmail(sub);
+      },
+    ]);
+    return revokedAt;
+  }
+
+  private async recordConfirmedEmail(sub: string): Promise<void> {
+    await this.mirror.markEmailVerified(sub);
+    await this.audit.record({
+      type: "IdentifierVerified",
+      sub,
+      channel: "email",
+    });
   }
 
   /**
@@ -324,8 +431,9 @@ export class AuthService {
       const outcome = await this.idp.requestSmsOtp(req.identifier);
       // 003 EARS-56: a phone no account holds confirmed (EARS-58) is counted
       // and logged masked; no code was issued, so no ledger row (EARS-18).
-      // `failed` (a provider fault) likewise issued nothing. The response is
-      // the same `otp_sent` either way (EARS-16).
+      // `email_unverified` (a phone signs nobody in before the e-mail of its
+      // account is confirmed) and `failed` (a provider fault) likewise issued
+      // nothing. The response is the same `otp_sent` either way (EARS-16).
       if (outcome === "unconfirmed") {
         this.unconfirmedPhones.record("signin", req.identifier);
       }
@@ -345,11 +453,13 @@ export class AuthService {
    * EARS-6/7 step 2: verify a passwordless login code, handing the checked
    * session to `accept` (see {@link passwordStep}). `null` for every failure
    * (unknown identifier, wrong/expired code), so the caller answers with the
-   * same generic 401 (EARS-16).
+   * same generic 401 (EARS-16). `warm` is the host's proof that this browser
+   * gave the account's password on this form (EARS-39); an e-mail code only.
    */
   async otpStep<T>(
     req: OtpVerify,
     accept: SessionAcceptor<T>,
+    warm?: { keepPasswordOf: string },
   ): Promise<T | null> {
     if (req.channel === "email") {
       // 003 EARS-41: the login code step and the registration step share one
@@ -359,6 +469,7 @@ export class AuthService {
         req.code,
         undefined,
         accept,
+        warm,
       );
       if (!accepted) {
         await this.audit.record({
@@ -396,10 +507,13 @@ export class AuthService {
   /**
    * 003 EARS-41: the one email-code submission behind `/login/otp` (email) and
    * `/verify`. The IdP adapter picks the check by account state and handles the
-   * pre-verification password; this method owns the BFF half — the mirror flip
-   * and its single `auth.account.verified` row, revoking every prior session of
-   * a just-verified account (as on reset, EARS-12), the session, and the
-   * registration consent recorded only after the code is accepted (EARS-23).
+   * pre-verification password; this method owns the BFF half — what the first
+   * confirmation does to the account ({@link finishFirstConfirmation}), the
+   * session, and the registration consent recorded only after the code is
+   * accepted (EARS-23). `warm` names the account whose current password this
+   * browser proved, by creating the account or by the password step; it keeps
+   * the password and the phone. The in-tab registration password alone is typed
+   * now, not proven, and keeps neither.
    * `null` for every failure (EARS-16); the caller writes its failure row.
    */
   private async acceptEmailCode<T>(
@@ -412,8 +526,7 @@ export class AuthService {
     const issued = issuedCode(code);
     if (issued === null) return null;
     // 003 EARS-41: the in-tab password (classic warm step) or the sign-in
-    // host's form-state proof that this browser created the account (host warm
-    // step); neither => the cold step.
+    // host's form-state proof (host warm step); neither => the cold step.
     const result = await this.idp.submitEmailCode(
       identifier,
       issued,
@@ -421,26 +534,19 @@ export class AuthService {
     );
     if (!result) return null;
     let revokedAt: Date | null = null;
-    if (result.verifiedNow) {
-      // Every session from before the first verification ends here, also when
-      // the adapter issues no new one (fail-closed, EARS-41). First, so that a
-      // failed mirror or audit write cannot skip it; those two are attempted
-      // even if it fails (#4883).
-      await attemptAll([
-        async () => {
-          revokedAt = await this.sessions.revokeAllBeforeVerification(
-            result.sub,
-          );
-        },
-        async () => {
-          await this.mirror.markEmailVerified(result.sub);
-          await this.audit.record({
-            type: "IdentifierVerified",
-            sub: result.sub,
-            channel: "email",
-          });
-        },
-      ]);
+    try {
+      // Also when the adapter issues no new session (fail-closed, EARS-41).
+      if (
+        result.verifiedNow ||
+        (await this.phones.confirmationUnfinished(result.sub))
+      )
+        revokedAt = await this.finishFirstConfirmation(result.sub, {
+          keepPhone:
+            result.verifiedNow && warm?.keepPasswordOf === result.sub,
+        });
+    } catch (err) {
+      if (result.session) await this.idp.terminateSession(result.session);
+      throw err;
     }
     if (result.unanswered)
       throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
@@ -588,10 +694,12 @@ export class AuthService {
   /**
    * EARS-12: complete a password reset. The IdP sets the new password against
    * the reset code and returns a checked session; every PRIOR session of the
-   * subject is revoked (global force-logout, `PasswordResetCompleted`), the
-   * email flipped verified, and the checked session handed to `accept` (see
-   * {@link passwordStep}). When the IdP accepts the password but gives no
-   * session, the prior sessions end all the same and the answer is 503 (#4883). A bad/expired code or unknown identifier is the same
+   * subject is revoked (global force-logout, `PasswordResetCompleted`) and the
+   * checked session handed to `accept` (see {@link passwordStep}). A reset that
+   * is the first confirmation of the e-mail (EARS-35) leaves the account the new
+   * password only: the sign-in phone goes and the address becomes confirmed, or
+   * the answer is 503. When the IdP accepts the password but gives no
+   * session, all of that happens all the same and the answer is 503 (#4883). A bad/expired code or unknown identifier is the same
    * generic 400 (EARS-16), its reason only in the ledger (F6).
    */
   async resetCompleteStep<T>(
@@ -631,23 +739,29 @@ export class AuthService {
     // audit) BEFORE minting the new one, so the credential change leaves no stale
     // session behind and the fresh session is the only survivor.
     const revokedAt = await this.sessions.revokeAllForSub(reset.sub);
-    const { session } = reset;
-    if (!session) throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
-    // 003 EARS-35: verify only after the reset code succeeds, but before the
-    // OIDC exchange; an unverified account cannot complete that exchange. An
-    // SMS reset code is issued only to an account whose email is already
-    // verified (EARS-53), so on that path the flip is an idempotent no-op and
-    // the completion's identifier — attacker-chosen, and resolving to the same
-    // per-user code either way — never decides it.
-    const emailFlipped = await this.idp.markEmailVerified(session.sub);
-    if (emailFlipped) {
-      await this.mirror.markEmailVerified(session.sub);
-      await this.audit.record({
-        type: "IdentifierVerified",
-        sub: session.sub,
-        channel: "email",
-      });
+    const { session, sub } = reset;
+    // 003 EARS-35: only after the reset code succeeded, and before the session
+    // goes out. An SMS reset code is issued only to an account whose email is
+    // already verified (EARS-53), so it never makes a first confirmation,
+    // whichever identifier the completion names.
+    try {
+      if (
+        !reset.emailWasVerified ||
+        (await this.phones.confirmationUnfinished(sub))
+      ) {
+        // Both are attempted: an address the IdP holds confirmed is what makes
+        // an owed phone removal visible to the next sign-in step.
+        await attemptAll([
+          () => this.removeSignInPhone(sub),
+          () => this.confirmEmailAtIdp(sub),
+        ]);
+        await this.recordConfirmedEmail(sub);
+      }
+    } catch (err) {
+      if (session) await this.idp.terminateSession(session);
+      throw err;
     }
+    if (!session) throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
     // Mint the fresh session on the identical login convergence point (EARS-8).
     const established = await accept(
       session,
@@ -662,6 +776,17 @@ export class AuthService {
       method: "password",
     });
     return established;
+  }
+
+  /** EARS-35: the IdP holds the address confirmed after this, or 503. */
+  private async confirmEmailAtIdp(sub: string): Promise<void> {
+    if (await this.idp.markEmailVerified(sub)) return;
+    // `false` says «confirmed already» and «could not» alike.
+    if ((await this.readForSignIn(sub)).emailVerified) return;
+    this.logger.error(
+      `003 EARS-35: the e-mail of Zitadel user ${sub} could not be confirmed after a completed password reset; no session was issued`,
+    );
+    throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
   }
 
   /**

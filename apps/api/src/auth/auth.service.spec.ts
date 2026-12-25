@@ -30,6 +30,8 @@ import { SyntheticSuppression } from "../mailer/synthetic-suppression.js";
 import { SmsBudgetService } from "./sms-budget/sms-budget.service.js";
 import { DEFAULT_SMS_BUDGET_THRESHOLDS } from "./sms-budget/sms-budget.types.js";
 import { SmsUnconfirmedCounter } from "./sms-unconfirmed-counter.js";
+import { InMemoryPhoneMirror } from "./phone/phone-mirror.js";
+import { SignInPhone } from "./phone/sign-in-phone.js";
 
 // AuthService.register error taxonomy (no DB). Registration is email-primary
 // (#202): the creation schema rejects baseline-violating passwords at the DTO
@@ -38,6 +40,10 @@ import { SmsUnconfirmedCounter } from "./sms-unconfirmed-counter.js";
 //   - IdpPasswordPolicyError    → generic 422 "weak password"   (#147)
 //   - IdpInvalidArgumentError   → generic 400 (deterministic 4xx) (#202)
 //   - IdpUnavailableError       → 503 "unavailable" (5xx/net)      (#202)
+
+/** The sign-in phones of accounts the mirror does not hold: none is ever owed a removal. */
+const noPhones = (idp: unknown, audit: InMemoryAuthAuditLog) =>
+  new SignInPhone(idp as IdpClient, new InMemoryPhoneMirror(), audit);
 
 /** Minimal IdpClient whose createUser always rejects with `err`; anything else throws if hit. */
 function createUserRejectingIdp(err: Error): IdpClient {
@@ -74,6 +80,7 @@ function buildService(idp: IdpClient): AuthService {
     {} as never,
     {} as never,
     {} as never,
+    {} as never, // phones — unused
   );
 }
 
@@ -171,6 +178,7 @@ describe("FakeIdpClient.createUser — no-email parity with real Zitadel (#202)"
       {} as never,
       {} as never,
       {} as never,
+      {} as never, // phones — unused
     );
 
     const res = await service.register({
@@ -264,6 +272,7 @@ function buildRegisterService(opts: {
     {} as never,
     {} as never,
     {} as never,
+    {} as never, // phones — unused
   );
 }
 
@@ -443,6 +452,7 @@ describe("AuthService.resetCompleteStep — auto-login (#221, EARS-12)", () => {
       { markEmailVerified: () => Promise.resolve() } as never,
       sessions,
       {} as never, // smsBudget — unused on the reset path
+      noPhones(idp, audit),
     );
     return {
       service,
@@ -602,6 +612,7 @@ describe("AuthService.resendEmailVerification — enumeration-safe (#319, EARS-2
       {} as never, // mirror — unused on the resend path
       {} as never, // sessions — unused on the resend path
       {} as never, // smsBudget — unused on the resend path
+      {} as never, // phones — unused
     );
   }
 
@@ -720,6 +731,7 @@ describe("AuthService.requestLoginOtp — SMS synthetic-send suppression (003 EA
       {} as never, // mirror — unused
       {} as never, // sessions — unused
       allowingBudget, // smsBudget — always allows here
+      {} as never, // phones — unused
     );
   }
 
@@ -794,6 +806,7 @@ describe("AuthService — reason-coded auth-failure observability (#1112)", () =
       mirror as never,
       sessions as never,
       {} as never, // smsBudget — unused
+      noPhones(idp, audit),
     );
   }
 
@@ -894,6 +907,7 @@ describe("AuthService code submission — six-digit codes (#1109, #2636, EARS-3/
       mirror as never, // mirror — unused on a failed submission
       {} as never, // sessions — unused
       {} as never, // smsBudget — unused
+      noPhones(idp, new InMemoryAuthAuditLog()),
     );
   }
 
@@ -974,6 +988,7 @@ describe("AuthService.requestLoginOtp — email unverified out-of-band recovery 
       {} as never, // mirror — unused on this path
       {} as never, // sessions — unused
       {} as never, // smsBudget — unused on the email path
+      {} as never, // phones — unused
     );
   }
 
@@ -1190,6 +1205,7 @@ describe("AuthService.resetCompleteStep — proof-of-mailbox email verify (003 E
       mirror as never,
       sessions,
       {} as never, // smsBudget — unused
+      noPhones(idp, audit),
     );
     return {
       service,
@@ -1392,6 +1408,7 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
       mirror as never,
       sessions,
       {} as never,
+      noPhones(idp, audit),
     );
     const accept = redeemInto(idp as unknown as IdpClient, sessions, "fp");
     return {
@@ -1654,6 +1671,7 @@ describe("AuthService.requestPasswordReset — reset code by SMS (003 EARS-53/56
       {} as never,
       {} as never,
       budget,
+      {} as never, // phones — unused
     );
     const counted = vi
       .spyOn(SmsUnconfirmedCounter.prototype, "record")

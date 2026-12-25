@@ -24,7 +24,6 @@ import {
   type IdpUserChange,
   type PasswordLoginResult,
   type RevalidateAdminAuthorityInput,
-  type SmsResetOutcome,
   type SmsSendOutcome,
   type TotpRegistration,
 } from "./idp.types.js";
@@ -425,7 +424,7 @@ export class FakeIdpClient implements IdpClient {
   ): Promise<PasswordLoginResult> {
     const record =
       this.byEmail.get(normalizeSignInIdentifier(identifier)) ??
-      this.confirmedPhoneRecord(identifier);
+      this.phoneAccountRecord(identifier);
 
     // Unknown identifier and wrong password are indistinguishable (EARS-16); a
     // failed check is tallied, and never locks (003 EARS-15: lockout off).
@@ -909,11 +908,7 @@ export class FakeIdpClient implements IdpClient {
     return this.totpSecrets.get(sub)?.secret;
   }
 
-  /**
-   * 003 EARS-58 parity: a phone identifier names an account only while that
-   * account holds the phone verified — the rule the real adapter applies
-   * through the mirror's confirmed phone.
-   */
+  /** 003 EARS-58 parity: the account that holds `phone` verified. */
   private confirmedPhoneRecord(phone: string): FakeRecord | undefined {
     for (const record of this.bySub.values()) {
       if (record.phone === phone && record.phoneVerified) return record;
@@ -921,10 +916,20 @@ export class FakeIdpClient implements IdpClient {
     return undefined;
   }
 
+  /**
+   * 003 EARS-5/7/58 parity: a phone names an account for signing in only while
+   * that account also holds its e-mail verified, the rule the real adapter
+   * applies to a password, an SMS code and a reset.
+   */
+  private phoneAccountRecord(phone: string): FakeRecord | undefined {
+    const record = this.confirmedPhoneRecord(phone);
+    return record?.emailVerified ? record : undefined;
+  }
+
   private findByIdentifier(identifier: string): FakeRecord | undefined {
     return (
       this.byEmail.get(identifier.toLowerCase()) ??
-      this.confirmedPhoneRecord(identifier)
+      this.phoneAccountRecord(identifier)
     );
   }
 
@@ -1072,7 +1077,12 @@ export class FakeIdpClient implements IdpClient {
     // EARS-18 ledger row, the EARS-56 counter), never a response (EARS-7/16).
     this.smsSends++;
     const record = this.findByIdentifier(identifier);
-    if (!record) return Promise.resolve("unconfirmed");
+    if (!record)
+      return Promise.resolve(
+        this.confirmedPhoneRecord(identifier)
+          ? "email_unverified"
+          : "unconfirmed",
+      );
     this.smsOtpChallenges.add(record.sub);
     this.logSmsRequested(record.sub, "login-code-sms.v1");
     return Promise.resolve("sent");
@@ -1119,7 +1129,7 @@ export class FakeIdpClient implements IdpClient {
   async requestPasswordReset(identifier: string): Promise<void> {
     const record =
       this.byEmail.get(identifier.toLowerCase()) ??
-      this.confirmedPhoneRecord(identifier);
+      this.phoneAccountRecord(identifier);
     // A code is issued only for an existing identifier, but the resolution is
     // identical either way — an unknown identifier is a silent no-op, never a
     // throw, so the caller's response stays enumeration-safe (EARS-11/16).
@@ -1141,7 +1151,7 @@ export class FakeIdpClient implements IdpClient {
     }
   }
 
-  requestSmsPasswordReset(phone: string): Promise<SmsResetOutcome> {
+  requestSmsPasswordReset(phone: string): Promise<SmsSendOutcome> {
     // 003 EARS-53 parity: only a phone an account holds verified, on an account
     // whose email is verified, is texted the reset code (the real adapter
     // re-reads the IdP user before the send). The code stays inside the "IdP"
@@ -1167,7 +1177,7 @@ export class FakeIdpClient implements IdpClient {
   ): Promise<PasswordResetSubmission | null> {
     const record =
       this.byEmail.get(identifier.toLowerCase()) ??
-      this.confirmedPhoneRecord(identifier);
+      this.phoneAccountRecord(identifier);
     // Unknown identifier and invalid/expired code are indistinguishable (EARS-16).
     if (!record) return Promise.resolve(null);
     const expected = this.resetCodes.get(record.sub);
@@ -1182,6 +1192,7 @@ export class FakeIdpClient implements IdpClient {
     // which likewise mints a post-reset session only after the password is set.
     return Promise.resolve({
       sub: record.sub,
+      emailWasVerified: record.emailVerified,
       session: this.checkedSession(record.sub),
     });
   }

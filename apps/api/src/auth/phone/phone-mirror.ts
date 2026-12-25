@@ -9,6 +9,7 @@ type Db = DrizzleHandle["db"];
 /** The account columns the phone confirmation reads (003 EARS-47/48). */
 export interface PhoneAccount {
   email: string | null;
+  emailVerified: boolean;
   phone: string | null;
   phoneVerified: boolean;
 }
@@ -43,6 +44,7 @@ export class DrizzlePhoneMirror implements PhoneMirror {
     const [row] = await this.db
       .select({
         email: users.email,
+        emailVerified: users.emailVerified,
         phone: users.phone,
         phoneVerified: users.phoneVerified,
       })

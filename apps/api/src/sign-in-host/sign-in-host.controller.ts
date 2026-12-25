@@ -20,6 +20,7 @@ import type {
   PasswordResetResponse,
   RegisterResponse,
   SignInHostEntryResponse,
+  SignInHostLoginResponse,
   SignInHostStepResponse,
   VerifyResendResponse,
 } from "@ds/schemas";
@@ -84,8 +85,9 @@ interface HostHeaders {
 }
 
 /**
- * 003 EARS-24/41 — the host's warm proof as the code step's argument: the
- * account this browser's form state recorded as created by its registration.
+ * 003 EARS-24/39/41 — the host's warm proof as the code step's argument: the
+ * account whose password this browser's form state recorded as proven, by its
+ * registration or by its password step.
  */
 const warmProof = (
   sub: string | undefined,
@@ -169,6 +171,13 @@ export class SignInHostController {
    * EARS-5 (amended) — the password step on the host: rate-limited, the
    * password-login door, timing-equalized (EARS-16) and captcha-challenged
    * after N failures (EARS-17).
+   *
+   * A correct password on an account whose e-mail is not confirmed opens no
+   * session: a code goes to that address and the form continues on its code
+   * step (`login/otp`), which finds in the form state that the password was
+   * proven here (EARS-39). That answer sends mail, so it takes a unit of the
+   * sending doors' per-IP window besides this door's own units, gives none of
+   * them back, and counts towards the captcha like a failure (EARS-13/17).
    */
   @Post("login")
   @Public()
@@ -189,24 +198,31 @@ export class SignInHostController {
     @Ip() ip: string,
     @ConsumedIpWindow() consumedIpWindow: number | undefined,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<SignInHostStepResponse> {
+  ): Promise<SignInHostLoginResponse> {
     const h = readHeaders(headers);
     const form = await this.checkForm(h, dto);
     const req = hostRequest(h, ip);
-    const result = await this.auth.passwordStep(
+    const step = await this.auth.passwordStep(
       dto.identifier,
       dto.password,
       this.host.acceptInto(form, req, RECORD_COOKIE_NAME),
     );
-    if (!result) {
-      this.loginChallenge.recordFailure(ip);
+    if (step.outcome !== "established") this.loginChallenge.recordFailure(ip);
+    if (step.outcome === "rejected")
       throw new UnauthorizedException(GENERIC_LOGIN_FAILURE);
+    if (step.outcome === "email_unconfirmed") {
+      const { sub, email } = step;
+      const sending = await this.rateLimit.consume({ ip, door: "sending" });
+      if (!sending.allowed) refuseThrottled(sending.refusal, reply);
+      await this.host.recordRegistration(form, { sub, email });
+      await this.auth.resendEmailVerification(email);
+      return { status: "otp_sent", identifier: email };
     }
     this.loginChallenge.reset(ip);
     await this.rateLimit.reset({ ip, identifier: dto.identifier });
     await this.rateLimit.refundIpUnit(ip, consumedIpWindow);
-    setCookies(reply, result.setCookies);
-    return { status: "redirect", url: result.url };
+    setCookies(reply, step.result.setCookies);
+    return { status: "redirect", url: step.result.url };
   }
 
   /** EARS-6/7 step 1 on the host — sends a code, mints nothing; `POST /v1/auth/login/otp/request`'s guards. */
@@ -297,8 +313,10 @@ export class SignInHostController {
     const result = await this.auth.otpStep(
       { identifier: dto.identifier, code: dto.code, channel: dto.channel },
       this.host.acceptInto(form, hostRequest(h, ip), RECORD_COOKIE_NAME),
+      warmProof(this.host.warmRegistration(form, dto.identifier)),
     );
     if (!result) throw new UnauthorizedException(GENERIC_LOGIN_FAILURE);
+    await this.host.spendRegistration(form);
     await this.rateLimit.reset({ ip, identifier: dto.identifier });
     await this.rateLimit.refundIpUnit(ip, consumedIpWindow);
     setCookies(reply, result.setCookies);

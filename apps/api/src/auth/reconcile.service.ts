@@ -272,11 +272,12 @@ export class ReconcileService {
       return;
     }
     if (!hasIdentifier(user)) return;
+    const row = pass.rows.get(sub);
     let changedIdentityFields: string[];
     try {
       ({ changedIdentityFields } = await this.mirror.upsertIfUnchanged(
-        toMirror(user),
-        pass.rows.get(sub),
+        toMirror(user, row),
+        row,
       ));
     } catch (err) {
       // `users.email` is unique and Zitadel's is not: no retry can mirror a
@@ -322,7 +323,7 @@ function isInStep(user: IdpUser, { rows, holders }: Pass): boolean {
   if (!hasIdentifier(user)) return true;
   const row = rows.get(user.sub);
   return user.active
-    ? holders.has(user.sub) && !needsMirrorWrite(row, toMirror(user))
+    ? holders.has(user.sub) && !needsMirrorWrite(row, toMirror(user, row))
     : isGone(row);
 }
 
@@ -342,7 +343,19 @@ function assertAllRead(pass: Pass): void {
   );
 }
 
-function toMirror(user: IdpUser): MirrorUpsert {
+/**
+ * What the sync writes of an IdP user onto its `row`. An account whose e-mail
+ * the mirror does not hold confirmed gets no phone and no confirmation from the
+ * sync while the IdP holds a confirmed phone for it: whether that phone stays is
+ * decided by the sign-in step that confirms the e-mail (003 EARS-35/41), and
+ * the row says until then that the step is owed.
+ */
+function toMirror(
+  user: IdpUser,
+  row: MirrorIdentity | undefined,
+): MirrorUpsert {
+  if (row && !row.emailVerified && user.phoneVerified)
+    return { zitadelSub: user.sub, email: user.email };
   return {
     zitadelSub: user.sub,
     email: user.email,

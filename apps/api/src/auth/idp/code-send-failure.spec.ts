@@ -92,7 +92,10 @@ function client(setup: Setup): ZitadelIdpClient {
       serviceToken: "service-token-value",
       mailer: setup.mailer ?? new FakeMailer(),
       fetchImpl,
-      confirmedPhones: { subjectFor: setup.phone ?? (async () => SUB) },
+      confirmedPhones: {
+        accountFor:
+          setup.phone ?? (async () => ({ sub: SUB, emailVerified: true })),
+      },
       registeredEmails: setup.mirror && { subjectFor: setup.mirror },
     },
     setup.store ?? new InMemoryOtpChallengeStore(),

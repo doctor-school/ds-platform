@@ -130,6 +130,10 @@ describe("#4883 sign-in with an outside call that never answers", () => {
       mirror as never,
       sessions as never,
       {} as never,
+      {
+        remove: vi.fn().mockResolvedValue(undefined),
+        confirmationUnfinished: vi.fn().mockResolvedValue(false),
+      } as never,
     );
     const accept = vi.fn(() => Promise.resolve("accepted"));
 

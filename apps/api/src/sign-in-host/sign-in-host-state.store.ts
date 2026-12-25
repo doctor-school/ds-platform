@@ -11,7 +11,8 @@ import { openAtRest, sealAtRest } from "../common/crypto/at-rest.js";
  *   posts back, the storefront the auth request's `client_id` selected (the
  *   EARS-66 return target for a later stale request — never a URL parameter),
  *   the auth request this form answers, the entry intent spent for it, and the
- *   registration this browser created for it (the EARS-24/41 warm proof).
+ *   account whose password this browser proved on it (the EARS-24/39/41 warm
+ *   proof).
  * - **entry intents**, keyed by their opaque id (the authorize `login_hint`):
  *   `{door, method?, handoff?, eventTarget?, client_id}`, readable at most
  *   once. The writer is the storefront entry's transaction (EARS-71); it is
@@ -57,11 +58,12 @@ export interface StorefrontTransaction {
 }
 
 /**
- * 003 EARS-24/41 — the registration this form's browser just submitted on the
- * host: the account the registration CREATED, its address and the auth request
- * it answered. It is the host's proof that the code step runs in the same
- * browser as the registration (the warm step), standing in for the in-tab
- * password the host's full page loads cannot carry. Never a password.
+ * 003 EARS-24/39/41 — the account whose password this form's browser proved on
+ * the host: by the registration that CREATED it, or by a correct password on an
+ * account whose e-mail is not confirmed yet; with its address and the auth
+ * request it answered. It is the host's proof that the code step runs in the
+ * same browser (the warm step), standing in for the in-tab password the host's
+ * full page loads cannot carry. Never a password.
  */
 export interface FormRegistration {
   readonly sub: string;

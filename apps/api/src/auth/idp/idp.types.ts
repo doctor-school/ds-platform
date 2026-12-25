@@ -222,6 +222,12 @@ export interface CreatedUser {
   verificationCode?: string | undefined;
 }
 
+/** The account a confirmed phone belongs to, and whether its e-mail is confirmed. */
+export interface ConfirmedPhoneAccount {
+  sub: string;
+  emailVerified: boolean;
+}
+
 /**
  * 003 EARS-58: the account that holds `phone` as its CONFIRMED phone (the
  * `users` mirror's `phone` with `phone_verified`), or `null`. Every phone
@@ -230,7 +236,7 @@ export interface CreatedUser {
  * numbers.
  */
 export interface ConfirmedPhoneDirectory {
-  subjectFor(phone: string): Promise<string | null>;
+  accountFor(phone: string): Promise<ConfirmedPhoneAccount | null>;
 }
 
 /**
@@ -267,20 +273,14 @@ export function normalizeSignInIdentifier(identifier: string): string {
 /**
  * The outcome of an SMS send the BFF asked the IdP for (003 EARS-7/53):
  * `sent` — the IdP accepted it; `unconfirmed` — the phone is not a confirmed
- * account phone (EARS-58), nothing was sent, EARS-56 counts it; `failed` — a
- * provider fault, nothing known to be sent. Never reflected to a client.
+ * account phone (EARS-58), nothing was sent, EARS-56 counts it;
+ * `email_unverified` — the phone is a confirmed account phone but the account's
+ * e-mail is not confirmed, so it signs nobody in and nothing was sent; the
+ * number IS confirmed, so EARS-56 does not count it; `failed` — a provider
+ * fault, nothing known to be sent. Never reflected to a client.
  */
-export type SmsSendOutcome = "sent" | "unconfirmed" | "failed";
-
-/**
- * The outcome of an SMS password-reset send (003 EARS-53): an
- * {@link SmsSendOutcome}, plus `email_unverified` — the phone is a confirmed
- * account phone but the account's email is not verified, so nothing was sent
- * (EARS-35 holds by construction: an SMS reset code exists only for an
- * account whose email is verified). The number IS confirmed, so EARS-56 does
- * not count it. Never reflected to a client.
- */
-export type SmsResetOutcome = SmsSendOutcome | "email_unverified";
+export type SmsSendOutcome =
+  "sent" | "unconfirmed" | "email_unverified" | "failed";
 
 /** 047 — one user's grant on this project: its id and role keys. */
 export interface IdpProjectGrant {
@@ -446,6 +446,11 @@ export interface EmailCodeSubmission {
  */
 export interface PasswordResetSubmission {
   sub: string;
+  /**
+   * Whether the account's e-mail was confirmed before this reset. When it was
+   * not, the reset is its first confirmation (003 EARS-35).
+   */
+  emailWasVerified: boolean;
   session: IdpSession | null;
 }
 
@@ -662,6 +667,8 @@ export interface IdpClient {
    * sync, which decides a mirror write or a soft-delete by the answer. Unlike
    * {@link getUser}, `null` means only that the IdP itself says the user does not
    * exist; every other failure throws, so it can never be read as a deleted user.
+   * The password step (003 EARS-5) and the phone identifiers (EARS-58) read the
+   * confirmed e-mail and phone through it for the same reason.
    */
   getUserOrThrow(sub: string): Promise<IdpUser | null>;
   /**
@@ -806,7 +813,7 @@ export interface IdpClient {
    * `failed` for a provider fault, `sent` when the IdP accepted the send — a
    * server-side decision only.
    */
-  requestSmsPasswordReset(phone: string): Promise<SmsResetOutcome>;
+  requestSmsPasswordReset(phone: string): Promise<SmsSendOutcome>;
   /**
    * EARS-12: set a new password using a reset code and, on success, return the
    * subject with a

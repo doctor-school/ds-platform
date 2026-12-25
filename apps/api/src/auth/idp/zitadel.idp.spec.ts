@@ -111,9 +111,10 @@ function confirmedPhones(
   const lookups: string[] = [];
   return {
     lookups,
-    subjectFor: (phone: string) => {
+    accountFor: (phone: string) => {
       lookups.push(phone);
-      return Promise.resolve(map[phone] ?? null);
+      const sub = map[phone];
+      return Promise.resolve(sub ? { sub, emailVerified: true } : null);
     },
   };
 }

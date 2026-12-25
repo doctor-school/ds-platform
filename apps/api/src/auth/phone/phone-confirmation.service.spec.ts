@@ -45,7 +45,12 @@ function setup(opts: { suppress?: boolean } = {}) {
     [OTHER, "b@example.test"],
   ] as const) {
     idp.seedUser({ sub, email });
-    mirror.accounts.set(sub, { email, phone: null, phoneVerified: false });
+    mirror.accounts.set(sub, {
+      email,
+      emailVerified: true,
+      phone: null,
+      phoneVerified: false,
+    });
   }
   const confirmOn = (sub: string, phone: string) => {
     idp.attachPhone(sub, phone);

@@ -21,7 +21,8 @@ async function cacheControl(path: string): Promise<string | undefined> {
 
 describe("the cache of the 3D model page (053)", () => {
   it("EARS-10: every file with a hash in its name is cached for good", async () => {
-    expect(files).toHaveLength(11);
+    // The model, its two posters and the shadows of the nine places.
+    expect(files).toHaveLength(12);
     for (const file of files)
       expect(await cacheControl(`/model/${file}`)).toBe(
         "public, max-age=31536000, immutable",

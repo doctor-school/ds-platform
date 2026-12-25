@@ -1025,9 +1025,10 @@
         "packages/product-model/src/ui/view-switcher.tsx",
         "packages/product-model/src/ui/model-story.tsx"
       ],
-      "states": ["whole", "case", "role", "place"],
+      "states": ["whole", "case", "role", "place", "text"],
       "approvalProvenance": [
-        "https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8034223969"
+        "https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8034223969",
+        "https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8059765809"
       ]
     }
   }

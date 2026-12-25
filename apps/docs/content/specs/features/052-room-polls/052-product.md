@@ -88,4 +88,4 @@ Questions to the lecturer, chat history and presence check-ins ([#4577](https://
 
 ## Open questions
 
-- **The look of the poll.** Its place in the room on desktop and phone and the form of the chart are the owner's pick on a canvas, before the screens are built.
+None. The look is the owner's pick of 2026-12-24 ([#5026](https://github.com/doctor-school/ds-platform/issues/5026)): a tab of the room on desktop and phone, and a bar under each option for the results.

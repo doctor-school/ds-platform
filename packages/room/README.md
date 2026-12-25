@@ -38,6 +38,31 @@ composition); `@ds/design-system` owns the PIXELS. A room layout that needs an
 arbitrary Tailwind value belongs in the DS primitive, which is the single layer
 exempt from that gate.
 
+## The poll
+
+Feature 052 (`apps/docs/content/specs/features/052-room-polls/`), one path for both
+storefronts:
+
+- `src/model/room-poll-model.ts` — what the room knows of its polls: a reducer over
+  reads, messages and the answers to votes, and the rule of when only a read can
+  tell. `src/model/room-poll.ts` — the states of the view and the words for them.
+- `src/ui/room-poll-provider.tsx` — holds that model for the whole life of the room,
+  makes the reads and sends the votes. A tab or a fold unmounts the block, never the
+  choice or a vote on its way.
+- `src/ui/room-poll.tsx` — the block, drawn from props, and the one live region,
+  mounted by the shell with or without a poll.
+
+The room has ONE live connection, and `RoomChat` owns it: a publication of the room
+channel that is neither the presence count nor a chat message goes to
+`useRoomPoll().receive`. `RoomChat` also reports each subscription to that channel to
+`useRoomPoll().channelSubscribed`; at the first one the provider reads the poll again,
+because a change since the entry read reached nobody here. With `config.chat === null`
+the poll works by reads alone.
+
+A poll read that is refused with the proof that the event is over ends the room, as a
+refused heartbeat does (`provesRoomClosed`); any other failed read changes nothing
+outside the poll.
+
 ## Exports
 
 | Subpath          | Contract                                                                                                                                                                                                                   |
@@ -56,5 +81,5 @@ that need `next` and the sibling packages this one may not import — is
 ## Tests
 
 `pnpm --filter @ds/room test` — vitest, jsdom, co-located `src/**/*.test.ts{,x}`.
-Test titles open with `006 EARS-N:` (or `006:` for a non-EARS invariant) per
+Test titles open with `006 EARS-N:` (or `006:` for a non-EARS invariant; `052 EARS-N:` for the poll) per
 ADR-0006 §4 and the `ears-naming` guard.

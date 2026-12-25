@@ -58,6 +58,45 @@ export interface RoomValidationCopy {
   fallback: string;
 }
 
+/** The poll in the room (052 EARS-5, 6, 8, 11). */
+export interface RoomPollCopy {
+  /** The tab label, and the name of the block. */
+  tab: string;
+  /** What the dot of an open poll says; follows the tab label after a comma. */
+  tabOpen: string;
+  /** The line above the tabs and the badge of an open poll. */
+  live: string;
+  closed: string;
+  // The button of the line, by what the tab holds for this viewer.
+  answer: string;
+  showPoll: string;
+  showResults: string;
+  chooseOne: string;
+  chooseMany: string;
+  submit: string;
+  sending: string;
+  retry: string;
+  /** Said before sending: the answer cannot be changed. */
+  finalNote: string;
+  unconfirmed: string;
+  /** Another choice refused; the stored one counts. */
+  refused: string;
+  /** The vote came after the closing. */
+  notCounted: string;
+  accepted: string;
+  notVoted: string;
+  /** A closed poll that nobody answered. */
+  noAnswers: string;
+  ownAnswer: string;
+  /** Several answers only: percents are of voters and may add up to over 100. */
+  percentNote: string;
+  /** Opened again, the viewer's own vote not known yet. */
+  checking: string;
+  resultsLater: string;
+  /** Spoken only, when a closed poll opens again. */
+  reopened: string;
+}
+
 /**
  * The SERIALIZABLE half of the room copy contract — every string the room paints
  * that carries no runtime argument.
@@ -122,6 +161,7 @@ export interface RoomCopyStrings {
   composerPlaceholder: string;
   composerSend: string;
   // Nested groups.
+  poll: RoomPollCopy;
   displayNamePrompt: RoomDisplayNamePromptCopy;
   errors: RoomValidationCopy;
 }
@@ -145,6 +185,12 @@ export interface RoomCopy extends RoomCopyStrings {
   avatarLabel: (name: string) => string;
   /** «N новых сообщений» — the collapsed-chat unread tally. */
   chatUnread: (count: number) => string;
+  /** «Проголосовали 143 человека». */
+  pollVoters: (count: number) => string;
+  /** «Осталось 2:41». */
+  pollTimeLeft: (time: string) => string;
+  /** Spoken only, when a poll opens. */
+  pollOpened: (question: string) => string;
 }
 
 /**
@@ -196,6 +242,30 @@ export const ROOM_COPY_KEYS = [
   "chatDisconnected",
   "composerPlaceholder",
   "composerSend",
+  "poll.tab",
+  "poll.tabOpen",
+  "poll.live",
+  "poll.closed",
+  "poll.answer",
+  "poll.showPoll",
+  "poll.showResults",
+  "poll.chooseOne",
+  "poll.chooseMany",
+  "poll.submit",
+  "poll.sending",
+  "poll.retry",
+  "poll.finalNote",
+  "poll.unconfirmed",
+  "poll.refused",
+  "poll.notCounted",
+  "poll.accepted",
+  "poll.notVoted",
+  "poll.noAnswers",
+  "poll.ownAnswer",
+  "poll.percentNote",
+  "poll.checking",
+  "poll.resultsLater",
+  "poll.reopened",
   "displayNamePrompt.title",
   "displayNamePrompt.description",
   "displayNamePrompt.label",
@@ -217,6 +287,9 @@ export const ROOM_COPY_CALLBACK_KEYS = [
   "programBefore",
   "avatarLabel",
   "chatUnread",
+  "pollVoters",
+  "pollTimeLeft",
+  "pollOpened",
 ] as const;
 
 /** Read a dotted {@link ROOM_COPY_KEYS} path out of a copy object. */

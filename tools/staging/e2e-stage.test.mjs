@@ -1421,7 +1421,7 @@ describe("runE2eStage — the live legs", () => {
     assert.ok(selection);
     assert.equal(
       writes.find(({ file }) => selection === `--test-list=${file}`)?.content,
-      "stage-event-lifecycle.spec.ts\nstage-congress-review.spec.ts\nstage-recording-publish.spec.ts\nstage-feed-post-visibility.spec.ts\nlearning-series.spec.ts\n",
+      "stage-event-lifecycle.spec.ts\nstage-congress-review.spec.ts\nstage-recording-publish.spec.ts\nstage-feed-post-visibility.spec.ts\nstage-room-poll.spec.ts\nlearning-series.spec.ts\n",
     );
     assert.ok(!admin.argv.includes("--pass-with-no-tests"));
     assert.equal(

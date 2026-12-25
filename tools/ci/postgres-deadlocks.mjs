@@ -11,7 +11,18 @@ import { fileURLToPath } from "node:url";
 const ENTRY = /^\S+ \S+ \S+ \[(\d+)\] ([A-Z]+): /;
 const DETAILS = new Set(["DETAIL", "HINT", "CONTEXT", "STATEMENT"]);
 
-const mask = (text) => text.replace(/'(?:[^']|'')*'/g, "'…'");
+/** A comment stays as it is; a literal is masked, a cut one to the end of its text. */
+const mask = (text) =>
+  text.replace(/--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*(?:'|$)/g, (token) =>
+    token.startsWith("'") ? "'…'" : token,
+  );
+
+/** Each statement alone, so that a quote left open in one cannot reach the next. */
+const maskEntry = (entry) =>
+  entry
+    .split(/\n(?=\tProcess \d+: |\S+ \S+ \S+ \[\d+\] )/)
+    .map(mask)
+    .join("\n");
 
 /** One string per deadlock: the error with its DETAIL / HINT / CONTEXT / STATEMENT. */
 export function deadlockEntries(log) {
@@ -37,7 +48,7 @@ export function deadlockEntries(log) {
       current = undefined;
     }
   }
-  return entries.map((lines) => mask(lines.join("\n")).trimEnd());
+  return entries.map((lines) => maskEntry(lines.join("\n")).trimEnd());
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

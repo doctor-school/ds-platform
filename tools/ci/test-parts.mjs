@@ -19,7 +19,13 @@
 // (test time plus about 1 s of imports for an api file), read off a green run's log. A
 // file it does not name counts `defaultSeconds`; a stale name is ignored.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -329,6 +335,7 @@ async function main([mode, tierName, leg]) {
   const results = await Promise.all(
     parts.map(async (part) => {
       const report = path.join(ROOT, `test-part-${tierName}-${part}.json`);
+      rmSync(report, { force: true }); // an earlier local run's report proves nothing
       const { args, env } = runner.command(plan[part], scratch, part, report);
       const prefix = parts.length > 1 ? `[${part}] ` : "";
       const code = await stream(args, { ...envs[part], ...env }, prefix);

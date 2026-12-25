@@ -41,6 +41,33 @@ test("#5048: interleaved lines of another process stay out, two deadlocks give t
   assert.deepEqual(deadlockEntries("nothing here"), []);
 });
 
+test("#5048: an apostrophe in a comment or a cut literal hides no statement and shows no value", () => {
+  for (const first of [
+    "UPDATE a SET b = 1 -- the person's source",
+    "UPDATE a SET b = 1 /* the person's source */",
+    "UPDATE a SET b = 'private cut by the serv",
+  ]) {
+    const [entry] = deadlockEntries(
+      [
+        "2026-12-24 09:00:01.000 UTC [10] ERROR:  deadlock detected",
+        "2026-12-24 09:00:01.000 UTC [10] DETAIL:  Process 10 waits for ShareLock; blocked by process 11.",
+        `\tProcess 10: ${first}`,
+        "\tProcess 11: UPDATE users SET email = 'private@example.test' WHERE id = 1",
+        "2026-12-24 09:00:01.000 UTC [10] HINT:  See server log for query details.",
+        `2026-12-24 09:00:01.000 UTC [10] STATEMENT:  ${first}`,
+      ].join("\n"),
+    );
+    assert.match(entry, /Process 10: UPDATE a SET b = /);
+    assert.match(
+      entry,
+      /Process 11: UPDATE users SET email = '…' WHERE id = 1/,
+    );
+    assert.match(entry, /HINT/);
+    assert.match(entry, /STATEMENT: {2}UPDATE a SET b = /);
+    assert.doesNotMatch(entry, /private/);
+  }
+});
+
 test("#5048: every api-e2e leg prints the deadlocks after a failed test tier", () => {
   const { steps } = parse(
     readFileSync(

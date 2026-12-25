@@ -231,7 +231,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await ledger(sub)).not.toContain("auth.otp.sent");
     });
 
-    it("EARS-41: when the first confirmation comes without the current password, no sign-in method added before it shall survive", async () => {
+    it("EARS-41: when the first confirmation comes without the current password, the account shall keep only what the confirming person set", async () => {
       const { email, sub } = await unconfirmed("code");
       const phone = await withPhone(sub);
       expect(idp.signInMethods(sub)).toEqual(["password", `phone:${phone}`]);

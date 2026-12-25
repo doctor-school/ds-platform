@@ -12,6 +12,7 @@ import {
   type IdpClient,
   type IdpSession,
 } from "../../src/auth/idp/idp.types.js";
+import { LoginChallengePolicy } from "../../src/auth/login-challenge/login-challenge.policy.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { resolveTrustProxy } from "../../src/config/trust-proxy.js";
 import { AppModule } from "../../src/app.module.js";
@@ -277,6 +278,9 @@ export async function hostSignIn(
       opts,
     );
     expect(res.statusCode, res.body).toBe(200);
+    // The code answer counts towards the captcha (EARS-17); a suite signs many
+    // people in from one address.
+    app.get(LoginChallengePolicy, { strict: false }).reset("127.0.0.1");
   }
   return lastHostSession(app);
 }

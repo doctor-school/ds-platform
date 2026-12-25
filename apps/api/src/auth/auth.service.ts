@@ -282,8 +282,8 @@ export class AuthService {
    * leaves the mirror unconfirmed: until a later sign-in step finishes this
    * ({@link SignInPhone.confirmationUnfinished}), that phone signs nobody in.
    *
-   * Revocation comes first and a failure of it stops nothing (#4883). Answers
-   * the revocation instant for {@link CredentialStepFacts}.
+   * Revocation comes first and a failure of it stops nothing (#4883), but is a
+   * 503. Answers the revocation instant for {@link CredentialStepFacts}.
    */
   private async finishFirstConfirmation(
     sub: string,
@@ -292,7 +292,11 @@ export class AuthService {
     let revokedAt: Date | null = null;
     await attemptAll([
       async () => {
-        revokedAt = await this.sessions.revokeAllBeforeVerification(sub);
+        try {
+          revokedAt = await this.sessions.revokeAllBeforeVerification(sub);
+        } catch (err) {
+          throw this.confirmationFailed(sub, err);
+        }
       },
       async () => {
         if (!keepPhone) await this.removeSignInPhone(sub);
@@ -300,6 +304,17 @@ export class AuthService {
       },
     ]);
     return revokedAt;
+  }
+
+  /** 003 EARS-35/41: the earlier sessions could not be ended — logged, then 503. */
+  private confirmationFailed(
+    sub: string,
+    err: unknown,
+  ): ServiceUnavailableException {
+    this.logger.error(
+      `003 EARS-41: the earlier sessions of Zitadel user ${sub} could not be ended at its first e-mail confirmation; no session was issued: ${describeSyncFailure(err)}`,
+    );
+    return new ServiceUnavailableException(GENERIC_UNAVAILABLE);
   }
 
   private async recordConfirmedEmail(sub: string): Promise<void> {
@@ -780,16 +795,24 @@ export class AuthService {
     emailWasVerified,
   }: PasswordResetSubmission): Promise<Date | null> {
     let revokedAt: Date | null = null;
+    let unrevoked: { cause: unknown } | null = null;
+    try {
+      revokedAt = await this.sessions.revokeAllForSub(sub);
+    } catch (cause) {
+      unrevoked = { cause };
+    }
+    const firstConfirmation =
+      !emailWasVerified || (await this.phones.confirmationUnfinished(sub));
     await attemptAll([
       async () => {
-        revokedAt = await this.sessions.revokeAllForSub(sub);
+        if (!unrevoked) return;
+        // On an e-mail confirmed before the reset the failure stays as it is.
+        throw firstConfirmation
+          ? this.confirmationFailed(sub, unrevoked.cause)
+          : unrevoked.cause;
       },
       async () => {
-        if (
-          emailWasVerified &&
-          !(await this.phones.confirmationUnfinished(sub))
-        )
-          return;
+        if (!firstConfirmation) return;
         await attemptAll([
           () => this.removeSignInPhone(sub),
           () => this.confirmEmailAtIdp(sub),

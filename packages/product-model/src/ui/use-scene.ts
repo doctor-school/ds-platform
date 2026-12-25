@@ -162,6 +162,6 @@ function isFree(story: HTMLElement): boolean {
   return !(
     selection &&
     !selection.isCollapsed &&
-    selection.containsNode(story, true)
+    selection.getRangeAt(0).intersectsNode(story)
   );
 }

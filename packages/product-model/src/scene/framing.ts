@@ -520,10 +520,31 @@ export function hasRoom(
   stage: StageSize,
   shown: boolean,
 ): boolean {
-  const air = shown ? 2 : 6;
+  const air = shown ? 0 : 2;
   const inside = within(name, stage, air);
   if (inside.x !== name.x || inside.y !== name.y) return false;
   return taken.every((box) => wayOut(name, box, air).every((by) => by === 0));
+}
+
+/**
+ * The name of a circle, a little up or down from its place if something is in
+ * its way there. `null` when that does not help: then it is left out.
+ */
+export function circleSpot(
+  name: NameBox,
+  taken: readonly Box[],
+  stage: StageSize,
+  shown: boolean,
+): NameBox | null {
+  let spot = name;
+  for (let pass = 0; pass < 4; pass++)
+    for (const box of taken) {
+      const met = overlap(spot, box, AIR);
+      if (met) spot = shifted(spot, 0, -met.up < met.down ? met.up : met.down);
+    }
+  const reach = name.height * (shown ? 0.85 : 0.75);
+  if (Math.abs(spot.y - name.y) > reach) return null;
+  return hasRoom(spot, taken, stage, shown) ? spot : null;
 }
 
 export function boxOf({ x, y, width, height }: NameBox): Box {
@@ -550,6 +571,22 @@ function within(name: NameBox, stage: StageSize, air = 2): NameBox {
   };
 }
 
+/** How far a name that meets a box is from its left, right, top and bottom. */
+function overlap(
+  name: NameBox,
+  box: Box,
+  air: number,
+): { left: number; right: number; up: number; down: number } | null {
+  const own = boxOf(name);
+  const left = box.left - air - own.right;
+  const right = box.right + air - own.left;
+  const up = box.top - air - own.bottom;
+  const down = box.bottom + air - own.top;
+  // Less than a hundredth of a pixel is what is left of a move already made.
+  const meet = left < -0.01 && right > 0.01 && up < -0.01 && down > 0.01;
+  return meet ? { left, right, up, down } : null;
+}
+
 /** The shortest way of a name out of a box, and with a stage one inside it. */
 function wayOut(
   name: NameBox,
@@ -557,18 +594,13 @@ function wayOut(
   air: number,
   stage?: StageSize,
 ): readonly [number, number] {
-  const own = boxOf(name);
-  const left = box.left - air - own.right;
-  const right = box.right + air - own.left;
-  const up = box.top - air - own.bottom;
-  const down = box.bottom + air - own.top;
-  // Less than a hundredth of a pixel is what is left of a move already made.
-  if (left > -0.01 || right < 0.01 || up > -0.01 || down < 0.01) return [0, 0];
+  const met = overlap(name, box, air);
+  if (!met) return [0, 0];
   const ways: (readonly [number, number])[] = [
-    [left, 0],
-    [right, 0],
-    [0, up],
-    [0, down],
+    [met.left, 0],
+    [met.right, 0],
+    [0, met.up],
+    [0, met.down],
   ];
   const length = ([dx, dy]: readonly [number, number]) => {
     const there = shifted(name, dx, dy);

@@ -5,6 +5,7 @@ import {
   arrangementFor,
   type Box,
   cardOnLeft,
+  circleSpot,
   freeArea,
   hasRoom,
   labelFrame,
@@ -244,14 +245,27 @@ describe("053 EARS-12: the names keep clear", () => {
   it("EARS-12: the name of a circle or a school is left out where it has no room", () => {
     const taken = [{ left: 100, top: 100, right: 200, bottom: 120 }];
     expect(hasRoom(name(150, 150), taken, stage, false)).toBe(true);
-    expect(hasRoom(name(150, 126), taken, stage, false)).toBe(false);
+    expect(hasRoom(name(150, 128), taken, stage, false)).toBe(false);
     expect(hasRoom(name(20, 300), [], stage, false)).toBe(false);
   });
 
   it("EARS-12: a name at the limit neither comes nor goes with every frame", () => {
     const taken = [{ left: 100, top: 100, right: 200, bottom: 120 }];
-    const near = name(150, 131);
+    const near = name(150, 128);
     expect(hasRoom(near, taken, stage, true)).toBe(true);
     expect(hasRoom(near, taken, stage, false)).toBe(false);
+  });
+
+  it("EARS-12: the name of a circle gives way a little before it is left out", () => {
+    const taken = [{ left: 100, top: 100, right: 200, bottom: 120 }];
+    const spot = circleSpot(name(150, 140, 80, 50), taken, stage, false);
+    expect(spot).toMatchObject({ x: 150, y: 149 });
+    const between = [
+      ...taken,
+      { left: 100, top: 165, right: 200, bottom: 180 },
+    ];
+    expect(
+      circleSpot(name(150, 140, 80, 50), between, stage, false),
+    ).toBeNull();
   });
 });

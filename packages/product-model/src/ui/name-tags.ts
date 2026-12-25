@@ -1,6 +1,7 @@
 import {
   type Box,
   boxOf,
+  circleSpot,
   hasRoom,
   type LabelFrame,
   type NameBox,
@@ -72,33 +73,35 @@ export class NameTags {
       if (!element) return;
       // The second line of a circle has the size of the name of a place.
       element.style.setProperty("--second-line", `${labels.placeSize}px`);
-      if (circle) this.#offer(key, circle, circle.size, taken, boxes);
+      const spot =
+        circle &&
+        circleSpot(
+          this.#sized(key, circle, circle.size),
+          taken,
+          boxes,
+          this.#shown.has(key),
+        );
+      if (spot) taken.push(this.#showName(key, spot));
       else this.#leaveOut(key);
     });
     labels.schools?.forEach((school, index) => {
       const key = schoolKey(index);
       if (!this.#elements.has(key)) return;
       const size = Math.max(SCHOOL_SIZE, labels.placeSize);
-      const { width } = this.#sized(key, school, size);
-      if (schoolFits(school, width, boxes))
-        this.#offer(key, school, size, taken, boxes);
+      const name = this.#sized(key, school, size);
+      if (
+        schoolFits(school, name.width, boxes) &&
+        hasRoom(name, taken, boxes, this.#shown.has(key))
+      )
+        taken.push(this.#showName(key, name));
       else this.#leaveOut(key);
     });
   }
 
-  #offer(
-    key: string,
-    point: Point,
-    size: number,
-    taken: Box[],
-    stage: Layout["boxes"],
-  ): void {
-    const name = this.#sized(key, point, size);
-    if (!hasRoom(name, taken, stage, this.#shown.has(key)))
-      return this.#leaveOut(key);
+  #showName(key: string, name: NameBox): Box {
     this.#shown.add(key);
     this.#put(key, name).style.visibility = "inherit";
-    taken.push(boxOf(name));
+    return boxOf(name);
   }
 
   #leaveOut(key: string): void {

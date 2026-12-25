@@ -1483,6 +1483,9 @@ export const learningUrl = {
     `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/feedback?page=${page}`,
   stepOrder: (lessonId: string) =>
     `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/step-order`,
+  /** 024 EARS-20 — the lesson's test-out test. */
+  testOut: (lessonId: string) =>
+    `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/test-out`,
   lessonEvents: (lessonId: string) =>
     `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/events`,
   lessonEventOrder: (lessonId: string) =>

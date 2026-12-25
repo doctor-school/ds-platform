@@ -156,6 +156,15 @@ export const learningAdminTransport: LearningAdminTransport = {
       { stepIds },
       version,
     ),
+  setTestOut: (lessonId, body, version) =>
+    call<LearningLessonAdmin>(learningUrl.testOut(lessonId), "put", body, version),
+  removeTestOut: (lessonId, version) =>
+    call<LearningLessonAdmin>(
+      learningUrl.testOut(lessonId),
+      "delete",
+      undefined,
+      version,
+    ),
   addLessonEvent: (lessonId, body, version) =>
     call<LearningLessonAdmin>(
       learningUrl.lessonEvents(lessonId),
@@ -228,7 +237,7 @@ export const learningAdminTransport: LearningAdminTransport = {
   updateStep: (id, body, version) =>
     call<LearningStepAdmin>(learningUrl.step(id), "patch", body, version),
   setQuestionMedia: (id, file, alt, version) =>
-    putLearningImage<LearningStepAdmin>(
+    putLearningImage<LearningStepAdmin | LearningLessonAdmin>(
       learningUrl.questionMedia(id),
       file,
       alt,

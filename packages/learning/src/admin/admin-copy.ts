@@ -163,6 +163,7 @@ export const FIELD_LABEL: Record<string, string> = {
   moduleId: "Модуль",
   courseId: "Курс",
   stepIds: "Порядок шагов",
+  questions: "Вопросы",
   slug: "Адрес",
   facts: "Факты «О школе»",
   soonNote: "Пометка «скоро»",
@@ -309,7 +310,8 @@ export const ADMIN_COPY = {
   removePair: (q: number, p: number) => `Убрать пару ${p} вопроса ${q}`,
   addPair: "Добавить пару",
   addPairLabel: (q: number) => `Добавить пару к вопросу ${q}`,
-  imageAfterSave: "Картинку загрузите после сохранения теста — в списке шагов.",
+  imageAfterSave:
+    "Картинку загрузите после сохранения теста — рядом с вопросом.",
   questionLine: (q: number, format: string, text: string) =>
     `Вопрос ${q} · ${format} · ${text}`,
   editQuestions: "Изменить вопросы",
@@ -363,6 +365,22 @@ export const ADMIN_COPY = {
       ? `Пресет «${name}» применён к школе. Настройки, заданные в курсах, модулях, уроках и шагах, сохранены.`
       : `Пресет «${name}» применён к курсу. Настройки, заданные в модулях, уроках и шагах, сохранены.`,
   presetEmpty: "Пресеты не найдены.",
+} as const;
+
+/** 024 EARS-20 — the lesson's test-out test, a section beside the steps. */
+export const TEST_OUT_COPY = {
+  heading: SETTING_LABEL["testOut.allowed"],
+  about:
+    "Врач сдаёт этот тест и получает зачёт за урок и пропущенные шаги до него.",
+  off: `Врач не увидит этот тест, пока в правилах не включена настройка «${SETTING_LABEL["testOut.allowed"]}».`,
+  add: "Добавить тест",
+  newTest: "Новый тест",
+  editLabel: "Изменить вопросы досрочной сдачи",
+  remove: "Удалить тест",
+  removeTitle: "Удалить тест досрочной сдачи?",
+  removeText:
+    "Вопросы теста удалятся. Зачёты, которые врачи уже получили по нему, останутся.",
+  publishHead: (q: number) => `Досрочная сдача, вопрос ${q}`,
 } as const;
 
 /** EARS-5 — a scope level in words («Унаследовано от: курс»). */

@@ -24,6 +24,8 @@ export interface AttemptFlow<R> {
   start: () => Promise<void>;
   busy: boolean;
   error: ReactNode;
+  /** What the last refusal stopped; null after a start or a submit that went through. */
+  refusedAt: "start" | "submit" | null;
   /** The question on screen; null while no attempt runs. */
   question: ReactNode;
   /** The submitted attempt with its result, until the next start. */
@@ -43,6 +45,7 @@ export function useAttemptFlow<R>({
   const [result, setResult] = useState<AttemptFlow<R>["result"]>(null);
   const [pending, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [refusedAt, setRefusedAt] = useState<"start" | "submit" | null>(null);
   const busy = pending || gone;
 
   const refused = async (e: unknown, at: "start" | "submit") => {
@@ -52,11 +55,13 @@ export function useAttemptFlow<R>({
       setResult(null);
     }
     setMessage(r.message);
+    setRefusedAt(at);
   };
 
   const start = async () => {
     setBusy(true);
     setMessage(null);
+    setRefusedAt(null);
     try {
       setAttempt(await startAttempt());
       setAnswers({});
@@ -73,6 +78,7 @@ export function useAttemptFlow<R>({
     if (!attempt) return;
     setBusy(true);
     setMessage(null);
+    setRefusedAt(null);
     try {
       const r = await submitAttempt(attempt.attemptId, {
         // In the order served; a question with no answer is left out (unanswered).
@@ -95,6 +101,7 @@ export function useAttemptFlow<R>({
     start,
     busy,
     error,
+    refusedAt,
     result,
     question:
       attempt && question ? (

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LearningTestOutRead } from "@ds/schemas";
@@ -46,8 +47,10 @@ async function open(read: LearningTestOutRead | null, routes: Record<string, unk
   return render(<TestOutScreen courseSlug="kardio" config={CONFIG} lessonId={ID.l3} initial={view} />);
 }
 
+/** The starts sent so far. */
+const starts = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/attempts")).length;
+
 async function answer() {
-  fireEvent.click(screen.getByRole("button", { name: "Начать досрочную сдачу" }));
   fireEvent.click(await screen.findByRole("radio", { name: "Депрессия ST" }));
   fireEvent.click(screen.getByRole("button", { name: "Ответить" }));
 }
@@ -59,7 +62,7 @@ describe("024 EARS-20 — the test-out screen", () => {
     vi.unstubAllGlobals();
   });
 
-  it("024 EARS-20: the intro names the lesson, what a pass credits and the kept place, and starts the test", async () => {
+  it("024 EARS-20: opens on the first question and names the lesson, what a pass credits and the kept place", async () => {
     await open(testOutRead());
     expect(screen.getByRole("heading", { level: 1, name: "Итог модуля" })).toBeInTheDocument();
     expect(screen.getByText("Досрочная сдача · урок 3")).toBeInTheDocument();
@@ -68,15 +71,33 @@ describe("024 EARS-20 — the test-out screen", () => {
         "Сдайте тест по уроку 3 — и урок засчитается без прохождения шагов, вместе с пропущенными шагами урока 2. Ваше место на пути сохранено: урок 2, шаг 1.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("Досрочная сдача · 1 вопрос · порог 80 %")).toBeInTheDocument();
+    expect(await screen.findByText("Досрочная сдача · 1 вопрос · порог 80 %")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Тест по уроку 3" })).toBeInTheDocument();
     expect(
       screen.getByText(
         "Сдадите не ниже 80 % — засчитаются урок 3 и пропущенные шаги урока 2. Не сдадите — на пути ничего не изменится.",
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Начать досрочную сдачу" }));
     expect(await screen.findByText("Какой признак указывает на ишемию?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Начать досрочную сдачу" })).toBeNull();
+  });
+
+  it("024 EARS-20: a double effect starts one attempt, and a reload goes on with the open one", async () => {
+    serve({ [PATH]: testOutPath(), [READ]: testOutRead(), [START]: ATTEMPT });
+    const view = await readTestOut(createLearningClient(), "kardio", ID.l3);
+    if (view === "not-found") throw new Error("the lesson is on the path");
+    const ui = (
+      <StrictMode>
+        <TestOutScreen courseSlug="kardio" config={CONFIG} lessonId={ID.l3} initial={view} />
+      </StrictMode>
+    );
+    const first = render(ui);
+    fireEvent.click(await screen.findByRole("radio", { name: "Депрессия ST" }));
+    expect(starts()).toBe(1);
+    first.unmount();
+    render(ui);
+    expect(await screen.findByText("Вопрос 1 из 1")).toBeInTheDocument();
+    expect(starts()).toBe(2);
   });
 
   it("024 EARS-20: a pass says what is credited, where the path goes on and shows every answer", async () => {
@@ -109,7 +130,6 @@ describe("024 EARS-20 — the test-out screen", () => {
     await open(testOutRead(), {
       [SUBMIT]: testOutResult({ ...FAILED, creditedLessons: [], current: CURRENT, nextAt: inMinutes(60) }),
     });
-    fireEvent.click(screen.getByRole("button", { name: "Начать досрочную сдачу" }));
     fireEvent.click(await screen.findByRole("radio", { name: "Зубец U" }));
     fireEvent.click(screen.getByRole("button", { name: "Ответить" }));
     const alert = await screen.findByRole("alert");
@@ -139,6 +159,16 @@ describe("024 EARS-20 — the test-out screen", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Досрочная сдача: 60 % при пороге 80 %.");
     expect(screen.getByText("Следующая попытка досрочной сдачи — через 30 минут.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Начать досрочную сдачу" })).toBeNull();
+    expect(starts()).toBe(0);
+  });
+
+  it("024 EARS-20: a pause that ends on the open screen offers the start and does not start by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(testOutRead({ nextAt: inMinutes(30), lastResult: FAILED }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(31 * 60_000)));
+    expect(starts()).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Начать досрочную сдачу" }));
+    expect(await screen.findByText("Вопрос 1 из 1")).toBeInTheDocument();
   });
 
   it("024 EARS-20: opened after a pass it shows the pass", async () => {
@@ -165,6 +195,7 @@ describe("024 EARS-20 — the test-out screen", () => {
     expect(screen.getByRole("link", { name: "К пути курса" })).toHaveAttribute("href", "/courses/kardio");
     expect(screen.queryByRole("button", { name: "Начать досрочную сдачу" })).toBeNull();
     expect(screen.queryByText(/вопрос/)).toBeNull();
+    expect(starts()).toBe(0);
   });
 
   it("024 EARS-20: a guest gets the registration gate that returns to this address, and no test read", async () => {
@@ -178,15 +209,15 @@ describe("024 EARS-20 — the test-out screen", () => {
   });
 
   it("024 EARS-20: a failed read offers «Повторить», which loads the test", async () => {
-    serve({ [PATH]: testOutPath(), [READ]: testOutRead() });
+    serve({ [PATH]: testOutPath(), [READ]: testOutRead(), [START]: ATTEMPT });
     render(<TestOutScreen courseSlug="kardio" config={CONFIG} lessonId={ID.l3} initial={null} />);
     expect(screen.getByText("Не удалось загрузить тест.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     expect(screen.getByLabelText("Тест загружается")).toHaveAttribute("aria-busy", "true");
-    expect(await screen.findByRole("button", { name: "Начать досрочную сдачу" })).toBeInTheDocument();
+    expect(await screen.findByText("Вопрос 1 из 1")).toBeInTheDocument();
   });
 
-  it("024 EARS-20: a sign-out before the start or the submit stops the screen with the way to sign in", async () => {
+  it("024 EARS-20: a sign-out before the submit stops the screen with the way to sign in", async () => {
     await open(testOutRead(), { [SUBMIT]: refusal(401, "UNAUTHENTICATED") });
     await answer();
     expect(await screen.findByText("Сеанс завершён. Обновите страницу, чтобы войти и продолжить.")).toBeInTheDocument();
@@ -196,7 +227,6 @@ describe("024 EARS-20 — the test-out screen", () => {
   it("024 EARS-20: a submit refused because another tab has finished the test shows what the test reads now", async () => {
     const routes: Record<string, unknown> = { [SUBMIT]: refusal(409, "LEARNING_ATTEMPT_UNAVAILABLE") };
     await open(testOutRead(), routes);
-    fireEvent.click(screen.getByRole("button", { name: "Начать досрочную сдачу" }));
     await screen.findByRole("radio", { name: "Депрессия ST" });
     serve({ ...routes, [PATH]: testOutPath(), [READ]: testOutRead({ nextAt: inMinutes(60), lastResult: FAILED }) });
     fireEvent.click(screen.getByRole("radio", { name: "Депрессия ST" }));
@@ -205,11 +235,26 @@ describe("024 EARS-20 — the test-out screen", () => {
     expect(screen.queryByText("Какой признак указывает на ишемию?")).toBeNull();
   });
 
-  it("024 EARS-20: a start that fails on the way keeps the intro and says so", async () => {
+  it("024 EARS-20: a start that fails on the way shows the read error, and «Повторить» starts the test", async () => {
     await open(testOutRead(), { [START]: refusal(503, "UNAVAILABLE") });
-    fireEvent.click(screen.getByRole("button", { name: "Начать досрочную сдачу" }));
+    expect(await screen.findByText("Не удалось загрузить тест.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Начать досрочную сдачу" })).toBeNull();
+    serve({ [PATH]: testOutPath(), [READ]: testOutRead(), [START]: ATTEMPT });
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(await screen.findByText("Вопрос 1 из 1")).toBeInTheDocument();
+  });
+
+  it("024 EARS-20: a sign-out before the start shows the way to sign in", async () => {
+    await open(testOutRead(), { [START]: refusal(401, "UNAUTHENTICATED") });
+    expect(await screen.findByText("Сеанс завершён. Обновите страницу, чтобы войти и продолжить.")).toBeInTheDocument();
+  });
+
+  it("024 EARS-20: a submit refused by a changed test says so and offers the start", async () => {
+    await open(testOutRead(), { [SUBMIT]: refusal(409, "LEARNING_ATTEMPT_UNAVAILABLE") });
+    await answer();
     expect(await screen.findByText("Не получилось. Попробуйте ещё раз.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Начать досрочную сдачу" })).toBeEnabled());
+    expect(starts()).toBe(1);
   });
 
   it("024 EARS-20: a lesson that is not on the course's path is not found", async () => {

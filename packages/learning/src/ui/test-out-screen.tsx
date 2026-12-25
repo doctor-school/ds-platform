@@ -2,7 +2,7 @@
 
 import NextLink from "next/link";
 import { notFound } from "next/navigation";
-import { useCallback, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LearningLessonRef, LearningPathPosition, LearningTestOutResult } from "@ds/schemas";
 import { Alert, Badge, Button, Link, Skeleton } from "@ds/design-system";
 import { EmptyState, PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
@@ -28,7 +28,17 @@ import { usePause } from "./use-pause";
 // 024 EARS-20 — a lesson's test-out test on its own screen, per
 // `design-source/doctor-lesson.dc.html` («Досрочная сдача · шапка», `toAsk`,
 // `toPass`, `toFail`): opened from the path, it is no step — no strip, no
-// events. The attempt is the step screen's (`useAttemptFlow`).
+// events. Opened on a lesson the doctor may test out of now, it starts the
+// attempt by itself: the path's «Начать досрочную сдачу» was the start, and an
+// open attempt comes back on a repeated one. The attempt is the step screen's
+// (`useAttemptFlow`).
+
+/** The doctor may start the test now: the lesson is reachable and no pause runs. */
+const startable = (view: TestOutView): boolean =>
+  view.signedIn &&
+  view.read !== null &&
+  view.lesson.state.status === "test-out-reachable" &&
+  !(view.read.nextAt && Date.parse(view.read.nextAt) > Date.now());
 
 export interface TestOutScreenProps {
   courseSlug: string;
@@ -48,10 +58,11 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
   const [loading, setLoading] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
 
-  const reread = useCallback(
-    async () => setView(await readTestOut(createLearningClient(), courseSlug, lessonId)),
-    [courseSlug, lessonId],
-  );
+  const reread = async () => {
+    const next = await readTestOut(createLearningClient(), courseSlug, lessonId);
+    setView(next);
+    return next;
+  };
   const retry = async () => {
     setLoading(true);
     await reread().catch(() => undefined);
@@ -70,8 +81,8 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
       // The test was finished, paused, closed or changed elsewhere (another
       // tab, a staff edit): the screen shows it as it reads now.
       if (status === 403 || status === 404 || status === 409) {
-        const read = await reread().then(() => true, () => false);
-        if (read) return { message: C.unavailableTest, drop: true };
+        const next = await reread().catch(() => null);
+        if (next) return { message: next !== "not-found" && startable(next) ? C.actionFailed : null, drop: true };
       }
       return { message: C.actionFailed, drop: false };
     },
@@ -82,29 +93,21 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
   // The pause of the read, or of the attempt just failed on this screen.
   const paused = usePause(result ? result.nextAt : read?.nextAt, now);
 
+  // The first view opens the test; after that only the doctor starts it.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !view || view === "not-found") return;
+    opened.current = true;
+    if (startable(view)) void flow.start();
+  });
+
   if (view === "not-found") notFound();
 
   if (loading || view === null) {
     return (
       <div className="bg-background px-gutter pb-16 pt-10 text-foreground">
         <div className="mx-auto max-w-4xl">
-          {loading ? (
-            <div aria-busy="true" aria-label={T.loading} role="status" className="flex flex-col gap-6">
-              <div className="h-16">
-                <Skeleton className="h-full w-full" />
-              </div>
-              <div className="h-64">
-                <Skeleton className="h-full w-full" />
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-4">
-              <EmptyState variant="error" title={T.error.title} description={T.error.description} />
-              <Button variant="outline" size="sm" onClick={() => void retry()}>
-                {C.retry}
-              </Button>
-            </div>
-          )}
+          {loading ? <Loading /> : <ReadError onRetry={() => void retry()} />}
         </div>
       </div>
     );
@@ -157,6 +160,10 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
         </Button>
       </div>
     );
+  } else if (!outcome && !flow.question && flow.refusedAt === "start") {
+    body = <ReadError onRetry={() => void flow.start()} />;
+  } else if (!outcome && !flow.question && !flow.refusedAt && !read.nextAt) {
+    body = <Loading />;
   } else {
     body = (
       <article data-testid="test-out" className="border-2 border-border bg-card shadow-lg">
@@ -262,6 +269,31 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
           </div>
         </section>
       ) : null}
+    </div>
+  );
+}
+
+/** The test on its way: its read, or the start of the attempt. */
+function Loading() {
+  return (
+    <div aria-busy="true" aria-label={T.loading} role="status" className="flex flex-col gap-6">
+      <div className="h-16">
+        <Skeleton className="h-full w-full" />
+      </div>
+      <div className="h-64">
+        <Skeleton className="h-full w-full" />
+      </div>
+    </div>
+  );
+}
+
+function ReadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-4">
+      <EmptyState variant="error" title={T.error.title} description={T.error.description} />
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        {C.retry}
+      </Button>
     </div>
   );
 }

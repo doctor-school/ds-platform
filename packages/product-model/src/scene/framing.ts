@@ -1,0 +1,472 @@
+/**
+ * Where the places stand, what the camera shows for a view and where the names
+ * go (053 EARS-3…EARS-8, EARS-12): the rules of the approved look as pure
+ * functions. No DOM and no WebGL, so the page may use them before the scene
+ * itself is loaded. Lengths of the stage are CSS pixels from its top left
+ * corner; places are `[to the right, away from the viewer]`.
+ */
+import { PEOPLE, SCHOOLS, STEPS } from "../copy";
+import { isLastStep, PLACE_IDS, type PlaceId, type View } from "../model/view";
+
+/** Every part the model file has to hold. */
+export const SCENE_PARTS = [
+  ...PLACE_IDS,
+  "cellb",
+  "cello",
+  "tokcase",
+  "tokcoin",
+] as const;
+export type ScenePart = (typeof SCENE_PARTS)[number];
+
+export type Arrangement = "wide" | "tall";
+type Spot = readonly [number, number];
+
+export interface ArrangementMap {
+  readonly at: Readonly<Record<PlaceId, Spot>>;
+  /** The way of the particles: through the places and the points between. */
+  readonly path: readonly (PlaceId | Spot)[];
+  /** From a place to its name, for a camera that looks straight ahead. */
+  readonly tag: Readonly<Record<PlaceId, Spot>>;
+  /** The names of the two circles, with their size in units of the scene. */
+  readonly circles: readonly [Circle, Circle];
+  /** The light spot of the ground: centre and half sizes. */
+  readonly glow: readonly [number, number, number, number];
+}
+interface Circle {
+  readonly at: Spot;
+  readonly size: number;
+}
+
+export const ARRANGEMENTS: Readonly<Record<Arrangement, ArrangementMap>> = {
+  wide: {
+    at: {
+      book: [0, 0],
+      phone: [14.2, 10.4],
+      club: [26, 13.6],
+      practice: [35.6, 0.2],
+      clinic: [26.6, -13.6],
+      council: [14, -14.2],
+      partner: [-15.6, 9.2],
+      fund: [-25.4, -1.4],
+      workshop: [-15.4, -14],
+    },
+    path: [
+      "book",
+      [4, 1.2],
+      "phone",
+      [20.2, 13],
+      "club",
+      [33, 8.4],
+      "practice",
+      [32.4, -7.8],
+      "clinic",
+      [20.4, -15.2],
+      "council",
+      [4, -2],
+      "book",
+      [-4, 1.2],
+      "partner",
+      [-22.4, 6],
+      "fund",
+      [-20.6, -8.6],
+      "workshop",
+      [-4, -2],
+    ],
+    tag: {
+      book: [0, 7.5],
+      phone: [0.7, 4.5],
+      club: [0, 4.7],
+      practice: [2.75, 5.2],
+      clinic: [0, 4.6],
+      council: [0, 4.6],
+      partner: [-0.2, 4.7],
+      fund: [-1.7, 4.9],
+      workshop: [0, 4.7],
+    },
+    circles: [
+      { at: [23, 2.4], size: 1.7 },
+      { at: [-15.7, -1.3], size: 1.22 },
+    ],
+    glow: [5, 0, 62, 46],
+  },
+  tall: {
+    at: {
+      book: [0, 1.6],
+      phone: [12.4, -10.2],
+      club: [12.2, -29.2],
+      practice: [0.2, -37],
+      clinic: [-12.2, -28.8],
+      council: [-12.8, -12.4],
+      partner: [11.8, 19.6],
+      fund: [0, 34.2],
+      workshop: [-11.8, 18.4],
+    },
+    path: [
+      "book",
+      [6.4, -3],
+      "phone",
+      [16.2, -19.6],
+      "club",
+      [8, -35.2],
+      "practice",
+      [-7.8, -35.4],
+      "clinic",
+      [-16.6, -20],
+      "council",
+      [-6.4, -3],
+      "book",
+      [4.4, 6],
+      [8.2, 12.4],
+      "partner",
+      [7.8, 30],
+      "fund",
+      [-7.8, 29.6],
+      "workshop",
+      [-8.4, 11.4],
+      [-4.4, 6],
+    ],
+    tag: {
+      book: [0, 7.9],
+      phone: [-4, 5],
+      club: [3.6, 5.3],
+      practice: [0, 5.5],
+      clinic: [-2.2, 5],
+      council: [3.4, 4.9],
+      partner: [3.2, 5.2],
+      fund: [0, 5.3],
+      workshop: [-4.2, 5.2],
+    },
+    circles: [
+      { at: [0, -23], size: 1.5 },
+      { at: [0, 22.3], size: 1.2 },
+    ],
+    glow: [0, -3, 46, 62],
+  },
+};
+
+/** Where the copies of the model stand on the last step, one per school. */
+export function schoolSpots(arrangement: Arrangement): readonly Spot[] {
+  const wide = arrangement === "wide";
+  const [across, away] = wide ? [90, 58] : [50, 88];
+  const around: readonly Spot[] = [
+    [-0.5, 1],
+    [0.5, 1],
+    [1, 0],
+    [0.5, -1],
+    [-0.5, -1],
+    [-1, 0],
+  ];
+  return around.map(([x, y]) => [
+    x * across + (wide ? 5 : 0),
+    y * away - (wide ? 0 : 4),
+  ]);
+}
+
+export interface StageSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The measured boxes of the overlay that the model has to keep clear of. */
+export interface StageBoxes extends StageSize {
+  /** Lower edge of the band with the label. */
+  readonly top: number;
+  /** Height of the switch. */
+  readonly controls: number;
+  /** Lower edge of the heading. */
+  readonly heading: number;
+  /** Lower edge of the lead; `null` while the lead is hidden from view. */
+  readonly lead: number | null;
+  /** `null` in the whole picture and before the card has been laid out. */
+  readonly card: {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+  } | null;
+}
+
+export interface Area {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The card stands beside the model here, and above the switch elsewhere. */
+export function cardOnLeft({ width, height }: StageSize): boolean {
+  return width >= 900 || (width >= 600 && height <= 480);
+}
+
+const upright = ({ width, height }: StageSize) => width / height < 1.12;
+
+/** The part of the stage the model is fitted into. */
+export function freeArea(view: View, boxes: StageBoxes): Area {
+  const { width, height, top, card } = boxes;
+  const controls = boxes.controls + 24;
+  if (view.kind === "whole") {
+    const y = upright(boxes)
+      ? Math.max(boxes.heading, boxes.lead ?? 0) + 10
+      : boxes.heading + 14;
+    return area(width * 0.022, y, width * 0.956, height - y - controls - 8);
+  }
+  if (cardOnLeft(boxes)) {
+    const right = card?.right ?? 0;
+    return area(
+      right + 20,
+      top + 26,
+      width - right - 44,
+      height - top - controls - 40,
+    );
+  }
+  const below = card?.top ?? height - controls;
+  return area(8, top + 22, width - 16, below - top - 34);
+}
+
+function area(x: number, y: number, width: number, height: number): Area {
+  return { x, y, width: Math.max(1, width), height: Math.max(1, height) };
+}
+
+/** The arrangement in which the model is larger: the eight lies or stands. */
+export function arrangementFor(view: View, boxes: StageBoxes): Arrangement {
+  const wholeModelByCard = view.kind === "person" || isLastStep(view);
+  if (cardOnLeft(boxes) || !wholeModelByCard)
+    return upright(boxes) ? "tall" : "wide";
+  const free = freeArea(view, boxes);
+  return free.width < free.height ? "tall" : "wide";
+}
+
+/** What the visitor has turned and zoomed, on top of the view (EARS-8). */
+export interface Orbit {
+  /** Degrees to a side. */
+  readonly az: number;
+  /** Degrees up. */
+  readonly el: number;
+  readonly zoom: number;
+}
+export const NO_ORBIT: Orbit = { az: 0, el: 0, zoom: 1 };
+
+const between = (low: number, value: number, high: number) =>
+  Math.max(low, Math.min(high, value));
+
+/** The orbit of the press, dragged by so many pixels. */
+export function turned(orbit: Orbit, dx: number, dy: number): Orbit {
+  return {
+    ...orbit,
+    az: between(-55, orbit.az - dx * 0.22, 55),
+    el: between(-18, orbit.el + dy * 0.16, 30),
+  };
+}
+
+export function zoomed(orbit: Orbit, by: number): Orbit {
+  return { ...orbit, zoom: between(0.7, orbit.zoom * by, 5) };
+}
+
+/** The zoom of one Ctrl + wheel event. */
+export const wheelZoom = (deltaY: number) => Math.exp(-deltaY * 0.0012);
+
+/** What a view shows, before it is fitted into the stage. */
+export interface Shot {
+  readonly places: readonly PlaceId[];
+  readonly az: number;
+  readonly el: number;
+  /** Pixels per unit of the scene, at most. */
+  readonly closest: number;
+  /** Room for a name below each place, in units of the scene. */
+  readonly nameRoom: number;
+  readonly schools: boolean;
+  /** The places left bright; `null` dims none. */
+  readonly bright: readonly PlaceId[] | null;
+  readonly dim: number;
+  /** Where the marker of the case waits: the number of a place on the way. */
+  readonly station: number | null;
+  readonly face: "case" | "contribution";
+  /** Milliseconds of the camera flight. */
+  readonly flight: number;
+}
+
+/** From which side each place is looked at from near. */
+const SIDE: Readonly<Record<PlaceId, number>> = {
+  book: 0,
+  phone: -12,
+  club: -13,
+  practice: -8,
+  clinic: -14,
+  council: -9,
+  partner: 11,
+  fund: 6,
+  workshop: 6,
+};
+
+/** The stations of steps 1 to 10; the bank of cases is met twice. */
+const STATIONS = [5, 6, 1, 2, 3, 4, 5, 7, 8, 9] as const;
+
+export function shotFor(view: View, orbit: Orbit): Shot {
+  const far: Shot = {
+    places: PLACE_IDS,
+    az: orbit.az,
+    el: 42 + orbit.el,
+    closest: 200,
+    nameRoom: 1.6,
+    schools: false,
+    bright: null,
+    dim: 0.74,
+    station: null,
+    face: "case",
+    flight: 1500,
+  };
+  const near = (place: PlaceId): Shot => ({
+    ...far,
+    places: [place],
+    az: SIDE[place] + orbit.az,
+    el: 34 + orbit.el,
+    closest: 125,
+    nameRoom: 0,
+    bright: [place],
+    dim: 0.5,
+  });
+
+  switch (view.kind) {
+    case "whole":
+      return far;
+    case "person":
+      return { ...far, bright: PEOPLE[view.person].places };
+    case "place":
+      return near(view.place);
+    case "case": {
+      const place = STEPS[view.step - 1]?.place;
+      if (!place)
+        return {
+          ...far,
+          el: 40 + orbit.el,
+          nameRoom: 0,
+          schools: true,
+          flight: 2200,
+        };
+      return {
+        ...near(place),
+        station: STATIONS[view.step - 1] ?? null,
+        face: place === "partner" || place === "fund" ? "contribution" : "case",
+      };
+    }
+  }
+}
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The names of one drawn frame: the centre of each, before it is measured. */
+export interface LabelFrame {
+  /** Only the places named in this view. */
+  readonly places: Readonly<Partial<Record<PlaceId, Point>>>;
+  /** Font size of the names of the places, in pixels. */
+  readonly placeSize: number;
+  /** In the order of `CIRCLES`; `null` where the name is left out. */
+  readonly circles: readonly [CircleLabel | null, CircleLabel | null];
+  /** In the order of `SCHOOLS`; `null` before the camera has arrived. */
+  readonly schools: readonly Point[] | null;
+}
+export interface CircleLabel extends Point {
+  readonly size: number;
+}
+
+export interface LabelInput {
+  readonly view: View;
+  readonly arrangement: Arrangement;
+  readonly stageWidth: number;
+  readonly camera: { readonly az: number; readonly zoom: number };
+  readonly flying: boolean;
+  /** From the scene (right, height, towards the viewer) to the stage. */
+  readonly project: (x: number, height: number, z: number) => Point;
+}
+
+export function labelFrame(input: LabelInput): LabelFrame {
+  const { view, arrangement, stageWidth, camera, project } = input;
+  const { at, tag, circles } = ARRANGEMENTS[arrangement];
+  const small = stageWidth < 380;
+  const named =
+    view.kind === "whole"
+      ? PLACE_IDS
+      : view.kind === "person"
+        ? PEOPLE[view.person].places
+        : [];
+
+  const sin = Math.sin((camera.az * Math.PI) / 180);
+  const cos = Math.cos((camera.az * Math.PI) / 180);
+  const places: Partial<Record<PlaceId, Point>> = {};
+  for (const id of PLACE_IDS) {
+    if (!named.includes(id)) continue;
+    const [x, y] = at[id];
+    const [aside, below] = tag[id];
+    places[id] = project(
+      x + aside * cos + below * sin,
+      0,
+      -y - aside * sin + below * cos,
+    );
+  }
+
+  const circle = (index: 0 | 1): CircleLabel | null => {
+    if (named.length === 0) return null;
+    if (camera.zoom <= (arrangement === "wide" ? 8 : 5.5)) return null;
+    const { at: spot, size } = circles[index];
+    const least = [small ? 14 : 16, small ? 10.5 : 13][index] ?? 0;
+    return {
+      ...project(spot[0], 0, -spot[1]),
+      size: Math.max(least, size * camera.zoom),
+    };
+  };
+
+  return {
+    places,
+    placeSize: Math.max(small ? 10 : 11.5, Math.min(24, camera.zoom * 0.82)),
+    circles: [circle(0), circle(1)],
+    schools:
+      isLastStep(view) && !input.flying
+        ? schoolPoints(arrangement, project)
+        : null,
+  };
+}
+
+function schoolPoints(
+  arrangement: Arrangement,
+  project: LabelInput["project"],
+): readonly Point[] {
+  const wide = arrangement === "wide";
+  const below = wide ? 23 : 45;
+  const spots = schoolSpots(arrangement);
+  const own = ARRANGEMENTS[arrangement].at.book;
+  return SCHOOLS.map((_, index) => {
+    const spot = spots[index];
+    return spot
+      ? project(spot[0] - (wide ? 5 : 0), 0, -spot[1] + below)
+      : project(own[0], 0, -own[1] + below);
+  });
+}
+
+/** Moves the centre of a name so that the whole name is inside the stage. */
+export function clampAcross(
+  x: number,
+  labelWidth: number,
+  stageWidth: number,
+): number {
+  return between(labelWidth / 2, x, stageWidth - labelWidth / 2);
+}
+
+/** Whether the name of a school has room; without it the name is left out. */
+export function schoolFits(
+  { x, y }: Point,
+  labelWidth: number,
+  { width, height, card }: StageBoxes,
+): boolean {
+  const half = labelWidth / 2;
+  if (x < half || x > width - half || y < 60 || y > height - 60) return false;
+  return !(
+    card &&
+    x - half < card.right &&
+    x + half > card.left &&
+    y > card.top - 20 &&
+    y < card.bottom + 20
+  );
+}

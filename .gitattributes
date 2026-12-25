@@ -2,6 +2,8 @@
 *.{cmd,[cC][mM][dD]} text eol=crlf
 *.{bat,[bB][aA][tT]} text eol=crlf
 *.{png,jpg,gif,ico,webp,avif,woff,woff2,ttf,otf,pdf,mp4} binary
+# The packed 3D model of the Academy page /model (053).
+*.bin binary
 # Vendored Claude Design canvases are recorded byte-exact (sha256 in
 # design-source/manifest.json, #2389): git must never EOL-normalise them.
 design-source/**/*.dc.html -text

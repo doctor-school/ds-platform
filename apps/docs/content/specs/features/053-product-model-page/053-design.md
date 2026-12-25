@@ -20,6 +20,9 @@ packages/product-model/                @ds/product-model
   src/assets.ts                        the file names with their hashes
   src/model/view.ts                    the views, their changes, the codec of the address; no DOM
   src/scene/unpack.ts                  gzip and geometry decoding
+  src/scene/clock.ts                   the time of the drawn frames
+  src/scene/framing.ts                 what a view shows, where the names go; no DOM, no three
+  src/scene/shaders.ts                 the light of the scene
   src/scene/world.ts                   the scene: layout, camera, materials, particles
   src/route/model-route.tsx            the mount of the page
   src/ui/index.ts

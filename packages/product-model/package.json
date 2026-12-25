@@ -1,0 +1,41 @@
+{
+  "name": "@ds/product-model",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DS Platform 3D model of Doctor.School — the text, the views, the static files and the WebGL scene of the Academy page /model (feature 053).",
+  "exports": {
+    "./assets": "./src/assets.ts",
+    "./copy": "./src/copy.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@ds/design-system": "workspace:*",
+    "three": "0.160.0"
+  },
+  "peerDependencies": {
+    "next": "^16.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.7",
+    "@types/node": "^26.5.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@types/three": "0.160.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "jsdom": "^30.0.1",
+    "next": "16.5.3",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

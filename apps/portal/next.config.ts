@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import type { NextConfig } from "next";
 
+import { PUBLISHED_FILES } from "@ds/product-model/assets";
 import { bffApiRewrite } from "@ds/schemas/internal-api";
 import createNextIntlPlugin from "next-intl/plugin";
 
@@ -69,6 +70,7 @@ const config: NextConfig = {
   // host that configures one — both ship .tsx/.ts sources. `@ds/room-page`
   // (#2073) mounts `/webinars/:slug/room` and ships its client wrapper as .tsx.
   // `@ds/applications` (033) mounts `/apply` and ships its form as .tsx.
+  // `@ds/product-model` (053) holds the `/model` page and ships .ts/.tsx.
   transpilePackages: [
     "@ds/account",
     "@ds/applications",
@@ -78,6 +80,7 @@ const config: NextConfig = {
     "@ds/event-page",
     "@ds/events-storefront",
     "@ds/listing",
+    "@ds/product-model",
     "@ds/room",
     "@ds/room-page",
     "@ds/storefront-shell",
@@ -100,6 +103,19 @@ const config: NextConfig = {
       {
         source: "/login",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      // 053 EARS-10: the files of the 3D model carry a hash of their content, so
+      // a browser may keep them for good. The rule names the files one by one: a
+      // pattern would also mark the 404 of a file this build does not have, and
+      // a browser would keep that. The page `/model` itself never matches.
+      {
+        source: `/model/:file(${PUBLISHED_FILES.join("|").replaceAll(".", "\\.")})`,
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
       },
     ];
   },

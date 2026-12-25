@@ -56,3 +56,8 @@
  * page, account gate and form ship as .tsx.
  */
 @source "../../../packages/applications/src";
+
+/*
+ * And `@ds/product-model` (053), the 3D model page `/model` mounts.
+ */
+@source "../../../packages/product-model/src";

@@ -465,7 +465,7 @@ export const golden = Object.freeze({
   /**
    * 024 (#4059) — the one published course: school → course → 2 modules →
    * lesson 1 (video → download → exit test) in module 1, lesson 2 (video →
-   * exit test) in module 2, «Путь (Duolingo)» applied on the course. The doctor
+   * exit test, with a test-out test, 024 EARS-20) in module 2, «Путь (Duolingo)» applied on the course. The doctor
    * route walk opens `/courses/<slug>` and lesson 1's video step; the
    * `live/doctor/learning` slot leg opens the same slug.
    */

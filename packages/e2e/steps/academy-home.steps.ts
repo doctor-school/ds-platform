@@ -129,9 +129,10 @@ Given(
     other: number,
     otherStage: string,
   ) => {
+    // The whole catalog, counted here: the page reads its number from the facet.
     const catalog = await readJson<{ data: CatalogItem[] }>(
       request,
-      "/v1/public/projects",
+      "/v1/public/projects?limit=1000",
     );
     const atStage = (stage: string) =>
       catalog.data.filter((item) => item.stage === stage).length;

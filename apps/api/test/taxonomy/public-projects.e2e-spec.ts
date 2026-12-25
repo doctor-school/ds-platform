@@ -5,7 +5,7 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type pg from "pg";
 import {
   PublicOrganisationCountSchema,
@@ -234,7 +234,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await result(ids.retired, 0, TEST_OUTPUT_KIND_ID, "Итог снятого");
 
       // Organisations: a logo-hidden investor, a name-hidden investor, a site.
-      const org = async (name: string, nameVisible: boolean, logoVisible: boolean) =>
+      const org = async (
+        name: string,
+        nameVisible: boolean,
+        logoVisible: boolean,
+      ) =>
         one(
           `INSERT INTO organisations (slug, title, status, first_published_at, logo_file_id, public_name_visible, public_logo_visible)
            VALUES ($1, $2, 'published', now(), $3, $4, $5) RETURNING id`,
@@ -343,7 +347,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     const catalogMine = async () => {
-      const res = await get("/v1/public/projects");
+      const res = await get("/v1/public/projects?limit=1000");
       expect(res.statusCode).toBe(200);
       const body = res.json() as { data: Record<string, unknown>[] };
       for (const item of body.data) expect(item).not.toHaveProperty("kind");
@@ -599,7 +603,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     // ── 030 EARS-12 / EARS-22 (#4564): the home selection ─────────────────
 
     const homeMine = async () => {
-      const res = await get("/v1/public/projects?onHome=true");
+      const res = await get("/v1/public/projects?onHome=true&limit=1000");
       expect(res.statusCode, res.payload).toBe(200);
       const body = res.json() as { data: Record<string, unknown>[] };
       for (const item of body.data)
@@ -667,6 +671,307 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const res = await get(`/v1/public/projects?onHome=${value}`);
         expect(res.statusCode, value).toBe(400);
       }
+    });
+
+    // ── 050 EARS-19 / EARS-20 (#4824): the catalog as a list ──────────────
+
+    describe("the catalog on the list contract", () => {
+      /** A word in the title of these projects alone: its search finds no other. */
+      const word = `list${tag}`;
+      const kinds: Record<string, string> = {};
+      const kindId: Record<string, string> = {};
+
+      const kind = async (name: string, title: string, retired = false) => {
+        kinds[name] = slug(`kind-${name}`);
+        kindId[name] = await one(
+          `INSERT INTO project_output_kinds (slug, title, status, deleted_at)
+           VALUES ($1, $2, CASE WHEN $3 THEN 'retired' ELSE 'active' END::project_output_kind_status,
+                   CASE WHEN $3 THEN now() END)
+           RETURNING id`,
+          [kinds[name], `${title} ${tag}`, retired],
+          kindIds,
+        );
+      };
+      const listed = async (
+        name: string,
+        fields: {
+          title: string;
+          stage: "running" | "soon" | "completed";
+          kinds: string[];
+          description?: string | null;
+          status?: "draft" | "published";
+          onHome?: boolean;
+        },
+      ) => {
+        ids[name] = await project(name, {
+          stage: fields.stage,
+          stageNote: fields.stage === "soon" ? "идёт набор" : undefined,
+          position: 2_000_000 + projectIds.length,
+          status: fields.status,
+          firstPublishedAt: fields.status === "draft" ? null : undefined,
+        });
+        await pool.query(
+          "UPDATE projects SET title = $2, description = $3, show_on_home = $4 WHERE id = $1",
+          [
+            ids[name],
+            `${fields.title} ${word}`,
+            fields.description ?? null,
+            fields.onHome ?? true,
+          ],
+        );
+        for (const [position, name_] of fields.kinds.entries())
+          await result(ids[name]!, position, kindId[name_]!, `Итог ${name_}`);
+      };
+
+      const list = async (query = "") => {
+        const res = await get(`/v1/public/projects${query}`);
+        expect(res.statusCode, `${query} ${res.payload}`).toBe(200);
+        return PublicProjectCatalogSchema.parse(res.json());
+      };
+      type Answer = Awaited<ReturnType<typeof list>>;
+      /** The projects of this block, narrowed further by `query`. */
+      const own = (query = "") => list(`?q=${word}${query}`);
+      const names = (body: Answer) =>
+        body.data.map((item) => item.slug.slice(3, -tag.length - 1));
+      const stagesOf = (body: Answer) =>
+        Object.fromEntries(body.facets.stage.map((o) => [o.value, o.count]));
+      /** The counts of this block's own kinds, by the name they have here. */
+      const outputsOf = (body: Answer) => {
+        const counts = new Map(
+          body.facets.output.map((o) => [o.value as string, o.count]),
+        );
+        return Object.fromEntries(
+          Object.entries(kinds)
+            .filter(([, value]) => counts.has(value))
+            .map(([name, value]) => [name, counts.get(value)]),
+        );
+      };
+
+      beforeAll(async () => {
+        await kind("club", "Клуб");
+        await kind("atlas", "Атлас");
+        await kind("old", "Бюллетень", true);
+        await kind("draft", "Только в черновике");
+        await kind("unheld", "Ничей");
+        await listed("l-soon", {
+          title: "Осенний набор",
+          stage: "soon",
+          kinds: ["atlas", "club", "atlas"],
+          onHome: false,
+        });
+        await listed("l-done", {
+          title: "Завершённая школа",
+          stage: "completed",
+          kinds: ["old"],
+        });
+        await listed("l-first", {
+          title: "Школа Щёголева",
+          stage: "running",
+          kinds: ["club"],
+          description: "Эхокардиография: 100% практики",
+        });
+        await listed("l-second", {
+          title: "Подкаст о сердце",
+          stage: "running",
+          kinds: ["atlas"],
+          description: "1000 случаев из практики",
+        });
+        await listed("l-draft", {
+          title: "Черновик",
+          stage: "running",
+          kinds: ["draft", "club"],
+          status: "draft",
+        });
+        await listed("l-empty", {
+          title: "Без результатов",
+          stage: "running",
+          kinds: [],
+        });
+      });
+
+      it("050 EARS-19, 030 EARS-8: the answer shall hold the public projects in the order of the catalog, both totals and the options, a draft and a project without results in none of them", async () => {
+        const body = await own();
+        expect(names(body)).toEqual([
+          "l-soon",
+          "l-first",
+          "l-second",
+          "l-done",
+        ]);
+        expect(body.total).toBe(4);
+        expect(body.listTotal).toBe((await scale()).projects);
+        expect(stagesOf(body)).toEqual({ running: 2, soon: 1, completed: 1 });
+        // «draft» stands on a draft alone; a retired kind a card names is an option.
+        expect(outputsOf(body)).toEqual({ club: 2, atlas: 2, old: 1 });
+      });
+
+      it("050 EARS-4, EARS-20: the stages shall keep their declared order and names, the kinds shall stand by title", async () => {
+        const { facets } = await own();
+        expect(facets.stage.map((o) => [o.value, o.label])).toEqual([
+          ["running", "Проект идёт"],
+          ["soon", "Скоро"],
+          ["completed", "Завершён"],
+        ]);
+        const mine = new Set(Object.values(kinds));
+        expect(
+          facets.output.filter((o) => mine.has(o.value)).map((o) => o.label),
+        ).toEqual([`Атлас ${tag}`, `Бюллетень ${tag}`, `Клуб ${tag}`]);
+      });
+
+      it("050 EARS-5, EARS-20: the search shall look at the title and the description, whatever the case, the order of the words and «ё», with % and _ as text", async () => {
+        const found = async (q: string) =>
+          names(await list(`?q=${encodeURIComponent(`${q} ${word}`)}`));
+        expect(await found("щеголева ШКОЛА")).toEqual(["l-first"]);
+        expect(await found("ЩЁГОЛЕВА")).toEqual(["l-first"]);
+        expect(await found("завершенная")).toEqual(["l-done"]);
+        // A word of the title and a word of the description, together.
+        expect(await found("практики сердце")).toEqual(["l-second"]);
+        expect(await found("100%")).toEqual(["l-first"]);
+        expect(await found("100_")).toEqual([]);
+      });
+
+      it("050 EARS-6: the picked values of one facet shall match any, the two facets and the search all", async () => {
+        expect(names(await own("&stage=soon&stage=completed"))).toEqual([
+          "l-soon",
+          "l-done",
+        ]);
+        // Any result of a project counts, not only its first one.
+        expect(names(await own(`&output=${kinds.club}`))).toEqual([
+          "l-soon",
+          "l-first",
+        ]);
+        expect(
+          names(await own(`&output=${kinds.club}&output=${kinds.old}`)),
+        ).toEqual(["l-soon", "l-first", "l-done"]);
+        const both = await own(`&stage=running&output=${kinds.club}`);
+        expect([names(both), both.total]).toEqual([["l-first"], 1]);
+        const none = await own(`&stage=completed&output=${kinds.club}`);
+        expect([names(none), none.total]).toEqual([[], 0]);
+      });
+
+      it("050 EARS-19: an option shall count the matches under the other facet and the search, and never leave the list; listTotal shall ignore both", async () => {
+        const all = await own();
+        const running = await own("&stage=running");
+        expect(outputsOf(running)).toEqual({ club: 1, atlas: 1, old: 0 });
+        // A pick does not narrow its own facet.
+        expect(stagesOf(running)).toEqual(stagesOf(all));
+
+        const club = await own(`&output=${kinds.club}`);
+        expect(stagesOf(club)).toEqual({ running: 1, soon: 1, completed: 0 });
+        expect(outputsOf(club)).toEqual(outputsOf(all));
+
+        const both = await own(`&stage=running&output=${kinds.club}`);
+        expect(stagesOf(both)).toEqual(stagesOf(club));
+        expect(outputsOf(both)).toEqual(outputsOf(running));
+
+        const nothing = await list(`?q=no-such-${tag}`);
+        expect(stagesOf(nothing)).toEqual({
+          running: 0,
+          soon: 0,
+          completed: 0,
+        });
+        expect(outputsOf(nothing)).toEqual({ club: 0, atlas: 0, old: 0 });
+        for (const body of [running, club, both, nothing])
+          expect(body.listTotal).toBe(all.listTotal);
+      });
+
+      it("050 EARS-10: a kind that is no option of the list shall be ignored, in the matches and in the counts", async () => {
+        const all = await own();
+        for (const unknown of [`no-such-${tag}`, kinds.draft, kinds.unheld])
+          expect(await own(`&output=${unknown}`), unknown).toEqual(all);
+        expect(
+          await own(`&output=${kinds.club}&output=no-such-${tag}`),
+        ).toEqual(await own(`&output=${kinds.club}`));
+      });
+
+      it("030 EARS-22, 050 EARS-19: onHome=true shall be a fixed filter: the projects kept off the home are in no total and no count", async () => {
+        const home = await own("&onHome=true");
+        expect(names(home)).toEqual(["l-first", "l-second", "l-done"]);
+        expect(home.total).toBe(3);
+        expect(stagesOf(home).running).toBe(2);
+        expect(stagesOf(home).soon ?? 0).toBe(0);
+        expect(outputsOf(home)).toEqual({ club: 1, atlas: 1, old: 1 });
+        // The database may keep other projects off the home as well.
+        const whole = await list("?onHome=true&limit=1000");
+        expect(home.listTotal).toBe(whole.data.length);
+        expect((await own()).listTotal).toBeGreaterThan(home.listTotal);
+      });
+
+      it("050 EARS-10, EARS-19: a stage no project of the list has shall be no option, and a pick of it shall be ignored", async () => {
+        const others = await pool.query<{ id: string }>(
+          `UPDATE projects SET show_on_home = false
+            WHERE show_on_home AND stage = 'soon' RETURNING id`,
+        );
+        try {
+          const home = await own("&onHome=true");
+          expect(Object.keys(stagesOf(home))).toEqual(["running", "completed"]);
+          expect(await own("&onHome=true&stage=soon")).toEqual(home);
+        } finally {
+          await pool.query(
+            "UPDATE projects SET show_on_home = true WHERE id = ANY($1)",
+            [others.rows.map((row) => row.id)],
+          );
+        }
+      });
+
+      it("050 EARS-19, 030 EARS-12: the read shall give 12 projects first and 1 to 1000 on request; the running option shall count them all, past the first twelve", async () => {
+        const before = projectIds.length;
+        for (let i = 0; i < 11; i += 1)
+          await listed(`row-${i}`, {
+            title: "Ряд",
+            stage: "running",
+            kinds: ["atlas"],
+          });
+        const first = await own();
+        expect([first.data.length, first.total]).toEqual([12, 15]);
+        const wider = await own("&limit=24");
+        expect(wider.data).toHaveLength(15);
+        expect(wider.data.slice(0, 12)).toEqual(first.data);
+
+        // What the Academy home reads: one record, and the number of all.
+        const hero = await list("?limit=1");
+        expect(hero.data).toHaveLength(1);
+        const whole = await list("?limit=1000");
+        expect(whole.data).toHaveLength(whole.listTotal);
+        expect(stagesOf(hero).running).toBe(
+          whole.data.filter((item) => item.stage === "running").length,
+        );
+        const selection = await list("?onHome=true&limit=1000");
+        expect((await list("?onHome=true&limit=3")).data).toEqual(
+          selection.data.slice(0, 3),
+        );
+        expect(projectIds).toHaveLength(before + 11);
+      });
+
+      it("050 EARS-19: the number of queries shall not grow with the number of cards", async () => {
+        const queries = vi.spyOn(pool, "query");
+        try {
+          expect((await own("&limit=1")).data).toHaveLength(1);
+          const forOne = queries.mock.calls.length;
+          queries.mockClear();
+          expect((await own("&limit=1000")).data.length).toBeGreaterThan(1);
+          expect(forOne).toBeGreaterThan(0);
+          expect(queries.mock.calls).toHaveLength(forOne);
+        } finally {
+          queries.mockRestore();
+        }
+      });
+
+      it("050 EARS-19: a malformed query shall be refused 400", async () => {
+        for (const query of [
+          "limit=0",
+          "limit=1001",
+          "limit=abc",
+          "cursor=a",
+          "stage=paused",
+          "output=Not%20A%20Slug",
+          "onHome=true&onHome=true",
+          `q=${"a".repeat(161)}`,
+        ])
+          expect(
+            (await get(`/v1/public/projects?${query}`)).statusCode,
+            query,
+          ).toBe(400);
+      });
     });
   },
 );

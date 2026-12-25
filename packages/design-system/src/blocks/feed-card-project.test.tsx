@@ -132,6 +132,20 @@ describe("FeedCard — project variant", () => {
     }
   });
 
+  it("030 EARS-11: with the link of the host's router, both links of the card are drawn by it", () => {
+    const { container } = render(
+      <FeedCard
+        card={projectFeedCard(item({ investor: SANOFARM }))}
+        linkComponent={(props) => <a data-router-link="" {...props} />}
+      />,
+    );
+    const links = [...container.querySelectorAll("[data-router-link]")];
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Ортобиология", "/projects/ortobiologiya"],
+      ["Санофарм", "/partners/sanofarm"],
+    ]);
+  });
+
   it("EARS-11: the project skeleton is decorative and has no link", () => {
     const { container } = render(<FeedCardSkeleton kind="project" />);
     const root = container.firstElementChild;

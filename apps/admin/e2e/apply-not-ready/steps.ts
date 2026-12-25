@@ -85,7 +85,7 @@ Given(
     const page = await visitor(world);
     await page.goto(`${portal()}/projects`);
     await expect(
-      page.locator("[data-projects-grid] a").first(),
+      page.getByTestId("list-region").getByRole("link").first(),
     ).toHaveAttribute("href", `/projects/${project.slug}`);
   },
 );

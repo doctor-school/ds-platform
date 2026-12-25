@@ -48,19 +48,21 @@ async function readPublic<T>(
 }
 
 /**
- * The 030 EARS-8 catalog read (`null` — the read failed): the full catalog for
- * the hero's `running` count, or with `onHome` the home selection the 030
- * EARS-12 «Что мы делаем» block renders.
+ * The first `limit` projects of the 030 EARS-8 catalog with the numbers of the
+ * whole of it (`null` — the read failed). With `onHome` the list is the home
+ * selection: the projects marked «Показывать на главной» (030 EARS-12, EARS-22).
  */
-export function readPublicProjects(
-  options: { onHome?: boolean } = {},
-): Promise<PublicProjectCatalog | null> {
-  // 030 EARS-12 / EARS-22 — `onHome` reads the home selection: the same
-  // catalog narrowed server-side to the projects marked «Показывать на главной».
-  const path = options.onHome
-    ? `${PUBLIC_PROJECTS_PATH}?onHome=true`
-    : PUBLIC_PROJECTS_PATH;
-  return readPublic(path, (body) => PublicProjectCatalogSchema.parse(body));
+export function readPublicProjects({
+  onHome = false,
+  limit,
+}: {
+  onHome?: boolean;
+  limit: number;
+}): Promise<PublicProjectCatalog | null> {
+  return readPublic(
+    `${PUBLIC_PROJECTS_PATH}?${onHome ? "onHome=true&" : ""}limit=${limit}`,
+    (body) => PublicProjectCatalogSchema.parse(body),
+  );
 }
 
 /** 030 EARS-9 — the catalog's scale figures, or `null` when the read failed. */

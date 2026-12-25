@@ -50,7 +50,7 @@ export function ListItems({
     <div aria-busy={busy} data-testid="list-region">
       <ul ref={listRef} role="list" className={className}>
         {items.map(({ key, card }) => (
-          <li key={key} className="grid min-w-0">
+          <li key={key} className="grid min-w-0 grid-cols-1">
             {card}
           </li>
         ))}

@@ -22,8 +22,8 @@ const partnerLink = (card: Locator) =>
   card.locator("[data-project-card-partner]");
 const organisations = (page: Page) =>
   page.getByRole("region", { name: "Организации в проекте", exact: true });
-const more = (scope: Page | Locator, role: "button" | "link") =>
-  scope.getByRole(role, { name: "Показать ещё" });
+const more = (scope: Page | Locator) =>
+  scope.getByRole("link", { name: "Показать ещё" });
 
 /** The project's card in the catalogue, which shows twelve more at a time. */
 async function cardInCatalogue(page: Page, project: string): Promise<Locator> {
@@ -32,7 +32,7 @@ async function cardInCatalogue(page: Page, project: string): Promise<Locator> {
   const card = cardOf(page, project);
   while ((await card.count()) === 0) {
     const shown = await cards(page).count();
-    await more(page, "button").click();
+    await more(page).click();
     await expect.poll(() => cards(page).count()).toBeGreaterThan(shown);
   }
   return card;
@@ -71,7 +71,7 @@ test.describe("032 the links from a project to its partners over the real API", 
     await expect(cards(page).first()).toBeVisible();
     while ((await card.count()) === 0) {
       const shown = await cards(page).count();
-      await more(projects, "link").click();
+      await more(projects).click();
       await expect.poll(() => cards(page).count()).toBeGreaterThan(shown);
     }
     await expect(card.getByRole("link")).toHaveCount(1);

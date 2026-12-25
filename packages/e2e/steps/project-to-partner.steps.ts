@@ -40,7 +40,7 @@ Given(
       data: (Named & {
         investor: { slug: string | null; title: string } | null;
       })[];
-    }>(request, "/v1/public/projects");
+    }>(request, "/v1/public/projects?limit=1000");
     for (const { slug, title, investor } of data) {
       if (!investor?.slug) continue;
       const { roles } = await read<{ roles: string[] }>(

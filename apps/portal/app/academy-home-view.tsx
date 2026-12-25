@@ -22,7 +22,10 @@ import {
   ExpertsSectionSkeleton,
 } from "./academy-experts-section";
 import { MaterialsFeedSection } from "./materials-feed-section";
-import { ProjectsSection } from "./academy-projects-section";
+import {
+  HOME_PROJECTS_LIMIT,
+  ProjectsSection,
+} from "./academy-projects-section";
 import { retryAcademyEventsBlock } from "./webinars/retry-block-action";
 
 /**
@@ -309,16 +312,19 @@ function PersonaSection() {
  * Doctor.School» (EARS-12), «Что мы делаем» (030 EARS-12), «Ближайшие эфиры»,
  * «Новости, блог и видео», persona entries.
  *
- * The home makes two 030 reads: the full catalog, from which the hero counts
- * its `running` items (the «Показывать на главной» mark never lowers it), and
- * the home selection `?onHome=true` (030 EARS-12 / EARS-22) that the «Что мы
+ * The home makes two 030 reads: the catalog with `limit=1`, whose stage option
+ * `running` is the hero's number of projects (the «Показывать на главной» mark
+ * never lowers it), and the first three of the home selection `?onHome=true` (030 EARS-12 / EARS-22) that the «Что мы
  * делаем» block, between the experts block and `EventsSection`, renders. The
  * experts block streams in its own Suspense boundary, its skeleton showing
  * while the EARS-16 read is pending (EARS-15).
  */
 export function AcademyHomeView() {
-  const projects = readPublicProjects();
-  const homeProjects = readPublicProjects({ onHome: true });
+  const projects = readPublicProjects({ limit: 1 });
+  const homeProjects = readPublicProjects({
+    onHome: true,
+    limit: HOME_PROJECTS_LIMIT,
+  });
   return (
     <div lang="ru" className="min-h-screen bg-background text-foreground">
       <div

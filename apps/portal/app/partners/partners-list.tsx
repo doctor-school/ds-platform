@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import NextLink from "next/link";
 import {
   ActionPlate,
@@ -11,6 +11,7 @@ import { Link } from "@ds/design-system/link";
 import type { ListSettings } from "@ds/listing/model";
 import type { PublicOrganisationListItem } from "@ds/schemas";
 
+import { CardLink } from "../card-link";
 import { CatalogueFrame } from "../catalogue-frame";
 
 /**
@@ -32,15 +33,6 @@ const INVESTORS_HREF = "/investors";
  */
 export const PARTNERS_LEAD =
   "Компании, клиники и образовательные организации, с которыми работает Doctor.School.";
-
-/**
- * The router's link of a card: «назад» then returns to the same place in the
- * list. Without prefetch — a screen of cards would ask for every page on it.
- */
-function PartnerLink(props: ComponentProps<"a">) {
-  const { href = "", ...rest } = props;
-  return <NextLink {...rest} href={href} prefetch={false} />;
-}
 
 /** The number of events by the slug of an organisation (EARS-32). */
 export type EventCounts = ReadonlyMap<string, number>;
@@ -79,7 +71,7 @@ export const partnersList = (
         // Absent, not `undefined`: the page's payload then has no trace of it.
         {...(eventCount === undefined ? {} : { eventCount })}
         href={partnerPath(slug)}
-        linkComponent={PartnerLink}
+        linkComponent={CardLink}
       />
     );
   },

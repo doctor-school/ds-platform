@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  PUBLIC_PROJECT_LIST,
   PublicProjectCatalogItemSchema,
-  PublicProjectCatalogQuerySchema,
+  PublicProjectCatalogSchema,
   PublicProjectResultSchema,
   PublicProjectSchema,
+  PublicProjectSelectionSchema,
 } from "./public-project.js";
 import {
   CreateProjectRequestSchema,
@@ -241,15 +243,71 @@ describe("030 EARS-22 — «Показывать на главной» contract"
     ).toBe(false);
   });
 
-  it("EARS-22: the catalog query shall accept onHome=true or nothing and refuse any other value", () => {
-    expect(PublicProjectCatalogQuerySchema.parse({})).toEqual({});
-    expect(PublicProjectCatalogQuerySchema.parse({ onHome: "true" })).toEqual({
+  it("EARS-22: the home selection shall accept onHome=true or nothing and refuse any other value", () => {
+    expect(PublicProjectSelectionSchema.parse({})).toEqual({});
+    expect(PublicProjectSelectionSchema.parse({ onHome: "true" })).toEqual({
       onHome: true,
     });
     for (const bad of ["false", "1", "", "TRUE", "yes"]) {
-      const parsed = PublicProjectCatalogQuerySchema.safeParse({ onHome: bad });
+      const parsed = PublicProjectSelectionSchema.safeParse({ onHome: bad });
       expect(parsed.success, bad).toBe(false);
       expect(parsed.error?.issues[0]?.path).toEqual(["onHome"]);
     }
+  });
+});
+
+describe("050 EARS-19, EARS-20 — the catalog on the list contract", () => {
+  it("the read takes q, stage, output and limit, 12 by default, and nothing else", () => {
+    expect(PUBLIC_PROJECT_LIST.parseQuery({}).data).toEqual({
+      stage: [],
+      output: [],
+      limit: 12,
+    });
+    expect(
+      PUBLIC_PROJECT_LIST.parseQuery({
+        q: " орто ",
+        stage: ["running", "soon"],
+        output: "podcast",
+        limit: "1",
+      }).data,
+    ).toEqual({
+      q: "орто",
+      stage: ["running", "soon"],
+      output: ["podcast"],
+      limit: 1,
+    });
+    for (const refused of [
+      { cursor: "x" },
+      { stage: "paused" },
+      { output: "Not a slug" },
+      { limit: "1001" },
+      { onHome: "true" },
+    ])
+      expect(PUBLIC_PROJECT_LIST.parseQuery(refused).success).toBe(false);
+  });
+
+  it("the page's URL never carries the home selection", () => {
+    const state = PUBLIC_PROJECT_LIST.url.read({
+      stage: "soon",
+      onHome: "true",
+    });
+    expect(state).toEqual({ stage: ["soon"], output: [], count: 12 });
+    expect(PUBLIC_PROJECT_LIST.url.encode(state)).toEqual([["stage", "soon"]]);
+  });
+
+  it("the answer holds the cards, both totals and the options of the two facets", () => {
+    const answer = {
+      data: [item],
+      total: 1,
+      listTotal: 15,
+      facets: {
+        stage: [{ value: "running", label: "Проект идёт", count: 0 }],
+        output: [{ value: "podcast", label: "Подкаст", count: 1 }],
+      },
+    };
+    expect(PublicProjectCatalogSchema.parse(answer)).toEqual(answer);
+    expect(PublicProjectCatalogSchema.safeParse({ data: [item] }).success).toBe(
+      false,
+    );
   });
 });

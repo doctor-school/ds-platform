@@ -2,13 +2,15 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Project } from "@ds/db";
 import {
   expertDisplayName,
+  type ProjectStage,
   type PublicOrganisationProjects,
   type PublicProject,
   type PublicProjectCatalog,
   type PublicProjectCatalogItem,
-  type PublicProjectCatalogQuery,
+  type PublicProjectListQuery,
   type PublicProjectResultList,
   type PublicProjectScale,
+  type PublicProjectSelection,
 } from "@ds/schemas";
 import { FilesService } from "../files/index.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
@@ -26,6 +28,13 @@ import { TaxonomyError } from "./taxonomy.errors.js";
 // figures cannot drift apart. Storage keys are signed at read time (the bucket
 // is private, #842) and never leave this service.
 
+/** 050 EARS-20 — the options of the facet «Стадия». */
+const STAGE_LABELS: Record<ProjectStage, string> = {
+  running: "Проект идёт",
+  soon: "Скоро",
+  completed: "Завершён",
+};
+
 export type PublicProjectKey = { id: string } | { slug: string };
 
 @Injectable()
@@ -42,14 +51,28 @@ export class PublicProjectsService {
   ) {}
 
   /**
-   * EARS-8 — the catalog cards in stage-then-operator order; with `onHome`
-   * (EARS-12 / EARS-22) only the projects marked «Показывать на главной».
+   * EARS-8, 050 EARS-20 — the catalog in stage-then-operator order; with
+   * `onHome` (EARS-12 / EARS-22) the list of the projects marked «Показывать на
+   * главной». The queries are the same whatever the number of cards.
    */
   async catalog(
-    query: PublicProjectCatalogQuery = {},
+    query: PublicProjectListQuery,
+    selection: PublicProjectSelection,
   ): Promise<PublicProjectCatalog> {
-    const rows = await this.repo.listCatalog({ onHome: query.onHome === true });
-    return { data: await this.cards(rows) };
+    const { rows, total, listTotal, stageOptions, outputOptions } =
+      await this.repo.listCatalog(query, selection);
+    return {
+      data: await this.cards(rows),
+      total,
+      listTotal,
+      facets: {
+        stage: stageOptions.map((option) => ({
+          ...option,
+          label: STAGE_LABELS[option.value],
+        })),
+        output: outputOptions,
+      },
+    };
   }
 
   /** 032 EARS-17 — the public projects of one organisation, as the catalog's cards. */

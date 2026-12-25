@@ -26,20 +26,26 @@ export const REGISTRY_REL =
 
 /** Only true glob metacharacters: route groups and dynamic segments are real path text. */
 export const GLOB_CHARS_RE = /[*?{}]/;
-/** A row is `| <backtick path> | col2 | col3 |`; header and separator rows carry no backticks. */
-export const ROW_RE = /^\|\s*`([^`]+)`\s*\|\s*(.*?)\s*\|\s*(.*?)\s*\|\s*$/;
+/**
+ * A row is `| <backtick path> | col2 | col3 |`, in the route-file registry with
+ * a fourth `list` cell; header and separator rows carry no backticks.
+ */
+export const ROW_RE =
+  /^\|\s*`([^`]+)`\s*\|\s*(.*?)\s*\|\s*([^|]*?)\s*(?:\|\s*([^|]*?)\s*)?\|\s*$/;
 /** An `until` that names an extraction wave (`wave 1`, `wave 4 (#2073)`). */
 export const WAVE_RE = /\bwave\s*\d+/i;
 
 /**
  * A row of an answer-key section. `reason` is the middle column — the human
  * reason in the allowlist, the target `@ds/<name>` package in the route-file
- * registry — and `until` is the lifetime column.
+ * registry — and `until` is the lifetime column. `list` is the route-file
+ * registry's own column (#4824), empty where a row has none.
  */
 export interface Row {
   path: string;
   reason: string;
   until: string;
+  list: string;
 }
 
 /**
@@ -72,7 +78,13 @@ export function parseRegistryRows(sectionHeading: string): Row[] {
     const line = lines[i];
     if (line.startsWith("## ")) break;
     const m = ROW_RE.exec(line.trim());
-    if (m) rows.push({ path: m[1].trim(), reason: m[2], until: m[3] });
+    if (m)
+      rows.push({
+        path: m[1].trim(),
+        reason: m[2],
+        until: m[3],
+        list: m[4] ?? "",
+      });
   }
   return rows;
 }

@@ -528,9 +528,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ── 030 EARS-7: «Снять с публикации» / «Вернуть» on the Academy reads ──
 
-    /** The slugs of a public catalog read (`?onHome=true` for the home block). */
+    /** The slugs of a public catalog read (`&onHome=true` for the home block). */
     async function catalogSlugs(query = ""): Promise<string[]> {
-      const res = await publicGet(`/v1/public/projects${query}`);
+      const res = await publicGet(`/v1/public/projects?limit=1000${query}`);
       expect(res.statusCode, res.payload).toBe(200);
       return (JSON.parse(res.payload) as { data: { slug: string }[] }).data.map(
         (item) => item.slug,
@@ -569,11 +569,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("030 EARS-7: when a platform administrator retires a public project through the impact preview, the system shall keep every result, event, expert and organisation link and remove it at once from the catalog, the home block, the scale line and the project reads", async () => {
       const project = await publicProject();
-      await pool.query("UPDATE projects SET show_on_home = true WHERE id = $1", [
-        project.id,
-      ]);
+      await pool.query(
+        "UPDATE projects SET show_on_home = true WHERE id = $1",
+        [project.id],
+      );
       expect(await catalogSlugs()).toContain(project.slug);
-      expect(await catalogSlugs("?onHome=true")).toContain(project.slug);
+      expect(await catalogSlugs("&onHome=true")).toContain(project.slug);
       const scaleBefore = await scaleProjects();
       const joinsBefore = await joinStates(project.id);
       const resultsBefore = await resultCount(project.id);
@@ -584,7 +585,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       // Gone from every public read on the very next request.
       expect(await catalogSlugs()).not.toContain(project.slug);
-      expect(await catalogSlugs("?onHome=true")).not.toContain(project.slug);
+      expect(await catalogSlugs("&onHome=true")).not.toContain(project.slug);
       expect(await scaleProjects()).toBe(scaleBefore - 1);
       for (const key of [project.slug, project.id]) {
         expect((await publicGet(`/v1/public/projects/${key}`)).statusCode).toBe(

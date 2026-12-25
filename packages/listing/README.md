@@ -17,6 +17,9 @@ row: «List module» in
    empty state. `ListSkeleton` draws the first load from the same settings.
    A card that leads to its own page opens it through the router's link: after a
    full page load «назад» meets the skeleton and loses the place in the list.
+4. Declare the page: `module` in the `list` column of its row in the «Route-file
+   registry» of `capability-ownership.md`. `pnpm lint:route-mount` fails a page
+   that declares nothing.
 
 The experts catalogue `apps/portal/app/experts/(catalog)/page.tsx` is the first
 page built this way.

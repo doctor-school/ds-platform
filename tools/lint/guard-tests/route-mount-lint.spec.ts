@@ -20,6 +20,9 @@ import { caseDir, ghDir, runGuard } from "./run-guard";
  * row quoted, because that page still carries inline host logic the guard does
  * not read.
  *
+ * The `list` column (#4824) is the declaration half: every page says whether it
+ * shows a list and whether the list module draws it (`green-list`, `red-list`).
+ *
  * Each case points `LINT_FIXTURE_ROOT` at a mini repo tree and asserts the exit
  * code (0 pass / 1 fail) plus a stable message substring. Engineering-task, so
  * the test ids are `2002:` rather than EARS ids.
@@ -325,6 +328,37 @@ describe("route-mount-lint", () => {
     });
     expect(code).toBe(1);
     expect(stderr).toContain("glob row");
+  });
+
+  it("4824: green — `module` reached directly, through `@/`, through a workspace package's `dist` export (renamed and `export *` included), a namespace and a dynamic import, `—` on a plain page exported beside a list page, an exception with its reason on a page that only pages a section, `—` on a page that imports only the module's types and error state → exit 0", () => {
+    const { code, stdout } = runGuard(GUARD, dir("green-list"), {
+      env: TREE_ONLY,
+    });
+    expect(code).toBe(0);
+    expect(stdout).toContain("6 on the list module, 1 exception(s)");
+  });
+
+  it("4824: red — a missing or unknown `list` value, an exception without a reason, `module` that reaches no list (a list page exported beside it does not count), `—` that reaches one, an exception whose page mounts `PublicList`, a layout with a list → exit 1", () => {
+    const { code, stderr } = runGuard(GUARD, dir("red-list"), {
+      env: TREE_ONLY,
+    });
+    expect(code).toBe(1);
+    expect(stderr).toContain("9 finding(s)");
+    for (const [file, finding] of [
+      ["short/page.tsx", "no `list` value"],
+      ["missing/page.tsx", "no `list` value"],
+      ["unknown/page.tsx", "unknown `list` value «yes»"],
+      ["exception/page.tsx", "an exception without a reason"],
+      ["not-mounted/page.tsx", "declared `module`, but nothing it uses"],
+      ["neighbour/page.tsx", "declared `module`, but nothing it uses"],
+      [
+        "undeclared/page.tsx",
+        "declared `—`, but packages/feed/src/feed.tsx imports `PagedSection`",
+      ],
+      ["stale/page.tsx", "a stale exception"],
+      ["layout.tsx", "a layout row takes `—`"],
+    ])
+      expect(stderr).toContain(`\`apps/portal/app/${file}\`: ${finding}`);
   });
 
   it("2074: honest limit — a PR touching a `wave N` route file is annotated with the row quoted, never blocked → exit 0", () => {

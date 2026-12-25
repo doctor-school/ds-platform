@@ -844,13 +844,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `/v1/public/projects/project-${mark}/experts`,
       ];
       const withCover = [
-        "/v1/public/projects",
+        "/v1/public/projects?limit=1000",
         `/v1/public/projects/project-${mark}`,
         `/v1/public/experts/expert-${mark}/projects`,
         `/v1/public/partners/organisation-${mark}/projects`,
       ];
       const withLogo = [
-        "/v1/public/projects",
+        "/v1/public/projects?limit=1000",
         `/v1/public/projects/project-${mark}`,
         `/v1/public/projects/project-${mark}/partners`,
         `/v1/public/experts/expert-${mark}/projects`,

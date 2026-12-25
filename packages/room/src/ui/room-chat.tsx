@@ -96,7 +96,7 @@ export function RoomChat({
   // collapsed, #1123), so it routes the server-published count into the shared
   // header provider — no second connection, no second credential.
   const setPresenceCount = usePresenceCountSetter();
-  const { receive: receiveOther } = useRoomPoll();
+  const { receive: receiveOther, channelSubscribed } = useRoomPoll();
   const [messages, setMessages] = useState<RoomChatMessage[]>([]);
   // History-bootstrap latch (#843): `chatEmpty` («Пока нет сообщений») is a
   // STATEMENT about the room, so it must never render while the answer is
@@ -196,6 +196,7 @@ export function RoomChat({
     // failure never breaks the live stream (the subscription is already up).
     const onSubscribed = (ctx: { channel: string }): void => {
       if (ctx.channel !== chat.channel) return;
+      channelSubscribed();
       void centrifuge
         .history(chat.channel, { limit: 100 })
         .then((res) =>
@@ -244,6 +245,7 @@ export function RoomChat({
     chat.staffChannel,
     setPresenceCount,
     receiveOther,
+    channelSubscribed,
   ]);
 
   // React to the log growing: stuck → autoscroll to newest (scrollTop 0 in the

@@ -55,11 +55,21 @@ network at `http://localhost:9080`, provisioned by
 taxonomy, room, registration, recordings, me, admin — skipped and the check-run
 went green having executed none of them.
 
-The environment reaches vitest through `turbo.json` → `test.passThroughEnv`
-(turbo's env mode is strict: an undeclared variable is invisible to the task), and
-the run is closed by `pnpm ci:assert-e2e-ran` (`tools/ci/assert-no-skipped-e2e.ts`,
+The job runs the tier in parts (#5085, `tools/ci/test-parts.mjs`): the leg `auth`
+holds the timing measurements and the `agent_ro` suite in one process, the leg `rest`
+runs the other files in three parallel processes, each on a database of its own. The
+parts are computed from vitest's own file listing and the measured seconds in
+`tools/ci/test-part-seconds.json`, so a new file needs no edit; a leg fails when a file
+is in no part or in two, and when a part executed no test. A test that measures a
+≤50 ms spread or changes something cluster-wide belongs in the `auth` part: the pins
+are in the same file. `node tools/ci/test-parts.mjs plan api` prints the plan.
+
+Under `pnpm test` the environment reaches vitest through `turbo.json` →
+`test.passThroughEnv` (turbo's env mode is strict: an undeclared variable is invisible
+to the task); the CI parts start vitest directly. Each part's run is closed by
+`pnpm ci:assert-e2e-ran` (`tools/ci/assert-no-skipped-e2e.ts`,
 harness `tools/lint/guard-tests/assert-no-skipped-e2e.spec.ts`). That guard reads
-the vitest JSON report and fails the job when a required `IDP_*`/`DATABASE_URL`
+the part's vitest JSON report and fails the job when a required `IDP_*`/`DATABASE_URL`
 variable is missing, when no api e2e test executed at all, or when an e2e test
 skipped for any reason other than a service this tier deliberately does not
 provision (object storage, Centrifugo, the mail/SMS sinks) — the exemption is
@@ -81,7 +91,7 @@ memory by the blocking `generated-artifacts` CI job.
 On an email-OTP integration failure, the assertion includes test-only HTTP
 status/route categories and mailbox freshness, subject-match and code-extraction
 counts. It never includes recipient addresses, subjects, codes or tokens. The
-failed `api-e2e` job also uploads `api-e2e-diagnostics` for seven days: fixed
+failed `api-e2e` leg also uploads `api-e2e-diagnostics-<leg>` for seven days: fixed
 category counters from bounded Zitadel/Mailpit logs, produced by
 `tools/scripts/api-e2e-diagnostics.mjs`. Raw provider logs are not uploaded.
 These diagnostics preserve the adapter's enumeration-safe acknowledgement and

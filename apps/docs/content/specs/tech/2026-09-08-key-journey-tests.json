@@ -133,6 +133,10 @@
       "status": "FULL",
       "gap": null
     },
+    "A12": {
+      "status": "FULL",
+      "gap": null
+    },
     "S1": {
       "status": "FULL",
       "gap": null
@@ -2590,6 +2594,18 @@
         [
           "032 the links from a project to its partners over the real API",
           "032 EARS-24, 030 EARS-11 @journey: anywhere on a card opens the project, the partner's name opens the partner"
+        ]
+      ]
+    },
+    {
+      "rows": ["A12"],
+      "leg": "suite",
+      "file": ".features-gen/academy/053-product-model-page/053-scenarios.feature.spec.js",
+      "project": "academy",
+      "titles": [
+        [
+          "053 — The 3D model of Doctor.School",
+          "A guest opens the model and walks the whole case"
         ]
       ]
     }

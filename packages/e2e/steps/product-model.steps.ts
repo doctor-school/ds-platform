@@ -974,7 +974,7 @@ When(
   async ({ world }) => {
     const model = modelOf(world);
     const { page } = model;
-    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.setViewportSize({ width: 1280, height: 480 });
     await choice(page, SWITCH_COPY.people).click();
     await expectPerson(page, PERSON_IDS[0]!);
     const box = (await card(page).boundingBox())!;
@@ -1286,6 +1286,8 @@ async function throughStates(
   await expectPlace(page, "council");
   await check("place");
   await choice(page, SWITCH_COPY.people).click();
+  // The page remembers the person looked at last (EARS-5).
+  await card(page).locator(`[data-person="${PERSON_IDS[0]}"]`).click();
   await expectPerson(page, PERSON_IDS[0]!);
   await check("person");
   await choice(page, SWITCH_COPY.case).click();

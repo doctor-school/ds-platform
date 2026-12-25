@@ -172,12 +172,14 @@ Feature: 053 — The 3D model of Doctor.School
     When that guest opens "/model"
     Then the model file has a content hash in its name and an immutable cache header
 
-  @rule @EARS-6 @EARS-11
-  Scenario: The camera flies to an opened place and back
+  @rule @EARS-4 @EARS-6 @EARS-11
+  Scenario: The camera flies to an opened place, back, and into the case
     Given a guest opens "/model"
     When the guest chooses the name "Банк случаев"
     Then the camera has flown to the new view
     When the guest taps "Вся картина" in the card
+    Then the camera has flown to the new view
+    When the guest taps "Один случай"
     Then the camera has flown to the new view
 
   @rule @EARS-11

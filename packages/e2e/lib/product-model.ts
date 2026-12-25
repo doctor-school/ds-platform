@@ -8,7 +8,11 @@ import type { Page } from "@playwright/test";
 export const STAGE = '[data-testid="product-model-stage"]';
 export const CARD = '[data-testid="product-model-card"]';
 
-/** One change of the view, from the moment the camera is sent to its rest. */
+/**
+ * One change of the view. Its length is counted as the scene counts it, from the
+ * last frame before the camera is sent to the frame it rests in: by the clock on
+ * the wall a slow frame would take its own length off the flight.
+ */
 export interface Flight {
   readonly ms: number;
   readonly frames: number;
@@ -37,6 +41,8 @@ export async function installProbe(page: Page): Promise<void> {
     const probe: Probe = { frames: 0, flights: [] };
     window.modelProbe = probe;
     let drawing = false;
+    /** The time stamp of the last drawn frame. */
+    let stamp = 0;
     const gl = WebGL2RenderingContext.prototype;
     for (const name of [
       "drawArrays",
@@ -53,6 +59,7 @@ export async function installProbe(page: Page): Promise<void> {
           ) {
             drawing = true;
             probe.frames += 1;
+            stamp = Number(document.timeline.currentTime);
             queueMicrotask(() => (drawing = false));
           }
           draw.apply(this, args);
@@ -65,10 +72,10 @@ export async function installProbe(page: Page): Promise<void> {
         if (!(target instanceof HTMLElement) || !target.matches(stageSelector))
           continue;
         if (target.dataset["settled"] === "false")
-          sent ??= { at: performance.now(), frame: probe.frames };
+          sent ??= { at: stamp, frame: probe.frames };
         else if (sent) {
           probe.flights.push({
-            ms: performance.now() - sent.at,
+            ms: stamp - sent.at,
             frames: probe.frames - sent.frame,
           });
           sent = null;

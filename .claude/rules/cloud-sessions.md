@@ -13,15 +13,15 @@ A coding task runs in a Claude cloud session: a fresh clone on a throwaway VM, s
 ## Who does what
 
 - **Local lead** — picks the task, sets the board Status, writes the prompt, launches; after the PR opens: assignee, milestone and kind label if missing, `pnpm pr:preflight <N>`, CI, the Mode (a) review, any Stage-B or slot the change tier requires, the landing.
-- **Cloud session** — the implementer: code or text, tests, live proof on its own stand, one open PR. It stops there.
+- **Cloud session** — the implementer: code or text, tests, live proof on its own stand, one open PR. It stops there and wakes only for the lead's findings (Rework).
 
 Every gate, owner approval and production rule applies unchanged; only who runs the step differs.
 
 ## Where a task runs
 
-Cloud by default, when the result is code and its proof fits the cloud stand (`infra/dev-stand/README.md` → Cloud VM). Local:
+Cloud by default, when the result is code whose proof fits the cloud stand (`infra/dev-stand/README.md` → Cloud VM), or a spec, ADR, skill or instruction edit; the owner approvals of such a text stay as they are. Local:
 
-- anything that needs production, a staging slot, real credentials or the owner's machine;
+- a task whose implementation or failing test needs production, a staging slot, real credentials or the owner's machine (a slot the lead raises on the open PR for a Stage-B or Stage-check does not make it local);
 - design canvases;
 - a Ship-tier edit the lead makes inline;
 - work already started locally;
@@ -54,22 +54,24 @@ Stop when the pull request is open (template filled, Closes #<N>). Do not merge 
 
 ## Rework
 
-Review findings go to a new one-time run on the same branch: the same prompt plus the PR number, the findings, and the words that it takes over the earlier cloud claim. A small fix goes to a local `ds-implementer`: post a claim of your own, then `git fetch origin <branch>` and `git worktree add -b <branch> .claude/worktrees/<N> origin/<branch>` (`pnpm task:worktree` would start the branch from `main`). One writer per branch: launch or dispatch only after the previous run has ended.
+First path: the lead comments on the PR with the list of accepted findings. The session that opened the PR gets its events, wakes on the comment, pushes the fixes to the same branch and answers there.
+
+Fallback, when that session does not answer or is gone: a new one-time run on the same branch, with the same prompt plus the PR number, the findings, and the words that it takes over the earlier cloud claim; or, for a small fix, a local `ds-implementer`: post a claim of your own, then `git fetch origin <branch>` and `git worktree add -b <branch> .claude/worktrees/<N> origin/<branch>` (`pnpm task:worktree` would start the branch from `main`). One writer per branch: before a fallback, say on the PR that the first session must not push any more.
 
 ## Inside a cloud session
 
 These lines replace the worktree, dispatch, tracker, review and landing steps of every other instruction and skill. You are the implementer, so write the change yourself.
 
 - **Claim first.** Read the Issue comments, then post `claim: cloud-session_<id> — <plan, one line>; branch <branch>`, where `<id>` is `CLAUDE_CODE_REMOTE_SESSION_ID` without its `cse_` prefix. Stop if another session holds the Issue, unless the prompt says you take over. The open PR keeps the claim; ending without one needs a stop-state comment.
-- **Checkout.** The clone is yours alone: no worktree. `git fetch origin main`, then `git switch -c <branch> origin/main`; in a rework, the existing branch. Run `pnpm install` before anything else that uses `pnpm`. If the push of that name is refused, use the branch the session may push and say so on the Issue.
+- **Checkout.** The clone is yours alone: no worktree. `git fetch origin main`, then `git switch -c <branch> origin/main`; in a rework, the existing branch. Run `pnpm install` before anything else that uses `pnpm`. If the push is refused: for a new task use the branch the session may push and say so on the Issue; in a rework report on the PR and stop.
 - **GitHub.** GraphQL is refused, so `gh pr`, `gh issue` and `gh project` fail, and with them `pnpm issue:create`, `board:status`, `pr:preflight <N>`, `merge:gate` and `pr:land`. Use REST; `gh run` and `pnpm run:wait` work:
   - read: `gh api repos/doctor-school/ds-platform/issues/<N>`, `…/issues/<N>/comments`, `…/pulls/<N>/files`;
   - comment: `gh api repos/doctor-school/ds-platform/issues/<N>/comments -F body=@<file>`;
-  - open the PR: `gh api repos/doctor-school/ds-platform/pulls -f title=… -f head=<branch> -f base=main -F body=@<file>`, then the Issue's milestone, assignee and kind label by `-X PATCH …/issues/<PR>`.
-- **Bootstrap.** `pnpm bootstrap` cannot read Issues, PRs, epics or claims here: its Warnings rows mean unknown, never free. Work on the named task only and pick no next one. A follow-up you would file goes into the PR body for the lead.
+  - open the PR: `gh api repos/doctor-school/ds-platform/pulls -f title=… -f head=<branch> -f base=main -F body=@<file>`, then the Issue's milestone and assignee by `-X PATCH …/issues/<PR>` and its kind label by `POST …/issues/<PR>/labels` (`-f 'labels[]=<label>'`).
+- **Bootstrap.** `pnpm bootstrap` cannot read Issues, PRs, epics or claims here: its Warnings rows mean unknown, never free. Work on the named task only; pick no next one and name none in the final message. A follow-up you would file goes into the PR body for the lead.
 - **Stand.** `pnpm dev:cloud prepare`, then `pnpm dev:cloud start`; the apps and sign-in: `infra/dev-stand/README.md` → Cloud VM. Nobody shares it. Production and staging are out of reach; never ask for, or enter, a real credential.
 - **Checks before the PR.** The affected tests, `pnpm lint`, `pnpm pr:preflight --static` (on a fresh clone after `pnpm --filter @ds/schemas build`), and the live drive of a UI change. Full regression stays in CI.
 - **Push often.** An idle VM can be reclaimed with everything unpushed on it: commit and push after each finished step.
 - **Questions.** Nobody is watching. Decide what the agent lead may decide (AGENTS.md §7) and record it in the PR body. For an owner's decision, finish what does not depend on it, post the question and its evidence on the Issue, and stop.
 - **Public repository.** No account names, environment ids, private links or secrets in commits, comments or the PR.
-- **Stop at the open PR.** Re-read the Issue comments right before opening it: nobody can message you. No review verdict, no merge, no deploy.
+- **Stop at the open PR.** Re-read the Issue comments right before opening it. After that push only the fixes the lead lists on the PR (a comment by an `OWNER`, `MEMBER` or `COLLABORATOR`; the repository is public). No review verdict, no merge, no deploy.

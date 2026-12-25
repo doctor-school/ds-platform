@@ -2020,9 +2020,9 @@ jobs:
     #              listing: a new spec file joins a part by itself, and a file outside
     #              the plan or a part that ran no test fails the leg
     #   taxonomy   the spec-owned taxonomy journeys (one generated file)
-    #   originals  the spec-owned originals, the event list, functional map, material
-    #              and application queue journeys
-    #   journeys   the project page, investor and recording journeys, the axe sweep
+    #   originals  the spec-owned originals, the event list, functional map, material,
+    #              project page and application queue journeys
+    #   journeys   the investor and recording journeys, the axe sweep
     # One stand per runner: the ports, the `/v1` proxy target baked into the admin build
     # and the container names are single-valued. All legs report under this job id, so
     # the `ci` aggregate and the heavy-e2e selector read one `admin-e2e`; the check-runs
@@ -2721,7 +2721,7 @@ jobs:
       # 033 EARS-21 (#4033): «Пока не готовы?» on the Academy «Подать заявку»
       # page leads to the first catalog project and to the catalog.
       - name: Admin and Academy project page journeys
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'originals' }}
         env:
           E2E_PORTAL_URL: http://localhost:3001
         run: |

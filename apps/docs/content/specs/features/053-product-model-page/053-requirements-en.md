@@ -59,7 +59,7 @@ lang: en
 
 ## Prior decisions
 
-The decisions of the frontmatter, and the lead's decisions under the owner's word:
+The decisions of the frontmatter, ADR-0004, ADR-0006, ADR-0013, ADR-0014 and ADR-0015 among them, and the lead's decisions under the owner's word:
 
 - **LD-1 — Academy only, `/model`, public and indexable.**
 - **LD-2 — the page lives in the normal Academy shell.** The model's own logo bar is not carried over: the header has the logo. The label «Картина готового продукта» stays.

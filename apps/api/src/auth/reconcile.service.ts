@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { isUniqueViolation } from "./auth.service.js";
+import { isUniqueViolation } from "../database/unique-violation.js";
 import {
   DOCTOR_GUEST_ROLE,
   IDP_CLIENT,

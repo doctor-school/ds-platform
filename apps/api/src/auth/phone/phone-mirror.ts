@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, isNull } from "drizzle-orm";
 import { users, type DrizzleHandle } from "@ds/db";
 import { DRIZZLE_DB } from "../../database/database.tokens.js";
-import { isUniqueViolation } from "../auth.service.js";
+import { isUniqueViolation } from "../../database/unique-violation.js";
 
 type Db = DrizzleHandle["db"];
 

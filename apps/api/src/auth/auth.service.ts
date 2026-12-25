@@ -24,6 +24,7 @@ import type {
 } from "@ds/schemas";
 import { VERIFY_CODE_PATTERN } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { isUniqueViolation } from "../database/unique-violation.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import {
   DOCTOR_GUEST_ROLE,
@@ -113,27 +114,6 @@ const GENERIC_WEAK_PASSWORD =
 // "unavailable") this is a 503, distinct from the deterministic-rejection generic
 // 4xx — a real outage is reported honestly, but never as a bare unhandled 500.
 export const GENERIC_UNAVAILABLE = "the service is temporarily unavailable";
-
-/** Postgres unique-constraint violation SQLSTATE (`unique_violation`). */
-const PG_UNIQUE_VIOLATION = "23505";
-
-/**
- * True when the error is a Postgres unique-constraint violation. node-postgres
- * sets `.code` on the error, but drizzle wraps it (e.g. `DrizzleQueryError`)
- * with the pg error on `.cause`, so walk the cause chain.
- */
-export function isUniqueViolation(err: unknown): boolean {
-  for (let e: unknown = err, depth = 0; e != null && depth < 5; depth++) {
-    if (
-      typeof e === "object" &&
-      (e as { code?: unknown }).code === PG_UNIQUE_VIOLATION
-    ) {
-      return true;
-    }
-    e = (e as { cause?: unknown }).cause;
-  }
-  return false;
-}
 
 /**
  * The submitted code as the IdP must see it, or `null` when it cannot be a code

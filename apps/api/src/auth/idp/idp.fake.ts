@@ -1202,6 +1202,20 @@ export class FakeIdpClient implements IdpClient {
     return this.bySub.get(sub)?.password != null;
   }
 
+  /**
+   * Test accessor: every sign-in method `sub` holds (a one-time e-mail code
+   * needs no method of its own). A method the fake learns later belongs here,
+   * so a suite that lists them sees it.
+   */
+  signInMethods(sub: string): string[] {
+    const r = this.bySub.get(sub);
+    return [
+      ...(r?.password != null ? ["password"] : []),
+      ...(r?.phone ? [`phone:${r.phone}`] : []),
+      ...(this.totpFactors.has(sub) ? ["totp"] : []),
+    ];
+  }
+
   /** #4894: subs the listings skip, and for how many more listings. */
   private readonly hidden = new Map<string, number>();
 

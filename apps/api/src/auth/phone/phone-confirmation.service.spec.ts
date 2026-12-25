@@ -8,6 +8,7 @@ import { RateLimitService } from "../rate-limit/rate-limit.service.js";
 import { DEFAULT_RATE_LIMIT_THRESHOLDS } from "../rate-limit/rate-limit.types.js";
 import { SmsBudgetService } from "../sms-budget/sms-budget.service.js";
 import { DEFAULT_SMS_BUDGET_THRESHOLDS } from "../sms-budget/sms-budget.types.js";
+import { SignInPhone } from "./sign-in-phone.js";
 import { InMemoryPhoneMirror } from "./phone-mirror.js";
 import { PhoneConfirmationService } from "./phone-confirmation.service.js";
 
@@ -37,6 +38,7 @@ function setup(opts: { suppress?: boolean } = {}) {
     synthetic,
     rateLimit,
     smsBudget,
+    new SignInPhone(idp, mirror, audit),
   );
   for (const [sub, email] of [
     [SUB, "a@example.test"],

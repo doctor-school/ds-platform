@@ -12,11 +12,11 @@ import {
   withRequestAuditContext,
   type AuditedTransaction,
 } from "../audit/audit-context.tx.js";
+import { isUniqueViolation } from "../database/unique-violation.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import {
   GENERIC_FAILURE,
   GENERIC_UNAVAILABLE,
-  isUniqueViolation,
 } from "./auth.service.js";
 import {
   DOCTOR_GUEST_ROLE,

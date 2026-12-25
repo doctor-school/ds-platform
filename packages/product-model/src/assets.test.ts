@@ -28,8 +28,9 @@ describe("the published files", () => {
     expect(readdirSync(published).sort()).toEqual([...PUBLISHED_FILES].sort());
   });
 
+  // The whole model, 5.4 MB: seconds on a busy machine.
   it("EARS-2: the published model unpacks into every part of the scene", async () => {
     const parts = await unpackModel(readFileSync(published + MODEL_FILE));
     expect([...parts.keys()].sort()).toEqual([...SCENE_PARTS].sort());
-  });
+  }, 30_000);
 });

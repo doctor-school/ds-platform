@@ -42,6 +42,8 @@ const test = base.extend<{ ownedEvent: { id?: string } }>({
 // The stage workflow publishes its reports. Keep the staff login and MFA
 // challenge out of the trace and captures, including on a failed attempt.
 test.use({ trace: "off", screenshot: "off", video: "off" });
+// A button that is not there fails with its name, not as the time of the test.
+test.use({ actionTimeout: 20_000 });
 
 function required(name: string): string {
   const value = process.env[name];
@@ -166,6 +168,22 @@ async function vote(viewer: Page, option: string): Promise<void> {
   await choose(viewer, option);
   await send(viewer);
   await expect(viewer.getByTestId("room-poll")).toContainText("Голос принят");
+}
+
+/**
+ * Counts the answers to the page's reads of the poll. To be called before the page
+ * enters the room.
+ */
+function pollAnswers(page: Page): () => number {
+  let answers = 0;
+  page.on("response", (response) => {
+    if (
+      response.request().method() === "GET" &&
+      /\/v1\/events\/[^/]+\/poll$/u.test(new URL(response.url()).pathname)
+    )
+      answers += 1;
+  });
+  return () => answers;
 }
 
 /**
@@ -358,7 +376,13 @@ test("052 EARS-6: another choice of an account that has voted and a vote after t
 
     // The same account in another tab, in the room since before the vote.
     const second = await context.newPage();
+    const answers = pollAnswers(second);
     await second.goto(viewer.url(), { waitUntil: "domcontentloaded" });
+    // The room reads at the entry and once the live channel is up. A read answered
+    // after the vote below would show that vote here instead of the form.
+    await expect
+      .poll(answers, "the answers to both entry reads")
+      .toBeGreaterThanOrEqual(2);
     await second.getByRole("button", { name: "Ответить" }).click();
     await choose(second, OPTIONS[0]!);
     await vote(viewer, CHOICE);

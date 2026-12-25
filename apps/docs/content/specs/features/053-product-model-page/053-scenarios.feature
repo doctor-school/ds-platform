@@ -52,11 +52,16 @@ Feature: 053 — The 3D model of Doctor.School
     When the guest presses Escape
     Then the whole picture is shown
     And the name "Банк случаев" has the focus
+    When the guest presses the place "Клиника" in the scene
+    Then the card "Клиника" is shown and has the focus
+    When the guest taps "Вся картина" in the card
+    Then the whole picture is shown
+    And the name "Клиника" has the focus
 
   @rule @EARS-1 @EARS-7
   Scenario Outline: A link opens the same view on a guest's first visit
     Given a guest with no marker cookie, so that the silent check runs
-    When the guest opens "/model?view=<view>"
+    When that guest opens "/model?view=<view>"
     Then the card "<title>" is shown without a camera flight
 
     Examples:
@@ -104,12 +109,18 @@ Feature: 053 — The 3D model of Doctor.School
     And the heading has the focus
 
   @rule @EARS-2
-  Scenario: The model does not take the text away from a reader
-    Given a guest has scrolled to the story before the model is ready
+  Scenario Outline: The model does not take the text away from a reader
+    Given a guest <hold> the story before the model is ready
     When the model is ready
     Then the story stays and the page does not move
-    When the guest scrolls back until only the stage is in view
+    When the guest <release>
     Then the model replaces the poster and the scroll position does not change
+
+    Examples:
+      | hold                 | release                                     |
+      | has scrolled to      | scrolls back until only the stage is in view |
+      | has selected text in | clears the selection                        |
+      | has the focus in     | moves the focus out of the story            |
 
   @rule @EARS-8
   Scenario: The model does not hold the page
@@ -118,8 +129,20 @@ Feature: 053 — The 3D model of Doctor.School
     Then the page scrolls and the model keeps its size
     When the guest turns the mouse wheel over the model with Ctrl pressed
     Then the model is zoomed and the page does not scroll
-    When the guest opens a place and turns the mouse wheel over its card to the end of the text and further
+    When the guest drags the model or the name of a place with the mouse
+    Then the model is turned, the page does not scroll and no card is open
+    When the guest opens a person in a low window and turns the mouse wheel over the card to the end of the text and further
     Then the card scrolls first and the page after it
+
+  @rule @EARS-8
+  Scenario: A finger scrolls the page and turns the model
+    Given a guest opens "/model" on a touch screen
+    When the guest swipes up over the model or over the name of a place
+    Then the page scrolls and the model keeps its size
+    When the guest swipes sideways over the model or over the name of a place
+    Then the model is turned, the page does not scroll and no card is open
+    When the guest pinches the model
+    Then the model is zoomed and the page does not scroll
 
   @rule @EARS-9
   Scenario: Arrow keys belong to the page until the model has the focus
@@ -144,10 +167,20 @@ Feature: 053 — The 3D model of Doctor.School
 
   @rule @EARS-10
   Scenario: The model file is cached for good and loaded on its own page only
-    When a guest opens the Academy home
+    When a guest opens the Academy home and a catalogue page
     Then neither the model file nor the WebGL library is requested
-    When the guest opens "/model"
+    When that guest opens "/model"
     Then the model file has a content hash in its name and an immutable cache header
+
+  @rule @EARS-4 @EARS-6 @EARS-11
+  Scenario: The camera flies to an opened place, back, and into the case
+    Given a guest opens "/model"
+    When the guest chooses the name "Банк случаев"
+    Then the camera has flown to the new view
+    When the guest taps "Вся картина" in the card
+    Then the camera has flown to the new view
+    When the guest taps "Один случай"
+    Then the camera has flown to the new view
 
   @rule @EARS-11
   Scenario: Reduced motion and a hidden stage
@@ -156,6 +189,8 @@ Feature: 053 — The 3D model of Doctor.School
     Then step 1 is shown without a camera flight or flowing particles
     When the guest scrolls the model out of view
     Then no frames are drawn
+    When the guest scrolls the model back into view
+    Then frames are drawn again
 
   @rule @EARS-12 @EARS-13
   Scenario Outline: Names stay readable at every supported size
@@ -175,6 +210,13 @@ Feature: 053 — The 3D model of Doctor.School
       | 390x760   |
       | 360x640   |
       | 844x390   |
+
+  @rule @EARS-2 @EARS-13
+  Scenario: The text version passes the accessibility check
+    Given the model file is refused
+    When a guest opens "/model"
+    Then the page shows the heading, the poster and the eleven steps of the story
+    And the page passes the accessibility check in both themes
 
   @rule @EARS-12
   Scenario: The narrowest screen

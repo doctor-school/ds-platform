@@ -1,0 +1,362 @@
+/*
+ * The stage of `/model` (053 design §3 «Layout»): what utilities cannot say.
+ * The places of the overlay follow the size of the STAGE, by the same rule as
+ * `cardOnLeft` in `scene/framing.ts`, so they are container queries: a phone
+ * first, then a low landscape screen, then the desktop. Colours and type come
+ * from the tokens; the lengths are the ones of the approved look.
+ */
+
+/* --model-header is the measured height of the header above the stage; before
+   any script it is the height the header has while its bar takes one line.
+   --model-ground is the blue of the scene. */
+.stage {
+  position: relative;
+  height: calc(100svh - var(--model-header, 5.8125rem));
+  min-height: 17rem;
+  overflow: clip;
+  container-type: size;
+  background-color: var(--model-ground);
+}
+
+/* The poster keeps its own shape and is never cut; its edges dissolve into the
+   blue of the stage. */
+.poster {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(100cqw, (100cqh - 3.75rem) * 16 / 9);
+  max-width: none;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  transform: translateX(-50%);
+  mask-image:
+    linear-gradient(transparent, black 14%, black 86%, transparent),
+    linear-gradient(90deg, transparent, black 5%, black 95%, transparent);
+  mask-composite: intersect;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .poster {
+    width: min(100cqw, 100cqh * 780 / 1334);
+    aspect-ratio: 780 / 1334;
+  }
+}
+
+/* The model, its names, the card and the switch. Before the swap they are laid
+   out and measured, and not shown. */
+.model[data-waiting] {
+  visibility: hidden;
+}
+
+/* A vertical swipe stays with the page, a sideways one and a pinch come to the
+   model (EARS-8). The rule is not on the stage: it would bind the card too. */
+.surface,
+.switch {
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.surface {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+
+.surface:active {
+  cursor: grabbing;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The label stays readable over a model that reaches the top (design §3). */
+.fade {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4.75rem;
+  background: linear-gradient(var(--model-ground) 45%, transparent);
+  pointer-events: none;
+}
+
+.intro {
+  position: absolute;
+  top: 2.5rem;
+  right: 1rem;
+  left: 1rem;
+}
+
+.heading {
+  width: fit-content;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-extrabold);
+  line-height: var(--font-line-height-display);
+  letter-spacing: var(--font-letter-spacing-display);
+}
+
+.lead {
+  width: fit-content;
+  margin-top: 0.5rem;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--font-line-height-label);
+}
+
+.label {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--font-line-height-normal);
+}
+
+/* Over the model these lines let a press and a drag through, and stay readable
+   when it is zoomed in under them. */
+.through {
+  pointer-events: none;
+  text-shadow:
+    0 0 2px rgb(9 45 117 / 70%),
+    0 1px 6px rgb(9 45 117 / 60%);
+}
+
+.name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px rgb(9 45 117 / 70%),
+    0 1px 6px rgb(9 45 117 / 60%);
+
+  /* A name is put in place with the frame it belongs to. For reduced motion the
+     base styles give everything a transition of no length: a frame too late. */
+  transition: none;
+}
+
+/* Shown by the frame that has placed it. A place stays focusable meanwhile. */
+.place {
+  opacity: 0;
+}
+
+/* A finger gets more than the line of small letters. */
+.place::after {
+  position: absolute;
+  inset: -0.375rem;
+  content: "";
+}
+
+.beside {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.circle {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: var(--second-line);
+  font-weight: var(--font-weight-semibold);
+}
+
+.site {
+  display: block;
+  font-weight: var(--font-weight-extrabold);
+  line-height: 1.05;
+  letter-spacing: var(--font-letter-spacing-heading);
+}
+
+.overlay {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  pointer-events: none;
+}
+
+.card,
+.switch {
+  pointer-events: auto;
+}
+
+.card {
+  max-height: 50cqh;
+  overflow-y: auto;
+}
+
+.cardText {
+  font-size: var(--font-size-base);
+}
+
+/* Four answers have to share half of a phone. */
+.answers {
+  font-size: var(--font-size-body-compact);
+  line-height: var(--font-line-height-snug);
+}
+
+.cardTitle {
+  font-size: var(--font-size-title-lg);
+  text-wrap: balance;
+}
+
+.switch {
+  display: flex;
+}
+
+.segment {
+  flex: 1 1 auto;
+  min-height: 2.875rem;
+  padding: 0.25rem 0.5rem;
+  line-height: 1.2;
+  white-space: normal;
+  /* The weight of the letters changes at once: a switch that grows with it
+     would be a new layout for the model with every frame. */
+  transition-property: color, background-color, box-shadow;
+}
+
+.partners {
+  background-color: var(--color-orange-500);
+}
+
+@container (min-width: 380px) {
+  .heading {
+    font-size: var(--font-size-title-xl);
+  }
+}
+
+@container (min-width: 600px) and (max-height: 480px) {
+  .fade {
+    height: 3rem;
+  }
+
+  .overlay {
+    display: contents;
+  }
+
+  .card {
+    position: absolute;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    left: 0.75rem;
+    width: min(25.25rem, 45cqw);
+    height: fit-content;
+    max-height: calc(100cqh - 1.5rem);
+  }
+
+  .switch {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    max-width: calc(55cqw - 2.25rem);
+  }
+}
+
+@container (min-width: 900px) and (min-height: 480.02px) {
+  /* Letters of this size need no closer outline over a white model. */
+  .name {
+    text-shadow: 0 1px 6px rgb(9 45 117 / 60%);
+  }
+
+  .intro {
+    top: 3rem;
+    right: 2.5rem;
+    left: 2.5rem;
+  }
+
+  .heading {
+    font-size: var(--font-size-3xl);
+  }
+
+  .lead {
+    font-size: var(--font-size-lead);
+  }
+
+  .label {
+    top: 1.25rem;
+    right: 2.5rem;
+    font-size: var(--font-size-base);
+  }
+
+  .overlay {
+    display: contents;
+  }
+
+  .card {
+    position: absolute;
+    top: 3rem;
+    left: 2.5rem;
+    width: 25.25rem;
+    max-height: calc(100cqh - 9.25rem);
+  }
+
+  .cardText,
+  .answers {
+    font-size: var(--font-size-lead);
+  }
+
+  .answers {
+    line-height: var(--font-line-height-normal);
+  }
+
+  .cardTitle {
+    font-size: var(--font-size-2xl);
+  }
+
+  .switch {
+    position: absolute;
+    bottom: 1.25rem;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .segment {
+    padding: 0.25rem 1rem;
+    font-size: var(--font-size-base);
+    white-space: nowrap;
+  }
+}
+
+/* Hidden from view, kept in the document: the heading and the lead outside the
+   whole picture, and the lead on the two smallest kinds of stage (EARS-3). */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@container (max-width: 379.98px) {
+  .lead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container (min-width: 600px) and (max-height: 480px) {
+  .lead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

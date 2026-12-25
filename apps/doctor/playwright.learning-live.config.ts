@@ -9,6 +9,7 @@ import { standRunFilter } from "@ds/e2e/stand-run-filter";
  * and the 023 «скоро» school interest (#4019, `e2e/school-interest-live.spec.ts`)
  * and the 024 EARS-34 six question formats (#4272, `e2e/learning-question-formats-live.spec.ts`)
  * and the 024 EARS-18 entry test (#4014, `e2e/learning-entry-test-live.spec.ts`)
+ * and the 024 EARS-20 test-out (#4014, `e2e/learning-test-out-live.spec.ts`)
  * and the 024 EARS-23 feedback on a partner's material (#4013, `e2e/learning-partner-feedback-live.spec.ts`)
  * and the 024 EARS-2/16 cards and case (#4013, `e2e/learning-content-steps-live.spec.ts`)
  * and the 024 V-32 events of a lesson (#4839, `e2e/learning-lesson-events-live.spec.ts`)
@@ -25,7 +26,7 @@ export default defineConfig({
   ...standRunFilter(),
   testDir: "./e2e",
   testMatch:
-    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|learning-series|learning-partner-feedback|learning-content-steps|learning-lesson-events|learning-required-events|learning-video-kinescope|school-volume|school-interest)-live\.spec\.ts$/,
+    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|learning-test-out|learning-series|learning-partner-feedback|learning-content-steps|learning-lesson-events|learning-required-events|learning-video-kinescope|school-volume|school-interest)-live\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

@@ -165,7 +165,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the doctor starts "Тест по уроку 1" again
     Then the start is refused with "LEARNING_ATTEMPT_UNAVAILABLE" naming when the next attempt opens
 
-  @EARS-20 @learning-doctor-journeys
+  @EARS-20 @learning-doctor-journeys @journey
   Scenario: A doctor who knows the material tests out to a later lesson
     Given a doctor is signed in on the doctor storefront
     And lesson 2 has a test-out test with the threshold 80 %
@@ -178,7 +178,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And no step is marked «Вы здесь»
     And the summary of lesson 2 shows «Засчитан досрочно»
 
-  @EARS-20
+  @EARS-20 @rule @proof:app-e2e @proof:api
   Scenario: A failed test-out changes nothing
     Given a doctor is signed in on the doctor storefront
     And lesson 2 has a test-out test with the threshold 80 % and a pause of 60 minutes after a failed test-out
@@ -188,7 +188,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And lessons 1 and 2 are not done on the path
     And the doctor stays at the step "Тест Лахмана"
 
-  @EARS-9 @EARS-20
+  @EARS-9 @EARS-20 @rule @proof:api
   Scenario: «ДПО / аккредитация» offers no test-out unless the course overrides it
     Given the course "ortho-basic" has the preset «ДПО / аккредитация» applied
     And lesson 2 has a test-out test with the threshold 80 %

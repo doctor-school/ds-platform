@@ -7,6 +7,7 @@ import type {
   LearningTestOutRead,
   LearningTestOutResult,
 } from "@ds/schemas";
+import { LEARNING_PRESET_NAMES } from "@ds/learning";
 import { LEARNING_DEPS } from "../../src/learning/learning.module.js";
 import {
   admin,
@@ -387,6 +388,45 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(l).not.toHaveProperty("testOut");
         expect(l).not.toHaveProperty("testedOut");
       }
+    });
+
+    it("024 EARS-9, EARS-20: «ДПО / аккредитация» offers no test-out until the course overrides it", async () => {
+      const { c, second } = await testOutCourse();
+      const d = await doctor(h);
+      const offered = async () =>
+        (await pathOf(c, d)).filter((l) => l.testOut).map((l) => l.id);
+      expect(await offered()).toContain(second);
+
+      const presets = await admin<{ data: { id: string; name: string }[] }>(
+        h,
+        "GET",
+        "/presets",
+      );
+      const applied = await admin<Problem>(
+        h,
+        "POST",
+        `/rules/course/${c.courseId}/apply-preset`,
+        {
+          payload: {
+            presetId: presets.body.data.find(
+              (p) => p.name === LEARNING_PRESET_NAMES.accredited,
+            )!.id,
+          },
+          ifMatch: (await admin(h, "GET", `/rules/course/${c.courseId}`)).etag!,
+        },
+      );
+      expect(applied.status, JSON.stringify(applied.body)).toBe(200);
+      await ruleChangesSettled(h, c.courseId);
+      expect(await offered()).toEqual([]);
+      expect((await start(second, d)).status).toBe(403);
+
+      const allowed = await setRules(h, "course", c.courseId, {
+        "testOut.allowed": true,
+      });
+      expect(allowed.status, JSON.stringify(allowed.body)).toBe(200);
+      await ruleChangesSettled(h, c.courseId);
+      expect(await offered()).toContain(second);
+      expect((await start(second, d)).status).toBe(201);
     });
 
     it("024 EARS-20: a lesson that is not reachable refuses the start, and the submit once the rules changed since", async () => {

@@ -535,6 +535,102 @@
 023 | The school screen and the course header work on a phone and pass axe | #4023
 023 | The school shows its club events and its community | #4022
 023 | The school's events section keeps the events feed block's states | #4022
+024 | A Kinescope source cannot be typed in by hand | #4016
+024 | A cancelled required event asks staff to act | #4016
+024 | A cancelled required event met by its replacement is not shown as attended | #4016
+024 | A completion rule outside its scope is refused | #4016
+024 | A doctor completes a lesson step by step through a mixed-format test and the next lesson opens | #4016
+024 | A doctor in progress sees one «Вы здесь» and continues from it | #4016
+024 | A doctor leaves a branch half-way and later continues it from the same moment | #4016
+024 | A doctor plays an interactive series, picks an opinion and the step counts at its end | #4016
+024 | A doctor reaches the page of an event from the path and from a lesson step | #4016
+024 | A doctor repeats a done lesson without losing the completion | #4016
+024 | A doctor watches a lesson video played by Kinescope and the step counts | #4016
+024 | A doctor who has not started sees the course as one path of steps with computed states | #4016
+024 | A doctor who knows the material tests out to a later lesson | #4016
+024 | A doctor who missed a required event completes the course through a substitute | #4016
+024 | A done lesson is only read while repeat is not allowed | #4016
+024 | A done series replays from the intro and offers every opinion | #4016
+024 | A draft series nobody has played adds and removes options freely | #4016
+024 | A duplicate that appears after the handoff is done is deleted within 24 hours | #4016
+024 | A fact for a locked step is refused and a replay is a duplicate | #4016
+024 | A fact that finishes nothing gives back nothing that was required again | #4016
+024 | A failed fetch shows the error and «Отправить заново» resends the same master | #4016
+024 | A failed test keeps the steps done and offers the corrective material | #4016
+024 | A folder creation whose outcome is unknown is never repeated blindly and never takes an editor's folder | #4016
+024 | A guest and a locked step get no DRM token | #4016
+024 | A guest reaches the page of an event from the course path | #4016
+024 | A guest sees the lesson and the honest registration gate | #4016
+024 | A guest sees the path with plain steps and opens a step through registration | #4016
+024 | A hand-uploaded video linked to a step is left exactly as found | #4016
+024 | A handoff whose outcome is unknown adopts the video Kinescope already made | #4016
+024 | A handoff whose outcome is unknown and whose video is not found is sent again under the same id, and the recorded video wins over a late duplicate | #4016
+024 | A late duplicate is still found by the handoff id after the readable title is set | #4016
+024 | A lesson moved to another module moves its videos and the old folder is retired, never deleted | #4016
+024 | A lesson published again after an edit takes nothing from a doctor who meets the rules | #4016
+024 | A lesson the doctor finished the course without hides nothing from «Потребовать заново» | #4016
+024 | A lesson with an event and no step cannot be published | #4016
+024 | A lesson with an image-choice question missing its image cannot be published | #4016
+024 | A module completion reaches 025 once | #4016
+024 | A module moved to another course rebuilds its path and retires the old subtree | #4016
+024 | A not-done series with nothing chosen starts from the intro | #4016
+024 | A partner's material is labelled and its feedback reaches the staff | #4016
+024 | A position on an opinion the doctor did not choose is refused | #4016
+024 | A preset applies in one action and a module override wins | #4016
+024 | A question failing its format's validation is refused on write | #4016
+024 | A question is right only as a whole, by its format | #4016
+024 | A question stored before the formats reads and grades as a single choice | #4016
+024 | A rename in DS reaches Kinescope by the next reconciliation and the video id stays | #4016
+024 | A required event holds the course and nothing before it | #4016
+024 | A required event holds the course and nothing else | #4016
+024 | A required event nobody closed asks staff to act once it has passed | #4016
+024 | A rule change is judged by the exit test the doctors passed, not by the one the edit puts in its place | #4016
+024 | A rule change on a live course shows the impact and keeps earned completions | #4016
+024 | A rule change that requires completions again tells the doctor why | #4016
+024 | A series part's video is uploaded and its length comes from Kinescope | #4016
+024 | A series with one option or with five is refused on write | #4016
+024 | A staff member adds existing events to a lesson of a published course | #4016
+024 | A staff member authors an interactive series and publishes it once it is complete | #4016
+024 | A staff member composes a lesson and cannot publish it incomplete | #4016
+024 | A staff member uploads a lesson video, sees it through to Kinescope and publishes the lesson | #4016
+024 | A substitute is attached only when the required event can no longer be attended | #4016
+024 | A webhook with wrong credentials or a forged status changes nothing | #4016
+024 | An attempt payload carries no correct answer of any format | #4016
+024 | An event doctors cannot be sent to is refused with its reason | #4016
+024 | An option naming an expert outside the registry is refused | #4016
+024 | An option of an unpublished series that a doctor has played cannot be removed | #4016
+024 | An optional event takes no part in completion | #4016
+024 | An unpublished lesson leaves the doctor's path and keeps the facts | #4016
+024 | An upload that is not a video, too large or incomplete is refused | #4016
+024 | Attempts beyond the limit are refused with the next opening instant | #4016
+024 | Attendance is recorded for any event and judged when a course needs it | #4016
+024 | Completions required again while a lesson is unpublished stay required when it is published | #4016
+024 | Each environment configures only its own project and only production registers the webhook | #4016
+024 | Editing a lesson completes no course without participation | #4016
+024 | Events of a lesson are edited whatever the lesson's state | #4016
+024 | Full screen and «Свернуть» keep the part and the moment | #4016
+024 | Making an event required on a published course is a rule change | #4016
+024 | Material uploaded by hand is never touched | #4016
+024 | Neither a later change nor another lesson's publish gives back what was required again | #4016
+024 | Of several videos found for a handoff with no recorded video, the earliest-created is adopted and the others are deleted | #4016
+024 | Reconciliation finishes a handoff whose webhook never came | #4016
+024 | Removing an option from a published series is refused, editing it is not | #4016
+024 | Rules of a published course need the learning-rules role | #4016
+024 | Series parts are titled by their place and a superseded video is marked unused | #4016
+024 | The Academy has no course path | #4016
+024 | The DRM check refuses wrong credentials, a token for another video, an expired token and a forged one | #4016
+024 | The first video of a lesson creates its folder path and gets a readable title | #4016
+024 | The intro alone and a branch short of the end do not count | #4016
+024 | The mobile app reads the same series and a guest reads none of it | #4016
+024 | The other opinion of a done series is recorded while repeat is not allowed | #4016
+024 | The path and every step type work on a phone and pass axe | #4016
+024 | Unpublishing a lesson does not bypass the rule change | #4016
+024 | Videos handed over before the taxonomy are laid out by the first run | #4016
+024 | What meets a required event | #4016
+024 | Whether an event has passed is computed on the read | #4016
+024 | Whether an event is shown follows its state at the moment of reading | #4016
+024 | With the exit test switched off a lesson publishes and completes without one | #4016
+024 | With two or more opinions left the closing screen reopens the choice | #4016
 025 | A course is priced in Pul and its access debits the price
 025 | A doctor reads only their own posting history
 025 | A lesson and an НМО-accredited event cannot be priced

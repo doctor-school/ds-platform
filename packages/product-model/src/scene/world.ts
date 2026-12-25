@@ -73,7 +73,8 @@ import {
   PART_VERTEX,
   WAY_FRAGMENT,
 } from "./shaders";
-import { ModelFileError, type ModelPart, unpackModel } from "./unpack";
+import { ModelFileError, type ModelPart } from "./unpack";
+import { unpackOffThread } from "./unpack-off-thread";
 
 // The shaders count with the colours as they are written. Set before the first
 // `Color` is made: `three` converts a colour when it is given its value.
@@ -160,7 +161,7 @@ export async function loadSceneAssets(
     const response = await fetch(url, signal ? { signal } : {});
     if (!response.ok)
       throw new ModelFileError(`the model file answered ${response.status}`);
-    return unpackModel(await response.arrayBuffer());
+    return unpackOffThread(await response.arrayBuffer(), signal);
   };
   const shadow = async (id: PlaceId) => {
     const image = new Image();
@@ -427,6 +428,11 @@ export class World {
   get cost(): { readonly triangles: number; readonly calls: number } {
     const { triangles, calls } = this.#renderer.info.render;
     return { triangles, calls };
+  }
+
+  /** Whether the camera is on its way to a view. */
+  get flying(): boolean {
+    return this.#flight !== null;
   }
 
   get running(): boolean {
@@ -900,6 +906,10 @@ export class World {
     this.#scene.background = null;
     ground.far.visible = false;
     this.#uniforms.uCam.value.copy(camera.position);
+    // The step may follow one that dims the places; a school is always bright.
+    const dims = [...this.#places.values()].map(({ dim }) => dim);
+    const dimmed = dims.map(({ value }) => value);
+    for (const dim of dims) dim.value = 0;
     renderer.setClearColor(GROUND, 0);
     renderer.setRenderTarget(picture);
     renderer.clear();
@@ -908,6 +918,9 @@ export class World {
     this.#scene.background = background;
     ground.far.visible = true;
     this.#uniforms.uCam.value.copy(eye);
+    dims.forEach((dim, index) => {
+      dim.value = dimmed[index] ?? 0;
+    });
 
     const plane = new PlaneGeometry(width, height);
     const material = new MeshBasicMaterial({

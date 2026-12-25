@@ -13,6 +13,9 @@ export const MODEL_FILE = "model.b10f7da7cef3a267.bin";
 /** 1600×900. */
 export const POSTER_FILE = "poster.2a3eff0e40638f99.webp";
 
+/** 780×1334: the tall arrangement, for a stage where the scene takes it. */
+export const POSTER_TALL_FILE = "poster-tall.47ce7cdf55fa3059.webp";
+
 /** The shadow of every place, seen from above. */
 export const SHADOW_FILES: Readonly<Record<PlaceId, string>> = {
   book: "shadow-book.a3eeb3510b22a251.webp",
@@ -30,6 +33,7 @@ export const SHADOW_FILES: Readonly<Record<PlaceId, string>> = {
 export const PUBLISHED_FILES: readonly string[] = [
   MODEL_FILE,
   POSTER_FILE,
+  POSTER_TALL_FILE,
   ...Object.values(SHADOW_FILES),
 ];
 

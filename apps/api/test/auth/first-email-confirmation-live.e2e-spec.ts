@@ -29,6 +29,8 @@ const NEW_PASSWORD = "Aa1!second-password-y";
 const CONSENT = [{ purpose: "tos", version: "2026-01" }];
 const PASSWORD_METHOD = "AUTHENTICATION_METHOD_TYPE_PASSWORD";
 const SMS_METHOD = "AUTHENTICATION_METHOD_TYPE_OTP_SMS";
+/** The confirmed mailbox itself: listed once somebody signed in by its code. */
+const EMAIL_METHOD = "AUTHENTICATION_METHOD_TYPE_OTP_EMAIL";
 
 describe.skipIf(!LIVE_PHONE)(
   "003 the first confirmation of an e-mail (live e2e)",
@@ -180,9 +182,12 @@ describe.skipIf(!LIVE_PHONE)(
       const { email, sub, phone } = await unconfirmedWithPhone("code");
       await expectPhoneIsNobodys(phone);
 
-      const step = await login(email, { password: PASSWORD });
-      expect(step.statusCode, step.body).toBe(200);
-      expect(step.json()).toEqual({ status: "otp_sent", identifier: email });
+      // Wait for the mail of this step: only the later code is a live one.
+      await mailedCode(email, async () => {
+        const step = await login(email, { password: PASSWORD });
+        expect(step.statusCode, step.body).toBe(200);
+        expect(step.json()).toEqual({ status: "otp_sent", identifier: email });
+      });
 
       // Another browser, which proved no password.
       const code = await mailedCode(email, () => requestCode(email, "email"));
@@ -192,7 +197,10 @@ describe.skipIf(!LIVE_PHONE)(
       expect(lastHostSession(h.app).sub).toBe(sub);
 
       // The password left is one nobody holds.
-      await expectMethods(sub, { methods: [PASSWORD_METHOD], phone: null });
+      await expectMethods(sub, {
+        methods: [EMAIL_METHOD, PASSWORD_METHOD].sort(),
+        phone: null,
+      });
       expect((await login(email, { password: PASSWORD })).statusCode).toBe(401);
       expect(await mirrored(sub)).toEqual({
         phone: null,
@@ -266,7 +274,7 @@ describe.skipIf(!LIVE_PHONE)(
       expect(done.json()).toMatchObject({ status: "redirect" });
 
       await expectMethods(sub, {
-        methods: [SMS_METHOD, PASSWORD_METHOD].sort(),
+        methods: [EMAIL_METHOD, SMS_METHOD, PASSWORD_METHOD].sort(),
         phone,
       });
       expect(await mirrored(sub)).toEqual({

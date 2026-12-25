@@ -88,12 +88,13 @@ phones and registration answers are not sign-in phones and stay.
 
 `phone/sign-in-phone.ts` (`SignInPhone`) is the one owner of the removal: at the
 IdP, tried twice, and in the mirror. `users.email_verified` becomes `true` only
-after the phone is gone, so «confirmed at the IdP, not in the mirror» means the
-confirmation is unfinished. Until it is finished that phone signs nobody in, the
-account sync leaves the row's phone and confirmation alone, and the next accepted
-sign-in step (password, code or reset) finishes it before it issues a session. A
-failed step answers `503` with no session and one error line naming the subject;
-the other steps are attempted all the same.
+after the earlier sessions are ended and the phone is decided on, so «confirmed
+at the IdP, not in the mirror» means the confirmation is unfinished. Until it is
+finished no phone of the account signs anybody in, the account sync does not
+write the confirmation, and the next accepted sign-in step (password, code or
+reset) ends the earlier sessions and removes the phone before it issues a
+session. A failed step answers `503` with no session and one error line naming
+the subject; the other steps are attempted all the same.
 
 ## Admin session tier (`admin-session/`, spec 011 — EARS-1/2/3/10)
 
@@ -690,10 +691,10 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   | `id`, `created_at`                                   | **mirror**  | preserved                        |
   | `deactivated_at`                                     | **mirror**  | cleared on upsert (reactivation) |
 
-  Exception (EARS-19/41): while the row holds the e-mail unconfirmed and the IdP
-  holds a confirmed phone, the sync writes the `email` only. Whether that phone
-  stays is decided by the sign-in step that confirms the e-mail (→ First
-  confirmation of an e-mail).
+  Exception (EARS-19/41): on an existing row that holds the e-mail unconfirmed
+  the sync writes neither `email_verified` nor a phone the IdP holds confirmed.
+  The sign-in step that confirms the e-mail writes them (→ First confirmation of
+  an e-mail).
 
   When an upsert actually changes an identity field on an existing row, the pass
   appends an **`auth.reconcile.divergence`** audit event (`AUTH_AUDIT`) carrying

@@ -927,9 +927,10 @@ export class ZitadelIdpClient implements IdpClient {
 
   async removePhone(sub: string): Promise<void> {
     // 003 EARS-48/51: Zitadel v2 RemovePhone — `DELETE /v2/users/{id}/phone`.
-    // A user without a phone answers 404 (nothing to remove): the desired
-    // state already holds, so it is a success.
-    let res: { ok: boolean; status: number };
+    // A user without a phone answers 400, a user that does not exist 404, both
+    // «phone not found» under one error id (nothing to remove): the desired
+    // state already holds, so it is a success. Any other refusal is a failure.
+    let res: Awaited<ReturnType<BoundedFetch>>;
     try {
       res = await this.fetchImpl(this.url(`/v2/users/${sub}/phone`), {
         method: "DELETE",
@@ -940,7 +941,11 @@ export class ZitadelIdpClient implements IdpClient {
         `zitadel remove phone failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
-    if (!res.ok && res.status !== 404) {
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as {
+        details?: { id?: string }[];
+      } | null;
+      if (body?.details?.some((d) => d.id === PHONE_NOT_FOUND)) return;
       throw new IdpUnavailableError(
         `zitadel remove phone failed: HTTP ${res.status}`,
       );
@@ -3659,6 +3664,9 @@ const USER_GRANT_SEARCH_PASSES = 3;
 
 /** The page budget of an enumeration whose response reports no total. */
 const PAGES_WITHOUT_TOTAL = 1000;
+
+/** Zitadel's error id of «phone not found», proven live against v4.15 (#5034). */
+const PHONE_NOT_FOUND = "COMMAND-ieJ2e";
 
 /** The `details` block of a Zitadel search response (an uint64 arrives as a string). */
 interface SearchDetails {

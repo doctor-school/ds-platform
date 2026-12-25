@@ -483,7 +483,7 @@ describe("ReconcileService.sweep — EARS-19 backstop", () => {
     expect(w.events).toHaveLength(1);
   });
 
-  it("EARS-19/35/41: a row whose e-mail is not confirmed gets neither the phone nor the confirmation while the IdP holds a confirmed phone, and both sides agree once that phone is gone", async () => {
+  it("EARS-19/35/41: a row whose e-mail is not confirmed gets no confirmation from the sync, nor a phone the IdP holds confirmed; both sides agree once the sign-in step has confirmed it", async () => {
     const w = world({
       users: [
         {
@@ -508,7 +508,11 @@ describe("ReconcileService.sweep — EARS-19 backstop", () => {
       { type: "ReconcileDivergence", sub: "u1", fields: ["email"] },
     ]);
 
+    // The phone alone is not the whole step: the sign-in step writes the flag.
     w.edit("u1", { phone: undefined, phoneVerified: false });
+    await w.sweep();
+    expect(w.row("u1")).toMatchObject({ emailVerified: false, phone: null });
+    await w.confirmEmail("u1");
     await w.sweep();
     expect(w.row("u1")).toMatchObject({ emailVerified: true, phone: null });
   });

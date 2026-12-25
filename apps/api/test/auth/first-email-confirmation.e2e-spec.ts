@@ -412,25 +412,52 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(res.json()).toMatchObject({ message: GENERIC_UNAVAILABLE });
     };
 
+    /**
+     * The earlier sessions could not be ended: the address stays unconfirmed in
+     * the mirror, past an account sync too, until a sign-in step ends them.
+     */
+    async function expectOwedUntilRevoked(
+      sub: string,
+      revocation: { mockRestore(): void },
+      signIn: () => ReturnType<typeof hostLogin>,
+    ) {
+      const owed = { phone: null, phone_verified: false };
+      expect(await mirrored(sub)).toEqual({ ...owed, email_verified: false });
+      await h.app.get(ReconcileService).sweep();
+      expect(await mirrored(sub)).toEqual({ ...owed, email_verified: false });
+
+      revocation.mockRestore();
+      const revoked = vi.spyOn(
+        h.app.get(SessionService),
+        "revokeAllBeforeVerification",
+      );
+      const next = await signIn();
+      expect(next.statusCode, next.body).toBe(200);
+      expect(next.json()).toMatchObject({ status: "redirect" });
+      expect(revoked).toHaveBeenCalledTimes(1);
+      expect(await mirrored(sub)).toEqual({ ...owed, email_verified: true });
+      // Finished once.
+      expect((await signIn()).statusCode).toBe(200);
+      expect(revoked).toHaveBeenCalledTimes(1);
+    }
+
     it("EARS-41: when the first accepted e-mail code cannot end the earlier sessions, the system shall answer unavailable, open no session, and take the phone off all the same", async () => {
       const { email, sub } = await unconfirmed("unrevoked-code");
       await withPhone(sub);
       const finalised = h.hostIdp.finalised.length;
       const ended = vi.spyOn(idp, "terminateSession");
-      vi.spyOn(
-        h.app.get(SessionService),
-        "revokeAllBeforeVerification",
-      ).mockRejectedValue(new Error("session store down"));
+      const revocation = vi
+        .spyOn(h.app.get(SessionService), "revokeAllBeforeVerification")
+        .mockRejectedValue(new Error("session store down"));
       expectUnavailable(
         await hostLogin(h.app, new Jar(), email, { code: FAKE_VALID_CODE }),
       );
       expect(h.hostIdp.finalised.length).toBe(finalised);
       expect(ended).toHaveBeenCalledTimes(1);
       expect(idp.signInMethods(sub)).toEqual(["password"]);
-      expect(await mirrored(sub)).toEqual({
-        phone: null,
-        phone_verified: false,
-        email_verified: true,
+      await expectOwedUntilRevoked(sub, revocation, async () => {
+        await idp.requestEmailLoginCode(email);
+        return hostLogin(h.app, new Jar(), email, { code: FAKE_VALID_CODE });
       });
     });
 
@@ -445,34 +472,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expectUnavailable(await reset(email));
       expect(revocation).toHaveBeenCalledTimes(1);
       expect(h.hostIdp.finalised.length).toBe(finalised);
-      const endedSessions = ended.mock.calls.length;
-      vi.restoreAllMocks();
-
-      // The next sign-in: the new password, then the code when one is asked.
-      const jar = new Jar();
-      const form = await openHostForm(h.app, jar);
-      const step = await postHostForm(h.app, jar, "login", {
-        identifier: email,
-        password: NEW_PASSWORD,
-        ...form,
-      });
-      expect(step.statusCode, step.body).toBe(200);
-      if (step.json().status === "otp_sent") {
-        const done = await postHostForm(h.app, jar, "login/otp", {
-          identifier: email,
-          code: FAKE_VALID_CODE,
-          channel: "email",
-          ...form,
-        });
-        expect(done.statusCode, done.body).toBe(200);
-      }
+      expect(ended).toHaveBeenCalledTimes(1);
       expect(idp.signInMethods(sub)).toEqual(["password"]);
-      expect(await mirrored(sub)).toEqual({
-        phone: null,
-        phone_verified: false,
-        email_verified: true,
-      });
-      expect(endedSessions).toBe(1);
+      await expectOwedUntilRevoked(sub, revocation, () =>
+        hostLogin(h.app, new Jar(), email, { password: NEW_PASSWORD }),
+      );
     });
 
     it("EARS-12: when the e-mail is confirmed already, a reset that cannot end the earlier sessions shall keep the phone and end the checked session", async () => {

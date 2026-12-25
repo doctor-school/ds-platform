@@ -3272,7 +3272,10 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
 });
 
 describe("003 confirmed phone (#2449) — adapter wire shape", () => {
-  function recordingFetch(status = 200): {
+  function recordingFetch(
+    status = 200,
+    body: unknown = { sessionId: "s-1", sessionToken: "t-1" },
+  ): {
     fetchImpl: FetchLike;
     calls: ScriptedCall[];
   } {
@@ -3287,7 +3290,7 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
       return Promise.resolve({
         ok: status < 400,
         status,
-        json: () => Promise.resolve({ sessionId: "s-1", sessionToken: "t-1" }),
+        json: () => Promise.resolve(body),
       });
     };
     return { fetchImpl, calls };
@@ -3333,19 +3336,44 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
     expect(calls[0]!.method).toBe("DELETE");
   });
 
-  it("EARS-51: removePhone on a user with no phone (404) is a success — the desired state holds", async () => {
-    const { fetchImpl } = recordingFetch(404);
-    const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
-    await expect(client.removePhone("u-1")).resolves.toBeUndefined();
-  });
+  // Bodies recorded on the dev stand (Zitadel v4.15): a user without a phone
+  // answers 400, a user that does not exist 404, both under one error id.
+  it.each([
+    [400, 9],
+    [404, 5],
+  ])(
+    "EARS-41/51: removePhone answered HTTP %i «phone not found» is a success — the desired state holds",
+    async (status, code) => {
+      const { fetchImpl } = recordingFetch(status, {
+        code,
+        message: "Телефон не найден (COMMAND-ieJ2e)",
+        details: [
+          {
+            "@type": "type.googleapis.com/zitadel.v1.ErrorDetail",
+            id: "COMMAND-ieJ2e",
+            message: "Телефон не найден",
+          },
+        ],
+      });
+      const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
+      await expect(client.removePhone("u-1")).resolves.toBeUndefined();
+    },
+  );
 
-  it("EARS-51: an IdP refusal of removePhone is an IdpUnavailableError", async () => {
-    const { fetchImpl } = recordingFetch(500);
-    const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
-    await expect(client.removePhone("u-1")).rejects.toBeInstanceOf(
-      IdpUnavailableError,
-    );
-  });
+  it.each([
+    [500, {}],
+    [404, {}],
+    [400, { code: 9, details: [{ id: "COMMAND-other" }] }],
+  ])(
+    "EARS-51: any other refusal of removePhone (HTTP %i) is an IdpUnavailableError",
+    async (status, body) => {
+      const { fetchImpl } = recordingFetch(status, body);
+      const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
+      await expect(client.removePhone("u-1")).rejects.toBeInstanceOf(
+        IdpUnavailableError,
+      );
+    },
+  );
 
   it("4894: deleteUser deletes the user — DELETE /v2/users/{id}", async () => {
     const { fetchImpl, calls } = recordingFetch();

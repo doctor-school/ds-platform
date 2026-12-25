@@ -228,7 +228,7 @@ export class AuthService {
         await this.idp.terminateSession(session);
         return { outcome: "email_unconfirmed", sub, email: user.email };
       }
-      if (user.phoneVerified && (await this.phones.confirmationUnfinished(sub)))
+      if (await this.phones.confirmationUnfinished(sub))
         revokedAt = await this.finishFirstConfirmation(sub);
     } catch (err) {
       await this.idp.terminateSession(session);
@@ -277,13 +277,12 @@ export class AuthService {
    * 003 EARS-35/41: what the first confirmation of an e-mail does to the account
    * once the IdP holds the address confirmed. Every earlier session ends; the
    * sign-in phone goes, unless `keepPhone` says the person proved the current
-   * password; and only then does the mirror hold the address confirmed, with the
-   * one `auth.account.verified` row. A phone that could not be removed therefore
-   * leaves the mirror unconfirmed: until a later sign-in step finishes this
-   * ({@link SignInPhone.confirmationUnfinished}), that phone signs nobody in.
-   *
-   * Revocation comes first and a failure of it stops nothing (#4883), but is a
-   * 503. Answers the revocation instant for {@link CredentialStepFacts}.
+   * password. Both are attempted whatever the other did (#4883), a failure is a
+   * 503, and only when both succeeded does the mirror hold the address
+   * confirmed, with the one `auth.account.verified` row. Until a later sign-in
+   * step finishes this ({@link SignInPhone.confirmationUnfinished}), no phone of
+   * the account signs anybody in. Answers the revocation instant for
+   * {@link CredentialStepFacts}.
    */
   private async finishFirstConfirmation(
     sub: string,
@@ -300,9 +299,9 @@ export class AuthService {
       },
       async () => {
         if (!keepPhone) await this.removeSignInPhone(sub);
-        await this.recordConfirmedEmail(sub);
       },
     ]);
+    await this.recordConfirmedEmail(sub);
     return revokedAt;
   }
 
@@ -786,8 +785,9 @@ export class AuthService {
    * confirmation, whichever identifier the completion names.
    *
    * Every step is attempted whatever the others did: the new password already
-   * works, and the next sign-in keeps the phone it finds. An address the IdP
-   * holds confirmed is what makes an owed phone removal visible to that sign-in.
+   * works, and the next sign-in keeps the phone it finds. An address confirmed
+   * at the IdP and not in the mirror is what makes an unfinished step visible to
+   * that sign-in, so the mirror is written only when all of them succeeded.
    * Answers the revocation instant for {@link CredentialStepFacts}.
    */
   private async finishReset({
@@ -812,14 +812,13 @@ export class AuthService {
           : unrevoked.cause;
       },
       async () => {
-        if (!firstConfirmation) return;
-        await attemptAll([
-          () => this.removeSignInPhone(sub),
-          () => this.confirmEmailAtIdp(sub),
-        ]);
-        await this.recordConfirmedEmail(sub);
+        if (firstConfirmation) await this.removeSignInPhone(sub);
+      },
+      async () => {
+        if (firstConfirmation) await this.confirmEmailAtIdp(sub);
       },
     ]);
+    if (firstConfirmation) await this.recordConfirmedEmail(sub);
     return revokedAt;
   }
 

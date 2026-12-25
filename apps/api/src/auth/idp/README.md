@@ -68,7 +68,8 @@ claim is empty and `AuthzGuard` 403s.
   `POST /v2/users/{id}/email/verify`. Phone symmetric (`/phone/resend`,
   `/phone/verify`).
 - Phone removal: `DELETE /v2/users/{id}/phone`. The `otp_sms` factor goes with
-  the phone; a user without a phone answers 404, which is a success.
+  the phone. A user without a phone answers `400`, an unknown user `404`, both
+  with the error id `COMMAND-ieJ2e` (v4.15): a success. Any other refusal throws.
 - Password reset: `POST /v2/users/{userId}/password_reset` with the
   `returnCode` oneof; set: `POST /v2/users/{userId}/password` with
   `verificationCode`.

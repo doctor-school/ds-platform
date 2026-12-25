@@ -57,7 +57,7 @@ lang: en
 - **The provider's full-screen mode covers the page.** When a viewer opens the player's own full screen, the provider draws over everything and the platform cannot show anything on top. The poll waits and is there on return, while it is open or until the next one opens. No text promises more.
 - **The live channel is shared with the chat and keeps only 100 messages.** Polls never take a place in that history and never rely on it.
 - **A vote is not anonymous.** It is stored with the account. No text tells viewers that it is.
-- **The look is the owner's pick.** The place of the poll in the room on desktop and phone and the form of the chart are chosen on a canvas (Stage A, `do-product-discovery` / AGENTS.md §7) before the room screens are built. This spec fixes behaviour, not the look.
+- **The look is the owner's pick** ([#5026](https://github.com/doctor-school/ds-platform/issues/5026), 2026-12-24): a tab of the room on desktop and phone, and a bar under each option for the results. The canvases are `design-source/unit-room-poll.dc.html` and `unit-room-frame.dc.html`. This spec fixes behaviour, not the look.
 - Every green `main` ships itself to production. Polls therefore stay switched off in production until the load test of EARS-14 has passed.
 
 ## Prior decisions
@@ -152,9 +152,9 @@ V-7 enters the register of key journeys (`2026-09-08-staging-previews-and-regres
 
 The order and its reasons: `052-design.md` («Delivery slices»).
 
-| Slice | EARS                            | Work package                                                                                                                                |
-| ----- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | EARS-1, 2, 3, 4, 12, 13 (staff) | **Staff prepare and run polls** — the event card with its results, and everything behind it                                                 |
-| 2     | EARS-5, 6, 8, 11, 13 (viewers)  | **The poll in the room** — seen, answered and shown with results on both storefronts. Its screens need the owner's Stage-A pick of the look |
-| 3     | EARS-7, 9, 10                   | **Live results and recovery** — results building up, lost connection, unconfirmed vote                                                      |
-| 4     | EARS-14                         | **The load test and switching polls on in production**                                                                                      |
+| Slice | EARS                            | Work package                                                                                |
+| ----- | ------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1     | EARS-1, 2, 3, 4, 12, 13 (staff) | **Staff prepare and run polls** — the event card with its results, and everything behind it |
+| 2     | EARS-5, 6, 8, 11, 13 (viewers)  | **The poll in the room** — seen, answered and shown with results on both storefronts        |
+| 3     | EARS-7, 9, 10                   | **Live results and recovery** — results building up, lost connection, unconfirmed vote      |
+| 4     | EARS-14                         | **The load test and switching polls on in production**                                      |

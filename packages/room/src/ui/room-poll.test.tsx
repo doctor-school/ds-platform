@@ -120,7 +120,7 @@ describe("052 RoomPoll — voting", () => {
     const { rerender, onSubmit } = show(
       poll({ phase: "sending", selected: ["b"] }),
     );
-    expect(button()).toBeDisabled();
+    expect(button()).toHaveAttribute("aria-disabled", "true");
     rerender(poll({ phase: "unconfirmed", selected: ["b"] }));
     expect(screen.getByText(text.unconfirmed)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: text.retry }));

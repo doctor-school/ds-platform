@@ -484,10 +484,12 @@ async function tabTo(room: LiveRoom, target: Locator): Promise<void> {
   throw new Error("the keyboard does not reach the control");
 }
 
-/** From the call to the poll to an accepted vote without a pointer. */
+/**
+ * From the call to the poll to an accepted vote without a pointer, over a vote that
+ * gets no answer: the focus stays on the button until the button leaves.
+ */
 export async function expectVoteByKeyboard(room: LiveRoom): Promise<void> {
   const { page, block, announcer } = room;
-  room.answersVotes("accepts");
   await tabTo(room, page.getByRole("button", { name: "Ответить" }));
   await page.keyboard.press("Enter");
   await expect(block).toBeVisible();
@@ -499,8 +501,24 @@ export async function expectVoteByKeyboard(room: LiveRoom): Promise<void> {
   await expect(room.option(1)).toBeChecked();
   await tabTo(room, room.submit("Проголосовать"));
   await page.keyboard.press("Enter");
+  await expect(room.submit("Отправляем…")).toBeFocused();
+  // While the vote is sent the button looks and acts disabled.
+  await expect(room.submit("Отправляем…")).toHaveCSS("opacity", "0.4");
+  await page.keyboard.press("Enter");
+  room.answersVotes("lost");
+  await expect(room.submit("Повторить")).toBeFocused();
+  await expect(announcer).toContainText("Голос не подтверждён");
+  expect(room.votes).toHaveLength(1);
+  room.answersVotes("accepts");
+  await page.keyboard.press("Enter");
   await expect(block).toContainText("Голос принят");
   await expect(block).toContainText("Ваш ответ");
   await expect(announcer).toHaveText("Голос принят");
-  expect(room.votes).toEqual([{ optionIds: [optionId(1)] }]);
+  await expect(
+    block.getByRole("group", { name: LIVE_ROOM_QUESTION }),
+  ).toBeFocused();
+  expect(room.votes).toEqual([
+    { optionIds: [optionId(1)] },
+    { optionIds: [optionId(1)] },
+  ]);
 }

@@ -143,7 +143,7 @@ function TabButton({
         "px-1.5 py-3 text-center text-sm font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:shadow-focus",
         active
           ? "bg-primary-action text-primary-foreground font-extrabold hover:bg-primary-hover"
-          : "bg-card text-primary-action hover:bg-tint",
+          : "bg-card text-tint-foreground hover:bg-tint",
         className,
       )}
     >

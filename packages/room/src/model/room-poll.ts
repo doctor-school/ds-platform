@@ -118,12 +118,17 @@ export function roomPollAnnouncement(
   const { poll: text } = copy;
   if (next === null) return prev === null ? null : "";
   const { state } = next;
-  if (prev === null || prev.id !== next.id) {
-    // An entry into a poll already answered or closed is not news.
-    return state.phase === "open" ? copy.pollOpened(next.question) : "";
-  }
   const closed = isRoomPollClosed(state);
-  const wasClosed = isRoomPollClosed(prev.state);
+  const wasClosed = prev === null || isRoomPollClosed(prev.state);
+  if (prev === null || prev.id !== next.id) {
+    // Found closed, a poll is not news; but the one open before it has closed too.
+    if (closed) return wasClosed ? "" : text.closed;
+    // Open, it is news in every phase, `checking` and an old vote included; only
+    // what the viewer finds on entry and has answered already is not.
+    return prev === null && "own" in state
+      ? ""
+      : copy.pollOpened(next.question);
+  }
   if (state.phase === prev.state.phase && closed === wasClosed) return null;
   if (state.phase === "closed" && state.vote === "refused") {
     return text.notCounted;
@@ -144,8 +149,12 @@ export function roomPollAnnouncement(
     case "voted":
       // Out of `checking` the vote is an old one, found again.
       return prev.state.phase === "checking" ? null : text.accepted;
-    default:
-      return null;
+    case "open":
+    case "checking":
+      // Out of `checking` the viewer has no vote: the opening was spoken already.
+      // Out of any other phase the poll has been opened again, and the room had
+      // not heard of the closing in between.
+      return prev.state.phase === "checking" ? null : text.reopened;
   }
 }
 

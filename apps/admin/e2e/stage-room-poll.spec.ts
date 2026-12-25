@@ -150,12 +150,48 @@ async function openPoll(card: Locator, minutes?: number): Promise<void> {
 const pollTab = (viewer: Page) =>
   viewer.getByRole("button", { name: /^Опрос(\s*,|$)/u });
 
-async function vote(viewer: Page, option: string): Promise<void> {
+async function choose(viewer: Page, option: string): Promise<void> {
   const block = viewer.getByTestId("room-poll");
   await expect(block).toContainText("После отправки ответ изменить нельзя.");
   await block.getByText(option, { exact: true }).click();
-  await block.getByRole("button", { name: "Проголосовать" }).click();
-  await expect(block).toContainText("Голос принят");
+}
+
+const send = (viewer: Page) =>
+  viewer
+    .getByTestId("room-poll")
+    .getByRole("button", { name: "Проголосовать" })
+    .click();
+
+async function vote(viewer: Page, option: string): Promise<void> {
+  await choose(viewer, option);
+  await send(viewer);
+  await expect(viewer.getByTestId("room-poll")).toContainText("Голос принят");
+}
+
+/**
+ * Lets the test keep back what the live channel sends to the page. To be called
+ * before the page enters the room.
+ */
+async function holdableChannel(page: Page) {
+  let held: (() => void)[] | null = null;
+  await page.routeWebSocket(/\/connection\/websocket/, (socket) => {
+    socket.connectToServer().onMessage((message) => {
+      const pass = () => socket.send(message);
+      if (held) held.push(pass);
+      else pass();
+    });
+  });
+  return {
+    hold: () => {
+      held = [];
+    },
+    held: () => held?.length ?? 0,
+    release: () => {
+      const due = held ?? [];
+      held = null;
+      for (const pass of due) pass();
+    },
+  };
 }
 
 /** The results with the own choice marked: the only voter chose `CHOICE`. */
@@ -297,4 +333,71 @@ test("052 EARS-5: a viewer who comes late finds the open poll with the time left
   }
   await openPollsTab(admin, id);
   await expect(card.getByTestId("event-poll-voters")).toContainText("2");
+});
+
+// The refusals are the server's, so a double proves nothing about them.
+test("052 EARS-6: another choice of an account that has voted and a vote after the closing are refused, and staff count neither", async ({
+  page: admin,
+  browser,
+  ownedEvent,
+}) => {
+  test.setTimeout(300_000);
+  const { id, slug } = await startBroadcast(admin, ownedEvent, "doctors");
+  const context = await newViewer(browser);
+  try {
+    const viewer = await context.newPage();
+    const channel = await holdableChannel(viewer);
+    await enterRoom(viewer, STOREFRONTS.doctor, slug, "E2E_DOCTOR");
+    const first = `Первый вопрос ${randomUUID()}`;
+    await openPollsTab(admin, id);
+    const firstCard = await addPoll(admin, first, OPTIONS);
+    await openPoll(firstCard);
+    const block = viewer.getByTestId("room-poll");
+    await viewer.getByRole("button", { name: "Ответить" }).click();
+    await expect(block).toContainText(first);
+
+    // The same account in another tab, in the room since before the vote.
+    const second = await context.newPage();
+    await second.goto(viewer.url(), { waitUntil: "domcontentloaded" });
+    await second.getByRole("button", { name: "Ответить" }).click();
+    await choose(second, OPTIONS[0]!);
+    await vote(viewer, CHOICE);
+    await send(second);
+    await expect(second.getByTestId("room-poll")).toContainText(
+      "Вы уже голосовали в этом опросе. Засчитан первый ответ.",
+    );
+    await expectOwnResults(second);
+    await second.close();
+    await openPollsTab(admin, id);
+    await expect(firstCard.getByTestId("event-poll-voters")).toHaveText(
+      "Проголосовал 1 человек",
+    );
+    await firstCard.getByTestId("event-poll-close").click();
+    await expect(firstCard).toHaveAttribute("data-state", "closed");
+
+    const next = `Второй вопрос ${randomUUID()}`;
+    const nextCard = await addPoll(admin, next, OPTIONS);
+    await openPoll(nextCard);
+    await expect(block).toContainText(next);
+    await choose(viewer, CHOICE);
+    channel.hold();
+    await nextCard.getByTestId("event-poll-close").click();
+    await expect(nextCard).toHaveAttribute("data-state", "closed");
+    await expect
+      .poll(channel.held, "the news of the closing is kept from the page")
+      .toBeGreaterThan(0);
+    await expect(block).toContainText("Идёт опрос");
+    await send(viewer);
+    await expect(block).toContainText("Опрос закрыт, голос не принят.");
+    channel.release();
+    await expect(block).toContainText("Ответов нет");
+    await expect(block).toContainText("Опрос закрыт, голос не принят.");
+    await expect(block).not.toContainText("Ваш ответ");
+    await openPollsTab(admin, id);
+    await expect(nextCard.getByTestId("event-poll-voters")).toHaveText(
+      "Ответов нет",
+    );
+  } finally {
+    await context.close();
+  }
 });

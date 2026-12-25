@@ -185,7 +185,7 @@ function PollNotice({
   return (
     <div
       data-testid="room-poll-notice"
-      className="flex flex-none items-center justify-between gap-gutter-sm bg-tint px-gutter-sm py-controls text-sm font-bold text-tint-foreground"
+      className="flex flex-none items-center justify-between gap-gutter-sm bg-tint px-gutter-sm py-controls text-sm leading-normal font-bold text-tint-foreground"
     >
       <span>{poll.noticeText}</span>
       <Button type="button" size="sm" onClick={onOpen}>

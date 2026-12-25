@@ -277,17 +277,12 @@ describe("the lesson's feedback", () => {
   });
 
   it("024 EARS-28: says it is loading, then that there is no feedback yet", async () => {
+    // Made before the mount: the section says it is loading before it sends the read.
     let settle!: () => void;
-    mount(
-      fakeTransport({
-        lessonFeedback: vi.fn(
-          () =>
-            new Promise((resolve) => {
-              settle = () => resolve(feedbackPage([]));
-            }),
-        ) as never,
-      }),
-    );
+    const answer = new Promise((resolve) => {
+      settle = () => resolve(feedbackPage([]));
+    });
+    mount(fakeTransport({ lessonFeedback: vi.fn(() => answer) as never }));
     await screen.findByTestId("lesson-composition");
     expect(within(section()).getByRole("status")).toHaveAttribute(
       "aria-busy",
@@ -322,16 +317,16 @@ describe("the lesson's feedback", () => {
             ? Promise.resolve(feedbackPage([feedback(1)], { total: 200 }))
             : new Promise((resolve) => {
                 pending.set(page, () =>
-                  resolve(
-                    feedbackPage([feedback(page)], { total: 200, page }),
-                  ),
+                  resolve(feedbackPage([feedback(page)], { total: 200, page })),
                 );
               }),
         ) as never,
       }),
     );
     await screen.findByText("Отзыв 1");
-    expect(within(section()).getByText("Всего отзывов: 200")).toBeInTheDocument();
+    expect(
+      within(section()).getByText("Всего отзывов: 200"),
+    ).toBeInTheDocument();
     const go = (n: number) =>
       fireEvent.click(
         within(section()).getByRole("button", { name: `Страница ${n}` }),

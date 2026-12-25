@@ -40,7 +40,7 @@ for (const [width, tab] of [
     await expectPollLeavesTheChatAlone(await LiveRoom.enter(page, ROOM));
   });
 
-  test(`052 EARS-6, EARS-11: ${tab}, a viewer answers the poll with the keyboard alone and hears that the vote is accepted`, async ({
+  test(`052 EARS-6, EARS-11: ${tab}, a viewer answers the poll with the keyboard alone, repeats a vote that got no answer without losing the focus and hears that it is accepted`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });

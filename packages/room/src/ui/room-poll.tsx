@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useId, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 import { Alert } from "@ds/design-system/alert";
 import { Badge } from "@ds/design-system/badge";
 import { Button } from "@ds/design-system/button";
@@ -48,6 +56,7 @@ export function RoomPoll({
   const questionId = useId();
   const closed = isRoomPollClosed(state);
   const results = "results" in state ? (state.results ?? null) : null;
+  const { bodyRef, formRef } = useFocusAfterVote(poll);
 
   return (
     <section
@@ -74,8 +83,10 @@ export function RoomPoll({
         ) : null}
       </div>
       {/* The one part that scrolls; focusable, so that the arrow keys scroll long
-          results that hold no control. */}
+          results that hold no control. The focus of a viewer who has voted comes
+          here from the button. */}
       <div
+        ref={bodyRef}
         role="group"
         aria-labelledby={questionId}
         tabIndex={0}
@@ -100,6 +111,7 @@ export function RoomPoll({
             selected={state.selected}
             locked={state.phase !== "open"}
             onSelect={onSelect}
+            formRef={formRef}
           />
         ) : null}
         {results ? (
@@ -119,9 +131,44 @@ export function RoomPoll({
         results={results}
         copy={copy}
         onSubmit={onSubmit}
+        formRef={formRef}
       />
     </section>
   );
+}
+
+type FormRef = (part: HTMLElement | null) => () => void;
+
+/**
+ * EARS-11 — the answer to a vote takes the options and the button off the page. A
+ * viewer whose focus was on them goes on from the question, in the same block.
+ * Only the answer to the viewer's own vote does it, and only while the focus is
+ * there: a poll that changes by itself never moves the focus.
+ */
+function useFocusAfterVote({ id, state }: RoomPollView): {
+  bodyRef: RefObject<HTMLDivElement | null>;
+  /** For each part of the form. */
+  formRef: FormRef;
+} {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const focusLeft = useRef(false);
+  // The clean-up of a ref runs before the element leaves the page: later the
+  // browser has dropped the focus already.
+  const formRef = useCallback<FormRef>(
+    (part) => () => {
+      if (part?.contains(document.activeElement)) focusLeft.current = true;
+    },
+    [],
+  );
+  const sending = state.phase === "sending" ? id : null;
+  const wasSending = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusLeft.current && wasSending.current === id)
+      bodyRef.current?.focus();
+    focusLeft.current = false;
+    wasSending.current = sending;
+  });
+  return { bodyRef, formRef };
 }
 
 function PollOptions({
@@ -129,11 +176,13 @@ function PollOptions({
   selected,
   locked,
   onSelect,
+  formRef,
 }: {
   poll: RoomPollView;
   selected: readonly string[];
   locked: boolean;
   onSelect: (selected: readonly string[]) => void;
+  formRef: FormRef;
 }) {
   const name = useId();
   const pick = (id: string) => {
@@ -146,7 +195,7 @@ function PollOptions({
     );
   };
   return (
-    <div className="flex flex-col gap-controls">
+    <div ref={formRef} className="flex flex-col gap-controls">
       {poll.options.map((option) => {
         const on = selected.includes(option.id);
         const Control = poll.multiple ? Checkbox : Radio;
@@ -251,11 +300,13 @@ function PollFooter({
   results,
   copy,
   onSubmit,
+  formRef,
 }: {
   poll: RoomPollView;
   results: RoomPollResults | null;
   copy: RoomPollTexts;
   onSubmit: () => void;
+  formRef: FormRef;
 }) {
   const { state } = poll;
   const { poll: text } = copy;
@@ -295,11 +346,13 @@ function PollFooter({
         </Alert>
       ) : null}
       {"selected" in state ? (
-        <div>
+        <div ref={formRef}>
           <Button
             type="button"
             size="sm"
             disabled={state.phase === "sending" || state.selected.length === 0}
+            // Pressed, it keeps the focus through the sending to «Повторить».
+            focusableWhenDisabled={state.phase === "sending"}
             onClick={onSubmit}
           >
             {state.phase === "sending"

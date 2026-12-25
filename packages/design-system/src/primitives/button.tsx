@@ -31,6 +31,10 @@ import { HEADER_CHIP_SURFACE } from "./header-chip";
 const RAISED_MOTION =
   "hover:translate-x-0.5 hover:translate-y-0.5 active:translate-x-1 active:translate-y-1 active:shadow-none disabled:translate-x-0 disabled:translate-y-0 disabled:shadow-none disabled:opacity-40";
 
+/** The `disabled:` look of {@link RAISED_MOTION} for a button that keeps the focus. */
+const FOCUSABLE_DISABLED =
+  "aria-disabled:pointer-events-none aria-disabled:translate-x-0 aria-disabled:translate-y-0 aria-disabled:shadow-none aria-disabled:opacity-40 aria-disabled:focus-visible:shadow-focus";
+
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm transition-all focus-visible:outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
@@ -210,6 +214,14 @@ export interface ButtonProps
    * `aria-busy` is still forwarded so assistive tech is informed.
    */
   loading?: boolean;
+  /**
+   * A button that goes `disabled` under the focus loses it: the browser drops the
+   * focus to the page. With this prop such a button is `aria-disabled` instead —
+   * it looks the same and ignores a press, and the keyboard stays on it. For a
+   * button that is off only while the action it started goes on. Ignored for
+   * `asChild`.
+   */
+  focusableWhenDisabled?: boolean;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -221,7 +233,9 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       tone,
       asChild = false,
       loading = false,
+      focusableWhenDisabled = false,
       disabled,
+      onClick,
       children,
       ...props
     },
@@ -229,6 +243,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ) => {
     const Comp = asChild ? Slot : "button";
     const showSpinner = loading && !asChild;
+    const off = disabled || showSpinner;
+    const keepsFocus = Boolean(off) && focusableWhenDisabled && !asChild;
     // When asChild, `showSpinner` is false so `content` stays the single child the
     // Slot contract requires; only a real <button> ever gets the spinner sibling.
     const content = showSpinner ? (
@@ -241,11 +257,17 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     );
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, tone, className }))}
+        className={cn(
+          buttonVariants({ variant, size, tone, className }),
+          keepsFocus && FOCUSABLE_DISABLED,
+        )}
         ref={ref}
-        disabled={disabled || showSpinner}
+        disabled={off && !keepsFocus}
         aria-busy={loading || undefined}
         {...props}
+        {...(keepsFocus && { "aria-disabled": true })}
+        // `preventDefault`: a submit button must not send its form either.
+        onClick={keepsFocus ? (event) => event.preventDefault() : onClick}
       >
         {content}
       </Comp>

@@ -43,6 +43,7 @@ const text = copy.poll;
 const CHANNEL = "room:event:1";
 const NOW = Date.parse("2026-12-25T10:00:00.000Z");
 const P1 = "11111111-1111-4111-8111-111111111111";
+const P2 = "22222222-2222-4222-8222-222222222222";
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
@@ -365,6 +366,79 @@ describe("052 voting in the room", () => {
   });
 });
 
+describe("052 the focus of a viewer who votes", () => {
+  const question = () =>
+    screen.getByRole("group", { name: poll("open").question });
+  /** Chooses, and presses the focused button as Enter does. */
+  const vote = () => {
+    fireEvent.click(option(/Малоинвазивная/));
+    act(() => button(text.submit).focus());
+    fireEvent.click(button(text.submit));
+  };
+
+  it("052 EARS-11: stays on the button while the vote is sent, fails and is repeated, and one press sends one vote", async () => {
+    server.poll = ok(OPEN);
+    await enter();
+    openTab();
+    vote();
+    const pressed = button(text.sending);
+    // A natively disabled button loses the focus in a browser.
+    expect(pressed).not.toHaveAttribute("disabled");
+    expect(pressed).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(pressed);
+    await pass();
+    expect(sent("/vote")).toHaveLength(1);
+    expect(button(text.retry)).toHaveFocus();
+    expect(button(text.retry)).toBe(pressed);
+    fireEvent.click(pressed);
+    expect(button(text.sending)).toHaveFocus();
+    await pass();
+    expect(sent("/vote")).toHaveLength(2);
+  });
+
+  it.each<[string, Answer]>([
+    ["accepted", ok({ ownVote: { optionIds: [B] }, results })],
+    [
+      "refused as too late",
+      { status: 409, body: { code: "poll-closed", message: "x" } },
+    ],
+  ])(
+    "052 EARS-11: goes on to the question when the vote is %s and the button leaves",
+    async (_, answer) => {
+      server.poll = ok(OPEN);
+      await enter();
+      openTab();
+      server.vote = answer;
+      vote();
+      await pass();
+      expect(screen.queryByRole("button", { name: text.submit })).toBeNull();
+      expect(question()).toHaveFocus();
+    },
+  );
+
+  it("052 EARS-11: stays where the viewer has moved it before the vote is answered", async () => {
+    server.poll = ok(OPEN);
+    await enter();
+    openTab();
+    server.vote = ok({ ownVote: { optionIds: [B] }, results });
+    vote();
+    act(() => tab()!.focus());
+    await pass();
+    expect(block()).toHaveTextContent(text.accepted);
+    expect(tab()).toHaveFocus();
+  });
+
+  it("052 EARS-11: is not moved when the poll closes by itself under the button", async () => {
+    server.poll = ok(OPEN);
+    await enter();
+    openTab();
+    fireEvent.click(option(/Малоинвазивная/));
+    act(() => button(text.submit).focus());
+    publish(news(2, "closed"));
+    expect(document.body).toHaveFocus();
+  });
+});
+
 describe("052 the poll beside the chat", () => {
   it("052 EARS-10: the chat takes no poll message, the poll no chat message, over one connection", async () => {
     await enter();
@@ -409,6 +483,77 @@ describe("052 the poll beside the chat", () => {
     publish(news(2, "closed"));
     expect(region).toHaveTextContent(text.closed);
     expect(announcer(container)).toBe(region);
+  });
+
+  it.each([
+    ["not known", false],
+    ["known", true],
+  ])(
+    "052 EARS-11: an earlier poll opened again after a later one is spoken, the own vote in it %s",
+    async (_, voted) => {
+      const { container } = await enter();
+      const said = () => announcer(container)!.textContent;
+      const later = (version: number, state: "open" | "closed") => ({
+        ...news(version, state),
+        poll: { ...poll(state), id: P2, question: "Второй опрос" },
+      });
+      const vote = { ownVote: { optionIds: [B] }, results };
+      publish(news(1, "open"));
+      if (voted) {
+        openTab();
+        fireEvent.click(option(/Малоинвазивная/));
+        server.vote = ok(vote);
+        fireEvent.click(button(text.submit));
+        await pass();
+        expect(said()).toBe(text.accepted);
+      }
+      publish(news(2, "closed"));
+      publish(later(3, "open"));
+      expect(said()).toBe(copy.pollOpened("Второй опрос"));
+      publish(later(4, "closed"));
+      expect(said()).toBe(text.closed);
+      publish(news(5, "open", true));
+      expect(said()).toBe(copy.pollOpened(poll("open").question));
+      // The read that finds the own vote, or none, adds nothing.
+      server.poll = ok({ ...OPEN, version: 5, ...(voted ? vote : {}) });
+      await pass(3_000);
+      expect(said()).toBe(copy.pollOpened(poll("open").question));
+    },
+  );
+
+  it("052 EARS-11: on entry an answered or a closed poll says nothing, an opening after it does", async () => {
+    for (const found of [
+      { ...OPEN, ownVote: { optionIds: [B] }, results },
+      CLOSED,
+    ]) {
+      server.poll = ok(found);
+      const { container, unmount } = await enter();
+      expect(announcer(container)).toHaveTextContent("");
+      publish({
+        ...news(7, "open", true),
+        poll: { ...poll("open"), id: P2, question: "Второй опрос" },
+      });
+      expect(announcer(container)).toHaveTextContent(
+        copy.pollOpened("Второй опрос"),
+      );
+      unmount();
+    }
+  });
+
+  it("052 EARS-11: an opening heard of before the first read is spoken", async () => {
+    server.poll = "no answer";
+    const { container } = await enter();
+    publish(news(3, "open", true));
+    expect(announcer(container)).toHaveTextContent(
+      copy.pollOpened(poll("open").question),
+    );
+  });
+
+  it("052 EARS-11: a closing the room has not heard of, then an opening again, is spoken", async () => {
+    server.poll = ok(OPEN);
+    const { container } = await enter();
+    publish(news(3, "open", true));
+    expect(announcer(container)).toHaveTextContent(text.reopened);
   });
 });
 

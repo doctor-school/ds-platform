@@ -26,6 +26,8 @@ import {
   LearningVideoUploadSchema,
   StartLearningVideoUploadResponseSchema,
   LearningStepReadSchema,
+  LearningTestOutReadSchema,
+  LearningTestOutResultSchema,
   RecordLearningFactResponseSchema,
 } from "@ds/schemas";
 
@@ -58,6 +60,12 @@ export class LearningFeedbackReceiptDto extends createZodDto(
 export class LearningAttemptDto extends createZodDto(LearningAttemptSchema) {}
 export class LearningAttemptResultDto extends createZodDto(
   LearningAttemptResultSchema,
+) {}
+export class LearningTestOutReadDto extends createZodDto(
+  LearningTestOutReadSchema,
+) {}
+export class LearningTestOutResultDto extends createZodDto(
+  LearningTestOutResultSchema,
 ) {}
 
 // Admin.

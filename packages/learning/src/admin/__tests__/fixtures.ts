@@ -157,6 +157,7 @@ export function lesson(
     state: "draft",
     durationMin: steps.reduce((sum, s) => sum + s.durationMin, 0),
     steps,
+    testOut: null,
     courseSteps: COURSE_STEPS,
     events: [],
     version: 4,
@@ -167,7 +168,7 @@ export function lesson(
 export function course(
   over: Partial<LearningCourseComposition> = {},
 ): LearningCourseComposition {
-  const { steps: _steps, courseSteps: _courseSteps, events: _events, ...l1 } = lesson();
+  const { steps: _steps, testOut: _testOut, courseSteps: _courseSteps, events: _events, ...l1 } = lesson();
   return {
     id: AID.course,
     schoolId: AID.school,

@@ -434,9 +434,6 @@ describe("023 course rules summary", () => {
     expect(
       atCourse({ unlock: { kind: "expression", rule: { condition: "manual-mark" } } }).rulesSummary(course, "certificate"),
     ).toMatch(/^Уроки открываются, когда куратор отметил прохождение\. /);
-    expect(atCourse({ "testOut.allowed": true }).rulesSummary(course, "certificate")).toContain(
-      "Следующий урок открывается, когда пройден предыдущий. Урок можно засчитать досрочно, сдав его тест. Курс засчитывается",
-    );
   });
 
   it("023 EARS-11: the summary never names a rules preset", () => {

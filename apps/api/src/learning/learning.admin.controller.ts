@@ -36,6 +36,7 @@ import {
   RemoveLearningLessonEventQuerySchema,
   SetLearningLessonEventRequestSchema,
   LearningQuestionImageAltSchema,
+  LearningTestOutInputSchema,
   LearningScopeKindSchema,
   PreviewLearningRuleChangeRequestSchema,
   SetLearningScopeRulesRequestSchema,
@@ -81,7 +82,9 @@ import { TaxonomyError } from "../taxonomy/taxonomy.errors.js";
 import {
   ApiAcceptedResponse,
   ApiCreatedResponse,
+  ApiExtraModels,
   ApiOkResponse,
+  getSchemaPath,
 } from "@nestjs/swagger";
 import {
   CompleteLearningVideoUploadRequestSchema,
@@ -941,6 +944,59 @@ export class LearningAdminController {
     );
   }
 
+  // ── The test-out test (EARS-20) ───────────────────────────────────────────
+
+  /** EARS-20 — the lesson's test-out test as a whole, under the lesson's version. */
+  @Put("lessons/:id/test-out")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-20"] })
+  @ApiOkResponse({ type: LearningLessonAdminDto })
+  setTestOut(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const payload = parse(LearningTestOutInputSchema, req.body);
+    return this.run(
+      req,
+      reply,
+      {
+        method: "PUT",
+        route: `${BASE}/lessons/:id/test-out`,
+        path: `${BASE}/lessons/${id}/test-out`,
+        payload,
+        versioned: true,
+      },
+      (v, complete) => this.admin.setTestOut(id, payload, v, complete),
+    );
+  }
+
+  /** EARS-20 — the lesson keeps no test-out test; what it credited stays. */
+  @Delete("lessons/:id/test-out")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-20"] })
+  @ApiOkResponse({ type: LearningLessonAdminDto })
+  removeTestOut(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    return this.run(
+      req,
+      reply,
+      {
+        method: "DELETE",
+        route: `${BASE}/lessons/:id/test-out`,
+        path: `${BASE}/lessons/${id}/test-out`,
+        payload: {},
+        versioned: true,
+      },
+      (v, complete) => this.admin.removeTestOut(id, v, complete),
+    );
+  }
+
   // ── Steps (EARS-2, EARS-28) ───────────────────────────────────────────────
 
   @Post("steps")
@@ -1155,12 +1211,22 @@ export class LearningAdminController {
    * pipeline, after the question's save: multipart, one `file` part and an
    * `alt` text part; the format's image rule bounds its content type and size;
    * stored write-once under a server-generated key. `If-Match` carries the
-   * test step's version; the answer is the test step. Required at publish (EARS-4).
+   * test step's version; the answer is the test step. For a question of a
+   * lesson's test-out test (EARS-20) both are the lesson's. Required at publish
+   * (EARS-4).
    */
   @Put("questions/:id/media")
   @HttpCode(200)
-  @Authz({ ...WRITE, tests: ["EARS-4", "EARS-32"] })
-  @ApiOkResponse({ type: LearningStepAdminDto })
+  @Authz({ ...WRITE, tests: ["EARS-4", "EARS-20", "EARS-32"] })
+  @ApiExtraModels(LearningStepAdminDto, LearningLessonAdminDto)
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(LearningStepAdminDto) },
+        { $ref: getSchemaPath(LearningLessonAdminDto) },
+      ],
+    },
+  })
   async setQuestionMedia(
     @Param("id") id: string,
     @Req() req: FastifyRequest,

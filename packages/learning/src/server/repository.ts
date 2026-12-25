@@ -14,6 +14,7 @@ import {
   learningRuleLayers,
   learningSchools,
   learningSteps,
+  learningTests,
   expertPubliclyVisible,
   organisations,
   storageKeyOf,
@@ -45,6 +46,7 @@ import {
   type LearningFactModel,
   type LearningLayer,
   type LearningStepModel,
+  type LearningTestOutModel,
 } from "../model.js";
 import {
   evaluateCourse,
@@ -96,8 +98,9 @@ export function evaluateLoaded(input: {
   layers: LearningLayers;
   facts: Iterable<LearningFactModel>;
   now: Date;
+  guest?: boolean;
 }): { evaluator: LearningCourseEvaluator; evaluation: LearningEvaluation } {
-  const { loaded, layers, facts, now } = input;
+  const { loaded, layers, facts, now, guest = false } = input;
   const { model, requirements } = loaded;
   const course: LearningCourseModel =
     requirements.length === 0
@@ -115,7 +118,7 @@ export function evaluateLoaded(input: {
             }),
           })),
         };
-  return evaluateCourse({ course, layers, facts, now });
+  return evaluateCourse({ course, layers, facts, now, guest });
 }
 
 /**
@@ -265,6 +268,8 @@ export async function loadCourseTrees(
       })
     : stepRows;
 
+  const testOuts = await testOutsOf(db, lessonIds);
+
   const requirements = doctorView
     ? await requirementsOf(
         db,
@@ -301,6 +306,7 @@ export async function loadCourseTrees(
               steps: ownSteps
                 .filter((s) => s.lessonId === l.id)
                 .map(toStepModel),
+              ...(testOuts.has(l.id) ? { testOut: testOuts.get(l.id)! } : {}),
             })),
         }))
         .filter((m) => !doctorView || m.lessons.length > 0),
@@ -317,6 +323,36 @@ export async function loadCourseTrees(
       requiringLessons,
     };
   });
+}
+
+/** EARS-20 — the lessons that have a test-out test: one with live questions. */
+async function testOutsOf(
+  db: Handle,
+  lessonIds: readonly string[],
+): Promise<Map<string, LearningTestOutModel>> {
+  if (lessonIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      lessonId: learningTests.scopeItem,
+      testId: learningTests.id,
+      n: count(),
+    })
+    .from(learningTests)
+    .innerJoin(
+      learningQuestions,
+      and(
+        eq(learningQuestions.testId, learningTests.id),
+        isNull(learningQuestions.removedAt),
+      ),
+    )
+    .where(inArray(learningTests.scopeItem, [...lessonIds]))
+    .groupBy(learningTests.id, learningTests.scopeItem);
+  return new Map(
+    rows.map((r) => [
+      r.lessonId!,
+      { testId: r.testId, questionCount: Number(r.n) },
+    ]),
+  );
 }
 
 export function toStepModel(s: LearningStepRow): LearningStepModel {
@@ -484,8 +520,16 @@ export async function loadFactRecords(
       for (const id of [...markedOn(r), ...metBy(r)])
         requiring.set(id, (requiring.get(id) ?? new Set()).add(i));
   });
+  // EARS-20 — a test-out credits the steps and lessons before its own lesson:
+  // they stay credited WHILE that lesson is hidden for an edit.
+  const testedOut = new Map<string, number>();
+  courses.forEach((loaded, i) => {
+    for (const id of loaded.requiringLessons.keys()) testedOut.set(id, i);
+  });
   const stepIds = courses.flatMap((c) => c.steps.map((s) => s.id));
-  const itemIds = [...owner.keys(), ...requiring.keys()];
+  const itemIds = [
+    ...new Set([...owner.keys(), ...requiring.keys(), ...testedOut.keys()]),
+  ];
   const rows = await db
     .select({
       id: learningFacts.id,
@@ -518,7 +562,8 @@ export async function loadFactRecords(
   for (const r of rows) {
     const i =
       (r.stepId !== null ? owner.get(r.stepId) : undefined) ??
-      (r.itemRef !== null ? owner.get(r.itemRef) : undefined);
+      (r.itemRef !== null ? owner.get(r.itemRef) : undefined) ??
+      (r.kind === "test-out-passed" ? testedOut.get(r.itemRef!) : undefined);
     const fact = toFact(r);
     if (!fact) continue;
     const of = i !== undefined ? [i] : (requiring.get(r.itemRef ?? "") ?? []);
@@ -672,6 +717,7 @@ function toFact(r: {
       return r.stepId ? { kind: "case-end", stepId: r.stepId } : null;
     case "opened":
       return r.stepId ? { kind: "opened", stepId: r.stepId } : null;
+    // EARS-20 — a test-out attempt has no step: its score completes nothing.
     case "attempt-submitted":
       return r.stepId
         ? {
@@ -680,9 +726,19 @@ function toFact(r: {
             score: Number(data["score"] ?? 0),
           }
         : null;
+    // EARS-20 — `score` and `credited` of the test-out's lesson.
+    case "test-out-passed":
+      return r.itemRef
+        ? {
+            kind: "test-out-passed",
+            itemId: r.itemRef,
+            credited: (data["credited"] ?? []) as string[],
+            score: Number(data["score"] ?? 0),
+            threshold: Number(data["threshold"] ?? 0),
+          }
+        : null;
     case "manual-mark":
     case "completion-kept":
-    case "test-out-passed":
       return r.itemRef ? { kind: r.kind, itemId: r.itemRef } : null;
     case "club-attended":
     case "club-attended-withdrawn": {

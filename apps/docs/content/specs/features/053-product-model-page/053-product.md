@@ -51,7 +51,7 @@ The visitor can look at the whole picture, follow one case around both circles, 
 
 ## Approved look and wording
 
-The owner approved the look of the model and of the assembled page, and chose the wording about the partner's contribution and practice, on 2026-12-24 ([#5072, comment 8034223969](https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8034223969)). The text is in [`053-design.md`](./053-design.md) → «Text of the page», which also names three lines that apply this choice in the lead's wording and that the owner first sees at Stage B, together with the text version and the dark theme of the cards. The page adds no other text, icon or way to look.
+The owner approved the look of the model and of the assembled page, and chose the wording about the partner's contribution and practice, on 2026-12-24 ([#5072, comment 8034223969](https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8034223969)). The text is in [`053-design.md`](./053-design.md) → «Text of the page», which also names three lines that apply this choice in the lead's wording. The owner approved these lines, the text version and the cards in both themes on 2026-12-25 ([comment 8059765809](https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8059765809)). The page adds no other text, icon or way to look.
 
 ## Out of scope
 

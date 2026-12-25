@@ -10,7 +10,7 @@ lang: en
 
 Requirements: [`053-requirements-en.md`](./053-requirements-en.md) · PRD: [`053-product.md`](./053-product.md).
 
-The look comes from the owner-approved model source kept outside this repository. No canvas draws it, so the implementing pull request uses the `approved-non-canvas` route: entry `product-model-page-v1` of `tools/lint/ui-approved-sources.json`, with the states `whole`, `case`, `role` and `place`. The record on [#5072](https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8034223969) names the model and the assembled page; it does not show that the owner saw the text version (EARS-2) or the cards in the dark theme (EARS-13). Both are first shown to the owner at Stage B.
+The look comes from the owner-approved model source kept outside this repository. No canvas draws it, so the implementing pull request uses the `approved-non-canvas` route: entry `product-model-page-v1` of `tools/lint/ui-approved-sources.json`, with the states `whole`, `case`, `role`, `place` and `text`. The owner approved the model and the assembled page on 2026-12-24 ([record](https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8034223969)), and on 2026-12-25 the cards, the buttons and the switch in the style of `@ds/design-system` in both themes, the text version, and the three lines of the lead's wording ([record](https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8059765809)).
 
 ## 1. Files
 
@@ -35,9 +35,9 @@ apps/portal/
   public/model/                        model, shadow pictures and poster, each with a hash in its name
 ```
 
-The app also gets the wiring every feature package has: the dependency, `transpilePackages`, the `@source` line in `app/globals.css`, the cache header rule in `next.config.ts` (section 4), and the `mounted` row of the route-file registry. The files under `src/ui` and `src/route`, `page.tsx` and `globals.css` are the surface of `product-model-page-v1`; a render file outside this list needs the list changed first.
+The app also gets the wiring every feature package has: the dependency, `transpilePackages`, the `@source` line in `app/globals.css`, the cache header rule in `next.config.ts` (section 4), and the row of the route-file registry. The row is `permanent` with a reason and not `mounted`: the route exports `generateMetadata`, which a mounted route may not, as the expert page of both storefronts does. The files under `src/ui` and `src/route`, `page.tsx` and `globals.css` are the surface of `product-model-page-v1`; a render file outside this list needs the list changed first.
 
-`metadata`: title «Макет Doctor.School — Академия», description — the lead of the page, canonical address `/model` for every view, written as an absolute address of the storefront's own origin (the app sets no `metadataBase` today).
+`generateMetadata`: title «Макет Doctor.School — Академия», description — the lead of the page, canonical address `/model` for every view, written as an absolute address of the storefront's own origin, which `requestOrigin()` gives at request time (the app sets no `metadataBase`).
 
 ## 2. The life of the stage
 
@@ -108,7 +108,7 @@ Values for the steps: `case-1` … `case-11`; for the people: `doctor`, `expert`
 ## 4. Static files
 
 - The model is a gzip archive read with `DecompressionStream`. It is served as `application/octet-stream` with no `Content-Encoding`, so a proxy neither unpacks nor packs it again.
-- The poster and the shadow pictures are WEBP.
+- The poster and the shadow pictures are WEBP. The poster has two files: the wide arrangement of the model, and the tall one for a stage where the scene takes the tall arrangement. The label stays readable in every view: the scene fades into its blue under it.
 - `next.config.ts` gives `/model/:file` with a hash in its name `Cache-Control: public, max-age=31536000, immutable`. Next.js serves `public/` with `max-age=0` by default, and the page `/model` itself must not get the long cache.
 - A new build of the model is a new file name in `assets.ts`; the old file is deleted in the same change. An open tab that asks for the old name falls back to the text.
 - No file holds text or data about the product, only geometry, colour and light.
@@ -135,7 +135,7 @@ The blue of the scene is one constant of the package, used for the scene and for
 
 ## 8. Text of the page
 
-The text is Russian and is taken as is. A dash has a non-breaking space before it. Three lines of the last table are the lead's wording, which applies option 1 of the owner's decision; the owner has not approved them and sees them at Stage B:
+The text is Russian and is taken as is. A dash has a non-breaking space before it. Three lines of the last table are the lead's wording, which applies option 1 of the owner's decision; the owner approved them on 2026-12-25 ([record](https://github.com/doctor-school/ds-platform/issues/5072#issuecomment-8059765809)):
 
 - «Эксперт», «Что видит»: «Свои уроки и сколько врачей их прошли»;
 - «Партнёр», «Что это запускает»: «Появляются новые уроки, и по ним учатся врачи»;

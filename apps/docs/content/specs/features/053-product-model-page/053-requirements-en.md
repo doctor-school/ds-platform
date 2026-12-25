@@ -11,6 +11,7 @@ tracker: https://github.com/doctor-school/ds-platform/issues/5072
 parent_issue: https://github.com/doctor-school/ds-platform/issues/5072
 prior_decisions:
   - "Owner, 2026-12-24 (#5072, comment 8034223969) — the look of the model and of the assembled page; option 1 of the wording about the partner's contribution and practice"
+  - "Owner, 2026-12-25 (#5072, comment 8059765809) — the cards, the buttons and the switch in the design-system style in both themes, the text version, the three lines of the lead's wording"
   - "Lead, 2026-12-24 (#5072) — LD-1…LD-8 of this spec"
   - "OWD-5 (`specs/product/two-site-ia/one-way-doors-ru.md`) — the Academy has its own audience: experts and partners"
   - "ADR-0004 — Next.js storefronts; ADR-0013 — controls and tokens from `@ds/design-system`, one owner package per capability; §8 — WEBP for raster images"
@@ -50,7 +51,7 @@ lang: en
 
 ## Constraints
 
-- **The approved picture does not change, and the text is fixed.** The page has no text, caption, icon or way to look beyond the approved model and the text in [`053-design.md`](./053-design.md) → «Text of the page», which also names the three lines the owner has not seen yet.
+- **The approved picture does not change, and the text is fixed.** The page has no text, caption, icon or way to look beyond the approved model and the text in [`053-design.md`](./053-design.md) → «Text of the page».
 - **Wording.** The page never says «бесплатно» or «инвестор», names no price and no known or fixed share of the partner's contribution, and never says that a partner's contribution or a doctor's points turn into a place in practice. The rules of 025 for texts about points apply. This covers the content of the page; the header and the footer keep their own texts.
 - **No readiness data** on the page, in its code or in its files.
 - **The model file is large**, about 5.4 MB, so the page must be useful before it arrives.

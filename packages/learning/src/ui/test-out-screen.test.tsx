@@ -8,6 +8,7 @@ import { createLearningClient } from "../client/index";
 import { TestOutScreen } from "./test-out-screen";
 import { readTestOut } from "./test-out-view";
 import { CONFIG, ID, coursePath, lessonRead } from "./__tests__/fixtures";
+import { expectStageCard } from "./__tests__/stage-look";
 import { ATTEMPT, CURRENT, FAILED, inMinutes, testOutPath, testOutRead, testOutResult } from "./__tests__/test-out";
 
 // 024 EARS-20 — the test-out screen, per `design-source/doctor-lesson.dc.html`
@@ -80,6 +81,12 @@ describe("024 EARS-20 — the test-out screen", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("Какой признак указывает на ишемию?")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Начать досрочную сдачу" })).toBeNull();
+  });
+
+  it("024 EARS-20: the card and the title look as on the step screen's canvas", async () => {
+    await open(testOutRead());
+    expectStageCard(await screen.findByTestId("test-out"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass("tracking-display");
   });
 
   it("024 EARS-20: a double effect starts one attempt, and a reload goes on with the open one", async () => {

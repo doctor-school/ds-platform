@@ -270,8 +270,10 @@ export function CoursePath({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [openedAt] = useState(() => now ?? Date.now());
-  // Canvas `defaultSel`: the lesson just tested out of, or the one whose test-out is paused as the path opens; «Вы здесь» while in progress, the document once
-  // completed (a course without one has no such node), else the first step.
+  // Canvas `defaultSel`: the lesson just tested out of, or the one whose
+  // test-out is paused as the path opens; «Вы здесь» while in progress, the
+  // document once completed (a course without one has no such node), else the
+  // first step.
   const selected =
     nodes.find((n) => n.id === selectedId) ??
     (testedOutLessonId ? nodes.find((n) => n.firstOfLesson && n.lessonId === testedOutLessonId) : undefined) ??

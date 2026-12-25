@@ -18,6 +18,7 @@ import {
   stubFetch,
   videoStep,
 } from "./__tests__/fixtures";
+import { expectStageCard } from "./__tests__/stage-look";
 
 // 024 EARS-15…18, EARS-10 — the step screen of `design-source/doctor-lesson.dc.html`
 // v18: the locked reason, the guest gate, the video clock as position facts, the
@@ -149,6 +150,12 @@ describe("024 EARS-15…18 — the step screen", () => {
     renderStep(null, ID.s3, lesson);
     expect(screen.getByText("Шаг откроется 1 декабря.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Скачать" })).toBeNull();
+  });
+
+  it("EARS-15: the step's card and the lesson title look as on the canvas", () => {
+    renderStep(videoStep());
+    expectStageCard(screen.getByRole("article"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass("tracking-display");
   });
 
   it("EARS-15: the step kicker reads as the canvas — «Шаг N из M · type · meta»", () => {

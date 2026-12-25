@@ -1,3 +1,5 @@
+import { CANONICAL_IMAGE_MIME } from "@ds/schemas";
+
 import {
   survive,
   type MigrationSourceSystem,
@@ -27,14 +29,14 @@ export interface Content {
   readonly path: string;
   /** In the order of the manifest. */
   readonly addresses: readonly string[];
-  /** `null`: no column with a kind names any of its addresses. */
-  readonly kind: FileKind | null;
+  /** `attachment`: no column with a kind names any of its addresses. */
+  readonly kind: FileKind;
   /**
    * `new` — to be stored; `carried` — an earlier run stored it; `removed` — it
    * did, and an editor has replaced or removed the file since: it does not
    * come back, under a new address either.
    */
-  readonly state: "new" | "carried" | "removed" | "withoutKind";
+  readonly state: "new" | "carried" | "removed";
   readonly file: OldFile | null;
 }
 
@@ -58,15 +60,11 @@ export function planContents(
     const known = addresses.flatMap((a) => carried.get(a) ?? []);
     const file = known.find((f) => f.held !== null) ?? known[0] ?? null;
     const kind =
-      file?.held?.kind ?? KIND_PRECEDENCE.find((k) => kinds.has(k)) ?? null;
+      file?.held?.kind ??
+      KIND_PRECEDENCE.find((k) => kinds.has(k)) ??
+      "attachment";
     const state =
-      file !== null
-        ? file.held === null
-          ? "removed"
-          : "carried"
-        : kind === null
-          ? "withoutKind"
-          : "new";
+      file === null ? "new" : file.held === null ? "removed" : "carried";
     return { sha256, path, addresses, kind, state, file };
   });
 }
@@ -88,8 +86,19 @@ export type AddressOutcome =
   | "removed"
   | "missing"
   | "notInManifest"
-  | "withoutKind"
   | "undecodable";
+
+/** The file an address stands for. */
+export interface AddressFile {
+  readonly fileId: string;
+  /** Every browser shows it; not so a HEIC picture or a PDF. */
+  readonly picture: boolean;
+}
+
+const addressFile = (fileId: string, mimeType: string): AddressFile => ({
+  fileId,
+  picture: mimeType === CANONICAL_IMAGE_MIME,
+});
 
 export interface FilesPlan {
   readonly files: readonly NewFile[];
@@ -104,13 +113,12 @@ export interface FilesPlan {
     readonly reason?: string;
   }[];
   readonly contents: readonly {
-    readonly kind: FileKind | null;
-    readonly outcome:
-      "stored" | "carried" | "removed" | "withoutKind" | "undecodable";
+    readonly kind: FileKind;
+    readonly outcome: "stored" | "carried" | "removed" | "undecodable";
     readonly reason?: Undecodable;
   }[];
-  /** Address → the id of the file it now stands for. */
-  readonly fileOf: ReadonlyMap<string, string>;
+  /** Address → the file it now stands for. */
+  readonly fileOf: ReadonlyMap<string, AddressFile>;
 }
 
 /** Contents + their stored forms → the `files` and crosswalk rows. Pure but for the new ids. */
@@ -128,15 +136,16 @@ export function planFiles(input: {
   const { manifest, uses, carried, contents, prepared, byKey, newId } = input;
   const files = new Map<string, NewFile>();
   const traces: FilesPlan["traces"][number][] = [];
-  const fileOf = new Map<string, string>();
+  const fileOf = new Map<string, AddressFile>();
   const contentOf = new Map<string, FilesPlan["contents"][number]>();
 
   for (const [address, { fileId, held }] of carried)
-    if (held !== null) fileOf.set(address, fileId);
+    if (held !== null) fileOf.set(address, addressFile(fileId, held.mimeType));
 
   for (const c of contents) {
-    let file: string | null = null;
-    if (c.state === "carried" && c.file?.held) file = c.file.fileId;
+    let file: AddressFile | null = null;
+    if (c.state === "carried" && c.file?.held)
+      file = addressFile(c.file.fileId, c.file.held.mimeType);
     if (c.state === "new") {
       const p = prepared.get(c.sha256)!;
       if (typeof p === "string") {
@@ -157,7 +166,7 @@ export function planFiles(input: {
           kind: KIND_PRECEDENCE.find((k) => k === twin?.kind || k === c.kind)!,
           sourceUrl: twin?.sourceUrl ?? c.addresses[0]!,
         });
-      file = id;
+      file = addressFile(id, p.mimeType);
     }
     contentOf.set(c.sha256, {
       kind: c.kind,
@@ -169,13 +178,13 @@ export function planFiles(input: {
       fileOf.set(address, file);
       traces.push({
         record: {
-          // Every address is of the Bubble CDN; one no column names is Bubble's.
+          // Bubble's too where no column names it, whatever host it is on.
           system: uses.get(address)?.system ?? "bubble",
           entity: FILE_ENTITY,
           id: address,
           modifiedAt: null,
         },
-        targetId: file,
+        targetId: file.fileId,
       });
     }
   }
@@ -256,6 +265,8 @@ export const LINK_OUTCOMES = [
   "ownerClosed",
   /** The source row has no DS row yet; a later run sets the link. */
   "ownerNotCarried",
+  /** Its only files are no picture a page can show, a HEIC photo for one. */
+  "notAPicture",
   "noFile",
 ] as const;
 export type LinkOutcome = (typeof LINK_OUTCOMES)[number];
@@ -280,7 +291,8 @@ export interface LinksPlan {
 /**
  * A link fills a gap: the row stands, has no file and never had one. The
  * winner among the photos of one row is the people import's comparison
- * (`survive`, ADR-0016 design §2.20); an address with no file is an empty value.
+ * (`survive`, ADR-0016 design §2.20); an address with no file, or
+ * with one no browser shows, is an empty value.
  */
 export function planLinks(
   sources: readonly LinkSource[],
@@ -311,9 +323,11 @@ export function planLinks(
       if (!owner.open) return "ownerClosed";
       if (owner.linked) return "alreadyLinked";
       if (stateOf[target].linkedBefore.has(owner.id)) return "linkCleared";
+      const filesOf = (r: LinkSource) =>
+        r.addresses.flatMap((a) => fileOf.get(a) ?? []);
       const { winner } = survive(
         rows.map((r) => ({
-          value: r.addresses.flatMap((a) => fileOf.get(a) ?? [])[0] ?? null,
+          value: filesOf(r).find((f) => f.picture)?.fileId ?? null,
           confirmed: false,
           modifiedAt: r.modifiedAt,
           source: r.system,
@@ -325,7 +339,10 @@ export function planLinks(
           isEmpty: (f) => f === null,
         },
       );
-      if (!winner?.value) return "noFile";
+      if (!winner?.value)
+        return rows.some((r) => filesOf(r).length > 0)
+          ? "notAPicture"
+          : "noFile";
       const { id: ownerId, published } = owner;
       links.push({ target, ownerId, published, fileId: winner.value });
       return "set";

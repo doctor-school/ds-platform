@@ -33,6 +33,8 @@ export interface OldFile {
   readonly held: {
     readonly kind: FileKind;
     readonly storageKey: string;
+    /** Only a `CANONICAL_IMAGE_MIME` file is a picture every browser shows. */
+    readonly mimeType: string;
   } | null;
 }
 
@@ -48,20 +50,23 @@ export async function readOldFiles(
     fileId: string;
     kind: FileKind | null;
     storageKey: string | null;
+    mimeType: string | null;
   }>(
     `SELECT c.source_id AS address, c.target_id AS "fileId",
-            f.kind, f.storage_key AS "storageKey"
+            f.kind, f.storage_key AS "storageKey", f.mime_type AS "mimeType"
        FROM migration_crosswalk c LEFT JOIN files f ON f.id = c.target_id
       WHERE c.source_entity = $1 AND c.target_table = 'files'`,
     [FILE_ENTITY],
   );
   return new Map(
-    rows.map(({ address, fileId, kind, storageKey }) => [
+    rows.map(({ address, fileId, kind, storageKey, mimeType }) => [
       address,
       {
         fileId,
         held:
-          kind === null || storageKey === null ? null : { kind, storageKey },
+          kind === null || storageKey === null || mimeType === null
+            ? null
+            : { kind, storageKey, mimeType },
       },
     ]),
   );

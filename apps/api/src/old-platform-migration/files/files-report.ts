@@ -37,7 +37,6 @@ export interface FilesReport {
     readonly missing: Readonly<Record<string, number>>;
     /** A raw column holds it and the download does not know it. */
     readonly notInManifest: number;
-    readonly withoutKind: number;
     readonly undecodable: number;
   };
   /** Distinct downloaded contents; `expected` = the sum of the others. */
@@ -46,10 +45,9 @@ export interface FilesReport {
     readonly stored: number;
     readonly carried: number;
     readonly removed: number;
-    readonly withoutKind: number;
     readonly undecodable: Readonly<Record<Undecodable, number>>;
   };
-  /** The contents that have a kind. */
+  /** The same contents by kind; all counts together = `contents.expected`. */
   readonly kinds: Readonly<
     Record<
       FileKind,
@@ -107,25 +105,24 @@ export function filesReport(input: {
   );
   const addresses = {
     ...countBy(
-      [
-        "stored",
-        "carried",
-        "removed",
-        "notInManifest",
-        "withoutKind",
-        "undecodable",
-      ],
+      ["stored", "carried", "removed", "notInManifest", "undecodable"],
       outcomes(plan.addresses),
     ),
     missing: countBy([...new Set(missing)].sort(), missing),
   };
   const contents = {
-    ...countBy(
-      ["stored", "carried", "removed", "withoutKind"],
-      outcomes(plan.contents),
-    ),
+    ...countBy(["stored", "carried", "removed"], outcomes(plan.contents)),
     undecodable: countBy(UNDECODABLE, reasons(plan.contents)),
   };
+  const kinds = Object.fromEntries(
+    KIND_PRECEDENCE.map((k) => [
+      k,
+      countBy(
+        ["stored", "carried", "removed", "undecodable"],
+        outcomes(plan.contents.filter((c) => c.kind === k)),
+      ),
+    ]),
+  ) as FilesReport["kinds"];
   const links = Object.fromEntries(
     LINK_TARGETS.map((t) => [
       t,
@@ -148,6 +145,11 @@ export function filesReport(input: {
     expected.contents
       ? []
       : ["contents"]),
+    ...(sum(
+      Object.fromEntries(KIND_PRECEDENCE.map((k) => [k, sum(kinds[k])])),
+    ) === expected.contents
+      ? []
+      : ["kinds"]),
     ...LINK_TARGETS.filter((t) => sum(links[t]) !== 2 * expected.links[t]).map(
       (t) => `links.${t}`,
     ),
@@ -159,15 +161,7 @@ export function filesReport(input: {
     dryRun,
     addresses: { expected: expected.addresses, ...addresses },
     contents: { expected: expected.contents, ...contents },
-    kinds: Object.fromEntries(
-      KIND_PRECEDENCE.map((k) => [
-        k,
-        countBy(
-          ["stored", "carried", "removed", "undecodable"],
-          outcomes(plan.contents.filter((c) => c.kind === k)),
-        ),
-      ]),
-    ) as FilesReport["kinds"],
+    kinds,
     links,
     linksToCheck: LINK_TARGETS.flatMap((target) =>
       input.links.links

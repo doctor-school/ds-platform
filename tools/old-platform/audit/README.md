@@ -83,10 +83,18 @@ rule that changes there changes here.
 | `I3.6`, `I3.7`          | a place linked by the code of the payload                                                                                                        | the payload is the person's, names the place, and the stored link is that of its code; for another text of the place, its crosswalk row gives no link                                        |
 | `I3.11`                 | a workplace linked by the doctor's region                                                                                                        | the only open organisation of the name in the region, derived again from the book; for a company, also its own town, a name not too general (`isGeneralName`) and no namesake that may be it |
 | `I1.15`                 | an address no raw cell holds, when another address points at the same `files` row                                                                | that other address is in a raw cell the files import reads                                                                                                                                   |
+| `I1.15`                 | an address no raw cell holds, when its file is an attachment                                                                                     | the kind of the `files` row: the import gives it to a file that none of the cells it reads holds                                                                                             |
 | `P1.5`                  | a placeholder phone number                                                                                                                       | the digits                                                                                                                                                                                   |
 
 `I1.15` does not check that the two addresses had the same content. Its «left out» line was 108 on stage on
 2026-12-24; a rise that an import does not explain is a finding.
+Its line of attachments is to be 45 for the files of 2026-12-23: 45 addresses of 40 files. A rise with a new
+extract means a raw column with files that `file-columns.ts` does not read; `I1.16` cannot see such a column.
+
+An attachment with an address in no raw cell is right, so `I1.15` alone no longer finds a cell that the import
+failed to read: its file would be an attachment too. `I1.16` finds it. It counts the addresses of attachments
+that are in a cell the import reads; there the file should have the kind of that column. A cell that got the
+address only in a later raw load is the one other cause, because a stored file keeps its kind.
 
 `N4` and `I2.11` leave nothing out; they print a split by cause. Expected to stay in `N4`: a name with two
 patronymics (`name-shift` in the people README). In `I2.11`: a complete number of another country beside a

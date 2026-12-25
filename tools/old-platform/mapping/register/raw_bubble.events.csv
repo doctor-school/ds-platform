@@ -54,7 +54,7 @@ qr,park,,,0 non-empty rows: never filled
 rated,park,,,rating-collection flag on 3 events; ratings are decided in the speakers domain
 rating_events,park,,,links to Bubble rating objects; ratings are decided in the speakers domain
 rating_partner,park,,,0 non-empty rows: never filled
-report_photos,park,,,photo report of 9 offline events; future event-gallery feature; its files would enter files (ADR-0016 design §2.21) with that feature
+report_photos,model-change,event_photos.file_id,"list of Bubble CDN files, each copied to object storage: one files row (kind event photo, source_url = the CDN URL, sha-256 checksum); one event_photos row per file, in the order of the list","photo report of 9 offline events; ADR-0016 design §2.21; the files are stored by #4606, the table is #4610, its rows #4612; owner 2026-12-25 (#4606)"
 report_videos,map,event_recordings.embed_ref,one event_recordings row (kind edited; status published): an 11-char id -> provider youtube + that id; a rutube URL -> provider rutube + its video id,
 speakers,map,event_experts.expert_id,"list of Bubble event_people ids, not speaker ids (1573 of 1575 resolve to event_people, 0 to speakers): each id -> event_people row -> its speaker -> migration_crosswalk (Bubble speakers -> experts.id) (#4458); position = list order, program_role / caption per event_people.role (#4458 rows)",
 start_date,map,events.starts_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),

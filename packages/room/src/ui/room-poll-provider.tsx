@@ -32,6 +32,8 @@ export interface RoomPollContextValue {
   submit: () => void;
   /** Takes a publication of the room channel that is not the chat's. */
   receive: (data: unknown) => void;
+  /** Publications of the room channel reach this room from now on. */
+  channelSubscribed: () => void;
 }
 
 const NOOP = (): void => {};
@@ -42,6 +44,7 @@ const RoomPollContext = createContext<RoomPollContextValue>({
   select: NOOP,
   submit: NOOP,
   receive: NOOP,
+  channelSubscribed: NOOP,
 });
 
 export const useRoomPoll = (): RoomPollContextValue =>
@@ -67,7 +70,7 @@ export function RoomPollProvider({
 }) {
   const [model, setModel] = useState(EMPTY_ROOM_POLL);
   // The newest model for the callbacks: they stay the same functions, because a
-  // new `receive` would make the chat connect again.
+  // new `receive` or `channelSubscribed` would make the chat connect again.
   const latest = useRef(model);
   const apply = useCallback((action: RoomPollAction) => {
     latest.current = roomPollReducer(latest.current, action);
@@ -87,16 +90,30 @@ export function RoomPollProvider({
     setReadsDone((n) => n + 1);
   }, [api, apply, onRoomClosed]);
 
+  // True from the start of the entry read to the end of the broadcast.
+  const reading = useRef(false);
   useEffect(() => {
     if (ended) return;
+    reading.current = true;
     void read();
     const onVisibilityChange = () => {
       if (!document.hidden) void read();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
-    return () =>
+    return () => {
+      reading.current = false;
       document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [ended, read]);
+
+  // The channel keeps no poll message for a late subscriber: what changed between
+  // the entry read and the first subscription is learnt only from one more read.
+  const subscribedOnce = useRef(false);
+  const channelSubscribed = useCallback(() => {
+    if (subscribedOnce.current) return;
+    subscribedOnce.current = true;
+    if (reading.current) void read();
+  }, [read]);
 
   // What only a read can settle. Every answer that has not settled it, a failed
   // one included, sets the next read.
@@ -160,8 +177,15 @@ export function RoomPollProvider({
   );
   const { serverOffsetMs } = model;
   const value = useMemo(
-    () => ({ poll, serverOffsetMs, select, submit, receive }),
-    [poll, serverOffsetMs, select, submit, receive],
+    () => ({
+      poll,
+      serverOffsetMs,
+      select,
+      submit,
+      receive,
+      channelSubscribed,
+    }),
+    [poll, serverOffsetMs, select, submit, receive, channelSubscribed],
   );
   return (
     <RoomPollContext.Provider value={value}>

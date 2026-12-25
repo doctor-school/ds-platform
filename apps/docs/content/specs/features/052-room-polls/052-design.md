@@ -166,6 +166,7 @@ A failed publication is logged and never fails the command. The chat already tel
 | Cause                                                                        | Delay                                                        |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | Entry; return to the tab                                                     | none                                                         |
+| The first subscription to the room channel after an entry read began         | none                                                         |
 | The live channel connected again                                             | random, up to 3 s                                            |
 | A message whose version is more than one ahead                               | random, up to 3 s                                            |
 | Heartbeat answer with a newer version                                        | random, up to 3 s                                            |
@@ -173,6 +174,8 @@ A failed publication is logged and never fails the command. The chat already tel
 | A message closes a poll, and the room knows no own vote in it                | random, up to 10 s                                           |
 | The time ran out and no closing message came                                 | 2 s and random, up to 3 s                                    |
 | The live channel is not connected or not configured, or the last read failed | every 30 s (ADR-0002 design §5.7), with a random first delay |
+
+The live channel is up a moment after the entry read, and its messages have no history, so an opening or a closing in between is learnt only from the second read. The moment is the server-side subscription to the room channel, not the open socket. An ordinary entry therefore makes two reads; without a chat it makes one.
 
 A first opening is complete in its message and is shown without a read, so it does not make a thousand rooms read at once.
 
@@ -248,4 +251,4 @@ All of them join the generated endpoint-authz matrix, and the admin rows join «
 | **3. Live results and recovery** (EARS-7, 9, 10)             | `poll-results`, the version in the heartbeat, every read of the table above, the unconfirmed vote, V-4, V-6, V-9 and V-10                                                                                    | After 2: it extends the room's poll model and read            |
 | **4. Load test and switching on** (EARS-14)                  | The scenario, both runs, the report, removing the switch, V-12                                                                                                                                               | After 3: the test must include the live results and the reads |
 
-In slice 2 the room reads on entry and on return to the tab and applies `poll-state`; slice 3 makes it live. Until slice 4 is done, nobody in production sees any of it.
+In slice 2 the room reads on entry, at the first subscription to the room channel and on return to the tab, and applies `poll-state`; slice 3 makes it live. Until slice 4 is done, nobody in production sees any of it.

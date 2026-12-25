@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import {
+  expectClosingBeforeTheChannel,
   expectPollLeavesTheChatAlone,
   expectPollStateInEveryRender,
   expectVoteByKeyboard,
@@ -49,6 +50,12 @@ for (const [width, tab] of [
     );
   });
 }
+
+test("052 EARS-5: a poll that closes between the entry and the live channel is shown closed", async ({
+  page,
+}) => {
+  await expectClosingBeforeTheChannel(page, ROOM);
+});
 
 for (const [state, { entry, arrange, shows }] of Object.entries(
   LIVE_ROOM_POLL_STATES,

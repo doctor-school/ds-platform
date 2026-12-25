@@ -15,6 +15,7 @@ import { RoomShell } from "./room-shell";
 
 const sdk = vi.hoisted(() => ({
   connections: 0,
+  onConnect: () => {},
   handlers: new Map<string, Set<(ctx: unknown) => void>>(),
 }));
 
@@ -30,7 +31,9 @@ vi.mock("centrifuge", () => ({
     removeListener(event: string, handler: (ctx: unknown) => void): void {
       sdk.handlers.get(event)?.delete(handler);
     }
-    connect(): void {}
+    connect(): void {
+      sdk.onConnect();
+    }
     disconnect(): void {}
     history(): Promise<{ publications: unknown[] }> {
       return Promise.resolve({ publications: [] });
@@ -135,11 +138,20 @@ async function enter(over: Partial<RoomConfig> = {}) {
   return view;
 }
 
-function publish(data: unknown): void {
-  act(() => {
-    for (const handler of sdk.handlers.get("publication") ?? [])
-      handler({ channel: CHANNEL, data });
-  });
+const emit = (event: string, ctx: unknown) => {
+  for (const handler of sdk.handlers.get(event) ?? []) handler(ctx);
+};
+const publish = (data: unknown) =>
+  act(() => emit("publication", { channel: CHANNEL, data }));
+
+/** The answer to a connection: the SDK tells of the socket, then of each channel. */
+const connectionAnswered = (channel = CHANNEL) => {
+  emit("connected", {});
+  emit("subscribed", { channel });
+};
+async function goLive(channel?: string): Promise<void> {
+  act(() => connectionAnswered(channel));
+  await pass();
 }
 
 function showTab(hidden: boolean): void {
@@ -169,6 +181,7 @@ beforeEach(() => {
   // The longest of every random delay.
   vi.spyOn(Math, "random").mockReturnValue(1);
   sdk.connections = 0;
+  sdk.onConnect = () => {};
   sdk.handlers.clear();
   calls = [];
   server = { poll: ok(NO_POLL), vote: "no answer", heartbeat: ok({}) };
@@ -318,6 +331,84 @@ describe("052 the news of a poll", () => {
     fireEvent.click(button(text.submit));
     await pass();
     expect(block()).toHaveTextContent(text.accepted);
+  });
+});
+
+describe("052 the entry read and the live channel", () => {
+  it("052 EARS-5: a poll closed before the channel is up is shown closed once it is", async () => {
+    server.poll = ok(OPEN);
+    await enter();
+    openTab();
+    server.poll = ok(CLOSED);
+    await goLive();
+    expect(block()).toHaveTextContent(text.closed);
+    expect(block()).toHaveTextContent("60%");
+    expect(reads()).toBe(2);
+  });
+
+  it("052 EARS-5: a poll opened before the channel is up is shown once it is", async () => {
+    const { container } = await enter();
+    expect(tab()).toBeNull();
+    server.poll = ok(OPEN);
+    await goLive();
+    expect(screen.getByTestId("room-poll-notice")).toBeInTheDocument();
+    expect(announcer(container)).toHaveTextContent(
+      copy.pollOpened(poll("open").question),
+    );
+  });
+
+  it("052 EARS-10: the socket and another channel bring no poll news, so they set off no read", async () => {
+    await enter();
+    act(() => emit("connected", {}));
+    await goLive("room:event:1:staff");
+    expect(reads()).toBe(1);
+    await goLive();
+    expect(reads()).toBe(2);
+  });
+
+  it("052 EARS-10: an entry read that starts after the subscription is the only one", async () => {
+    sdk.onConnect = connectionAnswered;
+    server.poll = ok(OPEN);
+    await enter();
+    await pass(60_000);
+    expect(tab()).not.toBeNull();
+    expect(reads()).toBe(1);
+  });
+
+  it("052 EARS-10: a later subscription sets off no read at once, and the chat keeps its connection", async () => {
+    await enter();
+    await goLive();
+    act(() => emit("connecting", {}));
+    await goLive();
+    expect(reads()).toBe(2);
+    expect(sdk.connections).toBe(1);
+  });
+
+  it("052 EARS-10: without a chat the entry read is the only one", async () => {
+    await enter({ chat: null });
+    await pass(60_000);
+    expect(reads()).toBe(1);
+  });
+
+  it("052 EARS-10: an entry read answered after the second one brings nothing old back", async () => {
+    let answerEntry = (): void => {};
+    const network = globalThis.fetch;
+    const late = new Promise<void>((go) => (answerEntry = go));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const answer = await network(url, init);
+      if (url.endsWith("/poll") && reads() === 1) await late;
+      return answer;
+    });
+    server.poll = ok(OPEN);
+    await enter();
+    expect(tab()).toBeNull();
+    server.poll = ok(CLOSED);
+    await goLive();
+    openTab();
+    expect(block()).toHaveTextContent(text.closed);
+    answerEntry();
+    await pass();
+    expect(block()).toHaveTextContent(text.closed);
   });
 });
 
@@ -578,6 +669,7 @@ describe("052 the end of the broadcast", () => {
     expect(screen.queryByTestId("room-poll")).toBeNull();
     expect(announcer(container)).toBe(region);
     const before = reads();
+    await goLive();
     showTab(true);
     showTab(false);
     publish(news(5, "open", true));

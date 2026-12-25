@@ -67,6 +67,10 @@ export class LiveRoom {
   private voteReply: Reply = "waiting";
   private release: (() => void)[] = [];
   private channel: WebSocketRoute | null = null;
+  private letChannelUp = () => {};
+  private channelMayComeUp = Promise.resolve();
+  /** How many times the room has read the poll. */
+  private reads = 0;
   /** The vote requests the browser has sent, in order. */
   readonly votes: { optionIds: string[] }[] = [];
   readonly block: Locator;
@@ -89,17 +93,35 @@ export class LiveRoom {
     path: string,
     poll: LiveRoomPoll | null = null,
   ): Promise<LiveRoom> {
+    const room = await LiveRoom.enterBeforeTheChannel(page, path, poll);
+    await room.channelComesUp();
+    return room;
+  }
+
+  /** The same entry, stopped after its read: the live channel waits for {@link channelComesUp}. */
+  static async enterBeforeTheChannel(
+    page: Page,
+    path: string,
+    poll: LiveRoomPoll | null,
+  ): Promise<LiveRoom> {
     const room = new LiveRoom(page);
     if (poll) room.serves(poll);
+    room.channelMayComeUp = new Promise((go) => (room.letChannelUp = go));
     await room.stub();
     const answer = await page.goto(path, { waitUntil: "domcontentloaded" });
     expect(answer?.status(), "the room opens").toBe(200);
-    await expect(page.getByTestId("room-chat-loading")).toHaveCount(0);
     await expect(room.composer).toBeEnabled();
-    await expect
-      .poll(() => room.channel !== null, "the live channel")
-      .toBe(true);
+    await expect.poll(() => room.reads, "the entry read").toBe(1);
     return room;
+  }
+
+  async channelComesUp(): Promise<void> {
+    this.letChannelUp();
+    await expect(this.page.getByTestId("room-chat-loading")).toHaveCount(0);
+    await expect
+      .poll(() => this.channel !== null, "the live channel")
+      .toBe(true);
+    await expect.poll(() => this.reads, "the read of the channel").toBe(2);
   }
 
   /** The address of the room under a storefront's event route. */
@@ -209,6 +231,7 @@ export class LiveRoom {
       route.fulfill({ json: {} }),
     );
     await page.route(`${events}/poll`, async (route) => {
+      this.reads += 1;
       const reply = this.readReply;
       if (reply === "waiting") return;
       if (reply === "lost") return route.abort("connectionfailed");
@@ -227,7 +250,8 @@ export class LiveRoom {
     });
     // The JSON protocol of the live channel: a line is one command or reply.
     await page.routeWebSocket(/live-channel\.double/, (socket) => {
-      socket.onMessage((message) => {
+      socket.onMessage(async (message) => {
+        await this.channelMayComeUp;
         for (const line of String(message).split("\n").filter(Boolean)) {
           const command = JSON.parse(line) as {
             id?: number;
@@ -472,6 +496,22 @@ export async function expectPollLeavesTheChatAlone(room: LiveRoom) {
   await expect(page.getByTestId("room-poll-dot")).toHaveCount(0);
   await expect(composer).toHaveValue("Коллеги, вопрос к лектору");
   await chatHasIt();
+}
+
+/** The poll closes after the room has read it and before the live channel is up. */
+export async function expectClosingBeforeTheChannel(
+  page: Page,
+  path: string,
+): Promise<void> {
+  const room = await LiveRoom.enterBeforeTheChannel(page, path, {
+    state: "open",
+  });
+  await room.tab("Опрос").click();
+  await expect(room.block).toContainText("Идёт опрос");
+  room.serves({ state: "closed" });
+  await room.channelComesUp();
+  await expect(room.block).toContainText("Опрос закрыт");
+  await expect(room.block).toContainText("41%");
 }
 
 /** Presses Tab until `target` has the focus. */

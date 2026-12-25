@@ -54,7 +54,10 @@ storefronts:
 
 The room has ONE live connection, and `RoomChat` owns it: a publication of the room
 channel that is neither the presence count nor a chat message goes to
-`useRoomPoll().receive`. With `config.chat === null` the poll works by reads alone.
+`useRoomPoll().receive`. `RoomChat` also reports each subscription to that channel to
+`useRoomPoll().channelSubscribed`; at the first one the provider reads the poll again,
+because a change since the entry read reached nobody here. With `config.chat === null`
+the poll works by reads alone.
 
 A poll read that is refused with the proof that the event is over ends the room, as a
 refused heartbeat does (`provesRoomClosed`); any other failed read changes nothing

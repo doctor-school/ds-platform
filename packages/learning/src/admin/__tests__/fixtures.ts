@@ -280,6 +280,8 @@ export function fakeTransport(
     removeCardImage: vi.fn(async () => step({ version: 2 })),
     removeStep: vi.fn(async () => videoStep()),
     reorderSteps: vi.fn(async () => lesson()),
+    setTestOut: vi.fn(async () => lesson({ version: 5 })),
+    removeTestOut: vi.fn(async () => lesson({ version: 5 })),
     addLessonEvent: vi.fn(async () => lesson()),
     reorderLessonEvents: vi.fn(async () => lesson()),
     setLessonEvent: vi.fn(async () => lesson()),

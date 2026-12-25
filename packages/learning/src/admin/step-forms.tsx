@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   Badge,
   Button,
@@ -22,6 +22,7 @@ import {
   type LearningElementType,
   type LearningLessonTestKind,
   type LearningStepAdmin,
+  type LearningTestOutInput,
   type LearningTestQuestionAdmin,
   type SetLearningStepSourceRequest,
   type StreamProvider,
@@ -30,7 +31,11 @@ import {
 
 import { LEARNING_QUESTION_FORMAT_CATALOG } from "../catalog/question-formats";
 import { STEP_TYPE_LABEL } from "../ui/learning-ui-copy";
-import { ADMIN_COPY as C, SERIES_ADMIN_COPY as SC } from "./admin-copy";
+import {
+  ADMIN_COPY as C,
+  QUESTION_FORMAT_LABEL,
+  SERIES_ADMIN_COPY as SC,
+} from "./admin-copy";
 import {
   CardsFields,
   cardsPayloadOf,
@@ -72,14 +77,9 @@ import type { LearningAdminTransport } from "./transport";
 
 const TEST_KIND = LearningTestPayloadSchema.shape.kind;
 
-/** A test step's payload: its kind (a new test defaults to the exit test) and its questions. */
-const testPayloadOf = (
-  questions: QuestionDraft[],
-  kind: LearningLessonTestKind = TEST_KIND.enum.exit,
-) => ({
-  kind,
-  questions: questions.map(questionInputOf),
-});
+/** The draft's questions as a write sends them; the API judges an unfinished one. */
+const questionsPayloadOf = (questions: QuestionDraft[]) =>
+  ({ questions: questions.map(questionInputOf) }) as LearningTestOutInput;
 
 /** The payload of a new step, built from the type's own fields. */
 function payloadOf(
@@ -100,7 +100,7 @@ function payloadOf(
     case "download":
       return { fileName: fields.fileName };
     case "test":
-      return testPayloadOf(fields.questions, fields.testKind);
+      return { kind: fields.testKind, ...questionsPayloadOf(fields.questions) };
     case "interactive-series":
       return seriesPayloadOf(fields.series);
     case "microlearning":
@@ -451,49 +451,49 @@ export function AddStepForm({
   );
 }
 
-/** EARS-28 — an existing test's questions, rewritten in place under the step's version. */
-export function TestQuestionsForm({
-  step,
+/** A stored test's questions, rewritten as a whole; `children` are the test's other fields. */
+export function QuestionsForm({
+  idPrefix,
+  testId,
+  stored,
   courseSteps,
   busy,
   questionErrors,
   onQuestionsShift,
   onSave,
   onCancel,
+  children,
 }: {
-  step: LearningStepAdmin;
-  /** EARS-28 — the course's steps; the test itself is never its own corrective step. */
+  idPrefix: string;
+  testId: string;
+  /** Empty = a new test, opened on one empty question. */
+  stored: readonly LearningTestQuestionAdmin[];
+  /** EARS-28 — the steps a question may name as its corrective step. */
   courseSteps: readonly LearningCourseStepChoice[];
   busy: boolean;
   questionErrors: QuestionErrors;
   onQuestionsShift: () => void;
-  onSave: (body: UpdateLearningStepRequest) => Promise<void>;
+  onSave: (body: LearningTestOutInput) => Promise<void>;
   onCancel: () => void;
+  children?: ReactNode;
 }) {
   const [questions, setQuestions] = useState<QuestionDraft[]>(() =>
-    (step.questions ?? []).map(draftOfQuestion),
-  );
-  const [kind, setKind] = useState<LearningLessonTestKind>(() =>
-    storedTestKind(step),
+    stored.length > 0 ? stored.map(draftOfQuestion) : [emptyQuestion()],
   );
   return (
     <form
       className="flex flex-col gap-4"
-      data-testid={`edit-questions-${step.id}`}
+      data-testid={testId}
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave({ payload: testPayloadOf(questions, kind) });
+        void onSave(questionsPayloadOf(questions));
       }}
     >
-      <TestKindField
-        id={`step-${step.id}-test-kind`}
-        value={kind}
-        onChange={setKind}
-      />
+      {children}
       <QuestionsEditor
-        idPrefix={`step-${step.id}`}
+        idPrefix={idPrefix}
         questions={questions}
-        courseSteps={courseSteps.filter((s) => s.id !== step.id)}
+        courseSteps={courseSteps}
         errors={questionErrors}
         onChange={setQuestions}
         onShift={onQuestionsShift}
@@ -507,6 +507,87 @@ export function TestQuestionsForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** EARS-28 — an existing test step's kind and questions, under the step's version. */
+export function TestQuestionsForm({
+  step,
+  courseSteps,
+  onSave,
+  ...form
+}: {
+  step: LearningStepAdmin;
+  /** EARS-28 — the course's steps; the test itself is never its own corrective step. */
+  courseSteps: readonly LearningCourseStepChoice[];
+  busy: boolean;
+  questionErrors: QuestionErrors;
+  onQuestionsShift: () => void;
+  onSave: (body: UpdateLearningStepRequest) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [kind, setKind] = useState<LearningLessonTestKind>(() =>
+    storedTestKind(step),
+  );
+  return (
+    <QuestionsForm
+      {...form}
+      idPrefix={`step-${step.id}`}
+      testId={`edit-questions-${step.id}`}
+      stored={step.questions ?? []}
+      courseSteps={courseSteps.filter((s) => s.id !== step.id)}
+      onSave={(body) => onSave({ payload: { kind, ...body } })}
+    >
+      <TestKindField
+        id={`step-${step.id}-test-kind`}
+        value={kind}
+        onChange={setKind}
+      />
+    </QuestionsForm>
+  );
+}
+
+/** A stored test's questions, each image-choice one with its image form. */
+export function QuestionList({
+  questions,
+  errors = {},
+  busy,
+  editable,
+  onQuestionImage,
+}: {
+  questions: readonly LearningTestQuestionAdmin[];
+  /** What a refused publish needs, by question. */
+  errors?: QuestionErrors;
+  busy: boolean;
+  editable: boolean;
+  onQuestionImage: (questionId: string, file: File, alt: string) => void;
+}) {
+  return (
+    <ol className="flex flex-col gap-3">
+      {questions.map((q, qi) => (
+        <li key={q.id} className="flex flex-col gap-2">
+          <p className="min-w-0 break-words text-sm text-foreground">
+            {C.questionLine(qi + 1, QUESTION_FORMAT_LABEL[q.format], q.text)}
+          </p>
+          {Object.entries(errors[qi] ?? {}).map(([field, text]) => (
+            <FieldError
+              key={field}
+              id={`q-${qi}-${field}-error`}
+              text={text}
+            />
+          ))}
+          {q.format === "image-choice" ? (
+            <QuestionImageForm
+              question={q}
+              no={qi + 1}
+              busy={busy}
+              editable={editable}
+              onUpload={(file, alt) => onQuestionImage(q.id, file, alt)}
+            />
+          ) : null}
+        </li>
+      ))}
+    </ol>
   );
 }
 

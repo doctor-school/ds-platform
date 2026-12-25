@@ -28,7 +28,6 @@ import {
   ADMIN_COPY as C,
   LESSON_EVENT_COPY,
   LESSON_STATE_LABEL,
-  QUESTION_FORMAT_LABEL,
   RULES_COPY as R,
 } from "./admin-copy";
 import {
@@ -63,10 +62,11 @@ import {
   refusedFieldLines,
 } from "./refusals";
 import { SeriesStepEditor } from "./series-editor";
+import { TestOutSection } from "./test-out-section";
 import { VideoUploadField } from "./video-upload";
 import {
   AddStepForm,
-  QuestionImageForm,
+  QuestionList,
   StepFileForm,
   StepPartnerForm,
   StepSourceForm,
@@ -104,6 +104,10 @@ export interface LessonCompositionScreenProps {
 
 type Refusal =
   { kind: "publish"; items: string[] } | { kind: "write"; lines: string[] };
+
+/** Where the test-out test's errors stand: of its own write, and of the lesson's publish. */
+const TEST_OUT = "test-out";
+const TEST_OUT_PUBLISH = "test-out/publish";
 
 /** The format of each question a written test payload carries (none = `choice`). */
 function formatsOf(
@@ -147,6 +151,8 @@ export function LessonCompositionScreen({
   const [threshold, setThreshold] = useState<number | null>(null);
   // EARS-38 — the resolved «viewed» percent the series preview's sentence names.
   const [watchedPercent, setWatchedPercent] = useState(100);
+  // EARS-20 — whether the rules let a doctor take the lesson's test-out test.
+  const [testOutAllowed, setTestOutAllowed] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [questionErrors, setQuestionErrors] = useState<{
@@ -233,6 +239,8 @@ export function LessonCompositionScreen({
           (s) => s.key === "viewed.video.percent",
         )?.value;
         if (typeof w === "number") setWatchedPercent(w);
+        const o = r.effective.find((s) => s.key === "testOut.allowed")?.value;
+        setTestOutAllowed(typeof o === "boolean" ? o : null);
       })
       .catch(() => setThreshold(null));
   }, [lessonId, load, transport]);
@@ -271,8 +279,16 @@ export function LessonCompositionScreen({
       return { body: await run() };
     } catch (error) {
       const items = publishRefusalItems(error, lesson.steps);
-      if (items) setRefusal({ kind: "publish", items });
-      else if (isPublishedRefusal(error)) {
+      if (items) {
+        setRefusal({ kind: "publish", items });
+        setQuestionErrors({
+          key: TEST_OUT_PUBLISH,
+          errors: questionErrorsOf(
+            asRefusal(error).fieldErrors ?? [],
+            formatsOf(lesson.testOut),
+          ),
+        });
+      } else if (isPublishedRefusal(error)) {
         setRefusal({ kind: "write", lines: [C.publishedReadOnly] });
         await load();
       } else if (isStale(error)) {
@@ -655,6 +671,43 @@ export function LessonCompositionScreen({
         />
       ) : null}
 
+      <TestOutSection
+        // A saved test has new questions: the section starts over on them.
+        key={(lesson.testOut?.questions ?? [])
+          .map((q) => `${q.id}:${"image" in q ? (q.image?.alt ?? "") : ""}`)
+          .join()}
+        testOut={lesson.testOut}
+        courseSteps={lesson.courseSteps}
+        busy={busy}
+        editable={editable}
+        threshold={threshold}
+        allowed={testOutAllowed}
+        rulesHref={rulesHref?.("lesson", lesson.id)}
+        errors={errorsFor(TEST_OUT)}
+        publishErrors={errorsFor(TEST_OUT_PUBLISH)}
+        onQuestionsShift={clearErrorsOf(TEST_OUT)}
+        onSave={(body) =>
+          write(
+            () => transport.setTestOut(lesson.id, body, lesson.version),
+            true,
+            { key: TEST_OUT, payload: body },
+          )
+        }
+        onRemove={() =>
+          void write(
+            () => transport.removeTestOut(lesson.id, lesson.version),
+            true,
+          )
+        }
+        onQuestionImage={(questionId, file, alt) =>
+          void write(
+            () =>
+              transport.setQuestionMedia(questionId, file, alt, lesson.version),
+            true,
+          )
+        }
+      />
+
       {eventField ? (
         <LessonEventsSection
           events={lesson.events}
@@ -848,30 +901,12 @@ function StepRow({
               </p>
             ) : null}
             {step.type === "test" && !editing ? (
-              <ol className="flex flex-col gap-3">
-                {questions.map((q, qi) => (
-                  <li key={q.id} className="flex flex-col gap-2">
-                    <p className="min-w-0 break-words text-sm text-foreground">
-                      {C.questionLine(
-                        qi + 1,
-                        QUESTION_FORMAT_LABEL[q.format],
-                        q.text,
-                      )}
-                    </p>
-                    {q.format === "image-choice" ? (
-                      <QuestionImageForm
-                        question={q}
-                        no={qi + 1}
-                        busy={busy}
-                        editable={editable}
-                        onUpload={(file, alt) =>
-                          onQuestionImage(q.id, file, alt)
-                        }
-                      />
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
+              <QuestionList
+                questions={questions}
+                busy={busy}
+                editable={editable}
+                onQuestionImage={onQuestionImage}
+              />
             ) : null}
             {step.type === "test" && editable && !editing ? (
               <div>

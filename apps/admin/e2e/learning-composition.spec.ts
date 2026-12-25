@@ -749,6 +749,171 @@ test("024 EARS-8 / EARS-18 — a staff member makes a lesson's entry test, reads
   await expect(page.getByTestId("step-row-3")).toContainText("Итоговый тест · Ещё один входной");
 });
 
+test("024 EARS-20 / EARS-28 — a staff member adds a lesson's test-out test, reads it back, publishes it once its image is there and removes it, and it is never a step", async ({
+  page,
+}) => {
+  await page.setViewportSize(WIDE);
+  await signInAsAdmin(page);
+  await page.goto("/learning");
+  const { courseId, projectId } = await authorCourse(page, `${RUN}o`);
+  const module = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId, title: "Ритм" },
+  });
+  const lesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: "Синусовый ритм" },
+  });
+  await adminWrite(page, {
+    path: "/v1/admin/learning/steps",
+    payload: {
+      lessonId: lesson.id,
+      type: "test",
+      title: "Итоговый тест",
+      durationMin: 3,
+      payload: {
+        kind: "exit",
+        questions: [
+          {
+            text: "Норма интервала PQ?",
+            options: [
+              { text: "120–200 мс", correct: true },
+              { text: "300 мс", correct: false },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  const stored = async () =>
+    (await adminLesson(page, lesson.id)) as unknown as {
+      steps: unknown[];
+      testOut: { questions: { text: string; format: string }[] } | null;
+    };
+  const captured = async (name: string) => {
+    await page.setViewportSize(NARROW);
+    await expectNoPageSideScroll(page);
+    await page.setViewportSize(WIDE);
+    await evidenceShot(page, `admin-test-out-${name}`, { desktopWidth: 1280 });
+  };
+
+  // No rule lets a doctor take it yet: the section says so and leads to the rules.
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  const section = page.getByRole("region", { name: "Досрочная сдача" });
+  await expect(section).toContainText(
+    "Врач сдаёт этот тест и получает зачёт за урок и пропущенные шаги до него.",
+  );
+  await expect(section.getByTestId("test-out-off")).toBeVisible();
+  await captured("off");
+  await section.getByRole("link", { name: "Правила урока" }).click();
+  await expect(page).toHaveURL(new RegExp(`/lesson/${lesson.id}$`, "u"));
+  await adminWrite(page, {
+    method: "PUT",
+    path: `/v1/admin/learning/rules/lesson/${lesson.id}`,
+    payload: { values: { "testOut.allowed": true } },
+    version: 0,
+  });
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  await expect(section.getByRole("button", { name: "Добавить тест" })).toBeVisible();
+  await expect(section.getByTestId("test-out-off")).toHaveCount(0);
+  await captured("empty");
+
+  // Reject: an option of spaces is named on its question; the draft stays.
+  const tick = (label: string) =>
+    section
+      .getByLabel(label, { exact: true })
+      .locator("xpath=ancestor::label[1]")
+      .click();
+  const fill = (label: string, value: string) =>
+    section.getByLabel(label, { exact: true }).fill(value);
+  await section.getByRole("button", { name: "Добавить тест" }).click();
+  await fill("Вопрос 1", "Какой ритм считают синусовым?");
+  await fill("Вопрос 1, вариант 1", "P перед каждым QRS");
+  await fill("Вопрос 1, вариант 2", "   ");
+  await tick("Вопрос 1, вариант 1 — верный");
+  await section.getByRole("button", { name: "Добавить вопрос" }).click();
+  await section.getByLabel("Вопрос 2: формат").selectOption("image-choice");
+  await fill("Вопрос 2", "Какой ритм на плёнке?");
+  await fill("Вопрос 2, вариант 1", "Синусовый");
+  await fill("Вопрос 2, вариант 2", "Фибрилляция предсердий");
+  await tick("Вопрос 2, вариант 1 — верный");
+  await section.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(page.getByTestId("write-refusal")).toContainText("Вопрос 1:");
+  await expect(section.getByTestId("q-0-options-error")).toBeVisible();
+  expect((await stored()).testOut).toBeNull();
+  await captured("error");
+
+  // Accept: saved, read back after a reload, and the lesson still has one step.
+  await fill("Вопрос 1, вариант 2", "P нет");
+  await section.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(
+    section.getByRole("button", { name: "Изменить вопросы досрочной сдачи" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(section).toContainText("Вопросов: 2");
+  await expect(section).toContainText("Какой ритм считают синусовым?");
+  await expect(page.getByTestId("step-row-1")).toBeVisible();
+  await expect(page.getByTestId("step-row-2")).toHaveCount(0);
+  const saved = await stored();
+  expect(saved.steps).toHaveLength(1);
+  expect(saved.testOut?.questions.map((q) => q.format)).toEqual([
+    "choice",
+    "image-choice",
+  ]);
+
+  // Reject: the publish names the question without its image, in the section.
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  await expect(page.getByTestId("publish-refusal")).toContainText(
+    "Досрочная сдача, вопрос 2: загрузите картинку с описанием.",
+  );
+  await expect(section.getByTestId("q-1-image-error")).toBeVisible();
+  await captured("publish-refused");
+  await section.getByLabel("Вопрос 2: картинка").setInputFiles({
+    name: "ekg.png",
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await section.getByLabel("Вопрос 2: описание картинки").fill("ЭКГ, отведение II");
+  await section.getByRole("button", { name: "Загрузить картинку к вопросу 2" }).click();
+  await expect(section).toContainText("Картинка загружена: ЭКГ, отведение II");
+  await captured("filled");
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");
+  await expect(section).toContainText("Какой ритм на плёнке?");
+  await expect(section.getByRole("button")).toHaveCount(0);
+  await captured("published");
+
+  // A draft again: another window's save wins over this one, then the test goes.
+  await page.getByRole("button", { name: "Снять с публикации" }).click();
+  await section.getByRole("button", { name: "Изменить вопросы досрочной сдачи" }).click();
+  const version = ((await adminLesson(page, lesson.id)) as unknown as { version: number }).version;
+  await adminWrite(page, {
+    method: "PUT",
+    path: `/v1/admin/learning/lessons/${lesson.id}/test-out`,
+    payload: {
+      questions: [
+        { format: "statement", text: "P есть перед каждым QRS", statementTrue: true },
+      ],
+    },
+    version,
+  });
+  await fill("Вопрос 1", "Черновик этого окна");
+  await section.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(page.getByTestId("write-refusal")).toContainText(
+    "Урок изменили в другом окне — показана текущая версия.",
+  );
+  await expect(section).toContainText("P есть перед каждым QRS");
+  await section.getByRole("button", { name: "Удалить тест" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Удалить тест досрочной сдачи?");
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await expect(section).toContainText("Вопросов: 1");
+  await section.getByRole("button", { name: "Удалить тест" }).click();
+  await dialog.getByRole("button", { name: "Удалить тест" }).click();
+  await expect(section.getByRole("button", { name: "Добавить тест" })).toBeVisible();
+  expect(await stored()).toMatchObject({ testOut: null, steps: [{}] });
+});
+
 /** The first page of the lesson's feedback as the staff endpoint answers it. */
 async function staffFeedback(page: Page, lessonId: string): Promise<string> {
   return page.evaluate(async (id) => {

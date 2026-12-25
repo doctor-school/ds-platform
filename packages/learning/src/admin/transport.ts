@@ -20,6 +20,7 @@ import type {
   LearningScopeKind,
   LearningScopeRules,
   LearningStepAdmin,
+  LearningTestOutInput,
   LearningSettingValues,
   SetLearningScopeRulesRequest,
   SetLearningSeriesPartSourceRequest,
@@ -117,6 +118,17 @@ export interface LearningAdminTransport {
     stepIds: string[],
     version: number,
   ): Promise<LearningLessonAdmin>;
+  /** EARS-20 — `PUT …/lessons/{id}/test-out`: the test-out test as a whole. */
+  setTestOut(
+    lessonId: string,
+    body: LearningTestOutInput,
+    version: number,
+  ): Promise<LearningLessonAdmin>;
+  /** EARS-20 — `DELETE …/lessons/{id}/test-out`. */
+  removeTestOut(
+    lessonId: string,
+    version: number,
+  ): Promise<LearningLessonAdmin>;
   /** EARS-61, EARS-65 — `POST …/lessons/{id}/events`: an existing event, placed last. */
   addLessonEvent(
     lessonId: string,
@@ -185,14 +197,15 @@ export interface LearningAdminTransport {
   ): Promise<LearningStepAdmin>;
   /**
    * `PUT …/questions/{id}/media` — an image-choice question's image: multipart,
-   * a `file` and an `alt` part, under the test step's version (EARS-32).
+   * a `file` and an `alt` part, under the version of what holds the test and
+   * answered by it: the test step, or the lesson of a test-out test (EARS-20, EARS-32).
    */
   setQuestionMedia(
     questionId: string,
     file: File,
     alt: string,
     version: number,
-  ): Promise<LearningStepAdmin>;
+  ): Promise<LearningStepAdmin | LearningLessonAdmin>;
   /**
    * `PUT …/steps/{id}/parts/{partId}/source` — an `interactive-series` part's
    * 006 source and media length, under the step's version (EARS-35).

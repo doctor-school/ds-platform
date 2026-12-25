@@ -229,7 +229,7 @@ sequenceDiagram
 
 **Why the re-read.** Zitadel sends the reset SMS to the user's last phone, verified or not, so the mirror gate alone could send a reset code to an unconfirmed number Q whenever the mirror and the IdP disagree (a failed displacement write, a phone changed outside the BFF). The send therefore happens only when the freshly read IdP phone is verified and equal to the identifier; otherwise the identical enumeration-safe no-send branch. The re-read is one extra IdP call on the confirmed branch; its timing sits inside the EARS-16 budget, which the verification measures.
 
-**EARS-35 on this path.** The SMS is sent only when the freshly read IdP user also holds its email verified, so an SMS reset code exists only for an account whose mailbox is already proven, and the completion's EARS-35 flip is an idempotent no-op on that path. The rule sits on the request side because the completion cannot know the channel: it carries only an identifier and a code, an email and a phone identifier resolve to the same Zitadel user, and Zitadel checks the one per-user reset code whichever channel issued it. A completion-side rule keyed on the identifier would let a caller request by phone and complete by email. For a phone confirmed through the product the email condition changes nothing — a confirmed phone can only be set from a session, a session requires a verified email (the sign-in refusal for an unverified email, #2662) — so it refuses only a phone added outside the product (the Zitadel console) on an account with an unverified email. That refusal gets the same enumeration-safe response and is not counted by EARS-56, because the number is confirmed.
+**EARS-35 on this path.** The SMS is sent only when the freshly read IdP user also holds its email verified, so an SMS reset code exists only for an account whose mailbox is already proven, and the completion's EARS-35 flip is an idempotent no-op on that path. The rule sits on the request side because the completion cannot know the channel: it carries only an identifier and a code, an email and a phone identifier resolve to the same Zitadel user, and Zitadel checks the one per-user reset code whichever channel issued it. A completion-side rule keyed on the identifier would let a caller request by phone and complete by email. For a phone confirmed through the product the email condition changes nothing — a confirmed phone can only be set from a session, a session is issued only to an account with a verified email (EARS-5, amendment of 2026-12-25) — so it refuses only a phone added outside the product (the Zitadel console) on an account with an unverified email. That refusal gets the same enumeration-safe response and is not counted by EARS-56, because the number is confirmed.
 
 The BFF never receives the SMS code, so §14's scrub and EARS-30 have nothing to hold for it. The email branch of §14 is untouched: an email identifier still uses `returnCode` and the mail chain, including for an account that also holds a confirmed phone.
 
@@ -424,6 +424,60 @@ sequenceDiagram
     B->>H: document request → storefront entry → sign-in host
   end
 ```
+
+## Production amendment — an account signs in once its e-mail is confirmed (2026-12-25, #5034)
+
+Realizes the EARS-5, 7/58, 12/35, 13/17, 19, 39 and 41 amendments of the same date. It overrides, for the cases named here: the password step of «Sign-in through the sign-in host» (2026-10-21), the account resolution and the EARS-35 paragraph of «Password reset by SMS» (2026-10-12), the pre-verification password mechanics of «one email code» (2026-10-02) as far as they speak of the password alone, and the «Zitadel-wins» rule of the account sync (§11) for one kind of row. No schema change, no new screen and no new copy.
+
+**The password step.** `AuthService.passwordStep` checks the password at the IdP, then reads the IdP user by the checked subject (`getUserOrThrow`), because the mirror can lag. It returns one of three outcomes: `established`, `email_unconfirmed` with the subject and the account's address, or `rejected`. An unreadable state is `503`; on every outcome but `established` the checked Zitadel session is terminated. `POST /v1/sign-in-host/login` answers `{ status: "otp_sent", identifier }` for `email_unconfirmed` (`SignInHostLoginResponseSchema`, a union with the redirect answer) after it has taken the sending unit, recorded the proof and dispatched the code; the mail and its `auth.otp.sent` row are the EARS-25 resend, off the answer path. No `auth.login.succeeded` and no `auth.login.failed` row belongs to this answer: the code step writes the terminal row.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser (sign-in host form)
+  participant A as apps/api
+  participant Z as Zitadel
+  participant M as Mailbox
+  B->>A: POST /v1/sign-in-host/login (identifier, password)
+  A->>Z: password check, then read the user by its subject
+  alt password refused
+    A-->>B: 401 generic
+  else state not readable
+    A->>Z: terminate the checked session
+    A-->>B: 503
+  else e-mail confirmed
+    A-->>B: redirect (EARS-5, 2026-10-21)
+  else e-mail not confirmed
+    A->>Z: terminate the checked session
+    A->>A: take one sending unit, record the proof in the form state
+    A->>M: sign-in code mail (verification code)
+    A-->>B: otp_sent, the account's address
+    B->>A: POST /v1/sign-in-host/login/otp (address, code)
+    A->>Z: verify the code, open the session
+    A->>A: end earlier sessions, confirm the mirror, keep password and phone
+    A-->>B: redirect
+  end
+```
+
+**The proof.** The form state already holds the account a registration on the host created (EARS-39, 2026-10-21); the password step writes the same record, so there is one proof with two sources. It names the subject, the address and the auth request, never a password, lives as long as the form state, and is spent by the accepted code. `login/otp` (e-mail) and `verify` both read it.
+
+**The door.** `LoginDoor` (`@ds/auth-flow`) puts the answer's address into the same state a requested code sets, so the code step, its resend and its refusal are the existing ones. `LoginCard` (`@ds/design-system`) keeps the method the visitor came from: the step stands on the e-mail channel whatever channel «По коду» was on, and leaving it returns to that method.
+
+**One answer to «whom does this phone sign in».** `ZitadelIdpClient.phoneAccount` serves password sign-in, the SMS code request, the SMS code submission and the reset (request and completion): the mirror names the account that holds the number confirmed, with its e-mail confirmed, and the IdP user read by id has to agree on the phone, its confirmation and the e-mail's. A send that finds the e-mail unconfirmed is `email_unverified`, outside the EARS-56 counter. The SMS challenge carries the subject it was armed for, and the submission is compared with the subject the number resolves to at that moment.
+
+**What the first confirmation does.** `SignInPhone` (`apps/api/src/auth/phone/sign-in-phone.ts`) is the one owner of taking a sign-in phone off an account, for EARS-47/49/51 and for this. `remove` attempts the IdP removal (twice, then it logs the subject and fails) and the mirror's clear; both are attempted.
+
+| First confirmation                                         | Password          | Sign-in phone | Earlier sessions |
+| ---------------------------------------------------------- | ----------------- | ------------- | ---------------- |
+| E-mail code with the proof of the current password         | kept              | kept          | ended            |
+| E-mail code without it, a password submitted with the code | the submitted one | removed       | ended            |
+| E-mail code without it, no password submitted              | invalidated       | removed       | ended            |
+| Completed reset                                            | the new one       | removed       | ended            |
+
+The proof keeps the phone the mirror holds confirmed. A phone the IdP holds and the mirror does not hold confirmed is removed on the password step before the code is sent.
+
+**An unfinished confirmation.** `users.email_verified` is the last write, after the phone is gone, so «confirmed at the IdP, not confirmed in the mirror» means that a step is owed. Three rules rest on it: a phone resolves only with `users.email_verified = true`; the sync (`toMirror`, `reconcile.service.ts`) writes neither the phone nor the flags of an unconfirmed row while the IdP user holds a confirmed phone; and the password step, the e-mail code and the reset completion finish the removal before a session goes out, or answer `503` and terminate the session they hold. The step that finishes removes the phone whatever proof the interrupted one had. An e-mail confirmed in the Zitadel console on an account with a confirmed phone takes the same route: its next sign-in step finishes the confirmation.
+
+**The reset.** The adapter reports whether the e-mail was confirmed before the new password was set (`emailWasVerified`). When it was not, ending the sessions, removing the phone and confirming the e-mail at the IdP are run by `attemptAll`, each whatever the others did; the mirror flag and the `auth.account.verified` row follow once the phone is gone and the IdP holds the e-mail confirmed. A failure of any of the three ends the checked session of the reset, and the new password stays set.
 
 ## 1. Architecture overview
 

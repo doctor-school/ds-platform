@@ -12,7 +12,7 @@ In RU, for repository changes (AGENTS.md §3.2). Direct tasks need only the expl
 
 > **План сессии**
 > **Тип:** продуктовая | техническая | процессная
-> **Трек:** академия | витрина | платформа | переезд | запросы | обновления компонентов — `track:*` + queue item
+> **Трек:** академия | витрина | платформа | переезд | запросы | обновления компонентов | процесс — `track:*` + queue item
 > **Что делаем:** 1–3 numbered deliverables
 > **Зачем:** what they enable
 
@@ -73,7 +73,7 @@ An owner-requested retro authorizes analysis only, never memory writes or unappr
 
 Codex memory requires a direct owner request to update memory. Once requested, write one `<timestamp>-<slug>.md` note under `C:/Users/sidor/.codex/memories/extensions/ad_hoc/notes/`, leaving existing MEMORY.md, topics and rollouts untouched. Claude auto-memory follows its overlay. Product approvals belong in tracker/spec artifacts.
 
-Approved repo instruction edits use worktree/PR; personal memory notes stay outside git. Existing explicit approval covers only the approved subset of proposed edits.
+Approved repo instruction edits use worktree/PR; personal memory notes stay outside git. Explicit approval covers only the approved subset of edits.
 
 ## Instruction budget scope
 

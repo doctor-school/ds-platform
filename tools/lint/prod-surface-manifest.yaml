@@ -182,6 +182,11 @@ routes:
     file: apps/doctor/app/(storefront)/courses/[courseSlug]/steps/[stepId]/page.tsx
     status: deferred
     issue: "#1793"
+  - app: doctor
+    route: /courses/[courseSlug]/test-outs/[lessonId]
+    file: apps/doctor/app/(storefront)/courses/[courseSlug]/test-outs/[lessonId]/page.tsx
+    status: deferred
+    issue: "#1793"
 
   # 023 EARS-4, EARS-5, EARS-8 (#4017) — the school screen: poster header,
   # «О школе», the courses as content cards and the guest gate. `deferred`

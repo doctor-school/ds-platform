@@ -431,13 +431,19 @@ export type EmailCodeRegistration =
  * happened but the session could not be established — the caller still owes
  * the mirror flip and then answers with the generic failure, or, when
  * `unanswered` says the IdP gave no answer in time, as unavailable (#4883).
+ * `passwordOwed`: the flip happened and the pre-verification password could not
+ * be replaced, so the confirmation is not finished.
  */
 export interface EmailCodeSubmission {
   sub: string;
   verifiedNow: boolean;
   session: IdpSession | null;
   unanswered?: true;
+  passwordOwed?: true;
 }
+
+/** Whether the earlier password of an account is gone (003 EARS-41). */
+export type PasswordReplacement = "replaced" | "failed";
 
 /**
  * 003 EARS-12: the IdP accepted the new password of `sub`, so the caller must
@@ -725,6 +731,18 @@ export interface IdpClient {
     code: string,
     registration?: EmailCodeRegistration,
   ): Promise<EmailCodeSubmission | null>;
+  /**
+   * 003 EARS-41: the replacement {@link submitEmailCode} makes on its unverified
+   * branch, for an address the IdP holds verified already while the account's
+   * confirmation is not finished: `submitted`, else a value nobody holds. An
+   * account without a password stays without one unless `submitted` is given.
+   * `failed` when the credential state could not be read or every attempt
+   * failed.
+   */
+  replacePassword(
+    sub: string,
+    submitted?: string,
+  ): Promise<PasswordReplacement>;
   /**
    * EARS-6: verify an email login OTP and, on success, return the **checked**
    * Zitadel session — the same `IdpSession` shape `passwordLogin` yields, so the

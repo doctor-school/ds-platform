@@ -18,6 +18,7 @@ import {
   type IdpProjectGrant,
   type IdpProjectGrantHolder,
   type IdpSession,
+  type PasswordReplacement,
   type PasswordResetSubmission,
   type IdpTokens,
   type IdpUser,
@@ -1029,7 +1030,7 @@ export class FakeIdpClient implements IdpClient {
     return Promise.resolve(this.checkedSession(record.sub));
   }
 
-  submitEmailCode(
+  async submitEmailCode(
     identifier: string,
     code: string,
     registration?: EmailCodeRegistration,
@@ -1037,10 +1038,9 @@ export class FakeIdpClient implements IdpClient {
     // 003 EARS-41 fake/real parity: the account state, never the caller,
     // picks the check; every miss is the same `null`.
     const record = this.findByIdentifier(identifier);
-    if (!record || code !== FAKE_VALID_CODE) return Promise.resolve(null);
+    if (!record || code !== FAKE_VALID_CODE) return null;
     if (record.emailVerified) {
-      if (!this.emailOtpChallenges.has(record.sub))
-        return Promise.resolve(null);
+      if (!this.emailOtpChallenges.has(record.sub)) return null;
       this.emailOtpChallenges.delete(record.sub);
       if (
         registration &&
@@ -1050,23 +1050,41 @@ export class FakeIdpClient implements IdpClient {
         record.password = registration.password;
       }
       const session = this.checkedSession(record.sub);
-      return Promise.resolve({ sub: record.sub, verifiedNow: false, session });
+      return { sub: record.sub, verifiedNow: false, session };
     }
     record.emailVerified = true;
-    if (registration && "password" in registration) {
-      record.password = registration.password;
-    } else if (
+    // 003 EARS-41: the host-proven warm step keeps the typed password.
+    const keep =
       registration !== undefined &&
       "keepPasswordOf" in registration &&
-      registration.keepPasswordOf === record.sub
-    ) {
-      // 003 EARS-41: the host-proven warm step keeps the typed password.
-    } else if (record.password != null) {
-      // Invalidated: a value nobody holds, as the real adapter sets.
-      record.password = `unrecorded-${randomUUID()}`;
-    }
+      registration.keepPasswordOf === record.sub;
+    const submitted =
+      registration && "password" in registration
+        ? registration.password
+        : undefined;
+    if (
+      !keep &&
+      (await this.replacePassword(record.sub, submitted)) === "failed"
+    )
+      return {
+        sub: record.sub,
+        verifiedNow: true,
+        session: null,
+        passwordOwed: true,
+      };
     const session = this.checkedSession(record.sub);
-    return Promise.resolve({ sub: record.sub, verifiedNow: true, session });
+    return { sub: record.sub, verifiedNow: true, session };
+  }
+
+  replacePassword(
+    sub: string,
+    submitted?: string,
+  ): Promise<PasswordReplacement> {
+    const record = this.bySub.get(sub);
+    // Invalidated: a value nobody holds, as the real adapter sets.
+    if (record && (submitted !== undefined || record.password != null))
+      record.password = submitted ?? `unrecorded-${randomUUID()}`;
+    return Promise.resolve("replaced");
   }
 
   requestSmsOtp(identifier: string): Promise<SmsSendOutcome> {

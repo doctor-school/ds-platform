@@ -41,9 +41,20 @@ import { SignInPhone } from "./phone/sign-in-phone.js";
 //   - IdpInvalidArgumentError   → generic 400 (deterministic 4xx) (#202)
 //   - IdpUnavailableError       → 503 "unavailable" (5xx/net)      (#202)
 
-/** The sign-in phones of accounts the mirror does not hold: none is ever owed a removal. */
-const noPhones = (idp: unknown, audit: InMemoryAuthAuditLog) =>
-  new SignInPhone(idp as IdpClient, new InMemoryPhoneMirror(), audit);
+/** The sign-in phones of accounts without one; `rows` are their `users` rows. */
+const noPhones = (
+  idp: unknown,
+  audit: InMemoryAuthAuditLog,
+  rows = new InMemoryPhoneMirror(),
+) => new SignInPhone(idp as IdpClient, rows, audit);
+
+/** The row of an account whose confirmation is finished. */
+const CONFIRMED_ROW = {
+  email: null,
+  emailVerified: true,
+  phone: null,
+  phoneVerified: false,
+};
 
 /** Minimal IdpClient whose createUser always rejects with `err`; anything else throws if hit. */
 function createUserRejectingIdp(err: Error): IdpClient {
@@ -1184,7 +1195,11 @@ describe("AuthService.resetCompleteStep — proof-of-mailbox email verify (003 E
   }> {
     const idp = new FakeIdpClient();
     const created = await idp.createUser({ email, password: oldPassword });
-    if (seedVerified) await idp.verifyEmail(created.sub, FAKE_VALID_CODE);
+    const rows = new InMemoryPhoneMirror();
+    if (seedVerified) {
+      await idp.verifyEmail(created.sub, FAKE_VALID_CODE);
+      rows.accounts.set(created.sub, CONFIRMED_ROW);
+    }
     const store = new InMemorySessionStore();
     const audit = new InMemoryAuthAuditLog();
     const sessions = new SessionService(store, audit);
@@ -1205,7 +1220,7 @@ describe("AuthService.resetCompleteStep — proof-of-mailbox email verify (003 E
       mirror as never,
       sessions,
       {} as never, // smsBudget — unused
-      noPhones(idp, audit),
+      noPhones(idp, audit, rows),
     );
     return {
       service,
@@ -1391,6 +1406,7 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
     const store = new InMemorySessionStore();
     const sessions = new SessionService(store, audit);
     const flips: string[] = [];
+    const rows = new InMemoryPhoneMirror();
     const mirror = {
       markEmailVerified: (sub: string) => {
         flips.push(sub);
@@ -1408,7 +1424,7 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
       mirror as never,
       sessions,
       {} as never,
-      noPhones(idp, audit),
+      noPhones(idp, audit, rows),
     );
     const accept = redeemInto(idp as unknown as IdpClient, sessions, "fp");
     return {
@@ -1418,6 +1434,7 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
       sessions,
       accept,
       flips,
+      rows,
       inserted,
       service,
       mailer,
@@ -1520,12 +1537,13 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
   });
 
   it("003 EARS-23: a verified password holder who re-registers keeps the password; the submitted one is ignored", async () => {
-    const { idp, flips, service, accept } = build();
+    const { idp, flips, rows, service, accept } = build();
     const created = await idp.createUser({
       email: "owner@ds.test",
       password: first,
     });
     await idp.verifyEmail(created.sub, FAKE_VALID_CODE);
+    rows.accounts.set(created.sub, CONFIRMED_ROW);
     await idp.requestEmailLoginCode("owner@ds.test", "re-registration");
 
     await service.verifyStep(

@@ -3193,11 +3193,66 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
         sub: "user-9",
         verifiedNow: true,
         session: null,
+        passwordOwed: true,
       });
       expect(calls.filter((c) => c.url.endsWith("/password"))).toHaveLength(2);
       expect(calls.some((c) => c.url.includes("/v2/sessions"))).toBe(false);
       expect(error).toHaveBeenCalledTimes(1);
       expect(String(error.mock.calls[0]?.[0])).toContain("user-9");
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it.each([
+    ["a password", undefined, ["AUTHENTICATION_METHOD_TYPE_PASSWORD"], 0, 1],
+    ["no password", undefined, [], 0, 0],
+    ["a submitted password", "Fresh-Passw0rd!", [], 0, 1],
+    [
+      "one refused attempt",
+      undefined,
+      ["AUTHENTICATION_METHOD_TYPE_PASSWORD"],
+      1,
+      2,
+    ],
+  ])(
+    "003 EARS-41: replacePassword on an account with %s leaves no earlier password",
+    async (_case, submitted, methods, passwordFailures, hops) => {
+      const { calls, fetchImpl } = scripted({
+        verified: true,
+        methods,
+        passwordFailures,
+      });
+      const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
+      await expect(client.replacePassword("user-9", submitted)).resolves.toBe(
+        "replaced",
+      );
+      const set = calls.filter((c) => c.url.endsWith("/user-9/password"));
+      expect(set).toHaveLength(hops);
+      if (submitted) expect(set[0]!.body).toContain(submitted);
+    },
+  );
+
+  it("003 EARS-41: replacePassword fails when every attempt is refused, and when the credential state cannot be read", async () => {
+    const error = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const refused = scripted({ verified: true, passwordFailures: 99 });
+      const client = new ZitadelIdpClient({
+        ...CONFIG,
+        fetchImpl: refused.fetchImpl,
+      });
+      await expect(client.replacePassword("user-9", "Aa1!typed")).resolves.toBe(
+        "failed",
+      );
+      expect(refused.calls).toHaveLength(4);
+      const unread = new ZitadelIdpClient({
+        ...CONFIG,
+        fetchImpl: () => Promise.reject(new Error("down")),
+      });
+      await expect(unread.replacePassword("user-9")).resolves.toBe("failed");
+      expect(error).toHaveBeenCalledTimes(2);
     } finally {
       error.mockRestore();
     }

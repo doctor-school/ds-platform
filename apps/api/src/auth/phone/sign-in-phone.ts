@@ -50,19 +50,21 @@ export class SignInPhone {
       async () => {
         const account = await this.mirror.account(sub);
         if (account) await this.displaceConfirmed(sub, account);
+        // An inactive row is cleared too; without a row this writes nothing.
+        else await this.mirror.clearConfirmedPhone(sub);
       },
     ]);
   }
 
   /**
-   * 003 EARS-35/41: whether the first confirmation of this account's e-mail
-   * still owes a step: ending the earlier sessions or the removal above.
-   * `users.email_verified` is written only once both are done, and the account
-   * sync never writes it on an existing row, so an account the IdP already holds
-   * confirmed and the mirror does not has a step to finish.
+   * 003 EARS-35/41: whether the first confirmation of this account's e-mail is
+   * still to be finished, whatever the IdP holds. `users.email_verified` is
+   * written only once every step of it is done, and the account sync never
+   * writes it on an existing row. An account without an active row has nothing
+   * that says it was finished, so it was not.
    */
   async confirmationUnfinished(sub: string): Promise<boolean> {
-    return (await this.mirror.account(sub))?.emailVerified === false;
+    return (await this.mirror.account(sub))?.emailVerified !== true;
   }
 
   /**

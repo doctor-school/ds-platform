@@ -330,7 +330,10 @@ export class SignInHostService {
         (await this.auth.isOwnLoginHandoff(
           intent.handoff,
           live.record.record.session.sub,
-        )));
+        ))) &&
+      // EARS-5/64: an account whose confirmation is not finished signs in by a
+      // code, so its record answers nothing until then.
+      !(await this.auth.confirmationUnfinished(live.record.record.session.sub));
     let recordOutcome: Parameters<typeof logEntry>[0] =
       live.record && !recordMayAnswer ? "unused" : live.outcome;
     if (live.record && recordMayAnswer) {
@@ -380,10 +383,10 @@ export class SignInHostService {
         intent,
         ...(handoffSpent ? { handoffSpent: true as const } : {}),
         // 003 EARS-24/39: the register door reaches its code step by a full
-        // page load, i.e. a new render; the registration this browser created
-        // for THIS auth request moves to the fresh form state with it.
-        ...(prior?.registration?.authRequestId === request.id
-          ? { registration: prior.registration }
+        // page load, i.e. a new render; the password this browser proved for
+        // THIS auth request moves to the fresh form state with it.
+        ...(prior?.proven?.authRequestId === request.id
+          ? { proven: prior.proven }
           : {}),
       },
       FORM_STATE_TTL_SECONDS,
@@ -451,23 +454,24 @@ export class SignInHostService {
   /**
    * 003 EARS-24/39/41 — this form proved the password of the account `sub`: a
    * registration on it CREATED the account, or its password step accepted the
-   * password while the e-mail is not confirmed. Record it in the form state (bound to the host's form-state cookie and to
-   * this auth request, for the form state's own lifetime), so the code step of
-   * the same browser is the warm step (EARS-39). A registration that created nothing (an
-   * already-registered address, EARS-16/23) records nothing.
+   * password while the e-mail is not confirmed. Record it in the form state
+   * (bound to the host's form-state cookie and to this auth request, for the
+   * form state's own lifetime), so the code step of the same browser is the warm
+   * step (EARS-39). A registration that created nothing (an already-registered
+   * address, EARS-16/23) records nothing.
    */
-  async recordRegistration(
+  async recordProvenPassword(
     form: CheckedForm,
-    created: { sub: string; email: string } | null,
+    account: { sub: string; email: string } | null,
   ): Promise<void> {
-    if (!created) return;
+    if (!account) return;
     await this.state.putForm(
       form.formCookieId,
       {
         ...form.state,
-        registration: {
-          sub: created.sub,
-          email: created.email.trim().toLowerCase(),
+        proven: {
+          sub: account.sub,
+          email: account.email.trim().toLowerCase(),
           authRequestId: form.state.authRequestId,
           createdAt: this.clock().getTime(),
         },
@@ -482,8 +486,8 @@ export class SignInHostService {
    * the same auth request. Anything else (another browser, a cleared cookie, a
    * new auth request, another address) ⇒ `undefined`: the cold path.
    */
-  warmRegistration(form: CheckedForm, email: string): string | undefined {
-    const r = form.state.registration;
+  provenAccount(form: CheckedForm, email: string): string | undefined {
+    const r = form.state.proven;
     if (
       !r ||
       r.authRequestId !== form.state.authRequestId ||
@@ -494,11 +498,11 @@ export class SignInHostService {
   }
 
   /** Spend the recorded proof once its code step was accepted (single use). */
-  async spendRegistration(form: CheckedForm): Promise<void> {
-    if (!form.state.registration) return;
+  async spendProvenPassword(form: CheckedForm): Promise<void> {
+    if (!form.state.proven) return;
     const live = await this.state.getForm(form.formCookieId);
-    if (!live?.registration) return;
-    const { registration: _spent, ...rest } = live;
+    if (!live?.proven) return;
+    const { proven: _spent, ...rest } = live;
     await this.state.putForm(form.formCookieId, rest, FORM_STATE_TTL_SECONDS);
   }
 

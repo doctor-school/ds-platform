@@ -65,7 +65,7 @@ export interface StorefrontTransaction {
  * same browser (the warm step), standing in for the in-tab password the host's
  * full page loads cannot carry. Never a password.
  */
-export interface FormRegistration {
+export interface ProvenPassword {
   readonly sub: string;
   readonly email: string;
   readonly authRequestId: string;
@@ -83,7 +83,7 @@ export interface FormState {
    * live sign-in-host record never answers it, as on the first render.
    */
   readonly handoffSpent?: true | undefined;
-  readonly registration?: FormRegistration | undefined;
+  readonly proven?: ProvenPassword | undefined;
 }
 
 export interface SignInHostStateStore {
@@ -211,7 +211,7 @@ class StateCodec {
         ? { intent: this.encodeIntent(state.intent, context) }
         : {}),
       ...(state.handoffSpent ? { handoffSpent: true } : {}),
-      ...(state.registration ? { registration: state.registration } : {}),
+      ...(state.proven ? { registration: state.proven } : {}),
     });
   }
 
@@ -223,7 +223,7 @@ class StateCodec {
         authRequestId?: string;
         intent?: Serialised;
         handoffSpent?: unknown;
-        registration?: Partial<FormRegistration>;
+        registration?: Partial<ProvenPassword>;
       };
       if (!parsed.csrfToken || !parsed.storefront || !parsed.authRequestId)
         return null;
@@ -231,7 +231,7 @@ class StateCodec {
         ? this.decodeIntent(parsed.intent, context)
         : null;
       const r = parsed.registration;
-      const registration =
+      const proven =
         r &&
         typeof r.sub === "string" &&
         typeof r.email === "string" &&
@@ -252,7 +252,7 @@ class StateCodec {
         ...(parsed.handoffSpent === true
           ? { handoffSpent: true as const }
           : {}),
-        ...(registration ? { registration } : {}),
+        ...(proven ? { proven } : {}),
       };
     } catch {
       return null;

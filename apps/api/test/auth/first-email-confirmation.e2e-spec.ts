@@ -17,12 +17,14 @@ import { IdpUnavailableError } from "../../src/auth/idp/idp.types.js";
 import { RateLimitService } from "../../src/auth/rate-limit/index.js";
 import { AUTH_SENDING_DOOR_RATE_LIMIT_BUCKET } from "../../src/auth/rate-limit/rate-limit.types.js";
 import { GENERIC_UNAVAILABLE } from "../../src/auth/auth.service.js";
+import { UserMirrorService } from "../../src/auth/user-mirror.service.js";
 import { ReconcileService } from "../../src/auth/reconcile.service.js";
 import { SessionService } from "../../src/auth/session/session.service.js";
 import { RECORD_COOKIE_NAME } from "../../src/sign-in-host/sign-in-host.cookies.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 import { RELAXED_RATE_LIMIT } from "../setup/rate-limit.js";
 import {
+  ACADEMY,
   DEVICE,
   Jar,
   hostLogin,
@@ -136,7 +138,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const { email, sub } = await unconfirmed(client);
         const phone = await withPhone(sub);
         const ended = vi.spyOn(idp, "terminateSession");
-        const sent = vi.spyOn(idp, "resendEmailVerification");
+        const sent = vi.spyOn(idp, "requestEmailLoginCode");
         const finalised = h.hostIdp.finalised.length;
         const jar = new Jar();
         const form = await openHostForm(h.app, jar, { client });
@@ -183,7 +185,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     it("EARS-16: when the e-mail is not confirmed, a wrong password shall get the answer an unknown address gets, and send nothing", async () => {
       const { email } = await unconfirmed("wrong");
-      const sent = vi.spyOn(idp, "resendEmailVerification");
+      const sent = vi.spyOn(idp, "requestEmailLoginCode");
       const wrong = await hostLogin(h.app, new Jar(), email, {
         password: "not-the-password",
       });
@@ -275,6 +277,28 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await passwordWorks(email)).toBe(false);
     });
 
+    /** The password step and, when it asks for one, the code on the same form. */
+    async function byPasswordAndCode(
+      email: string,
+      password = PASSWORD,
+      jar = new Jar(),
+    ) {
+      const form = await openHostForm(h.app, jar);
+      const step = await postHostForm(h.app, jar, "login", {
+        identifier: email,
+        password,
+        ...form,
+      });
+      if (step.statusCode !== 200 || step.json().status !== "otp_sent")
+        return step;
+      return postHostForm(h.app, jar, "login/otp", {
+        identifier: email,
+        code: FAKE_VALID_CODE,
+        channel: "email",
+        ...form,
+      });
+    }
+
     async function reset(email: string) {
       await idp.requestPasswordReset(email);
       const jar = new Jar();
@@ -346,10 +370,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
         // Still refused: no sign-in step goes past an owed removal.
         const again = async () => {
-          if (by === "reset")
-            return hostLogin(h.app, new Jar(), email, {
-              password: NEW_PASSWORD,
-            });
+          if (by === "reset") return byPasswordAndCode(email, NEW_PASSWORD);
           await idp.requestEmailLoginCode(email);
           return hostLogin(h.app, new Jar(), email, { code: FAKE_VALID_CODE });
         };
@@ -475,7 +496,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(ended).toHaveBeenCalledTimes(1);
       expect(idp.signInMethods(sub)).toEqual(["password"]);
       await expectOwedUntilRevoked(sub, revocation, () =>
-        hostLogin(h.app, new Jar(), email, { password: NEW_PASSWORD }),
+        byPasswordAndCode(email, NEW_PASSWORD),
       );
     });
 
@@ -497,10 +518,251 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(idp.signInMethods(sub)).toEqual(["password", `phone:${phone}`]);
     });
 
+    // The confirmation of these accounts is not finished: the IdP holds the
+    // address confirmed, the active `users` row does not.
+    const unfinished = {
+      "a row without the confirmation": (sub: string) => {
+        idp.setIdentity(sub, { emailVerified: true });
+        return Promise.resolve();
+      },
+      "no active row": async (sub: string) => {
+        idp.setIdentity(sub, { emailVerified: true });
+        await pool.query(
+          "update users set deactivated_at = now(), email_verified = true where zitadel_sub = $1",
+          [sub],
+        );
+      },
+    };
+
+    it.each(Object.entries(unfinished))(
+      "EARS-5: when only the IdP holds the e-mail confirmed (%s), the password step shall go on by a code and change nothing, and the code after it shall keep the password and the phone",
+      async (_case, make) => {
+        const { email, sub } = await unconfirmed("half");
+        const phone = await withPhone(sub);
+        await make(sub);
+        const before = await mirrored(sub);
+        const ended = vi.spyOn(idp, "terminateSession");
+        const removed = vi.spyOn(idp, "removePhone");
+        const replaced = vi.spyOn(idp, "replacePassword");
+        const revoked = vi.spyOn(
+          h.app.get(SessionService),
+          "revokeAllBeforeVerification",
+        );
+        const finalised = h.hostIdp.finalised.length;
+        const jar = new Jar();
+        const form = await openHostForm(h.app, jar);
+        const step = await postHostForm(h.app, jar, "login", {
+          identifier: email,
+          password: PASSWORD,
+          ...form,
+        });
+        expect(step.json(), step.body).toEqual({
+          status: "otp_sent",
+          identifier: email,
+        });
+        expect(jar.values.has(RECORD_COOKIE_NAME)).toBe(false);
+        expect(h.hostIdp.finalised.length).toBe(finalised);
+        expect(ended).toHaveBeenCalledTimes(1);
+        expect(revoked).not.toHaveBeenCalled();
+        expect(await mirrored(sub)).toEqual(before);
+
+        const done = await postHostForm(h.app, jar, "login/otp", {
+          identifier: email,
+          code: FAKE_VALID_CODE,
+          channel: "email",
+          ...form,
+        });
+        expect(done.statusCode, done.body).toBe(200);
+        expect(revoked).toHaveBeenCalledTimes(1);
+        expect(removed).not.toHaveBeenCalled();
+        expect(replaced).not.toHaveBeenCalled();
+        expect(idp.signInMethods(sub)).toEqual(["password", `phone:${phone}`]);
+        expect(await mirrored(sub)).toEqual({
+          phone,
+          phone_verified: true,
+          email_verified: true,
+        });
+      },
+    );
+
+    it.each(Object.entries(unfinished))(
+      "EARS-41: when only the IdP holds the e-mail confirmed (%s), a code without the current password shall replace the password and take the phone off",
+      async (_case, make) => {
+        const { email, sub } = await unconfirmed("half-cold");
+        await withPhone(sub);
+        await make(sub);
+        await idp.requestEmailLoginCode(email);
+        const res = await hostLogin(h.app, new Jar(), email, {
+          code: FAKE_VALID_CODE,
+        });
+        expect(res.statusCode, res.body).toBe(200);
+        expect(idp.signInMethods(sub)).toEqual(["password"]);
+        expect(await passwordWorks(email)).toBe(false);
+        expect(await mirrored(sub)).toEqual({
+          phone: null,
+          phone_verified: false,
+          email_verified: true,
+        });
+      },
+    );
+
+    it.each(["code", "stopped"] as const)(
+      "EARS-41: when the first accepted code ends before the password is replaced (%s), no session shall open, the password shall go on by a code, and the next accepted code shall replace it",
+      async (how) => {
+        const { email, sub } = await unconfirmed(`owed-${how}`);
+        await withPhone(sub);
+        const finalised = h.hostIdp.finalised.length;
+        if (how === "code")
+          vi.spyOn(idp, "replacePassword").mockResolvedValue("failed");
+        else
+          vi.spyOn(idp, "submitEmailCode").mockImplementationOnce(async () => {
+            await idp.markEmailVerified(sub);
+            throw new Error("the process stopped here");
+          });
+        const cold = async () => {
+          await idp.requestEmailLoginCode(email);
+          return hostLogin(h.app, new Jar(), email, { code: FAKE_VALID_CODE });
+        };
+        expect((await cold()).statusCode).toBe(how === "code" ? 503 : 500);
+        // The IdP holds the address confirmed now: refused again, by the same.
+        if (how === "code") expect((await cold()).statusCode).toBe(503);
+        await h.app.get(ReconcileService).sweep();
+        expect((await mirrored(sub)).email_verified).toBe(false);
+        const step = await hostLogin(h.app, new Jar(), email, {
+          password: PASSWORD,
+        });
+        expect(step.json()).toEqual({ status: "otp_sent", identifier: email });
+        expect(h.hostIdp.finalised.length).toBe(finalised);
+
+        vi.restoreAllMocks();
+        const next = await cold();
+        expect(next.statusCode, next.body).toBe(200);
+        expect(await passwordWorks(email)).toBe(false);
+        expect(idp.signInMethods(sub)).toEqual(["password"]);
+        expect(await mirrored(sub)).toEqual({
+          phone: null,
+          phone_verified: false,
+          email_verified: true,
+        });
+      },
+    );
+
+    /** Hold the next call of `method` until `release`; `reached` tells it came. */
+    function holdOnce(target: object, method: string) {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let arrived!: () => void;
+      const reached = new Promise<void>((resolve) => (arrived = resolve));
+      const call = (
+        target as Record<string, (...args: unknown[]) => Promise<unknown>>
+      )[method]!.bind(target);
+      vi.spyOn(target as Record<string, typeof call>, method)
+        // One held call; the later ones go straight through.
+        .mockImplementationOnce(async (...args) => {
+          arrived();
+          await held;
+          return call(...args);
+        });
+      return { reached, release };
+    }
+
+    it.each([
+      ["code", "after"],
+      ["code", "during"],
+      ["reset", "after"],
+      ["reset", "during"],
+    ] as const)(
+      "EARS-12/41: when a password was checked before the e-mail is confirmed by %s and its step goes on %s that confirmation, it shall open no session and the confirming session shall stay",
+      async (by, when) => {
+        const { email, sub } = await unconfirmed(`${when}-${by}`);
+        // The password is accepted; the state of the account is not read yet.
+        const step = holdOnce(idp, "getUserOrThrow");
+        const other = new Jar();
+        const late = hostLogin(
+          h.app,
+          other,
+          email,
+          { password: PASSWORD },
+          { device: AWAY },
+        );
+        await step.reached;
+
+        const jar = new Jar();
+        const form = await openHostForm(h.app, jar);
+        if (by === "reset") await idp.requestPasswordReset(email);
+        const recording =
+          when === "during"
+            ? holdOnce(h.app.get(UserMirrorService), "markEmailVerified")
+            : null;
+        const own =
+          by === "code"
+            ? postHostForm(h.app, jar, "login/otp", {
+                identifier: email,
+                code: FAKE_VALID_CODE,
+                channel: "email",
+                ...form,
+              })
+            : postHostForm(h.app, jar, "password/reset/complete", {
+                identifier: email,
+                code: FAKE_VALID_CODE,
+                newPassword: NEW_PASSWORD,
+                ...form,
+              });
+        await (recording ? recording.reached : own);
+        step.release();
+        const answer = await late;
+        if (when === "after") expect(answer.statusCode, answer.body).toBe(401);
+        else
+          expect(answer.json(), answer.body).toEqual({
+            status: "otp_sent",
+            identifier: email,
+          });
+        expect(other.values.has(RECORD_COOKIE_NAME)).toBe(false);
+
+        recording?.release();
+        const done = await own;
+        expect(done.statusCode, done.body).toBe(200);
+        expect((await mirrored(sub)).email_verified).toBe(true);
+        expect(await passwordWorks(email)).toBe(false);
+        // The confirming browser is signed in still.
+        expect((await reopen(jar)).action).toBe("redirect");
+      },
+    );
+
+    /** The host's answer to a new auth request in `jar`. */
+    async function reopen(jar: Jar): Promise<{ action: string }> {
+      const id = h.hostIdp.seedAuthRequest({ clientId: ACADEMY });
+      const res = await h.app.inject({
+        method: "GET",
+        url: `/v1/sign-in-host/entry?authRequest=${id}`,
+        headers: { ...DEVICE, cookie: jar.header() },
+      });
+      return res.json();
+    }
+
+    it("EARS-64: when the confirmation of the account is not finished, a live record shall get the form, and answer again once it is", async () => {
+      const email = await h.account("record");
+      emails.push(email);
+      const jar = new Jar();
+      expect(
+        (await hostLogin(h.app, jar, email, { password: PASSWORD })).json(),
+      ).toMatchObject({ status: "redirect" });
+      const confirmed = (value: boolean) =>
+        pool.query("update users set email_verified = $2 where email = $1", [
+          email,
+          value,
+        ]);
+      expect((await reopen(jar)).action).toBe("redirect");
+      await confirmed(false);
+      expect((await reopen(jar)).action).toBe("render");
+      await confirmed(true);
+      expect((await reopen(jar)).action).toBe("redirect");
+    });
+
     it("EARS-5: when the IdP cannot say whether the e-mail is confirmed, the system shall answer unavailable, send nothing and end the checked session", async () => {
       const { email } = await unconfirmed("unread");
       const ended = vi.spyOn(idp, "terminateSession");
-      const sent = vi.spyOn(idp, "resendEmailVerification");
+      const sent = vi.spyOn(idp, "requestEmailLoginCode");
       vi.spyOn(idp, "getUserOrThrow").mockRejectedValue(new Error("down"));
       const res = await hostLogin(h.app, new Jar(), email, {
         password: PASSWORD,
@@ -532,7 +794,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             await low.app
               .get(RateLimitService)
               .reset({ ip, identifier: email });
-          const sent = vi.spyOn(low.idp, "resendEmailVerification");
+          const sent = vi.spyOn(low.idp, "requestEmailLoginCode");
           const statuses: number[] = [];
           for (let i = 0; i < 5; i++) {
             const res = await hostLogin(

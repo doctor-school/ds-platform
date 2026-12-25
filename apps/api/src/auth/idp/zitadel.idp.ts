@@ -30,6 +30,7 @@ import {
   type IdpClaims,
   type IdpClient,
   type IdpSession,
+  type PasswordReplacement,
   type PasswordResetSubmission,
   type IdpTokens,
   type IdpProjectGrant,
@@ -2164,9 +2165,8 @@ export class ZitadelIdpClient implements IdpClient {
           user.userId,
           submitted,
         );
-        if (outcome === "unanswered")
-          return { ...verified, session: null, unanswered: true };
-        if (outcome === "failed") return { ...verified, session: null };
+        if (outcome === "failed")
+          return { ...verified, session: null, passwordOwed: true };
       }
       try {
         const session = await this.armAndCompleteEmailOtpSession(user.userId);
@@ -2181,6 +2181,23 @@ export class ZitadelIdpClient implements IdpClient {
       if (isDeadlineFailure(error)) throw error;
       return null;
     }
+  }
+
+  async replacePassword(
+    sub: string,
+    submitted?: string,
+  ): Promise<PasswordReplacement> {
+    if (submitted === undefined) {
+      const has = await this.hasPassword(sub).catch(() => null);
+      if (has === false) return "replaced";
+      if (has === null) {
+        this.logger.error(
+          `003 EARS-41: the password of Zitadel user ${sub} could not be read while its e-mail confirmation was being finished; no session was issued`,
+        );
+        return "failed";
+      }
+    }
+    return this.replacePreVerificationPassword(sub, submitted);
   }
 
   /**
@@ -2210,18 +2227,15 @@ export class ZitadelIdpClient implements IdpClient {
    * replace the pre-verification password, failing closed. The flip cannot be
    * undone (SetEmail on the current address is rejected, proven live #1131), so
    * the replacement is retried: the submitted password twice, then a random,
-   * never-recorded value twice — the registrant can always set a password later
-   * through reset (EARS-11/12), but a squatter's password must not outlive the
-   * owner's first code. `failed` (`unanswered` when the last attempt got no
-   * answer in time) only when every attempt failed: the caller then issues no
-   * session, and the error log names the account so an operator can force a
-   * reset.
+   * never-recorded value twice — a password can always be set later through
+   * reset (EARS-11/12). `failed` only when every attempt failed: the caller then
+   * issues no session and leaves the confirmation unfinished, so the next
+   * accepted code or reset replaces it; the error log names the account.
    */
   private async replacePreVerificationPassword(
     userId: string,
     submitted: string | undefined,
-  ): Promise<"replaced" | "failed" | "unanswered"> {
-    let unanswered = false;
+  ): Promise<PasswordReplacement> {
     const attempts = [
       ...(submitted === undefined ? [] : [submitted, submitted]),
       ZitadelIdpClient.unrecordedPassword(),
@@ -2229,17 +2243,15 @@ export class ZitadelIdpClient implements IdpClient {
     ];
     for (const password of attempts) {
       try {
-        unanswered = false;
         if (await this.setPassword(userId, password)) return "replaced";
-      } catch (error) {
+      } catch {
         // A network fault is one more failed attempt.
-        unanswered = isDeadlineFailure(error);
       }
     }
     this.logger.error(
-      `003 EARS-41: the pre-verification password of Zitadel user ${userId} could not be replaced after its first email verification; no session was issued — force a password reset for this account`,
+      `003 EARS-41: the pre-verification password of Zitadel user ${userId} could not be replaced after its first email verification; no session was issued — the next accepted code or completed reset replaces it`,
     );
-    return unanswered ? "unanswered" : "failed";
+    return "failed";
   }
 
   /** Management SetPassword (no current password, no code) — `true` on 2xx. */

@@ -36,6 +36,7 @@ import {
   type IdpClient,
   type IdpSession,
   type IdpUser,
+  type PasswordReplacement,
   type PasswordResetSubmission,
 } from "./idp/idp.types.js";
 import { UserMirrorService } from "./user-mirror.service.js";
@@ -192,10 +193,13 @@ export class AuthService {
    * is `rejected` — unknown identifier and wrong password are
    * indistinguishable (EARS-16) — with the EARS-18 ledger rows.
    *
-   * A session requires a confirmed e-mail, and this is where the password step
-   * holds that rule: the state is read at the IdP by the checked subject, not
-   * from the mirror, which can lag. Not confirmed ⇒ the checked session ends and
-   * the outcome names the address the code goes to; not readable ⇒ 503.
+   * A session requires a finished confirmation of the e-mail, and a password
+   * never finishes one: the address is confirmed at the IdP, read there by the
+   * checked subject, and in the mirror, which holds it only once an accepted
+   * code or a completed reset did all of its steps ({@link
+   * SignInPhone.confirmationUnfinished}). Otherwise the checked session ends,
+   * nothing else of the account changes, and the outcome names the address the
+   * code goes to; a state that cannot be read is a 503.
    */
   async passwordStep<T>(
     identifier: string,
@@ -217,27 +221,25 @@ export class AuthService {
 
     const { session } = result;
     const { sub } = session;
-    let revokedAt: Date | null = null;
+    let unconfirmed: string | null;
     try {
       const user = await this.readForSignIn(sub);
-      if (!user.emailVerified) {
-        // A phone taken off earlier that the IdP still holds goes first: the
-        // code step keeps the phone of whoever proves the password here.
-        if (user.phoneVerified && (await this.phones.alreadyTakenOff(sub)))
-          await this.removeSignInPhone(sub);
-        await this.idp.terminateSession(session);
-        return { outcome: "email_unconfirmed", sub, email: user.email };
-      }
-      if (await this.phones.confirmationUnfinished(sub))
-        revokedAt = await this.finishFirstConfirmation(sub);
+      unconfirmed =
+        !user.emailVerified || (await this.phones.confirmationUnfinished(sub))
+          ? user.email
+          : null;
     } catch (err) {
       await this.idp.terminateSession(session);
       throw err;
     }
-    const established = await accept(
-      session,
-      revokedAt ? { subjectRevokedAt: revokedAt } : undefined,
-    );
+    if (unconfirmed !== null) {
+      await this.idp.terminateSession(session);
+      return { outcome: "email_unconfirmed", sub, email: unconfirmed };
+    }
+    // `accept` stamps this step with the instant its check started: when a
+    // confirmation or a reset finished meanwhile, its revocation is later and
+    // this step ends (EARS-12/41).
+    const established = await accept(session);
     await this.audit.record({
       type: "LoginSucceeded",
       sub,
@@ -274,22 +276,38 @@ export class AuthService {
   }
 
   /**
-   * 003 EARS-35/41: what the first confirmation of an e-mail does to the account
-   * once the IdP holds the address confirmed. Every earlier session ends; the
-   * sign-in phone goes, unless `keepPhone` says the person proved the current
-   * password. Both are attempted whatever the other did (#4883), a failure is a
-   * 503, and only when both succeeded does the mirror hold the address
-   * confirmed, with the one `auth.account.verified` row. Until a later sign-in
-   * step finishes this ({@link SignInPhone.confirmationUnfinished}), no phone of
-   * the account signs anybody in. Answers the revocation instant for
-   * {@link CredentialStepFacts}.
+   * 003 EARS-64: whether the e-mail confirmation of `sub` is still to be
+   * finished by a code or a reset, so that a live sign-in-host record does not
+   * answer for the account.
+   */
+  confirmationUnfinished(sub: string): Promise<boolean> {
+    return this.phones.confirmationUnfinished(sub);
+  }
+
+  /**
+   * 003 EARS-41: what an accepted code does to an account whose confirmation is
+   * not finished, once the IdP holds the address confirmed. The earlier password
+   * is replaced (`replacePassword`), every earlier session ends and the sign-in
+   * phone goes; `proven` says the person proved the current password, and then
+   * the password and the phone the mirror holds stay. Every step is attempted
+   * whatever the others did (#4883), a failure is a 503, and only when all
+   * succeeded does the mirror hold the address confirmed, with the one
+   * `auth.account.verified` row. Until then the account is unfinished ({@link
+   * SignInPhone.confirmationUnfinished}): a password goes on by a code, no phone
+   * signs anybody in, and the next accepted code or reset does all of it again.
+   * Answers the revocation instant for {@link CredentialStepFacts}.
    */
   private async finishFirstConfirmation(
     sub: string,
-    { keepPhone = false } = {},
+    proven: boolean,
+    replacePassword: () => Promise<PasswordReplacement>,
   ): Promise<Date | null> {
     let revokedAt: Date | null = null;
     await attemptAll([
+      async () => {
+        if (proven || (await replacePassword()) === "replaced") return;
+        throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
+      },
       async () => {
         try {
           revokedAt = await this.sessions.revokeAllBeforeVerification(sub);
@@ -298,11 +316,20 @@ export class AuthService {
         }
       },
       async () => {
-        if (!keepPhone) await this.removeSignInPhone(sub);
+        if (!proven || (await this.phoneTakenOffEarlier(sub)))
+          await this.removeSignInPhone(sub);
       },
     ]);
     await this.recordConfirmedEmail(sub);
     return revokedAt;
+  }
+
+  /** A phone an earlier attempt took off the account that the IdP still holds. */
+  private async phoneTakenOffEarlier(sub: string): Promise<boolean> {
+    return (
+      (await this.phones.alreadyTakenOff(sub)) &&
+      (await this.readForSignIn(sub)).phoneVerified
+    );
   }
 
   /** 003 EARS-35/41: the earlier sessions could not be ended — logged, then 503. */
@@ -521,9 +548,10 @@ export class AuthService {
 
   /**
    * 003 EARS-41: the one email-code submission behind `/login/otp` (email) and
-   * `/verify`. The IdP adapter picks the check by account state and handles the
-   * pre-verification password; this method owns the BFF half — what the first
-   * confirmation does to the account ({@link finishFirstConfirmation}), the
+   * `/verify`. The IdP adapter picks the check by account state and, when the
+   * code confirms the address there, handles the pre-verification password; this
+   * method owns the BFF half — what an accepted code does to an account whose
+   * confirmation is not finished ({@link finishFirstConfirmation}), the
    * session, and the registration consent recorded only after the code is
    * accepted (EARS-23). `warm` names the account whose current password this
    * browser proved, by creating the account or by the password step; it keeps
@@ -555,9 +583,17 @@ export class AuthService {
         result.verifiedNow ||
         (await this.phones.confirmationUnfinished(result.sub))
       )
-        revokedAt = await this.finishFirstConfirmation(result.sub, {
-          keepPhone: result.verifiedNow && warm?.keepPasswordOf === result.sub,
-        });
+        revokedAt = await this.finishFirstConfirmation(
+          result.sub,
+          warm?.keepPasswordOf === result.sub,
+          // The adapter did it already when this code confirmed the address.
+          async () =>
+            result.verifiedNow
+              ? result.passwordOwed
+                ? "failed"
+                : "replaced"
+              : this.idp.replacePassword(result.sub, registration?.password),
+        );
     } catch (err) {
       if (result.session) await this.idp.terminateSession(result.session);
       throw err;
@@ -784,10 +820,10 @@ export class AuthService {
    * e-mail is already confirmed (EARS-53), so it never makes a first
    * confirmation, whichever identifier the completion names.
    *
-   * Every step is attempted whatever the others did: the new password already
-   * works, and the next sign-in keeps the phone it finds. An address confirmed
-   * at the IdP and not in the mirror is what makes an unfinished step visible to
-   * that sign-in, so the mirror is written only when all of them succeeded.
+   * Every step is attempted whatever the others did, and the mirror holds the
+   * address confirmed only when all of them succeeded: until then the new
+   * password goes on by a code, and the accepted code or another reset does the
+   * steps again.
    * Answers the revocation instant for {@link CredentialStepFacts}.
    */
   private async finishReset({

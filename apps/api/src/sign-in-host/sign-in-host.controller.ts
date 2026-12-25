@@ -214,8 +214,11 @@ export class SignInHostController {
       const { sub, email } = step;
       const sending = await this.rateLimit.consume({ ip, door: "sending" });
       if (!sending.allowed) refuseThrottled(sending.refusal, reply);
-      await this.host.recordRegistration(form, { sub, email });
-      await this.auth.resendEmailVerification(email);
+      await this.host.recordProvenPassword(form, { sub, email });
+      await this.auth.requestLoginOtp(
+        { identifier: email, channel: "email" },
+        { ip, asn: headers["x-asn"] },
+      );
       return { status: "otp_sent", identifier: email };
     }
     this.loginChallenge.reset(ip);
@@ -313,10 +316,10 @@ export class SignInHostController {
     const result = await this.auth.otpStep(
       { identifier: dto.identifier, code: dto.code, channel: dto.channel },
       this.host.acceptInto(form, hostRequest(h, ip), RECORD_COOKIE_NAME),
-      warmProof(this.host.warmRegistration(form, dto.identifier)),
+      warmProof(this.host.provenAccount(form, dto.identifier)),
     );
     if (!result) throw new UnauthorizedException(GENERIC_LOGIN_FAILURE);
-    await this.host.spendRegistration(form);
+    await this.host.spendProvenPassword(form);
     await this.rateLimit.reset({ ip, identifier: dto.identifier });
     await this.rateLimit.refundIpUnit(ip, consumedIpWindow);
     setCookies(reply, result.setCookies);
@@ -350,7 +353,7 @@ export class SignInHostController {
     this.host.assertStorefront(form, "academy");
     const { authRequest: _a, csrf: _c, ...request } = dto;
     const { body, created } = await this.auth.registerAccount(request);
-    await this.host.recordRegistration(
+    await this.host.recordProvenPassword(
       form,
       created ? { sub: created, email: dto.email } : null,
     );
@@ -384,7 +387,7 @@ export class SignInHostController {
     const { authRequest: _a, csrf: _c, ...request } = dto;
     const { body, created } =
       await this.doctorRegister.registerAccount(request);
-    await this.host.recordRegistration(
+    await this.host.recordProvenPassword(
       form,
       created ? { sub: created, email: dto.email } : null,
     );
@@ -421,9 +424,9 @@ export class SignInHostController {
     const result = await this.doctorRegister.verifyStep(
       request,
       this.host.acceptInto(form, hostRequest(h, ip), RECORD_COOKIE_NAME),
-      warmProof(this.host.warmRegistration(form, dto.email)),
+      warmProof(this.host.provenAccount(form, dto.email)),
     );
-    await this.host.spendRegistration(form);
+    await this.host.spendProvenPassword(form);
     await this.rateLimit.reset({ ip, identifier: dto.email });
     await this.rateLimit.refundIpUnit(ip, consumedIpWindow);
     setCookies(reply, result.setCookies);
@@ -463,9 +466,9 @@ export class SignInHostController {
         ...(dto.registration ? { registration: dto.registration } : {}),
       },
       this.host.acceptInto(form, hostRequest(h, ip), RECORD_COOKIE_NAME),
-      warmProof(this.host.warmRegistration(form, dto.email)),
+      warmProof(this.host.provenAccount(form, dto.email)),
     );
-    await this.host.spendRegistration(form);
+    await this.host.spendProvenPassword(form);
     await this.rateLimit.reset({ ip, identifier: dto.email });
     await this.rateLimit.refundIpUnit(ip, consumedIpWindow);
     setCookies(reply, result.setCookies);

@@ -506,6 +506,18 @@ test.describe("007 EARS-11 axe-core a11y scan of the admin event surface", () =>
     await page.waitForURL(/\/organisations\/[0-9a-f-]{36}$/);
     await page.getByTestId("organisation-form").waitFor({ state: "visible" });
     for (const theme of THEMES) await scan(page, theme);
+
+    // 032 EARS-6/EARS-7 (#3493) — «Публикация» of a published organisation and
+    // its open impact dialog, with the row of its own page.
+    await page.getByTestId("tab-publish").click();
+    await page.getByTestId("organisations-publish").click();
+    await page.getByTestId("publish-notice").waitFor({ state: "visible" });
+    for (const theme of THEMES) await scan(page, theme);
+    await page.getByTestId("organisation-retire").click();
+    await page
+      .getByTestId("organisation-retire-affected-row")
+      .waitFor({ state: "visible" });
+    for (const theme of THEMES) await scan(page, theme);
   });
 
   // 048 (#3512) — «Материалы»: the list with its kind facet, the full-page form
@@ -756,6 +768,14 @@ test.describe("007 EARS-11 axe-core a11y scan of the admin event surface", () =>
     await page.waitForURL(/\/organisation-roles\/[0-9a-f-]{36}$/);
     await page
       .getByTestId("organisation-role-form")
+      .waitFor({ state: "visible" });
+    for (const theme of THEMES) await scan(page, theme);
+
+    // 032 EARS-4 (#3493) — the refused retire of a held role: the sentence and
+    // the links to its holders.
+    await page.getByTestId("organisation-role-retire").click();
+    await page
+      .getByTestId("organisation-role-refused-holders")
       .waitFor({ state: "visible" });
     for (const theme of THEMES) await scan(page, theme);
   });

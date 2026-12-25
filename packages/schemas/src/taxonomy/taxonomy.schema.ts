@@ -1303,8 +1303,12 @@ export const LIFECYCLE_IMPACT_ROW_KINDS = [
   // the home feed are served only while the author is public.
   "material",
   // #1295 — a lesson whose interactive series has an option of the expert
-  // (024 EARS-43): the option loses the person's name and photo.
+  // (024 EARS-43): the option loses the person's name and photo. #3493 — a
+  // lesson with a step of an organisation: the step loses the partner's name.
   "lesson",
+  // #3493 — a course that names an organisation as its partner (023 EARS-22):
+  // retiring the organisation takes its name off the course's pages.
+  "course",
 ] as const;
 export const LifecycleImpactRowKindSchema = z.enum(LIFECYCLE_IMPACT_ROW_KINDS);
 export type LifecycleImpactRowKind = z.infer<
@@ -2038,6 +2042,8 @@ export const TAXONOMY_ERROR_CODES = [
   "INVALID_TRANSITION",
   // 409 — 030 EARS-3: an output kind still held by a draft/published project
   "OUTPUT_KIND_IN_USE",
+  // 409 — 032 EARS-4: a role still held by a draft/published organisation
+  "ORGANISATION_ROLE_IN_USE",
   "SPEAKER_POSITION_OCCUPIED",
   "CONTENT_REMOVED",
   // 409 — 014 recordings (014-design §3/§11)

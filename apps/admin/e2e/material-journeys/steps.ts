@@ -508,6 +508,11 @@ Given(
     if (!found) {
       await page.goto("/organisations/create");
       await page.getByTestId("organisation-title").fill(title);
+      // 032 EARS-6: a publish needs an active role.
+      await page
+        .getByTestId("organisation-role-investor")
+        .locator("xpath=ancestor::label[1]")
+        .click();
       await page.getByTestId("submit-organisation").click();
       await page.waitForURL(/\/organisations\/[0-9a-f-]{36}$/u);
       const id = new URL(page.url()).pathname.split("/").pop()!;

@@ -27,6 +27,7 @@ const KIND_KEYS: Record<LifecycleImpactRowKind, string> = {
   school: "school",
   material: "material",
   lesson: "lesson",
+  course: "course",
 };
 
 /** `lifecycleImpact.kinds.<key>` — shared by every screen that mounts the dialog. */

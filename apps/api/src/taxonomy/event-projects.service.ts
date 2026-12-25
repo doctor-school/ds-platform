@@ -395,7 +395,6 @@ export class EventProjectsService {
       );
     }
   }
-
 }
 
 /** Either half of a §5.2 public key: a canonical UUID id, or a slug. */
@@ -409,7 +408,7 @@ export interface PublicKey {
  * cancelled from `published` keeps its public page (004 EARS-20), so the
  * page's chips answer for it too; one cancelled from `draft` does not.
  */
-function isPublicEvent(
+export function isPublicEvent(
   event: Pick<Event, "state" | "recordStatus" | "cancelledFrom">,
 ): boolean {
   return (

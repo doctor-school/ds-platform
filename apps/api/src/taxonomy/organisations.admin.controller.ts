@@ -18,9 +18,13 @@ import {
   CreateOrganisationRequestSchema,
   IDEMPOTENCY_KEY_HEADER,
   IF_MATCH_HEADER,
+  LIFECYCLE_IMPACT_TOKEN_HEADER,
+  type LifecycleImpact,
+  LifecycleImpactQuerySchema,
   MAX_IMAGE_BYTES,
   type OrganisationAdminList,
   parseIfMatchVersion,
+  type TaxonomyLifecycleTransition,
   UpdateOrganisationRequestSchema,
 } from "@ds/schemas";
 import { Authz } from "../authz/index.js";
@@ -28,6 +32,7 @@ import {
   type IdempotencyOutcome,
   IdempotencyService,
 } from "./idempotency.service.js";
+import { LifecycleImpactService } from "./lifecycle-impact.service.js";
 import { sha256, type UploadedImage } from "./media/still-image-normalizer.js";
 import { OrganisationsService } from "./organisations.service.js";
 import { TaxonomyError } from "./taxonomy.errors.js";
@@ -62,6 +67,8 @@ export class OrganisationsAdminController {
     private readonly organisations: OrganisationsService,
     @Inject(IdempotencyService)
     private readonly idempotency: IdempotencyService,
+    @Inject(LifecycleImpactService)
+    private readonly impact: LifecycleImpactService,
   ) {}
 
   /**
@@ -283,15 +290,6 @@ export class OrganisationsAdminController {
   }
 
   /**
-   * Read the exact §5.1 request shape.
-   *
-   * JSON → the parsed body, no file. Multipart → exactly one `payload` JSON part
-   * plus at most one `logo` file; multipart with NO file is 415, and a second
-   * file / a wrong part name is 400 `MEDIA_INPUT_CONFLICT`. Every file part is
-   * drained even when refused, so a rejected upload cannot leave the connection
-   * half-read.
-   */
-  /**
    * EARS-5 / §5.1 — `POST /v1/admin/organisations/:id/publish`. `draft → published`,
    * target `If-Match` required, empty body.
    *
@@ -350,6 +348,153 @@ export class OrganisationsAdminController {
     return detail;
   }
 
+  /**
+   * 032 EARS-7, EARS-8 / 012 §3.1 — the lifecycle-impact PREVIEW: what retiring (or
+   * restoring) this organisation would withdraw from the public surface, plus the
+   * signed `impactToken` that authorizes confirming exactly that transition
+   * against exactly the set discovered here. A read: no idempotency record.
+   */
+  @Get(":id/lifecycle-impact")
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    audit: "none",
+    tests: ["EARS-7", "EARS-8", "EARS-13"],
+  })
+  lifecycleImpact(
+    @Param("id") id: string,
+    @Query() rawQuery: Record<string, string>,
+  ): Promise<LifecycleImpact> {
+    if (!CANONICAL_UUID_REGEX.test(id)) {
+      throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    }
+    const parsed = LifecycleImpactQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      throw new TaxonomyError(
+        "VALIDATION_FAILED",
+        "invalid lifecycle-impact query",
+        parsed.error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      );
+    }
+    return this.organisations.lifecycleImpact(id, parsed.data.transition);
+  }
+
+  /**
+   * 032 EARS-7 «Снять с публикации» — withdraw the organisation,
+   * retaining its row, id, slug and every join. There is no Delete route.
+   */
+  @Post(":id/retire")
+  @HttpCode(200)
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    revalidate: "live",
+    audit: "low-stakes",
+    tests: ["EARS-7", "EARS-13"],
+  })
+  retire(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    return this.confirmTransition("retire", id, req, reply);
+  }
+
+  /**
+   * 032 EARS-8 «Вернуть» — put the SAME organisation back in hand as
+   * a `draft`: an UPDATE of the retained row, never a re-insert.
+   */
+  @Post(":id/restore")
+  @HttpCode(200)
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    revalidate: "live",
+    audit: "low-stakes",
+    tests: ["EARS-8", "EARS-13"],
+  })
+  restore(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    return this.confirmTransition("restore", id, req, reply);
+  }
+
+  /**
+   * The §3.1 confirmation contract, identical for both transitions — the
+   * failure ORDER is part of it:
+   *
+   *   idempotency key shape → If-Match presence → If-Match usability →
+   *   impact-token presence → the SERIALIZABLE command (version, transition,
+   *   fingerprint binding, write).
+   *
+   * The impact token joins the idempotency fingerprint: two confirmations
+   * quoting the same key but different previews are DIFFERENT requests.
+   */
+  private async confirmTransition(
+    transition: TaxonomyLifecycleTransition,
+    id: string,
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<unknown> {
+    if (!CANONICAL_UUID_REGEX.test(id)) {
+      throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    }
+    const key = this.idempotency.requireKey(
+      req.headers[IDEMPOTENCY_KEY_HEADER],
+    );
+    const { raw: rawIfMatch, version: expectedVersion } = requirePublishVersion(
+      req,
+      "a lifecycle transition",
+    );
+    // 428 `LIFECYCLE_IMPACT_REQUIRED` when absent — the operator must have SEEN
+    // the consequences before confirming them (§3.1).
+    const impactToken = this.impact.requireToken(
+      req.headers[LIFECYCLE_IMPACT_TOKEN_HEADER],
+    );
+
+    const outcome = await this.idempotency.begin({
+      key,
+      scope: "taxonomy.organisations",
+      actorId: actorSub(req),
+      method: "POST",
+      route: `/v1/admin/organisations/:id/${transition}`,
+      fingerprint: this.idempotency.fingerprint({
+        method: "POST",
+        path: `/v1/admin/organisations/${id}/${transition}`,
+        payload: { impactToken },
+        ifMatch: rawIfMatch,
+      }),
+    });
+    if (replayed(outcome, reply)) return outcome.replay.body;
+
+    const { detail, etag } = await this.organisations.transition({
+      id,
+      transition,
+      expectedVersion,
+      impactToken,
+      lease: outcome.lease,
+    });
+    void reply.header("etag", etag);
+    return detail;
+  }
+
+  /**
+   * Read the exact §5.1 request shape.
+   *
+   * JSON → the parsed body, no file. Multipart → exactly one `payload` JSON part
+   * plus at most one `logo` file; multipart with NO file is 415, and a second
+   * file / a wrong part name is 400 `MEDIA_INPUT_CONFLICT`. Every file part is
+   * drained even when refused, so a rejected upload cannot leave the connection
+   * half-read.
+   */
   private async readAuthoringRequest(
     req: FastifyRequest,
     payloadOptional: boolean,

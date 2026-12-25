@@ -232,24 +232,16 @@ test.describe("012 EARS-4 — partner authoring in the live admin", () => {
     await expect(page.getByTestId("organisation-public-link")).toHaveText(
       publicUrl,
     );
-    //
-    // Retire/restore is a different story from publish: 012 exposes NO
-    // retire/restore route on the partners controller (they arrive with
-    // #1295/#1296), so no control is rendered for them — a button with no route
-    // behind it would be exactly the untracked scaffold AGENTS.md §6 forbids.
-    // The PUBLISH half landed with #1287 and is exercised below.
   });
 
   /**
-   * 012 EARS-5 (#1287), partner half — the simplest of the three publishes and
-   * therefore the one that proves the shared gesture in isolation.
+   * 012 EARS-5 (#1287), the organisation half — the plain publish command.
    *
-   * A partner carries NO completeness branch and NO relation invariant
-   * (012-design §5.2: `logoUrl` and `websiteUrl` are both nullable on the public
-   * projection, and `title` is NOT NULL), so a partner that exists at all is
-   * already a complete public projection. There is nothing to refuse and nothing
-   * to preview — which is precisely why the publish is a plain command and not
-   * the §3.1 impact dialog the direction retire goes through.
+   * Beside the title an organisation needs one thing to be published: an active
+   * role (032 EARS-6). `logoUrl` and `websiteUrl` are nullable on the public
+   * projection (012-design §5.2). The refusal without a role, and retire and
+   * restore through the §3.1 impact dialog, are `organisation-lifecycle.spec.ts`;
+   * a publish withdraws nothing, so it has no dialog.
    *
    * What the browser proves that the API suite cannot: the control is on the
    * RECORD (017 EARS-16 — the list grows no «Действия» column), it is offered
@@ -264,6 +256,11 @@ test.describe("012 EARS-4 — partner authoring in the live admin", () => {
     const title = `Клиника Согласие ${Date.now()}`;
     await page.goto("/organisations/create");
     await page.getByTestId("organisation-title").fill(title);
+    // 032 EARS-6: a publish needs an active role.
+    await page
+      .getByTestId("organisation-role-investor")
+      .locator("xpath=ancestor::label[1]")
+      .click();
     await page.getByTestId("submit-organisation").click();
     await page.waitForURL(/\/organisations\/[0-9a-f-]{36}$/, {
       timeout: 20_000,
@@ -283,8 +280,8 @@ test.describe("012 EARS-4 — partner authoring in the live admin", () => {
     await expect(page.getByTestId("organisation-status")).toHaveText(
       "Опубликована",
     );
-    // A published partner has no further move on offer here: retire/restore are
-    // #1295/#1296, so the panel says the state and stops.
+    // Published, it can only be taken off publication (032 EARS-7,
+    // `organisation-lifecycle.spec.ts`); the publish is not offered again.
     await expect(page.getByTestId("organisations-publish")).toHaveCount(0);
     // The row is the SAME row — publishing is not a re-creation.
     expect(page.url()).toBe(detailUrl);

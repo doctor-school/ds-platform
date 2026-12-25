@@ -141,7 +141,10 @@ export class OrganisationRolesAdminController {
     const key = this.idempotency.requireKey(
       req.headers[IDEMPOTENCY_KEY_HEADER],
     );
-    const { raw: rawIfMatch, version: expectedVersion } = requireVersion(req);
+    const { raw: rawIfMatch, version: expectedVersion } = requireVersion(
+      req,
+      "a rename",
+    );
     const parsed = UpdateOrganisationRoleRequestSchema.safeParse(
       readJsonBody(req),
     );
@@ -175,6 +178,84 @@ export class OrganisationRolesAdminController {
     void reply.header("etag", etag);
     return detail;
   }
+
+  /** EARS-4 — retire a role no draft or published organisation holds. */
+  @Post(":id/retire")
+  @HttpCode(200)
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    revalidate: "live",
+    audit: "low-stakes",
+    tests: ["EARS-4", "EARS-13"],
+  })
+  retire(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    return this.transition(id, "retire", req, reply);
+  }
+
+  /** EARS-4 — make a retired role active again under the same id. */
+  @Post(":id/restore")
+  @HttpCode(200)
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    revalidate: "live",
+    audit: "low-stakes",
+    tests: ["EARS-4", "EARS-13"],
+  })
+  restore(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    return this.transition(id, "restore", req, reply);
+  }
+
+  private async transition(
+    id: string,
+    verb: "retire" | "restore",
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<unknown> {
+    if (!CANONICAL_UUID_REGEX.test(id)) {
+      throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    }
+    const key = this.idempotency.requireKey(
+      req.headers[IDEMPOTENCY_KEY_HEADER],
+    );
+    const { raw: rawIfMatch, version: expectedVersion } = requireVersion(
+      req,
+      `a ${verb}`,
+    );
+    const outcome = await this.idempotency.begin({
+      key,
+      scope: SCOPE,
+      actorId: actorSub(req),
+      method: "POST",
+      route: `${BASE}/:id/${verb}`,
+      fingerprint: this.idempotency.fingerprint({
+        method: "POST",
+        path: `${BASE}/${id}/${verb}`,
+        payload: {},
+        ifMatch: rawIfMatch,
+      }),
+    });
+    if (replayed(outcome, reply)) return outcome.replay.body;
+
+    const { detail, etag } = await this.roles[verb]({
+      id,
+      expectedVersion,
+      lease: outcome.lease,
+    });
+    void reply.header("etag", etag);
+    return detail;
+  }
 }
 
 function validation(
@@ -188,12 +269,15 @@ function validation(
   );
 }
 
-function requireVersion(req: FastifyRequest): { raw: string; version: number } {
+function requireVersion(
+  req: FastifyRequest,
+  what: string,
+): { raw: string; version: number } {
   const raw = req.headers[IF_MATCH_HEADER] as string | undefined;
   if (!raw || raw.trim().length === 0) {
     throw new TaxonomyError(
       "PRECONDITION_REQUIRED",
-      "a rename must carry the If-Match of the version it was read at",
+      `${what} must carry the If-Match of the version it was read at`,
     );
   }
   const version = parseIfMatchVersion(raw);

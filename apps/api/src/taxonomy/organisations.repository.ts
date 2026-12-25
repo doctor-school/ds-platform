@@ -11,16 +11,28 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { DrizzleHandle, Organisation } from "@ds/db";
+import type { DrizzleHandle, Event, Organisation } from "@ds/db";
 import {
+  eventOrganisations,
+  events,
+  experts,
+  expertPubliclyVisible,
+  learningCourses,
+  learningLessons,
+  learningModules,
+  learningSteps,
+  materials,
   organisationRoleAssignments,
   organisationRoles,
   organisations,
+  projectOrganisations,
+  projects,
 } from "@ds/db";
 import type { OrganisationRoleRef } from "@ds/schemas";
 import type { AdminTaxonomyListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
+import { projectPubliclyVisible } from "./project-public-visibility.js";
 
 // 032 EARS-1, EARS-2 (#3492; 012 EARS-4, #1286) — Drizzle data access for the
 // `organisations` aggregate and its `organisation_role_assignments` role set,
@@ -65,6 +77,57 @@ export interface OrganisationLifecyclePatch {
   firstPublishedAt?: Date;
 }
 
+/**
+ * 032 EARS-7 — every retained row that names the organisation on a public read,
+ * hidden and retired ones included, with what decides whether it is public now:
+ * its project and event links, the courses and lesson steps it is the partner
+ * of (023 EARS-22, 024 EARS-16) and the materials that carry it (048 EARS-19).
+ *
+ * Not here, because no public read names an organisation through them:
+ * memberships and points postings. Its role set is replaced only together with
+ * its own `version`, which the envelope binds already.
+ */
+export interface OrganisationIncident {
+  projects: {
+    relationId: string;
+    version: number;
+    status: "active" | "retired";
+    /** It has a public page now (030 EARS-8). */
+    project: { id: string; title: string; public: boolean };
+  }[];
+  events: {
+    relationId: string;
+    version: number;
+    status: "active" | "retired";
+    event: Pick<
+      Event,
+      "id" | "title" | "state" | "recordStatus" | "cancelledFrom"
+    >;
+  }[];
+  courses: {
+    id: string;
+    version: number;
+    state: "draft" | "published";
+    title: string;
+    slug: string;
+  }[];
+  steps: {
+    id: string;
+    version: number;
+    removed: boolean;
+    lesson: { id: string; title: string; state: "draft" | "published" };
+    course: { id: string; state: "draft" | "published" };
+  }[];
+  materials: {
+    id: string;
+    version: number;
+    title: string;
+    slug: string;
+    /** Published, and a column only while its author is public (048 EARS-11). */
+    public: boolean;
+  }[];
+}
+
 @Injectable()
 export class OrganisationsRepository {
   constructor(@Inject(DRIZZLE_DB) private readonly handle: Db) {}
@@ -77,6 +140,119 @@ export class OrganisationsRepository {
   /** Run `fn` in one audit-attributed transaction. */
   transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.handle, fn);
+  }
+
+  /**
+   * The §3.1 confirmation transaction, run SERIALIZABLE; a serialization abort
+   * is mapped to 412 `LIFECYCLE_IMPACT_STALE` by the caller. Every writer that
+   * names an organisation updates its row first (`claimOrganisations`,
+   * `link-parent-claim.ts`), so an overlapping one aborts this transaction.
+   */
+  serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return withRequestAuditContext(this.handle, fn, {
+      isolationLevel: "serializable",
+    });
+  }
+
+  /** Each list in the order the preview shows it, so it reads the same every time. */
+  async discoverIncident(
+    tx: Tx | Db,
+    organisationId: string,
+  ): Promise<OrganisationIncident> {
+    const projectRows = await tx
+      .select({
+        relationId: projectOrganisations.id,
+        version: projectOrganisations.version,
+        status: projectOrganisations.status,
+        project: {
+          id: projects.id,
+          title: projects.title,
+          public: sql<boolean>`${projectPubliclyVisible}`,
+        },
+      })
+      .from(projectOrganisations)
+      .innerJoin(projects, eq(projects.id, projectOrganisations.projectId))
+      .where(eq(projectOrganisations.organisationId, organisationId))
+      .orderBy(asc(projects.title), asc(projectOrganisations.id));
+
+    const eventRows = await tx
+      .select({
+        relationId: eventOrganisations.id,
+        version: eventOrganisations.version,
+        status: eventOrganisations.status,
+        event: {
+          id: events.id,
+          title: events.title,
+          state: events.state,
+          recordStatus: events.recordStatus,
+          cancelledFrom: events.cancelledFrom,
+        },
+      })
+      .from(eventOrganisations)
+      .innerJoin(events, eq(events.id, eventOrganisations.eventId))
+      .where(eq(eventOrganisations.organisationId, organisationId))
+      .orderBy(asc(events.title), asc(eventOrganisations.id));
+
+    const courses = await tx
+      .select({
+        id: learningCourses.id,
+        version: learningCourses.version,
+        state: learningCourses.state,
+        title: learningCourses.title,
+        slug: learningCourses.slug,
+      })
+      .from(learningCourses)
+      .where(eq(learningCourses.partnerOrganisationId, organisationId))
+      .orderBy(asc(learningCourses.title), asc(learningCourses.id));
+
+    const steps = await tx
+      .select({
+        id: learningSteps.id,
+        version: learningSteps.version,
+        removed: sql<boolean>`${learningSteps.removedAt} IS NOT NULL`,
+        lesson: {
+          id: learningLessons.id,
+          title: learningLessons.title,
+          state: learningLessons.state,
+        },
+        course: { id: learningCourses.id, state: learningCourses.state },
+      })
+      .from(learningSteps)
+      .innerJoin(
+        learningLessons,
+        eq(learningLessons.id, learningSteps.lessonId),
+      )
+      .innerJoin(
+        learningModules,
+        eq(learningModules.id, learningLessons.moduleId),
+      )
+      .innerJoin(
+        learningCourses,
+        eq(learningCourses.id, learningModules.courseId),
+      )
+      .where(eq(learningSteps.partnerOrganisationId, organisationId))
+      .orderBy(asc(learningLessons.title), asc(learningSteps.id));
+
+    const materialRows = await tx
+      .select({
+        id: materials.id,
+        version: materials.version,
+        title: materials.title,
+        slug: materials.slug,
+        public: sql<boolean>`(${materials.status} = 'published' AND (${materials.kind} = 'news' OR coalesce(${expertPubliclyVisible}, false)))`,
+      })
+      .from(materials)
+      .leftJoin(experts, eq(experts.id, materials.expertId))
+      .where(eq(materials.partnerOrganisationId, organisationId))
+      .orderBy(asc(materials.title), asc(materials.id));
+
+    return {
+      projects: projectRows,
+      events: eventRows,
+      courses,
+      steps,
+      materials: materialRows,
+    };
   }
 
   /** Serialize allocation of one derived retained slug sequence. */

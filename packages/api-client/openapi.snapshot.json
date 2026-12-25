@@ -20160,6 +20160,48 @@
         "tags": ["OrganisationRolesAdmin"]
       }
     },
+    "/v1/admin/organisation-roles/{id}/restore": {
+      "post": {
+        "operationId": "OrganisationRolesAdminController_restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationRolesAdmin"]
+      }
+    },
+    "/v1/admin/organisation-roles/{id}/retire": {
+      "post": {
+        "operationId": "OrganisationRolesAdminController_retire",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationRolesAdmin"]
+      }
+    },
     "/v1/admin/organisations": {
       "get": {
         "operationId": "OrganisationsAdminController_list",
@@ -20222,9 +20264,72 @@
         "tags": ["OrganisationsAdmin"]
       }
     },
+    "/v1/admin/organisations/{id}/lifecycle-impact": {
+      "get": {
+        "operationId": "OrganisationsAdminController_lifecycleImpact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationsAdmin"]
+      }
+    },
     "/v1/admin/organisations/{id}/publish": {
       "post": {
         "operationId": "OrganisationsAdminController_publish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationsAdmin"]
+      }
+    },
+    "/v1/admin/organisations/{id}/restore": {
+      "post": {
+        "operationId": "OrganisationsAdminController_restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationsAdmin"]
+      }
+    },
+    "/v1/admin/organisations/{id}/retire": {
+      "post": {
+        "operationId": "OrganisationsAdminController_retire",
         "parameters": [
           {
             "in": "path",

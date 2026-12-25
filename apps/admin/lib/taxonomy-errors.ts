@@ -1,4 +1,7 @@
-import { OUTPUT_KIND_IN_USE_PATH_PREFIX } from "@ds/schemas";
+import {
+  ORGANISATION_ROLE_IN_USE_PATH_PREFIX,
+  OUTPUT_KIND_IN_USE_PATH_PREFIX,
+} from "@ds/schemas";
 import type { TaxonomyHttpError } from "@/providers/data-provider";
 
 /** The per-event entries of a refused narrowing (`allowedFormats.events.<id>`). */
@@ -57,8 +60,8 @@ export function refusedFields(error: unknown): string[] {
  * The items a refused publish requirement names, each once, in the server's
  * order — for a project (030 EARS-6) `title`, `description`, `results`,
  * `stageNote` and `curator`; for an expert (012 EARS-5) `familyName`,
- * `givenName` and `professionalRole` (the position or the regalia) — so the
- * publish panel links each one to the tab that fixes it. Any other refusal
+ * `givenName` and `professionalRole` (the position or the regalia); for an
+ * organisation (032 EARS-6) `roleIds` — so the publish panel links each one to the tab that fixes it. Any other refusal
  * names none.
  */
 export function publishBlockers(error: unknown): string[] {
@@ -80,7 +83,11 @@ export function publishBlockers(error: unknown): string[] {
 export function outputKindHolders(
   error: unknown,
 ): { id: string; title: string }[] {
-  return namedProjects(error, "OUTPUT_KIND_IN_USE");
+  return namedHolders(
+    error,
+    "OUTPUT_KIND_IN_USE",
+    OUTPUT_KIND_IN_USE_PATH_PREFIX,
+  );
 }
 
 /**
@@ -91,20 +98,39 @@ export function outputKindHolders(
 export function curatedProjects(
   error: unknown,
 ): { id: string; title: string }[] {
-  return namedProjects(error, "PUBLISHED_PROJECT_REQUIRES_CURATOR");
+  return namedHolders(
+    error,
+    "PUBLISHED_PROJECT_REQUIRES_CURATOR",
+    OUTPUT_KIND_IN_USE_PATH_PREFIX,
+  );
 }
 
-/** The projects a `code` refusal lists: `path` = `projects.<id>`, `message` = the title. */
-function namedProjects(
+/**
+ * The draft and published organisations holding a role a retire was refused for
+ * (032 EARS-4, `409 ORGANISATION_ROLE_IN_USE`). Any other refusal names none.
+ */
+export function organisationRoleHolders(
+  error: unknown,
+): { id: string; title: string }[] {
+  return namedHolders(
+    error,
+    "ORGANISATION_ROLE_IN_USE",
+    ORGANISATION_ROLE_IN_USE_PATH_PREFIX,
+  );
+}
+
+/** The records a `code` refusal lists: `path` = `<prefix><id>`, `message` = the title. */
+function namedHolders(
   error: unknown,
   code: string,
+  prefix: string,
 ): { id: string; title: string }[] {
   const refusal = error as TaxonomyHttpError | undefined;
   if (refusal?.errorCode !== code) return [];
   return (refusal.fieldErrors ?? [])
-    .filter((e) => e.path.startsWith(OUTPUT_KIND_IN_USE_PATH_PREFIX))
+    .filter((e) => e.path.startsWith(prefix))
     .map((e) => ({
-      id: e.path.slice(OUTPUT_KIND_IN_USE_PATH_PREFIX.length),
+      id: e.path.slice(prefix.length),
       title: e.message,
     }));
 }
@@ -249,12 +275,16 @@ export function taxonomyErrorKey(
   // `experts` (012 EARS-13/14, #1295/#1296) is gated the same way, and only its
   // retire answers `PUBLISHED_PROJECT_REQUIRES_CURATOR`: the page lists the
   // projects under the sentence (`curatedProjects`).
+  //
+  // `organisations` (032 EARS-7/EARS-8, #3493): a retire takes the name off
+  // every public page the preview listed.
   if (
     ns === "eventProjects" ||
     ns === "directions" ||
     ns === "eventKinds" ||
     ns === "projects" ||
-    ns === "experts"
+    ns === "experts" ||
+    ns === "organisations"
   ) {
     switch (code) {
       case "PUBLISHED_PROJECT_REQUIRES_CURATOR":
@@ -389,6 +419,22 @@ export function taxonomyErrorKey(
     }
   }
 
+  // ── 032 EARS-4 organisation-role book ────────────────────────────────────
+  // The twin of the output-kind book: the page lists the organisations that
+  // hold the role under the sentence (`organisationRoleHolders`).
+  if (ns === "organisationRoles") {
+    switch (code) {
+      case "ORGANISATION_ROLE_IN_USE":
+        return "organisationRoles.errors.inUse";
+      case "INVALID_TRANSITION":
+        return "organisationRoles.errors.invalidTransition";
+      case "RESOURCE_NOT_FOUND":
+        return "organisationRoles.errors.notFound";
+      default:
+        break;
+    }
+  }
+
   // ── 012 EARS-5 publish refusals on the entity surfaces (#1287) ───────────
   // Scoped like every block above: these codes reach an ENTITY screen only
   // through its publish command, and two of them are the refusals whose fix
@@ -402,8 +448,8 @@ export function taxonomyErrorKey(
   //   and never restorable.
   //
   // `PUBLISH_REQUIREMENTS_NOT_MET` keeps the shared tail mapping: the field-set
-  // sentence is already per-kind there, and organisations have no completeness
-  // branch at all (§5.2 — title alone is a complete public projection). A
+  // sentence is already per-kind there: an organisation's one requirement is an
+  // active role (032 EARS-6, path `roleIds`). A
   // project's missing curator is one of its items since 030 EARS-6 (path
   // `curator`), so the publish panel lists it with the other missing items and
   // links it to «Эксперты» (`publishBlockers`).

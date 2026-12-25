@@ -356,7 +356,12 @@ test.describe("048 reading page — storefronts", () => {
     await page.goto("/materials");
     const organisation = await adminWrite(page, {
       path: "/v1/admin/organisations",
-      payload: { title: partnerName, publicNameVisible: true },
+      payload: {
+        title: partnerName,
+        publicNameVisible: true,
+        // 032 EARS-6: a publish needs an active role — the seeded «Инвестор».
+        roleIds: ["03200000-0000-4000-8000-000000000001"],
+      },
     });
     await adminWrite(page, {
       path: `/v1/admin/organisations/${organisation.id}/publish`,

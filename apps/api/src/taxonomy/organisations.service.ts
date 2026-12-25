@@ -3,9 +3,12 @@ import type { Organisation } from "@ds/db";
 import {
   type AdminTaxonomyListQuery,
   type CreateOrganisationRequest,
+  type LifecycleImpact,
+  type LifecycleImpactRow,
   type OrganisationAdminDetail,
   type OrganisationAdminList,
   taxonomyETag,
+  type TaxonomyLifecycleTransition,
   type UpdateOrganisationRequest,
 } from "@ds/schemas";
 import {
@@ -22,13 +25,26 @@ import {
   type IdempotencyLease,
   IdempotencyService,
 } from "./idempotency.service.js";
+import { isPublicEvent } from "./event-projects.service.js";
+import {
+  type LifecycleImpactBinding,
+  LifecycleImpactService,
+  type LifecycleImpactTuple,
+} from "./lifecycle-impact.service.js";
 import { MediaCleanupService } from "./media/media-cleanup.service.js";
 import {
   StillImageNormalizer,
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
-import { OrganisationsRepository } from "./organisations.repository.js";
-import { markReplayable, TaxonomyError } from "./taxonomy.errors.js";
+import {
+  type OrganisationIncident,
+  OrganisationsRepository,
+} from "./organisations.repository.js";
+import {
+  markReplayable,
+  TaxonomyError,
+  withSerializationAbortMapping,
+} from "./taxonomy.errors.js";
 import { allocateTaxonomySlug, taxonomySlugBase } from "./taxonomy-slug.js";
 
 // 012 EARS-4 (#1286) — the partner authoring commands. Same §5.1 failure ORDER
@@ -41,10 +57,9 @@ import { allocateTaxonomySlug, taxonomySlugBase } from "./taxonomy-slug.js";
 //
 // Only two things are partner-specific: the media slot is `logo`, and the row
 // carries an optional absolute-HTTPS `websiteUrl` whose shape is already settled
-// by the Zod contract (and re-pinned by a DB CHECK). There is NO
-// publish-requirement branch here: §5.2's `PublicPartner` declares `logoUrl` and
-// `websiteUrl` nullable, so a published partner with neither is a complete
-// projection — inventing a blocker would refuse an edit the product allows.
+// by the Zod contract (and re-pinned by a DB CHECK). The ONE publish requirement
+// is 032 EARS-6: a published organisation holds an active role. `logoUrl` and
+// `websiteUrl` are nullable on §5.2's `PublicPartner`, so neither is one.
 
 /** Where partner logos live in the bucket. */
 const LOGO_PREFIX = "taxonomy/partners/logos";
@@ -66,6 +81,14 @@ export interface UpdateOrganisationInput {
 export interface PublishOrganisationInput {
   id: string;
   expectedVersion: number;
+  lease: IdempotencyLease;
+}
+
+export interface OrganisationTransitionInput {
+  id: string;
+  transition: TaxonomyLifecycleTransition;
+  expectedVersion: number;
+  impactToken: string;
   lease: IdempotencyLease;
 }
 
@@ -93,7 +116,32 @@ export class OrganisationsService {
     @Inject(MediaCleanupService) private readonly cleanup: MediaCleanupService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(FilesService) private readonly files: FilesService,
+    @Inject(LifecycleImpactService)
+    private readonly impact: LifecycleImpactService,
   ) {}
+
+  /**
+   * `GET /v1/admin/organisations/:id/lifecycle-impact?transition=` (032 EARS-7,
+   * EARS-8; 012 §3.1) — what the transition would change, plus the signed
+   * envelope authorizing exactly THIS transition against exactly this set.
+   */
+  async lifecycleImpact(
+    id: string,
+    transition: TaxonomyLifecycleTransition,
+  ): Promise<LifecycleImpact> {
+    const target = await this.repo.findById(id);
+    if (!target) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    assertTransitionApplies(target.status, transition);
+    const incident = await this.repo.discoverIncident(this.repo.db(), id);
+    return {
+      transition,
+      version: target.version,
+      affected: affectedRows(target, transition, incident),
+      impactToken: this.impact.issue(
+        this.impactBinding(target, transition, incident),
+      ),
+    };
+  }
 
   /** `POST /v1/admin/organisations` — create one draft partner. */
   create(input: CreateOrganisationInput): Promise<OrganisationCommandResult> {
@@ -108,6 +156,13 @@ export class OrganisationsService {
   /** `POST /v1/admin/organisations/:id/publish` — `draft → published` (EARS-5). */
   publish(input: PublishOrganisationInput): Promise<OrganisationCommandResult> {
     return this.fenced(input.lease, () => this.publishCommand(input));
+  }
+
+  /** `POST /v1/admin/organisations/:id/retire|restore` (032 EARS-7, EARS-8). */
+  transition(
+    input: OrganisationTransitionInput,
+  ): Promise<OrganisationCommandResult> {
+    return this.fenced(input.lease, () => this.transitionCommand(input));
   }
 
   /**
@@ -193,6 +248,9 @@ export class OrganisationsService {
         await this.repo.heldRoleIds(this.repo.db(), input.id),
       );
     }
+    if (current.status === "published") {
+      await this.assertHoldsActiveRole(this.repo.db(), input.id, roleIds);
+    }
 
     const uploaded = input.logo
       ? await this.normalizeAndUpload(input.logo, input.lease)
@@ -216,6 +274,9 @@ export class OrganisationsService {
           await this.repo.heldRoleIds(tx, input.id),
           true,
         );
+      }
+      if (locked.status === "published") {
+        await this.assertHoldsActiveRole(tx, input.id, roleIds, true);
       }
       const fileId = uploaded ? await this.files.store(tx, uploaded) : null;
       const updated = await this.repo.updateVersioned(
@@ -241,9 +302,7 @@ export class OrganisationsService {
           ...(input.payload.catalogueHidden !== undefined
             ? { catalogueHidden: input.payload.catalogueHidden }
             : {}),
-          ...(uploaded || clearing
-            ? { logoFileId: fileId }
-            : {}),
+          ...(uploaded || clearing ? { logoFileId: fileId } : {}),
         },
       );
       if (!updated) {
@@ -291,15 +350,14 @@ export class OrganisationsService {
   /**
    * `draft → published`, with `first_published_at` stamped ONCE (LD-3).
    *
-   * There is NO completeness branch and no relation invariant here, and that is
-   * the decision rather than an omission: `title` is NOT NULL and the PATCH
-   * contract refuses a null one, while §5.2 declares both `logoUrl` and
-   * `websiteUrl` nullable on `PublicPartner`. So a partner with a title alone is
-   * already a complete public projection, and a partner with zero project links
-   * is an ordinary one. Inventing a blocker would refuse what the product allows.
+   * 032 EARS-6 — the one requirement is an active role: `title` is NOT NULL,
+   * and §5.2 declares both `logoUrl` and `websiteUrl` nullable, so nothing else
+   * makes the public projection incomplete.
    *
-   * The publish is therefore a single-row lifecycle move, and needs no lock set
-   * beyond its own row — unlike a project (curator) or an expert (speaker slots).
+   * Lock order (032-design «Data model»): the organisation row, then the roles
+   * it holds, FOR SHARE. A role retire takes the role row and then looks for
+   * holders, so the two never leave a published organisation with only retired
+   * roles.
    */
   private async publishCommand(
     input: PublishOrganisationInput,
@@ -326,6 +384,7 @@ export class OrganisationsService {
             : "this partner is retired; restore it before publishing it again",
         );
       }
+      await this.assertHoldsActiveRole(tx, input.id, undefined, true);
 
       const moved = await this.repo.transitionVersioned(
         tx,
@@ -357,6 +416,70 @@ export class OrganisationsService {
     return {
       detail: await this.toDetail(row),
       etag: taxonomyETag(row.version),
+    };
+  }
+
+  /**
+   * 032 EARS-7, EARS-8 (012 EARS-13/14) — retire or restore the SAME row behind
+   * the §3.1 envelope. No link, course, lesson or material changes: the public
+   * reads stop naming the organisation by filtering. A restore answers a
+   * `draft`, never a published row, and keeps `first_published_at` (LD-3).
+   *
+   * The refusal order is §6's: a stale version, envelope or dependency is
+   * 412 `LIFECYCLE_IMPACT_STALE` before any 409 is considered.
+   */
+  private async transitionCommand(
+    input: OrganisationTransitionInput,
+  ): Promise<OrganisationCommandResult> {
+    const row = await withSerializationAbortMapping(() =>
+      this.repo.serializableTransaction(async (tx) => {
+        const locked = await this.repo.lockById(tx, input.id);
+        if (!locked) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+        if (locked.version !== input.expectedVersion) throw staleImpact();
+
+        const incident = await this.repo.discoverIncident(tx, input.id);
+        this.impact.verify(
+          input.impactToken,
+          this.impactBinding(locked, input.transition, incident),
+        );
+        assertTransitionApplies(locked.status, input.transition);
+
+        const moved = await this.repo.transitionVersioned(
+          tx,
+          input.id,
+          input.expectedVersion,
+          input.transition === "retire"
+            ? { status: "retired", deletedAt: new Date() }
+            : { status: "draft", deletedAt: null },
+        );
+        if (!moved) throw staleImpact();
+        const detail = await this.toDetail(moved, tx);
+        await this.idempotency.complete(tx, input.lease, {
+          status: 200,
+          body: detail,
+          etag: taxonomyETag(moved.version),
+        });
+        return moved;
+      }),
+    );
+
+    return {
+      detail: await this.toDetail(row),
+      etag: taxonomyETag(row.version),
+    };
+  }
+
+  private impactBinding(
+    target: Organisation,
+    transition: TaxonomyLifecycleTransition,
+    incident: OrganisationIncident,
+  ): LifecycleImpactBinding {
+    return {
+      transition,
+      targetKind: "partner",
+      targetId: target.id,
+      targetVersion: target.version,
+      fingerprint: this.impact.fingerprint(fingerprintTuples(incident)),
     };
   }
 
@@ -481,6 +604,34 @@ export class OrganisationsService {
     }
   }
 
+  /**
+   * 032 EARS-6 — a published organisation holds at least one active role:
+   * `roleIds` when the edit replaces the set, the roles it holds otherwise.
+   * `locked` reads them FOR SHARE, so none is retired under this transaction.
+   */
+  private async assertHoldsActiveRole(
+    tx: Parameters<OrganisationsRepository["lockRoles"]>[0],
+    organisationId: string,
+    roleIds: readonly string[] | undefined,
+    locked = false,
+  ): Promise<void> {
+    const ids = roleIds ?? (await this.repo.heldRoleIds(tx, organisationId));
+    const roles = locked
+      ? await this.repo.lockRoles(tx, ids)
+      : await this.repo.readRoles(tx, ids);
+    if (roles.some((role) => role.status === "active")) return;
+    throw new TaxonomyError(
+      "PUBLISH_REQUIREMENTS_NOT_MET",
+      "a published organisation requires an active role",
+      [
+        {
+          path: "roleIds",
+          message: "a published organisation requires an active role",
+        },
+      ],
+    );
+  }
+
   private async toDetail(
     row: Organisation,
     tx?: FilesTx,
@@ -509,4 +660,159 @@ export class OrganisationsService {
 /** EARS-1 — an empty description clears it; absent/null stays null. */
 function emptyToNull(value: string | null | undefined): string | null {
   return value ? value : null;
+}
+
+/** §5.3: a stale target version on retire/restore is a stale confirmation. */
+function staleImpact(): TaxonomyError {
+  return new TaxonomyError(
+    "LIFECYCLE_IMPACT_STALE",
+    "the organisation changed since the preview; reload the preview and confirm again",
+  );
+}
+
+/** `draft | published → retire`, `retired → restore` (012-design §2.1). */
+function assertTransitionApplies(
+  status: Organisation["status"],
+  transition: TaxonomyLifecycleTransition,
+): void {
+  if ((status === "retired") === (transition === "restore")) return;
+  throw new TaxonomyError(
+    "INVALID_TRANSITION",
+    transition === "retire"
+      ? "this organisation is already retired"
+      : "this organisation is not retired, so there is nothing to restore",
+  );
+}
+
+/**
+ * 032 EARS-7 — what the operator is SHOWN: every currently public row that
+ * names the organisation and will stop naming it. A draft, and an organisation
+ * whose name rule is off (EARS-5), are named nowhere, and a restore returns a
+ * `draft`, so all three truthfully list nothing. Its own row is listed only
+ * while it has a page (EARS-33). Event links come last: they run to dozens and
+ * would push every other row out of sight.
+ */
+function affectedRows(
+  organisation: Organisation,
+  transition: TaxonomyLifecycleTransition,
+  incident: OrganisationIncident,
+): LifecycleImpactRow[] {
+  if (
+    transition !== "retire" ||
+    organisation.status !== "published" ||
+    !organisation.publicNameVisible
+  ) {
+    return [];
+  }
+  const { title } = organisation;
+  const link = { slug: null, status: "active" } as const;
+  const published = { status: "published" } as const;
+  // A lesson can hold several steps of the organisation; it is one row.
+  const lessons = new Map(
+    incident.steps
+      .filter(
+        (step) =>
+          !step.removed &&
+          step.lesson.state === "published" &&
+          step.course.state === "published",
+      )
+      .map(({ lesson }) => [lesson.id, lesson]),
+  );
+  return [
+    ...(organisation.catalogueHidden
+      ? []
+      : [
+          {
+            kind: "partner" as const,
+            id: organisation.id,
+            title,
+            slug: organisation.slug,
+            ...published,
+          },
+        ]),
+    ...incident.projects
+      .filter((row) => row.status === "active" && row.project.public)
+      .map((row) => ({
+        kind: "project↔partner" as const,
+        id: row.relationId,
+        title: `«${row.project.title} — ${title}»`,
+        ...link,
+      })),
+    ...incident.courses
+      .filter((row) => row.state === "published")
+      .map((row) => ({
+        kind: "course" as const,
+        id: row.id,
+        title: row.title,
+        slug: row.slug,
+        ...published,
+      })),
+    ...[...lessons.values()].map((lesson) => ({
+      kind: "lesson" as const,
+      id: lesson.id,
+      title: lesson.title,
+      slug: null,
+      ...published,
+    })),
+    ...incident.materials
+      .filter((row) => row.public)
+      .map((row) => ({
+        kind: "material" as const,
+        id: row.id,
+        title: row.title,
+        slug: row.slug,
+        ...published,
+      })),
+    ...incident.events
+      .filter((row) => row.status === "active" && isPublicEvent(row.event))
+      .map((row) => ({
+        kind: "event↔partner" as const,
+        id: row.relationId,
+        title: `«${row.event.title} — ${title}»`,
+        ...link,
+      })),
+  ];
+}
+
+/** The canonical fingerprint input (§3.1) — EVERY incident row, hidden ones included. */
+function fingerprintTuples(
+  incident: OrganisationIncident,
+): LifecycleImpactTuple[] {
+  return [
+    ...incident.projects.map((row) => ({
+      kind: "project_organisations",
+      id: row.relationId,
+      version: row.version,
+      state: row.status,
+      eligibility: `${row.project.id}:${row.project.public}`,
+    })),
+    ...incident.events.map((row) => ({
+      kind: "event_organisations",
+      id: row.relationId,
+      version: row.version,
+      state: row.status,
+      eligibility: `${row.event.id}:${row.event.recordStatus}:${row.event.state}:${row.event.cancelledFrom ?? ""}`,
+    })),
+    ...incident.courses.map((row) => ({
+      kind: "learning_courses",
+      id: row.id,
+      version: row.version,
+      state: row.state,
+      eligibility: "own-state",
+    })),
+    ...incident.steps.map((row) => ({
+      kind: "learning_steps",
+      id: row.id,
+      version: row.version,
+      state: row.removed ? "removed" : "active",
+      eligibility: `${row.lesson.id}:${row.lesson.state}:${row.course.id}:${row.course.state}`,
+    })),
+    ...incident.materials.map((row) => ({
+      kind: "materials",
+      id: row.id,
+      version: row.version,
+      state: "retained",
+      eligibility: String(row.public),
+    })),
+  ];
 }

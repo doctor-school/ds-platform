@@ -6,6 +6,7 @@ import {
   materialRefusedFields,
   narrowRefusal,
   curatedProjects,
+  organisationRoleHolders,
   outputKindHolders,
   publishBlockers,
   refusedFields,
@@ -188,9 +189,9 @@ describe("taxonomyErrorKey — 012 EARS-6 relationship codes (#1288)", () => {
     expect(
       taxonomyErrorKey(
         { errorCode: "LIFECYCLE_IMPACT_STALE" },
-        "organisations.errors.updateFailed",
+        "materials.errors.updateFailed",
       ),
-    ).toBe("organisations.errors.updateFailed");
+    ).toBe("materials.errors.updateFailed");
   });
 
   it("EARS-6: every dialog copy key the panel renders exists in ru.json", () => {
@@ -482,7 +483,10 @@ describe("030 project container refusals", () => {
       { id: "p-1", title: "Школа кардиологии" },
       { id: "p-2", title: "Клуб ревматологов" },
     ]);
-    const key = taxonomyErrorKey(error, "projectOutputKinds.errors.retireFailed");
+    const key = taxonomyErrorKey(
+      error,
+      "projectOutputKinds.errors.retireFailed",
+    );
     expect(key).toBe("projectOutputKinds.errors.inUse");
     expect(lookup(key)).toEqual(expect.any(String));
     expect(outputKindHolders(new Error("network"))).toEqual([]);
@@ -610,6 +614,106 @@ describe("taxonomyErrorKey — 012 EARS-13/14 expert retire/restore (#1295, #129
       "errors.impactLoadFailed",
     ]) {
       expect(typeof lookup(`experts.${key}`), key).toBe("string");
+    }
+  });
+});
+
+describe("032 EARS-4, 6, 7, 8 — the organisation and role lifecycle (#3493)", () => {
+  it("032 EARS-4: a refused role retire lists the holding organisations by id and title", () => {
+    const error = {
+      message: "x",
+      statusCode: 409,
+      errorCode: "ORGANISATION_ROLE_IN_USE",
+      fieldErrors: [
+        { path: "organisations.o-1", message: "Фарма Плюс" },
+        { path: "organisations.o-2", message: "ЦИТО" },
+      ],
+    };
+    expect(organisationRoleHolders(error)).toEqual([
+      { id: "o-1", title: "Фарма Плюс" },
+      { id: "o-2", title: "ЦИТО" },
+    ]);
+    const key = taxonomyErrorKey(
+      error,
+      "organisationRoles.errors.retireFailed",
+    );
+    expect(key).toBe("organisationRoles.errors.inUse");
+    expect(lookup(key)).toEqual(expect.any(String));
+    expect(organisationRoleHolders(new Error("network"))).toEqual([]);
+    expect(
+      organisationRoleHolders({ ...error, errorCode: "OUTPUT_KIND_IN_USE" }),
+    ).toEqual([]);
+  });
+
+  it("032 EARS-6: a refused publish names the roles, and each way it is shown is a shipped sentence", () => {
+    const error = {
+      message: "x",
+      statusCode: 409,
+      errorCode: "PUBLISH_REQUIREMENTS_NOT_MET",
+      fieldErrors: [{ path: "roleIds", message: "x" }],
+    };
+    expect(publishBlockers(error)).toEqual(["roleIds"]);
+    for (const key of [
+      taxonomyErrorKey(error, "organisations.errors.publishFailed"),
+      "organisations.publish.blockersTitle",
+      "organisations.publish.blockers.roleIds",
+      "organisations.publish.blockerTabs.roleIds",
+      "organisations.publish.fieldErrors.roleIds",
+    ]) {
+      expect(lookup(key), key).toEqual(expect.any(String));
+    }
+  });
+
+  it("032 EARS-4, EARS-7, EARS-8: every code a transition can answer reaches its own shipped sentence", () => {
+    for (const [ns, codes] of [
+      [
+        "organisations",
+        [
+          ["INVALID_TRANSITION", "invalidTransition"],
+          ["LIFECYCLE_IMPACT_STALE", "impactStale"],
+          ["LIFECYCLE_IMPACT_REQUIRED", "impactRequired"],
+          ["RESOURCE_NOT_FOUND", "notFound"],
+          ["PRECONDITION_FAILED", "stale"],
+        ],
+      ],
+      [
+        "organisationRoles",
+        [
+          ["INVALID_TRANSITION", "invalidTransition"],
+          ["RESOURCE_NOT_FOUND", "notFound"],
+          ["PRECONDITION_FAILED", "stale"],
+        ],
+      ],
+    ] as const) {
+      for (const [code, suffix] of codes) {
+        const key = taxonomyErrorKey(
+          { errorCode: code },
+          `${ns}.errors.transitionFailed`,
+        );
+        expect(key).toBe(`${ns}.errors.${suffix}`);
+        expect(lookup(key), key).toEqual(expect.any(String));
+      }
+    }
+  });
+
+  it("032 EARS-7, EARS-8: every copy key the organisation's dialog reads exists", () => {
+    for (const key of [
+      ...["retire", "retireDraft", "retireNameHidden", "restore"].flatMap(
+        (variant) => [`confirm.${variant}Title`, `confirm.${variant}Body`],
+      ),
+      "confirm.affectedTitle",
+      "confirm.affectedNone",
+      "action.retire",
+      "action.restore",
+      "toast.retired",
+      "toast.retiredDraft",
+      "toast.restored",
+      "rowStatuses.published",
+      "rowStatuses.active",
+      "errors.transitionFailed",
+      "errors.impactLoadFailed",
+    ]) {
+      expect(lookup(`organisations.${key}`), key).toEqual(expect.any(String));
     }
   });
 });

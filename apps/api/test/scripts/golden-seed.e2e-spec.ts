@@ -645,13 +645,15 @@ describe("golden seed project results (030 EARS-17)", () => {
   it("4606: links every seeded portrait and logo to its file, also where the database already held the key, and a re-seed changes nothing", async () => {
     await db
       .transaction(async (tx) => {
-        // A key the migration backfilled: its own id, no size, no checksum.
-        const backfilled = randomUUID();
+        // A row an earlier seed did not make: another id, other bytes.
+        const existing = randomUUID();
         await tx.insert(files).values({
-          id: backfilled,
+          id: existing,
           storageKey: expertPhotoKey(1),
           kind: "expert_photo",
           mimeType: "image/webp",
+          sizeBytes: 1,
+          checksum: "0".repeat(64),
         });
         const links = async () => ({
           portraits: await tx
@@ -703,7 +705,7 @@ describe("golden seed project results (030 EARS-17)", () => {
         }
         expect(
           seeded.portraits.find((row) => row.key === expertPhotoKey(1))?.fileId,
-        ).toBe(backfilled);
+        ).toBe(existing);
 
         await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
         expect(await links()).toEqual(seeded);

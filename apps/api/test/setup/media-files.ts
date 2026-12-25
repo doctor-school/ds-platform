@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import type pg from "pg";
 import type { StoredFile } from "@ds/db";
 
 /**
  * The id of the `files` row of `key`, for a fixture that links a picture with
  * raw SQL. One key gives one row, so a fixture with a fixed key can run again.
+ * No object is stored; the row describes the bytes of the key itself.
  */
 export async function mediaFile(
   db: Pick<pg.Pool | pg.PoolClient, "query">,
@@ -11,9 +13,15 @@ export async function mediaFile(
   key: string,
 ): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO files (storage_key, kind, mime_type) VALUES ($1, $2, 'image/webp')
+    `INSERT INTO files (storage_key, kind, mime_type, size_bytes, checksum)
+     VALUES ($1, $2, 'image/webp', $3, $4)
      ON CONFLICT (storage_key) DO UPDATE SET kind = excluded.kind RETURNING id`,
-    [key, kind],
+    [
+      key,
+      kind,
+      Buffer.byteLength(key),
+      createHash("sha256").update(key).digest("hex"),
+    ],
   );
   return rows[0]!.id;
 }

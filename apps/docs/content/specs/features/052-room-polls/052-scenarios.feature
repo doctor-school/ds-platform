@@ -104,7 +104,7 @@ Feature: 052 — Polls in the broadcast room
     When the director opens the poll
     Then the opening is refused with the message that polls open only during the broadcast
 
-  @rule @EARS-2
+  @rule @EARS-2 @proof:api
   Scenario: Opening again gives more time and keeps the votes
     Given a closed poll with votes
     When the director opens it again
@@ -130,7 +130,7 @@ Feature: 052 — Polls in the broadcast room
     When both press «Закрыть»
     Then both see the poll closed and the audit shows one closing
 
-  @rule @EARS-6
+  @rule @EARS-6 @proof:api @proof:unit
   Scenario: Two tabs give one vote
     Given a doctor has the room open in two tabs with an open poll
     When the doctor votes for one option in the first tab
@@ -150,20 +150,20 @@ Feature: 052 — Polls in the broadcast room
     When a vote that was on its way reaches the poll
     Then it is refused with the answer that the poll is closed
 
-  @rule @EARS-6
+  @rule @EARS-6 @proof:unit
   Scenario: An older read does not take the vote away
     Given a read of the poll started before a doctor's vote
     When its answer comes after the vote was accepted
     Then the room still shows the doctor's vote and the results
 
-  @rule @EARS-8
+  @rule @EARS-8 @proof:api @proof:app-e2e
   Scenario: Percents of a poll with several answers are of voters
     Given a poll with several answers allowed
     And two doctors voted, one for options A and B and the other for A
     Then option A shows 100% and option B shows 50%
     And the room says that percents are of voters
 
-  @rule @EARS-8 @EARS-12
+  @rule @EARS-8 @EARS-12 @proof:api
   Scenario Outline: The number of voters follows the number of participants
     Given an event where «Показывать зрителям число участников» is <setting>
     When a doctor votes and the results are sent to the room
@@ -175,12 +175,12 @@ Feature: 052 — Polls in the broadcast room
       | off     | without         |
       | on      | with            |
 
-  @rule @EARS-8
+  @rule @EARS-8 @proof:app-e2e @proof:unit
   Scenario: A closed poll that nobody answered
     Given a poll closed without a single vote
     Then the room says «Ответов нет»
 
-  @rule @EARS-11
+  @rule @EARS-11 @proof:app-e2e
   Scenario: A poll does not interrupt typing in the chat
     Given a doctor is typing a message in the chat
     When the director opens a poll

@@ -167,6 +167,8 @@ export const LIVE_TIERS = Object.freeze([
       "e2e/stage-congress-review.spec.ts",
       "e2e/stage-recording-publish.spec.ts",
       "e2e/stage-feed-post-visibility.spec.ts",
+      // 052 V-7, V-8 (#5026): a poll in the broadcast room of each storefront (D22, A12).
+      "e2e/stage-room-poll.spec.ts",
       // 024 V-20 (#4517): staff compose and publish an interactive series (S6).
       "e2e/learning-series.spec.ts",
     ],

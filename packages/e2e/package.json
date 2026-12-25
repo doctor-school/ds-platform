@@ -31,6 +31,7 @@
     "./canvas-slots": "./lib/rendered-slots.ts",
     "./canvas-runtime": "./lib/canvas-runtime.ts",
     "./expert-page": "./lib/expert-page.ts",
+    "./live-room": "./lib/live-room.ts",
     "./expert-portrait": "./lib/expert-portrait.ts",
     "./lesson-video": "./lib/lesson-video.ts",
     "./page-ready": "./lib/page-ready.ts",

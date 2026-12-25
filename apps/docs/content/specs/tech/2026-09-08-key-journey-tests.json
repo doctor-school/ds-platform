@@ -89,6 +89,10 @@
       "status": "FULL",
       "gap": null
     },
+    "D22": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -130,6 +134,10 @@
       "gap": null
     },
     "A11": {
+      "status": "FULL",
+      "gap": null
+    },
+    "A12": {
       "status": "FULL",
       "gap": null
     },
@@ -2590,6 +2598,39 @@
         [
           "032 the links from a project to its partners over the real API",
           "032 EARS-24, 030 EARS-11 @journey: anywhere on a card opens the project, the partner's name opens the partner"
+        ]
+      ]
+    },
+    {
+      "rows": ["D22"],
+      "leg": "live/admin/event-lifecycle",
+      "file": "stage-room-poll.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "052 EARS-1, EARS-2, EARS-4, EARS-5, EARS-6, EARS-8, EARS-12: staff run a poll and a doctor in the room on doctor.school answers it"
+        ]
+      ]
+    },
+    {
+      "rows": ["A12"],
+      "leg": "live/admin/event-lifecycle",
+      "file": "stage-room-poll.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "052 EARS-1, EARS-2, EARS-4, EARS-5, EARS-6, EARS-8, EARS-12: staff run a poll and a viewer in the room on the Academy answers it"
+        ]
+      ]
+    },
+    {
+      "rows": ["D22", "A12"],
+      "leg": "live/admin/event-lifecycle",
+      "file": "stage-room-poll.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "052 EARS-5: a viewer who comes late finds the open poll with the time left and votes, on doctor.school and on the Academy"
         ]
       ]
     }

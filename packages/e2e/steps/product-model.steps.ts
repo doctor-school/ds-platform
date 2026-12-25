@@ -842,6 +842,9 @@ Then(
 
 // ── Gestures ─────────────────────────────────────────────────────────────────
 
+/** Measured values for the message of a check that fails. */
+const told = (values: unknown) => JSON.stringify(values);
+
 /** A clear place of the scene and the name of a place: a gesture on each. */
 async function overModelAndName(
   world: object,
@@ -865,13 +868,19 @@ async function overModelAndName(
       ),
     points,
   );
-  expect(under).toEqual(["scene", "practice"]);
+  expect(under, `under the points ${told(points)}`).toEqual([
+    "scene",
+    "practice",
+  ]);
   for (const point of points) {
     // Each starts from the same turn and size: a new view resets both.
     await choice(page, SWITCH_COPY.case).click();
     await choice(page, SWITCH_COPY.whole).click();
     await expectWhole(page);
-    expect(await scrollOf(page)).toBe(0);
+    expect(
+      await scrollOf(page),
+      `the scroll before the gesture from ${told(point)}`,
+    ).toBe(0);
     const start = await placeOffsets(page);
     await gesture(point);
     await expectSettled(page);
@@ -886,16 +895,26 @@ async function overModelAndName(
 
 function eachGesture(
   world: object,
-  check: (before: string, after: string, scrollY: number) => void,
+  check: (
+    before: string,
+    after: string,
+    scrollY: number,
+    measured: string,
+  ) => void,
 ): void {
   const taken = modelOf(world).gesture!;
   expect(taken).toHaveLength(4);
-  for (let index = 0; index < taken.length; index += 2)
+  for (let index = 0; index < taken.length; index += 2) {
+    const before = taken[index]!.offsets;
+    const { offsets: after, scrollY } = taken[index + 1]!;
+    const over = index === 0 ? "scene" : "name";
     check(
-      taken[index]!.offsets,
-      taken[index + 1]!.offsets,
-      taken[index + 1]!.scrollY,
+      before,
+      after,
+      scrollY,
+      `the gesture over the ${over}: ${told({ scrollY, before, after })}`,
     );
+  }
 }
 
 const scrolled = (page: Page) => () => scrollOf(page);
@@ -913,9 +932,9 @@ When(
 );
 
 Then("the page scrolls and the model keeps its size", async ({ world }) => {
-  eachGesture(world, (before, after, scrollY) => {
-    expect(scrollY).toBeGreaterThan(0);
-    expect(after).toBe(before);
+  eachGesture(world, (before, after, scrollY, measured) => {
+    expect(scrollY, measured).toBeGreaterThan(0);
+    expect(after, measured).toBe(before);
   });
 });
 
@@ -935,9 +954,9 @@ When(
 );
 
 Then("the model is zoomed and the page does not scroll", async ({ world }) => {
-  eachGesture(world, (before, after, scrollY) => {
-    expect(scrollY).toBe(0);
-    expect(spread(after)).toBeGreaterThan(spread(before) * 1.1);
+  eachGesture(world, (before, after, scrollY, measured) => {
+    expect(scrollY, measured).toBe(0);
+    expect(spread(after), measured).toBeGreaterThan(spread(before) * 1.1);
   });
   expect(
     await modelOf(world).page.evaluate(() => window.visualViewport!.scale),
@@ -968,9 +987,9 @@ When(
 Then(
   "the model is turned, the page does not scroll and no card is open",
   async ({ world }) => {
-    eachGesture(world, (before, after, scrollY) => {
-      expect(scrollY).toBe(0);
-      expect(after).not.toBe(before);
+    eachGesture(world, (before, after, scrollY, measured) => {
+      expect(scrollY, measured).toBe(0);
+      expect(after, measured).not.toBe(before);
     });
     await expectWhole(modelOf(world).page);
   },

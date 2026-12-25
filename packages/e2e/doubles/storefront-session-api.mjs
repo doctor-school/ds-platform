@@ -7,7 +7,8 @@
 // on request, the published-experts read `GET /v1/public/experts` of the home
 // and of the experts catalogue; and the reads of one expert page (031) and of
 // two partner pages and of the partners catalogue (032), each of which a spec can
-// make fail; and, on request, the list of the projects catalogue (030).
+// make fail; and, on request, the list of the projects catalogue (030); and the
+// reads of one live room (052).
 //
 // Three values of the session cookie stand for one that is not good: `ended`
 // (every read answers 401), `no-role` (the session is valid, and the signed-in
@@ -21,6 +22,7 @@
 // Env: STOREFRONT_SESSION_DOUBLE_PORT (listen port).
 import { createServer } from "node:http";
 
+import { liveRoomAnswer } from "./live-room.mjs";
 import { EXPERT_READS, publicExpertAnswer } from "./public-expert.mjs";
 
 const PORT = Number(process.env.STOREFRONT_SESSION_DOUBLE_PORT ?? 3218);
@@ -307,6 +309,8 @@ createServer((req, res) => {
     const answer = home ? (expertsEmpty ? CATALOGUE.empty : null) : catalogue;
     if (answer) return json(res, 200, answer);
   }
+  const room = liveRoomAnswer(req.method, url.pathname);
+  if (room) return json(res, ...room);
   const expert = publicExpertAnswer(req.method, url.pathname);
   if (expert) return json(res, ...expert);
   const partnerFailing = PARTNER_FAILS.exec(url.pathname);

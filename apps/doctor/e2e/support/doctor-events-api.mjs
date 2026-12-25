@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 
+import { liveRoomAnswer } from "../../../../packages/e2e/doubles/live-room.mjs";
 import { publicExpertAnswer } from "../../../../packages/e2e/doubles/public-expert.mjs";
 
 /**
@@ -758,6 +759,10 @@ const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
 
   if (url.pathname === "/health") return json(response, 200, { ok: true });
+
+  // 052 — the server reads of the live room, the double both storefronts share.
+  const room = liveRoomAnswer(request.method, url.pathname);
+  if (room) return json(response, ...room);
 
   // Test-only control: flip the live scenario mid-run so a spec can prove the
   // block clears itself on the next read rather than on a reload.

@@ -125,6 +125,8 @@ const OWN_CONFIG_SPECS = [
   /storefront-entry\.e2e\.spec\.ts/,
   /storefront-entry-refusal\.e2e\.spec\.ts/,
   /refusal-canvas-structure\.e2e\.spec\.ts/,
+  // 052 V-11: the live room over the CI tier's session double.
+  /[\\/]room-poll\.e2e\.spec\.ts$/,
   /webinar-archive\.spec\.ts/,
 ];
 

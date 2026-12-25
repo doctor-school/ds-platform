@@ -38,7 +38,7 @@ env:
 #
 #   core                   setup+lint+types+unit+build+api-build-smoke+
 #                          docs-build+tokens-fresh+endpoint-authz   (BLOCK)
-#   api-e2e                unchanged                                (BLOCK)
+#   api-e2e                the api test tier, split into parts (#5085)  (BLOCK)
 #   playwright-axe / playwright-axe-portal /
 #   playwright-axe-doctor / playwright-axe-login
 #                          unchanged                                (BLOCK)

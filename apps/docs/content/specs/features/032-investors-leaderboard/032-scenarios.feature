@@ -189,13 +189,13 @@ Feature: 032 — Organization registry, partners catalogue and partner page
       When the administrator switches it off and saves
       Then the partner page of "Фарма Плюс" opens at the same address
 
-    @EARS-24 @EARS-33 @EARS-34 @rule
+    @EARS-24 @EARS-33 @EARS-34 @rule @proof:app-e2e
     Scenario: A partner hidden from the catalogue is named without a link
       Given "Фарма Плюс" is hidden from the partners catalogue and is a partner of an event
       When a signed-in visitor opens the project "Школа кардиологии" and the event page
       Then both name "Фарма Плюс" in plain text
 
-    @EARS-34 @rule
+    @EARS-34 @rule @proof:app-e2e
     Scenario: A signed-in visitor opens a partner from an event page
       Given "Фарма Плюс" is a partner of an event
       And the visitor is signed in

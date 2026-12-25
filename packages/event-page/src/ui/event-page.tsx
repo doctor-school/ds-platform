@@ -567,19 +567,20 @@ export async function EventPage({
               {COPY.page.sponsorEyebrow}
             </div>
             <div className="mt-2 text-base font-bold text-foreground">
-              {partners.map(({ label, slug }, i) => (
-                <Fragment key={i}>
-                  {i > 0 ? " · " : null}
-                  {/* Inline, so the line breaks where the plain text does. */}
-                  {config.partnerPages && slug ? (
-                    <Link href={partnerPath(slug)} tone="name">
-                      {label}
-                    </Link>
-                  ) : (
-                    label
-                  )}
-                </Fragment>
-              ))}
+              {config.partnerPages
+                ? partners.map(({ label, slug }, i) => (
+                    <Fragment key={i}>
+                      {i > 0 ? " · " : null}
+                      {slug ? (
+                        <Link href={partnerPath(slug)} tone="name">
+                          {label}
+                        </Link>
+                      ) : (
+                        label
+                      )}
+                    </Fragment>
+                  ))
+                : partners.map(({ label }) => label).join(" · ")}
             </div>
           </div>
         ) : null}

@@ -56,7 +56,7 @@ beforeEach(() => {
   registerForEvent.mockReset().mockResolvedValue(undefined);
   push.mockReset();
   refresh.mockReset();
-  login.mockReset().mockResolvedValue(undefined);
+  login.mockReset().mockResolvedValue({ status: "redirect", url: "/" });
   requestOtp.mockReset().mockResolvedValue(undefined);
   loginWithOtp.mockReset().mockResolvedValue(undefined);
 });

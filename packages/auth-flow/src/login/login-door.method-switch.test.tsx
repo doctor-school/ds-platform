@@ -89,7 +89,7 @@ function renderDoor() {
 beforeEach(() => {
   push.mockClear();
   refresh.mockClear();
-  login.mockClear().mockResolvedValue(undefined);
+  login.mockClear().mockResolvedValue({ status: "redirect", url: "/" });
   requestOtp.mockClear().mockResolvedValue(undefined);
   loginWithOtp.mockClear().mockResolvedValue({});
   captchaProps = undefined;

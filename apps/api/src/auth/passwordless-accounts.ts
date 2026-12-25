@@ -14,10 +14,7 @@ import {
 } from "../audit/audit-context.tx.js";
 import { isUniqueViolation } from "../database/unique-violation.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import {
-  GENERIC_FAILURE,
-  GENERIC_UNAVAILABLE,
-} from "./auth.service.js";
+import { GENERIC_FAILURE, GENERIC_UNAVAILABLE } from "./auth.service.js";
 import {
   DOCTOR_GUEST_ROLE,
   IDP_CLIENT,
@@ -333,12 +330,16 @@ export class PasswordlessAccounts {
         // IdP↔mirror divergence: the IdP knows the address, the mirror does not.
         // Insert the missing row rather than refuse — refusing would make the
         // congress intake permanently unavailable to exactly the accounts the
-        // EARS-19 reconciliation sweep exists to heal.
+        // EARS-19 reconciliation sweep exists to heal. The row says whether the
+        // e-mail is confirmed as the sweep's row would: the sync never writes a
+        // confirmation on a row that exists (003 EARS-41).
+        const known = await this.idp.getUser(sub);
         const [row] = await tx
           .insert(users)
           .values({
             zitadelSub: sub,
             email: input.email,
+            emailVerified: known?.emailVerified ?? false,
             role: "doctor_guest",
             displayName: passwordlessDisplayName(input),
           })

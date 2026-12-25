@@ -357,7 +357,7 @@ describe("LessonCompositionScreen", () => {
       }),
     );
     expect(await screen.findByTestId("lesson-read-only")).toHaveTextContent(
-      "Урок опубликован, его шаги не меняются. Чтобы изменить шаги, снимите урок с публикации.",
+      "Урок опубликован: его шаги и тест досрочной сдачи не меняются. Чтобы изменить их, снимите урок с публикации.",
     );
     expect(
       screen.getByRole("button", { name: "Снять с публикации" }),
@@ -380,7 +380,7 @@ describe("LessonCompositionScreen", () => {
     await screen.findByTestId("step-row-1");
     fireEvent.click(within(row(1)).getByRole("button", { name: /Удалить/ }));
     expect(await screen.findByTestId("write-refusal")).toHaveTextContent(
-      "Урок опубликован, его шаги не меняются. Чтобы изменить шаги, снимите урок с публикации.",
+      "Урок опубликован: его шаги и тест досрочной сдачи не меняются. Чтобы изменить их, снимите урок с публикации.",
     );
   });
 

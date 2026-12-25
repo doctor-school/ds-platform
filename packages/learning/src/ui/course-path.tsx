@@ -269,11 +269,13 @@ export function CoursePath({
   const nodes = view ? view.sections.flatMap((sec) => sec.nodes) : [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  // Canvas `defaultSel`: the lesson just tested out of; «Вы здесь» while in progress, the document once
+  const [openedAt] = useState(() => now ?? Date.now());
+  // Canvas `defaultSel`: the lesson just tested out of, or the one whose test-out is paused as the path opens; «Вы здесь» while in progress, the document once
   // completed (a course without one has no such node), else the first step.
   const selected =
     nodes.find((n) => n.id === selectedId) ??
     (testedOutLessonId ? nodes.find((n) => n.firstOfLesson && n.lessonId === testedOutLessonId) : undefined) ??
+    pausedTestOut(nodes, openedAt) ??
     nodes.find((n) => n.here) ??
     (view?.phase === "completed" ? nodes.find((n) => n.kind === "doc") : undefined) ??
     nodes[0] ??
@@ -668,10 +670,16 @@ export function CoursePath({
   );
 }
 
+/** 024 EARS-20 — the failed test-out whose pause ends after `at`; of several, the one that ends last. */
+const pausedTestOut = (nodes: readonly PathNode[], at: number): PathNode | undefined =>
+  nodes
+    .filter((n) => n.testOut?.lastResult && n.testOut.nextAt && Date.parse(n.testOut.nextAt) > at)
+    .sort((a, b) => Date.parse(b.testOut!.nextAt!) - Date.parse(a.testOut!.nextAt!))[0];
+
 /**
  * 024 EARS-20 — the result of a test-out above the path (canvas `toBannerPass`,
  * `toBannerFail`): a pass on the way back from the test, a fail WHILE its pause
- * lasts — of several, the one whose pause ends last.
+ * lasts.
  */
 function TestOutBand({
   nodes,
@@ -684,9 +692,7 @@ function TestOutBand({
   here: number | null;
   now: number | undefined;
 }) {
-  const failed = nodes
-    .filter((n) => n.testOut?.nextAt && n.testOut.lastResult)
-    .sort((a, b) => Date.parse(b.testOut!.nextAt!) - Date.parse(a.testOut!.nextAt!))[0];
+  const failed = pausedTestOut(nodes, 0);
   const paused = usePause(failed?.testOut?.nextAt, now);
   const passed = passedLessonId ? nodes.find((n) => n.testedOut && n.lessonId === passedLessonId) : undefined;
   let band: React.ReactNode = null;
@@ -943,9 +949,9 @@ function SnakeNode({
             {paused === null ? T.passedBadge : T.nodePaused(paused)}
           </span>
         ) : node.testOut ? (
-          <span className={cn("shrink-0 text-xs", right ? "text-left" : "text-right")}>
+          <span className="shrink-0 text-xs">
             <Link asChild variant="inline" weight="strong">
-              <button type="button" onClick={onSelect}>
+              <button type="button" onClick={onSelect} className={right ? "text-left" : "text-right"}>
                 {T.nodeLink}
               </button>
             </Link>

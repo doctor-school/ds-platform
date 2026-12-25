@@ -76,7 +76,8 @@ describe("024 EARS-20 — the test-out on the course path", () => {
         "Досрочная сдача урока 3 не засчитана: 60 % при пороге 80 %. Следующая попытка — через 60 минут; продолжайте с урока 2.",
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Урок 3, шаг 1/ }));
+    // The canvas opens the path on the paused lesson; the pause's end keeps the selection.
+    expect(screen.getByRole("button", { name: /Урок 3, шаг 1/ })).toHaveAttribute("aria-pressed", "true");
     expect(summary().getByText("Досрочная сдача не засчитана: 60 % при пороге 80 %.")).toBeInTheDocument();
     expect(summary().getByRole("alert")).toHaveTextContent("Следующая попытка досрочной сдачи — через 60 минут.");
     expect(summary().getByRole("link", { name: "Продолжить — урок 2" })).toHaveAttribute("href", `/courses/kardio/steps/${ID.s2}`);

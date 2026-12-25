@@ -292,7 +292,7 @@ test("024 EARS-28 / EARS-29 — a staff member composes a lesson, publishes it a
   // A published lesson is read-only (EARS-4): no add form, no step controls,
   // the reason in words, and the API refuses a step write.
   await expect(page.getByTestId("lesson-read-only")).toContainText(
-    "Урок опубликован, его шаги не меняются. Чтобы изменить шаги, снимите урок с публикации.",
+    "Урок опубликован: его шаги и тест досрочной сдачи не меняются. Чтобы изменить их, снимите урок с публикации.",
   );
   await expect(page.getByTestId("add-step-form")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Сохранить источник" })).toHaveCount(0);

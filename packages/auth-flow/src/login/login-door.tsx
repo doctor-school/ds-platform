@@ -60,7 +60,8 @@ import { renderDoorLink } from "../sign-in-host/door-link";
  * On success the BFF sets the `__Host-ds_session` cookie and the door routes to
  * the carried target or the landing; no token ever touches this client (003
  * EARS-8). Two journeys live here: password sign-in (003 EARS-5) and the
- * passwordless sign-in code (003 EARS-6 email / EARS-7 SMS).
+ * passwordless sign-in code (003 EARS-6 email / EARS-7 SMS). An accepted
+ * password on an unconfirmed address continues on the code step of the second.
  *
  * 005 EARS-2: a visitor carried in from an event's «Участвовать» CTA arrives with
  * a return target. On success — password or OTP — the carried registration
@@ -340,7 +341,15 @@ export function LoginDoor({
   async function finishLogin(values: LoginRequest, captchaToken?: string) {
     // Row 18: the captcha token travels as the `x-smartcaptcha-token` HEADER the
     // package sets, never as a body field — one carrier on both storefronts.
-    await authClient.login(values, captchaToken);
+    const answer = await authClient.login(values, captchaToken);
+    if (answer.status === "otp_sent") {
+      // 003 EARS-5 (amended) — the password is right, the address is not
+      // confirmed yet: the answer already sent the code, so the door continues
+      // on the code step exactly as after a requested one.
+      setSentIdentifier(answer.identifier);
+      setResendNonce(0);
+      return;
+    }
     // The BFF set the `__Host-` cookie; the session shell reads it server-side.
     // 005 EARS-2: with a carried context the session now exists, so the carried
     // registration completes and the visitor lands back on that event page;

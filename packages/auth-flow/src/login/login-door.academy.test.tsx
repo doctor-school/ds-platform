@@ -72,7 +72,10 @@ let resolveLogin: (() => void) | undefined;
 let resolveRequestOtp: (() => void) | undefined;
 const login = vi.fn(
   (_body: unknown, _captchaToken?: string) =>
-    new Promise<void>((resolve) => (resolveLogin = resolve)),
+    new Promise<unknown>(
+      (resolve) =>
+        (resolveLogin = () => resolve({ status: "redirect", url: "/" })),
+    ),
 );
 const requestOtp = vi.fn(
   (_body: unknown, _captchaToken?: string) =>

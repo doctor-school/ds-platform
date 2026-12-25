@@ -10,7 +10,7 @@ import { mediaFile } from "../setup/media-files.js";
 
 // #4606 (ADR-0016 design §2.21) — the three migrations that turn the media keys
 // into `files` rows with links: 0110 makes them from the keys, 0111 keeps both
-// equal, 0112 drops the keys. Same harness as `organisations-migration.e2e-spec.ts`:
+// equal, 0113 drops the keys. Same harness as `organisations-migration.e2e-spec.ts`:
 // one transaction that is always rolled back rewinds the schema to its pre-0110
 // shape, seeds rows and executes the committed files.
 const statementsOf = (file: string) =>
@@ -23,10 +23,10 @@ const statementsOf = (file: string) =>
     );
 const MAKE_FILES = statementsOf("0110_4606_files.sql");
 const KEEP_EQUAL = statementsOf("0111_4606_forget_media_keys.sql");
-const DROP_KEYS = statementsOf("0112_4606_drop_old_media_keys.sql");
+const DROP_KEYS = statementsOf("0113_4606_drop_old_media_keys.sql");
 
 describe.skipIf(!process.env.DATABASE_URL)(
-  "4606 files migrations 0110–0112 (e2e)",
+  "4606 files migrations 0110–0113 (e2e)",
   () => {
     let pool: pg.Pool;
 
@@ -91,7 +91,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     }
 
-    /** A database as the release before 0112 has it: keys, links and triggers. */
+    /** A database as the release before 0113 has it: keys, links and triggers. */
     const beforeTheDrop = (body: (c: pg.PoolClient) => Promise<void>) =>
       inRewoundTransaction(async (c) => {
         await run(c, MAKE_FILES);
@@ -202,30 +202,32 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
 
-    it("4606: a file shall have a positive size and a sha-256 hex checksum", async () => {
+    it("4606: a file shall have a positive size and a sha-256 hex checksum, or neither", async () => {
       await beforeTheDrop(async (c) => {
         await run(c, DROP_KEYS);
         const sha = "a".repeat(64);
+        const insertFile = (size: number | null, checksum: string | null) =>
+          c.query(
+            `INSERT INTO "files" ("storage_key", "kind", "mime_type", "size_bytes", "checksum")
+             VALUES ($1, 'logo', 'image/webp', $2, $3)`,
+            [randomUUID(), size, checksum],
+          );
         for (const [size, checksum, refusal] of [
-          [10, null, /"checksum".*not-null/],
-          [null, sha, /"size_bytes".*not-null/],
+          [10, null, /files_size_and_checksum_together/],
+          [null, sha, /files_size_and_checksum_together/],
           [0, sha, /files_size_bytes_positive/],
           [10, "A".repeat(64), /files_checksum_sha256/],
         ] as const) {
           await c.query("SAVEPOINT attempt");
-          await expect(
-            c.query(
-              `INSERT INTO "files" ("storage_key", "kind", "mime_type", "size_bytes", "checksum")
-               VALUES ($1, 'logo', 'image/webp', $2, $3)`,
-              [randomUUID(), size, checksum],
-            ),
-          ).rejects.toThrow(refusal);
+          await expect(insertFile(size, checksum)).rejects.toThrow(refusal);
           await c.query("ROLLBACK TO SAVEPOINT attempt");
         }
+        await insertFile(null, null);
+        await insertFile(10, sha);
       });
     });
 
-    /** Each entity whose key 0112 drops, with a valid row of it. */
+    /** Each entity whose key 0113 drops, with a valid row of it. */
     const MEDIA = [
       ["experts", "photo_ref", "photo_file_id", "expert_photo", person],
       [
@@ -249,7 +251,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       c: pg.PoolClient,
       values: Record<string, unknown> = {},
     ): Promise<{ id: string; key: string }> {
-      const key = `m-0112/${randomUUID()}.webp`;
+      const key = `m-0113/${randomUUID()}.webp`;
       const row = {
         storage_key: key,
         kind: "logo",
@@ -283,7 +285,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     }
 
     it.each(MEDIA)(
-      "4606: 0112 shall refuse while a row of %s has a key without a link or with another file's",
+      "4606: 0113 shall refuse while a row of %s has a key without a link or with another file's",
       async (table, key, link, kind, row) => {
         await beforeTheDrop(async (c) => {
           const [own, other] = [
@@ -314,24 +316,35 @@ describe.skipIf(!process.env.DATABASE_URL)(
       },
     );
 
-    it("4606: 0112 shall refuse while a file it keeps has no size and checksum, and count those files", async () => {
+    it("4606: 0113 shall run with a linked file that has no size and checksum, and leave its row and link as they are", async () => {
       await beforeTheDrop(async (c) => {
-        const unread = { size_bytes: null, checksum: null };
-        const linked = await file(c, unread);
-        await insert(c, "organisations", {
+        // Its object was already lost when 0110 made the row from the old key.
+        const lost = await file(c, { size_bytes: null, checksum: null });
+        const owner = await insert(c, "organisations", {
           title: "Первая",
-          logo_file_id: linked.id,
+          logo_file_id: lost.id,
         });
-        await file(c, { ...unread, source_url: "https://cdn.example/a.png" });
-        // Goes anyway, so it does not count.
-        await file(c, unread);
-        await expect(run(c, DROP_KEYS)).rejects.toThrow(
-          /^2 files rows have no size and checksum/,
+        const row = () =>
+          c
+            .query(`SELECT * FROM "files" WHERE "id" = $1`, [lost.id])
+            .then(({ rows }) => rows);
+        const before = await row();
+        expect(before).toMatchObject([
+          { storage_key: lost.key, size_bytes: null, checksum: null },
+        ]);
+
+        await run(c, DROP_KEYS);
+
+        expect(await row()).toEqual(before);
+        const { rows: owners } = await c.query(
+          `SELECT "logo_file_id" FROM "organisations" WHERE "id" = $1`,
+          [owner],
         );
+        expect(owners).toEqual([{ logo_file_id: lost.id }]);
       });
     });
 
-    it("4606: 0112 shall delete the file rows without a link and without a source address, and leave their objects to the cleanup worker", async () => {
+    it("4606: 0113 shall delete the file rows without a link and without a source address, and leave their objects to the cleanup worker", async () => {
       await beforeTheDrop(async (c) => {
         const linked = new Map<string, string>();
         for (const [table, , link, kind, row] of MEDIA) {
@@ -344,8 +357,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
            VALUES ($1, $2, $3, $4)`,
           [
             randomUUID(),
-            `m-0112-${randomUUID()}`,
-            `m-0112-${randomUUID()}@ds.test`,
+            `m-0113-${randomUUID()}`,
+            `m-0113-${randomUUID()}@ds.test`,
             avatar.id,
           ],
         );
@@ -399,7 +412,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }>(
           `SELECT "id", "entity_kind"::text, "slot"::text, "object_key", "cdn_key",
                   "status"::text, "execution_state"::text
-             FROM "media_cleanup_jobs" WHERE "object_key" LIKE 'm-0112/%'`,
+             FROM "media_cleanup_jobs" WHERE "object_key" LIKE 'm-0113/%'`,
         );
         const pending = (
           key: string,
@@ -425,7 +438,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
 
-    it("4606: 0112 shall leave no trigger and no function of the old keys", async () => {
+    it("4606: 0113 shall leave no trigger and no function of the old keys", async () => {
       await beforeTheDrop(async (c) => {
         const left = () =>
           c

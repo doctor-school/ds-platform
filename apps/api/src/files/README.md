@@ -5,7 +5,9 @@ Spec: ADR-0016 design §2.21 (`apps/docs/content/adr/0016-core-domain-model-desi
 ## What it owns
 
 - The table `files` (`packages/db/src/schema/files.ts`): one row per object in
-  object storage — key, kind, content type, size, SHA-256, source address.
+  object storage — key, kind, content type, size, SHA-256, source address. Every
+  upload and import writes size and SHA-256; both are empty only when the object
+  was already lost when its row was made from an old key.
 - `FILE_LINKS`, the list of every column that links to a file:
   `users.avatar_file_id`, `experts.photo_file_id`, `organisations.logo_file_id`,
   `projects.cover_file_id`, `event_recordings.poster_file_id`.

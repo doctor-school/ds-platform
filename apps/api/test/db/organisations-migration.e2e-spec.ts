@@ -72,7 +72,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await c.query(
         `ALTER TABLE "organisations" DROP COLUMN "description", DROP COLUMN "public_name_visible", DROP COLUMN "public_logo_visible", DROP COLUMN "med_organisation_id"`,
       );
-      // Dropped by 0112 (#4606).
+      // Dropped by 0113 (#4606).
       await c.query(`ALTER TABLE "organisations" ADD COLUMN "logo_ref" text`);
       await c.query(`ALTER TABLE "organisations" RENAME TO "partners"`);
       for (const name of ORG_CONSTRAINTS) {

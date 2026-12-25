@@ -1,6 +1,6 @@
 -- #4606 (ADR-0016 design §2.21) — `experts.photo_ref`, `organisations.logo_ref` and
 -- `projects.cover_ref` go; the `*_file_id` links hold the same pictures. drizzle-kit
--- did not generate the drops: the snapshot of 0111 already has no such columns.
+-- did not generate the drops: the snapshots since 0111 already have no such columns.
 --
 -- A key that no link carries would be a picture lost with its column.
 DO $$
@@ -53,25 +53,10 @@ SELECT 'clear',
    SELECT 1 FROM "media_cleanup_jobs" j WHERE j."status" = 'active' AND j."object_key" = g."storage_key"
  );--> statement-breakpoint
 
--- SQL cannot read an object, so a missing size or checksum is settled by hand, never here.
-DO $$
-DECLARE
-  undescribed bigint;
-BEGIN
-  SELECT count(*) INTO undescribed FROM "files" WHERE "size_bytes" IS NULL OR "checksum" IS NULL;
-  IF undescribed > 0 THEN
-    RAISE EXCEPTION '% files rows have no size and checksum. The hourly pass of the previous release fills them, except where the object is missing or empty; settle those rows first.',
-      undescribed;
-  END IF;
-END $$;--> statement-breakpoint
-
 DROP TRIGGER "experts_photo_file_link" ON "experts";--> statement-breakpoint
 DROP TRIGGER "organisations_logo_file_link" ON "organisations";--> statement-breakpoint
 DROP TRIGGER "projects_cover_file_link" ON "projects";--> statement-breakpoint
 DROP FUNCTION "link_file_of_media_key"();--> statement-breakpoint
 ALTER TABLE "experts" DROP COLUMN "photo_ref";--> statement-breakpoint
 ALTER TABLE "organisations" DROP COLUMN "logo_ref";--> statement-breakpoint
-ALTER TABLE "projects" DROP COLUMN "cover_ref";--> statement-breakpoint
-ALTER TABLE "files" DROP CONSTRAINT "files_size_and_checksum_together";--> statement-breakpoint
-ALTER TABLE "files" ALTER COLUMN "size_bytes" SET NOT NULL;--> statement-breakpoint
-ALTER TABLE "files" ALTER COLUMN "checksum" SET NOT NULL;
+ALTER TABLE "projects" DROP COLUMN "cover_ref";

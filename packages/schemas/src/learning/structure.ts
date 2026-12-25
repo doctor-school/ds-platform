@@ -242,11 +242,19 @@ export type LearningLessonTestKind = z.infer<
   typeof LearningLessonTestKindSchema
 >;
 
-/** `test` — a lesson's entry or exit test (the test-out test is attached to the item it reaches). */
+const testQuestions = z.array(LearningTestQuestionInputSchema).min(1).max(200);
+
+/** `test` — a lesson's entry or exit test (the test-out test is no step: {@link LearningTestOutInputSchema}). */
 export const LearningTestPayloadSchema = z.strictObject({
   kind: LearningLessonTestKindSchema,
-  questions: z.array(LearningTestQuestionInputSchema).min(1).max(200),
+  questions: testQuestions,
 });
+
+/** EARS-20 — `PUT /v1/admin/learning/lessons/{lessonId}/test-out`: the lesson's test-out test as a whole. */
+export const LearningTestOutInputSchema = z.strictObject({
+  questions: testQuestions,
+});
+export type LearningTestOutInput = z.infer<typeof LearningTestOutInputSchema>;
 
 // ── The interactive series (EARS-35) ────────────────────────────────────────
 
@@ -1212,6 +1220,10 @@ export const LearningLessonAdminSchema = z.strictObject({
   /** EARS-1 — the sum of the steps' durations. */
   durationMin: z.number().int(),
   steps: z.array(LearningStepAdminSchema),
+  /** EARS-20 — the lesson's test-out test, which is no step; null = none. */
+  testOut: z
+    .strictObject({ questions: z.array(LearningTestQuestionAdminSchema) })
+    .nullable(),
   /** EARS-28 — the course's live steps a question may name as its corrective step. */
   courseSteps: z.array(LearningCourseStepChoiceSchema),
   /** EARS-61 — the lesson's events in the staff's order; never steps (EARS-56). */
@@ -1269,6 +1281,7 @@ export const LearningCourseCompositionSchema = LearningCourseAdminSchema.extend(
         lessons: z.array(
           LearningLessonAdminSchema.omit({
             steps: true,
+            testOut: true,
             courseSteps: true,
             events: true,
             requirementsAuthority: true,

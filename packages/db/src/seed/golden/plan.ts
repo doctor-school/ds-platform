@@ -1113,7 +1113,7 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "learning_questions",
     dataset.learningQuestions,
     "testId",
-    new Set(dataset.learningTests.map((row) => row.stepId)),
+    new Set(dataset.learningTests.map((row) => row.stepId as string)),
   );
   check(
     "learning_options",
@@ -1168,7 +1168,7 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "learning_attempts",
     dataset.learningAttempts,
     "testId",
-    new Set(dataset.learningTests.map((row) => row.stepId)),
+    new Set(dataset.learningTests.map((row) => row.stepId as string)),
   );
   check(
     "learning_attempts",

@@ -61,7 +61,10 @@ import {
   type LearningSettingValues,
   type LearningStepAdmin,
   type LearningVideoUpload,
+  type LearningLessonTestKind,
+  type LearningTestOutInput,
   type LearningTestQuestionAdmin,
+  type LearningTestQuestionInput,
   type UpdateLearningCourseRequest,
   type UpdateLearningLessonRequest,
   type UpdateLearningModuleRequest,
@@ -70,6 +73,7 @@ import {
   LEARNING_SCHOOL_DIRECTION_RETIRED,
   LEARNING_SCHOOL_EXPERT_TAKEN,
   LEARNING_SETTING_KEYS,
+  LearningTestOutInputSchema,
   LearningTestPayloadSchema,
   LearningSeriesPayloadStoredSchema,
   type LearningCasePayloadInput,
@@ -767,9 +771,10 @@ async function assertCorrectiveSteps(
   tx: LearningTx,
   course: LearningCourseRow,
   testStepId: string | null,
-  payload: Record<string, unknown>,
+  questions: readonly LearningTestQuestionInput[],
+  /** Where the questions sit in the request. */
+  path: string,
 ): Promise<void> {
-  const { questions } = LearningTestPayloadSchema.parse(payload);
   const named = questions.flatMap((q, qi) =>
     q.correctiveStepId ? [{ qi, id: q.correctiveStepId }] : [],
   );
@@ -779,13 +784,13 @@ async function assertCorrectiveSteps(
   const issues = named
     .filter(({ id }) => id === testStepId || !live.has(id))
     .map(({ qi }) => ({
-      path: `payload.questions.${qi}.correctiveStepId`,
+      path: `${path}.${qi}.correctiveStepId`,
       message: "not a step of this course other than the test",
     }));
   if (issues.length > 0)
     throw new LearningServerError(
       "VALIDATION_FAILED",
-      "the step is refused",
+      "the test is refused",
       issues,
     );
 }
@@ -1058,6 +1063,7 @@ export class LearningAdminService {
           .map((l) => {
             const {
               steps: _steps,
+              testOut: _testOut,
               courseSteps: _courseSteps,
               events: _events,
               requirementsAuthority: _authority,
@@ -1067,6 +1073,7 @@ export class LearningAdminService {
               l,
               loaded.steps.filter((s) => s.lessonId === l.id),
               new Map(),
+              null,
               [],
               [],
               "course-editor",
@@ -1408,6 +1415,7 @@ export class LearningAdminService {
           row!,
           [],
           new Map(),
+          null,
           await courseStepsOf(tx, row!.id),
           [],
           await this.authorityIn(tx, "lesson", row!.id, false),
@@ -1549,6 +1557,24 @@ export class LearningAdminService {
               message: "upload the question's image with its alt text",
             });
         }
+        // EARS-4 / EARS-20 — a test-out test is judged as a step's test is.
+        const testOutId = await this.testOutIdOf(tx, lessonId);
+        const questions = testOutId
+          ? await this.storedQuestions(tx, testOutId)
+          : [];
+        if (testOutId && questions.length > 0) {
+          const whole = LearningTestOutInputSchema.safeParse({ questions });
+          for (const i of whole.error?.issues ?? [])
+            issues.push({
+              path: ["testOut", ...i.path.map(String)].join("."),
+              message: i.message,
+            });
+          for (const qi of await this.imagelessQuestions(tx, testOutId))
+            issues.push({
+              path: `testOut.questions.${qi}.image`,
+              message: "upload the question's image with its alt text",
+            });
+        }
         // EARS-4 / EARS-36 / EARS-46 — every video target whose latest
         // upload is not `done` (uploading, sending, processing, error and an
         // abandoned upload alike).
@@ -1634,6 +1660,62 @@ export class LearningAdminService {
     return result;
   }
 
+  // ── The test-out test (EARS-20) ───────────────────────────────────────────
+
+  /**
+   * EARS-20 — the lesson's test-out test, written as a whole under the lesson's
+   * version. It is no step: it has no place in the order and no duration.
+   */
+  async setTestOut(
+    lessonId: string,
+    input: LearningTestOutInput,
+    expectedVersion: number,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningLessonAdmin>> {
+    return this.deps.transaction(async (tx) => {
+      const owner = await courseOfLesson(tx, lessonId);
+      if (!owner) throw notFound("lesson");
+      await this.lockDraftLesson(tx, lessonId);
+      const row = await this.bumpLesson(tx, lessonId, expectedVersion, {});
+      await assertCorrectiveSteps(
+        tx,
+        owner.course,
+        null,
+        input.questions,
+        "questions",
+      );
+      await this.writeTest(tx, { lessonId, kind: "test-out" }, input.questions);
+      return this.finishLesson(tx, row, complete);
+    });
+  }
+
+  /** EARS-20 — the lesson has no test-out test any more; its attempts and what they credited stay. */
+  async removeTestOut(
+    lessonId: string,
+    expectedVersion: number,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningLessonAdmin>> {
+    return this.deps.transaction(async (tx) => {
+      await this.lockDraftLesson(tx, lessonId);
+      const row = await this.bumpLesson(tx, lessonId, expectedVersion, {});
+      const testId = await this.testOutIdOf(tx, lessonId);
+      if (!testId || !(await this.retireQuestions(tx, testId)))
+        throw notFound("test");
+      return this.finishLesson(tx, row, complete);
+    });
+  }
+
+  private async testOutIdOf(
+    db: LearningServerDeps["db"] | LearningTx,
+    lessonId: string,
+  ): Promise<string | null> {
+    const [row] = await db
+      .select({ id: learningTests.id })
+      .from(learningTests)
+      .where(eq(learningTests.scopeItem, lessonId));
+    return row?.id ?? null;
+  }
+
   // ── Steps (EARS-2, EARS-28) ───────────────────────────────────────────────
 
   async createStep(
@@ -1654,7 +1736,13 @@ export class LearningAdminService {
       const partnerOrganisationId = input.partnerOrganisationId ?? null;
       await assertStepPartner(tx, input.type, partnerOrganisationId);
       if (input.type === "test") {
-        await assertCorrectiveSteps(tx, owner.course, null, check.payload);
+        await assertCorrectiveSteps(
+          tx,
+          owner.course,
+          null,
+          LearningTestPayloadSchema.parse(check.payload).questions,
+          "payload.questions",
+        );
         await assertOneEntryTest(tx, input.lessonId, null, check.payload);
       }
       let payload = check.payload;
@@ -1693,7 +1781,14 @@ export class LearningAdminService {
           partnerOrganisationId,
         })
         .returning();
-      if (isTest) await this.writeTest(tx, row!.id, check.payload, false);
+      if (isTest) {
+        const test = LearningTestPayloadSchema.parse(check.payload);
+        await this.writeTest(
+          tx,
+          { stepId: row!.id, kind: test.kind },
+          test.questions,
+        );
+      }
       const body = await this.stepBody(tx, row!);
       const result = {
         status: 201 as const,
@@ -1752,10 +1847,17 @@ export class LearningAdminService {
         if (current.type === "test") {
           const owner = await courseOfStep(tx, stepId);
           if (!owner) throw notFound("step");
-          await assertCorrectiveSteps(tx, owner.course, stepId, check.payload);
+          const test = LearningTestPayloadSchema.parse(check.payload);
+          await assertCorrectiveSteps(
+            tx,
+            owner.course,
+            stepId,
+            test.questions,
+            "payload.questions",
+          );
           await assertOneEntryTest(tx, current.lessonId, stepId, check.payload);
           set.payload = { kind: check.payload["kind"] };
-          await this.writeTest(tx, stepId, check.payload, true);
+          await this.writeTest(tx, { stepId, kind: test.kind }, test.questions);
         } else if (current.type === SERIES) {
           const series = check.payload as LearningSeriesPayloadInput;
           const merged = mergeSeriesPayload(
@@ -2221,8 +2323,14 @@ export class LearningAdminService {
       .from(learningQuestions)
       .where(eq(learningQuestions.id, questionId));
     if (!question || question.removedAt) throw notFound("question");
-    const owner = await courseOfStep(this.deps.db, question.testId);
-    if (!owner || owner.step.removedAt) throw notFound("question");
+    const lessonId = await this.testOutLessonOf(this.deps.db, question.testId);
+    const step = lessonId
+      ? null
+      : await courseOfStep(this.deps.db, question.testId);
+    const owner = lessonId
+      ? await courseOfLesson(this.deps.db, lessonId)
+      : step;
+    if (!owner || step?.step.removedAt) throw notFound("question");
     if (owner.lesson.state === "published")
       throw new LearningServerError("INVALID_TRANSITION", PUBLISHED_READ_ONLY);
     const media = questionFormat(question.format).image;
@@ -2234,8 +2342,9 @@ export class LearningAdminService {
   /**
    * EARS-32 — attach the uploaded 012 image and its alt text to an
    * `image-choice` question (after the question's save; required at publish,
-   * EARS-4). The write bumps the test step's version; `onReleased` enqueues
-   * the replaced object's cleanup in this same transaction.
+   * EARS-4). The write bumps the version of what holds the test and answers
+   * with it: the test step, or the lesson of a test-out test (EARS-20);
+   * `onReleased` enqueues the replaced object's cleanup in this same transaction.
    */
   async setQuestionMedia(
     questionId: string,
@@ -2243,14 +2352,18 @@ export class LearningAdminService {
     expectedVersion: number,
     onReleased: (tx: LearningTx, objectKey: string) => Promise<void>,
     complete: LearningComplete = noComplete,
-  ): Promise<LearningCommandResult<LearningStepAdmin>> {
+  ): Promise<LearningCommandResult<LearningStepAdmin | LearningLessonAdmin>> {
     return this.deps.transaction(async (tx) => {
       const [question] = await tx
         .select()
         .from(learningQuestions)
         .where(eq(learningQuestions.id, questionId));
       if (!question || question.removedAt) throw notFound("question");
-      const current = await this.lockStep(tx, question.testId, expectedVersion);
+      const lessonId = await this.testOutLessonOf(tx, question.testId);
+      const step = lessonId
+        ? null
+        : await this.lockStep(tx, question.testId, expectedVersion);
+      if (lessonId) await this.lockDraftLesson(tx, lessonId);
       const [locked] = await tx
         .select()
         .from(learningQuestions)
@@ -2263,12 +2376,29 @@ export class LearningAdminService {
         .update(learningQuestions)
         .set({ mediaRef: media.ref, mediaAlt: media.alt })
         .where(eq(learningQuestions.id, questionId));
-      const row = await this.bumpStep(tx, current, {});
       // The cleanup worker re-checks every registered reference before deleting.
       if (locked.mediaRef && locked.mediaRef !== media.ref)
         await onReleased(tx, locked.mediaRef);
-      return this.finishStep(tx, row, complete);
+      if (step)
+        return this.finishStep(tx, await this.bumpStep(tx, step, {}), complete);
+      return this.finishLesson(
+        tx,
+        await this.bumpLesson(tx, lessonId!, expectedVersion, {}),
+        complete,
+      );
     });
+  }
+
+  /** The lesson whose test-out test this is; null for a step's test. */
+  private async testOutLessonOf(
+    db: LearningServerDeps["db"] | LearningTx,
+    testId: string,
+  ): Promise<string | null> {
+    const [row] = await db
+      .select({ lessonId: learningTests.scopeItem })
+      .from(learningTests)
+      .where(eq(learningTests.id, testId));
+    return row?.lessonId ?? null;
   }
 
   /**
@@ -3228,44 +3358,62 @@ export class LearningAdminService {
     };
   }
 
-  /** A test's questions and options, replaced as a whole on update (old rows soft-removed). */
+  /** Take a test's live questions out of it (their rows stay); whether it had any. */
+  private async retireQuestions(
+    tx: LearningTx,
+    testId: string,
+  ): Promise<boolean> {
+    const retired = await tx
+      .update(learningQuestions)
+      .set({ removedAt: new Date() })
+      .where(
+        and(
+          eq(learningQuestions.testId, testId),
+          isNull(learningQuestions.removedAt),
+        ),
+      )
+      .returning({ id: learningQuestions.id });
+    return retired.length > 0;
+  }
+
+  /**
+   * A step's test or a lesson's test-out test with its questions and options,
+   * replaced as a whole (old rows soft-removed).
+   */
   private async writeTest(
     tx: LearningTx,
-    stepId: string,
-    payload: Record<string, unknown>,
-    replace: boolean,
+    test:
+      | { stepId: string; kind: LearningLessonTestKind }
+      | { lessonId: string; kind: "test-out" },
+    questions: readonly LearningTestQuestionInput[],
   ): Promise<void> {
-    const test = LearningTestPayloadSchema.parse(payload);
+    const [stored] = await tx
+      .insert(learningTests)
+      .values(
+        "stepId" in test
+          ? { stepId: test.stepId, kind: test.kind }
+          : { scopeItem: test.lessonId, kind: test.kind },
+      )
+      .onConflictDoUpdate({
+        target: learningTests.id,
+        set: { kind: test.kind, updatedAt: new Date() },
+      })
+      .returning({ id: learningTests.id });
+    const testId = stored!.id;
     // An `image-choice` question rewritten with its `id` keeps that live
     // question's uploaded image (EARS-32: the image is uploaded after the save).
     const keptImages = new Map<string, { ref: string; alt: string | null }>();
-    if (replace) {
-      for (const q of await loadQuestions(tx, stepId))
-        if (q.format === "image-choice" && q.mediaRef)
-          keptImages.set(q.id, { ref: q.mediaRef, alt: q.mediaAlt });
-      await tx
-        .update(learningQuestions)
-        .set({ removedAt: new Date() })
-        .where(
-          and(
-            eq(learningQuestions.testId, stepId),
-            isNull(learningQuestions.removedAt),
-          ),
-        );
-      await tx
-        .update(learningTests)
-        .set({ kind: test.kind, updatedAt: new Date() })
-        .where(eq(learningTests.stepId, stepId));
-    } else {
-      await tx.insert(learningTests).values({ stepId, kind: test.kind });
-    }
-    for (const [qi, q] of test.questions.entries()) {
+    for (const q of await loadQuestions(tx, testId))
+      if (q.format === "image-choice" && q.mediaRef)
+        keptImages.set(q.id, { ref: q.mediaRef, alt: q.mediaAlt });
+    await this.retireQuestions(tx, testId);
+    for (const [qi, q] of questions.entries()) {
       const kept =
         q.format === "image-choice" && q.id ? keptImages.get(q.id) : undefined;
       const [question] = await tx
         .insert(learningQuestions)
         .values({
-          testId: stepId,
+          testId,
           position: qi + 1,
           format: q.format ?? "choice",
           context: q.context ?? null,
@@ -3310,46 +3458,50 @@ export class LearningAdminService {
     tx: LearningTx,
     step: LearningStepRow,
   ): Promise<unknown> {
-    const questions = await loadQuestions(tx, step.id);
     return {
       kind: (step.payload as Record<string, unknown>)["kind"],
-      questions: questions.map((q) => {
-        const format = formatOf(q);
-        const options = q.options.map((o) => ({
-          text: o.text,
-          correct: o.correct,
-        }));
-        return {
-          format,
-          ...(q.context ? { context: q.context } : {}),
-          text: q.text,
-          ...(q.correctiveText ? { correctiveText: q.correctiveText } : {}),
-          ...(q.correctiveStepId
-            ? { correctiveStepId: q.correctiveStepId }
-            : {}),
-          ...(format === "statement"
-            ? { statementTrue: q.statementTrue }
-            : format === "order"
-              ? { items: q.items.map((i) => i.text) }
-              : format === "match"
-                ? {
-                    pairs: q.pairs.map((p) => ({
-                      left: p.leftText,
-                      right: p.rightText,
-                    })),
-                  }
-                : { options }),
-        };
-      }),
+      questions: await this.storedQuestions(tx, step.id),
     };
+  }
+
+  private async storedQuestions(
+    tx: LearningTx,
+    testId: string,
+  ): Promise<unknown[]> {
+    return (await loadQuestions(tx, testId)).map((q) => {
+      const format = formatOf(q);
+      const options = q.options.map((o) => ({
+        text: o.text,
+        correct: o.correct,
+      }));
+      return {
+        format,
+        ...(q.context ? { context: q.context } : {}),
+        text: q.text,
+        ...(q.correctiveText ? { correctiveText: q.correctiveText } : {}),
+        ...(q.correctiveStepId ? { correctiveStepId: q.correctiveStepId } : {}),
+        ...(format === "statement"
+          ? { statementTrue: q.statementTrue }
+          : format === "order"
+            ? { items: q.items.map((i) => i.text) }
+            : format === "match"
+              ? {
+                  pairs: q.pairs.map((p) => ({
+                    left: p.leftText,
+                    right: p.rightText,
+                  })),
+                }
+              : { options }),
+      };
+    });
   }
 
   /** EARS-4 — the positions of a test's `image-choice` questions still missing their image or alt text. */
   private async imagelessQuestions(
     tx: LearningTx,
-    stepId: string,
+    testId: string,
   ): Promise<number[]> {
-    return (await loadQuestions(tx, stepId)).flatMap((q, qi) =>
+    return (await loadQuestions(tx, testId)).flatMap((q, qi) =>
       questionFormat(q.format).image && !(q.mediaRef && q.mediaAlt) ? [qi] : [],
     );
   }
@@ -3362,12 +3514,17 @@ export class LearningAdminService {
     const tests = steps.filter((s) => s.type === "test").map((s) => s.id);
     const questions = new Map<string, LearningStepAdmin["questions"]>();
     for (const id of tests) questions.set(id, await this.questionsOf(db, id));
+    const testOutId = await this.testOutIdOf(db, row.id);
+    const testOutQuestions = testOutId
+      ? await this.questionsOf(db, testOutId)
+      : [];
     const played = new Map<string, string[] | null>();
     for (const s of steps) played.set(s.id, await this.seriesPlayedOf(db, s));
     return this.toLessonAdmin(
       row,
       steps,
       questions,
+      testOutQuestions.length > 0 ? { questions: testOutQuestions } : null,
       await courseStepsOf(db, row.id),
       await lessonEventsOf(db, row.id, this.deps.eventClock, this.now()),
       await this.authorityIn(db, "lesson", row.id, false),
@@ -3407,7 +3564,7 @@ export class LearningAdminService {
   private async questionsOf(
     db: LearningServerDeps["db"] | LearningTx,
     testId: string,
-  ): Promise<LearningStepAdmin["questions"]> {
+  ): Promise<LearningTestQuestionAdmin[]> {
     const rows = await loadQuestions(db, testId);
     return rows.map((q): LearningTestQuestionAdmin => {
       const base = {
@@ -3515,6 +3672,7 @@ export class LearningAdminService {
     row: LearningLessonRow,
     steps: LearningStepRow[],
     questions: Map<string, LearningStepAdmin["questions"]>,
+    testOut: LearningLessonAdmin["testOut"],
     courseSteps: LearningCourseStepChoice[],
     lessonEvents: LearningLessonEventAdmin[],
     requirementsAuthority: LearningRulesAuthority,
@@ -3539,6 +3697,7 @@ export class LearningAdminService {
           uploads.get(s.id),
         ),
       ),
+      testOut,
       courseSteps,
       events: lessonEvents,
       requirementsAuthority,

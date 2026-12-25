@@ -14,6 +14,8 @@ import type { LearningLayers } from "../rules/resolver.js";
 // 024 — what a condition or an element type reads while the evaluator runs:
 // the doctor's facts (indexed), the course tree and the resolved settings.
 
+type LearningTestOutPass = Extract<LearningFactModel, { kind: "test-out-passed" }>;
+
 export type LearningItemKind = "step" | "lesson" | "module" | "course";
 
 export interface LearningItemRef {
@@ -70,6 +72,8 @@ export class LearningFactIndex {
   private readonly events = new Map<string, AttendanceTally>();
   private readonly kept = new Set<string>();
   private readonly testedOut = new Set<string>();
+  /** Lesson → the pass of its test-out test. */
+  private readonly testOuts = new Map<string, LearningTestOutPass>();
 
   constructor(facts: Iterable<LearningFactModel>) {
     for (const f of facts) {
@@ -121,7 +125,8 @@ export class LearningFactIndex {
           this.kept.add(f.itemId);
           break;
         case "test-out-passed":
-          this.testedOut.add(f.itemId);
+          for (const id of [f.itemId, ...(f.credited ?? [])]) this.testedOut.add(id);
+          this.testOuts.set(f.itemId, f);
           break;
       }
     }
@@ -182,9 +187,17 @@ export class LearningFactIndex {
   keptCredit(itemId: string): boolean {
     return this.kept.has(itemId);
   }
-  /** A `test-out-passed` fact stands for the item's completion rule (024-design §4). */
+  /**
+   * EARS-20 — a passed test-out test credited the item: its own lesson or a
+   * step or lesson skipped before it. It stands for the item's completion rule
+   * (024-design §4).
+   */
   testOutPassed(itemId: string): boolean {
     return this.testedOut.has(itemId);
+  }
+  /** EARS-20 — the pass of this lesson's own test-out test, or null. */
+  testOutOf(lessonId: string): LearningTestOutPass | null {
+    return this.testOuts.get(lessonId) ?? null;
   }
 }
 

@@ -4,6 +4,7 @@ import type {
   LearningCourseEvaluator,
   LearningEvaluation,
 } from "../evaluator/evaluator.js";
+import { isHeld } from "../evaluator/evaluator.js";
 import type { LearningEvent, LearningServerDeps, LearningTx } from "./deps.js";
 
 // 024 EARS-11, EARS-12 — the status projector. It diffs the evaluator's
@@ -206,10 +207,11 @@ export async function project(
           causeKind: rowCause.kind,
           causeId: rowCause.id,
           // EARS-24 — done again ends a rule change's reason; leaving locked
-          // ends a reason held only while locked; any other transition keeps it.
+          // (reachable by test-out alone is still locked) ends a reason held
+          // only while locked; any other transition keeps it.
           ...(state.status === "done"
             ? { reasonRuleChangeId: null, reasonWhileLocked: false }
-            : state.status !== "locked"
+            : !isHeld(state.status)
               ? {
                   reasonRuleChangeId: sql`CASE WHEN ${learningNodeStatus.reasonWhileLocked} THEN NULL ELSE ${learningNodeStatus.reasonRuleChangeId} END`,
                   reasonWhileLocked: false,
@@ -237,7 +239,8 @@ export async function project(
     } else if (itemKind === "step") {
       events.push({ type: "StepCompleted", personId, stepId: itemId, at });
       const step = evaluator.index.steps.get(itemId)?.step;
-      if (step?.type === "test") {
+      // EARS-20 — no attempt was passed on a test that a test-out credited.
+      if (step?.type === "test" && !evaluator.facts.testOutPassed(itemId)) {
         events.push({
           type: "TestPassed",
           personId,

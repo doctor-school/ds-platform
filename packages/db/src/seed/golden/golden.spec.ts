@@ -3641,7 +3641,7 @@ describe("#4059 golden learning course", () => {
     // A test step's row keeps only its kind; the questions are rows (`writeTest`).
     // The named course's rows; the long paths (#4172) carry their own.
     const namedTests = dataset.learningTests.filter(
-      (t) => !isGoldenVolumeUuid(t.stepId),
+      (t) => !isGoldenVolumeUuid(t.stepId as string),
     );
     expect(namedTests.map((t) => t.kind)).toEqual(["exit", "exit"]);
     expect(

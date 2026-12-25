@@ -1748,6 +1748,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/learning/lessons/{id}/test-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LearningAdminController_setTestOut"];
+        post?: never;
+        delete: operations["LearningAdminController_removeTestOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/learning/lessons/{id}/unpublish": {
         parameters: {
             query?: never;
@@ -3438,6 +3454,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["LearningMeController_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/learning/test-outs/{lessonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LearningMeController_testOut"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/learning/test-outs/{lessonId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningMeController_startTestOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/learning/test-outs/{lessonId}/attempts/{attemptId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningMeController_submitTestOut"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6399,6 +6463,26 @@ export interface components {
                         /** @enum {string} */
                         type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
                     }[];
+                    testedOut?: {
+                        creditedLessons: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            title: string;
+                        }[];
+                        score: number;
+                        threshold: number;
+                    };
+                    testOut?: {
+                        lastResult: {
+                            passed: boolean;
+                            score: number;
+                            threshold: number;
+                        } | null;
+                        nextAt: string | null;
+                        questionCount: number;
+                        threshold: number;
+                    };
                     title: string;
                 }[];
                 position: number;
@@ -6646,6 +6730,81 @@ export interface components {
                 } | null;
             }[];
             teaser: string;
+            testOut: {
+                questions: ({
+                    context: string | null;
+                    correctiveStepId: string | null;
+                    correctiveText: string | null;
+                    /** @enum {string} */
+                    format: "choice" | "multi";
+                    /** Format: uuid */
+                    id: string;
+                    options: {
+                        correct: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        text: string;
+                    }[];
+                    text: string;
+                } | {
+                    context: string | null;
+                    correctiveStepId: string | null;
+                    correctiveText: string | null;
+                    /** @constant */
+                    format: "image-choice";
+                    /** Format: uuid */
+                    id: string;
+                    image: {
+                        alt: string;
+                    } | null;
+                    options: {
+                        correct: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        text: string;
+                    }[];
+                    text: string;
+                } | {
+                    context: string | null;
+                    correctiveStepId: string | null;
+                    correctiveText: string | null;
+                    /** @constant */
+                    format: "statement";
+                    /** Format: uuid */
+                    id: string;
+                    statementTrue: boolean;
+                    text: string;
+                } | {
+                    context: string | null;
+                    correctiveStepId: string | null;
+                    correctiveText: string | null;
+                    /** @constant */
+                    format: "order";
+                    /** Format: uuid */
+                    id: string;
+                    items: {
+                        /** Format: uuid */
+                        id: string;
+                        text: string;
+                    }[];
+                    text: string;
+                } | {
+                    context: string | null;
+                    correctiveStepId: string | null;
+                    correctiveText: string | null;
+                    /** @constant */
+                    format: "match";
+                    /** Format: uuid */
+                    id: string;
+                    pairs: {
+                        /** Format: uuid */
+                        id: string;
+                        left: string;
+                        right: string;
+                    }[];
+                    text: string;
+                })[];
+            } | null;
             title: string;
             version: number;
         };
@@ -7531,6 +7690,158 @@ export interface components {
                 /** @enum {string} */
                 type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             };
+        };
+        LearningTestOutReadDto: {
+            course: {
+                /** Format: uuid */
+                id: string;
+                slug: string;
+                title: string;
+            };
+            current: {
+                lesson: {
+                    /** Format: uuid */
+                    id: string;
+                    number: number;
+                    title: string;
+                };
+                step: {
+                    /** Format: uuid */
+                    id: string;
+                    number: number;
+                    title: string;
+                };
+            } | null;
+            lastResult: {
+                passed: boolean;
+                score: number;
+                threshold: number;
+            } | null;
+            lesson: {
+                /** Format: uuid */
+                id: string;
+                number: number;
+                state: {
+                    /** @constant */
+                    status: "done";
+                } | {
+                    /** @constant */
+                    status: "current";
+                } | {
+                    /** @constant */
+                    status: "open";
+                } | {
+                    reason: {
+                        /** @constant */
+                        kind: "previous";
+                    } | {
+                        /** Format: date-time */
+                        at: string;
+                        /** @constant */
+                        kind: "date";
+                    } | {
+                        /** @constant */
+                        kind: "expression";
+                    } | {
+                        /** @constant */
+                        kind: "registration";
+                    } | {
+                        /** @constant */
+                        kind: "entry-test";
+                        /** Format: uuid */
+                        stepId: string;
+                    };
+                    /** @constant */
+                    status: "locked";
+                } | {
+                    /** @constant */
+                    status: "test-out-reachable";
+                };
+                title: string;
+            };
+            module: {
+                /** Format: uuid */
+                id: string;
+                position: number;
+                title: string;
+            };
+            nextAt: string | null;
+            pauseMin: number;
+            questionCount: number;
+            threshold: number;
+        };
+        LearningTestOutResultDto: {
+            changed: {
+                /** Format: uuid */
+                itemId: string;
+                /** @enum {string} */
+                itemKind: "step" | "lesson" | "module" | "course";
+                /** @enum {string} */
+                status: "done" | "current" | "open" | "locked" | "test-out-reachable";
+            }[];
+            creditedLessons: {
+                /** Format: uuid */
+                id: string;
+                number: number;
+                title: string;
+            }[];
+            current: {
+                lesson: {
+                    /** Format: uuid */
+                    id: string;
+                    number: number;
+                    title: string;
+                };
+                step: {
+                    /** Format: uuid */
+                    id: string;
+                    number: number;
+                    title: string;
+                };
+            } | null;
+            lesson: {
+                /** Format: uuid */
+                id: string;
+                number: number;
+                title: string;
+            };
+            nextAt: string | null;
+            passed: boolean;
+            questions: {
+                answer: {
+                    itemIds?: string[];
+                    /** Format: uuid */
+                    optionId?: string;
+                    optionIds?: string[];
+                    pairs?: {
+                        [key: string]: string;
+                    };
+                    value?: boolean;
+                } | null;
+                correctAnswer: {
+                    itemIds?: string[];
+                    /** Format: uuid */
+                    optionId?: string;
+                    optionIds?: string[];
+                    pairs?: {
+                        [key: string]: string;
+                    };
+                    value?: boolean;
+                };
+                correctiveStepId: string | null;
+                explanation: string | null;
+                /** @enum {string} */
+                format: "choice" | "multi" | "statement" | "order" | "match" | "image-choice";
+                image: {
+                    alt: string;
+                    url: string;
+                } | null;
+                /** Format: uuid */
+                questionId: string;
+                right: boolean;
+            }[];
+            score: number;
+            threshold: number;
         };
         LearningVideoUploadDto: {
             errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
@@ -10953,6 +11264,48 @@ export interface operations {
             };
         };
     };
+    LearningAdminController_setTestOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLessonAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_removeTestOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLessonAdminDto"];
+                };
+            };
+        };
+    };
     LearningAdminController_unpublishLesson: {
         parameters: {
             query?: never;
@@ -11091,7 +11444,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearningStepAdminDto"];
+                    "application/json": components["schemas"]["LearningStepAdminDto"] | components["schemas"]["LearningLessonAdminDto"];
                 };
             };
         };
@@ -13645,6 +13998,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearningFeedbackReceiptDto"];
+                };
+            };
+        };
+    };
+    LearningMeController_testOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningTestOutReadDto"];
+                };
+            };
+        };
+    };
+    LearningMeController_startTestOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningAttemptDto"];
+                };
+            };
+        };
+    };
+    LearningMeController_submitTestOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: string;
+                lessonId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningTestOutResultDto"];
                 };
             };
         };

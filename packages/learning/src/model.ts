@@ -40,6 +40,15 @@ export interface LearningLessonModel {
   id: string;
   title: string;
   steps: LearningStepModel[];
+  /** EARS-20 — the lesson's test-out test, which is no step of it; absent = it has none. */
+  testOut?: LearningTestOutModel;
+}
+
+/** EARS-20 — what the evaluator and the path need of a test-out test. */
+export interface LearningTestOutModel {
+  testId: string;
+  /** Its live questions, one at least. */
+  questionCount: number;
 }
 
 export interface LearningModuleModel {
@@ -104,7 +113,19 @@ export type LearningFactModel =
       share: number | null;
     }
   | { kind: "completion-kept"; itemId: string }
-  | { kind: "test-out-passed"; itemId: string };
+  /**
+   * EARS-20 — the doctor passed the test-out test of the lesson `itemId`.
+   * `credited`: the steps and lessons not done at that moment, in path order,
+   * up to and including that lesson; an item added later is not among them.
+   */
+  | {
+      kind: "test-out-passed";
+      itemId: string;
+      credited?: readonly string[];
+      /** The result and the pass mark of that moment. */
+      score?: number;
+      threshold?: number;
+    };
 
 /** One rule layer row (EARS-5). */
 export interface LearningLayer {

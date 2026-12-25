@@ -25,16 +25,23 @@ import type {
   LearningLessonEvent,
   LearningLessonRating,
   LearningLessonRead,
+  LearningLessonRef,
   LearningStatusReason,
   LearningNodeState,
   LearningPathAuthor,
+  LearningPathPosition,
   LearningPathStep,
+  LearningPathTestOut,
+  LearningPathTestedOut,
   LearningSchoolCourse,
   LearningSchoolInterest,
   LearningSchoolRead,
   LearningStepBody,
   LearningStepPartner,
   LearningStepRead,
+  LearningTestOutRead,
+  LearningTestOutResult,
+  LearningTestOutScore,
   RateLearningLessonRequest,
   RecordLearningFactRequest,
   RecordLearningFactResponse,
@@ -63,7 +70,10 @@ import {
   sql,
 } from "drizzle-orm";
 import type { LearningFactModel, LearningStepModel } from "../model.js";
-import type { LearningFactIndex } from "../evaluator/context.js";
+import type {
+  LearningFactIndex,
+  LearningItemRef,
+} from "../evaluator/context.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
   caseStages,
@@ -108,6 +118,7 @@ import {
 import {
   lockPersonCourse,
   project,
+  type LearningProjection,
   type LearningStatusChange,
 } from "./projector.js";
 import { metBy, type LearningRequirement } from "./required-events.js";
@@ -415,6 +426,30 @@ const assertRedoable = (
     );
 };
 
+/** An attempt's test and the item its settings resolve at: a step, or the lesson a test-out is of. */
+interface AttemptTest {
+  id: string;
+  at: LearningItemRef & { kind: "step" | "lesson" };
+}
+
+type LearningAttemptRow = typeof learningAttempts.$inferSelect;
+
+interface GradedAttempt extends LearningTestOutScore {
+  /** Every asked question, in the order served. */
+  questions: LearningAttemptResultQuestion[];
+  /** When it was submitted. */
+  at: Date;
+  factId: string;
+}
+
+const paused = (nextAt: Date) =>
+  new LearningServerError(
+    "LEARNING_ATTEMPT_UNAVAILABLE",
+    "the next attempt opens after the pause",
+    [],
+    nextAt,
+  );
+
 const locked = () =>
   new LearningServerError(
     "LEARNING_STEP_LOCKED",
@@ -450,6 +485,7 @@ export class LearningDoctorService {
       layers,
       facts,
       now: this.now(),
+      guest: personId === null,
     });
     return { loaded, evaluator, evaluation };
   }
@@ -700,6 +736,7 @@ export class LearningDoctorService {
         layers,
         facts: [],
         now: dayStart,
+        guest: true,
       }).evaluation;
       return loaded.model.modules.flatMap((m) =>
         m.lessons.flatMap((lesson) => {
@@ -843,6 +880,7 @@ export class LearningDoctorService {
         layers,
         facts: facts[i]!,
         now,
+        guest: personId === null,
       });
       return {
         id: row.id,
@@ -889,6 +927,7 @@ export class LearningDoctorService {
       personId,
       e.loaded.lessons.map((l) => l.id),
     );
+    const testOuts = await this.pathTestOuts(this.deps.db, e, personId);
     const shown = e.loaded.model.modules.filter(
       (m) => !this.hidden(e, "module", m.id),
     );
@@ -918,6 +957,7 @@ export class LearningDoctorService {
             stepCount: l.steps.length,
             state: this.stateOf(e, l.id),
             ...withReason(reasons.get(l.id)),
+            ...testOuts(l.id),
             steps: l.steps
               .filter((s) => !this.hidden(e, "step", s.id))
               .map((s) => ({
@@ -1691,7 +1731,6 @@ export class LearningDoctorService {
   ): Promise<{ attemptsLeft: number | null; nextAt: Date | null }> {
     const ref = { kind: "step" as const, id: testId };
     const limit = e.evaluator.setting("test.attempts", ref);
-    const pauseMin = e.evaluator.setting("test.pauseMin", ref);
     const submitted = await db
       .select({ submittedAt: learningAttempts.submittedAt })
       .from(learningAttempts)
@@ -1702,21 +1741,39 @@ export class LearningDoctorService {
           isNotNull(learningAttempts.submittedAt),
         ),
       );
-    const attemptsLeft =
-      limit === "unlimited" ? null : Math.max(0, limit - submitted.length);
     const lastAt =
       submitted
         .map((a) => a.submittedAt)
         .filter((at): at is Date => at !== null)
         .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
-    const opensAt =
-      lastAt && pauseMin > 0
-        ? new Date(lastAt.getTime() + pauseMin * 60_000)
-        : null;
     return {
-      attemptsLeft,
-      nextAt: opensAt && opensAt > this.now() ? opensAt : null,
+      attemptsLeft:
+        limit === "unlimited" ? null : Math.max(0, limit - submitted.length),
+      nextAt: this.pauseEnd(lastAt, e.evaluator.setting("test.pauseMin", ref)),
     };
+  }
+
+  /** When a pause counted from `lastAt` ends; null = none runs now. */
+  private pauseEnd(lastAt: Date | null, pauseMin: number): Date | null {
+    if (!lastAt) return null;
+    const opensAt = new Date(lastAt.getTime() + pauseMin * 60_000);
+    return opensAt > this.now() ? opensAt : null;
+  }
+
+  /** EARS-18 — refused WHILE no attempt is left or the pause runs. */
+  private async assertAttemptLeft(
+    db: Handle,
+    personId: string,
+    testId: string,
+    e: Evaluated,
+  ): Promise<void> {
+    const usage = await this.attemptUsage(db, personId, testId, e);
+    if (usage.attemptsLeft === 0)
+      throw new LearningServerError(
+        "LEARNING_ATTEMPT_UNAVAILABLE",
+        "no attempts are left",
+      );
+    if (usage.nextAt) throw paused(usage.nextAt);
   }
 
   /** EARS-18 — start an attempt: the resolved number of questions, no correct answers. */
@@ -1729,73 +1786,79 @@ export class LearningDoctorService {
       const [test] = await tx
         .select()
         .from(learningTests)
-        .where(eq(learningTests.stepId, testId));
+        .where(eq(learningTests.id, testId));
       if (!test) throw notFound("test");
       await lockPersonCourse(tx, personId, owner.course.id);
       const e = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(e, testId).status === "locked") throw locked();
       assertRedoable(e.evaluator, testId);
-      const all = await loadQuestions(tx, testId);
-      // An open (unsubmitted) attempt is the doctor's current one: return it
-      // with the questions it drew, never a fresh draw.
-      const [open] = await tx
-        .select()
-        .from(learningAttempts)
-        .where(
-          and(
-            eq(learningAttempts.personId, personId),
-            eq(learningAttempts.testId, testId),
-            isNull(learningAttempts.submittedAt),
-          ),
-        )
-        .limit(1);
-      if (open) {
-        const byId = new Map(all.map((q) => [q.id, q]));
-        const drawnIds = open.questionIds as string[];
-        const presented = servedRecord(open.presented, drawnIds, byId);
-        return this.toAttempt(open.id, testId, presented, byId);
-      }
-      const usage = await this.attemptUsage(tx, personId, testId, e);
-      if (usage.attemptsLeft === 0)
-        throw new LearningServerError(
-          "LEARNING_ATTEMPT_UNAVAILABLE",
-          "no attempts are left",
-        );
-      if (usage.nextAt)
-        throw new LearningServerError(
-          "LEARNING_ATTEMPT_UNAVAILABLE",
-          "the next attempt opens after the pause",
-          [],
-          usage.nextAt,
-        );
-      const perAttempt = e.evaluator.setting("test.questions", {
-        kind: "step",
-        id: testId,
-      });
-      const drawn =
-        perAttempt === "all" || perAttempt >= all.length
-          ? all
-          : shuffle(all).slice(0, perAttempt);
-      // EARS-33 — fresh opaque ids for everything served, kept server-side.
-      const random = this.random();
-      const presented = drawn.map((q) => presentQuestion(q, random));
-      const [attempt] = await tx
-        .insert(learningAttempts)
-        .values({
-          personId,
-          testId,
-          questionIds: drawn.map((q) => q.id),
-          presented,
-          startedAt: this.now(),
-        })
-        .returning({ id: learningAttempts.id });
-      return this.toAttempt(
-        attempt!.id,
-        testId,
-        presented,
-        new Map(drawn.map((q) => [q.id, q])),
+      return this.drawAttempt(
+        tx,
+        personId,
+        { id: testId, at: { kind: "step", id: testId } },
+        e,
+        () => this.assertAttemptLeft(tx, personId, testId, e),
       );
     });
+  }
+
+  /**
+   * EARS-18, EARS-20 — the doctor's open attempt on the test, or a new one:
+   * the questions drawn and the served record stored. The caller has checked
+   * that the test may be taken; `assertNew` refuses a new attempt alone.
+   */
+  private async drawAttempt(
+    tx: LearningTx,
+    personId: string,
+    test: AttemptTest,
+    e: Evaluated,
+    assertNew: () => Promise<void>,
+  ): Promise<LearningAttempt> {
+    const all = await loadQuestions(tx, test.id);
+    // An open (unsubmitted) attempt is the doctor's current one: return it
+    // with the questions it drew, never a fresh draw.
+    const [open] = await tx
+      .select()
+      .from(learningAttempts)
+      .where(
+        and(
+          eq(learningAttempts.personId, personId),
+          eq(learningAttempts.testId, test.id),
+          isNull(learningAttempts.submittedAt),
+        ),
+      )
+      .limit(1);
+    if (open) {
+      const byId = new Map(all.map((q) => [q.id, q]));
+      const drawnIds = open.questionIds as string[];
+      const presented = servedRecord(open.presented, drawnIds, byId);
+      return this.toAttempt(open.id, test.id, presented, byId);
+    }
+    await assertNew();
+    const perAttempt = e.evaluator.setting("test.questions", test.at);
+    const drawn =
+      perAttempt === "all" || perAttempt >= all.length
+        ? all
+        : shuffle(all).slice(0, perAttempt);
+    // EARS-33 — fresh opaque ids for everything served, kept server-side.
+    const random = this.random();
+    const presented = drawn.map((q) => presentQuestion(q, random));
+    const [attempt] = await tx
+      .insert(learningAttempts)
+      .values({
+        personId,
+        testId: test.id,
+        questionIds: drawn.map((q) => q.id),
+        presented,
+        startedAt: this.now(),
+      })
+      .returning({ id: learningAttempts.id });
+    return this.toAttempt(
+      attempt!.id,
+      test.id,
+      presented,
+      new Map(drawn.map((q) => [q.id, q])),
+    );
   }
 
   private random(): LearningRandom {
@@ -1823,6 +1886,42 @@ export class LearningDoctorService {
     return { attemptId, testId, questions };
   }
 
+  /** The doctor's own attempt, locked and not submitted yet; under the person+course lock. */
+  private async lockOpenAttempt(
+    tx: LearningTx,
+    attemptId: string,
+  ): Promise<LearningAttemptRow> {
+    const [attempt] = await tx
+      .select()
+      .from(learningAttempts)
+      .where(eq(learningAttempts.id, attemptId))
+      .for("update");
+    if (!attempt) throw notFound("attempt");
+    if (attempt.submittedAt)
+      throw new LearningServerError(
+        "INVALID_TRANSITION",
+        "this attempt is already submitted",
+      );
+    return attempt;
+  }
+
+  /** The test of the doctor's own attempt, or 404. */
+  private async testOfAttempt(
+    db: Handle,
+    personId: string,
+    attemptId: string,
+  ): Promise<string> {
+    const [found] = await db
+      .select({
+        personId: learningAttempts.personId,
+        testId: learningAttempts.testId,
+      })
+      .from(learningAttempts)
+      .where(eq(learningAttempts.id, attemptId));
+    if (!found || found.personId !== personId) throw notFound("attempt");
+    return found.testId;
+  }
+
   /** EARS-18 — grade on the server, store the attempt as a fact, re-evaluate and project. */
   async submitAttempt(
     personId: string,
@@ -1831,191 +1930,521 @@ export class LearningDoctorService {
   ): Promise<LearningAttemptResult> {
     let afterCommit: (() => Promise<void>) | null = null;
     const result = await this.deps.transaction(async (tx) => {
-      const [found] = await tx
-        .select({
-          personId: learningAttempts.personId,
-          testId: learningAttempts.testId,
-        })
-        .from(learningAttempts)
-        .where(eq(learningAttempts.id, attemptId));
-      if (!found || found.personId !== personId) throw notFound("attempt");
-      const owner = await this.publishedStep(tx, found.testId);
+      const testId = await this.testOfAttempt(tx, personId, attemptId);
+      const owner = await this.publishedStep(tx, testId);
       // The same lock order as start and facts: person+course, then the row.
       await lockPersonCourse(tx, personId, owner.course.id);
-      const [attempt] = await tx
-        .select()
-        .from(learningAttempts)
-        .where(eq(learningAttempts.id, attemptId))
-        .for("update");
-      if (!attempt) throw notFound("attempt");
-      if (attempt.submittedAt)
-        throw new LearningServerError(
-          "INVALID_TRANSITION",
-          "this attempt is already submitted",
-        );
+      const attempt = await this.lockOpenAttempt(tx, attemptId);
       // Re-check under the lock: the rules may have changed since the start.
       const current = await this.evaluate(tx, owner.course, personId);
-      if (this.stateOf(current, attempt.testId).status === "locked")
-        throw locked();
-      assertRedoable(current.evaluator, attempt.testId);
-      const allowed = await this.attemptUsage(
+      if (this.stateOf(current, testId).status === "locked") throw locked();
+      assertRedoable(current.evaluator, testId);
+      await this.assertAttemptLeft(tx, personId, testId, current);
+      const graded = await this.gradeAttempt(
         tx,
-        personId,
-        attempt.testId,
+        attempt,
+        { id: testId, at: { kind: "step", id: testId } },
+        input,
         current,
       );
-      if (allowed.attemptsLeft === 0)
-        throw new LearningServerError(
-          "LEARNING_ATTEMPT_UNAVAILABLE",
-          "no attempts are left",
-        );
-      if (allowed.nextAt)
-        throw new LearningServerError(
-          "LEARNING_ATTEMPT_UNAVAILABLE",
-          "the next attempt opens after the pause",
-          [],
-          allowed.nextAt,
-        );
-      const questionIds = attempt.questionIds as string[];
-      const byId = new Map(
-        (await loadQuestions(tx, attempt.testId))
-          .filter((q) => questionIds.includes(q.id))
-          .map((q) => [q.id, q]),
-      );
-      // EARS-33 — every id resolves through the served record (an attempt
-      // started before the formats names stored option row ids directly).
-      const presented = servedRecord(attempt.presented, questionIds, byId);
-      const servedOf = new Map(presented.map((p) => [p.questionId, p]));
-      const chosen = new Map<string, LearningAnswerValue>();
-      const issues: { path: string; message: string }[] = [];
-      input.answers.forEach((a, i) => {
-        const { questionId, ...answer } = a;
-        const p = servedOf.get(questionId);
-        if (!p) {
-          issues.push({
-            path: `answers.${i}.questionId`,
-            message: "this question is not in the attempt",
-          });
-          return;
-        }
-        if (chosen.has(questionId)) {
-          issues.push({
-            path: `answers.${i}.questionId`,
-            message: "the question is answered twice",
-          });
-          return;
-        }
-        const bad = checkAnswer(p, answer);
-        if (bad) {
-          issues.push({
-            path: `answers.${i}.${bad}`,
-            message: `not an answer of this ${p.format} question`,
-          });
-          return;
-        }
-        chosen.set(questionId, answer);
-      });
-      if (issues.length > 0)
-        throw new LearningServerError(
-          "LEARNING_ANSWER_INVALID",
-          "an answer does not fit its question",
-          issues,
-        );
-      // EARS-19 — a corrective step is offered only while a doctor can open
-      // it: a live step of a published lesson of this course (the doctor-view
-      // tree). A step removed or left in a draft lesson after the test was
-      // saved is not "a corrective step of the same course" any more.
-      const readable = new Set(current.loaded.steps.map((s) => s.id));
-      const graded: LearningAttemptResultQuestion[] = [];
-      for (const p of presented) {
-        const q = byId.get(p.questionId);
-        const answer = chosen.get(p.questionId) ?? null;
-        const right = q ? gradeQuestion(q, p, answer) : false;
-        // EARS-34 — the result row shows an image-choice question's image.
-        const image =
-          p.format === "image-choice" && q?.mediaRef
-            ? {
-                url: await this.deps.media.signedUrl(q.mediaRef),
-                alt: q.mediaAlt ?? "",
-              }
-            : null;
-        graded.push({
-          questionId: p.questionId,
-          format: p.format,
-          right,
-          answer,
-          correctAnswer: q ? correctAnswer(q, p) : {},
-          explanation: q?.correctiveText ?? null,
-          correctiveStepId:
-            !right && q?.correctiveStepId && readable.has(q.correctiveStepId)
-              ? q.correctiveStepId
-              : null,
-          image,
-        });
-      }
-      const correct = graded.filter((g) => g.right).length;
-      const score =
-        questionIds.length === 0
-          ? 0
-          : Math.round((correct / questionIds.length) * 100);
-      const threshold = current.evaluator.setting("test.threshold", {
-        kind: "step",
-        id: attempt.testId,
-      });
-      const at = this.now();
-      await tx
-        .update(learningAttempts)
-        .set({ submittedAt: at })
-        .where(eq(learningAttempts.id, attemptId));
-      const [fact] = await tx
-        .insert(learningFacts)
-        .values({
-          eventId: `${SERVER_EVENT_PREFIX}attempt:${attemptId}`,
-          personId,
-          kind: "attempt-submitted",
-          stepId: attempt.testId,
-          data: {
-            attemptId,
-            score,
-            // EARS-23 — under the pass mark of this moment, which a rule change may move.
-            passed: score >= threshold,
-            answers: input.answers.filter((a) =>
-              questionIds.includes(a.questionId),
-            ),
-          },
-          source: "system",
-          occurredAt: at,
-        })
-        .returning({ id: learningFacts.id });
-      const e = await this.evaluate(tx, owner.course, personId);
-      const projection = await project(this.deps, tx, {
+      const { e, projection } = await this.projectFact(tx, {
         personId,
-        evaluator: e.evaluator,
-        evaluation: e.evaluation,
-        cause: { kind: "fact", id: fact!.id },
+        course: owner.course,
+        factId: graded.factId,
         was: current.evaluation,
-        at,
-        keep: keepWhilePending(tx, { loaded: e.loaded, personId }, () =>
-          this.evaluate(tx, owner.course, personId),
-        ),
+        at: graded.at,
       });
       afterCommit = projection.afterCommit;
-      const usage = await this.attemptUsage(tx, personId, attempt.testId, e);
+      const usage = await this.attemptUsage(tx, personId, testId, e);
       // EARS-19 — an entry test that does not count toward the lesson is
       // blind: the doctor sees the score only, so no per-question verdict,
       // answer, correct answer, explanation or corrective step is returned.
-      // The stored fact above keeps the answers and the score either way.
-      const step = e.evaluator.index.steps.get(attempt.testId)!.step;
+      // The stored fact keeps the answers and the score either way.
+      const step = e.evaluator.index.steps.get(testId)!.step;
       const blind = isEntryTest(step) && !entryTestCounts(step, e.evaluator);
       return {
         blind,
-        questions: blind ? [] : graded,
-        score,
-        threshold,
-        passed: score >= threshold,
+        questions: blind ? [] : graded.questions,
+        score: graded.score,
+        threshold: graded.threshold,
+        passed: graded.passed,
         attemptsLeft: usage.attemptsLeft,
         nextAt: usage.nextAt?.toISOString() ?? null,
-        repeatAllowed: e.evaluator.redoable(attempt.testId),
+        repeatAllowed: e.evaluator.redoable(testId),
+        changed: projection.changed as LearningStatusChange[],
+      };
+    });
+    if (afterCommit) await (afterCommit as () => Promise<void>)();
+    return result;
+  }
+
+  /** Re-evaluate the course after a stored fact and project what it changed. */
+  private async projectFact(
+    tx: LearningTx,
+    input: {
+      personId: string;
+      course: LearningCourseRow;
+      factId: string;
+      was: LearningEvaluation;
+      at: Date;
+    },
+  ): Promise<{ e: Evaluated; projection: LearningProjection }> {
+    const { personId, course, factId, was, at } = input;
+    const e = await this.evaluate(tx, course, personId);
+    const projection = await project(this.deps, tx, {
+      personId,
+      evaluator: e.evaluator,
+      evaluation: e.evaluation,
+      cause: { kind: "fact", id: factId },
+      was,
+      at,
+      keep: keepWhilePending(tx, { loaded: e.loaded, personId }, () =>
+        this.evaluate(tx, course, personId),
+      ),
+    });
+    return { e, projection };
+  }
+
+  /**
+   * EARS-18, EARS-19, EARS-20 — grade a locked open attempt against its served
+   * record, close it and store its `attempt-submitted` fact. The caller has
+   * checked under the lock that the test may be taken. The fact of a step's
+   * test names the step; one of a test-out test, its lesson and the test.
+   */
+  private async gradeAttempt(
+    tx: LearningTx,
+    attempt: LearningAttemptRow,
+    test: AttemptTest,
+    input: SubmitLearningAttemptRequest,
+    current: Evaluated,
+  ): Promise<GradedAttempt> {
+    const questionIds = attempt.questionIds as string[];
+    const byId = new Map(
+      (await loadQuestions(tx, test.id))
+        .filter((q) => questionIds.includes(q.id))
+        .map((q) => [q.id, q]),
+    );
+    // EARS-33 — every id resolves through the served record (an attempt
+    // started before the formats names stored option row ids directly).
+    const presented = servedRecord(attempt.presented, questionIds, byId);
+    const servedOf = new Map(presented.map((p) => [p.questionId, p]));
+    const chosen = new Map<string, LearningAnswerValue>();
+    const issues: { path: string; message: string }[] = [];
+    input.answers.forEach((a, i) => {
+      const { questionId, ...answer } = a;
+      const p = servedOf.get(questionId);
+      if (!p) {
+        issues.push({
+          path: `answers.${i}.questionId`,
+          message: "this question is not in the attempt",
+        });
+        return;
+      }
+      if (chosen.has(questionId)) {
+        issues.push({
+          path: `answers.${i}.questionId`,
+          message: "the question is answered twice",
+        });
+        return;
+      }
+      const bad = checkAnswer(p, answer);
+      if (bad) {
+        issues.push({
+          path: `answers.${i}.${bad}`,
+          message: `not an answer of this ${p.format} question`,
+        });
+        return;
+      }
+      chosen.set(questionId, answer);
+    });
+    if (issues.length > 0)
+      throw new LearningServerError(
+        "LEARNING_ANSWER_INVALID",
+        "an answer does not fit its question",
+        issues,
+      );
+    // EARS-19 — a corrective step is offered only while a doctor can open
+    // it: a live step of a published lesson of this course (the doctor-view
+    // tree). A step removed or left in a draft lesson after the test was
+    // saved is not "a corrective step of the same course" any more.
+    const readable = new Set(current.loaded.steps.map((s) => s.id));
+    const questions: LearningAttemptResultQuestion[] = [];
+    for (const p of presented) {
+      const q = byId.get(p.questionId);
+      const answer = chosen.get(p.questionId) ?? null;
+      const right = q ? gradeQuestion(q, p, answer) : false;
+      // EARS-34 — the result row shows an image-choice question's image.
+      const image =
+        p.format === "image-choice" && q?.mediaRef
+          ? {
+              url: await this.deps.media.signedUrl(q.mediaRef),
+              alt: q.mediaAlt ?? "",
+            }
+          : null;
+      questions.push({
+        questionId: p.questionId,
+        format: p.format,
+        right,
+        answer,
+        correctAnswer: q ? correctAnswer(q, p) : {},
+        explanation: q?.correctiveText ?? null,
+        correctiveStepId:
+          !right && q?.correctiveStepId && readable.has(q.correctiveStepId)
+            ? q.correctiveStepId
+            : null,
+        image,
+      });
+    }
+    const correct = questions.filter((g) => g.right).length;
+    const score =
+      questionIds.length === 0
+        ? 0
+        : Math.round((correct / questionIds.length) * 100);
+    const threshold = current.evaluator.setting("test.threshold", test.at);
+    const passed = score >= threshold;
+    const at = this.now();
+    await tx
+      .update(learningAttempts)
+      .set({ submittedAt: at })
+      .where(eq(learningAttempts.id, attempt.id));
+    const [fact] = await tx
+      .insert(learningFacts)
+      .values({
+        eventId: `${SERVER_EVENT_PREFIX}attempt:${attempt.id}`,
+        personId: attempt.personId,
+        kind: "attempt-submitted",
+        ...(test.at.kind === "step"
+          ? { stepId: test.at.id }
+          : { itemRef: test.at.id }),
+        data: {
+          attemptId: attempt.id,
+          ...(test.at.kind === "step" ? {} : { testId: test.id, threshold }),
+          score,
+          // EARS-23 — under the pass mark of this moment, which a rule change may move.
+          passed,
+          answers: input.answers.filter((a) =>
+            questionIds.includes(a.questionId),
+          ),
+        },
+        source: "system",
+        occurredAt: at,
+      })
+      .returning({ id: learningFacts.id });
+    return { questions, score, threshold, passed, at, factId: fact!.id };
+  }
+
+  // ── The test-out (EARS-20) ────────────────────────────────────────────────
+
+  /**
+   * The published lesson with its test-out test, as the doctor's path shows it,
+   * or 404: what the path omits as hidden and locked is not served here either.
+   */
+  private async testOutLesson(
+    db: Handle,
+    personId: string,
+    lessonId: string,
+    lock?: LearningTx,
+  ) {
+    const owner = await courseOfLesson(db, lessonId);
+    if (
+      !owner ||
+      owner.lesson.state !== "published" ||
+      owner.course.state !== "published"
+    )
+      throw notFound("lesson");
+    if (lock) await lockPersonCourse(lock, personId, owner.course.id);
+    const e = await this.evaluate(db, owner.course, personId);
+    const at = e.evaluator.index.lessons.get(lessonId);
+    if (
+      !at ||
+      this.hidden(e, "module", at.module.id) ||
+      this.hidden(e, "lesson", lessonId)
+    )
+      throw notFound("lesson");
+    if (!at.lesson.testOut) throw notFound("test");
+    const test: AttemptTest = {
+      id: at.lesson.testOut.testId,
+      at: { kind: "lesson", id: lessonId },
+    };
+    return { owner, e, lesson: at.lesson, test };
+  }
+
+  /** EARS-20 — the doctor's last submitted attempt on each lesson's test-out test. */
+  private async lastTestOuts(
+    db: Handle,
+    personId: string,
+    lessonIds: readonly string[],
+  ): Promise<Map<string, LearningTestOutScore & { at: Date }>> {
+    if (lessonIds.length === 0) return new Map();
+    const rows = await db
+      .selectDistinctOn([learningFacts.itemRef], {
+        lessonId: learningFacts.itemRef,
+        data: learningFacts.data,
+        at: learningFacts.occurredAt,
+      })
+      .from(learningFacts)
+      .where(
+        and(
+          eq(learningFacts.personId, personId),
+          eq(learningFacts.kind, "attempt-submitted"),
+          inArray(learningFacts.itemRef, [...lessonIds]),
+        ),
+      )
+      .orderBy(learningFacts.itemRef, desc(learningFacts.occurredAt));
+    return new Map(
+      rows.map((r) => {
+        const { score, threshold, passed } = r.data as LearningTestOutScore;
+        return [r.lessonId!, { score, threshold, passed, at: r.at }];
+      }),
+    );
+  }
+
+  /** EARS-20 — when the pause after a failed attempt ends; `test.pause*` does not apply. */
+  private testOutPauseEnd(
+    e: Evaluated,
+    lessonId: string,
+    last: (LearningTestOutScore & { at: Date }) | undefined,
+  ): Date | null {
+    return last && !last.passed
+      ? this.pauseEnd(
+          last.at,
+          e.evaluator.setting("testOut.pauseMin", {
+            kind: "lesson",
+            id: lessonId,
+          }),
+        )
+      : null;
+  }
+
+  /** What one attempt on the lesson's test-out test takes, and how the last one went. */
+  private testOutFacts(
+    e: Evaluated,
+    lessonId: string,
+    last: (LearningTestOutScore & { at: Date }) | undefined,
+  ): LearningPathTestOut {
+    const ref = { kind: "lesson" as const, id: lessonId };
+    const { testOut } = e.evaluator.index.lessons.get(lessonId)!.lesson;
+    return {
+      questionCount: drawnPerAttempt(
+        e.evaluator.setting("test.questions", ref),
+        testOut?.questionCount ?? 0,
+      ),
+      threshold: e.evaluator.setting("test.threshold", ref),
+      nextAt: this.testOutPauseEnd(e, lessonId, last)?.toISOString() ?? null,
+      lastResult: last
+        ? { score: last.score, threshold: last.threshold, passed: last.passed }
+        : null,
+    };
+  }
+
+  /** The lessons before `lessonId` with a step among the credited items, in path order. */
+  private creditedLessons(
+    e: Evaluated,
+    lessonId: string,
+    credited: readonly string[],
+  ): LearningLessonRef[] {
+    const ids = new Set(credited);
+    return [...e.evaluator.index.lessons.values()]
+      .filter(
+        ({ lesson }) =>
+          lesson.id !== lessonId && lesson.steps.some((s) => ids.has(s.id)),
+      )
+      .map(({ lesson }) => this.lessonRef(e, lesson.id));
+  }
+
+  private lessonRef(e: Evaluated, lessonId: string): LearningLessonRef {
+    return {
+      id: lessonId,
+      number: this.lessonNumbers(e).get(lessonId)!,
+      title: e.evaluator.index.lessons.get(lessonId)!.lesson.title,
+    };
+  }
+
+  /** The doctor's place on the path, or null when no step is open. */
+  private position(e: Evaluated): LearningPathPosition | null {
+    const { current } = e.evaluation;
+    if (!current) return null;
+    const { step, lesson } = e.evaluator.index.steps.get(current.stepId)!;
+    return {
+      lesson: this.lessonRef(e, lesson.id),
+      step: {
+        id: step.id,
+        number: lesson.steps.indexOf(step) + 1,
+        title: step.title,
+      },
+    };
+  }
+
+  /**
+   * EARS-20 — what the path shows of the test-out on each lesson: the test on a
+   * reachable one, the result on one passed by it.
+   */
+  private async pathTestOuts(
+    db: Handle,
+    e: Evaluated,
+    personId: string | null,
+  ): Promise<
+    (lessonId: string) => {
+      testOut?: LearningPathTestOut;
+      testedOut?: LearningPathTestedOut;
+    }
+  > {
+    const reachable = [...e.evaluator.index.lessons.keys()].filter(
+      (id) => this.stateOf(e, id).status === "test-out-reachable",
+    );
+    const last = personId
+      ? await this.lastTestOuts(db, personId, reachable)
+      : new Map<string, never>();
+    return (lessonId) => {
+      if (reachable.includes(lessonId))
+        return {
+          testOut: this.testOutFacts(e, lessonId, last.get(lessonId)),
+        };
+      const pass = e.evaluator.facts.testOutOf(lessonId);
+      if (!pass) return {};
+      return {
+        testedOut: {
+          score: pass.score ?? 0,
+          threshold: pass.threshold ?? 0,
+          creditedLessons: this.creditedLessons(
+            e,
+            lessonId,
+            pass.credited ?? [],
+          ),
+        },
+      };
+    };
+  }
+
+  /** EARS-20 — `GET /v1/me/learning/test-outs/{lessonId}`: the test before an attempt. */
+  async testOut(
+    personId: string,
+    lessonId: string,
+  ): Promise<LearningTestOutRead> {
+    const { db } = this.deps;
+    const { owner, e } = await this.testOutLesson(db, personId, lessonId);
+    const last = (await this.lastTestOuts(db, personId, [lessonId])).get(
+      lessonId,
+    );
+    return {
+      course: {
+        id: owner.course.id,
+        slug: owner.course.slug,
+        title: owner.course.title,
+      },
+      module: {
+        id: owner.module.id,
+        position: owner.module.position,
+        title: owner.module.title,
+      },
+      lesson: {
+        ...this.lessonRef(e, lessonId),
+        state: this.stateOf(e, lessonId),
+      },
+      ...this.testOutFacts(e, lessonId, last),
+      pauseMin: e.evaluator.setting("testOut.pauseMin", {
+        kind: "lesson",
+        id: lessonId,
+      }),
+      current: this.position(e),
+    };
+  }
+
+  /** EARS-20 — refused WHILE the pause after a failed attempt runs. */
+  private async assertNotPaused(
+    tx: LearningTx,
+    personId: string,
+    lessonId: string,
+    e: Evaluated,
+  ): Promise<void> {
+    const last = (await this.lastTestOuts(tx, personId, [lessonId])).get(
+      lessonId,
+    );
+    const nextAt = this.testOutPauseEnd(e, lessonId, last);
+    if (nextAt) throw paused(nextAt);
+  }
+
+  /** EARS-20 — start an attempt on a reachable lesson's test-out test. */
+  async startTestOut(
+    personId: string,
+    lessonId: string,
+  ): Promise<LearningAttempt> {
+    return this.deps.transaction(async (tx) => {
+      const { e, test } = await this.testOutLesson(tx, personId, lessonId, tx);
+      if (this.stateOf(e, lessonId).status !== "test-out-reachable")
+        throw locked();
+      return this.drawAttempt(tx, personId, test, e, () =>
+        this.assertNotPaused(tx, personId, lessonId, e),
+      );
+    });
+  }
+
+  /**
+   * EARS-20 — grade the attempt. A pass stores, in the same transaction, the
+   * `test-out-passed` fact with the snapshot of what it credits; a fail changes
+   * nothing on the path and starts the pause.
+   */
+  async submitTestOut(
+    personId: string,
+    lessonId: string,
+    attemptId: string,
+    input: SubmitLearningAttemptRequest,
+  ): Promise<LearningTestOutResult> {
+    let afterCommit: (() => Promise<void>) | null = null;
+    const result = await this.deps.transaction(async (tx) => {
+      const testId = await this.testOfAttempt(tx, personId, attemptId);
+      const {
+        owner,
+        e: before,
+        test,
+      } = await this.testOutLesson(tx, personId, lessonId, tx);
+      if (testId !== test.id) throw notFound("attempt");
+      const attempt = await this.lockOpenAttempt(tx, attemptId);
+      if (this.stateOf(before, lessonId).status !== "test-out-reachable")
+        throw locked();
+      await this.assertNotPaused(tx, personId, lessonId, before);
+      const graded = await this.gradeAttempt(tx, attempt, test, input, before);
+      const { score, threshold, passed, at } = graded;
+      const credited = passed ? before.evaluator.testOutCredit(lessonId) : [];
+      let { factId } = graded;
+      if (passed) {
+        const [fact] = await tx
+          .insert(learningFacts)
+          .values({
+            eventId: `${SERVER_EVENT_PREFIX}test-out:${attemptId}`,
+            personId,
+            kind: "test-out-passed",
+            itemRef: lessonId,
+            data: { testId, attemptId, score, threshold, credited },
+            source: "system",
+            occurredAt: at,
+          })
+          .returning({ id: learningFacts.id });
+        factId = fact!.id;
+      }
+      const { e, projection } = await this.projectFact(tx, {
+        personId,
+        course: owner.course,
+        factId,
+        was: before.evaluation,
+        at,
+      });
+      afterCommit = projection.afterCommit;
+      return {
+        questions: graded.questions,
+        score,
+        threshold,
+        passed,
+        lesson: this.lessonRef(e, lessonId),
+        creditedLessons: this.creditedLessons(e, lessonId, credited),
+        nextAt:
+          this.testOutPauseEnd(e, lessonId, {
+            score,
+            threshold,
+            passed,
+            at,
+          })?.toISOString() ?? null,
+        current: this.position(e),
         changed: projection.changed as LearningStatusChange[],
       };
     });

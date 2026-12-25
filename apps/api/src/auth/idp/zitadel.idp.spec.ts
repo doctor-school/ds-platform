@@ -94,7 +94,7 @@ function scriptedFetch(opts: {
 }
 
 /** The caller's step before a first confirmation, with nothing to do. */
-const beforeFirst = () => Promise.resolve();
+const beforeFirst = () => Promise.resolve(true);
 
 const BASE_CONFIG = {
   baseUrl: "http://idp.test:9080",
@@ -3327,7 +3327,7 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
   it("003 EARS-41: an address the IdP holds confirmed needs no step before its code", async () => {
     const { fetchImpl } = scripted({ verified: true, methods: [] });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
-    const step = vi.fn().mockResolvedValue(undefined);
+    const step = vi.fn().mockResolvedValue(true);
     await client.submitEmailCode("user@ds.test", "LC7Q2M", step);
     expect(step).not.toHaveBeenCalled();
   });

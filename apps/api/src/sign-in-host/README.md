@@ -54,7 +54,8 @@ Every `POST` is refused with one `403` unless `Origin` is the host's own origin,
 bound to the pre-existing form-state cookie for that very auth request. No route
 sets a CORS header.
 
-A correct password on an account whose e-mail is not confirmed answers `{status:
+A correct password on an account whose e-mail is not confirmed, or whose
+confirmation is unfinished ([`../auth/README.md`](../auth/README.md)), answers `{status:
 "otp_sent", identifier}` with that e-mail instead of a redirect: a code is mailed,
 no record is written and nothing is finalised (003 EARS-5 amended). The answer
 sends mail, so it takes a unit of the sending doors' per-IP window, gives none

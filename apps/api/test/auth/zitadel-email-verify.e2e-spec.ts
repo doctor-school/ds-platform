@@ -302,7 +302,7 @@ describe.skipIf(!LIVE_IDP)("Zitadel email verification (integration)", () => {
       expect(mail!.Text).toContain("Код действует 1 час");
       const code = mail!.Subject.slice(0, 6);
       result = await client.submitEmailCode(email, code, () =>
-        Promise.resolve(),
+        Promise.resolve(true),
       );
       if (!result) await sleep(2000);
     }
@@ -365,7 +365,7 @@ describe.skipIf(!LIVE_IDP)("Zitadel email verification (integration)", () => {
       result = await mirrored.submitEmailCode(
         email.toUpperCase(),
         mail!.Subject.slice(0, 6),
-        () => Promise.resolve(),
+        () => Promise.resolve(true),
         { password: livePassword() },
       );
       if (!result) await sleep(2000);

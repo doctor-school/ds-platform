@@ -1041,7 +1041,7 @@ export class FakeIdpClient implements IdpClient {
     // picks the check; every miss is the same `null`.
     const record = this.findByIdentifier(identifier);
     if (!record) return null;
-    if (!record.emailVerified) await beforeFirst(record.sub);
+    if (!record.emailVerified && !(await beforeFirst(record.sub))) return null;
     if (code !== FAKE_VALID_CODE) return null;
     if (record.emailVerified) {
       if (!this.emailOtpChallenges.has(record.sub)) return null;
@@ -1203,7 +1203,7 @@ export class FakeIdpClient implements IdpClient {
       this.phoneAccountRecord(identifier);
     // Unknown identifier and invalid/expired code are indistinguishable (EARS-16).
     if (!record) return null;
-    if (!record.emailVerified) await beforeFirst(record.sub);
+    if (!record.emailVerified && !(await beforeFirst(record.sub))) return null;
     const expected = this.resetCodes.get(record.sub);
     if (!expected || expected !== code) return null;
     // The IdP is the only party that sets the password (design §2); the fake

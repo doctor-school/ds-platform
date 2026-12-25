@@ -348,14 +348,15 @@ export class AuthService {
    * that a confirmation that stops half-way is on record as not finished. The
    * row holds the address unconfirmed, and the phone the IdP holds confirmed,
    * which signs nobody in until the confirmation is finished. A row that exists
-   * stays as it is. One that cannot be written is a 503 before the code is
-   * submitted, logged naming the subject only.
+   * stays as it is. When another row holds the address the answer is the one a
+   * refused code gets (EARS-16); any other fault is a 503. Both are logged,
+   * naming the subject only, and the code is not submitted.
    */
   private readonly beforeFirstConfirmation: BeforeFirstConfirmation = async (
     sub,
   ) => {
     try {
-      if ((await this.mirror.findRoleBySub(sub)) !== undefined) return;
+      if ((await this.mirror.findRoleBySub(sub)) !== undefined) return true;
       const user = await this.idp.getUserOrThrow(sub);
       if (!user?.email) throw new Error("no such user or no address");
       await this.mirror.upsertIfUnchanged(
@@ -368,10 +369,12 @@ export class AuthService {
         },
         undefined,
       );
+      return true;
     } catch (err) {
       this.logger.error(
         `003 EARS-41: the row of Zitadel user ${sub} could not be written before its first e-mail confirmation; no session was issued: ${describeSyncFailure(err)}`,
       );
+      if (isUniqueViolation(err)) return false;
       throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
     }
   };

@@ -689,7 +689,7 @@ describe("AuthService.resendEmailVerification — enumeration-safe (#319, EARS-2
     ]);
     // The armed challenge accepts the fresh code: the submission signs in.
     await expect(
-      idp.submitEmailCode(email, FAKE_VALID_CODE, () => Promise.resolve()),
+      idp.submitEmailCode(email, FAKE_VALID_CODE, () => Promise.resolve(true)),
     ).resolves.toMatchObject({ verifiedNow: false });
   });
 });

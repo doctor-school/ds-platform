@@ -2892,9 +2892,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect.any(Function),
         { keepPasswordOf: pending.rows[0]!.zitadel_sub },
       );
-      expect(verify).toHaveBeenCalledExactlyOnceWith(address, FAKE_VALID_CODE, {
-        keepPasswordOf: pending.rows[0]!.zitadel_sub,
-      });
+      expect(verify).toHaveBeenCalledExactlyOnceWith(
+        address,
+        FAKE_VALID_CODE,
+        expect.any(Function),
+        {
+          keepPasswordOf: pending.rows[0]!.zitadel_sub,
+        },
+      );
       const recordId = jar.values.get(RECORD_COOKIE_NAME)!;
       expect(recordId).toBeTruthy();
       const record = await records.find(recordId);
@@ -3168,7 +3173,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         const accepted = await post(jar, verifyPath, {
           email: address,
           code: FAKE_VALID_CODE,
-          proven: {
+          registration: {
             password: PASSWORD,
             consent,
             ...(storefront === "doctor"
@@ -3333,9 +3338,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           message: "the request could not be completed",
         });
         expect(wrong.cookies).toEqual([]);
-        expect(verify).toHaveBeenCalledExactlyOnceWith(address, "000000", {
-          password: PASSWORD,
-        });
+        expect(verify).toHaveBeenCalledExactlyOnceWith(
+          address,
+          "000000",
+          expect.any(Function),
+          {
+            password: PASSWORD,
+          },
+        );
         expect(await verify.mock.results[0]!.value).toBeNull();
         for (const spy of spies.slice(1)) expect(spy).not.toHaveBeenCalled();
         expect([...jar.values]).toEqual(cookies);
@@ -3381,9 +3391,15 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           url: expect.stringContaining("code="),
         });
         expect(verify).toHaveBeenCalledTimes(2);
-        expect(verify).toHaveBeenNthCalledWith(2, address, FAKE_VALID_CODE, {
-          password: PASSWORD,
-        });
+        expect(verify).toHaveBeenNthCalledWith(
+          2,
+          address,
+          FAKE_VALID_CODE,
+          expect.any(Function),
+          {
+            password: PASSWORD,
+          },
+        );
         const checked = await verify.mock.results[1]!.value;
         expect(checked).toMatchObject({
           sub: pending.rows[0]!.zitadel_sub,
@@ -3809,9 +3825,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
         expect.any(Function),
         { keepPasswordOf: pending.rows[0]!.zitadel_sub },
       );
-      expect(verify).toHaveBeenCalledExactlyOnceWith(address, FAKE_VALID_CODE, {
-        keepPasswordOf: pending.rows[0]!.zitadel_sub,
-      });
+      expect(verify).toHaveBeenCalledExactlyOnceWith(
+        address,
+        FAKE_VALID_CODE,
+        expect.any(Function),
+        {
+          keepPasswordOf: pending.rows[0]!.zitadel_sub,
+        },
+      );
       const checked = await verify.mock.results[0]!.value;
       expect(checked).toMatchObject({
         sub: pending.rows[0]!.zitadel_sub,

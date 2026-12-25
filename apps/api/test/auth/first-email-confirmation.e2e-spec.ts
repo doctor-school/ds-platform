@@ -737,9 +737,37 @@ describe.skipIf(!process.env.DATABASE_URL)(
       },
     );
 
+    /** The answer to `code` submitted for `email` by the login step or a reset. */
+    async function submitted(
+      by: "code" | "reset",
+      email: string,
+      code: string,
+    ) {
+      if (by === "reset") await idp.requestPasswordReset(email);
+      else await idp.requestEmailLoginCode(email);
+      const jar = new Jar();
+      const form = await openHostForm(h.app, jar);
+      return by === "reset"
+        ? postHostForm(h.app, jar, "password/reset/complete", {
+            identifier: email,
+            code,
+            newPassword: NEW_PASSWORD,
+            ...form,
+          })
+        : postHostForm(h.app, jar, "login/otp", {
+            identifier: email,
+            code,
+            channel: "email",
+            ...form,
+          });
+    }
+
     it.each(["code", "reset"] as const)(
-      "EARS-41: when the row of an account cannot be written before its first confirmation by %s, the system shall answer unavailable, leave the e-mail unconfirmed and log the subject only",
+      "EARS-16/41: when another row holds the address of an account without a row, its first confirmation by %s shall get the answer a wrong code gets, leave the e-mail unconfirmed and log the subject only",
       async (by) => {
+        const plain = await unconfirmed(`plain-${by}`);
+        const wrong = await submitted(by, plain.email, "000000");
+
         const { email, sub } = await unconfirmed(`held-${by}`);
         await pool.query(
           "update users set zitadel_sub = $2 where zitadel_sub = $1",
@@ -747,22 +775,61 @@ describe.skipIf(!process.env.DATABASE_URL)(
         );
         const error = vi.spyOn(Logger.prototype, "error");
         const finalised = h.hostIdp.finalised.length;
-        const res =
-          by === "code" ? await byColdCode(email) : await reset(email);
-        expect(res.statusCode, res.body).toBe(503);
+        for (const code of [FAKE_VALID_CODE, "000000"]) {
+          error.mockClear();
+          const res = await submitted(by, email, code);
+          expect([res.statusCode, res.body]).toEqual([
+            wrong.statusCode,
+            wrong.body,
+          ]);
+          const lines = error.mock.calls
+            .map((call) => String(call[0]))
+            .filter((line) => line.includes(sub));
+          expect(lines).toHaveLength(1);
+          expect(lines[0]).not.toContain(email);
+        }
+        expect(wrong.statusCode).toBe(by === "code" ? 401 : 400);
         expect(h.hostIdp.finalised.length).toBe(finalised);
         expect(await idp.getUser(sub)).toMatchObject({ emailVerified: false });
-        const lines = error.mock.calls
-          .map((call) => String(call[0]))
-          .filter((line) => line.includes(sub));
-        expect(lines).toHaveLength(1);
-        expect(lines[0]).not.toContain(email);
         await pool.query(
           "update users set zitadel_sub = $1 where zitadel_sub = $2",
           [sub, `other-${sub}`],
         );
       },
     );
+
+    it("EARS-41: when the row of an account cannot be written for a fault of the database, the system shall answer unavailable and leave the e-mail unconfirmed", async () => {
+      const { email, sub } = await unconfirmed("no-database");
+      vi.spyOn(h.app.get(UserMirrorService), "findRoleBySub").mockRejectedValue(
+        new Error("connection lost"),
+      );
+      const res = await submitted("code", email, FAKE_VALID_CODE);
+      expect(res.statusCode, res.body).toBe(503);
+      expect(await idp.getUser(sub)).toMatchObject({ emailVerified: false });
+    });
+
+    it("EARS-41: when the IdP holds another, unconfirmed address for an account whose row is confirmed, a code to that address without the current password shall be a first confirmation of it", async () => {
+      const email = await h.account("readdressed");
+      emails.push(email);
+      const { rows } = await pool.query<{ zitadel_sub: string }>(
+        "select zitadel_sub from users where email = $1",
+        [email],
+      );
+      const sub = rows[0]!.zitadel_sub;
+      await withPhone(sub);
+      const next = `next-${email}`;
+      idp.setIdentity(sub, { email: next, emailVerified: false });
+
+      const res = await submitted("code", next, FAKE_VALID_CODE);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(idp.signInMethods(sub)).toEqual(["password"]);
+      expect(await passwordWorks(next)).toBe(false);
+      expect(await mirrored(sub)).toEqual({
+        phone: null,
+        phone_verified: false,
+        email_verified: true,
+      });
+    });
 
     /** Hold the next call of `method` until `release`; `reached` tells it came. */
     function holdOnce(target: object, method: string) {

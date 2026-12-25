@@ -332,7 +332,9 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     const idp = idpWith(late);
     await expect(idp.verifyEmail(USER_ID, CODE)).resolves.toBe(false);
     await expect(
-      idp.completePasswordReset(EMAIL, CODE, PASSWORD, () => Promise.resolve()),
+      idp.completePasswordReset(EMAIL, CODE, PASSWORD, () =>
+        Promise.resolve(true),
+      ),
     ).resolves.toBeNull();
     expect(deadlines()).toEqual([]);
   });

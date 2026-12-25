@@ -427,9 +427,9 @@ sequenceDiagram
 
 ## Production amendment — an account signs in once its e-mail is confirmed (2026-12-25, #5034)
 
-Realizes the EARS-5, 7/58, 12/35, 13/17, 19, 39 and 41 amendments of the same date. It overrides, for the cases named here: the password step of «Sign-in through the sign-in host» (2026-10-21), the account resolution and the EARS-35 paragraph of «Password reset by SMS» (2026-10-12), the pre-verification password mechanics of «one email code» (2026-10-02) as far as they speak of the password alone, and the «Zitadel-wins» rule of the account sync (§11) for one kind of row. No schema change, no new screen and no new copy.
+Realizes the EARS-5, 7/58, 12/35, 13/17, 19, 39, 41 and 64 amendments of the same date. It overrides, for the cases named here: the password step of «Sign-in through the sign-in host» (2026-10-21), the account resolution and the EARS-35 paragraph of «Password reset by SMS» (2026-10-12), the pre-verification password mechanics of «one email code» (2026-10-02) as far as they speak of the password alone, and the «Zitadel-wins» rule of the account sync (§11) for one kind of row. No schema change, no new screen and no new copy.
 
-**The password step.** `AuthService.passwordStep` checks the password at the IdP, then reads the IdP user by the checked subject (`getUserOrThrow`), because the mirror can lag. It returns one of three outcomes: `established`, `email_unconfirmed` with the subject and the account's address, or `rejected`. An unreadable state is `503`; on every outcome but `established` the checked Zitadel session is terminated. `POST /v1/sign-in-host/login` answers `{ status: "otp_sent", identifier }` for `email_unconfirmed` (`SignInHostLoginResponseSchema`, a union with the redirect answer) after it has taken the sending unit, recorded the proof and dispatched the code; the mail and its `auth.otp.sent` row are the EARS-25 resend, off the answer path. No `auth.login.succeeded` and no `auth.login.failed` row belongs to this answer: the code step writes the terminal row.
+**The password step.** `AuthService.passwordStep` checks the password at the IdP, then reads the IdP user by the checked subject (`getUserOrThrow`), because the mirror can lag, and then the account's row (`SignInPhone.confirmationUnfinished`), because the row alone says whether the confirmation is finished. The order matters: the row of a first confirmation exists before the IdP holds the address confirmed. It returns one of three outcomes: `established`, `email_unconfirmed` with the subject and the account's address, or `rejected`. An unreadable state is `503`; on every outcome but `established` the checked Zitadel session is terminated, and nothing else of the account changes. `POST /v1/sign-in-host/login` answers `{ status: "otp_sent", identifier }` for `email_unconfirmed` (`SignInHostLoginResponseSchema`, a union with the redirect answer) after it has taken the sending unit, recorded the proof and dispatched the code; the mail and its `auth.otp.sent` row are those of the e-mail code request (EARS-34), off the answer path. No `auth.login.succeeded` and no `auth.login.failed` row belongs to this answer: the code step writes the terminal row.
 
 ```mermaid
 sequenceDiagram
@@ -439,14 +439,15 @@ sequenceDiagram
   participant M as Mailbox
   B->>A: POST /v1/sign-in-host/login (identifier, password)
   A->>Z: password check, then read the user by its subject
+  A->>A: read the account's row
   alt password refused
     A-->>B: 401 generic
   else state not readable
     A->>Z: terminate the checked session
     A-->>B: 503
-  else e-mail confirmed
+  else e-mail confirmed, no confirmation unfinished
     A-->>B: redirect (EARS-5, 2026-10-21)
-  else e-mail not confirmed
+  else e-mail not confirmed, or its confirmation unfinished
     A->>Z: terminate the checked session
     A->>A: take one sending unit, record the proof in the form state
     A->>M: sign-in code mail (verification code)
@@ -473,9 +474,13 @@ sequenceDiagram
 | E-mail code without it, no password submitted              | invalidated       | removed       | ended            |
 | Completed reset                                            | the new one       | removed       | ended            |
 
-The proof keeps the phone the mirror holds confirmed. A phone the IdP holds and the mirror does not hold confirmed is removed on the password step before the code is sent.
+The proof keeps the phone the mirror holds confirmed. A phone an earlier attempt took off the account and the IdP still holds is removed when the code is accepted, whatever the proof: the row, active or not, holds no confirmed phone then. The password is replaced by the adapter in the submission that confirms the address, and through `replacePassword` when the IdP held the address confirmed already.
 
-**An unfinished confirmation.** `users.email_verified` is the last write, after the earlier sessions are ended and the phone is decided on, so «confirmed at the IdP, not confirmed in the mirror» means that a step is owed. Three rules rest on it: a phone resolves only with `users.email_verified = true`; the sync (`toMirror`, `reconcile.service.ts`) never writes the confirmation of an existing unconfirmed row, nor a phone the IdP holds confirmed; and the password step, the e-mail code and the reset completion end the earlier sessions and finish the removal before a session goes out, or answer `503` and terminate the session they hold. The step that finishes removes the phone whatever proof the interrupted one had. An e-mail confirmed in the Zitadel console on an account the mirror already holds takes the same route: its next sign-in step finishes the confirmation.
+**An unfinished confirmation.** `users.email_verified` is the last write, after the earlier sessions are ended and the phone is decided on, so «confirmed at the IdP, not confirmed in the mirror» means that a step is owed. Only an accepted code or a completed reset finishes a confirmation; a password never does. Four rules rest on it: a phone resolves only with `users.email_verified = true`; the sync (`toMirror`, `reconcile.service.ts`) never writes the confirmation of an existing unconfirmed row, nor a phone the IdP holds confirmed; a password goes on by a code and a live sign-in-host record gets the form (EARS-64); and the next e-mail code or reset completion does every step again before a session goes out, or answers `503` and terminates the session it holds. What it keeps depends on its own proof, not on the interrupted step's.
+
+**The row before a first confirmation.** «Confirmed at the IdP and no row at all» is not a first confirmation: the row is lost, or the account was made outside the product, and the sync adds it with the IdP's state. That is safe because every first confirmation writes its row first. `submitEmailCode` and `completePasswordReset` call `beforeFirst(sub)` on an account whose address the IdP holds unconfirmed, before the code is submitted; `AuthService` answers it by adding the missing row with `email_verified = false` and the phone the IdP holds confirmed (without it when another row holds the number). An existing row, active or not, is left alone, and the sync and the self-heal never write over a row they did not see. When another row holds the address, `beforeFirst` answers `false` and the step ends as a refused code does (EARS-16); a database fault is a `503`. The code stays unused and one error line names the subject; an operator resolves an address held twice, as in EARS-19.
+
+**Operator's note: confirming an e-mail by hand.** An e-mail confirmed in the Zitadel console on an account whose row holds it unconfirmed leaves the confirmation unfinished: the sync does not copy it. The person's correct password goes on by a code and keeps the password and the phone. A sign-in «По коду» without the password replaces the password and removes the sign-in phone, as any first confirmation does. So an operator who confirms an address by hand tells the person to sign in by the password first, or to set a new one by a reset.
 
 **The reset.** The adapter reports whether the e-mail was confirmed before the new password was set (`emailWasVerified`). When it was not, ending the sessions, removing the phone and confirming the e-mail at the IdP are run by `attemptAll`, each whatever the others did; the mirror flag and the `auth.account.verified` row follow only when all three succeeded. A failure of any of the three ends the checked session of the reset, and the new password stays set.
 

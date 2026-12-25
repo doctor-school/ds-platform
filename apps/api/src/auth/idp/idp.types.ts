@@ -444,10 +444,11 @@ export interface EmailCodeSubmission {
 
 /**
  * 003 EARS-41: what the caller does for the account `sub` before the IdP is
- * asked to confirm its e-mail for the first time. A rejection stops the step:
- * the code is not submitted and the address stays unconfirmed.
+ * asked to confirm its e-mail for the first time. `false` answers as a refused
+ * code does, a rejection is passed on; either way the code is not submitted and
+ * the address stays unconfirmed.
  */
-export type BeforeFirstConfirmation = (sub: string) => Promise<void>;
+export type BeforeFirstConfirmation = (sub: string) => Promise<boolean>;
 
 /** Whether the earlier password of an account is gone (003 EARS-41). */
 export type PasswordReplacement = "replaced" | "failed";

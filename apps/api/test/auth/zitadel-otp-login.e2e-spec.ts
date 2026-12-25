@@ -677,7 +677,7 @@ describe.skipIf(!LIVE_OIDC)("Zitadel OTP login (integration)", () => {
       phone,
       code,
       newPassword,
-      () => Promise.resolve(),
+      () => Promise.resolve(true),
     );
     expect(session, "the SMS code should complete the reset").toBeTruthy();
     expect(session!.sub).toBe(created.sub);

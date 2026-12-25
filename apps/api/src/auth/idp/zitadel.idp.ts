@@ -1701,7 +1701,7 @@ export class ZitadelIdpClient implements IdpClient {
     const user = await this.resolveUserVerification(identifier);
     if (!user) return null;
     const { userId } = user;
-    if (!user.emailVerified) await beforeFirst(userId);
+    if (!user.emailVerified && !(await beforeFirst(userId))) return null;
     const res = await this.unboundedFetch(
       this.url(`/v2/users/${userId}/password`),
       {
@@ -2124,8 +2124,8 @@ export class ZitadelIdpClient implements IdpClient {
       return null;
     }
     if (!user) return null;
-    // Outside the `try` below: its refusal is not a wrong code either.
-    if (!user.emailVerified) await beforeFirst(user.userId);
+    // Outside the `try` below: its rejection is not a wrong code either.
+    if (!user.emailVerified && !(await beforeFirst(user.userId))) return null;
     try {
       if (user.emailVerified) {
         const session = await this.loginWithOtpChallenge(

@@ -31,6 +31,7 @@ import {
   touch,
 } from "../lib/product-model.js";
 import { waitForClientReady } from "../lib/page-ready.js";
+import { robotsOfEdge } from "../lib/robots-of-edge.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { After, Before, Given, Then, When } from "./support/fixtures.js";
 
@@ -266,7 +267,10 @@ Then(
     expect(
       await page.locator('meta[name="robots"][content*="noindex" i]').count(),
     ).toBe(0);
-    expect(document!.headers()["x-robots-tag"] ?? "").not.toContain("noindex");
+    expect(
+      await document!.headerValues("x-robots-tag"),
+      "the storefront forbids nothing on top of its edge",
+    ).toEqual(await robotsOfEdge(page.url()));
   },
 );
 

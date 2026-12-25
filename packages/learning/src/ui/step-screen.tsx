@@ -113,17 +113,18 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
   // never put on it, and after a refusal only the doctor's reload goes on.
   const reader = step?.reader;
   const gone = useReaderGone(reader);
-  const reread = useCallback(async () => {
+  const reread = useCallback(async (): Promise<LearningStepRead | null> => {
     const client = createLearningClient();
     const balances = hasPlate ? client.myPoints().catch(() => null) : null;
-    await Promise.all([client.lesson(lessonId), client.step(stepId), balances])
+    return Promise.all([client.lesson(lessonId), client.step(stepId), balances])
       .then(([l, s, a]) => {
-        if (readForAnother(s, reader)) return;
+        if (readForAnother(s, reader)) return null;
         setLesson(l);
         setStep(s);
         if (a) setPoints(pointsPlateBalances(a));
+        return s;
       })
-      .catch(() => undefined);
+      .catch(() => null);
   }, [lessonId, stepId, hasPlate, reader]);
   const onChanged = useCallback<OnChanged>(
     (changed) => {
@@ -452,12 +453,23 @@ function EntryLockedStep({
 }
 
 /** The test takes no attempt now: repeat is off, no attempts are left, or a pause runs. */
-const isAttemptUnavailable = (e: unknown): boolean =>
+const isAttemptUnavailable = (e: unknown): e is LearningClientError =>
   e instanceof LearningClientError && e.code === "LEARNING_ATTEMPT_UNAVAILABLE";
 
+/** The attempt is over: submitted already, or its questions were replaced, here or in another tab. */
+const isAttemptGone = (e: unknown): e is LearningClientError =>
+  e instanceof LearningClientError && (e.status === 404 || e.status === 409);
+
+/** EARS-18 — a new attempt may be started: by the step's read, and no pause named by the refusal. */
+const mayStartAgain = (now: LearningStepRead, refusal: LearningClientError): boolean =>
+  now.body.type === "test" &&
+  now.step.repeatAllowed &&
+  now.body.attemptsLeft !== 0 &&
+  !(refusal.body as { nextAt?: string | null } | null)?.nextAt;
+
 interface TestContext {
-  /** Read the lesson and the step again and show them. */
-  reread: () => Promise<void>;
+  /** Read the lesson and the step again and show them; null when that failed. */
+  reread: () => Promise<LearningStepRead | null>;
   /** The lesson's steps: a corrective step of this lesson is named in the result (EARS-19). */
   steps: LearningLessonRead["steps"];
   /** The test step on screen: the entry test's result names the step after it (EARS-18). */
@@ -704,11 +716,15 @@ function TestBody({
     submit: (attemptId, answers) => createLearningClient().submitAttempt(attemptId, answers),
     onSubmitted: (r) => onChanged(r.changed),
     onRefused: async (e, at) => {
-      if (!isAttemptUnavailable(e)) return { message: C.actionFailed, drop: false };
-      // EARS-21 — the rules changed since the start: this attempt can no
-      // longer be submitted, so the test shows as it reads now.
-      if (at === "submit") await reread();
-      return { message: C.unavailableTest, drop: at === "submit" };
+      if (at === "submit" && isAttemptGone(e)) {
+        // EARS-18, EARS-21 — the rules or the questions changed since the start:
+        // this attempt can no longer be submitted, so the test shows as it reads
+        // now, with its start where a new attempt may be taken. A read that
+        // failed (a lesson hidden for the edit) keeps the attempt and its answers.
+        const now = await reread();
+        if (now) return { message: mayStartAgain(now, e) ? C.actionFailed : C.unavailableTest, drop: true };
+      }
+      return { message: isAttemptUnavailable(e) ? C.unavailableTest : C.actionFailed, drop: false };
     },
     gone,
   });

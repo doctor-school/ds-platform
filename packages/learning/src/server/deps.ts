@@ -170,7 +170,7 @@ export class LearningServerError extends Error {
     readonly code: LearningServerErrorCode,
     message: string,
     readonly issues: LearningFieldIssue[] = [],
-    /** `LEARNING_ATTEMPT_UNAVAILABLE` — when the next attempt opens; null = none left. */
+    /** `LEARNING_ATTEMPT_UNAVAILABLE` — when the next attempt opens; null = no pause holds it. */
     readonly nextAt: Date | null = null,
   ) {
     super(message);

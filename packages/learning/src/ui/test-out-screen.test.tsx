@@ -256,12 +256,17 @@ describe("024 EARS-20 — the test-out screen", () => {
     expect(await screen.findByText("Сеанс завершён. Обновите страницу, чтобы войти и продолжить.")).toBeInTheDocument();
   });
 
-  it("024 EARS-20: a submit refused by a changed test says so and offers the start", async () => {
-    await open(testOutRead(), { [SUBMIT]: refusal(409, "LEARNING_ATTEMPT_UNAVAILABLE") });
+  it.each([
+    [409, "LEARNING_ATTEMPT_UNAVAILABLE"],
+    [404, "NOT_FOUND"],
+  ])("024 EARS-20: a submit refused %i by a changed test says so and offers the start", async (status, errorCode) => {
+    await open(testOutRead(), { [SUBMIT]: refusal(status, errorCode) });
     await answer();
     expect(await screen.findByText("Не получилось. Попробуйте ещё раз.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Начать досрочную сдачу" })).toBeEnabled());
     expect(starts()).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Начать досрочную сдачу" }));
+    expect(await screen.findByRole("radio", { name: "Депрессия ST" })).toBeInTheDocument();
   });
 
   it("024 EARS-20: a lesson that is not on the course's path is not found", async () => {

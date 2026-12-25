@@ -442,6 +442,15 @@ interface GradedAttempt extends LearningTestOutScore {
   factId: string;
 }
 
+/**
+ * EARS-18, EARS-20 — whether staff replaced a question the attempt drew: a test
+ * write removes the stored questions and inserts new ones.
+ */
+const questionsReplaced = (
+  attempt: LearningAttemptRow,
+  live: ReadonlyMap<string, StoredQuestion>,
+): boolean => (attempt.questionIds as string[]).some((id) => !live.has(id));
+
 const paused = (nextAt: Date) =>
   new LearningServerError(
     "LEARNING_ATTEMPT_UNAVAILABLE",
@@ -1804,8 +1813,10 @@ export class LearningDoctorService {
 
   /**
    * EARS-18, EARS-20 — the doctor's open attempt on the test, or a new one:
-   * the questions drawn and the served record stored. The caller has checked
-   * that the test may be taken; `assertNew` refuses a new attempt alone.
+   * the questions drawn and the served record stored. An open attempt whose
+   * questions staff have replaced can be neither shown nor graded: it is deleted
+   * and a new one drawn. The caller has checked that the test may be taken;
+   * `assertNew` refuses a new attempt alone.
    */
   private async drawAttempt(
     tx: LearningTx,
@@ -1828,12 +1839,14 @@ export class LearningDoctorService {
         ),
       )
       .limit(1);
-    if (open) {
-      const byId = new Map(all.map((q) => [q.id, q]));
+    const byId = new Map(all.map((q) => [q.id, q]));
+    if (open && !questionsReplaced(open, byId)) {
       const drawnIds = open.questionIds as string[];
       const presented = servedRecord(open.presented, drawnIds, byId);
       return this.toAttempt(open.id, test.id, presented, byId);
     }
+    if (open)
+      await tx.delete(learningAttempts).where(eq(learningAttempts.id, open.id));
     await assertNew();
     const perAttempt = e.evaluator.setting("test.questions", test.at);
     const drawn =
@@ -1853,12 +1866,7 @@ export class LearningDoctorService {
         startedAt: this.now(),
       })
       .returning({ id: learningAttempts.id });
-    return this.toAttempt(
-      attempt!.id,
-      test.id,
-      presented,
-      new Map(drawn.map((q) => [q.id, q])),
-    );
+    return this.toAttempt(attempt!.id, test.id, presented, byId);
   }
 
   private random(): LearningRandom {
@@ -1874,8 +1882,7 @@ export class LearningDoctorService {
   ): Promise<LearningAttempt> {
     const questions: LearningAttemptQuestion[] = [];
     for (const p of presented) {
-      const q = byId.get(p.questionId);
-      if (!q) continue;
+      const q = byId.get(p.questionId)!;
       let imageUrl: string | null = null;
       if (p.format === "image-choice") {
         if (!q.mediaRef) throw notFound("question image");
@@ -2008,8 +2015,10 @@ export class LearningDoctorService {
   /**
    * EARS-18, EARS-19, EARS-20 — grade a locked open attempt against its served
    * record, close it and store its `attempt-submitted` fact. The caller has
-   * checked under the lock that the test may be taken. The fact of a step's
-   * test names the step; one of a test-out test, its lesson and the test.
+   * checked under the lock that the test may be taken. An attempt whose
+   * questions staff have replaced is refused ungraded; the next start draws a
+   * new one. The fact of a step's test names the step; one of a test-out test,
+   * its lesson and the test.
    */
   private async gradeAttempt(
     tx: LearningTx,
@@ -2024,6 +2033,11 @@ export class LearningDoctorService {
         .filter((q) => questionIds.includes(q.id))
         .map((q) => [q.id, q]),
     );
+    if (questionsReplaced(attempt, byId))
+      throw new LearningServerError(
+        "LEARNING_ATTEMPT_UNAVAILABLE",
+        "the questions of this test have changed since the attempt started",
+      );
     // EARS-33 — every id resolves through the served record (an attempt
     // started before the formats names stored option row ids directly).
     const presented = servedRecord(attempt.presented, questionIds, byId);
@@ -2070,12 +2084,12 @@ export class LearningDoctorService {
     const readable = new Set(current.loaded.steps.map((s) => s.id));
     const questions: LearningAttemptResultQuestion[] = [];
     for (const p of presented) {
-      const q = byId.get(p.questionId);
+      const q = byId.get(p.questionId)!;
       const answer = chosen.get(p.questionId) ?? null;
-      const right = q ? gradeQuestion(q, p, answer) : false;
+      const right = gradeQuestion(q, p, answer);
       // EARS-34 — the result row shows an image-choice question's image.
       const image =
-        p.format === "image-choice" && q?.mediaRef
+        p.format === "image-choice" && q.mediaRef
           ? {
               url: await this.deps.media.signedUrl(q.mediaRef),
               alt: q.mediaAlt ?? "",
@@ -2086,10 +2100,10 @@ export class LearningDoctorService {
         format: p.format,
         right,
         answer,
-        correctAnswer: q ? correctAnswer(q, p) : {},
-        explanation: q?.correctiveText ?? null,
+        correctAnswer: correctAnswer(q, p),
+        explanation: q.correctiveText ?? null,
         correctiveStepId:
-          !right && q?.correctiveStepId && readable.has(q.correctiveStepId)
+          !right && q.correctiveStepId && readable.has(q.correctiveStepId)
             ? q.correctiveStepId
             : null,
         image,
@@ -2135,10 +2149,7 @@ export class LearningDoctorService {
 
   // ── The test-out (EARS-20) ────────────────────────────────────────────────
 
-  /**
-   * The published lesson with its test-out test, as the doctor's path shows it,
-   * or 404: what the path omits as hidden and locked is not served here either.
-   */
+  /** The published lesson with its test-out test, or 404. */
   private async testOutLesson(
     db: Handle,
     personId: string,
@@ -2155,12 +2166,7 @@ export class LearningDoctorService {
     if (lock) await lockPersonCourse(lock, personId, owner.course.id);
     const e = await this.evaluate(db, owner.course, personId);
     const at = e.evaluator.index.lessons.get(lessonId);
-    if (
-      !at ||
-      this.hidden(e, "module", at.module.id) ||
-      this.hidden(e, "lesson", lessonId)
-    )
-      throw notFound("lesson");
+    if (!at) throw notFound("lesson");
     if (!at.lesson.testOut) throw notFound("test");
     const test: AttemptTest = {
       id: at.lesson.testOut.testId,
@@ -2323,6 +2329,12 @@ export class LearningDoctorService {
   ): Promise<LearningTestOutRead> {
     const { db } = this.deps;
     const { owner, e } = await this.testOutLesson(db, personId, lessonId);
+    // EARS-13 — what the path omits as hidden and locked is not served here either.
+    if (
+      this.hidden(e, "module", owner.module.id) ||
+      this.hidden(e, "lesson", lessonId)
+    )
+      throw notFound("lesson");
     const last = (await this.lastTestOuts(db, personId, [lessonId])).get(
       lessonId,
     );

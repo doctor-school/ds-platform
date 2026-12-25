@@ -16,11 +16,13 @@ import {
   buildCourse,
   call,
   doctor,
+  eventId,
   finishLesson,
   multipartFile,
   publish,
   ruleChangesSettled,
   setRules,
+  VIDEO_SEC,
   type BuiltCourse,
   type Harness,
   type Problem,
@@ -43,6 +45,11 @@ const question = (text: string, right: string, wrong: string) => ({
 const QUESTIONS = [
   question("Досрочный вопрос 1", "Синус", "Предсердия"),
   question("Досрочный вопрос 2", "Узел", "Пучок"),
+];
+/** What staff replace {@link QUESTIONS} with: a test write gives every question a new id. */
+const EDITED = [
+  question("Новый вопрос 1", "Да", "Нет"),
+  question("Новый вопрос 2", "Левый", "Правый"),
 ];
 const PNG = Buffer.from(
   "89504e470d0a1a0a0000000d4948445200000001000000010806000000",
@@ -94,6 +101,27 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       admin<Problem>(h, "POST", `/lessons/${lessonId}/${to}`, {
         ifMatch: (await lessonOf(lessonId)).etag!,
       });
+
+    /** Staff hide a published lesson, write its test anew and publish it again. */
+    const rewritten = async (
+      lessonId: string,
+      write: () => Promise<TestQuestions>,
+    ): Promise<TestQuestions> => {
+      expect((await setPublished(lessonId, "unpublish")).status).toBe(200);
+      const key = await write();
+      const again = await setPublished(lessonId, "publish");
+      expect(again.status, JSON.stringify(again.body)).toBe(200);
+      return key;
+    };
+    const attemptFacts = async (d: Doctor) =>
+      (
+        await h.pool.query<{ kind: string }>(
+          `SELECT kind FROM learning_facts
+            WHERE person_id = $1 AND kind IN ('attempt-submitted', 'test-out-passed')
+            ORDER BY kind`,
+          [d.personId],
+        )
+      ).rows.map((r) => r.kind);
 
     /** Three lessons, the last two with a test-out test the rules allow. */
     async function testOutCourse(rules: Record<string, unknown> = {}) {
@@ -496,6 +524,159 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await submit(third, out, keyOf.third, d)).status).toBe(200);
     });
 
+    it("024 EARS-20: an attempt whose questions staff replaced is refused with no fact and no pause, and the next start draws the new questions", async () => {
+      const { c, third, keyOf } = await testOutCourse();
+      const d = await doctor(h);
+      const old = (await start(third, d)).body;
+      const key = await rewritten(third, async () => {
+        const put = await putTestOut(third, EDITED);
+        expect(put.status, JSON.stringify(put.body)).toBe(200);
+        return put.body.testOut as TestQuestions;
+      });
+
+      const refused = await submit(third, old, keyOf.third, d);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+      expect(refused.body).toMatchObject({
+        errorCode: "LEARNING_ATTEMPT_UNAVAILABLE",
+        nextAt: null,
+      });
+      expect(await attemptFacts(d)).toEqual([]);
+      expect((await pathOf(c, d))[2]!.testOut).toMatchObject({
+        nextAt: null,
+        lastResult: null,
+      });
+
+      const fresh = await start(third, d);
+      expect(fresh.status, JSON.stringify(fresh.body)).toBe(201);
+      expect(fresh.body.attemptId).not.toBe(old.attemptId);
+      expect(fresh.body.questions.map((q) => q.text).sort()).toEqual(
+        EDITED.map((q) => q.text).sort(),
+      );
+      expect((await start(third, d)).body).toEqual(fresh.body);
+      // The replaced attempt is gone: a tab still on it submits nothing.
+      expect((await submit(third, old, keyOf.third, d)).status).toBe(404);
+      const passed = await submit(third, fresh.body, key, d);
+      expect(passed.status, JSON.stringify(passed.body)).toBe(200);
+      expect(passed.body.passed).toBe(true);
+    });
+
+    it("024 EARS-18: a step test's attempt whose questions staff replaced is refused and uses no attempt, and the next start draws the new questions", async () => {
+      const c = await buildCourse(h);
+      const limited = await setRules(h, "course", c.courseId, {
+        "test.attempts": 1,
+        "test.pauseMin": PAUSE_MIN,
+      });
+      expect(limited.status, JSON.stringify(limited.body)).toBe(200);
+      await ruleChangesSettled(h, c.courseId);
+      const d = await doctor(h);
+      const startStep = () =>
+        call<LearningAttempt & Problem>(
+          h,
+          "POST",
+          `/me/learning/tests/${c.testId}/attempts`,
+          d.headers,
+        );
+      const submitStep = (attempt: LearningAttempt, key: TestQuestions) =>
+        call<{ score: number } & Problem>(
+          h,
+          "POST",
+          `/me/learning/attempts/${attempt.attemptId}/submit`,
+          d.headers,
+          { answers: answersFor(key, attempt) },
+        );
+      for (const positionSec of [VIDEO_SEC / 2, VIDEO_SEC]) {
+        await call(h, "POST", "/me/learning/facts", d.headers, {
+          eventId: eventId(),
+          source: "web",
+          stepId: c.videoId,
+          kind: "position",
+          data: { positionSec },
+        });
+        h.advanceClock(VIDEO_SEC / 2);
+      }
+      await call(h, "POST", "/me/learning/facts", d.headers, {
+        eventId: eventId(),
+        source: "web",
+        stepId: c.downloadId,
+        kind: "opened",
+        data: {},
+      });
+      const old = await startStep();
+      expect(old.status, JSON.stringify(old.body)).toBe(201);
+      const key = await rewritten(c.lessonId, async () => {
+        const { rows } = await h.pool.query<{ version: number }>(
+          "SELECT version FROM learning_steps WHERE id = $1",
+          [c.testId],
+        );
+        const put = await admin<TestQuestions & Problem>(
+          h,
+          "PATCH",
+          `/steps/${c.testId}`,
+          {
+            payload: { payload: { kind: "exit", questions: EDITED } },
+            ifMatch: `W/"${rows[0]!.version}"`,
+          },
+        );
+        expect(put.status, JSON.stringify(put.body)).toBe(200);
+        return put.body;
+      });
+
+      const refused = await submitStep(old.body, c);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+      expect(refused.body).toMatchObject({
+        errorCode: "LEARNING_ATTEMPT_UNAVAILABLE",
+        nextAt: null,
+      });
+      expect(await attemptFacts(d)).toEqual([]);
+
+      const fresh = await startStep();
+      expect(fresh.status, JSON.stringify(fresh.body)).toBe(201);
+      expect(fresh.body.questions.map((q) => q.text).sort()).toEqual(
+        EDITED.map((q) => q.text).sort(),
+      );
+      const graded = await submitStep(fresh.body, key);
+      expect(graded.status, JSON.stringify(graded.body)).toBe(200);
+      expect(graded.body.score).toBe(100);
+    });
+
+    it("024 EARS-20: of two submits of one attempt at once, one is accepted and one refused; the pass is stored once", async () => {
+      const { third, keyOf } = await testOutCourse();
+      const d = await doctor(h);
+      const attempt = (await start(third, d)).body;
+      const both = await Promise.all([
+        submit(third, attempt, keyOf.third, d),
+        submit(third, attempt, keyOf.third, d),
+      ]);
+      const accepted = both.filter((r) => r.status === 200);
+      const refused = both.filter((r) => r.status !== 200);
+      expect(accepted.map((r) => r.body.passed)).toEqual([true]);
+      expect(refused.map((r) => [r.status, r.body.errorCode])).toEqual([
+        [409, "INVALID_TRANSITION"],
+      ]);
+      expect(await attemptFacts(d)).toEqual([
+        "attempt-submitted",
+        "test-out-passed",
+      ]);
+    });
+
+    it("024 EARS-13, EARS-20: a lesson hidden while locked is not offered for test-out, and a direct start is refused as for a locked one", async () => {
+      const { c, first, second, third } = await testOutCourse();
+      const hidden = await setRules(h, "lesson", third, {
+        lockedVisibility: "hidden",
+      });
+      expect(hidden.status, JSON.stringify(hidden.body)).toBe(200);
+      await ruleChangesSettled(h, third);
+      const d = await doctor(h);
+      expect((await pathOf(c, d)).map((l) => [l.id, l.state.status])).toEqual([
+        [first, "current"],
+        [second, "test-out-reachable"],
+      ]);
+      expect((await read(third, d)).status).toBe(404);
+      const refused = await start(third, d);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+      expect(refused.body.errorCode).toBe("LEARNING_STEP_LOCKED");
+    });
+
     it("024 EARS-20: a credit outlives an edit of the lesson, and a step added later is not credited", async () => {
       const { c, first, second, third, keyOf } = await testOutCourse();
       const d = await doctor(h);
@@ -627,7 +808,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await setPublished(c.lessonId, "publish")).status).toBe(200);
     });
 
-    it("024 EARS-18, EARS-20: a test saved as the previous release saves it keeps its step's id, and still starts and grades", async () => {
+    it("024 EARS-18, EARS-20: a test row upserted by its step_id alone keeps the step's id, and still starts and grades", async () => {
+      // The golden seed writes a test this way; the previous release's admin
+      // writes the same two columns by a plain INSERT, then an UPDATE by step_id.
       const c = await buildCourse(h);
       const { rows } = await h.pool.query(
         `INSERT INTO learning_tests (step_id, kind) VALUES ($1, 'exit')

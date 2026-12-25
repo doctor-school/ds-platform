@@ -81,9 +81,10 @@ export function TestOutScreen({ courseSlug, config, lessonId, initial, now, poin
       // tab, a staff edit): the screen shows it as it reads now.
       if (status === 403 || status === 404 || status === 409) {
         const next = await reread().catch(() => null);
-        // EARS-18 — a lesson hidden for a staff edit reads as not found: the
-        // attempt and its answers stay to send again once the lesson is back.
-        const hidden = at === "submit" && next === "not-found";
+        // EARS-18 — a lesson hidden for a staff edit answers 404 and reads as not
+        // found: the attempt and its answers stay to send again once it is back.
+        // A 403 or a 409 is refused on every resend, so it keeps nothing.
+        const hidden = at === "submit" && status === 404 && next === "not-found";
         if (next && !hidden) {
           setView(next);
           return { message: next !== "not-found" && startable(next) ? C.actionFailed : null, drop: true };

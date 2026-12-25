@@ -20,14 +20,20 @@ packages/product-model/                @ds/product-model
   src/assets.ts                        the file names with their hashes
   src/model/view.ts                    the views, their changes, the codec of the address; no DOM
   src/scene/unpack.ts                  gzip and geometry decoding
+  src/scene/unpack-off-thread.ts       the unpacking handed to a worker
+  src/scene/unpack.worker.ts           the worker itself
   src/scene/clock.ts                   the time of the drawn frames
   src/scene/framing.ts                 what a view shows, where the names go; no DOM, no three
   src/scene/shaders.ts                 the light of the scene
   src/scene/world.ts                   the scene: layout, camera, materials, particles
   src/route/model-route.tsx            the mount of the page
   src/ui/index.ts
-  src/ui/product-model-page.tsx        server part: heading, label, stage, story
-  src/ui/model-stage.tsx               client part: life of the stage, input
+  src/ui/product-model-page.tsx        server part: the poster and the story on the stage
+  src/ui/model-stage.tsx               client part: heading, lead, label, overlay, focus, address
+  src/ui/use-scene.ts                  life of the scene: loading, frames, the swap, the way back
+  src/ui/use-gestures.ts               drag, pinch and Ctrl + wheel
+  src/ui/measure.ts                    the boxes of the overlay the model keeps clear of
+  src/ui/name-tags.ts                  puts the names in place with every frame
   src/ui/model-stage.module.css        height of the stage, touch rules, places of the overlay
   src/ui/model-labels.tsx              names of the places, circles and schools
   src/ui/model-card.tsx                card of a step, a person or a place
@@ -106,7 +112,7 @@ Values for the steps: `case-1` … `case-11`; for the people: `doctor`, `expert`
 
 **Keyboard and focus.** The key listener sits on the stage, not on the document, and ignores an event that the focused control has already handled (`defaultPrevented`). The switch and the people are groups of plain buttons with a pressed state (`role="group"`, `aria-pressed`), not the `Tabs` of `@ds/design-system`, so they have no arrow keys of their own. The ends of the arrows are those of EARS-9. A press on the canvas gives the stage the focus; opening a link does not. Opening a place moves the focus to the title of its card, closing it returns the focus to the name of that place. «Назад» and «Дальше» keep the focus while the card changes; on step 1, where «Назад» becomes disabled, it goes to «Дальше». When the focused control goes away with its view in any other case, the focus goes to the title of the new card or, with no card, to «Вся картина» of the switch.
 
-**Layout.** The stage takes the first viewport minus the header (`svh`). From 900 px the card stands on the left and the model takes the rest; below that the card lies above the switch and covers at most half of the stage. On low landscape screens the card stands on the left as well. The lead is hidden from view on these screens and below 380 px of width, so of the eight sizes of EARS-12 at 844×390 and 360×640, and stays in the document (EARS-3). In the case, for a person and at a place the heading is hidden from view and stays in the document. The label stays readable in every view: outside the whole picture the scene fades into its blue under it. The model has a wide and a tall arrangement; the scene takes the one in which it is larger. When the name of a place does not fit, it is moved, never hidden and never made smaller than the approved smallest size; the names of circles and schools without room are left out (EARS-12).
+**Layout.** The stage takes the first viewport minus the header (`svh`). From 900 px the card stands on the left and the model takes the rest; below that the card lies above the switch and covers at most half of the stage. On low landscape screens the card stands on the left as well, the switch in the right corner, and the whole model beside the switch. The lead is hidden from view on these screens and below 380 px of width, so of the eight sizes of EARS-12 at 844×390 and 360×640, and stays in the document (EARS-3). In the case, for a person and at a place the heading is hidden from view and stays in the document. The label stays readable in every view: outside the whole picture the scene fades into its blue under it. The model has a wide and a tall arrangement; the scene takes the one in which it is larger. When the name of a place does not fit, it is moved, never hidden and never made smaller than the approved smallest size; the names of circles and schools without room are left out (EARS-12).
 
 ## 4. Static files
 

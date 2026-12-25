@@ -38,7 +38,7 @@ export function ModelCard({ view, card, ...parts }: ModelCardProps) {
     <Card
       ref={card}
       data-testid="product-model-card"
-      className={`${styles.card} px-5 pt-5 layout:px-6.5 layout:pt-6.5`}
+      className={`${styles.card} px-5 pt-4.5 layout:px-6.5 layout:pt-6.5`}
     >
       {view.kind === "case" ? (
         <StepCard step={view.step} last={isLastStep(view)} {...parts} />
@@ -79,7 +79,7 @@ function StepCard({
         aria-valuemin={1}
         aria-valuemax={STEP_COUNT}
         aria-valuenow={step}
-        className="mb-4 flex gap-1.25"
+        className="mb-3 flex gap-1.25 layout:mb-4"
       >
         {STEPS.map(({ part }, index) => (
           <span
@@ -94,7 +94,7 @@ function StepCard({
           />
         ))}
       </div>
-      <p className="mb-1 text-body-compact font-semibold text-muted-foreground">
+      <p className="text-body-compact layout:mb-1 font-semibold text-muted-foreground">
         {copy.part}
       </p>
       <Title title={title}>{copy.title}</Title>
@@ -143,9 +143,9 @@ function PersonCard({
           </FilterChip>
         ))}
       </div>
-      <dl className={`${styles.cardText} pb-6.5`}>
+      <dl className={`${styles.answers} pb-6.5`}>
         {QUESTIONS.map((question, index) => (
-          <div key={question} className="mt-4 leading-normal">
+          <div key={question} className="mt-2 layout:mt-4">
             <dt className="font-bold">{question}</dt>
             <dd>{PEOPLE[person].answers[index]}</dd>
           </div>
@@ -176,7 +176,9 @@ function Title({
 
 function Text({ children }: { readonly children: string }) {
   return (
-    <p className={`${styles.cardText} mt-2.5 leading-normal`}>{children}</p>
+    <p className={`${styles.cardText} mt-1.5 leading-normal layout:mt-2.5`}>
+      {children}
+    </p>
   );
 }
 
@@ -185,7 +187,7 @@ function Buttons({ children }: { readonly children: ReactNode }) {
   return (
     <div
       aria-live="off"
-      className="sticky bottom-0 flex gap-3 bg-card pb-6.5 pt-5"
+      className="sticky bottom-0 flex gap-3 bg-card pb-6 pt-3 layout:pb-6.5 layout:pt-5"
     >
       {children}
     </div>

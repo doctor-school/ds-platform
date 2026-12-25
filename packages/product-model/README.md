@@ -3,12 +3,14 @@
 Holds the Academy page `/model`: its text, its views, its static files and the
 WebGL scene. Spec: `apps/docs/content/specs/features/053-product-model-page/`.
 
-| File                | Holds                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `src/copy.ts`       | every text of the page, the only place for it (design §8)                                                           |
-| `src/model/view.ts` | the views, the changes a press and a key make, the `view` parameter of the address; no DOM                          |
-| `src/assets.ts`     | the names of the files in `apps/portal/public/model/`, each with the hash of its content, and the blue of the scene |
-| `src/scene/`        | `framing.ts` (what a view shows, where the names go; no `three`), `unpack.ts`, `clock.ts`, `shaders.ts`, `world.ts` |
+| File                | Holds                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/copy.ts`       | every text of the page, the only place for it (design §8)                                                                                                    |
+| `src/model/view.ts` | the views, the changes a press and a key make, the `view` parameter of the address; no DOM                                                                   |
+| `src/assets.ts`     | the names of the files in `apps/portal/public/model/`, each with the hash of its content, and the blue of the scene                                          |
+| `src/scene/`        | `framing.ts` (what a view shows, where the names go; no `three`), `unpack.ts` and the worker it runs in, `clock.ts`, `shaders.ts`, `world.ts`                |
+| `src/ui/`           | the page: the poster and the story as text, the stage with its names, card and switch, the life of the scene (`use-scene.ts`), the input (`use-gestures.ts`) |
+| `src/route/`        | the mount for `apps/portal/app/model/page.tsx`                                                                                                               |
 
 ## How the stage drives the scene
 
@@ -22,9 +24,10 @@ WebGL scene. Spec: `apps/docs/content/specs/features/053-product-model-page/`.
    caller, in pixels from the corner of the stage.
 4. `start()` and `stop()` as the stage comes into view and leaves it. The time of
    the scene is the time of its drawn frames, so a pause makes no jump.
-5. `onFrame` gives the centre of every visible name. Measure the name, move it
-   into the stage with `clampAcross`, leave a school out when `schoolFits` says
-   so.
+5. `onFrame` gives the centre of every visible name. `src/ui/name-tags.ts`
+   measures the names and puts them clear of one another and of the overlay:
+   `placeNames` for the places, `circleSpot` for the circles, `schoolFits` and
+   `hasRoom` for the schools.
 6. `dispose()` frees everything and gives the WebGL context up, so every scene
    needs a canvas element of its own.
 

@@ -196,6 +196,12 @@
   font-size: var(--font-size-base);
 }
 
+/* Four answers have to share half of a phone. */
+.answers {
+  font-size: var(--font-size-body-compact);
+  line-height: var(--font-line-height-snug);
+}
+
 .cardTitle {
   font-size: var(--font-size-title-lg);
   text-wrap: balance;
@@ -291,8 +297,13 @@
     max-height: calc(100cqh - 9.25rem);
   }
 
-  .cardText {
+  .cardText,
+  .answers {
     font-size: var(--font-size-lead);
+  }
+
+  .answers {
+    line-height: var(--font-line-height-normal);
   }
 
   .cardTitle {

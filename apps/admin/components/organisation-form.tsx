@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useCustom } from "@refinedev/core";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,7 @@ import {
   Input,
   Label,
   MediaDropzone,
+  reveal,
   Textarea,
 } from "@ds/design-system";
 import {
@@ -113,6 +114,7 @@ export function OrganisationForm({
   onSubmit,
   submitting,
   refused = NO_REFUSED_FIELDS,
+  unmet = NO_REFUSED_FIELDS,
 }: {
   detail?: OrganisationAdminDetail;
   submitLabel: string;
@@ -120,6 +122,8 @@ export function OrganisationForm({
   submitting?: boolean;
   /** The fields the server's last refusal addressed (`refusedFields`, EARS-1). */
   refused?: readonly string[];
+  /** The publish requirements the last refusal named (`publishBlockers`, EARS-6). */
+  unmet?: readonly string[];
 }) {
   const t = useTranslations();
   const form = useForm<OrganisationFormFields>({
@@ -156,6 +160,23 @@ export function OrganisationForm({
       });
     }
   }, [refused, form, t]);
+
+  // EARS-6 — a missing active role is marked at the roles. Opened from a refused
+  // publish, the link that led here is gone with its tab, so the roles take the
+  // focus once the book has filled them; a refused save focuses its own banner.
+  const openedUnmet = useRef(unmet.length > 0);
+  const rolesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!unmet.includes("roleIds")) return;
+    form.setError("roleIds", {
+      type: "server",
+      message: t("organisations.publish.fieldErrors.roleIds"),
+    });
+    if (!openedUnmet.current || !rolesReady) return;
+    openedUnmet.current = false;
+    const first = rolesRef.current?.querySelector("input");
+    if (first) reveal(first);
+  }, [unmet, rolesReady, form, t]);
 
   const submit = useRevealingSubmit(
     form,
@@ -348,6 +369,7 @@ export function OrganisationForm({
             render={({ field }) => (
               <FormItem>
                 <div
+                  ref={rolesRef}
                   className="flex flex-col gap-3"
                   data-testid="organisation-roles"
                 >

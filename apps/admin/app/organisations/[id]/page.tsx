@@ -17,9 +17,14 @@ import type { OrganisationAdminDetail, TaxonomyStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { OrganisationForm } from "@/components/organisation-form";
+import { OrganisationLifecycleActions } from "@/components/organisation-lifecycle-actions";
 import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { PublishAction } from "@/components/publish-action";
-import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
+import {
+  publishBlockers,
+  refusedFields,
+  taxonomyErrorKey,
+} from "@/lib/taxonomy-errors";
 import {
   organisationsUrl,
   type UpdateOrganisationVars,
@@ -28,9 +33,7 @@ import {
 /**
  * Organisation detail / edit (032 EARS-1, EARS-2; 012 EARS-4 before it) in the Stage-A composition-B tabbed layout
  * (#1282, owner pick 2026-08-17) — the same shell the expert and direction details
- * mount. «Публикация» (012 EARS-5, #1287) ships with the publish command; the
- * retire/restore controls join it with their own routes (#1295/#1296), and an
- * empty placeholder tab is still deliberately NOT rendered.
+ * mount.
  *
  * Every save carries the row's `version` as `If-Match`, and the detail is
  * refetched afterwards, so the next edit asserts the version the server actually
@@ -42,8 +45,10 @@ import {
  * same holds for an emptied description, and the role set is always sent whole
  * (present replaces the set, EARS-2).
  *
- * The «Публикация» tab is the 012 publish command unchanged; the 032 lifecycle
- * (unpublish with impact preview, return to draft, the role gate) is #3493.
+ * «Публикация» (032 EARS-6, EARS-7, EARS-8): a publish refused for want of an
+ * active role names it and opens the form at the roles, and a save that would
+ * leave a published organisation without one is marked there too; retire and
+ * restore go through the lifecycle-impact dialog.
  */
 export default function OrganisationDetailPage() {
   const t = useTranslations();
@@ -57,6 +62,13 @@ export default function OrganisationDetailPage() {
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [refused, setRefused] = useState<string[]>([]);
+  // 032 EARS-6 — the publish requirements the last refusal named.
+  const [unmet, setUnmet] = useState<string[]>([]);
+  // Controlled, so a refused publish can open the form on the missing roles.
+  const [tab, setTab] = useState("main");
+  // One outcome at a time on the tab: each half remounts when the other acts.
+  const [publishEpoch, setPublishEpoch] = useState(0);
+  const [lifecycleEpoch, setLifecycleEpoch] = useState(0);
 
   const statusLabels: Record<TaxonomyStatus, string> = {
     draft: t("organisations.statuses.draft"),
@@ -114,7 +126,13 @@ export default function OrganisationDetailPage() {
               </Alert>
             ) : null}
 
-            <Tabs defaultValue="main">
+            <Tabs
+              value={tab}
+              onValueChange={(next) => {
+                setUnmet([]);
+                setTab(next);
+              }}
+            >
               <TabsList>
                 <TabsTrigger value="main" data-testid="tab-main">
                   {t("organisations.tabs.main")}
@@ -131,12 +149,14 @@ export default function OrganisationDetailPage() {
                   key={detail.version}
                   detail={detail}
                   refused={refused}
+                  unmet={unmet}
                   submitLabel={t("common.save")}
                   submitting={mutation.isPending}
                   onSubmit={(values) => {
                     setErrorKey(null);
                     setSaved(false);
                     setRefused([]);
+                    setUnmet([]);
                     const vars: UpdateOrganisationVars = {
                       title: values.title,
                       websiteUrl: values.websiteUrl || null,
@@ -164,6 +184,7 @@ export default function OrganisationDetailPage() {
                         },
                         onError: (error) => {
                           setRefused(refusedFields(error));
+                          setUnmet(publishBlockers(error));
                           setErrorKey(
                             taxonomyErrorKey(
                               error,
@@ -183,19 +204,31 @@ export default function OrganisationDetailPage() {
                 <ProjectPartnersPanel mode="partner" entityId={detail.id} />
               </TabsContent>
 
-              {/* «Публикация» (012 EARS-5) — an organisation carries no completeness
-                  branch and no relation invariant (§5.2: logo and website are
-                  nullable), so the only refusals here are the shared protocol
-                  ones. */}
+              {/* «Публикация» (032 EARS-6…EARS-8): the publish command, then
+                  retire / restore behind the lifecycle-impact preview. */}
               <TabsContent value="publish">
-                <PublishAction
-                  namespace="organisations"
-                  id={detail.id}
-                  status={detail.status}
-                  version={detail.version}
-                  publishUrl={organisationsUrl.publish}
-                  onPublished={() => void query.refetch()}
-                />
+                <div className="flex flex-col gap-6">
+                  <PublishAction
+                    key={`publish-${publishEpoch}`}
+                    namespace="organisations"
+                    id={detail.id}
+                    status={detail.status}
+                    version={detail.version}
+                    publishUrl={organisationsUrl.publish}
+                    onPublished={() => void query.refetch()}
+                    onAttempt={() => setLifecycleEpoch((n) => n + 1)}
+                    onOpenBlocker={(item) => {
+                      setUnmet([item]);
+                      setTab("main");
+                    }}
+                  />
+                  <OrganisationLifecycleActions
+                    key={`lifecycle-${lifecycleEpoch}`}
+                    detail={detail}
+                    onTransition={() => void query.refetch()}
+                    onOutcome={() => setPublishEpoch((n) => n + 1)}
+                  />
+                </div>
               </TabsContent>
             </Tabs>
           </>

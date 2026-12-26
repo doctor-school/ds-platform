@@ -3,6 +3,7 @@ import {
   auditLedger,
   claimDirections,
   claimExperts,
+  claimOrganisations,
   eventKinds,
   events,
   learningCourses,
@@ -20,7 +21,6 @@ import {
   learningFeedback,
   learningSteps,
   learningTests,
-  organisations,
   projects,
   users,
   type LearningCourseRow,
@@ -689,23 +689,18 @@ async function assertClubEvent(
 /** A partial row write; an `undefined` field is left as it is (drizzle skips it). */
 type Loose<R> = { [K in keyof R]?: R[K] | undefined };
 
-/** 023 EARS-22 — a partner is a live row of the 032 registry (a field error otherwise). */
+/**
+ * 023 EARS-22 — a partner is a live row of the 032 registry (a field error
+ * otherwise), claimed so that a retire of it being confirmed sees the write.
+ */
 async function assertPartner(
   tx: LearningTx,
   partnerOrganisationId: string | null,
   issues: { path: string; message: string }[],
 ): Promise<void> {
   if (partnerOrganisationId === null) return;
-  const [partner] = await tx
-    .select({ id: organisations.id })
-    .from(organisations)
-    .where(
-      and(
-        eq(organisations.id, partnerOrganisationId),
-        isNull(organisations.deletedAt),
-      ),
-    );
-  if (!partner)
+  const [partner] = await claimOrganisations(tx, [partnerOrganisationId]);
+  if (!partner || partner.deletedAt)
     issues.push({
       path: "partnerOrganisationId",
       message: "unknown organisation",
@@ -1241,7 +1236,12 @@ export class LearningAdminService {
     });
   }
 
-  /** 023 EARS-27 — the course's EARS-1 data; a partner is a live 032 organisation. */
+  /**
+   * 023 EARS-27 — the course's EARS-1 data. A CHANGED partner is a live 032
+   * organisation; the one the course already names is kept as it is, so a course
+   * stays editable, and keeps its link, after that partner is retired
+   * (032 EARS-7).
+   */
   async updateCourse(
     courseId: string,
     input: UpdateLearningCourseRequest,
@@ -1250,7 +1250,10 @@ export class LearningAdminService {
   ): Promise<LearningCommandResult<LearningCourseAdmin>> {
     return this.deps.transaction(async (tx) => {
       const current = await lockCourse(tx, courseId, expectedVersion);
-      if (input.partnerOrganisationId !== undefined) {
+      if (
+        input.partnerOrganisationId !== undefined &&
+        input.partnerOrganisationId !== current.partnerOrganisationId
+      ) {
         const issues: { path: string; message: string }[] = [];
         await assertPartner(tx, input.partnerOrganisationId, issues);
         if (issues.length > 0)
@@ -1736,7 +1739,11 @@ export class LearningAdminService {
       const set: Partial<LearningStepRow> = {};
       if (patch.title !== undefined) set.title = patch.title;
       if (patch.durationMin !== undefined) set.durationMin = patch.durationMin;
-      if (patch.partnerOrganisationId !== undefined) {
+      // As on a course: only a CHANGED partner is checked (032 EARS-7).
+      if (
+        patch.partnerOrganisationId !== undefined &&
+        patch.partnerOrganisationId !== current.partnerOrganisationId
+      ) {
         await assertStepPartner(tx, current.type, patch.partnerOrganisationId);
         set.partnerOrganisationId = patch.partnerOrganisationId;
       }

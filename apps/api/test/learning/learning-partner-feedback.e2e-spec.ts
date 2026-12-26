@@ -268,6 +268,66 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await storedStep(draft.downloadId)).toEqual(stored);
     });
 
+    it("032 EARS-7: when the partner of a course and of a step is retired later, a save that sends the same partner shall be accepted and keep the link, and another retired one still refused", async () => {
+      const own = await buildCourse(h, { publish: false });
+      const id = await organisation("Партнёр до снятия");
+      expect((await setPartner(own.downloadId, id)).status).toBe(200);
+      const saveCourse = async (payload: object) => {
+        const { rows } = await h.pool.query<{ version: number }>(
+          "SELECT version FROM learning_courses WHERE id = $1",
+          [own.courseId],
+        );
+        return admin<
+          { title: string; partnerOrganisationId: string | null } & Problem
+        >(h, "PATCH", `/courses/${own.courseId}`, {
+          payload,
+          ifMatch: `W/"${rows[0]!.version}"`,
+        });
+      };
+      expect((await saveCourse({ partnerOrganisationId: id })).status).toBe(
+        200,
+      );
+      await h.pool.query(
+        "UPDATE organisations SET status = 'retired', deleted_at = now() WHERE id = $1",
+        [id],
+      );
+
+      const course = await saveCourse({
+        title: "Исправленное название",
+        partnerOrganisationId: id,
+      });
+      expect(course.status, JSON.stringify(course.body)).toBe(200);
+      expect(course.body).toMatchObject({
+        title: "Исправленное название",
+        partnerOrganisationId: id,
+      });
+      const stored = await storedStep(own.downloadId);
+      const step = await admin<StepAdmin>(
+        h,
+        "PATCH",
+        `/steps/${own.downloadId}`,
+        {
+          payload: { title: "Исправленная памятка", partnerOrganisationId: id },
+          ifMatch: `W/"${stored.version as number}"`,
+        },
+      );
+      expect(step.status, JSON.stringify(step.body)).toBe(200);
+      expect(await storedStep(own.downloadId)).toMatchObject({
+        title: "Исправленная памятка",
+        partner_organisation_id: id,
+      });
+
+      for (const refused of [
+        await saveCourse({ partnerOrganisationId: retiredPartnerId }),
+        await setPartner(own.downloadId, retiredPartnerId),
+      ]) {
+        expect(refused.status).toBe(400);
+        expect(refused.body.errors?.map((e) => e.path)).toEqual([
+          "partnerOrganisationId",
+        ]);
+      }
+    });
+
     it("024 EARS-2: a step's type is not editable, so a partner never outlives its download", async () => {
       const stored = await storedStep(draft.downloadId);
       const res = await admin<Problem>(

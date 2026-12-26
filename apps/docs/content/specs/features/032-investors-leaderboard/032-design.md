@@ -142,7 +142,8 @@ stateDiagram-v2
   retired --> active: restore [title unique among active]
 ```
 
-- Retiring an organisation keeps its `project_organisations` rows (status untouched); the public reads drop it by the EARS-5 predicate, and the impact preview lists the projects whose display it leaves (012 `LifecycleImpact`).
+- Retiring an organisation changes no row but its own: every link, course, lesson and material that names it stays as it was, and the public reads stop naming it by the EARS-5 predicate. The impact preview (012 `LifecycleImpact`) lists each currently public row that names it, by the read that does: its own page (EARS-15, only while EARS-33 is off), projects (EARS-5), courses and lessons with its steps (023 EARS-22, 024 EARS-16), materials (048 EARS-19) and events (020 EARS-17). An organisation whose name rule is off is named nowhere, so its list is empty.
+- The preview's fingerprint binds every retained relation of those kinds, hidden and retired ones included, with what decides whether it is public. Every write that names an organisation claims its row first (`packages/db/src/link-parent-claim.ts`), so one that overlaps the confirmation makes it stale. Memberships and points postings are not bound: no public read names an organisation through them.
 - Retiring a role keeps its assignment rows. A retired organisation that holds a retired role is restorable; publishing it again needs an active role (EARS-6).
 
 ## UI composition
@@ -325,6 +326,6 @@ The two link slices are apart so that the links from projects do not wait for #4
 
 A key action enters the regression register (tech spec 2026-09-08 §6.7) under the next free Academy number in the pull request of its slice.
 
-**Not a blocker: #3493.** Retiring and restoring an organization in the admin is not built yet. The operator can take a page down by «Скрыть из каталога партнёров» (EARS-33) or by switching off «Показывать название публично» (EARS-1), so the pages do not wait for it, as 031 had to wait for its own. The retire half of EARS-26 is proved in #3493 if it lands later.
+**Taking a page down.** An operator retires the organization (EARS-7), hides it from the catalogue by «Скрыть из каталога партнёров» (EARS-33) or switches off «Показывать название публично» (EARS-1). The retire half of EARS-26 is proved with the lifecycle (#3493).
 
 Golden seed: organizations with a name and a role only, with two roles, with a hidden logo, with a hidden name, hidden from the catalogue, with a name of 160 characters, with 0, 1 and 14 public projects, with 0, 3 and 12 past events of both audiences, with an expert known only from an event; 62 published organizations for the catalogue.

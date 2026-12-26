@@ -1,12 +1,16 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DrizzleHandle, OrganisationRole } from "@ds/db";
-import { organisationRoleAssignments, organisationRoles } from "@ds/db";
+import {
+  organisationRoleAssignments,
+  organisationRoles,
+  organisations,
+} from "@ds/db";
 import type { OrganisationRoleStatus } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 
-// 032 EARS-3 (#3492) — Drizzle data access for the organisation-role reference
+// 032 EARS-3, EARS-4 (#3492, #3493) — Drizzle data access for the organisation-role reference
 // book. Every mutating path runs through `withRequestAuditContext`, so feature
 // 010's capture trigger attributes the `data.organisation_roles.*` ledger rows
 // to the acting administrator (EARS-13).
@@ -105,17 +109,21 @@ export class OrganisationRolesRepository {
     return row ?? null;
   }
 
-  /** Rename and bump `version`, guarded by the caller's expected version. */
-  async renameVersioned(
+  /** Apply a title or lifecycle patch and bump `version`, guarded by the expected version. */
+  async updateVersioned(
     tx: Tx,
     id: string,
     expectedVersion: number,
-    title: string,
+    patch: {
+      title?: string;
+      status?: OrganisationRoleStatus;
+      deletedAt?: Date | null;
+    },
   ): Promise<OrganisationRole | null> {
     const [row] = await tx
       .update(organisationRoles)
       .set({
-        title,
+        ...patch,
         version: sql`${organisationRoles.version} + 1`,
         updatedAt: new Date(),
       })
@@ -136,6 +144,32 @@ export class OrganisationRolesRepository {
       .from(organisationRoleAssignments)
       .where(eq(organisationRoleAssignments.roleId, roleId));
     return Number(row?.value ?? 0);
+  }
+
+  /**
+   * EARS-4 — the draft and published organisations holding `roleId`, the retire
+   * refusal list. Read under the role's row lock: a publish or an edit that
+   * gives an organisation the role locks the role first
+   * (`OrganisationsRepository.lockRoles`), so none can be missed here.
+   */
+  async holders(
+    tx: Tx,
+    roleId: string,
+  ): Promise<{ id: string; title: string }[]> {
+    return tx
+      .select({ id: organisations.id, title: organisations.title })
+      .from(organisationRoleAssignments)
+      .innerJoin(
+        organisations,
+        eq(organisations.id, organisationRoleAssignments.organisationId),
+      )
+      .where(
+        and(
+          eq(organisationRoleAssignments.roleId, roleId),
+          inArray(organisations.status, ["draft", "published"]),
+        ),
+      )
+      .orderBy(asc(organisations.title), asc(organisations.id));
   }
 
   /** The whole book (a small one), ordered by title, with holder counts. */

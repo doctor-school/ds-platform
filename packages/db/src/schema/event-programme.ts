@@ -16,7 +16,6 @@ import {
 import { events } from "./events.js";
 import { files } from "./files.js";
 import { recordStatus } from "./lifecycle.js";
-import { migrationSourceSystem } from "./migration-provenance.js";
 import { experts, organisations } from "./taxonomy.js";
 
 // ADR-0016 design §2.18 and §2.21 (#4610) — an event's programme (day →
@@ -27,7 +26,6 @@ import { experts, organisations } from "./taxonomy.js";
 const POSITION_MAX = 32767;
 export const PROGRAMME_TITLE_MAX = 1000;
 export const PROGRAMME_HALL_MAX = 300;
-export const PROGRAMME_SOURCE_NAME_MAX = 300;
 export const PROGRAMME_FILE_TITLE_MAX = 300;
 
 /** The position a file takes when it is the event's only one. */
@@ -150,20 +148,11 @@ export const programmeTalks = pgTable(
   ],
 );
 
-/**
- * A moderator or a speaker: an expert, or the record of the source system that
- * no expert was found for, or both once it is matched. The key is the one of
- * `migration_crosswalk`; it is an id, never an e-mail or a phone.
- */
+/** A moderator or a speaker is always an expert. */
 const personReference = () => ({
-  expertId: uuid("expert_id").references(() => experts.id, {
-    onDelete: "restrict",
-  }),
-  sourceSystem: migrationSourceSystem("source_system"),
-  sourceEntity: text("source_entity"),
-  sourceId: text("source_id"),
-  /** The name to show until an expert is set. */
-  sourceName: text("source_name"),
+  expertId: uuid("expert_id")
+    .notNull()
+    .references(() => experts.id, { onDelete: "restrict" }),
   position: integer("position").notNull(),
   ...lifecycle(),
 });
@@ -174,18 +163,6 @@ const personReferenceChecks = (
 ) => [
   check(`${table}_retired_iff_deleted`, retiredIffDeleted(t)),
   check(`${table}_position_bounds`, positionInRange(t.position)),
-  check(
-    `${table}_source_whole`,
-    sql`num_nonnulls(${t.sourceSystem}, ${t.sourceEntity}, ${t.sourceId}, ${t.sourceName}) IN (0, 4)`,
-  ),
-  check(
-    `${table}_expert_or_source`,
-    sql`${t.expertId} IS NOT NULL OR ${t.sourceId} IS NOT NULL`,
-  ),
-  check(
-    `${table}_source_name_bounds`,
-    lengthWithin(t.sourceName, PROGRAMME_SOURCE_NAME_MAX),
-  ),
 ];
 
 export const programmeSectionModerators = pgTable(

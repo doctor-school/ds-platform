@@ -3,20 +3,12 @@ import { z } from "zod";
 // ADR-0016 design §2.18 (#4610) — the read contract of an event's programme.
 // Every list is in the order of its `position`.
 
-/**
- * A moderator or a speaker. `expert` is the matched expert; `source` is a
- * person of a source system no expert was found for: a name, read-only, with
- * no page to link to.
- */
-export const ProgrammePersonSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("expert"),
-    expertId: z.uuid(),
-    slug: z.string(),
-    name: z.string(),
-  }),
-  z.object({ kind: z.literal("source"), name: z.string() }),
-]);
+/** A moderator or a speaker: a public expert. */
+export const ProgrammePersonSchema = z.object({
+  expertId: z.uuid(),
+  slug: z.string(),
+  name: z.string(),
+});
 export type ProgrammePerson = z.infer<typeof ProgrammePersonSchema>;
 
 export const ProgrammeTalkSchema = z.object({

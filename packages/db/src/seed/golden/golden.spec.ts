@@ -4291,7 +4291,7 @@ describe("#4610 golden event programme", () => {
     expect(written.some((row) => "programPdfKey" in row)).toBe(false);
   });
 
-  it("gives one event a day of sections and talks with its own experts and one unmatched speaker", () => {
+  it("gives one event a day of sections and talks whose people are its own experts", () => {
     const [day, ...others] = eventProgramme.programmeDays;
     expect(others).toEqual([]);
     const own = new Set(
@@ -4303,14 +4303,8 @@ describe("#4610 golden event programme", () => {
       ...eventProgramme.programmeSectionModerators,
       ...eventProgramme.programmeTalkSpeakers,
     ];
-    const matched = people.filter((p) => p.expertId);
-    expect(matched.every((p) => own.has(p.expertId!))).toBe(true);
-    expect(people.filter((p) => !p.expertId)).toEqual([
-      expect.objectContaining({
-        sourceSystem: "bubble",
-        sourceName: "Соловьёва Марина Аркадьевна",
-      }),
-    ]);
+    expect(people).toHaveLength(7);
+    expect(people.every((p) => own.has(p.expertId))).toBe(true);
     expect(eventProgramme.programmeSections.length).toBeGreaterThan(1);
     expect(eventProgramme.programmeTalks.length).toBeGreaterThan(2);
   });

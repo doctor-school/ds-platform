@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { DrizzleHandle } from "@ds/db";
 import {
   eventProgrammeFiles,
@@ -138,9 +138,8 @@ export class EventProgrammeService {
   }
 
   /**
-   * The people of the given parents in order. A matched reference answers its
-   * expert and never the source name, so an expert who is not public (012: not
-   * published, retired, removed) is left out, as everywhere else.
+   * The people of the given parents in order. An expert who is not public (012:
+   * not published, retired, removed) is left out, as everywhere else.
    */
   private async people(
     table: PersonTable,
@@ -155,34 +154,21 @@ export class EventProgrammeService {
         parentId: sql<string>`${parentColumn}`,
         expertId: experts.id,
         slug: experts.slug,
-        expertName: name,
-        sourceName: table.sourceName,
+        name,
       })
       .from(table)
-      .leftJoin(
+      .innerJoin(
         experts,
         and(eq(experts.id, table.expertId), expertPubliclyVisible),
       )
       .where(
-        and(
-          inArray(parentColumn, parentIds),
-          eq(table.recordStatus, "active"),
-          or(isNull(table.expertId), sql`${experts.id} IS NOT NULL`),
-        ),
+        and(inArray(parentColumn, parentIds), eq(table.recordStatus, "active")),
       )
       .orderBy(asc(table.position));
     return grouped(
       rows,
       (row) => row.parentId,
-      (row): ProgrammePerson =>
-        row.expertId !== null && row.slug !== null
-          ? {
-              kind: "expert",
-              expertId: row.expertId,
-              slug: row.slug,
-              name: row.expertName,
-            }
-          : { kind: "source", name: row.sourceName! },
+      ({ expertId, slug, name }): ProgrammePerson => ({ expertId, slug, name }),
     );
   }
 

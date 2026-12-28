@@ -221,9 +221,8 @@ gone, and stays while another link holds it. Full rationale: 007 design §3.
 
 `EventProgrammeService.programmeOf(eventId)` answers `EventProgramme` (`@ds/schemas`):
 days, sections, talks, their moderators and speakers, and the programme files, each list in
-the order of `position`. A person is the matched expert, or the name of the old source
-record while no expert is set; a matched expert who is not public is left out. It names no
-talk partner (020 EARS-17 shows partners only to a signed-in reader). No endpoint serves it
+the order of `position`. A person is always an expert; an expert who is not public is left
+out. It names no talk partner (020 EARS-17 shows partners only to a signed-in reader). No endpoint serves it
 yet: the one that does checks that the event itself is public.
 
 Reach: 007 EARS-8 + 049 EARS-7 (endpoint table). Like create it is an authoring write, not a

@@ -813,6 +813,13 @@
       "when": 1798440626862,
       "tag": "0116_4610_event_programme",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1798449849725,
+      "tag": "0117_4610_programme_experts_only",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,8 @@ import {
 } from "../client/index";
 import { CoursePath } from "./course-path";
 import type { LearningHostConfig } from "./host-config";
-import { SchoolScreen } from "./school-screen";
+import { readSchoolReviews } from "./school-reviews-read";
+import { isGraduate, SchoolScreen } from "./school-screen";
 import { StepScreen } from "./step-screen";
 import { TestOutScreen } from "./test-out-screen";
 import { readTestOut } from "./test-out-view";
@@ -84,7 +85,14 @@ export async function SchoolPage({
     if (isNotFound(e)) notFound();
     throw e;
   }
-  return <SchoolScreen config={config} read={read} />;
+  // EARS-20 — a failed reviews read is the section's own alert, not the page's.
+  const reviews =
+    read.school.status === "open"
+      ? await readSchoolReviews(client, read.school, isGraduate(read)).catch(
+          () => null,
+        )
+      : null;
+  return <SchoolScreen config={config} read={read} reviews={reviews} />;
 }
 
 export async function CoursePathPage({

@@ -5,8 +5,11 @@ import type {
   LearningFeedbackReceipt,
   LearningLessonRating,
   LearningLessonRead,
+  LearningOwnReview,
+  LearningOwnReviews,
   LearningSchoolInterest,
   LearningSchoolRead,
+  LearningSchoolReviews,
   LearningStepRead,
   LearningTestOutRead,
   LearningTestOutResult,
@@ -15,6 +18,7 @@ import type {
   RecordLearningFactRequest,
   RecordLearningFactResponse,
   SendLearningFeedbackRequest,
+  SendLearningReviewRequest,
   SubmitLearningAttemptRequest,
 } from "@ds/schemas";
 
@@ -47,6 +51,18 @@ export interface LearningClientOptions {
 export interface LearningClient {
   /** 023 EARS-3 — the school screen's read; 404 for an unknown or unpublished school. */
   school(schoolSlug: string): Promise<LearningSchoolRead>;
+  /** 023 EARS-20 — a page of the school's published reviews, the latest first. */
+  schoolReviews(
+    schoolSlug: string,
+    cursor?: string,
+  ): Promise<LearningSchoolReviews>;
+  /** 023 EARS-18 — the school's courses the doctor has done, with the doctor's own reviews. */
+  ownReviews(schoolId: string): Promise<LearningOwnReviews>;
+  /** 023 EARS-18 — send or replace the review of a done course (`REVIEW_NOT_GRADUATE` without it). */
+  sendReview(
+    courseId: string,
+    body: SendLearningReviewRequest,
+  ): Promise<LearningOwnReview>;
   /** 023 EARS-7 — register the doctor's interest in a «скоро» school (idempotent). */
   registerSchoolInterest(schoolId: string): Promise<LearningSchoolInterest>;
   /** 023 EARS-7 — withdraw it; 404 when there is no active interest. */
@@ -134,6 +150,14 @@ export function createLearningClient(
   const seg = encodeURIComponent;
   return {
     school: (slug) => call("GET", `/v1/learning/schools/${seg(slug)}`),
+    schoolReviews: (slug, cursor) =>
+      call(
+        "GET",
+        `/v1/learning/schools/${seg(slug)}/reviews${cursor ? `?cursor=${seg(cursor)}` : ""}`,
+      ),
+    ownReviews: (id) => call("GET", `/v1/me/learning/schools/${seg(id)}/reviews`),
+    sendReview: (id, body) =>
+      call("PUT", `/v1/me/learning/courses/${seg(id)}/review`, body),
     registerSchoolInterest: (id) =>
       call("PUT", `/v1/me/learning/schools/${seg(id)}/interest`),
     withdrawSchoolInterest: (id) =>

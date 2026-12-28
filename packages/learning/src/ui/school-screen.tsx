@@ -1,9 +1,12 @@
 import type { LearningSchoolRead } from "@ds/schemas";
 import { Button, Link, Skeleton } from "@ds/design-system";
 
+import { EmptyBlock } from "./empty-block";
 import { CourseCards, schoolCourseCard } from "./school-cards";
 import { SchoolCourseList } from "./school-course-list";
 import { SchoolInterest } from "./school-interest";
+import { SchoolReviews } from "./school-reviews";
+import type { SchoolReviewsRead } from "./school-reviews-read";
 import {
   expertHref,
   registerHref,
@@ -20,8 +23,9 @@ import { LEARNING_UI_COPY, SCHOOL_UI_COPY as C } from "./learning-ui-copy";
 // EARS-7: a `soon` school (no published course) shows «Скоро» in the header,
 // «Школа готовится» with its note and the interest capture, and the empty
 // events and reviews sections — empty by construction, as both hang on a
-// published course. The open school's events, document block, mentoring,
-// reviews and community land in their own slices.
+// published course. EARS-18, EARS-20: an open school ends with its graduate
+// reviews (`SchoolReviews`). Its events, document block, mentoring and
+// community land in their own slices.
 
 const MAX_FACTS = 4;
 /** 023 EARS-5 — up to six courses are all cards; more switch to the list. */
@@ -30,7 +34,15 @@ const MAX_CARDS = 6;
 export interface SchoolScreenProps {
   config: LearningHostConfig;
   read: LearningSchoolRead;
+  /** EARS-20 — the open school's reviews, null when their read failed. */
+  reviews: SchoolReviewsRead;
 }
+
+/** 023 EARS-18 — the doctor has done a course of the school. */
+export const isGraduate = ({ signedIn, courses }: LearningSchoolRead): boolean =>
+  signedIn && courses.some((c) => c.state === "done");
+
+type SchoolReadProps = Omit<SchoolScreenProps, "reviews">;
 
 function SectionHeading({ id, children }: { id: string; children: string }) {
   return (
@@ -49,7 +61,7 @@ function SectionHeading({ id, children }: { id: string; children: string }) {
   );
 }
 
-export function SchoolScreen({ config, read }: SchoolScreenProps) {
+export function SchoolScreen({ config, read, reviews }: SchoolScreenProps) {
   const { school, signedIn, courses } = read;
   const facts = school.facts.slice(0, MAX_FACTS);
   return (
@@ -125,21 +137,20 @@ export function SchoolScreen({ config, read }: SchoolScreenProps) {
           </div>
         </section>
       ) : null}
-    </div>
-  );
-}
 
-/** The canvas's dashed empty block («школа готовится», empty events / reviews). */
-function EmptyBlock({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="border-2 border-dashed border-hairline p-6 text-center sm:p-9">
-      {children}
+      {school.status === "open" ? (
+        <SchoolReviews
+          school={school}
+          graduate={isGraduate(read)}
+          initial={reviews}
+        />
+      ) : null}
     </div>
   );
 }
 
 /** 023 EARS-6, EARS-7 — the soon school's courses state, events and reviews. */
-function SoonSections({ config, read }: SchoolScreenProps) {
+function SoonSections({ config, read }: SchoolReadProps) {
   const { school, signedIn, interested } = read;
   const sections = [
     { id: "school-events", heading: C.soon.eventsHeading, text: C.soon.eventsEmpty },
@@ -185,7 +196,7 @@ function SoonSections({ config, read }: SchoolScreenProps) {
   );
 }
 
-function SchoolPoster({ config, read }: SchoolScreenProps) {
+function SchoolPoster({ config, read }: SchoolReadProps) {
   const { school, direction, expert } = read;
   return (
     <section className="bg-hero px-gutter pt-10 pb-12 text-hero-foreground sm:pt-12 sm:pb-16">

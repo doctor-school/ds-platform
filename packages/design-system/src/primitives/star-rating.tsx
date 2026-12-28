@@ -39,7 +39,29 @@ export interface StarRatingProps {
    */
   busy?: boolean;
   disabled?: boolean;
+  /** A star is required and none is picked (023 EARS-18): the frames take the danger tone. */
+  invalid?: boolean;
+  /** The id of the error or hint text of the group. */
+  describedBy?: string | undefined;
   className?: string;
+}
+
+/** The one star of the scale, filled or outlined. */
+function Star({ filled, size }: { filled: boolean; size: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinejoin="miter"
+      aria-hidden="true"
+    >
+      <path d="M12 3l2.7 5.9 6.3.7-4.7 4.3 1.3 6.3L12 17l-5.6 3.2 1.3-6.3L3 9.6l6.3-.7z" />
+    </svg>
+  );
 }
 
 const StarRating = React.forwardRef<HTMLDivElement, StarRatingProps>(
@@ -51,6 +73,8 @@ const StarRating = React.forwardRef<HTMLDivElement, StarRatingProps>(
       starLabel,
       busy = false,
       disabled = false,
+      invalid = false,
+      describedBy,
       className,
     },
     ref,
@@ -60,6 +84,7 @@ const StarRating = React.forwardRef<HTMLDivElement, StarRatingProps>(
       role="group"
       aria-label={label}
       aria-busy={busy}
+      aria-describedby={describedBy}
       className={cn("flex gap-2", className)}
     >
       {STARS.map((n) => {
@@ -74,25 +99,15 @@ const StarRating = React.forwardRef<HTMLDivElement, StarRatingProps>(
             onClick={() => onPick(n)}
             className={cn(
               interactiveBase,
-              "inline-flex size-11 flex-none items-center justify-center border-2 border-border",
+              "inline-flex size-11 flex-none items-center justify-center border-2",
+              invalid ? "border-destructive-text" : "border-border",
               "hover:bg-tint hover:text-tint-foreground active:border-primary-action",
               filled
                 ? "bg-tint text-tint-foreground"
                 : "bg-card text-muted-foreground",
             )}
           >
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill={filled ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinejoin="miter"
-              aria-hidden="true"
-            >
-              <path d="M12 3l2.7 5.9 6.3.7-4.7 4.3 1.3 6.3L12 17l-5.6 3.2 1.3-6.3L3 9.6l6.3-.7z" />
-            </svg>
+            <Star filled={filled} size={22} />
           </button>
         );
       })}
@@ -101,4 +116,17 @@ const StarRating = React.forwardRef<HTMLDivElement, StarRatingProps>(
 );
 StarRating.displayName = "StarRating";
 
-export { StarRating };
+/**
+ * `StarScore` — a rating already given, read only: five small stars filled up to
+ * the value, read out as one image by its `label`
+ * (`design-source/doctor-school.dc.html`, the graduate's own review).
+ */
+const StarScore = ({ value, label }: { value: number; label: string }) => (
+  <div role="img" aria-label={label} className="flex gap-1 text-primary-action">
+    {STARS.map((n) => (
+      <Star key={n} filled={n <= value} size={18} />
+    ))}
+  </div>
+);
+
+export { StarRating, StarScore };

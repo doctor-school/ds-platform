@@ -21,6 +21,7 @@ const base: EventFormValues = {
   durationMin: 60,
   description: "",
   specialties: [],
+  specialtyLinks: [],
   venue: null,
   programPdf: null,
   legacy: false,
@@ -65,6 +66,7 @@ describe("eventUpdateVars", () => {
       school: "Кардиошкола",
       description: "Описание",
       specialties: ["cardiology"],
+      specialtyLinks: [],
       venue: "Москва, ГК «Милан»",
     };
     expect(eventUpdateVars(values, { legacy: false })).toEqual({
@@ -82,6 +84,27 @@ describe("eventUpdateVars", () => {
       hideSignUpCount: false,
       showPresenceCount: false,
     });
+  });
+
+  it("#2612: the update names only the field its audience has", () => {
+    const specialtyLinks = [
+      {
+        specialtyId: "33333333-3333-4333-8333-333333333333",
+        isPrimary: true,
+      },
+    ];
+    const doctors = eventUpdateVars(
+      { ...base, audience: "doctors", specialtyLinks },
+      { legacy: false },
+    );
+    expect(doctors.specialtyLinks).toEqual(specialtyLinks);
+    expect("specialties" in doctors).toBe(false);
+    const experts = eventUpdateVars(
+      { ...base, specialties: ["Подкастер"] },
+      { legacy: false },
+    );
+    expect(experts.specialties).toEqual(["Подкастер"]);
+    expect("specialtyLinks" in experts).toBe(false);
   });
 
   it("007 EARS-12: the update carries «Скрыть число записавшихся» as the editor left it — on and off alike", () => {

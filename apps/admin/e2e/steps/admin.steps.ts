@@ -141,13 +141,13 @@ async function createEvent(page: Page, world: AdminWorld, msk: string) {
   await page.locator("#startsAtMsk").fill(msk);
   await page.locator("#durationMin").fill("90");
   await page.locator("#description").fill("Разбор клинических рекомендаций.");
-  await page.locator("#specialties").fill("cardiology, therapy");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",
     mimeType: "application/pdf",
     buffer: PDF,
   });
   await chooseEventClassification(page);
+  await page.locator("#specialties").fill("Эксперты в медицине, Подкастеры");
   await page.getByTestId("submit-event").click();
   await page.waitForURL(/\/events\/[0-9a-f-]{36}$/);
   world.eventId = page.url().split("/").pop();

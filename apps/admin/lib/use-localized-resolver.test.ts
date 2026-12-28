@@ -65,6 +65,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       durationMin: Number.NaN,
       description: "",
       specialtiesText: "",
+      specialtyLinks: [],
     });
     expect(keys.length).toBeGreaterThan(0);
     expect(keys).not.toContain("fallback");
@@ -83,6 +84,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
         description: "",
         speakers: [],
         specialtiesText: "",
+        specialtyLinks: [],
       }),
     ).toContain("durationMax");
 
@@ -95,6 +97,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
         description: "",
         speakers: [],
         specialtiesText: "",
+        specialtyLinks: [],
       }),
     ).toContain("maxLength");
   });

@@ -11,8 +11,9 @@ import { useServerCombobox } from "@/lib/use-server-combobox";
 export const SPECIALTY_ANY_VALUE = "__any__";
 
 /**
- * The ONE «Специальность» selector of the congress admin — the desk entry's
- * field (044 EARS-35) and the roster's filter (044 EARS-23) mount it, so the
+ * The ONE «Специальность» selector of the admin — the congress desk entry's
+ * field (044 EARS-35), the roster's filter (044 EARS-23) and the specialties of
+ * an event (#2612) mount it, so the
  * closed Минздрав book is searched one way everywhere: the server read
  * (`GET /v1/public/specialties/search?q=`) through the shared server-combobox
  * hook, the first, empty search being the whole book. The value is the
@@ -30,6 +31,7 @@ export function SpecialtyCombobox({
   placeholder,
   anyLabel,
   invalid,
+  withoutOther = false,
   onBookFailed,
   onSelectedLabel,
   "aria-describedby": describedBy,
@@ -39,11 +41,13 @@ export function SpecialtyCombobox({
   testId: string;
   /** The chosen specialty id, or `null`. */
   value: string | null;
-  /** A specialty id, or `null` for the «any» option. */
-  onValueChange: (id: string | null) => void;
+  /** A specialty id with its name, or `null` for the «any» option. */
+  onValueChange: (id: string | null, name?: string) => void;
   placeholder: string;
   anyLabel?: string;
   invalid?: boolean;
+  /** Leave «Другое» out: it is no answer to what an event is for (#2612). */
+  withoutOther?: boolean;
   /** The book read failed (or recovered) — the host draws the refusal. */
   onBookFailed?: (failed: boolean) => void;
   /** The chosen id's name once the book carries it (a chip label, …). */
@@ -52,8 +56,13 @@ export function SpecialtyCombobox({
 }) {
   const t = useTranslations();
   const fetchPage = useCallback(
-    ({ q }: { q: string }) => fetchSpecialtySearchPage({ q }),
-    [],
+    async ({ q }: { q: string }) => {
+      const page = await fetchSpecialtySearchPage({ q });
+      if (!withoutOther) return page;
+      const data = page.data.filter((entry) => !entry.isOther);
+      return { ...page, data, total: data.length };
+    },
+    [withoutOther],
   );
   const specialties = useServerCombobox({
     fetchPage,
@@ -93,7 +102,10 @@ export function SpecialtyCombobox({
           return;
         }
         specialties.select(next);
-        onValueChange(next);
+        onValueChange(
+          next,
+          specialties.options.find((option) => option.value === next)?.label,
+        );
       }}
       onSearchChange={specialties.search}
       placeholder={

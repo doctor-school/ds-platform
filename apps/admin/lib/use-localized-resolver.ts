@@ -229,6 +229,9 @@ export function translateIssue(issue: ZodIssueLike, t: Translator): string {
     return issue.code === "custom" ? t("specialtyCount") : t("specialty");
   }
 
+  // The «Специальности» rows of an event for doctors (#2612).
+  if (has("specialtyLinks")) return t("specialtyCount");
+
   switch (issue.code) {
     // A missing required field surfaces as invalid_type (undefined → string) or a
     // too_small on the min-1 bound — both are the required-field message.

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
+import { addEventSpecialty } from "@ds/e2e/admin-events";
 import { expect, type Page } from "@playwright/test";
 
 import { chooseProjectStage } from "../support/event-classification";
@@ -87,7 +88,6 @@ async function createEvent(
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#specialties").fill("cardiology");
   await page
     .locator("#startsAtMsk")
     .fill(
@@ -99,6 +99,7 @@ async function createEvent(
   await page.getByTestId("event-kind").selectOption(kindId(world));
   await page.getByTestId("event-participation-format").selectOption(format);
   await page.getByTestId("event-audience").selectOption("doctors");
+  await addEventSpecialty(page, "Кардиология");
   if (projectTitle)
     await selectRelationshipCombobox(
       page,

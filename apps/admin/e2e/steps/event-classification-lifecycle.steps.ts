@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
+import { addEventSpecialty } from "@ds/e2e/admin-events";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { PublicEventKindListSchema } from "@ds/schemas";
 import { expect, request, type Page } from "@playwright/test";
@@ -77,7 +78,6 @@ async function fillEvent(page: Page, world: AdminWorld): Promise<void> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(`Classification ${randomUUID()}`);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#specialties").fill("cardiology");
   await page
     .locator("#startsAtMsk")
     .fill(
@@ -104,6 +104,7 @@ When(
     await webinar(world);
     await fillEvent(page, world);
     await page.getByTestId("event-audience").selectOption("doctors");
+    await addEventSpecialty(page, "Кардиология");
     await saveEvent(page, world);
   },
 );
@@ -154,6 +155,7 @@ Given(
     );
     await fillEvent(page, world);
     await page.getByTestId("event-audience").selectOption("doctors");
+    await addEventSpecialty(page, "Кардиология");
     await saveEvent(page, world);
     await page.goto(`/event-kinds/${authored.id}`);
     await page.getByTestId("event-kind-retire").click();
@@ -338,6 +340,7 @@ When(
   "the admin changes the audience to doctors and saves",
   async ({ page, world }) => {
     await page.getByTestId("event-audience").selectOption("doctors");
+    await addEventSpecialty(page, "Кардиология");
     await saveEvent(page, world);
   },
 );

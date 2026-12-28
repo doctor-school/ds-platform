@@ -34,6 +34,10 @@ import { EventProjectsPanel } from "@/components/event-projects-panel";
 import { EventDirectionsPanel } from "@/components/event-directions-panel";
 import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { StateBadge } from "@/components/state-badge";
+import {
+  type EventSpecialtyRefused,
+  eventSpecialtyRefusal,
+} from "@/lib/event-specialty-refusal";
 import { eventUpdateVars } from "@/lib/event-update-vars";
 import { formatMskDateTime } from "@/lib/msk";
 import { useAdminAccess } from "@/lib/use-admin-access";
@@ -69,6 +73,8 @@ export default function EventEditPage() {
   const { mutate: update, mutation: updateMutation } = useUpdate();
   const updating = updateMutation.isPending;
   const [editError, setEditError] = useState<string | null>(null);
+  const [specialtyRefusal, setSpecialtyRefusal] =
+    useState<EventSpecialtyRefused | null>(null);
   const [editOk, setEditOk] = useState(false);
   // Bumped on each landed save so the form can re-baseline itself clean (#1593)
   // — the mutation lives here, so success is this page's fact to report.
@@ -278,6 +284,7 @@ export default function EventEditPage() {
                         submitLabel={t("common.save")}
                         submitting={updating}
                         savedAt={savedAt}
+                        specialtyRefusal={specialtyRefusal}
                         onSubmit={(values) => {
                           setEditError(null);
                           setEditOk(false);
@@ -299,8 +306,12 @@ export default function EventEditPage() {
                                 setSavedAt(Date.now());
                                 refetch();
                               },
-                              onError: () =>
-                                setEditError(t("events.errors.updateFailed")),
+                              onError: (refused) => {
+                                setSpecialtyRefusal(
+                                  eventSpecialtyRefusal(refused),
+                                );
+                                setEditError(t("events.errors.updateFailed"));
+                              },
                             },
                           );
                         }}

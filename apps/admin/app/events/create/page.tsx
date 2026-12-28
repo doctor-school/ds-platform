@@ -11,6 +11,10 @@ import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { EventForm } from "@/components/event-form";
 import { eventCreateVars } from "@/lib/event-create-vars";
+import {
+  type EventSpecialtyRefused,
+  eventSpecialtyRefusal,
+} from "@/lib/event-specialty-refusal";
 import { useAdminAccess } from "@/lib/use-admin-access";
 import {
   type CreateLegacyBroadcastVars,
@@ -41,6 +45,8 @@ export default function CreateEventPage() {
   const { mutate: create, mutation } = useCreate();
   const { mutate: link, mutation: linking } = useCustomMutation();
   const [error, setError] = useState<string | null>(null);
+  const [specialtyRefusal, setSpecialtyRefusal] =
+    useState<EventSpecialtyRefused | null>(null);
   const [unlinked, setUnlinked] = useState<string | null>(null);
 
   return (
@@ -69,6 +75,7 @@ export default function CreateEventPage() {
         ) : null}
         <EventForm
           submitLabel={t("common.save")}
+          specialtyRefusal={specialtyRefusal}
           offerLegacy={access?.full === true}
           submitting={mutation.isPending || linking.isPending}
           onSubmit={(values) => {
@@ -104,6 +111,7 @@ export default function CreateEventPage() {
                 durationMin: values.durationMin,
                 description: values.description,
                 specialties: values.specialties,
+                specialtyLinks: values.specialtyLinks,
                 recording: values.recording,
                 ...classification,
               };
@@ -111,8 +119,10 @@ export default function CreateEventPage() {
                 { resource: "legacy-broadcasts", values: legacyVars },
                 {
                   onSuccess,
-                  onError: () =>
-                    setError(t("events.errors.createLegacyFailed")),
+                  onError: (refused) => {
+                    setSpecialtyRefusal(eventSpecialtyRefusal(refused));
+                    setError(t("events.errors.createLegacyFailed"));
+                  },
                 },
               );
               return;
@@ -121,7 +131,10 @@ export default function CreateEventPage() {
               { resource: "events", values: eventCreateVars(values) },
               {
                 onSuccess,
-                onError: () => setError(t("events.errors.createFailed")),
+                onError: (refused) => {
+                  setSpecialtyRefusal(eventSpecialtyRefusal(refused));
+                  setError(t("events.errors.createFailed"));
+                },
               },
             );
           }}

@@ -173,7 +173,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           heldAtMsk: mskStamp(-10),
           ...eventClassification("doctors"),
           durationMin: 90,
-          specialties: ["cardiology"],
           // 012 EARS-24 (#1607): the archived эфир carries no free-text speaker
           // list — the body is `.strict()`, so the withdrawn key is a 400. Its
           // line-up, like a platform broadcast's, is `event_experts` links.
@@ -208,7 +207,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           startsAtMsk: mskStamp(-10),
           ...eventClassification("doctors"),
           durationMin: 90,
-          specialties: ["cardiology"],
         }),
       });
       const res = await app.inject({

@@ -25,6 +25,10 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
+  # git has no time limit on a silent connection, and actions/checkout retries only a
+  # fetch that fails (#5085): below 1000 B/s for 60 s the fetch fails.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # ─── Job topology (#1235) ────────────────────────────────────────────────────
 # This workflow is BATCHED: every job pays its own checkout + `pnpm install`,

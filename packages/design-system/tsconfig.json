@@ -7,7 +7,7 @@
     // jsdom component tests use jest-dom matchers (`toBeInTheDocument`, …) and the
     // Vitest globals (`describe`/`it`/`expect`); declare both so `tsc --noEmit` sees
     // the matcher + global augmentations the same way the runtime setup wires them.
-    "types": ["vitest/globals", "@testing-library/jest-dom"]
+    "types": ["vitest/globals", "@testing-library/jest-dom/vitest"]
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
   "exclude": ["node_modules", "dist"]

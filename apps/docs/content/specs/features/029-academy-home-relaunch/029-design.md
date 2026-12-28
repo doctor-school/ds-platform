@@ -138,7 +138,7 @@ From the canvas at its defaults (goal А — «Миссия | Эволюцион
 - Rail — the 048 states (EARS-16).
 - Persona row — «Экспертам» + «Инвесторам» side by side, stacked on a phone (EARS-8, EARS-9).
 
-Copy deviation from the canvas: «бесплатное» / «бесплатным» removed from the goal, «Кто мы» and the mission (owner 2026-11-10). The canvas switch panel («Панель развилок и состояний») is a canvas tool, not page content.
+Copy deviation from the canvas: «бесплатное» / «бесплатным» removed from the goal, «Кто мы» and the mission (owner 2026-11-10). Addition to the canvas: the link «Посмотреть Doctor.School на объёмном макете →» under the text of «Кто мы» (EARS-6, owner 2026-12-28, [#5072](https://github.com/doctor-school/ds-platform/issues/5072)). The canvas switch panel («Панель развилок и состояний») is a canvas tool, not page content.
 
 ## 7. Delivery slices
 

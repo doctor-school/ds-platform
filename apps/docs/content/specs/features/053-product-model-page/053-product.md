@@ -55,4 +55,4 @@ The owner approved the look of the model and of the assembled page, and chose th
 
 ## Out of scope
 
-A staff version; any statement about what is ready; a page on doctor.school; an item in the header navigation; a link from the Academy home, which awaits the owner's decision on [#5072](https://github.com/doctor-school/ds-platform/issues/5072); editing the model or its text in the admin; an English version.
+A staff version; any statement about what is ready; a page on doctor.school; an item in the header navigation; the link from the Academy home, which belongs to 029; editing the model or its text in the admin; an English version.

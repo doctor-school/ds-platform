@@ -47,7 +47,7 @@ lang: en
 - Any information about what is ready.
 - Editing the model or its text in the admin.
 - Making or changing the model: its source is the owner-approved model source kept outside this repository; the repository holds the built file.
-- A link from the Academy home: it awaits the owner's decision on [#5072](https://github.com/doctor-school/ds-platform/issues/5072) and would come with its own requirement, an amendment of 029 and an approved-source entry.
+- The link from the Academy home to this page: it belongs to 029 EARS-6.
 
 ## Constraints
 

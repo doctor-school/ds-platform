@@ -48,6 +48,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  # git has no time limit on a silent fetch; with this it fails and checkout retries it (#5085).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   pr-track-sync:
     runs-on: ubuntu-latest

@@ -64,6 +64,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # git has no time limit on a silent fetch; with this it fails and checkout retries it (#5085).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   public-feed-entry:
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.

@@ -301,6 +301,20 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(res.json()).toEqual([]);
     });
 
+    it.each([
+      ["1899-12", 400],
+      ["1900-01", 200],
+      ["2999-12", 200],
+      ["3000-01", 400],
+      ["9999-12", 400],
+    ] as const)("EARS-15: month %s returns %i", async (month, status) => {
+      const res = await app.inject({
+        method: "GET",
+        url: `/v1/public/events?month=${month}`,
+      });
+      expect(res.statusCode).toBe(status);
+    });
+
     it("EARS-15: a malformed month is a 400", async () => {
       for (const bad of ["2031-13", "2031-00", "2031-7", "nope"]) {
         const res = await app.inject({
@@ -395,6 +409,20 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const byMonth = new Map(body.map((r) => [r.month, r.count]));
       expect(byMonth.get(7)).toBe(0);
       expect(byMonth.get(8)).toBe(1);
+    });
+
+    it.each([
+      ["1899", 400],
+      ["1900", 200],
+      ["2999", 200],
+      ["3000", 400],
+      ["9999", 400],
+    ] as const)("EARS-16: year %s returns %i", async (year, status) => {
+      const res = await app.inject({
+        method: "GET",
+        url: `/v1/public/events/month-counts?year=${year}`,
+      });
+      expect(res.statusCode).toBe(status);
     });
 
     it("EARS-16: a missing or malformed year is a 400", async () => {

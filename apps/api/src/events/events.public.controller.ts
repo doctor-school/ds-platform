@@ -18,9 +18,10 @@ import {
 } from "@nestjs/swagger";
 import {
   type AcademyEventFacets,
+  DoctorEventsMonthCountsQuerySchema,
+  DoctorEventsMonthSchema,
   type EventsLiveRead,
   hasAcademyEventFacets,
-  MONTH_PARAM,
   parseAcademyEventFacets,
   type RawQueryValue,
   type MonthBroadcastEntry,
@@ -30,7 +31,6 @@ import {
   type PublicEventListingPage,
   PublicEventListingQuerySchema,
   type UpcomingBroadcastCard,
-  YEAR_PARAM,
 } from "@ds/schemas";
 import { Authz, Public } from "../authz/index.js";
 import { EventsService } from "./events.service.js";
@@ -215,13 +215,13 @@ export class EventsPublicController {
       }
       return this.events.listUpcoming();
     }
-    // EARS-15: the boundary rejects a malformed month structurally (400) before
-    // any read — the shape SSOT is `MONTH_PARAM` (@ds/schemas).
-    if (!MONTH_PARAM.test(month)) {
-      throw new BadRequestException("month must be formatted YYYY-MM");
+    // Share only the calendar fields: the Academy has its own facet codec.
+    const parsed = DoctorEventsMonthSchema.safeParse(month);
+    if (!parsed.success) {
+      throw new BadRequestException("invalid calendar month (YYYY-MM)");
     }
     // 014 EARS-12 — the month entries narrow by the same facets as the feed.
-    return this.events.listMonthBroadcasts(month, facets);
+    return this.events.listMonthBroadcasts(parsed.data, facets);
   }
 
   /**
@@ -253,10 +253,11 @@ export class EventsPublicController {
     @Query("year") year?: string,
   ): Promise<MonthlyEventCount[]> {
     const facets = parseFacets(raw);
-    if (year === undefined || !YEAR_PARAM.test(year)) {
-      throw new BadRequestException("year must be formatted YYYY");
+    const parsed = DoctorEventsMonthCountsQuerySchema.shape.year.safeParse(year);
+    if (!parsed.success) {
+      throw new BadRequestException("invalid calendar year (YYYY)");
     }
-    return this.events.monthlyEventCounts(year, facets);
+    return this.events.monthlyEventCounts(parsed.data, facets);
   }
 
   /**

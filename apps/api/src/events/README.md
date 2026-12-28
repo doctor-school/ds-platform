@@ -58,7 +58,9 @@ The webinar event module. It hosts two surfaces over one aggregate:
   004 EARS-16: 12 rows incl. zero months, counting the month read's events —
   the listed cancelled one included (004 EARS-21) —
   grouped by МСК month; the 12-row fill `denseMonthlyCounts` in
-  `monthly-counts.ts` is shared with the doctor counts read). The listing, the
+  `monthly-counts.ts` is shared with the doctor counts read). Both calendar
+  reads use the doctor calendar's year range (1900–2999 inclusive) and return
+  400 outside it before constructing the МСК interval. The listing, the
   month read and the counts take the 014 EARS-12 Academy facets `project`,
   `expert`, `topic` — repeatable slug lists of the one listing codec
   (`ACADEMY_EVENT_FACETS_QUERY_CODEC`), turned into SQL over 012's join tables

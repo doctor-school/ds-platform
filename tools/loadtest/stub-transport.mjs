@@ -1,6 +1,6 @@
-// Test helper: replaces every way the harness sends a request — `fetch`, and the
-// node:http / node:https of a navigation (lib.mjs) — so that a test which names a
-// production host can never reach it.
+// Test helper: replaces what `timedFetch` of lib.mjs sends with — `fetch`, and the
+// node:http / node:https of a navigation — so that a sign-in test which names a
+// production host can never reach it. Not replaced: `http.get` and `WebSocket`.
 
 import { EventEmitter } from "node:events";
 import http from "node:http";

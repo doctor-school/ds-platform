@@ -139,7 +139,6 @@ test("each missed threshold fails, and 95% is enough", () => {
   const slow = (n, change) => (run) => run.viewers.slice(-n).forEach(change);
   const slowAnswer = (v) => (v.answersMs = [1_001]);
   const lateSeen = (v) => (v.seenMs = 2_001);
-  // 22 answers: one may be slow, the 21st of 22 is the 95th percentile.
   assert.deepEqual(failed(slow(1, slowAnswer)), []);
   assert.deepEqual(failed(slow(2, slowAnswer)), ["vote-p95"]);
   assert.deepEqual(failed(slow(1, lateSeen)), []);
@@ -235,5 +234,36 @@ test("a small room can pass, but is said not to be the evidence of EARS-14", () 
       about: [],
     }),
     /FAIL .*heartbeats refused or failed[\s\S]*VERDICT: FAIL/,
+  );
+});
+
+test("95% is of viewers: the repeats of a full room do not dilute the slow ones", () => {
+  const fullRoom = (slow) =>
+    cleanRun((run) => {
+      const { viewers } = cleanRun();
+      run.viewers = Array.from({ length: 1_000 }, (_, i) => ({
+        ...viewers[i % 20],
+        ...(i < slow ? { answersMs: [1_500] } : {}),
+      }));
+      run.staff.voters = 1_000;
+      run.staff.options[0].votes = 750;
+      run.staff.options[1].votes = 250;
+    });
+  assert.equal(judge(fullRoom(50)).pass, true);
+  const { pass, checks } = judge(fullRoom(51));
+  assert.equal(pass, false);
+  assert.deepEqual(
+    checks.filter((c) => !c.pass).map((c) => c.id),
+    ["vote-p95"],
+  );
+});
+
+test("a viewer whose repeat was slow is a slow viewer", () => {
+  assert.deepEqual(
+    failed((run) => {
+      run.viewers[0].answersMs = [90, 1_001];
+      run.viewers[10].answersMs = [1_001, 90];
+    }),
+    ["vote-p95"],
   );
 });

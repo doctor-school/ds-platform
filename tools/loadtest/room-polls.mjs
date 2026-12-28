@@ -32,7 +32,7 @@ import {
   reqEnv,
   sleep,
 } from "./lib.mjs";
-import { RoomPollViewer } from "./room-poll-viewer.mjs";
+import { nextBeatDelay, RoomPollViewer } from "./room-poll-viewer.mjs";
 import { roomPollsGate } from "./room-polls-gate.mjs";
 import {
   createSender,
@@ -69,7 +69,7 @@ const CHOICES = [0, 0, 0, 0, 1, 1, 1, 2, 2, 3];
 const GRACE_MS = 5_000;
 const PING_EVERY_MS = 500;
 
-/** A command of staff that failed in the measured part: a failed run. */
+/** A staff request that failed in the measured part or after it: a failed run. */
 class RunFailed extends Error {}
 
 /** One viewer in ten, and each of them with another choice than the one before. */
@@ -290,10 +290,10 @@ async function main() {
     requireStoppedLongEnough(stoppedAt, heartbeatIntervalSeconds);
 
   const pollsPath = `/v1/admin/events/${eventId}/polls`;
-  const staffView = async () => {
+  const staffView = async (Failure = SetupError) => {
     const res = await staff("GET", pollsPath);
     if (!res.ok)
-      throw new SetupError(
+      throw new Failure(
         `the staff view of the polls → ${res.status || res.error}`,
       );
     return res.json;
@@ -311,6 +311,7 @@ async function main() {
   const cookies = await prepareViewers({ ...accounts, count });
 
   // --- into the room ----------------------------------------------------------
+  const entryStartedAt = performance.now();
   const viewers = await Promise.all(
     cookies.map(async (cookie, i) => {
       await sleep((i * 1_000) / entriesPerSecond);
@@ -353,7 +354,11 @@ async function main() {
       });
       viewer.enter({
         intervalSeconds: heartbeatIntervalSeconds,
-        firstBeatInMs: ((i + 1) / count) * intervalMs,
+        firstBeatInMs: nextBeatDelay(
+          (i + 1) / count,
+          performance.now() - entryStartedAt,
+          intervalMs,
+        ),
       });
       return viewer;
     }),
@@ -471,7 +476,9 @@ async function main() {
       ? (read.ownVote?.optionIds ?? null)
       : null;
   });
-  const counted = (await staffView()).polls.find(({ id }) => id === poll.id);
+  const counted = (await staffView(RunFailed)).polls.find(
+    ({ id }) => id === poll.id,
+  );
 
   const allBeats = viewers.flatMap((v) => v.beats);
   const beats = allBeats.filter((b) => b.sentAt >= openedAt);
@@ -535,7 +542,7 @@ async function main() {
   const notes = [
     ["measured part", `${(measuredMs / 1_000).toFixed(1)} s`],
     [
-      "vote answers",
+      "vote requests",
       `${numbers.voteAnswerMs.count}: ${spreadText(numbers.voteAnswerMs)}`,
     ],
     [

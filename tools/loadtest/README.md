@@ -245,16 +245,16 @@ generator:
 With fewer than 1,000 viewers a run says that it is a trial and proves nothing for
 EARS-14.
 
-| Env var                                                    | Meaning                                                                                                                 |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `LOADTEST_ROOM_POLLS_SLOT`                                 | the one slot of the run, exactly `pr-<N>`; unset ⇒ a dev stand                                                          |
-| `LOADTEST_VUS`                                             | viewers (default `1000`); provision a few accounts more, a spare one replaces a refused one                             |
-| `LOADTEST_SIGNINS_PER_MINUTE`                              | pace of the sign-ins (default `120`)                                                                                    |
-| `LOADTEST_ENTRIES_PER_SECOND`                              | pace of the entry into the room (default `25`)                                                                          |
-| `LOADTEST_STAFF_EMAIL`, `LOADTEST_STAFF_PASSWORD`          | a `platform_admin` or `broadcast_director` account with an enrolled second factor                                       |
-| `LOADTEST_STAFF_TOTP_SECRET` or `LOADTEST_STAFF_TOTP_CODE` | its secret, or one current six-digit code: staff sign in first, right after the start                                   |
-| `LOADTEST_STAGE_GATE_USER`, `LOADTEST_STAGE_GATE_PASSWORD` | the basic-auth pair of the stage edge (user `stage` by default); sent to the slot's own hosts only, never to the IdP    |
-| `LOADTEST_SESSIONS`                                        | where the sessions are kept for the next run (default `tools/loadtest/.room-polls-sessions.json`, gitignored, mode 600) |
+| Env var                                                    | Meaning                                                                                                                                   |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOADTEST_ROOM_POLLS_SLOT`                                 | the one slot of the run, exactly `pr-<N>`; unset ⇒ a dev stand                                                                            |
+| `LOADTEST_VUS`                                             | viewers (default `1000`); provision a few accounts more, a spare one replaces a refused one                                               |
+| `LOADTEST_SIGNINS_PER_MINUTE`                              | pace of the sign-ins (default `120`)                                                                                                      |
+| `LOADTEST_ENTRIES_PER_SECOND`                              | pace of the entry into the room (default `25`)                                                                                            |
+| `LOADTEST_STAFF_EMAIL`, `LOADTEST_STAFF_PASSWORD`          | a `platform_admin` or `broadcast_director` account with an enrolled second factor                                                         |
+| `LOADTEST_STAFF_TOTP_SECRET` or `LOADTEST_STAFF_TOTP_CODE` | its secret, or one current six-digit code: staff sign in first, right after the start                                                     |
+| `LOADTEST_STAGE_GATE_USER`, `LOADTEST_STAGE_GATE_PASSWORD` | the basic-auth pair of the stage edge (user `stage` by default); sent to the slot's own hosts only, never to the IdP                      |
+| `LOADTEST_SESSIONS`                                        | where the sessions are kept for the next run (default `tools/loadtest/.room-polls-sessions.json`, gitignored, mode 600 except on Windows) |
 
 **The permission for a slot** (`room-polls-gate.mjs`). `LOADTEST_ROOM_POLLS_SLOT=pr-<N>`
 admits `https`/`wss` on the five hosts of that slot (`slotHostnames` of
@@ -267,6 +267,8 @@ API call is followed. No other scenario reads the variable.
 #### On a slot: the steps
 
 The generator runs on another machine than the slot, and no `stage-suite` runs on the box.
+Every green `main` starts one by itself, so look before each run that none is queued or in
+progress, and merge nothing until the run is over: `gh run list --workflow stage.yml --limit 5`.
 
 1. **The slot.** `pnpm stage:slot up pr-<N> --ref <40-char sha>`
    (`tools/staging/README.md`). `ROOM_POLLS_ENABLED=true` must stand in the box's

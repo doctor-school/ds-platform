@@ -84,7 +84,9 @@ test("too few ready stop the run with the count and the answers, and no account 
 test("a second run reuses the sessions and signs in only the ones that ended", async () => {
   const opts = options();
   await prepareViewers({ ...opts, ...world(), accounts: accounts(3) });
-  assert.equal(statSync(opts.sessionsPath).mode & 0o777, 0o600);
+  // Windows keeps no such file mode.
+  if (process.platform !== "win32")
+    assert.equal(statSync(opts.sessionsPath).mode & 0o777, 0o600);
   assert.equal(readFileSync(opts.sessionsPath, "utf8").includes("pw"), false);
 
   const again = world();

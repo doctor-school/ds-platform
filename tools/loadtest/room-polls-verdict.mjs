@@ -81,14 +81,15 @@ export function judge(run) {
     );
   }
 
-  // A viewer who sent nothing counts as one without an answer.
-  const answers = viewers.flatMap((v) =>
-    v.answersMs.length > 0 ? v.answersMs : [Infinity],
+  // One sample a viewer, the slowest of their answers: the quick repeats of the
+  // others must not hide a slow viewer. One who sent nothing was never answered.
+  const answers = viewers.map((v) =>
+    v.answersMs.length > 0 ? Math.max(...v.answersMs) : Infinity,
   );
   const voteP95 = percentile(answers, 95);
   check(
     "vote-p95",
-    "vote answered, 95% of requests",
+    "vote answered, 95% of viewers",
     ms(voteP95),
     `${ANSWER_LIMIT_MS} ms`,
     voteP95 !== null && voteP95 <= ANSWER_LIMIT_MS,

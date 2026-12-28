@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RoomPollViewer } from "./room-poll-viewer.mjs";
+import { nextBeatDelay, RoomPollViewer } from "./room-poll-viewer.mjs";
 
 const AT = "2026-12-28T10:00:00.000Z";
 const pollView = (state = "open") => ({
@@ -276,4 +276,22 @@ test("a viewer who left makes no request", async (t) => {
   const before = [world.reads, world.beats, world.connects];
   await pass(120_000);
   assert.deepEqual([world.reads, world.beats, world.connects], before);
+});
+
+test("the beats of a full room are even over the interval, however long the entry takes", () => {
+  // 1,000 viewers at 25 a second: 40 s of entry in an interval of 60 s.
+  const beats = Array.from({ length: 1_000 }, (_, i) => {
+    const enteredAt = i * 40;
+    const delay = nextBeatDelay((i + 1) / 1_000, enteredAt, 60_000);
+    assert.ok(delay > 0 && delay <= 60_000);
+    return enteredAt + delay;
+  });
+  for (let from = 40_000; from < 100_000; from += 10_000) {
+    const inWindow = beats.filter((first) => {
+      const due =
+        first + Math.max(0, Math.ceil((from - first) / 60_000)) * 60_000;
+      return due < from + 10_000;
+    }).length;
+    assert.ok(Math.abs(inWindow - 167) <= 2, `${inWindow} beats from ${from}`);
+  }
 });

@@ -31,6 +31,16 @@ const reconnectDelay = (attempt, random) =>
 const VOTE_TRIES = 5;
 const REPEAT_WITHIN_MS = 1_000;
 
+/**
+ * How long a viewer who entered `elapsedMs` after the first one waits for the second
+ * beat, so that it falls on the viewer's own `phase` (0 to 1) of the interval common
+ * to the room. Without the entry time a long entry would stretch the beats.
+ */
+export function nextBeatDelay(phase, elapsedMs, intervalMs) {
+  const left = (phase * intervalMs - elapsedMs) % intervalMs;
+  return left > 0 ? left : left + intervalMs;
+}
+
 /** The answer to a vote as `readVoteAnswer` of packages/room reads it. */
 function voteOutcome({ ok, status, json }) {
   if (ok && json?.ownVote) return { kind: "accepted", ...json };

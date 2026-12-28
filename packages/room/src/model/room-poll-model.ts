@@ -283,6 +283,10 @@ function applySend(
 ): RoomPollModel {
   return remember(model, pollId, (memory) => {
     if (memory.own !== null) return memory;
+    // The closing by the end of the event is that end, whenever the room learns it.
+    const atEnd =
+      model.ended ||
+      (model.poll?.id === pollId && model.poll.closedBy === "event_end");
     const { key = newKey, repeated = { closing: false, end: false } } =
       memory.attempt ?? {};
     return {
@@ -292,7 +296,7 @@ function applySend(
         version: model.version,
         sending: true,
         byRoom,
-        repeated: byRoom ? { closing: true, end: model.ended } : repeated,
+        repeated: byRoom ? { closing: true, end: atEnd } : repeated,
       },
     };
   });

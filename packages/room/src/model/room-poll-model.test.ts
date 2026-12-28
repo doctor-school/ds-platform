@@ -593,6 +593,20 @@ describe("052 room poll model — a vote not confirmed at the closing and at the
     expect(repeats(...closed, end, repeat(), unconfirmed)).toEqual([]);
   });
 
+  it("052 EARS-7: a closing by the end of the event is that end, so the two get one repeat", () => {
+    const byEnd = message(2, "closed", {
+      poll: poll("closed", { closedBy: "event_end" }),
+    });
+    const closed = [...lost, byEnd];
+    expect(repeats(...closed)).toEqual([P1]);
+    expect(repeats(...closed, repeat(), unconfirmed, end)).toEqual([]);
+    expect(late(...closed, repeat(), unconfirmed, end)).toEqual({
+      phase: "unconfirmed",
+    });
+    // Learnt together, before the room could repeat.
+    expect(repeats(...closed, end)).toEqual([P1]);
+  });
+
   it("052 EARS-7: a vote on its way at the end has the line at once, and the refusal is final though the poll was opened again meanwhile", () => {
     const sending = [read(1), select(B), send()];
     expect(late(...sending, end)).toEqual({ phase: "sending" });

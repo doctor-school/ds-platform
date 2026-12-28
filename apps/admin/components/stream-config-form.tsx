@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import type { z } from "zod";
-import { Alert, Button, Input, SaveRefusal } from "@ds/design-system";
+import { Alert, Button, Input } from "@ds/design-system";
 import {
   Form,
   FormControl,
@@ -19,9 +19,9 @@ import {
   type EventAdminDetail,
   TYPED_STREAM_PROVIDERS,
 } from "@ds/schemas";
+import { EventSaveRefusalNote } from "@/components/event-save-refusal";
 import { TokenSelect } from "@/components/fields";
 import {
-  FORM_SAVED_RESET_OPTIONS,
   FORM_SYNC_RESET_OPTIONS,
   streamConfigFields,
 } from "@/lib/event-form-fields";
@@ -29,6 +29,8 @@ import {
   StreamConfigFormSchema,
   type StreamConfigFields,
 } from "@/lib/form-schemas";
+import { eventSaveRefusal, type EventSaveRefusal } from "@/lib/event-save";
+import { useRenderedVersion, type EventCard } from "@/lib/use-event-card";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 
 /**
@@ -42,14 +44,15 @@ import { useLocalizedResolver } from "@/lib/use-localized-resolver";
  * rutube/youtube, the `oid_id_hash` triple for vk, or the host-allowlisted player
  * URL for cdnvideo — refused inline with a provider-named RU message (EARS-10)
  * before the round-trip. Writes via `PUT /v1/admin/events/:id/stream` through the
- * Refine custom mutation. Stock DS controls (EARS-11).
+ * Refine custom mutation, conditional on the version the form shows (EARS-25).
+ * Stock DS controls (EARS-11).
  */
 export function StreamConfigForm({
   detail,
-  onConfigured,
+  card,
 }: {
   detail: EventAdminDetail;
-  onConfigured: () => void;
+  card: EventCard;
 }) {
   const t = useTranslations();
   const { mutate, mutation } = useCustomMutation();
@@ -68,12 +71,17 @@ export function StreamConfigForm({
     values: streamConfigFields(detail),
     resetOptions: FORM_SYNC_RESET_OPTIONS,
   });
-  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(0);
+  const renderedVersion = useRenderedVersion(form, detail, streamConfigFields, {
+    loaded,
+  });
+  const [refusal, setRefusal] = useState<EventSaveRefusal | null>(null);
   const [ok, setOk] = useState(false);
 
   function submit(values: StreamConfigFields) {
-    setError(null);
+    setRefusal(null);
     setOk(false);
+    const version = card.versionToSend(renderedVersion());
     const body: ConfigureStreamRequest = {
       provider: values.provider,
       embedRef: values.embedRef.trim(),
@@ -83,17 +91,25 @@ export function StreamConfigForm({
         url: `/v1/admin/events/${detail.id}/stream`,
         method: "put",
         values: body,
+        meta: { version },
       },
       {
-        onSuccess: () => {
+        onSuccess: ({ data }) => {
           setOk(true);
+          card.wrote(version, data as unknown as EventAdminDetail);
           // The saved values ARE the new baseline: leaving the fields dirty
           // would make `keepDirtyValues` shield them from every later server
           // change for the life of this mount (#1593).
-          form.reset(body, FORM_SAVED_RESET_OPTIONS);
-          onConfigured();
+          setLoaded((n) => n + 1);
+          void card.reload();
         },
-        onError: () => setError(t("events.errors.streamFailed")),
+        onError: (error) =>
+          setRefusal(
+            eventSaveRefusal(error, {
+              closed: "events.errors.streamClosed",
+              fallback: "events.errors.streamFailed",
+            }),
+          ),
       },
     );
   }
@@ -106,8 +122,17 @@ export function StreamConfigForm({
         noValidate
         onSubmit={form.handleSubmit(submit)}
       >
-        {error ? (
-          <SaveRefusal data-testid="stream-error">{error}</SaveRefusal>
+        {refusal ? (
+          <EventSaveRefusalNote
+            refusal={refusal}
+            testId="stream"
+            onReload={async () => {
+              if (!(await card.reload())) return false;
+              setRefusal(null);
+              setLoaded((n) => n + 1);
+              return true;
+            }}
+          />
         ) : null}
         {ok ? (
           <Alert variant="success" data-testid="stream-ok">

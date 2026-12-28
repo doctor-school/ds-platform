@@ -127,7 +127,11 @@ export type CreateEventVars = Omit<
 /** Variables the legacy-эфир create form hands the provider — the 014 EARS-24 JSON body, no file part. */
 export type CreateLegacyBroadcastVars = LegacyBroadcastCreateBody;
 /** Variables the edit form hands the provider — a partial aggregate + an optional replacement PDF. */
-export type UpdateEventVars = UpdateEventRequest & { programPdf?: File | null };
+export type UpdateEventVars = UpdateEventRequest & {
+  programPdf?: File | null;
+  /** The version the form was rendered from — the `If-Match` (007 EARS-25). */
+  version: number;
+};
 
 /**
  * The 012 taxonomy resources this provider serves, and the multipart file part
@@ -273,6 +277,8 @@ export interface TaxonomyHttpError extends HttpError {
   problems?: unknown[];
   /** The field refusals of the 007 event writes (a Zod-issue-shaped 400). */
   issues?: { path: (string | number)[]; params?: { reason?: string } }[];
+  /** A 409 of the event routes: the state that refuses the write (007 EARS-25). */
+  eventState?: string;
   /** 052 EARS-3 — with `another-poll-open`: the poll to close first. */
   openPoll?: unknown;
   /**
@@ -290,6 +296,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
   let fieldErrors: { path: string; message: string }[] | undefined;
   let problems: unknown[] | undefined;
   let issues: TaxonomyHttpError["issues"];
+  let eventState: string | undefined;
   let openPoll: unknown;
   let stepUpUrl: string | undefined;
   try {
@@ -303,6 +310,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
       errors?: unknown;
       problems?: unknown;
       issues?: unknown;
+      state?: unknown;
       openPoll?: unknown;
       stepUpUrl?: unknown;
     };
@@ -327,6 +335,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
     if (Array.isArray(body.issues)) {
       issues = body.issues as TaxonomyHttpError["issues"];
     }
+    if (typeof body.state === "string") eventState = body.state;
     openPoll = body.openPoll;
     if (typeof body.stepUpUrl === "string") stepUpUrl = body.stepUpUrl;
   } catch {
@@ -340,6 +349,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
     ...(fieldErrors ? { fieldErrors } : {}),
     ...(problems ? { problems } : {}),
     ...(issues ? { issues } : {}),
+    ...(eventState ? { eventState } : {}),
     ...(openPoll ? { openPoll } : {}),
     ...(stepUpUrl ? { stepUpUrl } : {}),
   };
@@ -463,7 +473,9 @@ export async function countUnpublishedEventExperts(
 }
 
 /** Split the authoring variables into the JSON payload and the file part. */
-function toAuthoringForm(vars: CreateEventVars | UpdateEventVars): FormData {
+function toAuthoringForm(
+  vars: CreateEventVars | Omit<UpdateEventVars, "version">,
+): FormData {
   const { programPdf, ...payload } = vars;
   const form = new FormData();
   form.append("payload", JSON.stringify(payload));
@@ -721,11 +733,12 @@ export const dataProvider: DataProvider = {
       return { data: data as unknown as never };
     }
     if (resource !== "events") throw new Error(`unknown resource: ${resource}`);
+    const { version, ...fields } = variables as UpdateEventVars;
     const res = await fetch(`${ADMIN_BASE}/events/${id}`, {
       method: "PATCH",
       credentials: "include",
-      headers: adminCsrfHeaders(),
-      body: toAuthoringForm(variables as UpdateEventVars),
+      headers: { "if-match": `W/"${version}"`, ...adminCsrfHeaders() },
+      body: toAuthoringForm(fields),
     });
     if (!res.ok) throw await toHttpError(res);
     const data = (await res.json()) as EventAdminDetail;

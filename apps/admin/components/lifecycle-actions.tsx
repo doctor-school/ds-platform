@@ -98,10 +98,13 @@ import { countUnpublishedEventExperts } from "@/providers/data-provider";
 export function LifecycleActions({
   detail,
   refetch,
+  onApplied,
   legacy,
 }: {
   detail: EventAdminDetail;
   refetch: () => void;
+  /** An applied command: the version it was sent with and the event it answered. */
+  onApplied: (sent: number, answer: EventAdminDetail) => void;
   /**
    * The platform-administrator gate: offer the commands only a platform
    * administrator may send — the legacy machine's (049 EARS-8) and `cancel`
@@ -216,12 +219,21 @@ export function LifecycleActions({
             // operator clicked on, and the refetch that follows a refusal is
             // exactly what makes that screen obsolete.
             const raisedAgainst = signature;
-            mutate(lifecycleCommandRequest(detail, action.command, body), {
+            const request = lifecycleCommandRequest(
+              detail,
+              action.command,
+              body,
+            );
+            mutate(request, {
               onSettled: () => {
                 inFlight.current = false;
               },
-              onSuccess: () => {
+              onSuccess: ({ data }) => {
                 setConfirming(null);
+                onApplied(
+                  request.meta.version,
+                  data as unknown as EventAdminDetail,
+                );
                 refetch();
               },
               onError: (failure) => {

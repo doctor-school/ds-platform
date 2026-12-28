@@ -36,26 +36,29 @@ const base: EventFormValues = {
 
 describe("eventUpdateVars", () => {
   it("014 EARS-24.8: a legacy эфир with an empty school omits the key entirely", () => {
-    const vars = eventUpdateVars(base, { legacy: true });
+    const vars = eventUpdateVars(base, { legacy: true, version: 3 });
     expect("school" in vars).toBe(false);
     expect(vars.school).toBeUndefined();
   });
 
   it("014 EARS-24.9: a legacy эфир whose school is only whitespace omits the key too", () => {
-    const vars = eventUpdateVars({ ...base, school: "   " }, { legacy: true });
+    const vars = eventUpdateVars(
+      { ...base, school: "   " },
+      { legacy: true, version: 3 },
+    );
     expect("school" in vars).toBe(false);
   });
 
   it("014 EARS-24.10: a legacy эфир with a school still sends it, verbatim", () => {
     const vars = eventUpdateVars(
       { ...base, school: "Кардиошкола" },
-      { legacy: true },
+      { legacy: true, version: 3 },
     );
     expect(vars.school).toBe("Кардиошкола");
   });
 
   it("014 EARS-24.11: a platform event keeps the required rule — the empty value is sent and the api refuses it", () => {
-    const vars = eventUpdateVars(base, { legacy: false });
+    const vars = eventUpdateVars(base, { legacy: false, version: 3 });
     expect("school" in vars).toBe(true);
     expect(vars.school).toBe("");
   });
@@ -69,7 +72,8 @@ describe("eventUpdateVars", () => {
       specialtyLinks: [],
       venue: "Москва, ГК «Милан»",
     };
-    expect(eventUpdateVars(values, { legacy: false })).toEqual({
+    expect(eventUpdateVars(values, { legacy: false, version: 3 })).toEqual({
+      version: 3,
       title: "Эфир",
       school: "Кардиошкола",
       startsAtMsk: "2026-09-03T10:00",
@@ -95,13 +99,13 @@ describe("eventUpdateVars", () => {
     ];
     const doctors = eventUpdateVars(
       { ...base, audience: "doctors", specialtyLinks },
-      { legacy: false },
+      { legacy: false, version: 3 },
     );
     expect(doctors.specialtyLinks).toEqual(specialtyLinks);
     expect("specialties" in doctors).toBe(false);
     const experts = eventUpdateVars(
       { ...base, specialties: ["Подкастер"] },
-      { legacy: false },
+      { legacy: false, version: 3 },
     );
     expect(experts.specialties).toEqual(["Подкастер"]);
     expect("specialtyLinks" in experts).toBe(false);
@@ -109,23 +113,31 @@ describe("eventUpdateVars", () => {
 
   it("007 EARS-12: the update carries «Скрыть число записавшихся» as the editor left it — on and off alike", () => {
     expect(
-      eventUpdateVars({ ...base, hideSignUpCount: true }, { legacy: false })
-        .hideSignUpCount,
+      eventUpdateVars(
+        { ...base, hideSignUpCount: true },
+        { legacy: false, version: 3 },
+      ).hideSignUpCount,
     ).toBe(true);
     expect(
-      eventUpdateVars({ ...base, hideSignUpCount: false }, { legacy: true })
-        .hideSignUpCount,
+      eventUpdateVars(
+        { ...base, hideSignUpCount: false },
+        { legacy: true, version: 3 },
+      ).hideSignUpCount,
     ).toBe(false);
   });
 
   it("007 EARS-13: the update carries «Показывать зрителям число участников» as the editor left it — on and off alike", () => {
     expect(
-      eventUpdateVars({ ...base, showPresenceCount: true }, { legacy: false })
-        .showPresenceCount,
+      eventUpdateVars(
+        { ...base, showPresenceCount: true },
+        { legacy: false, version: 3 },
+      ).showPresenceCount,
     ).toBe(true);
     expect(
-      eventUpdateVars({ ...base, showPresenceCount: false }, { legacy: true })
-        .showPresenceCount,
+      eventUpdateVars(
+        { ...base, showPresenceCount: false },
+        { legacy: true, version: 3 },
+      ).showPresenceCount,
     ).toBe(false);
   });
 
@@ -138,7 +150,7 @@ describe("eventUpdateVars", () => {
         audience: "doctors",
         projectId: "33333333-3333-4333-8333-333333333333",
       },
-      { legacy: false },
+      { legacy: false, version: 3 },
     );
     expect(vars).toMatchObject({
       kindId: "22222222-2222-4222-8222-222222222222",
@@ -149,7 +161,19 @@ describe("eventUpdateVars", () => {
   });
 
   it("#4609: the event body never carries the free-text partner — an event's partners are links edited on its «Партнёры» tab", () => {
-    const vars = eventUpdateVars({ ...base, school: "Кардиошкола" }, { legacy: false });
+    const vars = eventUpdateVars(
+      { ...base, school: "Кардиошкола" },
+      { legacy: false, version: 3 },
+    );
     expect("partnerRef" in vars).toBe(false);
+  });
+
+  it("007 EARS-25: the version the save is conditional on rides beside the fields", () => {
+    expect(
+      eventUpdateVars(
+        { ...base, school: "Школа" },
+        { legacy: false, version: 7 },
+      ).version,
+    ).toBe(7);
   });
 });

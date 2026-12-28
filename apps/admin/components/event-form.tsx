@@ -43,7 +43,6 @@ import {
   relationshipEndpointPickerId,
 } from "@/components/relationship-endpoint-picker";
 import {
-  FORM_SAVED_RESET_OPTIONS,
   FORM_SYNC_RESET_OPTIONS,
   eventFormFields,
 } from "@/lib/event-form-fields";
@@ -54,6 +53,7 @@ import {
 } from "@/lib/form-schemas";
 import type { EventSpecialtyRefused } from "@/lib/event-specialty-refusal";
 import { showsRescheduleHint } from "@/lib/event-reschedule-hint";
+import { useRenderedVersion } from "@/lib/use-event-card";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 
@@ -166,7 +166,7 @@ export function EventForm({
   submitLabel,
   onSubmit,
   submitting,
-  savedAt,
+  loaded = 0,
   specialtyRefusal = null,
   offerLegacy = false,
 }: {
@@ -177,16 +177,18 @@ export function EventForm({
    * administrator creates an архивный эфир; a broadcast director never sees it.
    */
   offerLegacy?: boolean;
-  onSubmit: (values: EventFormValues) => void;
+  /** `rendered` — the event version the form shows (007 EARS-25); 0 on create. */
+  onSubmit: (values: EventFormValues, rendered: number) => void;
   submitting?: boolean;
   /**
-   * Bumped by the page each time a save LANDS (#1593). The form owns no mutation,
-   * so success is the page's fact to report; what the form does with it is
-   * re-baseline itself on the values that were saved, which is the only thing
-   * that keeps `keepDirtyValues` scoped to edits still in flight rather than to
-   * every field ever touched on this mount.
+   * Bumped by the page each time a save LANDS (#1593) and each time the operator
+   * asks for the current data (007 EARS-25). The form owns no mutation, so both
+   * are the page's facts to report; the form then takes `detail` as it is and
+   * holds no edit any more, which is the only thing that keeps `keepDirtyValues`
+   * scoped to edits still in flight rather than to every field ever touched on
+   * this mount.
    */
-  savedAt?: number;
+  loaded?: number;
   /** The specialty choice the last save was refused for, marked at its field. */
   specialtyRefusal?: EventSpecialtyRefused | null;
 }) {
@@ -219,8 +221,11 @@ export function EventForm({
   // than by the resolver — a non-PDF is refused with the RU catalog message.
   const [programPdf, setProgramPdf] = useState<File | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
-  // What the last submit sent — the baseline a landed save re-bases the form on.
-  const submitted = useRef<EventFormFields | null>(null);
+  // A chosen file is an edit the fields do not show.
+  const renderedVersion = useRenderedVersion(form, detail, eventFormFields, {
+    loaded,
+    held: programPdf !== null,
+  });
   // Which FIELD VARIANT this form renders (014 EARS-24). On CREATE it follows
   // the checkbox live; on EDIT it is the эфир's server-assigned `origin`, which
   // no control can change — an архивный эфир cannot become a platform broadcast
@@ -241,11 +246,10 @@ export function EventForm({
     audience === "experts";
 
   useEffect(() => {
-    if (!savedAt || !submitted.current) return;
-    // Keyed on the save COUNTER only (`form` is a stable RHF handle): re-running
-    // this on any other render would undo the operator's next keystrokes.
-    form.reset(submitted.current, FORM_SAVED_RESET_OPTIONS);
-  }, [savedAt, form]);
+    if (!loaded) return;
+    setProgramPdf(null);
+    setPdfError(null);
+  }, [loaded]);
 
   useEffect(() => {
     if (!specialtyRefusal) return;
@@ -256,9 +260,7 @@ export function EventForm({
   }, [specialtyRefusal, form, t]);
 
   function submit(fieldsValue: EventFormFields) {
-    // What is on the form, the field the audience hides included.
-    submitted.current = form.getValues();
-    onSubmit({
+    const values: EventFormValues = {
       title: fieldsValue.title,
       school: fieldsValue.school,
       startsAtMsk: fieldsValue.startsAtMsk,
@@ -290,7 +292,8 @@ export function EventForm({
       // Only on CREATE: the route choice and the recording are authoring
       // facts, and the detail page's update never carries either.
       ...(detail ? null : legacySubmission(fieldsValue)),
-    });
+    };
+    onSubmit(values, renderedVersion());
   }
 
   const onFormSubmit = useRevealingSubmit(form, submit, {
@@ -587,6 +590,8 @@ export function EventForm({
                 </p>
               ) : null}
               <Input
+                // A new box after a load: the browser keeps the chosen file.
+                key={loaded}
                 id="programPdf"
                 type="file"
                 accept={PDF_MIME}

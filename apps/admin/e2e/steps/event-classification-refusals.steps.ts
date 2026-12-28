@@ -187,10 +187,18 @@ async function submit(
       if (!match?.[1]) throw new Error("No Admin CSRF cookie available");
       const form = new FormData();
       form.append("payload", JSON.stringify(body));
+      // 007 EARS-25 — an edit carries the version it was read at.
+      const etag =
+        method === "PATCH"
+          ? (await fetch(path, { credentials: "include" })).headers.get("etag")
+          : null;
       const response = await fetch(path, {
         method,
         credentials: "include",
-        headers: { "x-ds-admin-csrf": decodeURIComponent(match[1]) },
+        headers: {
+          "x-ds-admin-csrf": decodeURIComponent(match[1]),
+          ...(etag ? { "if-match": etag } : {}),
+        },
         body: form,
       });
       const problem = (await response.json()) as {

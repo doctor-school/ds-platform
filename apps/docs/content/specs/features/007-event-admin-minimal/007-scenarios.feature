@@ -544,3 +544,34 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     Then the inline confirmation says that the experts could not be checked
     When the operator confirms
     Then the event is published
+
+  # --- 007 EARS-25 (#1719, #1720): a save applies only to the version it was read at ---
+
+  @EARS-25 @rule @proof:app-e2e @failure
+  Scenario: A save from an outdated form is refused and the input stays
+    Given two administrators have opened one event
+    And the second one has saved a new description
+    When the first one saves a new title
+    Then the save is refused, the form says that nothing was saved and why, and the typed title stays
+    And the event keeps the second administrator's description and its own title
+    When the first one loads the current data, enters the title again and saves
+    Then the event carries both changes
+
+  @EARS-25 @rule @proof:app-e2e @edge
+  Scenario: The operator's own writes do not make an open edit outdated
+    Given an operator is editing the title of a draft event
+    When the operator saves the stream config and publishes the event on the same page
+    And then saves the title
+    Then the title is saved
+
+  @EARS-25 @rule @proof:api @failure
+  Scenario: A refused save with a program PDF leaves the stored file and no new object
+    Given an event with a program PDF
+    When a save with another PDF is sent from an outdated version
+    Then it is refused with 412, the event keeps its PDF and the sent file is not stored
+
+  @EARS-25 @rule @proof:app-e2e @edge
+  Scenario: An event whose state allows no edit shows its data and the reason
+    Given a hidden platform event
+    When an operator opens it
+    Then its data is shown read-only with the reason and no form is offered

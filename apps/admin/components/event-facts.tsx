@@ -1,0 +1,110 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { Alert, Link } from "@ds/design-system";
+import type { EventAdminDetail } from "@ds/schemas";
+import { formatMskDateTime } from "@/lib/msk";
+
+/**
+ * The event's data where its state allows no edit (007 EARS-25, #1720): the
+ * reason, then the same fields the form would show, as text. The composition is
+ * the one of the cancellation panel.
+ */
+export function EventFacts({ detail }: { detail: EventAdminDetail }) {
+  const t = useTranslations();
+  const yesNo = (value: boolean) => t(value ? "common.yes" : "common.no");
+  return (
+    <div className="flex flex-col gap-4" data-testid="event-read-only">
+      <Alert variant="info" role="note">
+        {t(`events.readOnly.${detail.state}`)}
+      </Alert>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+        <Fact label={t("events.fields.title")} wide>
+          {detail.title}
+        </Fact>
+        <Fact label={t("events.fields.school")}>{detail.school}</Fact>
+        <Fact label={t("events.fields.startsAtMsk")}>
+          {formatMskDateTime(detail.startsAt)}
+        </Fact>
+        <Fact label={t("events.fields.durationMin")}>
+          {String(detail.durationMin)}
+        </Fact>
+        <Fact label={t("events.fields.kind")}>{detail.kind.title}</Fact>
+        <Fact label={t("events.fields.participationFormat")}>
+          {t(`events.participationFormats.${detail.participationFormat}`)}
+        </Fact>
+        <Fact label={t("events.fields.audience")}>
+          {t(`events.audiences.${detail.audience}`)}
+        </Fact>
+        <Fact label={t("events.fields.venue")}>{detail.venue}</Fact>
+        <Fact label={t("events.fields.specialties")} wide>
+          {detail.specialties.join(", ")}
+        </Fact>
+        <Fact label={t("events.fields.description")} wide>
+          {detail.description}
+        </Fact>
+        <Fact label={t("events.fields.hideSignUpCount")}>
+          {yesNo(detail.hideSignUpCount)}
+        </Fact>
+        <Fact label={t("events.fields.showPresenceCount")}>
+          {yesNo(detail.showPresenceCount)}
+        </Fact>
+        <Fact label={t("events.fields.programPdf")} wide>
+          {detail.programPdfUrl ? (
+            <Link asChild>
+              <a href={detail.programPdfUrl} target="_blank" rel="noreferrer">
+                {detail.programPdfRef}
+              </a>
+            </Link>
+          ) : null}
+        </Fact>
+      </dl>
+    </div>
+  );
+}
+
+/** The stream config where the state allows no change of it (007 EARS-3). */
+export function StreamFacts({ detail }: { detail: EventAdminDetail }) {
+  const t = useTranslations();
+  const stream = detail.streamConfig;
+  return (
+    <div className="flex flex-col gap-4" data-testid="stream-read-only">
+      <Alert variant="info" role="note">
+        {t(`events.readOnly.stream.${detail.state}`)}
+      </Alert>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+        <Fact label={t("events.fields.provider")}>
+          {stream ? t(`events.providers.${stream.provider}`) : null}
+        </Fact>
+        <Fact label={t("events.fields.embedRef")} wide>
+          {stream?.embedRef}
+        </Fact>
+      </dl>
+    </div>
+  );
+}
+
+function Fact({
+  label,
+  wide = false,
+  children,
+}: {
+  label: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const t = useTranslations();
+  return (
+    <div
+      className={
+        wide ? "flex flex-col gap-1 sm:col-span-3" : "flex flex-col gap-1"
+      }
+    >
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="whitespace-pre-line break-words font-bold">
+        {children || t("common.notSet")}
+      </dd>
+    </div>
+  );
+}

@@ -41,6 +41,8 @@ import {
 } from "@ds/design-system/form";
 import {
   type AttachRecordingRequest,
+  type EventAdminDetail,
+  isEventEditable,
   RECORDING_KINDS,
   RECORDING_STATUSES,
   type RecordingAdminDetail,
@@ -56,6 +58,7 @@ import {
   AdminDataList,
   type AdminDataListQueryState,
 } from "@/components/admin-data-list";
+import { EventSaveRefusalNote } from "@/components/event-save-refusal";
 import { RecordingSourceFieldSet } from "@/components/recording-source-fields";
 import {
   type RecordingExpectedByFields,
@@ -63,8 +66,11 @@ import {
   RecordingSourceFormSchema,
   type RecordingSourceFields,
 } from "@/lib/form-schemas";
+import { FORM_SYNC_RESET_OPTIONS } from "@/lib/event-form-fields";
+import { eventSaveRefusal, type EventSaveRefusal } from "@/lib/event-save";
 import { formatMskDateTime } from "@/lib/msk";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
+import { useRenderedVersion, type EventCard } from "@/lib/use-event-card";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { recordingsUrl, type UpdateEventVars } from "@/providers/data-provider";
 
@@ -91,12 +97,13 @@ import { recordingsUrl, type UpdateEventVars } from "@/providers/data-provider";
  * destroys anything.
  */
 export function RecordingsPanel({
-  eventId,
-  onEventChanged,
+  event,
+  card,
 }: {
-  eventId: string;
-  onEventChanged: () => void;
+  event: EventAdminDetail;
+  card: EventCard;
 }) {
+  const eventId = event.id;
   const t = useTranslations();
   /**
    * The 014 EARS-22 list query. `kind` rides beside the shared state rather than
@@ -146,7 +153,7 @@ export function RecordingsPanel({
     setRefusal(null);
     setNoticeKey(toastKey);
     void query.refetch();
-    onEventChanged();
+    void card.reload();
   }
 
   function fail(error: unknown, fallbackKey: string) {
@@ -317,14 +324,19 @@ export function RecordingsPanel({
 
       {list ? (
         <>
-          <ExpectedByForm
-            eventId={eventId}
-            value={list.recordingExpectedBy}
-            onSaved={() => announce("recordings.toast.expectedBySaved")}
-            onError={(error) =>
-              fail(error, "recordings.errors.expectedByFailed")
-            }
-          />
+          {isEventEditable(event.state, event.origin) ? (
+            <ExpectedByForm
+              event={event}
+              card={card}
+              onSaved={() => announce("recordings.toast.expectedBySaved")}
+              onRefused={() => {
+                setNoticeKey(null);
+                setRefusal(null);
+              }}
+            />
+          ) : (
+            <ExpectedByFact event={event} />
+          )}
 
           {/* The two named slots come from `slots` — the server's UNFILTERED
               projection of the current row per kind. Deriving them from `data`
@@ -799,6 +811,34 @@ function SourceDialog({
   );
 }
 
+/** The readiness date where the event's state allows no edit (007 EARS-25). */
+function ExpectedByFact({ event }: { event: EventAdminDetail }) {
+  const t = useTranslations();
+  return (
+    <div
+      className="flex flex-col gap-1 text-sm"
+      data-testid="recording-expected-by-read-only"
+    >
+      <p className="text-muted-foreground">
+        {t("recordings.fields.expectedBy")}
+      </p>
+      <p className="font-bold">
+        {event.recordingExpectedBy
+          ? event.recordingExpectedBy.split("-").reverse().join(".")
+          : t("common.notSet")}
+      </p>
+      <p className="text-muted-foreground">
+        {t(`events.readOnly.${event.state}`)}
+      </p>
+    </div>
+  );
+}
+
+/** The readiness date as the event holds it → the form's one field. */
+function expectedByFields(event: EventAdminDetail): RecordingExpectedByFields {
+  return { expectedBy: event.recordingExpectedBy ?? "" };
+}
+
 /**
  * The event-level readiness date («запись ожидается к»), written through feature
  * 007's own `PATCH /v1/admin/events/:id` — it is a fact about the EVENT, not
@@ -808,15 +848,16 @@ function SourceDialog({
  * date-picker runtime for the admin, so the browser's own control is the picker.
  */
 function ExpectedByForm({
-  eventId,
-  value,
+  event,
+  card,
   onSaved,
-  onError,
+  onRefused,
 }: {
-  eventId: string;
-  value: string | null;
+  event: EventAdminDetail;
+  card: EventCard;
   onSaved: () => void;
-  onError: (error: unknown) => void;
+  /** The refusal is said here; the panel drops its own notice. */
+  onRefused: () => void;
 }) {
   const t = useTranslations();
   // A real react-hook-form context, not a bare `FormItem`: the DS `FormControl`
@@ -836,20 +877,57 @@ function ExpectedByForm({
       >,
       "recordings.validation",
     ),
-    defaultValues: { expectedBy: value ?? "" },
+    defaultValues: expectedByFields(event),
+    // The same server-follows rule as the event form (007 EARS-25).
+    values: expectedByFields(event),
+    resetOptions: FORM_SYNC_RESET_OPTIONS,
   });
-  const { mutate: update, mutation } = useUpdate();
+  const { mutate: update, mutation } = useUpdate<EventAdminDetail>();
+  const [loaded, setLoaded] = useState(0);
+  const [refusal, setRefusal] = useState<EventSaveRefusal | null>(null);
+  const renderedVersion = useRenderedVersion(form, event, expectedByFields, {
+    loaded,
+  });
 
   function save(next: string | null) {
-    const vars: UpdateEventVars = { recordingExpectedBy: next };
+    setRefusal(null);
+    const version = card.versionToSend(renderedVersion());
+    const vars: UpdateEventVars = { version, recordingExpectedBy: next };
     update(
-      { resource: "events", id: eventId, values: vars },
-      { onSuccess: () => onSaved(), onError: (error) => onError(error) },
+      { resource: "events", id: event.id, values: vars },
+      {
+        onSuccess: ({ data }) => {
+          card.wrote(version, data);
+          setLoaded((n) => n + 1);
+          onSaved();
+        },
+        onError: (error) => {
+          onRefused();
+          setRefusal(
+            eventSaveRefusal(error, {
+              closed: "events.errors.saveClosed",
+              fallback: "recordings.errors.expectedByFailed",
+            }),
+          );
+        },
+      },
     );
   }
 
   return (
     <div className="flex flex-col gap-2" data-testid="recording-expected-by">
+      {refusal ? (
+        <EventSaveRefusalNote
+          refusal={refusal}
+          testId="recording-expected-by"
+          onReload={async () => {
+            if (!(await card.reload())) return false;
+            setRefusal(null);
+            setLoaded((n) => n + 1);
+            return true;
+          }}
+        />
+      ) : null}
       <Form {...form}>
         <FormField
           control={form.control}
@@ -896,7 +974,7 @@ function ExpectedByForm({
             // Clearing is always legal — an empty box IS «no promise» — so it
             // must not stay blocked by a refusal the operator just erased.
             form.clearErrors("expectedBy");
-            form.setValue("expectedBy", "");
+            form.setValue("expectedBy", "", { shouldDirty: true });
             save(null);
           }}
         >

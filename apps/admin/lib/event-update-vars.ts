@@ -25,7 +25,10 @@ export function eventUpdateVars(
   values: EventFormValues,
   {
     legacy,
+    version,
   }: {
+    /** The version the save is conditional on (007 EARS-25). */
+    version: number;
     /**
      * Whether the эфир being edited is an архивный one — the server-assigned
      * `origin`, which is why the page passes it rather than the form: on EDIT the
@@ -37,6 +40,7 @@ export function eventUpdateVars(
 ): UpdateEventVars {
   const school = values.school.trim();
   return {
+    version,
     title: values.title,
     // Omitted, not emptied — and only on the legacy branch: a platform event keeps
     // the required rule, so its empty school is still SENT and still refused (the

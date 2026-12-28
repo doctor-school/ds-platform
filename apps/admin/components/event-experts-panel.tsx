@@ -125,6 +125,13 @@ export function EventExpertsPanel({
     void query.refetch();
   }
 
+  /** The re-read a refused edit asks for; the banners of older answers go. */
+  function reload() {
+    setRefusal(null);
+    setNoticeKey(null);
+    void query.refetch();
+  }
+
   function fail(error: unknown, fallbackKey: string) {
     setNoticeKey(null);
     setRefusal({ messageKey: taxonomyErrorKey(error, fallbackKey) });
@@ -172,13 +179,12 @@ export function EventExpertsPanel({
 
       <div>
         <LinkDialog
-          key={`add:${list.total}`}
           mode={mode}
           entityId={entityId}
           linkedEventIds={list.data.map((row) => row.eventId)}
           row={null}
           onDone={announce}
-          onError={fail}
+          onReload={reload}
         />
       </div>
 
@@ -198,6 +204,7 @@ export function EventExpertsPanel({
               entityId={entityId}
               row={row}
               onDone={announce}
+              onReload={reload}
               onError={fail}
             />
           ))}
@@ -232,6 +239,7 @@ export function EventExpertsPanel({
                   entityId={entityId}
                   row={row}
                   onDone={announce}
+                  onReload={reload}
                   onError={fail}
                 />
               ))
@@ -260,12 +268,14 @@ function LinkRow({
   entityId,
   row,
   onDone,
+  onReload,
   onError,
 }: {
   mode: "event" | "expert";
   entityId: string;
   row: EventExpertAdminListItem;
   onDone: DoneHandler;
+  onReload: () => void;
   onError: ErrorHandler;
 }) {
   const t = useTranslations();
@@ -344,16 +354,12 @@ function LinkRow({
       <div className="flex flex-wrap gap-2">
         {retiredRow ? null : (
           <LinkDialog
-            // `useForm` captures its `defaultValues` ONCE, at mount. Keying the
-            // dialog to the row identity AND its version remounts it after every
-            // saved edit, so «Изменить» always opens on what is stored NOW.
-            key={`${row.id}:${row.version}`}
             mode={mode}
             entityId={entityId}
             linkedEventIds={[]}
             row={row}
             onDone={onDone}
-            onError={onError}
+            onReload={onReload}
           />
         )}
         <CommandButton
@@ -498,30 +504,55 @@ function CommandButton({
   );
 }
 
+/** The form's values for a stored link, or an empty form for a new one. */
+function linkFields(
+  row: EventExpertAdminListItem | null,
+  expertId: string,
+): EventExpertFormFields {
+  return {
+    expertId: row?.expertId ?? expertId,
+    // No preselected role on create: the operator chooses (EARS-31).
+    programRole: row?.programRole ?? "",
+    role: row?.role ?? "",
+    positionText: row ? String(row.position) : "",
+  };
+}
+
 /**
  * Create a link (no row) or edit one (row present) — one form, because both
  * author the same pair of editorial values.
  *
  * `Dialog`, not `AlertDialog`: a half-filled form the operator changes their mind
  * about is exactly the walk-away case.
+ *
+ * A refused write keeps the dialog and everything typed (#1978): a taken
+ * position is said at its field, any other reason above the form, and the
+ * corrected form is sent again from where it stands. The panel re-reads its list
+ * under an open dialog, so nothing here is keyed to that list: an edit takes the
+ * row — its values and its version — at the moment it is opened.
  */
 function LinkDialog({
   mode,
   entityId,
   linkedEventIds,
-  row,
+  row: current,
   onDone,
-  onError,
+  onReload,
 }: {
   mode: "event" | "expert";
   entityId: string;
   linkedEventIds: string[];
   row: EventExpertAdminListItem | null;
   onDone: DoneHandler;
-  onError: ErrorHandler;
+  onReload: () => void;
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
+  const [row, setRow] = useState(current);
+  const [refusal, setRefusal] = useState<{
+    messageKey: string;
+    stale: boolean;
+  } | null>(null);
   const [selectedEventId, setSelectedEventId] = useState("");
   const { mutate, mutation } = useCustomMutation();
   const form = useForm<EventExpertFormFields>({
@@ -533,16 +564,46 @@ function LinkDialog({
       >,
       "eventExperts.validation",
     ),
-    defaultValues: {
-      expertId: row?.expertId ?? (mode === "expert" ? entityId : ""),
-      // No preselected role on create: the operator chooses (EARS-31).
-      programRole: row?.programRole ?? "",
-      role: row?.role ?? "",
-      positionText: row ? String(row.position) : "",
-    },
+    defaultValues: linkFields(current, mode === "expert" ? entityId : ""),
   });
 
+  function changeOpen(next: boolean) {
+    if (next && current) {
+      setRow(current);
+      form.reset(linkFields(current, current.expertId));
+    }
+    if (!next) {
+      setRefusal(null);
+      form.clearErrors();
+    }
+    setOpen(next);
+  }
+
+  function done(toastKey: string) {
+    setOpen(false);
+    setSelectedEventId("");
+    form.reset(linkFields(null, mode === "expert" ? entityId : ""));
+    onDone(toastKey);
+  }
+
+  function refuse(error: unknown, fallbackKey: string) {
+    const messageKey = taxonomyErrorKey(error, fallbackKey);
+    if (messageKey === "eventExperts.errors.positionOccupied") {
+      form.setError(
+        "positionText",
+        { type: "server", message: t(messageKey) },
+        { shouldFocus: true },
+      );
+      return;
+    }
+    setRefusal({
+      messageKey,
+      stale: messageKey === "eventExperts.errors.stale",
+    });
+  }
+
   function submit(values: EventExpertFormFields) {
+    setRefusal(null);
     const position = Number(values.positionText.trim());
     // The resolver has refused `""`, so only a closed-set value reaches here.
     const programRole = EventExpertProgramRoleSchema.parse(values.programRole);
@@ -563,14 +624,8 @@ function LinkDialog({
           meta: { version: row.version },
         },
         {
-          onSuccess: () => {
-            setOpen(false);
-            onDone("eventExperts.toast.updated");
-          },
-          onError: (error) => {
-            setOpen(false);
-            onError(error, "eventExperts.errors.updateFailed");
-          },
+          onSuccess: () => done("eventExperts.toast.updated"),
+          onError: (error) => refuse(error, "eventExperts.errors.updateFailed"),
         },
       );
       return;
@@ -586,15 +641,8 @@ function LinkDialog({
     mutate(
       { url: eventExpertsUrl.collection(), method: "post", values: body },
       {
-        onSuccess: () => {
-          setOpen(false);
-          form.reset();
-          onDone("eventExperts.toast.added");
-        },
-        onError: (error) => {
-          setOpen(false);
-          onError(error, "eventExperts.errors.addFailed");
-        },
+        onSuccess: () => done("eventExperts.toast.added"),
+        onError: (error) => refuse(error, "eventExperts.errors.addFailed"),
       },
     );
   }
@@ -607,7 +655,7 @@ function LinkDialog({
   const testId = row ? `event-expert-edit-${row.id}` : "event-expert-add";
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button
           variant={row ? "outline" : "default"}
@@ -630,6 +678,29 @@ function LinkDialog({
               : t(`eventExperts.addDescription.${mode}`)}
           </DialogDescription>
         </DialogHeader>
+        {refusal ? (
+          <SaveRefusal attempt={refusal} data-testid={`${testId}-error`}>
+            <div className="flex flex-col gap-2">
+              <span>{t(refusal.messageKey)}</span>
+              {refusal.stale ? (
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid={`${testId}-reload`}
+                    onClick={() => {
+                      changeOpen(false);
+                      onReload();
+                    }}
+                  >
+                    {t("eventExperts.action.reload")}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </SaveRefusal>
+        ) : null}
         <Form {...form}>
           <form
             className="flex flex-col gap-4"
@@ -773,7 +844,7 @@ function LinkDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => changeOpen(false)}
               >
                 {t("common.cancel")}
               </Button>

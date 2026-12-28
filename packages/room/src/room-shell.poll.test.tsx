@@ -745,6 +745,31 @@ describe("052 EARS-7 a vote without an answer", () => {
     },
   );
 
+  it.each<[string, Answer]>([
+    ["stored", stored],
+    ["refused", tooLate],
+  ])(
+    "052 EARS-7: with the next poll on the screen the vote of the earlier one is repeated, and its outcome (%s) changes and says nothing there",
+    async (_, answer) => {
+      const { container } = await withLostVote();
+      server.vote = answer;
+      const next = { ...poll("open"), id: P2, question: "Второй опрос" };
+      server.poll = ok({ ...OPEN, version: 3, poll: next });
+      publish({ ...news(3, "open"), poll: next });
+      const shown = block().innerHTML;
+      await pass();
+      expect(votes()).toHaveLength(2);
+      expect(votes()[1]!.url).toContain(P1);
+      expect(keys().size).toBe(1);
+      expect(block().innerHTML).toBe(shown);
+      expect(block()).toHaveTextContent("Второй опрос");
+      expect(button(text.submit)).toBeDisabled();
+      expect(announcer(container)).toHaveTextContent(
+        copy.pollOpened("Второй опрос"),
+      );
+    },
+  );
+
   it("052 EARS-7: while the room's repeat is on its way the line is the warning with the button sending", async () => {
     await withLostVote();
     let answer = (): void => {};

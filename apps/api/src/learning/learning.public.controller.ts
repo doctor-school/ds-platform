@@ -4,6 +4,7 @@ import {
   Header,
   Inject,
   Param,
+  Query,
   Req,
   UseFilters,
 } from "@nestjs/common";
@@ -15,14 +16,16 @@ import {
   type LearningCoursePath,
   type LearningLessonRead,
   type LearningSchoolRead,
+  type LearningSchoolReviews,
 } from "@ds/schemas";
 import { Authz, Public } from "../authz/index.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { ApiOkResponse } from "@nestjs/swagger";
+import { ApiOkResponse, ApiQuery } from "@nestjs/swagger";
 import {
   LearningCoursePathDto,
   LearningLessonReadDto,
   LearningSchoolReadDto,
+  LearningSchoolReviewsDto,
 } from "./learning.dto.js";
 import { LearningProblemFilter } from "./learning.errors.js";
 import { optionalPersonId } from "./learning.person.js";
@@ -59,6 +62,29 @@ export class LearningPublicController {
     return this.learning.school(
       schoolSlug,
       await optionalPersonId(this.db, req),
+    );
+  }
+
+  /** 023 EARS-20 — the school's published reviews, the same for every reader. */
+  @Get("schools/:schoolSlug/reviews")
+  @Public()
+  @Header("Cache-Control", "no-store")
+  @Authz({
+    access: "public",
+    check: "none",
+    audit: "none",
+    tests: ["EARS-20"],
+  })
+  @ApiQuery({ name: "cursor", required: false, type: String })
+  @ApiOkResponse({ type: LearningSchoolReviewsDto })
+  async reviews(
+    @Param("schoolSlug") schoolSlug: string,
+    @Query("cursor") cursor?: string | string[],
+  ): Promise<LearningSchoolReviews> {
+    // A repeated parameter arrives as an array: no cursor of this list either.
+    return this.learning.schoolReviews(
+      schoolSlug,
+      cursor === undefined ? null : String(cursor),
     );
   }
 

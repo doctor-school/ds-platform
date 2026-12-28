@@ -10,4 +10,5 @@ export * from "./admin.service.js";
 export * from "./doctor.service.js";
 export * from "./rule-change.js";
 export * from "./school-interest.js";
+export * from "./reviews.js";
 export * from "./video.js";

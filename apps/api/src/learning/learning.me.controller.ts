@@ -22,6 +22,8 @@ import {
   type LearningAttemptResult,
   type LearningFeedbackReceipt,
   type LearningLessonRating,
+  type LearningOwnReview,
+  type LearningOwnReviews,
   type LearningSchoolInterest,
   type LearningStepRead,
   type LearningTestOutRead,
@@ -30,6 +32,7 @@ import {
   RecordLearningFactRequestSchema,
   type RecordLearningFactResponse,
   SendLearningFeedbackRequestSchema,
+  SendLearningReviewRequestSchema,
   SubmitLearningAttemptRequestSchema,
 } from "@ds/schemas";
 import type { z } from "zod";
@@ -42,6 +45,8 @@ import {
   LearningAttemptResultDto,
   LearningFeedbackReceiptDto,
   LearningLessonRatingDto,
+  LearningOwnReviewDto,
+  LearningOwnReviewsDto,
   LearningSchoolInterestDto,
   LearningStepReadDto,
   LearningTestOutReadDto,
@@ -209,6 +214,36 @@ export class LearningMeController {
     const personId = await callerPersonId(this.db, req);
     requireUuid(schoolId, "school");
     return this.learning.withdrawSchoolInterest(personId, schoolId);
+  }
+
+  /** 023 EARS-18 — the done courses of the school with the doctor's own reviews. */
+  @Get("schools/:schoolId/reviews")
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...ME, audit: "none", tests: ["EARS-18"] })
+  @ApiOkResponse({ type: LearningOwnReviewsDto })
+  async ownReviews(
+    @Param("schoolId") schoolId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningOwnReviews> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(schoolId, "school");
+    return this.learning.ownReviews(personId, schoolId);
+  }
+
+  /** 023 EARS-18 — a graduate's review of a course; a later one replaces it. */
+  @Put("courses/:courseId/review")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-18"] })
+  @ApiOkResponse({ type: LearningOwnReviewDto })
+  async sendReview(
+    @Param("courseId") courseId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningOwnReview> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(courseId, "course");
+    const body = parse(SendLearningReviewRequestSchema, req.body);
+    return this.learning.sendReview(personId, courseId, body);
   }
 
   @Post("attempts/:attemptId/submit")

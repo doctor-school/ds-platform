@@ -903,6 +903,18 @@ export async function coursePlaces(db: Handle, schoolId: string) {
   return row;
 }
 
+/** A school by its id, whatever its state. */
+export async function schoolById(
+  db: Handle,
+  id: string,
+): Promise<LearningSchoolRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(learningSchools)
+    .where(eq(learningSchools.id, id));
+  return row;
+}
+
 /** 023 EARS-3 — a school by its slug, whatever its state. */
 export async function schoolBySlug(
   db: Handle,

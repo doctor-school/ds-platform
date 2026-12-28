@@ -31,6 +31,7 @@ import {
   IF_MATCH_HEADER,
   LEARNING_STEP_MEDIA_PART,
   LearningFeedbackListQuerySchema,
+  LearningReviewListQuerySchema,
   MarkLearningLessonEventRequestSchema,
   PreviewLearningLessonEventRequestSchema,
   RemoveLearningLessonEventQuerySchema,
@@ -55,6 +56,7 @@ import {
   UpdateLearningStepRequestSchema,
   type LearningEarnedProgress,
   type LearningFeedbackList,
+  type LearningReviewList,
   type LearningScopeKind,
 } from "@ds/schemas";
 import {
@@ -101,6 +103,8 @@ import {
   LearningModuleAdminDto,
   LearningPresetDto,
   LearningPresetListDto,
+  LearningReviewAdminDto,
+  LearningReviewListDto,
   LearningRuleChangePreviewDto,
   LearningSchoolAdminDetailDto,
   LearningSchoolAdminDto,
@@ -657,6 +661,70 @@ export class LearningAdminController {
     requireUuid(id);
     const page = parse(LearningFeedbackListQuerySchema, query);
     return adminCommand(() => this.admin.lessonFeedback(id, page));
+  }
+
+  // ── Graduate reviews (023 EARS-19) ────────────────────────────────────────
+
+  /** 023 EARS-19 — the moderation queue, the longest waiting first; never who wrote a review. */
+  @Get("reviews")
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...READ, tests: ["EARS-19"] })
+  @ApiOkResponse({ type: LearningReviewListDto })
+  reviews(@Query() query: Record<string, unknown>): Promise<LearningReviewList> {
+    const page = parse(LearningReviewListQuerySchema, query);
+    return adminCommand(() => this.admin.reviews(page));
+  }
+
+  @Post("reviews/:id/publish")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-19"] })
+  @ApiOkResponse({ type: LearningReviewAdminDto })
+  publishReview(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    return this.moderateReview(id, "publish", req, reply);
+  }
+
+  @Post("reviews/:id/reject")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-19"] })
+  @ApiOkResponse({ type: LearningReviewAdminDto })
+  rejectReview(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    return this.moderateReview(id, "reject", req, reply);
+  }
+
+  private moderateReview(
+    id: string,
+    verb: "publish" | "reject",
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    return this.run(
+      req,
+      reply,
+      {
+        method: "POST",
+        route: `${BASE}/reviews/:id/${verb}`,
+        path: `${BASE}/reviews/${id}/${verb}`,
+        payload: {},
+        versioned: true,
+      },
+      (v, complete) =>
+        this.admin.moderateReview(
+          id,
+          verb === "publish" ? "published" : "rejected",
+          v,
+          actorSub(req),
+          complete,
+        ),
+    );
   }
 
   @Patch("lessons/:id")

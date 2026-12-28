@@ -11,7 +11,9 @@
     "./theme-watcher": "./src/theme-watcher.tsx",
     "./sibling-origin": "./src/sibling-origin.ts",
     "./not-found": "./src/not-found-page.tsx",
-    "./not-found-copy": "./src/copy/not-found.ts"
+    "./not-found-copy": "./src/copy/not-found.ts",
+    "./server-error": "./src/server-error-page.tsx",
+    "./server-error-copy": "./src/copy/server-error.ts"
   },
   "scripts": {
     "typecheck": "tsc7 --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",

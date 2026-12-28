@@ -32,7 +32,7 @@ The new _look_ of a doctor- or sponsor-facing surface is the owner's taste decis
 Every GO, any tier:
 
 - **A GO is an unconditional acceptance.** A reply that lists findings and ends «остальное ок» is a findings list, not a GO: fix the findings (or move them to an Issue the owner agrees to), re-capture, send a new request (#3454).
-- **The pre-GO drive is exploratory, not the scripted path.** Before any GO ask the lead completes the [`verify`](../verify/SKILL.md) drive, its «try to break it» part included, and fixes what it finds first — the owner's GO is acceptance, not QA; a green `e2e-stage` run is not the drive (#1705, #3265).
+- **The pre-GO drive is exploratory, not the scripted path.** Before a Show or Ask GO ask the lead completes the [`verify`](../verify/SKILL.md) drive, its «try to break it» part included, and fixes what it finds first — the owner's GO is acceptance, not QA; a green `e2e-stage` run is not the drive (#1705, #3265).
 - **The lead views every capture whole before the ask** (`verify` → What to show); a reviewer's «no mismatch» is not this check (#2869).
 
 The rest of this section is the Ask procedure for a visible difference. Stage A never substitutes for the live verdict: the owner re-confirms the rendered result on the running stand, which stays **up** until verdict; an unanswered approval question **BLOCKS merge** (never screenshot-only or after-the-fact).

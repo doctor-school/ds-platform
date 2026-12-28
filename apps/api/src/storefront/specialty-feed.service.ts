@@ -23,7 +23,6 @@ import { DoctorEventsService } from "./doctor-events.service.js";
 import { SpecialtyError } from "./specialties.errors.js";
 import { SpecialtiesService } from "./specialties.service.js";
 import { SPECIALTY_FEED_VALUE_COPY } from "./specialty-feed.value-copy.js";
-import { TargetingRepository } from "./targeting.repository.js";
 import { TargetingService } from "./targeting.service.js";
 
 /**
@@ -61,8 +60,6 @@ export class SpecialtyFeedService {
     private readonly doctorEvents: DoctorEventsService,
     @Inject(TargetingService)
     private readonly targeting: TargetingService,
-    @Inject(TargetingRepository)
-    private readonly targetingRows: TargetingRepository,
     @Inject(LearningDoctorService)
     private readonly learning: LearningDoctorService,
   ) {}
@@ -122,27 +119,24 @@ export class SpecialtyFeedService {
    */
   async adjacent(input: { specialty: string }): Promise<AdjacentAreas> {
     // One book read: the targeting resolver checks membership itself.
-    const { primary: chosen, adjacentDirections } = await this.inBook(() =>
+    const set = await this.inBook(() =>
       this.targeting.resolve(input.specialty),
     );
-    if (chosen.isOther) return { items: [] };
+    if (set.primary.isOther) return { items: [] };
 
     const rank = new Map(
-      adjacentDirections.map((direction, index) => [
+      set.adjacentDirections.map((direction, index) => [
         direction.id,
         { direction, index },
       ]),
     );
-    const rows = await this.targetingRows.findLinkedSpecialties([
-      ...rank.keys(),
-    ]);
+    const rows = await this.targeting.adjacentSpecialties(set);
 
     const best = new Map<
       string,
       { area: AdjacentArea; weight: number; index: number }
     >();
     for (const row of rows) {
-      if (row.id === chosen.id || row.isOther) continue;
       const via = rank.get(row.directionId);
       if (!via) continue;
       const current = best.get(row.id);

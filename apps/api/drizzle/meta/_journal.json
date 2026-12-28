@@ -827,6 +827,13 @@
       "when": 1798459988030,
       "tag": "0118_4021_graduate_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1798460912267,
+      "tag": "0119_2612_event_specialties",
+      "breakpoints": true
     }
   ]
 }

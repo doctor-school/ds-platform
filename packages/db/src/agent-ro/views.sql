@@ -361,6 +361,16 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, event_id, specialty_id, is_primary, position, status, deleted_at, version, created_at, updated_at) ON public.event_specialties TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_specialties AS
+    SELECT id, event_id, specialty_id, is_primary, position, status, deleted_at, version,
+           created_at, updated_at
+    FROM public.event_specialties;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_specialties is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, user_id, first_published_at, status, deleted_at, content_removed_at, version, created_at, updated_at, photo_file_id) ON public.experts TO agent_ro_owner;
   CREATE VIEW agent_ro.experts AS
     SELECT id, user_id, first_published_at, status, deleted_at, content_removed_at, version,

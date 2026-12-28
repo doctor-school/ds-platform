@@ -80,6 +80,8 @@ import {
   organisationRoleAssignments,
   organisations,
   streamConfig,
+  seedSpecialtiesMinzdrav,
+  specialtiesMinzdrav,
 } from "@ds/db";
 import {
   SEED_EVENT_KINDS,
@@ -87,6 +89,7 @@ import {
   goldenPartnerId,
 } from "@ds/db/seed/golden";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { replaceEventSpecialties } from "../src/events/event-specialties.js";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -204,6 +207,10 @@ interface SeedSpec {
   readonly startsAt: Date;
   readonly durationMin: number;
   readonly description: string;
+  /**
+   * On an event for `doctors`: names of the Минздрав book, linked in this order,
+   * the first one primary (#2612). On an event for `experts`: the text labels.
+   */
   readonly specialties: string[];
   readonly venue?: NonNullable<(typeof events.$inferInsert)["venue"]>;
   /**
@@ -699,6 +706,9 @@ export async function seedEvents(): Promise<void> {
       );
     }
 
+    // #2612: the book the specialties of the events for doctors link to.
+    await db.transaction((tx) => seedSpecialtiesMinzdrav(tx));
+
     // #4609: the partner organisation, on the same terms as the speakers above.
     await db
       .insert(organisations)
@@ -758,7 +768,7 @@ export async function seedEvents(): Promise<void> {
           startsAt: spec.startsAt,
           durationMin: spec.durationMin,
           description: spec.description,
-          specialties: spec.specialties,
+          specialties: audience === "experts" ? spec.specialties : [],
           venue: spec.venue,
           seatsLeft: spec.seatsLeft,
           recordingExpectedBy,
@@ -780,7 +790,7 @@ export async function seedEvents(): Promise<void> {
             startsAt: spec.startsAt,
             durationMin: spec.durationMin,
             description: spec.description,
-            specialties: spec.specialties,
+            specialties: audience === "experts" ? spec.specialties : [],
             venue: spec.venue,
             seatsLeft: spec.seatsLeft,
             recordingExpectedBy,
@@ -798,6 +808,11 @@ export async function seedEvents(): Promise<void> {
         .returning({ id: events.id });
 
       await reconcilePartner(db, row.id);
+      await reconcileSpecialties(
+        db,
+        row.id,
+        audience === "doctors" ? spec.specialties : [],
+      );
 
       // 012 EARS-24 (#1607) + #2996 — an event's speaker list is `event_experts`
       // links to published experts. The seed's speakers are the golden expert
@@ -1039,6 +1054,27 @@ async function reconcileSpeakers(
       await db.insert(eventExperts).values({ eventId, ...want });
     }
   }
+}
+
+/**
+ * #2612 — the event's specialties are exactly these names of the Минздрав book,
+ * the first one primary, written by the code the admin commands use.
+ */
+async function reconcileSpecialties(
+  db: SeedDb,
+  eventId: string,
+  names: readonly string[],
+): Promise<void> {
+  const rows = await db
+    .select({ id: specialtiesMinzdrav.id, name: specialtiesMinzdrav.name })
+    .from(specialtiesMinzdrav)
+    .where(inArray(specialtiesMinzdrav.name, [...names]));
+  const links = names.map((name, index) => {
+    const specialtyId = rows.find((row) => row.name === name)?.id;
+    if (!specialtyId) throw new Error(`«${name}» is not in the Минздрав book`);
+    return { specialtyId, isPrimary: index === 0 };
+  });
+  await db.transaction((tx) => replaceEventSpecialties(tx, eventId, links));
 }
 
 /**

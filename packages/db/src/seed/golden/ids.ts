@@ -145,7 +145,13 @@ export const GOLDEN_GROUP = Object.freeze({
   programmeTalkSpeakers: 0x003d,
   // 023 EARS-18 (#4021) — the graduate reviews.
   learningReviews: 0x003e,
+  // ADR-0016 design §2.17 (#2612) — the specialties of the events for doctors:
+  // the event's ordinal × {@link GOLDEN_EVENT_SPECIALTY_SLOTS} + the position.
+  eventSpecialties: 0x003f,
 });
+
+/** The most specialties one golden event may name. */
+export const GOLDEN_EVENT_SPECIALTY_SLOTS = 8;
 
 /**
  * The golden identity-provider accounts, by catalogue key.

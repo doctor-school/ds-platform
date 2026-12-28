@@ -92,7 +92,7 @@ function aggregate(
   event: Event,
   programPdf: ProgramPdf | null = null,
 ): EventAggregate {
-  return { event, streamConfig: null, programPdf };
+  return { event, streamConfig: null, programPdf, specialtyLinks: [] };
 }
 
 /** In-memory storage recording call order; `delete` optionally throws. */

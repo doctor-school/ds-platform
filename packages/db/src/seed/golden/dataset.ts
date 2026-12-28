@@ -58,6 +58,7 @@ import { RAZDEL_I_NAMES } from "../specialties-minzdrav.data.js";
 import { GOLDEN_CONSENT_PURPOSES, GOLDEN_CONSENT_VERSION } from "./consent.js";
 import {
   golden,
+  GOLDEN_EVENT_SPECIALTY_SLOTS,
   GOLDEN_GROUP,
   goldenUuid,
   SEED_EVENT_KINDS,
@@ -155,6 +156,17 @@ export interface GoldenDirectionSpecialtyLink {
   updatedAt: Date;
 }
 
+/** An event↔specialty link, resolved through the book like the two above. */
+export interface GoldenEventSpecialtyLink {
+  id: string;
+  eventId: string;
+  specialtyName: string;
+  isPrimary: boolean;
+  position: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface GoldenDataset {
   eventRoleGrants?: EventRoleGrant[];
   users: NewUser[];
@@ -184,6 +196,8 @@ export interface GoldenDataset {
   eventDirections: NewEventDirection[];
   projectExperts: NewProjectExpert[];
   projectPartners: NewProjectOrganisation[];
+  /** ADR-0016 design §2.17 (#2612) — the specialties of every event for doctors. */
+  eventSpecialties: GoldenEventSpecialtyLink[];
   /** ADR-0016 design §2.17 (#4609) — the volume events' partner links. */
   eventPartners: NewEventOrganisation[];
   /**
@@ -1094,7 +1108,10 @@ export function buildGoldenDataset(
     ...volume.projectPartners,
   ];
 
-  const specialtyIssues = goldenSpecialtyIssues(doctorSpecialties);
+  const specialtyIssues = goldenSpecialtyIssues([
+    ...doctorSpecialties,
+    ...withEventSpecialties(events).eventSpecialties,
+  ]);
   if (specialtyIssues.length > 0) {
     throw new GoldenDatasetError(specialtyIssues.join("; "));
   }
@@ -1113,7 +1130,7 @@ export function buildGoldenDataset(
     eventRoleGrants,
     experts,
     projects,
-    events,
+    ...withEventSpecialties(events),
     replacementMarks: buildGoldenReplacementMarks(subjectOf("admin")),
     streamConfig,
     congressSubmissionSettings: [
@@ -1456,7 +1473,7 @@ function buildProjectResults(
  * one would let a scenario pass against data the platform cannot create.
  */
 export function goldenSpecialtyIssues(
-  links: readonly GoldenDoctorSpecialtyLink[],
+  links: readonly { specialtyName: string }[],
 ): string[] {
   return links
     .filter((link) => !RAZDEL_I_NAMES.includes(link.specialtyName))
@@ -1464,6 +1481,39 @@ export function goldenSpecialtyIssues(
       (link) =>
         `golden specialty "${link.specialtyName}" is not a member of the Минздрав book — the golden dataset may only reference seeded specialties`,
     );
+}
+
+/**
+ * ADR-0016 design §2.17 (#2612) — an event for `doctors` names its specialties
+ * by links to the book, in order, the first one primary, and holds no text; an
+ * event for `experts` keeps its text labels and has no link.
+ */
+function withEventSpecialties(authored: readonly GoldenEventRow[]): {
+  events: GoldenEventRow[];
+  eventSpecialties: GoldenEventSpecialtyLink[];
+} {
+  const eventSpecialties: GoldenEventSpecialtyLink[] = [];
+  const events = authored.map((event) => {
+    if (event.audience !== "doctors") return event;
+    const id = event.id as string;
+    const ordinal = Number.parseInt(id.slice(-12), 16);
+    (event.specialties ?? []).forEach((specialtyName, position) => {
+      eventSpecialties.push({
+        id: goldenUuid(
+          GOLDEN_GROUP.eventSpecialties,
+          ordinal * GOLDEN_EVENT_SPECIALTY_SLOTS + position,
+        ),
+        eventId: id,
+        specialtyName,
+        isPrimary: position === 0,
+        position,
+        createdAt: event.createdAt as Date,
+        updatedAt: event.createdAt as Date,
+      });
+    });
+    return { ...event, specialties: [] };
+  });
+  return { events, eventSpecialties };
 }
 
 interface MirrorOptions {

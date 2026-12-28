@@ -297,7 +297,7 @@ export class EventsPublicController {
     const sub = (req as { user?: { sub?: string } }).user?.sub;
     return this.liveEvents.live({
       audience: "experts",
-      directionIds: null,
+      targeting: null,
       routes: ACADEMY_ROUTES,
       sub,
       staff: callerIsStaff(req),

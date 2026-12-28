@@ -13,6 +13,7 @@ import {
 } from "../room/room.tokens.js";
 import type { ParticipationRoutes } from "./participation-cta.resolver.js";
 import { ParticipationService } from "./participation.service.js";
+import type { EventTargeting } from "./event-targeting.js";
 import { type LiveEventRow, EventsRepository } from "./events.repository.js";
 
 /**
@@ -74,7 +75,7 @@ export class EventsLiveService {
     /** The storefront the calling host serves (012 LD-12). */
     audience: EventAudience;
     /** The doctor storefront's targeting; `null` reads the whole audience. */
-    directionIds: string[] | null;
+    targeting: EventTargeting | null;
     /** The calling host's route table — the only host-specific input. */
     routes: ParticipationRoutes;
     /** The authenticated subject, absent for a guest. */
@@ -94,7 +95,7 @@ export class EventsLiveService {
   }): Promise<EventsLiveRead> {
     const rows = await this.repository.findLiveRows({
       audience: input.audience,
-      directionIds: input.directionIds,
+      targeting: input.targeting,
       academyFacets: input.academyFacets,
     });
     const kept =

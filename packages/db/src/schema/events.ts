@@ -108,7 +108,11 @@ export const events = pgTable(
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     durationMin: integer("duration_min").notNull(),
     description: text("description").notNull().default(""),
-    /** Target specialty codes. */
+    /**
+     * The text labels «Для кого» of an event of the audience `experts`. An event
+     * of the audience `doctors` names its specialties by `event_specialties`
+     * (#2612); a text left here on such an event is read by nothing public.
+     */
     specialties: text("specialties").array().notNull().default([]),
     /**
      * Where the event takes place, as the admin typed it (free text, trimmed,

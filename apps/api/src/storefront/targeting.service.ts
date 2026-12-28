@@ -2,7 +2,10 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { TargetingSet } from "@ds/schemas";
 import { TARGETING_GENERAL_FALLBACK_STATEMENT_RU } from "@ds/schemas";
 import { SpecialtiesService } from "./specialties.service.js";
-import { TargetingRepository } from "./targeting.repository.js";
+import {
+  TargetingRepository,
+  type TargetingLinkedSpecialtyRow,
+} from "./targeting.repository.js";
 
 /**
  * Resolve EARS-8's `TargetingSet` from a chosen closed-book specialty. Choice
@@ -18,6 +21,21 @@ export class TargetingService {
     @Inject(TargetingRepository)
     private readonly targeting: TargetingRepository,
   ) {}
+
+  /**
+   * 018 EARS-8 — the specialties adjacent to a resolved one: those the managed
+   * links tie to its adjacent directions, itself and «Другое» left out. One row
+   * per link, so a caller can still tell through which direction. The adjacent
+   * areas of a feed and the «Моя и смежные» scope (019 EARS-3) both ask here.
+   */
+  async adjacentSpecialties(
+    set: TargetingSet,
+  ): Promise<TargetingLinkedSpecialtyRow[]> {
+    const rows = await this.targeting.findLinkedSpecialties(
+      set.adjacentDirections.map((direction) => direction.id),
+    );
+    return rows.filter((row) => row.id !== set.primary.id && !row.isOther);
+  }
 
   async resolve(specialtyReference: string): Promise<TargetingSet> {
     const primary = await this.specialties.resolveMember(specialtyReference);

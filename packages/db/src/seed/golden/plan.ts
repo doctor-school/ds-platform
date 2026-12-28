@@ -54,6 +54,7 @@ import {
   directions,
   directionSpecialties,
   eventDirections,
+  eventSpecialties,
   eventExperts,
   eventOrganisations,
   eventProjects,
@@ -106,6 +107,7 @@ import type {
   GoldenDataset,
   GoldenDirectionSpecialtyLink,
   GoldenDoctorSpecialtyLink,
+  GoldenEventSpecialtyLink,
 } from "./dataset.js";
 
 /** Raised when the plan cannot be built — a missing dependency, never a warning. */
@@ -178,6 +180,14 @@ export interface GoldenSeedStep {
    * of the child's FK column.
    */
   volumeNamespaceChildren?: GoldenVolumeChild[];
+  /**
+   * The rows of these parents are the step's alone: whatever else hangs off
+   * them is deleted before the upsert. The specialties of the golden events
+   * need it (#2612): migration 0118 makes links of its own for events an older
+   * seed wrote, and a tester may edit them, so rows with other ids may hold the
+   * pair or the primary mark. Nothing references a link.
+   */
+  replacesRowsOf?: { parentKey: string; ids: string[] };
 }
 
 /** One child table cleared before a volume namespace replacement. */
@@ -213,6 +223,8 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "event_experts",
   "event_projects",
   "event_directions",
+  // ADR-0016 design §2.17 (#2612) — after the events and the Минздрав book.
+  "event_specialties",
   "registrations",
   // #4172 — the desk's day marks on the volume congresses' registrations.
   "registration_attendance",
@@ -330,6 +342,22 @@ export function resolveDoctorSpecialtyRows(
     createdAt: link.createdAt,
     updatedAt: link.updatedAt,
   }));
+}
+
+/** Resolves the event↔specialty links, as {@link resolveDoctorSpecialtyRows} does. */
+export function resolveEventSpecialtyRows(
+  links: readonly GoldenEventSpecialtyLink[],
+  specialtyIdByName: ReadonlyMap<string, string>,
+): Record<string, unknown>[] {
+  return links.map(({ specialtyName, ...row }) => {
+    const specialtyId = specialtyIdByName.get(specialtyName);
+    if (specialtyId === undefined) {
+      throw new GoldenPlanError(
+        `the Минздрав specialty book does not carry: ${specialtyName} — run the book seed before the golden seed`,
+      );
+    }
+    return { ...row, specialtyId, status: "active", version: 1 };
+  });
 }
 
 /**
@@ -502,6 +530,18 @@ export function buildGoldenSeedPlan(
     step("event_directions", eventDirections, dataset.eventDirections, ["id"], {
       replacesVolumeNamespace: GOLDEN_GROUP.eventDirections,
     }),
+    step(
+      "event_specialties",
+      eventSpecialties,
+      resolveEventSpecialtyRows(dataset.eventSpecialties, specialtyIdByName),
+      ["id"],
+      {
+        replacesRowsOf: {
+          parentKey: "eventId",
+          ids: dataset.events.map((event) => event.id as string),
+        },
+      },
+    ),
     step("registrations", registrations, dataset.registrations, ["id"], {
       replacesVolumeNamespace: GOLDEN_GROUP.registrations,
       volumeNamespaceChildren: [
@@ -892,6 +932,7 @@ function step(
   options: {
     replacesVolumeNamespace?: number;
     volumeNamespaceChildren?: GoldenVolumeChild[];
+    replacesRowsOf?: GoldenSeedStep["replacesRowsOf"];
     /** Step-specific columns a re-run keeps, on top of {@link SET_ONCE_KEYS}. */
     setOnceKeys?: string[];
     /** An append-only table: a re-run inserts what is missing and updates nothing. */
@@ -915,6 +956,9 @@ function step(
     ...(options.volumeNamespaceChildren === undefined
       ? {}
       : { volumeNamespaceChildren: options.volumeNamespaceChildren }),
+    ...(options.replacesRowsOf === undefined
+      ? {}
+      : { replacesRowsOf: options.replacesRowsOf }),
     // A re-run refreshes every non-key column it wrote, minus the set-once
     // publication instants. Columns the dataset never sets are left alone
     // rather than reset to a default: the seed owns what it writes, not the
@@ -1025,6 +1069,7 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "directionId",
     directionIds,
   );
+  check("event_specialties", dataset.eventSpecialties, "eventId", eventIds);
   check("project_experts", dataset.projectExperts, "projectId", projectIds);
   check("project_experts", dataset.projectExperts, "expertId", expertIds);
   check(

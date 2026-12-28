@@ -36,7 +36,11 @@ import { projectPubliclyVisible } from "../taxonomy/project-public-visibility.js
 export type DoctorFeedStates =
   readonly (typeof MONTH_BROADCAST_STATES)[number][];
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { eventsOnActiveDirections } from "../events/event-direction-restriction.js";
+import {
+  eventIsTargeted,
+  type EventTargeting,
+  reachesNoEvent,
+} from "../events/event-targeting.js";
 import { listedStateWhere } from "../events/listed-cancelled.js";
 import { countEventSignUps } from "../events/event-sign-ups.js";
 import type { EventHorizonReach } from "../events/event-horizon.js";
@@ -50,12 +54,12 @@ type Db = DrizzleHandle["db"];
  * This is NOT a second query engine (019-design §1.1, EARS-15): the events
  * themselves, their lifecycle and their public visibility stay owned by 007's
  * aggregate and its `MONTH_BROADCAST_STATES` publish window. What lives here is
- * exactly the Doctor-specific restriction — the managed direction traversal of
- * 017/018 applied to that window over a bounded horizon — and nothing else.
+ * exactly the Doctor-specific restriction — the managed traversal of 017/018
+ * applied to that window over a bounded horizon — and nothing else.
  *
- * The targeting restriction is a SUBQUERY over `event_directions`, never a name
+ * The targeting restriction is the shared {@link eventIsTargeted}, never a name
  * comparison of any kind: an event enters the feed only through an active,
- * managed `event → direction` row whose direction is one the caller was handed
+ * managed row to a specialty or a direction the caller was handed
  * (@EARS-3 @failure).
  */
 export interface DoctorFeedRow {
@@ -117,8 +121,8 @@ export interface DoctorFeedFilters {
   upcomingAt: Date | null;
   /** `asc` = soonest first («Будущие», the month grid); `desc` = newest first («Прошедшие», LD-13). */
   order: "asc" | "desc";
-  /** `null` = targeting off (`specialty=all`); `[]` = a targeted read with no reachable direction. */
-  directionIds: string[] | null;
+  /** `null` = targeting off (`specialty=all`). */
+  targeting: EventTargeting | null;
   /**
    * Half-open horizon `[fromInstant, toInstant)` in UTC; `fromInstant: null` =
    * no older bound (the «Прошедшие» archive); `toInstant: null` = no newer
@@ -149,11 +153,6 @@ function formatClause(formats: EventParticipationFormat[]): SQL {
 export class DoctorEventsRepository {
   constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
 
-  /** The active managed direction rows an event carries — the one shared targeting subquery. */
-  private activeDirectionsOf(directionIds: string[] | null) {
-    return eventsOnActiveDirections(this.db, directionIds);
-  }
-
   /**
    * The ONE selection predicate of the Doctor feed — eligibility window,
    * targeting, the `kind` and `format` facets and `q` — of {@link findFeedRows}, which serves the
@@ -172,13 +171,10 @@ export class DoctorEventsRepository {
     ];
     where.push(...eventStartsInRange(filters));
 
-    // `specialty=all` drops the targeting subquery entirely rather than passing
-    // "every direction id", so an event with no managed direction row is still
-    // readable on the untargeted view.
-    if (filters.directionIds !== null) {
-      where.push(
-        inArray(events.id, this.activeDirectionsOf(filters.directionIds)),
-      );
+    // `specialty=all` drops the restriction entirely rather than passing every
+    // id, so an event with no managed row is still readable on that view.
+    if (filters.targeting !== null) {
+      where.push(eventIsTargeted(this.db, filters.targeting));
     }
     // 019 EARS-17 — the kind facet reads the 012 dictionary: the event's own
     // `kind_id` among the kinds the slugs name (a retired kind is still matched,
@@ -226,7 +222,7 @@ export class DoctorEventsRepository {
   async findKindOptions(
     filters: Omit<DoctorFeedFilters, "kindSlugs" | "limit" | "order">,
   ): Promise<PublicEventFacetOption[]> {
-    if (filters.directionIds !== null && filters.directionIds.length === 0) {
+    if (filters.targeting !== null && reachesNoEvent(filters.targeting)) {
       return [];
     }
     const where = this.feedWhere({
@@ -257,20 +253,20 @@ export class DoctorEventsRepository {
   }
 
   /**
-   * 019 LD-9 / EARS-9 — whether the «Будущие» feed would list any event on
-   * these directions over `reach` (from today on): the feed's ONE predicate
+   * 019 LD-9 / EARS-9 — whether the «Будущие» feed would list any event of
+   * this scope over `reach` (from today on): the feed's ONE predicate
    * ({@link feedWhere}) with no facet applied, asked for one row. The test
    * behind the default scope's fall-back to every specialty — the same
-   * states, audience, record-status, start range and managed-direction
-   * restriction the feed reads, so a past-dated event still `published` is
+   * states, audience, record-status, start range and targeting restriction the
+   * feed reads, so a past-dated event still `published` is
    * not «upcoming» here either.
    */
   async hasUpcomingEventOn(
-    directionIds: string[],
+    targeting: EventTargeting,
     reach: EventHorizonReach,
     now: Date,
   ): Promise<boolean> {
-    if (directionIds.length === 0) return false;
+    if (reachesNoEvent(targeting)) return false;
     const rows = await this.db
       .select({ id: events.id })
       .from(events)
@@ -280,7 +276,7 @@ export class DoctorEventsRepository {
             states: UPCOMING_BROADCAST_STATES,
             upcomingAt: now,
             order: "asc",
-            directionIds,
+            targeting,
             ...reach,
             kindSlugs: [],
             formats: [],
@@ -292,10 +288,9 @@ export class DoctorEventsRepository {
   }
 
   async findFeedRows(filters: DoctorFeedFilters): Promise<DoctorFeedRow[]> {
-    // A targeted read that reaches no direction has no events, full stop. Asking
-    // Postgres for `direction_id IN ()` would be the same answer through a
-    // pointless round trip.
-    if (filters.directionIds !== null && filters.directionIds.length === 0) {
+    // A scope with neither a specialty nor a direction has no events: the same
+    // answer without a round trip.
+    if (filters.targeting !== null && reachesNoEvent(filters.targeting)) {
       return [];
     }
 

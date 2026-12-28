@@ -516,6 +516,73 @@ export const StreamConfigSchema = z.object({
 });
 export type StreamConfig = z.infer<typeof StreamConfigSchema>;
 
+/** The most specialties one event may name. */
+export const EVENT_SPECIALTIES_MAX = 100;
+
+/** Why a specialty choice was refused — `issues[].params.reason`, for the copy. */
+export const EVENT_SPECIALTY_REFUSALS = [
+  /** The same specialty twice. */
+  "duplicate",
+  /** Not exactly one primary among the chosen ones. */
+  "primary",
+  /** The id is not in the Минздрав book. */
+  "unknown",
+  /** «Другое» is not a specialty an event can name. */
+  "other",
+  /** The field belongs to an event of the other audience. */
+  "audience",
+] as const;
+export type EventSpecialtyRefusal = (typeof EVENT_SPECIALTY_REFUSALS)[number];
+
+/**
+ * The specialties of an event for `doctors`, in the editor's order (ADR-0016
+ * design §2.17, #2612): ids of the Минздрав book, each once, exactly one of
+ * them primary when there is any. The book and the audience are the server's to
+ * check. No baked `message` (#200): consumers key on `params.reason`.
+ */
+export const EventSpecialtyLinksInputSchema = z
+  .array(
+    z.strictObject({
+      specialtyId: z.uuid().toLowerCase(),
+      isPrimary: z.boolean(),
+    }),
+  )
+  .max(EVENT_SPECIALTIES_MAX)
+  .superRefine((links, ctx) => {
+    const seen = new Set<string>();
+    links.forEach((link, index) => {
+      if (seen.has(link.specialtyId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "specialtyId"],
+          params: { reason: "duplicate" satisfies EventSpecialtyRefusal },
+        });
+      }
+      seen.add(link.specialtyId);
+    });
+    if (
+      links.length > 0 &&
+      links.filter((link) => link.isPrimary).length !== 1
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: [],
+        params: { reason: "primary" satisfies EventSpecialtyRefusal },
+      });
+    }
+  });
+export type EventSpecialtyLinksInput = z.infer<
+  typeof EventSpecialtyLinksInputSchema
+>;
+
+/** One specialty of an event as the admin reads it, in the editor's order. */
+export const EventSpecialtyLinkSchema = z.object({
+  specialtyId: z.uuid(),
+  name: z.string(),
+  isPrimary: z.boolean(),
+});
+export type EventSpecialtyLink = z.infer<typeof EventSpecialtyLinkSchema>;
+
 /**
  * `CreateEvent` request (EARS-1). The program PDF binary is NOT in this JSON —
  * it rides the same multipart request as the `programPdf` file part and is
@@ -537,8 +604,13 @@ export const CreateEventRequestSchema = z.object({
     .positive()
     .max(24 * 60),
   description: z.string().trim().max(20_000).default(""),
-  /** Target specialty codes. */
+  /**
+   * The text labels «Для кого» of an event of the audience `experts`; a value
+   * on an event for `doctors` is refused (#2612).
+   */
   specialties: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  /** The specialties of an event for `doctors`; one on `experts` is refused. */
+  specialtyLinks: EventSpecialtyLinksInputSchema.default([]),
   /**
    * Where the event takes place (free text, #2517). Optional for every event;
    * 044 EARS-13 names it in the congress confirmation email and refuses a
@@ -665,7 +737,13 @@ export const UpdateEventRequestSchema = z.object({
     .max(24 * 60)
     .optional(),
   description: z.string().trim().max(20_000).optional(),
+  /** As on create, against the audience the edit leaves the event with. */
   specialties: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
+  /**
+   * The whole ordered set, replacing the stored one; an omitted key leaves it.
+   * A change of the audience to `experts` retires the stored set by itself.
+   */
+  specialtyLinks: EventSpecialtyLinksInputSchema.optional(),
   /** `null` clears the venue (#2517); an omitted key leaves it. */
   venue: z.string().trim().max(300).nullish(),
   /**
@@ -716,7 +794,10 @@ export const EventAdminDetailSchema = z.object({
   startsAt: z.iso.datetime({ offset: true }),
   durationMin: z.number().int(),
   description: z.string(),
+  /** The stored text labels — the «Для кого» field of an event for `experts`. */
   specialties: z.array(z.string()),
+  /** The specialties of an event for `doctors`, in the editor's order (#2612). */
+  specialtyLinks: z.array(EventSpecialtyLinkSchema),
   /** Where the event takes place (#2517); `null` when unset. */
   venue: z.string().nullable(),
   programPdfRef: z.string().nullable(),

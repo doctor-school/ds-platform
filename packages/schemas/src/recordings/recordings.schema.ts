@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   EmbedRefSchema,
   EventAudienceSchema,
+  EventSpecialtyLinksInputSchema,
   MSK_LOCAL_DATETIME,
   RecordingExpectedBySchema,
   refineEmbedRefForProvider,
@@ -152,6 +153,8 @@ export const LegacyBroadcastCreateBodySchema = z
       .array(z.string().trim().min(1).max(100))
       .max(100)
       .default([]),
+    /** The specialties of an эфир for `doctors` (#2612), as on `CreateEvent`. */
+    specialtyLinks: EventSpecialtyLinksInputSchema.default([]),
     /** The recording the эфир exists to carry — created `draft` (EARS-24). */
     recording: AttachRecordingRequestSchema,
     /** 012 EARS-26 — every admin write seam requires the event's one kind. */

@@ -38,6 +38,8 @@ import {
   type ConfigureStreamRequest,
   type EventAudience,
   type EventAdminListQuery,
+  type EventSpecialtyLink,
+  type EventSpecialtyLinksInput,
   MONTH_BROADCAST_STATES,
   mskClosingInstantAfterLastDay,
   mskDayStartInstant,
@@ -64,7 +66,16 @@ import {
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { FilesService, type StoredUpload } from "../files/index.js";
 import { MediaCleanupService } from "../taxonomy/media/media-cleanup.service.js";
-import { eventsOnActiveDirections } from "./event-direction-restriction.js";
+import {
+  readEventSpecialties,
+  replaceEventSpecialties,
+  assertSpecialtyFieldsFitAudience,
+} from "./event-specialties.js";
+import {
+  eventIsTargeted,
+  type EventTargeting,
+  reachesNoEvent,
+} from "./event-targeting.js";
 import { listedStateWhere } from "./listed-cancelled.js";
 import { stillToComeWhere } from "./still-to-come.js";
 import {
@@ -377,7 +388,12 @@ export interface EventAggregate {
   streamConfig: StreamConfig | null;
   /** The event's first programme file (ADR-0016 design §2.18). */
   programPdf: ProgramPdf | null;
+  /** The event's active specialties, in the editor's order (#2612). */
+  specialtyLinks: EventSpecialtyLink[];
 }
+
+/** The event row a listing card is built from; the page batches the rest. */
+export type ListedEvent = Pick<EventAggregate, "event">;
 
 /** An uploaded programme PDF as the write commands receive it. */
 export type ProgramPdfUpload = Omit<StoredUpload, "kind">;
@@ -386,6 +402,26 @@ export type ProgramPdf = Pick<
   StoredFile,
   "storageKey" | "mimeType" | "sizeBytes" | "checksum"
 >;
+
+async function specialtiesOf(
+  db: Db | Tx,
+  eventId: string,
+): Promise<EventSpecialtyLink[]> {
+  return (await readEventSpecialties(db, [eventId])).get(eventId) ?? [];
+}
+
+/** The specialties of an event this transaction has just inserted. */
+async function writeSpecialties(
+  tx: Tx,
+  event: Event,
+  links: EventSpecialtyLinksInput,
+): Promise<void> {
+  assertSpecialtyFieldsFitAudience(event.audience, {
+    text: event.specialties,
+    links,
+  });
+  if (links.length > 0) await replaceEventSpecialties(tx, event.id, links);
+}
 
 /** The first programme file of an event, for a read inside or outside a transaction. */
 async function firstProgrammeFile(
@@ -416,7 +452,7 @@ async function firstProgrammeFile(
 export type EventListingCursor = { startsAt: string; id: string };
 
 /** One listing aggregate plus the exact cursor token of its position. */
-export type EventListingRow = EventAggregate & { startsAtCursor: string };
+export type EventListingRow = { event: Event; startsAtCursor: string };
 
 /**
  * Drizzle data access for the 007 event aggregate (design §3). Every write is
@@ -568,6 +604,7 @@ export class EventsRepository {
   async insert(
     event: NewEvent,
     programPdf?: ProgramPdfUpload,
+    specialtyLinks: EventSpecialtyLinksInput = [],
   ): Promise<EventAggregate> {
     // 010 EARS-3/5 — the capture trigger attributes the resulting data.* rows to
     // the request actor/source (admin-ui) via the audit-context wrapper.
@@ -580,11 +617,13 @@ export class EventsRepository {
       const [row] = await tx.insert(events).values(event).returning();
       if (!row) throw new Error("event insert returned no row");
       if (programPdf) await this.setFirstProgrammeFile(tx, row.id, programPdf);
+      await writeSpecialties(tx, row, specialtyLinks);
       return {
         event: row,
         // A brand-new event carries no stream config until ConfigureStream runs.
         streamConfig: null,
         programPdf: programPdf ?? null,
+        specialtyLinks: await specialtiesOf(tx, row.id),
       };
     });
   }
@@ -702,6 +741,17 @@ export class EventsRepository {
       }
       // ADR-0016 design §2.17 (#4609) — the event's partners are organisation
       // links, carried whole: role, level, note and the primary mark.
+      // #2612 — the specialties are carried whole: the order and the primary
+      // mark. Every pair is in the book already, by its foreign key.
+      const specialties = await specialtiesOf(tx, sourceId);
+      await writeSpecialties(
+        tx,
+        row,
+        specialties.map(({ specialtyId, isPrimary }) => ({
+          specialtyId,
+          isPrimary,
+        })),
+      );
       const partners = await tx
         .select({
           organisationId: eventOrganisations.organisationId,
@@ -782,6 +832,7 @@ export class EventsRepository {
         event: row,
         streamConfig: null,
         programPdf,
+        specialtyLinks: specialties,
       };
       await fence?.(tx, result);
       return result;
@@ -805,6 +856,7 @@ export class EventsRepository {
   async insertLegacyBroadcast(
     event: NewEvent,
     recording: Omit<NewEventRecording, "eventId">,
+    specialtyLinks: EventSpecialtyLinksInput = [],
   ): Promise<EventAggregate> {
     // 010 EARS-3/5 — one audit context for the whole aggregate, so the
     // `data.events.*` and `data.event_recordings.*` ledger rows all name the
@@ -819,6 +871,7 @@ export class EventsRepository {
       await tx
         .insert(eventRecordings)
         .values({ ...recording, eventId: row.id });
+      await writeSpecialties(tx, row, specialtyLinks);
       return {
         event: row,
         // A `legacy` эфир never acquires a stream config: `ConfigureStream` is
@@ -826,6 +879,7 @@ export class EventsRepository {
         streamConfig: null,
         // Its create body carries no programme file either.
         programPdf: null,
+        specialtyLinks: await specialtiesOf(tx, row.id),
       };
     });
   }
@@ -872,6 +926,7 @@ export class EventsRepository {
     >,
     subjectId: string | null = null,
     programPdf?: ProgramPdfUpload,
+    specialtyLinks?: EventSpecialtyLinksInput,
   ): Promise<
     (EventAggregate & { startChange: EventStartChange | null }) | null
   > {
@@ -885,6 +940,7 @@ export class EventsRepository {
           format: events.participationFormat,
           state: events.state,
           startsAt: events.startsAt,
+          audience: events.audience,
         })
         .from(events)
         .where(and(eq(events.id, id), ACTIVE_EVENT))
@@ -897,10 +953,23 @@ export class EventsRepository {
           : await claimKind(tx, kindId, current.kindId),
         patch.participationFormat ?? current.format,
       );
+      // #2612 — against the audience this edit leaves the event with.
+      const audience = patch.audience ?? current.audience;
+      assertSpecialtyFieldsFitAudience(audience, {
+        text: patch.specialties,
+        links: specialtyLinks,
+      });
+      // On an event for doctors the text column belongs to nobody any more: an
+      // empty text field is no value, not an order to clear what is stored.
+      const { specialties: text, ...rest } = patch;
+      const columns =
+        audience === "experts" && text !== undefined
+          ? { ...rest, specialties: text }
+          : rest;
       const [row] = await tx
         .update(events)
         .set({
-          ...patch,
+          ...columns,
           updatedAt: new Date(),
           // #1593 — an authoring edit moves the aggregate the admin detail read
           // projects, so it must invalidate any validator handed out before it.
@@ -915,6 +984,9 @@ export class EventsRepository {
         .returning();
       if (!row) return null;
       if (programPdf) await this.setFirstProgrammeFile(tx, id, programPdf);
+      // An event that is no longer for doctors keeps no specialty.
+      const links = audience === "experts" ? [] : specialtyLinks;
+      if (links) await replaceEventSpecialties(tx, id, links);
 
       // 007 EARS-19 — a start equal to the stored instant is not a change.
       const startChangeKind = START_CHANGE_AUDIT_TYPE[current.state];
@@ -969,6 +1041,7 @@ export class EventsRepository {
           ? { provider: streamRow.provider, embedRef: streamRow.embedRef }
           : null,
         programPdf: programPdf ?? (await firstProgrammeFile(tx, id)),
+        specialtyLinks: await specialtiesOf(tx, id),
         startChange,
       };
     });
@@ -1129,9 +1202,6 @@ export class EventsRepository {
     return selected.map(({ event, startsAtCursor }) => ({
       event,
       startsAtCursor,
-      // The upcoming-listing card (004) does not read the stream config.
-      streamConfig: null,
-      programPdf: null,
     }));
   }
 
@@ -1171,8 +1241,6 @@ export class EventsRepository {
     return selected.map(({ event, startsAtCursor }) => ({
       event,
       startsAtCursor,
-      streamConfig: null,
-      programPdf: null,
     }));
   }
 
@@ -1186,9 +1254,9 @@ export class EventsRepository {
     now: Date,
     limits: { current: number; past: number },
   ): Promise<{
-    live: EventAggregate[];
-    upcoming: EventAggregate[];
-    past: EventAggregate[];
+    live: ListedEvent[];
+    upcoming: ListedEvent[];
+    past: ListedEvent[];
     pastTotal: number;
   }> {
     const own = inArray(
@@ -1220,13 +1288,12 @@ export class EventsRepository {
       group(past, limits.past, desc),
       this.db.select({ value: count() }).from(events).where(past),
     ]);
-    // A listing card does not read the stream config.
-    const aggregates = (rows: Event[]): EventAggregate[] =>
-      rows.map((event) => ({ event, streamConfig: null, programPdf: null }));
+    const listed = (rows: Event[]): ListedEvent[] =>
+      rows.map((event) => ({ event }));
     return {
-      live: aggregates(liveRows),
-      upcoming: aggregates(upcomingRows),
-      past: aggregates(pastRows),
+      live: listed(liveRows),
+      upcoming: listed(upcomingRows),
+      past: listed(pastRows),
       pastTotal: totals[0]!.value,
     };
   }
@@ -1346,9 +1413,9 @@ export class EventsRepository {
    * whatever window is rendered. Liveness is 006's `state` column,
    * never `startsAt + durationMin` compared to `now()` (019-design §4).
    *
-   * `directionIds` is the doctor storefront's targeting (017/018): `null` reads
-   * the whole audience, a list restricts through the one targeting subquery,
-   * and an empty list reads nothing — the short-circuit the feed applies too.
+   * `targeting` is the doctor storefront's (017/018): `null` reads the whole
+   * audience, a scope restricts through the one targeting restriction, and a
+   * scope that names nothing reads nothing — the feed's own short-circuit.
    * The order is a deterministic tie-break, not a ranking.
    *
    * `academyFacets` are the Academy's applied project / expert / topic facets
@@ -1357,25 +1424,18 @@ export class EventsRepository {
    */
   async findLiveRows(input: {
     audience: EventAudience;
-    directionIds: string[] | null;
+    targeting: EventTargeting | null;
     academyFacets?: AcademyEventFacets | undefined;
   }): Promise<LiveEventRow[]> {
-    if (input.directionIds !== null && input.directionIds.length === 0) {
-      return [];
-    }
+    if (input.targeting !== null && reachesNoEvent(input.targeting)) return [];
     const where = [
       ACTIVE_EVENT,
       eq(events.audience, input.audience),
       eq(events.state, "live"),
       ...this.facetWhere(input.academyFacets ?? NO_ACADEMY_FACETS),
     ];
-    if (input.directionIds !== null) {
-      where.push(
-        inArray(
-          events.id,
-          eventsOnActiveDirections(this.db, input.directionIds),
-        ),
-      );
+    if (input.targeting !== null) {
+      where.push(eventIsTargeted(this.db, input.targeting));
     }
     return this.db
       .select({
@@ -1558,6 +1618,7 @@ export class EventsRepository {
           ? { provider: streamRow.provider, embedRef: streamRow.embedRef }
           : null,
         programPdf: await firstProgrammeFile(tx, id),
+        specialtyLinks: await specialtiesOf(tx, id),
       };
       // 007 EARS-21 — a `published` event's cancellation claims its letter's
       // recipients at the commit: the active registrations (a withdrawn row is
@@ -1584,6 +1645,13 @@ export class EventsRepository {
       await fence?.(tx, result);
       return result;
     });
+  }
+
+  /** The specialties of a page of events, in one read. */
+  specialtiesOfEvents(
+    ids: readonly string[],
+  ): Promise<Map<string, EventSpecialtyLink[]>> {
+    return readEventSpecialties(this.db, ids);
   }
 
   async findById(id: string): Promise<EventAggregate | null> {
@@ -1618,6 +1686,7 @@ export class EventsRepository {
       event: row,
       streamConfig: await this.loadStreamConfig(row.id),
       programPdf: await firstProgrammeFile(this.db, row.id),
+      specialtyLinks: await specialtiesOf(this.db, row.id),
     };
   }
 }

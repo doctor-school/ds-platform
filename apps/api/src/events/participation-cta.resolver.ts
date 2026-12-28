@@ -104,7 +104,10 @@ export function participationSoldOut(
  * hostile slug can never surface a protocol-relative or cross-origin target
  * (005 EARS-2 Constraints).
  */
-function registrationHref(routes: ParticipationRoutes, slug: string): string {
+function registrationHref(
+  routes: ParticipationRoutes,
+  slug: string,
+): string {
   const params = new URLSearchParams({ returnTo: routes.eventPath(slug) });
   return `${routes.registrationEntry}?${params.toString()}`;
 }

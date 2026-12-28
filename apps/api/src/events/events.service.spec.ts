@@ -160,6 +160,7 @@ class RecordingStorage implements ObjectStorage {
 function repoStub(current: EventAggregate, ops: string[]) {
   return {
     findById: vi.fn(() => Promise.resolve(current)),
+    holdsFile: vi.fn(() => Promise.resolve(false)),
     findKinds: vi.fn(() => Promise.resolve(new Map([[KIND.id, KIND]]))),
     updateEvent: vi.fn(
       (
@@ -422,6 +423,7 @@ describe("007 EARS-22 — CopyEvent program-PDF copy (unit; #4432)", () => {
   ) {
     return {
       findById: vi.fn(() => Promise.resolve(aggregate(baseEvent(), source))),
+      holdsFile: vi.fn(() => Promise.resolve(false)),
       findKinds: vi.fn(() => Promise.resolve(new Map([[KIND.id, KIND]]))),
       insertCopy: vi.fn((row: Event, programPdf: ProgramPdfUpload | null) => {
         storage.ops.push("insert");

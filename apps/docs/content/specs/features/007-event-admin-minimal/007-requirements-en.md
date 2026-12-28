@@ -338,7 +338,7 @@ EARS-1, EARS-2 and EARS-22 read «target specialties» under this amendment. The
 - **Change of the audience to `experts`.** The specialties are retired in the same transaction. The form says so before the save and names them.
 - **`CopyEvent`** carries the active specialties with their order and primary mark.
 
-## Amendment — 2026-12-28 — an event save is conditional on the version it was read at (source: [#1719](https://github.com/doctor-school/ds-platform/issues/1719), [#1720](https://github.com/doctor-school/ds-platform/issues/1720), owner decision 2026-12-28)
+## Amendment — 2026-12-28 — an event save is conditional on the version it was read at (source: [#1719](https://github.com/doctor-school/ds-platform/issues/1719), [#1720](https://github.com/doctor-school/ds-platform/issues/1720))
 
 > **Status:** feature 007 is live in production, so this is recorded as an amendment (AGENTS.md §6). EARS-2 and EARS-3 remain the decision as originally taken and are read under EARS-25. The RU twin is [`007-requirements-ru.md`](./007-requirements-ru.md) → «Амендмент — 2026-12-28».
 

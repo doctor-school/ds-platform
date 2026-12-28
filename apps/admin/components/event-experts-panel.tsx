@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { useCustom, useCustomMutation, useOne } from "@refinedev/core";
@@ -185,6 +185,7 @@ export function EventExpertsPanel({
           row={null}
           onDone={announce}
           onReload={reload}
+          onError={fail}
         />
       </div>
 
@@ -360,6 +361,7 @@ function LinkRow({
             row={row}
             onDone={onDone}
             onReload={onReload}
+            onError={onError}
           />
         )}
         <CommandButton
@@ -538,6 +540,7 @@ function LinkDialog({
   row: current,
   onDone,
   onReload,
+  onError,
 }: {
   mode: "event" | "expert";
   entityId: string;
@@ -545,9 +548,12 @@ function LinkDialog({
   row: EventExpertAdminListItem | null;
   onDone: DoneHandler;
   onReload: () => void;
+  onError: ErrorHandler;
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
+  // Read when an answer arrives, long after the render that sent the write.
+  const opened = useRef(false);
   const [row, setRow] = useState(current);
   const [refusal, setRefusal] = useState<{
     messageKey: string;
@@ -568,6 +574,7 @@ function LinkDialog({
   });
 
   function changeOpen(next: boolean) {
+    opened.current = next;
     if (next && current) {
       setRow(current);
       form.reset(linkFields(current, current.expertId));
@@ -580,6 +587,7 @@ function LinkDialog({
   }
 
   function done(toastKey: string) {
+    opened.current = false;
     setOpen(false);
     setSelectedEventId("");
     form.reset(linkFields(null, mode === "expert" ? entityId : ""));
@@ -587,6 +595,8 @@ function LinkDialog({
   }
 
   function refuse(error: unknown, fallbackKey: string) {
+    // Closed meanwhile: the panel says it, or nobody would.
+    if (!opened.current) return onError(error, fallbackKey);
     const messageKey = taxonomyErrorKey(error, fallbackKey);
     if (messageKey === "eventExperts.errors.positionOccupied") {
       form.setError(

@@ -168,6 +168,7 @@ export function EventForm({
   submitting,
   loaded = 0,
   specialtyRefusal = null,
+  onEdited,
   offerLegacy = false,
 }: {
   detail?: EventAdminDetail;
@@ -191,6 +192,8 @@ export function EventForm({
   loaded?: number;
   /** The specialty choice the last save was refused for, marked at its field. */
   specialtyRefusal?: EventSpecialtyRefused | null;
+  /** Told whether the form holds an unsaved edit (007 EARS-25). */
+  onEdited?: (edited: boolean) => void;
 }) {
   const t = useTranslations();
   const form = useForm<EventFormFields>({
@@ -225,6 +228,7 @@ export function EventForm({
   const renderedVersion = useRenderedVersion(form, detail, eventFormFields, {
     loaded,
     held: programPdf !== null,
+    onEdited,
   });
   // Which FIELD VARIANT this form renders (014 EARS-24). On CREATE it follows
   // the checkbox live; on EDIT it is the эфир's server-assigned `origin`, which

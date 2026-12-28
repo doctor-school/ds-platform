@@ -21,6 +21,7 @@ import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { EventsRepository } from "../../src/events/events.repository.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../../src/storage/index.js";
 import { authHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
@@ -876,6 +877,30 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(after.pdf).toBe(storedKey);
         expect(after.title).not.toBe("Моё название");
         expect(await storage.getBytes(storedKey!)).toEqual(pdf("stored"));
+      },
+    );
+
+    it.each([
+      ["the commit whose answer was lost keeps the saved file", true],
+      ["a failed write removes the uploaded file", false],
+    ] as const)(
+      "007 EARS-25: on an unexpected error of the write, %s",
+      async (_name, committed) => {
+        const cookie = await adminSession(uniqueEmail("admin"));
+        const { id, etag } = await createDraft(cookie);
+        const uploads = recordUploads();
+        const repo = app.get(EventsRepository);
+        const write = repo.updateEvent.bind(repo);
+        vi.spyOn(repo, "updateEvent").mockImplementation(async (...args) => {
+          if (committed) await write(...args);
+          throw new Error("connection terminated");
+        });
+
+        const res = await patchEvent(cookie, id, etag!, {}, pdf("sent"));
+        expect(res.statusCode).toBe(500);
+        expect(uploads).toHaveLength(1);
+        expect(await storage.exists(uploads[0]!)).toBe(committed);
+        expect((await savedFacts(id)).pdf).toBe(committed ? uploads[0] : null);
       },
     );
 

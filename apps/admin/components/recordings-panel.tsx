@@ -67,10 +67,13 @@ import {
   type RecordingSourceFields,
 } from "@/lib/form-schemas";
 import { FORM_SYNC_RESET_OPTIONS } from "@/lib/event-form-fields";
-import { eventSaveRefusal, type EventSaveRefusal } from "@/lib/event-save";
 import { formatMskDateTime } from "@/lib/msk";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
-import { useRenderedVersion, type EventCard } from "@/lib/use-event-card";
+import {
+  useEventSave,
+  useRenderedVersion,
+  type EventCard,
+} from "@/lib/use-event-card";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { recordingsUrl, type UpdateEventVars } from "@/providers/data-provider";
 
@@ -324,19 +327,15 @@ export function RecordingsPanel({
 
       {list ? (
         <>
-          {isEventEditable(event.state, event.origin) ? (
-            <ExpectedByForm
-              event={event}
-              card={card}
-              onSaved={() => announce("recordings.toast.expectedBySaved")}
-              onRefused={() => {
-                setNoticeKey(null);
-                setRefusal(null);
-              }}
-            />
-          ) : (
-            <ExpectedByFact event={event} />
-          )}
+          <ExpectedByForm
+            event={event}
+            card={card}
+            onSaved={() => announce("recordings.toast.expectedBySaved")}
+            onRefused={() => {
+              setNoticeKey(null);
+              setRefusal(null);
+            }}
+          />
 
           {/* The two named slots come from `slots` — the server's UNFILTERED
               projection of the current row per kind. Deriving them from `data`
@@ -882,52 +881,31 @@ function ExpectedByForm({
     values: expectedByFields(event),
     resetOptions: FORM_SYNC_RESET_OPTIONS,
   });
-  const { mutate: update, mutation } = useUpdate<EventAdminDetail>();
-  const [loaded, setLoaded] = useState(0);
-  const [refusal, setRefusal] = useState<EventSaveRefusal | null>(null);
+  const { mutateAsync: update, mutation } = useUpdate<EventAdminDetail>();
+  const edit = useEventSave(card, event, {
+    editable: isEventEditable(event.state, event.origin),
+    closed: "events.errors.saveClosed",
+    fallback: "recordings.errors.expectedByFailed",
+  });
   const renderedVersion = useRenderedVersion(form, event, expectedByFields, {
-    loaded,
+    loaded: edit.loaded,
+    onEdited: edit.setEdited,
   });
 
-  function save(next: string | null) {
-    setRefusal(null);
-    const version = card.versionToSend(renderedVersion());
-    const vars: UpdateEventVars = { version, recordingExpectedBy: next };
-    update(
-      { resource: "events", id: event.id, values: vars },
-      {
-        onSuccess: ({ data }) => {
-          card.wrote(version, data);
-          setLoaded((n) => n + 1);
-          onSaved();
-        },
-        onError: (error) => {
-          onRefused();
-          setRefusal(
-            eventSaveRefusal(error, {
-              closed: "events.errors.saveClosed",
-              fallback: "recordings.errors.expectedByFailed",
-            }),
-          );
-        },
-      },
-    );
+  async function save(next: string | null) {
+    const applied = await edit.save(renderedVersion(), (version) => {
+      const vars: UpdateEventVars = { version, recordingExpectedBy: next };
+      return update({ resource: "events", id: event.id, values: vars });
+    });
+    if (applied) onSaved();
+    else onRefused();
   }
+
+  if (!edit.open) return <ExpectedByFact event={event} />;
 
   return (
     <div className="flex flex-col gap-2" data-testid="recording-expected-by">
-      {refusal ? (
-        <EventSaveRefusalNote
-          refusal={refusal}
-          testId="recording-expected-by"
-          onReload={async () => {
-            if (!(await card.reload())) return false;
-            setRefusal(null);
-            setLoaded((n) => n + 1);
-            return true;
-          }}
-        />
-      ) : null}
+      <EventSaveRefusalNote save={edit} testId="recording-expected-by" />
       <Form {...form}>
         <FormField
           control={form.control}
@@ -960,7 +938,9 @@ function ExpectedByForm({
           // guard the API does, and a refused day has to STOP here rather than
           // travel to the server and come back as a generic failure banner.
           onClick={form.handleSubmit((values) => {
-            save(values.expectedBy.length === 0 ? null : values.expectedBy);
+            void save(
+              values.expectedBy.length === 0 ? null : values.expectedBy,
+            );
           })}
         >
           {t("recordings.action.saveExpectedBy")}
@@ -975,7 +955,7 @@ function ExpectedByForm({
             // must not stay blocked by a refusal the operator just erased.
             form.clearErrors("expectedBy");
             form.setValue("expectedBy", "", { shouldDirty: true });
-            save(null);
+            void save(null);
           }}
         >
           {t("recordings.action.clearExpectedBy")}

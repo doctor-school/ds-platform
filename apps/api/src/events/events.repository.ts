@@ -549,6 +549,16 @@ export class EventsRepository {
       );
   }
 
+  /** Is this stored object recorded as a file, i.e. did its write commit? */
+  async holdsFile(storageKey: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: files.id })
+      .from(files)
+      .where(eq(files.storageKey, storageKey))
+      .limit(1);
+    return row !== undefined;
+  }
+
   /** 014 EARS-12 — the applied Academy facets as `events` predicates. */
   private facetWhere(facets: AcademyEventFacets): SQL[] {
     return academyFacetClauses(this.db, facets);

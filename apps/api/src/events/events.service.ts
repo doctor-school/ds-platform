@@ -65,6 +65,7 @@ import {
   type ProgramPdfUpload,
   type Tx,
 } from "./events.repository.js";
+import { EventClassificationError } from "./event-classification.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
 import { publicSpecialtyNames } from "./event-specialties.js";
@@ -434,6 +435,16 @@ function assertLegacyCommandOrigin(
       to,
     );
   }
+}
+
+/** The refusals an event write raises itself; each rolled its transaction back. */
+function isDomainRefusal(err: unknown): boolean {
+  return (
+    err instanceof EventNotEditableError ||
+    err instanceof EventVersionConflictError ||
+    err instanceof EventNotCancelledError ||
+    err instanceof EventClassificationError
+  );
 }
 
 /** 007 EARS-2 / 014 EARS-23 — refuse an edit the event's state does not allow. */
@@ -809,7 +820,7 @@ export class EventsService {
               );
       }
       if (programPdfKey)
-        await this.deleteUnusedPdf(programPdfKey, "copy", sourceId);
+        await this.deleteUnusedPdf(programPdfKey, "copy", sourceId, err);
       throw err;
     }
     return this.toDetail(aggregate);
@@ -818,13 +829,24 @@ export class EventsService {
   /**
    * Delete the PDF stored for a write that was then refused. Best-effort: a
    * failure is warn-logged with the orphan key and never replaces the refusal.
+   *
+   * `cause` is the error the write failed with. Only a domain refusal proves that
+   * nothing was written: any other one may be a commit whose answer was lost, so
+   * the object goes only when no `files` row holds its key.
    */
   private async deleteUnusedPdf(
     key: string,
     write: "copy" | "edit",
     eventId: string,
+    cause?: unknown,
   ): Promise<void> {
     try {
+      if (
+        cause !== undefined &&
+        !isDomainRefusal(cause) &&
+        (await this.repo.holdsFile(key))
+      )
+        return;
       await this.storage.delete(key);
     } catch (err) {
       this.logger.warn(
@@ -1002,7 +1024,7 @@ export class EventsService {
         await this.refuseMissedSave(id, expectedVersion, assertEditable);
     } catch (err) {
       if (programPdf)
-        await this.deleteUnusedPdf(programPdf.storageKey, "edit", id);
+        await this.deleteUnusedPdf(programPdf.storageKey, "edit", id, err);
       throw err;
     }
     if (!updated) {

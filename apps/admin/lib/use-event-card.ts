@@ -4,11 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useOne } from "@refinedev/core";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
 import type { EventAdminDetail } from "@ds/schemas";
+import { stateLabelKey } from "@/lib/lifecycle";
 import { FORM_SAVED_RESET_OPTIONS } from "@/lib/event-form-fields";
 import {
+  eventSaveRefusal,
   newerDetail,
   showsFields,
   versionToSend,
+  type EventSaveRefusal,
   type OwnWrites,
 } from "@/lib/event-save";
 
@@ -71,6 +74,99 @@ export function useEventCard(id: string): EventCard {
   };
 }
 
+export interface EventSave {
+  /** Show the form; otherwise the state allows no edit and the data is read. */
+  open: boolean;
+  /** The answer to the last save, when it was a refusal. */
+  refusal: EventSaveRefusal | null;
+  /** The error behind `refusal`, for a form that marks its own fields by it. */
+  error: unknown;
+  /** The state has closed under an open edit that was not sent since. */
+  closed: EventSaveRefusal | null;
+  /** Bumped when the form must take the event as it is ({@link useRenderedVersion}). */
+  loaded: number;
+  setEdited: (edited: boolean) => void;
+  /** Send a form rendered at `rendered`; `true` when the save was applied. */
+  save: (
+    rendered: number,
+    send: (version: number) => Promise<{ data: unknown }>,
+  ) => Promise<boolean>;
+  /** Load the current event into the form; `false` when the read failed. */
+  reload: () => Promise<boolean>;
+}
+
+/**
+ * The one save of every form of the event card (007 EARS-25): its version, its
+ * refusal, and the hold on a form whose event left the editable states.
+ *
+ * The page re-reads the event by itself. A form with an unsaved edit, or with a
+ * save refused by the state, stays on the screen with its input and the reason
+ * when that read finds a state that allows no edit. Only a landed save or loading
+ * the current data releases it.
+ */
+export function useEventSave(
+  card: EventCard,
+  detail: EventAdminDetail,
+  {
+    editable,
+    ...keys
+  }: { editable: boolean; closed: string; fallback: string },
+): EventSave {
+  const [refusal, setRefusal] = useState<EventSaveRefusal | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [edited, setEdited] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [loaded, setLoaded] = useState(0);
+  if (!editable && edited && !held) setHeld(true);
+  const open = editable || edited || held;
+
+  function release() {
+    setRefusal(null);
+    setEdited(false);
+    setHeld(false);
+    setLoaded((n) => n + 1);
+  }
+
+  return {
+    open,
+    refusal,
+    error,
+    closed:
+      open && !editable && !refusal
+        ? {
+            messageKey: keys.closed,
+            stateKey: stateLabelKey(detail.state),
+            outdated: true,
+          }
+        : null,
+    loaded,
+    setEdited,
+    save: async (rendered, send) => {
+      setRefusal(null);
+      const version = card.versionToSend(rendered);
+      let answer: EventAdminDetail;
+      try {
+        answer = (await send(version)).data as EventAdminDetail;
+      } catch (caught) {
+        const refused = eventSaveRefusal(caught, keys);
+        setError(caught);
+        setRefusal(refused);
+        if (refused.stateKey) setHeld(true);
+        return false;
+      }
+      card.wrote(version, answer);
+      release();
+      void card.reload();
+      return true;
+    },
+    reload: async () => {
+      if (!(await card.reload())) return false;
+      release();
+      return true;
+    },
+  };
+}
+
 /**
  * The version one form of the card was rendered from (007 EARS-25).
  *
@@ -86,9 +182,23 @@ export function useRenderedVersion<Fields extends FieldValues>(
   form: UseFormReturn<Fields>,
   detail: EventAdminDetail | undefined,
   project: (detail: EventAdminDetail) => Fields,
-  { loaded, held = false }: { loaded: number; held?: boolean },
+  {
+    loaded,
+    held = false,
+    onEdited,
+  }: {
+    loaded: number;
+    held?: boolean;
+    /** Told whether the form holds an unsaved edit ({@link useEventSave}). */
+    onEdited?: (edited: boolean) => void;
+  },
 ): () => number {
   const rendered = useRef(detail?.version ?? 0);
+  // `dirtyFields`, not `isDirty`: a synced re-read keeps the edited fields but
+  // resets the summary flag.
+  const edited = held || Object.keys(form.formState.dirtyFields).length > 0;
+
+  useEffect(() => onEdited?.(edited), [edited, onEdited]);
 
   useEffect(() => {
     if (!loaded || !detail) return;

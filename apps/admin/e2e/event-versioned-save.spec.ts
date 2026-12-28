@@ -310,6 +310,111 @@ test.describe("007 EARS-25 — a state that allows no edit", () => {
     await expect(early.getByTestId("event-form")).toHaveCount(0);
     expect((await stored(page, id)).title).toBe(title);
   });
+
+  /** The other administrator takes a draft event through to `to`. */
+  async function movedElsewhere(
+    page: Page,
+    id: string,
+    to: "live" | "hidden",
+  ): Promise<void> {
+    const other = await page.context().newPage();
+    await openEvent(other, id);
+    await publishEvent(other);
+    await runLifecycleAction(other, "action-open");
+    if (to === "hidden") {
+      await runLifecycleAction(other, "action-close");
+      await runLifecycleAction(other, "action-hide");
+    }
+    await expect(other.getByTestId(`state-${to}`)).toBeVisible();
+    await other.close();
+  }
+
+  test("007 EARS-25: a readiness date refused because the event was hidden stays on the screen with the reason, also after a second failed press", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const id = await createDraftEvent(page, `Дата готовности ${Date.now()}`);
+    await openEvent(page, id);
+    await page.getByTestId("tab-recordings").click();
+    const date = page.getByTestId("recording-expected-by-input");
+    await date.fill("2030-10-01");
+    await movedElsewhere(page, id, "hidden");
+
+    await page.getByTestId("recording-expected-by-save").click();
+    const refusal = page.getByTestId("recording-expected-by-error");
+    await expect(refusal).toContainText("Ничего не сохранено");
+    await expect(refusal).toContainText("«Скрыто»");
+    // The page has re-read the event by now; the date and the reason stay.
+    await expect(page.getByTestId("state-hidden")).toBeVisible();
+    await expect(date).toHaveValue("2030-10-01");
+    await expect(refusal).toContainText("«Скрыто»");
+    await evidenceShot(page, "readiness-date-refused", { desktopWidth: 1280 });
+
+    await page.route(`**/v1/admin/events/${id}`, (route) =>
+      route.request().method() === "PATCH" ? route.abort() : route.continue(),
+    );
+    await page.getByTestId("recording-expected-by-save").click();
+    await expect(refusal).toContainText("Не удалось сохранить дату готовности");
+    await expect(date).toHaveValue("2030-10-01");
+    await page.unroute(`**/v1/admin/events/${id}`);
+    await page.getByTestId("recording-expected-by-save").click();
+    await expect(refusal).toContainText("«Скрыто»");
+    await page.getByTestId("recording-expected-by-reload").click();
+    await expect(
+      page.getByTestId("recording-expected-by-read-only"),
+    ).toBeVisible();
+    await expect(date).toHaveCount(0);
+  });
+
+  test("007 EARS-25: a stream config under edit survives the re-read that finds the event live, and says why it cannot be saved", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const id = await createDraftEvent(
+      page,
+      `Трансляция под правкой ${Date.now()}`,
+    );
+    await openEvent(page, id);
+    await page.getByTestId("provider").selectOption("youtube");
+    await page.getByTestId("embed-ref").fill(STREAM_REF);
+    await movedElsewhere(page, id, "live");
+
+    // The refused command makes the page re-read the event.
+    await runLifecycleAction(page, "action-publish");
+    await expect(page.getByTestId("state-live")).toBeVisible();
+    await expect(page.getByTestId("embed-ref")).toHaveValue(STREAM_REF);
+    await expect(page.getByTestId("stream-closed")).toContainText("«В эфире»");
+
+    await page.getByTestId("save-stream").click();
+    await expect(page.getByTestId("stream-error")).toContainText("«В эфире»");
+    await expect(page.getByTestId("embed-ref")).toHaveValue(STREAM_REF);
+    expect((await stored(page, id)).streamConfig).toBeNull();
+    await page.getByTestId("stream-reload").click();
+    await expect(page.getByTestId("stream-read-only")).toBeVisible();
+    await expect(page.getByTestId("stream-form")).toHaveCount(0);
+  });
+
+  test("007 EARS-25: after a refusal by state a second press that fails otherwise keeps the event form and its input", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const id = await createDraftEvent(page, `Второе нажатие ${Date.now()}`);
+    await openEvent(page, id);
+    await page.locator("#title").fill("Правка до скрытия");
+    await movedElsewhere(page, id, "hidden");
+    await saveForm(page);
+    await expect(page.getByTestId("edit-error")).toContainText("«Скрыто»");
+    await expect(page.getByTestId("state-hidden")).toBeVisible();
+
+    await page.route(`**/v1/admin/events/${id}`, (route) =>
+      route.request().method() === "PATCH" ? route.abort() : route.continue(),
+    );
+    await saveForm(page);
+    await expect(page.getByTestId("edit-error")).toContainText(
+      "Не удалось сохранить изменения",
+    );
+    await expect(page.locator("#title")).toHaveValue("Правка до скрытия");
+  });
 });
 
 test.describe("012 EARS-7 — a refused expert link", () => {
@@ -406,5 +511,20 @@ test.describe("012 EARS-7 — a refused expert link", () => {
     await field("submit").click();
     await expect(field("error")).toContainText("уже привязан к мероприятию");
     await expect(field("position")).toHaveValue("9");
+
+    // A refusal that arrives after the dialog was closed is said by the panel.
+    let answer = () => {};
+    const closed = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/v1/admin/event-experts", async (route) => {
+      await closed;
+      await route.continue();
+    });
+    await field("submit").click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    answer();
+    await expect(page.getByTestId("event-experts-command-error")).toContainText(
+      "уже привязан к мероприятию",
+    );
   });
 });

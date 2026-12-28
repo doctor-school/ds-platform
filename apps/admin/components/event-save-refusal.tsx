@@ -2,24 +2,24 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, SaveRefusal } from "@ds/design-system";
-import type { EventSaveRefusal } from "@/lib/event-save";
+import { Alert, Button, SaveRefusal } from "@ds/design-system";
+import type { EventSave } from "@/lib/use-event-card";
 
 /**
  * The refusal of a save on the event card (007 EARS-25). An outdated form also
  * offers the current data: loading it is the operator's own step, because it
  * replaces what they typed. A failed load says so and keeps the input.
+ *
+ * A state that closed under an unsent edit is said by a plain note: it answers no
+ * press, so it takes neither the focus nor the scroll.
  */
 export function EventSaveRefusalNote({
-  refusal,
-  onReload,
+  save,
   testId,
   className,
 }: {
-  refusal: EventSaveRefusal;
-  /** Load the current event into the form; `false` when the read failed. */
-  onReload: () => Promise<boolean>;
-  /** `<testId>-error` on the note, `<testId>-reload` on its button. */
+  save: EventSave;
+  /** `<testId>-error` or `-closed` on the note, `<testId>-reload` on its button. */
   testId: string;
   className?: string;
 }) {
@@ -30,39 +30,52 @@ export function EventSaveRefusalNote({
   async function reload() {
     setLoading(true);
     setFailed(false);
-    const done = await onReload();
+    const done = await save.reload();
     setLoading(false);
     setFailed(!done);
   }
 
-  return (
+  const said = save.refusal ?? save.closed;
+  if (!said) return null;
+  const content = (
+    <div className="flex flex-col gap-2">
+      <span>
+        {t(said.messageKey, {
+          state: said.stateKey ? t(said.stateKey) : "",
+        })}
+      </span>
+      {failed ? <span>{t("events.errors.reloadFailed")}</span> : null}
+      {said.outdated ? (
+        <div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            loading={loading}
+            data-testid={`${testId}-reload`}
+            onClick={() => void reload()}
+          >
+            {t("events.action.reload")}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+  return save.refusal ? (
     <SaveRefusal
-      attempt={refusal}
+      attempt={save.refusal}
       className={className}
       data-testid={`${testId}-error`}
     >
-      <div className="flex flex-col gap-2">
-        <span>
-          {t(refusal.messageKey, {
-            state: refusal.stateKey ? t(refusal.stateKey) : "",
-          })}
-        </span>
-        {failed ? <span>{t("events.errors.reloadFailed")}</span> : null}
-        {refusal.outdated ? (
-          <div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              loading={loading}
-              data-testid={`${testId}-reload`}
-              onClick={() => void reload()}
-            >
-              {t("events.action.reload")}
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      {content}
     </SaveRefusal>
+  ) : (
+    <Alert
+      variant="warn"
+      className={className}
+      data-testid={`${testId}-closed`}
+    >
+      {content}
+    </Alert>
   );
 }

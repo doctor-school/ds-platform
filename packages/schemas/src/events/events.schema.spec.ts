@@ -9,6 +9,7 @@ import {
   EVENT_LIFECYCLE_STATES,
   EVENT_ORIGINS,
   EventAdminListQuerySchema,
+  EventSpecialtyLinksInputSchema,
   isPubliclyReachable,
   isPublicEventPageReachable,
   isPublicCancelled,
@@ -1056,5 +1057,46 @@ describe("004 month-calendar schema (EARS-15/EARS-16)", () => {
       badMonth[0] = { month: 13, count: 0 };
       expect(MonthlyEventCountsSchema.safeParse(badMonth).success).toBe(false);
     });
+  });
+});
+
+describe("#2612 — the specialties of an event for doctors", () => {
+  const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const reasons = (links: unknown) => {
+    const result = EventSpecialtyLinksInputSchema.safeParse(links);
+    return result.success
+      ? []
+      : result.error.issues.map((issue) =>
+          issue.code === "custom" ? issue.params?.reason : issue.code,
+        );
+  };
+
+  it("007 EARS-1: an empty set and an ordered set with one primary are accepted, ids in lower case", () => {
+    expect(reasons([])).toEqual([]);
+    expect(
+      EventSpecialtyLinksInputSchema.parse([
+        { specialtyId: A.toUpperCase(), isPrimary: false },
+        { specialtyId: B, isPrimary: true },
+      ]).map((link) => link.specialtyId),
+    ).toEqual([A, B]);
+  });
+
+  it("007 EARS-1: a repeated specialty and any number of primary marks but one are refused by name", () => {
+    expect(
+      reasons([
+        { specialtyId: A, isPrimary: true },
+        { specialtyId: A.toUpperCase(), isPrimary: false },
+      ]),
+    ).toEqual(["duplicate"]);
+    expect(reasons([{ specialtyId: A, isPrimary: false }])).toEqual([
+      "primary",
+    ]);
+    expect(
+      reasons([
+        { specialtyId: A, isPrimary: true },
+        { specialtyId: B, isPrimary: true },
+      ]),
+    ).toEqual(["primary"]);
   });
 });

@@ -203,7 +203,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         school: "Кардиология",
         startsAtMsk: "2031-03-17T19:00",
         durationMin: 90,
-        specialties: ["cardiology"],
+        ...(overrides.audience === "doctors"
+          ? {}
+          : { specialties: ["Подкастеры"] }),
         kindId: TEST_EVENT_KIND_ID,
         audience: "experts",
         ...overrides,

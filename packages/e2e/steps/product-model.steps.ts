@@ -599,15 +599,17 @@ Then("no frames are drawn", async ({ world }) => {
 });
 
 When("the guest scrolls the model back into view", async ({ world }) => {
-  const { page } = modelOf(world);
+  const model = modelOf(world);
+  const { page } = model;
+  // Without motion the return draws a single frame: it is counted from before.
+  model.frames = await framesDrawn(page);
   await page.mouse.wheel(0, -10_000);
   await expect(stage(page)).toBeInViewport();
 });
 
 Then("frames are drawn again", async ({ world }) => {
-  const { page } = modelOf(world);
-  const before = await framesDrawn(page);
-  await expect.poll(() => framesDrawn(page), SCENE).toBeGreaterThan(before);
+  const { page, frames } = modelOf(world);
+  await expect.poll(() => framesDrawn(page), SCENE).toBeGreaterThan(frames);
 });
 
 // ── Without the model ────────────────────────────────────────────────────────

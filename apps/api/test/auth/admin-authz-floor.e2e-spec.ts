@@ -792,6 +792,12 @@ const FLOOR_ROUTES: {
     method: "GET",
     url: "/v1/admin/organisations",
   },
+  // 032 EARS-10 (#3495) — refused before the query can say what exists.
+  {
+    endpoint: "GET /v1/admin/organisations/similar",
+    method: "GET",
+    url: "/v1/admin/organisations/similar?title=x",
+  },
   {
     endpoint: "GET /v1/admin/organisations/:id",
     method: "GET",

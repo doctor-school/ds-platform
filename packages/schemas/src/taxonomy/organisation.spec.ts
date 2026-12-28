@@ -5,6 +5,8 @@ import {
   ORGANISATION_DESCRIPTION_MAX,
   ORGANISATION_TITLE_MAX,
   OrganisationAdminDetailSchema,
+  OrganisationAdminListQuerySchema,
+  OrganisationSimilarQuerySchema,
   PublicOrganisationCountSchema,
   UpdateOrganisationRequestSchema,
 } from "./organisation.js";
@@ -14,6 +16,7 @@ import {
   OrganisationRoleAdminListQuerySchema,
   UpdateOrganisationRoleRequestSchema,
 } from "./organisation-role.js";
+import { AdminTaxonomyListQuerySchema } from "./taxonomy.schema.js";
 
 const ROLE_A = "03200000-0000-4000-8000-000000000001";
 const ROLE_B = "03200000-0000-4000-8000-000000000002";
@@ -175,5 +178,62 @@ describe("032 public organisation count contract", () => {
     expect(
       PublicOrganisationCountSchema.safeParse({ count: 1, total: 1 }).success,
     ).toBe(false);
+  });
+});
+
+describe("032 organisation list and similar queries", () => {
+  it("032 EARS-9: the organisation list takes a role id beside the shared search, status and paging, and refuses one that is not an id", () => {
+    expect(
+      OrganisationAdminListQuerySchema.parse({
+        q: " здоровье ",
+        status: "draft",
+        roleId: ROLE_B,
+        page: "2",
+      }),
+    ).toMatchObject({
+      q: "здоровье",
+      status: "draft",
+      roleId: ROLE_B,
+      page: 2,
+      includeRetired: false,
+    });
+    expect(OrganisationAdminListQuerySchema.parse({}).roleId).toBeUndefined();
+    for (const bad of [{ roleId: "investor" }, { roleId: "" }, { role: "x" }]) {
+      expect(OrganisationAdminListQuerySchema.safeParse(bad).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it("032 EARS-9: the shared taxonomy list query does not learn the role filter", () => {
+    expect(
+      AdminTaxonomyListQuerySchema.safeParse({ roleId: ROLE_A }).success,
+    ).toBe(false);
+  });
+
+  it("032 EARS-10: the similar query needs a title or an absolute https website and trims both", () => {
+    expect(
+      OrganisationSimilarQuerySchema.parse({
+        title: "  фарма плюс ",
+        websiteUrl: " https://www.pharma.example/ru ",
+        excludeId: ROLE_A,
+      }),
+    ).toEqual({
+      title: "фарма плюс",
+      websiteUrl: "https://www.pharma.example/ru",
+      excludeId: ROLE_A,
+    });
+    for (const bad of [
+      {},
+      { excludeId: ROLE_A },
+      { title: "   " },
+      { title: "x".repeat(ORGANISATION_TITLE_MAX + 1) },
+      { websiteUrl: "pharma.example" },
+      { title: "Фарма", websiteUrl: "http://pharma.example" },
+      { title: "Фарма", excludeId: "1" },
+      { title: "Фарма", page: "1" },
+    ]) {
+      expect(OrganisationSimilarQuerySchema.safeParse(bad).success).toBe(false);
+    }
   });
 });

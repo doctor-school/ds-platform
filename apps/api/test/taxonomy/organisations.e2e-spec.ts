@@ -9,6 +9,7 @@ import multipart from "@fastify/multipart";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import type pg from "pg";
+import { ORGANISATION_SIMILAR_LIMIT } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import {
   DRIZZLE_DB,
@@ -2428,6 +2429,255 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         }
       }
       expect(await lifecycleRow(org.id)).toEqual(before);
+    });
+
+    // ── 032 EARS-9 / EARS-10 — search, filters, look-alikes (#3495) ────────
+
+    interface ReadRow {
+      id: string;
+      title: string;
+    }
+
+    async function readAdmin(path: string, params: Record<string, string>) {
+      return app.inject({
+        method: "GET",
+        url: `/v1/admin/organisations${path}?${new URLSearchParams(params).toString()}`,
+        headers: { ...device, ...adminHeaders(adminSid) },
+      });
+    }
+
+    async function listed(params: Record<string, string>) {
+      const res = await readAdmin("", params);
+      expect(res.statusCode, res.payload).toBe(200);
+      const body = JSON.parse(res.payload) as {
+        data: ReadRow[];
+        total: number;
+      };
+      return { ids: body.data.map((row) => row.id), total: body.total };
+    }
+
+    async function similar(params: Record<string, string>): Promise<ReadRow[]> {
+      const res = await readAdmin("/similar", params);
+      expect(res.statusCode, res.payload).toBe(200);
+      return (JSON.parse(res.payload) as { data: ReadRow[] }).data;
+    }
+
+    const RETIRED = { status: "retired", deleted_at: new Date() };
+    const DRAFT = { status: "draft", first_published_at: null };
+
+    it("032 EARS-9: when the list is filtered by a role, alone or with the search and the status, the system shall return and count only the organisations that match them all", async () => {
+      const role = await fixtureRole();
+      const tag = randomUUID().slice(0, 8);
+      const clinic = await insertOrganisation(
+        { title: `Клиника Здоровье ${tag}` },
+        [role, INVESTOR],
+      );
+      const draft = await insertOrganisation(
+        { title: `Аптека ${tag}`, ...DRAFT },
+        [role],
+      );
+      const retired = await insertOrganisation(
+        { title: `Бывшая ${tag}`, ...RETIRED },
+        [role],
+      );
+      const other = await insertOrganisation(
+        { title: `Здоровье без роли ${tag}` },
+        [INVESTOR],
+      );
+
+      // The role alone: ordered by title, a retired holder only on request.
+      expect(await listed({ roleId: role })).toEqual({
+        ids: [draft.id, clinic.id],
+        total: 2,
+      });
+      expect(await listed({ roleId: role, includeRetired: "true" })).toEqual({
+        ids: [draft.id, retired.id, clinic.id],
+        total: 3,
+      });
+      // With the search, whatever its case, and with the status.
+      expect(await listed({ roleId: role, q: "ЗДОРОВЬЕ" })).toEqual({
+        ids: [clinic.id],
+        total: 1,
+      });
+      expect((await listed({ q: tag })).ids).toContain(other.id);
+      expect(await listed({ roleId: role, status: "draft" })).toEqual({
+        ids: [draft.id],
+        total: 1,
+      });
+      expect(
+        await listed({ roleId: role, status: "draft", q: "здоровье" }),
+      ).toEqual({ ids: [], total: 0 });
+      expect(await listed({ roleId: randomUUID() })).toEqual({
+        ids: [],
+        total: 0,
+      });
+    });
+
+    it("032 EARS-9: when a filtered list is longer than a page, every page shall hold the next rows under the same filter and the same total", async () => {
+      const role = await fixtureRole();
+      const ids: string[] = [];
+      for (const n of [1, 2, 3, 4, 5]) {
+        ids.push((await insertOrganisation({ title: `Лист ${n}` }, [role])).id);
+      }
+      const page = (n: number) =>
+        listed({ roleId: role, page: String(n), pageSize: "2" });
+      expect(await page(1)).toEqual({ ids: ids.slice(0, 2), total: 5 });
+      expect(await page(2)).toEqual({ ids: ids.slice(2, 4), total: 5 });
+      expect(await page(3)).toEqual({ ids: ids.slice(4), total: 5 });
+      expect(await page(4)).toEqual({ ids: [], total: 5 });
+    });
+
+    it("032 EARS-9: a role filter that is not an id shall be refused, and the other taxonomy lists shall not take one", async () => {
+      const bad = await readAdmin("", { roleId: "investor" });
+      expect(bad.statusCode).toBe(400);
+      expect(problem(bad)).toMatchObject({
+        errorCode: "VALIDATION_FAILED",
+        errors: [{ path: "roleId" }],
+      });
+      const projects = await app.inject({
+        method: "GET",
+        url: `/v1/admin/projects?roleId=${INVESTOR}`,
+        headers: { ...device, ...adminHeaders(adminSid) },
+      });
+      expect(projects.statusCode).toBe(400);
+    });
+
+    it("032 EARS-10: when a title matches a draft, a published or a retired organisation in another case or with outer spaces, the similar read shall name each of them", async () => {
+      const tag = randomUUID().slice(0, 8);
+      const title = `Фарма Плюс ${tag}`;
+      const draft = await insertOrganisation({ title, ...DRAFT });
+      const published = await insertOrganisation({ title: ` ${title} ` });
+      const retired = await insertOrganisation({
+        title: title.toUpperCase(),
+        ...RETIRED,
+      });
+      // Equality, not a substring.
+      await insertOrganisation({ title: `${title} Юг` });
+
+      const all = [draft.id, published.id, retired.id].sort();
+      for (const asked of [title, title.toLowerCase(), `  ${title}  `]) {
+        const rows = await similar({ title: asked });
+        expect(rows.map((row) => row.id).sort(), asked).toEqual(all);
+      }
+      expect(await similar({ title: `Новая ${tag}` })).toEqual([]);
+      // The organisation being edited is not its own look-alike.
+      expect(
+        (await similar({ title, excludeId: draft.id }))
+          .map((row) => row.id)
+          .sort(),
+      ).toEqual([published.id, retired.id].sort());
+    });
+
+    it("032 EARS-10: when a website leads to the same host, with or without one leading www., the similar read shall name the organisation whatever its status", async () => {
+      const host = `h-${randomUUID().slice(0, 8)}.example`;
+      const draft = await insertOrganisation({
+        website_url: `https://${host}/about`,
+        ...DRAFT,
+      });
+      const published = await insertOrganisation({
+        website_url: `https://WWW.${host.toUpperCase()}:443?from=1`,
+      });
+      const retired = await insertOrganisation({
+        website_url: `https://www.${host}`,
+        ...RETIRED,
+      });
+      // Another host each: a subdomain, a second www., the host in a path.
+      for (const website_url of [
+        `https://shop.${host}`,
+        `https://www.www.${host}`,
+        `https://other.example/${host}`,
+      ]) {
+        await insertOrganisation({ website_url });
+      }
+
+      const all = [draft.id, published.id, retired.id].sort();
+      for (const websiteUrl of [
+        `https://${host}`,
+        `https://www.${host}/ru?x=1#y`,
+        `https://${host.toUpperCase()}/`,
+      ]) {
+        const rows = await similar({ websiteUrl });
+        expect(rows.map((row) => row.id).sort(), websiteUrl).toEqual(all);
+      }
+      expect(await similar({ websiteUrl: `https://none-${host}` })).toEqual([]);
+    });
+
+    it("032 EARS-10: a title and a website shall match either way, each organisation once, and the answer shall be bounded", async () => {
+      const tag = randomUUID().slice(0, 8);
+      const title = `Обе ${tag}`;
+      const websiteUrl = `https://${tag}.example`;
+      const both = await insertOrganisation({ title, website_url: websiteUrl });
+      const bySite = await insertOrganisation({
+        title: `Сайт ${tag}`,
+        website_url: websiteUrl,
+      });
+      expect(await similar({ title, websiteUrl })).toEqual([
+        { id: both.id, title },
+        { id: bySite.id, title: `Сайт ${tag}` },
+      ]);
+
+      for (let n = 0; n < ORGANISATION_SIMILAR_LIMIT; n += 1) {
+        await insertOrganisation({ title });
+      }
+      expect(await similar({ title })).toHaveLength(ORGANISATION_SIMILAR_LIMIT);
+    });
+
+    it("032 EARS-10: when the similar read is asked with nothing to compare or with an invalid website, the system shall refuse it", async () => {
+      for (const [params, path] of [
+        [{}, "title"],
+        [{ title: "  " }, "title"],
+        [{ websiteUrl: "pharma.example" }, "websiteUrl"],
+        [{ title: "Фарма", websiteUrl: "http://a.example" }, "websiteUrl"],
+        [{ title: "Фарма", excludeId: "1" }, "excludeId"],
+      ] as const) {
+        const res = await readAdmin("/similar", params);
+        expect(res.statusCode, JSON.stringify(params)).toBe(400);
+        expect(problem(res)).toMatchObject({
+          errorCode: "VALIDATION_FAILED",
+          errors: [{ path }],
+        });
+      }
+    });
+
+    it("032 EARS-10: when a look-alike exists, the create shall still succeed and leave both rows", async () => {
+      const title = `Фарма Плюс ${randomUUID().slice(0, 8)}`;
+      const first = await insertOrganisation({
+        title,
+        website_url: "https://pharma-plus.example",
+      });
+      const res = await createJson({
+        payload: {
+          title: title.toLowerCase(),
+          websiteUrl: "https://www.pharma-plus.example",
+        },
+      });
+      expect(res.statusCode, res.payload).toBe(201);
+      const second = await created(res);
+      expect(second).toMatchObject({
+        title: title.toLowerCase(),
+        status: "draft",
+      });
+      expect((await similar({ title })).map((row) => row.id).sort()).toEqual(
+        [first.id, second.id].sort(),
+      );
+    });
+
+    it("032 EARS-13: a caller who is not a platform_admin shall be refused on the similar read and on the filtered list and learn nothing", async () => {
+      const org = await insertOrganisation();
+      const cookie = await doctorCookie();
+      const title = encodeURIComponent(org.title);
+      for (const path of [`/similar?title=${title}`, `?roleId=${INVESTOR}`]) {
+        for (const cookies of [{}, { [SESSION_COOKIE_NAME]: cookie }]) {
+          const res = await app.inject({
+            method: "GET",
+            url: `/v1/admin/organisations${path}`,
+            headers: device,
+            cookies: cookies as Record<string, string>,
+          });
+          expect([401, 403], path).toContain(res.statusCode);
+          expect(res.payload).not.toContain(org.id);
+        }
+      }
     });
 
     // ── #3572: both media sweeps keep a referenced organisation logo ───────

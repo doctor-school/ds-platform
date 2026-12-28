@@ -18,7 +18,7 @@ import {
   type AdminDataListQueryState,
 } from "@/components/admin-data-list";
 import { StatusChip } from "@/components/status-chip";
-import { filterableRoles } from "@/lib/organisation-roles";
+import { filterableRoles, rolesBookReady } from "@/lib/organisation-roles";
 import { organisationRolesUrl } from "@/providers/data-provider";
 
 /**
@@ -40,10 +40,11 @@ export default function OrganisationsListPage() {
     setRoleId(next);
     setQuery((current) => ({ ...current, page: 1 }));
   };
-  const { result: rolesResult } = useCustom<OrganisationRoleAdminList>({
-    url: organisationRolesUrl.collection(),
-    method: "get",
-  });
+  const { result: rolesResult, query: rolesQuery } =
+    useCustom<OrganisationRoleAdminList>({
+      url: organisationRolesUrl.collection(),
+      method: "get",
+    });
   const roleBook = rolesResult.data?.data ?? [];
   const pickedRole = roleBook.find((role) => role.id === roleId);
   const { result, query: request } = useList<OrganisationAdminListItem>({
@@ -124,6 +125,7 @@ export default function OrganisationsListPage() {
               <NativeSelect
                 id="organisations-role"
                 value={roleId}
+                disabled={!rolesBookReady(rolesQuery)}
                 data-testid="organisations-role-filter"
                 onChange={(event) => pickRole(event.target.value)}
               >

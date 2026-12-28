@@ -122,7 +122,7 @@ One predicate in its own module (`organisation-public-display.ts`), shared by ev
 
 ## Duplicate hint (EARS-10)
 
-The create form calls `…/similar` debounced on title and website blur. Match rules: `lower(trim(title))` equality, or the website host lower-cased with one leading `www.` stripped. All retained rows are searched (a retired match is the likeliest real duplicate). The answer is advisory: `POST` never consults it, so «Всё равно создать» is simply the ordinary save.
+The create form calls `…/similar` debounced on title and website blur. Match rules: `lower(trim(title))` equality, or the website host lower-cased with one leading `www.` stripped. All retained rows are searched (a retired match is the likeliest real duplicate). The answer names at most 10 of them, by title: a host many organisations share, such as a social network, would otherwise fill the form. It is advisory: `POST` never consults it, so «Всё равно создать» is simply the ordinary save.
 
 ## Lifecycles
 

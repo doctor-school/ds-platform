@@ -505,13 +505,11 @@ describe("countUnpublishedEventExperts (007 EARS-24, #4719)", () => {
   it("007 EARS-24: a read that never answers fails after ten seconds", async () => {
     vi.useFakeTimers();
     // `AbortSignal.timeout` runs on a native timer the fake clock does not drive.
-    const timeout = vi
-      .spyOn(AbortSignal, "timeout")
-      .mockImplementation((ms) => {
-        const controller = new AbortController();
-        setTimeout(() => controller.abort(new Error("timed out")), ms);
-        return controller.signal;
-      });
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new Error("timed out")), ms);
+      return controller.signal;
+    });
     try {
       globalThis.fetch = vi.fn(
         (_url: string, init?: RequestInit) =>

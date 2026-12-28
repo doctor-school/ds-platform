@@ -16,7 +16,9 @@ const NONE: OrganisationSimilarList["data"] = [];
  *
  * The answer belongs to the exact values it was asked for (they are its query
  * key), and is shown only while the form still holds them: a late answer to an
- * older value is never drawn. A failed read leaves no hint and no message, since
+ * older value is never drawn. Refine keeps the previous answer as a placeholder
+ * while the next one is awaited; it is not an answer about these values, so it is
+ * dropped. A failed read leaves no hint and no message, since
  * the save does not depend on it.
  */
 export function useSimilarOrganisations(
@@ -47,5 +49,7 @@ export function useSimilarOrganisations(
     queryOptions: { enabled: answers },
     errorNotification: false,
   });
-  return { matches: (answers && query.data?.data.data) || NONE, ask };
+  const matches =
+    answers && !query.isPlaceholderData ? query.data?.data.data : undefined;
+  return { matches: matches ?? NONE, ask };
 }

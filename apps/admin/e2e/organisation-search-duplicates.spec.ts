@@ -177,6 +177,24 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     expect(errors).toEqual([]);
   });
 
+  test("032 EARS-9: the role filter is disabled while there is no role book to pick from, and the list works without it", async ({
+    page,
+  }) => {
+    await page.route("**/v1/admin/organisation-roles", (route) =>
+      route.fulfill({ status: 403, json: { errorCode: "FORBIDDEN" } }),
+    );
+    await signInAsAdmin(page);
+    await page.goto("/organisations");
+    await expect(total(page)).toBeVisible();
+    await expect(page.getByTestId("organisations-role-filter")).toBeDisabled();
+    await expect(page.getByTestId("organisations-status")).toBeEnabled();
+    await expectNoRawCode(page);
+
+    await page.unroute("**/v1/admin/organisation-roles");
+    await page.reload();
+    await expect(page.getByTestId("organisations-role-filter")).toBeEnabled();
+  });
+
   test("032 EARS-9, EARS-14: the registry list is searched and filtered on a narrow screen", async ({
     page,
   }) => {
@@ -298,6 +316,37 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     await title(page).fill(`Другая ${tag}`);
     await expect(hint(page)).toHaveCount(0);
     await enter(website(page), "");
+    await expect(hint(page)).toHaveCount(0);
+  });
+
+  test("032 EARS-10: a match shown for one value is not shown for the next one while its own answer is awaited", async ({
+    page,
+  }) => {
+    const tag = `${ledger.run}f`;
+    const existing = `Фарма Плюс ${tag}`;
+    await seed(ledger, [{ title: existing }]);
+    await signInAsAdmin(page);
+    await openCreate(page);
+    await enter(title(page), existing);
+    await expect(matches(page)).toHaveCount(1);
+
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(SIMILAR, async (route) => {
+      await held;
+      return route.continue();
+    });
+    const asked = page.waitForRequest(SIMILAR);
+    await enter(title(page), `Другая ${tag}`);
+    await asked;
+    // Once the read is out: before it the hint is gone in any case.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => done(null))),
+    );
+    expect(await hint(page).count()).toBe(0);
+    const answer = page.waitForResponse(SIMILAR);
+    release();
+    await answer;
     await expect(hint(page)).toHaveCount(0);
   });
 

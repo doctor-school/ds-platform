@@ -15,7 +15,12 @@ export {
 export { PresenceHeartbeat } from "./presence-heartbeat";
 export { RoomChat, type RoomChatCopy } from "./room-chat";
 export { RoomHeaderBar, type RoomHeaderBarProps } from "./room-header-bar";
-export { RoomPoll, RoomPollAnnouncer, type RoomPollProps } from "./room-poll";
+export {
+  RoomPoll,
+  RoomPollAnnouncer,
+  RoomPollLateLine,
+  type RoomPollProps,
+} from "./room-poll";
 export {
   RoomPollProvider,
   useRoomPoll,

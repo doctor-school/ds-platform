@@ -95,6 +95,9 @@ export interface WebinarRoomLayoutProps {
   defaultCollapsed?: boolean;
   /** Notified whenever the desktop collapse state flips (the app resets/counts unread). */
   onChatCollapsedChange?: (collapsed: boolean) => void;
+  /** A line under the player, on the phone under the slim strip: what the viewer has
+   * to know beside the player itself (052 EARS-7). It brings its own background. */
+  playerNotice?: React.ReactNode;
   /** The event's poll (052). Absent: the room has no poll tab and no line. */
   poll?: WebinarRoomPollSlot | undefined;
 }
@@ -253,6 +256,7 @@ const WebinarRoomLayout = React.forwardRef<
       expandLabel,
       defaultCollapsed = false,
       onChatCollapsedChange,
+      playerNotice,
       poll,
       className,
       ...props
@@ -324,6 +328,7 @@ const WebinarRoomLayout = React.forwardRef<
             {poll && collapsed ? (
               <PollNotice poll={poll} onOpen={openPoll} />
             ) : null}
+            {playerNotice}
             <div className="flex flex-none flex-wrap items-baseline gap-x-3.5 gap-y-1 border-t-2 border-hairline bg-card px-5 py-3">
               {contextStrip}
             </div>
@@ -408,10 +413,13 @@ const WebinarRoomLayout = React.forwardRef<
         )}
         {...props}
       >
-        <div className={cn("relative aspect-video w-full flex-none", PLAYER_BG)}>
+        <div
+          className={cn("relative aspect-video w-full flex-none", PLAYER_BG)}
+        >
           {player}
         </div>
         {slimBar}
+        {playerNotice}
         {tabsNotice}
         <div
           className={cn(

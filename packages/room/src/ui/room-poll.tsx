@@ -19,7 +19,10 @@ import {
   formatPollTime,
   isRoomPollClosed,
   roomPollAnnouncement,
+  roomPollLateAnnouncement,
+  roomPollLateText,
   roomPollSecondsLeft,
+  type RoomPollLateVote,
   type RoomPollResults,
   type RoomPollTexts,
   type RoomPollView,
@@ -56,7 +59,10 @@ export function RoomPoll({
   const questionId = useId();
   const closed = isRoomPollClosed(state);
   const results = "results" in state ? (state.results ?? null) : null;
-  const { bodyRef, formRef } = useFocusAfterVote(poll);
+  const { goOnRef, formRef } = useFocusAfterVote(
+    poll.id,
+    state.phase === "sending",
+  );
 
   return (
     <section
@@ -86,7 +92,7 @@ export function RoomPoll({
           results that hold no control. The focus of a viewer who has voted comes
           here from the button. */}
       <div
-        ref={bodyRef}
+        ref={goOnRef}
         role="group"
         aria-labelledby={questionId}
         tabIndex={0}
@@ -141,16 +147,19 @@ type FormRef = (part: HTMLElement | null) => () => void;
 
 /**
  * EARS-11 — the answer to a vote takes the options and the button off the page. A
- * viewer whose focus was on them goes on from the question, in the same block.
+ * viewer whose focus was on them goes on from `goOnRef`, in the same block.
  * Only the answer to the viewer's own vote does it, and only while the focus is
  * there: a poll that changes by itself never moves the focus.
  */
-function useFocusAfterVote({ id, state }: RoomPollView): {
-  bodyRef: RefObject<HTMLDivElement | null>;
+function useFocusAfterVote(
+  id: string,
+  isSending: boolean,
+): {
+  goOnRef: RefObject<HTMLDivElement | null>;
   /** For each part of the form. */
   formRef: FormRef;
 } {
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const goOnRef = useRef<HTMLDivElement>(null);
   const focusLeft = useRef(false);
   // The clean-up of a ref runs before the element leaves the page: later the
   // browser has dropped the focus already.
@@ -160,15 +169,15 @@ function useFocusAfterVote({ id, state }: RoomPollView): {
     },
     [],
   );
-  const sending = state.phase === "sending" ? id : null;
+  const sending = isSending ? id : null;
   const wasSending = useRef<string | null>(null);
   useEffect(() => {
     if (focusLeft.current && wasSending.current === id)
-      bodyRef.current?.focus();
+      goOnRef.current?.focus();
     focusLeft.current = false;
     wasSending.current = sending;
   });
-  return { bodyRef, formRef };
+  return { goOnRef, formRef };
 }
 
 function PollOptions({
@@ -376,6 +385,59 @@ function PollFooter({
   );
 }
 
+const LATE_ALERT = {
+  sending: "warn",
+  unconfirmed: "warn",
+  accepted: "success",
+  refused: "danger",
+  otherChoice: "info",
+} as const satisfies Record<RoomPollLateVote["phase"], string>;
+
+/**
+ * 052 EARS-7 — what became of a vote that was not confirmed when the broadcast
+ * ended; it stands under the player beside the end card (canvas
+ * `design-source/unit-room-frame.dc.html`). Seen only: {@link RoomPollAnnouncer}
+ * speaks.
+ */
+export function RoomPollLateLine({
+  vote,
+  copy,
+  onSubmit,
+}: {
+  vote: RoomPollLateVote;
+  copy: RoomPollTexts;
+  /** «Повторить». */
+  onSubmit: () => void;
+}) {
+  const sending = vote.phase === "sending";
+  const { goOnRef, formRef } = useFocusAfterVote("late", sending);
+  return (
+    <div
+      ref={goOnRef}
+      data-testid="room-poll-late"
+      tabIndex={-1}
+      className="flex flex-none flex-col gap-controls bg-card px-5 py-3 focus-visible:shadow-focus-inset focus-visible:outline-none"
+    >
+      <Alert variant={LATE_ALERT[vote.phase]} role="none">
+        {roomPollLateText(vote, copy)}
+      </Alert>
+      {sending || vote.phase === "unconfirmed" ? (
+        <div ref={formRef}>
+          <Button
+            type="button"
+            size="sm"
+            disabled={sending}
+            focusableWhenDisabled={sending}
+            onClick={onSubmit}
+          >
+            {sending ? copy.poll.sending : copy.poll.retry}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const TICK_MS = 250;
 
 function subscribeToTicks(onTick: () => void): () => void {
@@ -416,16 +478,24 @@ function TimeLeft({
  */
 export function RoomPollAnnouncer({
   poll,
+  lateVote,
   copy,
 }: {
   poll: RoomPollView | null;
+  lateVote: RoomPollLateVote | null;
   copy: RoomPollTexts;
 }) {
-  const [heard, setHeard] = useState({ poll, words: "" });
-  if (heard.poll !== poll) {
+  const [heard, setHeard] = useState({ poll, lateVote, words: "" });
+  if (heard.poll !== poll || heard.lateVote !== lateVote) {
     setHeard({
       poll,
-      words: roomPollAnnouncement(heard.poll, poll, copy) ?? heard.words,
+      lateVote,
+      words:
+        roomPollLateAnnouncement(heard.lateVote, lateVote, copy) ??
+        (heard.poll === poll
+          ? null
+          : roomPollAnnouncement(heard.poll, poll, copy)) ??
+        heard.words,
     });
   }
   return (

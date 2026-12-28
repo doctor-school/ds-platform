@@ -8,6 +8,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_ROOM_POLL,
+  roomPollLateVote,
+  roomPollOwnRepeats,
+  roomPollDeadlineIn,
   roomPollReadCause,
   roomPollReadDelay,
   roomPollReducer,
@@ -37,6 +40,7 @@ const poll = (
   openedAt: "2026-12-25T09:58:00.000Z",
   closesAt: null,
   closedAt: state === "closed" ? "2026-12-25T10:00:00.000Z" : null,
+  closedBy: state === "closed" ? "staff" : null,
   ...over,
 });
 
@@ -113,6 +117,24 @@ const unconfirmed: RoomPollAction = {
   pollId: P1,
   outcome: { kind: "unconfirmed" },
 };
+
+const results = (
+  second: number,
+  percent = 50,
+  pollId = P1,
+): RoomPollAction => ({
+  type: "results",
+  pollId,
+  results: counted(second, percent),
+});
+const beat = (version: number): RoomPollAction => ({ type: "beat", version });
+const repeat = (): RoomPollAction => ({
+  type: "send",
+  pollId: P1,
+  newKey: "key-of-the-room",
+  byRoom: true,
+});
+const end: RoomPollAction = { type: "end" };
 
 const after = (...actions: RoomPollAction[]): RoomPollModel =>
   actions.reduce(roomPollReducer, EMPTY_ROOM_POLL);
@@ -216,6 +238,48 @@ describe("052 room poll model — the results", () => {
       vote: "none",
       results: null,
     });
+  });
+});
+
+describe("052 room poll model — the results of the live channel", () => {
+  const own = { ownVote: { optionIds: [A] }, results: counted(5) };
+
+  it("052 EARS-9: newer results replace those on the screen of a viewer who voted, older ones do not", () => {
+    const voted = read(1, own);
+    expect(state(voted, results(6, 60))).toMatchObject({
+      phase: "voted",
+      results: { percents: { [A]: 60, [B]: 40 } },
+    });
+    expect(state(voted, results(6, 60), results(4, 40))).toMatchObject({
+      results: { percents: { [A]: 60 } },
+    });
+    expect(state(voted, results(6, 60), read(1))).toMatchObject({
+      results: { percents: { [A]: 60 } },
+    });
+  });
+
+  it("052 EARS-8: they show nothing to a viewer who has not voted, until the vote", () => {
+    expect(state(read(1), results(6, 60))).toEqual({
+      phase: "open",
+      selected: [],
+    });
+    expect(
+      state(read(1), results(6, 60), select(A), send(), accepted(A, 4)),
+    ).toMatchObject({ results: { percents: { [A]: 60 } } });
+  });
+
+  it("052 EARS-9: they belong to their poll and set off no read", () => {
+    const voted = [read(1, own), results(9, 90, P2)];
+    expect(state(...voted)).toMatchObject({
+      results: { percents: { [A]: 50 } },
+    });
+    expect(cause(...voted)).toBeNull();
+  });
+
+  it("052 EARS-9: a vote stored after the closing corrects the final results", () => {
+    expect(
+      state(read(1, own), message(2, "closed"), results(7, 70)),
+    ).toMatchObject({ phase: "closed", results: { percents: { [A]: 70 } } });
   });
 });
 
@@ -415,12 +479,242 @@ describe("052 room poll model — sending", () => {
   });
 });
 
+describe("052 room poll model — a vote not confirmed at the closing and at the end", () => {
+  const lost = [read(1), select(B), send(), unconfirmed];
+  const repeats = (...actions: RoomPollAction[]) =>
+    roomPollOwnRepeats(after(...actions));
+  const late = (...actions: RoomPollAction[]) =>
+    roomPollLateVote(after(...actions));
+
+  it("052 EARS-7: while the poll is open the room repeats nothing by itself", () => {
+    expect(repeats(...lost)).toEqual([]);
+    expect(repeats(...lost, read(1))).toEqual([]);
+  });
+
+  it("052 EARS-7: at the closing it repeats the vote once, with the same key, and leaves the next repeat to the viewer", () => {
+    const closed = [...lost, message(2, "closed")];
+    expect(repeats(...closed)).toEqual([P1]);
+    const repeated = after(...closed, repeat());
+    expect(repeated.memory[P1]?.attempt).toMatchObject({ key: "key-1" });
+    expect(roomPollView(repeated)?.state).toEqual({
+      phase: "sending",
+      selected: [B],
+      closed: true,
+      byRoom: true,
+    });
+    expect(roomPollOwnRepeats(repeated)).toEqual([]);
+    expect(repeats(...closed, repeat(), unconfirmed)).toEqual([]);
+    const byHand = after(...closed, repeat(), unconfirmed, send("key-3"));
+    expect(byHand.memory[P1]?.attempt).toMatchObject({ key: "key-1" });
+    expect(roomPollView(byHand)?.state).not.toHaveProperty("byRoom");
+    expect(roomPollOwnRepeats(roomPollReducer(byHand, unconfirmed))).toEqual(
+      [],
+    );
+  });
+
+  it("052 EARS-7: a vote still on its way at the closing is repeated once it is known to have no answer", () => {
+    const closed = [read(1), select(B), send(), message(2, "closed")];
+    expect(repeats(...closed)).toEqual([]);
+    expect(repeats(...closed, unconfirmed)).toEqual([P1]);
+  });
+
+  it("052 EARS-7: each closing gets a repeat of its own", () => {
+    expect(
+      repeats(
+        ...lost,
+        message(2, "closed"),
+        repeat(),
+        unconfirmed,
+        message(3, "open", { openedBefore: true }),
+      ),
+    ).toEqual([]);
+    expect(
+      repeats(
+        ...lost,
+        message(2, "closed"),
+        repeat(),
+        unconfirmed,
+        message(3, "open", { openedBefore: true }),
+        message(4, "closed"),
+      ),
+    ).toEqual([P1]);
+  });
+
+  it("052 EARS-7: the next poll on the screen means that the one before it has closed", () => {
+    const next = message(3, "open", { poll: poll("open", { id: P2 }) });
+    expect(repeats(...lost, next)).toEqual([P1]);
+  });
+
+  it.each<[string, RoomPollAction, object]>([
+    ["stored", accepted(B), { phase: "closed", vote: "counted", own: [B] }],
+    ["refused", pollClosed, { phase: "closed", vote: "refused" }],
+    [
+      "not answered",
+      unconfirmed,
+      { phase: "unconfirmed", selected: [B], closed: true },
+    ],
+  ])(
+    "052 EARS-7: the repeat of a closing that is %s settles the state",
+    (_, outcome, shown) => {
+      expect(
+        state(...lost, message(2, "closed"), repeat(), outcome),
+      ).toMatchObject(shown);
+    },
+  );
+
+  it("052 EARS-7: at the end of the broadcast the poll leaves and the line about the vote stays, with one repeat", () => {
+    const ended = after(...lost, end);
+    expect(roomPollView(ended)).toBeNull();
+    expect(roomPollReadCause(ended)).toBeNull();
+    expect(roomPollLateVote(ended)).toEqual({ phase: "unconfirmed" });
+    expect(roomPollOwnRepeats(ended)).toEqual([P1]);
+    expect(late(...lost, end, repeat())).toEqual({
+      phase: "sending",
+      byRoom: true,
+    });
+    expect(late(...lost, end, repeat(), accepted(B))).toEqual({
+      phase: "accepted",
+    });
+    expect(late(...lost, end, repeat(), pollClosed)).toEqual({
+      phase: "refused",
+    });
+    expect(late(...lost, end, repeat(), unconfirmed)).toEqual({
+      phase: "unconfirmed",
+    });
+    expect(repeats(...lost, end, repeat(), unconfirmed)).toEqual([]);
+    expect(late(...lost, end, repeat(), unconfirmed, send())).toEqual({
+      phase: "sending",
+    });
+  });
+
+  it("052 EARS-7: a vote without an answer at the closing and again at the end gets a repeat at each", () => {
+    const closed = [...lost, message(2, "closed"), repeat(), unconfirmed];
+    expect(repeats(...closed, end)).toEqual([P1]);
+    expect(repeats(...closed, end, repeat(), unconfirmed)).toEqual([]);
+  });
+
+  it("052 EARS-7: a vote on its way at the end has the line at once, and the refusal is final though the poll was opened again meanwhile", () => {
+    const sending = [read(1), select(B), send()];
+    expect(late(...sending, end)).toEqual({ phase: "sending" });
+    expect(
+      late(
+        ...sending,
+        message(3, "open", { openedBefore: true }),
+        end,
+        pollClosed,
+      ),
+    ).toEqual({ phase: "refused" });
+  });
+
+  it("052 EARS-7: the closing by the end of the event settles the vote before the room learns of the end, and the line still tells", () => {
+    const byEnd = message(2, "closed", {
+      poll: poll("closed", { closedBy: "event_end" }),
+    });
+    expect(late(...lost, byEnd, repeat(), pollClosed, end)).toEqual({
+      phase: "refused",
+    });
+    expect(late(...lost, byEnd, repeat(), accepted(B), end)).toEqual({
+      phase: "accepted",
+    });
+    // The refusal overtook the message.
+    expect(late(read(1), select(B), send(), pollClosed, byEnd, end)).toEqual({
+      phase: "refused",
+    });
+    // The message never came.
+    expect(late(read(1), select(B), send(), pollClosed, end)).toEqual({
+      phase: "refused",
+    });
+  });
+
+  it("052 EARS-7: a stored vote for another option is told as such", () => {
+    const refusal: RoomPollAction = {
+      type: "outcome",
+      pollId: P1,
+      outcome: {
+        kind: "already-voted",
+        ownVote: { optionIds: [A] },
+        results: counted(3),
+      },
+    };
+    expect(late(...lost, end, repeat(), refusal)).toEqual({
+      phase: "otherChoice",
+    });
+  });
+
+  it("052 EARS-7: nobody else sees a line — no vote, a settled one, and one refused at a closing by staff", () => {
+    const staffClosed = [...lost, message(2, "closed")];
+    expect(late(read(1), end)).toBeNull();
+    expect(late(read(1), select(B), end)).toBeNull();
+    expect(late(read(1), select(B), send(), accepted(B), end)).toBeNull();
+    expect(late(...staffClosed, repeat(), pollClosed, end)).toBeNull();
+    expect(late(...staffClosed, repeat(), accepted(B), end)).toBeNull();
+    expect(late(end)).toBeNull();
+    expect(late(...lost)).toBeNull();
+  });
+});
+
+describe("052 room poll model — news the screen has missed", () => {
+  const none = read(0, { poll: null });
+  const second = (version: number, st: "open" | "closed") =>
+    message(version, st, { poll: poll(st, { id: P2 }) });
+
+  it("052 EARS-10: the next version is complete in its message, one further ahead asks for a read", () => {
+    expect(cause(none, message(1, "open"))).toBeNull();
+    expect(cause(none, second(3, "open"))).toBe("behind");
+    expect(cause(none, second(3, "open"), read(3))).toBeNull();
+    // Answered between the two: the message is the next one again.
+    expect(cause(none, second(3, "open"), read(2))).toBeNull();
+    expect(cause(none, second(4, "open"), read(2))).toBe("behind");
+  });
+
+  it("052 EARS-10: a newer version in the heartbeat asks for a read, the same or an older one does not", () => {
+    expect(cause(none, beat(0))).toBeNull();
+    expect(cause(none, beat(1))).toBe("behind");
+    expect(cause(none, beat(1), read(1))).toBeNull();
+    // The message caught up before the read.
+    expect(cause(none, beat(1), message(1, "open"))).toBeNull();
+    expect(cause(none, message(1, "open"), beat(0))).toBeNull();
+    expect(cause(none, message(1, "open"), beat(1))).toBeNull();
+  });
+
+  it("052 EARS-10: an open poll with a deadline is read when the time has run out, one without is not", () => {
+    const limited = {
+      poll: poll("open", { closesAt: "2026-12-25T10:03:00.000Z" }),
+    };
+    expect(cause(read(1))).toBeNull();
+    expect(cause(read(1, limited))).toBe("deadline");
+    expect(cause(read(1, limited), message(2, "closed"), read(2))).toBeNull();
+    // The read past the deadline: closed before its row is settled.
+    expect(
+      cause(
+        read(1, limited),
+        read(1, {
+          poll: poll("closed", { closesAt: limited.poll.closesAt }),
+          results: counted(1),
+        }),
+      ),
+    ).toBeNull();
+    expect(roomPollDeadlineIn(after(read(1, limited)), NOW)).toBe(180_000);
+    expect(roomPollDeadlineIn(after(read(1)), NOW)).toBe(0);
+  });
+});
+
 describe("052 room poll model — when to read", () => {
   it("052 EARS-10: a common cause is spread, a repeat after a failure backs off up to 30 seconds", () => {
     expect(roomPollReadDelay("refused", 0, 1)).toBe(0);
     expect(roomPollReadDelay("reopened", 0, 0)).toBe(0);
     expect(roomPollReadDelay("reopened", 0, 1)).toBe(3_000);
     expect(roomPollReadDelay("closed", 0, 1)).toBe(10_000);
+    expect(roomPollReadDelay("behind", 0, 0)).toBe(0);
+    expect(roomPollReadDelay("behind", 0, 1)).toBe(3_000);
+    expect(roomPollReadDelay("reconnected", 0, 0)).toBe(0);
+    expect(roomPollReadDelay("reconnected", 0, 1)).toBe(3_000);
+    expect(roomPollReadDelay("deadline", 0, 0)).toBe(2_000);
+    expect(roomPollReadDelay("deadline", 0, 1)).toBe(5_000);
+    expect(roomPollReadDelay("no channel", 0, 0)).toBe(0);
+    expect(roomPollReadDelay("no channel", 0, 1)).toBe(30_000);
+    expect(roomPollReadDelay("no channel", 1, 0)).toBe(30_000);
+    expect(roomPollReadDelay("no channel", 9, 1)).toBe(30_000);
     for (const cause of ["refused", "reopened", "closed"] as const) {
       expect(roomPollReadDelay(cause, 1, 0)).toBeGreaterThan(0);
       expect(roomPollReadDelay(cause, 1, 1)).toBeGreaterThan(

@@ -62,6 +62,7 @@ const poll = (state: "open" | "closed"): EventPollView => ({
   openedAt: "2026-12-25T09:58:00.000Z",
   closesAt: null,
   closedAt: state === "closed" ? "2026-12-25T10:00:00.000Z" : null,
+  closedBy: state === "closed" ? "staff" : null,
 });
 const results = {
   asOf: "2026-12-25T10:00:01.000Z",
@@ -135,6 +136,14 @@ async function enter(over: Partial<RoomConfig> = {}) {
     />,
   );
   await pass();
+  return view;
+}
+
+/** Enters with the live channel up, and forgets the reads of the entry. */
+async function enterLive(over?: Partial<RoomConfig>) {
+  const view = await enter(over);
+  await goLive();
+  calls = [];
   return view;
 }
 
@@ -250,12 +259,13 @@ describe("052 the news of a poll", () => {
 
   it("052 EARS-5: a first opening comes with its message, and no room reads", async () => {
     await enter();
+    await goLive();
     publish(news(1, "open"));
     expect(tab()).not.toBeNull();
     openTab();
     expect(option(/Открытая/)).toBeEnabled();
     await pass(60_000);
-    expect(reads()).toBe(1);
+    expect(reads()).toBe(2);
   });
 
   it("052 EARS-10: the room reads again when the viewer returns to it", async () => {
@@ -288,31 +298,33 @@ describe("052 the news of a poll", () => {
   it("052 EARS-10: closed, the own vote is read within 10 seconds, and the room does not guess it", async () => {
     server.poll = ok(OPEN);
     await enter();
+    await goLive();
     openTab();
     server.poll = ok(CLOSED);
     publish(news(2, "closed"));
     expect(block()).toHaveTextContent("60%");
     await pass(9_900);
-    expect(reads()).toBe(1);
+    expect(reads()).toBe(2);
     expect(block()).not.toHaveTextContent(text.notVoted);
     await pass(100);
     expect(block()).toHaveTextContent(text.notVoted);
     await pass(60_000);
-    expect(reads()).toBe(2);
+    expect(reads()).toBe(3);
   });
 
   it("052 EARS-10: such a read that fails is repeated until it is answered", async () => {
     server.poll = ok(CLOSED);
     await enter();
+    await goLive();
     publish(news(3, "open", true));
     openTab();
     server.poll = { status: 503, body: {} };
     await pass(3_000);
-    expect(reads()).toBe(2);
-    await pass(100);
-    expect(reads()).toBe(2);
-    await pass(3_000);
     expect(reads()).toBe(3);
+    await pass(100);
+    expect(reads()).toBe(3);
+    await pass(3_000);
+    expect(reads()).toBe(4);
     server.poll = ok({ ...OPEN, version: 3 });
     await pass(30_000);
     expect(option(/Открытая/)).toBeEnabled();
@@ -384,12 +396,6 @@ describe("052 the entry read and the live channel", () => {
     expect(sdk.connections).toBe(1);
   });
 
-  it("052 EARS-10: without a chat the entry read is the only one", async () => {
-    await enter({ chat: null });
-    await pass(60_000);
-    expect(reads()).toBe(1);
-  });
-
   it("052 EARS-10: an entry read answered after the second one brings nothing old back", async () => {
     let answerEntry = (): void => {};
     const network = globalThis.fetch;
@@ -409,6 +415,386 @@ describe("052 the entry read and the live channel", () => {
     answerEntry();
     await pass();
     expect(block()).toHaveTextContent(text.closed);
+  });
+});
+
+describe("052 EARS-10 when the room reads", () => {
+  const random = (value: number) =>
+    vi.mocked(Math.random).mockReturnValue(value);
+  const results2 = (second: number, percent: number) => ({
+    type: "poll-results",
+    pollId: P1,
+    results: {
+      asOf: new Date(NOW + second * 1000).toISOString(),
+      percents: [
+        { optionId: A, percent: 100 - percent },
+        { optionId: B, percent },
+      ],
+      voters: 20,
+    },
+  });
+  /** Runs `ms` less a moment, then the moment: the read comes in the moment. */
+  const readsExactlyAfter = async (ms: number) => {
+    const before = reads();
+    if (ms > 0) await pass(ms - 1);
+    if (ms > 0) expect(reads(), `before ${ms} ms`).toBe(before);
+    await pass(1);
+    expect(reads(), `after ${ms} ms`).toBe(before + 1);
+  };
+
+  it.each([
+    [0, 0],
+    [0.5, 1_500],
+    [1, 3_000],
+  ])(
+    "052 EARS-10: the live channel is up again: one read after 3 s × %s, and the poll opened meanwhile is there",
+    async (share, ms) => {
+      await enterLive();
+      random(share);
+      act(() => emit("connecting", {}));
+      server.poll = ok(OPEN);
+      act(() => connectionAnswered());
+      await readsExactlyAfter(ms);
+      expect(tab()).not.toBeNull();
+      await pass(60_000);
+      expect(reads()).toBe(1);
+    },
+  );
+
+  it("052 EARS-10: a channel that comes and goes sets off one read, not one for each return", async () => {
+    await enterLive();
+    for (let n = 0; n < 3; n += 1) {
+      act(() => emit("connecting", {}));
+      await goLive();
+      await pass(500);
+    }
+    await pass(60_000);
+    expect(reads()).toBe(1);
+  });
+
+  it.each([
+    [0, 0],
+    [1, 3_000],
+  ])(
+    "052 EARS-10: a message that skips a version is shown at once and read after 3 s × %s",
+    async (share, ms) => {
+      await enterLive();
+      random(share);
+      server.poll = ok({ ...OPEN, version: 3 });
+      publish(news(3, "open"));
+      expect(tab()).not.toBeNull();
+      await readsExactlyAfter(ms);
+      await pass(60_000);
+      expect(reads()).toBe(1);
+    },
+  );
+
+  it("052 EARS-10: a newer version in the heartbeat answer is read within 3 seconds, the version on the screen is not", async () => {
+    const answer = (pollVersion: number | null) =>
+      ok({
+        eventId: P1,
+        beatAt: new Date(NOW).toISOString(),
+        presenceCount: 5,
+        pollVersion,
+      });
+    server.heartbeat = answer(0);
+    await enterLive({ heartbeatIntervalSeconds: 60 });
+    server.heartbeat = answer(null);
+    await pass(60_000);
+    expect(reads()).toBe(0);
+    server.heartbeat = answer(1);
+    server.poll = ok(OPEN);
+    await pass(60_000);
+    await readsExactlyAfter(3_000);
+    expect(tab()).not.toBeNull();
+    await pass(180_000);
+    expect(reads()).toBe(1);
+  });
+
+  it.each([
+    [0, 2_000],
+    [1, 5_000],
+  ])(
+    "052 EARS-10: the time ran out and no message came: a read 2 s and 3 s × %s later closes the poll",
+    async (share, ms) => {
+      const limited = {
+        ...poll("open"),
+        closesAt: new Date(NOW + 90_000).toISOString(),
+      };
+      server.poll = ok({ ...OPEN, poll: limited });
+      random(share);
+      await enterLive();
+      openTab();
+      server.poll = ok({
+        ...CLOSED,
+        version: 1,
+        poll: { ...limited, state: "closed", closedBy: "deadline" },
+      });
+      await readsExactlyAfter(90_000 + ms);
+      expect(block()).toHaveTextContent(text.closed);
+      await pass(60_000);
+      expect(reads()).toBe(1);
+    },
+  );
+
+  it("052 EARS-10: a closing message in time spares that read", async () => {
+    server.poll = ok({
+      ...OPEN,
+      poll: { ...poll("open"), closesAt: new Date(NOW + 5_000).toISOString() },
+      ownVote: { optionIds: [B] },
+      results,
+    });
+    await enterLive();
+    await pass(5_000);
+    publish(news(2, "closed"));
+    await pass(60_000);
+    expect(reads()).toBe(0);
+  });
+
+  it.each([
+    [0.5, 15_000],
+    [1, 30_000],
+  ])(
+    "052 EARS-10: without a live channel the room reads every 30 seconds, for the first time after 30 s × %s",
+    async (share, first) => {
+      random(share);
+      await enter({ chat: null });
+      expect(reads()).toBe(1);
+      await readsExactlyAfter(first);
+      await readsExactlyAfter(30_000);
+      server.poll = ok(OPEN);
+      await readsExactlyAfter(30_000);
+      expect(tab()).not.toBeNull();
+    },
+  );
+
+  it.each(["connecting", "disconnected"])(
+    "052 EARS-10: a live channel that is lost (%s) is replaced by a read every 30 seconds until it is back",
+    async (event) => {
+      await enterLive();
+      act(() => emit(event, {}));
+      await readsExactlyAfter(30_000);
+      await readsExactlyAfter(30_000);
+      act(() => connectionAnswered());
+      await readsExactlyAfter(3_000);
+      await pass(120_000);
+      expect(reads()).toBe(3);
+    },
+  );
+
+  it("052 EARS-10: a read that failed is made again every 30 seconds until one is answered, and nothing else notices", async () => {
+    const { container } = await enterLive();
+    server.poll = { status: 500, body: {} };
+    showTab(true);
+    showTab(false);
+    await pass();
+    calls = [];
+    await readsExactlyAfter(30_000);
+    server.poll = ok(OPEN);
+    await readsExactlyAfter(30_000);
+    expect(tab()).not.toBeNull();
+    await pass(120_000);
+    expect(reads()).toBe(2);
+    expect(container.querySelector("iframe")).not.toBeNull();
+    expect(screen.getByLabelText(copy.composerPlaceholder)).toBeEnabled();
+    expect(screen.queryByTestId("room-chat-reconnecting")).toBeNull();
+  });
+
+  it("052 EARS-9: the results change in front of a viewer who voted, older ones do not come back, and nobody is told", async () => {
+    server.poll = ok({ ...OPEN, ownVote: { optionIds: [B] }, results });
+    const { container } = await enterLive();
+    openTab();
+    publish(results2(5, 72));
+    expect(block()).toHaveTextContent("72%");
+    publish(results2(3, 55));
+    expect(block()).toHaveTextContent("72%");
+    expect(announcer(container)).toHaveTextContent("");
+    await pass(60_000);
+    expect(reads()).toBe(0);
+  });
+
+  it("052 EARS-9: a viewer who has not voted sees no results of an open poll", async () => {
+    server.poll = ok(OPEN);
+    await enterLive();
+    openTab();
+    publish(results2(5, 72));
+    expect(block()).not.toHaveTextContent("72%");
+  });
+
+  it("052 EARS-10: no timer outlives the room", async () => {
+    server.poll = ok({
+      ...OPEN,
+      poll: { ...poll("open"), closesAt: new Date(NOW + 5_000).toISOString() },
+    });
+    const { unmount } = await enterLive();
+    act(() => emit("connecting", {}));
+    await goLive();
+    publish(news(4, "open", true));
+    act(() => emit("connecting", {}));
+    unmount();
+    await pass(300_000);
+    expect(reads()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("052 EARS-7 a vote without an answer", () => {
+  const ended: Answer = {
+    status: 409,
+    body: { message: "not live", state: "ended" },
+  };
+  const tooLate: Answer = {
+    status: 409,
+    body: { code: "poll-closed", message: "x" },
+  };
+  const stored = ok({ ownVote: { optionIds: [B] }, results });
+  const votes = () => sent("/vote");
+  const keys = () =>
+    new Set(
+      votes().map(({ init }) =>
+        new Headers(init.headers).get("idempotency-key"),
+      ),
+    );
+  const late = () => screen.getByTestId("room-poll-late");
+
+  /** In the room with a vote that nobody has answered; the beat is every 5 s. */
+  async function withLostVote() {
+    server.poll = ok(OPEN);
+    server.vote = "no answer";
+    const view = await enterLive({ heartbeatIntervalSeconds: 5 });
+    openTab();
+    fireEvent.click(option(/Малоинвазивная/));
+    fireEvent.click(button(text.submit));
+    await pass();
+    expect(block()).toHaveTextContent(text.unconfirmed);
+    return view;
+  }
+  async function broadcastEnds() {
+    server.heartbeat = ended;
+    server.poll = ended;
+    await pass(5_000);
+    expect(screen.getByTestId("room-player-ended")).toBeInTheDocument();
+  }
+
+  it("052 EARS-7: an open poll waits for the viewer, however long", async () => {
+    await withLostVote();
+    await pass(120_000);
+    expect(votes()).toHaveLength(1);
+    expect(block()).not.toHaveTextContent(text.accepted);
+  });
+
+  it.each<[string, Answer, string]>([
+    ["stored", stored, text.accepted],
+    ["refused", tooLate, text.notCounted],
+    ["not answered", "no answer", text.unconfirmed],
+  ])(
+    "052 EARS-7: the closing sets off one repeat with the same key; it is %s",
+    async (_, answer, words) => {
+      const { container } = await withLostVote();
+      server.vote = answer;
+      server.poll = ok(CLOSED);
+      publish(news(2, "closed"));
+      await pass();
+      expect(block()).toHaveTextContent(text.closed);
+      expect(block()).toHaveTextContent(words);
+      expect(announcer(container)).toHaveTextContent(words);
+      await pass(120_000);
+      expect(votes()).toHaveLength(2);
+      expect(keys().size).toBe(1);
+      if (answer !== "no answer") return;
+      server.vote = stored;
+      fireEvent.click(button(text.retry));
+      await pass();
+      expect(block()).toHaveTextContent(text.accepted);
+      expect(keys().size).toBe(1);
+    },
+  );
+
+  it.each<[string, Answer, string]>([
+    ["stored", stored, text.lateAccepted],
+    ["refused", tooLate, text.lateNotCounted],
+    ["not answered", "no answer", text.unconfirmed],
+  ])(
+    "052 EARS-7: the end of the broadcast sets off one repeat with the same key; it is %s, and the line beside the end card says so",
+    async (_, answer, words) => {
+      const { container } = await withLostVote();
+      server.vote = answer;
+      await broadcastEnds();
+      expect(screen.queryByTestId("room-poll")).toBeNull();
+      expect(late()).toHaveTextContent(words);
+      expect(announcer(container)).toHaveTextContent(words);
+      expect(container.querySelectorAll("[role=alert]")).toHaveLength(0);
+      const before = reads();
+      await pass(120_000);
+      expect(votes()).toHaveLength(2);
+      expect(keys().size).toBe(1);
+      expect(reads()).toBe(before);
+      if (answer !== "no answer") {
+        expect(screen.queryByRole("button", { name: text.retry })).toBeNull();
+        return;
+      }
+      server.vote = stored;
+      act(() => button(text.retry).focus());
+      fireEvent.click(button(text.retry));
+      expect(announcer(container)).toHaveTextContent("");
+      await pass();
+      expect(late()).toHaveTextContent(text.lateAccepted);
+      // The button has left with the viewer's focus on it.
+      expect(late()).toHaveFocus();
+      expect(keys().size).toBe(1);
+    },
+  );
+
+  it("052 EARS-7: while the room's repeat is on its way the line is the warning with the button sending", async () => {
+    await withLostVote();
+    let answer = (): void => {};
+    const network = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const reply = network(url, init);
+      if (url.endsWith("/vote")) await new Promise<void>((go) => (answer = go));
+      return reply;
+    });
+    server.vote = stored;
+    const composer = screen.getByLabelText(copy.composerPlaceholder);
+    await broadcastEnds();
+    expect(late()).toHaveTextContent(text.unconfirmed);
+    const sending = button(text.sending);
+    expect(sending).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(sending);
+    answer();
+    await pass();
+    expect(votes()).toHaveLength(2);
+    expect(late()).toHaveTextContent(text.lateAccepted);
+    expect(late()).not.toHaveFocus();
+    expect(composer).not.toHaveFocus();
+  });
+
+  it("052 EARS-7: the closing by the end of the event is told in both places", async () => {
+    await withLostVote();
+    server.vote = tooLate;
+    const byEnd = news(2, "closed");
+    publish({ ...byEnd, poll: { ...byEnd.poll, closedBy: "event_end" } });
+    await pass();
+    expect(block()).toHaveTextContent(text.notCounted);
+    await broadcastEnds();
+    expect(late()).toHaveTextContent(text.lateNotCounted);
+    expect(votes()).toHaveLength(2);
+  });
+
+  it("052 EARS-7: a viewer whose vote was settled, or who did not vote, sees no line", async () => {
+    server.poll = ok({ ...OPEN, ownVote: { optionIds: [B] }, results });
+    const voted = await enter({ heartbeatIntervalSeconds: 5 });
+    await broadcastEnds();
+    expect(screen.queryByTestId("room-poll-late")).toBeNull();
+    voted.unmount();
+    server.heartbeat = ok({});
+    server.poll = ok(OPEN);
+    await enter({ heartbeatIntervalSeconds: 5 });
+    openTab();
+    fireEvent.click(option(/Малоинвазивная/));
+    await broadcastEnds();
+    expect(screen.queryByTestId("room-poll-late")).toBeNull();
+    expect(votes()).toHaveLength(0);
   });
 });
 

@@ -234,3 +234,40 @@ describe("006 phone room without a poll", () => {
     expect(mounts.chat).toBe(0);
   });
 });
+
+describe.each([
+  ["desktop", true],
+  ["phone", false],
+])("052 room shell · the line under the player · %s", (_, isDesktop) => {
+  it("052 EARS-7: stands between the player and the words about the broadcast or the tabs, and only when given", () => {
+    desktop = isDesktop;
+    const layout = (playerNotice?: React.ReactNode) => (
+      <WebinarRoomLayout
+        player={<div data-testid="the-player" />}
+        contextStrip={<p data-testid="the-strip">strip</p>}
+        context={<p>context</p>}
+        chat={<p>chat</p>}
+        slimBar={<p data-testid="the-strip">bar</p>}
+        chatTabLabel="Чат"
+        infoTabLabel="О эфире"
+        chatHeading="Чат эфира"
+        collapseLabel="Свернуть"
+        expandLabel="Развернуть"
+        playerNotice={playerNotice}
+      />
+    );
+    const { rerender } = render(layout());
+    expect(screen.queryByTestId("the-line")).toBeNull();
+    rerender(layout(<p data-testid="the-line">line</p>));
+    const order = [
+      ...document.querySelectorAll(
+        "[data-testid=the-player], [data-testid=the-line], [data-testid=the-strip]",
+      ),
+    ].map((node) => node.getAttribute("data-testid"));
+    expect(order).toEqual(
+      isDesktop
+        ? ["the-player", "the-line", "the-strip"]
+        : ["the-player", "the-strip", "the-line"],
+    );
+  });
+});

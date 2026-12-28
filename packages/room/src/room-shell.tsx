@@ -3,7 +3,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { createBrowserRoomApi } from "./client/room-api";
 import type { RoomCopy, RoomShellProps } from "./types";
-import { PresenceHeartbeat, type RoomStatusProbeAnswer } from "./ui/presence-heartbeat";
+import {
+  PresenceHeartbeat,
+  type RoomStatusProbeAnswer,
+} from "./ui/presence-heartbeat";
 import { RoomHeaderBar } from "./ui/room-header-bar";
 import { RoomPollAnnouncer } from "./ui/room-poll";
 import { RoomPollProvider, useRoomPoll } from "./ui/room-poll-provider";
@@ -66,10 +69,13 @@ export function RoomShell({
   // moment to ask again: the heartbeat loop publishes its probe into this ref and
   // the player awaits it on failure — holding its failure overlay meanwhile — so a
   // closed room shows the end card instead of «Трансляция не загружается».
-  const statusProbe = useRef<(() => Promise<RoomStatusProbeAnswer>) | null>(null);
+  const statusProbe = useRef<(() => Promise<RoomStatusProbeAnswer>) | null>(
+    null,
+  );
   const probeRoomClosed = useCallback(
     (): Promise<RoomStatusProbeAnswer> =>
-      statusProbe.current?.() ?? Promise.resolve<RoomStatusProbeAnswer>("not-closed"),
+      statusProbe.current?.() ??
+      Promise.resolve<RoomStatusProbeAnswer>("not-closed"),
     [],
   );
 
@@ -111,5 +117,6 @@ export function RoomShell({
 }
 
 function RoomPollVoice({ copy }: { copy: RoomCopy }) {
-  return <RoomPollAnnouncer poll={useRoomPoll().poll} copy={copy} />;
+  const { poll, lateVote } = useRoomPoll();
+  return <RoomPollAnnouncer poll={poll} lateVote={lateVote} copy={copy} />;
 }

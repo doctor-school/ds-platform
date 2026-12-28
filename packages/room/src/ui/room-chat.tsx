@@ -96,7 +96,11 @@ export function RoomChat({
   // collapsed, #1123), so it routes the server-published count into the shared
   // header provider — no second connection, no second credential.
   const setPresenceCount = usePresenceCountSetter();
-  const { receive: receiveOther, channelSubscribed } = useRoomPoll();
+  const {
+    receive: receiveOther,
+    channelSubscribed,
+    channelLost,
+  } = useRoomPoll();
   const [messages, setMessages] = useState<RoomChatMessage[]>([]);
   // History-bootstrap latch (#843): `chatEmpty` («Пока нет сообщений») is a
   // STATEMENT about the room, so it must never render while the answer is
@@ -220,11 +224,21 @@ export function RoomChat({
     // whole session — the initial handshake, a transient drop's backoff retry,
     // and a terminal stop after a gate refusal — so the pane reflects reality
     // instead of silently freezing on a stale conversation.
-    const onConnecting = (): void => setConnection("connecting");
+    const onConnecting = (): void => {
+      setConnection("connecting");
+      channelLost();
+    };
     const onConnected = (): void => setConnection("connected");
-    const onDisconnected = (): void => setConnection("disconnected");
+    const onDisconnected = (): void => {
+      setConnection("disconnected");
+      channelLost();
+    };
+    const onUnsubscribed = (ctx: { channel: string }): void => {
+      if (ctx.channel === chat.channel) channelLost();
+    };
     centrifuge.on("publication", onPublication);
     centrifuge.on("subscribed", onSubscribed);
+    centrifuge.on("unsubscribed", onUnsubscribed);
     centrifuge.on("connecting", onConnecting);
     centrifuge.on("connected", onConnected);
     centrifuge.on("disconnected", onDisconnected);
@@ -232,10 +246,12 @@ export function RoomChat({
     return () => {
       centrifuge.removeListener("publication", onPublication);
       centrifuge.removeListener("subscribed", onSubscribed);
+      centrifuge.removeListener("unsubscribed", onUnsubscribed);
       centrifuge.removeListener("connecting", onConnecting);
       centrifuge.removeListener("connected", onConnected);
       centrifuge.removeListener("disconnected", onDisconnected);
       centrifuge.disconnect();
+      channelLost();
     };
   }, [
     api,
@@ -246,6 +262,7 @@ export function RoomChat({
     setPresenceCount,
     receiveOther,
     channelSubscribed,
+    channelLost,
   ]);
 
   // React to the log growing: stuck → autoscroll to newest (scrollTop 0 in the

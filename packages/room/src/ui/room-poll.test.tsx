@@ -298,7 +298,7 @@ describe("052 RoomPoll — announcements", () => {
   function Live({ view }: { view: RoomPollView | null }) {
     return (
       <>
-        <RoomPollAnnouncer poll={view} copy={copy} />
+        <RoomPollAnnouncer poll={view} lateVote={null} copy={copy} />
         {view ? (
           <RoomPoll
             poll={view}
@@ -381,6 +381,21 @@ describe("052 RoomPoll — announcements", () => {
       <Live view={poll(open(), { id: "poll-2", question: "Второй" })} />,
     );
     expect(said()).toBe(copy.pollOpened("Второй"));
+  });
+
+  it("052 EARS-7: the room's own repeat lets the closing be heard out, and a second failure is spoken again", () => {
+    const own = { selected: ["a"], closed: true } as const;
+    const { rerender } = render(
+      <Live view={poll({ phase: "unconfirmed", selected: ["a"] })} />,
+    );
+    rerender(<Live view={poll({ phase: "unconfirmed", ...own })} />);
+    expect(said()).toBe(text.closed);
+    rerender(<Live view={poll({ phase: "sending", ...own, byRoom: true })} />);
+    expect(said()).toBe(text.closed);
+    rerender(<Live view={poll({ phase: "unconfirmed", ...own })} />);
+    expect(said()).toBe(text.unconfirmed);
+    rerender(<Live view={poll({ phase: "sending", ...own })} />);
+    expect(said()).toBe("");
   });
 
   it("052 EARS-6: a refused other choice and a vote that came too late are spoken", () => {

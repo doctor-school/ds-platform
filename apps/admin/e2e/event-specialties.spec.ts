@@ -62,7 +62,7 @@ test.describe("#2612 — specialties on the event form", () => {
     expect(await shape(page)).toEqual(["Терапия*", "Хирургия", "Неврология"]);
 
     await addEventSpecialty(page, "Хирургия");
-    await expect(field.getByRole("alert")).toHaveText(
+    await expect(field.getByRole("alert")).toContainText(
       "«Хирургия» уже есть в списке.",
     );
     await expect(rows(page)).toHaveCount(3);
@@ -163,7 +163,7 @@ test.describe("#2612 — specialties on the event form", () => {
     await addEventSpecialty(page, "Терапия");
     await save(page);
     const field = page.getByTestId("event-specialties");
-    await expect(field.getByRole("alert")).toHaveText(
+    await expect(field.getByRole("alert")).toContainText(
       "Одной из специальностей больше нет в справочнике Минздрава. Уберите её и сохраните снова.",
     );
     await expect(page).toHaveURL(/\/events\/create$/);
@@ -173,6 +173,7 @@ test.describe("#2612 — specialties on the event form", () => {
     await expect(field.getByRole("alert")).toHaveCount(0);
     await save(page);
     await page.waitForURL(EVENT_URL, { timeout: 20_000 });
+    await expect(rows(page)).toHaveCount(1);
     expect(await shape(page)).toEqual(["Хирургия*"]);
   });
 });

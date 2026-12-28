@@ -70,6 +70,19 @@ strongest-first, and never read in reverse. An own direction cannot be
 re-labelled adjacent. «Другое» returns the explicit general-selection statement
 under `mode: general`, never an empty `targeted` answer.
 
+`TargetingService.adjacentSpecialties()` names the specialties adjacent to a
+resolved one (018 EARS-8): those linked to its adjacent directions, without
+itself and «Другое». The adjacent areas of a feed and the «Моя и смежные» scope
+both ask it.
+
+**Events are targeted by specialty or by direction** (019 EARS-3, #2612). A scope
+is `EventTargeting { directionIds, specialtyIds }`, and `eventIsTargeted`
+(`events/event-targeting.ts`) is its one SQL restriction: an active
+`event_specialties` link or an active `event_directions` link. The feed, the
+month grid and counts, the live strip, the 018 events block and the LD-9 check
+use it; `partitionEventSignUps` (020 EARS-3) splits colleagues by the same rule.
+The response's `targeting` reports the directions only.
+
 ## 019 doctor events feed and month grid
 
 `GET /v1/storefront/doctor/events` (EARS-3, #1518) and
@@ -157,7 +170,7 @@ search (019 «Amendment — 2026-10-13», #2907), and `DOCTOR_ROUTES`.
 - **It exists because the feed cannot carry it.** An эфир that started before the
   rendered horizon is excluded by the feed's lower bound, so a doctor arriving
   mid-эфир would see only what is still to come. `EventsRepository.findLiveRows`
-  applies the feed's OWN targeting subquery (`eventsOnActiveDirections`) with the
+  applies the feed's OWN targeting restriction (`eventIsTargeted`) with the
   horizon dropped and the lifecycle narrowed to `state = 'live'` — a projection
   of the same selection, never a second one, and never `startsAt + durationMin`
   compared to the clock.

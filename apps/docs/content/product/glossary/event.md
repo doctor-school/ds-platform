@@ -11,7 +11,7 @@ lang: en
 An **event** is the webinar aggregate at the centre of the Webinars epic — one
 authored entity that carries everything a broadcast needs: `title`, `school`
 (series), a canonical `startsAt` instant, `durationMin`, `description`,
-`speakers[]`, target `specialties[]`, backing `partners[]` / sponsor, an optional
+`speakers[]`, target specialties (links to the Минздрав book for the audience `doctors`), backing `partners[]` / sponsor, an optional
 program **PDF**, its **stream config**, and its single **event lifecycle state**.
 In wave 1 an event is a single webinar broadcast — congresses, offline events,
 and paid tiers are out of the epic (004/007 Scope → Out of scope).

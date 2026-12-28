@@ -625,6 +625,33 @@ describe("#2063 golden dataset", () => {
     ).toHaveLength(1);
   });
 
+  it("#2612: an event for doctors names its specialties by links with one primary and holds no text; an event for experts has no link", () => {
+    const linksOf = (id: string) =>
+      dataset.eventSpecialties.filter((link) => link.eventId === id);
+    for (const event of dataset.events) {
+      const links = linksOf(event.id as string);
+      if (event.audience === "experts") {
+        expect(links, event.slug).toEqual([]);
+        continue;
+      }
+      expect(event.specialties, event.slug).toEqual([]);
+      expect(links.length, event.slug).toBeGreaterThan(0);
+      expect(links.filter((link) => link.isPrimary)).toHaveLength(1);
+      expect(links.map((link) => link.position)).toEqual(links.map((_, i) => i));
+      const names = links.map((link) => link.specialtyName);
+      expect(new Set(names).size, event.slug).toBe(names.length);
+    }
+    expect(goldenSpecialtyIssues(dataset.eventSpecialties)).toEqual([]);
+    const ids = dataset.eventSpecialties.map((link) => link.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("#2612: the two specialties left without events on purpose are on no event by link either (#2836, #2871)", () => {
+    const named = dataset.eventSpecialties.map((link) => link.specialtyName);
+    expect(named).not.toContain(GOLDEN_EMPTY_SPECIALTY);
+    expect(named).not.toContain(GOLDEN_EMPTY_SCOPE_SPECIALTY);
+  });
+
   it("#2618: no event lists the same specialty twice — the card would render the chip twice", () => {
     const repeated = dataset.events
       .filter((e) => {

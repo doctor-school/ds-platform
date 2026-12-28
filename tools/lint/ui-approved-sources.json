@@ -995,6 +995,7 @@
         "apps/admin/components/event-form.tsx",
         "apps/admin/components/event-audience-groups-field.tsx",
         "apps/admin/components/event-specialties-field.tsx",
+        "apps/admin/components/specialty-combobox.tsx",
         "apps/admin/app/providers.tsx",
         "apps/admin/messages/ru.json"
       ],

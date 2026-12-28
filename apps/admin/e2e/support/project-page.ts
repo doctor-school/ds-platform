@@ -69,6 +69,8 @@ export interface SeedLedger {
   run: string;
   projects: string[];
   organisations: string[];
+  /** 032 EARS-3 — the roles the run added to «Роли организаций». */
+  organisationRoles: string[];
   experts: string[];
   /** 012 EARS-13 — the events {@link seedSpeakerEvent} wrote. */
   events: string[];
@@ -86,6 +88,7 @@ export function newLedger(tag: string): SeedLedger {
     run: `${tag}-${Date.now().toString(36)}`,
     projects: [],
     organisations: [],
+    organisationRoles: [],
     experts: [],
     events: [],
     directions: [],
@@ -504,6 +507,9 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
     );
     await c.query("DELETE FROM organisations WHERE id = ANY($1)", [
       ledger.organisations,
+    ]);
+    await c.query("DELETE FROM organisation_roles WHERE id = ANY($1)", [
+      ledger.organisationRoles,
     ]);
     await c.query("DELETE FROM materials WHERE expert_id = ANY($1)", [
       ledger.experts,

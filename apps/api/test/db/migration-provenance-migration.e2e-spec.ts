@@ -63,6 +63,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await c.query(`DROP TABLE "value_crosswalk"`);
       await c.query(`DROP TABLE "merge_log"`);
       await c.query(`DROP TABLE "migration_crosswalk"`);
+      // #4610 — the people of a programme carry the same source key.
+      await c.query(
+        `DROP TABLE "programme_section_moderators", "programme_talk_speakers"`,
+      );
       for (const type of [
         "migration_source_system",
         "merge_log_entity",

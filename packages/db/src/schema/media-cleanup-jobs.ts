@@ -46,8 +46,8 @@ export const mediaCleanupKind = pgEnum("media_cleanup_kind", [
  * Which entity kind owned the released reference: the taxonomy kinds, plus the
  * 048 material whose cover rides the same media pipeline, the 048 feed
  * entry whose network-post preview copy is replaced (EARS-29, #3994), the
- * 024 learning step whose video / download file does, and the 014 recording
- * whose poster file does (#4606).
+ * 024 learning step whose video / download file does, the 014 recording whose
+ * poster file does (#4606), and the event whose programme file does (#4610).
  */
 export const mediaEntityKind = pgEnum("media_entity_kind", [
   "project",
@@ -58,6 +58,7 @@ export const mediaEntityKind = pgEnum("media_entity_kind", [
   "learning_step",
   "learning_question",
   "event_recording",
+  "event",
 ]);
 
 /** The kind-specific media slot the reference occupied. */

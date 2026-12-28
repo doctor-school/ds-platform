@@ -29,6 +29,7 @@ import { RAZDEL_I_NAMES } from "../specialties-minzdrav.data.js";
 import { specialtyCodeFromName } from "../specialty-code.js";
 import * as schema from "../../schema/index.js";
 import { SEED_ORGANISATION_ROLES } from "../../schema/taxonomy.js";
+import type { NewStoredFile } from "../../schema/files.js";
 import {
   buildGoldenDataset,
   GOLDEN_CONSENT_PURPOSES,
@@ -206,6 +207,38 @@ const fileRows = await (async () => {
   const dataset = buildGoldenDataset(now, subjects);
   return goldenFileRows(dataset, await buildGoldenMediaPlan(dataset));
 })();
+
+/**
+ * #4610 — the files rows for the plan of a dataset at another pin: which events
+ * publish a programme moves with it. The plan reads only the keys, so the bytes
+ * are not rendered.
+ */
+const fileRowsOf = (dataset: GoldenDataset): NewStoredFile[] => {
+  const known = new Set(fileRows.map((row) => row.storageKey));
+  return [
+    ...fileRows,
+    ...dataset.events.flatMap(({ programPdfKey: storageKey }) =>
+      storageKey && !known.has(storageKey)
+        ? {
+            storageKey,
+            kind: "programme_file" as const,
+            mimeType: "application/pdf",
+          }
+        : [],
+    ),
+  ];
+};
+
+const planOf = (at: Date, context: GoldenPointsContext) => {
+  const dataset = buildGoldenDataset(at, subjects);
+  return buildGoldenSeedPlan(
+    dataset,
+    specialtyIdByName,
+    learningPresetByName,
+    context,
+    fileRowsOf(dataset),
+  );
+};
 
 describe("#2063 golden «now» pin", () => {
   it("#2212: falls back to the seed run time when nothing pins it", () => {
@@ -827,22 +860,10 @@ describe("#2212 a re-run rewrites the dates", () => {
   });
 
   const eventsStep = (at: Date) =>
-    buildGoldenSeedPlan(
-      buildGoldenDataset(at, subjects),
-      specialtyIdByName,
-      learningPresetByName,
-      pointsContext,
-      fileRows,
-    ).find((s) => s.name === "events")!;
+    planOf(at, pointsContext).find((s) => s.name === "events")!;
 
   const stepNamed = (name: string, at: Date) =>
-    buildGoldenSeedPlan(
-      buildGoldenDataset(at, subjects),
-      specialtyIdByName,
-      learningPresetByName,
-      pointsContext,
-      fileRows,
-    ).find((s) => s.name === name)!;
+    planOf(at, pointsContext).find((s) => s.name === name)!;
 
   it("#2212: the events upsert refreshes every date-bearing column", () => {
     const step = eventsStep(now);
@@ -3095,11 +3116,14 @@ describe("#2213 golden volume content and media", () => {
     }
   });
 
-  it("#4606: describes every portrait and logo object in one files row", () => {
+  it("#4606, #4610: describes every portrait, logo and programme object in one files row", () => {
     const rows = goldenFileRows(dataset, plan);
     const owners = [
       ...dataset.experts.map((e) => [e.photoKey, "expert_photo"] as const),
       ...dataset.partners.map((p) => [p.logoKey, "logo"] as const),
+      ...dataset.events.map(
+        (e) => [e.programPdfKey, "programme_file"] as const,
+      ),
     ].filter(([key]) => Boolean(key));
     expect(rows.map((r) => [r.storageKey, r.kind])).toEqual(owners);
     expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
@@ -3134,7 +3158,7 @@ describe("#2213 golden volume content and media", () => {
         .map((e) => e.photoKey)
         .filter((key): key is string => Boolean(key)),
       ...dataset.events
-        .map((e) => e.programPdfRef)
+        .map((e) => e.programPdfKey)
         .filter((key): key is string => Boolean(key)),
       ...dataset.partners
         .map((p) => p.logoKey)
@@ -3225,18 +3249,18 @@ describe("#2213 golden volume content and media", () => {
     for (const event of volumeEvents) {
       const index = Number.parseInt((event.id as string).slice(-12), 16) - 1000;
       const expected = hasProgramme(event.state as string, index);
-      expect(Boolean(event.programPdfRef), `${String(event.slug)}`).toBe(
+      expect(Boolean(event.programPdfKey), `${String(event.slug)}`).toBe(
         expected,
       );
       if (expected) {
-        expect(event.programPdfRef).toBe(eventProgrammeKey(1000 + index));
+        expect(event.programPdfKey).toBe(eventProgrammeKey(1000 + index));
         withProgramme += 1;
       } else if (event.state === "published") {
         upcomingWithout += 1;
       }
       // A draft or hidden эфир publishes nothing at all.
       if (event.state === "draft" || event.state === "hidden") {
-        expect(event.programPdfRef).toBeUndefined();
+        expect(event.programPdfKey).toBeUndefined();
       }
     }
     expect(withProgramme).toBeGreaterThanOrEqual(30);
@@ -3272,7 +3296,7 @@ describe("#2213 golden volume content and media", () => {
         .filter(
           (link) =>
             (link.eventId as string) ===
-            (volumeEvents.find((e) => e.programPdfRef)?.id as string),
+            (volumeEvents.find((e) => e.programPdfKey)?.id as string),
         )
         .map((link) => {
           const expert = expertById.get(link.expertId as string)!;
@@ -4172,6 +4196,8 @@ describe("#4172 golden volume covers the schema", () => {
       "old-platform merge-candidate register (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
     value_crosswalk:
       "old-platform value matching (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
+    event_photos:
+      "the photo reports of the old platform's offline events (ADR-0016 §2.21), written only by the old-events import (#4612); no screen reads them",
     event_role_grants:
       "an authorization binding read only by the access check; no list screen ships (#2378) — the stage committee grant is the named one",
     // 025 holds: a price on a golden event changes its registration on every
@@ -4245,6 +4271,48 @@ describe("#4172 golden volume covers the schema", () => {
     for (const [name, reason] of Object.entries(EXEMPT)) {
       expect(reason.trim(), name).not.toBe("");
     }
+  });
+});
+
+describe("#4610 golden event programme", () => {
+  const { events, eventExperts, eventProgramme } = buildGoldenDataset(
+    now,
+    subjects,
+  );
+
+  it("links every event with a programme PDF to its file, at the first position", () => {
+    const withPdf = events.filter((e) => e.programPdfKey);
+    const plan = planOf(now, pointsContext);
+    const links = plan.find((s) => s.name === "event_programme_files")!.rows;
+    expect(links.map((l) => [l.eventId, l.position])).toEqual(
+      withPdf.map((e) => [e.id, 1]),
+    );
+    const written = plan.find((s) => s.name === "events")!.rows;
+    expect(written.some((row) => "programPdfKey" in row)).toBe(false);
+  });
+
+  it("gives one event a day of sections and talks with its own experts and one unmatched speaker", () => {
+    const [day, ...others] = eventProgramme.programmeDays;
+    expect(others).toEqual([]);
+    const own = new Set(
+      eventExperts
+        .filter((l) => l.eventId === day!.eventId)
+        .map((l) => l.expertId),
+    );
+    const people = [
+      ...eventProgramme.programmeSectionModerators,
+      ...eventProgramme.programmeTalkSpeakers,
+    ];
+    const matched = people.filter((p) => p.expertId);
+    expect(matched.every((p) => own.has(p.expertId!))).toBe(true);
+    expect(people.filter((p) => !p.expertId)).toEqual([
+      expect.objectContaining({
+        sourceSystem: "bubble",
+        sourceName: "Соловьёва Марина Аркадьевна",
+      }),
+    ]);
+    expect(eventProgramme.programmeSections.length).toBeGreaterThan(1);
+    expect(eventProgramme.programmeTalks.length).toBeGreaterThan(2);
   });
 });
 
@@ -5052,14 +5120,7 @@ describe("#4172 golden attention-points ledger", () => {
     plan: ReturnType<typeof buildGoldenSeedPlan>,
     name: string,
   ) => plan.find((s) => s.name === name)!.rows;
-  const planAt = (at: Date, ctx: GoldenPointsContext) =>
-    buildGoldenSeedPlan(
-      buildGoldenDataset(at, subjects),
-      specialtyIdByName,
-      learningPresetByName,
-      ctx,
-      fileRows,
-    );
+  const planAt = (at: Date, ctx: GoldenPointsContext) => planOf(at, ctx);
   const plan = planAt(now, pointsContext);
   const postings = stepRows(plan, "points_postings");
 

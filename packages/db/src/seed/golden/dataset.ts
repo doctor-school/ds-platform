@@ -88,6 +88,10 @@ import {
   buildGoldenPointsLedger,
   type GoldenPointsLedger,
 } from "./points-ledger.js";
+import {
+  buildGoldenEventProgramme,
+  type GoldenEventProgramme,
+} from "./event-programme.js";
 import type { GoldenSubjectMap } from "./idp.js";
 import { GOLDEN_IDP_ACCOUNTS } from "./idp.js";
 import {
@@ -98,6 +102,7 @@ import {
 } from "./now.js";
 import {
   expertPhotoKey,
+  type GoldenEventRow,
   type GoldenExpertRow,
   type GoldenPartnerRow,
 } from "./programme.js";
@@ -155,7 +160,7 @@ export interface GoldenDataset {
   users: NewUser[];
   experts: GoldenExpertRow[];
   projects: NewProject[];
-  events: NewEvent[];
+  events: GoldenEventRow[];
   /** 024 EARS-63 (#4880) — the marks of the replaced events, and no other ledger row. */
   replacementMarks: ReturnType<typeof buildGoldenReplacementMarks>;
   streamConfig: NewStreamConfigRow[];
@@ -234,6 +239,8 @@ export interface GoldenDataset {
   eventPollOptions: GoldenEventPollsVolume["eventPollOptions"];
   eventPollVotes: GoldenEventPollsVolume["eventPollVotes"];
   eventPollVoteOptions: GoldenEventPollsVolume["eventPollVoteOptions"];
+  /** ADR-0016 design §2.18 (#4610) — the programme of the upcoming volume congress. */
+  eventProgramme: GoldenEventProgramme;
 }
 
 /** Raised when the dataset itself is inconsistent — a fixture defect, not a run defect. */
@@ -483,7 +490,7 @@ export function buildGoldenDataset(
     ...partnerPage.projects,
   ];
 
-  const events: NewEvent[] = [
+  const events: GoldenEventRow[] = [
     baseEvent({
       id: golden.events.draft.id,
       slug: golden.events.draft.slug,
@@ -1122,6 +1129,7 @@ export function buildGoldenDataset(
       ...volume.users,
       ...learners.users,
     ]),
+    eventProgramme: buildGoldenEventProgramme(events, eventExperts),
     eventPolls: polls.eventPolls,
     eventPollOptions: polls.eventPollOptions,
     eventPollVotes: polls.eventPollVotes,

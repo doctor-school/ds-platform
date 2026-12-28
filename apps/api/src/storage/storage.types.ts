@@ -1,12 +1,12 @@
 /**
  * Object-storage port (007 — the program-PDF binary; ADR-0003). The event
- * aggregate holds only a reference (`program_pdf_ref`); the bytes live in
+ * aggregate only links to a `files` row with the key; the bytes live in
  * Timeweb Object Storage (prod) / MinIO (dev stand). The port is the seam the
  * S3 adapter (storage.s3.ts) and the in-memory fake (storage.fake.ts) implement,
  * so the domain never imports the AWS SDK directly.
  */
 export interface PutObjectInput {
-  /** Storage key (the value stored on the aggregate as `program_pdf_ref`). */
+  /** Storage key (`files.storage_key` of the row that describes the object). */
   key: string;
   body: Buffer;
   contentType: string;
@@ -122,9 +122,9 @@ export interface ObjectStorage {
    */
   getBytes(key: string): Promise<Buffer | null>;
   /**
-   * Delete a stored object (GC of a superseded program PDF, #627). Rejects on
-   * a storage failure — the caller owns the best-effort policy (log the orphan,
-   * never fail the supersede); deleting an absent key is not an error.
+   * Delete a stored object. Rejects on a storage failure — the caller decides:
+   * the cleanup worker keeps its job and retries, the undo of a refused event
+   * copy logs the orphan. Deleting an absent key is not an error.
    */
   delete(key: string): Promise<void>;
   /**

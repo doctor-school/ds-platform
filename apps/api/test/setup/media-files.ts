@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
 import type { StoredFile } from "@ds/db";
+import type { ObjectStorage } from "../../src/storage/index.js";
+import type { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
 
 /**
  * The id of the `files` row of `key`, for a fixture that links a picture with
@@ -57,4 +59,18 @@ export async function linkedKeys(
     `SELECT f.storage_key AS key FROM ${table} o JOIN files f ON f.id = o.${column}`,
   );
   return rows.map((row) => row.key);
+}
+
+/**
+ * Run the cleanup worker until the object is gone. A batch is bounded and the
+ * test database may hold the due jobs of other suites.
+ */
+export async function sweepUntilGone(
+  cleanup: MediaCleanupService,
+  storage: ObjectStorage,
+  key: string,
+): Promise<void> {
+  for (let i = 0; i < 20 && (await storage.exists(key)); i += 1)
+    await cleanup.runDueJobs(100);
+  if (await storage.exists(key)) throw new Error(`${key} was not cleaned up`);
 }

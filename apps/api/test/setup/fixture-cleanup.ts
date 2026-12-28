@@ -48,6 +48,9 @@ const EVENT_CHILDREN = [
   // ADR-0016 design §2.17 (#4609) — the event↔partner relationship, FK
   // `ON DELETE RESTRICT` like its siblings; a copied event carries these links.
   "event_organisations",
+  // ADR-0016 design §2.18, §2.21 (#4610) — the file links; the file rows stay.
+  "event_programme_files",
+  "event_photos",
   // 052 (#5025) — the options and votes of a poll go before it, see below.
   "event_polls",
 ] as const;

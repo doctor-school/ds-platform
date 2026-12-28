@@ -23,6 +23,14 @@ import {
   eventPollVoteOptions,
   eventPollVotes,
 } from "../../schema/event-polls.js";
+import {
+  eventProgrammeFiles,
+  programmeDays,
+  programmeSectionModerators,
+  programmeSections,
+  programmeTalks,
+  programmeTalkSpeakers,
+} from "../../schema/event-programme.js";
 import { events, streamConfig } from "../../schema/events.js";
 import {
   feedEntries,
@@ -91,6 +99,7 @@ import {
   type GoldenPointsContext,
   resolveGoldenPointsRows,
 } from "./points-ledger.js";
+import { goldenEventProgrammeFiles } from "./event-programme.js";
 import { GOLDEN_GROUP, SEED_EVENT_KINDS } from "./ids.js";
 import type {
   GoldenDataset,
@@ -276,6 +285,13 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "event_poll_options",
   "event_poll_votes",
   "event_poll_vote_options",
+  // ADR-0016 design §2.18 (#4610) — after the events, the files and the experts.
+  "event_programme_files",
+  "programme_days",
+  "programme_sections",
+  "programme_talks",
+  "programme_section_moderators",
+  "programme_talk_speakers",
 ]);
 
 /**
@@ -453,7 +469,12 @@ export function buildGoldenSeedPlan(
       dataset.organisationRoleAssignments,
       ["organisationId", "roleId"],
     ),
-    step("events", events, dataset.events, ["id"]),
+    step(
+      "events",
+      events,
+      dataset.events.map(({ programPdfKey: _, ...row }) => row),
+      ["id"],
+    ),
     // The ledger is append-only and partitioned by `created_at`, which its
     // key carries: the row's instant is fixed, so a re-run meets it.
     step(
@@ -783,6 +804,49 @@ export function buildGoldenSeedPlan(
       eventPollVoteOptions,
       dataset.eventPollVoteOptions,
       ["voteId", "optionId"],
+    ),
+    // Which events publish a programme moves with the pin, so a re-run replaces the
+    // links. One that the migration of #4610 made has an id of its own: it is found by its
+    // place and takes the golden id.
+    step(
+      "event_programme_files",
+      eventProgrammeFiles,
+      goldenEventProgrammeFiles(dataset.events).map(({ fileKey, ...row }) => ({
+        ...row,
+        fileId: fileIdOf(fileKey),
+      })),
+      ["eventId", "position"],
+      { replacesVolumeNamespace: GOLDEN_GROUP.eventProgrammeFiles },
+    ),
+    step(
+      "programme_days",
+      programmeDays,
+      dataset.eventProgramme.programmeDays,
+      ["id"],
+    ),
+    step(
+      "programme_sections",
+      programmeSections,
+      dataset.eventProgramme.programmeSections,
+      ["id"],
+    ),
+    step(
+      "programme_talks",
+      programmeTalks,
+      dataset.eventProgramme.programmeTalks,
+      ["id"],
+    ),
+    step(
+      "programme_section_moderators",
+      programmeSectionModerators,
+      dataset.eventProgramme.programmeSectionModerators,
+      ["id"],
+    ),
+    step(
+      "programme_talk_speakers",
+      programmeTalkSpeakers,
+      dataset.eventProgramme.programmeTalkSpeakers,
+      ["id"],
     ),
   ];
 

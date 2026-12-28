@@ -840,7 +840,7 @@ the tmpfs `restore.env`.
 The api keeps every user upload in the Timeweb bucket `ds-prod-uploads`
 (`twc_s3_bucket.uploads`, `infra/deploy/terraform/s3.tf`): program PDFs of events,
 material covers and images, learning media and Telegram link previews. The database
-holds only their object keys (e.g. `programPdfRef` of an event, the materials' and
+holds only their object keys (`files.storage_key` of program PDFs and pictures, the materials' and
 learning media's object references). The bucket is not in pgBackRest and not in the
 recovery bundle; its versioning is off, so a deleted or overwritten object has no
 previous version in it; the offsite copy below holds them.

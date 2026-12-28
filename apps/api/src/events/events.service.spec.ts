@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { EventRegistrantNotices } from "./event-registrant-notices.js";
 import type { EventPollsService } from "../event-polls/event-polls.service.js";
 import { Logger } from "@nestjs/common";
@@ -9,22 +10,21 @@ import type {
   StorageProbeResult,
   StoredObject,
 } from "../storage/index.js";
-import type { EventsRepository, EventAggregate } from "./events.repository.js";
+import type {
+  EventAggregate,
+  EventsRepository,
+  ProgramPdf,
+  ProgramPdfUpload,
+} from "./events.repository.js";
 import type { SpeakerProjectionService } from "../taxonomy/speaker-projection.service.js";
 import type { RecordingsProjectionService } from "../recordings/recordings.projection.js";
 import type { PresencePublisher } from "../room/presence-publisher.service.js";
 import type { AttendanceFactsProducer } from "../room/attendance-facts.producer.js";
 import { EventsService, type UploadedPdf } from "./events.service.js";
 
-// 007 EARS-2 — GC-on-supersede (#627). When a program-PDF replacement commits
-// the reference swap, the superseded object key is deleted from object storage
-// (the bucket's steady state stays exactly the referenced set). The delete is
-// BEST-EFFORT and strictly AFTER the durable commit: a failed delete leaves a
-// rare, warn-logged orphan but never fails the upload, and a crash before the
-// commit never deletes a still-referenced object. The unit harness drives the
-// service against an in-memory storage/repo pair so the failure branch (a
-// throwing delete) is exercisable — the happy path against the real MinIO lives
-// in test/admin/edit-event.e2e-spec.ts.
+// The unit half of the 007 service: an in-memory storage and a repository double.
+// What a replacement leaves in the database and in the store (EARS-2, #627) lives in
+// test/admin/edit-event.e2e-spec.ts.
 
 const OLD_KEY = "events/programs/test-event-1a2b/1000-program.pdf";
 
@@ -35,7 +35,14 @@ const KIND = {
   title: "Вебинар",
 };
 
-function baseEvent(programPdfRef: string | null): Event {
+const OLD_PDF: ProgramPdf = {
+  storageKey: OLD_KEY,
+  mimeType: "application/pdf",
+  sizeBytes: 11,
+  checksum: "a".repeat(64),
+};
+
+function baseEvent(): Event {
   return {
     id: "11111111-1111-4111-8111-111111111111",
     slug: "test-event-1a2b",
@@ -49,7 +56,6 @@ function baseEvent(programPdfRef: string | null): Event {
     description: "",
     specialties: ["cardiology"],
     venue: null,
-    programPdfRef,
     state: "published",
     // 020 (#1764) — attendance mode + remaining offline seats. The fixture is a
     // plain online webinar with no seat limit, the shipped corpus's shape.
@@ -82,8 +88,11 @@ function baseEvent(programPdfRef: string | null): Event {
   };
 }
 
-function aggregate(event: Event): EventAggregate {
-  return { event, streamConfig: null };
+function aggregate(
+  event: Event,
+  programPdf: ProgramPdf | null = null,
+): EventAggregate {
+  return { event, streamConfig: null, programPdf };
 }
 
 /** In-memory storage recording call order; `delete` optionally throws. */
@@ -155,17 +164,13 @@ function repoStub(current: EventAggregate, ops: string[]) {
     updateEvent: vi.fn(
       (
         _id: string,
-        patch: { programPdfRef?: string | null },
+        _patch: unknown,
+        _actor: string | null,
+        programPdf?: ProgramPdfUpload,
       ): Promise<EventAggregate> => {
         ops.push("commit");
         return Promise.resolve(
-          aggregate({
-            ...current.event,
-            programPdfRef:
-              patch.programPdfRef !== undefined
-                ? patch.programPdfRef
-                : current.event.programPdfRef,
-          }),
+          aggregate(current.event, programPdf ?? current.programPdf),
         );
       },
     ),
@@ -244,81 +249,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("007 EARS-2 — superseded program-PDF GC (unit; #627)", () => {
-  it("EARS-2: a successful supersede deletes the superseded object key — strictly after the reference swap commits", async () => {
+describe("007 EARS-2 — program-PDF replacement (unit)", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+
+  it("EARS-2: a replacement is uploaded first and written with the size and checksum of its bytes; the service deletes no object itself", async () => {
     const storage = new RecordingStorage();
-    const repo = repoStub(aggregate(baseEvent(OLD_KEY)), storage.ops);
-    const svc = service(storage, repo);
+    const repo = repoStub(aggregate(baseEvent(), OLD_PDF), storage.ops);
 
-    const detail = await svc.update(
-      "11111111-1111-4111-8111-111111111111",
-      {},
-      replacementPdf,
-    );
+    const detail = await service(storage, repo).update(ID, {}, replacementPdf);
 
-    // The old key — and only the old key — was deleted.
-    expect(storage.deleted).toEqual([OLD_KEY]);
-    // …and only AFTER the reference swap durably committed (never before — a
-    // crash between delete and commit must not lose a still-referenced object).
-    const commitAt = storage.ops.indexOf("commit");
-    const deleteAt = storage.ops.indexOf(`delete:${OLD_KEY}`);
-    expect(commitAt).toBeGreaterThanOrEqual(0);
-    expect(deleteAt).toBeGreaterThan(commitAt);
-    // The new reference is what the detail serves.
-    expect(detail?.programPdfRef).not.toBe(OLD_KEY);
-    expect(detail?.programPdfRef).toContain("program-v2.pdf");
+    const upload = repo.updateEvent.mock.calls[0]![3]!;
+    expect(upload).toEqual({
+      storageKey: expect.stringContaining("program-v2.pdf"),
+      mimeType: "application/pdf",
+      sizeBytes: replacementPdf.body.length,
+      checksum: createHash("sha256").update(replacementPdf.body).digest("hex"),
+    });
+    expect(storage.ops).toEqual([`put:${upload.storageKey}`, "commit"]);
+    expect(detail?.programPdfRef).toBe(upload.storageKey);
   });
 
-  it("EARS-2: a failed superseded-object delete is best-effort — the edit still succeeds serving the new file, and the orphan key is warn-logged", async () => {
+  it("EARS-2: an edit without a file writes no file and answers the current one", async () => {
     const storage = new RecordingStorage();
-    storage.deleteError = new Error("minio: connection reset");
-    const repo = repoStub(aggregate(baseEvent(OLD_KEY)), storage.ops);
-    const svc = service(storage, repo);
-    const warn = vi
-      .spyOn(Logger.prototype, "warn")
-      .mockImplementation(() => undefined);
+    const repo = repoStub(aggregate(baseEvent(), OLD_PDF), storage.ops);
 
-    const detail = await svc.update(
-      "11111111-1111-4111-8111-111111111111",
-      {},
-      replacementPdf,
-    );
-
-    // The upload is NOT failed by the delete error: the swap stands.
-    expect(detail).not.toBeNull();
-    expect(detail?.programPdfRef).not.toBe(OLD_KEY);
-    expect(detail?.programPdfRef).toContain("program-v2.pdf");
-    // The orphan is surfaced as a structured warn carrying the orphan key.
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toContain(OLD_KEY);
-  });
-
-  it("EARS-2: no storage delete fires when the event had no prior PDF, nor when no replacement rides the request", async () => {
-    // No prior PDF: a replacement stores the first key — nothing to GC.
-    const noPrior = new RecordingStorage();
-    const svcA = service(
-      noPrior,
-      repoStub(aggregate(baseEvent(null)), noPrior.ops),
-    );
-    await svcA.update(
-      "11111111-1111-4111-8111-111111111111",
-      {},
-      replacementPdf,
-    );
-    expect(noPrior.deleted).toEqual([]);
-    expect(noPrior.ops.filter((o) => o.startsWith("delete:"))).toEqual([]);
-
-    // No replacement: a field-only edit leaves the stored object untouched.
-    const noPdf = new RecordingStorage();
-    const svcB = service(
-      noPdf,
-      repoStub(aggregate(baseEvent(OLD_KEY)), noPdf.ops),
-    );
-    await svcB.update("11111111-1111-4111-8111-111111111111", {
+    const detail = await service(storage, repo).update(ID, {
       title: "Обновлено",
     });
-    expect(noPdf.deleted).toEqual([]);
-    expect(noPdf.ops.filter((o) => o.startsWith("delete:"))).toEqual([]);
+
+    expect(repo.updateEvent.mock.calls[0]![3]).toBeUndefined();
+    expect(storage.ops).toEqual(["commit"]);
+    expect(detail?.programPdfRef).toBe(OLD_KEY);
   });
 });
 
@@ -329,11 +290,9 @@ describe("007 EARS-2 — superseded program-PDF GC (unit; #627)", () => {
 describe("007 EARS-1 — event slug from the title (unit; #2616)", () => {
   async function createdSlug(title: string): Promise<string> {
     const insert = vi.fn((row: Event) =>
-      Promise.resolve(
-        aggregate({ ...baseEvent(null), ...row, state: "draft" }),
-      ),
+      Promise.resolve(aggregate({ ...baseEvent(), ...row, state: "draft" })),
     );
-    const repo = { ...repoStub(aggregate(baseEvent(null)), []), insert };
+    const repo = { ...repoStub(aggregate(baseEvent()), []), insert };
     await service(new RecordingStorage(), repo).create({
       title,
       school: "Кардиология сегодня",
@@ -371,7 +330,7 @@ describe("025 EARS-9 — the event's end reports attendance (unit; #3845)", () =
 
   /** A `live` event whose `updateStateWithAudit` runs the fence, then commits or rolls back. */
   function endingRepo(ops: string[], rollback: boolean) {
-    const live = aggregate({ ...baseEvent(null), state: "live" });
+    const live = aggregate({ ...baseEvent(), state: "live" });
     const ended = aggregate({
       ...live.event,
       state: "ended",
@@ -448,15 +407,19 @@ describe("007 EARS-22 — CopyEvent program-PDF copy (unit; #4432)", () => {
   const SOURCE_ID = "11111111-1111-4111-8111-111111111111";
   const startsAt = "2027-03-04T16:30:00.000Z";
 
-  function copyRepo(storage: RecordingStorage, fail: Error | null) {
+  function copyRepo(
+    storage: RecordingStorage,
+    fail: Error | null,
+    source: ProgramPdf = OLD_PDF,
+  ) {
     return {
-      findById: vi.fn(() => Promise.resolve(aggregate(baseEvent(OLD_KEY)))),
+      findById: vi.fn(() => Promise.resolve(aggregate(baseEvent(), source))),
       findKinds: vi.fn(() => Promise.resolve(new Map([[KIND.id, KIND]]))),
-      insertCopy: vi.fn((row: Event) => {
+      insertCopy: vi.fn((row: Event, programPdf: ProgramPdfUpload | null) => {
         storage.ops.push("insert");
         if (fail) return Promise.reject(fail);
         return Promise.resolve(
-          aggregate({ ...baseEvent(row.programPdfRef), ...row } as Event),
+          aggregate({ ...baseEvent(), ...row }, programPdf),
         );
       }),
     };
@@ -473,6 +436,27 @@ describe("007 EARS-22 — CopyEvent program-PDF copy (unit; #4432)", () => {
       "insert",
     ]);
     expect(storage.deleted).toEqual([]);
+  });
+
+  it("4610: the copy describes its own object: as the source does, or from the bytes when the source was never read", async () => {
+    const storage = new RecordingStorage();
+    const described = copyRepo(storage, null);
+    await service(storage, described).copy(SOURCE_ID, { startsAt }, null);
+    const { storageKey: _, ...known } = OLD_PDF;
+    expect(described.insertCopy.mock.calls[0]![1]).toMatchObject(known);
+
+    const bytes = Buffer.from("%PDF-1.4\n%%EOF");
+    vi.spyOn(storage, "getBytes").mockResolvedValue(bytes);
+    const unread = copyRepo(storage, null, {
+      ...OLD_PDF,
+      sizeBytes: null,
+      checksum: null,
+    });
+    await service(storage, unread).copy(SOURCE_ID, { startsAt }, null);
+    expect(unread.insertCopy.mock.calls[0]![1]).toMatchObject({
+      sizeBytes: bytes.length,
+      checksum: createHash("sha256").update(bytes).digest("hex"),
+    });
   });
 
   it("007 EARS-22: a refused insert deletes the copied object best-effort; a failed delete is warn-logged with the orphan key and the refusal still surfaces", async () => {

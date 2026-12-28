@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Test, type TestingModule } from "@nestjs/testing";
 import {
   FastifyAdapter,
@@ -390,6 +390,21 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(body.programPdfRef).not.toBe(source.programPdfRef);
       expect(await storage.getBytes(body.programPdfRef!)).toEqual(pdfBytes);
       expect(await storage.exists(source.programPdfRef!)).toBe(true);
+      // 4610 — and a files row of its own: neither event can lose the other's file.
+      const { rows: pdfs } = await pool.query(
+        `SELECT l.event_id, f.storage_key, f.size_bytes, f.checksum
+           FROM event_programme_files l JOIN files f ON f.id = l.file_id
+          WHERE l.event_id = ANY($1) ORDER BY l.event_id = $2 DESC`,
+        [[source.id, body.id], source.id],
+      );
+      const bytes = {
+        size_bytes: String(pdfBytes.length),
+        checksum: createHash("sha256").update(pdfBytes).digest("hex"),
+      };
+      expect(pdfs).toEqual([
+        { event_id: source.id, storage_key: source.programPdfRef, ...bytes },
+        { event_id: body.id, storage_key: body.programPdfRef, ...bytes },
+      ]);
 
       // Only the active links, the experts in their order with their roles.
       const experts = await pool.query<{

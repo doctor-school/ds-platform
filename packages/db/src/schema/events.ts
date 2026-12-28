@@ -22,9 +22,8 @@ import { eventKinds } from "./taxonomy.js";
 
 // 007 — the event-admin aggregate (the authoring vertical's write model, design
 // §3; ADR-0003 Data Layer). 007 owns this write model; 004/005/006 read
-// projections of it. The program-PDF *binary* lives in object storage (Timeweb /
-// MinIO on the dev stand) — only its storage key (`program_pdf_ref`) is on the
-// row, never the bytes.
+// projections of it. The programme PDF is a `files` row linked through
+// `event_programme_files` (`event-programme.ts`).
 //
 // #1278 — all three tables here are RETAINED, soft-removable rows (ADR-0003
 // design §3.6): `record_status` + `deleted_at` express removal, the child FKs to
@@ -118,8 +117,6 @@ export const events = pgTable(
      * and refuses a congress sign-up whose event has none (#2517).
      */
     venue: text("venue"),
-    /** Object-storage key for the current program PDF; null until one is uploaded. */
-    programPdfRef: text("program_pdf_ref"),
     state: eventLifecycleState("state").notNull().default("draft"),
     /**
      * 014 EARS-23 (#1741) — the immutable lifecycle discriminator

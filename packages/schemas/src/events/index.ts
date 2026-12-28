@@ -8,6 +8,7 @@ export * from "./participation.schema.js";
 export * from "./event-time.js";
 export * from "./events.schema.js";
 export * from "./event-polls.schema.js";
+export * from "./event-programme.schema.js";
 export * from "./public-listing.schema.js";
 export * from "./public-page.schema.js";
 export * from "./registration.schema.js";

@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { Test, type TestingModule } from "@nestjs/testing";
 import {
   FastifyAdapter,
@@ -5,13 +6,23 @@ import {
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
 import multipart from "@fastify/multipart";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { OBJECT_STORAGE, type ObjectStorage } from "../../src/storage/index.js";
+import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
+import { mediaFile, sweepUntilGone } from "../setup/media-files.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 import { authHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
@@ -42,6 +53,7 @@ describe.skipIf(
   let app: NestFastifyApplication;
   let pool: pg.Pool;
   let storage: ObjectStorage;
+  let cleanup: MediaCleanupService;
   const fake = new FakeIdpClient();
   const password = "Aa1!ufficiently-long-pw";
   const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -231,6 +243,7 @@ describe.skipIf(
     await app.getHttpAdapter().getInstance().ready();
     pool = app.get<pg.Pool>(DRIZZLE_POOL);
     storage = app.get<ObjectStorage>(OBJECT_STORAGE);
+    cleanup = app.get(MediaCleanupService);
   });
 
   afterEach(async () => {
@@ -400,8 +413,9 @@ describe.skipIf(
     const newRef = (res.json() as Record<string, unknown>)
       .programPdfRef as string;
 
-    // GC-on-supersede (#627): the superseded object is deleted from the real
-    // bucket once the reference swap commits — orphans do not accumulate.
+    // GC-on-supersede (#627): the swap's transaction leaves a cleanup job, and
+    // its worker deletes the superseded object from the real bucket.
+    await sweepUntilGone(cleanup, storage, oldRef);
     expect(await storage.exists(oldRef)).toBe(false);
     expect(await storage.getBytes(oldRef)).toBeNull();
     // The current object is intact and is what the 004 page serves.
@@ -414,6 +428,122 @@ describe.skipIf(
     expect((pub.json() as Record<string, unknown>).programPdfUrl).toContain(
       newRef,
     );
+  });
+
+  it("007 EARS-2: a refused delete of the superseded object never fails the edit, and a later run of the cleanup worker deletes it", async () => {
+    const cookie = await session(uniqueEmail("admin"), "platform_admin");
+    const created = await createEvent(cookie);
+    const oldRef = created.programPdfRef as string;
+    const refusal = vi
+      .spyOn(storage, "delete")
+      .mockRejectedValue(new Error("object storage refuses"));
+    try {
+      const replace = multipartBody(
+        { payload: JSON.stringify({}) },
+        {
+          field: "programPdf",
+          filename: "program-v2.pdf",
+          contentType: "application/pdf",
+          body: pdfV2,
+        },
+      );
+      const res = await app.inject({
+        method: "PATCH",
+        url: `/v1/admin/events/${created.id as string}`,
+        headers: admHeaders(cookie, replace.contentType),
+        payload: replace.body,
+      });
+      expect(res.statusCode).toBe(200);
+      await cleanup.runDueJobs(100);
+      expect(refusal).toHaveBeenCalledWith(oldRef);
+      expect(await storage.exists(oldRef)).toBe(true);
+    } finally {
+      refusal.mockRestore();
+    }
+    await sweepUntilGone(cleanup, storage, oldRef);
+  });
+
+  it("4610: an event with two programme files answers the first; a replacement takes the first file's place, its row and object go, the second stays", async () => {
+    const cookie = await session(uniqueEmail("admin"), "platform_admin");
+    const created = await createEvent(cookie);
+    const id = created.id as string;
+    const firstRef = created.programPdfRef as string;
+    const describe = (bytes: Buffer) => ({
+      kind: "programme_file",
+      mimeType: "application/pdf",
+      sizeBytes: String(bytes.length),
+      checksum: createHash("sha256").update(bytes).digest("hex"),
+    });
+    const filesOfEvent = async () =>
+      (
+        await pool.query(
+          `SELECT f.storage_key AS key, l.title, l.position, f.kind::text,
+                  f.mime_type AS "mimeType", f.size_bytes AS "sizeBytes", f.checksum
+             FROM event_programme_files l JOIN files f ON f.id = l.file_id
+            WHERE l.event_id = $1 ORDER BY l.position`,
+          [id],
+        )
+      ).rows;
+    expect(await filesOfEvent()).toEqual([
+      { key: firstRef, title: null, position: 1, ...describe(pdfV1) },
+    ]);
+
+    const secondKey = `events/programs/m-4610-${randomUUID()}.pdf`;
+    await storage.put({
+      key: secondKey,
+      body: pdfV1,
+      contentType: "application/pdf",
+    });
+    await pool.query(
+      `INSERT INTO event_programme_files (event_id, file_id, title, position)
+       VALUES ($1, $2, 'Программа второго дня', 2)`,
+      [id, await mediaFile(pool, "programme_file", secondKey)],
+    );
+    const second = (await filesOfEvent())[1];
+    const read = await app.inject({
+      method: "GET",
+      url: `/v1/admin/events/${id}`,
+      headers: { ...device, ...authHeaders(cookie) },
+    });
+    expect(read.json()).toMatchObject({ programPdfRef: firstRef });
+
+    const replace = multipartBody(
+      { payload: JSON.stringify({}) },
+      {
+        field: "programPdf",
+        filename: "program-v2.pdf",
+        contentType: "application/pdf",
+        body: pdfV2,
+      },
+    );
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/v1/admin/events/${id}`,
+      headers: admHeaders(cookie, replace.contentType),
+      payload: replace.body,
+    });
+    expect(res.statusCode).toBe(200);
+    const newRef = (res.json() as { programPdfRef: string }).programPdfRef;
+    expect(newRef).not.toBe(firstRef);
+    expect(await filesOfEvent()).toEqual([
+      { key: newRef, title: null, position: 1, ...describe(pdfV2) },
+      second,
+    ]);
+    // The previous release reads the key after a rollback.
+    const { rows: events } = await pool.query(
+      "SELECT program_pdf_ref AS key FROM events WHERE id = $1",
+      [id],
+    );
+    expect(events).toEqual([{ key: newRef }]);
+
+    await sweepUntilGone(cleanup, storage, firstRef);
+    const { rows: left } = await pool.query(
+      "SELECT 1 FROM files WHERE storage_key = $1",
+      [firstRef],
+    );
+    expect(left).toEqual([]);
+    expect(await storage.getBytes(secondKey)).toEqual(pdfV1);
+    expect(await storage.getBytes(newRef)).toEqual(pdfV2);
   });
 
   it("007 EARS-12: «Скрыть число записавшихся» defaults ON on create (#3479), is set by create and update, survives an edit that omits it, and the detail read returns its state — never a registrant count", async () => {

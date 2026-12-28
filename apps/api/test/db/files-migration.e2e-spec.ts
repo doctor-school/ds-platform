@@ -66,6 +66,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `ALTER TABLE "experts" ADD CONSTRAINT "experts_content_removed_shape"
            CHECK ("content_removed_at" IS NULL OR ("status" = 'retired' AND "photo_ref" IS NULL))`,
       );
+      // 0116 links the programme files and the photos to `files`.
+      await c.query(`DROP TABLE "event_programme_files", "event_photos"`);
+      await c.query(`DROP FUNCTION "link_programme_file_of_key"() CASCADE`);
+      await c.query(`DROP FUNCTION "key_of_first_programme_file"() CASCADE`);
       await c.query(`DROP TABLE "files"`);
       await c.query(`DROP TYPE "file_kind"`);
     }

@@ -3,6 +3,8 @@ import { and, eq, inArray, not, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { DrizzleHandle, NewStoredFile } from "@ds/db";
 import {
+  eventPhotos,
+  eventProgrammeFiles,
   eventRecordings,
   experts,
   files,
@@ -27,6 +29,8 @@ export const FILE_LINKS: readonly AnyPgColumn[] = [
   organisations.logoFileId,
   projects.coverFileId,
   eventRecordings.posterFileId,
+  eventProgrammeFiles.fileId,
+  eventPhotos.fileId,
 ];
 
 /** The condition «some entity links to this file», for a query over `files`. */

@@ -9,6 +9,7 @@ import {
   eventPollVotes,
   eventRecordings,
   events,
+  eventProgrammeFiles,
   experts,
   files,
   learningCourses,
@@ -642,7 +643,7 @@ describe("golden seed project results (030 EARS-17)", () => {
       });
   }, 120_000);
 
-  it("4606: links every seeded portrait and logo to its file, also where the database already held the key, and a re-seed changes nothing", async () => {
+  it("4606, 4610: links every seeded portrait, logo and programme to its file, also where the database already held the key, and a re-seed changes nothing", async () => {
     await db
       .transaction(async (tx) => {
         // A row an earlier seed did not make: another id, other bytes.
@@ -678,6 +679,17 @@ describe("golden seed project results (030 EARS-17)", () => {
             .innerJoin(files, eq(files.id, organisations.logoFileId))
             .where(like(files.storageKey, "golden/%"))
             .orderBy(organisations.id),
+          programmes: await tx
+            .select({
+              id: eventProgrammeFiles.id,
+              key: files.storageKey,
+              fileId: eventProgrammeFiles.fileId,
+              file: files,
+            })
+            .from(eventProgrammeFiles)
+            .innerJoin(files, eq(files.id, eventProgrammeFiles.fileId))
+            .where(like(files.storageKey, "golden/%"))
+            .orderBy(eventProgrammeFiles.id),
         });
 
         await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
@@ -689,9 +701,13 @@ describe("golden seed project results (030 EARS-17)", () => {
         expect(seeded.logos).toHaveLength(
           dataset.partners.filter((p) => p.logoKey).length,
         );
+        expect(seeded.programmes).toHaveLength(
+          dataset.events.filter((e) => e.programPdfKey).length,
+        );
         for (const [rows, kind, mimeType] of [
           [seeded.portraits, "expert_photo", "image/webp"],
           [seeded.logos, "logo", "image/svg+xml"],
+          [seeded.programmes, "programme_file", "application/pdf"],
         ] as const) {
           for (const row of rows) {
             expect(row.file, row.key).toMatchObject({
@@ -707,6 +723,11 @@ describe("golden seed project results (030 EARS-17)", () => {
           seeded.portraits.find((row) => row.key === expertPhotoKey(1))?.fileId,
         ).toBe(existing);
 
+        // The link migration 0116 makes on a database that held the key.
+        await tx
+          .update(eventProgrammeFiles)
+          .set({ id: randomUUID() })
+          .where(eq(eventProgrammeFiles.id, seeded.programmes[0]!.id));
         await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
         expect(await links()).toEqual(seeded);
         throw rollback;

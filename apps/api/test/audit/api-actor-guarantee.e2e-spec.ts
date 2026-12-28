@@ -3,6 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDrizzle, events, users } from "@ds/db";
 import type { AuditSource } from "@ds/db";
 import { auditContextStore } from "../../src/audit/audit-context.js";
+import { FilesService } from "../../src/files/index.js";
+import { FakeObjectStorage } from "../../src/storage/index.js";
+import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
+import { MediaSlotRegistry } from "../../src/taxonomy/media/media-slot.registry.js";
 import { EventsRepository } from "../../src/events/events.repository.js";
 import { MeRepository } from "../../src/me/me.repository.js";
 import { RegistrationRepository } from "../../src/registration/registration.repository.js";
@@ -46,7 +50,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     beforeAll(() => {
       handle = createDrizzle(process.env.DATABASE_URL!, { max: 4 });
-      eventsRepo = new EventsRepository(handle.db);
+      const storage = new FakeObjectStorage();
+      eventsRepo = new EventsRepository(
+        handle.db,
+        new FilesService(handle.db, storage),
+        new MediaCleanupService(handle.db, storage, new MediaSlotRegistry()),
+      );
       meRepo = new MeRepository(handle.db);
       // 025 EARS-14 — the sign-up reports `registration.created` to the engine.
       const ledger = new PointsLedgerService(handle.db);
@@ -132,7 +141,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         endpoint: "POST /v1/admin/events (create)",
         source: "admin-ui",
         run: async () => {
-          const created = await eventsRepo.insert(eventValues(), []);
+          const created = await eventsRepo.insert(eventValues());
           return {
             table: "events",
             op: "insert",
@@ -141,6 +150,33 @@ describe.skipIf(!process.env.DATABASE_URL)(
           };
         },
       },
+      // 4610 — the link, and the old key its trigger writes on the event.
+      ...(["event_programme_files", "events"] as const).map(
+        (table): SweepCase => ({
+          endpoint: `POST /v1/admin/events (create with a PDF: ${table})`,
+          source: "admin-ui",
+          run: async () => {
+            const { event } = await eventsRepo.insert(eventValues(), {
+              storageKey: `audit-sweep/${randomUUID()}.pdf`,
+              mimeType: "application/pdf",
+              sizeBytes: 1,
+              checksum: "a".repeat(64),
+            });
+            if (table === "events")
+              return { table, op: "update", pkColumn: "id", pkValue: event.id };
+            const { rows } = await handle.pool.query<{ id: string }>(
+              "SELECT id FROM event_programme_files WHERE event_id = $1",
+              [event.id],
+            );
+            return {
+              table,
+              op: "insert",
+              pkColumn: "id",
+              pkValue: rows[0]!.id,
+            };
+          },
+        }),
+      ),
       {
         endpoint: "POST /v1/admin/events/:id/publish (transition)",
         source: "admin-ui",
@@ -231,7 +267,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     }
 
     it("010 EARS-5: a context-less write (seam bypassed, no store) surfaces as db-direct — a handler that skips the wrapper is caught by the trail", async () => {
-      const created = await eventsRepo.insert(eventValues(), []);
+      const created = await eventsRepo.insert(eventValues());
       const row = await trail("events", "insert", "id", created.event.id);
       expect(row).toBeDefined();
       expect(row!.metadata.source).toBe("db-direct");

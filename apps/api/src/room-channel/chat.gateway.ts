@@ -3,6 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type {
   RoomChatCredential,
   RoomChatMessage,
+  RoomPollResultsMessage,
   RoomPollStateMessage,
   RoomPresenceCountMessage,
 } from "@ds/schemas";
@@ -55,6 +56,8 @@ export function resolveRoomChatConfig(env: ApiEnv): RoomChatConfig | null {
     tokenTtlSeconds: env.CHAT_TOKEN_TTL_SECONDS,
   };
 }
+
+const POLL_RESULTS_TIMEOUT_MS = 5_000;
 
 /** base64url of a UTF-8 string / buffer, no padding (JWT segment encoding). */
 function base64url(input: string): string {
@@ -272,6 +275,21 @@ export class CentrifugoChatGateway {
   }
 
   /**
+   * 052 EARS-9 — the new results of a poll. Without history and with the same
+   * failure contract as {@link publishPollState}; bounded in time, because the
+   * next results wait for this message.
+   */
+  async publishPollResults(
+    eventId: string,
+    message: RoomPollResultsMessage,
+  ): Promise<void> {
+    await this.publishToChannel(this.channelForEvent(eventId), message, {
+      skipHistory: true,
+      timeoutMs: POLL_RESULTS_TIMEOUT_MS,
+    });
+  }
+
+  /**
    * The single Centrifugo HTTP-API publish primitive the chat fan-out, the
    * presence-count and the poll messages ride — one server-only `X-API-Key` POST, one error-mapping
    * contract (a transport failure or a Centrifugo error body both raise
@@ -279,8 +297,12 @@ export class CentrifugoChatGateway {
    */
   private async publishToChannel(
     channel: string,
-    data: RoomChatMessage | RoomPresenceCountMessage | RoomPollStateMessage,
-    options: { skipHistory?: boolean } = {},
+    data:
+      | RoomChatMessage
+      | RoomPresenceCountMessage
+      | RoomPollStateMessage
+      | RoomPollResultsMessage,
+    options: { skipHistory?: boolean; timeoutMs?: number } = {},
   ): Promise<void> {
     const config = this.config;
     if (!config) throw new ChatUnavailableError();
@@ -297,6 +319,9 @@ export class CentrifugoChatGateway {
             ? { channel, data, skip_history: true }
             : { channel, data },
         ),
+        ...(options.timeoutMs === undefined
+          ? {}
+          : { signal: AbortSignal.timeout(options.timeoutMs) }),
       });
     } catch (cause) {
       throw new ChatUnavailableError(

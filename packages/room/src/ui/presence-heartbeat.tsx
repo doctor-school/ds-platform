@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { PresenceHeartbeatAckSchema } from "@ds/schemas";
 import { provesRoomClosed, type BrowserRoomApi } from "../client/room-api";
+import { useRoomPoll } from "./room-poll-provider";
 import { usePresenceCountSetter } from "./room-presence";
 
 /**
@@ -86,6 +87,8 @@ export function PresenceHeartbeat({
   probeRef?: { current: (() => Promise<RoomStatusProbeAnswer>) | null } | undefined;
 }) {
   const setPresenceCount = usePresenceCountSetter();
+  // 052 EARS-10 — the answer also tells how new the event's polls are.
+  const { versionHeard } = useRoomPoll();
   // Held in a ref so a host passing an inline callback cannot re-run the effect —
   // a restart would clear the `closed` latch and resume beating a closed room.
   const onRoomClosedRef = useRef(onRoomClosed);
@@ -116,8 +119,10 @@ export function PresenceHeartbeat({
           // inside `sendHeartbeat` (RoomApiError) and lands in `catch` below.
           const ack = PresenceHeartbeatAckSchema.safeParse(body);
           // A `null` count is the withheld one (006 EARS-19): it drops the shown count.
-          if (ack.success) setPresenceCount(ack.data.presenceCount);
-          else reportBeatFailure("ack payload failed the schema contract");
+          if (ack.success) {
+            setPresenceCount(ack.data.presenceCount);
+            versionHeard(ack.data.pollVersion);
+          } else reportBeatFailure("ack payload failed the schema contract");
           return false;
         })
         .catch((error: unknown) => {
@@ -187,7 +192,7 @@ export function PresenceHeartbeat({
       stop();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [api, intervalSeconds, setPresenceCount, probeRef]);
+  }, [api, intervalSeconds, setPresenceCount, versionHeard, probeRef]);
 
   return null;
 }

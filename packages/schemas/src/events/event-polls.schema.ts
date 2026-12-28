@@ -154,6 +154,8 @@ export const EventPollViewSchema = z.object({
   /** The deadline of the last opening; null = no limit. */
   closesAt: z.iso.datetime().nullable(),
   closedAt: z.iso.datetime().nullable(),
+  /** `event_end` tells the room that its broadcast is over (052 EARS-7). */
+  closedBy: EventPollClosedBySchema.nullable(),
 });
 export type EventPollView = z.infer<typeof EventPollViewSchema>;
 
@@ -240,3 +242,16 @@ export const RoomPollStateMessageSchema = z.object({
   results: EventPollResultsSchema.nullable(),
 });
 export type RoomPollStateMessage = z.infer<typeof RoomPollStateMessageSchema>;
+
+/**
+ * `poll-results` on the room channel, sent without history after votes came in,
+ * at most once a second per event (052 EARS-9).
+ */
+export const RoomPollResultsMessageSchema = z.object({
+  type: z.literal("poll-results"),
+  pollId: z.uuid(),
+  results: EventPollResultsSchema,
+});
+export type RoomPollResultsMessage = z.infer<
+  typeof RoomPollResultsMessageSchema
+>;

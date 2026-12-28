@@ -457,7 +457,12 @@ describe("006 EARS-7 a player failure re-probes the room status", () => {
   const liveResponse = (): Response =>
     ({
       ok: true,
-      json: async () => ({ eventId: "e", beatAt: new Date().toISOString(), presenceCount: 3 }),
+      json: async () => ({
+        eventId: "6f9b2f1e-8f1a-4b7e-9c3d-2a1b3c4d5e6f",
+        beatAt: new Date().toISOString(),
+        presenceCount: 3,
+        pollVersion: 0,
+      }),
     }) as unknown as Response;
 
   function answer(): void {

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RoomChatMessage, RoomPollStateMessage } from "@ds/schemas";
+import type {
+  RoomChatMessage,
+  RoomPollResultsMessage,
+  RoomPollStateMessage,
+} from "@ds/schemas";
 import { CentrifugoChatGateway, type RoomChatConfig } from "./chat.gateway.js";
 
 /**
@@ -107,6 +111,7 @@ describe("CentrifugoChatGateway.publishPollState (052 EARS-5)", () => {
       openedAt: "2026-12-24T10:00:00.000Z",
       closesAt: null,
       closedAt: null,
+      closedBy: null,
     },
     openedBefore: false,
     results: null,
@@ -128,5 +133,24 @@ describe("CentrifugoChatGateway.publishPollState (052 EARS-5)", () => {
     await expect(
       new CentrifugoChatGateway(CONFIG).publishPollState(EVENT, message),
     ).rejects.toThrow();
+  });
+});
+
+describe("CentrifugoChatGateway.publishPollResults (052 EARS-9)", () => {
+  it("052 EARS-9: goes to the room channel as it is, with skip_history, and does not wait for an answer without end", async () => {
+    const message: RoomPollResultsMessage = {
+      type: "poll-results",
+      pollId: "0b0e6f5a-6d0e-4a55-9a0a-0f4f5b9f7c11",
+      results: { asOf: "2026-12-24T10:00:00.000Z", percents: [], voters: null },
+    };
+    await new CentrifugoChatGateway(CONFIG).publishPollResults(EVENT, message);
+
+    expect(sentPublish().body).toEqual({
+      channel: `room:event:${EVENT}`,
+      data: message,
+      skip_history: true,
+    });
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 });

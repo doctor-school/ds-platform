@@ -33,7 +33,13 @@ export type RoomPollState =
   /** Not voted; `selected` is the choice so far. */
   | { phase: "open"; selected: readonly string[] }
   /** `closed`: the poll closed before this vote was answered. */
-  | { phase: "sending"; selected: readonly string[]; closed?: boolean }
+  | {
+      phase: "sending";
+      selected: readonly string[];
+      closed?: boolean;
+      /** The room repeats an unconfirmed vote by itself (EARS-7). */
+      byRoom?: boolean;
+    }
   /** The server did not answer: the vote may or may not be stored. */
   | { phase: "unconfirmed"; selected: readonly string[]; closed?: boolean }
   /** Opened again, and it is not known yet whether this viewer has voted. */
@@ -60,6 +66,13 @@ export type RoomPollState =
       vote: "none" | "refused" | "unknown";
       results: RoomPollResults | null | undefined;
     };
+
+/** The line about the vote beside the end card of the broadcast (EARS-7). */
+export type RoomPollLateVote =
+  | { phase: "sending"; byRoom?: boolean }
+  | { phase: "unconfirmed" | "accepted" | "refused" }
+  /** Another choice of this account is the stored one. */
+  | { phase: "otherChoice" };
 
 export interface RoomPollView {
   id: string;
@@ -137,8 +150,9 @@ export function roomPollAnnouncement(
   if (!closed && wasClosed) return text.reopened;
   switch (state.phase) {
     case "sending":
-      // Emptied, or a second failure in the same words would stay silent.
-      return "";
+      // Emptied, or a second failure in the same words would stay silent. The
+      // room's own repeat leaves «Опрос закрыт» to be heard out.
+      return state.byRoom ? null : "";
     case "unconfirmed":
       return text.unconfirmed;
     case "refused":
@@ -156,6 +170,35 @@ export function roomPollAnnouncement(
       // not heard of the closing in between.
       return prev.state.phase === "checking" ? null : text.reopened;
   }
+}
+
+/** The words of the line about a late vote, seen and spoken alike. */
+export function roomPollLateText(
+  { phase }: RoomPollLateVote,
+  { poll: text }: RoomPollTexts,
+): string {
+  switch (phase) {
+    case "sending":
+    case "unconfirmed":
+      return text.unconfirmed;
+    case "accepted":
+      return text.accepted;
+    case "refused":
+      return text.lateNotCounted;
+    case "otherChoice":
+      return text.refused;
+  }
+}
+
+/** What is heard when that line goes from `prev` to `next`; `null`: nothing new. */
+export function roomPollLateAnnouncement(
+  prev: RoomPollLateVote | null,
+  next: RoomPollLateVote | null,
+  copy: RoomPollTexts,
+): string | null {
+  if (next === null || prev?.phase === next.phase) return null;
+  if (prev !== null && next.phase === "sending") return next.byRoom ? null : "";
+  return roomPollLateText(next, copy);
 }
 
 /** Whole seconds until the deadline by the server's clock, never below zero. */

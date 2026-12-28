@@ -32,6 +32,7 @@ function ack(presenceCount: number | null): Response {
         eventId,
         beatAt: new Date().toISOString(),
         presenceCount,
+        pollVersion: 0,
       }),
   } as unknown as Response;
 }

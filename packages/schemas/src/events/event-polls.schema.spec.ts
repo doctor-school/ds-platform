@@ -99,6 +99,7 @@ describe("052 poll contracts", () => {
       openedAt: "2026-12-24T10:00:00.000Z",
       closesAt: null,
       closedAt: null,
+      closedBy: null,
     };
     const valid = (state: string) =>
       EventPollViewSchema.safeParse({ ...view, state }).success;

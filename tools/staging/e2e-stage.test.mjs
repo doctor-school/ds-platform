@@ -1472,7 +1472,17 @@ describe("runE2eStage — the live legs", () => {
     assert.equal(learning.env.PLAYWRIGHT_NO_COPY_PROMPT, "1");
     assert.equal(learning.env.DS_STAGE_AGENT_COMMITTEE_PASSWORD, undefined);
     assert.equal(learning.env.DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET, undefined);
-    for (const call of calls.filter((call) => call !== admin && call !== learning)) {
+    // 052 (#5027): the poll scenarios are an admin leg of their own, generated first.
+    const polls = calls.filter(({ argv }) => argv.includes("@ds/admin") && argv.some((arg) => arg.includes("playwright.room-polls.config.ts")));
+    assert.deepEqual(
+      polls.map(({ argv, env }) => [argv.includes("bddgen"), env.E2E_ADMIN_URL]),
+      [
+        [true, "https://admin-pr-4122.stage.doctor.school"],
+        [false, "https://admin-pr-4122.stage.doctor.school"],
+      ],
+    );
+    const staffLegs = [admin, learning, ...polls];
+    for (const call of calls.filter((call) => !staffLegs.includes(call))) {
       // A set E2E_ADMIN_URL tells the read-only BDD suite it owns an admin
       // origin, so its @editor-write scenarios run and fail (#4157).
       assert.equal(call.env.E2E_ADMIN_URL, undefined);
@@ -3098,13 +3108,13 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
     );
   });
 
-  it("every group keeps its marker within 140 chars: all 13 live tiers, key journeys, axe, missing suite", () => {
-    assert.equal(LIVE_TIERS.length, 13);
+  it("every group keeps its marker within 140 chars: all 14 live tiers, key journeys, axe, missing suite", () => {
+    assert.equal(LIVE_TIERS.length, 14);
     const names = LIVE_TIERS.map((t) => t.name);
     const live = names.slice(0, 5).map((name) => ({ name, report: report("unexpected") }));
     const verdict = {
       died: names.slice(5, 9),
-      exited: names.slice(9, 13),
+      exited: names.slice(9, 14),
       keyJourneyRows: ["D8", "A3"],
       axeBlocking: ["axe/academy"],
       suiteExited: true,
@@ -3120,7 +3130,7 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
       const providers = ["Kinescope", "RuTube"].map((provider) => ({ provider, repeats: 2, down: true }));
       const outage = suiteStatusDescription({ suite, live, verdict: { ...verdict, providers } });
       assert.ok(outage.length <= 140, `${outage.length}: ${outage}`);
-      for (const marker of [/\(5 tiers\)/, /4 died/, /4 exited/, /KJ 2 rows/, /1 axe/, /suite exited/, /Kinescope down x2/, /RuTube down x2/])
+      for (const marker of [/\(5 tiers\)/, /4 died/, /5 exited/, /KJ 2 rows/, /1 axe/, /suite exited/, /Kinescope down x2/, /RuTube down x2/])
         assert.match(outage, marker, outage);
     }
     function big() {

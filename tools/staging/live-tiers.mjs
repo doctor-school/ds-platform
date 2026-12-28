@@ -167,12 +167,24 @@ export const LIVE_TIERS = Object.freeze([
       "e2e/stage-congress-review.spec.ts",
       "e2e/stage-recording-publish.spec.ts",
       "e2e/stage-feed-post-visibility.spec.ts",
-      // 052 V-7, V-8 (#5026): a poll in the broadcast room of each storefront (D22, A13).
+      // 052 V-10 (#5026, #5027): what the poll scenarios below do not describe.
       "e2e/stage-room-poll.spec.ts",
       // 024 V-20 (#4517): staff compose and publish an interactive series (S6).
       "e2e/learning-series.spec.ts",
     ],
     seededEnv: { E2E_DOCTOR_CONGRESS_SLUG: GOLDEN_SLUGS.doctorCongress },
+    gated: [],
+  },
+  {
+    // 052 V-7…V-10 (#5027): the scenarios of the poll in the broadcast room, run from
+    // the feature file on each storefront (D22, A13).
+    name: "live/admin/room-polls",
+    host: "admin",
+    app: "apps/admin",
+    pkg: "@ds/admin",
+    config: "playwright.room-polls.config.ts",
+    rootDir: ".",
+    prepare: ["exec", "bddgen", "--config", "playwright.room-polls.config.ts"],
     gated: [],
   },
   {

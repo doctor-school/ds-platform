@@ -638,6 +638,7 @@ them — or a live one that grew a `webServer` — fails `pnpm test:tools`.
 | Leg                          | Config (`apps/<app>/…`)                                                                                                                  | Release check |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | `live/admin/event-lifecycle` | `admin/playwright.flows.config.ts` (`stage-event-lifecycle.spec.ts`, `stage-congress-review.spec.ts`, `stage-recording-publish.spec.ts`) | yes           |
+| `live/admin/room-polls`      | `admin/playwright.room-polls.config.ts` (the 052 scenarios on both storefronts, from the feature file)                                   | yes           |
 | `live/academy/default`       | `portal/playwright.config.ts` (`e2e` + `bdd`)                                                                                            | yes           |
 | `live/academy/account-live`  | `portal/playwright.account-live.config.ts`                                                                                               | yes           |
 | `live/academy/event-page`    | `portal/playwright.event-page.config.ts` (event page, narrow hero plate, canvas structure, archive)                                      | yes           |
@@ -655,7 +656,7 @@ Each leg gets the suite env plus `IDP_ISSUER=https://id.<base domain>` and
 `MAILPIT_URL=https://mailpit.<base domain>` (hostnames, never `127.0.0.1`: Playwright
 sends no `__Host-` cookie there); the doctor configs answer the basic-auth challenge
 through `@ds/e2e/stand-http-credentials`. `--project academy|doctor` selects legs like
-the axe legs (`walks` selects none); `--no-live` drops them. The admin leg runs on a
+the axe legs (`walks` selects none); `--no-live` drops them. The admin legs run on a
 full slot run without a storefront project filter. The release check
 (`--expect-sha`) runs every leg the table marks «yes» (#3191) — every leg since #3229. A
 leg kept out carries `releaseCheck: { excluded: "<reason>" }` in `live-tiers.mjs` and

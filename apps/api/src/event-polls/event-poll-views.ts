@@ -24,6 +24,7 @@ export function toView(
     openedAt: poll.openedAt.toISOString(),
     closesAt: poll.closesAt?.toISOString() ?? null,
     closedAt: closedAt?.toISOString() ?? null,
+    closedBy: expired ? "deadline" : poll.closedBy,
   };
 }
 

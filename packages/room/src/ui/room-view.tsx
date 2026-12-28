@@ -15,7 +15,7 @@ import type { RoomCopy, RoomCopyStrings } from "../copy/room-copy";
 import type { RoomContext, RoomLinkComponent } from "../types";
 import { RoomChat, type RoomChatCopy } from "./room-chat";
 import { PlainAnchor } from "./room-header-bar";
-import { RoomPoll } from "./room-poll";
+import { RoomPoll, RoomPollLateLine } from "./room-poll";
 import { useRoomPoll } from "./room-poll-provider";
 import { usePresenceCount } from "./room-presence";
 
@@ -572,7 +572,7 @@ export function RoomView({
   probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
 }) {
   const presenceCount = usePresenceCount();
-  const { poll, serverOffsetMs, select, submit } = useRoomPoll();
+  const { poll, lateVote, serverOffsetMs, select, submit } = useRoomPoll();
   // The phase in the view's own words, ended first: the eyebrow and the «О эфире»
   // text state the phase the room is in (EARS-7 / EARS-10).
   const phase = ended
@@ -631,6 +631,11 @@ export function RoomView({
         ) : (
           <ChatUnavailable copy={copy} />
         )
+      }
+      playerNotice={
+        lateVote ? (
+          <RoomPollLateLine vote={lateVote} copy={copy} onSubmit={submit} />
+        ) : undefined
       }
       poll={
         poll

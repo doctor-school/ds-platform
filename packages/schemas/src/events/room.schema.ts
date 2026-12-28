@@ -251,6 +251,11 @@ export const PresenceHeartbeatAckSchema = z.object({
    * its next accepted beat; a `null` ack means «drop any count shown».
    */
   presenceCount: z.number().int().nonnegative().nullable(),
+  /**
+   * 052 EARS-10 — the poll version of the event. `null` when it could not be
+   * read: a beat never fails because of a poll.
+   */
+  pollVersion: z.number().int().nonnegative().nullable(),
 });
 export type PresenceHeartbeatAck = z.infer<typeof PresenceHeartbeatAckSchema>;
 

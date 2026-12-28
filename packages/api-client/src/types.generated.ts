@@ -5509,6 +5509,7 @@ export interface components {
             } | null;
             poll: {
                 closedAt: string | null;
+                closedBy: ("staff" | "deadline" | "event_end") | null;
                 closesAt: string | null;
                 /** Format: uuid */
                 id: string;

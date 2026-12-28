@@ -41,11 +41,11 @@ Read a screen after its content has loaded: `load` fires while the placeholder s
 
 ## API change
 
-Call the running api over HTTP; a unit test does not pass the guards and the validation. Send a signed-in call with `fetch` from a page of the app where that role is signed in. On a local stand Playwright's `context.request` and a bare `curl` get 401 even for a role that may: the cookie is `Secure`, and the session is bound to the user agent and language. An admin write also needs the `x-ds-admin-csrf` header, some need more: copy `adminFetch` from `apps/admin/e2e/event-copy.spec.ts`.
+Call the running api over HTTP; a unit test does not pass the guards and the validation. Send a signed-in call with `fetch` from a page of the app where that role is signed in. On a local stand Playwright's `context.request` and a bare `curl` get 401 even for a role that may: the cookie is `Secure`, and the session is bound to the user agent and language. An admin write also needs `x-ds-admin-csrf`, a fenced one `Idempotency-Key` and `If-Match` too: copy `adminFetch` from `apps/admin/e2e/event-copy.spec.ts`.
 
 - **Roles:** each role that may, first, so that a refusal means something; each that may not (403); no session (401). A doctor's session on an admin route is no session there: take a staff account without the role (`bootstrap…Account` of `@ds/e2e/admin-events`).
 - **Requests:** valid, invalid, and the same one repeated.
-- **Result:** read back what is stored (`pnpm dev:psql ds_dev_<N>`, the shared database without a name; or a second request), not only the status code; after a refusal nothing has changed.
+- **Result:** read back what is stored (locally `pnpm dev:psql ds_dev_<N>`: without a name it opens the shared database; or a second request), not only the status code; after a refusal nothing has changed.
 - When a screen uses the endpoint, drive that screen too.
 
 ## What to show

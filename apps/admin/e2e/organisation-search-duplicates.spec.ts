@@ -319,7 +319,7 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     await expect(hint(page)).toHaveCount(0);
   });
 
-  test("032 EARS-10: a match shown for one value is not shown for the next one while its own answer is awaited", async ({
+  test("032 EARS-10: a match shown for one value is not shown for the next one, whose own read is held or fails", async ({
     page,
   }) => {
     const tag = `${ledger.run}f`;
@@ -348,6 +348,20 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     release();
     await answer;
     await expect(hint(page)).toHaveCount(0);
+
+    // The same when the next read fails and is tried again.
+    await page.unroute(SIMILAR);
+    await enter(title(page), existing);
+    await expect(matches(page)).toHaveCount(1);
+    await page.route(SIMILAR, (route) =>
+      route.fulfill({ status: 500, json: { errorCode: "INTERNAL_ERROR" } }),
+    );
+    expect(
+      await answered(page, () => enter(title(page), `Третья ${tag}`)),
+    ).toBe(500);
+    expect(await hint(page).count()).toBe(0);
+    await page.waitForResponse(SIMILAR);
+    expect(await hint(page).count()).toBe(0);
   });
 
   test("032 EARS-10: a failed, a late or an unanswered look-alike read shows nothing and does not hold the save", async ({

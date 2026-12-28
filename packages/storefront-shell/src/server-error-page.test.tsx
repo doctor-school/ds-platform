@@ -96,6 +96,18 @@ describe("server error page without a root layout", () => {
     expect(doc.querySelector('a[href="/"]')).not.toBeNull();
   });
 
+  it("shows the retry at work and keeps the focus on it until the document is replaced", async () => {
+    // jsdom has no navigation: the document stays, as it does while a slow one loads.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<StorefrontGlobalError html={{}} followSystemTheme={false} />);
+    retryButton().focus();
+    await act(async () => fireEvent.click(retryButton()));
+    expect(retryButton()).toHaveAttribute("aria-busy", "true");
+    expect(retryButton()).toHaveAttribute("aria-disabled", "true");
+    expect(retryButton().querySelector("svg")).not.toBeNull();
+    expect(document.activeElement).toBe(retryButton());
+  });
+
   it("boots the host's own theme: the system scheme only where the host follows it", () => {
     const script = (follow: boolean) =>
       document_(follow).querySelector("body script")?.textContent ?? "";

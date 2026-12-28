@@ -9,10 +9,10 @@ import { cn } from "../lib/utils";
  * heading, one line, the actions — inside the host's own shell.
  *
  * Every error or absence case on a storefront is a STATE of this page with its
- * own copy (the refusal, the not-found state, …), never a new page or canvas
+ * own copy (the refusal, the not-found and failed-page states, …), never a new page or canvas
  * (owner decision 2026-11-05, #2478). The state's composition — copy, variant
  * pick, actions and their behaviour — stays with its owner package
- * (`@ds/auth-flow` for the refusal, `@ds/storefront-shell` for not-found).
+ * (`@ds/auth-flow` for the refusal, `@ds/storefront-shell` for the other two).
  *
  * Presentation only: every string and action is supplied by the caller. No
  * client hooks → server-safe, no `"use client"`. It renders no `<main>`: the

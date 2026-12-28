@@ -34,8 +34,19 @@ for (const width of [1280, 390]) {
         .toBe(false);
       await expect(serverErrorRetry(page)).toBeFocused();
 
+      // A slow server: the button shows its work until the answer comes.
       await page.setExtraHTTPHeaders(as("my-events"));
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(`**${PAGE}*`, async (route) => {
+        await held;
+        await route.continue();
+      });
       await page.keyboard.press("Enter");
+      await expect(serverErrorRetry(page)).toHaveAttribute("aria-busy", "true");
+      await expect(serverErrorRetry(page).locator("svg")).toBeVisible();
+      await expect(serverErrorRetry(page)).toBeFocused();
+      answer();
       await expect(
         page.getByRole("heading", { level: 1, name: "Мои события" }),
       ).toBeVisible();

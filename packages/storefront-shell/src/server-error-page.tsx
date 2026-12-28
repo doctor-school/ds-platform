@@ -27,8 +27,8 @@ let retryHadFocus = false;
 /**
  * #1652 — the failed-page state of the platform's one error page (`StatusPage`,
  * canvas `design-source/sign-in-refusal.dc.html`): the heading, the line, the
- * retry and the way home. The error itself is never shown; the server has
- * logged it.
+ * retry and the way home. The error itself is never shown: the
+ * server logs its own, a browser one goes to the console.
  *
  * An error boundary is a client component and exports no metadata, so the state
  * carries its own tab title and `noindex` (React moves both into `<head>`).
@@ -62,9 +62,9 @@ function ServerErrorState({
               ref={retry}
               size="lg"
               className="w-full lg:w-auto lg:min-w-72"
-              aria-busy={pending || undefined}
-              aria-disabled={pending || undefined}
-              onClick={pending ? undefined : onRetry}
+              loading={pending}
+              focusableWhenDisabled
+              onClick={onRetry}
             >
               {COPY.retry}
             </Button>

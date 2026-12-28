@@ -10,6 +10,8 @@ import { Test } from "@nestjs/testing";
 import {
   type EventPollAdmin,
   EventPollAdminSchema,
+  type RoomPollResultsMessage,
+  RoomPollResultsMessageSchema,
   type RoomPollStateMessage,
   RoomPollStateMessageSchema,
 } from "@ds/schemas";
@@ -56,11 +58,16 @@ export interface Viewer {
 }
 
 /** One publication as Centrifugo receives it. */
-export interface Publication {
+export interface Publication<Message = RoomPollStateMessage> {
   channel: string;
   skip_history?: boolean;
-  data: RoomPollStateMessage;
+  data: Message;
 }
+
+/** `poll-results`, with the moment Centrifugo got it, on a clock that never steps. */
+export type ResultsPublication = Publication<RoomPollResultsMessage> & {
+  at: number;
+};
 
 /**
  * 052 — the api with polls switched on, a director, viewers signed in through
@@ -71,6 +78,7 @@ export class RoomPollsHarness {
   /** The production ceilings can be put back for one test. */
   readonly thresholds = { ...RELAXED_RATE_LIMIT };
   readonly publications: Publication[] = [];
+  readonly resultsPublications: ResultsPublication[] = [];
   /** What Centrifugo answers a publication with. */
   centrifugoStatus = 200;
   app!: NestFastifyApplication;
@@ -87,13 +95,22 @@ export class RoomPollsHarness {
     globalThis.fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (!url.startsWith(CENTRIFUGO)) return this.realFetch(input, init);
-      const sent = JSON.parse(String(init?.body)) as Publication;
+      const at = performance.now();
+      const sent = JSON.parse(String(init?.body)) as Publication<{
+        type?: string;
+      }>;
       if (this.centrifugoStatus !== 200)
         return new Response("", { status: this.centrifugoStatus });
-      if ((sent.data as { type?: string }).type === "poll-state")
+      if (sent.data.type === "poll-state")
         this.publications.push({
           ...sent,
           data: RoomPollStateMessageSchema.strict().parse(sent.data),
+        });
+      if (sent.data.type === "poll-results")
+        this.resultsPublications.push({
+          ...sent,
+          at,
+          data: RoomPollResultsMessageSchema.strict().parse(sent.data),
         });
       return Response.json({ result: {} });
     };
@@ -144,6 +161,7 @@ export class RoomPollsHarness {
       this.keys.splice(0),
     ]);
     this.publications.length = 0;
+    this.resultsPublications.length = 0;
   }
 
   async close(): Promise<void> {
@@ -303,6 +321,15 @@ export class RoomPollsHarness {
       method: "GET",
       url: `/v1/events/${eventId}/poll`,
       headers: viewer?.headers ?? DEVICE,
+    });
+  }
+
+  /** One heartbeat of the room (006 EARS-4). */
+  beat(eventId: string, viewer: Viewer) {
+    return this.app.inject({
+      method: "POST",
+      url: `/v1/events/${eventId}/heartbeat`,
+      headers: viewer.headers,
     });
   }
 

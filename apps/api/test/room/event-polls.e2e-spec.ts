@@ -9,6 +9,7 @@ import {
   type EventPollVoteAck,
   EventPollVoteAckSchema,
   EventPollVoteRefusalSchema,
+  PresenceHeartbeatAckSchema,
 } from "@ds/schemas";
 import {
   afterAll,
@@ -31,8 +32,8 @@ import {
 } from "../setup/room-polls-harness.js";
 
 /**
- * 052 V-3 and the viewer's part of V-5: the poll as the room reads it, the vote,
- * and the `poll-state` messages, against the real database and with a stand-in
+ * 052 V-3, V-4 and the viewer's part of V-5: the poll as the room reads it, the
+ * vote, the messages to the room and the version in the heartbeat, against the real database and with a stand-in
  * for Centrifugo's HTTP API.
  */
 describe.skipIf(!process.env.DATABASE_URL)(
@@ -141,6 +142,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           openedAt: opened.openedAt,
           closesAt: opened.closesAt,
           closedAt: null,
+          closedBy: null,
         });
         expect(Math.abs(Date.parse(open.serverNow) - Date.now())).toBeLessThan(
           5_000,
@@ -767,7 +769,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           await sent(2);
           expect(h.publications[1]!.data).toMatchObject({
             version: 2,
-            poll: { id: poll.id, state: "closed" },
+            poll: { id: poll.id, state: "closed", closedBy: "event_end" },
             results: { voters: 1 },
           });
           const quiet = await room();
@@ -820,6 +822,189 @@ describe.skipIf(!process.env.DATABASE_URL)(
           [last.id],
         );
         expect(rows).toEqual([{ state: "closed", closed_by: "event_end" }]);
+      });
+    });
+
+    describe("the results on the live channel", () => {
+      const published = (n: number) =>
+        vi.waitFor(
+          () => expect(h.resultsPublications.length).toBeGreaterThanOrEqual(n),
+          { timeout: 5_000 },
+        );
+      /** Longer than a waiting message can be held back. */
+      const allPublished = () => sleep(1_300);
+
+      it("052 EARS-9: a burst of votes goes out at once and then at most once a second, the last vote included, without history", async () => {
+        const crowd: Viewer[] = [];
+        // One by one: the IdP double keeps one sign-in at a time.
+        while (crowd.length < 9) crowd.push(await h.viewer());
+        const eventId = await h.event([anna, ...crowd]);
+        const poll = await h.opened(eventId);
+        const start = performance.now();
+        accepted(await h.vote(eventId, poll.id, anna, [option(poll, 0)]));
+        await published(1);
+        expect(h.resultsPublications[0]!.at - start).toBeLessThan(900);
+        expect(h.resultsPublications[0]).toMatchObject({
+          channel: `room:event:${eventId}`,
+          skip_history: true,
+          data: { type: "poll-results", pollId: poll.id },
+        });
+        expect(percents(h.resultsPublications[0]!.data.results)).toEqual([
+          100, 0, 0,
+        ]);
+
+        for (const viewer of crowd) {
+          accepted(await h.vote(eventId, poll.id, viewer, [option(poll, 1)]));
+          await sleep(120);
+        }
+        await allPublished();
+        const at = h.resultsPublications.map((p) => p.at);
+        for (let n = 1; n < at.length; n += 1)
+          // A timer may fire a moment before its millisecond is full.
+          expect(at[n]! - at[n - 1]!).toBeGreaterThanOrEqual(998);
+        // Ten votes in about a second and a half.
+        expect(at.length).toBeGreaterThanOrEqual(2);
+        expect(at.length).toBeLessThanOrEqual(5);
+        const last = h.resultsPublications.at(-1)!.data.results;
+        expect(last.voters).toBe(10);
+        expect(percents(last)).toEqual([10, 90, 0]);
+        const asOf = h.resultsPublications.map((p) =>
+          Date.parse(p.data.results.asOf),
+        );
+        expect(asOf).toEqual([...asOf].sort((a, b) => a - b));
+        // Votes change nothing about the state of the poll.
+        expect(h.publications).toHaveLength(1);
+      }, 20_000);
+
+      it("052 EARS-9: after a pause the next vote goes out at once; a repeated and a refused vote send nothing", async () => {
+        const eventId = await room();
+        const poll = await h.opened(eventId);
+        const key = h.key();
+        accepted(await h.vote(eventId, poll.id, anna, [option(poll, 0)], key));
+        await allPublished();
+        accepted(await h.vote(eventId, poll.id, anna, [option(poll, 0)], key));
+        accepted(await h.vote(eventId, poll.id, anna, [option(poll, 0)]));
+        refused(
+          await h.vote(eventId, poll.id, anna, [option(poll, 1)]),
+          409,
+          "already-voted",
+        );
+        await allPublished();
+        expect(h.resultsPublications).toHaveLength(1);
+        const next = performance.now();
+        accepted(await h.vote(eventId, poll.id, boris, [option(poll, 1)]));
+        await published(2);
+        expect(h.resultsPublications[1]!.at - next).toBeLessThan(900);
+      }, 20_000);
+
+      it("052 EARS-9: a vote that came in time and was stored after the closing corrects the final numbers", async () => {
+        const eventId = await room();
+        const poll = await h.opened(eventId, {}, 3);
+        await h.queued(
+          poll.id,
+          [() => h.vote(eventId, poll.id, anna, [option(poll, 2)])],
+          (gate) =>
+            gate.query(
+              `UPDATE event_polls SET state = 'closed', closed_by = 'deadline',
+                      transitions = transitions + 1, closes_at = $2, closed_at = $2
+                WHERE id = $1`,
+              [poll.id, new Date()],
+            ),
+        );
+        await published(1);
+        expect(h.resultsPublications[0]!.data).toMatchObject({
+          pollId: poll.id,
+          results: { voters: 1 },
+        });
+      });
+
+      it("052 EARS-9: the number of voters goes out only while the event shows its number of participants, by the setting of the moment", async () => {
+        const eventId = await room({ showCount: false });
+        const poll = await h.opened(eventId);
+        accepted(await h.vote(eventId, poll.id, anna, [option(poll, 0)]));
+        await published(1);
+        expect(h.resultsPublications[0]!.data.results.voters).toBeNull();
+        await h.showCount(eventId, true);
+        accepted(await h.vote(eventId, poll.id, boris, [option(poll, 0)]));
+        await published(2);
+        expect(h.resultsPublications[1]!.data.results.voters).toBe(2);
+      });
+
+      it("052 EARS-9: a publication that fails is logged, fails no vote and holds back no later one", async () => {
+        const eventId = await room();
+        const poll = await h.opened(eventId);
+        await sent(1);
+        const logged = vi.spyOn(Logger.prototype, "warn");
+        h.centrifugoStatus = 500;
+        accepted(await h.vote(eventId, poll.id, anna, [option(poll, 0)]));
+        await vi.waitFor(() =>
+          expect(
+            logged.mock.calls.filter(([line]) =>
+              String(line).startsWith("poll-results"),
+            ),
+          ).toHaveLength(1),
+        );
+        h.centrifugoStatus = 200;
+        accepted(await h.vote(eventId, poll.id, boris, [option(poll, 0)]));
+        await published(1);
+        expect(h.resultsPublications[0]!.data.results.voters).toBe(2);
+      });
+    });
+
+    describe("the version in the heartbeat", () => {
+      const beat = async (eventId: string) => {
+        const res = await h.beat(eventId, anna);
+        expect(res.statusCode, res.body).toBe(200);
+        return PresenceHeartbeatAckSchema.strict().parse(res.json());
+      };
+
+      it("052 EARS-10: every opening and closing moves it, a vote does not, and it is the version of the read", async () => {
+        const eventId = await room();
+        expect((await beat(eventId)).pollVersion).toBe(0);
+        const poll = await h.opened(eventId);
+        expect((await beat(eventId)).pollVersion).toBe(1);
+        accepted(await h.vote(eventId, poll.id, anna, [option(poll, 0)]));
+        expect((await beat(eventId)).pollVersion).toBe(1);
+        await h.closePoll(eventId, poll.id);
+        expect((await beat(eventId)).pollVersion).toBe(2);
+        await h.opened(eventId);
+        expect((await beat(eventId)).pollVersion).toBe(3);
+        expect((await read(eventId)).version).toBe(3);
+      });
+
+      it("052 EARS-4: a beat that meets an expired poll settles it and carries the version of its closing", async () => {
+        const eventId = await room();
+        const poll = await h.opened(eventId, {}, 3);
+        await h.moveDeadline(poll.id, new Date(Date.now() - 1_000));
+        expect((await beat(eventId)).pollVersion).toBe(2);
+        await sent(2);
+        expect(h.publications[1]!.data.poll).toMatchObject({
+          state: "closed",
+          closedBy: "deadline",
+        });
+      });
+
+      it("052 EARS-10: a beat counts though the polls cannot be read or settled", async () => {
+        const eventId = await room();
+        const poll = await h.opened(eventId, {}, 3);
+        await h.moveDeadline(poll.id, new Date(Date.now() - 1_000));
+        vi.spyOn(
+          app(EventPollsRepository),
+          "settleExpired",
+        ).mockRejectedValueOnce(new Error("no connection"));
+        expect((await beat(eventId)).pollVersion).toBe(1);
+        vi.spyOn(app(EventPollsRepository), "beatState").mockRejectedValueOnce(
+          new Error("no connection"),
+        );
+        expect(await beat(eventId)).toMatchObject({
+          eventId,
+          pollVersion: null,
+        });
+        const { rows } = await h.pool.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM presence_beats WHERE event_id = $1",
+          [eventId],
+        );
+        expect(rows[0]!.n).toBe(2);
       });
     });
 

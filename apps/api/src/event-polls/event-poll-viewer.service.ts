@@ -5,6 +5,7 @@ import type { AuditedTransaction } from "../audit/audit-context.tx.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { EventPollCommands, type PollCommand } from "./event-poll-commands.js";
 import { EventPollDeadlines } from "./event-poll-deadlines.js";
+import { EventPollLiveResults } from "./event-poll-live-results.js";
 import {
   EventPollNotFoundError,
   EventPollVoteRefusedError,
@@ -45,6 +46,7 @@ export class EventPollViewerService {
     @Inject(EventPollsRepository) private readonly repo: EventPollsRepository,
     @Inject(EventPollDeadlines) private readonly deadlines: EventPollDeadlines,
     @Inject(EventPollCommands) private readonly commands: EventPollCommands,
+    @Inject(EventPollLiveResults) private readonly live: EventPollLiveResults,
   ) {}
 
   /** The open poll, otherwise the one closed last, otherwise none. */
@@ -53,17 +55,8 @@ export class EventPollViewerService {
     // After the snapshot: a read can wait for the database past the deadline.
     let now = new Date();
     if (shown.row && isExpired(shown.row.poll, now)) {
-      const settled = await this.deadlines.settle({ eventId }, now).then(
-        () => true,
-        (err: unknown) => {
-          // The answer does not depend on it: the poll below reads as closed.
-          this.logger.error(
-            `expired poll of event ${eventId} not settled by a viewer's read: ${String(err)}`,
-          );
-          return false;
-        },
-      );
-      if (settled) {
+      // The answer does not depend on it: the poll below reads as closed.
+      if (await this.settle(eventId, now, "a viewer's read")) {
         shown = await this.snapshot(eventId, userId);
         now = new Date();
       }
@@ -83,13 +76,46 @@ export class EventPollViewerService {
   }
 
   /**
+   * 052 EARS-10 — the poll version for the heartbeat answer, `null` when it cannot
+   * be read. Never rejects: a beat counts whatever happens to the polls.
+   */
+  async version(eventId: string): Promise<number | null> {
+    try {
+      const now = new Date();
+      const { version, expired } = await this.repo.beatState(eventId, now);
+      return expired && (await this.settle(eventId, now, "a heartbeat"))
+        ? (await this.repo.beatState(eventId, now)).version
+        : version;
+    } catch (err) {
+      this.logger.error(
+        `poll version of event ${eventId} not read for a heartbeat: ${String(err)}`,
+      );
+      return null;
+    }
+  }
+
+  /** Whether the expired poll of the event is settled; a failure is logged. */
+  private settle(eventId: string, now: Date, by: string): Promise<boolean> {
+    return this.deadlines.settle({ eventId }, now).then(
+      () => true,
+      (err: unknown) => {
+        this.logger.error(
+          `expired poll of event ${eventId} not settled by ${by}: ${String(err)}`,
+        );
+        return false;
+      },
+    );
+  }
+
+  /**
    * 052-design «A vote». The key keeps no answer, so a repeat reads the vote and
    * the results anew and never brings back a number hidden since.
    */
   async vote(vote: CastVote, command: PollCommand): Promise<EventPollVoteAck> {
+    let counted = false;
     try {
       await this.commands.run(command, 200, async (tx) => {
-        await this.store(tx, vote);
+        counted = await this.store(tx, vote);
         return null;
       });
     } catch (err) {
@@ -103,10 +129,15 @@ export class EventPollViewerService {
         );
       throw err;
     }
+    if (counted) this.live.voted(vote.eventId, vote.pollId);
     return this.stored(vote);
   }
 
-  private async store(tx: AuditedTransaction, vote: CastVote): Promise<void> {
+  /** True when the vote is new; the same vote stored before changes nothing. */
+  private async store(
+    tx: AuditedTransaction,
+    vote: CastVote,
+  ): Promise<boolean> {
     const { eventId, pollId, userId, optionIds, receivedAt } = vote;
     // Conflicts with every change of the poll and not with other votes.
     const poll = await this.repo.lockPoll(tx, eventId, pollId, "share");
@@ -116,7 +147,10 @@ export class EventPollViewerService {
     // First of all, so that a repeat succeeds after the closing and after the
     // end of the broadcast.
     const own = await this.repo.findVote(tx, pollId, userId);
-    if (own) return requireSame(own, optionIds);
+    if (own) {
+      requireSame(own, optionIds);
+      return false;
+    }
 
     if (!isInTime(poll, receivedAt))
       throw new EventPollVoteRefusedError("poll-closed");
@@ -126,10 +160,11 @@ export class EventPollViewerService {
     if (
       await this.repo.insertVote(tx, { pollId, userId, receivedAt, optionIds })
     )
-      return;
+      return true;
     // A parallel vote of the same account was stored first.
     const parallel = await this.repo.findVote(tx, pollId, userId);
     requireSame(parallel ?? [], optionIds);
+    return false;
   }
 
   private async stored(vote: CastVote): Promise<EventPollVoteAck> {

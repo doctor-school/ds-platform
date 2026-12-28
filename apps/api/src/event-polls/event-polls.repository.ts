@@ -236,6 +236,27 @@ export class EventPollsRepository {
     return row ?? null;
   }
 
+  /**
+   * What a heartbeat needs of the polls (052 EARS-10), in one statement: the
+   * version, and whether an open poll has passed its deadline.
+   */
+  async beatState(
+    eventId: string,
+    now: Date,
+  ): Promise<{ version: number; expired: boolean }> {
+    const [row] = await this.db
+      .select({
+        version: sql<number>`coalesce(sum(${eventPolls.transitions}), 0)::int`,
+        expired: sql<boolean>`coalesce(bool_or(${and(
+          eq(eventPolls.state, "open"),
+          lte(eventPolls.closesAt, now),
+        )}), false)`,
+      })
+      .from(eventPolls)
+      .where(eq(eventPolls.eventId, eventId));
+    return row!;
+  }
+
   /** The options an account chose, in the order of the options. */
   async findVote(
     exec: Db | Tx,

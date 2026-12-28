@@ -277,6 +277,7 @@ export class RoomService {
       event.id,
       this.presenceWindowSeconds(),
     );
+    const pollVersion = await this.polls.version(event.id);
     // EARS-5 realtime push: fan the fresh count out over the room channel when this
     // beat CHANGED it (a join, or the caller's own first beat), and (re-)arm the
     // room's window-expiry timer so stopped beats are aged out and published too — WITHOUT
@@ -292,6 +293,7 @@ export class RoomService {
       eventId: event.id,
       beatAt: beatAt.toISOString(),
       presenceCount: presenceVisibleTo(event, staff) ? presenceCount : null,
+      pollVersion,
     };
   }
 

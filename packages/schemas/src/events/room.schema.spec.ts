@@ -134,6 +134,7 @@ describe("006 EARS-19 presence-count visibility in the room contract", () => {
         eventId: config.eventId,
         beatAt: "2026-07-13T10:00:00.000Z",
         presenceCount: null,
+        pollVersion: 0,
       }).success,
     ).toBe(true);
   });

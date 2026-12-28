@@ -5,8 +5,8 @@ Idempotent, one-command production deploy for the always-on Timeweb environment
 [`infra/deploy/README.md`](../../infra/deploy/README.md) §5–§10 — that README is
 the operational SSOT; this directory is the executable form of its steady-state
 steps. A production release runs in **Actions** (`deploy-prod.yml`, below): every
-green `main` ships through it (continuous deployment; until auto-deploy is on the
-agent dispatches it on the owner's word in chat), and the box-side release driver
+green `main` ships through it by itself (continuous deployment; while `AUTO_DEPLOY` is
+off the agent dispatches it on the owner's word in chat), and the box-side release driver
 on ds-api-prod runs `prod.mjs --local` (release-pipeline tech spec
 [`2026-10-16-release-pipeline-off-workstation-en.md`](../../apps/docs/content/specs/tech/2026-10-16-release-pipeline-off-workstation-en.md);
 release policy: release-cycle spec §10.2 and §10.12). The
@@ -38,7 +38,7 @@ bootstrap) is a one-time human setup, out of the steady-state loop.
 
 The normal production release runs in Actions, never from a workstation (spec
 `apps/docs/content/specs/tech/2026-10-16-release-pipeline-off-workstation-en.md`
-§3 item 3, §5 «Prod release driver.»). Until auto-deploy is on (#4651, `AUTO_DEPLOY`; see Continuous deployment trigger below) the agent
+§3 item 3, §5 «Prod release driver.»). While `AUTO_DEPLOY` is on, the trigger dispatches it (Continuous deployment trigger below); while it is off, the agent
 dispatches it on the owner's word in chat, with that word verbatim; the word ships
 the green `pnpm release:lane` candidate at dispatch, with no re-ask (release-cycle
 spec §10.2):
@@ -621,7 +621,7 @@ spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
   `mode=release`; `release-runner.mjs preflight` (`$REHEARSE_ROLLBACK`) adds a
   `rehearsal` check after `migrations` that refuses a range with any migration
   file (the files `migrationChanges` lists) and the trigger's `POLICY_QUOTE`. Procedure:
-  skill `run-prod-deploy` §4a «The rehearsal».
+  release-cycle spec §10.12 item 2; it passed on 2026-12-14 (#4651).
 
 ### Continuous deployment trigger (`auto-deploy.mjs`, #4651)
 
@@ -693,8 +693,8 @@ release's end did; any other wake-up that meets the same hold stays silent. Unre
 pre-flight refuses the trigger's own release, the `refusal-notice` job of
 `deploy-prod.yml` posts one notice with the failed step and its refusal line (silent
 when `AUTO_DEPLOY` is off; an operator's release posts none).
-The switch-on gate (live rehearsal on
-#4651, the guardrails released, the owner's word) is in skill `run-prod-deploy` §4a.
+The switch-on gate (release-cycle spec §10.12
+item 3) was met on 2026-12-14 (#4651).
 Tests: `tools/deploy/auto-deploy.test.mjs`, `tools/ci/auto-deploy-workflow.test.mjs`,
 `tools/ci/deploy-prod-workflow.test.mjs` («4761»).
 
@@ -1507,9 +1507,9 @@ is what GitHub Support needs to explain a refusal. Legitimate no-cut decisions
 derives the latest release (from Releases/tags), the currently deployed SHA (the
 latest production **Deployment** ⋈ the live `/v1/health` `version`), and the
 **merged-not-deployed** delta (product PRs merged into `main` but not yet
-present in the deployed SHA). The delta is information only: a release is
-proposed when a feature is done (release-cycle spec §10.12), never per merged PR
-(runbook: skill `run-prod-deploy` / `/deploy`).
+present in the deployed SHA). The delta is information only: the next release
+ships it by itself; only while `AUTO_DEPLOY` is off is a release proposed, when a feature
+is done (release-cycle spec §10.12), never per merged PR (runbook: skill `run-prod-deploy` / `/deploy`).
 
 **Exit-code hygiene.** `gh workflow run`, `deploy:prod` (and any deploy/merge/migrate command) runs
 as its **own statement** — never `pnpm deploy:prod | tee log`: a pipe returns the

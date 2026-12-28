@@ -18,7 +18,7 @@ import { closeRedisClients } from "./outside-call/redis-client.js";
  *
  * So the HTTP side drains first, with the whole application still working, and
  * only then is the application closed, its Redis connections last. The process then
- * ends by itself; one that something still holds is ended after `CLOSE_MS`.
+ * ends by itself; one that something still holds is ended `STOP_MS` after the signal.
  */
 
 /** A connection accepted just before the signal may still send its request. */
@@ -28,14 +28,18 @@ const UNUSED_GRACE_MS = 500;
  * poller's lock, the pool and Redis (`REDIS_COMMAND_LIMIT_MS`).
  */
 const DRAIN_MS = 6_000;
-/** The longest time from the last answer to the end of the process. */
-const CLOSE_MS = 3_000;
+/**
+ * The longest time from the signal to the end of the process, below Docker's 10 s. Counted
+ * from the signal, so work started without its answer waiting for it (a code mail on a
+ * slow provider) keeps whatever the requests in flight did not use.
+ */
+const STOP_MS = 9_000;
 
 export interface ApiStopOptions {
   unusedGraceMs?: number;
   drainMs?: number;
-  closeMs?: number;
-  /** Ends a process still held `closeMs` after the last answer; unset, nothing does. */
+  stopMs?: number;
+  /** Ends a process still held `stopMs` after the stop began; unset, nothing does. */
   exit?: (code: number) => void;
 }
 
@@ -48,7 +52,7 @@ export function prepareApiStop(
   {
     unusedGraceMs = UNUSED_GRACE_MS,
     drainMs = DRAIN_MS,
-    closeMs = CLOSE_MS,
+    stopMs = STOP_MS,
     exit,
   }: ApiStopOptions = {},
 ): () => Promise<void> {
@@ -96,15 +100,20 @@ export function prepareApiStop(
 
   let stopping: Promise<void> | undefined;
   const run = async (): Promise<void> => {
+    const began = Date.now();
     await drain();
-    // Unref'd, so a process that nothing holds ends before it, by itself.
+    // Unref'd, so a process that nothing holds ends before it, by itself. Set only now:
+    // it never ends a request being served, whose own limit is `drainMs`.
     if (exit)
-      setTimeout(() => {
-        new Logger("ApiShutdown").error(
-          `still held ${closeMs} ms after the last answer by: ${process.getActiveResourcesInfo().join(", ") || "nothing listed"} — exiting`,
-        );
-        exit(1);
-      }, closeMs).unref();
+      setTimeout(
+        () => {
+          new Logger("ApiShutdown").error(
+            `still held ${stopMs} ms after the stop signal by: ${process.getActiveResourcesInfo().join(", ") || "nothing listed"} — exiting`,
+          );
+          exit(1);
+        },
+        stopMs - (Date.now() - began),
+      ).unref();
     await app.close();
     // Last: a module that is closing may still use them.
     await closeRedisClients();

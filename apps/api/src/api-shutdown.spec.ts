@@ -187,33 +187,36 @@ describe("the api stops without losing a request (#5030)", () => {
     expect(stuck.closed).toBe(true);
   });
 
-  it("ends a process that something still holds, but never while a request is served", async () => {
+  it("keeps its limit from the signal: later work gets the rest of it, a held process ends there", async () => {
     const exits: number[] = [];
     const own = await NestFactory.create<NestFastifyApplication>(
       ProbeModule,
       new FastifyAdapter(),
       { logger: false },
     );
-    const stopOwn = prepareApiStop(own, {
-      drainMs: 1500,
-      closeMs: 100,
-      exit: (code) => exits.push(code),
-    });
+    // The shipped limits: a code mail of a slow provider goes on after its answer.
+    const stopOwn = prepareApiStop(own, { exit: (code) => exits.push(code) });
     await own.listen(0, "127.0.0.1");
     port = (own.getHttpServer().address() as AddressInfo).port;
     const busy = await connect();
     busy.get("/slow");
     await sleep(50);
 
+    const signalled = Date.now();
     const stopped = stopOwn();
-    await sleep(400);
-    expect(exits).toEqual([]);
+    await sleep(500);
     release();
     await stopped;
     await busy.until("slow");
-    // This test process stays alive: the leftover the limit is for.
-    await vi.waitFor(() => expect(exits).toEqual([1]));
-  });
+
+    await sleep(5_000);
+    expect(exits).toEqual([]);
+    // This test process stays alive: the held one the limit is for.
+    await vi.waitFor(() => expect(exits).toEqual([1]), 6_000);
+    const lasted = Date.now() - signalled;
+    expect(lasted).toBeGreaterThan(8_900);
+    expect(lasted).toBeLessThan(9_500);
+  }, 15_000);
 
   it("stops once, however many signals come", async () => {
     expect(stop()).toBe(stop());

@@ -42,7 +42,7 @@ const PRESET_NAMES = new Set(["loopback", "linklocal", "uniquelocal"]);
 /**
  * Default trusted set: loopback + link-local + the RFC 1918 / unique-local
  * private ranges. This is exactly the address space a container network hands
- * out, so the Compose deployment (Caddy → api, and Caddy → Next → api) resolves
+ * out, so the Compose deployment (Caddy → api, and Caddy → Next → api-proxy → api) resolves
  * the real client with NO extra configuration, while anything arriving from a
  * public address — the only way a spoofed header could reach the api directly —
  * is untrusted and its `x-forwarded-for` is ignored.

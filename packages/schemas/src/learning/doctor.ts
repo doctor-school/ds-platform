@@ -153,6 +153,45 @@ export const LearningLessonEventSchema = z.strictObject({
 });
 export type LearningLessonEvent = z.infer<typeof LearningLessonEventSchema>;
 
+/** A lesson as another place names it: «Урок N» and its title. */
+export const LearningLessonRefSchema = z.strictObject({
+  id: z.uuid(),
+  /** The lesson's ordinal in the whole course, from 1. */
+  number: z.number().int().min(1),
+  title: z.string(),
+});
+export type LearningLessonRef = z.infer<typeof LearningLessonRefSchema>;
+
+/** EARS-20 — the doctor's last submitted attempt on a test-out test; `threshold` is the pass mark it was judged by. */
+export const LearningTestOutScoreSchema = z.strictObject({
+  score: z.number().int().min(0).max(100),
+  threshold: z.number().int().min(0).max(100),
+  passed: z.boolean(),
+});
+export type LearningTestOutScore = z.infer<typeof LearningTestOutScoreSchema>;
+
+/** EARS-20 — what one attempt on a lesson's test-out test takes now; no question text. */
+const testOutFacts = {
+  /** The questions one attempt draws (`test.questions` at the lesson). */
+  questionCount: z.number().int().min(0),
+  /** The pass mark (`test.threshold` at the lesson), whole percent. */
+  threshold: z.number().int().min(0).max(100),
+  /** WHILE the pause after a failed attempt lasts: when the next one opens; else null. */
+  nextAt: z.iso.datetime().nullable(),
+  /** null = no attempt submitted yet. */
+  lastResult: LearningTestOutScoreSchema.nullable(),
+};
+export const LearningPathTestOutSchema = z.strictObject(testOutFacts);
+export type LearningPathTestOut = z.infer<typeof LearningPathTestOutSchema>;
+
+/** EARS-20 — a lesson passed by its test-out test: the result, and the earlier lessons whose skipped steps it credited. */
+export const LearningPathTestedOutSchema = z.strictObject({
+  score: z.number().int().min(0).max(100),
+  threshold: z.number().int().min(0).max(100),
+  creditedLessons: z.array(LearningLessonRefSchema),
+});
+export type LearningPathTestedOut = z.infer<typeof LearningPathTestedOutSchema>;
+
 export const LearningPathLessonSchema = z.strictObject({
   id: z.uuid(),
   /** «Урок N» — the lesson's ordinal in the whole course, from 1. */
@@ -163,6 +202,10 @@ export const LearningPathLessonSchema = z.strictObject({
   state: LearningNodeStateSchema,
   /** EARS-24 — present WHILE the status was last changed by a rule change. */
   statusReason: LearningStatusReasonSchema.optional(),
+  /** EARS-20 — present WHILE the state is `test-out-reachable`. */
+  testOut: LearningPathTestOutSchema.optional(),
+  /** EARS-20 — present on a lesson passed by its own test-out test. */
+  testedOut: LearningPathTestedOutSchema.optional(),
   steps: z.array(LearningPathStepSchema),
   /** EARS-58 — the lesson's events in the staff's order; never counted as steps. */
   events: z.array(LearningLessonEventSchema),
@@ -809,3 +852,55 @@ export const LearningAttemptResultSchema = z.strictObject({
   changed: z.array(LearningStatusChangeSchema),
 });
 export type LearningAttemptResult = z.infer<typeof LearningAttemptResultSchema>;
+
+// ── The test-out (EARS-20) ──────────────────────────────────────────────────
+
+/** Where the doctor is on the path: the current step and its lesson. */
+export const LearningPathPositionSchema = z.strictObject({
+  lesson: LearningLessonRefSchema,
+  step: z.strictObject({
+    id: z.uuid(),
+    /** The step's ordinal in its lesson, from 1. */
+    number: z.number().int().min(1),
+    title: z.string(),
+  }),
+});
+export type LearningPathPosition = z.infer<typeof LearningPathPositionSchema>;
+
+/** `GET /v1/me/learning/test-outs/{lessonId}` — a lesson's test-out test before an attempt starts. */
+export const LearningTestOutReadSchema = z.strictObject({
+  course: z.strictObject({
+    id: z.uuid(),
+    slug: z.string(),
+    title: z.string(),
+  }),
+  module: z.strictObject({
+    id: z.uuid(),
+    position: z.number().int(),
+    title: z.string(),
+  }),
+  /** An attempt starts only WHILE `state` is `test-out-reachable`. */
+  lesson: LearningLessonRefSchema.extend({ state: LearningNodeStateSchema }),
+  ...testOutFacts,
+  /** The pause after a failed attempt (`testOut.pauseMin` at the lesson); 0 = none. */
+  pauseMin: z.number().int().min(0),
+  /** The doctor's place, kept whatever the result; null = no step is open. */
+  current: LearningPathPositionSchema.nullable(),
+});
+export type LearningTestOutRead = z.infer<typeof LearningTestOutReadSchema>;
+
+/** `POST …/test-outs/{lessonId}/attempts/{attemptId}/submit` — every asked question, never blind. */
+export const LearningTestOutResultSchema = LearningTestOutScoreSchema.extend({
+  /** In the order served. */
+  questions: z.array(LearningAttemptResultQuestionSchema),
+  /** The lesson the test is of; done WHEN `passed`. */
+  lesson: LearningLessonRefSchema,
+  /** The earlier lessons whose skipped steps the pass credited, in path order; empty on a fail. */
+  creditedLessons: z.array(LearningLessonRefSchema),
+  /** After a fail with a pause: when the next attempt opens; else null. */
+  nextAt: z.iso.datetime().nullable(),
+  /** The step to continue from; null = no step is open. */
+  current: LearningPathPositionSchema.nullable(),
+  changed: z.array(LearningStatusChangeSchema),
+});
+export type LearningTestOutResult = z.infer<typeof LearningTestOutResultSchema>;

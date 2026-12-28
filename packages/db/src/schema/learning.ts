@@ -341,22 +341,36 @@ export const learningLessonEvents = pgTable(
   ],
 );
 
-/** A test attached to its `test` step (024-design §2 «Tests»). Ownership `doctor`. */
+/**
+ * A test (024-design §2 «Tests»): a lesson's entry or exit test, attached to its
+ * `test` step, or the test-out test of a lesson (EARS-20), which is no step of
+ * it. `id` is the id of what the test belongs to, so a step's test keeps the
+ * step's id in stored questions, attempts and facts. Ownership `doctor`.
+ */
 export const learningTests = pgTable(
   "learning_tests",
   {
+    id: uuid("id")
+      .generatedAlwaysAs(sql`COALESCE("step_id", "scope_item")`)
+      .primaryKey(),
     stepId: uuid("step_id")
-      .primaryKey()
+      .unique()
       .references(() => learningSteps.id),
     kind: text("kind").notNull(),
-    /** The lesson or module a test-out test reaches (#4014); null otherwise. */
-    scopeItem: uuid("scope_item"),
+    /** The lesson a test-out test passes; null for a step's test. */
+    scopeItem: uuid("scope_item")
+      .unique()
+      .references(() => learningLessons.id),
     ...versioned,
   },
   (t) => [
     check(
       "learning_tests_kind",
       sql`${t.kind} IN ('entry', 'exit', 'test-out')`,
+    ),
+    check(
+      "learning_tests_owner",
+      sql`CASE WHEN ${t.kind} = 'test-out' THEN ${t.scopeItem} IS NOT NULL AND ${t.stepId} IS NULL ELSE ${t.stepId} IS NOT NULL AND ${t.scopeItem} IS NULL END`,
     ),
   ],
 );
@@ -368,7 +382,7 @@ export const learningQuestions = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     testId: uuid("test_id")
       .notNull()
-      .references(() => learningTests.stepId),
+      .references(() => learningTests.id),
     position: integer("position").notNull(),
     /** EARS-32 — the question format; NULL (stored before the formats) reads as `choice`. */
     format: text("format").$type<
@@ -565,7 +579,7 @@ export const learningAttempts = pgTable(
       .references(() => users.id),
     testId: uuid("test_id")
       .notNull()
-      .references(() => learningTests.stepId),
+      .references(() => learningTests.id),
     questionIds: jsonb("question_ids").notNull(),
     /**
      * EARS-33 — the served record: per drawn question each opaque served id with

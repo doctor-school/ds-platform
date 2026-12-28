@@ -6,7 +6,7 @@ import { withReturnTarget } from "@ds/schemas";
  */
 export type LearningHostConfig = {
   routes: {
-    /** The course route prefix: `${courses}/${slug}` and `${courses}/${slug}/steps/${id}`. */
+    /** The course route prefix: `${courses}/${slug}`, with `/steps/${id}` and `/test-outs/${lessonId}` under it. */
     courses: string;
     /** 023 EARS-4 — the school route prefix: `${schools}/${slug}`. */
     schools: string;
@@ -37,6 +37,20 @@ export const stepHref = (
   slug: string,
   stepId: string,
 ): string => `${coursePathHref(c, slug)}/steps/${encodeURIComponent(stepId)}`;
+
+/** 024 EARS-20 — the screen of a lesson's test-out test. */
+export const testOutHref = (
+  c: LearningHostConfig,
+  slug: string,
+  lessonId: string,
+): string => `${coursePathHref(c, slug)}/test-outs/${encodeURIComponent(lessonId)}`;
+
+/** 024 EARS-20 — back on the path after a test-out: the lesson selected, its result above the path. */
+export const testedOutPathHref = (
+  c: LearningHostConfig,
+  slug: string,
+  lessonId: string,
+): string => `${coursePathHref(c, slug)}?testOut=${encodeURIComponent(lessonId)}`;
 
 /** The guest gate's door, carrying the page as the same-origin return target. */
 export const registerHref = (c: LearningHostConfig, back: string): string =>

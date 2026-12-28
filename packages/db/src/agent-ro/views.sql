@@ -534,9 +534,9 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (step_id, kind, scope_item, version, created_at, updated_at) ON public.learning_tests TO agent_ro_owner;
+  GRANT SELECT (id, step_id, kind, scope_item, version, created_at, updated_at) ON public.learning_tests TO agent_ro_owner;
   CREATE VIEW agent_ro.learning_tests AS
-    SELECT step_id, kind, scope_item, version, created_at, updated_at
+    SELECT id, step_id, kind, scope_item, version, created_at, updated_at
     FROM public.learning_tests;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.learning_tests is not re-created: %', SQLERRM;

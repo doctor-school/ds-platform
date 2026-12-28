@@ -10,7 +10,13 @@ import type {
 import { conditionType, moduleClubAttended, requiredEventMet } from "../catalog/condition-types.js";
 import { isEntryTest } from "../catalog/element-types.js";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
-import type { LearningCourseModel, LearningFactModel, LearningRequiredEventModel, LearningStepModel } from "../model.js";
+import type {
+  LearningCourseModel,
+  LearningFactModel,
+  LearningLessonModel,
+  LearningRequiredEventModel,
+  LearningStepModel,
+} from "../model.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
   LearningCourseIndex,
@@ -32,6 +38,8 @@ export interface LearningEvaluationInput {
   layers: LearningLayers;
   facts: Iterable<LearningFactModel>;
   now: Date;
+  /** Nobody is signed in: no lesson is reachable by a test-out (EARS-20), which a guest cannot take. */
+  guest?: boolean;
 }
 
 export interface LearningEvaluation {
@@ -45,6 +53,13 @@ export interface LearningEvaluation {
   document: LearningNodeState;
 }
 
+/**
+ * EARS-20, EARS-24 — whether an item is not open to the doctor: `locked`, or a
+ * lesson that is locked for its steps and reachable by its test-out test alone.
+ */
+export const isHeld = (status: LearningNodeState["status"] | undefined): boolean =>
+  status === "locked" || status === "test-out-reachable";
+
 /** EARS-62 — what the evaluator adds to the course's own rule. */
 const REQUIRED_EVENTS: LearningRuleNode = { condition: LEARNING_EVALUATOR_CONDITION };
 
@@ -57,16 +72,19 @@ export class LearningCourseEvaluator implements LearningEvalContext {
   readonly facts: LearningFactIndex;
   readonly layers: LearningLayers;
   private readonly now: Date;
+  private readonly guest: boolean;
   private readonly doneMemo = new Map<string, boolean>();
   private readonly inProgress = new Set<string>();
   private locksMemo: Map<string, LearningLockReason | null> | null = null;
   private neededMemo: Set<string> | null = null;
+  private testOutMemo: Set<string> | null = null;
 
   constructor(input: LearningEvaluationInput) {
     this.index = new LearningCourseIndex(input.course);
     this.facts = new LearningFactIndex(input.facts);
     this.layers = input.layers;
     this.now = input.now;
+    this.guest = input.guest ?? false;
   }
 
   setting<K extends LearningSettingKey>(key: K, at: LearningStepModel | LearningItemRef): LearningSettings[K] {
@@ -146,8 +164,8 @@ export class LearningCourseEvaluator implements LearningEvalContext {
 
   /**
    * 023 EARS-11, EARS-13 — the course header's rules summary: what opens when
-   * (one sentence per unlock rule, plus test-out), what counts as done, and
-   * that the certificate needs the whole course — the last one only for a
+   * (one sentence per unlock rule, plus test-out WHILE some lesson has it), what
+   * counts as done, and that the certificate needs the whole course — the last one only for a
    * course that leads to a document. Built from resolved values only, so a
    * preset's name never appears.
    */
@@ -164,7 +182,7 @@ export class LearningCourseEvaluator implements LearningEvalContext {
             : U.expression(this.clause(unlock.rule, this.unlockScope(ref)) ?? LEARNING_COPY_RU.phrase.always);
     return [
       opens,
-      this.setting("testOut.allowed", ref) ? U.testOut : null,
+      this.offersTestOut() ? U.testOut : null,
       // The done sentence carries the completion clause; the certificate
       // sentence does not repeat it.
       this.sentence(ref),
@@ -330,6 +348,65 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     return locks;
   }
 
+  /** 023 EARS-11 — whether some lesson of the course has a test-out test the rules allow. */
+  private offersTestOut(): boolean {
+    return [...this.index.lessons.values()].some(({ lesson }) => this.testOutAllowed(lesson));
+  }
+
+  /** EARS-20 — a lesson the path omits WHILE it is locked (EARS-13) has nowhere to offer its test-out. */
+  private testOutAllowed(lesson: LearningLessonModel): boolean {
+    const ref: LearningItemRef = { kind: "lesson", id: lesson.id };
+    return lesson.testOut !== undefined && this.setting("testOut.allowed", ref) && !this.hiddenWhileLocked(ref);
+  }
+
+  /** EARS-13 — whether the path omits this item WHILE it is locked. */
+  private hiddenWhileLocked(ref: LearningItemRef): boolean {
+    return this.setting("lockedVisibility", ref) === "hidden";
+  }
+
+  /**
+   * EARS-20 — the lessons the doctor may pass by their test-out test now (a
+   * guest, none): not done, locked but on the path (EARS-13), with a test the
+   * rules allow, and held by the order alone. So no unlock of a not-done item up
+   * to and including the lesson may hold with «previous» taken as met: test-out
+   * never bypasses a date or an expression.
+   */
+  private testOutReachable(): Set<string> {
+    if (this.testOutMemo) return this.testOutMemo;
+    const reachable = new Set<string>();
+    if (this.guest) return (this.testOutMemo = reachable);
+    const locks = this.locks();
+    const held = (ref: LearningItemRef): boolean =>
+      !this.done(ref) && this.lockOf(ref, true, null) !== null;
+    walk: for (const module of this.index.course.modules) {
+      const mRef: LearningItemRef = { kind: "module", id: module.id };
+      if (held(mRef)) break;
+      const moduleOmitted = !this.done(mRef) && !!locks.get(module.id) && this.hiddenWhileLocked(mRef);
+      for (const lesson of module.lessons) {
+        const ref: LearningItemRef = { kind: "lesson", id: lesson.id };
+        if (held(ref) || lesson.steps.some((s) => held({ kind: "step", id: s.id }))) break walk;
+        if (!moduleOmitted && !this.done(ref) && locks.get(lesson.id) && this.testOutAllowed(lesson))
+          reachable.add(lesson.id);
+      }
+    }
+    this.testOutMemo = reachable;
+    return reachable;
+  }
+
+  /**
+   * EARS-20 — what a pass of the lesson's test-out test credits: every step and
+   * lesson not done now, in path order, up to and including the lesson.
+   */
+  testOutCredit(lessonId: string): string[] {
+    const credited: string[] = [];
+    for (const { lesson } of this.index.lessons.values()) {
+      for (const s of lesson.steps) if (!this.done({ kind: "step", id: s.id })) credited.push(s.id);
+      if (!this.done({ kind: "lesson", id: lesson.id })) credited.push(lesson.id);
+      if (lesson.id === lessonId) break;
+    }
+    return credited;
+  }
+
   /** EARS-11 — every status of the course for this doctor. */
   evaluate(): LearningEvaluation {
     const states = new Map<string, LearningNodeState>();
@@ -341,6 +418,7 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     const stateOf = (ref: LearningItemRef): LearningNodeState => {
       kinds.set(ref.id, ref.kind);
       if (this.done(ref)) return { status: "done" };
+      if (this.testOutReachable().has(ref.id)) return { status: "test-out-reachable" };
       const lock = locks.get(ref.id) ?? null;
       return lock ? { status: "locked", reason: lock } : { status: "open" };
     };

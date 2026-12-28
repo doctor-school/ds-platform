@@ -3,6 +3,8 @@ import type {
   LearningElementType,
   LearningLessonEvent,
   LearningNodeState,
+  LearningPathTestOut,
+  LearningPathTestedOut,
 } from "@ds/schemas";
 
 import {
@@ -70,6 +72,10 @@ export interface PathNode {
    */
   ruleChange: { title: string; body: string } | null;
   here: boolean;
+  /** EARS-20 — on the first step of a lesson the doctor may test out of; its steps stay closed. */
+  testOut: LearningPathTestOut | null;
+  /** EARS-20 — on the first step of a lesson passed by its test-out test. */
+  testedOut: LearningPathTestedOut | null;
   /** A step the doctor may open (not locked). */
   openable: boolean;
   /** EARS-21 — this doctor may redo the step now; false for the club and the document. */
@@ -131,6 +137,8 @@ export interface PathView {
   phase: PathPhase;
   /** «Вы здесь» — only while the doctor is in progress (canvas `hereG`). */
   current: { stepId: string; lessonNumber: number; modulePosition: number } | null;
+  /** EARS-20 — where a doctor goes on after a failed test-out; the read's current step in any phase. */
+  goesOn: { stepId: string; lessonNumber: number } | null;
   /** The step «Начать курс» opens for a doctor who has not started. */
   startStepId: string | null;
   empty: boolean;
@@ -243,6 +251,8 @@ export function buildPathView(path: LearningCoursePath): PathView {
                 ? ruleChange.title
                 : null,
           ruleChange,
+          testOut: si === 0 ? (lesson.testOut ?? null) : null,
+          testedOut: si === 0 ? (lesson.testedOut ?? null) : null,
           here,
           openable: step.state.status !== "locked",
           repeatAllowed: step.repeatAllowed,
@@ -270,6 +280,8 @@ export function buildPathView(path: LearningCoursePath): PathView {
         reason: null,
         lockNote: null,
         ruleChange: null,
+        testOut: null,
+        testedOut: null,
         here: false,
         openable: false,
         repeatAllowed: false,
@@ -296,6 +308,8 @@ export function buildPathView(path: LearningCoursePath): PathView {
         reason: null,
         lockNote: null,
         ruleChange: null,
+        testOut: null,
+        testedOut: null,
         here: false,
         openable: false,
         repeatAllowed: false,
@@ -316,8 +330,15 @@ export function buildPathView(path: LearningCoursePath): PathView {
     };
   });
 
+  // EARS-20 — a lesson reached only by its test-out keeps its steps closed, and so its row.
   const rowTone = (s: LearningNodeState): OutlineLesson["tone"] =>
-    guest ? "plain" : s.status === "done" ? "done" : s.status === "locked" ? "closed" : "open";
+    guest
+      ? "plain"
+      : s.status === "done"
+        ? "done"
+        : s.status === "locked" || s.status === "test-out-reachable"
+          ? "closed"
+          : "open";
   const outline = path.modules.map((mod): OutlineModule => {
     const done = mod.lessons.filter((l) => l.state.status === "done").length;
     return {
@@ -347,6 +368,10 @@ export function buildPathView(path: LearningCoursePath): PathView {
     };
   });
   const docState = path.document?.state ?? null;
+  const goesOnAt = path.current;
+  const goesOnLesson = goesOnAt
+    ? path.modules.flatMap((m) => m.lessons).find((l) => l.id === goesOnAt.lessonId)
+    : undefined;
 
   return {
     sections,
@@ -363,6 +388,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
     doneLessons,
     phase,
     current,
+    goesOn: goesOnAt && goesOnLesson ? { stepId: goesOnAt.stepId, lessonNumber: goesOnLesson.number } : null,
     startStepId:
       phase === "not-started"
         ? (path.current?.stepId ?? path.modules[0]?.lessons[0]?.steps[0]?.id ?? null)

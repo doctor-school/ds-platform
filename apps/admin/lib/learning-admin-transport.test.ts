@@ -138,6 +138,24 @@ describe("learningAdminTransport", () => {
     expect(form.get("alt")).toBe("МРТ колена");
   });
 
+  it("024 EARS-20: writes and removes a lesson's test-out test under the lesson's If-Match", async () => {
+    const stub = stubFetch();
+    const body = {
+      questions: [
+        { format: "statement" as const, text: "PQ — 120–200 мс", statementTrue: true },
+      ],
+    };
+    await learningAdminTransport.setTestOut(ID, body, 4);
+    await learningAdminTransport.removeTestOut(ID, 5);
+    expect(stub.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([
+      [`/v1/admin/learning/lessons/${ID}/test-out`, "PUT"],
+      [`/v1/admin/learning/lessons/${ID}/test-out`, "DELETE"],
+    ]);
+    expect(JSON.parse(String(stub.mock.calls[0]![1]?.body))).toEqual(body);
+    expect(headersOf(stub.mock.calls[0]![1])["if-match"]).toBe('W/"4"');
+    expect(headersOf(stub.mock.calls[1]![1])["if-match"]).toBe('W/"5"');
+  });
+
   it("024 EARS-28: puts and removes a card's image under the step's If-Match", async () => {
     const stub = stubFetch();
     const file = new File(["x"], "p.png", { type: "image/png" });

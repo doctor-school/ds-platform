@@ -15,9 +15,10 @@ import type {
   LearningStatusReason,
 } from "@ds/schemas";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import type {
-  LearningCourseEvaluator,
-  LearningEvaluation,
+import {
+  isHeld,
+  type LearningCourseEvaluator,
+  type LearningEvaluation,
 } from "../evaluator/evaluator.js";
 
 import type { LearningFactModel } from "../model.js";
@@ -252,9 +253,9 @@ export function movedByChange(
   for (const [id, state] of after.states) {
     const was = before.states.get(id)?.status;
     if (state.status === "done" || was === state.status) continue;
+    if (isHeld(was) && isHeld(state.status)) continue;
     if (was === "done") out.push({ itemId: id, whileLocked: false });
-    else if (state.status === "locked")
-      out.push({ itemId: id, whileLocked: true });
+    else if (isHeld(state.status)) out.push({ itemId: id, whileLocked: true });
   }
   return out;
 }
@@ -1173,7 +1174,7 @@ export async function lessonStatusReasons(
   for (const { itemId, whileLocked, change } of rows) {
     const status = evaluation.states.get(itemId)?.status;
     if (!status || status === "done") continue;
-    if (whileLocked && status !== "locked") continue;
+    if (whileLocked && !isHeld(status)) continue;
     reasons.set(itemId, {
       ruleChangeId: change.id,
       at: change.at.toISOString(),

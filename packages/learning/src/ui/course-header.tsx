@@ -9,6 +9,7 @@ import {
   DOCUMENT_LABEL,
   LEARNING_UI_COPY as C,
 } from "./learning-ui-copy";
+import { SCREEN_TITLE } from "./stage-card";
 
 // 023 EARS-11, EARS-12, EARS-13, EARS-22 — the course header above the 024
 // path block (`design-source/doctor-course.dc.html` v16 «d-course · шапка»):
@@ -87,7 +88,7 @@ export function CourseHeader({
             course.academicHours,
           )}
         </div>
-        <h1 className="m-0 text-panel-headline font-extrabold leading-display">
+        <h1 className={SCREEN_TITLE}>
           {course.title}
         </h1>
         {course.description ? (

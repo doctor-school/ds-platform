@@ -10,7 +10,8 @@ Spec: ADR-0016 design §2.21 (`apps/docs/content/adr/0016-core-domain-model-desi
   from an old key whose object was never read.
 - `FILE_LINKS`, the list of every column that links to a file:
   `users.avatar_file_id`, `experts.photo_file_id`, `organisations.logo_file_id`,
-  `projects.cover_file_id`, `event_recordings.poster_file_id`.
+  `projects.cover_file_id`, `event_recordings.poster_file_id`,
+  `event_programme_files.file_id`, `event_photos.file_id`.
   `test/files/files.e2e-spec.ts` compares it with the schema.
 - `FilesService`:
   - `store(tx, upload)` records an uploaded object in the transaction that links
@@ -21,6 +22,20 @@ Spec: ADR-0016 design §2.21 (`apps/docs/content/adr/0016-core-domain-model-desi
     only. `null` means the object stays.
   - `urlOf` / `urlsOf` answer signed URLs. A query that already reads the owner
     row takes the key with `storageKeyOf(link)` from `@ds/db` instead.
+
+## Files of an event
+
+`event_programme_files` and `event_photos` (`packages/db/src/schema/event-programme.ts`)
+link several files to one event, in order. Their rows are links only: one goes with its
+file, so `release` never meets a retired link that would hold the file.
+
+`events.program_pdf_ref` still stands in the database and in no code: a release rolled back
+to before #4610 knows only it. Two triggers keep it equal to the storage key of the event's
+first programme file, whichever side a write changes; such a release deletes the replaced
+object itself, so the trigger deletes its `files` row, unless a link still holds it. A
+transaction that writes links locks the event row first, as an event edit does; the trigger
+locks it too, and the opposite order can deadlock. The
+column and the triggers go together in the second PR of #4610.
 
 ## What it does not own
 

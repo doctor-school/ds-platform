@@ -2,7 +2,7 @@
 //
 // The golden rows reference object-storage content: an expert's portrait
 // (`experts.photo_file_id`), a partner's logo (`organisations.logo_file_id`), an эфир's
-// programme (`events.program_pdf_ref`), a material's cover
+// programme (`event_programme_files.file_id`), a material's cover
 // (`materials.cover_ref`) and a feed card's image (`feed_entries.image_ref`).
 // A row that names a key no object answers is worse than a null column — the
 // doctor page renders a broken portrait and the programme block offers a
@@ -54,6 +54,7 @@ import {
   eventProgrammeKey,
   formatMskDate,
   formatMskTime,
+  ordinalFromEventProgrammeKey,
   ordinalFromExpertPhotoKey,
   ordinalFromPartnerLogoKey,
   programmeLines,
@@ -206,7 +207,7 @@ export function goldenProgrammeSpecs(dataset: GoldenDataset): ProgrammeSpec[] {
 
   const specs: ProgrammeSpec[] = [];
   for (const event of dataset.events) {
-    if (!event.programPdfRef) continue;
+    if (!event.programPdfKey) continue;
     const ordinal = ordinalOf(event.id as string);
     const startsAt = event.startsAt as Date;
     if (!(startsAt instanceof Date)) {
@@ -384,11 +385,11 @@ export async function buildGoldenMediaPlan(
 }
 
 /**
- * The `files` row of every portrait and logo (ADR-0016 design §2.21), described
- * from the bytes the media plan stores under its key.
+ * The `files` row of every portrait, logo and programme PDF (ADR-0016 design
+ * §2.21), described from the bytes the media plan stores under its key.
  */
 export function goldenFileRows(
-  dataset: Pick<GoldenDataset, "experts" | "partners">,
+  dataset: Pick<GoldenDataset, "experts" | "partners" | "events">,
   media: readonly GoldenMediaObject[],
 ): NewStoredFile[] {
   const objects = new Map(media.map((object) => [object.key, object]));
@@ -434,6 +435,19 @@ export function goldenFileRows(
             goldenUuid(
               GOLDEN_GROUP.partnerLogoFiles,
               ordinalFromPartnerLogoKey(key)!,
+            ),
+            createdAt,
+          )
+        : [],
+    ),
+    ...dataset.events.flatMap(({ programPdfKey: key, createdAt }) =>
+      key
+        ? row(
+            "programme_file",
+            key,
+            goldenUuid(
+              GOLDEN_GROUP.programmePdfFiles,
+              ordinalFromEventProgrammeKey(key)!,
             ),
             createdAt,
           )

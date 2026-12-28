@@ -179,7 +179,6 @@
 007 | A copy carries the authored data and none of the per-occasion data | #4412
 007 | A copy that fails the create validation writes nothing | #4412
 007 | A draft cancelled before it was announced stays non-public and sends no letter | #4412
-007 | A failed superseded-object delete never fails the edit (best-effort GC)
 007 | A legacy broadcast is born hidden and enters the shown archive by an explicit command
 007 | A legacy эфир is copied into a platform draft | #4412
 007 | A non-admin caller cannot author or transition an event

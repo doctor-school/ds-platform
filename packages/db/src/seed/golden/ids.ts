@@ -134,6 +134,15 @@ export const GOLDEN_GROUP = Object.freeze({
   eventPolls: 0x0034,
   eventPollOptions: 0x0035,
   eventPollVotes: 0x0036,
+  // ADR-0016 design §2.18 (#4610) — an event's programme and its programme files;
+  // a file, its link and the event share the ordinal.
+  programmePdfFiles: 0x0037,
+  eventProgrammeFiles: 0x0038,
+  programmeDays: 0x0039,
+  programmeSections: 0x003a,
+  programmeTalks: 0x003b,
+  programmeSectionModerators: 0x003c,
+  programmeTalkSpeakers: 0x003d,
 });
 
 /**

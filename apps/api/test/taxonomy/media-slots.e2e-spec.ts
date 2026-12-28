@@ -38,8 +38,6 @@ const NOT_MEDIA_SLOTS: Readonly<Record<string, string>> = {
     "025 price-list item reference (item kind + id), not a media object",
   "points_reserves.item_ref":
     "025 hold item reference (item kind + id), not a media object",
-  "events.program_pdf_ref":
-    "object key written by EventsService.storeProgramPdf, which notes no upload locator and enqueues no cleanup job — neither sweep is ever handed it",
 };
 
 // Sees only tables re-exported from `@ds/db`; a table added to packages/db/src/schema/ but not exported from its index is invisible to this scan.

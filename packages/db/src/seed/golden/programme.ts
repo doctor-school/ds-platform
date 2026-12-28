@@ -18,6 +18,7 @@ import {
   PROGRAMME_CLOSING_LINES as PROGRAMME_CLOSING_SOURCE,
   SESSION_TITLES as SESSION_TITLE_SOURCE,
 } from "./content.js";
+import type { NewEvent } from "../../schema/events.js";
 import type { NewExpert, NewOrganisation } from "../../schema/taxonomy.js";
 
 /** An expert of the dataset; `photoKey` becomes the `files` row and the link (`plan.ts`). */
@@ -29,6 +30,9 @@ export type GoldenExpertRow = Omit<NewExpert, "photoFileId"> & {
 export type GoldenPartnerRow = Omit<NewOrganisation, "logoFileId"> & {
   logoKey?: string;
 };
+
+/** An event of the dataset; `programPdfKey` becomes the `files` row and the link (`plan.ts`). */
+export type GoldenEventRow = NewEvent & { programPdfKey?: string };
 
 /**
  * Object-storage key of an expert's portrait.
@@ -45,6 +49,12 @@ export function expertPhotoKey(ordinal: number): string {
 /** Object-storage key of an event's programme PDF. */
 export function eventProgrammeKey(ordinal: number): string {
   return `golden/events/${ordinal}/programme.pdf`;
+}
+
+/** The ordinal a golden programme key addresses, or `null` for a foreign key. */
+export function ordinalFromEventProgrammeKey(key: string): number | null {
+  const match = /^golden\/events\/(\d+)\/programme\.pdf$/.exec(key);
+  return match ? Number.parseInt(match[1] as string, 10) : null;
 }
 
 /** The ordinal a golden media key addresses, or `null` for a foreign key. */

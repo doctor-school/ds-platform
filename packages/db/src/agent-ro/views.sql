@@ -96,6 +96,73 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, event_id, date, position, record_status, deleted_at, created_at, updated_at) ON public.programme_days TO agent_ro_owner;
+  CREATE VIEW agent_ro.programme_days AS
+    SELECT id, event_id, date, position, record_status, deleted_at, created_at, updated_at
+    FROM public.programme_days;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.programme_days is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, day_id, starts_at, ends_at, position, record_status, deleted_at, created_at, updated_at) ON public.programme_sections TO agent_ro_owner;
+  CREATE VIEW agent_ro.programme_sections AS
+    SELECT id, day_id, starts_at, ends_at, position, record_status, deleted_at, created_at,
+           updated_at
+    FROM public.programme_sections;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.programme_sections is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, section_id, starts_at, ends_at, organisation_id, position, record_status, deleted_at, created_at, updated_at) ON public.programme_talks TO agent_ro_owner;
+  CREATE VIEW agent_ro.programme_talks AS
+    SELECT id, section_id, starts_at, ends_at, organisation_id, position, record_status,
+           deleted_at, created_at, updated_at
+    FROM public.programme_talks;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.programme_talks is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, section_id, expert_id, source_system, position, record_status, deleted_at, created_at, updated_at) ON public.programme_section_moderators TO agent_ro_owner;
+  CREATE VIEW agent_ro.programme_section_moderators AS
+    SELECT id, section_id, expert_id, source_system, position, record_status, deleted_at,
+           created_at, updated_at
+    FROM public.programme_section_moderators;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.programme_section_moderators is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, talk_id, expert_id, source_system, position, record_status, deleted_at, created_at, updated_at) ON public.programme_talk_speakers TO agent_ro_owner;
+  CREATE VIEW agent_ro.programme_talk_speakers AS
+    SELECT id, talk_id, expert_id, source_system, position, record_status, deleted_at,
+           created_at, updated_at
+    FROM public.programme_talk_speakers;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.programme_talk_speakers is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, event_id, file_id, position, created_at, updated_at) ON public.event_programme_files TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_programme_files AS
+    SELECT id, event_id, file_id, position, created_at, updated_at
+    FROM public.event_programme_files;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_programme_files is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
+  GRANT SELECT (id, event_id, file_id, position, created_at, updated_at) ON public.event_photos TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_photos AS
+    SELECT id, event_id, file_id, position, created_at, updated_at
+    FROM public.event_photos;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_photos is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, user_id, event_id, created_at, role) ON public.event_role_grants TO agent_ro_owner;
   CREATE VIEW agent_ro.event_role_grants AS
     SELECT id, user_id, event_id, created_at, role

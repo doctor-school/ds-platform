@@ -15,7 +15,9 @@
  * `learning_feedback` (024: `text`,
  * the doctor's free-text comment on a step — it can carry anything the doctor
  * types, names and contacts included), `applications` / `application_notes`
- * (033: the request content, contact, subject line and the team's notes); a
+ * (033: the request content, contact, subject line and the team's notes),
+ * `programme_section_moderators` / `programme_talk_speakers` (ADR-0016 design
+ * §2.18: the source record and name of a person with no expert yet); a
  * future table the ADR-0009 retention matrix classifies as PD-bearing is added
  * here AND in a migration regenerating `audit_pd_columns()`.
  *
@@ -55,6 +57,8 @@ export const AUDIT_PD_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   // contact and the admin subject line; a note may name the applicant.
   applications: ["payload", "contact", "subject_line"],
   application_notes: ["body"],
+  programme_section_moderators: ["source_id", "source_name"],
+  programme_talk_speakers: ["source_id", "source_name"],
 };
 
 /**

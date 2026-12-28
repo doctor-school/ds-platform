@@ -26,6 +26,7 @@ export * from "./learning.js";
 export * from "./applications.js";
 export * from "./old-platform-people.js";
 export * from "./migration-provenance.js";
+export * from "./event-programme.js";
 export * from "./addresses.js";
 export * from "./med-organisations.js";
 export * from "./doctor-workplaces.js";

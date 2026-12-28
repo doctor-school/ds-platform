@@ -6,6 +6,7 @@ import type {
   EventKind,
   NewEvent,
   NewEventRecording,
+  StoredFile,
 } from "@ds/db";
 import {
   claimDirections,
@@ -19,10 +20,13 @@ import {
   eventExperts,
   eventKinds,
   eventOrganisations,
+  eventProgrammeFiles,
   eventProjects,
   eventRecordings,
   eventRoleGrants,
   events,
+  files,
+  FIRST_PROGRAMME_FILE_POSITION,
   organisations,
   registrations,
   streamConfig,
@@ -58,6 +62,8 @@ import {
   sql,
 } from "drizzle-orm";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { FilesService, type StoredUpload } from "../files/index.js";
+import { MediaCleanupService } from "../taxonomy/media/media-cleanup.service.js";
 import { eventsOnActiveDirections } from "./event-direction-restriction.js";
 import { listedStateWhere } from "./listed-cancelled.js";
 import { stillToComeWhere } from "./still-to-come.js";
@@ -369,6 +375,36 @@ export interface EventAggregate {
   event: Event;
   /** The `{ provider, embedRef }` the 006 room consumes (EARS-3); `null` until configured. */
   streamConfig: StreamConfig | null;
+  /** The event's first programme file (ADR-0016 design §2.18). */
+  programPdf: ProgramPdf | null;
+}
+
+/** An uploaded programme PDF as the write commands receive it. */
+export type ProgramPdfUpload = Omit<StoredUpload, "kind">;
+
+export type ProgramPdf = Pick<
+  StoredFile,
+  "storageKey" | "mimeType" | "sizeBytes" | "checksum"
+>;
+
+/** The first programme file of an event, for a read inside or outside a transaction. */
+async function firstProgrammeFile(
+  db: Db | Tx,
+  eventId: string,
+): Promise<ProgramPdf | null> {
+  const [file] = await db
+    .select({
+      storageKey: files.storageKey,
+      mimeType: files.mimeType,
+      sizeBytes: files.sizeBytes,
+      checksum: files.checksum,
+    })
+    .from(eventProgrammeFiles)
+    .innerJoin(files, eq(files.id, eventProgrammeFiles.fileId))
+    .where(eq(eventProgrammeFiles.eventId, eventId))
+    .orderBy(asc(eventProgrammeFiles.position))
+    .limit(1);
+  return file ?? null;
 }
 
 /**
@@ -388,7 +424,60 @@ export type EventListingRow = EventAggregate & { startsAtCursor: string };
  */
 @Injectable()
 export class EventsRepository {
-  constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DRIZZLE_DB) private readonly db: Db,
+    @Inject(FilesService) private readonly files: FilesService,
+    @Inject(MediaCleanupService) private readonly cleanup: MediaCleanupService,
+  ) {}
+
+  /**
+   * Make an uploaded PDF the event's FIRST programme file: a replacement takes
+   * the place of the first link, and the event's other files stay. The caller
+   * holds the event row, so two uploads of one event queue. The title goes with
+   * the file it named. The replaced object goes through the retained cleanup job,
+   * and only when no link holds its file any more.
+   */
+  private async setFirstProgrammeFile(
+    tx: Tx,
+    eventId: string,
+    upload: ProgramPdfUpload,
+  ): Promise<void> {
+    const fileId = await this.files.store(tx, {
+      ...upload,
+      kind: "programme_file",
+    });
+    const [first] = await tx
+      .select({
+        id: eventProgrammeFiles.id,
+        fileId: eventProgrammeFiles.fileId,
+      })
+      .from(eventProgrammeFiles)
+      .where(eq(eventProgrammeFiles.eventId, eventId))
+      .orderBy(asc(eventProgrammeFiles.position))
+      .limit(1);
+    if (!first) {
+      await tx.insert(eventProgrammeFiles).values({
+        eventId,
+        fileId,
+        position: FIRST_PROGRAMME_FILE_POSITION,
+      });
+      return;
+    }
+    await tx
+      .update(eventProgrammeFiles)
+      .set({ fileId, title: null, updatedAt: new Date() })
+      .where(eq(eventProgrammeFiles.id, first.id));
+    const freedKey = await this.files.release(tx, first.fileId, fileId);
+    if (freedKey) {
+      await this.cleanup.enqueue(tx, {
+        cleanupKind: "replace",
+        entityKind: "event",
+        entityId: eventId,
+        slot: "file",
+        objectKey: freedKey,
+      });
+    }
+  }
 
   /**
    * ADR-0016 design §2.17 (#4609) — the public partners of one event: the
@@ -476,7 +565,10 @@ export class EventsRepository {
     return countEventViewers(this.db, eventId);
   }
 
-  async insert(event: NewEvent): Promise<EventAggregate> {
+  async insert(
+    event: NewEvent,
+    programPdf?: ProgramPdfUpload,
+  ): Promise<EventAggregate> {
     // 010 EARS-3/5 — the capture trigger attributes the resulting data.* rows to
     // the request actor/source (admin-ui) via the audit-context wrapper.
     return withRequestAuditContext(this.db, async (tx) => {
@@ -487,10 +579,12 @@ export class EventsRepository {
       );
       const [row] = await tx.insert(events).values(event).returning();
       if (!row) throw new Error("event insert returned no row");
+      if (programPdf) await this.setFirstProgrammeFile(tx, row.id, programPdf);
       return {
         event: row,
         // A brand-new event carries no stream config until ConfigureStream runs.
         streamConfig: null,
+        programPdf: programPdf ?? null,
       };
     });
   }
@@ -520,6 +614,7 @@ export class EventsRepository {
    */
   async insertCopy(
     event: NewEvent,
+    programPdf: ProgramPdfUpload | null,
     sourceId: string,
     subjectId: string | null,
     fence?: (tx: Tx, result: EventAggregate) => Promise<void>,
@@ -553,6 +648,7 @@ export class EventsRepository {
       );
       const [row] = await tx.insert(events).values(event).returning();
       if (!row) throw new Error("event copy insert returned no row");
+      if (programPdf) await this.setFirstProgrammeFile(tx, row.id, programPdf);
       if (speakers.length > 0) {
         await tx.insert(eventExperts).values(
           speakers.map((link) => ({
@@ -682,7 +778,11 @@ export class EventsRepository {
         });
       }
 
-      const result: EventAggregate = { event: row, streamConfig: null };
+      const result: EventAggregate = {
+        event: row,
+        streamConfig: null,
+        programPdf,
+      };
       await fence?.(tx, result);
       return result;
     });
@@ -724,6 +824,8 @@ export class EventsRepository {
         // A `legacy` эфир never acquires a stream config: `ConfigureStream` is
         // refused for it and `live` is unreachable on its machine.
         streamConfig: null,
+        // Its create body carries no programme file either.
+        programPdf: null,
       };
     });
   }
@@ -736,9 +838,9 @@ export class EventsRepository {
    * 012 EARS-24 (#1607) — speakers are NOT part of this command any more: they
    * are `event_experts` links authored through the shared relationship command
    * (EARS-7/EARS-22), not a free-text list this write replaces. The caller (the
-   * service) has already validated the pre-hide edit window and folded any
-   * program-PDF replacement into `patch.programPdfRef`. Returns the updated
-   * aggregate, or `null` when the id does not exist.
+   * service) has already validated the pre-hide edit window and uploaded a
+   * replacement `programPdf`. Returns the updated aggregate, or `null` when the
+   * id does not exist.
    *
    * 007 EARS-19 — under the same row lock the new `startsAt` is compared with
    * the stored instant: a different value on a `published` event appends one
@@ -760,7 +862,6 @@ export class EventsRepository {
         | "description"
         | "specialties"
         | "venue"
-        | "programPdfRef"
         | "recordingExpectedBy"
         | "kindId"
         | "participationFormat"
@@ -770,6 +871,7 @@ export class EventsRepository {
       >
     >,
     subjectId: string | null = null,
+    programPdf?: ProgramPdfUpload,
   ): Promise<
     (EventAggregate & { startChange: EventStartChange | null }) | null
   > {
@@ -812,6 +914,7 @@ export class EventsRepository {
         .where(and(eq(events.id, id), ACTIVE_EVENT))
         .returning();
       if (!row) return null;
+      if (programPdf) await this.setFirstProgrammeFile(tx, id, programPdf);
 
       // 007 EARS-19 — a start equal to the stored instant is not a change.
       const startChangeKind = START_CHANGE_AUDIT_TYPE[current.state];
@@ -865,6 +968,7 @@ export class EventsRepository {
         streamConfig: streamRow
           ? { provider: streamRow.provider, embedRef: streamRow.embedRef }
           : null,
+        programPdf: programPdf ?? (await firstProgrammeFile(tx, id)),
         startChange,
       };
     });
@@ -1027,6 +1131,7 @@ export class EventsRepository {
       startsAtCursor,
       // The upcoming-listing card (004) does not read the stream config.
       streamConfig: null,
+      programPdf: null,
     }));
   }
 
@@ -1067,6 +1172,7 @@ export class EventsRepository {
       event,
       startsAtCursor,
       streamConfig: null,
+      programPdf: null,
     }));
   }
 
@@ -1116,7 +1222,7 @@ export class EventsRepository {
     ]);
     // A listing card does not read the stream config.
     const aggregates = (rows: Event[]): EventAggregate[] =>
-      rows.map((event) => ({ event, streamConfig: null }));
+      rows.map((event) => ({ event, streamConfig: null, programPdf: null }));
     return {
       live: aggregates(liveRows),
       upcoming: aggregates(upcomingRows),
@@ -1451,6 +1557,7 @@ export class EventsRepository {
         streamConfig: streamRow
           ? { provider: streamRow.provider, embedRef: streamRow.embedRef }
           : null,
+        programPdf: await firstProgrammeFile(tx, id),
       };
       // 007 EARS-21 — a `published` event's cancellation claims its letter's
       // recipients at the commit: the active registrations (a withdrawn row is
@@ -1485,7 +1592,7 @@ export class EventsRepository {
       .from(events)
       .where(and(eq(events.id, id), ACTIVE_EVENT));
     if (!row) return null;
-    return this.withStream(row);
+    return this.withStreamAndPdf(row);
   }
 
   /**
@@ -1503,13 +1610,14 @@ export class EventsRepository {
       .from(events)
       .where(and(where, ACTIVE_EVENT));
     if (!row) return null;
-    return this.withStream(row);
+    return this.withStreamAndPdf(row);
   }
 
-  private async withStream(row: Event): Promise<EventAggregate> {
+  private async withStreamAndPdf(row: Event): Promise<EventAggregate> {
     return {
       event: row,
       streamConfig: await this.loadStreamConfig(row.id),
+      programPdf: await firstProgrammeFile(this.db, row.id),
     };
   }
 }

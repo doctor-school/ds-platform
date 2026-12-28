@@ -205,18 +205,26 @@ new key. An edit to an **`hidden`** event is refused with a **409**
 complement of the single terminal state); an unknown id is a **404**; a malformed
 field is a **400**, and on any refusal the aggregate is untouched.
 
-**GC-on-supersede (#627).** Once the reference swap is durably committed, the
-superseded object key is **deleted from object storage** (`ObjectStorage.delete`)
-so the bucket's steady state stays exactly the referenced set — a bucket
-age-based lifecycle rule was rejected because it cannot distinguish referenced
-from unreferenced keys (an event's current PDF may be arbitrarily old; a blanket
-rule would delete live objects), while delete-on-supersede is bounded and needs
-no periodic machinery. The delete fires **only after** the commit (a crash
-between delete and commit must never lose a still-referenced object) and is
-**best-effort by documented policy**: a storage failure is warn-logged with the
-orphan key (`superseded program-PDF delete failed …`) and the edit still
-succeeds — a rare orphan from a failed delete is acceptable; the upload is never
-failed over GC. Full rationale: 007 design §3.
+**The program PDF is a file link (ADR-0016 design §2.18, #4610).** `event_programme_files`
+holds the event's programme files in order; `programPdfRef` / `programPdfUrl` answer the
+first one. `EventsRepository.setFirstProgrammeFile` records an upload as a `files` row with
+the size and SHA-256 of its bytes and puts it in the first link's place; the other files of
+the event stay. Until `events.program_pdf_ref` is dropped, triggers keep it equal to the
+first file's key for a release that knows only the key; nothing in the code names it.
+
+**GC-on-supersede (#627).** The transaction that swaps the file calls
+`FilesService.release` and enqueues a `media_cleanup_jobs` row for the key it returns
+(`event` / `file`), so the superseded object goes after the commit, is retried until it is
+gone, and stays while another link holds it. Full rationale: 007 design §3.
+
+## The programme (ADR-0016 design §2.18)
+
+`EventProgrammeService.programmeOf(eventId)` answers `EventProgramme` (`@ds/schemas`):
+days, sections, talks, their moderators and speakers, and the programme files, each list in
+the order of `position`. A person is the matched expert, or the name of the old source
+record while no expert is set; a matched expert who is not public is left out. It names no
+talk partner (020 EARS-17 shows partners only to a signed-in reader). No endpoint serves it
+yet: the one that does checks that the event itself is public.
 
 Reach: 007 EARS-8 + 049 EARS-7 (endpoint table). Like create it is an authoring write, not a
 lifecycle transition, so it owes **no** terminal `audit_ledger` row (that obligation
@@ -333,10 +341,10 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   title has nothing sluggable, set once and never re-slugged on edit),
   `update()` (007 EARS-2: the pre-hide field edit — refuses an
   `hidden` event with `EventNotEditableError`, folds a МСК re-entry into one
-  instant, replaces the ordered speaker list when present, and supersedes the
-  program-PDF reference when a replacement rides the request — then, after the
-  swap commits, best-effort-deletes the superseded object from storage
-  (GC-on-supersede, #627) — leaving the
+  instant, replaces the ordered speaker list when present, and puts a
+  replacement program PDF in the place of the event's first programme file,
+  with a cleanup job for the superseded object (GC-on-supersede, #627) —
+  leaving the
   lifecycle `state` untouched), `list()` (`EventAdminList`, 007 EARS-14: strict
   `q` over title/slug/school, `sort`+`dir` over one column, one `state` and a
   Moscow-day `startsFrom`/`startsTo` period, `page`/`pageSize`; every order

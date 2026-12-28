@@ -83,6 +83,7 @@ import {
   hasProgramme,
   partnerLogoKey,
   programmeTotalMinutes,
+  type GoldenEventRow,
   type GoldenExpertRow,
   type GoldenPartnerRow,
 } from "./programme.js";
@@ -135,7 +136,7 @@ export interface GoldenVolume {
   users: NewUser[];
   experts: GoldenExpertRow[];
   projects: NewProject[];
-  events: NewEvent[];
+  events: GoldenEventRow[];
   streamConfig: NewStreamConfigRow[];
   eventExperts: NewEventExpert[];
   eventProjects: NewEventProject[];
@@ -624,7 +625,7 @@ function volumeEventClassification(
   return { kindId: kind.id, audience };
 }
 
-function buildEvent(plan: VolumeEventPlan, now: Date): NewEvent {
+function buildEvent(plan: VolumeEventPlan, now: Date): GoldenEventRow {
   const i = plan.index;
   const nowMs = now.getTime();
   const startMs = plan.startsAt.getTime();
@@ -636,7 +637,7 @@ function buildEvent(plan: VolumeEventPlan, now: Date): NewEvent {
     plan.state === "live"
       ? "online"
       : (["online", "offline", "hybrid"] as const)[i % 3];
-  const row: NewEvent = {
+  const row: GoldenEventRow = {
     id: goldenUuid(GOLDEN_GROUP.events, GOLDEN_VOLUME_ORDINAL_BASE + i),
     slug: `golden-volume-event-${i + 1}`,
     title,
@@ -685,7 +686,7 @@ function buildEvent(plan: VolumeEventPlan, now: Date): NewEvent {
     ),
   };
   if (hasProgramme(plan.state, i)) {
-    row.programPdfRef = eventProgrammeKey(GOLDEN_VOLUME_ORDINAL_BASE + i);
+    row.programPdfKey = eventProgrammeKey(GOLDEN_VOLUME_ORDINAL_BASE + i);
   }
   if (plan.liveAt) row.liveAt = plan.liveAt;
   if (plan.recordingExpectedBy) {

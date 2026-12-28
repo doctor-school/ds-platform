@@ -48,6 +48,7 @@ export default defineConfig({
     "../../packages/db/src/schema/memberships.ts",
     "../../packages/db/src/schema/message-log.ts",
     "../../packages/db/src/schema/files.ts",
+    "../../packages/db/src/schema/event-programme.ts",
   ],
   out: "../../apps/api/drizzle",
   dialect: "postgresql",

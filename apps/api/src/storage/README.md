@@ -1,7 +1,7 @@
 # `storage` — object-storage port (program-PDF binary)
 
 The api's single object-storage seam (007 program PDF; ADR-0003). The event
-aggregate holds only a reference (`program_pdf_ref`); the bytes live in Timeweb
+aggregate only links to a `files` row with the key; the bytes live in Timeweb
 Object Storage (prod) / MinIO (the dev stand). The `ObjectStorage` port is the
 boundary the S3 adapter and the in-memory fake implement, so the domain never
 imports the AWS SDK directly.
@@ -68,8 +68,8 @@ acknowledges the deletion) — those callers already treat a rejection as
   port.
 - **`ObjectStorage`** (`storage.types.ts`) — the port: `put()`, `urlFor()`
   (async — presigned GET, `SIGNED_URL_TTL_SECONDS`), `exists()`, `getBytes()`,
-  `delete()` (GC of a superseded program PDF, #627 — the caller owns the
-  best-effort policy; deleting an absent key is not an error), `probe()`
+  `delete()` (the cleanup worker and the undo of a refused event copy; deleting
+  an absent key is not an error), `probe()`
   (bucket-level health check; resolves `{ ok: false, reason }`, never rejects).
 - **`ObjectStorageError`** / **`describeStorageFailure`** (`storage.types.ts`) —
   the readable failure type the S3 adapter rethrows and the

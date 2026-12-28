@@ -14,7 +14,9 @@ import { RoomModule } from "../room/room.module.js";
 import { EventPollsModule } from "../event-polls/event-polls.module.js";
 import { ParticipationService } from "./participation.service.js";
 import { EventsLiveService } from "./events-live.service.js";
+import { EventProgrammeService } from "./event-programme.service.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
+import { FilesModule } from "../files/index.js";
 import { MailerModule } from "../mailer/mailer.module.js";
 
 /**
@@ -60,6 +62,7 @@ import { MailerModule } from "../mailer/mailer.module.js";
     RoomModule,
     MailerModule,
     EventPollsModule,
+    FilesModule,
   ],
   // 014 EARS-24 (#1741): the «Архивный эфир» creation entry is its own
   // controller because it is the entry to the LEGACY machine, not a variant of
@@ -80,12 +83,18 @@ import { MailerModule } from "../mailer/mailer.module.js";
     ParticipationService,
     EventsLiveService,
     EventRegistrantNotices,
+    EventProgrammeService,
   ],
   // `ParticipationService` and `EventsService` are exported for the DOCTOR
   // storefront's twin routes (020 LD-1): the doctor host mounts thin routes over
   // these same providers, so a second read model or a second CTA resolver
   // cannot come into existence on that side. `EventsLiveService` is the ONE
   // live resolution both storefronts' «Идёт сейчас» reads share (wave-2 D5).
-  exports: [EventsService, ParticipationService, EventsLiveService],
+  exports: [
+    EventsService,
+    ParticipationService,
+    EventsLiveService,
+    EventProgrammeService,
+  ],
 })
 export class EventsModule {}

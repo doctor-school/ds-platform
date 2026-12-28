@@ -51,7 +51,8 @@ export const migrationSourceSystem = pgEnum("migration_source_system", [
  * `(source_system, source_entity, source_id)` and updates the row instead of
  * inserting; several source records may point at one DS row (a merged person
  * or expert keeps every old id). It replaces the per-table old-id columns: no
- * entity gains an old-id column.
+ * entity gains one, except a programme's moderator or speaker with no expert
+ * yet, whose source record became no DS row (§2.18).
  *
  * - `source_entity` — the source table or sheet, named as the raw layer names
  *   it (`users` for Bubble's users, `webuser` for Directual's `WebUser`).

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Event, NewEvent } from "@ds/db";
 import {
@@ -58,6 +58,8 @@ import {
   EventReplacementSourceMovedError,
   EventsRepository,
   type BroadcastSource,
+  type ProgramPdf,
+  type ProgramPdfUpload,
   type Tx,
 } from "./events.repository.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
@@ -558,6 +560,16 @@ function eventSlug(title: string): string {
   return `${base || "event"}-${suffix}`;
 }
 
+function sizeAndChecksum(bytes: Buffer): {
+  sizeBytes: number;
+  checksum: string;
+} {
+  return {
+    sizeBytes: bytes.length,
+    checksum: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+
 /** The last segment of an object key (the stored file name of a program PDF). */
 function basename(key: string): string {
   return safeName(key.slice(key.lastIndexOf("/") + 1).replace(/^\d+-/, ""));
@@ -657,8 +669,8 @@ export class EventsService {
   /**
    * EARS-1 — create an event in `draft` with the full field set. The МСК
    * wall-clock is folded into ONE canonical UTC instant; the program PDF (when
-   * present) is uploaded to object storage and only its reference lands on the
-   * aggregate. Speakers are NOT part of this payload: since 012 EARS-24 the
+   * present) is uploaded to object storage and becomes the event's first
+   * programme file. Speakers are NOT part of this payload: since 012 EARS-24 the
    * only speaker source is the `event_experts` link table, curated through the
    * event-experts admin panel.
    */
@@ -668,30 +680,32 @@ export class EventsService {
   ): Promise<EventAdminDetail> {
     const slug = eventSlug(input.title);
 
-    const programPdfRef = pdf ? await this.storeProgramPdf(slug, pdf) : null;
+    const programPdf = pdf ? await this.storeProgramPdf(slug, pdf) : undefined;
 
-    const aggregate = await this.repo.insert({
-      slug,
-      title: input.title,
-      school: input.school,
-      startsAt: mskLocalToInstant(input.startsAtMsk),
-      durationMin: input.durationMin,
-      description: input.description,
-      specialties: input.specialties,
-      // #2517 — a blank venue is stored as "no venue", never as "".
-      venue: input.venue || null,
-      programPdfRef,
-      state: "draft",
-      // 012 EARS-26 / EARS-29 — the kind (checked against the format inside the
-      // write transaction) and the storefront audience.
-      kindId: input.kindId,
-      participationFormat: input.participationFormat,
-      audience: input.audience,
-      // 007 EARS-12 (#2913, #3479) — «Скрыть число записавшихся», on by default.
-      hideSignUpCount: input.hideSignUpCount,
-      // 007 EARS-13 (#2911) — «Показывать зрителям число участников», default off.
-      showPresenceCount: input.showPresenceCount,
-    });
+    const aggregate = await this.repo.insert(
+      {
+        slug,
+        title: input.title,
+        school: input.school,
+        startsAt: mskLocalToInstant(input.startsAtMsk),
+        durationMin: input.durationMin,
+        description: input.description,
+        specialties: input.specialties,
+        // #2517 — a blank venue is stored as "no venue", never as "".
+        venue: input.venue || null,
+        state: "draft",
+        // 012 EARS-26 / EARS-29 — the kind (checked against the format inside the
+        // write transaction) and the storefront audience.
+        kindId: input.kindId,
+        participationFormat: input.participationFormat,
+        audience: input.audience,
+        // 007 EARS-12 (#2913, #3479) — «Скрыть число записавшихся», on by default.
+        hideSignUpCount: input.hideSignUpCount,
+        // 007 EARS-13 (#2911) — «Показывать зрителям число участников», default off.
+        showPresenceCount: input.showPresenceCount,
+      },
+      programPdf,
+    );
 
     return this.toDetail(aggregate);
   }
@@ -705,11 +719,11 @@ export class EventsService {
    * data is carried — stream config, seats remainder, recording-readiness date,
    * go-live instant, registrations, recordings, presence, state.
    *
-   * The program PDF is copied server-side to a new key under the copy's own
-   * slug BEFORE the insert, so a later supersede of either event's file never
-   * deletes the other's (GC-on-supersede, EARS-2). If the write then fails, the
+   * The program PDF (the source's first programme file) is copied server-side
+   * to a new key under the copy's own slug BEFORE the insert: each event has an
+   * object and a file row of its own. If the write then fails, the
    * new object is deleted best-effort and a failed delete is warn-logged with
-   * the orphan key (the posture of {@link update}).
+   * the orphan key: a cleanup job needs a transaction that committed.
    *
    * 007 EARS-23 (#4433) — with `input.asReplacement` the copy is also marked as
    * the replacement of the source: the source must be `cancelled` (else
@@ -759,15 +773,19 @@ export class EventsService {
     const fields = parsed.data;
 
     const slug = eventSlug(fields.title);
-    const programPdfRef = e.programPdfRef
-      ? `events/programs/${slug}/${Date.now()}-${basename(e.programPdfRef)}`
+    const programPdfKey = source.programPdf
+      ? `events/programs/${slug}/${Date.now()}-${basename(source.programPdf.storageKey)}`
       : null;
-    if (e.programPdfRef && programPdfRef) {
-      await this.storage.copy(e.programPdfRef, programPdfRef);
+    if (source.programPdf && programPdfKey) {
+      await this.storage.copy(source.programPdf.storageKey, programPdfKey);
     }
 
     let aggregate: EventAggregate;
     try {
+      const programPdf =
+        source.programPdf && programPdfKey
+          ? await this.describeCopy(source.programPdf, programPdfKey)
+          : null;
       aggregate = await this.repo.insertCopy(
         {
           slug,
@@ -778,7 +796,6 @@ export class EventsService {
           description: fields.description,
           specialties: fields.specialties,
           venue: fields.venue || null,
-          programPdfRef,
           state: "draft",
           origin: "platform",
           kindId: fields.kindId,
@@ -787,6 +804,7 @@ export class EventsService {
           hideSignUpCount: fields.hideSignUpCount,
           showPresenceCount: fields.showPresenceCount,
         },
+        programPdf,
         sourceId,
         actor,
         async (tx, row) => {
@@ -811,12 +829,12 @@ export class EventsService {
                 now?.version ?? -1,
               );
       }
-      if (programPdfRef) {
+      if (programPdfKey) {
         try {
-          await this.storage.delete(programPdfRef);
+          await this.storage.delete(programPdfKey);
         } catch (deleteErr) {
           this.logger.warn(
-            `copied program-PDF delete failed after a refused copy — orphan object left in storage: key=${programPdfRef} sourceEventId=${sourceId} error=${
+            `copied program-PDF delete failed after a refused copy — orphan object left in storage: key=${programPdfKey} sourceEventId=${sourceId} error=${
               deleteErr instanceof Error ? deleteErr.message : String(deleteErr)
             }`,
           );
@@ -828,30 +846,48 @@ export class EventsService {
   }
 
   /**
-   * Upload a program PDF to object storage under a fresh, event-scoped key and
-   * return the stored reference. A **new** key per upload (title slug + a
-   * monotonic timestamp) means a replacement (EARS-2) never overwrites the
-   * superseded object in place — the aggregate points at the new key only once
-   * the swap commits, so a crash mid-replace can never corrupt the served file;
-   * the superseded object is then GC'd post-commit ({@link update}, #627).
+   * Upload a program PDF under a fresh, event-scoped key and describe the stored
+   * bytes. A new key per upload (title slug + a timestamp) means a replacement
+   * (EARS-2) never overwrites the superseded object in place: the event points
+   * at the new object only once the swap commits.
    */
   private async storeProgramPdf(
     slug: string,
     pdf: UploadedPdf,
-  ): Promise<string> {
+  ): Promise<ProgramPdfUpload> {
     const key = `events/programs/${slug}/${Date.now()}-${safeName(pdf.filename)}`;
     const stored = await this.storage.put({
       key,
       body: pdf.body,
       contentType: pdf.contentType,
     });
-    return stored.key;
+    return {
+      storageKey: stored.key,
+      mimeType: pdf.contentType,
+      ...sizeAndChecksum(pdf.body),
+    };
+  }
+
+  /**
+   * The copied object as its own file row describes it. A source made from an
+   * old key has no size and checksum (ADR-0016 design §2.21), so the copy is read.
+   */
+  private async describeCopy(
+    source: ProgramPdf,
+    storageKey: string,
+  ): Promise<ProgramPdfUpload> {
+    const { mimeType, sizeBytes, checksum } = source;
+    if (sizeBytes !== null && checksum !== null)
+      return { storageKey, mimeType, sizeBytes, checksum };
+    const bytes = await this.storage.getBytes(storageKey);
+    if (!bytes) throw new Error(`the copied object ${storageKey} is missing`);
+    return { storageKey, mimeType, ...sizeAndChecksum(bytes) };
   }
 
   /**
    * EARS-2 — `UpdateEvent`: edit an event's authored fields at any **pre-hide**
-   * state and, when a replacement `programPdf` rides the request, supersede the
-   * stored object reference so the 004 public page serves the **current** file and
+   * state and, when a replacement `programPdf` rides the request, put it in the
+   * place of the event's first programme file so the 004 public page serves the **current** file and
    * the superseded file is no longer served. The operator never has to unpublish
    * to correct a detail — an edit is not a state reversal (the lifecycle `state`
    * is untouched here; it moves only through the guarded transition commands,
@@ -862,12 +898,10 @@ export class EventsService {
    * clears it). The МСК re-entry is re-folded into one canonical instant, the
    * single SSOT conversion ({@link mskLocalToInstant}).
    *
-   * **GC-on-supersede (#627).** Once the reference swap is durably committed,
-   * the superseded object key is deleted from object storage — never before the
-   * commit (a crash between delete and commit must not lose a still-referenced
-   * object). The delete is **best-effort**: a storage failure is warn-logged
-   * with the orphan key and the edit still succeeds (a rare orphan from a
-   * failed delete is acceptable by documented policy — design §3).
+   * **GC-on-supersede (#627).** The transaction that swaps the file enqueues the
+   * retained cleanup job of the superseded object, so the object goes after the
+   * commit, is retried until it is gone, and stays while another link holds it
+   * (`EventsRepository.setFirstProgrammeFile`).
    *
    * **Start change (007 EARS-19).** A new start instant committed on a
    * `published` event is recorded as `event.rescheduled`, on a `live` / `ended`
@@ -905,7 +939,6 @@ export class EventsService {
         | "description"
         | "specialties"
         | "venue"
-        | "programPdfRef"
         | "recordingExpectedBy"
         | "kindId"
         | "participationFormat"
@@ -940,11 +973,11 @@ export class EventsService {
     // a `date`, so the value round-trips as the day the operator typed.
     if (input.recordingExpectedBy !== undefined)
       patch.recordingExpectedBy = input.recordingExpectedBy;
-    // A replacement PDF supersedes the stored reference (EARS-2).
-    if (pdf)
-      patch.programPdfRef = await this.storeProgramPdf(current.event.slug, pdf);
+    const programPdf = pdf
+      ? await this.storeProgramPdf(current.event.slug, pdf)
+      : undefined;
 
-    const updated = await this.repo.updateEvent(id, patch, actor);
+    const updated = await this.repo.updateEvent(id, patch, actor, programPdf);
     // The row existed a moment ago; a concurrent delete is the only null path.
     if (!updated) return null;
 
@@ -971,28 +1004,6 @@ export class EventsService {
       updated.event.state === "live"
     ) {
       void this.presencePublisher.refresh(updated.event.id);
-    }
-
-    // GC-on-supersede (#627): the swap is durably committed above, so the
-    // superseded object is now unreferenced — delete it so the bucket's steady
-    // state stays exactly the referenced set. Best-effort: a failed delete
-    // leaves a warn-logged orphan, never a failed edit.
-    const superseded = current.event.programPdfRef;
-    if (
-      pdf &&
-      superseded &&
-      patch.programPdfRef !== undefined &&
-      superseded !== patch.programPdfRef
-    ) {
-      try {
-        await this.storage.delete(superseded);
-      } catch (err) {
-        this.logger.warn(
-          `superseded program-PDF delete failed — orphan object left in storage: key=${superseded} eventId=${id} error=${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
-      }
     }
 
     return this.toDetail(updated);
@@ -1466,7 +1477,6 @@ export class EventsService {
         durationMin: input.durationMin,
         description: input.description,
         specialties: input.specialties,
-        programPdfRef: null,
         origin: "legacy",
         state: "hidden",
         kindId: input.kindId,
@@ -2096,8 +2106,8 @@ export class EventsService {
     };
     // Omit (not null) the field when the event carries no program PDF (EARS-2).
     // Signed at read time — the bucket is private, an unsigned URL is dead (#842).
-    if (e.programPdfRef) {
-      page.programPdfUrl = await this.storage.urlFor(e.programPdfRef);
+    if (a.programPdf) {
+      page.programPdfUrl = await this.storage.urlFor(a.programPdf.storageKey);
     }
     return page;
   }
@@ -2138,9 +2148,9 @@ export class EventsService {
       description: e.description,
       specialties: e.specialties,
       venue: e.venue,
-      programPdfRef: e.programPdfRef,
-      programPdfUrl: e.programPdfRef
-        ? await this.storage.urlFor(e.programPdfRef)
+      programPdfRef: a.programPdf?.storageKey ?? null,
+      programPdfUrl: a.programPdf
+        ? await this.storage.urlFor(a.programPdf.storageKey)
         : null,
       streamConfig: a.streamConfig,
       state: e.state as EventLifecycleState,

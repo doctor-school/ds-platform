@@ -40,7 +40,7 @@ This document is the implementation detail for ADR-0008. The ADR fixes "what and
 | Branch strategy        | trunk-based, branches `feat/DSO-NN-<slug>` short-lived                                                                                                     | §2.6                        |
 | Branch protection rule | Applied as a repository ruleset on `main` per ADR-0008 §2.6 (required status check `ci` only; admin bypass scoped to `pull_request`)                       | §2.6                        |
 | CODEOWNERS Phase 0     | `* @sidorovanthon`                                                                                                                                         | §2.7                        |
-| CI runner              | GitHub-hosted `ubuntu-latest` for every job; batched topology — 8 executing jobs, one checkout + install per batch (#1237, #1249)                          | §2.8                        |
+| CI runner              | GitHub-hosted `ubuntu-latest` for every job; batched topology, one checkout + install per batch (#1237, #1249)                                             | §2.8                        |
 | Dependabot             | weekly, grouped, ecosystems npm + github-actions                                                                                                           | §2.9                        |
 | Bootstrap steps        | extends AI-stack design spec §11 + steps 15–22                                                                                                             | §2.10                       |
 

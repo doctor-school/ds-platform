@@ -34,7 +34,9 @@ test("#2085 API failure diagnostics and sanitized artifact follow the test tier"
   const collect = steps.findIndex(
     (s) => s.run === "node tools/scripts/api-e2e-diagnostics.mjs",
   );
-  const upload = steps.findIndex((s) => s.with?.name === "api-e2e-diagnostics");
+  const upload = steps.findIndex(
+    (s) => s.with?.name === "api-e2e-diagnostics-${{ matrix.leg }}",
+  );
   assert.ok(collect > tier && upload > collect);
   assert.equal(steps[collect].if, "failure()");
   assert.equal(steps[upload].if, "failure()");

@@ -120,3 +120,6 @@ packages/design-system/.ds-sync-pkg/
 
 # Python bytecode of the box harness tests (tools/deploy/rehearse-migration.test.mjs)
 __pycache__/
+
+# CI test-part reports (tools/ci/test-parts.mjs)
+/test-part-*.json

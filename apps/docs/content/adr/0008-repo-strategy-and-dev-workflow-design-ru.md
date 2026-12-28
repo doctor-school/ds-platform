@@ -40,7 +40,7 @@ lang: ru
 | Branch strategy        | trunk-based, ветки `feat/DSO-NN-<slug>` short-lived                                                                                                        | §2.6                        |
 | Branch protection rule | Применён как repository ruleset на `main` per ADR-0008 §2.6 (required status check только `ci`; bypass админа сужен до `pull_request`)                     | §2.6                        |
 | CODEOWNERS Phase 0     | `* @sidorovanthon`                                                                                                                                         | §2.7                        |
-| CI runner              | GitHub-hosted `ubuntu-latest` для всех jobs; batched-топология — 8 исполняемых jobs, один checkout + install на batch (#1237, #1249)                       | §2.8                        |
+| CI runner              | GitHub-hosted `ubuntu-latest` для всех jobs; batched-топология, один checkout + install на batch (#1237, #1249)                                            | §2.8                        |
 | Dependabot             | weekly, grouped, ecosystems npm + github-actions                                                                                                           | §2.9                        |
 | Bootstrap steps        | extends AI-stack design spec §11 + steps 15–22                                                                                                             | §2.10                       |
 

@@ -24,7 +24,10 @@
  *     unprovisioned gate excuse an IDP- or DATABASE-gated skip.
  *
  * Input: the JSON emitted by `vitest --reporter=json --outputFile=<file>`.
- * Usage: `pnpm ci:assert-e2e-ran <report.json>`.
+ * The tier runs as parts (#5085, tools/ci/test-parts.mjs), one report each; every
+ * report must pass on its own, so a part that skipped its way through is not hidden
+ * by the others.
+ * Usage: `pnpm ci:assert-e2e-ran <report.json>...`.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -377,13 +380,17 @@ export function evaluate({
 }
 
 export function main(argv: readonly string[]): number {
-  const reportArg = argv[2];
-  if (!reportArg) {
+  const reports = argv.slice(2);
+  if (reports.length === 0) {
     console.error(
-      "usage: pnpm ci:assert-e2e-ran <vitest-json-report> (tools/ci/assert-no-skipped-e2e.ts)",
+      "usage: pnpm ci:assert-e2e-ran <vitest-json-report>... (tools/ci/assert-no-skipped-e2e.ts)",
     );
     return 1;
   }
+  return Math.max(...reports.map(checkReport));
+}
+
+function checkReport(reportArg: string): number {
   // `LINT_FIXTURE_ROOT` is the repo-wide guard-test seam (tools/lint/guard-tests):
   // it re-roots both the report path and the spec-source lookup at a fixture tree.
   const repoRoot = process.env.LINT_FIXTURE_ROOT
@@ -415,7 +422,7 @@ export function main(argv: readonly string[]): number {
   });
 
   console.log(
-    `api e2e: ${executed} test(s) executed, ${skipped} skipped across the apps/api/test e2e specs`,
+    `${reportArg}: api e2e: ${executed} test(s) executed, ${skipped} skipped across the apps/api/test e2e specs`,
   );
   if (failures.length === 0) {
     console.log("assert-no-skipped-e2e: OK");

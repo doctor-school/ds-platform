@@ -306,14 +306,22 @@
         "apps/admin/app/partners/",
         "apps/admin/app/providers.tsx",
         "apps/admin/components/admin-data-list.tsx",
+        "apps/admin/components/lifecycle-impact-dialog.tsx",
         "apps/admin/components/organisation-form.tsx",
+        "apps/admin/components/organisation-lifecycle-actions.tsx",
         "apps/admin/components/organisation-role-form.tsx",
         "apps/admin/components/partner-form.tsx",
         "apps/admin/components/project-partners-panel.tsx",
         "apps/admin/components/publish-action.tsx",
         "apps/admin/messages/ru.json"
       ],
-      "states": ["org-nav", "org-list", "org-form", "org-roles"],
+      "states": [
+        "org-nav",
+        "org-list",
+        "org-form",
+        "org-lifecycle",
+        "org-roles"
+      ],
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-6490331448",
         "https://github.com/doctor-school/ds-platform/issues/1823#issuecomment-6490439540"
@@ -1023,7 +1031,11 @@
         "packages/product-model/src/ui/model-labels.tsx",
         "packages/product-model/src/ui/model-card.tsx",
         "packages/product-model/src/ui/view-switcher.tsx",
-        "packages/product-model/src/ui/model-story.tsx"
+        "packages/product-model/src/ui/model-story.tsx",
+        "packages/product-model/src/ui/measure.ts",
+        "packages/product-model/src/ui/name-tags.ts",
+        "packages/product-model/src/ui/use-gestures.ts",
+        "packages/product-model/src/ui/use-scene.ts"
       ],
       "states": ["whole", "case", "role", "place", "text"],
       "approvalProvenance": [

@@ -69,12 +69,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       directions: [] as string[],
       experts: [] as string[],
       organisations: [] as string[],
+      organisation_roles: [] as string[],
       event_kinds: [] as string[],
       keys: [] as string[],
     };
 
     type Response = { statusCode: number; payload: string };
-    type Parent = { table: "projects" | "directions" | "experts"; id: string };
+    type Parent = {
+      table: "projects" | "directions" | "experts" | "organisations";
+      id: string;
+    };
 
     function post(
       url: string,
@@ -484,11 +488,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         directions,
       ]);
       await pool.query(
+        "DELETE FROM materials WHERE partner_organisation_id = ANY($1)",
+        [organisations],
+      );
+      await pool.query(
         "DELETE FROM organisation_role_assignments WHERE organisation_id = ANY($1)",
         [organisations],
       );
       await pool.query("DELETE FROM organisations WHERE id = ANY($1)", [
         organisations,
+      ]);
+      await pool.query("DELETE FROM organisation_roles WHERE id = ANY($1)", [
+        ids.organisation_roles.splice(0),
       ]);
       const experts = ids.experts.splice(0);
       await pool.query("DELETE FROM materials WHERE expert_id = ANY($1)", [
@@ -515,6 +526,44 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       refusal?: { status: number; body: object };
       arrange(): Promise<{ parent: Parent; create: () => Promise<Response> }>;
     }
+
+    /** A school under a direction of this suite, so the teardown finds its courses. */
+    async function seededSchool(): Promise<string> {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO learning_schools (direction_id, lead_expert_id, project_id, slug, title)
+         VALUES ($1, $2, $3, $4, 'Школа 3493') RETURNING id`,
+        [
+          await direction(),
+          await expert(),
+          await project(),
+          `s-3493-${randomUUID()}`,
+        ],
+      );
+      return rows[0]!.id;
+    }
+    async function seededLesson(): Promise<string> {
+      const [schoolId, projectId] = [await seededSchool(), await project()];
+      const { rows } = await pool.query<{ id: string }>(
+        `WITH c AS (
+           INSERT INTO learning_courses (school_id, project_id, slug, title)
+           VALUES ($1, $2, $3, 'Курс 3493') RETURNING id),
+         m AS (
+           INSERT INTO learning_modules (course_id, position, title)
+           SELECT id, 1, 'Модуль 1' FROM c RETURNING id)
+         INSERT INTO learning_lessons (module_id, project_id, position, title)
+         SELECT id, $2, 1, 'Урок 3493' FROM m RETURNING id`,
+        [schoolId, projectId, `l-3493-${randomUUID()}`],
+      );
+      return rows[0]!.id;
+    }
+
+    const PARTNER_REFUSED = {
+      status: 400,
+      body: {
+        errorCode: "VALIDATION_FAILED",
+        errors: [expect.objectContaining({ path: "partnerOrganisationId" })],
+      },
+    };
 
     const CASES: Case[] = [
       {
@@ -769,6 +818,116 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           };
         },
       },
+      // ── #3493: the organisation, the parent every one of these writes names ─
+      {
+        link: "project↔organisation (retiring the organisation)",
+        joinTable: "project_organisations",
+        refusesRetired: true,
+        refusal: { status: 404, body: { errorCode: "RESOURCE_NOT_FOUND" } },
+        arrange: async () => {
+          const [projectId, partnerId] = [
+            await project(),
+            await organisation(),
+          ];
+          return {
+            parent: { table: "organisations", id: partnerId },
+            create: () =>
+              post("/v1/admin/project-partners", {
+                projectId,
+                partnerId,
+                roleId: ROLE_ID,
+              }),
+          };
+        },
+      },
+      {
+        link: "event↔organisation (retiring the organisation)",
+        joinTable: "event_organisations",
+        refusesRetired: true,
+        refusal: { status: 404, body: { errorCode: "RESOURCE_NOT_FOUND" } },
+        arrange: async () => {
+          const [eventId, partnerId] = [await event(), await organisation()];
+          return {
+            parent: { table: "organisations", id: partnerId },
+            create: () =>
+              post("/v1/admin/event-partners", {
+                eventId,
+                partnerId,
+                roleId: ROLE_ID,
+              }),
+          };
+        },
+      },
+      {
+        link: "material→organisation",
+        joinTable: "materials",
+        refusesRetired: true,
+        refusal: PARTNER_REFUSED,
+        arrange: async () => {
+          const partnerId = await organisation();
+          return {
+            parent: { table: "organisations", id: partnerId },
+            create: () =>
+              post("/v1/admin/materials", {
+                kind: "news",
+                title: "Новость 3493",
+                partnerOrganisationId: partnerId,
+              }),
+          };
+        },
+      },
+      {
+        link: "course→organisation",
+        joinTable: "learning_courses",
+        refusesRetired: true,
+        refusal: PARTNER_REFUSED,
+        arrange: async () => {
+          const [schoolId, projectId, partnerId] = [
+            await seededSchool(),
+            await project(),
+            await organisation(),
+          ];
+          return {
+            parent: { table: "organisations", id: partnerId },
+            create: () =>
+              post("/v1/admin/learning/courses", {
+                schoolId,
+                projectId,
+                slug: `c-3493-${randomUUID()}`,
+                title: "Курс 3493",
+                description: "",
+                academicHours: 0,
+                documentKind: "certificate",
+                documentPrerequisites: "",
+                partnerOrganisationId: partnerId,
+              }),
+          };
+        },
+      },
+      {
+        link: "lesson step→organisation",
+        joinTable: "learning_steps",
+        refusesRetired: true,
+        refusal: PARTNER_REFUSED,
+        arrange: async () => {
+          const [lessonId, partnerId] = [
+            await seededLesson(),
+            await organisation(),
+          ];
+          return {
+            parent: { table: "organisations", id: partnerId },
+            create: () =>
+              post("/v1/admin/learning/steps", {
+                lessonId,
+                type: "download",
+                title: "Памятка",
+                durationMin: 3,
+                payload: { fileName: "a.pdf" },
+                partnerOrganisationId: partnerId,
+              }),
+          };
+        },
+      },
     ];
 
     for (const { link, joinTable, arrange } of CASES) {
@@ -822,6 +981,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           projects: "project_id",
           directions: "direction_id",
           experts: "expert_id",
+          organisations: joinTable.endsWith("_organisations")
+            ? "organisation_id"
+            : "partner_organisation_id",
         }[parent.table];
         const { rows } = await pool.query(
           `SELECT id FROM ${joinTable} WHERE ${column} = $1${
@@ -1420,5 +1582,123 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(rows[0]!.status).toBe(status === 200 ? "published" : "draft");
       },
     );
+
+    // ── 032 EARS-4 / EARS-6 (#3493): no published organisation is ever left
+    // with only retired roles, whichever of the two commands goes first ──────
+
+    async function organisationRole(): Promise<string> {
+      const { rows } = await pool.query<{ id: string }>(
+        "INSERT INTO organisation_roles (slug, title) VALUES ($1, $2) RETURNING id",
+        [`r-3493-${randomUUID()}`, `Роль ${randomUUID()}`],
+      );
+      ids.organisation_roles.push(rows[0]!.id);
+      return rows[0]!.id;
+    }
+    async function roleStatus(id: string): Promise<string> {
+      const { rows } = await pool.query<{ status: string }>(
+        "SELECT status::text FROM organisation_roles WHERE id = $1",
+        [id],
+      );
+      return rows[0]!.status;
+    }
+    async function heldRoles(id: string): Promise<string[]> {
+      const { rows } = await pool.query<{ role_id: string }>(
+        "SELECT role_id FROM organisation_role_assignments WHERE organisation_id = $1",
+        [id],
+      );
+      return rows.map((row) => row.role_id);
+    }
+    const retireRole = (id: string) => () =>
+      post(
+        `/v1/admin/organisation-roles/${id}/retire`,
+        {},
+        { "if-match": 'W/"1"' },
+      );
+    /** Give a published organisation the role in place of the one it holds. */
+    const takeRole = (id: string, roleId: string) => () =>
+      post(
+        `/v1/admin/organisations/${id}`,
+        { roleIds: [roleId] },
+        { "if-match": 'W/"1"' },
+        "PATCH",
+      );
+    const publishOrganisation = (id: string) => () =>
+      post(
+        `/v1/admin/organisations/${id}/publish`,
+        {},
+        { "if-match": 'W/"1"' },
+      );
+    async function draftHoldingOnly(id: string, roleId: string): Promise<void> {
+      await pool.query(
+        "UPDATE organisation_role_assignments SET role_id = $2 WHERE organisation_id = $1",
+        [id, roleId],
+      );
+      await pool.query(
+        "UPDATE organisations SET status = 'draft' WHERE id = $1",
+        [id],
+      );
+    }
+    const gateOn = (table: string, id: string) =>
+      `SELECT 1 FROM ${table} WHERE id = '${id}' FOR UPDATE`;
+
+    it("032 EARS-4: when an edit is giving a published organisation the role as the role's retire arrives, the retire shall be refused naming that organisation", async () => {
+      const [id, roleId] = [await organisation(), await organisationRole()];
+      const [edited, retired] = await ordered(
+        // Stops the edit after it has locked the role, at its assignment write.
+        "LOCK TABLE organisation_role_assignments IN SHARE ROW EXCLUSIVE MODE",
+        takeRole(id, roleId),
+        retireRole(roleId),
+      );
+      expect(edited.statusCode, edited.payload).toBe(200);
+      expect(retired.statusCode, retired.payload).toBe(409);
+      expect(JSON.parse(retired.payload)).toMatchObject({
+        errorCode: "ORGANISATION_ROLE_IN_USE",
+        errors: [expect.objectContaining({ path: `organisations.${id}` })],
+      });
+      expect(await roleStatus(roleId)).toBe("active");
+    });
+
+    it("032 EARS-6: when an edit that gives a published organisation the role waits behind the role's retire, the edit shall be refused and the organisation keep its active role", async () => {
+      const [id, roleId] = [await organisation(), await organisationRole()];
+      const [retired, edited] = await ordered(
+        gateOn("organisation_roles", roleId),
+        retireRole(roleId),
+        takeRole(id, roleId),
+      );
+      expect(retired.statusCode, retired.payload).toBe(200);
+      expect(edited.statusCode, edited.payload).toBe(400);
+      expect(await heldRoles(id)).toEqual([ROLE_ID]);
+    });
+
+    it("032 EARS-6: when a publish waits behind the retire of the organisation's only role, the publish shall be refused and the organisation stay a draft", async () => {
+      const [id, roleId] = [await organisation(), await organisationRole()];
+      await draftHoldingOnly(id, roleId);
+      // The gate is the retire itself, decided while the organisation was
+      // retired and not committed yet: a role a draft holds is never retired.
+      const [published] = await ordered(
+        `UPDATE organisation_roles SET status = 'retired', deleted_at = now() WHERE id = '${roleId}'`,
+        publishOrganisation(id),
+      );
+      expect(published.statusCode, published.payload).toBe(409);
+      expect(JSON.parse(published.payload)).toMatchObject({
+        errorCode: "PUBLISH_REQUIREMENTS_NOT_MET",
+      });
+      expect(await statusOf({ table: "organisations", id })).toBe("draft");
+    });
+
+    it("032 EARS-4: when a publish holds the organisation's role as the role's retire arrives, the retire shall be refused and the organisation be published", async () => {
+      const [id, roleId] = [await organisation(), await organisationRole()];
+      await draftHoldingOnly(id, roleId);
+      const [published, retired] = await ordered(
+        // Stops the publish after it has locked the role, at its ledger row.
+        "LOCK TABLE audit_ledger IN EXCLUSIVE MODE",
+        publishOrganisation(id),
+        retireRole(roleId),
+      );
+      expect(published.statusCode, published.payload).toBe(200);
+      expect(retired.statusCode, retired.payload).toBe(409);
+      expect(await roleStatus(roleId)).toBe("active");
+      expect(await statusOf({ table: "organisations", id })).toBe("published");
+    });
   },
 );

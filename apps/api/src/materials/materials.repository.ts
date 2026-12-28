@@ -1,7 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import type { DrizzleHandle, Material } from "@ds/db";
-import { claimExperts, experts, materials, organisations } from "@ds/db";
+import {
+  claimExperts,
+  claimOrganisations,
+  experts,
+  materials,
+  organisations,
+} from "@ds/db";
 import type { AdminMaterialListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { organisationPubliclyDisplayed } from "../taxonomy/index.js";
@@ -218,13 +224,20 @@ export class MaterialsRepository {
     return row ?? null;
   }
 
-  /** A 032 organisation, read FOR SHARE inside a write (`lock`). */
+  /**
+   * A 032 organisation, claimed inside a write (`lock`) for the same reason as
+   * the expert above, or read plainly for a projection.
+   */
   async readOrganisation(
     tx: MaterialsTx | Db,
     id: string,
     lock = false,
   ): Promise<MaterialOrganisationRow | null> {
-    const query = tx
+    if (lock) {
+      const [claimed] = await claimOrganisations(tx as MaterialsTx, [id]);
+      return claimed ?? null;
+    }
+    const [row] = await tx
       .select({
         id: organisations.id,
         status: organisations.status,
@@ -232,7 +245,6 @@ export class MaterialsRepository {
       })
       .from(organisations)
       .where(eq(organisations.id, id));
-    const [row] = lock ? await query.for("share") : await query;
     return row ?? null;
   }
 

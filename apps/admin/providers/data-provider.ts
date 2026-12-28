@@ -1277,8 +1277,7 @@ export async function putCongressAttendance(
  *
  * A project's `retire` / `restore` are impact-gated (012 EARS-13/14, 030 EARS-7,
  * #4656), and so are an expert's (#1295): `impact` reads the §3.1 preview,
- * `transition` confirms it. Organisations have no retire/restore route yet
- * (#1295/#1296), and a builder for a route that 404s is a button that lies.
+ * `transition` confirms it, and an organisation's likewise (032 EARS-7/EARS-8).
  * There will never be a `delete` (§3.1).
  */
 export const projectsUrl = {
@@ -1389,6 +1388,11 @@ export const expertsUrl = {
 export const organisationsUrl = {
   detail: (id: string) => `${ADMIN_BASE}/organisations/${id}`,
   publish: (id: string) => `${ADMIN_BASE}/organisations/${id}/publish`,
+  /** The §3.1 preview. Transition-specific: a token binds exactly one of them. */
+  impact: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/organisations/${id}/lifecycle-impact?transition=${transition}`,
+  transition: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/organisations/${id}/${transition}`,
 };
 
 /** 048 EARS-4 / EARS-6 — the two named lifecycle commands of a material. */
@@ -1429,6 +1433,9 @@ export const feedSourcesUrl = {
 export const organisationRolesUrl = {
   collection: () => `${ADMIN_BASE}/organisation-roles`,
   row: (id: string) => `${ADMIN_BASE}/organisation-roles/${id}`,
+  /** 032 EARS-4 — plain commands under `If-Match`; a held role is refused. */
+  transition: (id: string, verb: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/organisation-roles/${id}/${verb}`,
 };
 
 /** The two named lifecycle commands a relationship row answers to. */

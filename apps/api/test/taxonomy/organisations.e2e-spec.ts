@@ -27,7 +27,15 @@ import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
 } from "../setup/rate-limit.js";
-import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import {
+  deleteEventFixture,
+  deleteUserFixture,
+} from "../setup/fixture-cleanup.js";
+import { eventClassificationSql } from "../setup/event-classification.js";
+import {
+  deleteProjectResults,
+  seedProjectResult,
+} from "../setup/project-results.js";
 import { registerUniqueFakeUserFixture } from "../setup/fixture-registration.js";
 
 // 012 EARS-4 (#1286) — the partner authoring vertical over the REAL stack:
@@ -219,6 +227,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     afterEach(async () => {
+      await dropIncident();
       for (const id of createdPartnerIds.splice(0)) {
         await pool.query(
           "DELETE FROM media_cleanup_jobs WHERE entity_id = $1",
@@ -987,11 +996,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ── 012 EARS-5: publish completeness (#1287) ──────────────────────────
     //
-    // A partner has NO completeness branch by decision, not omission: `title`
-    // is NOT NULL at the schema level and §5.2 declares `logoUrl` / `websiteUrl`
-    // nullable on `PublicPartner`, so a titled row already IS a complete public
-    // projection. These cases pin that decision so a later "tighten it up"
-    // cannot silently make the bare partner unpublishable.
+    // Beside the title an organisation needs one thing: an active role (032
+    // EARS-6, below). `logoUrl` / `websiteUrl` are nullable on `PublicPartner`
+    // (§5.2), so a titled row with a role IS a complete public projection. These
+    // cases pin that, so a later "tighten it up" cannot silently make the bare
+    // organisation unpublishable.
 
     async function publishPartner(
       id: string,
@@ -1043,7 +1052,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     }
 
     it("012 EARS-5.1: when a draft partner is published, the system shall stamp first_published_at once, bump the ETag and write the audit row in the same transaction", async () => {
-      const body = await created(await createJson({ payload: validPayload() }));
+      const body = await created(
+        await createJson({ payload: validPayload({ roleIds: [INVESTOR] }) }),
+      );
       const auditBefore = await auditRowCount(body.id);
 
       const res = await publishPartner(body.id, 1);
@@ -1071,7 +1082,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     it("012 EARS-5.11: when a partner carries no logo, no website and no project relation, the system shall still publish it", async () => {
       const body = await created(
         await createJson({
-          payload: { title: `Ромашка ${randomUUID().slice(0, 8)}` },
+          payload: {
+            title: `Ромашка ${randomUUID().slice(0, 8)}`,
+            roleIds: [INVESTOR],
+          },
         }),
       );
       expect(body).toMatchObject({ logoUrl: null, websiteUrl: null });
@@ -1086,7 +1100,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("012 EARS-5.12: when an already-published partner is published again, the system shall answer 409 INVALID_TRANSITION and change nothing", async () => {
-      const body = await created(await createJson({ payload: validPayload() }));
+      const body = await created(
+        await createJson({ payload: validPayload({ roleIds: [INVESTOR] }) }),
+      );
       expect((await publishPartner(body.id, 1)).statusCode).toBe(200);
       const stamped = (await partnerRow(body.id)).first_published_at;
 
@@ -1101,7 +1117,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("012 EARS-5.13: when the publish carries no If-Match, a stale If-Match or no Idempotency-Key, the system shall answer 428/412/428 and change nothing", async () => {
-      const body = await created(await createJson({ payload: validPayload() }));
+      const body = await created(
+        await createJson({ payload: validPayload({ roleIds: [INVESTOR] }) }),
+      );
 
       const absent = await publishPartner(body.id, 1, { ifMatch: null });
       expect(absent.statusCode).toBe(428);
@@ -1126,7 +1144,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("012 EARS-17: when a publish quotes an If-Match a committed edit has already superseded, the system shall answer 412 with zero row and zero audit mutation, and a re-read shall still publish it", async () => {
-      const body = await created(await createJson({ payload: validPayload() }));
+      const body = await created(
+        await createJson({ payload: validPayload({ roleIds: [INVESTOR] }) }),
+      );
 
       // Real drift rather than a fabricated validator: the edit lands, so the
       // etag the second operator is still holding describes the previous row.
@@ -1163,7 +1183,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("012 EARS-5.13: when the exact publish request is retried, the system shall replay the stored outcome instead of transitioning twice", async () => {
-      const body = await created(await createJson({ payload: validPayload() }));
+      const body = await created(
+        await createJson({ payload: validPayload({ roleIds: [INVESTOR] }) }),
+      );
       const reused = key();
 
       const first = await publishPartner(body.id, 1, {
@@ -1184,7 +1206,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("012 EARS-5.14: when a non-public partner is addressed on the public surface, the system shall answer exactly as it does for an unknown one", async () => {
-      const body = await created(await createJson({ payload: validPayload() }));
+      const body = await created(
+        await createJson({ payload: validPayload({ roleIds: [INVESTOR] }) }),
+      );
       const draft = await app.inject({
         method: "GET",
         url: `/v1/public/partners/${body.slug}/projects`,
@@ -1526,6 +1550,884 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "data.organisation_role_assignments.insert",
       ]);
       expect(rows.every((r) => r.subject_id !== null)).toBe(true);
+    });
+
+    // ── 032 EARS-6 / EARS-7 / EARS-8 — the organisation lifecycle (#3493) ──
+
+    const incident = {
+      projects: [] as string[],
+      events: [] as string[],
+      directions: [] as string[],
+      experts: [] as string[],
+      schools: [] as string[],
+      courses: [] as string[],
+      modules: [] as string[],
+      lessons: [] as string[],
+      steps: [] as string[],
+      materials: [] as string[],
+    };
+
+    /** Drop what the lifecycle fixtures hung on an organisation, children first. */
+    async function dropIncident(): Promise<void> {
+      const projects = incident.projects.splice(0);
+      const materials = incident.materials.splice(0);
+      await pool.query("DELETE FROM feed_entries WHERE material_id = ANY($1)", [
+        materials,
+      ]);
+      await pool.query("DELETE FROM materials WHERE id = ANY($1)", [materials]);
+      for (const list of [
+        "steps",
+        "lessons",
+        "modules",
+        "courses",
+        "schools",
+      ] as const) {
+        await pool.query(`DELETE FROM learning_${list} WHERE id = ANY($1)`, [
+          incident[list].splice(0),
+        ]);
+      }
+      for (const id of incident.events.splice(0)) {
+        await deleteEventFixture(pool, id);
+      }
+      await pool.query(
+        "DELETE FROM project_organisations WHERE project_id = ANY($1)",
+        [projects],
+      );
+      await deleteProjectResults(pool, projects);
+      await pool.query("DELETE FROM projects WHERE id = ANY($1)", [projects]);
+      await pool.query("DELETE FROM directions WHERE id = ANY($1)", [
+        incident.directions.splice(0),
+      ]);
+      await pool.query("DELETE FROM experts WHERE id = ANY($1)", [
+        incident.experts.splice(0),
+      ]);
+    }
+
+    async function insertRow(
+      table: string,
+      row: Record<string, unknown>,
+    ): Promise<string> {
+      const cols = Object.keys(row);
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO ${table} (${cols.join(", ")})
+         VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
+        Object.values(row),
+      );
+      const list = table.replace("learning_", "");
+      if (list in incident) {
+        incident[list as keyof typeof incident].push(rows[0]!.id);
+      }
+      return rows[0]!.id;
+    }
+
+    async function insertOrganisation(
+      overrides: Record<string, unknown> = {},
+      roleIds: string[] = [INVESTOR],
+    ): Promise<{ id: string; slug: string; title: string }> {
+      const slug = `o-3493-${randomUUID()}`;
+      const title = `Фарма ${slug.slice(7, 13)}`;
+      const id = await insertRow("organisations", {
+        slug,
+        title,
+        status: "published",
+        first_published_at: new Date("2026-01-15T00:00:00Z"),
+        ...overrides,
+      });
+      createdPartnerIds.push(id);
+      for (const roleId of roleIds) await assignRole(id, roleId);
+      return { id, slug, title };
+    }
+
+    async function assignRole(id: string, roleId: string): Promise<void> {
+      await pool.query(
+        "INSERT INTO organisation_role_assignments (organisation_id, role_id) VALUES ($1, $2)",
+        [id, roleId],
+      );
+    }
+
+    async function insertProject(
+      organisationId: string,
+      opts: {
+        status?: "draft" | "published";
+        results?: boolean;
+        link?: "active" | "retired";
+      } = {},
+    ): Promise<{ id: string; slug: string; title: string; linkId: string }> {
+      const status = opts.status ?? "published";
+      const slug = `p-3493-${randomUUID()}`;
+      const title = `Проект ${slug.slice(7, 13)}`;
+      const id = await insertRow("projects", {
+        slug,
+        stage: "running",
+        default_audience: "doctors",
+        title,
+        description: "Описание проекта",
+        status,
+        first_published_at: status === "published" ? new Date() : null,
+      });
+      if (opts.results ?? true) await seedProjectResult(pool, id);
+      const linkId = await insertRow("project_organisations", {
+        project_id: id,
+        organisation_id: organisationId,
+        role_id: INVESTOR,
+        is_primary: true,
+        ...(opts.link === "retired"
+          ? { status: "retired", deleted_at: new Date() }
+          : {}),
+      });
+      return { id, slug, title, linkId };
+    }
+
+    async function insertEvent(
+      organisationId: string,
+      state: "draft" | "published" = "published",
+    ): Promise<{ id: string; slug: string; linkId: string }> {
+      const slug = `e-3493-${randomUUID()}`;
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
+         VALUES ($1, 'Эфир 3493', 'Кардиология', now() + interval '3 days', 90, $2, ${eventClassificationSql("experts")})
+         RETURNING id`,
+        [slug, state],
+      );
+      const id = rows[0]!.id;
+      incident.events.push(id);
+      const linkId = await insertRow("event_organisations", {
+        event_id: id,
+        organisation_id: organisationId,
+        role_id: INVESTOR,
+        is_primary: true,
+      });
+      return { id, slug, linkId };
+    }
+
+    async function insertMaterial(
+      organisationId: string,
+      status: "draft" | "published" = "published",
+    ): Promise<{ id: string; slug: string }> {
+      const slug = `m-3493-${randomUUID()}`;
+      const id = await insertRow("materials", {
+        slug,
+        kind: "news",
+        title: "Новость 3493",
+        partner_organisation_id: organisationId,
+        status,
+        first_published_at: status === "published" ? new Date() : null,
+        body: JSON.stringify({
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Текст" }] },
+          ],
+        }),
+      });
+      return { id, slug };
+    }
+
+    /** A school with one course; the course names the partner when one is given. */
+    async function insertCourse(
+      projectId: string,
+      partnerId: string | null,
+      state: "draft" | "published" = "published",
+    ): Promise<{
+      id: string;
+      slug: string;
+      projectId: string;
+      moduleId: string;
+    }> {
+      const directionId = await insertRow("directions", {
+        slug: `d-3493-${randomUUID()}`,
+        title: `Направление ${randomUUID().slice(0, 8)}`,
+      });
+      const leadExpertId = await insertRow("experts", {
+        slug: `x-3493-${randomUUID()}`,
+        family_name: "Петрова",
+        given_name: "Анна",
+        professional_role: "Кардиолог",
+      });
+      const schoolId = await insertRow("learning_schools", {
+        direction_id: directionId,
+        lead_expert_id: leadExpertId,
+        project_id: projectId,
+        slug: `s-3493-${randomUUID()}`,
+        title: "Школа 3493",
+        state: "published",
+      });
+      const slug = `c-3493-${randomUUID()}`;
+      const id = await insertRow("learning_courses", {
+        school_id: schoolId,
+        project_id: projectId,
+        slug,
+        title: "Курс 3493",
+        state,
+        partner_organisation_id: partnerId,
+      });
+      const moduleId = await insertRow("learning_modules", {
+        course_id: id,
+        position: 1,
+        title: "Модуль 1",
+      });
+      return { id, slug, projectId, moduleId };
+    }
+
+    /** A lesson whose steps are the partner's files. */
+    async function insertPartnerLesson(
+      course: { projectId: string; moduleId: string },
+      title: string,
+      partnerId: string,
+      opts: {
+        position?: number;
+        state?: "draft" | "published";
+        removed?: boolean;
+        steps?: number;
+      } = {},
+    ): Promise<string> {
+      const lessonId = await insertRow("learning_lessons", {
+        module_id: course.moduleId,
+        project_id: course.projectId,
+        position: opts.position ?? 1,
+        title,
+        state: opts.state ?? "published",
+      });
+      for (let position = 1; position <= (opts.steps ?? 1); position += 1) {
+        await insertRow("learning_steps", {
+          lesson_id: lessonId,
+          position,
+          type: "download",
+          title: "Памятка",
+          duration_min: 3,
+          partner_organisation_id: partnerId,
+          removed_at: opts.removed ? new Date() : null,
+        });
+      }
+      return lessonId;
+    }
+
+    async function lifecycleRow(id: string) {
+      const { rows } = await pool.query<{
+        slug: string;
+        title: string;
+        status: string;
+        version: number;
+        deleted_at: Date | null;
+        first_published_at: Date | null;
+      }>(
+        "SELECT slug, title, status, version, deleted_at, first_published_at FROM organisations WHERE id = $1",
+        [id],
+      );
+      return rows[0]!;
+    }
+
+    /** Every relation of the organisation with its own state — EARS-7 changes none. */
+    async function relationStates(id: string): Promise<string[]> {
+      const { rows } = await pool.query<{ r: string }>(
+        `SELECT 'project:' || id || ':' || status || ':' || version AS r FROM project_organisations WHERE organisation_id = $1
+         UNION ALL SELECT 'event:' || id || ':' || status || ':' || version FROM event_organisations WHERE organisation_id = $1
+         UNION ALL SELECT 'material:' || id || ':' || status || ':' || version FROM materials WHERE partner_organisation_id = $1
+         UNION ALL SELECT 'course:' || id || ':' || state || ':' || version FROM learning_courses WHERE partner_organisation_id = $1
+         UNION ALL SELECT 'step:' || id || ':' || version FROM learning_steps WHERE partner_organisation_id = $1
+         UNION ALL SELECT 'role:' || role_id FROM organisation_role_assignments WHERE organisation_id = $1
+         ORDER BY 1`,
+        [id],
+      );
+      return rows.map((row) => row.r);
+    }
+
+    interface ImpactPreview {
+      transition: string;
+      version: number;
+      affected: {
+        kind: string;
+        id: string;
+        title: string;
+        slug: string | null;
+        status: string;
+      }[];
+      impactToken: string;
+    }
+
+    function readPreview(id: string, transition: string, sid = adminSid) {
+      return app.inject({
+        method: "GET",
+        url: `/v1/admin/organisations/${id}/lifecycle-impact?transition=${transition}`,
+        headers: { ...device, ...adminHeaders(sid) },
+      });
+    }
+
+    async function previewed(
+      id: string,
+      transition: "retire" | "restore",
+    ): Promise<ImpactPreview> {
+      const res = await readPreview(id, transition);
+      expect(res.statusCode, res.payload).toBe(200);
+      return JSON.parse(res.payload) as ImpactPreview;
+    }
+
+    function confirmMove(
+      id: string,
+      transition: "retire" | "restore",
+      opts: {
+        version: number | null;
+        token: string | null;
+        key?: string | null;
+      },
+    ) {
+      const idempotencyKey = opts.key === undefined ? key() : opts.key;
+      return app.inject({
+        method: "POST",
+        url: `/v1/admin/organisations/${id}/${transition}`,
+        headers: {
+          ...device,
+          ...adminHeaders(adminSid),
+          "content-type": "application/json",
+          ...(opts.version === null
+            ? {}
+            : { "if-match": `W/"${opts.version}"` }),
+          ...(opts.token === null
+            ? {}
+            : { "lifecycle-impact-token": opts.token }),
+          ...(idempotencyKey === null
+            ? {}
+            : { "idempotency-key": idempotencyKey }),
+        },
+        payload: {},
+      });
+    }
+
+    /** Preview, then confirm exactly what was previewed. */
+    async function move(id: string, transition: "retire" | "restore") {
+      const preview = await previewed(id, transition);
+      return confirmMove(id, transition, {
+        version: preview.version,
+        token: preview.impactToken,
+      });
+    }
+
+    /** The command is refused and the row, its relations and the ledger stay. */
+    async function expectUntouched(
+      id: string,
+      run: () => Promise<{ statusCode: number; payload: string }>,
+      status: number,
+      errorCode: string,
+    ) {
+      const state = async () => [
+        await lifecycleRow(id),
+        await relationStates(id),
+        await auditRowCount(id),
+      ];
+      const before = await state();
+      const res = await run();
+      expect(res.statusCode, res.payload).toBe(status);
+      const refusal = problem(res);
+      expect(refusal.errorCode).toBe(errorCode);
+      expect(await state()).toEqual(before);
+      return refusal;
+    }
+
+    async function publicJson<T>(url: string): Promise<T> {
+      const res = await app.inject({ method: "GET", url, headers: device });
+      expect(res.statusCode, `${url} ${res.payload}`).toBe(200);
+      return JSON.parse(res.payload) as T;
+    }
+
+    async function publicStatus(url: string): Promise<number> {
+      return (await app.inject({ method: "GET", url, headers: device }))
+        .statusCode;
+    }
+
+    const publicCount = async () =>
+      (await publicJson<{ count: number }>("/v1/public/organisations/count"))
+        .count;
+
+    it("032 EARS-6: when a draft organisation holds no role, the system shall refuse its publish with a field error on roleIds and change nothing", async () => {
+      const org = await insertOrganisation(
+        { status: "draft", first_published_at: null },
+        [],
+      );
+      const refusal = await expectUntouched(
+        org.id,
+        () => publishPartner(org.id, 1),
+        409,
+        "PUBLISH_REQUIREMENTS_NOT_MET",
+      );
+      expect(refusal.errors?.map((e) => e.path)).toEqual(["roleIds"]);
+    });
+
+    it("032 EARS-6: when a draft organisation holds only a retired role, the system shall refuse its publish, and an active role beside it shall make it publishable", async () => {
+      const retired = await fixtureRole(true);
+      const org = await insertOrganisation(
+        { status: "draft", first_published_at: null },
+        [retired],
+      );
+      const refusal = await expectUntouched(
+        org.id,
+        () => publishPartner(org.id, 1),
+        409,
+        "PUBLISH_REQUIREMENTS_NOT_MET",
+      );
+      expect(refusal.errors?.map((e) => e.path)).toEqual(["roleIds"]);
+
+      const edited = await patchJson(org.id, 1, {
+        roleIds: [retired, INVESTOR],
+      });
+      expect(edited.statusCode, edited.payload).toBe(200);
+      expect((await publishPartner(org.id, 2)).statusCode).toBe(200);
+    });
+
+    it("032 EARS-6: when an edit would leave a published organisation without an active role, the system shall refuse it with the same code and change nothing", async () => {
+      const retired = await fixtureRole(true);
+      const org = await insertOrganisation({}, [INVESTOR, retired]);
+      for (const roleIds of [[], [retired]]) {
+        const refusal = await expectUntouched(
+          org.id,
+          () => patchJson(org.id, 1, { title: "Новое имя", roleIds }),
+          409,
+          "PUBLISH_REQUIREMENTS_NOT_MET",
+        );
+        expect(refusal.errors?.map((e) => e.path)).toEqual(["roleIds"]);
+      }
+      // An edit that keeps an active role, and one that names no roles, are saved.
+      expect(
+        (await patchJson(org.id, 1, { roleIds: [CLINICAL_BASE] })).statusCode,
+      ).toBe(200);
+      expect(
+        (await patchJson(org.id, 2, { title: `${org.title} 2` })).statusCode,
+      ).toBe(200);
+    });
+
+    it("032 EARS-6: a draft organisation may be edited down to no role", async () => {
+      const org = await insertOrganisation({
+        status: "draft",
+        first_published_at: null,
+      });
+      expect((await patchJson(org.id, 1, { roleIds: [] })).statusCode).toBe(
+        200,
+      );
+      expect(await heldRoleIds(org.id)).toEqual([]);
+    });
+
+    it("032 EARS-6: when an organisation is published, retired, restored and published again, the system shall set first_published_at once", async () => {
+      const org = await insertOrganisation({
+        status: "draft",
+        first_published_at: null,
+      });
+      expect((await publishPartner(org.id, 1)).statusCode).toBe(200);
+      const first = (await lifecycleRow(org.id)).first_published_at;
+      expect(first).not.toBeNull();
+      expect((await move(org.id, "retire")).statusCode).toBe(200);
+      expect((await move(org.id, "restore")).statusCode).toBe(200);
+      expect((await publishPartner(org.id, 4)).statusCode).toBe(200);
+      expect(await lifecycleRow(org.id)).toMatchObject({
+        status: "published",
+        first_published_at: first,
+        slug: org.slug,
+      });
+    });
+
+    it("032 EARS-7: when a platform_admin previews retiring a published organisation, the system shall list every public row that names it — its page, projects, courses, lessons, materials and events — and no hidden one", async () => {
+      const org = await insertOrganisation();
+      const project = await insertProject(org.id);
+      await insertProject(org.id, { status: "draft" });
+      await insertProject(org.id, { results: false });
+      await insertProject(org.id, { link: "retired" });
+      const event = await insertEvent(org.id);
+      await insertEvent(org.id, "draft");
+      const material = await insertMaterial(org.id);
+      await insertMaterial(org.id, "draft");
+      const course = await insertCourse(project.id, org.id);
+      const hiddenCourse = await insertCourse(project.id, org.id, "draft");
+      const lessonId = await insertPartnerLesson(course, "Урок", org.id, {
+        steps: 2,
+      });
+      await insertPartnerLesson(course, "Черновик", org.id, {
+        position: 2,
+        state: "draft",
+      });
+      await insertPartnerLesson(course, "Снятый шаг", org.id, {
+        position: 3,
+        removed: true,
+      });
+      await insertPartnerLesson(hiddenCourse, "Закрытый курс", org.id);
+
+      const preview = await previewed(org.id, "retire");
+      expect(preview).toMatchObject({ transition: "retire", version: 1 });
+      expect(preview.affected).toEqual([
+        {
+          kind: "partner",
+          id: org.id,
+          title: org.title,
+          slug: org.slug,
+          status: "published",
+        },
+        {
+          kind: "project↔partner",
+          id: project.linkId,
+          title: `«${project.title} — ${org.title}»`,
+          slug: null,
+          status: "active",
+        },
+        {
+          kind: "course",
+          id: course.id,
+          title: "Курс 3493",
+          slug: course.slug,
+          status: "published",
+        },
+        {
+          kind: "lesson",
+          id: lessonId,
+          title: "Урок",
+          slug: null,
+          status: "published",
+        },
+        {
+          kind: "material",
+          id: material.id,
+          title: "Новость 3493",
+          slug: material.slug,
+          status: "published",
+        },
+        {
+          kind: "event↔partner",
+          id: event.linkId,
+          title: `«Эфир 3493 — ${org.title}»`,
+          slug: null,
+          status: "active",
+        },
+      ]);
+    });
+
+    it("032 EARS-7: the preview shall list only what names the organisation now — nothing for a draft or a hidden name, no page of its own when it is hidden from the catalogue", async () => {
+      const draft = await insertOrganisation({
+        status: "draft",
+        first_published_at: null,
+      });
+      const nameless = await insertOrganisation({ public_name_visible: false });
+      const hidden = await insertOrganisation({ catalogue_hidden: true });
+      for (const org of [draft, nameless, hidden]) await insertProject(org.id);
+
+      expect((await previewed(draft.id, "retire")).affected).toEqual([]);
+      expect((await previewed(nameless.id, "retire")).affected).toEqual([]);
+      expect(
+        (await previewed(hidden.id, "retire")).affected.map((row) => row.kind),
+      ).toEqual(["project↔partner"]);
+    });
+
+    it("032 EARS-7, EARS-12: when a previewed retire is confirmed, the system shall retire the same row, keep every relation, write one audit row and take the organisation off the public reads and the count", async () => {
+      const org = await insertOrganisation();
+      const project = await insertProject(org.id);
+      const event = await insertEvent(org.id);
+      const material = await insertMaterial(org.id);
+      const course = await insertCourse(project.id, org.id);
+      const relations = await relationStates(org.id);
+      const audited = await auditRowCount(org.id);
+      const counted = await publicCount();
+      const partnersOf = async () =>
+        (
+          await publicJson<{ data: { id: string }[] }>(
+            `/v1/public/projects/${project.slug}/partners`,
+          )
+        ).data.map((row) => row.id);
+      const doctorEmail = uniqueEmail("org-doctor");
+      await app.inject({
+        method: "POST",
+        url: "/v1/auth/register",
+        payload: { email: doctorEmail, password, consent },
+      });
+      const cookie = await signIn(app, doctorEmail, password, { device });
+      const eventPartners = async () => {
+        const res = await app.inject({
+          method: "GET",
+          url: `/v1/events/${event.slug}/partners`,
+          headers: device,
+          cookies: { [SESSION_COOKIE_NAME]: cookie },
+        });
+        expect(res.statusCode, res.payload).toBe(200);
+        return res.payload;
+      };
+      expect(await partnersOf()).toEqual([org.id]);
+      expect(await publicStatus(`/v1/public/organisations/${org.slug}`)).toBe(
+        200,
+      );
+      expect(await eventPartners()).toContain(org.title);
+
+      const res = await move(org.id, "retire");
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(JSON.parse(res.payload)).toMatchObject({
+        id: org.id,
+        status: "retired",
+        version: 2,
+      });
+      expect(res.headers.etag).toBe('W/"2"');
+
+      const row = await lifecycleRow(org.id);
+      expect(row).toMatchObject({ status: "retired", slug: org.slug });
+      expect(row.deleted_at).not.toBeNull();
+      expect(await relationStates(org.id)).toEqual(relations);
+      expect(await auditRowCount(org.id)).toBe(audited + 1);
+      const { rows } = await pool.query<{ subject_id: string | null }>(
+        "SELECT subject_id FROM audit_ledger WHERE metadata->'pk'->>'id' = $1 AND event_type = 'data.organisations.update'",
+        [org.id],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.subject_id).not.toBeNull();
+
+      expect(await publicCount()).toBe(counted - 1);
+      expect(await partnersOf()).toEqual([]);
+      expect(await eventPartners()).not.toContain(org.title);
+      for (const url of [
+        `/v1/public/organisations/${org.slug}`,
+        `/v1/public/partners/${org.slug}/projects`,
+      ]) {
+        expect(await publicStatus(url), url).toBe(404);
+      }
+      for (const url of [
+        "/v1/public/organisations?limit=1000",
+        `/v1/public/materials/${material.slug}`,
+        `/v1/learning/courses/${course.slug}/path`,
+      ]) {
+        expect(JSON.stringify(await publicJson(url)), url).not.toContain(
+          org.title,
+        );
+      }
+      // The pages that named it stay public.
+      expect(await publicStatus(`/v1/public/projects/${project.slug}`)).toBe(
+        200,
+      );
+    });
+
+    it("032 EARS-7: when the envelope is tampered with, meant for the other transition or another organisation, or the version is stale, the system shall answer 412 LIFECYCLE_IMPACT_STALE and change nothing", async () => {
+      const org = await insertOrganisation();
+      const other = await insertOrganisation();
+      const { impactToken } = await previewed(org.id, "retire");
+      const foreign = (await previewed(other.id, "retire")).impactToken;
+      for (const [version, token] of [
+        [1, `${impactToken}x`],
+        [1, foreign],
+        [99, impactToken],
+      ] as const) {
+        await expectUntouched(
+          org.id,
+          () => confirmMove(org.id, "retire", { version, token }),
+          412,
+          "LIFECYCLE_IMPACT_STALE",
+        );
+      }
+      expect((await move(org.id, "retire")).statusCode).toBe(200);
+      await expectUntouched(
+        org.id,
+        () =>
+          confirmMove(org.id, "restore", { version: 2, token: impactToken }),
+        412,
+        "LIFECYCLE_IMPACT_STALE",
+      );
+    });
+
+    it.each([
+      [
+        "a project link is retired",
+        async (id: string) => {
+          const { linkId } = await insertProject(id);
+          return () =>
+            pool.query(
+              "UPDATE project_organisations SET status = 'retired', deleted_at = now(), version = version + 1 WHERE id = $1",
+              [linkId],
+            );
+        },
+      ],
+      [
+        "a hidden project gets its page",
+        async (id: string) => {
+          const project = await insertProject(id, { results: false });
+          return () => seedProjectResult(pool, project.id);
+        },
+      ],
+      ["an event is linked", async (id: string) => () => insertEvent(id)],
+      [
+        "a draft event becomes public",
+        async (id: string) => {
+          const event = await insertEvent(id, "draft");
+          return () =>
+            pool.query("UPDATE events SET state = 'published' WHERE id = $1", [
+              event.id,
+            ]);
+        },
+      ],
+      ["a material names it", async (id: string) => () => insertMaterial(id)],
+      [
+        "a course names it",
+        async (id: string) => {
+          const project = await insertProject(id);
+          return () => insertCourse(project.id, id);
+        },
+      ],
+      [
+        "a lesson step names it",
+        async (id: string) => {
+          const project = await insertProject(id);
+          const course = await insertCourse(project.id, null);
+          return () => insertPartnerLesson(course, "Урок", id);
+        },
+      ],
+    ])(
+      "032 EARS-7: when after the preview %s, the system shall answer 412 LIFECYCLE_IMPACT_STALE and change nothing",
+      async (_what, arrange) => {
+        const org = await insertOrganisation();
+        const change = await arrange(org.id);
+        const preview = await previewed(org.id, "retire");
+        await change();
+        await expectUntouched(
+          org.id,
+          () =>
+            confirmMove(org.id, "retire", {
+              version: preview.version,
+              token: preview.impactToken,
+            }),
+          412,
+          "LIFECYCLE_IMPACT_STALE",
+        );
+        expect((await move(org.id, "retire")).statusCode).toBe(200);
+      },
+    );
+
+    it("032 EARS-13: a retire without its key, version or preview shall be refused, and an exact retry shall replay the stored outcome", async () => {
+      const org = await insertOrganisation();
+      const { impactToken: token } = await previewed(org.id, "retire");
+      for (const [opts, errorCode] of [
+        [{ version: 1, token, key: null }, "IDEMPOTENCY_KEY_REQUIRED"],
+        [{ version: null, token }, "PRECONDITION_REQUIRED"],
+        [{ version: 1, token: null }, "LIFECYCLE_IMPACT_REQUIRED"],
+      ] as const) {
+        await expectUntouched(
+          org.id,
+          () => confirmMove(org.id, "retire", opts),
+          428,
+          errorCode,
+        );
+      }
+      const k = key();
+      const first = await confirmMove(org.id, "retire", {
+        version: 1,
+        token,
+        key: k,
+      });
+      const replay = await confirmMove(org.id, "retire", {
+        version: 1,
+        token,
+        key: k,
+      });
+      expect(first.statusCode, first.payload).toBe(200);
+      expect(replay.statusCode).toBe(200);
+      expect(JSON.parse(replay.payload)).toEqual(JSON.parse(first.payload));
+      expect((await lifecycleRow(org.id)).version).toBe(2);
+    });
+
+    it("032 EARS-7, EARS-8: a transition that does not apply, an unknown one and an unknown organisation shall be refused", async () => {
+      const org = await insertOrganisation();
+      expect(problem(await readPreview(org.id, "restore")).errorCode).toBe(
+        "INVALID_TRANSITION",
+      );
+      expect((await readPreview(org.id, "delete")).statusCode).toBe(400);
+      expect((await readPreview(randomUUID(), "retire")).statusCode).toBe(404);
+      expect((await move(org.id, "retire")).statusCode).toBe(200);
+      expect(problem(await readPreview(org.id, "retire")).errorCode).toBe(
+        "INVALID_TRANSITION",
+      );
+      // A retired organisation is not published past its restore.
+      await expectUntouched(
+        org.id,
+        () => publishPartner(org.id, 2),
+        409,
+        "INVALID_TRANSITION",
+      );
+    });
+
+    it("032 EARS-8, EARS-12: when a retired organisation is restored, the system shall return the same row to draft with its fields, roles and links, and only a later publish shall make it public and counted", async () => {
+      const org = await insertOrganisation(
+        { description: "О компании", public_logo_visible: false },
+        [INVESTOR, CLINICAL_BASE],
+      );
+      const project = await insertProject(org.id);
+      const relations = await relationStates(org.id);
+      expect((await move(org.id, "retire")).statusCode).toBe(200);
+      const counted = await publicCount();
+      const audited = await auditRowCount(org.id);
+
+      expect((await previewed(org.id, "restore")).affected).toEqual([]);
+      const res = await move(org.id, "restore");
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(JSON.parse(res.payload)).toMatchObject({
+        id: org.id,
+        slug: org.slug,
+        title: org.title,
+        description: "О компании",
+        publicNameVisible: true,
+        publicLogoVisible: false,
+        status: "draft",
+        version: 3,
+      });
+      expect(await lifecycleRow(org.id)).toMatchObject({
+        status: "draft",
+        deleted_at: null,
+        first_published_at: new Date("2026-01-15T00:00:00Z"),
+      });
+      expect(await relationStates(org.id)).toEqual(relations);
+      expect(await auditRowCount(org.id)).toBe(audited + 1);
+      expect(await publicCount()).toBe(counted);
+      expect(await publicStatus(`/v1/public/organisations/${org.slug}`)).toBe(
+        404,
+      );
+
+      expect((await publishPartner(org.id, 3)).statusCode).toBe(200);
+      expect(await publicCount()).toBe(counted + 1);
+      expect(await publicStatus(`/v1/public/organisations/${org.slug}`)).toBe(
+        200,
+      );
+      expect(
+        (
+          await publicJson<{ data: { id: string }[] }>(
+            `/v1/public/projects/${project.slug}/partners`,
+          )
+        ).data.map((row) => row.id),
+      ).toEqual([org.id]);
+    });
+
+    it("032 EARS-8: an organisation whose only role was retired meanwhile shall be restored, and published again only with an active role", async () => {
+      const role = await fixtureRole();
+      const org = await insertOrganisation({}, [role]);
+      expect((await move(org.id, "retire")).statusCode).toBe(200);
+      await pool.query(
+        "UPDATE organisation_roles SET status = 'retired', deleted_at = now() WHERE id = $1",
+        [role],
+      );
+      expect((await move(org.id, "restore")).statusCode).toBe(200);
+      await expectUntouched(
+        org.id,
+        () => publishPartner(org.id, 3),
+        409,
+        "PUBLISH_REQUIREMENTS_NOT_MET",
+      );
+    });
+
+    it("032 EARS-13: a caller who is not a platform_admin shall be refused on every lifecycle route and change nothing", async () => {
+      const org = await insertOrganisation();
+      const cookie = await doctorCookie();
+      const before = await lifecycleRow(org.id);
+      for (const [method, path] of [
+        ["GET", "lifecycle-impact?transition=retire"],
+        ["POST", "retire"],
+        ["POST", "restore"],
+        ["POST", "publish"],
+      ] as const) {
+        for (const cookies of [{}, { [SESSION_COOKIE_NAME]: cookie }]) {
+          const res = await app.inject({
+            method,
+            url: `/v1/admin/organisations/${org.id}/${path}`,
+            headers: device,
+            cookies: cookies as Record<string, string>,
+          });
+          expect([401, 403], `${method} ${path}`).toContain(res.statusCode);
+        }
+      }
+      expect(await lifecycleRow(org.id)).toEqual(before);
     });
 
     // ── #3572: both media sweeps keep a referenced organisation logo ───────

@@ -5,7 +5,9 @@ import { SlugSchema } from "./taxonomy.schema.js";
 // 032 EARS-3 — the organisation-role reference book contract (032-design
 // §Data model, §Endpoints). A role is an ordinary retained row: stable id,
 // system-generated slug, version, and a title unique among ACTIVE roles
-// case-insensitively. Retire / restore (EARS-4) ride their own routes.
+// case-insensitively. Retire / restore (EARS-4) ride their own routes; a retire
+// is refused while a draft or published organisation holds the role
+// (`409 ORGANISATION_ROLE_IN_USE`).
 
 export const ORGANISATION_ROLE_TITLE_MIN = 1;
 export const ORGANISATION_ROLE_TITLE_MAX = 80;
@@ -76,3 +78,10 @@ export const OrganisationRoleAdminListQuerySchema = z
 export type OrganisationRoleAdminListQuery = z.infer<
   typeof OrganisationRoleAdminListQuerySchema
 >;
+
+/**
+ * `409 ORGANISATION_ROLE_IN_USE` (EARS-4) lists the draft and published
+ * organisations that hold the role as field errors: `path` is this prefix plus
+ * the organisation's id, `message` its title.
+ */
+export const ORGANISATION_ROLE_IN_USE_PATH_PREFIX = "organisations.";

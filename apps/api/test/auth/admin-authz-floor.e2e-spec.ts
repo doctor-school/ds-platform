@@ -817,6 +817,25 @@ const FLOOR_ROUTES: {
     url: `/v1/admin/organisations/${ABSENT_ID}/publish`,
     payload: {},
   },
+  // 032 EARS-7/EARS-8 (#3493) — the lifecycle-impact preview and its two
+  // confirmations: refused before the preview or the token can say anything.
+  {
+    endpoint: "GET /v1/admin/organisations/:id/lifecycle-impact",
+    method: "GET",
+    url: `/v1/admin/organisations/${ABSENT_ID}/lifecycle-impact?transition=retire`,
+  },
+  {
+    endpoint: "POST /v1/admin/organisations/:id/retire",
+    method: "POST",
+    url: `/v1/admin/organisations/${ABSENT_ID}/retire`,
+    payload: {},
+  },
+  {
+    endpoint: "POST /v1/admin/organisations/:id/restore",
+    method: "POST",
+    url: `/v1/admin/organisations/${ABSENT_ID}/restore`,
+    payload: {},
+  },
   // 032 EARS-3/EARS-13 (#3492) — the organisation-role reference book. Same
   // floor as the organisation entity: refused before validation, idempotency
   // or If-Match.
@@ -835,6 +854,19 @@ const FLOOR_ROUTES: {
     endpoint: "PATCH /v1/admin/organisation-roles/:id",
     method: "PATCH",
     url: `/v1/admin/organisation-roles/${ABSENT_ID}`,
+    payload: {},
+  },
+  // 032 EARS-4 (#3493) — role retire / restore.
+  {
+    endpoint: "POST /v1/admin/organisation-roles/:id/retire",
+    method: "POST",
+    url: `/v1/admin/organisation-roles/${ABSENT_ID}/retire`,
+    payload: {},
+  },
+  {
+    endpoint: "POST /v1/admin/organisation-roles/:id/restore",
+    method: "POST",
+    url: `/v1/admin/organisation-roles/${ABSENT_ID}/restore`,
     payload: {},
   },
   // 033 EARS-13…EARS-17, EARS-20 (#4030) — the admin application queue. Same

@@ -22,13 +22,13 @@ import { organisationRolesUrl } from "@/providers/data-provider";
  * «Роли организаций» (032 EARS-3, EARS-14; `org-roles` of 032-design §UI
  * composition) — the role reference book on the same `AdminDataList` block
  * tier: title, status and the number of organisations holding the role, with
- * «Добавить роль»; the row opens the rename form.
+ * «Добавить роль»; the row opens the rename / retire / restore record.
  *
  * The book is small and the API answers it WHOLE (`OrganisationRoleAdminListSchema`
  * has no page and no `q`), so the list asks for no search and no lifecycle
  * facet the route would refuse (`searchable={false}`, `filterable={false}`), and
- * the pager slices the book it already holds. Retiring a role (with the holders
- * a refused retire names) is the 032 lifecycle slice, #3493.
+ * the pager slices the book it already holds. Retired roles stay listed with
+ * their status: the book is retained, never deleted.
  */
 export default function OrganisationRolesListPage() {
   const t = useTranslations();

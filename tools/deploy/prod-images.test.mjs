@@ -21,6 +21,7 @@ import {
   RegistryError,
   pullTokenProbeScript,
   pullTokenVerdict,
+  IMAGES_WORKFLOW,
   resolveRecordedImages,
 } from "./lib/registry.mjs";
 import { shipTreeCommand } from "./lib/remote.mjs";
@@ -120,7 +121,8 @@ const resolveWith = (runs, manifest = manifestFor()) =>
     ...PROD_MANIFEST_POLICY,
     sha: SHA,
     tmpDir: "/tmp/x",
-    gh: async (argv) => (argv[1] === "list" ? JSON.stringify(runs) : ""),
+    gh: async (argv) =>
+      argv[1] === "list" ? JSON.stringify(argv[3] === IMAGES_WORKFLOW ? runs : []) : "",
     readText: async () => JSON.stringify(manifest),
   });
 

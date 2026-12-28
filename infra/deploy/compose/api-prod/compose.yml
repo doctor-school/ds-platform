@@ -2,7 +2,7 @@
 # Apply-ready (DSO-100; wave-1 increment #729 / DSO-134).
 #
 # NOTHING is built on this box (#2981). `.github/workflows/runtime-images.yml`
-# builds api, api-migrate, portal, admin and doctor ONCE per `main` commit, pushes
+# builds api, api-migrate, portal, admin and doctor ONCE per tested `main` commit, pushes
 # them to the registry and records their digests; `pnpm deploy:prod` pulls exactly
 # those digests and tags each one `ds-<image>:<sha>` locally — the `image:` lines
 # below. No service here has a `build:` block, and the tags are

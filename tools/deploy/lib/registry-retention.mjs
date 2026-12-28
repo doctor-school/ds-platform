@@ -1,8 +1,8 @@
 // tools/deploy/lib/registry-retention.mjs — what the container registry keeps (#3110).
 //
-// The registry has a fixed quota; every `main` merge and every head of a
-// `stage-slot`-labelled internal PR pushes six images (`RECORDED_IMAGE_NAMES`,
-// `registry.mjs`), so without retention it fills and every
+// The registry has a fixed quota; every `main` commit whose run was not replaced while
+// it waited (#5127) and every head of a `stage-slot`-labelled internal PR pushes six
+// images (`RECORDED_IMAGE_NAMES`, `registry.mjs`), so without retention it fills and every
 // push fails. The owner's policy (2026-10-20, #3110): keep the production build
 // and at most a couple of previous ones for rollback. Concretely, per release repo
 // (`RECORDED_IMAGE_NAMES`): the targets of the latest
@@ -10,10 +10,9 @@
 // --rollback` re-pulls a pruned SHA's recorded digests) ∪ the newest MAIN_SHAS_KEPT
 // first-parent `main` commits that have an image (stage `main`) ∪ the newest `main`
 // commit whose `stage-suite` status is `success` (the release candidate, #3240)
-// ∪ every newer first-parent `main` commit whose `stage-suite` is still in flight —
-// `pending`, or not yet set while a Stage main run for it is queued or running — so
-// a candidate whose suite is running keeps its images however far `main` moves
-// (#3752) ∪ the target of every queued or in-progress `deploy-prod.yml` run, so a
+// ∪ every newer first-parent `main` commit whose `stage-suite` is `pending` and the
+// commit of every waiting or running Main candidate run (#5127) — so a candidate whose
+// suite has yet to end keeps its images however far `main` moves (#3752) ∪ the target of every queued or in-progress `deploy-prod.yml` run, so a
 // dispatched release, rollback or redeploy never loses its images (#3654) ∪ the SHA of the latest successful production GitHub Deployment
 // (the release cut is non-fatal to a deploy, so a running SHA may have no release)
 // ∪ the heads of the open `hotfix/*` branches (a hotfix is cut from production and
@@ -155,23 +154,23 @@ function stageSuiteKeep(stageSuite, mainHistory) {
 }
 
 /**
- * The `main` commits newer than the release candidate whose `stage-suite` is still in
- * flight (#3752): `pending` (the converge or the suite is running), or no status yet
- * while a Stage main run for the commit is queued or running (`activeStageShas`). A
- * missing status with no such run is not in flight: its Stage run was replaced in the
- * queue, so no suite will run for it. Terminal states (`failure`, `error`) are not in
- * flight. The states come from the bounded walk, so this adds no status read.
+ * The `main` commits whose stage suite is still in flight (#3752): newer than the release
+ * candidate with a `pending` status, or with a waiting or running Main candidate run
+ * (`activeCandidateShas`), whatever status an earlier attempt left on them. A commit with
+ * neither is not in flight: its run was replaced while it waited, so no suite will run
+ * for it, or its suite has ended. The states come from the bounded walk, so this adds no
+ * status read.
  */
-function inFlightKeep(stageSuite, activeStageShas, mainHistory) {
+function inFlightKeep(stageSuite, activeCandidateShas, mainHistory) {
   const ahead = stageSuite?.ahead;
   if (!Array.isArray(ahead)) {
     throw new RetentionError(
       "stage-suite walk: the states ahead of the release candidate are not listed — refusing to delete anything",
     );
   }
-  assertShaList(activeStageShas, "queued or running Stage main runs");
-  const active = new Set(activeStageShas);
-  const out = [];
+  assertShaList(activeCandidateShas, "waiting or running Main candidate runs");
+  const active = new Set(activeCandidateShas);
+  const out = new Set();
   for (const entry of ahead) {
     const s = String(entry?.sha ?? "");
     if (!FULL_SHA_RE.test(s) || !mainHistory.includes(s)) {
@@ -179,18 +178,16 @@ function inFlightKeep(stageSuite, activeStageShas, mainHistory) {
         `stage-suite walk: commit ${JSON.stringify(entry?.sha ?? null)} ahead of the release candidate is not a main commit`,
       );
     }
-    const state = entry.state ?? null;
-    if (state === "pending" || (state === null && active.has(s))) out.push(s);
+    if (entry.state === "pending" || active.has(s)) out.add(s);
   }
-  return out;
+  for (const s of active) out.add(s);
+  return [...out];
 }
 
 /**
- * The target SHA of each queued or in-progress run of `workflow` (`deploy-prod` or
- * `stage`), read from its title: both workflows set `run-name` to end with the target
- * SHA (`deploy-prod.yml`: the `sha` input; `stage.yml`: the triggering Runtime images
- * run's head SHA). A run's own `head_sha` is the head of the ref it ran on, not its
- * target. A run whose title does not end with a full SHA (one started before
+ * The target SHA of each queued or in-progress run of `workflow` (`deploy-prod`), read
+ * from its title: `run-name` ends with the target SHA (the `sha` input). A dispatched
+ * run's own `head_sha` is the head of the ref it ran on, not its target. A run whose title does not end with a full SHA (one started before
  * `run-name`, or a malformed input) throws: its target is unknown, so nothing is
  * deleted until it completes.
  *
@@ -213,47 +210,28 @@ export function activeRunTargets(runs, workflow) {
 }
 
 /**
- * The SHAs to treat as targets of the queued or in-progress `stage.yml` runs. A
- * run's title names its target (`activeRunTargets`); its `head_sha` is kept as well.
- * A `Stage main` run (`workflow_run`) takes `head_sha` from the `main` tip when it is
- * created, not from the triggering Runtime images run — the two differ on most runs —
- * so the target is the head or one of its first-parent ancestors. A run whose title
- * names no SHA (a run GitHub created but never started evaluates no `run-name`, #4508)
- * therefore keeps its head and every older `main` commit, and the prune goes on:
- * waiting for it to complete would wait forever. Only a run with neither a title SHA
- * nor a `head_sha` on `main` leaves its target unknown and refuses the run.
- * `deploy-prod` gets no such fallback: its target is a dispatch input that may lie
- * anywhere in history, unrelated to the ref it ran on.
+ * The commits of the waiting or running Main candidate runs (#5127). A push run's own
+ * `head_sha` is the commit it builds and tests, so it needs no title: a run GitHub
+ * created but never started evaluates no `run-name` (#4508), and waiting for it to
+ * complete would wait forever. A run with no readable `head_sha` leaves its commit
+ * unknown and refuses the prune.
  *
- * @param {{id: number, title?: string, url?: string, head_sha?: string}[]} runs
- * @param {string[]} mainHistory first-parent `main` commits, newest first
+ * @param {{id: number, url?: string, head_sha?: string}[]} runs
  * @returns {string[]}
  */
-export function activeStageRunTargets(runs, mainHistory) {
-  const workflow = "Stage main";
+export function activeCandidateTargets(runs) {
   if (!Array.isArray(runs))
     throw new RetentionError(
-      `queued or running ${workflow} runs not listed — refusing to delete anything`,
+      "waiting or running Main candidate runs not listed — refusing to delete anything",
     );
-  assertShaList(mainHistory, "main history");
-  const out = [];
-  for (const run of runs) {
+  return runs.map((run) => {
     const head = String(run?.head_sha ?? "");
-    const headOk = FULL_SHA_RE.test(head);
-    const m = String(run?.title ?? "").match(/ ([0-9a-f]{40})$/);
-    if (m) {
-      out.push(m[1]);
-      if (headOk && head !== m[1]) out.push(head);
-      continue;
-    }
-    const at = headOk ? mainHistory.indexOf(head) : -1;
-    if (at < 0)
+    if (!FULL_SHA_RE.test(head))
       throw new RetentionError(
-        `${workflow} run ${run?.url ?? run?.id ?? "?"} is queued or running, but neither its title ${JSON.stringify(run?.title ?? null)} nor its head_sha ${JSON.stringify(run?.head_sha ?? null)} names a target on main — refusing to delete anything until it completes`,
+        `Main candidate run ${run?.url ?? run?.id ?? "?"} is waiting or running, but its head_sha ${JSON.stringify(run?.head_sha ?? null)} is no full SHA — refusing to delete anything until it completes`,
       );
-    out.push(...mainHistory.slice(at));
-  }
-  return out;
+    return head;
+  });
 }
 
 const FULL_SHA_RE = /^[0-9a-f]{40}$/;
@@ -352,8 +330,8 @@ function assertTagListing(tags, repos) {
  *   GitHub Deployment
  * @param {object} input.stageSuite the `findGreenStageSuite` result over
  *   `mainHistory`
- * @param {string[]} input.activeStageShas targets of the queued or running Stage
- *   main runs (`activeStageRunTargets`)
+ * @param {string[]} input.activeCandidateShas commits of the waiting or running Main
+ *   candidate runs (`activeCandidateTargets`)
  * @param {string[]} input.deployTargets targets of the queued or running
  *   `deploy-prod.yml` runs (`activeRunTargets`)
  */
@@ -365,7 +343,7 @@ export function planRetention({
   hotfixHeads,
   productionSha,
   stageSuite,
-  activeStageShas,
+  activeCandidateShas,
   deployTargets,
 }) {
   const repos = retentionRepos();
@@ -384,7 +362,11 @@ export function planRetention({
     );
   }
   const greenSha = stageSuiteKeep(stageSuite, mainHistory);
-  const inFlightShas = inFlightKeep(stageSuite, activeStageShas, mainHistory);
+  const inFlightShas = inFlightKeep(
+    stageSuite,
+    activeCandidateShas,
+    mainHistory,
+  );
   assertShaList(deployTargets, "queued or running deploy-prod runs");
 
   const releaseRepos = repos.filter((r) => !r.startsWith("pr/"));
@@ -474,7 +456,7 @@ export function renderPlanSummary(plan, { dryRun }) {
     `- Main SHAs kept (newest ${MAIN_SHAS_KEPT} with an image): ${plan.mainShas.map((s) => `\`${s}\``).join(", ") || "none"}`,
     `- Latest successful production deployment kept: \`${plan.productionSha}\``,
     `- ${stageSuiteSummary(plan.stageSuite)}`,
-    `- In-flight stage-suite kept (newer main commits whose suite is pending or queued): ${list(plan.inFlightShas)}`,
+    `- In-flight stage-suite kept (main commits whose suite is pending or whose Main candidate run is waiting or running): ${list(plan.inFlightShas)}`,
     `- Queued or running deploy-prod run targets kept: ${list(plan.deployTargets)}`,
     `- Hotfix branch heads kept: ${plan.hotfixHeads.map((s) => `\`${s}\``).join(", ") || "none"}`,
     `- Open PR heads kept (release and \`pr/\` repos): ${plan.openPrHeads.length}`,

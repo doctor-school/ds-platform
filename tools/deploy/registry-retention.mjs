@@ -18,7 +18,8 @@
 //
 // Execution prerequisite: registry-retention.yml holds the shared registry-images
 // workflow lock from BEFORE the snapshot through the final DELETE, excluding every
-// runtime-images.yml run on `main`, `hotfix/*` and workflow_dispatch. Listing before
+// runtime-images.yml run for `main` (called by main-candidate.yml, #5127), `hotfix/*`
+// and workflow_dispatch. Listing before
 // the GitHub keep-set lookup alone cannot protect a digest that gains a fresh alias
 // after the snapshot (#3144). Every registry writer that can re-tag an existing
 // digest must participate in that same lock; never run standalone. `pull_request`
@@ -40,11 +41,12 @@ import {
   latestProductionSha,
   stageSuiteState,
 } from "./lib/github-release-facts.mjs";
+import { CANDIDATE_WORKFLOW } from "./lib/registry.mjs";
 import { MANIFEST_ACCEPT, registryClient } from "./lib/registry-client.mjs";
 import {
   RetentionError,
+  activeCandidateTargets,
   activeRunTargets,
-  activeStageRunTargets,
   assessRegistryDisk,
   findGreenStageSuite,
   nextTagRequest,
@@ -264,7 +266,7 @@ async function prune() {
     hotfixHeads,
     productionSha,
     history,
-    stageRuns,
+    candidateRuns,
     deployRuns,
   ] = await Promise.all([
     listReleases(repo),
@@ -272,7 +274,7 @@ async function prune() {
     listHotfixHeads(repo),
     latestProductionSha(repo),
     mainHistory(),
-    listActiveRuns(repo, "stage.yml"),
+    listActiveRuns(repo, CANDIDATE_WORKFLOW),
     listActiveRuns(repo, "deploy-prod.yml"),
   ]);
   const stageSuite = await findGreenStageSuite(history, (sha) =>
@@ -286,7 +288,7 @@ async function prune() {
     hotfixHeads,
     productionSha,
     stageSuite,
-    activeStageShas: activeStageRunTargets(stageRuns, history),
+    activeCandidateShas: activeCandidateTargets(candidateRuns),
     deployTargets: activeRunTargets(deployRuns, "deploy-prod"),
   });
   summarize(renderPlanSummary(plan, { dryRun }));

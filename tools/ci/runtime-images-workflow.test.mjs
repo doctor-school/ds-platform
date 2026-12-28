@@ -74,7 +74,7 @@ it("an internal PR pushes pr/* images only while it carries the stage-slot label
   });
   // A fork PR never logs in, labelled or not.
   assert.equal(plan(pr({ PR_HEAD_REPO: "fork/r", PR_IMAGES_LABELED: "true" })).push, "false");
-  // main still pushes every merge.
+  // A push to main (called by main-candidate.yml, #5127) always pushes.
   assert.equal(plan({ EVENT: "push", GIT_REF: "refs/heads/main", SHA }).push, "true");
 });
 

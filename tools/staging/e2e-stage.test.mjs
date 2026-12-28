@@ -690,7 +690,7 @@ const BOX_TESTS = [
   { consumer: "apps/portal/e2e/b.e2e.spec.ts", title: "EARS-7: a record" },
 ];
 
-/** #4259: slot `main` free — no hold on the box, no live stage.yml run. */
+/** #4259: slot `main` free — no hold on the box, no live stage part of a run. */
 const FREE_SLOT_HOLD = {
   holderName: () => "operator test@ws e2e:stage main (pid 1)",
   readSlotHold: async () => "",
@@ -2815,7 +2815,7 @@ describe("the PR-slot run in Actions (#4202)", () => {
       [{ ref: `refs/tags/${BRANCH}` }, /the run's ref is not PR 4202's head branch/],
       [{ ref: undefined }, /the run's ref is not PR 4202's head branch/],
       [{ pr: pr({ head: { sha: HEAD, repo: { full_name: REPO } } }) }, /the run's ref is not PR 4202's head branch/],
-      [{ slot: "main" }, /slot must be pr-<N>.*Runtime images/],
+      [{ slot: "main" }, /slot must be pr-<N>.*Main candidate/],
       [{ slot: "pr-0" }, /slot must be pr-<N>/],
       [{ sha: HEAD.slice(0, 12) }, /not a 40-hex SHA/],
       [{ sha: "C".repeat(40) }, /not a 40-hex SHA/],
@@ -3449,19 +3449,20 @@ describe("the hold on slot main (#4259)", () => {
     assert.match(lines.join("\n"), /e2e:stage refuses: slot main is held by operator agent@ws-2 e2e:stage main \(pid 7\) since 2026-09-14T10:10:12.000Z/);
   });
 
-  it("held by a live stage.yml run of main: refuses naming the run and drops its own hold", async () => {
+  it("held by the live stage part of a Main candidate run: refuses naming the run and drops its own hold", async () => {
     const { calls, lines, effects, events } = tracked({
       stageMainRuns: () => [{
-        databaseId: 44500619750, status: "in_progress", event: "workflow_run",
-        createdAt: "2026-09-14T09:54:00Z", displayTitle: "Stage main 44fc3bddf",
+        databaseId: 44500619750, status: "in_progress",
+        createdAt: "2026-09-14T09:10:00Z", displayTitle: "Main candidate 44fc3bddf",
         url: "https://github.com/o/r/actions/runs/44500619750",
+        jobs: [{ name: "stage / converge", status: "in_progress", conclusion: "", startedAt: "2026-09-14T09:54:00Z" }],
       }],
     });
     const code = await runE2eStage(["main"], { env: ENV, effects });
     assert.equal(code, 3);
     assert.equal(calls.length, 0);
     assert.deepEqual(events.map(([e]) => e), ["write", "clear"]);
-    assert.match(lines.join("\n"), /held by Actions run 44500619750 \(Stage main 44fc3bddf, in_progress\).* since 2026-09-14T09:54:00.000Z/);
+    assert.match(lines.join("\n"), /held by Actions run 44500619750 \(Main candidate 44fc3bddf, in_progress\).* since 2026-09-14T09:54:00.000Z/);
   });
 
   it("free: takes the hold, runs the suite under it, drops it at the end", async () => {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // tools/deploy/release-lane.mjs — `pnpm release:lane` (#3561): read-only view of the
 // release lane — the live production SHA, the release candidate (newest `main` SHA
-// with a green `stage-suite`, the same walk registry retention keeps), the Stage main
-// runs in progress / pending, the Runtime images queue and the deploy-prod queue.
+// with a green `stage-suite`, the same walk registry retention keeps), the Main candidate
+// runs under way and waiting, the hotfix and PR image builds and the deploy-prod queue.
 // Every fact comes from the GitHub API through `gh`; it runs no `git` at all, so it
 // never fetches, moves a ref or writes clone config, and a stale local `origin/main`
 // cannot skew the candidate.
@@ -19,6 +19,7 @@ import {
   stageSuiteState,
 } from "./lib/github-release-facts.mjs";
 import { isMain } from "./lib/is-main.mjs";
+import { CANDIDATE_WORKFLOW, IMAGES_WORKFLOW } from "./lib/registry.mjs";
 import { STAGE_SUITE_WALK_DEPTH } from "./lib/registry-retention.mjs";
 import { laneCandidate, openRuns, renderLane } from "./lib/release-lane.mjs";
 
@@ -50,15 +51,15 @@ async function unfinished(repo, workflow, gh) {
 export async function readLane(repo, { spawn = execSpawn } = {}) {
   const gh = ghVia(spawn);
   const productionSha = await latestProductionSha(repo, gh);
-  const [history, stage, images, deploy] = await Promise.all([
+  const [history, main, images, deploy] = await Promise.all([
     // through production, so the candidate can be placed against it
     mainHistoryFromApi(repo, {
       minimum: STAGE_SUITE_WALK_DEPTH,
       through: productionSha,
       gh,
     }),
-    unfinished(repo, "stage.yml", gh),
-    unfinished(repo, "runtime-images.yml", gh),
+    unfinished(repo, CANDIDATE_WORKFLOW, gh),
+    unfinished(repo, IMAGES_WORKFLOW, gh),
     unfinished(repo, "deploy-prod.yml", gh),
   ]);
   const candidate = await laneCandidate({
@@ -70,9 +71,7 @@ export async function readLane(repo, { spawn = execSpawn } = {}) {
     productionSha,
     head: history[0],
     candidate,
-    // Every PR image build also fires stage.yml as a skipped `stage-other-*` run;
-    // only `main` runs converge the stage and post `stage-suite`.
-    stage: stage.filter((r) => r.head_branch === "main"),
+    main,
     images,
     deploy,
   });

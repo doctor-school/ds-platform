@@ -5,14 +5,15 @@ name: Registry retention
 # tools/deploy/lib/registry-retention.mjs): per release repo the latest 3 releases,
 # the newest 3 `main` commits with an image, the newest `main` commit with a green
 # `stage-suite` status (the release candidate), every newer `main` commit whose
-# `stage-suite` is still in flight (pending, or not yet set while its Stage main run
-# is queued or running — #3752), the target of every queued or running Deploy prod
+# Main candidate run is waiting or under way or whose `stage-suite` is pending
+# (#3752, #5127), the target of every queued or running Deploy prod
 # run (#3654), the latest successful production deployment, the open `hotfix/*`
 # heads and the open PR heads; per `pr/*` repo the open PR heads.
 #   - schedule: daily (deletes).
-#   - workflow_run: after every `main` Runtime images run, so a merged PR's `pr/*`
-#     tags go as soon as its `main` images exist (deletes — the merge of this file
-#     itself starts the first such run).
+#   - workflow_run: after every Main candidate run that started, green or red (a build
+#     that failed on a full registry is exactly when space is needed), and after a
+#     Runtime images run dispatched on `main` (deletes). A cancelled run — a commit
+#     replaced while it waited — pushed nothing and starts no prune.
 #   - workflow_dispatch: `dry_run` (default true) prints the plan and deletes nothing.
 # Every run also reports the registry's disk usage (#3724): a warning at >= 70 %, a
 # failed run at >= 90 % (after the prune), a warning when the usage cannot be read.
@@ -21,7 +22,7 @@ on:
   schedule:
     - cron: "17 3 * * *"
   workflow_run:
-    workflows: ["Runtime images"]
+    workflows: ["Main candidate", "Runtime images"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -32,14 +33,15 @@ on:
         default: true
 
 permissions:
-  # The queued or running Stage main and Deploy prod runs (their targets are kept).
+  # The waiting or running Main candidate and Deploy prod runs (their targets are kept).
   actions: read
   contents: read
   pull-requests: read
   deployments: read
   statuses: read
 
-# Shared with runtime-images.yml: hold the lock BEFORE the registry snapshot
+# Shared with runtime-images.yml, which Main candidate calls: hold the lock BEFORE the
+# registry snapshot
 # through the final DELETE. Keep up to 100 pending runs without replacing them.
 concurrency:
   group: registry-images
@@ -55,7 +57,7 @@ jobs:
   retention:
     # The push token can delete images; only `main`'s copy of this code may hold it
     # (a dispatch on another branch would run that branch's code).
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: build

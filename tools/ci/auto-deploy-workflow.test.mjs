@@ -64,28 +64,51 @@ describe("auto-deploy.yml", () => {
     );
   });
 
-  it("only stage.yml is started by workflow_run and not ignored: the CI verdict drops such runs, and its proof is the stage-suite status", () => {
+  it("no gating workflow is started by workflow_run: such a run attaches to the main head, not to the commit it tests", () => {
+    // Until #5127 stage.yml was, and only the stage-suite status proved a commit's stage.
     const dropped = all.filter(
       (w) => w.on.workflow_run && !NON_CI_WORKFLOW_PATHS.includes(w.path),
     );
     assert.deepEqual(
       dropped.map((w) => w.path),
-      [".github/workflows/stage.yml"],
+      [],
     );
   });
 
-  it("a push to main never cancels or displaces another commit's gating run; a PR push cancels its predecessor", () => {
-    const expr = (text, github) =>
-      String(text ?? "").replace(/\$\{\{(.+?)\}\}/g, (_, e) =>
-        new Function("github", "format", `return ${e}`)(github, (f, ...args) =>
-          f.replace(/\{(\d)\}/g, (_m, i) => args[i]),
-        ),
-      );
-    const gating = all.filter(
-      (w) => wakes(w) && w.on.push?.branches?.includes("main"),
+  const expr = (text, github) =>
+    String(text ?? "").replace(/\$\{\{(.+?)\}\}/g, (_, e) =>
+      new Function("github", "format", `return ${e}`)(github, (f, ...args) =>
+        f.replace(/\{(\d)\}/g, (_m, i) => args[i]),
+      ),
     );
-    assert.ok(gating.length >= 5);
-    for (const w of gating) {
+  const gating = all.filter(
+    (w) => wakes(w) && w.on.push?.branches?.includes("main"),
+  );
+  const file = (w) => w.path.split("/").at(-1);
+
+  it("4761: one gating workflow keeps one waiting run for all main commits, and it holds the CI and the stage suite together", () => {
+    const shared = gating.filter(
+      (w) => !/github\.sha/.test(w.concurrency.group),
+    );
+    assert.deepEqual(shared.map(file), ["main-candidate.yml"]);
+    // Its CI and its stage suite cannot keep different commits (main-candidate-workflow.test.mjs).
+    assert.deepEqual(
+      Object.values(shared[0].jobs).map((j) => j.uses),
+      ["runtime-images", "ci", "stage"].map(
+        (f) => `./.github/workflows/${f}.yml`,
+      ),
+    );
+  });
+
+  it("a push to main never cancels or displaces another commit's run of any other gating workflow", () => {
+    const own = gating.filter((w) => file(w) !== "main-candidate.yml");
+    assert.deepEqual(own.map(file).sort(), [
+      "material-pages.yml",
+      "pgbackrest-offsite-proof.yml",
+      "postgres-artifact.yml",
+      "public-feed-entry.yml",
+    ]);
+    for (const w of own) {
       const c = w.concurrency;
       const push = (sha) => ({
         event_name: "push",
@@ -101,6 +124,18 @@ describe("auto-deploy.yml", () => {
           expr(c.group, a) !== expr(c.group, push("b".repeat(40))),
         `${w.path}: one pending slot for every main commit`,
       );
+    }
+  });
+
+  it("a PR push cancels its predecessor's gating run and no other PR's", () => {
+    const onPr = all.filter((w) => wakes(w) && w.on.pull_request);
+    for (const name of ["ci.yml", "runtime-images.yml", "material-pages.yml"])
+      assert.ok(
+        onPr.some((w) => file(w) === name),
+        name,
+      );
+    for (const w of onPr) {
+      const c = w.concurrency;
       const pr = (sha, number = 7) => ({
         event_name: "pull_request",
         ref: `refs/pull/${number}/merge`,
@@ -109,7 +144,6 @@ describe("auto-deploy.yml", () => {
         run_id: 1,
         event: { action: "synchronize", pull_request: { number } },
       });
-      if (!w.on.pull_request) continue;
       assert.equal(expr(c["cancel-in-progress"], pr("c")), "true", w.path);
       assert.equal(expr(c.group, pr("c")), expr(c.group, pr("d")), w.path);
       assert.notEqual(expr(c.group, pr("c")), expr(c.group, pr("c", 8)));

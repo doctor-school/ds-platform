@@ -328,8 +328,8 @@ slot=pr-<N> -f sha=<head SHA>` plus the filters you passed; branch and SHA come 
   tests instead of whole legs. A grep that matches only live-tier tests leaves the suite
   leg with none, which passes; a grep that runs no test in any leg fails the run
   (`grep FAIL`).
-- **The `main` slot** is the release check: the `stage.yml` suite job runs it in Actions
-  for every `main` target and posts the `stage-suite` status the Actions release
+- **The `main` slot** is the release check: the stage part of a Main candidate run
+  (`stage.yml`, called by `main-candidate.yml`) runs it in Actions and posts the `stage-suite` status the Actions release
   pre-flight requires; `pnpm deploy:prod` runs it on the PC only for a break-glass hotfix
   `--ref` target (below, «The release check»).
 
@@ -363,7 +363,7 @@ pnpm e2e:stage pr-123 --no-live           # skip the storefront live-tier legs (
 export STAGE_BASIC_AUTH_PASS="…"          # same variable the converge needs, see above
 E2E_WORKERS=1 pnpm e2e:stage pr-123 --local --no-live --no-axe --project academy --grep "витрина"
 E2E_WORKERS=1 pnpm e2e:stage main --no-live --no-axe --project academy --grep "<one journey>"  # `main` runs here, narrowed
-# the full `main` run, walks included, is the automatic stage.yml main run in Actions — never the workstation
+# the full `main` run, walks included, is the stage part of the Main candidate run in Actions — never the workstation
 ```
 
 **The sign-in host's two projects (#3345).** `login` is a Gherkin project: every
@@ -443,7 +443,7 @@ exits **2** on any of these refusals. It runs the storefront live-tier legs (bel
 every other leg (#3191) — all of them since #3229; a leg `live-tiers.mjs` excludes with
 a reason is named instead of run — `--no-live` is refused like the other narrowing
 flags — and a red live leg fails it. You do not normally run it by hand. For a
-target from `main` the `stage.yml` suite job runs it in Actions and posts the
+target from `main` the suite job of its Main candidate run runs it in Actions and posts the
 `stage-suite` status the release pre-flight reads (below). For a `--ref` hotfix target,
 which is no `main` push, `pnpm deploy:prod` runs it on the PC as its last pre-flight step,
 from a clean detached checkout of the target SHA, right after `stage:slot up main --ref
@@ -462,15 +462,17 @@ it is not regenerated from whichever tests happen to run today. Focused runs wit
 
 ### The same check in Actions: `.github/workflows/stage.yml` (#2985)
 
-Every successful `runtime-images.yml` run of a push to `main` triggers
-`.github/workflows/stage.yml` (one run at a time, group `stage-main`, never cancelled).
+A push to `main` starts one `main-candidate.yml` run (#5127), which calls
+`.github/workflows/stage.yml` as soon as the images of that commit are recorded, beside
+its CI (one at a time, group `stage-main`, never cancelled). A commit whose run was
+replaced by a newer push while it waited gets no `stage-suite` at all.
 `pnpm bootstrap` shows the newest main commit's `stage-suite` and the newest green SHA (a
 `## Warnings` row when main is red, or the newest commit has no verdict > 1 h after it), and
 `pnpm pr:land` prints a WARNING naming the first red commit of a red streak
 (`tools/staging/stage-suite.mjs`, #3269). The run:
 
 1. **`converge`** (environment `stage`) sets the commit status `stage-suite` to
-   `pending`, downloads `images-<sha>.json` from the triggering run and sends it over
+   `pending`, downloads `images-<sha>.json` that its own run recorded and sends it over
    ssh to the box's forced command, `release stage-main <sha>`. The release driver on
    the box runs the converge in its own `systemd-run` unit, so the job dying never
    kills it; the job then polls `status stage-main <sha>` every 15 s (45 min limit),
@@ -575,22 +577,24 @@ train the operator to ignore the leg.
 
 ### One run owns slot `main` (#4259)
 
-Slot `main` is driven by one run at a time: either the automatic `stage.yml` converge
-plus its suite, or a workstation `pnpm e2e:stage main` run. A converge recreates the
+Slot `main` is driven by one run at a time: either the automatic converge plus its
+suite, or a workstation `pnpm e2e:stage main` run. A converge recreates the
 containers and flushes the slot's redis, so an overlap renders false server errors in the
 other run (#4096). `tools/staging/slot-hold.mjs` holds the decision:
 
-- **The automatic side** is held by its `stage.yml` run itself — the `stage-main` Actions
-  concurrency group already serialises those runs, so any run of a `main` push that is not
-  `completed` (queued, pending or in progress) holds the slot for both its jobs.
+- **The automatic side** is held by the stage part of a Main candidate run itself — the
+  `stage-main` Actions concurrency group already serialises it. It holds the slot from the
+  moment its converge is queued until its suite ends, the pause between the two jobs
+  included; the images before it and the CI beside it do not hold the slot (#5127).
 - **A workstation run of `main`** records its hold on the box,
   `/var/lib/ds-platform/slot-holds/main.json` (root-owned, written as root over the
   operator's ssh): the holder (`operator <user>@<host> e2e:stage main (pid N)`), an opaque
   8-hex hold id, since when, and a stale bound. The take is create-if-absent (a hard link onto the path, which fails
   when it exists), so of two operators starting at once exactly one wins and the other is
-  told who holds. It takes the hold first, then reads `gh run list`. It refuses with
-  **exit 3**, naming the holder and since when, while another operator's hold is live or a
-  `stage.yml` run of `main` is not completed. It drops its hold when it ends, also on
+  told who holds. It takes the hold first, then reads the Main candidate runs and the jobs
+  of a live one (`gh run list`, `gh run view`). It refuses with
+  **exit 3**, naming the holder and since when, while another operator's hold is live or
+  the stage part of such a run is. It drops its hold when it ends, also on
   Ctrl-C, a kill or a closed terminal. The Actions suite job (`GITHUB_ACTIONS=true`) takes
   no hold: it runs inside its own run.
 - **The converge** (`slot.mjs up|sync|reset main`, the release driver's unit included)
@@ -599,15 +603,15 @@ other run (#4096). `tools/staging/slot-hold.mjs` holds the decision:
 e2e:stage main run (hold <id>) since <when>`), and the `stage.yml` converge step prints it
   in its `::error::` line and its step summary. That log is public, so the note names the
   hold by its id only; the `<user>@<host>` stays in the box-side record and the converge's
-  journal, and the operator's own terminal shows it. A converge refused this way stays red until `stage.yml` is re-run for that SHA
-  after the holder is done. Nothing retries it.
+  journal, and the operator's own terminal shows it. A converge refused this way stays red until the failed jobs of its Main candidate run
+  are re-run (`gh run rerun <run-id> --failed`) after the holder is done. Nothing retries it.
 - **Stale holders** never wedge the slot. An operator hold is stale 2 h after it was taken,
-  and a `stage.yml` run 190 min after it was created (its two job limits, 55 + 120 min, plus
-  15 min). A stale or unreadable record is reclaimed as a separate step. The record is
+  and a stage part 190 min after its newest job started (its two job limits, 55 + 120 min,
+  plus 15 min). A stale or unreadable record is reclaimed as a separate step. The record is
   renamed aside and replaced only while it is still the one judged stale; anything else is
   put back and the reclaimer refuses. The reclaim prints whose hold it was.
 
-A run that cannot read the box or `gh run list` refuses rather than guessing. PR slots
+A run that cannot read the box or the runs refuses rather than guessing. PR slots
 (`pr-<N>`) take no hold. `pnpm deploy:prod`'s `--ref` pre-flight (`tools/deploy/stage-main-check.mjs`)
 names an exit 3 as «slot main is held», apart from exit 2's «does not serve the target, or
 narrowed».
@@ -617,12 +621,12 @@ power loss, a dropped ssh during the clear) leaves its record until the stale bo
 first: `ssh ds-stage-1 sudo cat /var/lib/ds-platform/slot-holds/main.json`. Confirm that
 the process it names (`<host>`, `pid N`) is gone. Then remove it:
 `ssh ds-stage-1 sudo rm /var/lib/ds-platform/slot-holds/main.json`. After that, re-run
-`stage.yml` for any `main` SHA whose converge it refused.
+the failed jobs of the Main candidate run whose converge it refused.
 
 **Not covered.** A workstation converge (`pnpm stage:slot up main`, including the
-`deploy:prod --ref` pre-flight's) takes no hold and does not check for a live `stage.yml`
-run, so it can still recreate containers under a running Actions suite. Only the
-automatic `stage.yml` run and a workstation `e2e:stage main` run are serialised here
+`deploy:prod --ref` pre-flight's) takes no hold and does not check for a live stage part
+of a Main candidate run, so it can still recreate containers under a running Actions suite. Only the
+automatic converge with its suite and a workstation `e2e:stage main` run are serialised here
 (tracked in `DEBT.md`).
 
 ### The live-tier legs (#3168)
@@ -809,8 +813,9 @@ database, hostnames, container aliases, tree directory under `$HOME/ds-platform.
 is DERIVED from it, so a slot can never be addressed two ways. `docker ps` on the box is
 the single authority on which slots are live; there is no registry file and nothing is
 cached. `up`/`sync` first resolve, **on the operator's machine**, the images
-`.github/workflows/runtime-images.yml` recorded for `--ref <sha>`: `gh run list --workflow
-runtime-images.yml --commit <sha>` → `gh run download <run> -n images-<sha>` → validate
+`.github/workflows/runtime-images.yml` recorded for `--ref <sha>`: the SHA's
+`main-candidate.yml` run, when its images part succeeded, else its `runtime-images.yml`
+run (`gh run list --workflow … --commit <sha>`) → `gh run download <run> -n images-<sha>` → validate
 `images-<sha>.json` (its `sha` is the ref; all six of `api`, `api-migrate`, `portal`,
 `admin`, `doctor`, `login` are `ds-platform.registry.twcstorage.ru/[pr/]<image>@sha256:…`). Slot
 `main` accepts only a release build — `main`, or the `hotfix/<N>-<slug>` build a `--ref`

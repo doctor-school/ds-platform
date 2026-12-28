@@ -3,7 +3,8 @@
 //
 // Nothing is built on a box. `.github/workflows/runtime-images.yml` builds every
 // image ONCE per commit, pushes it to the registry and records the pushed digests in
-// the run artifact `images-<sha>` (`images-<sha>.json`). A consumer resolves that
+// the run artifact `images-<sha>` (`images-<sha>.json`): for a `main` commit as a part of
+// its `main-candidate.yml` run (#5127), otherwise in a run of its own. A consumer resolves that
 // record on the OPERATOR side, before any box is touched, and the box pulls exactly
 // those digests — never a tag, which the registry could re-point (spec
 // 2026-10-16-release-pipeline-off-workstation §3 item 1).
@@ -36,6 +37,11 @@ export const KEPT_LOCAL_IMAGE_IDS_SHELL = `kept_ids=$(sudo docker images --forma
 /** Root-only on every consuming box; read by the box's own shell, never by this tool. */
 export const REGISTRY_PULL_TOKEN_FILE = "/etc/ds-platform/registry-pull-token";
 export const IMAGES_WORKFLOW = "runtime-images.yml";
+/** The run of a push to `main` (#5127): it calls IMAGES_WORKFLOW as its job `images`. */
+export const CANDIDATE_WORKFLOW = "main-candidate.yml";
+const IMAGES_PART = "images / ";
+/** IMAGES_WORKFLOW's last job: it writes the manifest once every image was built and booted. */
+const RECORD_JOB = `${IMAGES_PART}images`;
 /**
  * The PR label under which `runtime-images.yml` pushes a PR head's `pr/<image>` set
  * and records its `images-<sha>` (#3701). Without it a PR run builds and boots from a
@@ -203,7 +209,42 @@ export function readImageManifestFile(path, { readText = (source) => readFileSyn
 }
 
 /**
- * The `runtime-images.yml` run whose artifact is read — or a refusal.
+ * A Main candidate run as the image lookup must read it (#5127): `status` and
+ * `conclusion` are those of its images part, so a red or unfinished CI or stage suite
+ * neither hides recorded images nor passes for them. `jobs` are the jobs of ALL attempts:
+ * the newest attempt that reached the images decides, because a re-run displaced while it
+ * waited has no job and leaves the record of the attempt before it in place.
+ *
+ * @param {{status: string, conclusion: string|null}} run
+ * @param {Array<{name: string, status: string, conclusion: string|null,
+ *   run_attempt?: number}>} jobs
+ */
+export function imagesPart(run, jobs) {
+  const attemptOf = (job) => job.run_attempt ?? 1;
+  const part = jobs.filter((job) => String(job.name).startsWith(IMAGES_PART));
+  const last = Math.max(0, ...part.map(attemptOf));
+  const current = part.filter((job) => attemptOf(job) === last);
+  const failed = current.find(
+    (job) => job.status === "completed" && !["success", "skipped"].includes(job.conclusion),
+  );
+  if (failed) return { ...run, status: "completed", conclusion: failed.conclusion };
+  const record = current.find((job) => job.name === RECORD_JOB);
+  if (record?.status === "completed") {
+    return { ...run, status: "completed", conclusion: record.conclusion };
+  }
+  if (run.status !== "completed") return run;
+  // It ended and recorded nothing, whatever its own conclusion says.
+  return {
+    ...run,
+    conclusion: run.conclusion === "success" ? "without an images part" : run.conclusion,
+  };
+}
+
+const workflowOf = (run) => (run.workflow ?? IMAGES_WORKFLOW).replace(/\.yml$/, "");
+
+/**
+ * The run whose artifact is read — or a refusal. A Main candidate run comes in as its
+ * images part (`imagesPart`).
  *
  * Fail closed: no run, a run still going or a failed run is a stop with the cause,
  * NEVER a fallback build — no box builds any more. `mainOnly` keeps only branch
@@ -219,22 +260,59 @@ export function selectImagesRun(runs, { sha, mainOnly, purpose }) {
   if (success) return success;
   const running = candidates.find((run) => run.status !== "completed");
   if (running) {
-    throw new RegistryError(`runtime-images run ${running.url} is ${running.status}; retry when it completes`);
+    throw new RegistryError(
+      `${workflowOf(running)} run ${running.url} is ${running.status}; retry when it completes`,
+    );
   }
   if (candidates.length) {
     const failed = candidates[0];
     throw new RegistryError(
-      `runtime-images run ${failed.url} concluded ${failed.conclusion}: no images recorded for ${sha}`,
+      `${workflowOf(failed)} run ${failed.url} concluded ${failed.conclusion}: no images recorded for ${sha}`,
     );
   }
   throw new RegistryError(
     `no images recorded for ${sha}: there is no ${mainOnly ? "branch-push " : ""}` +
-      `${IMAGES_WORKFLOW} run for this commit (${
+      `${CANDIDATE_WORKFLOW} or ${IMAGES_WORKFLOW} run for this commit (${
         mainOnly
           ? "only a branch push (`main`, or a `hotfix/*` branch for a release) records the digests this consumer accepts"
           : "a PR head that changes no image input does not run it"
       }) — nothing to ${purpose}`,
   );
+}
+
+/** The runs of `workflow` on `sha`, newest first. */
+async function listRuns(gh, workflow, sha) {
+  const runs = JSON.parse(
+    await gh([
+      "run",
+      "list",
+      "--workflow",
+      workflow,
+      "--commit",
+      sha,
+      "--json",
+      "databaseId,status,conclusion,event,url",
+      "--limit",
+      "20",
+    ]),
+  );
+  return runs.map((run) => ({ ...run, workflow }));
+}
+
+/** The Main candidate runs of `sha`, each as its images part. */
+async function candidateImages(gh, sha) {
+  const out = [];
+  for (const run of await listRuns(gh, CANDIDATE_WORKFLOW, sha)) {
+    const lines = await gh([
+      "api",
+      "--paginate",
+      `repos/{owner}/{repo}/actions/runs/${run.databaseId}/jobs?filter=all&per_page=100`,
+      "--jq",
+      ".jobs[] | {name, status, conclusion, run_attempt}",
+    ]);
+    out.push(imagesPart(run, lines.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l))));
+  }
+  return out;
 }
 
 /**
@@ -253,20 +331,10 @@ export async function resolveRecordedImages({
   readText,
   tmpDir,
 }) {
-  const runs = JSON.parse(
-    await gh([
-      "run",
-      "list",
-      "--workflow",
-      IMAGES_WORKFLOW,
-      "--commit",
-      sha,
-      "--json",
-      "databaseId,status,conclusion,event,url",
-      "--limit",
-      "20",
-    ]),
-  );
+  const runs = await candidateImages(gh, sha);
+  if (!runs.some((run) => run.status === "completed" && run.conclusion === "success")) {
+    runs.push(...(await listRuns(gh, IMAGES_WORKFLOW, sha)));
+  }
   const run = selectImagesRun(runs, { sha, mainOnly, purpose });
   const name = imagesArtifactName(sha);
   let text;
@@ -281,7 +349,7 @@ export async function resolveRecordedImages({
           `\`gh pr edit ${pr ?? "<N>"} --add-label ${PR_IMAGES_LABEL}\`, then retry once the run it starts completes`
         : "";
     throw new RegistryError(
-      `runtime-images run ${run.url} has no readable artifact ${name} ` +
+      `${workflowOf(run)} run ${run.url} has no readable artifact ${name} ` +
         `(${err instanceof Error ? err.message.split("\n")[0] : err}) — nothing to ${purpose}${hint}`,
     );
   }

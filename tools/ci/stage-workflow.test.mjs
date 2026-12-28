@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import { slotRunTitle } from "../staging/e2e-stage.mjs";
+
 /**
  * `.github/workflows/stage.yml` (#2985) — the static promises a public repository's
  * Actions run must keep (release-pipeline-off-workstation spec §4): the stage report
@@ -60,21 +62,22 @@ describe("stage.yml", () => {
     }
   });
 
-  it("runs only on a successful push run of runtime-images on main; only that run joins the never-cancelled stage-main group", () => {
-    assert.deepEqual(stage.on.workflow_run.workflows, ["Runtime images"]);
-    assert.equal(parse(read("runtime-images.yml")).name, "Runtime images");
-    const gate = stage.jobs.converge.if;
-    assert.match(gate, /workflow_run\.conclusion == 'success'/);
-    assert.match(gate, /workflow_run\.event == 'push'/);
-    assert.match(gate, /workflow_run\.head_branch == 'main'/);
-    // Only a successful push-to-main run joins `stage-main`; every other
-    // (skipped) run gets its own per-run group so it can never cancel main's
-    // pending run.
+  it("runs only once the images of a push to main are recorded; only that run joins the never-cancelled stage-main group", () => {
+    // #5127: a job of the run that built the images; it starts only when that part succeeded.
+    const caller = parse(read("main-candidate.yml"));
+    assert.deepEqual(caller.on, { push: { branches: ["main"] } });
+    assert.equal(caller.jobs.images.uses, "./.github/workflows/runtime-images.yml");
+    assert.equal(caller.jobs.stage.uses, "./.github/workflows/stage.yml");
+    assert.equal(caller.jobs.stage.needs, "images");
+    assert.equal(caller.jobs.stage.if, undefined, "no status function: needs must succeed");
+    assert.deepEqual(Object.keys(stage.on).sort(), ["workflow_call", "workflow_dispatch"]);
+    const main = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+    assert.equal(stage.jobs.converge.if, main);
+    // Only a push to main joins `stage-main`; every other run gets its own per-run
+    // group so it can never cancel main's pending run.
     assert.equal(stage.concurrency["cancel-in-progress"], false);
     const group = stage.concurrency.group;
-    assert.match(group, /workflow_run\.conclusion == 'success'/);
-    assert.match(group, /workflow_run\.event == 'push'/);
-    assert.match(group, /workflow_run\.head_branch == 'main'/);
+    assert.ok(group.includes(`(${main}) && 'stage-main' ||`), group);
     assert.ok(group.includes("&& 'stage-main' ||"), group);
     assert.ok(
       group.includes("format('stage-other-{0}', github.run_id)"),
@@ -243,11 +246,13 @@ describe("stage.yml", () => {
   });
 });
 
-it("3752: the run title ends with the SHA under test — retention keeps a queued or running run's images", () => {
-  assert.equal(
-    stage["run-name"],
-    "${{ github.event_name == 'workflow_dispatch' && format('Stage {0} {1}', inputs.slot, inputs.sha) || format('Stage main {0}', github.event.workflow_run.head_sha) }}",
-  );
+it("5127: the title of a PR-slot run is the one `pnpm e2e:stage` looks for; a main run's names its SHA", () => {
+  const title = stage["run-name"]
+    .replace("${{ inputs.slot }}", "pr-7")
+    .replace("${{ inputs.sha }}", "a".repeat(40));
+  assert.equal(title, slotRunTitle("pr-7", "a".repeat(40)));
+  // Retention keeps a waiting or running run's images by its head_sha (#3752).
+  assert.equal(parse(read("main-candidate.yml"))["run-name"], "Main candidate ${{ github.sha }}");
 });
 
 describe("stage.yml — the PR-slot dispatch (#4202)", () => {
@@ -270,8 +275,8 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
     assert.equal(inputs["no-live"].type, "boolean");
   });
 
-  it("leaves the main path to workflow_run: its jobs never run on a dispatch, and a dispatch queues per slot", () => {
-    assert.match(stage.jobs.converge.if, /workflow_run\.event == 'push'/);
+  it("leaves the main path to main-candidate.yml: its jobs never run on a dispatch, and a dispatch queues per slot", () => {
+    assert.match(stage.jobs.converge.if, /^github\.event_name == 'push' &&/);
     assert.equal(gate.if, "github.event_name == 'workflow_dispatch'");
     assert.equal(slotSuite.needs, "slot-gate");
     // No status function: the default success() holds, so slot-suite runs only when

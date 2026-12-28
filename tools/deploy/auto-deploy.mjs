@@ -3,8 +3,9 @@
  * tools/deploy/auto-deploy.mjs — the continuous-deployment trigger (#4651, #4761;
  * release-cycle spec §10.12 item 3, skill `run-prod-deploy`). `auto-deploy.yml` runs
  * it, only while the repository variable `AUTO_DEPLOY` is `on` (the kill switch),
- * each time something a release waits for has ended: a CI-gating workflow run on
- * `main`, a `Stage main` run, or a `deploy-prod.yml` release, whatever its outcome.
+ * each time something a release waits for has ended: a commit's `Main candidate` run
+ * (its images, full CI and stage suite, #5127), another CI-gating workflow run on
+ * `main`, or a `deploy-prod.yml` release, whatever its outcome.
  *
  *   node tools/deploy/auto-deploy.mjs decide [--event <GITHUB_EVENT_PATH file>]
  *     Judges the CURRENT release-lane candidate, not the SHA of the waking event: its
@@ -74,7 +75,6 @@ export const NOTICE_STEP = "The automatic-rollback notice to Mattermost";
 export const WAKE_JOB = "wake-auto-deploy";
 /** The job whose refusal `refusal-notice` reports. */
 export const PREFLIGHT_JOB = "preflight";
-const STAGE_WORKFLOW_PATH = ".github/workflows/stage.yml";
 
 /**
  * A deploy-prod run's title (`run-name`): mode, the trigger's ` auto` mark (set when
@@ -98,10 +98,10 @@ function lastAttempt(jobs) {
 }
 
 /**
- * What woke the trigger, from the event payload. `sha` is the commit a CI or stage run
- * tested — a `Stage main` run's own head_sha is the default branch head, so the tested
- * SHA is read from its title — and null for a deploy run or a hand dispatch;
- * `deployRunId` is the deploy-prod run that started the workflow.
+ * What woke the trigger, from the event payload. `sha` is the commit the run tested: its
+ * head_sha, except for a run a `workflow_run` started, which attaches to the `main` head
+ * of its moment and says nothing about it (ci-gate.mjs); null for a deploy run or a hand
+ * dispatch. `deployRunId` is the deploy-prod run that started the workflow.
  *
  * @returns {{sha: string|null, at: string, deployRunId: number|null}}
  */
@@ -109,12 +109,7 @@ export function wakeOf(payload) {
   const none = { sha: null, at: "", deployRunId: null };
   const run = payload?.workflow_run;
   if (run) {
-    const stage = payload.workflow?.path === STAGE_WORKFLOW_PATH;
-    const sha = stage
-      ? String(run.display_title ?? "").match(
-          /^Stage main ([0-9a-f]{40})$/,
-        )?.[1]
-      : run.head_sha;
+    const sha = run.event === "workflow_run" ? null : run.head_sha;
     return { ...none, sha: sha ?? null, at: run.updated_at ?? "" };
   }
   const id = String(payload?.inputs?.["deploy-run"] ?? "");
@@ -383,10 +378,10 @@ export async function decideAutoDeploy({
     const red = ci.red ?? [];
     if (red.length > 0 && red.every((c) => c.endsWith("=cancelled")))
       return hold(
-        `CI коммита ${short} отменён, это не ошибка кода: ${red.join(", ")} — перезапустите прогон; зелёный перезапуск выпустит релиз сам`,
+        `CI коммита ${short} отменён, это не ошибка кода: ${red.join(", ")} — если прогон «Main candidate» более нового коммита идёт или ждёт, ничего не перезапускайте: он выпустит и это изменение; если такого нет, перезапустите прогон, и зелёный перезапуск выпустит релиз сам`,
       );
     return hold(
-      `CI коммита ${short} красный: ${red.join(", ") || ci.state} — почините или перезапустите; зелёный перезапуск выпустит релиз сам`,
+      `CI коммита ${short} красный: ${red.join(", ") || ci.state} — почините или, если это флейк, перезапустите, но только если не ждёт более новый коммит в «Main candidate» (он выпустит и это изменение); зелёный перезапуск выпустит релиз сам`,
     );
   }
 

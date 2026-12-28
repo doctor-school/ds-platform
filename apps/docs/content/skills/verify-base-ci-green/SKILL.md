@@ -17,18 +17,26 @@ mode: inline
 
 ## Procedure
 
-1. Run:
+1. The full CI of a `main` commit is the `ci` part of its Main candidate run, beside its images and stage suite. List the newest runs, the last one that ended included:
 
    ```bash
-   gh run list --branch main --workflow ci.yml --limit 1 --json databaseId,status,conclusion,headSha,name -q '.[0]'
+   gh run list --branch main --workflow main-candidate.yml --limit 10 --json databaseId,status,conclusion,headSha
    ```
 
-2. Confirm the run matches the current base SHA and read `.status` + `.conclusion`; no registered/current run is unknown, never green. Possible values: `success`, `failure`, `cancelled`, `null` (still in progress).
-3. If `failure`, identify which jobs failed (`gh run view <run-id>` or the workflow logs) and record the baseline-red state.
+2. Take the newest run that has a verdict on the CI and read its job `ci / ci`; the run's own conclusion also counts the images and the stage suite, so it can be red with a green CI:
+
+   ```bash
+   gh run view <run-id> --json jobs -q '.jobs[] | select(.name == "ci / ci") | .status + " " + .conclusion'
+   ```
+
+   Nothing printed → that run has no CI verdict: go to the run before it. Not every commit has one. At most one run is under way and one waits, and a newer push replaces the waiting one, which ends `cancelled` with no job: that is normal, not a failure.
+
+3. Compare its `headSha` with the current base SHA. The same → that is the verdict. Older → report the verdict with its SHA and call the base itself unknown, never green.
+4. If `failure`, identify which jobs failed (`gh run view <run-id>` or the workflow logs) and record the baseline-red state.
 
 ## Output
 
-- One-line status. If `success`, no further action.
+- One-line status with the SHA it is about. If `success`, no further action.
 - If `failure`, the lead agent adds a disclaimer to the PR description noting that the baseline CI was already red — this disambiguates pre-existing red checks from red checks the PR introduced.
 
 ## Failure mode

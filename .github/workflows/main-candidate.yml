@@ -1,0 +1,83 @@
+name: Main candidate
+
+# One run per push to `main` (#5127; release-cycle spec §10.12 item 3): the commit's
+# production images, its full CI and its stage suite are jobs of ONE run on ONE SHA.
+#
+#   images — runtime-images.yml: builds, pushes and records the six images.
+#   ci     — ci.yml: the full CI.
+#   stage  — stage.yml: converges stage `main` to those images and runs the stage suite.
+#            It waits for the images, not for CI: a slow or red CI never delays it.
+#
+# At most one run is under way and one waits; a newer push replaces the waiting one. So a
+# superseded commit holds no machine and builds no image, an urgent fix waits for one run
+# only, and CI and stage can never pick different commits (#4761). A replaced run ends
+# `cancelled` with no job: its commit has no `stage-suite`, so it is never the release
+# candidate, and ci-gate.mjs reads it as red. Its change ships inside the next commit.
+#
+# While a run is under way no later commit starts, so every job it calls has a time limit:
+# a hung one would hold back an urgent fix for GitHub's default of six hours.
+#
+# A RE-RUN joins the same group. While another run is under way it takes the one waiting
+# place and replaces a newer commit's waiting run, which then ends `cancelled`: re-run
+# that newest run itself (`gh run rerun <id>`), or the head of `main` stays untested
+# until the next push. A re-run waiting there is replaced by the next push the same way.
+#
+# A called workflow sees this run's `github` context (event `push`, this SHA, this
+# workflow's name) and holds its own `concurrency` group until its last job ends:
+# `registry-images` for the images alone, `stage-main` for the stage. None of them may
+# ever compute `main-candidate`: the run would wait for itself.
+# (tools/ci/main-candidate-workflow.test.mjs)
+
+run-name: Main candidate ${{ github.sha }}
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-candidate
+  cancel-in-progress: false
+
+jobs:
+  images:
+    uses: ./.github/workflows/runtime-images.yml
+    permissions:
+      contents: read
+    secrets:
+      REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
+      REGISTRY_PUSH_TOKEN: ${{ secrets.REGISTRY_PUSH_TOKEN }}
+
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+
+  stage:
+    needs: images
+    uses: ./.github/workflows/stage.yml
+    # GitHub refuses the whole run when a called job, a skipped one included, asks for
+    # more than this; each job there narrows it to its own block. `pull-requests: write`
+    # is what the PR-slot verdict asks for, a job that never runs from here.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+      statuses: write
+    secrets:
+      DS_GOLDEN_PASSWORD_ADMIN: ${{ secrets.DS_GOLDEN_PASSWORD_ADMIN }}
+      DS_GOLDEN_PASSWORD_DOCTOR_MFA: ${{ secrets.DS_GOLDEN_PASSWORD_DOCTOR_MFA }}
+      DS_GOLDEN_PASSWORD_DOCTOR_UNVERIFIED: ${{ secrets.DS_GOLDEN_PASSWORD_DOCTOR_UNVERIFIED }}
+      DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED: ${{ secrets.DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED }}
+      DS_STAGE_AGENT_ADMIN_PASSWORD: ${{ secrets.DS_STAGE_AGENT_ADMIN_PASSWORD }}
+      DS_STAGE_AGENT_ADMIN_TOTP_SECRET: ${{ secrets.DS_STAGE_AGENT_ADMIN_TOTP_SECRET }}
+      DS_STAGE_AGENT_COMMITTEE_PASSWORD: ${{ secrets.DS_STAGE_AGENT_COMMITTEE_PASSWORD }}
+      DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET: ${{ secrets.DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET }}
+      E2E_CAPTCHA_TEST_TOKEN: ${{ secrets.E2E_CAPTCHA_TEST_TOKEN }}
+      STAGE_BASIC_AUTH_PASS: ${{ secrets.STAGE_BASIC_AUTH_PASS }}
+      STAGE_SSH_KEY: ${{ secrets.STAGE_SSH_KEY }}
+      STAGE_SSH_KNOWN_HOSTS: ${{ secrets.STAGE_SSH_KNOWN_HOSTS }}

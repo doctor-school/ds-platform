@@ -4,12 +4,15 @@ name: Auto deploy
 # skill run-prod-deploy §4a). Off unless the repository variable AUTO_DEPLOY is `on` —
 # the kill switch.
 #
-# A release waits for three things that end in any order: the commit's CI, its stage
-# suite and the release before it. The end of each one starts this workflow:
-#   workflow_run      — every workflow the pre-flight counts as CI (ci-gate.mjs), and
-#                       `Stage main`, which writes `stage-suite`: pushed, scheduled,
-#                       dispatched on `main` or re-run, whatever its conclusion. The
-#                       workflow test derives the list from the workflow files.
+# A release waits for things that end in any order: the commit's Main candidate run (its
+# images, full CI and stage suite, #5127), the other CI-gating workflows and the release
+# before it. The end of each one starts this workflow:
+#   workflow_run      — every workflow the pre-flight counts as CI (ci-gate.mjs): pushed,
+#                       scheduled, dispatched on `main` or re-run, whatever its
+#                       conclusion. `CI`, `Stage main` and `Runtime images` are here for
+#                       a run of their own dispatched on `main`; called from Main
+#                       candidate they are part of that run. The workflow test derives
+#                       the list from the workflow files.
 #   workflow_dispatch — the last job of every `deploy-prod.yml` release run (its
 #                       `wake-auto-deploy`; GitHub starts no `workflow_run` for a run
 #                       GITHUB_TOKEN dispatched), refused and failed ones included; a
@@ -28,6 +31,7 @@ name: Auto deploy
 on:
   workflow_run:
     workflows:
+      - Main candidate
       - CI
       - Stage main
       - Runtime images

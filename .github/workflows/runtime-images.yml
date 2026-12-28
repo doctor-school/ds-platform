@@ -2,8 +2,9 @@ name: Runtime images
 
 # Builds every production image ONCE per run, pushes it to the container registry
 # (infra/deploy/README.md → Container registry) and boots the exact pushed digest:
-#   - push to `main`: EVERY merge (no paths filter) — each releasable SHA must have
-#     digests; pushed as `<registry>/<image>:<sha>`.
+#   - push to `main`: main-candidate.yml calls this workflow (#5127, no paths filter), so
+#     every commit the stage tests has digests; pushed as `<registry>/<image>:<sha>`. A
+#     commit replaced while its run waited builds nothing and is never released itself.
 #   - push to `hotfix/<N>-<slug>` (the `pnpm deploy:prod --ref` target, cut from the
 #     live prod SHA): pushed like `main`, manifest ref `hotfix/<N>-<slug>`. Any other
 #     `hotfix/` branch name fails the plan — production refuses it anyway.
@@ -21,7 +22,15 @@ name: Runtime images
 
 on:
   push:
-    branches: [main, "hotfix/**"]
+    branches: ["hotfix/**"]
+  # The images of a `main` commit. The secrets are of Environment `build`: a called run
+  # gets an empty string for one that is not declared here and passed by the caller.
+  workflow_call:
+    secrets:
+      REGISTRY_PULL_TOKEN:
+        required: true
+      REGISTRY_PUSH_TOKEN:
+        required: true
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
@@ -48,8 +57,11 @@ permissions:
 
 # main / hotfix / dispatch runs share `registry-images` with registry-retention.yml:
 # deletion is excluded for the entire build, publish, verify and manifest sequence
-# (#3144); queue:max keeps up to 100 pending runs and none is cancelled. Matrix jobs
-# still run in parallel. A pull_request run takes its own per-PR group instead and a
+# (#3144); queue:max keeps up to 100 pending runs and none is cancelled. Called from
+# main-candidate.yml the lock is held until the last job of THIS workflow ends, not for
+# the CI and the stage suite of that run (#5127): a hotfix build and retention wait for
+# the images only. Matrix jobs still run in parallel. A pull_request run takes its own
+# per-PR group instead and a
 # newer head cancels it (#3561), so main never waits behind PR builds. That run is
 # outside the lock and safe without it: its images carry the head SHA as a label, so
 # every PR digest is unique to one head and no new tag can alias a digest retention
@@ -100,6 +112,7 @@ jobs:
   plan:
     if: github.event.action != 'labeled' || github.event.label.name == 'stage-slot'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       push: ${{ steps.plan.outputs.push }}
       sha: ${{ steps.plan.outputs.sha }}
@@ -508,6 +521,7 @@ jobs:
     needs: [plan, build, verify]
     if: needs.plan.outputs.push == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: digest-*, path: digests, merge-multiple: true }

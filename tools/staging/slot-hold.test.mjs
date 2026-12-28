@@ -18,6 +18,7 @@ import {
   operatorHolder,
   parseHold,
   parseTakeResult,
+  readCandidateRuns,
   readHoldScript,
   reclaimHoldScript,
   slotHoldDecision,
@@ -75,34 +76,88 @@ test("holdRecord refuses a holder name with shell metacharacters", () => {
   assert.equal(operatorHolder({ user: "a'b$c", host: "h;x", pid: "z" }), "operator abc@hx e2e:stage main (pid 0)");
 });
 
+const job = (name, status = "completed", conclusion = "success", startedAt = "2026-11-19T09:54:00Z") => ({
+  name: `stage / ${name}`,
+  status,
+  conclusion,
+  startedAt,
+});
+// The PR-slot jobs of stage.yml are listed as skipped in every Main candidate run.
+const SLOT_JOB = job("slot-gate", "completed", "skipped");
+const SUITE_RUNS = [SLOT_JOB, job("converge"), job("suite", "in_progress", "")];
 const run = (over) => ({
   databaseId: 44500619750,
   status: "in_progress",
-  event: "workflow_run",
-  createdAt: "2026-11-19T09:54:00Z",
-  displayTitle: "Stage main 44fc3bddf",
+  createdAt: "2026-11-19T09:00:00Z",
+  displayTitle: "Main candidate 44fc3bddf",
   url: "https://github.com/o/r/actions/runs/44500619750",
+  jobs: SUITE_RUNS,
   ...over,
 });
+const at = (iso, hold) => slotHoldDecision({ hold, now: Date.parse(iso), self: ME });
 
-test("Actions: a live stage.yml run of main holds the slot → the operator run refuses naming it", () => {
+test("Actions: a Main candidate run whose stage part is live holds the slot → the operator run refuses naming it", () => {
   const hold = actionsRunHold([run({ status: "completed", databaseId: 1 }), run()]);
-  const d = slotHoldDecision({ hold, now: Date.parse("2026-11-19T10:20:00Z"), self: ME });
+  const d = at("2026-11-19T10:20:00Z", hold);
   assert.equal(d.action, "refuse");
-  assert.match(d.reason, /Actions run 44500619750 \(Stage main 44fc3bddf, in_progress\)/);
+  assert.match(d.reason, /Actions run 44500619750 \(Main candidate 44fc3bddf, in_progress\)/);
   assert.match(d.reason, /since 2026-11-19T09:54:00.000Z/);
 });
 
-test("Actions: completed runs and PR-slot dispatches do not hold main", () => {
-  assert.equal(actionsRunHold([]), null);
-  assert.equal(actionsRunHold([run({ status: "completed" })]), null);
-  assert.equal(actionsRunHold([run({ event: "workflow_dispatch" })]), null);
+test("5127: every moment of the stage part holds the slot, the ones between its jobs included", () => {
+  for (const jobs of [
+    [job("converge", "pending", "")],
+    [job("converge", "queued", "")],
+    [SLOT_JOB, job("converge", "in_progress", "")],
+    // The suite job is not listed yet.
+    [SLOT_JOB, job("converge")],
+    [SLOT_JOB, job("converge"), job("suite", "queued", "")],
+  ])
+    assert.notEqual(actionsRunHold([run({ jobs })]), null, JSON.stringify(jobs));
 });
 
-test("Actions: a run live past every job limit is stale → reclaim", () => {
-  const hold = actionsRunHold([run()]);
+test("5127: a Main candidate run does not hold the slot before its stage part starts nor after it ends", () => {
+  const ci = { name: "ci / core", status: "in_progress", conclusion: "", startedAt: "2026-11-19T09:10:00Z" };
+  for (const jobs of [
+    [],
+    [ci],
+    [ci, { ...ci, name: "images / build (api)" }],
+    [ci, SLOT_JOB, job("converge"), job("suite")],
+    [ci, SLOT_JOB, job("converge"), job("suite", "completed", "failure")],
+    [ci, SLOT_JOB, job("converge", "completed", "failure"), job("suite", "completed", "skipped")],
+    [ci, SLOT_JOB, job("converge", "completed", "cancelled")],
+  ])
+    assert.equal(actionsRunHold([run({ jobs })]), null, JSON.stringify(jobs));
+  assert.equal(actionsRunHold([]), null);
+  assert.equal(actionsRunHold([run({ status: "completed" })]), null);
+});
+
+test("5127: the runs come from main-candidate.yml, a live one with its jobs; a failed read is unknown", () => {
+  const { jobs, ...listed } = run();
+  const calls = [];
+  const gh = (fail) => (argv) => {
+    calls.push(argv.join(" "));
+    if (argv[2] === fail) return { status: 1, stdout: "" };
+    const out = argv[2] === "list" ? [listed, { ...listed, databaseId: 2, status: "completed" }] : { jobs };
+    return { status: 0, stdout: JSON.stringify(out) };
+  };
+  assert.deepEqual(actionsRunHold(readCandidateRuns(gh())), actionsRunHold([run()]));
+  assert.match(calls[0], /^gh run list --workflow main-candidate\.yml /);
+  assert.deepEqual(calls.slice(1), ["gh run view 44500619750 --json jobs"]);
+  for (const fail of ["list", "view"]) assert.equal(readCandidateRuns(gh(fail)), undefined, fail);
+});
+
+test("Actions: a stage part live past every job limit is stale → reclaim", () => {
   const now = Date.parse("2026-11-19T09:54:00Z") + ACTIONS_RUN_HOLD_MS;
-  assert.equal(slotHoldDecision({ hold, now, self: ME }).action, "reclaim");
+  assert.equal(slotHoldDecision({ hold: actionsRunHold([run()]), now, self: ME }).action, "reclaim");
+});
+
+test("5127: the stale bound counts from the stage part, not from a run that waited for hours", () => {
+  const hold = actionsRunHold([run({ createdAt: "2026-11-19T02:00:00Z" })]);
+  assert.equal(at("2026-11-19T10:20:00Z", hold).action, "refuse");
+  // A re-run of the failed suite: the converge is the first attempt's, a day old.
+  const rerun = [job("converge", "completed", "success", "2026-11-18T09:54:00Z"), job("suite", "in_progress", "")];
+  assert.equal(at("2026-11-19T10:20:00Z", actionsRunHold([run({ jobs: rerun })])).action, "refuse");
 });
 
 // The box scripts run for real in a scratch dir (as root on the box; here the

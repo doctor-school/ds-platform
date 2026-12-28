@@ -2,7 +2,7 @@
 title: "053 — The 3D model of Doctor.School (Requirements)"
 description: "Requirements for the public Academy page /model: the finished Doctor.School as a 3D model with three ways to look, a link to every view, a page that always scrolls, a separately cached model file, and the poster with the whole story as server-rendered text where 3D cannot run."
 slug: 053-product-model-page
-status: Draft
+status: In dev
 issues: [5072]
 surface: user-facing
 storefronts: academy-only
@@ -59,7 +59,7 @@ lang: en
 
 ## Prior decisions
 
-The decisions of the frontmatter, and the lead's decisions under the owner's word:
+The decisions of the frontmatter, ADR-0004, ADR-0006, ADR-0013, ADR-0014 and ADR-0015 among them, and the lead's decisions under the owner's word:
 
 - **LD-1 — Academy only, `/model`, public and indexable.**
 - **LD-2 — the page lives in the normal Academy shell.** The model's own logo bar is not carried over: the header has the logo. The label «Картина готового продукта» stays.

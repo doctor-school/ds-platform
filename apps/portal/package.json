@@ -26,6 +26,7 @@
     "@ds/event-page": "workspace:*",
     "@ds/events-storefront": "workspace:*",
     "@ds/listing": "workspace:*",
+    "@ds/product-model": "workspace:*",
     "@ds/legal-content": "workspace:*",
     "@ds/room": "workspace:*",
     "@ds/room-page": "workspace:*",

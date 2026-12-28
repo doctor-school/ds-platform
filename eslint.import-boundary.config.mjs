@@ -40,6 +40,7 @@ const localRules = {
  *
  *   @ds/schemas, @ds/design-system      base — import no feature package
  *   @ds/room, @ds/listing               base only
+ *   @ds/product-model                   base only
  *   @ds/events-storefront               base + listing; NOT room
  *   @ds/auth-flow                       base + room + events-storefront
  *   @ds/account                         all of the above + congress-submissions
@@ -57,6 +58,8 @@ export const PACKAGE_GRAPH = {
   // The list module (050 D1): it needs the router, which `design-system` may not
   // take, and it stands under every capability that shows a list.
   listing: ["schemas", "design-system"],
+  // The 3D model page (053): it stands alone, with its own text and scene.
+  "product-model": ["schemas", "design-system"],
   "events-storefront": ["schemas", "design-system", "listing"],
   // The one event page (#2072, wave-3 gate D1): it composes the recording
   // player, which needs `@ds/room/embed`, beside the event reads — so it sits

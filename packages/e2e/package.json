@@ -61,6 +61,7 @@
     "@ds/db": "workspace:*",
     "@ds/events-storefront": "workspace:*",
     "@ds/legal-content": "workspace:*",
+    "@ds/product-model": "workspace:*",
     "@ds/storefront-shell": "workspace:*"
   }
 }

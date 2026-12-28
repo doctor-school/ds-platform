@@ -24,8 +24,8 @@ This document is the implementation detail for ADR-0008. The ADR fixes "what and
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
 | GitHub org             | `doctor-school` (GitHub Free plan)                                                                                                                         | §2.1                        |
 | Repo name + visibility | `doctor-school/ds-platform`, public                                                                                                                        | §2.1                        |
-| Monorepo orchestrator  | Turborepo 2.x + pnpm 10.x workspaces                                                                                                                       | §2.2                        |
-| Node version pin       | `.nvmrc` (`22`) + `packageManager: pnpm@10.x` + `engines` + `engine-strict=true`                                                                           | §2.2                        |
+| Monorepo orchestrator  | Turborepo 2.x + pnpm workspaces (10.x until the SD1 transition)                                                                                            | §2.2, A1                    |
+| Node version pin       | `.nvmrc` (`24`) + `packageManager` + `engines` + strict engine checks                                                                                      | §2.2, A1                    |
 | Repo layout root       | `apps/`, `packages/`, `tools/`, `.github/`, `.changeset/`, manifest files                                                                                  | §2.3                        |
 | Apps inventory         | api (NestJS) + doctor + login + promo + portal + admin + cms (Payload v3) + docs (Fumadocs) + mobile (Expo) + showcase (dev-only review surface). 10 apps. | §2.3                        |
 | Packages inventory     | schemas, api-client, db, glossary, hooks, design-system, observability, utils, eslint-config, tsconfig, llm-utils                                          | §2.3                        |
@@ -46,7 +46,9 @@ This document is the implementation detail for ADR-0008. The ADR fixes "what and
 
 ---
 
-## 2. Root-level files (full contents)
+## 2. Root-level files (bootstrap examples)
+
+Use the root files in the checkout for exact versions and workspace membership. SD1 covers the pnpm transition for §§2.1–2.3 and §2.6.
 
 ### 2.1 `package.json` (root)
 
@@ -57,7 +59,7 @@ This document is the implementation detail for ADR-0008. The ADR fixes "what and
   "version": "0.0.0",
   "description": "Doctor.School Platform monorepo",
   "license": "UNLICENSED",
-  "packageManager": "pnpm@10.7.0",
+  "packageManager": "pnpm@10.34.5",
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "pnpm": ">=10.0.0"
@@ -95,7 +97,7 @@ This document is the implementation detail for ADR-0008. The ADR fixes "what and
 
 **Notes:**
 
-- Exact patch versions are fixed at the time of step 15 (latest stable on the implementation date; OQ-R1).
+- The root `packageManager` field pins pnpm for every install (ADR-0008 §5, OQ-R1).
 - The `prepare` script invokes `simple-git-hooks` install automatically on every `pnpm install` (a separate post-install is not needed — `prepare` is a native lifecycle hook).
 - `lint-staged` config is inline in root package.json — no separate file, fewer moving parts.
 - Per-package `package.json` `name` field — `@ds/<name>` convention. `apps/docs/package.json` has `"name": "@ds/docs"` — this name is used in the `.changeset/config.json` ignore list (§2.10).
@@ -111,6 +113,15 @@ packages:
 ```
 
 `tools/agent-bootstrap.ts` and `tools/cost-ledger-sync.ts` — single-file scripts outside workspaces, run via `tsx` directly. `tools/reviewer-agent/` has several dependencies (Anthropic SDK, OpenAI SDK, gh CLI wrapper) → separate package.
+
+#### SD1 — Installation and release checks for pnpm 12 (2026-12-28, #5145, ADR A1)
+
+Keeping 10.x avoids a lockfile conversion and a separate binary download. The change to `packageManager` in #5143 must meet all of these conditions.
+
+- Move all five settings from §2.6 and every override into `pnpm-workspace.yaml`. Preserve engine enforcement and peer and workspace resolution. Keep the pnpm 12 defaults for minimum release age and blocking exotic subdependencies. Replace `onlyBuiltDependencies` with `allowBuilds`. Allow only the existing approved packages, explicitly deny the other known builds and reject unknown settings and unreviewed builds.
+- Commit both YAML documents in `pnpm-lock.yaml`, one for pnpm and one for the unchanged workspace graph. The Version Packages check must reject changes to the manager document, missing or extra documents and changes outside the existing workspace version rules.
+- Verify `pnpm install --frozen-lockfile` on Windows and Linux without lockfile changes. Check hooks, audit, typed lint, type checks, builds and unchanged OpenAPI and SDK output.
+- Verify both Docker `pnpm deploy --legacy` trees (`@ds/api --prod` and `@ds/db` with development dependencies) and the runtime smoke test. Cache the native CLI during image build. Prove that it starts in the migration image with networking disabled.
 
 ### 2.3 `turbo.json`
 
@@ -173,7 +184,7 @@ Per-package `tsconfig.json` extends base + adds `paths`, `outDir`, `composite: t
 ### 2.5 `.nvmrc`
 
 ```
-22
+24
 ```
 
 ### 2.6 `.npmrc`
@@ -783,7 +794,7 @@ Beyond the baseline from ADR-0006/0007, add a repository conventions section:
 ```markdown
 ## Repository conventions
 
-**Monorepo:** pnpm 10 workspaces + Turborepo. Root commands run via `pnpm <script>`; per-package via `pnpm --filter <name> <script>`.
+**Monorepo:** pnpm workspaces (`packageManager`) + Turborepo. Root commands run via `pnpm <script>`; per-package via `pnpm --filter <name> <script>`.
 
 **Apps live in `apps/<name>/`**: api (NestJS backend), promo, portal, admin, cms, docs, mobile. Shared code in `packages/<name>/`. Build/dev tooling in `tools/`.
 
@@ -871,8 +882,8 @@ Runtime/operational tooling (Coolify preview, Caddy, GlitchTip, Loki, Vault, Unl
 
 ## Prerequisites
 
-- Node 22 LTS (`nvm use` reads `.nvmrc`)
-- pnpm 10 (`corepack enable` auto-fetches from `packageManager`)
+- Node.js (`nvm use` reads `.nvmrc`)
+- pnpm (`corepack enable` uses the root `packageManager` pin)
 - gh CLI (`brew install gh` / `winget install GitHub.cli`)
 
 ## Install + Run

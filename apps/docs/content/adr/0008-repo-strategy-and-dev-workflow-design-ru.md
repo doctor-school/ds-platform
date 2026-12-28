@@ -24,8 +24,8 @@ lang: ru
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
 | GitHub org             | `doctor-school` (GitHub Free plan)                                                                                                                         | §2.1                        |
 | Repo name + visibility | `doctor-school/ds-platform`, public                                                                                                                        | §2.1                        |
-| Monorepo orchestrator  | Turborepo 2.x + pnpm 10.x workspaces                                                                                                                       | §2.2                        |
-| Node version pin       | `.nvmrc` (`22`) + `packageManager: pnpm@10.x` + `engines` + `engine-strict=true`                                                                           | §2.2                        |
+| Monorepo orchestrator  | Turborepo 2.x + pnpm workspaces (10.x до перехода по SD1)                                                                                                  | §2.2, A1                    |
+| Node version pin       | `.nvmrc` (`24`) + `packageManager` + `engines` + строгая проверка версий среды                                                                             | §2.2, A1                    |
 | Repo layout root       | `apps/`, `packages/`, `tools/`, `.github/`, `.changeset/`, manifest files                                                                                  | §2.3                        |
 | Apps inventory         | api (NestJS) + doctor + login + promo + portal + admin + cms (Payload v3) + docs (Fumadocs) + mobile (Expo) + showcase (dev-only review surface). 10 apps. | §2.3                        |
 | Packages inventory     | schemas, api-client, db, glossary, hooks, design-system, observability, utils, eslint-config, tsconfig, llm-utils                                          | §2.3                        |
@@ -46,7 +46,9 @@ lang: ru
 
 ---
 
-## 2. Root-level файлы (полное содержимое)
+## 2. Root-level файлы (примеры для начальной настройки)
+
+Точные версии и состав рабочей области задают корневые файлы репозитория. Условия перехода на новую версию pnpm для §§2.1–2.3 и §2.6 приведены в SD1.
 
 ### 2.1 `package.json` (root)
 
@@ -57,7 +59,7 @@ lang: ru
   "version": "0.0.0",
   "description": "Doctor.School Platform monorepo",
   "license": "UNLICENSED",
-  "packageManager": "pnpm@10.7.0",
+  "packageManager": "pnpm@10.34.5",
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "pnpm": ">=10.0.0"
@@ -95,7 +97,7 @@ lang: ru
 
 **Notes:**
 
-- Точные patch versions фиксируются на момент step 15 (latest stable на дату implementation; OQ-R1).
+- Поле `packageManager` корневого манифеста задаёт точную версию pnpm для каждой установки (ADR-0008 §5, OQ-R1).
 - `prepare` script вызывает `simple-git-hooks` install автоматически при каждом `pnpm install` (post-install не нужен — `prepare` lifecycle native).
 - `lint-staged` config inline в root package.json — нет отдельного файла, меньше moving parts.
 - Per-package `package.json` `name` field — `@ds/<name>` convention. `apps/docs/package.json` имеет `"name": "@ds/docs"` — это имя используется в `.changeset/config.json` ignore list (§2.10).
@@ -111,6 +113,15 @@ packages:
 ```
 
 `tools/agent-bootstrap.ts` и `tools/cost-ledger-sync.ts` — single-file scripts вне workspaces, запускаются через `tsx` напрямую. `tools/reviewer-agent/` имеет несколько зависимостей (Anthropic SDK, OpenAI SDK, gh CLI wrapper) → отдельный package.
+
+#### SD1 — Проверки установки и релизов для pnpm 12 (2026-12-28, #5145, ADR A1)
+
+Для 10.x не требуется менять формат файла блокировки и отдельно скачивать исполняемый файл. Смена версии в `packageManager` в #5143 требует выполнения всех условий ниже.
+
+- Перенести все пять настроек из §2.6 и все переопределения версий в `pnpm-workspace.yaml`. Сохранить проверку версий среды и правила разрешения одноранговых и локальных зависимостей. Оставить включённые по умолчанию в pnpm 12 ограничение по возрасту релизов и запрет на косвенные зависимости из нестандартных источников. Заменить `onlyBuiltDependencies` на `allowBuilds`. Разрешить сборку только уже одобренных пакетов, явно запретить остальные известные сборки и отклонять неизвестные настройки и несогласованные сборки.
+- Зафиксировать в `pnpm-lock.yaml` два YAML-документа, один для pnpm и один для неизменного графа рабочей области. Проверка Version Packages должна отклонять изменения документа менеджера, отсутствие или добавление документов и любые изменения за пределами действующих правил обновления версий локальных пакетов.
+- Проверить `pnpm install --frozen-lockfile` на Windows и Linux без изменений файла блокировки. Убедиться, что работают хуки, аудит, линтер с учётом типов, проверка типов и сборки, а OpenAPI и SDK не изменились.
+- Проверить в Docker оба результата `pnpm deploy --legacy` (`@ds/api --prod` и `@ds/db` с зависимостями для разработки) и запуск приложения. При сборке образа сохранить в кеше исполняемый файл CLI. Проверить его запуск в образе миграций с отключённой сетью.
 
 ### 2.3 `turbo.json`
 
@@ -173,7 +184,7 @@ Per-package `tsconfig.json` extends base + добавляет `paths`, `outDir`,
 ### 2.5 `.nvmrc`
 
 ```
-22
+24
 ```
 
 ### 2.6 `.npmrc`
@@ -782,7 +793,7 @@ gh api /repos/doctor-school/ds-platform/rulesets
 ```markdown
 ## Repository conventions
 
-**Monorepo:** pnpm 10 workspaces + Turborepo. Root commands run via `pnpm <script>`; per-package via `pnpm --filter <name> <script>`.
+**Monorepo:** pnpm workspaces (`packageManager`) + Turborepo. Root commands run via `pnpm <script>`; per-package via `pnpm --filter <name> <script>`.
 
 **Apps live in `apps/<name>/`**: api (NestJS backend), promo, portal, admin, cms, docs, mobile. Shared code in `packages/<name>/`. Build/dev tooling in `tools/`.
 
@@ -870,8 +881,8 @@ Runtime/operational tooling (Coolify preview, Caddy, GlitchTip, Loki, Vault, Unl
 
 ## Prerequisites
 
-- Node 22 LTS (`nvm use` reads `.nvmrc`)
-- pnpm 10 (`corepack enable` auto-fetches from `packageManager`)
+- Node.js (`nvm use` reads `.nvmrc`)
+- pnpm (`corepack enable` uses the root `packageManager` pin)
 - gh CLI (`brew install gh` / `winget install GitHub.cli`)
 
 ## Install + Run

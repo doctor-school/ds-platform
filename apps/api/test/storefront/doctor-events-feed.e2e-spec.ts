@@ -24,8 +24,9 @@ import { eventClassificationSql } from "../setup/event-classification.js";
  * The fixture is built to make an accidental likeness match visible: the
  * unreachable direction shares the targeted one's name prefix, and the
  * adjacency-less specialty's direction is named as a near-twin of the adjacent
- * one. Nothing may enter the feed except through an active, managed
- * `specialty → direction (→ adjacency) → event` row chain.
+ * one. Its events name no specialty, so nothing may enter the feed except through
+ * an active, managed `specialty → direction (→ adjacency) → event` row chain; the
+ * specialty link (#2612) has `doctor-events-specialty-link.e2e-spec.ts`.
  */
 describe.skipIf(!process.env.DATABASE_URL)(
   "019 EARS-3 doctor events feed (e2e)",

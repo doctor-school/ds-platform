@@ -30,9 +30,10 @@ import { eventClassificationSql } from "../setup/event-classification.js";
 //
 // `signUps` is the social proof: `total` is the SAME colleagues' count the 019
 // feed card projects as `signUpCount` (one count query, so the card and the
-// page a doctor opens from it cannot disagree), partitioned against the event's
-// directions by each registrant's profile specialty through 017's managed
-// targeting — own directions → «same», adjacent directions → «adjacent».
+// page a doctor opens from it cannot disagree), partitioned by each registrant's
+// profile specialty against the specialties the event names (#2612) and its
+// directions, through 017's managed targeting — own → «same», adjacent →
+// «adjacent».
 // `null` — never a zero-shaped object — at zero sign-ups and while the event's
 // «Скрыть число записавшихся» option is on.
 //

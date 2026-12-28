@@ -163,6 +163,43 @@ describe("canvas-structure · applyAllowlist", () => {
     expect(out.stale).toEqual([entry]);
   });
 
+  it("#5125: an entry of several canvases applies to each of them and to no other", () => {
+    const shared: AllowlistEntry = {
+      ...entry,
+      props: {},
+      canvas: ["room.dc.html", "unit-room-frame.dc.html"],
+    };
+    const read = (canvas: string) =>
+      applyAllowlist([shared], { canvas, props: {} }, tree, {
+        bar: [],
+        menu: [],
+      }).canvas.bar;
+    expect(read("room.dc.html")).toEqual(read("unit-room-frame.dc.html"));
+    expect(read("room.dc.html")).not.toEqual(tree.bar);
+    expect(read("ds-shell.dc.html")).toEqual(tree.bar);
+  });
+
+  it("#5125: an entry of the first occurrence leaves the later equal item in its place", () => {
+    const icon = { kind: "button", label: null } as const;
+    const tab = { kind: "button", label: "Чат" } as const;
+    const toggle: AllowlistEntry = {
+      ...entry,
+      props: {},
+      delta: "extra",
+      item: icon,
+      occurrence: "first",
+    };
+    const canvas = { bar: [tab, icon], menu: [] };
+    const app = { bar: [icon, tab, icon], menu: [] };
+    const where = { canvas: "ds-shell.dc.html", props: {} };
+    const first = applyAllowlist([toggle], where, canvas, app);
+    expect(diffStructures(first.canvas, first.app)).toEqual([]);
+    // Without it the trailing icon goes and the toggle is out of order.
+    const { occurrence: _, ...trailing } = toggle;
+    const last = applyAllowlist([trailing], where, canvas, app);
+    expect(diffStructures(last.canvas, last.app)).toHaveLength(1);
+  });
+
   it("#3727: an entry scoped to `regions` applies only there and is never stale elsewhere", () => {
     const scoped: AllowlistEntry = { ...entry, regions: ["header"] };
     const props = { host: "academy" };

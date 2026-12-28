@@ -180,15 +180,16 @@
       "source": "apps/docs/content/specs/features/046-congress-submissions/046-requirements-en.md EARS-36; https://github.com/doctor-school/ds-platform/pull/2676; packages/congress-submissions/src/ui/poster-band.tsx GuideLink"
     },
     {
-      "canvas": "room.dc.html",
+      "canvas": ["room.dc.html", "unit-room-frame.dc.html"],
       "props": {},
       "delta": "extra",
       "item": { "kind": "button", "label": null },
+      "occurrence": "first",
       "decision": "The room chrome carries the portal theme toggle (its only visible control, owner directive 2026-07-23: the shell HeaderUserCluster, toggle left); room.dc.html draws none.",
       "source": "apps/docs/content/specs/features/006-webinar-room/006-requirements-en.md EARS-12; packages/room-page/src/ui/room-client.tsx userCluster"
     },
     {
-      "canvas": "room.dc.html",
+      "canvas": ["room.dc.html", "unit-room-frame.dc.html"],
       "props": {},
       "regions": [
         "Десктоп светлая, чат развёрнут",
@@ -201,7 +202,7 @@
       "source": "apps/docs/content/specs/features/006-webinar-room/006-requirements-en.md EARS-15; packages/room-page/src/ui/room-client.tsx userCluster"
     },
     {
-      "canvas": "room.dc.html",
+      "canvas": ["room.dc.html", "unit-room-frame.dc.html"],
       "props": {},
       "delta": "extra",
       "item": { "kind": "link", "label": "Doctor.School" },
@@ -209,7 +210,7 @@
       "source": "https://github.com/doctor-school/ds-platform/issues/3907"
     },
     {
-      "canvas": "room.dc.html",
+      "canvas": ["room.dc.html", "unit-room-frame.dc.html"],
       "props": {},
       "regions": ["Десктоп светлая, чат развёрнут", "Мобильный светлая, чат"],
       "delta": "extra",
@@ -218,7 +219,7 @@
       "source": "https://github.com/doctor-school/ds-platform/issues/3907"
     },
     {
-      "canvas": "room.dc.html",
+      "canvas": ["room.dc.html", "unit-room-frame.dc.html"],
       "props": {},
       "regions": ["Десктоп светлая, чат развёрнут", "Мобильный светлая, чат"],
       "delta": "missing",
@@ -227,7 +228,7 @@
       "source": "https://github.com/doctor-school/ds-platform/issues/3907"
     },
     {
-      "canvas": "room.dc.html",
+      "canvas": ["room.dc.html", "unit-room-frame.dc.html"],
       "props": {},
       "regions": ["Мобильный светлая, о эфире"],
       "delta": "missing",

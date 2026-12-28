@@ -1,28 +1,35 @@
 import { test, expect, type Page } from "@playwright/test";
 import { expectSlotSectionMatchesCanvas } from "@ds/e2e/canvas-slots";
+import type { CurrentEventPoll } from "@ds/schemas";
 
 import { requireLiveStandEnv } from "./support/live-stand-env";
 import { DOCTOR_BASE, loginAsDoctor } from "./support/doctor-session";
 
 /**
  * #3892 — the doctor-storefront live room `/events/[slug]/room` is compared, as a
- * structure, with the vendored canvas `design-source/room.dc.html` (its frames
- * import `unit-room-frame`, which imports `unit-chat-column`): every visible
- * control of the room (`main`), by kind + visible label, in order, rendered by
- * the real Claude Design runtime (`@ds/e2e/canvas-runtime`, #3798). The Academy
- * twin is `apps/portal/e2e/room-canvas-structure-live.spec.ts`, over the same
- * `@ds/room-page` mount.
+ * structure, with the vendored canvas: every visible control of the room
+ * (`main`), by kind + visible label, in order, rendered by the real Claude
+ * Design runtime (`@ds/e2e/canvas-runtime`, #3798). The golden doctor room has
+ * an open poll (#5125), so its canvas is `design-source/unit-room-frame.dc.html`
+ * with the poll set; `room.dc.html` draws the same frames without a poll and is
+ * the canvas of the Academy twin
+ * (`apps/portal/e2e/room-canvas-structure-live.spec.ts`, over the same
+ * `@ds/room-page` mount), whose golden room has none.
+ *
+ * A vote is final and changes the controls (052 EARS-6), and the slot keeps the
+ * votes of earlier drives. So the canvas state follows the server's answer to
+ * this account; the test itself never votes.
  *
  * The states a seeded stand reaches for a signed-in registered doctor in an
- * open room, each against its canvas frame (light theme):
+ * open room, each against its frame, named as in `room.dc.html` (light theme):
  * - 1440, chat expanded ↔ «Десктоп светлая, чат развёрнут»;
  * - 1440, chat folded (the column's own fold control) ↔ «Десктоп светлая, чат
  *   свёрнут»;
  * - 390, tab «Чат» ↔ «Мобильный светлая, чат»;
  * - 390, tab «О эфире» ↔ «Мобильный светлая, о эфире».
  *
- * Deviations, in `packages/e2e/lib/canvas-structure-allowlist.json` (canvas
- * `room.dc.html`): decided — the theme toggle (006 EARS-12) and the desktop
+ * Deviations, in `packages/e2e/lib/canvas-structure-allowlist.json` (both room
+ * canvases): decided — the theme toggle (006 EARS-12) and the desktop
  * initials chip (006 EARS-15, matched by shape: its label is the doctor's
  * initials); open, owned by #3907 — the «Doctor.School» wordmark link, the
  * text «Отправить» send button where the canvas draws an icon, and the
@@ -72,10 +79,29 @@ async function waitForRoomChatLive(page: Page): Promise<void> {
   });
 }
 
+/** The golden room's open poll as the server gives it to this account. */
+async function openRoom(page: Page): Promise<"открыт" | "голос принят"> {
+  const slug = process.env.E2E_ROOM_CANVAS_SLUG;
+  const answer = page.waitForResponse(
+    (res) =>
+      new URL(res.url()).pathname === `/v1/events/${slug}/poll` && res.ok(),
+  );
+  // A navigation that fails is reported itself, not as this wait.
+  answer.catch(() => {});
+  await page.goto(`${DOCTOR_BASE}/events/${slug}/room`, {
+    waitUntil: "domcontentloaded",
+  });
+  const { poll, ownVote } = (await (await answer).json()) as CurrentEventPoll;
+  expect(poll?.state, `${slug} has an open poll`).toBe("open");
+  return ownVote ? "голос принят" : "открыт";
+}
+
 interface RoomCase {
   name: string;
   width: number;
   frame: string;
+  /** The frame's props in `unit-room-frame.dc.html`, the poll aside. */
+  props: { mobile?: true; collapsed?: true; tab: "chat" | "info" };
   /** Bring the room into the frame's state after it opened. */
   enter?: (page: Page) => Promise<void>;
 }
@@ -85,11 +111,13 @@ const CASES: RoomCase[] = [
     name: "chat expanded",
     width: 1440,
     frame: "Десктоп светлая, чат развёрнут",
+    props: { tab: "chat" },
   },
   {
     name: "chat folded",
     width: 1440,
     frame: "Десктоп светлая, чат свёрнут",
+    props: { collapsed: true, tab: "chat" },
     enter: async (page) => {
       await page.getByRole("button", { name: "Свернуть чат" }).click();
       await expect(
@@ -97,11 +125,17 @@ const CASES: RoomCase[] = [
       ).toBeVisible();
     },
   },
-  { name: "tab «Чат»", width: 390, frame: "Мобильный светлая, чат" },
+  {
+    name: "tab «Чат»",
+    width: 390,
+    frame: "Мобильный светлая, чат",
+    props: { mobile: true, tab: "chat" },
+  },
   {
     name: "tab «О эфире»",
     width: 390,
     frame: "Мобильный светлая, о эфире",
+    props: { mobile: true, tab: "info" },
     enter: async (page) => {
       await page.getByRole("button", { name: "О эфире" }).click();
       await page.getByTestId("room-context").waitFor();
@@ -116,16 +150,20 @@ for (const c of CASES) {
       page,
     }) => {
       await loginAsDoctor(page);
-      await page.goto(
-        `${DOCTOR_BASE}/events/${process.env.E2E_ROOM_CANVAS_SLUG}/room`,
-        { waitUntil: "domcontentloaded" },
-      );
+      const poll = await openRoom(page);
       await waitForRoomChatLive(page);
+      await expect(page.getByRole("button", { name: /^Опрос/ })).toBeVisible();
       await c.enter?.(page);
 
       await expectSlotSectionMatchesCanvas(page, {
-        canvas: "room.dc.html",
-        section: { section: ["data-screen-label", c.frame] },
+        canvas: "unit-room-frame.dc.html",
+        props: { ...c.props, опрос: poll },
+        section: {
+          section: {
+            selector: '[data-sc-name="unit-room-frame"]',
+            label: c.frame,
+          },
+        },
         rendered: { root: "main" },
       });
     });

@@ -67,9 +67,12 @@ export async function readRenderedSlots(
     const collapse = (t: string) => t.replace(/\s+/g, " ").trim();
     // Labels are read as AUTHORED on both sides — a `text-transform`
     // («← ДОКУМЕНТЫ» #3757, the cabinet's uppercase row eyebrows «ПАРОЛЬ»
-    // #3758) is styling, not the label.
+    // #3758) is styling, not the label. Text for assistive technology alone
+    // is not drawn, so it is not the visible label either (#5125: «Опрос,
+    // идёт сейчас», where a dot is what the eye sees).
     const authored = document.createElement("style");
-    authored.textContent = "* { text-transform: none !important; }";
+    authored.textContent =
+      "* { text-transform: none !important; } :is(a, button, summary) .sr-only { display: none !important; }";
     document.head.append(authored);
     const roots = card ? [...section.querySelectorAll(card)] : [];
     const keys: string[] = [];

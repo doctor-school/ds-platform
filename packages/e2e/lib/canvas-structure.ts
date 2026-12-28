@@ -109,8 +109,11 @@ export function formatStructure(structure: RegionStructure): string {
 // ── allowlist of decided deviations ─────────────────────────────────────────
 
 export interface AllowlistEntry {
-  /** Canvas file name, e.g. `ds-shell.dc.html`. */
-  canvas: string;
+  /**
+   * Canvas file name, e.g. `ds-shell.dc.html`; a list when the decision holds
+   * for one screen drawn by several canvases (#5125).
+   */
+  canvas: string | string[];
   /** Applies when every listed prop equals the evaluated canvas prop. */
   props: Record<string, unknown>;
   /** Applies only to these regions (a region's or section's name); absent = every region. */
@@ -124,6 +127,11 @@ export interface AllowlistEntry {
    * label must match, in place of `item.label`. Still one item per entry.
    */
   labelPattern?: string;
+  /**
+   * #5125 — the decided item stands before the equal items both sides have (the
+   * room's theme toggle before the chat's fold icon). Absent = after them.
+   */
+  occurrence?: "first";
   /** The recorded decision, in one line. */
   decision: string;
   /** Where the decision is recorded (spec path, PR). */
@@ -164,7 +172,7 @@ export function applyAllowlist(
   };
   const stale: AllowlistEntry[] = [];
   for (const entry of entries) {
-    if (entry.canvas !== where.canvas) continue;
+    if (![entry.canvas].flat().includes(where.canvas)) continue;
     if (!Object.entries(entry.props).every(([k, v]) => where.props[k] === v))
       continue;
     if (
@@ -176,12 +184,15 @@ export function applyAllowlist(
     // An entry is ONE decided item: it removes one occurrence, so an unlabelled
     // `icon` entry (the signed-in avatar) leaves the other icon links in place.
     // Equal items pair left to right with the other side, so the unpaired,
-    // decided occurrence is the TRAILING one (the logo icon leads every bar).
+    // decided occurrence is the TRAILING one (the logo icon leads every bar)
+    // unless the entry says it is the first.
     let hit = false;
     for (const container of ["bar", "menu"] as const) {
       const items = side[container];
-      let at = items.length - 1;
-      while (at >= 0 && !entryMatches(items[at]!, entry)) at -= 1;
+      const matches = items.flatMap((item, i) =>
+        entryMatches(item, entry) ? [i] : [],
+      );
+      const at = matches.at(entry.occurrence === "first" ? 0 : -1) ?? -1;
       if (at === -1) continue;
       side[container] = items.filter((_, i) => i !== at);
       hit = true;

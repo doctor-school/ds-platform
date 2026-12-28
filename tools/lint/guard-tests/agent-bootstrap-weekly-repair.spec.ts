@@ -12,7 +12,6 @@ describe("agent-bootstrap weekly repair PRs (#5087)", () => {
     number,
     title: `fix: pr ${number}`,
     headRefName: `fix/${number}-weekly-repair`,
-    isDraft: false,
     isCrossRepository: false,
     author: { login: "me" },
     statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }],
@@ -47,13 +46,16 @@ describe("agent-bootstrap weekly repair PRs (#5087)", () => {
     expect(rows[1]!.message).toContain("CI ❌");
   });
 
-  it("gives no row for a draft or for any other branch", () => {
+  it("gives a row for a draft too: it stops the next weekly run", () => {
+    expect(
+      weeklyRepairWarnings({ mine: [pr(13, { isDraft: true })], others: [] }),
+    ).toHaveLength(1);
+  });
+
+  it("gives no row for any other branch", () => {
     expect(
       weeklyRepairWarnings({
-        mine: [
-          pr(13, { isDraft: true }),
-          pr(14, { headRefName: "tooling/14-weekly-repair-docs" }),
-        ],
+        mine: [pr(14, { headRefName: "tooling/14-weekly-repair-docs" })],
         others: [pr(15, { headRefName: "fix/15-slug" })],
       }),
     ).toEqual([]);
@@ -70,7 +72,7 @@ describe("agent-bootstrap weekly repair PRs (#5087)", () => {
 
   it("asks GitHub for every field the filter reads", () => {
     expect(OPEN_PR_FIELDS.split(",")).toEqual(
-      expect.arrayContaining(["headRefName", "isDraft", "isCrossRepository"]),
+      expect.arrayContaining(["headRefName", "isCrossRepository"]),
     );
   });
 

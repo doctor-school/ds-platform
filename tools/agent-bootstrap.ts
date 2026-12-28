@@ -40,7 +40,7 @@
  * source, an unreachable desk prints NOTHING (no section, no warning): most
  * sessions have no access to the private repo, and its absence is not a fault.
  *
- * Weekly repair (#5087): one `## Warnings` row per open non-draft PR whose head
+ * Weekly repair (#5087): one `## Warnings` row per open PR whose head
  * branch in this repository ends in `-weekly-repair`, from the PR list already fetched.
  *
  * Hard rule: NEVER throw an unhandled error. Every failure path returns a
@@ -263,7 +263,6 @@ interface GhPR {
   reviewDecision?: string | null;
   updatedAt?: string;
   headRefName?: string;
-  isDraft?: boolean;
   isCrossRepository?: boolean;
   author?: { login: string };
   statusCheckRollup?: Array<{
@@ -380,7 +379,7 @@ async function meLogin(): Promise<string> {
 
 /** `gh pr list --json` fields of the open PR list. */
 export const OPEN_PR_FIELDS =
-  "number,title,reviewDecision,updatedAt,headRefName,isDraft,isCrossRepository,author,statusCheckRollup";
+  "number,title,reviewDecision,updatedAt,headRefName,isCrossRepository,author,statusCheckRollup";
 
 async function ghPRs(): Promise<GhPRGroups> {
   try {
@@ -419,16 +418,14 @@ async function ghPRs(): Promise<GhPRGroups> {
 /**
  * One row per open weekly flaky-test repair PR (#5087): the scheduled session
  * stops at the open PR, so a local session has to land it. A fork is never that
- * session's, and the repository is public. An unreadable PR list arrives here as
- * empty groups — `ghPRs` has already noted it.
+ * session's, and the repository is public; a draft is listed, because it stops
+ * the next weekly run. An unreadable PR list arrives here as empty groups —
+ * `ghPRs` has already noted it.
  */
 export function weeklyRepairWarnings({ mine, others }: GhPRGroups): Warn[] {
   return [...mine, ...others]
     .filter(
-      (p) =>
-        !p.isDraft &&
-        !p.isCrossRepository &&
-        p.headRefName?.endsWith("-weekly-repair"),
+      (p) => !p.isCrossRepository && p.headRefName?.endsWith("-weekly-repair"),
     )
     .map((p) => ({
       source: "weekly repair PR",

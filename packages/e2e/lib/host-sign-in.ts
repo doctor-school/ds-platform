@@ -304,14 +304,30 @@ export async function provisionConfirmedAccount(
   base: string,
   account: PasswordCredentials,
 ): Promise<void> {
+  const page = await registerSignedInAccount(browser, host, base, account);
+  await page.context().close();
+}
+
+/**
+ * The same registration, left signed in: the page of a new account on the
+ * storefront at `base`, in a browser context of its own that the caller closes.
+ */
+export async function registerSignedInAccount(
+  browser: Browser,
+  host: HostId,
+  base: string,
+  account: PasswordCredentials,
+): Promise<Page> {
   const origin = base.replace(/\/$/, "");
   const context = await freshContext(browser, origin);
   try {
     const page = await context.newPage();
     await page.goto(`${origin}/register`, { waitUntil: "load" });
     await registerOnHostForm(page, host, origin, account);
-  } finally {
+    return page;
+  } catch (error) {
     await context.close();
+    throw error;
   }
 }
 

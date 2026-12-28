@@ -3161,6 +3161,17 @@
                       }
                     ]
                   },
+                  "closedBy": {
+                    "anyOf": [
+                      {
+                        "enum": ["staff", "deadline", "event_end"],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "closesAt": {
                     "anyOf": [
                       {
@@ -3220,7 +3231,8 @@
                   "options",
                   "openedAt",
                   "closesAt",
-                  "closedAt"
+                  "closedAt",
+                  "closedBy"
                 ],
                 "type": "object"
               },

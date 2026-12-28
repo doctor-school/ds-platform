@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:e2e": "bddgen && playwright test",
     "test:axe": "playwright test --config=playwright.axe.config.ts",
-    "test:flows": "playwright test --config=playwright.flows.config.ts"
+    "test:flows": "playwright test --config=playwright.flows.config.ts",
+    "test:room-polls": "bddgen --config=playwright.room-polls.config.ts && playwright test --config=playwright.room-polls.config.ts"
   },
   "dependencies": {
     "@ds/api-client": "workspace:*",

@@ -108,11 +108,12 @@ export type AroundEvent = z.infer<typeof AroundEventSchema>;
  * 019 feed card projects as `signUpCount` — one count query feeds both, so the
  * card and the page a doctor opens from it cannot disagree. `sameSpecialty`
  * and `adjacentSpecialties` partition those registrants by their profile
- * specialty against the event's directions through 017's managed targeting:
- * a registrant whose specialty owns one of the event's directions is «same»;
- * otherwise one whose own directions reach an event direction through an
- * active adjacency edge is «adjacent»; anyone else (no specialty chosen, an
- * unrelated one) counts in `total` only.
+ * specialty against the specialties the event names (#2612) and its directions,
+ * through 017's managed targeting: a registrant whose specialty the event names
+ * by an active link, or whose specialty owns one of the event's directions, is
+ * «same»; otherwise one whose adjacent directions include an event direction, or
+ * are linked to a specialty the event names, is «adjacent»; anyone else (no
+ * specialty chosen, an unrelated one) counts in `total` only.
  *
  * `total` is positive by construction: zero sign-ups are no `SignUpProof` at
  * all (the read's `signUps` is `null`), never a zero-shaped object.

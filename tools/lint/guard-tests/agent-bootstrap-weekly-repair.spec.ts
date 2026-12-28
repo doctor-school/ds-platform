@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { weeklyRepairWarnings } from "../../agent-bootstrap";
+import { OPEN_PR_FIELDS, weeklyRepairWarnings } from "../../agent-bootstrap";
 
 /**
  * #5087: a weekly scheduled cloud session opens at most one flaky-test repair
@@ -13,6 +13,7 @@ describe("agent-bootstrap weekly repair PRs (#5087)", () => {
     title: `fix: pr ${number}`,
     headRefName: `fix/${number}-weekly-repair`,
     isDraft: false,
+    isCrossRepository: false,
     author: { login: "me" },
     statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }],
     ...over,
@@ -56,6 +57,21 @@ describe("agent-bootstrap weekly repair PRs (#5087)", () => {
         others: [pr(15, { headRefName: "fix/15-slug" })],
       }),
     ).toEqual([]);
+  });
+
+  it("gives no row for a fork: the weekly session pushes to this repository", () => {
+    expect(
+      weeklyRepairWarnings({
+        mine: [],
+        others: [pr(16, { isCrossRepository: true })],
+      }),
+    ).toEqual([]);
+  });
+
+  it("asks GitHub for every field the filter reads", () => {
+    expect(OPEN_PR_FIELDS.split(",")).toEqual(
+      expect.arrayContaining(["headRefName", "isDraft", "isCrossRepository"]),
+    );
   });
 
   it("gives no row when there is no open PR or the list was unreadable", () => {

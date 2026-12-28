@@ -41,7 +41,7 @@
  * sessions have no access to the private repo, and its absence is not a fault.
  *
  * Weekly repair (#5087): one `## Warnings` row per open non-draft PR whose head
- * branch ends in `-weekly-repair`, from the PR list already fetched.
+ * branch in this repository ends in `-weekly-repair`, from the PR list already fetched.
  *
  * Hard rule: NEVER throw an unhandled error. Every failure path returns a
  * printable warning so the SessionStart hook does not crash. Exit code is
@@ -264,6 +264,7 @@ interface GhPR {
   updatedAt?: string;
   headRefName?: string;
   isDraft?: boolean;
+  isCrossRepository?: boolean;
   author?: { login: string };
   statusCheckRollup?: Array<{
     conclusion?: string | null;
@@ -377,6 +378,10 @@ async function meLogin(): Promise<string> {
   }
 }
 
+/** `gh pr list --json` fields of the open PR list. */
+export const OPEN_PR_FIELDS =
+  "number,title,reviewDecision,updatedAt,headRefName,isDraft,isCrossRepository,author,statusCheckRollup";
+
 async function ghPRs(): Promise<GhPRGroups> {
   try {
     const [{ stdout }, me] = await Promise.all([
@@ -390,7 +395,7 @@ async function ghPRs(): Promise<GhPRGroups> {
           "--limit",
           "50",
           "--json",
-          "number,title,reviewDecision,updatedAt,headRefName,isDraft,author,statusCheckRollup",
+          OPEN_PR_FIELDS,
         ],
         { cwd: REPO_ROOT },
       ),
@@ -413,12 +418,18 @@ async function ghPRs(): Promise<GhPRGroups> {
 
 /**
  * One row per open weekly flaky-test repair PR (#5087): the scheduled session
- * stops at the open PR, so a local session has to land it. An unreadable PR
- * list arrives here as empty groups — `ghPRs` has already noted it.
+ * stops at the open PR, so a local session has to land it. A fork is never that
+ * session's, and the repository is public. An unreadable PR list arrives here as
+ * empty groups — `ghPRs` has already noted it.
  */
 export function weeklyRepairWarnings({ mine, others }: GhPRGroups): Warn[] {
   return [...mine, ...others]
-    .filter((p) => !p.isDraft && p.headRefName?.endsWith("-weekly-repair"))
+    .filter(
+      (p) =>
+        !p.isDraft &&
+        !p.isCrossRepository &&
+        p.headRefName?.endsWith("-weekly-repair"),
+    )
     .map((p) => ({
       source: "weekly repair PR",
       message: `#${p.number} ${p.title} — ${CI_BADGE[ciState(p)]} — waits for a local lead: apps/docs/content/skills/repair-flaky-test/SKILL.md → Review and landing`,

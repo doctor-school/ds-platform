@@ -53,7 +53,21 @@ AI-stack design spec §11 already listed the AI-loop tooling steps (bootstrap, l
 - **Turborepo** — inherited ADR-0006 §2; root `turbo.json` manages the build/lint/test pipeline + remote cache (cache server — decision deferred until "local cache is insufficient", Phase 1+).
 - **`packageManager` field** in root `package.json` (`pnpm@10.x`) — corepack auto-fetch, no global install needed.
 - **`engines`** requires `node ^22.22.2 || ^24.15.0 || >=26.0.0` + `pnpm >= 10`; `.npmrc` `engine-strict=true` blocks install on mismatch.
-- **Node version pin:** `.nvmrc` with `22` + `packageManager` — two sources, both automatically honored by different tools (nvm/fnm/Volta/mise/corepack), no required client-side tool.
+- **Tool versions.** `.nvmrc` selects Node.js 24 and `packageManager` pins the exact pnpm version.
+
+#### A1 — Conditions for adopting pnpm 12 (2026-12-28, #5145)
+
+**Context.** The production migration image runs the pnpm version pinned in the root manifest. Keeping 10.x preserves its single-document lockfile and Corepack setup.
+
+**Decision.** Keep 10.x until [#5143](https://github.com/doctor-school/ds-platform/issues/5143) meets design SD1 and changes the pin. Adopt 12.x for strict workspace setting validation and explicit decisions on dependency build scripts. Retain the pnpm 12 defaults for `minimumReleaseAge` and `blockExoticSubdeps`.
+
+**Consequences.** The release check must understand both lockfile formats. The migration image must start its tools without downloading anything. Roll back the pin, settings, lockfile and image build together, reinstall from the frozen lockfile and rebuild the images.
+
+**Why now.** In the [Windows trial](https://github.com/doctor-school/ds-platform/issues/5143#issuecomment-8153588814), 10.34.5 warned about four unapproved builds and continued. With the same permissions, 12.31.0 stopped until all four were explicitly denied.
+
+**Open follow-up.** #5143 owns implementation, independent review and CI.
+
+**Affects.** §§2.5, 2.6, 2.8 and the `migrate` target in `apps/api/Dockerfile`.
 
 ### 2.3 Top-level layout
 
@@ -336,7 +350,7 @@ Step 21 — admin-only. Step 22 — joint Tech Lead+AI.
 
 | ID     | Q                                                                                                                                                                                                                        | Where resolved                                                                                                                                                                             |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| OQ-R1  | Exact pnpm pin version (10.x — which minor)                                                                                                                                                                              | At the time of step 15 implementation; take latest stable on the date                                                                                                                      |
+| OQ-R1  | Exact pnpm version                                                                                                                                                                                                       | **CLOSED** — root `packageManager` pins the version. See §2.2 A1 for the conditions to change it.                                                                                          |
 | OQ-R2  | Turborepo remote cache server (self-host vs Vercel-managed)                                                                                                                                                              | Phase 1 trigger: local cache insufficient (>50% CI time on cold cache)                                                                                                                     |
 | OQ-R3  | `tools/lint/glossary-drift.ts` implementation — which MDX parser (gray-matter? remark?)                                                                                                                                  | Step 8 (AI-stack design spec §11) implementation                                                                                                                                           |
 | OQ-R4  | Dependabot grouping rules — all minor+patch in one PR vs per-ecosystem                                                                                                                                                   | Step 16 implementation, calibrate after first 4 weeks                                                                                                                                      |

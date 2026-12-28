@@ -53,7 +53,21 @@ AI-stack design spec §11 уже перечислил шаги AI-loop tooling (
 - **Turborepo** — inherited ADR-0006 §2; root `turbo.json` управляет build/lint/test pipeline + remote cache (cache server — решение отложено до момента «локальный кеш недостаточен», Phase 1+).
 - **`packageManager` field** в root `package.json` (`pnpm@10.x`) — corepack auto-fetch, нет глобальной установки.
 - **`engines`** требует `node ^22.22.2 || ^24.15.0 || >=26.0.0` + `pnpm >= 10`; `.npmrc` `engine-strict=true` блокирует install на mismatch.
-- **Node version pin:** `.nvmrc` с `22` + `packageManager` — два source, оба автоматически honored разными tools (nvm/fnm/Volta/mise/corepack), no required client-side tool.
+- **Версии инструментов.** `.nvmrc` задаёт Node.js 24, а `packageManager` фиксирует точную версию pnpm.
+
+#### A1 — Условия перехода на pnpm 12 (2026-12-28, #5145)
+
+**Контекст.** В рабочем образе миграций запускается версия pnpm из корневого манифеста. С версией 10.x можно сохранить один YAML-документ в файле блокировки и текущую настройку Corepack.
+
+**Решение.** Оставить 10.x до выполнения условий SD1 и смены версии в [#5143](https://github.com/doctor-school/ds-platform/issues/5143). Выбрать 12.x ради строгой проверки настроек рабочей области и явных решений по скриптам сборки зависимостей. Сохранить значения `minimumReleaseAge` и `blockExoticSubdeps` по умолчанию для pnpm 12.
+
+**Последствия.** Проверка релизов должна понимать оба формата файла блокировки. В образе миграций инструменты должны запускаться без скачивания файлов. Для отката вернуть вместе версию, настройки, файл блокировки и инструкции сборки образов, установить зависимости по зафиксированным версиям и пересобрать образы.
+
+**Почему сейчас.** При [проверке на Windows](https://github.com/doctor-school/ds-platform/issues/5143#issuecomment-8153588814) версия 10.34.5 предупредила о четырёх несогласованных сборках и продолжила установку. При тех же разрешениях 12.31.0 остановила установку до явного запрета всех четырёх сборок.
+
+**Дальнейшие действия.** Реализация, независимое ревью и CI входят в #5143.
+
+**Затрагивает** §§2.5, 2.6, 2.8 и этап `migrate` в `apps/api/Dockerfile`.
 
 ### 2.3 Top-level layout
 
@@ -336,7 +350,7 @@ Step 21 — admin-only. Step 22 — joint Tech Lead+AI.
 
 | ID     | Q                                                                                                                                                                                                                    | Где решается                                                                                                                                                                   |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| OQ-R1  | Точная версия pnpm pin (10.x — какая minor)                                                                                                                                                                          | На момент step 15 implementation; берётся latest stable на дату                                                                                                                |
+| OQ-R1  | Точная версия pnpm                                                                                                                                                                                                   | **Закрыто** — версию задаёт корневое поле `packageManager`. Условия смены версии приведены в §2.2 A1.                                                                          |
 | OQ-R2  | Turborepo remote cache server (self-host vs Vercel-managed)                                                                                                                                                          | Phase 1 trigger: локальный кеш недостаточен (>50% CI time на cold cache)                                                                                                       |
 | OQ-R3  | `tools/lint/glossary-drift.ts` импл — какой парсер MDX (gray-matter? remark?)                                                                                                                                        | Step 8 (AI-stack design spec §11) implementation                                                                                                                               |
 | OQ-R4  | Dependabot grouping rules — все minor+patch в один PR vs per-ecosystem                                                                                                                                               | Step 16 implementation, calibrate после первых 4 weeks                                                                                                                         |

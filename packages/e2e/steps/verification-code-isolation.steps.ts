@@ -279,7 +279,7 @@ Then(
       mailbox,
       second.email,
       before,
-      "register",
+      "login",
     );
     expect(
       /^\d{6}$/.test(second.code),

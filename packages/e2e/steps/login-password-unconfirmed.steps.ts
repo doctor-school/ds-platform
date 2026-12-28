@@ -265,7 +265,7 @@ Then(
       mailbox(world.hostBaseUrl),
       state.email,
       state.before!,
-      "register",
+      "login",
     );
     expect(
       /^\d{6}$/.test(state.code),

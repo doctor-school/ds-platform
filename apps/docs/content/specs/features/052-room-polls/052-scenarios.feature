@@ -217,6 +217,26 @@ Feature: 052 — Polls in the broadcast room
     Given a doctor has voted in an open poll and sees the results
     When twenty other doctors vote within three seconds
     Then the doctor sees the results change without reloading the page
-    And the results were sent to the room at most once a second
+    And the results were sent to the room every five seconds, however many votes came
     And the last results shown include all twenty votes
     And older results never replaced newer ones
+
+  @rule @EARS-9 @proof:api
+  Scenario Outline: The live results do not tell how many voted where the number is hidden
+    Given an event that hides its number of participants, with an open poll
+    When <votes> come in during ten seconds
+    Then the room gets the results every five seconds, at the same times in every case
+    And one more time after the poll closes
+
+    Examples:
+      | votes          |
+      | no votes       |
+      | one vote       |
+      | several votes  |
+
+  @rule @EARS-9 @proof:api
+  Scenario: Where the number of participants is shown the results follow the votes
+    Given an event that shows its number of participants, with an open poll
+    When several votes come in within a second
+    Then the first is sent to the room at once
+    And the others at most once a second, the last vote included

@@ -122,7 +122,7 @@ sequenceDiagram
   else open, or closed by the deadline after receivedAt
     API->>PG: insert vote and options, on conflict (poll, user) do nothing; commit
     API-->>B: 200 own vote and results
-    API->>API: mark results as changed
+    API->>API: where the number of participants is shown, mark results as changed (where it is hidden, the beat sends them)
   else closed
     API-->>B: 409 poll-closed
   end
@@ -130,7 +130,7 @@ sequenceDiagram
 ```
 
 - **The lock.** `FOR SHARE` conflicts with every change of the poll row, so a vote and a closing never overlap; votes share it and do not queue behind each other. An insert that meets a parallel vote of the same account reads that vote and answers as above.
-- **What counts as in time.** `receivedAt` is the moment the API has the whole request, its body included. A request received whole is timed at once, before the session lookup, the gate and the database. A body that comes later than its headers is timed when it is read, after the session lookup and before the guards and the vote; the vote then counts as later than it came by at most that one lookup. The headers alone are not an arrival: a browser that held the body back could wait for the final results and then choose. Against the **deadline** it decides: a vote with `receivedAt` before `closes_at` is stored even if its transaction runs after the poll was settled, and one more `poll-results` message corrects the final numbers. Against **staff or the end of the event** the lock decides: a vote that got it first counts, a later one is refused. A vote that meets a poll opened again is stored, because the poll is open.
+- **What counts as in time.** `receivedAt` is the moment the API has the whole request, its body included. A request received whole is timed at once, before the session lookup, the gate and the database. A body that comes later than its headers is timed when it is read, after the session lookup and before the guards and the vote; the vote then counts as later than it came by at most that one lookup. The headers alone are not an arrival: a browser that held the body back could wait for the final results and then choose. Against the **deadline** it decides: a vote with `receivedAt` before `closes_at` is stored even if its transaction runs after the poll was settled, and the `poll-results` message after the closing carries the corrected final numbers («Publishing results»). Against **staff or the end of the event** the lock decides: a vote that got it first counts, a later one is refused. A vote that meets a poll opened again is stored, because the poll is open.
 - **No separate check that the event is live.** An open poll proves it, because the end of the event closes the poll in the same transaction. An existing vote is looked up first, so repeating it succeeds after the closing and after the end of the broadcast.
 - **The key.** ADR-0002 asks for `Idempotency-Key` on every mutation. It is reserved inside the vote's transaction, so a repeat waits for the first attempt; `IDEMPOTENCY_REQUEST_IN_PROGRESS`, should it arrive, means «not confirmed», not a refusal. The choice is locked while a vote is unconfirmed, so «Повторить» always sends the same body with the same key and `IDEMPOTENCY_KEY_REUSED` cannot follow. The record keeps no answer body: own vote and results are read anew, so a repeat never brings back a number that has been hidden since.
 
@@ -140,7 +140,9 @@ Results are one grouped query over `event_poll_votes` and `event_poll_vote_optio
 
 Percent of an option = its votes divided by the number of voters, rounded to a whole number. With one answer allowed the rounded percents may add up to 99 or 101; they are not adjusted.
 
-**What a viewer gets** is `{ asOf, percents, voters }`. `asOf` is the database's time at the snapshot the results were computed from. `percents` is empty when nobody has voted. `voters` is `null` while «Показывать зрителям число участников» (006 EARS-19) is off; the setting is read at each answer and each publication, so a change shows with the next one. Votes per option are never sent to a viewer. Everybody in the room gets this form, staff included: the numbers of staff are on the admin screen.
+**What a viewer gets** is `{ asOf, percents, voters }`. `asOf` is the database's time at the snapshot the results were computed from. `percents` is empty when nobody has voted. `voters` is `null` while «Показывать зрителям число участников» (006 EARS-19) is off; the setting is read at each answer and each publication, so a change shows with the next one. It also decides when the live results are sent («Publishing results»). Votes per option are never sent to a viewer. Everybody in the room gets this form, staff included: the numbers of staff are on the admin screen.
+
+**What the percents tell where the number is hidden.** They are exact everywhere: in the live results, the reads, the answer to a vote and the closing. They give a lower bound in a room of any size: 33% needs at least three voters, 1% at least 67. With very few voters they narrow the number down: the first result tells that somebody voted, and whoever follows the percents from one answer or message to the next can sometimes count the voters of a small room. This is accepted, beside «Ответов нет». Coarser rounding or a minimum number of voters would show a small room wrong results or none, and results after voting are what the feature promises.
 
 **When a poll is opened again,** a viewer who has not voted gets no results until they vote or the poll closes, like everybody before a first vote. Results of the earlier closing that are already on such a screen are hidden.
 
@@ -152,16 +154,27 @@ Percent of an option = its votes divided by the number of voters, rounded to a w
 
 **Messages** go to `room:event:<id>` through the gateway of 006, with `skip_history`, so they neither push chat messages out nor reach a late client as stale news:
 
-| Type           | When                                           | Body                                                                                                 |
-| -------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `poll-state`   | an opening or closing, after the commit        | `version`, `serverNow`, the whole poll and whether it was opened before; on closing also the results |
-| `poll-results` | votes came in, at most once a second per event | `pollId`, the results                                                                                |
+| Type           | When                                                                                                                                                              | Body                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `poll-state`   | an opening or closing, after the commit                                                                                                                           | `version`, `serverNow`, the whole poll and whether it was opened before; on closing also the results |
+| `poll-results` | the number of participants is shown: votes came in, at most once a second per event; it is hidden: every 5 seconds while a poll is open, and once after a closing | `pollId`, the results                                                                                |
 
 The poll of a viewer, in the read and in `poll-state`, says what closed it (`closedBy`): the message of a closing comes before the room learns that the broadcast is over, and only `event_end` tells it that this closing is that end. It reveals nothing about votes.
 
 A failed publication is logged and never fails the command. The chat already tells its messages from others by `type`; a page loaded before this feature ignores a type it does not know. The channel is common to the room, so the percents also reach a browser whose viewer has not voted; the room does not show them (EARS-8).
 
-**Publishing results.** The first vote after a pause publishes at once; later ones wait until a second has passed since the last publication, and the last always goes out. A restart may lose the waiting one; the next vote, the closing or a read corrects it.
+**Publishing results.** The time of a message can tell as much as its body: in a small room one message after each vote is a count of the votes. The way of sending therefore follows the setting «Показывать зрителям число участников», read in the snapshot of each message.
+
+- **The number is shown.** The first vote after a pause publishes at once; later ones wait until a second has passed since the last publication, and the last always goes out. A restart may lose the waiting one; the next vote, the closing or a read corrects it.
+- **The number is hidden.** A vote publishes nothing. A beat of the API process, every 5 seconds, publishes the results of every open poll of such an event, votes or not, so a new vote reaches those who voted within about 5 seconds.
+  - **After a closing** by staff or by the deadline the beat sends one more message, whether a late vote came or not. It waits for 5 seconds after the closing was recorded, so it comes 5 to 10 seconds after it: a vote that came in time and was still being stored is then in it. A vote stored even later is left to the next read. A failed message is sent again with the next beat, for a minute after the closing. A poll opened again before that message does not get it: the beat of the open poll carries its results.
+  - **After the end of the event** there is no message: the room has no poll any more. Whether it is left out depends only on the end of the event, never on votes.
+  - **A restart** changes nothing. The beat keeps no list of polls to serve and reads them from the database each time, by the partial index on open polls. The first beat comes at the start of the process and also looks for the closings of the last minute. A restart, or two processes side by side during a release, may send a message twice, which tells nothing about votes.
+  - **A beat that hangs** is given up and logged after 9 seconds, so at most one beat after it is missed. It starts no publication later than 4 seconds after its start, and a publication is cut off after 5, so two beats never publish at once.
+  - **The cost.** While no poll is open a beat is that one indexed read. For a minute after a poll was open, opened or closed it also looks for recent closings, which no index serves; the table holds a few rows per event.
+- **A switch during an open poll** works from the next message on, in both directions. Votes that came after the last beat before a switch to «shown» wait for the next vote, the closing or a read.
+
+Only the HTTP server starts the beat, as it does the timers of the deadlines.
 
 **When the room reads** (EARS-10):
 
@@ -229,11 +242,11 @@ All of them join the generated endpoint-authz matrix, and the admin rows join «
 
 **How many viewers.** The repository records no number of simultaneous viewers for any broadcast, and the production load run of [#873](https://github.com/doctor-school/ds-platform/issues/873) has not taken place. What is recorded: at most 76 people answered one poll on the old platform, and ADR-0002 (design §5.8) plans for 200 simultaneous users in the first phase and 2,000 in the second. The test takes 1,000: five times the first-phase plan and more than ten times the largest recorded poll.
 
-**What it asks of the server.** 1,000 votes in 10 seconds are 100 requests a second, beside about 17 heartbeats a second and one publication a second to 1,000 connections. That is twice the 50 requests a second ADR-0002 plans for the first phase, on purpose: a poll makes the whole room act at once.
+**What it asks of the server.** 1,000 votes in 10 seconds are 100 requests a second, beside about 17 heartbeats a second and one publication a second to 1,000 connections. That is twice the 50 requests a second ADR-0002 plans for the first phase, on purpose: a poll makes the whole room act at once. The event of the test shows its number of participants, because that is the heavier way of sending: a new event hides it and would publish every 5 seconds.
 
-**The scenario** `loadtest:room-polls` in `tools/loadtest` extends `room-fanout`: provisioned accounts sign in and register in advance, enter one live room, beat; a staff account opens a poll; each viewer votes at a random moment of the next 10 seconds; one in ten loses the first answer and repeats the vote; the poll closes. Afterwards the script compares the accepted answers with the stored votes and with the totals of the staff view, and checks that every viewer ends with the same final percents. The second run is the same with Centrifugo stopped and at least one heartbeat interval before the voting starts.
+**The scenario** `loadtest:room-polls` in `tools/loadtest` extends `room-fanout`, in an event that shows its number of participants: provisioned accounts sign in and register in advance, enter one live room, beat; a staff account opens a poll; each viewer votes at a random moment of the next 10 seconds; one in ten loses the first answer and repeats the vote; the poll closes. Afterwards the script compares the accepted answers with the stored votes and with the totals of the staff view, and checks that every viewer ends with the same final percents. The second run is the same with Centrifugo stopped and at least one heartbeat interval before the voting starts.
 
-**Where.** On a staging slot, with the generator on another machine and no `stage-suite` running on the box. Today the harness treats every `stage.` name as production and refuses it; the slice lets this one scenario run against one pull-request slot named explicitly by the operator, and leaves every production refusal as it is. The sign-in limit per address is raised for the slot by its existing environment settings and put back afterwards.
+**Where.** On a staging slot, with the generator on another machine and no `stage-suite` running on the box. Today the harness treats every `stage.` name as production and refuses it; the slice lets this one scenario run against one pull-request slot named explicitly by the operator, and leaves every production refusal as it is. A slot always runs with raised `RATE_LIMIT_*` values, so nothing is changed for the test or put back after it. They do not raise the ceiling of 1,200 sign-ins in 15 minutes from one address, which has no setting: the generator has one address, so each account signs in once and keeps its session, as in `loadtest:room` (`tools/loadtest/README.md`).
 
 **Pass** is the list of EARS-14. If a threshold is missed, the cause is fixed and the test is run again; the threshold is not lowered.
 

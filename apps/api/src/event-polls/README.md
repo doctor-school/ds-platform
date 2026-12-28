@@ -13,7 +13,7 @@ the results there; viewers in the room answer them. Spec: `apps/docs/content/spe
 | `event-poll-viewer.service`    | the poll of a viewer: the read, the vote and the version for the heartbeat          |
 | `event-poll-commands`          | one command = one transaction with its `Idempotency-Key` inside                     |
 | `event-poll-news`              | `poll-state`: what the room is told about an opening or a closing                   |
-| `event-poll-live-results`      | `poll-results`: the new numbers for the room after votes, at most once a second     |
+| `event-poll-live-results`      | `poll-results`: the new numbers for the room, after votes or on a beat of its own   |
 | `event-poll-views`             | the poll and the results in the form a viewer gets                                  |
 | `event-polls.repository`       | the four tables, the vote count, the audit rows, the row locks                      |
 | `event-poll-deadlines`         | the timers that close a poll at its deadline; started only by the HTTP server entry |
@@ -49,10 +49,19 @@ events → event-polls and room → event-polls, never back: this module reads t
 8. **The room is told after the commit**, once per opening or closing and never
    for a repeat that changed nothing. A failed message is logged and fails no
    command.
-9. **`poll-results` goes out only for a new vote, after its commit**: at once after a
-   pause, otherwise when a second has passed since the last one, counted anew then,
-   so the last vote is always in it. The waiting is in memory; a restart may lose one
-   message, which the next vote, the closing or a read corrects.
+9. **When `poll-results` goes out depends on the event's setting**, read in the
+   snapshot of each message:
+   - the number of participants is shown: only for a new vote, after its commit; at
+     once after a pause, otherwise when a second has passed since the last one,
+     counted anew then, so the last vote is always in it. The waiting is in memory; a
+     restart may lose one message, which the next vote, the closing or a read
+     corrects;
+   - it is hidden: **no message, and no delay or absence of one, may depend on
+     votes.** A beat every 5 seconds sends the results of every open poll, and once
+     more those of a closed one, 5 to 10 seconds after its closing was recorded, late
+     vote or not. `listenApiServer` starts the beat; it finds the polls in the
+     database each time and keeps only which closings it has followed. A beat that
+     hangs is given up, logged, and never publishes beside the next one.
 10. **A heartbeat never fails because of a poll**: the version is `null` when it cannot
     be read. A beat that meets an expired poll settles it.
 11. **`ROOM_POLLS_ENABLED`** stops only the opening. The pull request with the

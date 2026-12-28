@@ -18,6 +18,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   lte,
@@ -525,6 +526,55 @@ export class EventPollsRepository {
         ),
       );
     return rows.map((r) => ({ pollId: r.pollId, closesAt: r.closesAt! }));
+  }
+
+  /**
+   * 052 EARS-9 — every open poll, past its deadline or not, with the setting of
+   * its event. Served by the partial index on open polls, so it costs next to
+   * nothing while there is none.
+   */
+  openPolls(): Promise<
+    (PollRef & { closesAt: Date | null; showVoters: boolean })[]
+  > {
+    return this.db
+      .select({
+        id: eventPolls.id,
+        eventId: eventPolls.eventId,
+        closesAt: eventPolls.closesAt,
+        showVoters: events.showPresenceCount,
+      })
+      .from(eventPolls)
+      .innerJoin(events, eq(events.id, eventPolls.eventId))
+      .where(eq(eventPolls.state, "open"));
+  }
+
+  /**
+   * 052 EARS-9 — the closings recorded after `after` and not later than `until`,
+   * in live events that hide their number of participants. By `updated_at`: the
+   * `closed_at` of a passed deadline is that deadline, not the moment it was
+   * settled, and nothing else writes to a closed poll.
+   */
+  closedInHiddenEvents(
+    after: Date,
+    until: Date,
+  ): Promise<(PollRef & { transitions: number })[]> {
+    return this.db
+      .select({
+        id: eventPolls.id,
+        eventId: eventPolls.eventId,
+        transitions: eventPolls.transitions,
+      })
+      .from(eventPolls)
+      .innerJoin(events, eq(events.id, eventPolls.eventId))
+      .where(
+        and(
+          eq(eventPolls.state, "closed"),
+          gt(eventPolls.updatedAt, after),
+          lte(eventPolls.updatedAt, until),
+          eq(events.state, "live"),
+          eq(events.showPresenceCount, false),
+        ),
+      );
   }
 
   async audit(

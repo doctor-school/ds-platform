@@ -22,11 +22,16 @@
 // matching workflow run) is KEPT and still blocks; only a positively-identified
 // non-`.github/workflows/` path, ignored path or `workflow_run` event drops a suite.
 //
-// WHY the event (#4761). A `workflow_run` run (`stage.yml`) attaches its check-runs to
-// the `main` head of its moment, not to the commit it tests: its red is another commit's
-// and no re-run on this SHA could clear it. The stage proof of a SHA is the `stage-suite`
-// commit status `stage.yml` writes on the tested commit; every caller requires it apart
-// from this verdict (a break-glass hotfix: the PC stage check).
+// The images, the CI and the stage suite of a `main` commit are jobs of one
+// `main-candidate.yml` run (#5127), attached to the commit they test: all of them gate
+// here. Every caller also requires the `stage-suite` commit status, apart from this
+// verdict (a break-glass hotfix: the PC stage check). A commit whose run was replaced
+// while it waited has a `cancelled` run with no job: red (`runsWithoutVerdict`).
+//
+// WHY the event (#4761). A `workflow_run` run attaches its check-runs to the `main` head
+// of its moment, not to the commit it tests: its red is another commit's and no re-run on
+// this SHA could clear it. No gating workflow starts that way since #5127; the stage
+// runs before it stay attached to the commits of that time.
 
 import { spawnSync } from "node:child_process";
 
@@ -43,13 +48,13 @@ export const DEPLOY_PROD_WORKFLOW_PATH = ".github/workflows/deploy-prod.yml";
  * The changesets workflow (#3684). Its `release` job maintains the «Version
  * Packages» PR on every push to main; a red run there is a changesets / PR-bot
  * fault and says nothing about whether the SHA is fit for prod, so it is dropped
- * by workflow PATH as well. `runtime-images.yml` (builds the images the release
- * ships) is deliberately NOT here: it keeps gating.
+ * by workflow PATH as well. The images the release ships are deliberately NOT here:
+ * they keep gating, in the Main candidate run or in a `runtime-images.yml` run.
  */
 export const RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml";
 
 /**
- * Registry pruning after Runtime images (#3684). Bookkeeping on the image
+ * Registry pruning after a Main candidate run (#3684). Bookkeeping on the image
  * registry: a red run says nothing about the SHA, so it is dropped by path too.
  */
 export const REGISTRY_RETENTION_WORKFLOW_PATH =
@@ -191,7 +196,7 @@ export function filterCheckRunsToRepoWorkflows(
   const runs = [];
   const dropped = [];
   for (const r of checkRuns || []) {
-    const suiteId = r?.check_suite?.id ?? r?.check_suite_id;
+    const suiteId = suiteOf(r);
     if (
       suiteId !== undefined &&
       suiteId !== null &&
@@ -205,18 +210,29 @@ export function filterCheckRunsToRepoWorkflows(
   return { runs, dropped };
 }
 
+const suiteOf = (checkRun) =>
+  checkRun?.check_suite?.id ?? checkRun?.check_suite_id;
+
 /**
  * What the check-runs alone do not show (#4761): a run that waits in its concurrency
  * group, or was cancelled there, has no check-run at all, and between two jobs every
  * listed check-run is complete. Without this a SHA whose CI never ran reads green.
  *
+ * Nor do they show a re-run that ended before it started: its failed jobs leave the
+ * listing and the first attempt's successes stay (#3264). `main-candidate` keeps one
+ * waiting run, so a push replaces a waiting re-run as a matter of course (#5127). A
+ * run's own conclusion is its last attempt's: it counts unless a run of the same
+ * workflow passed, or a red check-run of the run (`redSuites`) already names the cause.
+ *
  * @returns {{pending: string[], red: string[]}} workflow names; red as `name=conclusion`.
  */
-function runsWithoutVerdict(checkRuns, workflowRuns, { ignoreWorkflowPaths }) {
+function runsWithoutVerdict(
+  checkRuns,
+  workflowRuns,
+  { ignoreWorkflowPaths, redSuites },
+) {
   const ignored = new Set(ignoreWorkflowPaths);
-  const reported = new Set(
-    (checkRuns || []).map((r) => r?.check_suite?.id ?? r?.check_suite_id),
-  );
+  const reported = new Set((checkRuns || []).map(suiteOf));
   const byPath = new Map();
   for (const wr of workflowRuns || []) {
     if (!isCiRun(wr, ignored) || !wr.status) continue;
@@ -230,7 +246,10 @@ function runsWithoutVerdict(checkRuns, workflowRuns, { ignoreWorkflowPaths }) {
       pending.push(open.name);
       continue;
     }
-    if (runs.some((r) => reported.has(r.check_suite_id))) continue;
+    const passed = (r) =>
+      GOOD_CONCLUSIONS.has(r.conclusion) && reported.has(r.check_suite_id);
+    if (runs.some((r) => passed(r) || redSuites.has(r.check_suite_id)))
+      continue;
     const last = runs.reduce((a, b) => (b.id > a.id ? b : a));
     if (!GOOD_CONCLUSIONS.has(last.conclusion))
       red.push(`${last.name}=${last.conclusion}`);
@@ -243,8 +262,8 @@ function runsWithoutVerdict(checkRuns, workflowRuns, { ignoreWorkflowPaths }) {
  *
  * Groups the surviving rows by check name, takes the LATEST run per name (a
  * passing re-run wins over an older failure) and requires every latest run to
- * be `completed` with a good conclusion; a workflow run that has not ended, or ended
- * without one check-run, counts by its own state.
+ * be `completed` with a good conclusion; a workflow run that has not ended, or whose
+ * check-runs do not show how it ended, counts by its own state.
  *
  * @returns {{state: "empty"|"red"|"pending"|"green", red: string[],
  *   pending: string[], dropped: string[], count: number}}
@@ -264,13 +283,15 @@ export function classifyDeployCheckRuns(checkRuns, workflowRuns, options) {
     if (!prev || ts >= prev._ts) latest.set(key, { ...r, _ts: ts });
   }
 
+  const isRed = (r) =>
+    r.status === "completed" && !GOOD_CONCLUSIONS.has(r.conclusion);
   const { red, pending } = runsWithoutVerdict(checkRuns, workflowRuns, {
     ignoreWorkflowPaths: options?.ignoreWorkflowPaths ?? [],
+    redSuites: new Set([...latest.values()].filter(isRed).map(suiteOf)),
   });
   for (const r of latest.values()) {
     if (r.status !== "completed") pending.push(r.name);
-    else if (!GOOD_CONCLUSIONS.has(r.conclusion))
-      red.push(`${r.name}=${r.conclusion}`);
+    else if (isRed(r)) red.push(`${r.name}=${r.conclusion}`);
   }
 
   const count = latest.size;

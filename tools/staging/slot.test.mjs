@@ -40,6 +40,7 @@ import {
   assertSlotName,
   basicAuthHeader,
   IMAGE_REGISTRY,
+  IMAGES_WORKFLOW,
   REGISTRY_PULL_TOKEN_FILE,
   assertImageDigests,
   imageDigestScript,
@@ -2347,7 +2348,8 @@ test("the manifest is resolved through `gh` on the operator side, then validated
   const calls = [];
   const gh = async (argv) => {
     calls.push(argv);
-    return argv[1] === "list" ? JSON.stringify([run({ databaseId: 42 })]) : "";
+    if (argv[1] !== "list") return "";
+    return JSON.stringify(argv[3] === IMAGES_WORKFLOW ? [run({ databaseId: 42 })] : []);
   };
   const resolved = await resolveRecordedImages({
     slot: "main",
@@ -2361,8 +2363,10 @@ test("the manifest is resolved through `gh` on the operator side, then validated
   });
   assert.deepEqual(resolved.images, IMAGES);
   assert.equal(resolved.run.databaseId, 42);
-  assert.deepEqual(calls[0].slice(0, 6), ["run", "list", "--workflow", "runtime-images.yml", "--commit", SHA]);
-  assert.deepEqual(calls[1], ["run", "download", "42", "-n", `images-${SHA}`, "-D", "/tmp/x"]);
+  // A `main` commit's images are looked for in its Main candidate run first (#5127).
+  assert.deepEqual(calls[0].slice(0, 6), ["run", "list", "--workflow", "main-candidate.yml", "--commit", SHA]);
+  assert.deepEqual(calls[1].slice(0, 6), ["run", "list", "--workflow", "runtime-images.yml", "--commit", SHA]);
+  assert.deepEqual(calls[2], ["run", "download", "42", "-n", `images-${SHA}`, "-D", "/tmp/x"]);
 });
 
 test("a run without its artifact (expired, never uploaded) refuses by run URL", async () => {
@@ -2371,7 +2375,7 @@ test("a run without its artifact (expired, never uploaded) refuses by run URL", 
       slot: "main",
       sha: SHA,
       gh: async (argv) => {
-        if (argv[1] === "list") return JSON.stringify([run()]);
+        if (argv[1] === "list") return JSON.stringify(argv[3] === IMAGES_WORKFLOW ? [run()] : []);
         throw new Error("no artifact matches");
       },
       tmpDir: "/tmp/x",
@@ -2389,7 +2393,8 @@ test("a PR run that pushed nothing names the `stage-slot` label that makes it pu
       slot: "pr-7",
       sha: SHA,
       gh: async (argv) => {
-        if (argv[1] === "list") return JSON.stringify([run({ event: "pull_request" })]);
+        if (argv[1] === "list")
+          return JSON.stringify(argv[3] === IMAGES_WORKFLOW ? [run({ event: "pull_request" })] : []);
         throw new Error("no artifact matches");
       },
       tmpDir: "/tmp/x",

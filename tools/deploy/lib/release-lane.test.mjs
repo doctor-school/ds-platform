@@ -61,7 +61,7 @@ test("no candidate: none green, or an unreadable status stops the walk", async (
       productionSha: sha(1),
       head: sha(10),
       candidate: none,
-      stage: [],
+      main: [],
       images: [],
       deploy: [],
     }),
@@ -109,7 +109,13 @@ test("only unfinished runs are queued, oldest first; a pending deploy is flagged
       walked: 4,
       unreadable: null,
     },
-    stage: [],
+    main: openRuns([
+      run("pending", "2026-10-30T10:03:00Z", { event: "push" }),
+      run("in_progress", "2026-10-30T08:00:00Z", {
+        event: "push",
+        head_sha: sha(8),
+      }),
+    ]),
     images: [
       run("queued", "2026-10-30T10:01:00Z", {
         event: "pull_request",
@@ -125,9 +131,13 @@ test("only unfinished runs are queued, oldest first; a pending deploy is flagged
   );
   assert.match(
     text,
-    /Image builds \(runtime-images\.yml\): 1\n {4}queued {6}000000000 {2}PR #1 \(fix\/1-x\)/,
+    /Image builds of hotfixes and PRs \(runtime-images\.yml\): 1\n {4}queued {6}000000000 {2}PR #1 \(fix\/1-x\)/,
   );
   assert.match(text, /Deploy queue \(deploy-prod\.yml\): 2/);
   assert.match(text, /a deploy is already pending/);
-  assert.match(text, /Stage main \(stage\.yml\): idle/);
+  // One under way, one waiting: each line names the commit the run tests (#5127).
+  assert.match(
+    text,
+    /Main candidate \(main-candidate\.yml\): 2\n {4}in_progress 000000000 {2}push main .*\n {4}pending/,
+  );
 });

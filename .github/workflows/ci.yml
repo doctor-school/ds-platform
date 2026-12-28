@@ -3,11 +3,13 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  # The full CI of a `main` commit: main-candidate.yml calls this workflow on every push
+  # to `main` (#5127). A called run sees the caller's `github` context: event `push`, the
+  # pushed SHA, and the caller's name as `github.workflow`.
+  workflow_call:
   # Manual re-verification of the pipeline itself (#1246) — `gh workflow run CI
   # --ref <branch>` replaces the throwaway no-op PR (#1244, opened only to exercise
-  # the pool). A dispatch takes the same non-PR path as `push: main`, so no guard
+  # the pool). A dispatch takes the same non-PR path as a push to `main`, so no guard
   # behaves differently.
   workflow_dispatch:
     inputs:
@@ -16,9 +18,11 @@ on:
         type: boolean
         default: false
 
-# A PR push cancels its predecessor. Every `main` commit has a group of its own (#4761):
-# one group keeps a single pending run, so frequent merges cancelled the runs of the
-# commits between them, and a commit without its CI is never released.
+# A PR push cancels its predecessor. Every other run has a group of its commit's own, so
+# it displaces no other commit's run (#4761). Which `main` commits get a CI at all is
+# decided by the caller, together with their images and stage suite (main-candidate.yml);
+# called from there the group is `Main candidate-<sha>`, never the caller's own group:
+# the two would wait for each other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -127,7 +131,7 @@ env:
 #
 # `code` is TRUE unless EVERY changed file is docs-class (`*.md` anywhere,
 # `apps/docs/content/**`, `design-source/**`). Fail-open by construction: a
-# non-`pull_request` event (`push: main`, `workflow_dispatch`), an empty diff, or
+# non-`pull_request` event (a push to `main`, `workflow_dispatch`), an empty diff, or
 # an unclassifiable path all yield `code=true` — `main` still verifies the FULL
 # set, and the filter is a PR-time optimization only. `.changeset/*.md` entries
 # ride the `*.md` rule; `.changeset/config.json` is deliberately code-class
@@ -206,7 +210,7 @@ jobs:
             echo "code-relevant changes: $1" >> "$GITHUB_STEP_SUMMARY"
           }
 
-          # Fail-open 1: anything that is not a PR (`push: main`,
+          # Fail-open 1: anything that is not a PR (a push to `main`,
           # `workflow_dispatch`) runs the FULL set — the filter never reduces
           # what `main` verifies.
           if [ "$EVENT_NAME" != "pull_request" ]; then

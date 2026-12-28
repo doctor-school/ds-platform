@@ -540,6 +540,89 @@ test("4761: a red or running prod read, box operation, release announcement or a
   });
 }
 
+// #5127: images, CI and the stage suite of a `main` commit are one run, which waits in a
+// group of one waiting run.
+{
+  const SUITE = 930;
+  const candidate = (over) => ({
+    id: 20,
+    name: "Main candidate",
+    path: ".github/workflows/main-candidate.yml",
+    event: "push",
+    check_suite_id: SUITE,
+    status: "completed",
+    conclusion: "success",
+    ...over,
+  });
+  // The other gating workflows of the commit ran and are green.
+  const other = {
+    id: 19,
+    name: "Material reading originals",
+    path: ".github/workflows/material-pages.yml",
+    event: "push",
+    status: "completed",
+    conclusion: "success",
+    check_suite_id: 931,
+  };
+  const rows = [run("material-pages", 931)];
+  const green = [
+    run("images / images", SUITE),
+    run("ci / ci", SUITE),
+    run("stage / suite", SUITE),
+    run("stage / slot-gate", SUITE, { conclusion: "skipped" }),
+  ];
+  const verdict = (checks, over) => {
+    const v = classifyDeployCheckRuns(checks, [other, candidate(over)], {
+      ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS,
+    });
+    return [v.state, ...v.red, ...v.pending];
+  };
+  const cancelled = { conclusion: "cancelled" };
+
+  test("5127: a commit replaced while its run waited never reads as green", () => {
+    assert.deepEqual(verdict(rows, cancelled), [
+      "red",
+      "Main candidate=cancelled",
+    ]);
+  });
+
+  test("5127: the stage jobs attach to the commit they tested and count for it", () => {
+    assert.deepEqual(verdict([...rows, ...green], {}), ["green"]);
+    const red = [
+      ...green.slice(0, 2),
+      run("stage / suite", SUITE, { conclusion: "failure" }),
+    ];
+    assert.deepEqual(verdict([...rows, ...red], { conclusion: "failure" }), [
+      "red",
+      "stage / suite=failure",
+    ]);
+  });
+
+  test("5127: green stage, CI still running: pending until the whole run ends", () => {
+    assert.deepEqual(
+      verdict([...rows, ...green], { status: "in_progress", conclusion: null }),
+      ["pending", "Main candidate"],
+    );
+  });
+
+  test("5127/3264: a re-run displaced while it waited is red, though the first attempt's successes are still listed", () => {
+    // The failed job of attempt 1 has left the listing; the 3264 board of merge-gate.
+    for (const conclusion of ["cancelled", "startup_failure"])
+      assert.deepEqual(verdict([...rows, ...green.slice(0, 1)], { conclusion }), [
+        "red",
+        `Main candidate=${conclusion}`,
+      ]);
+    // A red check-run already names the cause: the run adds no line of its own.
+    assert.deepEqual(
+      verdict(
+        [...rows, run("ci / core", SUITE, { conclusion: "failure" })],
+        cancelled,
+      ),
+      ["red", "ci / core=failure"],
+    );
+  });
+}
+
 test("3662: the non-CI workflow set is exactly the release, its announcements, bookkeeping, box reads, operations and audit", () => {
   assert.deepEqual(
     [...NON_CI_WORKFLOW_PATHS].sort(),

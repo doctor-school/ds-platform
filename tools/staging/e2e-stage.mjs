@@ -74,7 +74,6 @@ import {
 import { GOLDEN_LIVE_ENV, LIVE_TIERS } from "./live-tiers.mjs";
 import { boxObservingGrep, boxObservingTests } from "./box-observing.mjs";
 import {
-  STAGE_RUN_FIELDS,
   actionsRunHold,
   clearHoldScript,
   HOLD_REFUSED_EXIT,
@@ -83,6 +82,7 @@ import {
   operatorHolder,
   parseHold,
   parseTakeResult,
+  readCandidateRuns,
   readHoldScript,
   reclaimHoldScript,
   slotHoldDecision,
@@ -247,7 +247,7 @@ export function parseE2eArgs(argv) {
 /**
  * Whether this invocation dispatches the Actions run instead of running the suite
  * here (#4202): a PR slot, unless `--local`. The `main` slot keeps its own paths —
- * the release check (`--expect-sha`) and the `main` run of `stage.yml`.
+ * the release check (`--expect-sha`) and the `stage.yml` part of a Main candidate run.
  */
 export function dispatchesToActions(options) {
   return (
@@ -1275,21 +1275,10 @@ export const realEffects = {
     sshCapture(STAGE_1, reclaimHoldScript(staleText, record), { stderr: "pipe", asRoot: true }),
   clearSlotHold: (record) =>
     sshCapture(STAGE_1, clearHoldScript(record), { stderr: "pipe", asRoot: true }),
-  stageMainRuns: () => {
-    const out = spawnSync(
-      assertShellInert([
-        "gh", "run", "list", "--workflow", STAGE_WORKFLOW, "--event", "workflow_run",
-        "--limit", "20", "--json", STAGE_RUN_FIELDS,
-      ]),
-      { cwd: REPO_ROOT, encoding: "utf8", shell: true },
-    );
-    if (out.status !== 0) return undefined;
-    try {
-      return JSON.parse(out.stdout);
-    } catch {
-      return undefined;
-    }
-  },
+  stageMainRuns: () =>
+    readCandidateRuns((argv) =>
+      spawnSync(assertShellInert(argv), { cwd: REPO_ROOT, encoding: "utf8", shell: true }),
+    ),
   // Ctrl-C, a kill or a closed terminal: drop the hold synchronously before exiting, so
   // an interrupted run does not block converges until its stale bound.
   guardSlotHold: (record) => {
@@ -1323,7 +1312,7 @@ export const STAGE_WORKFLOW = "stage.yml";
 export const MAIN_REF = "refs/heads/main";
 /** The PR comment the run posts carries this marker, so the CLI finds its own. */
 export const runMarker = (runId) => `<!-- e2e-stage-run:${runId} -->`;
-/** The run title (`run-name` of stage.yml) — it ends with the SHA, as retention reads. */
+/** The run title (`run-name` of stage.yml), by which the dispatched run is found. */
 export const slotRunTitle = (slot, sha) => `Stage ${slot} ${sha}`;
 
 const FAILING_TITLES_MAX = 20;
@@ -1441,7 +1430,7 @@ export function prSlotGate({ slot, sha, ref, repository, pr }) {
   const match = /^pr-([1-9][0-9]{0,9})$/.exec(String(slot ?? ""));
   if (!match)
     return refuse(
-      "slot must be pr-<N> — the main slot runs only from Runtime images",
+      "slot must be pr-<N> — the main slot runs only from Main candidate",
     );
   if (!FULL_SHA_RE.test(String(sha ?? "")))
     return refuse("sha is not a 40-hex SHA");
@@ -1764,7 +1753,7 @@ export async function dispatchStageRun(options, effects = realDispatchEffects) {
 
 /**
  * A workstation run of slot `main` takes the slot's hold; the Actions suite job does
- * not — it runs inside its own `stage.yml` run, which IS the automatic side's hold
+ * not — it runs inside its own Main candidate run, which IS the automatic side's hold
  * (tools/staging/slot-hold.mjs). PR slots are out of scope.
  */
 export function slotHoldApplies(slot, env) {
@@ -1774,7 +1763,7 @@ export function slotHoldApplies(slot, env) {
 /**
  * Runs `run` while this run owns slot `main`: refuses (exit `HOLD_REFUSED_EXIT`,
  * naming the holder) while another operator's hold is live, another take wins the
- * race, or a `stage.yml` run of `main` is not `completed`; reclaims a stale hold as
+ * race, or the stage part of a Main candidate run is live; reclaims a stale hold as
  * its own step; drops its own hold when the run ends.
  */
 export async function withSlotHold(effects, run) {
@@ -1833,7 +1822,7 @@ export async function withSlotHold(effects, run) {
   if (runs === undefined) {
     await release();
     return refuse(
-      "e2e:stage refuses: the stage.yml runs cannot be read (`gh run list`), so whether " +
+      "e2e:stage refuses: the main-candidate.yml runs cannot be read (`gh run`), so whether " +
         "the automatic converge holds slot main is unknown.",
     );
   }

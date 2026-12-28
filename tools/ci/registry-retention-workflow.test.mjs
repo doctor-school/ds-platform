@@ -50,9 +50,21 @@ it("a PR image run outside the lock builds digests unique to its head (#3144)", 
 });
 
 it("every workflow holding the registry write/delete token participates in the lock", () => {
-  const tokenHolders = readdirSync(fileURLToPath(workflows))
+  const named = readdirSync(fileURLToPath(workflows))
     .filter((name) => /\.ya?ml$/.test(name))
-    .filter((name) => read(name).includes("secrets.REGISTRY_PUSH_TOKEN"))
+    .filter((name) => read(name).includes("secrets.REGISTRY_PUSH_TOKEN"));
+  // main-candidate.yml only hands the token to the job that calls runtime-images.yml,
+  // whose own lock takes effect in a called run (#5127): it runs no step of its own.
+  const caller = parse(read("main-candidate.yml"));
+  const passes = Object.values(caller.jobs).filter((job) =>
+    JSON.stringify(job).includes("REGISTRY_PUSH_TOKEN"),
+  );
+  assert.deepEqual(
+    passes.map((job) => [job.uses, job.steps]),
+    [["./.github/workflows/runtime-images.yml", undefined]],
+  );
+  const tokenHolders = named
+    .filter((name) => name !== "main-candidate.yml")
     .sort();
   // Adding a writer requires explicitly extending the shared critical section.
   assert.deepEqual(tokenHolders, writers);
@@ -80,7 +92,28 @@ it("the read-only Timeweb token reaches only the retention prune step (#3724)", 
   assert.equal(steps[0].env.TWC_READ_TOKEN, "${{ secrets.TWC_READ_TOKEN }}");
 });
 
-it("3752/3654: reads the queued or running Stage main and Deploy prod runs (actions: read), writes nothing", () => {
+it("5127: prunes after every Main candidate run that started, green or red, and not after one replaced while it waited", () => {
+  const wf = parse(read("registry-retention.yml"));
+  assert.deepEqual(wf.on.workflow_run, {
+    workflows: ["Main candidate", "Runtime images"],
+    types: ["completed"],
+    branches: ["main"],
+  });
+  assert.equal(parse(read("main-candidate.yml")).name, "Main candidate");
+  assert.equal(parse(read("runtime-images.yml")).name, "Runtime images");
+  const runs = (conclusion, ref = "refs/heads/main") =>
+    new Function("github", `return ${wf.jobs.retention.if}`)({
+      ref,
+      event: { workflow_run: { conclusion } },
+    });
+  // `undefined`: the schedule and a dispatch carry no workflow_run.
+  for (const conclusion of ["success", "failure", undefined])
+    assert.equal(runs(conclusion), true, conclusion);
+  assert.equal(runs("cancelled"), false);
+  assert.equal(runs("success", "refs/heads/fix/1-x"), false);
+});
+
+it("3752/3654: reads the waiting or running Main candidate and Deploy prod runs (actions: read), writes nothing", () => {
   const wf = parse(read("registry-retention.yml"));
   assert.deepEqual(wf.permissions, {
     actions: "read",

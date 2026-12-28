@@ -79,7 +79,7 @@ export function renderLane({
   productionSha,
   head,
   candidate,
-  stage,
+  main,
   images,
   deploy,
 }) {
@@ -104,9 +104,16 @@ export function renderLane({
       `Release candidate:  none — no green stage-suite in the newest ${candidate.walked} main commit(s)`,
     );
   }
-  lines.push(...runSection("Stage main (stage.yml)", stage, "idle"));
+  // Images, full CI and stage suite of one commit each: one running, one waiting (#5127).
   lines.push(
-    ...runSection("Image builds (runtime-images.yml)", images, "idle"),
+    ...runSection("Main candidate (main-candidate.yml)", main, "idle"),
+  );
+  lines.push(
+    ...runSection(
+      "Image builds of hotfixes and PRs (runtime-images.yml)",
+      images,
+      "idle",
+    ),
   );
   lines.push(...runSection("Deploy queue (deploy-prod.yml)", deploy, "empty"));
   if (deploy.some((r) => r.status !== "in_progress"))

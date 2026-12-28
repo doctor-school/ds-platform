@@ -1,8 +1,9 @@
 /**
  * tools/staging/stage-suite.mjs — the `stage-suite` verdict of `main` (#3269).
  *
- * `.github/workflows/stage.yml` posts the commit status `stage-suite` on `main`
- * SHAs (pending while the converge + suite run, then success / failure / error).
+ * `.github/workflows/stage.yml`, called by `main-candidate.yml` (#5127), posts the
+ * commit status `stage-suite` on `main` SHAs (pending while the converge + suite run,
+ * then success / failure / error).
  * Nothing read it outside the release pre-flight, so on 2026-10-22 `main` stayed
  * red for 10 consecutive commits (~5 h) unnoticed. This module is the one reader
  * both surfaces share:
@@ -14,8 +15,8 @@
  *     never an exit code) naming the first red commit of the current red streak.
  *
  * The walk goes newest-first over at most `limit` main commits and stops at the
- * first `success`. A commit with no status (`stage.yml` queues one run at a
- * time, so a newer push can replace a queued older one) or a `pending` one is
+ * first `success`. A commit with no status (one Main candidate run waits at a time, so
+ * a newer push replaces the run of an older commit) or a `pending` one is
  * not a verdict: the red streak is the run of red verdicts from the newest
  * verdict back to the newest green, skipping commits without one.
  *
@@ -172,7 +173,7 @@ export function stageSuiteWarnings(s) {
     return [{ source, message: "fetch failed — no main commits returned" }];
   const rows = [];
   if (s.redStreak)
-    rows.push({ source, message: `${redSince(s)} — see stage.yml runs` });
+    rows.push({ source, message: `${redSince(s)} — see main-candidate.yml runs` });
   const { state, date, sha } = s.newest;
   if (
     state !== "success" &&
@@ -181,7 +182,7 @@ export function stageSuiteWarnings(s) {
   )
     rows.push({
       source,
-      message: `newest main ${short(sha)} has ${state ?? "no status (not posted)"} ${age(date, s.now).replace(" ago", "")} after its commit — check stage.yml`,
+      message: `newest main ${short(sha)} has ${state ?? "no status (not posted)"} ${age(date, s.now).replace(" ago", "")} after its commit — check main-candidate.yml`,
     });
   return rows;
 }
@@ -189,7 +190,7 @@ export function stageSuiteWarnings(s) {
 /** One `pr:land` WARNING line, or null when main is not red. @param {StageSuiteSummary} s */
 export function stageSuiteLandWarning(s) {
   if (s.error)
-    return `WARNING: main's stage-suite could not be read (${s.error}) — check stage.yml runs before merging.`;
+    return `WARNING: main's stage-suite could not be read (${s.error}) — check main-candidate.yml runs before merging.`;
   if (!s.redStreak) return null;
   return `WARNING: main's newest stage-suite is ${redSince(s)}. Merging lands on a red main (not a refusal).`;
 }

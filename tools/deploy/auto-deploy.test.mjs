@@ -198,6 +198,8 @@ const CI = {
   pending: { state: "pending", red: [], pending: ["core"] },
   empty: { state: "empty", red: [], pending: [] },
   red: { state: "red", red: ["core=failure"], pending: [] },
+  // The board of a commit whose Main candidate run was replaced while it waited.
+  replaced: { state: "red", red: ["Main candidate=cancelled"], pending: [] },
 };
 
 const decide = (over = {}) => {
@@ -970,6 +972,30 @@ describe("the lane, event by event (#4761)", () => {
     assert.deepEqual([l.s.dispatched, l.s.notices], [[OLD, SHA], 0]);
   });
 
+  it("5127: frequent merges: a replaced commit ends in silence, and each commit the stage passed is judged by the CI of its own run", async () => {
+    const l = lane();
+    const [A, B, C, D] = ["a", "b", "c", "d"].map((c) => c.repeat(40));
+    // B and C wait behind A and are replaced: cancelled with no job and no stage-suite,
+    // while no candidate exists, while A is one, and while A's release runs.
+    const replaced = async (sha) => {
+      const d = await l.ci(sha, "replaced");
+      assert.deepEqual([d.action, d.notify], ["none", false]);
+    };
+    await replaced(B);
+    l.s.ci[A] = "pending";
+    l.s.candidate = A;
+    await replaced(C);
+    assert.deepEqual(l.s.dispatched, []);
+    // The whole run of A ends: stage and CI are both of A.
+    await l.ci(A, "green");
+    await replaced(B);
+    l.s.ci[D] = "pending";
+    await l.stage(D);
+    await l.end("green");
+    await l.ci(D, "green");
+    assert.deepEqual([l.s.dispatched, l.s.notices], [[A, D], 0]);
+  });
+
   it("a release that failed after its swap holds every later commit", async () => {
     const l = lane();
     l.s.ci[OLD] = "green";
@@ -983,17 +1009,16 @@ describe("the lane, event by event (#4761)", () => {
 });
 
 describe("wakeOf and settleWakingRun (#4761)", () => {
-  it("reads the tested SHA: head_sha of a CI run, the title of a stage run", () => {
+  it("reads the tested SHA: the run's head_sha; a run started by workflow_run tested none", () => {
     const at = "2026-12-14T11:16:02Z";
-    const payload = (file, over) => ({
-      workflow: { path: `.github/workflows/${file}` },
-      workflow_run: { head_sha: SHA, updated_at: at, ...over },
+    const payload = (event) => ({
+      workflow_run: { event, head_sha: SHA, updated_at: at },
     });
-    assert.deepEqual(wakeOf(payload("ci.yml")), closed(SHA, at));
-    const stage = (display_title) =>
-      wakeOf(payload("stage.yml", { display_title })).sha;
-    assert.equal(stage(`Stage main ${OLD}`), OLD);
-    assert.equal(stage(`Stage pr-1 ${OLD}`), null);
+    // A Main candidate run carries the images, the CI and the stage suite of its head_sha.
+    for (const event of ["push", "schedule", "workflow_dispatch"])
+      assert.deepEqual(wakeOf(payload(event)), closed(SHA, at), event);
+    // It attaches to the `main` head of its moment, as a stage run did before #5127.
+    assert.equal(wakeOf(payload("workflow_run")).sha, null);
   });
 
   it("reads the deploy run id of a dispatch; a hand dispatch names nothing", () => {

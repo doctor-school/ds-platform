@@ -1,11 +1,12 @@
 /**
  * The hold on slot `main` (#4259): one run owns the slot at a time — either the
- * automatic `stage.yml` converge plus its suite, or an operator `e2e:stage main` run.
+ * automatic converge plus its suite, or an operator `e2e:stage main` run.
  *
- * The automatic run is already serialised by Actions itself: every `stage.yml` run of a
- * `main` push sits in the `stage-main` concurrency group, so its converge job and its
- * suite job hold the slot together for as long as that run is not `completed`. That run
- * is the holder of the automatic side; nothing on the box duplicates it.
+ * The automatic side is already serialised by Actions itself: it is the stage part of a
+ * Main candidate run (`main-candidate.yml` calls `stage.yml`, #5127), in the `stage-main`
+ * concurrency group. Its converge job and its suite job hold the slot together from the
+ * moment the converge is queued until the suite ends; the images before them and the CI
+ * beside them do not. That run is the holder; nothing on the box duplicates it.
  *
  * The operator side has no Actions run, so an operator run records its hold on the box
  * (`SLOT_HOLD_PATH`, root-owned, written as root over the operator's ssh). It
@@ -13,19 +14,21 @@
  * after which a crashed holder no longer owns the slot.
  *
  *   - `e2e:stage main` from a workstation refuses (exit 3) while another operator's
- *     hold is live, takes its own hold, then refuses while a `stage.yml` run of `main`
- *     is not `completed` (and drops its hold); it drops the hold when it ends.
+ *     hold is live, takes its own hold, then refuses while the stage part of a Main
+ *     candidate run is live (and drops its hold); it drops the hold when it ends.
  *   - The converge (`slot.mjs up|sync|reset main`, the release driver's unit included)
  *     refuses while an operator hold is live, naming it.
  *
- * The hold is taken BEFORE the Actions read, so the race closes: a run that becomes
- * active after the read finds the hold when its converge starts.
+ * The hold is taken BEFORE the Actions read, so the race closes: a stage part that
+ * starts after the read finds the hold when its converge starts.
  *
  * Everything here is pure (the decision, the record, the shell text), so
  * `slot-hold.test.mjs` pins it on a machine with no box.
  */
 
 import { randomBytes } from "node:crypto";
+
+import { CANDIDATE_WORKFLOW } from "../deploy/lib/registry.mjs";
 
 /** The hold record on the stage box; `/var/lib/ds-platform` already holds the e2e reports. */
 export const SLOT_HOLD_DIR = "/var/lib/ds-platform/slot-holds";
@@ -40,7 +43,7 @@ export const SLOT_HOLD_PATH = `${SLOT_HOLD_DIR}/main.json`;
 export const OPERATOR_HOLD_MS = 2 * 60 * 60 * 1000;
 
 /**
- * The stale bound of a not-`completed` `stage.yml` run: its converge job's
+ * The stale bound of a live stage part, from its newest job's start: its converge job's
  * `timeout-minutes: 55` plus its suite job's `timeout-minutes: 120`, plus 15 minutes
  * for runner queueing and the status jobs. GitHub ends a job at its limit, so a run
  * still reported live past this is GitHub's own wedge, not a converge.
@@ -58,8 +61,8 @@ export const HOLD_REFUSED_EXIT = 3;
 /** The release driver's bound on a failure note's reason (FAILURE_REASON_MAX). */
 const FAILURE_REASON_MAX = 160;
 
-/** The `gh run list` fields `actionsRunHolder` reads. */
-export const STAGE_RUN_FIELDS = "databaseId,status,event,createdAt,displayTitle,url";
+/** The `gh run list` fields `actionsRunHold` reads. */
+const CANDIDATE_RUN_FIELDS = "databaseId,status,createdAt,displayTitle,url";
 
 const HOLDER_RE = /^[\w .:@()/#+-]{1,160}$/;
 const HOLD_ID_RE = /^[0-9a-f]{8}$/;
@@ -145,25 +148,73 @@ export function slotHoldDecision({ hold, now, self }) {
 
 const LIVE_RUN_STATUSES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 
+/** Whether a run can hold the slot at all: its jobs are read only then. */
+const isLiveRun = (run) => LIVE_RUN_STATUSES.has(run?.status);
+
+const STAGE_PART = "stage / ";
+
 /**
- * The automatic side as a hold: the oldest `stage.yml` run of a `main` push that is
- * not `completed` (a PR-slot `workflow_dispatch` run holds `pr-<N>`, not `main`).
- * Returns the hold-shaped record `slotHoldDecision` reads, or `null`. A run older than
+ * When the live stage part of a Main candidate run started (ms), or `null` when the part
+ * has not begun or is over. Between the converge and the suite no job of it runs and the
+ * slot is still held, so the part ends with its suite, or with a converge that did not
+ * succeed. The start is its newest job's: a re-run lists the converge of an earlier
+ * attempt, and the run itself may have waited for hours. An unreadable one falls back to
+ * the run's creation.
+ */
+function stagePartStart(run) {
+  const part = (run.jobs ?? []).filter((j) => String(j?.name).startsWith(STAGE_PART));
+  if (part.length === 0) return null;
+  const job = (name) => part.find((j) => j.name === `${STAGE_PART}${name}`);
+  const suite = job("suite");
+  const converge = job("converge");
+  const over = suite
+    ? suite.status === "completed"
+    : converge?.status === "completed" && converge.conclusion !== "success";
+  if (over) return null;
+  const starts = part.map((j) => Date.parse(j.startedAt)).filter((t) => !Number.isNaN(t));
+  return starts.length > 0 ? Math.max(...starts) : Date.parse(run.createdAt);
+}
+
+/**
+ * The automatic side as a hold: the Main candidate run whose stage part is live. `runs`
+ * carry their `jobs` (a PR-slot `stage.yml` run holds `pr-<N>` and is not among them).
+ * Returns the hold-shaped record `slotHoldDecision` reads, or `null`. A part older than
  * `ACTIONS_RUN_HOLD_MS` is past every job limit: its record is already stale.
  */
 export function actionsRunHold(runs) {
   const live = (runs ?? [])
-    .filter((r) => r && r.event === "workflow_run" && LIVE_RUN_STATUSES.has(r.status))
-    .filter((r) => !Number.isNaN(Date.parse(r.createdAt)))
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    .filter(isLiveRun)
+    .map((run) => ({ run, start: stagePartStart(run) }))
+    .filter(({ start }) => start !== null && !Number.isNaN(start))
+    .sort((a, b) => a.start - b.start);
   if (live.length === 0) return null;
-  const run = live[0];
-  const created = Date.parse(run.createdAt);
+  const { run, start } = live[0];
   return {
     holder: `Actions run ${run.databaseId} (${run.displayTitle}, ${run.status}) ${run.url}`,
-    since: new Date(created).toISOString(),
-    until: new Date(created + ACTIONS_RUN_HOLD_MS).toISOString(),
+    since: new Date(start).toISOString(),
+    until: new Date(start + ACTIONS_RUN_HOLD_MS).toISOString(),
   };
+}
+
+/**
+ * The runs `actionsRunHold` judges, a live one with its jobs, or `undefined` when a read
+ * failed: whether the slot is held is then unknown. `gh(argv)` → `{status, stdout}`.
+ */
+export function readCandidateRuns(gh) {
+  try {
+    const read = (argv) => {
+      const out = gh(["gh", "run", ...argv]);
+      if (out.status !== 0) throw new Error(`gh run ${argv[0]} exited ${out.status}`);
+      return JSON.parse(out.stdout);
+    };
+    return read([
+      "list", "--workflow", CANDIDATE_WORKFLOW, "--limit", "20", "--json", CANDIDATE_RUN_FIELDS,
+    ]).map((run) =>
+      isLiveRun(run) ? { ...run, ...read(["view", String(run.databaseId), "--json", "jobs"]) } : run,
+    );
+  } catch {
+    return undefined;
+  }
 }
 
 /** The refusal line of a run that does not get the slot, with the way out. */
@@ -248,7 +299,7 @@ export function parseTakeResult(out) {
 /**
  * The converge side (`slot.mjs up|sync|reset main`): the record read from the box,
  * decided with no `self` (a converge never holds the record itself — its hold is its
- * `stage.yml` run). `{ refusal }` names the live operator holder; `{ note }` names a
+ * Main candidate run). `{ refusal }` names the live operator holder; `{ note }` names a
  * stale one the converge overrides; `{}` when the slot is free.
  */
 export function convergeHoldCheck({ text, now, command }) {

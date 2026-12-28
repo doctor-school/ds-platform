@@ -55,6 +55,43 @@ test("release:lane reads everything through gh — no git fetch, no git config, 
   }
 });
 
+test("5127: the lane lists the Main candidate runs, and in the image queue the runs with images of their own", async () => {
+  const { spawn: base } = fakeGitHub({ length: 50, production: 40, green: 45 });
+  const line = (over) =>
+    JSON.stringify({
+      status: "pending",
+      event: "push",
+      head_sha: sha(50),
+      head_branch: "main",
+      created_at: "2026-12-28T15:00:00Z",
+      html_url: "u",
+      pull_requests: [],
+      ...over,
+    }) + "\n";
+  const read = [];
+  const spawn = async (cmd, args) => {
+    const file = args[1].match(/workflows\/([\w-]+\.yml)\/runs/)?.[1];
+    if (!file) return base(cmd, args);
+    read.push(file);
+    if (file === "main-candidate.yml")
+      return line() + line({ status: "completed", head_sha: sha(49) });
+    if (file === "runtime-images.yml")
+      return line({ status: "queued", head_branch: "hotfix/1-x" });
+    return "";
+  };
+  const text = await readLane(REPO, { spawn });
+  assert.deepEqual(read.sort(), [
+    "deploy-prod.yml",
+    "main-candidate.yml",
+    "runtime-images.yml",
+  ]);
+  assert.match(text, /Main candidate \(main-candidate\.yml\): 1\n {4}pending/);
+  assert.match(
+    text,
+    /Image builds of hotfixes and PRs \(runtime-images\.yml\): 1\n {4}queued .* push hotfix\/1-x/,
+  );
+});
+
 test("main history pages along first parents until the walk depth and production are covered", async () => {
   const { spawn, calls } = fakeGitHub({
     length: 450,

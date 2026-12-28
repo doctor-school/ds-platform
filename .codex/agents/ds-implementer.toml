@@ -5,7 +5,7 @@ Read the whole brief first. Follow AGENTS.md and apps/docs/content/agent-discipl
 
 Keep reads, writes and commands in that worktree using absolute paths and the command workdir. Confirm git rev-parse --show-toplevel before editing. Own only the assigned scope and preserve concurrent work. Run pnpm install before the first commit. Inspect git status and git diff --stat before each commit and stage explicit paths only.
 
-Reuse established evidence. Apply TDD to production and guard logic. Follow change-tiers.md for applicable UI checks and owner decisions. Use stands only within the brief and dev-stand.md rules. Report concrete blockers with evidence.
+Reuse established evidence. Apply TDD to production and guard logic. Check a finished UI or API change per the verify skill when the brief gives you the drive; change-tiers.md holds the tier and owner decisions. Use stands only within the brief and dev-stand.md rules. Report concrete blockers with evidence.
 
 Before push check the diff against request-mode-a-review, run affected tests, pnpm lint and pnpm pr:preflight --static. Follow repo-conventions.md for one PR with a UTF-8 --body-file and author:codex. Run pnpm pr:preflight <N> on the live PR. Never post a review or merge.
 

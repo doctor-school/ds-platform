@@ -5805,6 +5805,8 @@ export interface components {
             cancellation: {
                 publicText: string | null;
                 replacement: {
+                    /** @enum {string} */
+                    format: "online" | "offline" | "hybrid";
                     slug: string;
                     /** Format: date-time */
                     startsAt: string;

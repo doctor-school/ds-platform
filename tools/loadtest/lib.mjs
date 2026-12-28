@@ -170,7 +170,7 @@ export const RUN_ORIGIN_ENV = Object.freeze([
 ]);
 
 /** The origin of a URL for a refusal message, never its path or query (a callback carries a code). */
-function displayOrigin(url) {
+export function displayOrigin(url) {
   try {
     const { origin } = new URL(String(url).trim());
     if (origin && origin !== "null") return origin;

@@ -28,9 +28,11 @@ import {
  * 2. **Targeting is a managed traversal, never a likeness.** `targeting`
  *    reports the direction ids the read was restricted to — resolved by 017's
  *    `TargetingService` over the managed rows (#1484) and 018's adjacency
- *    edges (#1483). A specialty with no adjacency rows therefore yields an
- *    EMPTY `adjacentDirectionIds`, and the feed carries only its own events;
- *    there is no name-similarity path into this contract at all.
+ *    edges (#1483). The read is also restricted by specialties — an event
+ *    names them by a managed link (#2612) — and `targeting` does not report
+ *    that half. A specialty with no adjacency rows yields an EMPTY
+ *    `adjacentDirectionIds`, and the feed carries only its own events; there
+ *    is no name-similarity path into this contract at all.
  *
  * The horizon (`from`/`to`) is the LD-2 extent of {@link
  * DOCTOR_EVENTS_FEED_STEP_EVENTS}-event steps: «показать ещё» widens `to`
@@ -181,12 +183,14 @@ export const DoctorEventDayGroupSchema = z
 export type DoctorEventDayGroup = z.infer<typeof DoctorEventDayGroupSchema>;
 
 /**
- * What the read was targeted on. Reported so a consumer can state the applied
- * targeting honestly (EARS-9) — it is NOT a ranking input and carries no score.
+ * What the read was targeted on, its directions only: the specialties the read
+ * is also restricted by (#2612) are not reported. Reported so a consumer can
+ * state the applied targeting honestly (EARS-9) — it is NOT a ranking input and
+ * carries no score.
  */
 export const DoctorEventsFeedTargetingSchema = z
   .object({
-    /** `targeted` — a managed specialty→direction chain; `general` — the «Другое» fallback; `all` — targeting off by request. */
+    /** `targeted` — the managed rows of a specialty: the events that name it and the events of its directions; `general` — the «Другое» fallback; `all` — targeting off by request. */
     mode: z.enum(["targeted", "general", "all"]),
     specialtyReference: z.string().nullable(),
     directionIds: z.array(z.string()),

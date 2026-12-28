@@ -243,6 +243,7 @@ Feature: A doctor arrives at their own storefront, picks a specialty, and the si
       Given a doctor with a chosen specialty whose directions carry managed adjacency rows
       When a targeted block renders
       Then its content is resolved from the specialty's own directions and the adjacent directions read from the managed relations
+      And an event is also found by the specialties it names in the managed link
       And each item reached only through adjacency is labelled as adjacent
       And no item is presented as the doctor's own specialty unless it is
 

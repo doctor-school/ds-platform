@@ -436,7 +436,7 @@ Feature: A doctor opens one screen and sees what is on now, what is on this week
       Given the doctor's specialty has adjacent directions in the managed adjacency table
       When the doctor opens «События»
       Then events are grouped under their day headings within the current horizon
-      And every listed event belongs to the specialty or to one of its adjacent directions
+      And every listed event belongs to the specialty or is adjacent to it, by a specialty the event names or by one of its directions
       And the screen holds the 10 nearest upcoming events, «Показать ещё 10 (осталось N)» adding the next later ones
       And «показать ещё» extends the horizon and the new range is visible in the URL
       And no response field carries a ranking score or a personalisation flag

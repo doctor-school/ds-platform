@@ -1393,11 +1393,14 @@ function buildDirectionAdjacency(at: At): NewDirectionAdjacency[] {
 }
 
 /**
- * The classification of the season — the join the doctor feed actually walks.
+ * The classification of the season — the direction half of what the doctor feed
+ * reads.
  *
- * 017 EARS-8 resolves a doctor's feed as specialty → `direction_specialties` →
- * `directions` → `event_directions`, so an unclassified эфир is invisible to
- * every targeted surface no matter how published it is. Two counters, not one:
+ * 017 EARS-8 resolves specialty → `direction_specialties` → `directions` →
+ * `event_directions`; an эфир is also found by the specialties it names
+ * (`event_specialties`, #2612). One with neither is invisible to every targeted
+ * surface no matter how published it is, and the links name only some of the
+ * book, so the directions are what covers all of it. Two counters, not one:
  * the walking slots sweep the published directions CONTIGUOUSLY over the
  * future-published suffix of the season, two directions per эфир, which is
  * what proves every direction carries an upcoming эфир inside EVERY 14-day

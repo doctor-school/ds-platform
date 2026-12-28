@@ -739,8 +739,6 @@ export class EventsRepository {
           .insert(eventDirections)
           .values(directions.map((d) => ({ eventId: row.id, ...d })));
       }
-      // ADR-0016 design §2.17 (#4609) — the event's partners are organisation
-      // links, carried whole: role, level, note and the primary mark.
       // #2612 — the specialties are carried whole: the order and the primary
       // mark. Every pair is in the book already, by its foreign key.
       const specialties = await specialtiesOf(tx, sourceId);
@@ -752,6 +750,8 @@ export class EventsRepository {
           isPrimary,
         })),
       );
+      // ADR-0016 design §2.17 (#4609) — the event's partners are organisation
+      // links, carried whole: role, level, note and the primary mark.
       const partners = await tx
         .select({
           organisationId: eventOrganisations.organisationId,

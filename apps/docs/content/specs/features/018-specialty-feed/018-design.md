@@ -156,6 +156,8 @@ erDiagram
   DOCTORS ||--o{ LEADERBOARD_CONSENT : "separate public-display consent"
 ```
 
+> **Read under 018 «Amendment — 2026-12-28»** ([requirements](./018-requirements-en.md), #2612): the events block finds an event by its directions **or** by the specialties it names (`event_specialties`, a second edge from `EVENTS` to `SPECIALTIES_MINZDRAV` in the diagram above). The other blocks filter on directions as written below.
+
 Every targeted block filters on `TargetingSet.directions`; the adjacent-areas block reads `TargetingSet.adjacentDirections`, takes one more active `direction_specialties` hop to the member specialties linked to those directions, and renders each such specialty (the highest-weight edge wins, the chosen specialty and «Другое» excluded) as an entry of its own labelled block linking into that specialty's feed (F-018-3). No block derives adjacency from names, prefixes or embeddings, and no item from `adjacentDirections` is rendered inside a main block as the doctor's own specialty.
 
 ## 6. Statistics and leaderboard reads

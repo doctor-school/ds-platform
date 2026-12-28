@@ -5,12 +5,14 @@
 // «now» — because a direction is editorial content, not a function of the pin:
 // the rows in `volume.ts` stamp it with the instants and the ordinals.
 //
-// Why it exists at all. The doctor feed is not filtered by `events.specialties`;
-// it is resolved through `direction_specialties` → `directions` →
-// `event_directions` (017 EARS-8, `TargetingService.resolve`). With an empty
-// `directions` table EVERY doctor who has chosen a specialty sees an empty feed,
-// whatever the calendar holds — which is exactly what the owner walked into on
-// the Stage-B slot of PR #2216. So the invariant this catalogue exists to hold
+// Why it exists at all. The doctor feed is not filtered by the text column
+// `events.specialties`. An event reaches a doctor in two managed ways: by
+// direction, `direction_specialties` → `directions` → `event_directions`
+// (017 EARS-8, `TargetingService.resolve`), or by the specialties it names,
+// `event_specialties` (#2612). The season's links name only some of the book, so
+// with an empty `directions` table a doctor of any other specialty sees an empty
+// feed, whatever the calendar holds — which is what the owner walked into on the
+// Stage-B slot of PR #2216. So the invariant this catalogue exists to hold
 // is stronger than «some directions exist»:
 //
 //   every one of the 118 `RAZDEL_I_NAMES` resolves to at least one PUBLISHED
@@ -453,12 +455,14 @@ export const GOLDEN_EMPTY_DIRECTION: GoldenDirectionSpec = {
 
 /**
  * #2871 — the one specialty whose default «Моя и смежные» is empty: its own
- * direction AND every direction its managed adjacency leads to carry no эфиры.
+ * direction AND every direction its managed adjacency leads to carry no эфиры,
+ * and no эфир names it or an adjacent specialty by link (#2612).
  *
  * 019 LD-9 / EARS-9 opens the feed on «Все специальности» exactly when the
- * default «Моя и смежные» read (own plus adjacent directions) has no upcoming
- * эфир. {@link GOLDEN_EMPTY_SPECIALTY} does NOT fire it — its adjacency leads
- * to directions with эфиры, so «Остеопатия» stays on «Моя и смежные». So a
+ * default «Моя и смежные» read (own plus adjacent, by direction or by a named
+ * specialty) has no upcoming эфир. {@link GOLDEN_EMPTY_SPECIALTY} does NOT fire
+ * it — its adjacency leads to directions with эфиры, so «Остеопатия» stays on
+ * «Моя и смежные». So a
  * second real book name — outside the fourteen the volume titles name — moved
  * out of «Реабилитация и физиотерапия» the same way: the old link retired, a
  * published direction of its own linked, appended after

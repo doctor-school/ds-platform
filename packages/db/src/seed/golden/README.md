@@ -346,9 +346,11 @@ Design rules this half obeys, each locked by a `#2213:` test in `golden.spec.ts`
 
 Rows in seven families do not make a doctor's feed non-empty by themselves. What
 does is the CHAIN: a doctor picks a specialty from the closed Минздрав book, the
-book resolves to a direction, and the direction resolves to эфиры. Break any
-link and the walkthrough lands on an empty feed while every count above still
-looks healthy — which is exactly the failure #2213 was opened for.
+book resolves to a direction, and the direction resolves to эфиры. An эфир is
+also found by the specialties it names (`event_specialties`, #2612), but those
+links name only some of the book. For every other specialty, break any link of
+the chain and the walkthrough lands on an empty feed while every count above
+still looks healthy — which is exactly the failure #2213 was opened for.
 
 So the chain is authored as an invariant rather than as data that happens to
 line up, and a `#2213:` test in `golden.spec.ts` locks each step:

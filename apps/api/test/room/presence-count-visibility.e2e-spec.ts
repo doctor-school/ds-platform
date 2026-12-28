@@ -240,10 +240,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           { showPresenceCount },
         )}\r\n--${boundary}--\r\n`,
       );
+      const { rows } = await pool.query<{ version: number }>(
+        "SELECT version FROM events WHERE id = $1",
+        [eventId],
+      );
       const res = await app.inject({
         method: "PATCH",
         url: `/v1/admin/events/${eventId}`,
         headers: {
+          "if-match": `W/"${rows[0]!.version}"`,
           ...device,
           ...authHeaders(admin.sid),
           "content-type": `multipart/form-data; boundary=${boundary}`,

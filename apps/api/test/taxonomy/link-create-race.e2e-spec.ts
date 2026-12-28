@@ -1482,7 +1482,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const [edited, copied] = await ordered(
         `SELECT 1 FROM events WHERE id = '${sourceId}' FOR UPDATE`,
         () =>
-          app.get(EventsRepository).updateEvent(sourceId, { title: "Позже" }),
+          app
+            .get(EventsRepository)
+            .updateEvent(sourceId, { title: "Позже" }, 1),
         copyEvent(sourceId, { asReplacement: true }, { "if-match": 'W/"1"' }),
       );
       expect(edited?.event.title).toBe("Позже");

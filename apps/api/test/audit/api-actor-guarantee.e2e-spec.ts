@@ -195,10 +195,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         source: "admin-ui",
         run: async () => {
           const id = await seedEvent();
-          await eventsRepo.upsertStreamConfig(id, {
-            provider: "rutube",
-            embedRef: "audit-sweep-embed",
-          });
+          const written = await eventsRepo.upsertStreamConfig(
+            id,
+            { provider: "rutube", embedRef: "audit-sweep-embed" },
+            1,
+          );
+          expect(written).not.toBeNull();
           return {
             table: "stream_config",
             op: "insert",

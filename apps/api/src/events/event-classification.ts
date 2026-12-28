@@ -41,7 +41,10 @@ export class EventClassificationError extends Error {
  * format its kind disallows.
  */
 export function assertEventClassification(
-  kind: Pick<EventKind, "status" | "deletedAt" | "allowedFormats" | "title"> | null,
+  kind: Pick<
+    EventKind,
+    "status" | "deletedAt" | "allowedFormats" | "title"
+  > | null,
   format: EventParticipationFormat,
 ): void {
   if (!kind) {

@@ -262,6 +262,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           ...device,
           "content-type": "application/json",
           ...authHeaders(cookie),
+          ...(await ifMatch(id)),
         },
         payload: { provider: "youtube", embedRef: "dQw4w9WgXcQ" },
       });

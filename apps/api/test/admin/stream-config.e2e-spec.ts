@@ -165,6 +165,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return { id: body.id, slug: body.slug };
     }
 
+    /** The event's current `If-Match` (007 EARS-25). */
+    async function ifMatch(id: string): Promise<Record<string, string>> {
+      const { rows } = await pool.query<{ version: number }>(
+        "SELECT version FROM events WHERE id = $1",
+        [id],
+      );
+      return { "if-match": `W/"${rows[0]?.version ?? 1}"` };
+    }
+
     /** PUT the ConfigureStream command. */
     async function configureStream(
       cookie: string | undefined,
@@ -177,6 +186,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         headers: {
           ...device,
           "content-type": "application/json",
+          ...(await ifMatch(id)),
           ...(cookie ? { ...authHeaders(cookie) } : {}),
         },
         payload: payload as Record<string, unknown>,

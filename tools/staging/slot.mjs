@@ -1387,6 +1387,8 @@ export function renderSlotEnv({ slot, sha, baseDomain, redisDb, goldenSubjects, 
     `SLOT_DB=${slotDatabaseName(slot)}`,
     `DEPLOY_SHA=${sha}`,
     `REDIS_URL=redis://redis:6379/${redisDb}`,
+    // The api's own address: a branch from before the holding proxy (#5030) has no
+    // other. The slot compose of a later one outranks it with `api-proxy`.
     "API_PROXY_TARGET=http://api:3000",
     `CENTRIFUGO_URL=https://${hosts.api}`,
     `IDP_ISSUER=https://${idpHostname(baseDomain)}`,

@@ -10,25 +10,20 @@ async function bootstrap(): Promise<void> {
   // SDK's global handlers register first. No-op when SENTRY_DSN is unset.
   initSentry();
   const app = await createApiApplication();
-  const stop = prepareApiStop(app);
+  const stop = prepareApiStop(app, { exit: (code) => process.exit(code) });
   // Listening also starts the server's Telegram poller (048 EARS-24).
   const listening = listenApiServer(app, Number(process.env.PORT ?? 3000));
-  // A signal during the boot waits for it: a half-built graph cannot be closed. No
-  // exit at the end: the process ends by itself once nothing is left to finish.
-  const signals = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
+  // A signal during the boot waits for it: a half-built graph cannot be closed.
   const onSignal = (): void => {
     void listening
       .then(stop, () => undefined)
-      // Should something still hold the process, the next signal ends it.
-      .then(() => {
-        for (const signal of signals) process.off(signal, onSignal);
-      })
       .catch((error: unknown) => {
         console.error("api shutdown failed", error);
         process.exit(1);
       });
   };
-  for (const signal of signals) process.on(signal, onSignal);
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+    process.on(signal, onSignal);
   await listening;
 }
 

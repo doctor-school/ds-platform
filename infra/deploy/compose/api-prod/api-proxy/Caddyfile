@@ -50,6 +50,8 @@
 		trusted_proxies private_ranges
 		# The waiting rules of the public edge (`(waits_for_release)`), with a shorter
 		# limit: it ends before the 30 s of a Next `/v1` rewrite does.
+		# A GET that a stopped container took and did not answer is repeated, on purpose: a
+		# read is safe to repeat, and its 502 is what a release must not show.
 		lb_try_duration 25s
 		lb_try_interval 250ms
 		transport http {

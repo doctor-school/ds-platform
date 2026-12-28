@@ -18,7 +18,7 @@ import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { prepareApiStop } from "./api-shutdown.js";
 
@@ -185,6 +185,34 @@ describe("the api stops without losing a request (#5030)", () => {
     expect(Date.now() - started).toBeLessThan(2500);
     await sleep(20);
     expect(stuck.closed).toBe(true);
+  });
+
+  it("ends a process that something still holds, but never while a request is served", async () => {
+    const exits: number[] = [];
+    const own = await NestFactory.create<NestFastifyApplication>(
+      ProbeModule,
+      new FastifyAdapter(),
+      { logger: false },
+    );
+    const stopOwn = prepareApiStop(own, {
+      drainMs: 1500,
+      closeMs: 100,
+      exit: (code) => exits.push(code),
+    });
+    await own.listen(0, "127.0.0.1");
+    port = (own.getHttpServer().address() as AddressInfo).port;
+    const busy = await connect();
+    busy.get("/slow");
+    await sleep(50);
+
+    const stopped = stopOwn();
+    await sleep(400);
+    expect(exits).toEqual([]);
+    release();
+    await stopped;
+    await busy.until("slow");
+    // This test process stays alive: the leftover the limit is for.
+    await vi.waitFor(() => expect(exits).toEqual([1]));
   });
 
   it("stops once, however many signals come", async () => {

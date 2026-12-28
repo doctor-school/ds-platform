@@ -136,7 +136,7 @@ services:
     image: caddy:2.11.9-alpine
     restart: unless-stopped
     labels:
-      ds.config-sha256: 1b2ac330076bcd189fdd8f984fa57bbcbe00aaed3bf4a1c4b64ae1511aff7953
+      ds.config-sha256: 0f15c2eb1eacb87aa58320e19f630e6fe796c6b3eb12b859f771ccb5e1fe1e7f
     volumes:
       - ./api-proxy/Caddyfile:/etc/caddy/Caddyfile:ro
     expose:

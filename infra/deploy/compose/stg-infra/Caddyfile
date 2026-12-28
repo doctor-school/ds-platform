@@ -149,6 +149,8 @@
 # #5030): a converge replaces a slot's app containers as a release does. The copies are
 # kept equal by tools/deploy/edge-cookies-internal-api.test.mjs. A slot that is not up
 # answers its 502 after that wait. Not on Centrifugo and the shared IdP, as there.
+# A GET that a stopped container took and did not answer is repeated, on purpose: a
+# read is safe to repeat, and its 502 is what a release must not show.
 (waits_for_release) {
 	lb_try_duration 30s
 	lb_try_interval 250ms

@@ -262,9 +262,10 @@ test("5030: a release replaces the api first, alone, and the rest once it is hea
 // silent past its budget (2 minutes by default): the storefronts would never go back.
 test("5030: a rollback outlives the longest silent wait for an api that stays unhealthy", () => {
   const source = read("tools/deploy/prod.mjs");
-  const step = /rollbackUpScript\(sha\),\s*own,\s*\),\s*(?:\/\/[^\n]*\s*)?\{([^}]*)\}/.exec(
-    source,
-  );
+  const step =
+    /rollbackUpScript\(sha\),\s*own,\s*\),\s*(?:\/\/[^\n]*\s*)?\{([^}]*)\}/.exec(
+      source,
+    );
   assert.ok(step, "the rollback's up step");
   assert.match(step[1], /label: "rollback up"/);
   assert.match(step[1], /stallBudgetMs: STALL_BUDGET_BUILD_MS/);

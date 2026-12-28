@@ -309,8 +309,11 @@ In order of preference:
 2. **Rollback** — `mode=rollback` with a required `reason`, under the existing
    rules (a release that visibly broke production; target among the latest 3
    releases). See the `run-prod-deploy` skill.
-3. **A new release** — only on a fresh owner word (the fix ships through the
-   normal release path).
+3. **A new release** — the fix ships through the normal release path. While
+   `AUTO_DEPLOY` is on, a green `main` ships by itself; after a rollback the agent
+   releases the fix by hand, without an owner word. While it is off, every release
+   needs the owner's word. Steps and holds: the
+   [`run-prod-deploy` skill](../skills/run-prod-deploy/SKILL.md).
 4. **Break-glass** — the owner only.
 
 **Verify afterwards:** `/v1/health` (its `version` equals the live SHA),

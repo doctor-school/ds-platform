@@ -56,7 +56,7 @@ export function GraduateReview({ courses, onSent }: GraduateReviewProps) {
     reviewed.length === 0 ? { kind: "new" } : null,
   );
   // The focus follows the part the doctor's own action opened, never the first render.
-  const [focus, setFocus] = useState<{ on: "form" | "card" | "edit"; courseId?: string } | null>(null);
+  const [focus, setFocus] = useState<{ on: "form" | "card" | "edit" | "another"; courseId?: string } | null>(null);
 
   const sent = (review: LearningOwnReview, before: LearningOwnReview | null) => {
     setOpen(null);
@@ -75,6 +75,15 @@ export function GraduateReview({ courses, onSent }: GraduateReviewProps) {
           choose={courses.length > 1}
           focusHeading={focus?.on === "form"}
           onSent={sent}
+          // Without an own review there is nothing to go back to.
+          onCancel={
+            reviewed[0]
+              ? () => {
+                  setOpen(null);
+                  setFocus({ on: "another", courseId: reviewed[0]!.courseId });
+                }
+              : undefined
+          }
         />
       ) : null}
       {reviewed.map((course, i) => (
@@ -135,16 +144,18 @@ function OwnReview({
 }: {
   course: DoneCourse;
   review: LearningOwnReview;
-  focus: "card" | "edit" | null;
+  focus: "card" | "edit" | "another" | null;
   onEdit: (() => void) | null;
   onAnother: (() => void) | null;
 }) {
   const hydrated = useHydrated();
   const heading = useRef<HTMLHeadingElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
+  const another = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (focus === "card") heading.current?.focus();
     if (focus === "edit") edit.current?.focus();
+    if (focus === "another") another.current?.focus();
   }, [focus]);
   return (
     <div className="flex flex-col gap-3">
@@ -178,7 +189,7 @@ function OwnReview({
             {C.edit}
           </Button>
           {onAnother ? (
-            <Button size="sm" disabled={!hydrated} onClick={onAnother}>
+            <Button ref={another} size="sm" disabled={!hydrated} onClick={onAnother}>
               {C.another}
             </Button>
           ) : null}
@@ -200,7 +211,7 @@ function ReviewForm({
   choose: boolean;
   focusHeading: boolean;
   onSent: GraduateReviewProps["onSent"];
-  onCancel?: () => void;
+  onCancel?: (() => void) | undefined;
 }) {
   const hydrated = useHydrated();
   const id = useId();

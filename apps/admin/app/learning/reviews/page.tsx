@@ -9,7 +9,7 @@ import { learningAdminTransport } from "@/lib/learning-admin-transport";
 
 /**
  * «Отзывы выпускников» (023 EARS-19, #4021) — the reviews waiting for a
- * decision: the shared `@ds/learning/admin` screen over this host's transport.
+ * decision and, by a filter, the published ones: the shared `@ds/learning/admin` screen over this host's transport.
  */
 export default function LearningReviewsPage() {
   const t = useTranslations();

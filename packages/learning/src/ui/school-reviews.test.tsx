@@ -356,6 +356,16 @@ describe("the graduate's review", () => {
     expect(star(3)).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("EARS-18: «Отмена» closes the form of another course and brings the own review's buttons back", () => {
+    mount({ list: list(0), own: done(own(1), null) });
+    press("Отзыв о другом курсе");
+    expect(screen.queryByRole("button", { name: "Изменить отзыв" })).toBeNull();
+    press("Отмена");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Изменить отзыв" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Отзыв о другом курсе" })).toHaveFocus();
+  });
+
   it("EARS-18: every reviewed course keeps its review and state; with none left there is no other course to offer", () => {
     mount({ list: list(0), own: done(own(1), own(2, { state: "published" })) });
     expect(screen.getAllByRole("button", { name: "Изменить отзыв" })).toHaveLength(2);

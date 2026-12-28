@@ -21,7 +21,7 @@ import { learningUrl } from "@/providers/data-provider";
  * search (title or slug) and the pager work on what it holds, like «Доступы».
  * Courses are created in their school: «Школы» (023 EARS-26, EARS-27, #4018)
  * opens the school → course structure editor. «Отзывы выпускников» (023 EARS-19)
- * is the queue of reviews waiting for a decision.
+ * holds the reviews waiting for a decision and the published ones.
  */
 export default function LearningCoursesPage() {
   const t = useTranslations();

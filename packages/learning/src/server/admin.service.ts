@@ -1489,7 +1489,7 @@ export class LearningAdminService {
     return reviewsInState(this.deps.db, query);
   }
 
-  /** 023 EARS-19 — publish or reject a pending review under its `If-Match`. */
+  /** 023 EARS-19 — publish or reject a pending review, or take a published one down, under its `If-Match`. */
   moderateReview(
     reviewId: string,
     state: "published" | "rejected",

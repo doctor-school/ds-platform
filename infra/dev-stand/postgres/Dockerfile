@@ -9,7 +9,7 @@
 # On PostgreSQL 17.12, the 5.5.0 worker could create partitions but exit with
 # "cannot drop portal" during cleanup. Keep the worker fix in 5.5.1 (#5054).
 # Digest of 0.8.7-pg17-bookworm to keep the existing vector library on PG 17.12.
-FROM pgvector/pgvector:pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+FROM pgvector/pgvector:pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
 
 # pg_partman from PGDG (apt.postgresql.org is already configured in the
 # pgvector/postgres base — `/etc/apt/sources.list.d/pgdg.list`). PGDG keeps

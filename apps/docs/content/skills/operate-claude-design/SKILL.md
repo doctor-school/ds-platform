@@ -76,7 +76,7 @@ Unit — canvas file — how it is used:
 - **Past event and recording** — `event-page.dc.html` (`phase` «прошло», `recording` tweak) — as is: recording, editing states, guest sign-in gate.
 - **Live room and chat** — `room.dc.html` (composes its units) — one for both storefronts, never redrawn; units `unit-room-frame` + `unit-chat-column` + `unit-room-poll`.
 - **Sign-in / registration** — `auth.dc.html` — as is, prop `host` (it also switches the doctor-only blocks of 021: promo code, declaration, split consents); a screen differs only by return point and the content of the split's right half.
-- **Error page** (refusal, not found, …) — `sign-in-refusal.dc.html` — as is, prop `host`; a new error or absence case is a new state with its own copy, never a new canvas (owner 2026-11-05, #2478).
+- **Error page** (refusal, not found, …) — `sign-in-refusal.dc.html` — as is, prop `host`; a new error or absence case is a new state with its own copy, never a new canvas (owner 2026-11-05, #2478; failed page #1652).
 - **Profile and «Мои события»** — `account-profile.dc.html`, `account-my-events.dc.html` — as is; the doctor storefront reuses them as the base of its account.
 - **Expert card / project card** — `unit-expert-card.dc.html`, `unit-project-card.dc.html` — as is, no edits.
 - **Doctor content card** — `unit-content-card.dc.html` — feed, school, module and collections reuse it; never reinvented.

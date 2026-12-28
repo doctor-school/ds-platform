@@ -52,6 +52,8 @@ Change-tier: <tier> — <reason>.
 Stop when the pull request is open (template filled, Closes #<N>). Do not merge or deploy. End with a short report in Russian: PR, checks and their results, deviations, what is not verified.
 ```
 
+**Weekly flaky-test repair.** A scheduled cloud session opens at most one repair PR a week; its procedure, its schedule and how a local lead lands the PR: `apps/docs/content/skills/repair-flaky-test/SKILL.md`.
+
 ## Rework
 
 First path: the lead comments on the PR with the list of accepted findings. The session that opened the PR gets its events, wakes on the comment, pushes the fixes to the same branch and answers there.

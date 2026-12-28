@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useCustom, useCustomMutation, useUpdate } from "@refinedev/core";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -140,6 +140,15 @@ export function RecordingsPanel({
      */
     queryOptions: { placeholderData: keepPreviousData },
   });
+  // The list repeats facts of the event (its state, the commands it allows), so
+  // it is read again whenever the card has a newer event (007 EARS-25).
+  const { refetch } = query;
+  const listedVersion = useRef(event.version);
+  useEffect(() => {
+    if (listedVersion.current === event.version) return;
+    listedVersion.current = event.version;
+    void refetch();
+  }, [event.version, refetch]);
   // An object, so a repeated refusal of the same kind is a new one (#4753).
   const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);

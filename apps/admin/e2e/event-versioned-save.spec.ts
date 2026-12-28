@@ -348,6 +348,10 @@ test.describe("007 EARS-25 — a state that allows no edit", () => {
     await expect(page.getByTestId("state-hidden")).toBeVisible();
     await expect(date).toHaveValue("2030-10-01");
     await expect(refusal).toContainText("«Скрыто»");
+    // The whole tab names one state, not the one the list was first read at.
+    const panel = page.getByRole("tabpanel");
+    await expect(panel).toContainText("Сейчас статус мероприятия — «Скрыто»");
+    await expect(panel).not.toContainText("«Черновик»");
     await evidenceShot(page, "readiness-date-refused", { desktopWidth: 1280 });
 
     await page.route(`**/v1/admin/events/${id}`, (route) =>
@@ -384,6 +388,7 @@ test.describe("007 EARS-25 — a state that allows no edit", () => {
     await expect(page.getByTestId("state-live")).toBeVisible();
     await expect(page.getByTestId("embed-ref")).toHaveValue(STREAM_REF);
     await expect(page.getByTestId("stream-closed")).toContainText("«В эфире»");
+    await evidenceShot(page, "closed-before-press", { desktopWidth: 1280 });
 
     await page.getByTestId("save-stream").click();
     await expect(page.getByTestId("stream-error")).toContainText("«В эфире»");

@@ -800,9 +800,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     it("EARS-41: when the row of an account cannot be written for a fault of the database, the system shall answer unavailable and leave the e-mail unconfirmed", async () => {
       const { email, sub } = await unconfirmed("no-database");
-      vi.spyOn(h.app.get(UserMirrorService), "findRoleBySub").mockRejectedValue(
-        new Error("connection lost"),
-      );
+      vi.spyOn(
+        h.app.get(UserMirrorService),
+        "listIdentities",
+      ).mockRejectedValue(new Error("connection lost"));
       const res = await submitted("code", email, FAKE_VALID_CODE);
       expect(res.statusCode, res.body).toBe(503);
       expect(await idp.getUser(sub)).toMatchObject({ emailVerified: false });
@@ -830,6 +831,198 @@ describe.skipIf(!process.env.DATABASE_URL)(
         email_verified: true,
       });
     });
+
+    /**
+     * An account whose row is confirmed, with a phone, and whose address the
+     * IdP has since changed to an unconfirmed one.
+     */
+    async function readdressed(tag: string) {
+      const email = await h.account(tag);
+      emails.push(email);
+      const { rows } = await pool.query<{ zitadel_sub: string }>(
+        "select zitadel_sub from users where email = $1",
+        [email],
+      );
+      const sub = rows[0]!.zitadel_sub;
+      const phone = await withPhone(sub);
+      const next = `next-${email}`;
+      emails.push(next);
+      idp.setIdentity(sub, { email: next, emailVerified: false });
+      return { email: next, sub, phone };
+    }
+
+    it.each([
+      ["code", "sessions"],
+      ["code", "password"],
+      ["code", "phone"],
+      ["reset", "sessions"],
+      ["reset", "phone"],
+      ["reset", "e-mail"],
+    ] as const)(
+      "EARS-41: when the row is confirmed, the IdP holds another, unconfirmed address and a first confirmation of it by %s fails at the %s, the confirmation shall stay unfinished until the next one does every step",
+      async (by, step) => {
+        const { email, sub } = await readdressed(`owed-${by}`);
+        if (step === "sessions")
+          vi.spyOn(
+            h.app.get(SessionService),
+            by === "code" ? "revokeAllBeforeVerification" : "revokeAllForSub",
+          ).mockRejectedValue(new Error("session store down"));
+        if (step === "password")
+          vi.spyOn(idp, "replacePassword").mockResolvedValue("failed");
+        if (step === "phone")
+          vi.spyOn(idp, "removePhone").mockImplementation(down);
+        if (step === "e-mail")
+          vi.spyOn(idp, "markEmailVerified").mockResolvedValue(false);
+        const finalised = h.hostIdp.finalised.length;
+        expectUnavailable(await submitted(by, email, FAKE_VALID_CODE));
+        expect(h.hostIdp.finalised.length).toBe(finalised);
+
+        const owed = { phone: null, phone_verified: false };
+        expect(await mirrored(sub)).toEqual({ ...owed, email_verified: false });
+        await h.app.get(ReconcileService).sweep();
+        expect(await mirrored(sub)).toEqual({ ...owed, email_verified: false });
+
+        vi.restoreAllMocks();
+        const next = await submitted(by, email, FAKE_VALID_CODE);
+        expect(next.statusCode, next.body).toBe(200);
+        expect(idp.signInMethods(sub)).toEqual(["password"]);
+        expect(await passwordWorks(email)).toBe(false);
+        expect(await mirrored(sub)).toEqual({ ...owed, email_verified: true });
+      },
+    );
+
+    it.each(["code", "reset"] as const)(
+      "EARS-41: when the row is confirmed and the IdP holds another, unconfirmed address, a refused %s shall leave the row unconfirmed with its phone, and change nothing at the IdP",
+      async (by) => {
+        const { email, sub, phone } = await readdressed(`refused-${by}`);
+        const res = await submitted(by, email, "000000");
+        expect(res.statusCode).toBe(by === "code" ? 401 : 400);
+        expect(await mirrored(sub)).toEqual({
+          phone,
+          phone_verified: true,
+          email_verified: false,
+        });
+        expect(idp.signInMethods(sub)).toEqual(["password", `phone:${phone}`]);
+        // With the proof of the password both stay.
+        expect((await byPasswordAndCode(email)).statusCode).toBe(200);
+        expect(await mirrored(sub)).toEqual({
+          phone,
+          phone_verified: true,
+          email_verified: true,
+        });
+        expect(await passwordWorks(email)).toBe(true);
+      },
+    );
+
+    it.each(["code", "reset"] as const)(
+      "EARS-41: when a confirmed row cannot be written before a first confirmation by %s, the system shall answer unavailable and leave the code unused",
+      async (by) => {
+        const { email, sub, phone } = await readdressed(`unwritten-${by}`);
+        vi.spyOn(
+          h.app.get(UserMirrorService),
+          "withdrawEmailConfirmation",
+        ).mockRejectedValue(new Error("connection lost"));
+        expectUnavailable(await submitted(by, email, FAKE_VALID_CODE));
+        expect(await idp.getUser(sub)).toMatchObject({ emailVerified: false });
+        expect(idp.signInMethods(sub)).toEqual(["password", `phone:${phone}`]);
+        expect((await mirrored(sub)).email_verified).toBe(true);
+      },
+    );
+
+    it.each(["code", "reset"] as const)(
+      "EARS-41: when the IdP holds the e-mail confirmed, a refused %s shall leave the row as it is",
+      async (by) => {
+        const email = await h.account(`untouched-${by}`);
+        emails.push(email);
+        const row = () =>
+          pool.query("select * from users where email = $1", [email]);
+        const before = (await row()).rows;
+        expect((await submitted(by, email, "000000")).statusCode).toBe(
+          by === "code" ? 401 : 400,
+        );
+        expect((await row()).rows).toEqual(before);
+      },
+    );
+
+    it("EARS-41: when another browser finishes the confirmation while a code is being submitted, the finished confirmation shall stay", async () => {
+      const { email, sub, phone } = await readdressed("raced");
+      const mirror = h.app.get(UserMirrorService);
+      const read = mirror.listIdentities.bind(mirror);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let arrived!: () => void;
+      const reached = new Promise<void>((resolve) => (arrived = resolve));
+      // The late step has read the row confirmed, and waits.
+      vi.spyOn(mirror, "listIdentities").mockImplementationOnce(
+        async (subs) => {
+          const rows = await read(subs);
+          arrived();
+          await held;
+          return rows;
+        },
+      );
+      const late = submitted("code", email, "000000");
+      await reached;
+      expect((await byPasswordAndCode(email)).statusCode).toBe(200);
+      release();
+      expect((await late).statusCode).toBe(401);
+      expect(await mirrored(sub)).toEqual({
+        phone,
+        phone_verified: true,
+        email_verified: true,
+      });
+    });
+
+    it.each(["confirming", "finishing"] as const)(
+      "EARS-41: when the registration step proves the current password and submits one with the code, a replacement that fails while %s the e-mail shall answer unavailable, and the next code shall set the submitted password",
+      async (when) => {
+        const email = `first-warm-${when}-${Date.now()}@ds.test`;
+        emails.push(email);
+        const jar = new Jar();
+        const form = await openHostForm(h.app, jar);
+        expect(
+          (
+            await postHostForm(h.app, jar, "register", {
+              email,
+              password: PASSWORD,
+              consent: CONSENT,
+              ...form,
+            })
+          ).statusCode,
+        ).toBe(200);
+        const { rows } = await pool.query<{ zitadel_sub: string }>(
+          "select zitadel_sub from users where email = $1",
+          [email],
+        );
+        const sub = rows[0]!.zitadel_sub;
+        subs.push(sub);
+        const phone = await withPhone(sub);
+        const verify = async () => {
+          await idp.requestEmailLoginCode(email);
+          return postHostForm(h.app, jar, "verify", {
+            email,
+            code: FAKE_VALID_CODE,
+            registration: { password: NEW_PASSWORD, consent: CONSENT },
+            ...form,
+          });
+        };
+        if (when === "finishing") idp.setIdentity(sub, { emailVerified: true });
+        vi.spyOn(idp, "replacePassword").mockResolvedValue("failed");
+        expectUnavailable(await verify());
+        expect((await mirrored(sub)).email_verified).toBe(false);
+
+        vi.restoreAllMocks();
+        const next = await verify();
+        expect(next.statusCode, next.body).toBe(200);
+        expect(await mirrored(sub)).toEqual({
+          phone,
+          phone_verified: true,
+          email_verified: true,
+        });
+        expect(await passwordWorks(email)).toBe(false);
+        expect(await passwordWorks(email, NEW_PASSWORD)).toBe(true);
+      },
+    );
 
     /** Hold the next call of `method` until `release`; `reached` tells it came. */
     function holdOnce(target: object, method: string) {

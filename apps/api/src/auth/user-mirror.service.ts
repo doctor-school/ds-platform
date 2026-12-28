@@ -413,6 +413,31 @@ export class UserMirrorService {
     );
   }
 
+  /**
+   * 003 EARS-41: the row of `zitadelSub` stops holding the e-mail confirmed when
+   * `unconfirmedAtIdp`, asked while the row is locked, says so. A confirmation
+   * another request finishes writes its {@link markEmailVerified} either before
+   * the lock, and then the IdP holds the address confirmed, or after this write:
+   * a finished one is never undone. Nothing else of the row changes.
+   */
+  async withdrawEmailConfirmation(
+    zitadelSub: string,
+    unconfirmedAtIdp: () => Promise<boolean>,
+  ): Promise<void> {
+    await withRequestAuditContext(this.db, async (tx) => {
+      const [row] = await tx
+        .select({ emailVerified: users.emailVerified })
+        .from(users)
+        .where(eq(users.zitadelSub, zitadelSub))
+        .for("update");
+      if (!row?.emailVerified || !(await unconfirmedAtIdp())) return;
+      await tx
+        .update(users)
+        .set({ emailVerified: false, updatedAt: new Date() })
+        .where(eq(users.zitadelSub, zitadelSub));
+    });
+  }
+
   async markPhoneVerified(zitadelSub: string): Promise<void> {
     // 010 EARS-3/5 — attribute the verified-flag flip to the request context.
     await withRequestAuditContext(this.db, (tx) =>

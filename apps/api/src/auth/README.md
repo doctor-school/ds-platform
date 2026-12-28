@@ -83,7 +83,7 @@ phones and registration answers are not sign-in phones and stay.
 
 | Confirmed by                                                | Password                                               | Sign-in phone |
 | ----------------------------------------------------------- | ------------------------------------------------------ | ------------- |
-| a code, the current password proven on the same form (warm) | kept                                                   | kept          |
+| a code, the current password proven on the same form (warm) | kept, unless another one is submitted with the code    | kept          |
 | a code without that proof                                   | the one submitted with the code, else one nobody holds | removed       |
 | a completed reset                                           | the new one                                            | removed       |
 
@@ -107,9 +107,13 @@ the other steps are attempted all the same.
 
 An account the IdP holds confirmed and the mirror has no row of is not a first
 confirmation: it signs in and keeps everything, and the sync adds its row with the
-IdP's state. Every first confirmation therefore writes the missing row before the
-code is submitted (`beforeFirstConfirmation`): the e-mail unconfirmed, the phone the
-IdP holds confirmed. When another row holds the address the answer
+IdP's state. Every first confirmation therefore starts from a row that holds the
+e-mail unconfirmed, before the code is submitted (`beforeFirstConfirmation`). A
+missing row is added, with the phone the IdP holds confirmed. A row that holds the
+e-mail confirmed while the IdP holds the account's current address unconfirmed
+becomes unconfirmed and keeps its phone; a refused code leaves it so, as the account
+sync would. The write is conditional (`withdrawEmailConfirmation`): it never undoes a
+confirmation another request has finished. When another row holds the address the answer
 is that of a refused code (EARS-16); a database fault is a `503`. The code stays unused
 and one error line names the subject.
 

@@ -117,7 +117,10 @@ describe("#4883 sign-in with an outside call that never answers", () => {
     const audit = { record: vi.fn().mockResolvedValue(undefined) };
     const mirror = {
       markEmailVerified: vi.fn().mockResolvedValue(true),
-      findRoleBySub: vi.fn().mockResolvedValue("doctor_guest"),
+      listIdentities: (subs: readonly string[]) =>
+        Promise.resolve(
+          new Map(subs.map((sub) => [sub, { emailVerified: false }])),
+        ),
     };
     const sessions = {
       revokeAllBeforeVerification: vi.fn().mockResolvedValue(new Date()),

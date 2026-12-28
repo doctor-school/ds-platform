@@ -35,7 +35,8 @@ it("EARS-35: verifies a proven reset before an OIDC exchange that refuses an unv
     new InMemoryLoginHandoffStore(),
     {
       markEmailVerified: mirrorFlip,
-      findRoleBySub: () => Promise.resolve("doctor_guest"),
+      listIdentities: () =>
+        Promise.resolve(new Map([[sub, { emailVerified: false }]])),
     } as never,
     sessions,
     unused as never,

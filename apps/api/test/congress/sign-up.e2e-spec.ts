@@ -23,7 +23,10 @@ import {
 } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
-import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
+import {
+  IDP_CLIENT,
+  IdpUnavailableError,
+} from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { FakeMailer } from "../../src/mailer/mailer.fake.js";
 import { MAILER } from "../../src/mailer/mailer.types.js";
@@ -578,6 +581,33 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           email_verified: confirmed,
         });
       }
+    });
+
+    it("EARS-6: when the IdP holds the account, the mirror does not and the e-mail state cannot be read, the system shall answer unavailable and write no row", async () => {
+      const email = uniqueEmail("congress-unread");
+      const { sub } = await fake.createUser({
+        email,
+        password: "Aa1!ufficiently-long-pw",
+      });
+      await fake.markEmailVerified(sub);
+      // A fault of the read: the fail-soft read says `null`, the other throws.
+      const reads = [
+        vi.spyOn(fake, "getUser").mockResolvedValue(null),
+        vi
+          .spyOn(fake, "getUserOrThrow")
+          .mockRejectedValue(new IdpUnavailableError("down")),
+      ];
+      try {
+        expect((await post(submission(email))).statusCode).toBe(503);
+      } finally {
+        for (const read of reads) read.mockRestore();
+      }
+      const row = await pool.query("SELECT 1 FROM users WHERE email = $1", [
+        email,
+      ]);
+      expect(row.rowCount).toBe(0);
+      expect((await post(submission(email))).statusCode).toBe(200);
+      expect(await accountJson(email)).toMatchObject({ email_verified: true });
     });
 
     it("EARS-6.2: when the IdP reports the address as known but cannot resolve its subject, system shall refuse as unavailable and write nothing", async () => {

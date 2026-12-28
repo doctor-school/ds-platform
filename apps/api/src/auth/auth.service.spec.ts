@@ -56,9 +56,12 @@ const CONFIRMED_ROW = {
   phoneVerified: false,
 };
 
-/** The mirror finds a row: a first confirmation has nothing to write before it. */
+/** Every account has an unconfirmed row: nothing to write before a first confirmation. */
 const HAS_ROW = {
-  findRoleBySub: () => Promise.resolve("doctor_guest"),
+  listIdentities: (subs: readonly string[]) =>
+    Promise.resolve(
+      new Map(subs.map((sub) => [sub, { emailVerified: false }])),
+    ),
 };
 
 /** Minimal IdpClient whose createUser always rejects with `err`; anything else throws if hit. */

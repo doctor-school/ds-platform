@@ -23,6 +23,7 @@ import {
   type IdpClient,
 } from "./idp/idp.types.js";
 import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
+import { describeSyncFailure } from "./sync-failure.js";
 
 /**
  * 044 EARS-4 — what the congress intake hands
@@ -333,13 +334,13 @@ export class PasswordlessAccounts {
         // EARS-19 reconciliation sweep exists to heal. The row says whether the
         // e-mail is confirmed as the sweep's row would: the sync never writes a
         // confirmation on a row that exists (003 EARS-41).
-        const known = await this.idp.getUser(sub);
+        const emailVerified = await this.emailStateAtIdp(sub);
         const [row] = await tx
           .insert(users)
           .values({
             zitadelSub: sub,
             email: input.email,
-            emailVerified: known?.emailVerified ?? false,
+            emailVerified,
             role: "doctor_guest",
             displayName: passwordlessDisplayName(input),
           })
@@ -359,5 +360,24 @@ export class PasswordlessAccounts {
       }
       throw err;
     }
+  }
+
+  /**
+   * Whether the IdP holds the e-mail of `sub` confirmed. A state that cannot be
+   * read is the 503 of an unreachable IdP: the row is written once and the sync
+   * would not correct a guess (003 EARS-19).
+   */
+  private async emailStateAtIdp(sub: string): Promise<boolean> {
+    let failure = "no such user";
+    try {
+      const user = await this.idp.getUserOrThrow(sub);
+      if (user) return user.emailVerified;
+    } catch (err) {
+      failure = describeSyncFailure(err);
+    }
+    this.logger.error(
+      `003 EARS-19: the e-mail state of Zitadel user ${sub} could not be read; no row was written: ${failure}`,
+    );
+    throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
   }
 }

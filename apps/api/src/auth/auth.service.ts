@@ -287,9 +287,10 @@ export class AuthService {
   /**
    * 003 EARS-41: what an accepted code does to an account whose confirmation is
    * not finished, once the IdP holds the address confirmed. The earlier password
-   * is replaced (`replacePassword`), every earlier session ends and the sign-in
-   * phone goes; `proven` says the person proved the current password, and then
-   * the password and the phone the mirror holds stay. Every step is attempted
+   * is replaced (`replacePassword`, which also says when it stays), every
+   * earlier session ends and the sign-in phone goes; `proven` says the person
+   * proved the current password, and then the phone the mirror holds stays, and
+   * the password unless another one was submitted. Every step is attempted
    * whatever the others did (#4883), a failure is a 503, and only when all
    * succeeded does the mirror hold the address confirmed, with the one
    * `auth.account.verified` row. Until then the account is unfinished ({@link
@@ -305,7 +306,7 @@ export class AuthService {
     let revokedAt: Date | null = null;
     await attemptAll([
       async () => {
-        if (proven || (await replacePassword()) === "replaced") return;
+        if ((await replacePassword()) === "replaced") return;
         throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
       },
       async () => {
@@ -344,21 +345,33 @@ export class AuthService {
   }
 
   /**
-   * 003 EARS-41: the account has a row before its first confirmation starts, so
-   * that a confirmation that stops half-way is on record as not finished. The
-   * row holds the address unconfirmed, and the phone the IdP holds confirmed,
-   * which signs nobody in until the confirmation is finished. A row that exists
-   * stays as it is. When another row holds the address the answer is the one a
-   * refused code gets (EARS-16); any other fault is a 503. Both are logged,
-   * naming the subject only, and the code is not submitted.
+   * 003 EARS-41: the account has a row that holds the address unconfirmed before
+   * its first confirmation starts, so that a confirmation that stops half-way is
+   * on record as not finished. A missing row is added with the phone the IdP
+   * holds confirmed. A row that holds the e-mail confirmed, active or not, while
+   * the IdP holds the current address unconfirmed becomes unconfirmed and keeps
+   * its phone. The phone signs nobody in until the confirmation is finished. When
+   * another row holds the address the answer is the one a refused code gets
+   * (EARS-16); any other fault is a 503. Both are logged, naming the subject
+   * only, and the code is not submitted.
    */
   private readonly beforeFirstConfirmation: BeforeFirstConfirmation = async (
     sub,
   ) => {
-    try {
-      if ((await this.mirror.findRoleBySub(sub)) !== undefined) return true;
+    const read = async () => {
       const user = await this.idp.getUserOrThrow(sub);
       if (!user?.email) throw new Error("no such user or no address");
+      return user;
+    };
+    try {
+      const row = (await this.mirror.listIdentities([sub])).get(sub);
+      if (row?.emailVerified)
+        await this.mirror.withdrawEmailConfirmation(
+          sub,
+          async () => !(await read()).emailVerified,
+        );
+      if (row) return true;
+      const user = await read();
       await this.mirror.upsertIfUnchanged(
         {
           zitadelSub: sub,
@@ -623,13 +636,18 @@ export class AuthService {
         revokedAt = await this.finishFirstConfirmation(
           result.sub,
           warm?.keepPasswordOf === result.sub,
-          // The adapter did it already when this code confirmed the address.
-          async () =>
-            result.verifiedNow
-              ? result.passwordOwed
-                ? "failed"
-                : "replaced"
-              : this.idp.replacePassword(result.sub, registration?.password),
+          async () => {
+            // The adapter did it already when this code confirmed the address.
+            if (result.verifiedNow)
+              return result.passwordOwed ? "failed" : "replaced";
+            // A proven password stays, unless another one is submitted.
+            if (
+              registration === undefined &&
+              warm?.keepPasswordOf === result.sub
+            )
+              return "replaced";
+            return this.idp.replacePassword(result.sub, registration?.password);
+          },
         );
     } catch (err) {
       if (result.session) await this.idp.terminateSession(result.session);

@@ -790,7 +790,6 @@ export const STRUCTURE_COPY = {
   alreadyInState: "Состояние уже изменено — показана текущая версия.",
 } as const;
 
-/** 024 EARS-23 / EARS-28 — the doctors' feedback on the lesson's partner steps. */
 /** 023 EARS-19 — the moderation of the graduate reviews. */
 export const REVIEW_COPY = {
   heading: "Отзывы выпускников",
@@ -817,6 +816,7 @@ export const REVIEW_COPY = {
   page: (n: number) => `Страница ${n}`,
 } as const;
 
+/** 024 EARS-23 / EARS-28 — the doctors' feedback on the lesson's partner steps. */
 export const FEEDBACK_COPY = {
   heading: "Отзывы врачей",
   hint: "Отзывы о партнёрских материалах урока, новые сверху. Имена врачей не показываются.",

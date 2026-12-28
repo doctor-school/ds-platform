@@ -104,9 +104,14 @@ export function GraduateReview({ courses, onSent }: GraduateReviewProps) {
                   ? null
                   : focus.on
               }
-              onEdit={() => setOpen({ kind: "edit", courseId: course.courseId })}
+              // One form at a time: opening a second would drop the first one's text.
+              onEdit={
+                open
+                  ? null
+                  : () => setOpen({ kind: "edit", courseId: course.courseId })
+              }
               onAnother={
-                i === 0 && left.length > 0 && open?.kind !== "new"
+                i === 0 && left.length > 0 && !open
                   ? () => {
                       setOpen({ kind: "new" });
                       setFocus({ on: "form" });
@@ -131,7 +136,7 @@ function OwnReview({
   course: DoneCourse;
   review: LearningOwnReview;
   focus: "card" | "edit" | null;
-  onEdit: () => void;
+  onEdit: (() => void) | null;
   onAnother: (() => void) | null;
 }) {
   const hydrated = useHydrated();
@@ -161,22 +166,24 @@ function OwnReview({
       <p className="m-0 max-w-2xl text-sm leading-prose text-muted-foreground">
         {C.stateNote[review.state]}
       </p>
-      <div className="flex flex-wrap gap-3">
-        <Button
-          ref={edit}
-          variant="outline"
-          size="sm"
-          disabled={!hydrated}
-          onClick={onEdit}
-        >
-          {C.edit}
-        </Button>
-        {onAnother ? (
-          <Button size="sm" disabled={!hydrated} onClick={onAnother}>
-            {C.another}
+      {onEdit ? (
+        <div className="flex flex-wrap gap-3">
+          <Button
+            ref={edit}
+            variant="outline"
+            size="sm"
+            disabled={!hydrated}
+            onClick={onEdit}
+          >
+            {C.edit}
           </Button>
-        ) : null}
-      </div>
+          {onAnother ? (
+            <Button size="sm" disabled={!hydrated} onClick={onAnother}>
+              {C.another}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

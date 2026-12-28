@@ -123,7 +123,7 @@ Feature: 023 — A doctor chooses a school and reads a course before walking its
     When the doctor's course turns done again after a rule change
     Then no second request is sent
 
-  @EARS-18 @EARS-19 @EARS-20 @school-doctor-journeys
+  @EARS-18 @EARS-19 @EARS-20 @rule @proof:app-e2e @proof:api @school-doctor-journeys
   Scenario: A graduate's review appears only after staff publish it
     Given a doctor is signed in who has done "ortho-basic"
     When the doctor leaves a review of "ortho-basic" with 5 stars and "Разбор ПКС — лучший формат"
@@ -132,13 +132,13 @@ Feature: 023 — A doctor chooses a school and reads a course before walking its
     Then the reviews section shows it with the doctor's specialty and city and without the name
     And one change-audit row names the staff member
 
-  @EARS-18
+  @EARS-18 @rule @proof:api
   Scenario: A doctor who has not finished a course cannot leave a review
     Given a doctor is signed in who has not done any course of "ortho"
     When the doctor's client submits a review of "ortho-basic"
     Then it is refused with "REVIEW_NOT_GRADUATE" and nothing is stored
 
-  @EARS-20
+  @EARS-20 @rule @proof:unit
   Scenario: A failed reviews read leaves the rest of the school working
     Given the reviews read of "ortho" fails
     When a doctor opens "/schools/ortho"

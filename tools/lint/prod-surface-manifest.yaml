@@ -197,7 +197,7 @@ routes:
   # 023 EARS-4, EARS-5, EARS-8 (#4017) — the school screen: poster header,
   # «О школе», the courses as content cards and the guest gate. `deferred`
   # because the school is not whole yet — the over-six list, the «скоро» state
-  # and interest, events, the document block, mentoring, reviews and the
+  # and interest, events, the document block, mentoring and the
   # community are 023 slices still open — and the route carries no Stage-B
   # verdict; #1792 (the 023 feature) owns the flip to `product-ready`.
   - app: doctor

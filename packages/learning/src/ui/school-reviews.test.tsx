@@ -162,6 +162,37 @@ describe("the published reviews", () => {
   });
 });
 
+describe("the section after a change", () => {
+  it("EARS-20: an ended session leaves the retried list readable, without the form", async () => {
+    api({ [LIST]: list(2), [OWN]: 401 });
+    mount(null, true);
+    press("Повторить");
+    await waitFor(() => expect(items()).toHaveLength(2));
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("EARS-20: the focus goes to the first added review also after the list was read again", async () => {
+    api({
+      [`${LIST}?cursor=c10`]: list(12, 10),
+      [PUT(1)]: own(1, { text: "Новый" }),
+      [LIST]: list(12),
+    });
+    mount({ list: list(12), own: done(own(1, { state: "published" })) });
+    const more = async () => {
+      press(/Показать ещё/);
+      await waitFor(() => expect(items()).toHaveLength(12));
+      expect(screen.getAllByTestId("school-review")[10]).toHaveFocus();
+    };
+    press("Все отзывы →");
+    await more();
+    press("Изменить отзыв");
+    fireEvent.change(field(), { target: { value: "Новый" } });
+    press("Отправить отзыв");
+    await waitFor(() => expect(items()).toHaveLength(10));
+    await more();
+  });
+});
+
 describe("the graduate's review", () => {
   it("EARS-18: the form stands over the reviews at once, with the one done course named", () => {
     mount({ list: list(26), own: done(null) });
@@ -192,6 +223,7 @@ describe("the graduate's review", () => {
     fireEvent.change(field(), { target: { value: "я".repeat(LEARNING_REVIEW_TEXT_MAX + 3) } });
     press("Отправить отзыв");
     expect(screen.getByText(/длиннее 2000 символов. Сократите его на 3/)).toBeInTheDocument();
+    expect(field()).toHaveAttribute("aria-invalid", "true");
     expect(field()).toHaveFocus();
     expect(net.calls()).toEqual([]);
   });
@@ -279,6 +311,8 @@ describe("the graduate's review", () => {
         .map((o) => o.textContent),
     ).toEqual(["Курс 1", "Курс 3"]);
     expect(field()).toHaveValue("");
+    // One form at a time: no button may drop the text being written.
+    expect(screen.queryByRole("button", { name: "Изменить отзыв" })).toBeNull();
     expect(star(3)).toHaveAttribute("aria-pressed", "false");
   });
 

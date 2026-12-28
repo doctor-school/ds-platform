@@ -133,7 +133,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await h?.close();
     });
 
-    it("EARS-18: a guest is refused with 401, a doctor without the done course with 403 REVIEW_NOT_GRADUATE, and nothing is stored", async () => {
+    it("023 EARS-18: a guest is refused with 401, a doctor without the done course with 403 REVIEW_NOT_GRADUATE, and nothing is stored", async () => {
       const body = { stars: 5, text: "Разбор случаев" };
       expect((await send(c, undefined, body)).status).toBe(401);
       expect((await own(c)).status).toBe(401);
@@ -145,7 +145,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await own(c, d.headers)).body.courses).toEqual([]);
     });
 
-    it("EARS-18: stars outside 1…5, an empty or a too long text and an unknown course are refused and store nothing", async () => {
+    it("023 EARS-18: stars outside 1…5, an empty or a too long text and an unknown course are refused and store nothing", async () => {
       const d = await graduate(c);
       for (const body of [
         { stars: 0, text: "Текст" },
@@ -166,7 +166,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(unknown.status).toBe(404);
     });
 
-    it("EARS-18: a graduate's review is stored pending, one per doctor and course, and a changed one replaces it", async () => {
+    it("023 EARS-18: a graduate's review is stored pending, one per doctor and course, and a changed one replaces it", async () => {
       const d = await graduate(c);
       expect((await own(c, d.headers)).body.courses).toMatchObject([
         { courseId: c.courseId, review: null },
@@ -194,7 +194,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     });
 
-    it("EARS-18: the same pending review sent twice is one send — staff keep the version they read", async () => {
+    it("023 EARS-18: the same pending review sent twice is one send — staff keep the version they read", async () => {
       const d = await graduate(c);
       const body = { stars: 3, text: "Повтор после обрыва связи" };
       const [one, two] = await Promise.all([
@@ -205,7 +205,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await stored(c, d.personId)).toMatchObject([{ version: 1 }]);
     });
 
-    it("EARS-19: a doctor and a staff member without the admin role reach neither the queue nor its commands", async () => {
+    it("023 EARS-19: a doctor and a staff member without the admin role reach neither the queue nor its commands", async () => {
       const d = await graduate(c);
       await send(c, d.headers, { stars: 5, text: "Чужая очередь" });
       const [row] = await stored(c, d.personId);
@@ -218,7 +218,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await stored(c, d.personId)).toMatchObject([{ state: "pending" }]);
     });
 
-    it("EARS-19: the queue shows the text and the author line without the person; a publish and a reject leave one audit row each", async () => {
+    it("023 EARS-19: the queue shows the text and the author line without the person; a publish and a reject leave one audit row each", async () => {
       const [yes, no] = [await graduate(c), await graduate(c)];
       const secret = `Личный текст ${randomUUID()}`;
       await send(c, yes.headers, { stars: 5, text: secret });
@@ -255,7 +255,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
     });
 
-    it("EARS-19: a review changed after staff read it is refused, never published unseen", async () => {
+    it("023 EARS-19: a review changed after staff read it is refused, never published unseen", async () => {
       const d = await graduate(c);
       await send(c, d.headers, { stars: 5, text: "Прочитанный текст" });
       const [row] = await stored(c, d.personId);
@@ -275,7 +275,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await moderate(randomUUID(), "publish", 1)).status).toBe(404);
     });
 
-    it("EARS-19: a repeated publish under the same key answers the stored result", async () => {
+    it("023 EARS-19: a repeated publish under the same key answers the stored result", async () => {
       const d = await graduate(c);
       await send(c, d.headers, { stars: 4, text: "Повтор команды" });
       const [row] = await stored(c, d.personId);
@@ -286,7 +286,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(two.body).toEqual(one.body);
     });
 
-    it("EARS-20: only published reviews are read, with the specialty and the city and never the person; a changed one leaves until it is published again", async () => {
+    it("023 EARS-20: only published reviews are read, with the specialty and the city and never the person; a changed one leaves until it is published again", async () => {
       const s = await open(await buildCourse(h));
       expect((await list(s)).body).toEqual({
         average: null,
@@ -352,7 +352,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await stored(s, full.personId))[0]!.moderated_by_sub).toBeNull();
     });
 
-    it("EARS-20: the list is read by ten through its cursor, each review once; a foreign cursor and an unknown school are refused", async () => {
+    it("023 EARS-20: the list is read by ten through its cursor, each review once; a foreign cursor and an unknown school are refused", async () => {
       const s = await open(await buildCourse(h));
       await h.pool.query(
         `WITH people AS (

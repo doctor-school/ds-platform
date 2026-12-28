@@ -88,7 +88,6 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           aria-describedby={
             [describedBy, counterId].filter(Boolean).join(" ") || undefined
           }
-          aria-invalid={over ? true : props["aria-invalid"]}
           onChange={(event) => {
             if (!isControlled) setUncontrolled(event.target.value.length);
             onChange?.(event);
@@ -102,6 +101,8 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
             className,
           )}
           {...props}
+          // After the spread: a caller's `aria-invalid={undefined}` must not undo it.
+          aria-invalid={over ? true : props["aria-invalid"]}
         />
         {counterVisible ? (
           <span

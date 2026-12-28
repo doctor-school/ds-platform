@@ -39,7 +39,7 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
   // The pressed button is gone or moved down: the focus goes to the first review it brought.
-  const [firstNew, setFirstNew] = useState<number | null>(null);
+  const [firstNew, setFirstNew] = useState<{ index: number } | null>(null);
   const newItem = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (firstNew !== null) newItem.current?.focus();
@@ -68,7 +68,7 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
               },
             },
           );
-          setFirstNew(list.data.length);
+          setFirstNew({ index: list.data.length });
           setMore("idle");
         },
         () => setMore("failed"),
@@ -130,7 +130,7 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
                 disabled={!hydrated}
                 onClick={() => {
                   setOpen(true);
-                  setFirstNew(LATEST);
+                  setFirstNew({ index: LATEST });
                 }}
               >
                 {C.all}
@@ -167,7 +167,7 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
               {shown.map((review, i) => (
                 <li
                   key={review.id}
-                  ref={i === firstNew ? newItem : undefined}
+                  ref={i === firstNew?.index ? newItem : undefined}
                   tabIndex={-1}
                   data-testid="school-review"
                   className="bg-section p-5 focus:outline-none layout:p-6"

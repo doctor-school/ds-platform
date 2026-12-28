@@ -113,10 +113,12 @@ describe("Fastify client-IP resolution (#1655 AC 1 + AC 2)", () => {
     expect(ip).toBe("203.0.113.7");
   });
 
-  it("EARS-13 (#1655): the two-hop storefront chain resolves to the same client, so no hop count is assumed", async () => {
+  it("EARS-13 (#1655): the storefront chain resolves to the same client, so no hop count is assumed", async () => {
     const call = ipEcho({});
-    // client → Caddy → Next `/v1/:path*` rewrite → api: two hops, both private.
-    const { ip } = await call("172.18.0.9", "203.0.113.7, 172.18.0.4");
+    // client → Caddy → Next `/v1/:path*` rewrite → api-proxy → api: three proxies, all
+    // private. Caddy writes the client, Next relays the header as it came, and
+    // api-proxy, the peer, appends the Next container.
+    const { ip } = await call("172.18.0.5", "203.0.113.7, 172.18.0.9");
     expect(ip).toBe("203.0.113.7");
   });
 
@@ -139,14 +141,18 @@ describe("Fastify client-IP resolution (#1655 AC 1 + AC 2)", () => {
   it("EARS-13 (#2054): the Next container's SSR hop keeps the client ip only when it forwards x-forwarded-for", async () => {
     const call = ipEcho({});
     // The SSR reader builds its OWN request to the api, so nothing is inherited:
-    // with no forwarded chain `request.ip` is the storefront container itself,
+    // with no forwarded chain api-proxy names the storefront container alone, and it is
+    // what `request.ip` resolves to,
     // and the session fingerprint (bound to the browser's /24 at login) misses.
-    const { ip: withoutChain } = await call("172.18.0.8");
+    const { ip: withoutChain } = await call("172.18.0.5", "172.18.0.8");
     expect(withoutChain).toBe("172.18.0.8");
     // Forwarding the chain the storefront received from Caddy restores the real
     // client — the container peer is inside the default trusted set, so the api
     // honours the header it relays.
-    const { ip: withChain } = await call("172.18.0.8", "203.0.113.7");
+    const { ip: withChain } = await call(
+      "172.18.0.5",
+      "203.0.113.7, 172.18.0.8",
+    );
     expect(withChain).toBe("203.0.113.7");
   });
 

@@ -113,7 +113,7 @@ that file. The same converge writes the root-only `/etc/ds-platform/slots/<slot>
 (0600) with `INTERNAL_API_TOKEN` alone — the api's value, sliced from the same rendering —
 and the portal and doctor containers mount only that one, so a storefront server never
 holds a client key or the record key. The two storefronts call the slot api at
-`INTERNAL_API_URL=http://api:3000` (compose network, never a public host). `down`
+`INTERNAL_API_URL=http://api-proxy:3000` (compose network, never a public host). `down`
 touches both files (compose loads every env_file) and a preview's `down` removes both.
 
 ## API mail transport and safe configuration recovery (#2274)
@@ -1113,6 +1113,21 @@ so a failed build never leaves the template half-written (tech spec §4).
 ```bash
 pnpm staging:golden-db --dry-run   # print the plan and every remote command, run nothing
 ```
+
+## Probe a converge: `release-probe.mjs` (#5030)
+
+A converge must not answer a visitor with a 5xx (`infra/deploy/README.md` → Requests during
+a release). To check one, start the probe, converge, stop it with Ctrl+C:
+
+```sh
+STAGE_BASIC_AUTH_USER=… STAGE_BASIC_AUTH_PASS=… node tools/staging/release-probe.mjs --slot main
+```
+
+It sends 5 GETs a second to each of the doctor site, the Academy, the sign-in host and the
+api, prints every 5xx and connection error with its UTC time, the counts per status and the
+longest answer, and exits 1 on any fault. `--duration <s>` ends it by itself. A converge that
+changes the edge's Caddyfile restarts the edge and does show connection errors: probe the
+next one.
 
 ## The edge is static
 

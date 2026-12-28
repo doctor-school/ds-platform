@@ -122,7 +122,7 @@ export class SpecialtyChoicePublicController {
    * What the ceiling actually bounds: the window is per SOURCE ADDRESS as the
    * api resolves it, and since #1655 that IS the caller — the adapter trusts the
    * proxy chain by ADDRESS (`config/trust-proxy.ts`), so both the direct path and
-   * the doctor app's `/v1/:path*` rewrite resolve `request.ip` to the visitor
+   * the doctor app's `/v1/:path*` rewrite (through `api-proxy`) resolve `request.ip` to the visitor
    * rather than collapsing every visitor onto the Caddy container. This route's
    * 20 / 15 min is therefore a genuine per-caller control, on top of bounding
    * anonymous `idempotency_keys` growth, which is what D2 asked for. The per-ASN

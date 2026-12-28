@@ -308,6 +308,22 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
     ]);
   });
 
+  // #5030: the poller asks these before its first poll; without the signal a dead
+  // link held the api's stop through all eight attempts.
+  it("048 EARS-24: when the poller stops, the system shall cut getMe and deleteWebhook short, with no further attempt", async () => {
+    for (const method of ["getMe", "deleteWebhook"] as const) {
+      const h = stalling(
+        () => true,
+        () => ok(true),
+      );
+      const stop = new AbortController();
+      const call = h.client[method]({ signal: stop.signal });
+      stop.abort();
+      await expect(call).rejects.toMatchObject({ outcome: "aborted" });
+      expect(h.attempts()).toBe(1);
+    }
+  });
+
   it("048 EARS-31: when a read loses seven attempts on transport and the eighth answers, the system shall return the result", async () => {
     const h = stalling(
       (n) => n <= 7,

@@ -95,7 +95,7 @@ function runnable(text, ports) {
   out = out.replaceAll("127.0.0.1:2020", `127.0.0.1:${ports.ask}`);
   return swap(
     out,
-    /^(\s*reverse_proxy) \S+$/gm,
+    /^(\s*reverse_proxy) \S+(?=$| \{$)/gm,
     `$1 127.0.0.1:${ports.upstream}`,
   );
 }

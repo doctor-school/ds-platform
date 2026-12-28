@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import * as Sentry from "@sentry/node";
 import { createApiApplication, listenApiServer } from "./api-application.js";
+import { prepareApiStop } from "./api-shutdown.js";
 import { initSentry } from "./observability/instrument.js";
 import { runBootstrap } from "./observability/run-bootstrap.js";
 
@@ -9,12 +10,21 @@ async function bootstrap(): Promise<void> {
   // SDK's global handlers register first. No-op when SENTRY_DSN is unset.
   initSentry();
   const app = await createApiApplication();
-  // Enable shutdown hooks so OnModuleDestroy fires on SIGTERM/SIGINT — the
-  // Unleash SDK poll timer (FeatureFlagsService) and the delivery-reconcile
-  // subscription are cleaned up on a graceful stop (#185).
-  app.enableShutdownHooks();
+  const stop = prepareApiStop(app, { exit: (code) => process.exit(code) });
   // Listening also starts the server's Telegram poller (048 EARS-24).
-  await listenApiServer(app, Number(process.env.PORT ?? 3000));
+  const listening = listenApiServer(app, Number(process.env.PORT ?? 3000));
+  // A signal during the boot waits for it: a half-built graph cannot be closed.
+  const onSignal = (): void => {
+    void listening
+      .then(stop, () => undefined)
+      .catch((error: unknown) => {
+        console.error("api shutdown failed", error);
+        process.exit(1);
+      });
+  };
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+    process.on(signal, onSignal);
+  await listening;
 }
 
 // A failed boot exits non-zero so Docker's restart policy retries it (#3412).

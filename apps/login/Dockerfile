@@ -49,9 +49,9 @@ COPY --from=build --chown=node:node /repo/apps/login/.next/static ./apps/login/.
 COPY --from=build --chown=node:node /repo/apps/login/public ./apps/login/public
 USER node
 EXPOSE 3005
-# Idle keep-alive above every client of this server (#2682): Caddy keeps its
-# upstream connections ~120 s idle and the /v1 rewrite forwards the api's
-# `Keep-Alive: timeout=72`; Node's 5 s default let a client write onto a socket
+# Idle keep-alive above every client of this server (#2682): a Caddy left at its
+# defaults keeps upstream connections ~120 s idle (our edges keep none, #5030), and a
+# /v1 rewrite straight to the api forwards its `Keep-Alive: timeout=72`; Node's 5 s default let a client write onto a socket
 # the server was closing. tools/ci/next-keep-alive.test.mjs pins the value.
 ENV PORT=3005 HOSTNAME=0.0.0.0 KEEP_ALIVE_TIMEOUT=125000
 CMD ["node", "apps/login/server.js"]

@@ -137,6 +137,29 @@ services:
       retries: 5
       start_period: 30s
 
+  # --- api-proxy — holds the storefront servers' api calls while a release replaces the
+  # api (#5030; api-proxy/Caddyfile). Nothing here changes with DEPLOY_SHA, so an
+  # ordinary release leaves the container running. The checksum label recreates it when
+  # its config changes: a changed bind-mounted file alone is no change to compose.
+  api-proxy:
+    logging: *default-logging
+    image: caddy:2.11.9-alpine
+    container_name: ${SLOT:?}-api-proxy
+    restart: unless-stopped
+    labels:
+      ds.config-sha256: 0f15c2eb1eacb87aa58320e19f630e6fe796c6b3eb12b859f771ccb5e1fe1e7f
+    volumes:
+      - ../api-prod/api-proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    expose:
+      - "3000" # in-network only; no edge routes to it
+    healthcheck:
+      # The proxy itself, not the api behind it.
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   # --- portal — Next.js standalone, the academy storefront (academy-<slot>.…) ------
   # The image is environment-agnostic (#2981): only API_PROXY_TARGET, identical in
   # every environment, is a build arg (Next freezes `rewrites()` destinations into
@@ -158,9 +181,12 @@ services:
       - /etc/ds-platform/slots/${SLOT:?}.internal.env
     environment:
       PORT: "3001"
+      # This server's reads of the api go through the holding proxy (#5030). Set here:
+      # the slot env still carries the api's own address, and `environment:` outranks it.
+      API_PROXY_TARGET: http://api-proxy:3000
       # The api on this slot's own compose network — never a public host: the
       # internal prefix has no route on any edge (ADR-0015 §4 req. 2).
-      INTERNAL_API_URL: http://api:3000
+      INTERNAL_API_URL: http://api-proxy:3000
       # 003 EARS-63 (a), #3685 — the parent domain every slot's storefronts
       # share (`academy-<slot>.`, `doctor-<slot>.`): the sign-in signal lives
       # there. Empty (a teardown env) ⇒ no signal, the marker as on one host.
@@ -171,6 +197,8 @@ services:
       CONTOUR_MANIFEST: "1"
     depends_on:
       api:
+        condition: service_started
+      api-proxy:
         condition: service_started
     healthcheck:
       test:
@@ -234,13 +262,16 @@ services:
       - /etc/ds-platform/slots/${SLOT:?}.internal.env
     environment:
       PORT: "3004"
-      INTERNAL_API_URL: http://api:3000
+      API_PROXY_TARGET: http://api-proxy:3000 # as on the portal (#5030)
+      INTERNAL_API_URL: http://api-proxy:3000
       # The sign-in signal's parent domain — see the portal block above.
       STOREFRONT_COOKIE_DOMAIN: ${STAGE_BASE_DOMAIN:-}
       # Staging-contour only — see the portal block above.
       CONTOUR_MANIFEST: "1"
     depends_on:
       api:
+        condition: service_started
+      api-proxy:
         condition: service_started
     healthcheck:
       test:
@@ -269,8 +300,11 @@ services:
       - /etc/ds-platform/slots/${SLOT:?}.env
     environment:
       PORT: "3005"
+      API_PROXY_TARGET: http://api-proxy:3000 # as on the portal (#5030)
     depends_on:
       api:
+        condition: service_started
+      api-proxy:
         condition: service_started
     healthcheck:
       test:
@@ -296,8 +330,11 @@ services:
       - /etc/ds-platform/slots/${SLOT:?}.env
     environment:
       PORT: "3002"
+      API_PROXY_TARGET: http://api-proxy:3000 # as on the portal (#5030)
     depends_on:
       api:
+        condition: service_started
+      api-proxy:
         condition: service_started
     healthcheck:
       test:

@@ -178,7 +178,8 @@ case "$1" in
   compose) [ -e "${view}/down-$4" ] || echo "id-$4" ;;
   exec) [ "$3" = cat ] || exit 1; cat "${view}$4" ;;
   run) echo "run $*" >> "${dir}/docker-run.log"
-    if [ -e "${view}/caddy-invalid" ]; then echo 'Error: adapting config using caddyfile: unknown directive'; exit 1; fi
+    config=$(echo "$*" | sed -E 's/.*-v ([^:]+):.*/\\1/')
+    if [ -e "${view}/caddy-invalid" ] || grep -q BROKEN "$config"; then echo 'Error: adapting config using caddyfile: unknown directive'; exit 1; fi
     echo 'Valid configuration' ;;
   *) exit 1 ;;
 esac
@@ -356,6 +357,36 @@ test("3274: caddy validate runs on the caddy image the compose dir pins, with no
   }
 });
 
+test("5030: the holding proxy's config is validated with the edge's, and named when it is the broken one", () => {
+  const box = fakeBox();
+  try {
+    mkdirSync(join(box.compose, "api-proxy"));
+    const files = {
+      ...SHIPPED_NEXT,
+      "api-proxy/Caddyfile": "proxy\n",
+      "compose.yml": "services:\n  caddy:\n    image: caddy:2.11.4-alpine\n",
+    };
+    box.write(box.compose, files);
+    const good = box.run(caddyValidateScript({ composeDir: box.compose }));
+    assert.equal(caddyValidateVerdict(good).ok, true);
+    assert.match(box.read(box.dir, "docker-run.log"), /api-proxy\/Caddyfile:\/etc\/caddy\/Caddyfile:ro/);
+    box.write(box.compose, { "api-proxy/Caddyfile": "BROKEN\n" });
+    const verdict = caddyValidateVerdict(box.run(caddyValidateScript({ composeDir: box.compose })));
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.reason, /INVALID .*\(api-proxy\/Caddyfile\)/);
+  } finally {
+    box.cleanup();
+  }
+});
+
+// A rollback installs the target's runtime configs; a target from before #5030 has no
+// holding proxy config, and the first release with one finds none running to back up.
+test("5030: the holding proxy's config is no runtime config a release backs up or a rollback installs", () => {
+  assert.throws(() => runtimeConfigInstallScript({ ...SHIPPED_NEXT, "api-proxy/Caddyfile": "" }));
+  assert.doesNotThrow(() => runtimeConfigInstallScript(SHIPPED_NEXT));
+  assert.doesNotMatch(runtimeConfigBackupScript(TARGET), /api-proxy/);
+});
+
 test("3274: only an explicit VALID verdict passes caddy validate", () => {
   assert.equal(caddyValidateVerdict("caddy-validate=NO-IMAGE").ok, false);
   assert.equal(caddyValidateVerdict("caddy-validate=INVALID caddy:2").ok, false);
@@ -519,7 +550,7 @@ test("3274: the rollback writes and validates the target's configs before its up
     "runtimeConfigInstallScript(targetConfigs)",
     'await assertRuntimeConfigsValid(targetConfigs, { swapped: "Nothing was rolled back" });',
     'dataProd().call(["supersede", ...dataProdExcept(own)]',
-    '{ label: "rollback up" }',
+    '{ label: "rollback up", stallBudgetMs: STALL_BUDGET_BUILD_MS }',
     "await applyRuntimeConfigsOrDie();",
     "await verifyRunningSha(sha, services);",
   ].map(at);
@@ -534,7 +565,7 @@ test("3274: a rollback that dies between the validate and its up -d puts the run
   );
   assert.match(
     swap,
-    /try \{[\s\S]*dataProd\(\)\.call\(\["supersede", \.\.\.dataProdExcept\(own\)\][\s\S]*\{ label: "rollback up" \}[\s\S]*\} catch \(e\) \{[\s\S]*die\([\s\S]*await rollbackSwapFailureReport\(\)/,
+    /try \{[\s\S]*dataProd\(\)\.call\(\["supersede", \.\.\.dataProdExcept\(own\)\][\s\S]*\{ label: "rollback up", [^}]*\}[\s\S]*\} catch \(e\) \{[\s\S]*die\([\s\S]*await rollbackSwapFailureReport\(\)/,
   );
   const report = SOURCE.slice(SOURCE.indexOf("export async function rollbackSwapFailureReport(")).slice(0, 900);
   assert.ok(report.indexOf("await restore()") < report.indexOf("await compare()"), "restore, then compare");

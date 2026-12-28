@@ -1,6 +1,5 @@
-import { Global, Logger, Module } from "@nestjs/common";
-import { Redis } from "ioredis";
-import { REDIS_CLIENT_OPTIONS } from "../../outside-call/redis-options.js";
+import { Global, Module } from "@nestjs/common";
+import { openRedisClient } from "../../outside-call/redis-client.js";
 import { loadEnv } from "../../config/env.schema.js";
 import { MailerModule } from "../../mailer/mailer.module.js";
 import { MAILER } from "../../mailer/mailer.types.js";
@@ -46,11 +45,7 @@ import { DRIZZLE_DB } from "../../database/database.tokens.js";
           // lazyConnect so the BFF boots even if Redis is briefly unreachable
           // (it connects on the first challenge write); the error listener
           // keeps a connection blip from surfacing as an unhandled 'error'.
-          const redis = new Redis(env.REDIS_URL, REDIS_CLIENT_OPTIONS);
-          const logger = new Logger("RedisOtpChallengeStore");
-          redis.on("error", (e: Error) =>
-            logger.error(`redis connection error: ${e.message}`),
-          );
+          const redis = openRedisClient(env.REDIS_URL, "RedisOtpChallengeStore");
           return new RedisOtpChallengeStore(redis);
         }
         return new InMemoryOtpChallengeStore();

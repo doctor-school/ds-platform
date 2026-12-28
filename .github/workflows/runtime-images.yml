@@ -163,24 +163,25 @@ jobs:
               build-args: "",
             }
           # API_PROXY_TARGET is a build-time constant (Next freezes rewrites() at
-          # build) and identical in every environment (DSO-100).
+          # build) and identical in every environment (DSO-100): the holding proxy of the
+          # compose project, not the api itself (#5030).
           - {
               image: portal,
               dockerfile: apps/portal/Dockerfile,
               target: "",
-              build-args: "API_PROXY_TARGET=http://api:3000",
+              build-args: "API_PROXY_TARGET=http://api-proxy:3000",
             }
           - {
               image: admin,
               dockerfile: apps/admin/Dockerfile,
               target: "",
-              build-args: "API_PROXY_TARGET=http://api:3000",
+              build-args: "API_PROXY_TARGET=http://api-proxy:3000",
             }
           - {
               image: doctor,
               dockerfile: apps/doctor/Dockerfile,
               target: "",
-              build-args: "API_PROXY_TARGET=http://api:3000",
+              build-args: "API_PROXY_TARGET=http://api-proxy:3000",
             }
           # The sign-in host (ADR-0015 §4, #3170). Built, pushed and booted like
           # every app image, and a key of the digest manifest below.
@@ -188,7 +189,7 @@ jobs:
               image: login,
               dockerfile: apps/login/Dockerfile,
               target: "",
-              build-args: "API_PROXY_TARGET=http://api:3000",
+              build-args: "API_PROXY_TARGET=http://api-proxy:3000",
             }
     env:
       PUSH: ${{ needs.plan.outputs.push }}

@@ -12,7 +12,7 @@
 #      app under apps/portal/ (server entry = apps/portal/server.js).
 #
 # The BFF is reached same-origin via next.config rewrites → API_PROXY_TARGET
-# (set to the internal compose URL http://api:3000 in api.env). No CORS.
+# (the holding proxy of the compose project, http://api-proxy:3000). No CORS.
 #
 # DSO-100: build-verified ON-BOX (api-prod, 2026-07-03) — the standalone COPY paths
 # resolve as pinned (entry at apps/portal/server.js) and the portal serves on 3001.
@@ -35,7 +35,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # env cannot change it (DSO-100 on-box find: built without it, the portal proxied
 # /v1/* to the baked `?? "http://localhost:3000"` fallback → ECONNREFUSED, despite a
 # correct runtime API_PROXY_TARGET in its env). The default keeps local single-app
-# builds working; the prod compose passes build.args API_PROXY_TARGET=http://api:3000.
+# builds working; runtime-images.yml passes API_PROXY_TARGET=http://api-proxy:3000.
 # NOTE the ARG/ENV alone is NOT enough: the build runs through turbo, whose strict
 # env mode strips undeclared vars from the task process — API_PROXY_TARGET must ALSO
 # be on the `build` task's `env` allowlist in turbo.json (DSO-100 second on-box find:
@@ -61,9 +61,9 @@ COPY --from=build --chown=node:node /repo/apps/portal/public ./apps/portal/publi
 # 404 at `MANIFEST_PATH` (packages/e2e/hosts.ts).
 USER node
 EXPOSE 3001
-# Idle keep-alive above every client of this server (#2682): Caddy keeps its
-# upstream connections ~120 s idle and the /v1 rewrite forwards the api's
-# `Keep-Alive: timeout=72`; Node's 5 s default let a client write onto a socket
+# Idle keep-alive above every client of this server (#2682): a Caddy left at its
+# defaults keeps upstream connections ~120 s idle (our edges keep none, #5030), and a
+# /v1 rewrite straight to the api forwards its `Keep-Alive: timeout=72`; Node's 5 s default let a client write onto a socket
 # the server was closing. tools/ci/next-keep-alive.test.mjs pins the value.
 ENV PORT=3001 HOSTNAME=0.0.0.0 KEEP_ALIVE_TIMEOUT=125000
 CMD ["node", "apps/portal/server.js"]

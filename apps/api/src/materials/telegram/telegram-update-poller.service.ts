@@ -148,8 +148,8 @@ export class TelegramUpdatePoller implements OnModuleDestroy {
     try {
       if (!(await this.holdLock())) return { kind: "not_leader" };
       if (this.botId === null) {
-        const me = await this.telegram.getMe();
-        await this.telegram.deleteWebhook();
+        const me = await this.telegram.getMe({ signal });
+        await this.telegram.deleteWebhook({ signal });
         this.botId = me.id;
       }
       botId = this.botId;
@@ -170,7 +170,7 @@ export class TelegramUpdatePoller implements OnModuleDestroy {
       this.fail("telegram", error);
       if (error instanceof TelegramBotApiError && error.httpStatus === 409) {
         // A webhook was set again (or another poller cut in): clear it.
-        await this.telegram.deleteWebhook().catch(() => undefined);
+        await this.telegram.deleteWebhook({ signal }).catch(() => undefined);
       }
       return { kind: "failed", stage: "telegram", processed: 0 };
     }

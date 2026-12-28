@@ -631,7 +631,7 @@ and `INTERNAL_API_TOKEN`, minted by the tool on the first converge (32 random by
 and kept on every later one; only key ids and «kept»/«minted» are logged. Only the api
 mounts it. The portal and doctor containers mount the root-only `<slot>.internal.env`
 instead — `INTERNAL_API_TOKEN` alone, the api's value from the same converge — and call
-the slot api at `INTERNAL_API_URL=http://api:3000` (003 EARS-62/71). The non-secret half (`IDP_SIGN_IN_BASE_URI`, the storefront
+the slot api at `INTERNAL_API_URL=http://api-proxy:3000` (003 EARS-62/71). The non-secret half (`IDP_SIGN_IN_BASE_URI`, the storefront
 `/login` URLs) is in `<slot>.env`. So the api's sign-in-host module is ON in every slot.
 `down` of a preview removes both files; `main` keeps its key. Nothing here is in `stage.env`.
 

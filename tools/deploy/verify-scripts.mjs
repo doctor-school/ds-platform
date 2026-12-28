@@ -6,7 +6,7 @@
 // (`verify-scripts.test.mjs`). Both the Actions release path and break-glass
 // `pnpm deploy:prod` run these strings — keep their output byte-stable.
 
-import { shellVarName } from "./service-set.mjs";
+import { runningImage, shellVarName } from "./service-set.mjs";
 
 // Container-name prefix compose derives from the project name (`name:
 // ds-api-prod` in the api-prod compose file): `<project>-<service>-1`.
@@ -14,7 +14,7 @@ export const CONTAINER_PREFIX = "ds-api-prod-";
 
 /**
  * Truthful-success poll (DSO-127): up to ~4 min, until every container of
- * `services` runs `<image>:<sha>` and reports healthy. Prints one
+ * `services` runs its image (`runningImage`: `<image>:<sha>`) and reports healthy. Prints one
  * `OK <state>` or `TIMEOUT <state>` line.
  *
  * @param {string} sha
@@ -38,7 +38,7 @@ export function verifyRunningShaScript(sha, services) {
   const condition = services
     .map(
       (s) =>
-        `[ "$${shellVarName(s.name)}_img" = "${s.image}:${sha}" ] && [ "$${shellVarName(s.name)}_h" = healthy ]`,
+        `[ "$${shellVarName(s.name)}_img" = "${runningImage(s, sha)}" ] && [ "$${shellVarName(s.name)}_h" = healthy ]`,
     )
     .join(" \\\n     && ");
   return `deadline=$(( $(date +%s) + 240 ))

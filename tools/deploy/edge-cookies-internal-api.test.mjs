@@ -111,7 +111,7 @@ test("ADR-0015 §4 req 2: POST /v1/auth/login/otp/handoff stays routed on the pu
     specific.join(" | "),
   );
   assert.ok(
-    body.includes("handle {") && body.includes("reverse_proxy api:3000"),
+    body.includes("handle {") && body.includes("reverse_proxy api:3000 {"),
   );
 });
 

@@ -556,8 +556,9 @@ consumedIpWindow)` beside `reset(...)`. The guard leaves a receipt on the
   constructed with `trustProxy` set to the trusted proxy addresses
   (`config/trust-proxy.ts`, `TRUSTED_PROXIES` — loopback + link-local + the
   private ranges by default, i.e. the container network). `x-forwarded-for` is
-  therefore honoured from Caddy and from the doctor app's `/v1/:path*` rewrite,
-  by ADDRESS rather than by hop count, so both the 1-hop and 2-hop chains resolve
+  therefore honoured from Caddy and from the holding proxy behind the storefronts
+  (`api-proxy`), by ADDRESS rather than by hop count, so both the direct chain
+  (Caddy → api) and the storefront one (Caddy → Next → api-proxy → api) resolve
   the same caller; a forwarded header presented by a peer OUTSIDE the trusted set
   is ignored and that request keeps its socket address. The per-ASN window is
   **dormant**: nothing in `infra/**` sets `x-asn` today, so on honest traffic

@@ -8,8 +8,8 @@
 # below. No service here has a `build:` block, and the tags are
 # `${DEPLOY_SHA:?}`: there is no `:local` image to fall back to, so a compose
 # invocation without DEPLOY_SHA (the `.env` beside this file) is an error, not a
-# build. The Next apps' build-time API_PROXY_TARGET (http://api:3000, this file's
-# api DNS name) is baked by that workflow. Zitadel + zitadel-login
+# build. The Next apps' build-time API_PROXY_TARGET (http://api-proxy:3000, this
+# file's holding proxy) is baked by that workflow. Zitadel + zitadel-login
 # + centrifugo pull upstream pinned images. Runs ONLY what the deployed code
 # exercises (spec §2.3): caddy + api + portal + admin + centrifugo + zitadel +
 # zitadel-login + sms-aero-adapter. NOT here: nginx (Caddy instead), BullMQ
@@ -124,13 +124,38 @@ services:
       start_period: 30s
     # no published ports — Caddy reaches it over the compose network (api:3000)
 
+  # --- api-proxy — holds the storefront servers' api calls while a release replaces the
+  # api (#5030; api-proxy/Caddyfile). Nothing here changes with DEPLOY_SHA, so an
+  # ordinary release leaves the container running. The checksum label recreates it when
+  # its config changes: a changed bind-mounted file alone is no change to compose.
+  # A rollback ships no tree: it keeps this service and its config with the compose
+  # file they came with, also for a release from before it (its images call the api at
+  # the address baked into them).
+  api-proxy:
+    logging: *default-logging
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    labels:
+      ds.config-sha256: 0f15c2eb1eacb87aa58320e19f630e6fe796c6b3eb12b859f771ccb5e1fe1e7f
+    volumes:
+      - ./api-proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    expose:
+      - "3000" # in-network only; no edge routes to it
+    healthcheck:
+      # The proxy itself, not the api behind it.
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   # --- portal — Next.js standalone, user-facing auth screens (academy.doctor.school) ---
   portal:
     logging: *default-logging
     # SHA-tagged in lockstep with the api (DSO-127) for retention + app-only
     # rollback. API_PROXY_TARGET is BUILD-time (DSO-100: Next freezes `rewrites()`
     # into .next/routes-manifest.json) and baked by runtime-images.yml as
-    # http://api:3000 — the api service's DNS name here. The runtime env copy
+    # http://api-proxy:3000 — the holding proxy above. The runtime env copy
     # (via env_file) stays — harmless.
     image: ds-portal:${DEPLOY_SHA:?}
     restart: unless-stopped
@@ -139,7 +164,7 @@ services:
     # key. It still loads the whole api.env for its other runtime variables: that
     # pre-existing over-exposure (every api.env secret reaches the storefront
     # servers) is tracked as #3258.
-    env_file: [/etc/ds-platform/api.env, /etc/ds-platform/internal.env] # API_PROXY_TARGET=http://api:3000 (same-origin BFF proxy)
+    env_file: [/etc/ds-platform/api.env, /etc/ds-platform/internal.env]
     # Dockerfile bakes PORT=3001 + HOSTNAME=0.0.0.0 (Next standalone).
     environment:
       # Pin explicitly: the shared api.env env_file must never leak an api PORT
@@ -147,11 +172,14 @@ services:
       # overrode the image's ENV PORT=3001, the portal bound 3000, and Caddy's
       # portal:3001 upstream broke). compose `environment:` outranks env_file.
       PORT: "3001"
+      # This server's reads of the api go through the holding proxy (#5030). Set here:
+      # api.env still carries the api's own address, and `environment:` outranks it.
+      API_PROXY_TARGET: http://api-proxy:3000
       # The api's internal routes (003 EARS-62/71): this server's callback calls
       # `/v1/internal/*` on the compose network, never through a public host (no
       # edge routes the prefix, ADR-0015 §4 req. 2), with the INTERNAL_API_TOKEN
       # bearer it reads from internal.env.
-      INTERNAL_API_URL: http://api:3000
+      INTERNAL_API_URL: http://api-proxy:3000
       # 003 EARS-63 (a), #3685 — the parent domain both storefronts and the
       # sign-in host share: every callback that mints a session sets the sign-in
       # signal there, so the other storefront's older guest marker is void.
@@ -170,6 +198,8 @@ services:
       SMARTCAPTCHA_SITE_KEY: ${SMARTCAPTCHA_SITE_KEY:-}
     depends_on:
       api:
+        condition: service_started
+      api-proxy:
         condition: service_started
     healthcheck:
       test:
@@ -203,8 +233,11 @@ services:
       # must never leak a PORT value into the admin app. compose `environment:`
       # outranks env_file. 3002 matches the Dockerfile ENV + Caddy upstream.
       PORT: "3002"
+      API_PROXY_TARGET: http://api-proxy:3000 # as on the portal (#5030)
     depends_on:
       api:
+        condition: service_started
+      api-proxy:
         condition: service_started
     healthcheck:
       test:
@@ -234,14 +267,15 @@ services:
     restart: unless-stopped
     # internal.env (INTERNAL_API_TOKEN only), never api-sign-in.env — as on the
     # portal; the whole-api.env load is the pre-existing exposure tracked as #3258.
-    env_file: [/etc/ds-platform/api.env, /etc/ds-platform/internal.env] # API_PROXY_TARGET=http://api:3000 (same-origin BFF proxy)
+    env_file: [/etc/ds-platform/api.env, /etc/ds-platform/internal.env]
     environment:
       # Pin explicitly (portal precedent, DSO-100): the shared api.env env_file
       # must never leak an api PORT value into a Next app. compose `environment:`
       # outranks env_file. 3004 matches the Dockerfile ENV + the Caddy upstream.
       PORT: "3004"
+      API_PROXY_TARGET: http://api-proxy:3000 # as on the portal (#5030)
       # Internal API base + internal.env INTERNAL_API_TOKEN, as on the portal.
-      INTERNAL_API_URL: http://api:3000
+      INTERNAL_API_URL: http://api-proxy:3000
       # The shared parent domain of the sign-in signal, as on the portal (#3685).
       STOREFRONT_COOKIE_DOMAIN: doctor.school
       # Pin OFF, as on the portal (#2981): the contour manifest route stays 404 in prod.
@@ -254,6 +288,8 @@ services:
       SMARTCAPTCHA_SITE_KEY: ${SMARTCAPTCHA_SITE_KEY:-}
     depends_on:
       api:
+        condition: service_started
+      api-proxy:
         condition: service_started
     healthcheck:
       test:
@@ -283,12 +319,15 @@ services:
       # Pinned like every Next app here (DSO-100): an api PORT in api.env must
       # never reach it. 3005 matches the Dockerfile ENV + the Caddy upstream.
       PORT: "3005"
+      API_PROXY_TARGET: http://api-proxy:3000 # as on the portal (#5030)
       # The form's SmartCaptcha CLIENT key (same `.env` source as the
       # storefronts); `login.doctor.school` must be on the resource's allowed
       # hosts (infra/deploy/README.md §"Sign-in host roll-out").
       SMARTCAPTCHA_SITE_KEY: ${SMARTCAPTCHA_SITE_KEY:-}
     depends_on:
       api:
+        condition: service_started
+      api-proxy:
         condition: service_started
     healthcheck:
       test:

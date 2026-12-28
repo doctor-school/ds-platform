@@ -82,14 +82,14 @@ const config: NextConfig = {
   // incoming request headers VERBATIM to the api, `x-forwarded-for` included, but
   // it does NOT append its own hop — Next's rewrite proxy (httpxy) enriches the
   // forwarded-* headers only under an `xfwd` option it never sets, and its
-  // fallback middleware writes them only when absent. So the api receives exactly
-  // the chain Caddy built (`<client>`, or `<client-supplied>, <client>` when the
-  // caller sent one), and the api's address-predicate `trustProxy`
+  // fallback middleware writes them only when absent. So the chain
+  // leaves here exactly as Caddy built it, the holding proxy in front of the api
+  // (`api-proxy`, #5030) appends this container's address, and the api's address-predicate `trustProxy`
   // (apps/api/src/config/trust-proxy.ts) resolves the real client from it —
   // identically to the direct academy/api path, which is why that config keys on
   // trusted proxy ADDRESSES and not on a hop count. Next exposes no knob to turn
-  // the appending on; nothing is needed, since the socket peer here is the
-  // container network the api already trusts.
+  // the appending on; nothing is needed, since every proxy on the way is on
+  // the container network the api already trusts.
   async rewrites() {
     return [
       // ADR-0015 §4 req 2: the shared source refuses the internal API prefix.

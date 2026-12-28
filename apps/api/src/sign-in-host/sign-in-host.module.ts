@@ -5,8 +5,7 @@ import {
   type MiddlewareConsumer,
   type NestModule,
 } from "@nestjs/common";
-import { Redis } from "ioredis";
-import { REDIS_CLIENT_OPTIONS } from "../outside-call/redis-options.js";
+import { openRedisClient } from "../outside-call/redis-client.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { SessionModule } from "../auth/session/session.module.js";
 import { StorefrontModule } from "../storefront/storefront.module.js";
@@ -145,11 +144,7 @@ import {
       useFactory: (key: Buffer): SignInHostStateStore => {
         const env = loadEnv();
         if (env.REDIS_URL) {
-          const redis = new Redis(env.REDIS_URL, REDIS_CLIENT_OPTIONS);
-          const logger = new Logger("SignInHostStateStore");
-          redis.on("error", (e: Error) =>
-            logger.error(`redis connection error: ${e.message}`),
-          );
+          const redis = openRedisClient(env.REDIS_URL, "SignInHostStateStore");
           return new RedisSignInHostStateStore(
             redis as unknown as StateRedisLike,
             key,

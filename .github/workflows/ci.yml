@@ -1022,7 +1022,8 @@ jobs:
   # `caddy validate` on every infra/deploy/compose/*/Caddyfile with the image the
   # sibling compose.yml pins. An unparseable Caddyfile crash-loops the edge on the
   # next deploy (prod outage 2026-10-23). The second step runs the same files on
-  # the same image and checks that the default log masks the client (#4787).
+  # the same image and checks that the default log masks the client (#4787); the third
+  # takes the api away behind the holding proxy, as a release does (#5030).
   # No install — docker and the runner's own node.
   caddyfile-validate:
     runs-on: ubuntu-latest
@@ -1030,6 +1031,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash tools/ci/validate-caddyfiles.sh
       - run: node tools/ci/drive-edge-log-masking.mjs
+      - run: node tools/ci/drive-release-switch.mjs
 
   # ─── BLOCK light guards (hard-red; wired into the `ci` needs-list) ────
   # Batch of the light-profile guards that are BLOCK today. Every step here is a

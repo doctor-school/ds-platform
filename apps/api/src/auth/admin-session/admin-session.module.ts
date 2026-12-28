@@ -1,9 +1,9 @@
-import { Logger, Module } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { APP_GUARD, DiscoveryModule } from "@nestjs/core";
 import { EventGrantPolicy } from "../../authz/event-grant.policy.js";
 import { StepUpRoutes } from "../../authz/step-up-routes.js";
-import { Redis } from "ioredis";
-import { REDIS_CLIENT_OPTIONS } from "../../outside-call/redis-options.js";
+import type { Redis } from "ioredis";
+import { openRedisClient } from "../../outside-call/redis-client.js";
 import { loadEnv } from "../../config/env.schema.js";
 import { MailerModule } from "../../mailer/mailer.module.js";
 import { IdpModule } from "../idp/idp.module.js";
@@ -121,12 +121,6 @@ import { AdminUsersController } from "./admin-users.controller.js";
 })
 export class AdminSessionModule {}
 
-/** A lazily-connecting Redis client with the shared error-logging discipline. */
 function adminRedis(url: string): Redis {
-  const redis = new Redis(url, REDIS_CLIENT_OPTIONS);
-  const logger = new Logger("AdminSessionStore");
-  redis.on("error", (e: Error) =>
-    logger.error(`redis connection error: ${e.message}`),
-  );
-  return redis;
+  return openRedisClient(url, "AdminSessionStore");
 }

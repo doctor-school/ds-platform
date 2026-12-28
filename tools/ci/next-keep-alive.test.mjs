@@ -6,7 +6,9 @@
 // after its `keepAliveTimeout` (Node default 5 s, +1 s buffer on Node 24). Its
 // `/v1/*` rewrite proxy copies the api's hop-by-hop `Keep-Alive: timeout=72`
 // (Fastify default) onto the response, so a Node fetch client keeps the socket
-// pooled for ~70 s — and prod Caddy keeps its upstream connections ~120 s idle.
+// pooled for ~70 s — and a Caddy at its defaults keeps upstream connections ~120 s
+// idle. Behind our edges and the holding proxy neither applies since #5030 (no kept
+// upstream connection, no forwarded hint); CI and local runs have neither in between.
 // A request written at the instant the server drops that "idle" socket fails
 // with `SocketError: other side closed` (the admin MFA a11y fixture, run
 // 37611010865). Every client must give up an idle connection BEFORE the server

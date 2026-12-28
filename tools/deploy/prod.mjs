@@ -156,6 +156,7 @@ import {
   deployServiceSet,
   formatServiceImages,
   formatServiceNames,
+  holdingProxyOf,
   rollbackBoundaryVerdict,
 } from "./service-set.mjs";
 import { bootProbeScript, verifyRunningShaScript } from "./verify-scripts.mjs";
@@ -882,8 +883,21 @@ sudo docker compose up -d --wait --wait-timeout ${IDP_CORE_WAIT_S} zitadel </dev
 `;
 }
 
+/** The longest wait for a replaced api to answer its healthcheck. */
+export const API_WAIT_S = 180;
+
 /**
- * The prod migrate + swap. The migrate image is the recorded `api-migrate` digest
+ * The api replaced alone, until healthy: the first half of a swap (#5030). Compose stops
+ * every container it replaces before it starts the first new one. Stopped together with
+ * the api, a storefront waits for the page reads the holding proxy keeps for the new
+ * api, which is started only once Docker has killed that storefront, 10 s later. Alone,
+ * the api is away for its own restart, and the storefronts end their requests after it.
+ */
+const API_UP = `sudo docker compose up -d --wait --wait-timeout ${API_WAIT_S} api </dev/null`;
+
+/**
+ * The prod migrate + swap. An api that does not turn healthy fails the step before a
+ * storefront is replaced. The migrate image is the recorded `api-migrate` digest
  * tagged with the same SHA, so nothing is (re)built: no `--build`.
  * `</dev/null`: compose run attaches the container's stdin by default — never let
  * it read this shell's stdin (see REMOTE_BASH; defense in depth).
@@ -896,7 +910,23 @@ export function migrateAndUpScript() {
   return `cd ${API_COMPOSE}
 echo '── migrate (drizzle-kit; idempotent) ──'
 sudo docker compose --profile migrate run --rm migrate </dev/null
+echo '── api up, alone, until healthy ──'
+${API_UP}
 echo '── up -d ──'
+sudo docker compose up -d
+`;
+}
+
+/**
+ * The swap of a rollback. Unlike a release it goes on when the api does not turn healthy:
+ * it puts every surface back, and the verify after it names what is not running.
+ */
+export function rollbackUpScript(sha) {
+  return `cd ${API_COMPOSE}
+# Same DEPLOY_SHA-only rewrite as the deploy path — never clobber the other
+# non-secret interpolation vars (SMARTCAPTCHA_SITE_KEY, #729/#186).
+${deployShaEnvScript(sha)}
+${API_UP} || echo 'the api is not healthy — going on with the rest'
 sudo docker compose up -d
 `;
 }
@@ -972,10 +1002,18 @@ export function runtimeConfigRestoreScript({ composeDir, backupDir } = {}) {
 
 export const { runtimeConfigStepVerdict, caddyValidateVerdict } = runtimeConfig;
 
+/** The holding proxy's config (#5030), beside the edge's in the api compose dir. */
+const API_PROXY_CONFIG = "api-proxy/Caddyfile";
+
 /**
- * `caddy validate` of the Caddyfile in the compose dir on the caddy image that
- * dir's compose.yml pins — the image the swap would run it on (the same command
- * as tools/ci/validate-caddyfiles.sh). No published port: the live caddy keeps :80/:443.
+ * `caddy validate` of the edge's Caddyfile and the holding proxy's on the caddy image
+ * the compose dir's compose.yml pins — the image the swap would run them on (the same
+ * command as tools/ci/validate-caddyfiles.sh). No published port: the live caddy keeps
+ * :80/:443.
+ * The holding proxy's config is not one of the RUNTIME_CONFIG_MOUNTS: it belongs to the
+ * service declared in the compose file beside it, which recreates the container on a
+ * change (its checksum label). So a rollback, which keeps the box's compose file, keeps
+ * this config with it, and a target from before #5030, which has none, still rolls back.
  */
 export function caddyValidateScript({ composeDir = API_COMPOSE } = {}) {
   return `set -u
@@ -986,11 +1024,20 @@ if [ -z "$image" ]; then
   exit 0
 fi
 log=$(mktemp)
-if sudo docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" \\
-     caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile >"$log" 2>&1; then
+invalid=
+for config in Caddyfile ${API_PROXY_CONFIG}; do
+  # Absent only beside a compose file from before the holding proxy.
+  if [ "$config" != Caddyfile ] && [ ! -e "$config" ]; then continue; fi
+  if ! sudo docker run --rm -v "$PWD/$config:/etc/caddy/Caddyfile:ro" "$image" \\
+       caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile >"$log" 2>&1; then
+    invalid="$config"
+    break
+  fi
+done
+if [ -z "$invalid" ]; then
   echo "caddy-validate=VALID $image"
 else
-  echo "caddy-validate=INVALID $image"
+  echo "caddy-validate=INVALID $image ($invalid)"
   echo '---- caddy validate (last 40) ----'
   tail -n 40 "$log"
 fi
@@ -2287,7 +2334,8 @@ function resolveTargetServiceSet(sha, label = sha.slice(0, 12)) {
 // from the local checkout: a `--ref` hotfix based on a SHA that predates a
 // service must not be asserted against that service (it cannot exist there).
 async function verifyRunningSha(sha, services) {
-  const out = await sshCapture(API_PROD, verifyRunningShaScript(sha, services));
+  const running = [...services, ...holdingProxyOf(targetFile(sha, API_PROD_COMPOSE_PATH))];
+  const out = await sshCapture(API_PROD, verifyRunningShaScript(sha, running));
   console.log(`      ${out}`);
   if (!out.startsWith("OK ")) {
     die(
@@ -3189,15 +3237,11 @@ done`,
       API_PROD,
       releaseSupersedeScript(
         RELEASE_ENV,
-        `cd ${API_COMPOSE}
-# Same DEPLOY_SHA-only rewrite as the deploy path — never clobber the other
-# non-secret interpolation vars (SMARTCAPTCHA_SITE_KEY, #729/#186).
-${deployShaEnvScript(sha)}
-sudo docker compose up -d
-`,
+        rollbackUpScript(sha),
         own,
       ),
-      { label: "rollback up" },
+      // The wait for the api prints nothing: past the default budget of a silent step.
+      { label: "rollback up", stallBudgetMs: STALL_BUDGET_BUILD_MS },
     );
   } catch (e) {
     die(`--rollback: the supersede / up -d failed (${e.message}); ${await rollbackSwapFailureReport()}`);

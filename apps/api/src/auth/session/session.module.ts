@@ -1,6 +1,5 @@
-import { Logger, Module } from "@nestjs/common";
-import { Redis } from "ioredis";
-import { REDIS_CLIENT_OPTIONS } from "../../outside-call/redis-options.js";
+import { Module } from "@nestjs/common";
+import { openRedisClient } from "../../outside-call/redis-client.js";
 import { loadEnv } from "../../config/env.schema.js";
 import { MirrorSelfHealService } from "../mirror-self-heal.service.js";
 import { UserMirrorService } from "../user-mirror.service.js";
@@ -45,11 +44,7 @@ import { SessionAuthHook } from "./session-auth.hook.js";
           // lazyConnect so the BFF boots even if Redis is briefly unreachable
           // (it connects on the first session write); an attached error listener
           // keeps a connection blip from surfacing as an unhandled 'error' event.
-          const redis = new Redis(env.REDIS_URL, REDIS_CLIENT_OPTIONS);
-          const logger = new Logger("RedisSessionStore");
-          redis.on("error", (e: Error) =>
-            logger.error(`redis connection error: ${e.message}`),
-          );
+          const redis = openRedisClient(env.REDIS_URL, "RedisSessionStore");
           return new RedisSessionStore(redis);
         }
         return new InMemorySessionStore();

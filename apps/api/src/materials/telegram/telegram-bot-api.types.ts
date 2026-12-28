@@ -133,7 +133,7 @@ export class TelegramNotConfiguredError extends Error {
   }
 }
 
-/** Per-call options of the long poll: its HTTP timeout and a stop signal. */
+/** Per-call options of the poller: the long poll's HTTP timeout and a stop signal. */
 export interface TelegramCallOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -144,8 +144,8 @@ export interface TelegramBotApi {
     params: GetUpdatesParams,
     options?: TelegramCallOptions,
   ): Promise<RawUpdate[]>;
-  deleteWebhook(): Promise<void>;
-  getMe(): Promise<BotUser>;
+  deleteWebhook(options?: TelegramCallOptions): Promise<void>;
+  getMe(options?: TelegramCallOptions): Promise<BotUser>;
   getChat(chat: TelegramChatRef): Promise<ChatInfo>;
   getChatMember(chat: TelegramChatRef, userId: number): Promise<ChatMemberInfo>;
   getFile(fileId: string): Promise<TelegramFile>;

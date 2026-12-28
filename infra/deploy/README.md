@@ -88,18 +88,19 @@ touches it.
 
 ## Runtime contract (discovered from the built 003 code)
 
-| Service          | Port          | Key env (from `env_file`)                                                                                                         |
-| ---------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| api (NestJS)     | 3000 (`PORT`) | `DATABASE_URL` `REDIS_URL` `IDP_*` `AUDIT_IDENTIFIER_PEPPER` `*_DELIVERY_MODE` `IDP_SMTP_REAL_*`                                  |
-| portal (Next.js) | 3001          | `API_PROXY_TARGET=http://api:3000` (build-time); runtime `SMARTCAPTCHA_SITE_KEY` — wave-1 ON, `DOCTOR_PUBLIC_ORIGIN` (#3147)      |
-| admin (Next.js)  | 3002          | `API_PROXY_TARGET=http://api:3000` (build-time, same routes-manifest bake as the portal); runtime `ACADEMY_PUBLIC_ORIGIN` (#2619) |
-| doctor (Next.js) | 3004          | `API_PROXY_TARGET=http://api:3000` (build-time); runtime `ACADEMY_PUBLIC_ORIGIN` (#3147)                                          |
-| centrifugo       | 8000          | `CENTRIFUGO_HTTP_API_KEY` `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY` (native names, from api.env)                                  |
-| zitadel core     | 8080 (h2c)    | `ZITADEL_MASTERKEY` `ZITADEL_DATABASE_POSTGRES_*` `ZITADEL_EXTERNAL*`                                                             |
-| zitadel-login    | 3000          | `ZITADEL_API_URL` + the ds-bootstrap PAT file mount                                                                               |
-| sms-aero-adapter | 8091          | `SMSAERO_EMAIL` `SMSAERO_API_KEY` `SMSAERO_SIGN` (from api.env)                                                                   |
-| postgres         | 5432 (VPC)    | `POSTGRES_PASSWORD` `PGBACKREST_*`                                                                                                |
-| redis            | 6379 (VPC)    | — (AOF)                                                                                                                           |
+| Service           | Port          | Key env (from `env_file`)                                                                                                               |
+| ----------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| api (NestJS)      | 3000 (`PORT`) | `DATABASE_URL` `REDIS_URL` `IDP_*` `AUDIT_IDENTIFIER_PEPPER` `*_DELIVERY_MODE` `IDP_SMTP_REAL_*`                                        |
+| portal (Next.js)  | 3001          | `API_PROXY_TARGET=http://api-proxy:3000` (build-time); runtime `SMARTCAPTCHA_SITE_KEY` — wave-1 ON, `DOCTOR_PUBLIC_ORIGIN` (#3147)      |
+| admin (Next.js)   | 3002          | `API_PROXY_TARGET=http://api-proxy:3000` (build-time, same routes-manifest bake as the portal); runtime `ACADEMY_PUBLIC_ORIGIN` (#2619) |
+| doctor (Next.js)  | 3004          | `API_PROXY_TARGET=http://api-proxy:3000` (build-time); runtime `ACADEMY_PUBLIC_ORIGIN` (#3147)                                          |
+| api-proxy (Caddy) | 3000          | none; `api-prod/api-proxy/Caddyfile`, see «Requests during a release»                                                                   |
+| centrifugo        | 8000          | `CENTRIFUGO_HTTP_API_KEY` `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY` (native names, from api.env)                                        |
+| zitadel core      | 8080 (h2c)    | `ZITADEL_MASTERKEY` `ZITADEL_DATABASE_POSTGRES_*` `ZITADEL_EXTERNAL*`                                                                   |
+| zitadel-login     | 3000          | `ZITADEL_API_URL` + the ds-bootstrap PAT file mount                                                                                     |
+| sms-aero-adapter  | 8091          | `SMSAERO_EMAIL` `SMSAERO_API_KEY` `SMSAERO_SIGN` (from api.env)                                                                         |
+| postgres          | 5432 (VPC)    | `POSTGRES_PASSWORD` `PGBACKREST_*`                                                                                                      |
+| redis             | 6379 (VPC)    | — (AOF)                                                                                                                                 |
 
 Health: `/v1/health` (api), `/v1/ready` (api — Postgres + pgvector + the cached object-storage probe; the deploy/rollback smoke gate, a 503 names the failing check).
 
@@ -1801,6 +1802,33 @@ first `apply` (report, don't assume green):
 - Caddy ACME issuance for all six public hostnames (needs the Beget A-records
   live first — `new.doctor.school` included, #1723; `login.doctor.school`, #3171).
 
+## Requests during a release (#5030)
+
+A release stops an app container before its successor answers. A request that comes in
+between waits; it is not refused.
+
+- **The api ends at once.** On SIGTERM it finishes the requests in flight, then closes
+  its background loops, database pool and Redis connections (`apps/api/src/api-shutdown.ts`).
+- **The api is replaced first, alone**, until healthy (`API_UP` in `tools/deploy/prod.mjs`,
+  the step `api up` of a slot), then the storefronts. Stopped together, a storefront would
+  wait for reads that only the new api can answer, until Docker kills it after 10 s.
+- **The edge waits** up to 30 s for `portal`, `doctor`, `login`, `admin` and `api`:
+  `(waits_for_release)` in `api-prod/Caddyfile`, a copy in `stg-infra/Caddyfile`. Only a
+  request that never left is repeated, whatever its method; one cut on the way is repeated
+  only if it is a GET. A service that is really down answers 502 after the wait.
+- **The storefront servers call the api through `api-proxy`**, the same service in
+  `api-prod` and in `slot` on `api-prod/api-proxy/Caddyfile`, which waits up to 25 s. It is
+  on the project network only, and a release does not touch it. After a change of its
+  config put the file's new sha256 into the `ds.config-sha256` label of both compose
+  files (`tools/deploy/api-proxy.test.mjs` prints it): the label is what recreates it.
+- **A rollback** keeps the compose file on the box, `api-proxy` and its config included.
+  An image from before it calls the api directly, as it did.
+
+Limits. An api that is away for more than 10 s outlasts the event and partner pages' own
+read timeout (020 EARS-19), and those show their error state. A release that changes a
+Caddyfile restarts the edge, and a redeploy of the live SHA recreates every container:
+both refuse connections for a moment. `tools/staging/release-probe.mjs` measures a switch.
+
 ## Rollback
 
 Two independent failure classes, two independent reverts (DSO-127) — never
@@ -2248,7 +2276,7 @@ target that ships no `ds-login` image (an older rollback target, #1896).
    `/etc/ds-platform/api-sign-in.env` (`IDP_SECRET_ENV_FILE`, loaded by the api alone)
    and writes the same `INTERNAL_API_TOKEN`, alone, into the root-only
    `/etc/ds-platform/internal.env` (`IDP_INTERNAL_ENV_FILE`, loaded by the portal and
-   doctor, which call `INTERNAL_API_URL=http://api:3000`, compose.yml). It logs key ids
+   doctor, which call `INTERNAL_API_URL=http://api-proxy:3000`, compose.yml). It logs key ids
    only; before the swap the deploy counts the names per file, checks the token is equal
    in both and that `api.env` carries no client key — values never leave the box.
 

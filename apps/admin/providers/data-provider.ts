@@ -1486,6 +1486,10 @@ export const learningUrl = {
   moduleOrder: (courseId: string) =>
     `${LEARNING_BASE}/courses/${encodeURIComponent(courseId)}/module-order`,
   module: (id: string) => `${LEARNING_BASE}/modules/${encodeURIComponent(id)}`,
+  // 023 EARS-19 (#4021) — the graduate reviews waiting for a decision.
+  reviews: (page: number) => `${LEARNING_BASE}/reviews?page=${page}`,
+  reviewDecision: (id: string, verb: "publish" | "reject") =>
+    `${LEARNING_BASE}/reviews/${encodeURIComponent(id)}/${verb}`,
   // 024
   courses: () => `${LEARNING_BASE}/courses`,
   course: (id: string) => `${LEARNING_BASE}/courses/${encodeURIComponent(id)}`,

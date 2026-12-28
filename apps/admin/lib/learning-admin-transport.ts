@@ -13,6 +13,8 @@ import type {
   LearningModuleAdmin,
   LearningPreset,
   LearningPresetList,
+  LearningReviewAdmin,
+  LearningReviewList,
   LearningRuleChangePreview,
   LearningSchoolAdmin,
   LearningSchoolAdminDetail,
@@ -126,6 +128,22 @@ export const learningAdminTransport: LearningAdminTransport = {
     ),
   updateModule: (id, body, version) =>
     call<LearningModuleAdmin>(learningUrl.module(id), "patch", body, version),
+  // 023 EARS-19 (#4021)
+  reviews: (page) => call<LearningReviewList>(learningUrl.reviews(page), "get"),
+  publishReview: (id, version) =>
+    call<LearningReviewAdmin>(
+      learningUrl.reviewDecision(id, "publish"),
+      "post",
+      undefined,
+      version,
+    ),
+  rejectReview: (id, version) =>
+    call<LearningReviewAdmin>(
+      learningUrl.reviewDecision(id, "reject"),
+      "post",
+      undefined,
+      version,
+    ),
   // 024
   course: (id) => call<LearningCourseComposition>(learningUrl.course(id), "get"),
   createModule: (body) =>

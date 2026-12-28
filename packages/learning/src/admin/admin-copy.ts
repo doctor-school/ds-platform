@@ -12,6 +12,8 @@ import type {
   LearningState,
 } from "@ds/schemas";
 
+import { reviewAuthorLine } from "../copy/review-author";
+
 // 024 EARS-28, EARS-29 — the staff screens' RU copy. The setting and condition
 // vocabularies are keyed by the `@ds/schemas` key types, so a key added to the
 // catalog without words here fails the typecheck instead of rendering a slug.
@@ -789,6 +791,32 @@ export const STRUCTURE_COPY = {
 } as const;
 
 /** 024 EARS-23 / EARS-28 — the doctors' feedback on the lesson's partner steps. */
+/** 023 EARS-19 — the moderation of the graduate reviews. */
+export const REVIEW_COPY = {
+  heading: "Отзывы выпускников",
+  hint: "Отзывы, которые ждут проверки, давние сверху. После публикации отзыв виден всем на странице школы: рядом стоят специальность и город врача, имени нет.",
+  total: (n: number) => `Ждут проверки: ${n}`,
+  at: (iso: string) => moscowDateTime(iso),
+  stars: (n: number) => `Оценка: ${n} из 5`,
+  author: (specialty: string | null, city: string | null) =>
+    `Подпись на странице: ${reviewAuthorLine(specialty, city)}`,
+  publish: "Опубликовать",
+  reject: "Не публиковать",
+  published: "Отзыв опубликован.",
+  rejected: "Отзыв не опубликован. Врач может изменить его и отправить снова.",
+  stale:
+    "Врач изменил отзыв, пока вы его читали. Решение не сохранено: прочитайте новый текст.",
+  decided: "Этот отзыв уже проверил другой сотрудник. Список обновлён.",
+  failed: "Не удалось сохранить решение. Попробуйте ещё раз.",
+  empty: "Все отзывы проверены",
+  emptyHint: "Новый отзыв появится здесь, когда его отправит врач, прошедший курс.",
+  loadFailed: "Не удалось загрузить отзывы",
+  pages: "Страницы отзывов",
+  previous: "Назад",
+  next: "Вперёд",
+  page: (n: number) => `Страница ${n}`,
+} as const;
+
 export const FEEDBACK_COPY = {
   heading: "Отзывы врачей",
   hint: "Отзывы о партнёрских материалах урока, новые сверху. Имена врачей не показываются.",

@@ -6,6 +6,8 @@ import type {
   LearningStatusReason,
 } from "@ds/schemas";
 
+import { reviewAuthorLine } from "../copy/review-author";
+
 // 024 EARS-14…18, EARS-26 — the RU copy of the doctor's course path and step
 // screens. Every count, duration, date and threshold is built from the read;
 // no text names money, who pays or «проект».
@@ -764,8 +766,7 @@ export const SCHOOL_UI_COPY = {
     failed: "Не удалось загрузить отзывы. Остальная страница работает.",
     retry: "Повторить",
     /** The author line: what the profile holds, never the name. */
-    author: (specialty: string | null, city: string | null) =>
-      [specialty, city].filter(Boolean).join(", ") || "врач",
+    author: reviewAuthorLine,
     own: {
       heading: "Ваш отзыв о курсе",
       course: "О каком курсе",

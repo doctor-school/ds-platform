@@ -14,6 +14,8 @@ import type {
   LearningModuleAdmin,
   LearningEarnedProgress,
   LearningPreset,
+  LearningReviewAdmin,
+  LearningReviewList,
   LearningRuleChangePreview,
   LearningSchoolAdmin,
   LearningSchoolAdminDetail,
@@ -97,6 +99,11 @@ export interface LearningAdminTransport {
     body: UpdateLearningModuleRequest,
     version: number,
   ): Promise<LearningModuleAdmin>;
+  /** 023 EARS-19 — `GET …/reviews`: one page of the pending reviews, without the doctors. */
+  reviews(page: number): Promise<LearningReviewList>;
+  /** 023 EARS-19 — `POST …/reviews/{id}/publish` · `…/reject`, under the review's version. */
+  publishReview(reviewId: string, version: number): Promise<LearningReviewAdmin>;
+  rejectReview(reviewId: string, version: number): Promise<LearningReviewAdmin>;
   // ── 024 ──────────────────────────────────────────────────────────────────
   /** `GET /v1/admin/learning/courses/{id}` — modules → lessons (no steps). */
   course(courseId: string): Promise<LearningCourseComposition>;

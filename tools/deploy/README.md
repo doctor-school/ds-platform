@@ -1499,7 +1499,7 @@ deploy's (spec §5): the step does not go red for the cut alone. The Deployment
 record names the cut's own result, so that SHA is recorded `release (untagged)`,
 never under another SHA's newest tag. Consequence: the live SHA is **no rollback
 target** (rollback picks among the latest 3 `release-*` Releases) until the next
-release cuts. Follow-up: open or append Issue #3656 with the request id — that id
+release cuts. Record the request id in an Issue — it
 is what GitHub Support needs to explain a refusal. Legitimate no-cut decisions
 (empty range, behind/diverged, redeploy) print no annotation.
 

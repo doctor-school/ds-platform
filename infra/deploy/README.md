@@ -548,8 +548,8 @@ preflight`) and the break-glass `pnpm deploy:prod` pre-flight resolve the manife
 
 ## Release (`deploy-prod.yml`; break-glass `pnpm deploy:prod`)
 
-A production release is one Actions `deploy-prod.yml` run, dispatched on the
-owner's word; its rollback mode rolls a broken release off. The workflow runs the
+A production release is one Actions `deploy-prod.yml` run, dispatched by the
+`auto-deploy.yml` trigger, or on the owner's word while `AUTO_DEPLOY` is off; its rollback mode rolls a broken release off. The workflow runs the
 gates, then `ssh deploy@<api-prod> "release prod <sha>"`: the prod release driver
 (`infra/deploy/bin/release-driver`) runs `tools/deploy/prod.mjs --local` on
 ds-api-prod from the released SHA's tree — the box steps 5–8 + 10 below, with

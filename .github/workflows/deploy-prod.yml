@@ -1,6 +1,7 @@
 name: Deploy prod
 
-# The production release, run from Actions on the owner's word in chat (#3158; spec
+# The production release, dispatched by auto-deploy.yml, or on the owner's word in chat
+# while AUTO_DEPLOY is off (#3158; spec
 # apps/docs/content/specs/tech/2026-10-16-release-pipeline-off-workstation-en.md
 # §3 item 3, §4, §5 «Prod release driver.», §8 step (e)).
 #

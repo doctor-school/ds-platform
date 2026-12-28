@@ -104,18 +104,25 @@ function standaloneSignInGate(origin) {
  * `productionGate`); without one, production is refused outright. Returns
  * every step's timed response and, when all succeeded, the session `Cookie`
  * header (`cookie`); `cookie` is null at the first refused step. A production
- * URL the run is not confirmed for throws before it is requested.
+ * URL the run is not confirmed for throws before it is requested. `send` replaces
+ * the transport: `room-polls` adds the credentials of the stage edge with it.
  */
 export async function hostSignIn(
   origin,
-  { email, password, headers, allowTarget = standaloneSignInGate(origin) },
+  {
+    email,
+    password,
+    headers,
+    allowTarget = standaloneSignInGate(origin),
+    send = timedFetch,
+  },
 ) {
   const transport = signInTransport(origin);
   const hostOrigin = new URL(reqEnv("LOADTEST_SIGN_IN_HOST_ORIGIN")).origin;
   const steps = [];
   const step = async (what, url, opts) => {
     allowTarget(url, what);
-    const res = await timedFetch(url, opts);
+    const res = await send(url, opts);
     steps.push(res);
     return res;
   };

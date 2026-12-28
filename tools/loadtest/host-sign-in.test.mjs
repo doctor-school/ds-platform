@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import test from "node:test";
 import { hostSignIn, signInTransport } from "./host-sign-in.mjs";
+import { timedFetch } from "./lib.mjs";
 import { assertRoomFanoutAllowed } from "./room-fanout.mjs";
+import { stubTransport } from "./stub-transport.mjs";
 
 const API = "http://api.stand.test";
 const STOREFRONT = "http://doctor.stand.test";
@@ -19,12 +22,11 @@ function reply(status, { json, location, cookies = [] } = {}) {
 }
 
 /**
- * Run `fn` with a scripted `fetch` and exactly the given `LOADTEST_*` env (any
+ * Run `fn` with a scripted transport and exactly the given `LOADTEST_*` env (any
  * other `LOADTEST_*` value of the shell is cleared); restore both after.
  */
 async function withStand(env, route, fn) {
   const calls = [];
-  const savedFetch = globalThis.fetch;
   const savedEnv = {};
   for (const k of Object.keys(process.env)) {
     if (k.startsWith("LOADTEST_")) {
@@ -37,21 +39,21 @@ async function withStand(env, route, fn) {
     if (env[k] === undefined) delete process.env[k];
     else process.env[k] = env[k];
   }
-  globalThis.fetch = async (url, init = {}) => {
+  const restoreTransport = stubTransport((url, init) => {
     const call = {
-      url: String(url),
+      url,
       method: init.method ?? "GET",
       headers: init.headers ?? {},
     };
     calls.push(call);
     return route(call);
-  };
+  });
   try {
     return { result: await fn(), calls };
   } catch (error) {
     return { error, calls };
   } finally {
-    globalThis.fetch = savedFetch;
+    restoreTransport();
     for (const [k, v] of Object.entries(savedEnv)) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
@@ -380,4 +382,34 @@ test("hostSignIn (internal transport): transaction and redeem on the internal cr
   assert.equal(calls[0].headers.authorization, "Bearer internal-1");
   assert.equal(calls.at(-1).url, `${API}/v1/internal/oidc/redeem`);
   assert.ok(calls.every((c) => !c.url.startsWith(STOREFRONT)));
+});
+
+test("a storefront navigation reaches the server as one: the door refuses fetch's own mode", async () => {
+  // What `isTopLevelNavigation` of packages/auth-flow reads, on a real socket.
+  const server = http.createServer((req, res) => {
+    const navigation =
+      req.headers["sec-fetch-mode"] === "navigate" &&
+      req.headers["sec-fetch-dest"] === "document";
+    res.writeHead(navigation ? 303 : 204, {
+      ...(navigation ? { location: "http://127.0.0.1:1/authorize" } : {}),
+      "set-cookie": ["tx=1; Path=/", "gate=2; Path=/"],
+    });
+    res.end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    const door = await timedFetch(
+      `http://127.0.0.1:${server.address().port}/login`,
+      {
+        headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },
+        redirect: "manual",
+      },
+    );
+    assert.equal(door.status, 303);
+    assert.equal(door.headers.get("location"), "http://127.0.0.1:1/authorize");
+    assert.equal(door.headers.getSetCookie().length, 2);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });

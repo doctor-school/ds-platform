@@ -66,9 +66,17 @@ export async function loginCookie(origin, email, password, allowTarget) {
   return cookie;
 }
 
-/** Read the gate-scoped room grant through the authenticated BFF session. */
-export async function fetchRoomGrant(origin, eventId, cookie) {
-  return timedFetch(`${origin}/v1/events/${encodeURIComponent(eventId)}/room`, {
+/**
+ * Read the gate-scoped room grant through the authenticated BFF session. Here and
+ * below `send` is the transport, `timedFetch` unless a scenario brings its own.
+ */
+export async function fetchRoomGrant(
+  origin,
+  eventId,
+  cookie,
+  send = timedFetch,
+) {
+  return send(`${origin}/v1/events/${encodeURIComponent(eventId)}/room`, {
     headers: roomSessionHeaders(cookie, { accept: "application/json" }),
   });
 }
@@ -78,8 +86,13 @@ export async function fetchRoomGrant(origin, eventId, cookie) {
  * A `published` or `live` event accepts this; any other state is a pointed fixture
  * error rather than a direct database write or a parallel roster seam.
  */
-export async function ensureRoomRegistration(origin, eventId, cookie) {
-  return timedFetch(
+export async function ensureRoomRegistration(
+  origin,
+  eventId,
+  cookie,
+  send = timedFetch,
+) {
+  return send(
     `${origin}/v1/events/${encodeURIComponent(eventId)}/registration`,
     {
       method: "POST",
@@ -89,14 +102,16 @@ export async function ensureRoomRegistration(origin, eventId, cookie) {
 }
 
 /** Append one real, gated heartbeat. */
-export async function postRoomHeartbeat(origin, eventId, cookie) {
-  return timedFetch(
-    `${origin}/v1/events/${encodeURIComponent(eventId)}/heartbeat`,
-    {
-      method: "POST",
-      headers: roomSessionHeaders(cookie, { accept: "application/json" }),
-    },
-  );
+export async function postRoomHeartbeat(
+  origin,
+  eventId,
+  cookie,
+  send = timedFetch,
+) {
+  return send(`${origin}/v1/events/${encodeURIComponent(eventId)}/heartbeat`, {
+    method: "POST",
+    headers: roomSessionHeaders(cookie, { accept: "application/json" }),
+  });
 }
 
 /** Publish one real chat message through the server-mediated command. */
@@ -141,9 +156,20 @@ export function publicationPassesReceiveCursor(
  * Minimal Centrifugo JSON-protocol connection used by both room tools. The room
  * token server-subscribes the connection, so this client needs only connect,
  * publications, history, and ping/pong; it never carries client publish rights.
+ * With `onPublication` each publication goes there and none is kept for
+ * `waitForPublication`: a full room receives too many to keep.
  */
 export class CentrifugoRoomConnection {
-  constructor({ url, token, channel, timeoutMs = 10_000 }) {
+  constructor({
+    url,
+    token,
+    channel,
+    timeoutMs = 10_000,
+    onPublication = null,
+    onClose = null,
+  }) {
+    this.onPublication = onPublication;
+    this.onClose = onClose;
     this.url = url;
     this.token = token;
     this.channel = channel;
@@ -341,6 +367,10 @@ export class CentrifugoRoomConnection {
   }
 
   #recordPublication(channel, publication) {
+    if (this.onPublication) {
+      this.onPublication(channel, publication.data);
+      return;
+    }
     const record = {
       channel,
       data: publication.data,
@@ -369,6 +399,7 @@ export class CentrifugoRoomConnection {
   #onClose() {
     this.closed = true;
     this.#rejectAll(new Error("Centrifugo websocket closed"));
+    this.onClose?.();
   }
 
   #rejectAll(error) {

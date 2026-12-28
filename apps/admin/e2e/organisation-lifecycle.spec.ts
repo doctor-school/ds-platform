@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { signInAsAdmin } from "@ds/e2e/admin-events";
 
+import { DETAIL, status, toggle } from "./support/organisation-registry";
 import {
   expectNoRawCode,
   pageState as state,
@@ -28,14 +29,6 @@ import {
  * `E2E_SHOT_DIR` opts into the captures the PR body cites; unset, the spec
  * still asserts.
  */
-const DETAIL = /\/organisations\/[0-9a-f-]{36}$/;
-
-/** The input is `sr-only` behind its painted box: the label is the click target. */
-const toggle = (box: Locator) =>
-  box.locator("xpath=ancestor::label[1]").click();
-
-const status = (page: Page) => page.getByTestId("organisation-status");
-
 async function createDraft(page: Page, title: string): Promise<string> {
   await page.goto("/organisations/create");
   await page.getByTestId("organisation-title").fill(title);

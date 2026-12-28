@@ -1,6 +1,19 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signInAsAdmin } from "@ds/e2e/admin-events";
 
+import {
+  answered,
+  chip,
+  DETAIL,
+  enter,
+  hint,
+  matches,
+  search,
+  SIMILAR,
+  table,
+  title,
+  total,
+} from "./support/organisation-registry";
 import { expectNoRawCode, pageState, watchConsole } from "./support/page-state";
 import {
   client,
@@ -17,9 +30,6 @@ import {
  * (`DATABASE_URL`). The axe half (V-10) is `e2e/a11y/a11y-axe.e2e.spec.ts`; the
  * whole registry journey is V-8 (#3496).
  */
-const DETAIL = /\/organisations\/[0-9a-f-]{36}$/;
-const SIMILAR = "**/v1/admin/organisations/similar?*";
-
 interface Seed {
   title: string;
   status?: "draft" | "published" | "retired";
@@ -63,33 +73,7 @@ async function seed(ledger: SeedLedger, rows: Seed[]): Promise<string[]> {
   }
 }
 
-const table = (page: Page) => page.getByTestId("organisations-table");
-const total = (page: Page) => page.getByTestId("organisations-total");
-const search = (page: Page) => page.getByRole("searchbox", { name: "Поиск" });
-const chip = (page: Page, label: string) =>
-  page
-    .getByTestId("organisations-filters")
-    .getByRole("button", { name: `Убрать фильтр: ${label}` });
-const hint = (page: Page) => page.getByTestId("organisation-duplicate-hint");
-const matches = (page: Page) =>
-  page.getByTestId("organisation-duplicate-match");
-const title = (page: Page) => page.getByTestId("organisation-title");
 const website = (page: Page) => page.getByTestId("organisation-website-url");
-
-/** Fill a field and leave it, as an operator moving on does. */
-async function enter(
-  field: ReturnType<typeof title>,
-  value: string,
-): Promise<void> {
-  await field.fill(value);
-  await field.press("Tab");
-}
-
-/** The look-alike read of the last entered value has been answered. */
-async function answered(page: Page, act: () => Promise<void>): Promise<number> {
-  const [response] = await Promise.all([page.waitForResponse(SIMILAR), act()]);
-  return response.status();
-}
 
 async function openCreate(page: Page): Promise<void> {
   await page.goto("/organisations/create");

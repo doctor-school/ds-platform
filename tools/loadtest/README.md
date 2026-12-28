@@ -1,12 +1,14 @@
 # Load-test harness (`tools/loadtest/`)
 
-Two related webinar-room tools live here: the #873 capacity/load campaign and
-the #1139 low-N behavioral verifier. **The behavioral verifier targets the local
-dev stand only. The capacity scenarios run against the dev stand by default;
-production is targeted only in the owner-approved run window of #873 phase 2**,
-and even then only through the explicit per-scenario confirmations below.
-Nothing here runs against production on its own, and `stage.doctor.school` is
-never a target (the tripwire treats it as production).
+Three related webinar-room tools live here: the #873 capacity/load campaign, the
+#1139 low-N behavioral verifier, and `room-polls`, the load test of 052 EARS-14.
+**The behavioral verifier targets the local dev stand only. The capacity scenarios
+run against the dev stand by default; production is targeted only in the
+owner-approved run window of #873 phase 2**, and even then only through the explicit
+per-scenario confirmations below. Nothing here runs against production on its own.
+`stage.doctor.school` is no target either (the tripwire treats it as production),
+with one exception: `room-polls` may run on the one pull-request slot the operator
+names («Polls in a full room»).
 
 ## Runner: pure-Node (chosen) vs k6 (rejected)
 
@@ -124,6 +126,9 @@ used.
   fresh join/age-out timing, chat reconnect/history continuity, and an intentional
   failed-heartbeat diagnostic. It is a deterministic Stage-B artifact generator,
   **not** a capacity test and **not** a CI test; it hard-refuses production.
+- **`loadtest:room-polls`** — 052 EARS-14: a full live room votes in a poll at once,
+  with the live channel and without it. Runs on a dev stand or on one named
+  pull-request slot, never on production («Polls in a full room»).
 - **`loadtest:provision` / `loadtest:cleanup`** — synthetic-account lifecycle,
   direct against Zitadel v2 (never the bot-gated BFF register). Accounts are born
   **verified** (`email.isVerified`) so **no email/SMS is ever dispatched** for
@@ -200,6 +205,149 @@ door and the sign-in host (`LOADTEST_STOREFRONT_ORIGIN`,
 and the storefront callback a sign-in follows before each is requested
 («Production tripwires»).
 
+### Polls in a full room (`loadtest:room-polls`, 052 EARS-14)
+
+What it does: signs the provisioned accounts in and registers them, brings them into
+the room, and lets a member of staff open a poll. Every viewer votes at a random
+moment of 10 seconds, one in ten throws the first answer away and repeats the vote
+under the same `Idempotency-Key`, staff close the poll. Then it compares the accepted
+answers with the staff view and with each viewer's own vote read back.
+
+A viewer (`room-poll-viewer.mjs`) behaves as `packages/room` does and takes the
+rules — which news wins, what needs a read, after which delay — from the room's own
+`room-poll-model.ts`. The only difference: the second heartbeat of a viewer comes at a
+moment of its own, so that the beats are spread as in a room people entered over time.
+
+**The two runs.**
+
+| Run             | Command                                                                                                          | The poll must be on the screen           |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| live channel    | `pnpm loadtest:room-polls`                                                                                       | within 2 s for 95% of viewers            |
+| channel stopped | `pnpm loadtest:room-polls --channel-stopped=<time>`, the time Centrifugo was stopped, one heartbeat interval ago | within one heartbeat interval, everybody |
+
+In both: votes and heartbeats answered within 1 s for 95%, no heartbeat refused, every
+vote stored once as it was sent, one set of final percents. The limits stand in
+`room-polls-verdict.mjs`; they are those of EARS-14 and are not lowered.
+
+**The result** is a report on stdout and a JSON file in `tools/loadtest/reports/`
+(gitignored; `LOADTEST_REPORT` names another path), both without account names or
+secrets. Exit code: `0` every check passed, `1` a check failed, `2` the run could not
+start, `3` a refused target or a crash. Three lines tell a slow server from a slow
+generator:
+
+- _bare round trip_ — `GET /v1/health` during the measured part, over an open and over
+  a new connection. A viewer's request pays for a new connection when its last one has
+  been idle for 4 s, so the measured times are never better than a browser's;
+- _generator_ — the delay of its event loop and its CPU share. «THE GENERATOR WAS BUSY»
+  means the times include the generator's own delay: repeat the run from a stronger
+  machine.
+
+With fewer than 1,000 viewers a run says that it is a trial and proves nothing for
+EARS-14.
+
+| Env var                                                    | Meaning                                                                                                                 |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `LOADTEST_ROOM_POLLS_SLOT`                                 | the one slot of the run, exactly `pr-<N>`; unset ⇒ a dev stand                                                          |
+| `LOADTEST_VUS`                                             | viewers (default `1000`); provision a few accounts more, a spare one replaces a refused one                             |
+| `LOADTEST_SIGNINS_PER_MINUTE`                              | pace of the sign-ins (default `120`)                                                                                    |
+| `LOADTEST_ENTRIES_PER_SECOND`                              | pace of the entry into the room (default `25`)                                                                          |
+| `LOADTEST_STAFF_EMAIL`, `LOADTEST_STAFF_PASSWORD`          | a `platform_admin` or `broadcast_director` account with an enrolled second factor                                       |
+| `LOADTEST_STAFF_TOTP_SECRET` or `LOADTEST_STAFF_TOTP_CODE` | its secret, or one current six-digit code: staff sign in first, right after the start                                   |
+| `LOADTEST_STAGE_GATE_USER`, `LOADTEST_STAGE_GATE_PASSWORD` | the basic-auth pair of the stage edge (user `stage` by default); sent to the slot's own hosts only, never to the IdP    |
+| `LOADTEST_SESSIONS`                                        | where the sessions are kept for the next run (default `tools/loadtest/.room-polls-sessions.json`, gitignored, mode 600) |
+
+**The permission for a slot** (`room-polls-gate.mjs`). `LOADTEST_ROOM_POLLS_SLOT=pr-<N>`
+admits `https`/`wss` on the five hosts of that slot (`slotHostnames` of
+`tools/staging/slot.mjs`) and on the shared identity host `id.stage.doctor.school`; the
+sign-in host is one of the slot's own five. Everything else is refused before a request
+goes out: `main`, another slot, any other stage or production name, a trailing dot, an IP
+literal, another port, and every URL that comes from a server answer. No redirect of an
+API call is followed. No other scenario reads the variable.
+
+#### On a slot: the steps
+
+The generator runs on another machine than the slot, and no `stage-suite` runs on the box.
+
+1. **The slot.** `pnpm stage:slot up pr-<N> --ref <40-char sha>`
+   (`tools/staging/README.md`). `ROOM_POLLS_ENABLED=true` must stand in the box's
+   `stage.env`. The report takes the commit from the slot's `/v1/health`.
+2. **The target**, in the shell of the run:
+
+   ```sh
+   ulimit -n 8192   # 1,000 viewers hold about 2,000 connections
+   S=pr-<N>; B=stage.doctor.school
+   export LOADTEST_ROOM_POLLS_SLOT=$S
+   export LOADTEST_API_ORIGIN=https://api-$S.$B
+   export LOADTEST_STOREFRONT_ORIGIN=https://doctor-$S.$B
+   export LOADTEST_SIGN_IN_HOST_ORIGIN=https://login-$S.$B
+   export LOADTEST_STAGE_GATE_PASSWORD="$STAGE_BASIC_AUTH_PASS"
+   export LOADTEST_EVENT_ID=golden-event-live-academy
+   ```
+
+   The storefront is required: `/v1/internal/*` answers `404` on every slot host.
+   The event must be live and have no open poll. `golden-event-live-academy` has none;
+   `golden-event-live` is seeded with an open one, and the script then stops.
+
+3. **The accounts**, in the identity provider all slots share:
+
+   ```sh
+   export LOADTEST_IDP_ISSUER=https://id.$B
+   export LOADTEST_IDP_SERVICE_TOKEN=…   # IDP_SERVICE_TOKEN of the box's stage.env
+   export LOADTEST_IDP_PROJECT_ID=…      # IDP_PROJECT_ID of the same file
+   LOADTEST_USERS=1020 pnpm loadtest:provision
+   ```
+
+   They are created one after another, about a second each on a dev stand, so 1,020 take
+   some 17 minutes; both runs use the same ones. Provisioning and cleanup need no permission
+   for a slot: they have no target gate, they act on the IdP that `LOADTEST_IDP_ISSUER`
+   names and touch `@loadtest.invalid` accounts only, and the token is their only guard. So
+   check the issuer before the start: `id.doctor.school` there would be production.
+
+4. **The staff account.** The agent admin of the stand, `golden.admin.agent@example.test`:
+   `LOADTEST_STAFF_EMAIL`, `LOADTEST_STAFF_PASSWORD` (`DS_STAGE_AGENT_ADMIN_PASSWORD`) and
+   `LOADTEST_STAFF_TOTP_SECRET` (`DS_STAGE_AGENT_ADMIN_TOTP_SECRET`). Without the secret take
+   username, password and code from `pnpm stage:slot agent-admin-code --json` right before
+   each run and put the code into `LOADTEST_STAFF_TOTP_CODE`. A code works once; with the
+   secret the script waits for the next one itself.
+5. **First run:** `LOADTEST_VUS=20 pnpm loadtest:room-polls` as a trial, then
+   `pnpm loadtest:room-polls`.
+6. **Second run.** Stop Centrifugo of this slot, wait one heartbeat interval (60 s) and
+   start; the script refuses a shorter wait and a channel that still answers:
+
+   ```sh
+   ssh ds-stage-1 "sudo docker stop $S-centrifugo"
+   sleep 60
+   pnpm loadtest:room-polls --channel-stopped="$(ssh ds-stage-1 "sudo docker inspect -f '{{.State.FinishedAt}}' $S-centrifugo")"
+   ssh ds-stage-1 "sudo docker start $S-centrifugo"
+   ```
+
+7. **Cleanup.** `pnpm loadtest:cleanup` with the environment of step 3 deletes the accounts
+   and the saved sessions. `LOADTEST_CLEANUP_SWEEP=1` would delete the load-test accounts of
+   every other run on the shared IdP too. The votes, registrations and the closed polls stay
+   in the slot's own database and go with `pnpm stage:slot down pr-<N>`. The accounts also
+   appear in the user table of every other live slot, `main` included, because each API
+   copies the users of the shared IdP; after the cleanup those rows are deactivated.
+
+**Sign-in limits.** A slot already runs with `RATE_LIMIT_PER_IP_15MIN`,
+`RATE_LIMIT_PER_USER_15MIN` and `RATE_LIMIT_PER_ASN_1H` far above what a run needs
+(`infra/deploy/compose/slot/compose.yml`), so nothing is raised or put back. What stays low
+and has no setting: storefront entry, sign-in host entry and redeem, 1,200 each in 15
+minutes for one address («Rate limits» below). One sign-in takes one of each, so 1,000
+accounts fit once and not twice. That is why the sessions are kept: the second run signs
+nobody in. After a lost session file, wait 15 minutes. More than about 1,180 accounts from
+one address need `LOADTEST_SIGNINS_PER_MINUTE=75`. Poll reads and votes are limited per
+account only.
+
+#### On a dev stand
+
+The same without `LOADTEST_ROOM_POLLS_SLOT` and the stage gate, with the API and the doctor
+storefront started as in «Dev-stand smoke» below and 30 to 50 viewers. An API with the
+default limits refuses parallel sign-ins (20 in flight for one address): start it with the
+three `RATE_LIMIT_*` values of a slot, or lower the pace. Without
+`LOADTEST_STOREFRONT_ORIGIN` the sign-in needs `LOADTEST_INTERNAL_API_TOKEN` instead. The
+golden admin has no second factor on a new stand: sign in to the admin app once and keep the
+secret it shows. Centrifugo there is `ds-platform-dev-centrifugo-1`.
+
 ### Production tripwires (fail-closed)
 
 `lib.mjs` `isProdTarget` decides what counts as production, by name, and fails
@@ -244,6 +392,7 @@ to `1` exactly. One scenario's confirmation never unlocks another's gate:
 | `loadtest:room`        | `LOADTEST_ROOM_PROD_CONFIRMED=1`   | loads the live realtime path real doctors are on; its chat leg posts messages every participant of the room sees — so only in the window, only against the dedicated synthetic event                                         |
 | `loadtest:auth`        | `LOADTEST_SUPPRESSION_CONFIRMED=1` | register traffic dispatches real mail unless the api runs with `LOADTEST_SUPPRESS_SYNTHETIC=true` (the #1068 seam drops `LOADTEST_SYNTHETIC_DOMAIN` recipients before the relay); a single-source burst measures the limiter |
 | `loadtest:room:verify` | none — refuses production always   | a Stage-B artifact generator for the dev stand                                                                                                                                                                               |
+| `loadtest:room-polls`  | none — refuses production always   | `LOADTEST_ROOM_POLLS_SLOT=pr-<N>` admits that one slot's hosts and nothing else («Polls in a full room»)                                                                                                                     |
 | sign-in (auth, room)   | — (transport rule)                 | the internal transport is refused for a production target: `/v1/internal/*` is `404` there. A sign-in outside a scenario's gate refuses production outright                                                                  |
 
 `loadtest:browse` is read-only and ungated. `loadtest:provision` /

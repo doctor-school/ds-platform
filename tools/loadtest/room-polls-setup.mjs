@@ -197,9 +197,16 @@ export async function prepareViewers({
 /**
  * Signs a member of staff in as the admin app does, second factor included, and
  * returns `call(method, path, body)` for the admin API. `code()` gives the current
- * six digits.
+ * six digits; `nextCode()`, where the secret is known, waits for the next ones.
  */
-export async function signInStaff({ origin, send, email, password, code }) {
+export async function signInStaff({
+  origin,
+  send,
+  email,
+  password,
+  code,
+  nextCode = null,
+}) {
   const post = (path, body, cookie) =>
     send(`${origin}${path}`, {
       method: "POST",
@@ -223,12 +230,21 @@ export async function signInStaff({ origin, send, email, password, code }) {
       "the staff account has no second factor yet: sign in to the admin app once and enrol it",
     );
   const pending = cookiePairs(login.headers).get("__Host-ds_admin_pending");
-  const verified = await post(
-    "/v1/admin/auth/mfa/verify",
-    { code: code() },
-    `__Host-ds_admin_pending=${pending}`,
-  );
-  if (!verified.ok) throw refuse("the six-digit code", verified);
+  const verify = (digits) =>
+    post(
+      "/v1/admin/auth/mfa/verify",
+      { code: digits },
+      `__Host-ds_admin_pending=${pending}`,
+    );
+  let verified = await verify(code());
+  // The run before may have used this code: the server takes each once.
+  if (verified.status === 401 && nextCode)
+    verified = await verify(await nextCode());
+  if (!verified.ok)
+    throw refuse(
+      "the six-digit code (each works once, a new one comes every 30 s)",
+      verified,
+    );
   const minted = cookiePairs(verified.headers);
   const session = minted.get("__Host-ds_admin_session");
   const csrf = minted.get("__Host-ds_admin_csrf");

@@ -212,6 +212,42 @@ test("staff: password, code, then the session with its CSRF token on every comma
   );
 });
 
+test("staff: a code the run before has used is followed by the next one, once", async () => {
+  const codes = [];
+  const send = async (url, init) => {
+    const { code } = JSON.parse(init.body);
+    if (code) codes.push(code);
+    const ok = code !== "111111" && code !== "333333";
+    const headers = new globalThis.Headers();
+    for (const name of ["pending", "session", "csrf"])
+      headers.append("set-cookie", `__Host-ds_admin_${name}=x`);
+    return {
+      ok,
+      status: ok ? 200 : 401,
+      body: '{"state":"mfa_pending_challenge"}',
+      headers,
+    };
+  };
+  const signIn = (nextCode) =>
+    signInStaff({
+      origin: "http://x",
+      send,
+      email: "e",
+      password: "p",
+      code: () => "111111",
+      nextCode,
+    });
+  await signIn(async () => "222222");
+  assert.deepEqual(codes.splice(0), ["111111", "222222"]);
+  await assert.rejects(signIn(null), /six-digit code/);
+  assert.deepEqual(codes.splice(0), ["111111"]);
+  await assert.rejects(
+    signIn(async () => "333333"),
+    /six-digit code/,
+  );
+  assert.equal(codes.length, 2);
+});
+
 test("the second run needs the time the channel was stopped, one interval ago at least", () => {
   assert.deepEqual(parseFlags([]), { stoppedAt: null });
   // As `docker inspect` prints it, nanoseconds included; pnpm may pass its `--`.

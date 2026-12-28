@@ -69,6 +69,9 @@ const CHOICES = [0, 0, 0, 0, 1, 1, 1, 2, 2, 3];
 const GRACE_MS = 5_000;
 const PING_EVERY_MS = 500;
 
+/** A command of staff that failed in the measured part: a failed run. */
+class RunFailed extends Error {}
+
 /** One viewer in ten, and each of them with another choice than the one before. */
 const losesAnswer = (i) => i % 10 === Math.floor(i / 10) % 10;
 
@@ -84,9 +87,17 @@ const spreadText = (s) =>
 /** The six digits of the staff account: from its secret, or typed for this start. */
 function staffCode() {
   const secret = optEnv("LOADTEST_STAFF_TOTP_SECRET", "");
-  if (secret) return () => totpCode(secret);
-  const code = reqEnv("LOADTEST_STAFF_TOTP_CODE");
-  return () => code;
+  if (secret) {
+    const code = () => totpCode(secret);
+    const nextCode = async () => {
+      const used = code();
+      while (code() === used) await sleep(250);
+      return code();
+    };
+    return { code, nextCode };
+  }
+  const typed = reqEnv("LOADTEST_STAFF_TOTP_CODE");
+  return { code: () => typed };
 }
 
 /** The round trip of the lightest request, over an open and over a new connection. */
@@ -99,13 +110,21 @@ function createPinger({ url, send, allowTarget, gateHeaders }) {
       allowTarget(url, "a requested URL");
       const startedAt = performance.now();
       (url.startsWith("https:") ? https : http)
-        .get(url, { agent: false, headers: gateHeaders(url) }, (res) => {
-          res.resume();
-          res.on("end", () => {
-            fresh.push(performance.now() - startedAt);
-            done();
-          });
-        })
+        .get(
+          url,
+          {
+            agent: false,
+            headers: gateHeaders(url),
+            signal: AbortSignal.timeout(15_000),
+          },
+          (res) => {
+            res.resume();
+            res.on("end", () => {
+              fresh.push(performance.now() - startedAt);
+              done();
+            });
+          },
+        )
         .on("error", done);
     });
   const loop = (async () => {
@@ -193,7 +212,7 @@ async function main() {
     send,
     email: reqEnv("LOADTEST_STAFF_EMAIL"),
     password: reqEnv("LOADTEST_STAFF_PASSWORD"),
-    code: staffCode(),
+    ...staffCode(),
   });
 
   const accounts = {
@@ -351,18 +370,22 @@ async function main() {
     );
   console.log(`  ${count} viewers in the room`);
 
-  const command = async (path, body) => {
+  const command = async (path, body, Failure = RunFailed) => {
     const res = await staff("POST", `${pollsPath}${path}`, body);
     if (!res.ok)
-      throw new SetupError(
+      throw new Failure(
         `staff command ${path.split("/").pop() || "create"} → ${res.status || res.error} ${res.json?.code ?? ""}`,
       );
     return res;
   };
-  const { json: poll } = await command("", {
-    question: `Нагрузочный опрос ${startedAt.toISOString()}`,
-    options: ["Вариант 1", "Вариант 2", "Вариант 3", "Вариант 4"],
-  });
+  const { json: poll } = await command(
+    "",
+    {
+      question: `Нагрузочный опрос ${startedAt.toISOString()}`,
+      options: ["Вариант 1", "Вариант 2", "Вариант 3", "Вариант 4"],
+    },
+    SetupError,
+  );
 
   // --- the measured part --------------------------------------------------------
   let isOpen = false;
@@ -576,6 +599,10 @@ async function main() {
 
 if (invokedDirectly(import.meta.url)) {
   main().catch((err) => {
+    if (err instanceof RunFailed) {
+      console.error(`room-polls: VERDICT: FAIL — ${err.message}`);
+      process.exit(1);
+    }
     const setup = err instanceof SetupError;
     console.error(
       `room-polls: ${setup ? `NOT STARTED: ${err.message}` : err.stack || err.message}`,

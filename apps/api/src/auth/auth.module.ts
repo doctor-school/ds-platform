@@ -1,6 +1,5 @@
 import { Logger, Module } from "@nestjs/common";
-import { Redis } from "ioredis";
-import { REDIS_CLIENT_OPTIONS } from "../outside-call/redis-options.js";
+import { openRedisClient } from "../outside-call/redis-client.js";
 import { APP_PIPE } from "@nestjs/core";
 import { ScheduleModule } from "@nestjs/schedule";
 import { ZodValidationPipe } from "nestjs-zod";
@@ -81,11 +80,7 @@ import {
       useFactory: (): ReconcileStateStore => {
         const env = loadEnv();
         if (env.REDIS_URL) {
-          const redis = new Redis(env.REDIS_URL, REDIS_CLIENT_OPTIONS);
-          const logger = new Logger("ReconcileStateStore");
-          redis.on("error", (e: Error) =>
-            logger.error(`redis connection error: ${e.message}`),
-          );
+          const redis = openRedisClient(env.REDIS_URL, "ReconcileStateStore");
           return new RedisReconcileStateStore(redis);
         }
         return new InMemoryReconcileStateStore();
@@ -121,11 +116,7 @@ import {
       useFactory: (): LoginHandoffStore => {
         const env = loadEnv();
         if (env.REDIS_URL) {
-          const redis = new Redis(env.REDIS_URL, REDIS_CLIENT_OPTIONS);
-          const logger = new Logger("LoginHandoffStore");
-          redis.on("error", (e: Error) =>
-            logger.error(`redis connection error: ${e.message}`),
-          );
+          const redis = openRedisClient(env.REDIS_URL, "LoginHandoffStore");
           return new RedisLoginHandoffStore(
             redis as unknown as HandoffRedisLike,
           );

@@ -3,6 +3,8 @@ import type { Socket } from "node:net";
 
 import { Logger, type INestApplication } from "@nestjs/common";
 
+import { closeRedisClients } from "./outside-call/redis-client.js";
+
 /**
  * The api's stop (#5030).
  *
@@ -15,7 +17,8 @@ import { Logger, type INestApplication } from "@nestjs/common";
  * either held the process until Docker killed it after 10 s.
  *
  * So the HTTP side drains first, with the whole application still working, and
- * only then is the application closed.
+ * only then is the application closed, its Redis connections last. Nothing exits the
+ * process: it ends by itself once no work is left.
  */
 
 /** A connection accepted just before the signal may still send its request. */
@@ -79,7 +82,13 @@ export function prepareApiStop(
   };
 
   let stopping: Promise<void> | undefined;
-  return () => (stopping ??= drain().then(() => app.close()));
+  const run = async (): Promise<void> => {
+    await drain();
+    await app.close();
+    // Last: a module that is closing may still use them.
+    await closeRedisClients();
+  };
+  return () => (stopping ??= run());
 }
 
 function closeAfterAnswer(res: ServerResponse): void {

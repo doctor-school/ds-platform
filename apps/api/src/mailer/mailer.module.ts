@@ -1,14 +1,12 @@
 import {
   Inject,
-  Logger,
   Module,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from "@nestjs/common";
-import { Redis } from "ioredis";
 import type { DrizzleHandle } from "@ds/db";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { REDIS_CLIENT_OPTIONS } from "../outside-call/redis-options.js";
+import { openRedisClient } from "../outside-call/redis-client.js";
 import { loadEnv, type ApiEnv } from "../config/env.schema.js";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.tokens.js";
 import {
@@ -193,11 +191,7 @@ function resolveRealTransport(env: ApiEnv): SmtpTransportConfig | undefined {
         const env = loadEnv();
         const pepper = resolvePepper();
         if (env.REDIS_URL) {
-          const redis = new Redis(env.REDIS_URL, REDIS_CLIENT_OPTIONS);
-          const logger = new Logger("RegisterNoticeThrottle");
-          redis.on("error", (e: Error) =>
-            logger.error(`redis connection error: ${e.message}`),
-          );
+          const redis = openRedisClient(env.REDIS_URL, "RegisterNoticeThrottle");
           return new RedisRegisterNoticeThrottle(
             redis as unknown as ThrottleRedisLike,
             pepper,

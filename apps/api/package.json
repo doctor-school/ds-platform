@@ -26,7 +26,7 @@
     "break-glass:remove-mfa": "tsx scripts/break-glass-remove-mfa.ts",
     "superadmin": "tsx src/staff-access/superadmin-main.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc7 --noEmit",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "drizzle:generate": "drizzle-kit generate --config ../../packages/db/drizzle.config.ts",
     "drizzle:migrate": "pnpm -w run dev:snapshot pre-mig-auto && node ../../packages/db/scripts/migrate.mjs",

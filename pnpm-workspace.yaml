@@ -2,6 +2,7 @@ packages:
   - "apps/*"
   - "packages/*"
   - "tools/reviewer-agent"
+  - "tools/typecheck"
   - "tools/lint/eslint-rules"
   - "tools/lint/guard-tests"
   - "infra/dev-stand/sms-aero-adapter"

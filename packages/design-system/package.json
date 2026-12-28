@@ -57,7 +57,7 @@
   },
   "scripts": {
     "build": "node ./style-dictionary.config.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc7 --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",
     "test": "vitest run",
     "lint": "eslint ."
   },

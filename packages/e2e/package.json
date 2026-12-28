@@ -40,7 +40,7 @@
   "scripts": {
     "check:host-tags": "tsx bin/check-host-tags.ts",
     "bddgen": "pnpm run check:host-tags && bddgen",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc7 --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",
     "test": "vitest run",
     "pretest:e2e": "pnpm exec turbo run build --filter=@ds/e2e...",
     "test:e2e": "pnpm run bddgen && playwright test",

@@ -52,6 +52,11 @@
       ]
     },
     "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tools/typecheck/package.json",
+        "$TURBO_ROOT$/tools/typecheck/tsc7.mjs"
+      ],
       "dependsOn": ["^build"],
       "outputs": []
     }

@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start -p 3002",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc7 --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",
     "test:e2e:ci": "playwright test --config=playwright.ci.config.ts"
   },
   "dependencies": {

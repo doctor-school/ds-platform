@@ -115,6 +115,21 @@ describe("052 the beat of live results", () => {
     expect(sent()).toEqual(["a", "b", "a", "b"]);
   });
 
+  it("052 EARS-9: a failed read of the closings is logged and lets no beat start beside a publication still under way", async () => {
+    const logged = vi.spyOn(Logger.prototype, "warn").mockReturnValue();
+    openPolls.mockResolvedValue([open("a")]);
+    closedInHiddenEvents.mockRejectedValueOnce(new Error("no connection"));
+    const { answer, release } = held<void>();
+    publishPollResults.mockReturnValueOnce(answer);
+    live.start();
+    await vi.advanceTimersByTimeAsync(BEAT_MS + 1_000);
+    expect(sent()).toEqual(["a"]);
+    release();
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    expect(logged).toHaveBeenCalledOnce();
+    expect(sent()).toEqual(["a", "a"]);
+  });
+
   it("052 EARS-9: a publication starts only while it can end before the next beat may begin", async () => {
     const logged = vi.spyOn(Logger.prototype, "warn").mockReturnValue();
     const { answer, release } =

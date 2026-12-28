@@ -150,8 +150,9 @@ export class EventPollLiveResults implements OnModuleDestroy {
     const open = await this.repo.openPolls();
     if (open.length > 0) this.watchClosings();
     const now = new Date();
-    // Side by side: a room whose message hangs holds back no other.
-    await Promise.all([
+    // Side by side: a room whose message hangs holds back no other. The beat ends
+    // with the last of them, also when one part fails, so no other starts beside it.
+    const parts = await Promise.allSettled([
       ...open
         // Past its deadline it is closed, and its closing is settled elsewhere.
         .filter(
@@ -164,6 +165,7 @@ export class EventPollLiveResults implements OnModuleDestroy {
       now.getTime() < this.closingsUntil &&
         this.followClosings(now, mayStillSend),
     ]);
+    for (const part of parts) if (part.status === "rejected") throw part.reason;
   }
 
   /**

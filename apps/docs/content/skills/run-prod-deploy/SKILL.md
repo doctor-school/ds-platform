@@ -11,7 +11,7 @@ mode: inline
 
 **Every green `main` ships by itself.** While the repository variable `AUTO_DEPLOY` is `on` (since 2026-12-14), `auto-deploy.yml` dispatches `deploy-prod.yml` for the current release candidate. Readiness is decided at merge (Mode (a), Stage-B, `Release-requires`): not ready → not merged; merged → nothing more to do. You act when a release was refused, failed or rolled back, the owner asks, production is broken, or the switch is off. The agent does every step; the owner runs nothing.
 
-How it works inside: `tools/deploy/README.md` (tooling), `infra/deploy/README.md` (boxes), [release-cycle spec](../../specs/tech/2026-07-15-release-cycle-context-freshness-design-en.md) §10 («spec»: policy), [release-pipeline spec](../../specs/tech/2026-10-16-release-pipeline-off-workstation-en.md) («tech spec»).
+How it works inside: `tools/deploy/README.md` (tooling), `infra/deploy/README.md` (boxes), [release-cycle spec](../../specs/tech/2026-07-15-release-cycle-context-freshness-design-en.md) §10 («spec»: policy), [release-pipeline spec](../../specs/tech/2026-10-16-release-pipeline-off-workstation-en.md).
 
 ## Is a merged change live, and if not, why
 
@@ -76,7 +76,7 @@ Every pre-flight checks items 3, 4, 6, 7, 8, 11 and the recorded images. Go thro
 6. **Target on `main`.** A full 40-hex SHA contained in `main`.
 7. **No live broadcast (эфир gate).** `pnpm deploy:check-live`: `CLEAR` proceeds; `LIVE:` or `UNKNOWN` **holds whatever the content**. Wait for its end or the maintenance window (02:00–06:00 MSK), then release it again. Urgent anyway → break-glass `--allow-live-broadcast` (§5), on the owner's explicit go.
 8. **Release gate clear** (spec §10.10). Each of these holds, and so does one that cannot be read. Report a hold with the SHA, the gate and the evidence. `--release-gate-exempt "<reason>"` exists only on break-glass, for a gate that cannot be closed yet, on the **owner's explicit go**; never for a satisfied one.
-   - an OPEN `release-blocker` Issue (`gh issue list --label release-blocker --state open`). Reassess it each time. It needs an evidenced hazard to ANY deployment and an exit condition (repo-conventions → `release-blocker`); deferred work or a CI flake does not qualify. Remove an obsolete label with an evidence comment, keep the remaining work OPEN;
+   - an OPEN `release-blocker` Issue (`gh issue list --label release-blocker --state open`). Reassess it each time. It needs an evidenced hazard to ANY deployment and an exit condition (repo-conventions → `release-blocker`); deferred work, a CI flake or a failed test-email wait does not qualify. Remove an obsolete label with an evidence comment, keep the remaining work OPEN;
    - an OPEN Issue named by `Release-requires: #N, #M` in a PR of the range. Finish it, never close it just to pass. A post-release check is never a prerequisite of its own release;
    - an OPEN batched Stage-B gate of a PR in the range. The gate reads the Issue's **state, not its comments**: the owner's GO is recorded there → **close the gate Issue, then release it again**. No GO → it holds.
 9. **Session-invalidating changes announced.** A change that signs everybody out ships in a quiet window, with the owner's ack recorded on its PR. The release follows the merge by itself: time the merge, or hold it with `Release-requires`.
@@ -96,7 +96,7 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
 ```
 
 - **`owner_quote`** goes into the Deployment record; empty is refused. The owner gave a word → that word. Switch on and no word → the reason in plain words (the fix PR, or the held or failed run) and `release-cycle spec §10.12`; never words the owner did not say. Never copy the trigger's own quote («continuous deployment — …»): the run then counts as automatic and clears no hold.
-- Run it as **its own statement**, never piped: `| tee` hides a failure. Releases run one at a time.
+- Run it as **its own statement**, never piped: `| tee` hides a failure.
 
 **Incident recovery is not a release.** A prod health probe is red (a release caused it → §4): diagnose read-only from the monitoring box, then redeploy the live SHA under the owner's standing authorization (chat 2026-10-28: «redeploy разрешаю») with exactly this quote; tell the owner the cause afterwards: `gh workflow run deploy-prod.yml --ref main -f mode=redeploy -f sha=<live sha> -f owner_quote="redeploy разрешаю (standing authorization 2026-10-28) — incident: <probe> red since <UTC>"`. Triage, queries, verification: [prod-incident-response](../../operations/prod-incident-response.md). **Check the Zitadel pin of that SHA first** (command: its §5). Production has run 4.22.1 since 2026-12-22: never release or redeploy a SHA that pins 4.17.3. After a Zitadel recovery, never one that pins 4.22.1 or names another Zitadel database. Instead: `infra/deploy/compose/api-prod/zitadel-upgrade.md`.
 
@@ -160,7 +160,7 @@ The target is one of the latest 3 `release-*` Releases, behind the live SHA; aft
 
 Only on the owner's word, under the owner's offline `breakglass` key, for what the workflow does not do: a hotfix `--ref`, a workstation `--rollback`, and the exceptions `--skip-ci-check`, `--allow-live-broadcast`, `--release-gate-exempt "<reason>"`, `--skip-rehearsal "<reason>"` (no migration rehearsal), each on the owner's explicit go for exactly that. Run it as its own statement from a clean `main` checkout level with `origin/main`. Detail: `tools/deploy/README.md` → Break-glass. **The trigger does not see a workstation `--rollback`** and would release the next green `main` over it: ask for «стоп релизы» together with the break-glass word, and switch off first (§4a).
 
-**Hotfix (`--ref <sha>`, spec §10.11):** ONE fix ships, the rest of `main` is not ready. Never unmerged work: land the fix on `main` first. Its pre-flight runs the stage suite itself (needs `STAGE_BASIC_AUTH_PASS` and stage ssh: `tools/staging/README.md`).
+**Hotfix (`--ref <sha>`, spec §10.11):** ONE fix ships, the rest of `main` is not ready. Never unmerged work: land the fix on `main` first. Its pre-flight runs the stage suite itself (`STAGE_BASIC_AUTH_PASS`, stage ssh: `tools/staging/README.md`).
 
 ```bash
 curl -s https://api.doctor.school/v1/health | jq -r .version # DEPLOYED
@@ -188,9 +188,9 @@ A release ships the whole range, within hours while the switch is on. Never leav
 A failed run names its phase and a reason. The full log (needed for `unexpected error — see the box journal` and a failed `data-secret.yml` apply) takes no break-glass key: `gh workflow run prod-observe.yml --ref main -f verb=release-journal -f sha=<sha>`, then `pnpm prod:read <run-id>`. `not read — <reason>` in it means unread, not empty.
 
 - **`preflight` refuses** — nothing was touched. CI → item 3, `migrations` → 4, SHA not in `main` → 6, broadcast → 7, release gate → 8, `stage-suite` → 11. `recorded images for <sha>: …` → that SHA's `runtime-images.yml` run is missing, unfinished, failed or expired: wait or re-run it. `registry-images: …` → pruned: take the current `pnpm release:lane` candidate. Never build on the box.
-- **`runtime-images.yml` red on an npm registry 503** — a flake: `gh run rerun <run-id> --failed`.
+- **`runtime-images.yml` red on an npm registry 503** — a flake: `gh run rerun <run-id> --failed` and its `DEBT.md` line.
 - **`lacks required runtime variable(s)`** — nothing was changed. Set the line (§2), then release the same SHA again: `infra/deploy/README.md` → «Runtime env refusal».
-- **Phase `rehearse`** — the migrations failed on a restored copy; production data is untouched. Read the report: `gh workflow run prod-observe.yml -f verb=rehearsal-status -f sha=<sha>`, then `pnpm prod:read <run-id>`. Fix the migration on `main`; never weaken the gate. `a rehearsal is running` → wait for it, then release again.
+- **Phase `rehearse`** — the migrations did not pass on a restored copy, or it could not run; production data is untouched. The report names the reason: `gh workflow run prod-observe.yml -f verb=rehearsal-status -f sha=<sha>`, then `pnpm prod:read <run-id>`. Fix the migration on `main`; never weaken the gate. `a rehearsal is running` → wait for it, then release again.
 - **`freshly pulled image(s) do NOT boot`** — production is untouched: a build defect, fix it on `main`, no rollback.
 - **Phase `idp-core` or `idp`** — nothing was swapped or rolls back, but the IdP core may already run a new version. Fix and release again, the same SHA included; redeploy the live SHA only after the Zitadel pin check (§2). An upgrade: `zitadel-upgrade.md` → «If the release fails».
 - **SSH timeout to ds-api-prod, `/v1/health` green** — the box is not down: `infra/deploy/README.md` → «Workstation prerequisites». In a release: §3 «Lost contact».

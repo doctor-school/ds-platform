@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OrganisationRoleRef } from "@ds/schemas";
 import {
+  filterableRoles,
   offeredRoles,
   rolesBookReady,
   submittedRoleIds,
@@ -62,5 +63,14 @@ describe("organisation form roles (032 EARS-2)", () => {
       investor.id,
       sponsor.id,
     ]);
+  });
+});
+
+describe("organisation list role filter (032 EARS-9)", () => {
+  it("EARS-9: every active role is offered, a retired one only while an organisation holds it", () => {
+    const active = { ...investor, organisationCount: 0 };
+    const held = { ...vendor, organisationCount: 2 };
+    const free = { ...vendor, id: sponsor.id, organisationCount: 0 };
+    expect(filterableRoles([active, held, free])).toEqual([active, held]);
   });
 });

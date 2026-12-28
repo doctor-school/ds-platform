@@ -215,6 +215,28 @@ describe("dataProvider — the event-kind resource (012 EARS-25, #2509)", () => 
     );
   });
 
+  it("032 EARS-9: the organisation list sends the role facet beside the search and the status, and leaves a blank one out", async () => {
+    const fetchStub = stub({ data: [], total: 0, page: 1, pageSize: 20 });
+    const read = async (roleId: string) => {
+      await dataProvider.getList({
+        resource: "organisations",
+        pagination: { currentPage: 1, pageSize: 20 },
+        filters: [
+          { field: "q", operator: "contains", value: "abc" },
+          { field: "status", operator: "eq", value: "draft" },
+          { field: "roleId", operator: "eq", value: roleId },
+        ],
+      });
+      return (fetchStub.mock.calls.at(-1) as unknown as [string])[0];
+    };
+    expect(await read("role-1")).toBe(
+      "/v1/admin/organisations?page=1&pageSize=20&q=abc&status=draft&roleId=role-1",
+    );
+    expect(await read("")).toBe(
+      "/v1/admin/organisations?page=1&pageSize=20&q=abc&status=draft",
+    );
+  });
+
   it("012 EARS-25: a kind create posts JSON with no file part", async () => {
     const fetchStub = stub({ id: "kind-1" }, 201);
     await dataProvider.create({

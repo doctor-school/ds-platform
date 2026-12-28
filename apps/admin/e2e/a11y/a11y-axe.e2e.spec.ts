@@ -495,9 +495,8 @@ test.describe("007 EARS-11 axe-core a11y scan of the admin event surface", () =>
     await page
       .getByTestId("organisation-website-url")
       .fill("https://example.com");
-    await page
-      .getByTestId("organisation-title")
-      .fill(`Axe-скан организация ${Date.now()}`);
+    const organisation = `Axe-скан организация ${Date.now()}`;
+    await page.getByTestId("organisation-title").fill(organisation);
     await page
       .getByTestId("organisation-role-investor")
       .locator("xpath=ancestor::label[1]")
@@ -516,6 +515,25 @@ test.describe("007 EARS-11 axe-core a11y scan of the admin event surface", () =>
     await page.getByTestId("organisation-retire").click();
     await page
       .getByTestId("organisation-retire-affected-row")
+      .waitFor({ state: "visible" });
+    for (const theme of THEMES) await scan(page, theme);
+    await page.keyboard.press("Escape");
+
+    // 032 EARS-9/EARS-10 (#3495) — the filtered list with its chips, and the
+    // create form with the duplicate hint of the organisation above.
+    await page.goto("/organisations");
+    await page
+      .getByTestId("organisations-role-filter")
+      .selectOption({ label: "Инвестор" });
+    await expect(
+      page.getByRole("button", { name: "Убрать фильтр: Инвестор" }),
+    ).toBeVisible();
+    for (const theme of THEMES) await scan(page, theme);
+    await page.goto("/organisations/create");
+    await page.getByTestId("organisation-title").fill(organisation);
+    await page.getByTestId("organisation-title").press("Tab");
+    await page
+      .getByTestId("organisation-duplicate-hint")
       .waitFor({ state: "visible" });
     for (const theme of THEMES) await scan(page, theme);
   });

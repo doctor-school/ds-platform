@@ -21508,6 +21508,18 @@
         "tags": ["OrganisationsAdmin"]
       }
     },
+    "/v1/admin/organisations/similar": {
+      "get": {
+        "operationId": "OrganisationsAdminController_similar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["OrganisationsAdmin"]
+      }
+    },
     "/v1/admin/partnership-levels": {
       "get": {
         "operationId": "PartnershipLevelsAdminController_list",

@@ -4,12 +4,16 @@ import {
   asc,
   count,
   eq,
+  exists,
   ilike,
   inArray,
   isNull,
+  ne,
   notInArray,
   or,
   sql,
+  type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
 import type { DrizzleHandle, Event, Organisation } from "@ds/db";
 import {
@@ -29,7 +33,11 @@ import {
   projects,
 } from "@ds/db";
 import type { OrganisationRoleRef } from "@ds/schemas";
-import type { AdminTaxonomyListQuery } from "@ds/schemas";
+import {
+  ORGANISATION_SIMILAR_LIMIT,
+  type OrganisationAdminListQuery,
+  type OrganisationSimilarQuery,
+} from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
@@ -463,13 +471,31 @@ export class OrganisationsRepository {
   }
 
   async list(
-    query: AdminTaxonomyListQuery,
+    query: OrganisationAdminListQuery,
   ): Promise<{ rows: Organisation[]; total: number }> {
     const filters = [];
     if (query.status) {
       filters.push(eq(organisations.status, query.status));
     } else if (!query.includeRetired) {
       filters.push(isNull(organisations.deletedAt));
+    }
+    if (query.roleId) {
+      filters.push(
+        exists(
+          this.handle
+            .select({ one: sql`1` })
+            .from(organisationRoleAssignments)
+            .where(
+              and(
+                eq(
+                  organisationRoleAssignments.organisationId,
+                  organisations.id,
+                ),
+                eq(organisationRoleAssignments.roleId, query.roleId),
+              ),
+            ),
+        ),
+      );
     }
     if (query.q) {
       // NFKC first: two visually identical inputs (a composed «й» and its
@@ -502,7 +528,47 @@ export class OrganisationsRepository {
       .where(where);
     return { rows, total: Number(totals?.value ?? 0) };
   }
+
+  /**
+   * 032 EARS-10 — the look-alikes among ALL retained rows. The stored value and
+   * the asked one go through the same SQL expression, so the two sides of a
+   * comparison cannot drift apart.
+   */
+  async similar(
+    query: OrganisationSimilarQuery,
+  ): Promise<{ id: string; title: string }[]> {
+    const matches: SQL[] = [];
+    if (query.title !== undefined) {
+      matches.push(
+        sql`${titleKey(organisations.title)} = ${titleKey(sql`${query.title}::text`)}`,
+      );
+    }
+    if (query.websiteUrl !== undefined) {
+      matches.push(
+        sql`${hostKey(organisations.websiteUrl)} = ${hostKey(sql`${query.websiteUrl}::text`)}`,
+      );
+    }
+    // No criterion must never read as «every organisation».
+    if (matches.length === 0) return [];
+    return this.handle
+      .select({ id: organisations.id, title: organisations.title })
+      .from(organisations)
+      .where(
+        and(
+          or(...matches),
+          query.excludeId ? ne(organisations.id, query.excludeId) : undefined,
+        ),
+      )
+      .orderBy(asc(organisations.title), asc(organisations.id))
+      .limit(ORGANISATION_SIMILAR_LIMIT);
+  }
 }
+
+const titleKey = (value: SQLWrapper): SQL => sql`lower(trim(${value}))`;
+
+/** The host of an https address without user, port and one leading `www.`. */
+const hostKey = (value: SQLWrapper): SQL =>
+  sql`regexp_replace(lower(substring(${value} from '^https://(?:[^/?#@]*@)?([^/?#:]+)')), '^www[.]', '')`;
 
 /** Escape the LIKE wildcards so a search for `100%` is a literal search. */
 function escapeLike(value: string): string {

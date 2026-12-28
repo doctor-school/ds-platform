@@ -1,7 +1,9 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Organisation } from "@ds/db";
 import {
-  type AdminTaxonomyListQuery,
+  type OrganisationAdminListQuery,
+  type OrganisationSimilarList,
+  type OrganisationSimilarQuery,
   type CreateOrganisationRequest,
   type LifecycleImpact,
   type LifecycleImpactRow,
@@ -493,8 +495,17 @@ export class OrganisationsService {
     };
   }
 
-  /** `GET /v1/admin/organisations` — the shared admin list with LD-6 title search. */
-  async list(query: AdminTaxonomyListQuery): Promise<OrganisationAdminList> {
+  /** 032 EARS-10 — advisory only: no write consults it. */
+  async similar(
+    query: OrganisationSimilarQuery,
+  ): Promise<OrganisationSimilarList> {
+    return { data: await this.repo.similar(query) };
+  }
+
+  /** `GET /v1/admin/organisations` — the shared admin list, LD-6 title search and the role facet. */
+  async list(
+    query: OrganisationAdminListQuery,
+  ): Promise<OrganisationAdminList> {
     const { rows, total } = await this.repo.list(query);
     const roles = await this.repo.rolesFor(
       this.repo.db(),

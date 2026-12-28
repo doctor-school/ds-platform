@@ -31,6 +31,7 @@ import type {
   MaterialAdminListItem,
   OrganisationAdminDetail,
   OrganisationAdminListItem,
+  OrganisationSimilarQuery,
   ProjectAdminDetail,
   ProjectAdminListItem,
   ProjectOrder,
@@ -91,7 +92,8 @@ import type {
  *                   as the file part instead of `cover` (#1284, EARS-2).
  *
  *   organisations (032)  the same four calls against /v1/admin/organisations, with
- *                   `logo` as the file part (012 #1286, 032 #3492 — the renamed partners).
+ *                   `logo` as the file part (012 #1286, 032 #3492 — the renamed partners);
+ *                   the list adds the `roleId` facet.
  *
  *   materials (048)  the same four calls against /v1/admin/materials, with
  *                   `cover` as the file part (the body is the EARS-2 document
@@ -514,6 +516,10 @@ function taxonomyListQuery(params: {
     // 048 EARS-7 — the material kind facet; no other resource sends it.
     if (filter.field === "kind" && typeof value === "string" && value) {
       query.set("kind", value);
+    }
+    // 032 EARS-9 — the organisation role facet; no other resource sends it.
+    if (filter.field === "roleId" && typeof value === "string" && value) {
+      query.set("roleId", value);
     }
     if (filter.field === "includeRetired" && value === true) {
       query.set("includeRetired", "true");
@@ -1387,6 +1393,9 @@ export const expertsUrl = {
 
 export const organisationsUrl = {
   detail: (id: string) => `${ADMIN_BASE}/organisations/${id}`,
+  /** 032 EARS-10 — the look-alikes of what the create form holds. */
+  similar: (query: OrganisationSimilarQuery) =>
+    `${ADMIN_BASE}/organisations/similar?${new URLSearchParams(query).toString()}`,
   publish: (id: string) => `${ADMIN_BASE}/organisations/${id}/publish`,
   /** The §3.1 preview. Transition-specific: a token binds exactly one of them. */
   impact: (id: string, transition: TaxonomyLifecycleTransition) =>

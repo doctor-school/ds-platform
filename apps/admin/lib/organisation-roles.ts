@@ -1,8 +1,12 @@
-import type { OrganisationRoleRef } from "@ds/schemas";
+import type {
+  OrganisationRoleAdminDetail,
+  OrganisationRoleRef,
+} from "@ds/schemas";
 
 /**
  * The pure half of the organisation form's role checkboxes (032 EARS-2): a role
- * the organisation already holds stays on its row, so a save never drops it.
+ * the organisation already holds stays on its row, so a save never drops it. And
+ * of the list's role filter (EARS-9).
  */
 
 /**
@@ -39,4 +43,19 @@ export function submittedRoleIds(
   ticked: readonly string[],
 ): string[] {
   return offered.map((role) => role.id).filter((id) => ticked.includes(id));
+}
+
+/**
+ * The roles the list offers to filter by (EARS-9): the active ones, and a retired
+ * one while an organisation still holds it — the list names it in «Роли» too.
+ */
+export function filterableRoles<
+  Role extends Pick<
+    OrganisationRoleAdminDetail,
+    "status" | "organisationCount"
+  >,
+>(book: readonly Role[]): Role[] {
+  return book.filter(
+    (role) => role.status === "active" || role.organisationCount > 0,
+  );
 }

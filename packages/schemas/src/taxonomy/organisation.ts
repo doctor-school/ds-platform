@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { OrganisationRoleRefSchema } from "./organisation-role.js";
 import {
+  AdminTaxonomyListQuerySchema,
   MediaActionSchema,
   SlugSchema,
   TaxonomyIdSchema,
@@ -179,6 +180,16 @@ export type OrganisationAdminListItem = z.infer<
   typeof OrganisationAdminListItemSchema
 >;
 
+/**
+ * `GET /v1/admin/organisations` (032 EARS-9) — the shared taxonomy list query plus
+ * the role facet, which only an organisation has.
+ */
+export const OrganisationAdminListQuerySchema =
+  AdminTaxonomyListQuerySchema.extend({ roleId: TaxonomyIdSchema.optional() });
+export type OrganisationAdminListQuery = z.infer<
+  typeof OrganisationAdminListQuerySchema
+>;
+
 /** Offset/page admin list envelope (ADR-0002 — admin pagination is offset-based). */
 export const OrganisationAdminListSchema = z.object({
   data: z.array(OrganisationAdminListItemSchema),
@@ -187,6 +198,39 @@ export const OrganisationAdminListSchema = z.object({
   pageSize: z.number().int().positive(),
 });
 export type OrganisationAdminList = z.infer<typeof OrganisationAdminListSchema>;
+
+/** 032 EARS-10 — the most look-alikes one duplicate hint names. */
+export const ORGANISATION_SIMILAR_LIMIT = 10;
+
+/**
+ * `GET /v1/admin/organisations/similar` (032 EARS-10) — what the create form has
+ * so far. Both values obey the create rules, so a half-typed address is a refusal
+ * and never a guess at its host.
+ */
+export const OrganisationSimilarQuerySchema = z
+  .object({
+    title: OrganisationTitleSchema.optional(),
+    websiteUrl: OrganisationWebsiteUrlSchema.optional(),
+    excludeId: TaxonomyIdSchema.optional(),
+  })
+  .strict()
+  .refine(
+    (query) => query.title !== undefined || query.websiteUrl !== undefined,
+    { message: "a title or a website is required", path: ["title"] },
+  );
+export type OrganisationSimilarQuery = z.infer<
+  typeof OrganisationSimilarQuerySchema
+>;
+
+/** The retained organisations that match, by title; at most {@link ORGANISATION_SIMILAR_LIMIT}. */
+export const OrganisationSimilarListSchema = z.object({
+  data: z
+    .array(OrganisationAdminDetailSchema.pick({ id: true, title: true }))
+    .max(ORGANISATION_SIMILAR_LIMIT),
+});
+export type OrganisationSimilarList = z.infer<
+  typeof OrganisationSimilarListSchema
+>;
 
 /**
  * 032 EARS-12 — `GET /v1/public/organisations/count`: the number of published

@@ -13,7 +13,6 @@ import {
 } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import {
-  AdminTaxonomyListQuerySchema,
   CANONICAL_UUID_REGEX,
   CreateOrganisationRequestSchema,
   IDEMPOTENCY_KEY_HEADER,
@@ -23,6 +22,9 @@ import {
   LifecycleImpactQuerySchema,
   MAX_IMAGE_BYTES,
   type OrganisationAdminList,
+  OrganisationAdminListQuerySchema,
+  type OrganisationSimilarList,
+  OrganisationSimilarQuerySchema,
   parseIfMatchVersion,
   type TaxonomyLifecycleTransition,
   UpdateOrganisationRequestSchema,
@@ -74,7 +76,7 @@ export class OrganisationsAdminController {
   /**
    * EARS-15 / §5.1 — the shared admin list: page/pageSize offset pagination,
    * case-insensitive `q` (LD-6 trigram-indexed over title and slug), explicit
-   * `status`, and retired rows excluded by default.
+   * `status`, and retired rows excluded by default. 032 EARS-9 adds `roleId`.
    */
   @Get()
   @Authz({
@@ -82,12 +84,12 @@ export class OrganisationsAdminController {
     roles: ["platform_admin"],
     check: "fast-path",
     audit: "none",
-    tests: ["EARS-4", "EARS-15", "EARS-16"],
+    tests: ["EARS-4", "EARS-9", "EARS-15", "EARS-16"],
   })
   list(
     @Query() rawQuery: Record<string, string>,
   ): Promise<OrganisationAdminList> {
-    const parsed = AdminTaxonomyListQuerySchema.safeParse(rawQuery);
+    const parsed = OrganisationAdminListQuerySchema.safeParse(rawQuery);
     if (!parsed.success) {
       throw new TaxonomyError(
         "VALIDATION_FAILED",
@@ -170,6 +172,35 @@ export class OrganisationsAdminController {
     void reply.header("etag", etag);
     void reply.header("location", `/v1/admin/organisations/${detail.id}`);
     return detail;
+  }
+
+  /**
+   * 032 EARS-10 — the retained organisations a new one may duplicate. Declared
+   * before `:id`, which would otherwise read `similar` as an id.
+   */
+  @Get("similar")
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    audit: "none",
+    tests: ["EARS-10", "EARS-13"],
+  })
+  similar(
+    @Query() rawQuery: Record<string, string>,
+  ): Promise<OrganisationSimilarList> {
+    const parsed = OrganisationSimilarQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      throw new TaxonomyError(
+        "VALIDATION_FAILED",
+        "invalid similar-organisations query",
+        parsed.error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      );
+    }
+    return this.organisations.similar(parsed.data);
   }
 
   /** EARS-4 — detail by stable id, retired rows included (§5.1). */

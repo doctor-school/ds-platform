@@ -116,7 +116,8 @@ export interface DoctorFeedFilters {
    * cancelled from `published` keeps its slot there only while its start is in
    * the future, so it is admitted at or after this instant only. `null` for
    * every other read — the month keeps it on its day, past or future; the live
-   * and past sets never hold it.
+   * and past sets never hold it. The air window of an эфир from before today
+   * is counted back from the same instant ({@link eventStartsInRange}).
    */
   upcomingAt: Date | null;
   /** `asc` = soonest first («Будущие», the month grid); `desc` = newest first («Прошедшие», LD-13). */
@@ -258,8 +259,8 @@ export class DoctorEventsRepository {
    * ({@link feedWhere}) with no facet applied, asked for one row. The test
    * behind the default scope's fall-back to every specialty — the same
    * states, audience, record-status, start range and targeting restriction the
-   * feed reads, so a past-dated event still `published` is
-   * not «upcoming» here either.
+   * feed reads, so what is «upcoming» here is exactly what the feed lists
+   * ({@link eventStartsInRange}).
    */
   async hasUpcomingEventOn(
     targeting: EventTargeting,

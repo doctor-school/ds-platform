@@ -37,8 +37,9 @@ The webinar event module. It hosts two surfaces over one aggregate:
   the doctor feed's own window and «Показать ещё» resolution, `event-horizon.ts`
   — wave-2 entry gate §4.3 D2; both reads turn a horizon range into SQL through
   the one `event-horizon-where.ts` clause, under which a «Будущие» range that
-  holds today also holds every running `live` эфир that started before today's
-  МСК midnight — 004 EARS-9, #3639; every card carries its 012 `kind`, its attendance
+  holds today also holds the эфиры from before today's МСК midnight that are
+  current: every `live` one — 004 EARS-9, #3639 — and a `published` one inside
+  its six-hour air window — 004 EARS-7, #4557; every card carries its 012 `kind`, its attendance
   `format` and the colleagues' `signUpCount`, the doctor card's count via the
   shared `event-sign-ups.ts`; `signUpCount` is `null` on both hosts while the
   event's `hide_sign_up_count` option is on — 007 EARS-12 / 019 EARS-19), the Academy live read

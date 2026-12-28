@@ -351,7 +351,9 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
 
     // The same when the next read fails and is tried again.
     await page.unroute(SIMILAR);
-    await enter(title(page), existing);
+    // Its match is drawn from the cache at once; the read behind it must be over
+    // before the route changes, or its answer is taken for the next one's.
+    expect(await answered(page, () => enter(title(page), existing))).toBe(200);
     await expect(matches(page)).toHaveCount(1);
     await page.route(SIMILAR, (route) =>
       route.fulfill({ status: 500, json: { errorCode: "INTERNAL_ERROR" } }),

@@ -621,6 +621,8 @@ describe("decideAutoDeploy — the candidate's CI (#4761)", () => {
       readCi: async () => red("core=failure", "api-e2e=cancelled"),
     });
     assert.match(mixed.text, /красный/);
+    // A flake's re-run replaces the newest commit's waiting run too (#5127).
+    assert.match(mixed.text, /только если не ждёт более новый коммит/);
     assert.equal((await decide()).action, "dispatch");
   });
 

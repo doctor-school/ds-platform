@@ -490,13 +490,19 @@ function resultsMessages({ network }: Scene) {
     });
 }
 
-Then("the results were sent to the room at most once a second", ({ scene }) => {
-  const at = resultsMessages(scene).map(({ asOf }) => Date.parse(asOf));
-  expect(at.length).toBeGreaterThan(1);
-  for (let n = 1; n < at.length; n += 1)
-    // The count starts the publication; a timer may fire a moment early.
-    expect(at[n]! - at[n - 1]!).toBeGreaterThanOrEqual(990);
-});
+// A new event hides its number of participants, so the beat sends the results.
+Then(
+  "the results were sent to the room every five seconds, however many votes came",
+  ({ scene }) => {
+    const at = resultsMessages(scene).map(({ asOf }) => Date.parse(asOf));
+    expect(at.length).toBeGreaterThan(1);
+    for (let n = 1; n < at.length; n += 1) {
+      // `asOf` is the time of the count, which a busy stand reaches later.
+      expect(at[n]! - at[n - 1]!).toBeGreaterThan(3_500);
+      expect(at[n]! - at[n - 1]!).toBeLessThan(6_500);
+    }
+  },
+);
 Then("the last results shown include all twenty votes", async ({ scene }) => {
   const others = scene.block
     .getByRole("listitem")

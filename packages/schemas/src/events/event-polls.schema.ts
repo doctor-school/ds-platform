@@ -244,8 +244,8 @@ export const RoomPollStateMessageSchema = z.object({
 export type RoomPollStateMessage = z.infer<typeof RoomPollStateMessageSchema>;
 
 /**
- * `poll-results` on the room channel, sent without history after votes came in,
- * at most once a second per event (052 EARS-9).
+ * `poll-results` on the room channel, sent without history; when, depends on
+ * whether the event shows its number of participants (052 EARS-9).
  */
 export const RoomPollResultsMessageSchema = z.object({
   type: z.literal("poll-results"),

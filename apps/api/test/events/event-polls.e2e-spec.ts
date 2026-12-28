@@ -33,6 +33,7 @@ import {
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { EventPollDeadlines } from "../../src/event-polls/event-poll-deadlines.js";
+import { EventPollLiveResults } from "../../src/event-polls/event-poll-live-results.js";
 import { EventPollNews } from "../../src/event-polls/event-poll-news.js";
 import {
   EventPollsRepository,
@@ -817,13 +818,16 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
       }
     });
 
-    it("052 EARS-4: the HTTP server arms the deadlines when it starts", async () => {
+    it.each([
+      ["EARS-4", "arms the deadlines", EventPollDeadlines],
+      ["EARS-9", "starts the beat of the live results", EventPollLiveResults],
+    ])("052 %s: the HTTP server %s when it starts", async (_, _what, loop) => {
       const start = vi.fn();
       await listenApiServer(
         {
           listen: vi.fn(),
           get: (token: unknown) =>
-            token === EventPollDeadlines ? { start } : { start: vi.fn() },
+            token === loop ? { start } : { start: vi.fn() },
         } as unknown as NestFastifyApplication,
         0,
       );

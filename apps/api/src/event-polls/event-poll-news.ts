@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { RoomPollStateMessage } from "@ds/schemas";
 import type { AuditedTransaction } from "../audit/audit-context.tx.js";
 import { CentrifugoChatGateway } from "../room-channel/chat.gateway.js";
+import { EventPollLiveResults } from "./event-poll-live-results.js";
 import {
   EventPollsRepository,
   type PollRef,
@@ -25,6 +26,7 @@ export class EventPollNews {
     @Inject(EventPollsRepository) private readonly repo: EventPollsRepository,
     @Inject(CentrifugoChatGateway)
     private readonly channel: CentrifugoChatGateway,
+    @Inject(EventPollLiveResults) private readonly live: EventPollLiveResults,
   ) {}
 
   /** The news of polls that `tx` has just opened or closed. */
@@ -56,7 +58,9 @@ export class EventPollNews {
    * the read, so a failure is logged and nothing else.
    */
   publish(news: readonly PollNews[]): void {
-    if (news.length > 0 && this.channel.enabled) void this.send(news);
+    if (news.length === 0 || !this.channel.enabled) return;
+    this.live.watchClosings();
+    void this.send(news);
   }
 
   private async send(news: readonly PollNews[]): Promise<void> {

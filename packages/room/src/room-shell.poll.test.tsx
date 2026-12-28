@@ -941,6 +941,51 @@ describe("052 the focus of a viewer who votes", () => {
   });
 });
 
+describe("052 EARS-9 results that come in a fixed rhythm", () => {
+  const beat = (second: number, percents: typeof results.percents) =>
+    publish({
+      type: "poll-results",
+      pollId: P1,
+      results: {
+        asOf: new Date(NOW + second * 1000).toISOString(),
+        percents,
+        voters: null,
+      },
+    });
+
+  it("052 EARS-9: a viewer who has not voted sees no results, with votes or without, hears nothing and keeps the choice", async () => {
+    server.poll = ok(OPEN);
+    const { container } = await enterLive();
+    openTab();
+    fireEvent.click(option(/Малоинвазивная/));
+    const said = announcer(container)!.textContent;
+    const shown = block().textContent;
+    const settled = reads();
+    beat(5, []);
+    beat(10, []);
+    beat(15, results.percents);
+    await pass();
+    expect(block().textContent).toBe(shown);
+    expect(option(/Малоинвазивная/)).toBeChecked();
+    expect(announcer(container)!.textContent).toBe(said);
+    expect(reads()).toBe(settled);
+  });
+
+  it("052 EARS-9: the same percents again change nothing for a viewer who has voted", async () => {
+    server.poll = ok({ ...OPEN, ownVote: { optionIds: [B] }, results });
+    const { container } = await enterLive();
+    openTab();
+    beat(5, results.percents);
+    const said = announcer(container)!.textContent;
+    const shown = block().textContent;
+    expect(shown).toContain("60%");
+    beat(10, results.percents);
+    await pass();
+    expect(block().textContent).toBe(shown);
+    expect(announcer(container)!.textContent).toBe(said);
+  });
+});
+
 describe("052 the poll beside the chat", () => {
   it("052 EARS-10: the chat takes no poll message, the poll no chat message, over one connection", async () => {
     await enter();

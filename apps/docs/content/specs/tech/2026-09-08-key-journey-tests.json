@@ -2623,34 +2623,49 @@
     },
     {
       "rows": ["D22"],
-      "leg": "live/admin/event-lifecycle",
-      "file": "stage-room-poll.spec.ts",
-      "project": "chromium",
+      "leg": "live/admin/room-polls",
+      "file": ".features-gen/room-polls-doctor/052-room-polls/052-scenarios.feature.spec.js",
+      "project": "doctor",
       "titles": [
         [
-          "052 EARS-1, EARS-2, EARS-4, EARS-5, EARS-6, EARS-8, EARS-12: staff run a poll and a doctor in the room on doctor.school answers it"
+          "052 — Polls in the broadcast room",
+          "Staff run a poll and a viewer in the room answers it"
+        ],
+        [
+          "052 — Polls in the broadcast room",
+          "A viewer who comes late finds the open poll"
+        ],
+        [
+          "052 — Polls in the broadcast room",
+          "A viewer who lost the connection catches up without a reload"
+        ],
+        [
+          "052 — Polls in the broadcast room",
+          "A vote that got no answer is repeated and counted once"
         ]
       ]
     },
     {
       "rows": ["A13"],
-      "leg": "live/admin/event-lifecycle",
-      "file": "stage-room-poll.spec.ts",
-      "project": "chromium",
+      "leg": "live/admin/room-polls",
+      "file": ".features-gen/room-polls-academy/052-room-polls/052-scenarios.feature.spec.js",
+      "project": "academy",
       "titles": [
         [
-          "052 EARS-1, EARS-2, EARS-4, EARS-5, EARS-6, EARS-8, EARS-12: staff run a poll and a viewer in the room on the Academy answers it"
-        ]
-      ]
-    },
-    {
-      "rows": ["D22", "A13"],
-      "leg": "live/admin/event-lifecycle",
-      "file": "stage-room-poll.spec.ts",
-      "project": "chromium",
-      "titles": [
+          "052 — Polls in the broadcast room",
+          "Staff run a poll and a viewer in the room answers it"
+        ],
         [
-          "052 EARS-5: a viewer who comes late finds the open poll with the time left and votes, on doctor.school and on the Academy"
+          "052 — Polls in the broadcast room",
+          "A viewer who comes late finds the open poll"
+        ],
+        [
+          "052 — Polls in the broadcast room",
+          "A viewer who lost the connection catches up without a reload"
+        ],
+        [
+          "052 — Polls in the broadcast room",
+          "A vote that got no answer is repeated and counted once"
         ]
       ]
     }

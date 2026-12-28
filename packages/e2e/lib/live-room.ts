@@ -26,6 +26,8 @@ export const LIVE_ROOM_QUESTION =
 
 const optionId = (n: number) =>
   `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`;
+const UNCONFIRMED =
+  "Голос не подтверждён: сервер не ответил. Ваш выбор сохранён, отправьте его ещё раз.";
 const OPTIONS = [
   "Открытая остеотомия",
   "Малоинвазивная остеотомия",
@@ -46,6 +48,12 @@ const RESULTS = {
 /** What the server answers for a closed poll without a vote. */
 const NO_RESULTS = { asOf: RESULTS.asOf, percents: [], voters: 0 };
 
+/** What every gated read of the room gets once the broadcast is over. */
+const ENDED = {
+  status: 409,
+  json: { message: "the room is not open", state: "ended" },
+};
+
 export interface LiveRoomPoll {
   state: "open" | "closed";
   kind?: "single" | "multiple";
@@ -55,6 +63,8 @@ export interface LiveRoomPoll {
   own?: number[];
   /** A closed poll nobody answered. */
   nobody?: boolean;
+  /** The end of the broadcast closed the poll. */
+  byEnd?: boolean;
 }
 
 type Answer = { status: number; body: unknown };
@@ -64,6 +74,7 @@ type Reply = Answer | "lost" | "waiting";
 export class LiveRoom {
   private version = 0;
   private readReply: Reply;
+  private ended = false;
   private voteReply: Reply = "waiting";
   private release: (() => void)[] = [];
   private channel: WebSocketRoute | null = null;
@@ -74,6 +85,8 @@ export class LiveRoom {
   /** The vote requests the browser has sent, in order. */
   readonly votes: { optionIds: string[] }[] = [];
   readonly block: Locator;
+  /** The line about a late vote beside the end card. */
+  readonly late: Locator;
   /** The one region that speaks about the poll. */
   readonly announcer: Locator;
   readonly composer: Locator;
@@ -81,6 +94,7 @@ export class LiveRoom {
   private constructor(readonly page: Page) {
     this.readReply = this.read(null);
     this.block = page.getByTestId("room-poll");
+    this.late = page.getByTestId("room-poll-late");
     this.announcer = page.locator(
       'p[role="status"][aria-live="polite"].sr-only',
     );
@@ -111,17 +125,23 @@ export class LiveRoom {
     const answer = await page.goto(path, { waitUntil: "domcontentloaded" });
     expect(answer?.status(), "the room opens").toBe(200);
     await expect(room.composer).toBeEnabled();
-    await expect.poll(() => room.reads, "the entry read").toBe(1);
+    await expect
+      .poll(() => room.reads, "the entry read")
+      .toBeGreaterThanOrEqual(1);
     return room;
   }
 
   async channelComesUp(): Promise<void> {
+    const { reads } = this;
     this.letChannelUp();
     await expect(this.page.getByTestId("room-chat-loading")).toHaveCount(0);
     await expect
       .poll(() => this.channel !== null, "the live channel")
       .toBe(true);
-    await expect.poll(() => this.reads, "the read of the channel").toBe(2);
+    // Without a channel the room also reads now and then by itself.
+    await expect
+      .poll(() => this.reads, "the read of the channel")
+      .toBeGreaterThan(reads);
   }
 
   /** The address of the room under a storefront's event route. */
@@ -144,7 +164,12 @@ export class LiveRoom {
     };
   }
 
-  private poll({ state, kind = "single", secondsLeft }: LiveRoomPoll) {
+  private poll({
+    state,
+    kind = "single",
+    secondsLeft,
+    byEnd = false,
+  }: LiveRoomPoll) {
     return {
       id: POLL_ID,
       question: LIVE_ROOM_QUESTION,
@@ -157,6 +182,7 @@ export class LiveRoom {
           ? null
           : new Date(Date.now() + secondsLeft * 1000).toISOString(),
       closedAt: state === "closed" ? new Date().toISOString() : null,
+      closedBy: state === "closed" ? (byEnd ? "event_end" : "staff") : null,
     };
   }
 
@@ -174,24 +200,48 @@ export class LiveRoom {
   /** The live channel tells the room of this state of the poll. */
   tells(poll: LiveRoomPoll, openedBefore = poll.state === "closed"): void {
     this.version += 1;
+    this.publishes({
+      type: "poll-state",
+      version: this.version,
+      serverNow: new Date().toISOString(),
+      poll: this.poll(poll),
+      openedBefore,
+      results: poll.state === "closed" ? RESULTS : null,
+    });
+  }
+
+  /** The live channel brings results counted `minute` minutes after the others. */
+  tellsResults(percents: readonly number[], minute = 1): void {
+    this.publishes({
+      type: "poll-results",
+      pollId: POLL_ID,
+      results: {
+        asOf: new Date(
+          Date.parse(RESULTS.asOf) + minute * 60_000,
+        ).toISOString(),
+        percents: percents.map((percent, n) => ({
+          optionId: optionId(n),
+          percent,
+        })),
+        voters: RESULTS.voters + minute,
+      },
+    });
+  }
+
+  private publishes(data: object): void {
     if (!this.channel) throw new Error("the live channel is not connected");
     this.channel.send(
-      JSON.stringify({
-        push: {
-          channel: CHANNEL,
-          pub: {
-            data: {
-              type: "poll-state",
-              version: this.version,
-              serverNow: new Date().toISOString(),
-              poll: this.poll(poll),
-              openedBefore,
-              results: poll.state === "closed" ? RESULTS : null,
-            },
-          },
-        },
-      }),
+      JSON.stringify({ push: { channel: CHANNEL, pub: { data } } }),
     );
+  }
+
+  /** The broadcast is over, and the room learns it from its next request. */
+  async ends(): Promise<void> {
+    this.ended = true;
+    await this.page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await expect(this.page.getByTestId("room-player-ended")).toBeVisible();
   }
 
   /** What the votes meet from now on; a vote already waiting meets it too. */
@@ -218,6 +268,11 @@ export class LiveRoom {
     for (const go of this.release.splice(0)) go();
   }
 
+  /** The next votes get no answer yet. */
+  keepsVotesWaiting(): void {
+    this.voteReply = "waiting";
+  }
+
   private async stub(): Promise<void> {
     const { page } = this;
     await page.route("https://rutube.ru/**", (route) =>
@@ -228,10 +283,20 @@ export class LiveRoom {
     );
     const events = `**/v1/events/${SLUG}`;
     await page.route(`${events}/heartbeat`, (route) =>
-      route.fulfill({ json: {} }),
+      this.ended
+        ? route.fulfill(ENDED)
+        : route.fulfill({
+            json: {
+              eventId: POLL_ID,
+              beatAt: new Date().toISOString(),
+              presenceCount: 128,
+              pollVersion: this.version,
+            },
+          }),
     );
     await page.route(`${events}/poll`, async (route) => {
       this.reads += 1;
+      if (this.ended) return route.fulfill(ENDED);
       const reply = this.readReply;
       if (reply === "waiting") return;
       if (reply === "lost") return route.abort("connectionfailed");
@@ -415,6 +480,39 @@ export const LIVE_ROOM_POLL_STATES: Record<
   },
 };
 
+/**
+ * The line beside the end card (052 EARS-7), by what the repeat of the room meets.
+ */
+export const LIVE_ROOM_LATE_VOTES: Record<
+  string,
+  { reply: "accepts" | "lost" | "too late" | null; shows: string[] }
+> = {
+  "not confirmed": { reply: "lost", shows: [UNCONFIRMED, "Повторить"] },
+  "the repeat on its way": { reply: null, shows: [UNCONFIRMED, "Отправляем…"] },
+  accepted: { reply: "accepts", shows: ["Голос принят."] },
+  "not accepted": {
+    reply: "too late",
+    shows: ["Эфир завершён, голос не принят."],
+  },
+};
+
+/** The broadcast ends with a vote that nobody has answered. */
+export async function endWithLostVote(
+  room: LiveRoom,
+  reply: "accepts" | "lost" | "too late" | null,
+): Promise<void> {
+  await room.tab("Опрос").click();
+  room.answersVotes("lost");
+  await vote(room);
+  await expect(room.submit("Повторить")).toBeVisible();
+  if (reply) room.answersVotes(reply);
+  else room.keepsVotesWaiting();
+  await room.ends();
+  await expect(room.late).toBeVisible();
+  await expect(room.block).toHaveCount(0);
+  await expect.poll(() => room.votes.length, "the room's own repeat").toBe(2);
+}
+
 async function vote(room: LiveRoom): Promise<void> {
   await room.choose(1);
   await room.submit("Проголосовать").click();
@@ -425,12 +523,15 @@ export async function expectPollStateInEveryRender(
   room: LiveRoom,
   shows: readonly (string | RegExp)[],
   shot?: (render: string) => string,
+  /** Where the words stand; the poll's block is behind its tab. */
+  place: Locator = room.block,
 ): Promise<void> {
   const { page } = room;
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    if (!(await room.block.isVisible())) await room.tab("Опрос").click();
-    for (const text of shows) await expect(room.block).toContainText(text);
+    if (place === room.block && !(await place.isVisible()))
+      await room.tab("Опрос").click();
+    for (const text of shows) await expect(place).toContainText(text);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     for (const theme of ["light", "dark"]) {
       const render = `${width}, ${theme}`;
@@ -561,4 +662,79 @@ export async function expectVoteByKeyboard(room: LiveRoom): Promise<void> {
     { optionIds: [optionId(1)] },
     { optionIds: [optionId(1)] },
   ]);
+}
+
+/**
+ * EARS-7, EARS-9 — what changes by itself while the viewer types in the chat: the
+ * results build up unspoken, the closing repeats a lost vote and says what came of
+ * it, and the end of the broadcast does the same. The focus stays in the chat.
+ */
+export async function expectSelfSettlingLeavesTheChatAlone(
+  room: LiveRoom,
+): Promise<void> {
+  const { page, block, composer, announcer } = room;
+  await room.tab("Опрос").click();
+  room.answersVotes("lost");
+  await vote(room);
+  await expect(announcer).toContainText("Голос не подтверждён");
+  await room.tab("Чат").click();
+  await composer.click();
+  await page.keyboard.type("Коллеги, вопрос");
+  room.serves({ state: "closed" });
+  room.tells({ state: "closed" });
+  await expect.poll(() => room.votes.length, "one repeat").toBe(2);
+  // The repeat was lost too: the vote stays unconfirmed.
+  await expect(announcer).toContainText("Голос не подтверждён");
+  await expect(composer).toBeFocused();
+  room.answersVotes("accepts");
+  await room.ends();
+  await expect(room.late).toHaveText(/Голос принят\.$/u);
+  await expect(announcer).toHaveText("Голос принят.");
+  await expect(block).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The end takes the chat's field away; nothing else may take the focus.
+  await expect(room.late).not.toBeFocused();
+  expect(new Set(room.votes.map((sent) => JSON.stringify(sent))).size).toBe(1);
+  expect(room.votes).toHaveLength(3);
+}
+
+/** EARS-9 — newer results take the place of the shown ones, older ones do not. */
+export async function expectResultsBuildUp(room: LiveRoom): Promise<void> {
+  const { block, announcer } = room;
+  await room.tab("Опрос").click();
+  await expect(block).toContainText("41%");
+  room.tellsResults([20, 60, 10, 10], 2);
+  await expect(block).toContainText("60%");
+  await expect(block).toContainText("89 человек");
+  room.tellsResults([25, 55, 10, 10], 1);
+  // Told after the older results, so they have come when it has.
+  room.tells({ state: "closed", own: [1] });
+  await expect(block).toContainText("Опрос закрыт");
+  await expect(block).toContainText("60%");
+  await expect(announcer).toHaveText("Опрос закрыт");
+}
+
+/** The repeat beside the end card with the keyboard alone, over a second failure. */
+export async function expectLateRepeatByKeyboard(
+  room: LiveRoom,
+): Promise<void> {
+  const { page, late, announcer } = room;
+  await endWithLostVote(room, "lost");
+  const button = (name: string) => late.getByRole("button", { name });
+  await expect(announcer).toContainText("Голос не подтверждён");
+  await expect(late).not.toBeFocused();
+  await tabTo(room, button("Повторить"));
+  room.keepsVotesWaiting();
+  await page.keyboard.press("Enter");
+  await expect(button("Отправляем…")).toBeFocused();
+  room.answersVotes("lost");
+  await expect(button("Повторить")).toBeFocused();
+  await expect(announcer).toContainText("Голос не подтверждён");
+  room.answersVotes("accepts");
+  await page.keyboard.press("Enter");
+  await expect(late).toHaveText(/Голос принят\.$/u);
+  await expect(announcer).toHaveText("Голос принят.");
+  // The button left with the focus on it.
+  await expect(late).toBeFocused();
+  expect(room.votes).toHaveLength(4);
 }

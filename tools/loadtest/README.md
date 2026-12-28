@@ -225,7 +225,8 @@ moment of its own, so that the beats are spread as in a room people entered over
 | live channel    | `pnpm loadtest:room-polls`                                                                                       | within 2 s for 95% of viewers            |
 | channel stopped | `pnpm loadtest:room-polls --channel-stopped=<time>`, the time Centrifugo was stopped, one heartbeat interval ago | within one heartbeat interval, everybody |
 
-In both: votes and heartbeats answered within 1 s for 95%, no heartbeat refused, every
+In both: the vote of 95% of viewers and 95% of heartbeats answered within 1 s, no heartbeat
+refused, heartbeats at no less than 80% of «viewers / interval» a second, every
 vote stored once as it was sent, one set of final percents. The limits stand in
 `room-polls-verdict.mjs`; they are those of EARS-14 and are not lowered.
 
@@ -256,6 +257,11 @@ EARS-14.
 | `LOADTEST_STAGE_GATE_USER`, `LOADTEST_STAGE_GATE_PASSWORD` | the basic-auth pair of the stage edge (user `stage` by default); sent to the slot's own hosts only, never to the IdP                      |
 | `LOADTEST_SESSIONS`                                        | where the sessions are kept for the next run (default `tools/loadtest/.room-polls-sessions.json`, gitignored, mode 600 except on Windows) |
 
+**The session file on Windows.** It holds live sessions of the synthetic accounts, and Windows
+ignores the mode 600. What protects it there are the permissions it inherits from its folder:
+inside `C:\Users\<you>` only you, the system and administrators can read it. With the checkout
+elsewhere point `LOADTEST_SESSIONS` into your profile. `pnpm loadtest:cleanup` deletes the file.
+
 **The permission for a slot** (`room-polls-gate.mjs`). `LOADTEST_ROOM_POLLS_SLOT=pr-<N>`
 admits `https`/`wss` on the five hosts of that slot (`slotHostnames` of
 `tools/staging/slot.mjs`) and on the shared identity host `id.stage.doctor.school`; the
@@ -266,9 +272,23 @@ API call is followed. No other scenario reads the variable.
 
 #### On a slot: the steps
 
-The generator runs on another machine than the slot, and no `stage-suite` runs on the box.
-Every green `main` starts one by itself, so look before each run that none is queued or in
-progress, and merge nothing until the run is over: `gh run list --workflow stage.yml --limit 5`.
+The generator runs on another machine than the slot.
+
+**No `stage-suite` on the box during a run.** All slots share its processor, and every green
+`main` starts a converge and a suite by itself. Before each run:
+
+```sh
+gh run list --workflow stage.yml --limit 10            # a suite, of main or of a PR slot
+gh run list --workflow runtime-images.yml --limit 10   # a green one of main starts a suite
+ssh ds-stage-1 "sudo cat /var/lib/ds-platform/slot-holds/main.json"   # a suite from a workstation
+```
+
+Start when no row of the first two is `queued`, `pending` or `in_progress` and the third file
+is not there (or its `until` has passed), and when no merge to `main` is about to land: agree
+on a pause with the other sessions. Repeat the first command after the run. If a suite started
+meanwhile, the run does not count, whatever its verdict: leave the suite alone, since a release
+needs its status, wait until it is `completed`, and run again. Do not write a hold for `main` by
+hand to keep it away: a converge refused by a hold stays red until somebody starts it again.
 
 1. **The slot.** `pnpm stage:slot up pr-<N> --ref <40-char sha>`
    (`tools/staging/README.md`). `ROOM_POLLS_ENABLED=true` must stand in the box's
@@ -289,6 +309,9 @@ progress, and merge nothing until the run is over: `gh run list --workflow stage
    The storefront is required: `/v1/internal/*` answers `404` on every slot host.
    The event must be live and have no open poll. `golden-event-live-academy` has none;
    `golden-event-live` is seeded with an open one, and the script then stops.
+   The event must also show its number of participants: an event that hides it, the default,
+   sends results more rarely, and the script refuses it. Switch «Показывать зрителям число
+   участников» on in the event card of `https://admin-$S.$B` first.
 
 3. **The accounts**, in the identity provider all slots share:
 
@@ -342,7 +365,8 @@ account only.
 
 #### On a dev stand
 
-The same without `LOADTEST_ROOM_POLLS_SLOT` and the stage gate, with the API and the doctor
+The event must show its number of participants here too. The same without
+`LOADTEST_ROOM_POLLS_SLOT` and the stage gate, with the API and the doctor
 storefront started as in «Dev-stand smoke» below and 30 to 50 viewers. An API with the
 default limits refuses parallel sign-ins (20 in flight for one address): start it with the
 three `RATE_LIMIT_*` values of a slot, or lower the pace. Without

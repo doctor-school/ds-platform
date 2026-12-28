@@ -286,6 +286,13 @@ async function main() {
     throw new SetupError(
       "the live channel does not work: start Centrifugo, or pass --channel-stopped=<time> for the second run",
     );
+  // Null is the withheld number of participants (006 EARS-19). Such an event sends its
+  // results more rarely, and EARS-14 means the heavier way.
+  if (scoutGrant.presenceCount === null)
+    throw new SetupError(
+      "the event hides its number of participants: switch «Показывать зрителям число участников» on in the event card, " +
+        "or the results are not sent as often as the test needs",
+    );
   if (channelStopped)
     requireStoppedLongEnough(stoppedAt, heartbeatIntervalSeconds);
 
@@ -485,6 +492,7 @@ async function main() {
   const record = {
     channelStopped,
     heartbeatIntervalSeconds,
+    measuredMs,
     viewers: votes.map((vote, i) => ({
       answersMs: [],
       accepted: null,

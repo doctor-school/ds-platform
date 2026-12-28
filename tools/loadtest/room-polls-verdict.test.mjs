@@ -25,6 +25,7 @@ function cleanRun(change = () => {}) {
   const run = {
     channelStopped: false,
     heartbeatIntervalSeconds: 60,
+    measuredMs: 60_000,
     viewers,
     beats: Array.from({ length: 20 }, () => ({ ok: true, ms: 50 })),
     staff: {
@@ -164,7 +165,7 @@ test("one refused heartbeat fails, and so does a run that measured none", () => 
   );
   assert.deepEqual(
     failed((run) => (run.beats = [])),
-    ["beats-failed", "beat-p95"],
+    ["beats-failed", "beat-p95", "beat-rate"],
   );
 });
 
@@ -246,6 +247,7 @@ test("95% is of viewers: the repeats of a full room do not dilute the slow ones"
         ...(i < slow ? { answersMs: [1_500] } : {}),
       }));
       run.staff.voters = 1_000;
+      run.beats = Array(1_000).fill(run.beats[0]);
       run.staff.options[0].votes = 750;
       run.staff.options[1].votes = 250;
     });
@@ -266,4 +268,33 @@ test("a viewer whose repeat was slow is a slow viewer", () => {
     }),
     ["vote-p95"],
   );
+});
+
+test("an answer that did not accept the vote is no answer, however quick", () => {
+  assert.deepEqual(
+    failed((run) => {
+      for (const v of run.viewers.slice(0, 2)) v.accepted = null;
+      run.staff.voters = 18;
+      run.staff.options[0].votes = 13;
+    }).slice(0, 2),
+    ["vote-p95", "accepted"],
+  );
+});
+
+test("a room that beats clearly slower than viewers / interval fails", () => {
+  const beats = (n) => (run) =>
+    (run.beats = Array.from({ length: n }, () => ({ ok: true, ms: 50 })));
+  // 20 viewers, 60 s, one beat a minute: 20 are due.
+  assert.deepEqual(failed(beats(16)), []);
+  assert.deepEqual(failed(beats(15)), ["beat-rate"]);
+  // The room of 1,000 with the old schedule: 100 beats in 10 s instead of 167.
+  const { checks } = judge({
+    ...cleanRun(beats(100)),
+    measuredMs: 10_000,
+    viewers: Array(1_000).fill(cleanRun().viewers[1]),
+  });
+  const rate = checks.find((c) => c.id === "beat-rate");
+  assert.equal(rate.pass, false);
+  assert.match(rate.value, /^10\.0 a second/);
+  assert.match(rate.limit, /16\.7/);
 });

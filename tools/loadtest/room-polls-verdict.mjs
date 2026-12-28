@@ -5,6 +5,8 @@
 const ANSWER_LIMIT_MS = 1_000;
 const SEEN_LIMIT_MS = 2_000;
 export const VOTE_WINDOW_MS = 10_000;
+/** Below this share of «viewers / interval» the heartbeats are not a room's load. */
+const BEAT_RATE_SHARE = 0.8;
 export const FULL_ROOM = 1_000;
 
 /** Nearest rank; null for no samples, so that nothing measured is never a pass. */
@@ -82,9 +84,12 @@ export function judge(run) {
   }
 
   // One sample a viewer, the slowest of their answers: the quick repeats of the
-  // others must not hide a slow viewer. One who sent nothing was never answered.
+  // others must not hide a slow viewer. One whose vote was not accepted was never
+  // answered.
   const answers = viewers.map((v) =>
-    v.answersMs.length > 0 ? Math.max(...v.answersMs) : Infinity,
+    v.accepted !== null && v.answersMs.length > 0
+      ? Math.max(...v.answersMs)
+      : Infinity,
   );
   const voteP95 = percentile(answers, 95);
   check(
@@ -115,6 +120,17 @@ export function judge(run) {
     beatP95 !== null && beatP95 <= ANSWER_LIMIT_MS,
   );
 
+  // The test means the load of a full room, votes beside heartbeats. Whole beats, so
+  // that a small room with a handful of them is not failed by the rounding.
+  const seconds = run.measuredMs / 1_000;
+  const due = (count * seconds) / run.heartbeatIntervalSeconds;
+  check(
+    "beat-rate",
+    "heartbeat rate of the room",
+    `${(beats.length / seconds).toFixed(1)} a second`,
+    `${Math.round(BEAT_RATE_SHARE * 100)}% of viewers / interval = ${(due / seconds).toFixed(1)} a second`,
+    beats.length > 0 && beats.length >= Math.floor(BEAT_RATE_SHARE * due),
+  );
   everyone(
     "vote-window",
     `voted within ${VOTE_WINDOW_MS / 1_000} s of ${channelStopped ? "seeing the poll" : "the opening"}, viewers`,

@@ -85,7 +85,7 @@ Every pre-flight checks items 3, 4, 6, 7, 8, 11 and the recorded images. Go thro
 
 Record authorization (word or policy, source, scope), readiness (evidence) and execution separately; a go for preparation is no go for the release.
 
-**Extra preparation** needs a named uncovered risk, an acceptance condition and why existing evidence is not enough, an accepted plan included. If it outgrows the change, take alternatives, cost and a recommendation to the owner first. A reviewed one-time migration runbook is enough. App rollback and database restore differ: verify the one you rely on.
+**Extra preparation** needs a named uncovered risk, an acceptance condition and why existing evidence is not enough; an accepted plan is no such reason. If it outgrows the change, take alternatives, cost and a recommendation to the owner first. A reviewed one-time migration runbook is enough. App rollback and database restore differ: verify the one you rely on.
 
 ## 2. Release by hand
 
@@ -153,14 +153,14 @@ The target is one of the latest 3 `release-*` Releases, behind the live SHA; aft
 **After a release went wrong** (failed past its swap, red health, unknown outcome) and after **any** rollback run the trigger holds, because `main` may still carry the broken commit. To clear the hold:
 
 1. Merge the fix or the revert, and wait until the `pnpm release:lane` candidate contains it.
-2. Release that candidate by hand (§2), `owner_quote` naming the fix PR. While the switch is off: the owner's word.
+2. Release that candidate by hand (§2), `owner_quote` naming the fix PR, after the owner's words if there are any (switch off: they are required).
 3. It succeeds with no rollback of its own → automatic releases resume by themselves. Nothing else clears the hold. Never re-run an old failed release or rollback: that can bring a cleared hold back. A refusal, a failure before the swap and a redeploy set no hold.
 
 ## 5. Break-glass: `pnpm deploy:prod`
 
 Only on the owner's word, under the owner's offline `breakglass` key, for what the workflow does not do: a hotfix `--ref`, a workstation `--rollback`, and the exceptions `--skip-ci-check`, `--allow-live-broadcast`, `--release-gate-exempt "<reason>"`, `--skip-rehearsal "<reason>"` (no migration rehearsal), each on the owner's explicit go for exactly that. Run it as its own statement from a clean `main` checkout level with `origin/main`. Detail: `tools/deploy/README.md` → Break-glass. **The trigger does not see a workstation `--rollback`** and would release the next green `main` over it: ask for «стоп релизы» together with the break-glass word, and switch off first (§4a).
 
-**Hotfix (`--ref <sha>`, spec §10.11):** ONE fix ships, the rest of `main` is not ready. Never unmerged work: land the fix on `main` first. Its pre-flight needs `STAGE_BASIC_AUTH_PASS` and stage ssh (`tools/staging/README.md`).
+**Hotfix (`--ref <sha>`, spec §10.11):** ONE fix ships, the rest of `main` is not ready. Never unmerged work: land the fix on `main` first. Its pre-flight runs the stage suite itself (needs `STAGE_BASIC_AUTH_PASS` and stage ssh: `tools/staging/README.md`).
 
 ```bash
 curl -s https://api.doctor.school/v1/health | jq -r .version # DEPLOYED
@@ -174,7 +174,7 @@ pnpm deploy:prod --ref $(git rev-parse origin/hotfix/<N>-<slug>)
 git push origin --delete hotfix/<N>-<slug> && git branch -D hotfix/<N>-<slug>   # once recorded
 ```
 
-It refuses a target not cut from the live SHA, or with a commit not on `main`; a release went live meanwhile → cut the branch again. A conflicted cherry-pick means another order: never resolve it by hand. Afterwards production is off `main` and the trigger holds: once the rest of `main` is ready, release the candidate by hand (§2).
+It refuses a target not cut from the live SHA, or with a commit not on `main`; a release went live meanwhile → cut the branch again. A conflicted cherry-pick means another order: never resolve it by hand. Afterwards production is off `main` and the trigger holds: once the rest of `main` is ready, release the candidate by hand (§2), and automatic releases go on. No automatic rollback watches a break-glass release.
 
 ## `main` stays deployable — revert by default (spec §10.10)
 

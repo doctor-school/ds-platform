@@ -67,8 +67,8 @@ const LIST = "GET /v1/learning/schools/orto/reviews";
 const OWN = `GET /v1/me/learning/schools/${SCHOOL.id}/reviews`;
 
 const mount = (
-  read: { list: LearningSchoolReviews; own: LearningOwnReviews } | null,
-  graduate = (read?.own.courses.length ?? 0) > 0,
+  read: { list: LearningSchoolReviews; own: LearningOwnReviews | null } | null,
+  graduate = (read?.own?.courses.length ?? 0) > 0,
 ) => render(<SchoolReviews school={SCHOOL} graduate={graduate} initial={read} />);
 
 const field = () => screen.getByLabelText("Что курс дал вам в практике");
@@ -151,6 +151,46 @@ describe("the published reviews", () => {
     press("Повторить");
     await waitFor(() => expect(items()).toHaveLength(2));
     expect(field()).toBeInTheDocument();
+  });
+
+  it("EARS-20: a failed read of the own reviews keeps the list; the alert stands in the place of the form and «Повторить» brings it", async () => {
+    let n = 0;
+    const net = api({ [OWN]: () => (n++ ? done(null) : 503) });
+    mount({ list: list(26), own: null }, true);
+    expect(items()).toHaveLength(2);
+    expect(screen.getByText(/4,8 из 5 · 26 отзывов/)).toBeInTheDocument();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Не удалось загрузить ваш отзыв. Остальная страница работает.");
+    expect(
+      alert.compareDocumentPosition(screen.getAllByTestId("school-review")[0]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    press("Повторить");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Повторить" })).toBeEnabled());
+    expect(items()).toHaveLength(2);
+    press("Повторить");
+    await waitFor(() => expect(field()).toBeInTheDocument());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Отзывы выпускников" })).toHaveFocus();
+    expect(net.calls()).toEqual([OWN, OWN]);
+  });
+
+  it("EARS-20: a session that ended before the retry of the own reviews reads as a guest", async () => {
+    api({ [OWN]: 401 });
+    mount({ list: list(2), own: null }, true);
+    press("Повторить");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(items()).toHaveLength(2);
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("EARS-20: the retried list stays when only the own reviews fail again", async () => {
+    api({ [LIST]: list(2), [OWN]: 503 });
+    mount(null, true);
+    press("Повторить");
+    await waitFor(() => expect(items()).toHaveLength(2));
+    expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить ваш отзыв");
   });
 
   it("EARS-20: a visitor's retry never asks for own reviews", async () => {

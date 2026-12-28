@@ -129,7 +129,8 @@ export const learningAdminTransport: LearningAdminTransport = {
   updateModule: (id, body, version) =>
     call<LearningModuleAdmin>(learningUrl.module(id), "patch", body, version),
   // 023 EARS-19 (#4021)
-  reviews: (page) => call<LearningReviewList>(learningUrl.reviews(page), "get"),
+  reviews: (state, page) =>
+    call<LearningReviewList>(learningUrl.reviews(state, page), "get"),
   publishReview: (id, version) =>
     call<LearningReviewAdmin>(
       learningUrl.reviewDecision(id, "publish"),

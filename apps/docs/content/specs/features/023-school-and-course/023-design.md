@@ -134,13 +134,14 @@ stateDiagram-v2
   [*] --> pending: graduate submits
   pending --> published: staff publish (010 audit)
   pending --> rejected: staff reject (010 audit)
+  published --> rejected: staff take down (010 audit)
   published --> pending: author resubmits
   rejected --> pending: author resubmits
 ```
 
-Only `published` rows reach a public read, which carries no name, person id or state; the author line is the profile's primary specialty and the city of its settlement, what there is of the two, «врач» without both. The average is over published reviews, one decimal. The form stands over the reviews for every graduate, with reviews and without (EARS-20); the doctor's own reviews with their states are a separate signed-in read. With several done courses the form offers those without a review, and «Отзыв о другом курсе» opens the next.
+Only `published` rows reach a public read, which carries no name, person id or state; the author line is the profile's primary specialty and the city of its settlement, what there is of the two, «врач» without both. The average is over published reviews, one decimal. The form stands over the reviews for every graduate, with reviews and without (EARS-20); the doctor's own reviews with their states are a separate signed-in read, whose failure leaves the published ones on the page and whose `401` reads as a guest. With several done courses the form offers those without a review, and «Отзыв о другом курсе» opens the next.
 
-A publish or a reject carries `If-Match` with the version staff read: a review its author changed meanwhile is `412 PRECONDITION_FAILED`, one already decided is `409 INVALID_TRANSITION`. A changed published review leaves the page until it is published again.
+A publish or a reject carries `If-Match` with the version staff read: a review its author changed meanwhile is `412 PRECONDITION_FAILED`, one already decided is `409 INVALID_TRANSITION`. A published review takes one more decision, a reject that takes it down; a rejected one takes none until its author sends it again. The admin list opens on `pending`, the longest wait first, and by its state filter shows `published`, the latest decision first. A changed published review leaves the page until it is published again.
 
 ## 8. API
 
@@ -154,7 +155,7 @@ A publish or a reject carries `If-Match` with the version staff read: a review i
 | `PUT /v1/me/learning/schools/{schoolId}/interest` · `DELETE …/interest` (withdraw)                                                                                                                        | doctor                      | EARS-7         |
 | `PATCH /v1/admin/learning/schools/{id}` · `…/publish` · `…/unpublish` (create is 024's)                                                                                                                   | staff (047 content editing) | EARS-26, 28    |
 | `PATCH /v1/admin/learning/courses/{id}` · `…/publish` · `PUT /v1/admin/learning/schools/{id}/course-order` · `PUT /v1/admin/learning/courses/{id}/module-order` · `PATCH /v1/admin/learning/modules/{id}` | staff                       | EARS-27, 28    |
-| `GET /v1/admin/learning/reviews?state=pending` · `POST …/{id}/publish` · `POST …/{id}/reject`                                                                                                             | staff                       | EARS-19        |
+| `GET /v1/admin/learning/reviews?state=` · `POST …/{id}/publish` · `POST …/{id}/reject`                                                                                                                    | staff                       | EARS-19        |
 | `GET /v1/admin/learning/schools/{id}/mentoring-requests` · the interest count on `GET /v1/admin/learning/schools/{id}`                                                                                    | staff                       | EARS-7, 16, 26 |
 
 The course header (EARS-11, EARS-13) adds no route: its fields ride the existing 024 path read `GET /v1/learning/courses/{courseSlug}/path` (anyone), whose `course` carries the EARS-1 columns and the rules summary.

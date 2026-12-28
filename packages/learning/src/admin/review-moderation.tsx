@@ -7,6 +7,8 @@ import {
   Card,
   CardContent,
   CardHeader,
+  Label,
+  NativeSelect,
   StarScore,
 } from "@ds/design-system";
 import { EmptyState, Pagination } from "@ds/design-system/blocks";
@@ -17,8 +19,8 @@ import { isStale } from "./refusals";
 import { asRefusal, type LearningAdminTransport } from "./transport";
 
 // 023 EARS-19 — the moderation screen of the graduate reviews (`apps/admin`):
-// the pending ones, the longest waiting first, each published or refused at the
-// version on screen. The read carries no doctor, only the author line the
+// the pending ones, each published or refused, and by the state filter the
+// published ones, each taken down; always at the version on screen. The read carries no doctor, only the author line the
 // review is published with. A doctor's text is untrusted: a text node.
 
 export interface ReviewModerationScreenProps {
@@ -28,11 +30,15 @@ export interface ReviewModerationScreenProps {
   >;
 }
 
+/** The states the filter offers; a rejected review waits for its author. */
+type Shown = keyof typeof C.states;
+
 type Notice = { variant: "success" | "warn" | "danger"; text: string };
 
 export function ReviewModerationScreen({
   transport,
 }: ReviewModerationScreenProps) {
+  const [state, setState] = useState<Shown>("pending");
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
   const [list, setList] = useState<LearningReviewList | null>(null);
@@ -43,7 +49,7 @@ export function ReviewModerationScreen({
   useEffect(() => {
     let current = true;
     setStatus("loading");
-    transport.reviews(page).then(
+    transport.reviews(state, page).then(
       (body) => {
         if (!current) return;
         // The last review of the page was decided: the one before it is the last now.
@@ -61,7 +67,7 @@ export function ReviewModerationScreen({
     return () => {
       current = false;
     };
-  }, [attempt, page, transport]);
+  }, [attempt, page, state, transport]);
 
   const reload = () => setAttempt((n) => n + 1);
 
@@ -72,7 +78,14 @@ export function ReviewModerationScreen({
       await (publish
         ? transport.publishReview(review.id, review.version)
         : transport.rejectReview(review.id, review.version));
-      setNotice({ variant: "success", text: publish ? C.published : C.rejected });
+      setNotice({
+        variant: "success",
+        text: publish
+          ? C.published
+          : review.state === "published"
+            ? C.takenDown
+            : C.rejected,
+      });
       reload();
     } catch (error) {
       const decided = asRefusal(error).errorCode === "INVALID_TRANSITION";
@@ -105,6 +118,27 @@ export function ReviewModerationScreen({
         </h1>
         <p className="text-sm text-muted-foreground">{C.hint}</p>
       </header>
+      <div className="flex flex-col gap-1.5 sm:w-56">
+        <Label htmlFor="review-moderation-state">{C.state}</Label>
+        <NativeSelect
+          id="review-moderation-state"
+          value={state}
+          disabled={writing}
+          onChange={(event) => {
+            setNotice(null);
+            // The other state's reviews must not stand under the new filter.
+            setList(null);
+            setPage(1);
+            setState(event.target.value as Shown);
+          }}
+        >
+          {(Object.keys(C.states) as Shown[]).map((s) => (
+            <option key={s} value={s}>
+              {C.states[s]}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
       {notice ? <Alert variant={notice.variant}>{notice.text}</Alert> : null}
       {status === "failed" ? (
         <EmptyState
@@ -121,12 +155,12 @@ export function ReviewModerationScreen({
       ) : list.total === 0 ? (
         <EmptyState
           variant="no-records"
-          title={C.empty}
-          description={C.emptyHint}
+          title={C.empty[state]}
+          description={C.emptyHint[state]}
         />
       ) : (
         <>
-          <p className="text-sm text-muted-foreground">{C.total(list.total)}</p>
+          <p className="text-sm text-muted-foreground">{C.total[state](list.total)}</p>
           <ol
             className="flex flex-col gap-3"
             aria-busy={status === "loading" || undefined}
@@ -165,20 +199,22 @@ export function ReviewModerationScreen({
                         {C.author(review.specialty, review.city)}
                       </p>
                       <div className="flex flex-wrap gap-3">
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void decide(review, true)}
-                        >
-                          {C.publish}
-                        </Button>
+                        {review.state === "pending" ? (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void decide(review, true)}
+                          >
+                            {C.publish}
+                          </Button>
+                        ) : null}
                         <Button
                           size="sm"
                           variant="outline"
                           disabled={busy}
                           onClick={() => void decide(review, false)}
                         >
-                          {C.reject}
+                          {review.state === "published" ? C.takeDown : C.reject}
                         </Button>
                       </div>
                     </div>

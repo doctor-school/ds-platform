@@ -250,6 +250,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(twice.status).toBe(409);
         expect(twice.body.errorCode).toBe("INVALID_TRANSITION");
         // Nor from a window opened before the first one: «already decided», not «changed».
+        // For a published one too: its take-down names the version it was published at.
         const late = await moderate(row!.id, "reject", seen!.version);
         expect(late.body.errorCode).toBe("INVALID_TRANSITION");
       }
@@ -273,6 +274,64 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const bare = await admin(h, "POST", `/reviews/${row!.id}/publish`);
       expect(bare.status).toBe(428);
       expect((await moderate(randomUUID(), "publish", 1)).status).toBe(404);
+    });
+
+    it("023 EARS-19: staff take a published review down: it leaves the list, the count and the average; the decision is audited and final", async () => {
+      const s = await open(await buildCourse(h));
+      const [stays, goes] = [await graduate(s), await graduate(s)];
+      await send(s, stays.headers, { stars: 5, text: "Остаётся" });
+      await send(s, goes.headers, { stars: 1, text: "Данные пациента" });
+      for (const d of [stays, goes]) {
+        const [row] = await stored(s, d.personId);
+        expect((await moderate(row!.id, "publish", 1)).status).toBe(200);
+        h.advanceClock(1);
+      }
+      expect((await list(s)).body).toMatchObject({ average: 3, count: 2 });
+      const [row] = await stored(s, goes.personId);
+      // The published ones are read by state, the latest published first.
+      const published = await admin<LearningReviewList>(
+        h,
+        "GET",
+        "/reviews?state=published&pageSize=100",
+      );
+      const [kept] = await stored(s, stays.personId);
+      expect(
+        published.body.data
+          .filter((r) => [row!.id, kept!.id].includes(r.id))
+          .map((r) => [r.id, r.state, r.version]),
+      ).toEqual([
+        [row!.id, "published", 2],
+        [kept!.id, "published", 2],
+      ]);
+      const down = await moderate(row!.id, "reject", 2);
+      expect(down.status, JSON.stringify(down.body)).toBe(200);
+      expect(down.body.state).toBe("rejected");
+      expect((await list(s)).body).toMatchObject({
+        average: 5,
+        count: 1,
+        data: [{ text: "Остаётся" }],
+      });
+      expect((await own(s, goes.headers)).body.courses[0]!.review!.state).toBe(
+        "rejected",
+      );
+      expect(await auditRows(row!.id, h.adminSub)).toHaveLength(2);
+      const again = await moderate(row!.id, "reject", 3);
+      expect(again.status).toBe(409);
+      expect(again.body.errorCode).toBe("INVALID_TRANSITION");
+    });
+
+    it("023 EARS-19: a published review its author changed meanwhile is not taken down unseen", async () => {
+      const d = await graduate(c);
+      await send(c, d.headers, { stars: 5, text: "Опубликованный" });
+      const [row] = await stored(c, d.personId);
+      expect((await moderate(row!.id, "publish", 1)).status).toBe(200);
+      await send(c, d.headers, { stars: 4, text: "Исправленный" });
+      const refused = await moderate(row!.id, "reject", 2);
+      expect(refused.status).toBe(412);
+      expect(refused.body.errorCode).toBe("PRECONDITION_FAILED");
+      expect(await stored(c, d.personId)).toMatchObject([
+        { state: "pending", text: "Исправленный" },
+      ]);
     });
 
     it("023 EARS-19: a repeated publish under the same key answers the stored result", async () => {

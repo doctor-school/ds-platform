@@ -35,7 +35,7 @@ A `required` event counts toward the completion of the course alone, from the fi
 
 ## Graduate reviews
 
-`server/reviews.ts` (023 EARS-18…EARS-20) holds one review per doctor and course in `learning_reviews`. Only a doctor whose course the evaluator calls done may send one (`403 REVIEW_NOT_GRADUATE`); every change returns it to `pending` under a new `version`, and staff publish or reject under that version. The public list, by ten through a cursor, carries the text, the specialty and the city alone. `./ui` `SchoolReviews` shows the list with the graduate's form (`GraduateReview`); `./admin` `ReviewModerationScreen` is the staff queue.
+`server/reviews.ts` (023 EARS-18…EARS-20) holds one review per doctor and course in `learning_reviews`. Only a doctor whose course the evaluator calls done may send one (`403 REVIEW_NOT_GRADUATE`); every change returns it to `pending` under a new `version`, and staff publish or reject under that version; a reject of a published one takes it down. The public list, by ten through a cursor, carries the text, the specialty and the city alone. `./ui` `SchoolReviews` shows the list with the graduate's form (`GraduateReview`); `./admin` `ReviewModerationScreen` is the staff queue with the published ones behind its state filter.
 
 ## Endpoints (`apps/api`)
 

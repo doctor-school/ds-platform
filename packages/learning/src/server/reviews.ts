@@ -237,7 +237,10 @@ const toAdminReview = (
   submittedAt: r.submittedAt.toISOString(),
 });
 
-/** EARS-19 — one page of the reviews in a state, the longest waiting first. It never selects the person. */
+/**
+ * EARS-19 — one page of the reviews in a state: the pending ones by the longest
+ * wait, the decided ones by the latest decision. It never selects the person.
+ */
 export async function reviewsInState(
   db: LearningDb,
   { state, page, pageSize }: LearningReviewListQuery,
@@ -246,7 +249,11 @@ export async function reviewsInState(
   const [rows, total] = await Promise.all([
     adminReviews(db)
       .where(inState)
-      .orderBy(asc(learningReviews.submittedAt), asc(learningReviews.id))
+      .orderBy(
+        ...(state === "pending"
+          ? [asc(learningReviews.submittedAt), asc(learningReviews.id)]
+          : [desc(learningReviews.moderatedAt), desc(learningReviews.id)]),
+      )
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db.$count(learningReviews, inState),
@@ -255,8 +262,9 @@ export async function reviewsInState(
 }
 
 /**
- * EARS-19 — publish or reject a pending review at the version staff read; a
- * review its author changed meanwhile is stale, never decided unseen.
+ * EARS-19 — publish or reject a pending review, or reject a published one,
+ * which takes it down, at the version staff read; a review its author changed
+ * meanwhile is stale, never decided unseen.
  */
 export async function moderateReview(
   deps: LearningServerDeps,
@@ -274,13 +282,16 @@ export async function moderateReview(
       .for("update");
     if (!current)
       throw new LearningServerError("NOT_FOUND", "review not found");
+    const stale = current.version !== expectedVersion;
+    const takeDown =
+      current.state === "published" && state === "rejected" && !stale;
     // Before the version: a colleague's decision is not a change by the doctor.
-    if (current.state !== "pending")
+    if (current.state !== "pending" && !takeDown)
       throw new LearningServerError(
         "INVALID_TRANSITION",
         `the review is already ${current.state}`,
       );
-    if (current.version !== expectedVersion)
+    if (stale)
       throw new LearningServerError(
         "PRECONDITION_FAILED",
         "the review changed since it was read; reload and read it again",

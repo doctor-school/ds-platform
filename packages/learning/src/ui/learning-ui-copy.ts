@@ -764,6 +764,7 @@ export const SCHOOL_UI_COPY = {
     empty: "Отзывов пока нет. Отзыв можно оставить после прохождения курса.",
     emptyGraduate: "Отзывов пока нет — ваш может стать первым.",
     failed: "Не удалось загрузить отзывы. Остальная страница работает.",
+    ownFailed: "Не удалось загрузить ваш отзыв. Остальная страница работает.",
     retry: "Повторить",
     /** The author line: what the profile holds, never the name. */
     author: reviewAuthorLine,

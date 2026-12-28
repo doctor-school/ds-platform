@@ -32,7 +32,7 @@ function mount(
   over: Record<string, unknown> = {},
 ) {
   let n = 0;
-  const reviews = vi.fn(async (_page: number) => pages[Math.min(n++, pages.length - 1)]!);
+  const reviews = vi.fn(async (_state: string, _page: number) => pages[Math.min(n++, pages.length - 1)]!);
   const transport = fakeTransport({ reviews, ...over } as never);
   render(<ReviewModerationScreen transport={transport} />);
   return { transport, reviews };
@@ -99,7 +99,7 @@ describe("the reviews queue", () => {
   });
 
   it("EARS-19: deciding the last review of a page leads to the page before it", async () => {
-    const reviews = vi.fn(async (p: number) =>
+    const reviews = vi.fn(async (_state: string, p: number) =>
       p === 1
         ? page([review(1)], { total: reviews.mock.calls.length > 2 ? 20 : 21 })
         : reviews.mock.calls.length > 2
@@ -111,6 +111,55 @@ describe("the reviews queue", () => {
     fireEvent.click(screen.getByRole("button", { name: /Вперёд/ }));
     fireEvent.click((await item("Текст 21")).getByRole("button", { name: "Опубликовать" }));
     expect(await screen.findByText("Текст 1")).toBeInTheDocument();
-    expect(reviews).toHaveBeenLastCalledWith(1);
+    expect(reviews).toHaveBeenLastCalledWith("pending", 1);
+  });
+
+  const showPublished = async () => {
+    const select = await screen.findByLabelText("Состояние");
+    expect(select).toHaveValue("pending");
+    fireEvent.change(select, { target: { value: "published" } });
+  };
+
+  it("EARS-19: the state filter opens the published reviews; each can only be taken down, at the version read", async () => {
+    const rejectReview = vi.fn(async () => review(7));
+    const reviews = vi.fn(async (state: string) =>
+      state === "pending"
+        ? page([review(1)])
+        : rejectReview.mock.calls.length
+          ? page([])
+          : page([review(7, { state: "published" })]),
+    );
+    mount([], { reviews, rejectReview });
+    await screen.findByText("Текст 1");
+    await showPublished();
+    const shown = await item("Текст 7");
+    expect(screen.queryByText("Текст 1")).toBeNull();
+    expect(reviews).toHaveBeenLastCalledWith("published", 1);
+    expect(screen.getByText("Опубликовано: 1")).toBeInTheDocument();
+    expect(shown.queryByRole("button", { name: "Опубликовать" })).toBeNull();
+    expect(shown.queryByRole("button", { name: "Не публиковать" })).toBeNull();
+    fireEvent.click(shown.getByRole("button", { name: "Снять с публикации" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Отзыв снят с публикации. Врач может изменить его и отправить снова.",
+    );
+    expect(rejectReview).toHaveBeenCalledWith(review(7).id, 7);
+    expect(await screen.findByText("Опубликованных отзывов нет")).toBeInTheDocument();
+  });
+
+  it("EARS-19: a published review changed meanwhile is not taken down unseen", async () => {
+    let n = 0;
+    const reviews = vi.fn(async (state: string) =>
+      state === "pending" || n++ ? page([]) : page([review(7, { state: "published" })]),
+    );
+    mount([], {
+      reviews,
+      rejectReview: vi.fn(async () => {
+        throw refusal("PRECONDITION_FAILED", [], 412);
+      }),
+    });
+    await showPublished();
+    fireEvent.click((await item("Текст 7")).getByRole("button", { name: "Снять с публикации" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/изменил отзыв/);
+    await waitFor(() => expect(screen.queryByText("Текст 7")).toBeNull());
   });
 });

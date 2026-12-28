@@ -23,7 +23,8 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * Staff find it in the queue without the doctor and publish it: a guest reads it
  * first in the list, with the specialty and without the name or the address.
  * The doctor changes it: it leaves the page, staff refuse it, and the doctor
- * reads «Не опубликован» — so the slot's published list ends as it began.
+ * reads «Не опубликован». Sent and published once more, it is taken down — so
+ * the slot's published list ends as it began.
  * Desktop 1280 px and phone 390 px with no horizontal scroll, axe clean.
  *
  * The city is the profile's settlement, which no product screen sets yet: it is
@@ -308,6 +309,27 @@ test.describe("023 — the graduate reviews of a school", () => {
     await state(page, "own-rejected", REVIEWS);
     await guest.reload();
     await expect(guest.locator(REVIEWS)).not.toContainText(RUN);
+
+    // EARS-19 — a published review can be taken down: published once more, then removed.
+    const last = `Отправил ещё раз. ${RUN}`;
+    await section.getByRole("button", { name: "Изменить отзыв" }).click();
+    await field.fill(last);
+    await send.click();
+    await expect(section.getByText("На проверке", { exact: true })).toBeVisible();
+    const third = await inQueue(last);
+    await third.item.getByRole("button", { name: "Опубликовать" }).click();
+    await expect(third.queue.getByRole("status")).toHaveText(/Отзыв опубликован\./);
+    await guest.reload();
+    await expect(published.first()).toContainText(last);
+    await third.queue.getByLabel("Состояние").selectOption("published");
+    await third.item.getByRole("button", { name: "Снять с публикации" }).click();
+    await expect(third.queue.getByRole("status")).toHaveText(/Отзыв снят с публикации\./);
+    await expect(third.item).toHaveCount(0);
+    await guest.reload();
+    await expect(published.first()).toBeVisible();
+    await expect(guest.locator(REVIEWS)).not.toContainText(RUN);
+    await page.reload();
+    await expect(section.getByText("Не опубликован", { exact: true })).toBeVisible();
 
     await staff.close();
     await guests.close();

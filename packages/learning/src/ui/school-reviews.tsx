@@ -13,7 +13,11 @@ import { EmptyBlock } from "./empty-block";
 import { GraduateReview } from "./graduate-review";
 import { useHydrated } from "./hydrated";
 import { SCHOOL_UI_COPY } from "./learning-ui-copy";
-import { readSchoolReviews, type SchoolReviewsRead } from "./school-reviews-read";
+import {
+  readOwnReviews,
+  readSchoolReviews,
+  type SchoolReviewsRead,
+} from "./school-reviews-read";
 
 const C = SCHOOL_UI_COPY.reviews;
 
@@ -23,7 +27,8 @@ const LATEST = 2;
 // 023 EARS-18, EARS-20 — «Отзывы выпускников» of
 // `design-source/doctor-school.dc.html`: the average and the count, the
 // graduate's form over the list, the latest reviews and the rest by ten. Its
-// read is its own, so a failure leaves the rest of the school screen working.
+// reads are its own: a failure leaves the rest of the school screen working,
+// and a failure of the own reviews alone leaves the list.
 
 export interface SchoolReviewsProps {
   school: { id: string; slug: string };
@@ -45,12 +50,32 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
     if (firstNew !== null) newItem.current?.focus();
   }, [firstNew]);
 
-  const retry = () => {
+  // «Повторить» leaves the page with its alert: the focus goes to the heading.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const again = (reading: Promise<(now: SchoolReviewsRead) => SchoolReviewsRead>) => {
     setRetrying(true);
-    readSchoolReviews(createLearningClient(), school, graduate)
-      .then(setRead, () => undefined)
+    reading
+      .then(
+        (next) => {
+          setRead(next);
+          heading.current?.focus();
+        },
+        () => undefined,
+      )
       .finally(() => setRetrying(false));
   };
+  const retry = () =>
+    again(
+      readSchoolReviews(createLearningClient(), school, graduate).then(
+        (both) => () => both,
+      ),
+    );
+  const retryOwn = () =>
+    again(
+      readOwnReviews(createLearningClient(), school.id).then(
+        (own) => (now) => now && { ...now, own },
+      ),
+    );
 
   const loadMore = (list: LearningSchoolReviews) => {
     setMore("loading");
@@ -79,7 +104,7 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
     setRead((now) =>
       now && {
         ...now,
-        own: {
+        own: now.own && {
           courses: now.own.courses.map((c) =>
             c.courseId === review.courseId ? { ...c, review } : c,
           ),
@@ -100,6 +125,7 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
   };
 
   const list = read?.list;
+  const own = read?.own?.courses ?? [];
   const shown = list ? (open ? list.data : list.data.slice(0, LATEST)) : [];
   const left = list ? list.count - list.data.length : 0;
 
@@ -110,7 +136,9 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
           <div>
             <h2
               id="school-reviews"
-              className="m-0 text-2xl leading-display font-extrabold tracking-tight sm:text-3xl"
+              ref={heading}
+              tabIndex={-1}
+              className="m-0 text-2xl focus:outline-none leading-display font-extrabold tracking-tight sm:text-3xl"
             >
               {C.heading}
             </h2>
@@ -138,27 +166,22 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
             </Link>
           ) : null}
         </div>
-        {read && read.own.courses.length > 0 ? (
-          <GraduateReview courses={read.own.courses} onSent={sent} />
+        {read && !read.own ? (
+          <div className="mb-6">
+            <ReadFailed
+              text={C.ownFailed}
+              disabled={!hydrated || retrying}
+              onRetry={retryOwn}
+            />
+          </div>
         ) : null}
+        {own.length > 0 ? <GraduateReview courses={own} onSent={sent} /> : null}
         {!read ? (
-          <Alert variant="danger" className="items-center">
-            <div className="flex flex-wrap items-center gap-3.5">
-              <span className="min-w-0 flex-1 basis-55 font-bold">{C.failed}</span>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={!hydrated || retrying}
-                onClick={retry}
-              >
-                {C.retry}
-              </Button>
-            </div>
-          </Alert>
+          <ReadFailed text={C.failed} disabled={!hydrated || retrying} onRetry={retry} />
         ) : read.list.count === 0 ? (
           <EmptyBlock>
             <p className="m-0 text-sm font-semibold text-muted-foreground">
-              {read.own.courses.length > 0 ? C.emptyGraduate : C.empty}
+              {own.length > 0 ? C.emptyGraduate : C.empty}
             </p>
           </EmptyBlock>
         ) : (
@@ -200,5 +223,26 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
         )}
       </div>
     </section>
+  );
+}
+
+function ReadFailed({
+  text,
+  disabled,
+  onRetry,
+}: {
+  text: string;
+  disabled: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <Alert variant="danger" className="items-center">
+      <div className="flex flex-wrap items-center gap-3.5">
+        <span className="min-w-0 flex-1 basis-55 font-bold">{text}</span>
+        <Button type="button" variant="secondary" disabled={disabled} onClick={onRetry}>
+          {C.retry}
+        </Button>
+      </div>
+    </Alert>
   );
 }

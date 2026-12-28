@@ -132,6 +132,21 @@ Feature: 023 — A doctor chooses a school and reads a course before walking its
     Then the reviews section shows it with the doctor's specialty and city and without the name
     And one change-audit row names the staff member
 
+  @EARS-19 @EARS-20 @rule @proof:app-e2e @proof:api
+  Scenario: Staff take a published review down
+    Given a published review of "ortho-basic" stands on "/schools/ortho"
+    When a staff member opens the published reviews on the moderation screen and takes it down
+    Then the reviews section no longer shows it, and the count and the average leave it out
+    And its author sees «Не опубликован»
+
+  @EARS-20 @rule @proof:unit
+  Scenario: A failed read of the own reviews leaves the published ones
+    Given a doctor is signed in who has done "ortho-basic"
+    And the read of the doctor's own reviews fails
+    When the doctor opens "/schools/ortho"
+    Then the published reviews are shown
+    And an alert with «Повторить» stands in the place of the form
+
   @EARS-18 @rule @proof:api
   Scenario: A doctor who has not finished a course cannot leave a review
     Given a doctor is signed in who has not done any course of "ortho"

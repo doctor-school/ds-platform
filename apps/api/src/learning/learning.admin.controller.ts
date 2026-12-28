@@ -665,7 +665,7 @@ export class LearningAdminController {
 
   // ── Graduate reviews (023 EARS-19) ────────────────────────────────────────
 
-  /** 023 EARS-19 — the moderation queue, the longest waiting first; never who wrote a review. */
+  /** 023 EARS-19 — the reviews in a state, the pending ones by default; never who wrote a review. */
   @Get("reviews")
   @Header("Cache-Control", "no-store")
   @Authz({ ...READ, tests: ["EARS-19"] })

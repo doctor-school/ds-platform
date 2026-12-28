@@ -114,7 +114,7 @@ export const LearningReviewAdminSchema = z.strictObject({
 });
 export type LearningReviewAdmin = z.infer<typeof LearningReviewAdminSchema>;
 
-/** The longest-waiting review first. */
+/** The pending reviews by the longest wait, the decided ones by the latest decision. */
 export const LearningReviewListSchema = z.strictObject({
   data: z.array(LearningReviewAdminSchema),
   total: z.number().int().nonnegative(),

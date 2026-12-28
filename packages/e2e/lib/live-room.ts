@@ -489,7 +489,7 @@ export const LIVE_ROOM_LATE_VOTES: Record<
 > = {
   "not confirmed": { reply: "lost", shows: [UNCONFIRMED, "Повторить"] },
   "the repeat on its way": { reply: null, shows: [UNCONFIRMED, "Отправляем…"] },
-  accepted: { reply: "accepts", shows: ["Голос принят."] },
+  accepted: { reply: "accepts", shows: ["Голос принят"] },
   "not accepted": {
     reply: "too late",
     shows: ["Эфир завершён, голос не принят."],
@@ -688,8 +688,8 @@ export async function expectSelfSettlingLeavesTheChatAlone(
   await expect(composer).toBeFocused();
   room.answersVotes("accepts");
   await room.ends();
-  await expect(room.late).toHaveText(/Голос принят\.$/u);
-  await expect(announcer).toHaveText("Голос принят.");
+  await expect(room.late).toHaveText("Голос принят");
+  await expect(announcer).toHaveText("Голос принят");
   await expect(block).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // The end takes the chat's field away; nothing else may take the focus.
@@ -732,8 +732,8 @@ export async function expectLateRepeatByKeyboard(
   await expect(announcer).toContainText("Голос не подтверждён");
   room.answersVotes("accepts");
   await page.keyboard.press("Enter");
-  await expect(late).toHaveText(/Голос принят\.$/u);
-  await expect(announcer).toHaveText("Голос принят.");
+  await expect(late).toHaveText("Голос принят");
+  await expect(announcer).toHaveText("Голос принят");
   // The button left with the focus on it.
   await expect(late).toBeFocused();
   expect(room.votes).toHaveLength(4);

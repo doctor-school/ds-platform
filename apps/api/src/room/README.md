@@ -44,7 +44,7 @@ the `fast-path` `doctor_guest` writes/reads).
 - `RecordPresenceHeartbeat` (`POST /v1/events/:idOrSlug/heartbeat`) — appends one
   immutable `(doctor, event, instant)` row to the durable **append-only**
   `presence_beats` table and returns a server-authoritative `PresenceHeartbeatAck`
-  (`{ eventId, beatAt, presenceCount }` — the ack refreshes the live «N врачей в
+  (`{ eventId, beatAt, presenceCount, pollVersion }` — the ack refreshes the live «N врачей в
   комнате» count on every beat, #690). It evaluates the identical `authenticated ∧ registered
 ∧ live` gate as the config read (one gate, reused — `RoomService.admit`): a
   guest (401), an unregistered doctor (403), and a non-`live` / `ended` event

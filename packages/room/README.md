@@ -54,10 +54,20 @@ storefronts:
 
 The room has ONE live connection, and `RoomChat` owns it: a publication of the room
 channel that is neither the presence count nor a chat message goes to
-`useRoomPoll().receive`. `RoomChat` also reports each subscription to that channel to
-`useRoomPoll().channelSubscribed`; at the first one the provider reads the poll again,
-because a change since the entry read reached nobody here. With `config.chat === null`
-the poll works by reads alone.
+`useRoomPoll().receive`. `RoomChat` also reports each subscription to that channel
+(`channelSubscribed`) and each loss of it (`channelLost`), and `PresenceHeartbeat`
+the poll version of each answer (`versionHeard`). With `config.chat === null` the poll
+works by reads alone.
+
+The provider reads the poll when only a read can tell. The causes and their delays are
+the table «When the room reads» of the design; `roomPollReadCause` and
+`roomPollReadDelay` hold them, and the provider only sets the timers.
+
+A vote without an answer keeps its choice and its key. The room repeats it once by
+itself at each closing of the poll and once at the end of the broadcast
+(`roomPollOwnRepeats`); the viewer may repeat it at any time. After the end the poll is
+gone, and `useRoomPoll().lateVote` is the line beside the end card, only for a viewer
+whose vote was not settled when the broadcast ended.
 
 A poll read that is refused with the proof that the event is over ends the room, as a
 refused heartbeat does (`provesRoomClosed`); any other failed read changes nothing

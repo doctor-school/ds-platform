@@ -2,8 +2,7 @@
 
 Staff prepare polls in the event card, run them during the broadcast and read
 the results there; viewers in the room answer them. Spec: `apps/docs/content/specs/features/052-room-polls/`
-(rules in the requirements, tables, lifecycle and endpoints in the design). Live
-results and recovery (`poll-results`, the version in the heartbeat) are #5027.
+(rules in the requirements, tables, lifecycle and endpoints in the design).
 
 ## What is here
 
@@ -11,9 +10,10 @@ results and recovery (`poll-results`, the version in the heartbeat) are #5027.
 | ------------------------------ | ----------------------------------------------------------------------------------- |
 | `event-polls.admin.controller` | the six admin requests under `/v1/admin/events/:id/polls`                           |
 | `event-polls.service`          | the staff commands and the staff view                                               |
-| `event-poll-viewer.service`    | the poll of a viewer: the read and the vote                                         |
+| `event-poll-viewer.service`    | the poll of a viewer: the read, the vote and the version for the heartbeat          |
 | `event-poll-commands`          | one command = one transaction with its `Idempotency-Key` inside                     |
 | `event-poll-news`              | `poll-state`: what the room is told about an opening or a closing                   |
+| `event-poll-live-results`      | `poll-results`: the new numbers for the room after votes, at most once a second     |
 | `event-poll-views`             | the poll and the results in the form a viewer gets                                  |
 | `event-polls.repository`       | the four tables, the vote count, the audit rows, the row locks                      |
 | `event-poll-deadlines`         | the timers that close a poll at its deadline; started only by the HTTP server entry |
@@ -49,12 +49,18 @@ events → event-polls and room → event-polls, never back: this module reads t
 8. **The room is told after the commit**, once per opening or closing and never
    for a repeat that changed nothing. A failed message is logged and fails no
    command.
-9. **`ROOM_POLLS_ENABLED`** stops only the opening. The pull request with the
-   passed load test (052 EARS-14) removes it.
+9. **`poll-results` goes out only for a new vote, after its commit**: at once after a
+   pause, otherwise when a second has passed since the last one, counted anew then,
+   so the last vote is always in it. The waiting is in memory; a restart may lose one
+   message, which the next vote, the closing or a read corrects.
+10. **A heartbeat never fails because of a poll**: the version is `null` when it cannot
+    be read. A beat that meets an expired poll settles it.
+11. **`ROOM_POLLS_ENABLED`** stops only the opening. The pull request with the
+    passed load test (052 EARS-14) removes it.
 
 ## Tests
 
 `test/events/event-polls.e2e-spec.ts` (V-1, V-2, the staff part of V-5),
-`test/room/event-polls.e2e-spec.ts` (V-3, the viewer's part of V-5),
+`test/room/event-polls.e2e-spec.ts` (V-3, V-4, the viewer's part of V-5),
 `test/db/agent-ro.e2e-spec.ts` (what `agent_ro` can learn about a vote) and the
 unit specs beside the code.

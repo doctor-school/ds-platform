@@ -711,7 +711,7 @@ describe("052 EARS-7 a vote without an answer", () => {
   );
 
   it.each<[string, Answer, string]>([
-    ["stored", stored, text.lateAccepted],
+    ["stored", stored, text.accepted],
     ["refused", tooLate, text.lateNotCounted],
     ["not answered", "no answer", text.unconfirmed],
   ])(
@@ -738,7 +738,7 @@ describe("052 EARS-7 a vote without an answer", () => {
       fireEvent.click(button(text.retry));
       expect(announcer(container)).toHaveTextContent("");
       await pass();
-      expect(late()).toHaveTextContent(text.lateAccepted);
+      expect(late()).toHaveTextContent(text.accepted);
       // The button has left with the viewer's focus on it.
       expect(late()).toHaveFocus();
       expect(keys().size).toBe(1);
@@ -764,7 +764,7 @@ describe("052 EARS-7 a vote without an answer", () => {
     answer();
     await pass();
     expect(votes()).toHaveLength(2);
-    expect(late()).toHaveTextContent(text.lateAccepted);
+    expect(late()).toHaveTextContent(text.accepted);
     expect(late()).not.toHaveFocus();
     expect(composer).not.toHaveFocus();
   });

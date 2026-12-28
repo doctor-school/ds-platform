@@ -378,7 +378,7 @@ Then(/^says «(.+)»$/, async ({ scene }, words: string) => {
     timeout: END_MS,
   });
   const line = doctor.getByTestId("room-poll-late");
-  await expect(line).toHaveText(new RegExp(`${words}\\.$`, "u"));
+  await expect(line).toHaveText(new RegExp(`${words}\\.?$`, "u"));
   await expect(line.getByRole("button")).toHaveCount(0);
   expect(answers.sent).toHaveLength(2);
   await scene.staffSee(

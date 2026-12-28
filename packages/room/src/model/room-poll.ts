@@ -182,7 +182,7 @@ export function roomPollLateText(
     case "unconfirmed":
       return text.unconfirmed;
     case "accepted":
-      return text.lateAccepted;
+      return text.accepted;
     case "refused":
       return text.lateNotCounted;
     case "otherChoice":

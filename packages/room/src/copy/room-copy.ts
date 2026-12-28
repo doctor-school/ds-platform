@@ -83,8 +83,7 @@ export interface RoomPollCopy {
   refused: string;
   /** The vote came after the closing. */
   notCounted: string;
-  /** Beside the end card (EARS-7): the vote is stored, or it came too late. */
-  lateAccepted: string;
+  /** Beside the end card (EARS-7): the vote came too late. */
   lateNotCounted: string;
   accepted: string;
   notVoted: string;
@@ -261,7 +260,6 @@ export const ROOM_COPY_KEYS = [
   "poll.unconfirmed",
   "poll.refused",
   "poll.notCounted",
-  "poll.lateAccepted",
   "poll.lateNotCounted",
   "poll.accepted",
   "poll.notVoted",

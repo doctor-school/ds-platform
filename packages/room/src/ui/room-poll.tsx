@@ -388,10 +388,12 @@ function PollFooter({
 const LATE_ALERT = {
   sending: "warn",
   unconfirmed: "warn",
-  accepted: "success",
   refused: "danger",
   otherChoice: "info",
-} as const satisfies Record<RoomPollLateVote["phase"], string>;
+} as const satisfies Record<
+  Exclude<RoomPollLateVote["phase"], "accepted">,
+  string
+>;
 
 /**
  * 052 EARS-7 — what became of a vote that was not confirmed when the broadcast
@@ -418,9 +420,15 @@ export function RoomPollLateLine({
       tabIndex={-1}
       className="flex flex-none flex-col gap-controls bg-card px-5 py-3 focus-visible:shadow-focus-inset focus-visible:outline-none"
     >
-      <Alert variant={LATE_ALERT[vote.phase]} role="none">
-        {roomPollLateText(vote, copy)}
-      </Alert>
+      {vote.phase === "accepted" ? (
+        <b className="text-sm leading-normal font-extrabold text-foreground">
+          {roomPollLateText(vote, copy)}
+        </b>
+      ) : (
+        <Alert variant={LATE_ALERT[vote.phase]} role="none">
+          {roomPollLateText(vote, copy)}
+        </Alert>
+      )}
       {sending || vote.phase === "unconfirmed" ? (
         <div ref={formRef}>
           <Button

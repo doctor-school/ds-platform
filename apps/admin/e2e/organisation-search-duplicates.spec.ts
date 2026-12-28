@@ -125,16 +125,16 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     // The second page of the search, then the role: back on the first one.
     await search(page).fill(tag);
     await expect(total(page)).toHaveText("Найдено: 23");
-    await page
-      .getByRole("link", { name: "Вперёд" })
-      .or(page.getByRole("button", { name: "Вперёд" }))
-      .first()
-      .click();
-    const readout = page.getByTestId("organisations-page");
+    await page.getByRole("button", { name: "Вперёд" }).click();
+    // The pager draws its readout for the desktop and for the phone.
+    const readout = page
+      .getByTestId("organisations-page")
+      .filter({ visible: true });
     await expect(readout).toHaveText("Страница 2 из 2");
     await role.selectOption({ label: "Клиническая площадка" });
     await expect(total(page)).toHaveText("Найдено: 2");
-    await expect(readout).toHaveText("Страница 1 из 1");
+    // One page has no pager; were the list still on the second, it would be empty.
+    await expect(readout).toHaveCount(0);
     await expect(table(page)).toContainText(clinic);
     await expect(table(page)).toContainText(draftClinic);
     await expect(table(page)).not.toContainText(investor);
@@ -148,7 +148,7 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     await expect(chip(page, "Опубликована")).toBeVisible();
     await expect(chip(page, `Поиск: здоровье ${tag}`)).toBeVisible();
     await expect(total(page)).toHaveText("Найдено: 1");
-    await pageState(page, "list-filtered");
+    await pageState(page, "list-filtered", table(page));
 
     // One chip taken off leaves the others at work.
     await chip(page, "Клиническая площадка").click();
@@ -160,9 +160,11 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     await role.selectOption({ label: "Клиническая площадка" });
     await status.selectOption("retired");
     await expect(total(page)).toHaveText("Найдено: 0");
-    await expect(page.getByText("Ничего не найдено")).toBeVisible();
+    await expect(
+      page.getByText("Ничего не найдено").filter({ visible: true }),
+    ).toHaveCount(1);
     await expectNoRawCode(page);
-    await pageState(page, "list-empty");
+    await pageState(page, "list-empty", table(page));
     await page
       .getByTestId("organisations-filters")
       .getByRole("button", { name: "Сбросить всё" })
@@ -299,7 +301,7 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     await expect(hint(page)).toHaveCount(0);
   });
 
-  test("032 EARS-10: a failed or a late look-alike read shows nothing and does not hold the save", async ({
+  test("032 EARS-10: a failed, a late or an unanswered look-alike read shows nothing and does not hold the save", async ({
     page,
   }) => {
     const tag = `${ledger.run}e`;
@@ -330,7 +332,7 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     });
     await expect(hint(page)).toHaveCount(0);
 
-    // Failed: silent, and the ordinary save goes through.
+    // Failed: silent.
     await page.unroute(SIMILAR);
     await page.route(SIMILAR, (route) =>
       route.fulfill({ status: 500, json: { errorCode: "INTERNAL_ERROR" } }),
@@ -338,6 +340,13 @@ test.describe("032 — finding an organisation and noticing a duplicate", () => 
     expect(await answered(page, () => enter(title(page), existing))).toBe(500);
     await expect(hint(page)).toHaveCount(0);
     await expectNoRawCode(page);
+
+    // Unanswered: the ordinary save does not wait for it.
+    await page.unroute(SIMILAR);
+    await page.route(SIMILAR, () => {});
+    const pending = page.waitForRequest(SIMILAR);
+    await enter(title(page), `${existing} новая`);
+    await pending;
     await page.getByTestId("submit-organisation").click();
     await page.waitForURL(DETAIL, { timeout: 20_000 });
     ledger.organisations.push(page.url().split("/").at(-1)!);

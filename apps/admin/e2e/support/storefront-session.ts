@@ -1,8 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import { bootstrapDoctorSession } from "@ds/e2e/admin-events";
-import { seedStorefrontSession } from "@ds/e2e/storefront-session-seed";
-
-import { verifyEmailAtIdp } from "./staff-access";
+import {
+  confirmAccountEmail,
+  seedStorefrontSession,
+} from "@ds/e2e/storefront-session-seed";
 
 /**
  * A doctor holding a live STOREFRONT session in `page`'s browser context, on
@@ -10,8 +11,8 @@ import { verifyEmailAtIdp } from "./staff-access";
  * host app, so the session is minted the production way through the sign-in
  * host's API (`seedStorefrontSession`, `@ds/e2e/storefront-session-seed`) and
  * the cookie is put into the context. The account is a CONFIRMED one: the
- * platform registration, then its mailbox proven by an IdP-issued code
- * returned to the IdP (`verifyEmailAtIdp`) — the admin tier has no mail sink.
+ * platform registration, then the product's own code step with a code the IdP
+ * returns (`confirmAccountEmail`) — the admin tier has no mail sink.
  *
  * `page` must already be on the admin origin (the session's fingerprint is
  * read from the request that put it there). Before returning, the session is
@@ -24,7 +25,7 @@ export async function signInDoctorOnAdminOrigin(
 ): Promise<{ email: string; cookieName: string }> {
   const origin = new URL(page.url()).origin;
   const { email, password } = await bootstrapDoctorSession(origin, prefix);
-  await verifyEmailAtIdp(email);
+  await confirmAccountEmail({ email, password });
 
   const sent = page.waitForRequest(
     (request) =>

@@ -18,6 +18,7 @@ import {
   totpCode,
   type BootstrapResult,
 } from "@ds/e2e/admin-events";
+import { confirmAccountEmail } from "@ds/e2e/storefront-session-seed";
 import { evidenceShot } from "./support/evidence-shot";
 import { bindRegistrarToEvent } from "./support/event-grants";
 import { searchRelationshipCombobox } from "./support/relationship-combobox";
@@ -25,7 +26,6 @@ import {
   ageAdminSecondFactor,
   idpEmailVerified,
   idpRoleKeysOf,
-  verifyEmailAtIdp,
 } from "./support/staff-access";
 
 /**
@@ -281,7 +281,7 @@ test.describe("047 / 049 «Доступы» — a superadministrator grants staf
     test.setTimeout(180_000);
     const doctor = await bootstrapDoctorSession(ADMIN_ORIGIN, "doc-verified");
     verifiedDoctor.email = doctor.email;
-    await verifyEmailAtIdp(doctor.email);
+    await confirmAccountEmail(doctor);
 
     await admin.goto("/access");
     await openGrantForm(admin);

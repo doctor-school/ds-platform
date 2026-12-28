@@ -43,37 +43,6 @@ export async function idpSubOf(email: string): Promise<string> {
   throw new Error(`could not resolve the IdP subject of ${email}`);
 }
 
-/**
- * Prove the account's mailbox the way the platform's email-code flows do — a
- * code issued by the IdP and returned to it — so the account is an EXISTING
- * account with a VERIFIED email (047 EARS-4). The IdP returns the code instead
- * of mailing it (`returnCode`), exactly as the API's own `markEmailVerified`.
- */
-export async function verifyEmailAtIdp(email: string): Promise<void> {
-  const { issuer, headers } = idp();
-  const sub = await idpSubOf(email);
-  const resend = await fetch(`${issuer}/v2/users/${sub}/email/resend`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ returnCode: {} }),
-  });
-  if (!resend.ok) {
-    throw new Error(`IdP email code for ${email}: HTTP ${resend.status}`);
-  }
-  const { verificationCode } = (await resend.json()) as {
-    verificationCode?: string;
-  };
-  if (!verificationCode) throw new Error(`IdP returned no email code`);
-  const verify = await fetch(`${issuer}/v2/users/${sub}/email/verify`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ verificationCode }),
-  });
-  if (!verify.ok) {
-    throw new Error(`IdP email verify for ${email}: HTTP ${verify.status}`);
-  }
-}
-
 /** Whether the IdP holds the account's email as verified. */
 export async function idpEmailVerified(email: string): Promise<boolean> {
   const { issuer, headers } = idp();

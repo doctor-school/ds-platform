@@ -19,7 +19,7 @@ import {
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
 import { signInWithPassword } from "@ds/e2e/sign-in";
-import { verifyEmailAtIdp } from "../support/staff-access";
+import { confirmAccountEmail } from "@ds/e2e/storefront-session-seed";
 import {
   RecordingDisplayProof,
   collectDisplayBrowser,
@@ -303,8 +303,8 @@ Before(async ({ page, browser, playwright, $tags, $testInfo }) => {
     );
     expect(actors).toHaveLength(1);
     state(page).viewer = actors[0];
-    op("verify exact owned viewer mailbox at IdP");
-    await verifyEmailAtIdp(doctor.email);
+    op("confirm exact owned viewer e-mail through the code step");
+    await confirmAccountEmail(doctor);
     const viewer = await browser.newPage({ baseURL: origin });
     state(page).viewerPage = viewer;
     op("real browser viewer sign-in through Academy entry");

@@ -194,13 +194,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
         );
         expect(rowCount).toBe(1);
         const golden = async () => {
-          const rows = await people(tx, "programme_talk_speakers");
+          const rows = [];
+          for (const table of TABLES) rows.push(...(await people(tx, table)));
           return rows
             .map(({ row }) => row as { id: string; expert_id: string | null })
             .filter(({ id }) => isGoldenUuid(id));
         };
         const before = await golden();
-        expect(before).toHaveLength(5);
+        expect(before).toHaveLength(7);
 
         await migrate(tx);
         expect(await golden()).toEqual(
@@ -285,10 +286,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
             deleted_at: "2027-05-17T07:00:00Z",
           });
         }
-        // A seeded database holds the golden row the case above covers.
-        await tx.execute(
-          sql`DELETE FROM "programme_talk_speakers" WHERE "source_id" IS NOT NULL`,
-        );
         const all = async () => [
           await people(tx, TABLES[0]),
           await people(tx, TABLES[1]),

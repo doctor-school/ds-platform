@@ -718,7 +718,8 @@ test("fail closed: a stage-suite walk without the states ahead of the candidate,
   assert.throws(
     () => planRetention(baseInput({ activeCandidateShas: undefined })),
     (error) =>
-      error instanceof RetentionError && /Main candidate runs/.test(error.message),
+      error instanceof RetentionError &&
+      /Main candidate runs/.test(error.message),
   );
 });
 

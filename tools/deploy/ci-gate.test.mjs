@@ -608,10 +608,10 @@ test("4761: a red or running prod read, box operation, release announcement or a
   test("5127/3264: a re-run displaced while it waited is red, though the first attempt's successes are still listed", () => {
     // The failed job of attempt 1 has left the listing; the 3264 board of merge-gate.
     for (const conclusion of ["cancelled", "startup_failure"])
-      assert.deepEqual(verdict([...rows, ...green.slice(0, 1)], { conclusion }), [
-        "red",
-        `Main candidate=${conclusion}`,
-      ]);
+      assert.deepEqual(
+        verdict([...rows, ...green.slice(0, 1)], { conclusion }),
+        ["red", `Main candidate=${conclusion}`],
+      );
     // A red check-run already names the cause: the run adds no line of its own.
     assert.deepEqual(
       verdict(

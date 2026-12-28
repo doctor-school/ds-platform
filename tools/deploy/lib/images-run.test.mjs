@@ -172,7 +172,8 @@ test("5127: a job of CI or of the stage never stands for the images", () => {
 });
 
 test("5127: a re-run is judged by its newest attempt that reached the images", () => {
-  const second = (name, conclusion) => job(name, conclusion, { run_attempt: 2 });
+  const second = (name, conclusion) =>
+    job(name, conclusion, { run_attempt: 2 });
   const part = (over, ...jobs) => {
     const p = imagesPart(candidate(over), jobs);
     return [p.status, p.conclusion];
@@ -183,10 +184,10 @@ test("5127: a re-run is judged by its newest attempt that reached the images", (
     "success",
   ]);
   // A later attempt that rebuilt them and failed is the newer word.
-  assert.deepEqual(
-    part({}, ...BUILT, second("images / images", "failure")),
-    ["completed", "failure"],
-  );
+  assert.deepEqual(part({}, ...BUILT, second("images / images", "failure")), [
+    "completed",
+    "failure",
+  ]);
   assert.deepEqual(
     part(
       { status: "in_progress", conclusion: "" },

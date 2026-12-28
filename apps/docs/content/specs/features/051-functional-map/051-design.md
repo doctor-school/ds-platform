@@ -140,7 +140,7 @@ sequenceDiagram
 
    `build` waits for `capability-states` and never reads its result. `!cancelled()` keeps today's behaviour when the whole run is cancelled.
 
-2. _A red job._ `stage.yml` and `selectImagesRun` (`tools/deploy/lib/registry.mjs`) need a run that concluded `success`, and `ci-gate.mjs` and `merge-gate.mjs` count every check-run. These gates stay as they are, so the job must not go red by its own doing:
+2. _A red job._ The stage part of `main-candidate.yml` starts only when every job of the called `runtime-images.yml` succeeded, `selectImagesRun` (`tools/deploy/lib/registry.mjs`) reads no images from a red images part, and `ci-gate.mjs` and `merge-gate.mjs` count every check-run. These gates stay as they are, so the job must not go red by its own doing:
    - the read is a step with `timeout-minutes: 2` and `continue-on-error: true`; the checkout before it has `timeout-minutes: 1` and `continue-on-error: true`;
    - the hand-over runs whatever the read did (`if: ${{ !cancelled() }}`): a shell step writes `{}` when the read left no complete file, and the upload has `timeout-minutes: 1` and `continue-on-error: true`;
    - the job has `timeout-minutes: 5`, above the sum of its steps, and no `continue-on-error` of its own.

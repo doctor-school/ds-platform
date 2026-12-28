@@ -40,7 +40,8 @@ permissions:
   deployments: read
   statuses: read
 
-# Shared with runtime-images.yml, which Main candidate calls: hold the lock BEFORE the registry snapshot
+# Shared with runtime-images.yml, which Main candidate calls: hold the lock BEFORE the
+# registry snapshot
 # through the final DELETE. Keep up to 100 pending runs without replacing them.
 concurrency:
   group: registry-images

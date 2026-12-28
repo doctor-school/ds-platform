@@ -76,7 +76,11 @@ describe("main-candidate.yml — one run per main commit", () => {
   });
 
   it("4761: images, CI and stage are jobs of one run on one SHA; stage waits for the images, never for CI", () => {
-    assert.deepEqual(Object.keys(caller.jobs).sort(), ["ci", "images", "stage"]);
+    assert.deepEqual(Object.keys(caller.jobs).sort(), [
+      "ci",
+      "images",
+      "stage",
+    ]);
     for (const [job, file] of Object.entries(CALLED)) {
       assert.equal(caller.jobs[job].uses, `./.github/workflows/${file}`);
       assert.equal(caller.jobs[job].if, undefined, job);
@@ -87,10 +91,7 @@ describe("main-candidate.yml — one run per main commit", () => {
     assert.equal(caller.jobs.ci.needs, undefined);
     assert.equal(caller.jobs.stage.needs, "images");
     // Each part tests the SHA of the run, never a ref that can move on.
-    assert.equal(
-      callee.images.jobs.plan.steps[0].env.SHA,
-      "${{ github.sha }}",
-    );
+    assert.equal(callee.images.jobs.plan.steps[0].env.SHA, "${{ github.sha }}");
     assert.equal(callee.stage.env.SHA, "${{ github.sha }}");
     for (const job of Object.values(callee.ci.jobs))
       for (const s of job.steps ?? [])

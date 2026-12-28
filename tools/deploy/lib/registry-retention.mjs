@@ -362,7 +362,11 @@ export function planRetention({
     );
   }
   const greenSha = stageSuiteKeep(stageSuite, mainHistory);
-  const inFlightShas = inFlightKeep(stageSuite, activeCandidateShas, mainHistory);
+  const inFlightShas = inFlightKeep(
+    stageSuite,
+    activeCandidateShas,
+    mainHistory,
+  );
   assertShaList(deployTargets, "queued or running deploy-prod runs");
 
   const releaseRepos = repos.filter((r) => !r.startsWith("pr/"));

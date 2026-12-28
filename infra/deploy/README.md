@@ -363,10 +363,13 @@ Timeweb Cloud container registry (#2981, tech spec
 `runtime-images.yml` run except `pull_request` share the workflow-level concurrency
 group `registry-images`, with `queue: max` and `cancel-in-progress: false`. The lock
 covers the entire image build/publish/verify/manifest run and the entire retention
-snapshot/plan/delete run. Matrix builds remain parallel inside one run. A digest
+snapshot/plan/delete run. For a `main` commit `main-candidate.yml` calls
+`runtime-images.yml` (#5127): the called workflow holds the lock until its own last job
+ends, so a hotfix build and retention never wait for the CI and the stage suite of that
+run. Matrix builds remain parallel inside one run. A digest
 can be reused by a fresh tag, so a snapshot followed by another keep-set read is
 insufficient while a publisher can still add aliases. These are the only workflows
-holding `REGISTRY_PUSH_TOKEN`; any new writer that can re-tag an existing digest must
+whose jobs use `REGISTRY_PUSH_TOKEN` (`main-candidate.yml` only passes it on); any new writer that can re-tag an existing digest must
 join the same lock — the one exception is the `pull_request` run below. The retention
 runner must never be run standalone, and out-of-workflow registry writes are outside
 this coordination boundary.
@@ -386,8 +389,8 @@ GitHub keeps up to 100 pending runs with `queue: max`; additional arrivals are
 cancelled when full. Queue order follows when a run starts waiting, so dispatch
 order is not guaranteed. See
 [GitHub's concurrency contract](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
-`pnpm release:lane` prints the image-build, Stage main and deploy queues with the
-release candidate.
+`pnpm release:lane` prints the Main candidate runs, the hotfix and PR image builds and
+the deploy queue with the release candidate.
 
 **Quota sizing (#3701).** The registry quota is 50 GB (preset 1945, 260 ₽/mo; a
 preset can only grow, never shrink), and a DELETE frees
@@ -467,12 +470,11 @@ post-merge acceptance remains tracked by #3144 until that observation is recorde
     (stage `main`) ∪ the newest first-parent `main` commit whose `stage-suite` commit
     status is `success` (the release candidate — a release refuses any other, so it
     survives `main` moving past it with red suites) ∪ every newer first-parent `main`
-    commit whose `stage-suite` is still in flight — `pending`, or not yet set while a
-    Stage main run for it is queued or running (its title ends with the SHA; its
-    `head_sha` counts too, and a run whose title names no SHA — one GitHub created
-    but never started — counts as its `head_sha` and every older `main` commit, #4508)
-    — so a candidate whose suite is still running keeps its images however far `main`
-    moves (#3752) ∪ the target of every queued or running `deploy-prod.yml` run, read from its
+    commit whose `stage-suite` is `pending` ∪ the commit of every waiting or running
+    Main candidate run (its `head_sha`, so a run GitHub created but never started
+    counts too, #4508; a waiting re-run counts whatever status its first attempt
+    left) — so a candidate whose suite has yet to end keeps its images however far
+    `main` moves (#3752, #5127) ∪ the target of every queued or running `deploy-prod.yml` run, read from its
     title (`run-name` ends with the target SHA), so a dispatched release, rollback or
     redeploy keeps its images (#3654) ∪ the heads of the open `hotfix/*`
     branches (a pending `pnpm deploy:prod --ref` candidate) ∪ the open PR heads;
@@ -488,15 +490,16 @@ post-merge acceptance remains tracked by #3144 until that observation is recorde
     read, or no green one among the newest 200 `main` commits
     (`STAGE_SUITE_WALK_DEPTH`, a cost bound on the status reads), deletes nothing and
     fails the run naming why — the candidate may lie further back, so no partial keep
-    is safe. A queued or running Stage main or Deploy prod run whose title names no
-    target SHA (one started before `run-name`) also deletes nothing until it completes.
+    is safe. A queued or running Deploy prod run whose title names no target SHA (one
+    started before `run-name`), or a Main candidate run with no readable `head_sha`,
+    also deletes nothing until it completes.
     The release pre-flight re-checks the registry itself, so a target pruned anyway is
     refused before the box is touched.
 
-  It runs daily and after every `main` Runtime images run (whatever its conclusion —
-  a run that failed on a full registry is exactly when space is needed); both
-  triggers delete, so the push to `main` that merges this workflow starts its first
-  deleting run. By hand:
+  It runs daily and after every Main candidate run that started, green or red (a run
+  that failed on a full registry is exactly when space is needed), and after a Runtime
+  images run dispatched on `main`; both triggers delete. A cancelled run starts no
+  prune: a commit replaced while it waited pushed nothing. By hand:
   `gh workflow run registry-retention.yml --ref main` prints the plan only
   (`dry_run` defaults to true); `-f dry_run=false` deletes. Each run writes the plan
   (kept SHAs, per-repo counts) to its step summary. The job runs only on `main`, so no
@@ -1353,15 +1356,17 @@ http://api:3000`. A portal image built before this fix must be REBUILT.
    present. On a provisioned box every release (the release driver) does this itself,
    but on a fresh or rebuilt box it cannot run before this step and
    step 9, so do it by hand once. This is the same pull `tools/deploy/lib/registry.mjs`
-   performs: the SHA step 5 shipped, its `main` manifest from `runtime-images.yml`,
-   pulled by digest. Prerequisite: the pull token is on the box («Container registry»).
+   performs: the SHA step 5 shipped, the `main` manifest its `main-candidate.yml` run
+   recorded, pulled by digest. Prerequisite: the pull token is on the box («Container registry»).
 
    ```bash
    # Workstation, repo root, authenticated gh. SHA = the commit step 5 shipped.
    SHA=$(git rev-parse origin/main)
-   RUN=$(gh run list --workflow runtime-images.yml --commit "$SHA" --event push \
-     --status success --json databaseId --jq '.[0].databaseId')   # empty → no recorded images; stop
-   gh run download "$RUN" -n "images-$SHA" -D "images-$SHA"
+   # The run's own status also counts its CI and stage, so do not filter by it: the
+   # artifact exists only when every image was built and booted.
+   RUN=$(gh run list --workflow main-candidate.yml --commit "$SHA" \
+     --json databaseId --jq '.[0].databaseId // empty')   # empty → a commit from before #5127: --workflow runtime-images.yml --status success
+   gh run download "$RUN" -n "images-$SHA" -D "images-$SHA"   # no such artifact → no recorded images; stop
    # Refuse another commit's or a pr/ manifest; emit one pull-by-digest + tag line per image.
    node -e 'const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
      if (m.sha !== process.argv[2] || m.ref !== "main") throw new Error(`manifest ${m.sha} ref ${m.ref}: not the main record of this SHA`);

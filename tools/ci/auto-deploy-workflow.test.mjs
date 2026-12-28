@@ -130,7 +130,10 @@ describe("auto-deploy.yml", () => {
   it("a PR push cancels its predecessor's gating run and no other PR's", () => {
     const onPr = all.filter((w) => wakes(w) && w.on.pull_request);
     for (const name of ["ci.yml", "runtime-images.yml", "material-pages.yml"])
-      assert.ok(onPr.some((w) => file(w) === name), name);
+      assert.ok(
+        onPr.some((w) => file(w) === name),
+        name,
+      );
     for (const w of onPr) {
       const c = w.concurrency;
       const pr = (sha, number = 7) => ({

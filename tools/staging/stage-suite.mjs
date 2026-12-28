@@ -173,7 +173,10 @@ export function stageSuiteWarnings(s) {
     return [{ source, message: "fetch failed — no main commits returned" }];
   const rows = [];
   if (s.redStreak)
-    rows.push({ source, message: `${redSince(s)} — see main-candidate.yml runs` });
+    rows.push({
+      source,
+      message: `${redSince(s)} — see main-candidate.yml runs`,
+    });
   const { state, date, sha } = s.newest;
   if (
     state !== "success" &&

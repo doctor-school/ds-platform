@@ -5743,6 +5743,11 @@ def fake(path, startup, phases):
     s.bind(path)
     s.listen(4)
     def run():
+        try:
+            serve_one()
+        except ConnectionError:
+            pass  # the reader closed on a broken reply with bytes unread: the expected end
+    def serve_one():
         c, _ = s.accept()
         f = c.makefile("rb")
         n = struct.unpack("!I", f.read(4))[0]
@@ -5763,12 +5768,13 @@ def fake(path, startup, phases):
             c.sendall(out)
         while f.read(1):
             pass
-    threading.Thread(target=run, daemon=True).start()
-    return s
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return s, t
 def read(phases, startup=STARTUP):
     work = tempfile.mkdtemp()
     path = os.path.join(work, "s")
-    server = fake(path, startup, phases)
+    server, backend = fake(path, startup, phases)
     m.socket_path = lambda compose: path
     sys.stdin = io.TextIOWrapper(io.BytesIO(b"SELECT n FROM agent_ro.t"))
     out, code = io.StringIO(), 0
@@ -5779,6 +5785,10 @@ def read(phases, startup=STARTUP):
             code = e.code
         except Exception as e:
             code = "raised " + type(e).__name__
+    # The interpreter aborts when it exits while a daemon thread writes to stderr (#4546).
+    backend.join(30)
+    if backend.is_alive():
+        raise RuntimeError("the reader left its connection open")
     server.close()
     return [code, out.getvalue()]
 `;

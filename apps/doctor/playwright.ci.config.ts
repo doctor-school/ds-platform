@@ -111,6 +111,9 @@ export default defineConfig({
     "login-arrival.spec.ts",
     "room.spec.ts",
     "a11y/room-axe.e2e.spec.ts",
+    // 052 V-11 (#5026): the poll in the room needs the three server reads of the
+    // room page, which the events stand-in answers.
+    "room-poll.spec.ts",
     // 005 EARS-1/2/3/4 (#2005): one-tap registration drives the REAL
     // `POST /v1/events/:slug/registration` against a provisioned doctor account,
     // so it is dev-stand-gated in the same strong sense as the room tier and

@@ -41,6 +41,10 @@ const api: BrowserRoomApi = {
   sendHeartbeat: vi.fn(async () => ({})),
   refreshChatToken: vi.fn(async () => "token"),
   setDisplayName: vi.fn(async () => {}),
+  readPoll: vi.fn(async () => {
+    throw new Error("not used");
+  }),
+  castPollVote: vi.fn(async () => ({ kind: "unconfirmed" as const })),
 };
 
 /** Shared handle into the mocked Centrifuge SDK: captured event handlers +

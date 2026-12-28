@@ -12,6 +12,7 @@ import {
 import { applyPresenceCountPublication } from "../model/presence-channel";
 import type { BrowserRoomApi } from "../client/room-api";
 import type { RoomCopyStrings } from "../copy/room-copy";
+import { useRoomPoll } from "./room-poll-provider";
 import { usePresenceCountSetter } from "./room-presence";
 
 /**
@@ -95,6 +96,7 @@ export function RoomChat({
   // collapsed, #1123), so it routes the server-published count into the shared
   // header provider — no second connection, no second credential.
   const setPresenceCount = usePresenceCountSetter();
+  const { receive: receiveOther, channelSubscribed } = useRoomPoll();
   const [messages, setMessages] = useState<RoomChatMessage[]>([]);
   // History-bootstrap latch (#843): `chatEmpty` («Пока нет сообщений») is a
   // STATEMENT about the room, so it must never render while the answer is
@@ -180,7 +182,11 @@ export function RoomChat({
       // stop — it is not a chat message, so it never enters the ledger.
       if (applyPresenceCountPublication(ctx.data, setPresenceCount)) return;
       const parsed = RoomChatMessageSchema.safeParse(ctx.data);
-      if (!parsed.success) return;
+      if (!parsed.success) {
+        // 052 EARS-10 — not the chat's: it goes to the poll as it came.
+        receiveOther(ctx.data);
+        return;
+      }
       // The poster is subscribed too, so its own message echoes back over the
       // fan-out — `merge` dedupes by server-minted id so it renders exactly once.
       merge([parsed.data]);
@@ -190,6 +196,7 @@ export function RoomChat({
     // failure never breaks the live stream (the subscription is already up).
     const onSubscribed = (ctx: { channel: string }): void => {
       if (ctx.channel !== chat.channel) return;
+      channelSubscribed();
       void centrifuge
         .history(chat.channel, { limit: 100 })
         .then((res) =>
@@ -237,6 +244,8 @@ export function RoomChat({
     chat.channel,
     chat.staffChannel,
     setPresenceCount,
+    receiveOther,
+    channelSubscribed,
   ]);
 
   // React to the log growing: stuck → autoscroll to newest (scrollTop 0 in the

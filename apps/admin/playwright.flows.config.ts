@@ -40,6 +40,7 @@ const stageSpecs = [
   "stage-congress-review.spec.ts",
   "stage-recording-publish.spec.ts",
   "stage-feed-post-visibility.spec.ts",
+  "stage-room-poll.spec.ts",
 ];
 /**
  * Flow specs that ALSO run on a slot, signed in as the stage agent admin there

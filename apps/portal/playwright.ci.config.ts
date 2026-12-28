@@ -89,6 +89,9 @@ export default defineConfig({
     // 030: the projects catalogue with a failed read, with no public project and
     // with a search that finds nothing.
     /[\\/]e2e[\\/]projects-catalog\.e2e\.spec\.ts$/,
+    // 052 V-11: the poll in the live room, whose three server reads the session
+    // double answers; the spec answers the browser's requests and the live channel.
+    /[\\/]e2e[\\/]room-poll\.e2e\.spec\.ts$/,
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

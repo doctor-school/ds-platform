@@ -2,9 +2,11 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { createBrowserRoomApi } from "./client/room-api";
-import type { RoomShellProps } from "./types";
+import type { RoomCopy, RoomShellProps } from "./types";
 import { PresenceHeartbeat, type RoomStatusProbeAnswer } from "./ui/presence-heartbeat";
 import { RoomHeaderBar } from "./ui/room-header-bar";
+import { RoomPollAnnouncer } from "./ui/room-poll";
+import { RoomPollProvider, useRoomPoll } from "./ui/room-poll-provider";
 import { RoomPresenceProvider, useBroadcastMinutes } from "./ui/room-presence";
 import { RoomView } from "./ui/room-view";
 
@@ -25,6 +27,8 @@ import { RoomView } from "./ui/room-view";
  * Composition, in mount order:
  * - {@link RoomPresenceProvider} — the client-shared live presence count (EARS-5),
  *   seeded by the EARS-1 grant, refreshed primarily by Centrifugo fan-out.
+ * - {@link RoomPollProvider} — the event's poll, the choice and the vote (052), and
+ *   the one region that speaks of them, there from the entry on.
  * - {@link RoomHeaderBar} — the canvas header (EARS-2 / EARS-11 / EARS-12).
  * - {@link PresenceHeartbeat} — the visibility-gated capture loop (EARS-4); it
  *   renders nothing, and its ack is only a fallback for the count.
@@ -72,33 +76,40 @@ export function RoomShell({
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
       <RoomPresenceProvider initialCount={config.presenceCount}>
-        <RoomHeaderBar
-          routes={routes}
-          minutes={minutes}
-          startTime={startTime}
-          copy={copy}
-          linkComponent={linkComponent}
-          userCluster={userCluster}
-          ended={ended}
-        />
-        <PresenceHeartbeat
-          api={api}
-          intervalSeconds={config.heartbeatIntervalSeconds}
-          onRoomClosed={onRoomClosed}
-          probeRef={statusProbe}
-        />
-        <RoomView
-          api={api}
-          config={config}
-          context={context}
-          copy={copy}
-          accountEventsHref={routes.accountEvents}
-          linkComponent={linkComponent}
-          pendingStart={minutes === null ? startTime : undefined}
-          ended={ended}
-          probeRoomClosed={probeRoomClosed}
-        />
+        <RoomPollProvider api={api} ended={ended} onRoomClosed={onRoomClosed}>
+          <RoomPollVoice copy={copy} />
+          <RoomHeaderBar
+            routes={routes}
+            minutes={minutes}
+            startTime={startTime}
+            copy={copy}
+            linkComponent={linkComponent}
+            userCluster={userCluster}
+            ended={ended}
+          />
+          <PresenceHeartbeat
+            api={api}
+            intervalSeconds={config.heartbeatIntervalSeconds}
+            onRoomClosed={onRoomClosed}
+            probeRef={statusProbe}
+          />
+          <RoomView
+            api={api}
+            config={config}
+            context={context}
+            copy={copy}
+            accountEventsHref={routes.accountEvents}
+            linkComponent={linkComponent}
+            pendingStart={minutes === null ? startTime : undefined}
+            ended={ended}
+            probeRoomClosed={probeRoomClosed}
+          />
+        </RoomPollProvider>
       </RoomPresenceProvider>
     </main>
   );
+}
+
+function RoomPollVoice({ copy }: { copy: RoomCopy }) {
+  return <RoomPollAnnouncer poll={useRoomPoll().poll} copy={copy} />;
 }

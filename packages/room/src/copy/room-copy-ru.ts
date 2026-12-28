@@ -3,9 +3,8 @@ import type { RoomCopy, RoomCopyStrings } from "./room-copy";
 /**
  * 006 EARS-10 — the room's default RU copy (wave-4 gate row 24).
  *
- * The room paints 49 strings (45 room + 4 validation); 48 are the same on both
- * storefronts, and the one host value is the brand-home label, which pairs
- * with the brand-home TARGET of the host's route
+ * Every string is the same on both storefronts but one, and that host value is
+ * the brand-home label, which pairs with the brand-home TARGET of the host's route
  * table (row 22) — «На страницу эфиров» → `/webinars` on the Academy,
  * «На главную» → `/` on the doctor storefront. A host therefore overrides only
  * `brandHome` ({@link roomCopyRu}); the default below carries the Academy label,
@@ -67,6 +66,35 @@ export const ROOM_COPY_RU = {
     "Чат отключён. Обновите страницу, чтобы вернуться в обсуждение.",
   composerPlaceholder: "Написать в чат…",
   composerSend: "Отправить",
+  poll: {
+    tab: "Опрос",
+    tabOpen: "идёт сейчас",
+    live: "Идёт опрос",
+    closed: "Опрос закрыт",
+    answer: "Ответить",
+    showPoll: "Открыть опрос",
+    showResults: "Показать результаты",
+    chooseOne: "Выберите один ответ",
+    chooseMany: "Можно выбрать несколько ответов",
+    submit: "Проголосовать",
+    sending: "Отправляем…",
+    retry: "Повторить",
+    finalNote: "После отправки ответ изменить нельзя.",
+    unconfirmed:
+      "Голос не подтверждён: сервер не ответил. Ваш выбор сохранён, отправьте его ещё раз.",
+    refused: "Вы уже голосовали в этом опросе. Засчитан первый ответ.",
+    notCounted: "Опрос закрыт, голос не принят.",
+    accepted: "Голос принят",
+    notVoted: "Вы не голосовали",
+    noAnswers: "Ответов нет",
+    ownAnswer: "Ваш ответ",
+    percentNote:
+      "Проценты считаются от числа проголосовавших. Можно было выбрать несколько ответов, поэтому в сумме бывает больше 100%.",
+    checking: "Опрос открыт снова. Проверяем, голосовали ли вы в нём.",
+    resultsLater:
+      "Результаты появятся после вашего голоса или когда опрос закроют.",
+    reopened: "Опрос открыт снова",
+  },
   displayNamePrompt: {
     title: "Имя и фамилия",
     description:
@@ -130,6 +158,13 @@ export const ROOM_FORMATTERS_RU = {
       few: "новых сообщения",
       many: "новых сообщений",
     }),
+  pollVoters: (count: number): string =>
+    `${RU_PLURAL.select(count) === "one" ? "Проголосовал" : "Проголосовали"} ${ruPlural(
+      count,
+      { one: "человек", few: "человека", many: "человек" },
+    )}`,
+  pollTimeLeft: (time: string): string => `Осталось ${time}`,
+  pollOpened: (question: string): string => `Открыт опрос: ${question}`,
 } satisfies Pick<
   RoomCopy,
   | "presenceCount"
@@ -139,6 +174,9 @@ export const ROOM_FORMATTERS_RU = {
   | "programBefore"
   | "avatarLabel"
   | "chatUnread"
+  | "pollVoters"
+  | "pollTimeLeft"
+  | "pollOpened"
 >;
 
 /** The one host value of the room copy (row 24). */

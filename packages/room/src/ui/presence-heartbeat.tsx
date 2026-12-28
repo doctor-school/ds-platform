@@ -2,29 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { PresenceHeartbeatAckSchema } from "@ds/schemas";
-import { RoomApiError, type BrowserRoomApi } from "../client/room-api";
+import { provesRoomClosed, type BrowserRoomApi } from "../client/room-api";
 import { usePresenceCountSetter } from "./room-presence";
-
-/**
- * 006 EARS-7 — does this refused beat PROVE the event left `live`?
- *
- * Only a 409 whose body names a lifecycle state other than `live` qualifies: that
- * is the exact shape the server's close path answers with
- * (`ConflictException({ message, state })`, pinned by
- * `apps/api/test/room/room-close.e2e-spec.ts`). Everything else — 401 (unknown
- * subject), 403 (not registered), 5xx, a network drop, a proxy error page whose
- * body will not parse — is a diagnostics-only failure. Promoting any of those
- * would paint «Эфир завершён» over a running broadcast on a transient blip, which
- * is strictly worse than the stale-live state this feature removes.
- */
-function provesRoomClosed(error: unknown): boolean {
-  return (
-    error instanceof RoomApiError &&
-    error.status === 409 &&
-    error.state !== undefined &&
-    error.state !== "live"
-  );
-}
 
 /**
  * 006 EARS-7 (#1974) — what an out-of-cadence status probe learned:

@@ -166,6 +166,7 @@ A failed publication is logged and never fails the command. The chat already tel
 | Cause                                                                        | Delay                                                        |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | Entry; return to the tab                                                     | none                                                         |
+| The first subscription to the room channel after an entry read began         | none                                                         |
 | The live channel connected again                                             | random, up to 3 s                                            |
 | A message whose version is more than one ahead                               | random, up to 3 s                                            |
 | Heartbeat answer with a newer version                                        | random, up to 3 s                                            |
@@ -173,6 +174,8 @@ A failed publication is logged and never fails the command. The chat already tel
 | A message closes a poll, and the room knows no own vote in it                | random, up to 10 s                                           |
 | The time ran out and no closing message came                                 | 2 s and random, up to 3 s                                    |
 | The live channel is not connected or not configured, or the last read failed | every 30 s (ADR-0002 design §5.7), with a random first delay |
+
+The live channel is up a moment after the entry read, and its messages have no history, so an opening or a closing in between is learnt only from the second read. The moment is the server-side subscription to the room channel, not the open socket. An ordinary entry therefore makes two reads; without a chat it makes one.
 
 A first opening is complete in its message and is shown without a read, so it does not make a thousand rooms read at once.
 
@@ -190,9 +193,9 @@ A first opening is complete in its message and is shown without a read, so it do
 - The view's states: not voted; sending; not confirmed, with «Повторить»; voted, results live; another choice refused, the stored one shown; closed, voted; closed, not voted; closed, vote not counted; closed with no votes; opened again, own vote not known yet.
 - **A vote not confirmed when the poll closes or the broadcast ends** is repeated once by the room itself. `200` gives «Голос принят»; `poll-closed` gives «Опрос закрыт, голос не принят», or «Эфир завершён, голос не принят». If the repeat gets no answer either, the vote stays unconfirmed with «Повторить», because the first attempt may have been stored.
 - **The end of the broadcast.** The poll block leaves the room with the end card of 006. Only the line about an unconfirmed vote stays beside the card.
-- Radio buttons or checkboxes from `@ds/design-system`, in a group named by the question. One polite live region announces the opening, an accepted vote, a failure and the closing. Nothing calls `focus()` when the poll changes by itself.
-- The phone room has the tabs «Чат» and «О эфире»; an open poll is signalled on the tabs whatever place the owner picks for it.
-- The look is the owner's Stage-A pick on a canvas; the canvas then goes to `design-source/` and the view is built from it (ADR-0013). Long options, 10 options, both themes, and results with and without the number of voters are on that canvas.
+- Radio buttons or checkboxes from `@ds/design-system`, in a group named by the question. One polite live region announces the opening, an accepted vote, a failure and the closing. An opening is announced in every case, also when an earlier poll is opened again after a later one; only a closed poll, or an open one the viewer has already answered, is silent when it is found on entry. Nothing calls `focus()` when the poll changes by itself. The viewer's own vote is not such a change: the focus stays on the button through the sending and «Повторить», and when the answer takes the button away, it goes to the question of the same block.
+- The poll has a tab of its own: beside «Чат» on the desktop, between «Чат» and «О эфире» on the phone. While it is open and its tab is not, the tab carries a dot, and the line «Идёт опрос» calls to a viewer who has not answered. In the results each option has a bar under it.
+- The look is the owner's pick ([#5026](https://github.com/doctor-school/ds-platform/issues/5026), 2026-12-24) on the canvases `design-source/unit-room-poll.dc.html` and `unit-room-frame.dc.html`; the view is built from them (ADR-0013). Long options, 10 options, both themes, and results with and without the number of voters are on them.
 
 ## The admin
 
@@ -241,11 +244,11 @@ All of them join the generated endpoint-authz matrix, and the admin rows join «
 
 ## Delivery slices
 
-| Slice                                                        | Content                                                                                                                                                                                                      | Order                                                                                     |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| **1. Staff prepare and run polls** (EARS-1, 2, 3, 4, 12, 13) | All tables, commands, deadline, end of the event, the results, the admin block, the switch, V-1 and V-2                                                                                                      | First                                                                                     |
-| **2. The poll in the room** (EARS-5, 6, 8, 11, 13)           | The read, the vote, `poll-state`, what a viewer gets, the room view on both storefronts, V-3, V-5, V-7, V-8 and V-11. The server part may go in a first pull request, since the switch keeps it out of sight | After 1: it needs the tables and the opening. Its view waits for the owner's Stage-A pick |
-| **3. Live results and recovery** (EARS-7, 9, 10)             | `poll-results`, the version in the heartbeat, every read of the table above, the unconfirmed vote, V-4, V-6, V-9 and V-10                                                                                    | After 2: it extends the room's poll model and read                                        |
-| **4. Load test and switching on** (EARS-14)                  | The scenario, both runs, the report, removing the switch, V-12                                                                                                                                               | After 3: the test must include the live results and the reads                             |
+| Slice                                                        | Content                                                                                                                                                                                                      | Order                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| **1. Staff prepare and run polls** (EARS-1, 2, 3, 4, 12, 13) | All tables, commands, deadline, end of the event, the results, the admin block, the switch, V-1 and V-2                                                                                                      | First                                                         |
+| **2. The poll in the room** (EARS-5, 6, 8, 11, 13)           | The read, the vote, `poll-state`, what a viewer gets, the room view on both storefronts, V-3, V-5, V-7, V-8 and V-11. The server part may go in a first pull request, since the switch keeps it out of sight | After 1: it needs the tables and the opening                  |
+| **3. Live results and recovery** (EARS-7, 9, 10)             | `poll-results`, the version in the heartbeat, every read of the table above, the unconfirmed vote, V-4, V-6, V-9 and V-10                                                                                    | After 2: it extends the room's poll model and read            |
+| **4. Load test and switching on** (EARS-14)                  | The scenario, both runs, the report, removing the switch, V-12                                                                                                                                               | After 3: the test must include the live results and the reads |
 
-In slice 2 the room reads on entry and on return to the tab and applies `poll-state`; slice 3 makes it live. Until slice 4 is done, nobody in production sees any of it.
+In slice 2 the room reads on entry, at the first subscription to the room channel and on return to the tab, and applies `poll-state`; slice 3 makes it live. Until slice 4 is done, nobody in production sees any of it.

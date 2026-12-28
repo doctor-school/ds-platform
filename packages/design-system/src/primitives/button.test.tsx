@@ -305,6 +305,38 @@ describe("Button loading state", () => {
   });
 });
 
+describe("Button focusableWhenDisabled (052 EARS-11)", () => {
+  it("052 EARS-11: turned off under the focus it keeps the focus, and a press by the keyboard or the pointer does nothing", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    const onSubmit = vi.fn();
+    const ui = (off: boolean) => (
+      <form onSubmit={onSubmit}>
+        <Button
+          type="submit"
+          focusableWhenDisabled
+          disabled={off}
+          onClick={onClick}
+        >
+          Send
+        </Button>
+      </form>
+    );
+    const { rerender } = render(ui(false));
+    const btn = screen.getByRole("button", { name: "Send" });
+    expect(btn).not.toHaveAttribute("aria-disabled");
+    btn.focus();
+    rerender(ui(true));
+    expect(btn).toHaveFocus();
+    expect(btn).not.toHaveAttribute("disabled");
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Enter} ");
+    btn.click();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
 /**
  * The `tone` axis (#2180) — the SURFACE a control sits on. The storefront theme
  * toggle used to re-colour the `ghost` button at the call site with

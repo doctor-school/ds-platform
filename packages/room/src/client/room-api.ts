@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  CurrentEventPollSchema,
+  EventPollVoteAckSchema,
+  EventPollVoteRefusalSchema,
+  IDEMPOTENCY_KEY_HEADER,
+  type CurrentEventPoll,
+} from "@ds/schemas";
+
+import type { RoomPollVoteOutcome } from "../model/room-poll-model";
 import { fetchFreshChatToken } from "./room-chat-token";
 import { setDisplayName as putDisplayName } from "./display-name-client";
 
@@ -7,7 +16,7 @@ import { setDisplayName as putDisplayName } from "./display-name-client";
  * 006 EARS-2 / EARS-3 / EARS-4 / EARS-14 — the ONE home of every browser call the
  * room makes.
  *
- * All four endpoints are **relative** (`/v1/…`) and send `credentials: "include"`.
+ * Every endpoint is **relative** (`/v1/…`) and sends `credentials: "include"`.
  * That is not an implementation detail to be parameterised away: the session rides
  * the `__Host-ds_session` cookie, and the `__Host-` prefix LOCKS that cookie to the
  * exact origin that set it. Each host serves the BFF under its OWN origin through
@@ -43,6 +52,50 @@ export class RoomApiError extends Error {
 }
 
 /**
+ * 006 EARS-7 — does this refusal PROVE the event left `live`?
+ *
+ * Only a 409 whose body names a lifecycle state other than `live` qualifies: that
+ * is the exact shape the server's close path answers with
+ * (`ConflictException({ message, state })`, pinned by
+ * `apps/api/test/room/room-close.e2e-spec.ts`). Everything else — 401 (unknown
+ * subject), 403 (not registered), 5xx, a network drop, a proxy error page whose
+ * body will not parse — is a diagnostics-only failure. Promoting any of those
+ * would paint «Эфир завершён» over a running broadcast on a transient blip, which
+ * is strictly worse than the stale-live state this feature removes.
+ */
+export function provesRoomClosed(error: unknown): boolean {
+  return (
+    error instanceof RoomApiError &&
+    error.status === 409 &&
+    error.state !== undefined &&
+    error.state !== "live"
+  );
+}
+
+/** How long the poll waits for an answer: a request that hangs is not one. */
+const POLL_ANSWER_MS = 15_000;
+
+/**
+ * 052 EARS-6 — the answer to a vote. Only the two refusals the design names are
+ * refusals of the vote. Any other answer leaves the viewer with the choice and
+ * «Повторить»: an earlier attempt with the same key may have been stored.
+ */
+async function readVoteAnswer(res: Response): Promise<RoomPollVoteOutcome> {
+  const body: unknown = await res.json();
+  if (res.ok) {
+    return { kind: "accepted", ...EventPollVoteAckSchema.parse(body) };
+  }
+  if (res.status === 409) {
+    const { code } = EventPollVoteRefusalSchema.parse(body);
+    if (code === "poll-closed") return { kind: code };
+    if (code === "already-voted") {
+      return { kind: code, ...EventPollVoteAckSchema.parse(body) };
+    }
+  }
+  return { kind: "unconfirmed" };
+}
+
+/**
  * Best-effort read of the refusal body's `state`. A refusal is already the
  * unhappy path — an unreadable or unexpected body must degrade to `undefined`,
  * never to a throw that would replace the typed {@link RoomApiError} with a
@@ -72,6 +125,17 @@ export interface BrowserRoomApi {
   refreshChatToken(): Promise<string>;
   /** EARS-14 — persist the doctor's display name (self-scoped by the session). */
   setDisplayName(displayName: string): Promise<void>;
+  /** 052 EARS-5 — the current poll as this viewer sees it. */
+  readPoll(): Promise<CurrentEventPoll>;
+  /**
+   * 052 EARS-6 — send a vote; never rejects. A repeat of a vote that was not
+   * confirmed passes the same key and the same options.
+   */
+  castPollVote(vote: {
+    pollId: string;
+    optionIds: readonly string[];
+    key: string;
+  }): Promise<RoomPollVoteOutcome>;
 }
 
 export function createBrowserRoomApi({
@@ -114,5 +178,37 @@ export function createBrowserRoomApi({
     // Delegated for the same reason: `DisplayNameError` is the typed non-2xx the
     // prompt already surfaces.
     setDisplayName: (displayName: string) => putDisplayName(displayName, doFetch),
+
+    async readPoll(): Promise<CurrentEventPoll> {
+      const res = await doFetch(`${event}/poll`, {
+        credentials: "include",
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(POLL_ANSWER_MS),
+      });
+      if (!res.ok) throw new RoomApiError(res.status, "poll", await readRefusalState(res));
+      return CurrentEventPollSchema.parse(await res.json());
+    },
+
+    async castPollVote({ pollId, optionIds, key }): Promise<RoomPollVoteOutcome> {
+      try {
+        const res = await doFetch(
+          `${event}/polls/${encodeURIComponent(pollId)}/vote`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "content-type": "application/json",
+              accept: "application/json",
+              [IDEMPOTENCY_KEY_HEADER]: key,
+            },
+            body: JSON.stringify({ optionIds }),
+            signal: AbortSignal.timeout(POLL_ANSWER_MS),
+          },
+        );
+        return await readVoteAnswer(res);
+      } catch {
+        return { kind: "unconfirmed" };
+      }
+    },
   };
 }

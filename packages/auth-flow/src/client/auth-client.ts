@@ -21,6 +21,7 @@ import type {
   RequestPhoneCodeResponse,
   SessionClaims,
   SetDisplayNameRequest,
+  SignInHostLoginResponse,
   VerifyResendRequest,
   VerifyResendResponse,
   VerifyRequest,
@@ -212,9 +213,15 @@ export function createAuthClient(api: AuthFlowApiConfig) {
      * 003 EARS-5 password sign-in. `POST /v1/sign-in-host/login` is `@LoginChallenged()`
      * — a captcha appears only after repeated failures — so the token is
      * optional here and simply absent on an ordinary first attempt (row 20).
+     * The host's redirect answer is followed by `postJson`; `otp_sent` (EARS-5
+     * amended) reaches the caller, which opens the code step for `identifier`.
      */
     login: (body: LoginRequest, captchaToken?: string) =>
-      postJson<LoginRequest, LoginResponse>(auth("login"), body, captchaToken),
+      postJson<LoginRequest, SignInHostLoginResponse>(
+        auth("login"),
+        body,
+        captchaToken,
+      ),
 
     /** 003 EARS-6/7 — issue a one-time sign-in code. `@BotProtected("otp-request")`. */
     requestOtp: (body: OtpRequest, captchaToken?: string) =>

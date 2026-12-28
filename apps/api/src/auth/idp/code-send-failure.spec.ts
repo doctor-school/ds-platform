@@ -3,6 +3,7 @@ import { DrizzleQueryError } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeMailer } from "../../mailer/mailer.fake.js";
 import { InMemoryOtpChallengeStore } from "./otp-challenge-store.fake.js";
+import type { ConfirmedPhoneDirectory } from "./idp.types.js";
 import { ZitadelIdpClient, type FetchLike } from "./zitadel.idp.js";
 
 const EMAIL = "ivan.petrov@example.ru";
@@ -24,6 +25,7 @@ function routeOf(url: string): Route {
 
 const user = (verified: boolean) => ({
   userId: SUB,
+  state: "USER_STATE_ACTIVE",
   human: {
     email: { email: EMAIL, isVerified: verified },
     phone: { phone: PHONE, isVerified: true },
@@ -33,6 +35,8 @@ const found = (verified: boolean): Answer => ({
   json: { result: [user(verified)] },
 });
 const NOBODY: Answer = { json: { result: [] } };
+/** Zitadel's own answer to a read by id of a user it does not have. */
+const GONE: Answer = { status: 404, json: { code: 5 } };
 const ISSUED: Answer = {
   json: {
     verificationCode: CODE,
@@ -64,7 +68,7 @@ interface Setup {
   factor?: Answer;
   /** Binds the mirror's email directory. */
   mirror?: () => Promise<string | null>;
-  phone?: () => Promise<string | null>;
+  phone?: ConfirmedPhoneDirectory["accountFor"];
   store?: InMemoryOtpChallengeStore;
   mailer?: FakeMailer;
   /** Collects the URL of every request sent. */
@@ -92,7 +96,10 @@ function client(setup: Setup): ZitadelIdpClient {
       serviceToken: "service-token-value",
       mailer: setup.mailer ?? new FakeMailer(),
       fetchImpl,
-      confirmedPhones: { subjectFor: setup.phone ?? (async () => SUB) },
+      confirmedPhones: {
+        accountFor:
+          setup.phone ?? (async () => ({ sub: SUB, emailVerified: true })),
+      },
       registeredEmails: setup.mirror && { subjectFor: setup.mirror },
     },
     setup.store ?? new InMemoryOtpChallengeStore(),
@@ -205,13 +212,16 @@ describe("003 a one-time code that did not go out leaves one log line (#4819)", 
       expect(lines).toEqual([prefix, `${prefix} detail=SyntaxError`]);
     });
 
-  for (const { ears, flow, failed, run } of FLOWS.filter(
-    (f) => f.flow !== "login_sms",
-  ))
+  for (const { ears, flow, failed, run } of FLOWS)
     it(`${ears}: a failed account search is step=lookup, not an unknown account (${flow})`, async () => {
       const prefix = `evt=auth.code_send_failed flow=${flow} step=lookup`;
-      expect(await run(client({ search: REFUSED }))).toBe(failed);
-      expect(await run(client({ search: UNREACHABLE }))).toBe(failed);
+      // An email is searched for; a phone's account is read by id.
+      expect(await run(client({ search: REFUSED, byId: REFUSED }))).toBe(
+        failed,
+      );
+      expect(
+        await run(client({ search: UNREACHABLE, byId: UNREACHABLE })),
+      ).toBe(failed);
       expect(lines).toEqual([
         `${prefix} class=http status=503`,
         `${prefix} class=network detail=fetch failed ECONNREFUSED`,
@@ -233,27 +243,36 @@ describe("003 a one-time code that did not go out leaves one log line (#4819)", 
     const none = client({ phone: async () => null });
     expect(await none.requestSmsOtp(PHONE)).toBe("unconfirmed");
     expect(await none.requestSmsPasswordReset(PHONE)).toBe("unconfirmed");
-    const unverified = client({ search: found(false) });
-    expect(await unverified.requestSmsPasswordReset(PHONE)).toBe(
-      "email_unverified",
-    );
+    // Unverified at the IdP, and unverified in the mirror.
+    for (const setup of [
+      { byId: { json: { user: user(false) } } },
+      { phone: async () => ({ sub: SUB, emailVerified: false }) },
+    ]) {
+      const unverified = client(setup);
+      expect(await unverified.requestSmsOtp(PHONE)).toBe("email_unverified");
+      expect(await unverified.requestSmsPasswordReset(PHONE)).toBe(
+        "email_unverified",
+      );
+    }
     expect(lines).toEqual([]);
   });
 
-  it("EARS-53: a confirmed phone whose account Zitadel no longer has writes nothing", async () => {
-    // The search answers 2xx with an empty list: one account's state, which
-    // anyone entering that number could turn into an alert (#4819).
-    const c = client({ search: NOBODY });
-    expect(await c.requestSmsPasswordReset(PHONE)).toBe("failed");
+  it("EARS-7/53: a confirmed phone whose account Zitadel no longer has is nobody's phone and writes nothing", async () => {
+    // One account's state, which anyone entering that number could turn into an
+    // alert (#4819).
+    const requests: string[] = [];
+    const c = client({ byId: GONE, requests });
+    expect(await c.requestSmsPasswordReset(PHONE)).toBe("unconfirmed");
+    expect(await c.requestSmsOtp(PHONE)).toBe("unconfirmed");
+    expect(requests.map(routeOf)).toEqual(["byId", "byId"]);
     expect(lines).toEqual([]);
   });
 
-  it("EARS-7: a sign-in SMS for an account Zitadel no longer has tells its 404, never no_code", async () => {
-    const gone: Answer = { status: 404 };
-    const c = client({ search: NOBODY, factor: gone, issue: gone });
+  it("EARS-7: a 404 that is not Zitadel's own is a failed read, not a missing account", async () => {
+    const c = client({ byId: { status: 404 } });
     expect(await c.requestSmsOtp(PHONE)).toBe("failed");
     expect(lines).toEqual([
-      "evt=auth.code_send_failed flow=login_sms step=issue class=http status=404",
+      "evt=auth.code_send_failed flow=login_sms step=lookup class=http status=404",
     ]);
   });
 
@@ -287,7 +306,7 @@ describe("003 a one-time code that did not go out leaves one log line (#4819)", 
 
   it("EARS-5: password sign-in with a control character in a phone is an unknown account", async () => {
     const requests: string[] = [];
-    const phone = vi.fn(async () => SUB);
+    const phone = vi.fn(async () => ({ sub: SUB, emailVerified: true }));
     const c = client({ requests, phone });
     for (const bad of ["\u0000", "\t", "\u0085"])
       expect(await c.passwordLogin(`+7916${bad}1234567`, "pw")).toEqual({
@@ -369,12 +388,12 @@ describe("003 a one-time code that did not go out leaves one log line (#4819)", 
     ]);
   });
 
-  it("EARS-7: a failed search for an email on the SMS channel is logged", async () => {
-    const c = client({ search: REFUSED });
+  it("EARS-7: an email on the SMS channel is nobody's phone: no request, no line", async () => {
+    const requests: string[] = [];
+    const c = client({ requests, phone: async () => null });
     expect(await c.requestSmsOtp(EMAIL)).toBe("unconfirmed");
-    expect(lines).toEqual([
-      "evt=auth.code_send_failed flow=login_sms step=lookup class=http status=503",
-    ]);
+    expect(requests).toEqual([]);
+    expect(lines).toEqual([]);
   });
 
   it("EARS-41: a mirror fault is logged only when the search finds nobody either", async () => {

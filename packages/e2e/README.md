@@ -1031,6 +1031,22 @@ accessibility coverage remains intact. Run this selected scenario on the
 lead-selected stand; this test-only change requires no owner Stage-B request or
 new slot.
 
+### Password sign-in on an unconfirmed address (003 EARS-5/16/41/42)
+
+`A correct password on an unconfirmed address continues on the code step`
+(`steps/login-password-unconfirmed.steps.ts`, #5034, `@login-password-unconfirmed`)
+registers a unique Academy account, closes that browser before the code, and
+submits the password in another one. The answer must be exactly `otp_sent` with
+the owned address, without private access; a different code is refused with the
+generic sentence and empty cells; the delivered code opens the owner's confirmed
+account; after sign-out the same password signs in directly. The password submit
+runs under `gatedPasswordLogin`, because an answer that signs nobody in counts
+towards the login challenge.
+
+`@verification-code-isolation` uses the same answer to observe that a refused
+foreign code left the second account unverified. That password step mails a new
+code, so the second owner confirms with the newest delivery.
+
 ### Unverified-account code sign-in (003 EARS-34/41/16)
 
 `An unverified account signs in with the code from the sign-in mail` leaves a

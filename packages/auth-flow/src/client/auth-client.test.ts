@@ -446,6 +446,21 @@ describe("003 EARS-70: the sign-in host transport", () => {
     expect(settled).toBe(false);
   });
 
+  it("003 EARS-5: an `otp_sent` answer of the password step reaches the caller and leaves nowhere", async () => {
+    const replace = vi.fn();
+    vi.stubGlobal("window", {
+      location: { replace },
+      history: { state: null },
+    });
+    const answer = { status: "otp_sent", identifier: "doc@clinic.ru" };
+    fetchMock.mockResolvedValueOnce(json(answer));
+
+    await expect(
+      host.login({ identifier: "doc@clinic.ru", password: "x" }),
+    ).resolves.toEqual(answer);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("003 EARS-44: the hand-off redemption names no reference on the host", async () => {
     fetchMock.mockResolvedValueOnce(json({ status: "handoff_refused" }));
     await host.redeemLoginHandoff();

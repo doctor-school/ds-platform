@@ -93,6 +93,9 @@ function scriptedFetch(opts: {
   return { fetchImpl, calls };
 }
 
+/** The caller's step before a first confirmation, with nothing to do. */
+const beforeFirst = () => Promise.resolve(true);
+
 const BASE_CONFIG = {
   baseUrl: "http://idp.test:9080",
   serviceToken: "svc-token",
@@ -111,10 +114,36 @@ function confirmedPhones(
   const lookups: string[] = [];
   return {
     lookups,
-    subjectFor: (phone: string) => {
+    accountFor: (phone: string) => {
       lookups.push(phone);
-      return Promise.resolve(map[phone] ?? null);
+      const sub = map[phone];
+      return Promise.resolve(sub ? { sub, emailVerified: true } : null);
     },
+  };
+}
+
+/** `GET /v2/users/{id}`: one user as Zitadel answers it, else its own 404. */
+function readById(
+  sub: string,
+  human: {
+    email?: { email: string; isVerified: boolean };
+    phone?: { phone?: string; isVerified?: boolean };
+  },
+): (url: string, method: string) => Awaited<ReturnType<FetchLike>> | null {
+  return (url, method) => {
+    const id = /\/v2\/users\/([^/]+)$/.exec(url)?.[1];
+    if (method !== "GET" || id === undefined) return null;
+    const found = id === sub;
+    return {
+      ok: found,
+      status: found ? 200 : 404,
+      json: () =>
+        Promise.resolve(
+          found
+            ? { user: { userId: sub, state: "USER_STATE_ACTIVE", human } }
+            : { code: 5 },
+        ),
+    };
   };
 }
 
@@ -855,7 +884,10 @@ describe("003 EARS-11/29 password-reset send wire shape (#910)", () => {
           },
         ],
       },
-      { queries: [{ inUserIdsQuery: { userIds: ["u-confirmed"] } }] },
+    ]);
+    // A confirmed phone's account is read by id, never searched for.
+    expect(calls.filter((c) => c.method === "GET").map((c) => c.url)).toEqual([
+      "http://idp.test:9080/v2/users/u-confirmed",
     ]);
   });
 
@@ -1284,6 +1316,12 @@ describe("ZitadelIdpClient createUser → CreateUser /v2/users/new (#203)", () =
  * and was corrected by #145/#148 — unit-pinned here, live-confirmed later.
  */
 describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
+  /** An account whose e-mail and sign-in phone are confirmed. */
+  const SMS_USER = {
+    email: { email: "doc@ds.test", isVerified: true },
+    phone: { phone: "+15551230000", isVerified: true },
+  };
+
   /**
    * A fetch double scripting the whole OTP-login surface: the User v2 search
    * (`resolveUserId`), the Session v2 create-with-challenge and verify hops, AND
@@ -1294,6 +1332,8 @@ describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
   function otpFetch(opts: {
     /** `resolveUserId` result (the User v2 search `result[0].userId`); null ⇒ unknown. */
     userId?: string | null;
+    /** The user read by id; defaults to {@link SMS_USER} for `userId`. */
+    byId?: ReturnType<typeof readById>;
     /** Status of the session create-with-challenge hop. */
     createStatus?: number;
     /**
@@ -1320,6 +1360,10 @@ describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
         headers: init.headers,
         body: init.body,
       });
+      const byId = (
+        opts.byId ?? readById(opts.userId ?? "otp-user-1", SMS_USER)
+      )(url, init.method);
+      if (byId) return Promise.resolve(byId);
       // User v2 search (resolveUserId) — a POST to /v2/users carrying `queries`.
       if (url.endsWith("/v2/users") && init.method === "POST") {
         const uid = opts.userId === undefined ? "otp-user-1" : opts.userId;
@@ -1640,6 +1684,54 @@ describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
     await expect(
       client.exchangeSessionForTokens(session!),
     ).resolves.toMatchObject({ accessToken: "A" });
+  });
+
+  it("EARS-7/58: when the number moves to another account after the code was sent, the code is not checked and the challenge is dropped", async () => {
+    const holders = { "+15551230000": "otp-user-2" };
+    const { fetchImpl, calls } = otpFetch({
+      byId: (url, method) =>
+        readById(holders["+15551230000"], SMS_USER)(url, method),
+    });
+    const client = new ZitadelIdpClient({
+      ...BASE_CONFIG,
+      mailer: new FakeMailer(),
+      fetchImpl,
+      confirmedPhones: confirmedPhones(holders),
+    });
+    await expect(client.requestSmsOtp("+15551230000")).resolves.toBe("sent");
+    holders["+15551230000"] = "otp-user-3";
+    await expect(
+      client.loginWithSmsOtp("+15551230000", "654321"),
+    ).resolves.toBeNull();
+    // Dropped: the number coming back does not revive the code.
+    holders["+15551230000"] = "otp-user-2";
+    await expect(
+      client.loginWithSmsOtp("+15551230000", "654321"),
+    ).resolves.toBeNull();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+  });
+
+  it("EARS-58: when the e-mail stops being confirmed after the code was sent, the SMS code signs nobody in", async () => {
+    let isVerified = true;
+    const { fetchImpl, calls } = otpFetch({
+      byId: (url, method) =>
+        readById("otp-user-2", {
+          ...SMS_USER,
+          email: { email: "doc@ds.test", isVerified },
+        })(url, method),
+    });
+    const client = new ZitadelIdpClient({
+      ...BASE_CONFIG,
+      mailer: new FakeMailer(),
+      fetchImpl,
+      confirmedPhones: confirmedPhones({ "+15551230000": "otp-user-2" }),
+    });
+    await expect(client.requestSmsOtp("+15551230000")).resolves.toBe("sent");
+    isVerified = false;
+    await expect(
+      client.loginWithSmsOtp("+15551230000", "654321"),
+    ).resolves.toBeNull();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
   it("EARS-16: login with no prior challenge for the identifier returns null", async () => {
@@ -2153,22 +2245,10 @@ describe("ZitadelIdpClient.markEmailVerified wire shape (003 EARS-35, #1131)", (
           status: 200,
           json: () => Promise.resolve({}),
         });
-      if (url.endsWith("/v2/users"))
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () =>
-            Promise.resolve({
-              result: [
-                {
-                  userId: "user-9",
-                  human: {
-                    email: { email: "user@ds.test", isVerified: false },
-                  },
-                },
-              ],
-            }),
-        });
+      const read = readById("user-9", {
+        email: { email: "user@ds.test", isVerified: false },
+      })(url, init.method);
+      if (read) return Promise.resolve(read);
       throw new Error(`unexpected hop: ${init.method} ${url}`);
     };
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
@@ -2197,20 +2277,10 @@ describe("ZitadelIdpClient.markEmailVerified wire shape (003 EARS-35, #1131)", (
         headers: init.headers,
         body: init.body,
       });
-      if (url.endsWith("/v2/users"))
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () =>
-            Promise.resolve({
-              result: [
-                {
-                  userId: "user-9",
-                  human: { email: { email: "user@ds.test", isVerified: true } },
-                },
-              ],
-            }),
-        });
+      const read = readById("user-9", {
+        email: { email: "user@ds.test", isVerified: true },
+      })(url, init.method);
+      if (read) return Promise.resolve(read);
       throw new Error(`unexpected hop: ${init.method} ${url}`);
     };
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
@@ -2220,13 +2290,9 @@ describe("ZitadelIdpClient.markEmailVerified wire shape (003 EARS-35, #1131)", (
   });
 
   it("003 EARS-35: an unknown sub is a no-op resolving false", async () => {
-    const fetchImpl: FetchLike = (url) => {
-      if (url.endsWith("/v2/users"))
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve({ result: [] }),
-        });
+    const fetchImpl: FetchLike = (url, init) => {
+      const read = readById("user-9", {})(url, init.method);
+      if (read) return Promise.resolve(read);
       throw new Error(`unexpected hop: ${url}`);
     };
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
@@ -2987,7 +3053,7 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
     await expect(
-      client.submitEmailCode("user@ds.test", "LC7Q2M", {
+      client.submitEmailCode("user@ds.test", "LC7Q2M", beforeFirst, {
         password: "Fresh-Passw0rd!",
       }),
     ).resolves.toEqual({
@@ -3033,7 +3099,11 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M");
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+    );
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(result?.session).not.toBeNull();
     const password = calls.find((c) => c.url.endsWith("/password"));
@@ -3049,9 +3119,14 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      keepPasswordOf: "user-9",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        keepPasswordOf: "user-9",
+      },
+    );
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(result?.session).not.toBeNull();
     expect(calls.filter((c) => c.url.endsWith("/password"))).toHaveLength(0);
@@ -3064,9 +3139,14 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      keepPasswordOf: "user-other",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        keepPasswordOf: "user-other",
+      },
+    );
     expect(result?.session).not.toBeNull();
     const sets = calls.filter((c) => c.url.endsWith("/password"));
     expect(sets).toHaveLength(1);
@@ -3082,9 +3162,14 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      password: "Fresh-Passw0rd!",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        password: "Fresh-Passw0rd!",
+      },
+    );
     expect(result?.session).not.toBeNull();
     const sets = calls.filter((c) => c.url.endsWith("/password"));
     expect(sets).toHaveLength(2);
@@ -3101,9 +3186,14 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      password: "Fresh-Passw0rd!",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        password: "Fresh-Passw0rd!",
+      },
+    );
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(result?.session).not.toBeNull();
     const sets = calls.filter((c) => c.url.endsWith("/password"));
@@ -3125,11 +3215,16 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
       });
       const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-      const result = await client.submitEmailCode("user@ds.test", "LC7Q2M");
+      const result = await client.submitEmailCode(
+        "user@ds.test",
+        "LC7Q2M",
+        beforeFirst,
+      );
       expect(result).toEqual({
         sub: "user-9",
         verifiedNow: true,
         session: null,
+        passwordOwed: true,
       });
       expect(calls.filter((c) => c.url.endsWith("/password"))).toHaveLength(2);
       expect(calls.some((c) => c.url.includes("/v2/sessions"))).toBe(false);
@@ -3140,13 +3235,101 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     }
   });
 
+  it.each([
+    ["a password", undefined, ["AUTHENTICATION_METHOD_TYPE_PASSWORD"], 0, 1],
+    ["no password", undefined, [], 0, 0],
+    ["a submitted password", "Fresh-Passw0rd!", [], 0, 1],
+    [
+      "one refused attempt",
+      undefined,
+      ["AUTHENTICATION_METHOD_TYPE_PASSWORD"],
+      1,
+      2,
+    ],
+  ])(
+    "003 EARS-41: replacePassword on an account with %s leaves no earlier password",
+    async (_case, submitted, methods, passwordFailures, hops) => {
+      const { calls, fetchImpl } = scripted({
+        verified: true,
+        methods,
+        passwordFailures,
+      });
+      const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
+      await expect(client.replacePassword("user-9", submitted)).resolves.toBe(
+        "replaced",
+      );
+      const set = calls.filter((c) => c.url.endsWith("/user-9/password"));
+      expect(set).toHaveLength(hops);
+      if (submitted) expect(set[0]!.body).toContain(submitted);
+    },
+  );
+
+  it("003 EARS-41: replacePassword fails when every attempt is refused, and when the credential state cannot be read", async () => {
+    const error = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => undefined);
+    try {
+      const refused = scripted({ verified: true, passwordFailures: 99 });
+      const client = new ZitadelIdpClient({
+        ...CONFIG,
+        fetchImpl: refused.fetchImpl,
+      });
+      await expect(client.replacePassword("user-9", "Aa1!typed")).resolves.toBe(
+        "failed",
+      );
+      expect(refused.calls).toHaveLength(4);
+      const unread = new ZitadelIdpClient({
+        ...CONFIG,
+        fetchImpl: () => Promise.reject(new Error("down")),
+      });
+      await expect(unread.replacePassword("user-9")).resolves.toBe("failed");
+      expect(error).toHaveBeenCalledTimes(2);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it("044 EARS-14: an unverified credential-less (congress) account signed in by code stays credential-less", async () => {
     const { calls, fetchImpl } = scripted({ verified: false, methods: [] });
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M");
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+    );
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(calls.some((c) => c.url.endsWith("/password"))).toBe(false);
+  });
+
+  it("003 EARS-41: the caller's step before a first confirmation runs before the code is submitted, and its refusal is passed on with the code unused", async () => {
+    const { calls, fetchImpl } = scripted({ verified: false, methods: [] });
+    const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
+    const refused = new Error("the row could not be written");
+    const step = vi.fn().mockRejectedValue(refused);
+
+    await expect(
+      client.submitEmailCode("user@ds.test", "LC7Q2M", step),
+    ).rejects.toBe(refused);
+    await expect(
+      client.completePasswordReset(
+        "user@ds.test",
+        "LC7Q2M",
+        "Fresh-Passw0rd!",
+        step,
+      ),
+    ).rejects.toBe(refused);
+    expect(step.mock.calls).toEqual([["user-9"], ["user-9"]]);
+    expect(calls.some((c) => c.url.includes("/email/verify"))).toBe(false);
+    expect(calls.some((c) => c.url.endsWith("/password"))).toBe(false);
+  });
+
+  it("003 EARS-41: an address the IdP holds confirmed needs no step before its code", async () => {
+    const { fetchImpl } = scripted({ verified: true, methods: [] });
+    const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
+    const step = vi.fn().mockResolvedValue(true);
+    await client.submitEmailCode("user@ds.test", "LC7Q2M", step);
+    expect(step).not.toHaveBeenCalled();
   });
 
   it("003 EARS-41: a rejected code changes nothing — no password hop, no session, null", async () => {
@@ -3158,7 +3341,7 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
     const client = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
 
     await expect(
-      client.submitEmailCode("user@ds.test", "WRONG1"),
+      client.submitEmailCode("user@ds.test", "WRONG1", beforeFirst),
     ).resolves.toBeNull();
     expect(calls.some((c) => c.url.endsWith("/password"))).toBe(false);
     expect(calls.some((c) => c.url.includes("/v2/sessions"))).toBe(false);
@@ -3209,7 +3392,10 @@ describe("ZitadelIdpClient.submitEmailCode wire shape (003 EARS-41/23)", () => {
 });
 
 describe("003 confirmed phone (#2449) — adapter wire shape", () => {
-  function recordingFetch(status = 200): {
+  function recordingFetch(
+    status = 200,
+    body: unknown = { sessionId: "s-1", sessionToken: "t-1" },
+  ): {
     fetchImpl: FetchLike;
     calls: ScriptedCall[];
   } {
@@ -3224,7 +3410,7 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
       return Promise.resolve({
         ok: status < 400,
         status,
-        json: () => Promise.resolve({ sessionId: "s-1", sessionToken: "t-1" }),
+        json: () => Promise.resolve(body),
       });
     };
     return { fetchImpl, calls };
@@ -3270,19 +3456,44 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
     expect(calls[0]!.method).toBe("DELETE");
   });
 
-  it("EARS-51: removePhone on a user with no phone (404) is a success — the desired state holds", async () => {
-    const { fetchImpl } = recordingFetch(404);
-    const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
-    await expect(client.removePhone("u-1")).resolves.toBeUndefined();
-  });
+  // Bodies recorded on the dev stand (Zitadel v4.15): a user without a phone
+  // answers 400, a user that does not exist 404, both under one error id.
+  it.each([
+    [400, 9],
+    [404, 5],
+  ])(
+    "EARS-41/51: removePhone answered HTTP %i «phone not found» is a success — the desired state holds",
+    async (status, code) => {
+      const { fetchImpl } = recordingFetch(status, {
+        code,
+        message: "Телефон не найден (COMMAND-ieJ2e)",
+        details: [
+          {
+            "@type": "type.googleapis.com/zitadel.v1.ErrorDetail",
+            id: "COMMAND-ieJ2e",
+            message: "Телефон не найден",
+          },
+        ],
+      });
+      const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
+      await expect(client.removePhone("u-1")).resolves.toBeUndefined();
+    },
+  );
 
-  it("EARS-51: an IdP refusal of removePhone is an IdpUnavailableError", async () => {
-    const { fetchImpl } = recordingFetch(500);
-    const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
-    await expect(client.removePhone("u-1")).rejects.toBeInstanceOf(
-      IdpUnavailableError,
-    );
-  });
+  it.each([
+    [500, {}],
+    [404, {}],
+    [400, { code: 9, details: [{ id: "COMMAND-other" }] }],
+  ])(
+    "EARS-51: any other refusal of removePhone (HTTP %i) is an IdpUnavailableError",
+    async (status, body) => {
+      const { fetchImpl } = recordingFetch(status, body);
+      const client = new ZitadelIdpClient({ ...BASE_CONFIG, fetchImpl });
+      await expect(client.removePhone("u-1")).rejects.toBeInstanceOf(
+        IdpUnavailableError,
+      );
+    },
+  );
 
   it("4894: deleteUser deletes the user — DELETE /v2/users/{id}", async () => {
     const { fetchImpl, calls } = recordingFetch();
@@ -3324,8 +3535,25 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
     });
   });
 
-  it("EARS-58: password sign-in by a confirmed phone checks the confirmed account by id, never by the phone as a login name", async () => {
+  /** {@link recordingFetch}, with `u-confirmed` read by id as `human`. */
+  function phoneAccountFetch(isVerified: { email: boolean; phone: boolean }) {
     const { fetchImpl, calls } = recordingFetch();
+    const read = readById("u-confirmed", {
+      email: { email: "a@ds.test", isVerified: isVerified.email },
+      phone: { phone: "+79991234567", isVerified: isVerified.phone },
+    });
+    const answering: FetchLike = (url, init) => {
+      const answer = read(url, init.method);
+      return answer ? Promise.resolve(answer) : fetchImpl(url, init);
+    };
+    return { fetchImpl: answering, calls };
+  }
+
+  it("EARS-58: password sign-in by a confirmed phone checks the confirmed account by id, never by the phone as a login name", async () => {
+    const { fetchImpl, calls } = phoneAccountFetch({
+      email: true,
+      phone: true,
+    });
     const client = new ZitadelIdpClient({
       ...BASE_CONFIG,
       fetchImpl,
@@ -3354,15 +3582,74 @@ describe("003 confirmed phone (#2449) — adapter wire shape", () => {
       client.loginWithSmsOtp("+79997654321", "123456"),
     ).resolves.toBeNull();
     await expect(
-      client.completePasswordReset("+79997654321", "123456", "Aa1!aaaaaaaa"),
+      client.completePasswordReset(
+        "+79997654321",
+        "123456",
+        "Aa1!aaaaaaaa",
+        beforeFirst,
+      ),
     ).resolves.toBeNull();
     expect(calls).toEqual([]);
+    // The password, the request, the code and the reset each ask.
     expect(directory.lookups).toEqual([
+      "+79997654321",
       "+79997654321",
       "+79997654321",
       "+79997654321",
     ]);
   });
+
+  it.each([
+    {
+      at: "the mirror",
+      emailVerified: false,
+      idp: { email: true, phone: true },
+      outcome: "email_unverified",
+    },
+    {
+      at: "the IdP",
+      emailVerified: true,
+      idp: { email: false, phone: true },
+      outcome: "email_unverified",
+    },
+    {
+      at: "the mirror only, the IdP holding the phone unconfirmed",
+      emailVerified: true,
+      idp: { email: true, phone: false },
+      outcome: "unconfirmed",
+    },
+  ])(
+    "EARS-58: a phone whose account is not confirmed at $at signs nobody in — no password, SMS code or reset reaches the IdP",
+    async ({ emailVerified, idp, outcome }) => {
+      const phone = "+79991234567";
+      const { fetchImpl, calls } = phoneAccountFetch(idp);
+      const client = new ZitadelIdpClient({
+        ...BASE_CONFIG,
+        fetchImpl,
+        confirmedPhones: {
+          accountFor: () =>
+            Promise.resolve({ sub: "u-confirmed", emailVerified }),
+        },
+      });
+      await expect(client.passwordLogin(phone, "pw")).resolves.toEqual({
+        outcome: "rejected",
+      });
+      await expect(client.requestSmsOtp(phone)).resolves.toBe(outcome);
+      await expect(client.loginWithSmsOtp(phone, "123456")).resolves.toBeNull();
+      await expect(client.requestSmsPasswordReset(phone)).resolves.toBe(
+        outcome,
+      );
+      await expect(
+        client.completePasswordReset(
+          phone,
+          "123456",
+          "Aa1!aaaaaaaa",
+          beforeFirst,
+        ),
+      ).resolves.toBeNull();
+      expect(calls).toEqual([]);
+    },
+  );
 
   it("EARS-58: with no confirmed-phone directory wired, a phone identifier resolves no account (fail closed)", async () => {
     const { fetchImpl, calls } = recordingFetch();
@@ -3392,24 +3679,11 @@ describe("ZitadelIdpClient — reset code by SMS (003 EARS-53/56)", () => {
         headers: init.headers,
         body: init.body,
       });
-      if (url.endsWith("/v2/users")) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () =>
-            Promise.resolve({
-              result: [
-                {
-                  userId: "u-1",
-                  human: {
-                    email: { email: "a@ds.test", isVerified: emailVerified },
-                    ...(idpPhone ? { phone: idpPhone } : {}),
-                  },
-                },
-              ],
-            }),
-        });
-      }
+      const read = readById("u-1", {
+        email: { email: "a@ds.test", isVerified: emailVerified },
+        ...(idpPhone ? { phone: idpPhone } : {}),
+      })(url, init.method);
+      if (read) return Promise.resolve(read);
       return Promise.resolve({
         ok: resetStatus < 400,
         status: resetStatus,
@@ -3895,9 +4169,14 @@ describe("ZitadelIdpClient email-code subject resolution off the mirror (003 EAR
       registeredEmails,
     });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      password: "Fresh-Passw0rd!",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        password: "Fresh-Passw0rd!",
+      },
+    );
 
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(result?.session).not.toBeNull();
@@ -3937,9 +4216,14 @@ describe("ZitadelIdpClient email-code subject resolution off the mirror (003 EAR
       registeredEmails: mirror(null),
     });
 
-    const result = await client.submitEmailCode("user@ds.test", "LC7Q2M", {
-      password: "Fresh-Passw0rd!",
-    });
+    const result = await client.submitEmailCode(
+      "user@ds.test",
+      "LC7Q2M",
+      beforeFirst,
+      {
+        password: "Fresh-Passw0rd!",
+      },
+    );
 
     expect(result).toMatchObject({ sub: "user-9", verifiedNow: true });
     expect(calls.some((c) => c.method === "GET")).toBe(false);
@@ -3957,7 +4241,7 @@ describe("ZitadelIdpClient email-code subject resolution off the mirror (003 EAR
     });
 
     await expect(
-      client.submitEmailCode("user@ds.test", "LC7Q2M"),
+      client.submitEmailCode("user@ds.test", "LC7Q2M", beforeFirst),
     ).resolves.toBeNull();
     expect(calls.some((c) => c.url.endsWith("/email/verify"))).toBe(false);
   });
@@ -3973,7 +4257,7 @@ describe("ZitadelIdpClient email-code subject resolution off the mirror (003 EAR
     });
 
     await expect(
-      client.submitEmailCode("user@ds.test", "LC7Q2M", {
+      client.submitEmailCode("user@ds.test", "LC7Q2M", beforeFirst, {
         password: "Fresh-Passw0rd!",
       }),
     ).resolves.toMatchObject({ sub: "user-9", verifiedNow: true });

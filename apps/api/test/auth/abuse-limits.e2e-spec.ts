@@ -37,6 +37,7 @@ import { InMemoryRateLimitStore } from "../../src/auth/rate-limit/rate-limit.sto
 import { RATE_LIMIT_STORE } from "../../src/auth/rate-limit/rate-limit.store.js";
 import {
   Jar,
+  confirmEmail,
   lastHostSession,
   openHostForm,
   postHostForm,
@@ -183,6 +184,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Auth abuse limits (e2e)", () => {
           consent: [{ purpose: "tos", version: "2026-01" }],
         },
       });
+      await confirmEmail(app, email);
     });
     afterAll(() =>
       cleanup(app, [
@@ -396,6 +398,9 @@ describe.skipIf(!process.env.DATABASE_URL)("Auth abuse limits (e2e)", () => {
             perAsnPerHour: 1_000_000,
           }),
       );
+      // A fresh app has a fresh fake IdP: the row an earlier boot left holds the
+      // address of a subject this IdP does not know (003 EARS-41 refuses it).
+      await deleteUserFixture(app.get<pg.Pool>(DRIZZLE_POOL), "email", doctor);
       // Sending window: 1 (register). Verification window: the successful
       // verify gives its unit back, so it stays at 0.
       await app.inject({
@@ -671,6 +676,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Auth abuse limits (e2e)", () => {
           consent: [{ purpose: "tos", version: "2026-01" }],
         },
       });
+
+      await confirmEmail(app, email);
 
       // Two failures arm the challenge…
       for (let i = 0; i < 2; i++)

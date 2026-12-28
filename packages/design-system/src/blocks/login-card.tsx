@@ -173,8 +173,9 @@ export interface LoginCardOtpProps {
    */
   channels?: readonly LoginCardOtpChannel[];
   /**
-   * Non-null once the host confirms a code was issued for it → the focus screen
-   * takes over. `null` returns to the request chrome.
+   * Non-null once the host confirms a code was issued for it, by the code
+   * request or by the password step (003 EARS-5) → the focus screen takes over.
+   * `null` returns to the method the visitor came from.
    */
   sentIdentifier: string | null;
   /** Bumped by the host on each SUCCESSFUL resend (#266) — restarts the cooldown. */
@@ -274,10 +275,16 @@ export function LoginCard({
   const [channel, setChannel] = React.useState<LoginCardOtpChannel>(() =>
     channelForIdentifier("", channels),
   );
+  const [method, setMethod] = React.useState<LoginCardMethod>(defaultMethod);
   // 003 EARS-42 — once the host confirms a sent code, the card IS the code
   // step: its heading names the channel and the typed destination, and the
   // method tabs are hidden (canvas `showLoginTabs: !loginCodeStep`).
   const sentIdentifier = otp.sentIdentifier;
+  // 003 EARS-5 — the password step can send a code too, always by e-mail: the
+  // same code step then stands in for the password tab, and leaving it returns
+  // there. The channel chosen earlier on «По коду» does not apply to it.
+  const codeChannel =
+    sentIdentifier !== null && method === "password" ? "email" : channel;
   // Canvas `auth.dc.html:56-61` — the operation-level failure of EITHER method
   // stands above the card title. Only one can be live at a time: the host clears
   // the other method's state in `onMethodChange`.
@@ -301,12 +308,14 @@ export function LoginCard({
       // so the render is pixel-identical.
       title={
         <h1>
-          {sentIdentifier !== null ? copy.otp.verifyTitle[channel] : copy.title}
+          {sentIdentifier !== null
+            ? copy.otp.verifyTitle[codeChannel]
+            : copy.title}
         </h1>
       }
       description={
         sentIdentifier !== null
-          ? copy.otp.sentTo(sentIdentifier, channel)
+          ? copy.otp.sentTo(sentIdentifier, codeChannel)
           : copy.description
       }
       footer={
@@ -329,8 +338,9 @@ export function LoginCard({
             "last-used" persistence — not persisting auth UI state matches the
             security posture). */}
       <Tabs
-        defaultValue={defaultMethod}
+        value={sentIdentifier !== null ? "otp" : method}
         onValueChange={(value) => {
+          setMethod(value as LoginCardMethod);
           // A carried phone opens the code tab on the phone channel where this
           // host serves it; anything else opens it on email (003 EARS-43).
           if (value === "otp") {
@@ -378,7 +388,7 @@ export function LoginCard({
             autoFocusCode={autoFocusCode}
             {...otp}
             channels={channels}
-            channel={channel}
+            channel={codeChannel}
             onChannelChange={setChannel}
             initialIdentifier={identifier}
             onIdentifierChange={setIdentifier}

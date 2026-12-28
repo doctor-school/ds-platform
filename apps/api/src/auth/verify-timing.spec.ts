@@ -95,7 +95,7 @@ describe("003 EARS-41/16 verification response timing", () => {
             {
               checkFormPost: () => Promise.resolve({}),
               assertStorefront: () => undefined,
-              warmRegistration: () => undefined,
+              provenAccount: () => undefined,
               acceptInto: () => () => Promise.reject(new Error("unreached")),
             } as unknown as SignInHostService,
             {

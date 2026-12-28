@@ -66,13 +66,18 @@ export class MirrorSelfHealService {
       // doctor_guest candidate — same skip as the sweep): nothing to heal.
       if (!idpUser || (!idpUser.email && !idpUser.phone)) return;
 
-      await this.mirror.upsert({
-        zitadelSub: idpUser.sub,
-        email: idpUser.email,
-        phone: idpUser.phone,
-        emailVerified: idpUser.emailVerified,
-        phoneVerified: idpUser.phoneVerified,
-      });
+      // A row written since the probe above stays as it is: it may belong to a
+      // confirmation that is not finished yet (003 EARS-41).
+      await this.mirror.upsertIfUnchanged(
+        {
+          zitadelSub: idpUser.sub,
+          email: idpUser.email,
+          phone: idpUser.phone,
+          emailVerified: idpUser.emailVerified,
+          phoneVerified: idpUser.phoneVerified,
+        },
+        undefined,
+      );
       // The upsert inserts the visitor role; a staff session marks it in the
       // same pass (#2456).
       if (target !== undefined && target !== PARTICIPANT_ROLE) {

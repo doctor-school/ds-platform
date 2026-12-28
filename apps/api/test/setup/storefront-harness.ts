@@ -12,6 +12,7 @@ import {
   type IdpClient,
   type IdpSession,
 } from "../../src/auth/idp/idp.types.js";
+import { LoginChallengePolicy } from "../../src/auth/login-challenge/login-challenge.policy.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { resolveTrustProxy } from "../../src/config/trust-proxy.js";
 import { AppModule } from "../../src/app.module.js";
@@ -190,6 +191,17 @@ export async function hostLogin(
   opts: HostStepOptions = {},
 ) {
   const form = await openHostForm(app, jar, opts);
+  return postCredential(app, jar, form, identifier, credential, opts);
+}
+
+function postCredential(
+  app: NestFastifyApplication,
+  jar: Jar,
+  form: { authRequest: string; csrf: string },
+  identifier: string,
+  credential: HostCredential,
+  opts: HostStepOptions,
+) {
   return "password" in credential
     ? postHostForm(
         app,
@@ -219,7 +231,32 @@ export function lastHostSession(app: NestFastifyApplication): IdpSession {
   return last.session;
 }
 
-/** An accepted credential step in `jar`; the Zitadel session it put in the record. */
+/**
+ * `email`'s account as it is after its first code: the e-mail confirmed at the
+ * fake IdP and in the mirror, everything else as it was.
+ */
+export async function confirmEmail(
+  app: NestFastifyApplication,
+  email: string,
+): Promise<string> {
+  const { rows } = await app
+    .get<pg.Pool>(DRIZZLE_POOL)
+    .query<{ zitadel_sub: string }>(
+      "update users set email_verified = true where email = $1 returning zitadel_sub",
+      [email],
+    );
+  const sub = rows[0]!.zitadel_sub;
+  app
+    .get<FakeIdpClient>(IDP_CLIENT, { strict: false })
+    .setIdentity(sub, { emailVerified: true });
+  return sub;
+}
+
+/**
+ * An accepted sign-in in `jar`; the Zitadel session it put in the record. A
+ * password on an account whose e-mail is not confirmed yet is followed by the
+ * code the host asks for on the same form (003 EARS-5).
+ */
 export async function hostSignIn(
   app: NestFastifyApplication,
   jar: Jar,
@@ -227,8 +264,24 @@ export async function hostSignIn(
   credential: HostCredential = { password: PASSWORD },
   opts: HostStepOptions = {},
 ): Promise<IdpSession> {
-  const res = await hostLogin(app, jar, identifier, credential, opts);
+  const form = await openHostForm(app, jar, opts);
+  let res = await postCredential(app, jar, form, identifier, credential, opts);
   expect(res.statusCode, res.body).toBe(200);
+  const step = res.json() as { status: string; identifier?: string };
+  if (step.status === "otp_sent") {
+    res = await postCredential(
+      app,
+      jar,
+      form,
+      step.identifier!,
+      { code: FAKE_VALID_CODE },
+      opts,
+    );
+    expect(res.statusCode, res.body).toBe(200);
+    // The code answer counts towards the captcha (EARS-17); a suite signs many
+    // people in from one address.
+    app.get(LoginChallengePolicy, { strict: false }).reset("127.0.0.1");
+  }
   return lastHostSession(app);
 }
 

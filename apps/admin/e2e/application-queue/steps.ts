@@ -16,6 +16,7 @@ import {
 import { expectStorefrontNotFound } from "@ds/e2e/not-found-page";
 import { signInWithPassword, submitSignInHostForm } from "@ds/e2e/sign-in";
 import { isSignInHostForm } from "@ds/e2e/sign-in-host-api";
+import { confirmAccountEmail } from "@ds/e2e/storefront-session-seed";
 import {
   PARTNERSHIP_CONSENT_PURPOSE,
   PARTNERSHIP_CONSENT_VERSION_TAG,
@@ -32,7 +33,6 @@ import { createBdd } from "playwright-bdd";
 
 import { test, type AdminWorld } from "../support/fixtures";
 import { client, portal } from "../support/project-page";
-import { verifyEmailAtIdp } from "../support/staff-access";
 import { openTeamChannel, type TeamChannelSink } from "../support/team-channel";
 
 /**
@@ -41,7 +41,7 @@ import { openTeamChannel, type TeamChannelSink } from "../support/team-channel";
  * run against one api and one database.
  *
  * Every applicant the scenarios name is a fresh account of this run: registered
- * the production way, its mailbox confirmed at the IdP, and signed in through
+ * and its e-mail confirmed the production way, and signed in through
  * the sign-in host from the page's own «Войти / Регистрация». Applications are
  * sent through the form; the administrator works them through the Admin's own
  * controls. The database is read only to confirm what the screens claim was
@@ -173,7 +173,7 @@ async function provision(label: string): Promise<BootstrapResult> {
   const applicant = APPLICANTS[label];
   expect(applicant, `no applicant account for ${label}`).toBeTruthy();
   const account = await bootstrapDoctorSession(ADMIN_ORIGIN, applicant!.prefix);
-  await verifyEmailAtIdp(account.email);
+  await confirmAccountEmail(account);
   return account;
 }
 

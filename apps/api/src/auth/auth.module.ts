@@ -14,6 +14,7 @@ import { PasswordlessAccounts } from "./passwordless-accounts.js";
 import { ReconcileService } from "./reconcile.service.js";
 import { PhoneController } from "./phone/phone.controller.js";
 import { PhoneConfirmationService } from "./phone/phone-confirmation.service.js";
+import { SignInPhone } from "./phone/sign-in-phone.js";
 import { DrizzlePhoneMirror, PHONE_MIRROR } from "./phone/phone-mirror.js";
 import { ReconcileScheduler } from "./reconcile.scheduler.js";
 import {
@@ -68,6 +69,7 @@ import {
     ReconcileScheduler,
     // 003 EARS-47…52 (#2449): confirming a phone from `/account`.
     PhoneConfirmationService,
+    SignInPhone,
     { provide: PHONE_MIRROR, useClass: DrizzlePhoneMirror },
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     {

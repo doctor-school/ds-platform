@@ -92,6 +92,12 @@ take one; `verify` deliberately does not — the confirmation submit is not a
 bot-protected route. `verify` is also not host data: both hosts confirm on the
 one 003 command (#2455).
 
+`login` answers one of two ways (003 EARS-5): `redirect`, which the door follows,
+or `otp_sent` with the account's address when its e-mail is not confirmed yet. On
+`otp_sent` `LoginDoor` stays on `/login` and opens the e-mail code step of EARS-42
+for that address; «← Изменить способ» returns to the password form with the typed
+identifier kept and the password empty.
+
 ## The `./server` subpath
 
 `@ds/auth-flow/server` is a subpath and not a package of its own because its

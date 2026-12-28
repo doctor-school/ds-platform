@@ -22,6 +22,7 @@ import {
   type ConfirmedPhoneDirectory,
   type RegisteredEmailDirectory,
   type CreateUserInput,
+  type BeforeFirstConfirmation,
   type EmailCodeRegistration,
   type EmailCodeSubmission,
   type EmailCodeTrigger,
@@ -30,6 +31,7 @@ import {
   type IdpClaims,
   type IdpClient,
   type IdpSession,
+  type PasswordReplacement,
   type PasswordResetSubmission,
   type IdpTokens,
   type IdpProjectGrant,
@@ -40,7 +42,6 @@ import {
   normalizeSignInIdentifier,
   type PasswordLoginResult,
   type RevalidateAdminAuthorityInput,
-  type SmsResetOutcome,
   type SmsSendOutcome,
   type TotpRegistration,
 } from "./idp.types.js";
@@ -201,6 +202,13 @@ function faultToReport(
 function isOutage(fault: CodeSendFault): boolean {
   if (fault === "no_code" || "error" in fault) return true;
   return fault.status >= 500 || [401, 403, 429].includes(fault.status);
+}
+
+/** A read of one user by id that the IdP answered with a non-2xx status. */
+class UserReadRefused extends Error {
+  constructor(readonly status: number) {
+    super(`zitadel user read failed: HTTP ${status}`);
+  }
 }
 
 type CodeSendFaultSink = (fault: CodeSendFault) => void;
@@ -921,9 +929,10 @@ export class ZitadelIdpClient implements IdpClient {
 
   async removePhone(sub: string): Promise<void> {
     // 003 EARS-48/51: Zitadel v2 RemovePhone — `DELETE /v2/users/{id}/phone`.
-    // A user without a phone answers 404 (nothing to remove): the desired
-    // state already holds, so it is a success.
-    let res: { ok: boolean; status: number };
+    // A user without a phone answers 400, a user that does not exist 404, both
+    // «phone not found» under one error id (nothing to remove): the desired
+    // state already holds, so it is a success. Any other refusal is a failure.
+    let res: Awaited<ReturnType<BoundedFetch>>;
     try {
       res = await this.fetchImpl(this.url(`/v2/users/${sub}/phone`), {
         method: "DELETE",
@@ -934,7 +943,11 @@ export class ZitadelIdpClient implements IdpClient {
         `zitadel remove phone failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
-    if (!res.ok && res.status !== 404) {
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as {
+        details?: { id?: string }[];
+      } | null;
+      if (body?.details?.some((d) => d.id === PHONE_NOT_FOUND)) return;
       throw new IdpUnavailableError(
         `zitadel remove phone failed: HTTP ${res.status}`,
       );
@@ -979,7 +992,7 @@ export class ZitadelIdpClient implements IdpClient {
     // `false` when verification cannot be completed, including non-2xx responses,
     // missing response data, and network faults.
     try {
-      const user = await this.getUser(sub);
+      const user = await this.getUserOrThrow(sub);
       if (!user?.email || user.emailVerified) return false;
       const res = await this.fetchImpl(
         this.url(`/v2/users/${sub}/email/resend`),
@@ -1275,66 +1288,59 @@ export class ZitadelIdpClient implements IdpClient {
 
   /**
    * The Session v2 `user` check for a sign-in identifier: an email by its
-   * login name, a phone only as the account that holds it confirmed (003
-   * EARS-58) — `null` when no account does, so the caller rejects without an
-   * IdP hop.
+   * login name, a phone only as the account it signs in ({@link phoneAccount})
+   * — `null` when there is none, so the caller rejects without a session hop.
    */
   private async signInUserCheck(
     identifier: string,
   ): Promise<{ loginName: string } | { userId: string } | null> {
     if (!isPhoneIdentifier(identifier)) return { loginName: identifier };
-    const userId = await this.confirmedPhoneSubject(identifier);
-    return userId ? { userId } : null;
-  }
-
-  /** 003 EARS-58: the account holding `phone` confirmed, or `null` (also with no directory wired). */
-  private async confirmedPhoneSubject(phone: string): Promise<string | null> {
-    if (!this.config.confirmedPhones || namesNoAccount(phone)) return null;
-    return this.config.confirmedPhones.subjectFor(phone);
+    const account = await this.phoneAccount(identifier);
+    return typeof account === "string" ? null : { userId: account.userId };
   }
 
   /**
-   * The User v2 search query a sign-in or reset identifier resolves through:
-   * an email by {@link identifierQuery}, a phone by the id of the account that
-   * holds it confirmed (003 EARS-58). `null` when no account holds the phone
-   * confirmed.
+   * 003 EARS-5/7/53/58: the one answer to «whom does this phone sign in», for a
+   * password, an SMS code and a reset alike: the account that holds `phone`
+   * confirmed and whose e-mail is confirmed. The mirror names it and the IdP
+   * user, read by id, has to agree, because either can be behind the other (a
+   * failed displacement write, a console change). Otherwise the reason, as the
+   * {@link SmsSendOutcome} it means for a send; without a directory wired no
+   * phone is an account's. Throws only when the IdP gave no answer in time.
    */
-  private async signInUserQuery(
-    identifier: string,
-  ): Promise<
-    | ReturnType<typeof identifierQuery>
-    | { inUserIdsQuery: { userIds: string[] } }
-    | null
-  > {
-    if (!isPhoneIdentifier(identifier)) return identifierQuery(identifier);
-    const userId = await this.confirmedPhoneSubject(identifier);
-    return userId ? { inUserIdsQuery: { userIds: [userId] } } : null;
-  }
-
-  /**
-   * Resolve a sign-in or reset identifier to a Zitadel `userId` — a phone only
-   * through its confirmed account (003 EARS-58) — or `null`.
-   */
-  private async resolveSignInUserId(
-    identifier: string,
+  private async phoneAccount(
+    phone: string,
     onFault?: CodeSendFaultSink,
-  ): Promise<string | null> {
-    if (!isPhoneIdentifier(identifier))
-      return this.resolveUserId(identifier, onFault);
-    return this.confirmedPhoneSubject(identifier);
+  ): Promise<
+    | { userId: string; email: string | undefined }
+    | Exclude<SmsSendOutcome, "sent">
+  > {
+    if (!this.config.confirmedPhones || namesNoAccount(phone))
+      return "unconfirmed";
+    const holder = await this.config.confirmedPhones.accountFor(phone);
+    if (!holder) return "unconfirmed";
+    if (!holder.emailVerified) return "email_unverified";
+    let user: IdpUser | null;
+    try {
+      user = await this.getUserOrThrow(holder.sub);
+    } catch (error) {
+      if (isDeadlineFailure(error)) throw error;
+      onFault?.(
+        error instanceof UserReadRefused ? { status: error.status } : { error },
+      );
+      return "failed";
+    }
+    if (user?.phone !== phone || !user.phoneVerified) return "unconfirmed";
+    if (!user.emailVerified) return "email_unverified";
+    return { userId: user.sub, email: user.email };
   }
 
   /**
    * Resolve an identifier (email or phone) to a Zitadel `userId`, or `null` if no
    * user matches. Uses the User v2 search on the matching channel
-   * ({@link identifierQuery} — email matched case-insensitively). Fails closed — any non-2xx or empty result is `null` — so the reset
-   * paths below stay enumeration-safe (an unknown identifier looks like a hiccup);
-   * `onFault` hears of the non-2xx.
+   * ({@link identifierQuery} — email matched case-insensitively). Fails closed — any non-2xx or empty result is `null`.
    */
-  private async resolveUserId(
-    identifier: string,
-    onFault?: CodeSendFaultSink,
-  ): Promise<string | null> {
+  private async resolveUserId(identifier: string): Promise<string | null> {
     if (namesNoAccount(identifier)) return null;
     const query = identifierQuery(identifier);
     const res = await this.fetchImpl(this.url("/v2/users"), {
@@ -1342,10 +1348,7 @@ export class ZitadelIdpClient implements IdpClient {
       headers: this.headers(),
       body: JSON.stringify({ queries: [query] }),
     });
-    if (!res.ok) {
-      onFault?.({ status: res.status });
-      return null;
-    }
+    if (!res.ok) return null;
     const data = (await res.json()) as { result?: Array<{ userId?: string }> };
     return data.result?.[0]?.userId ?? null;
   }
@@ -1358,9 +1361,9 @@ export class ZitadelIdpClient implements IdpClient {
    * code is mailed) names the subject, which is read by id
    * (`GET /v2/users/{id}`, see {@link registeredEmailUser}) — so a code
    * submitted or a resend requested right after sign-up never depends on the
-   * eventually consistent user search. The User v2 search (`POST /v2/users`)
-   * answers only the fallback cases: a phone identifier, no directory bound,
-   * a mirror miss, a mirror lookup failure, a failed GET by id, or an id or
+   * eventually consistent user search. A phone identifier is answered by
+   * {@link phoneAccount}. The User v2 search (`POST /v2/users`)
+   * answers only the fallback cases: no directory bound, a mirror miss, a mirror lookup failure, a failed GET by id, or an id or
    * address mismatch between the mirror row and the IdP user. The verified
    * flag lets {@link resendEmailVerification} skip an already-verified
    * registrant; the address is the delivery destination the `returnCode` hops
@@ -1380,6 +1383,12 @@ export class ZitadelIdpClient implements IdpClient {
     email: string | undefined;
   } | null> {
     if (namesNoAccount(identifier)) return null;
+    if (isPhoneIdentifier(identifier)) {
+      const account = await this.phoneAccount(identifier, onFault);
+      return typeof account === "string"
+        ? null
+        : { ...account, emailVerified: true };
+    }
     // 003 EARS-41 (#3525): the User v2 search reads an asynchronously updated
     // projection, which may not yet hold a user created a second ago — a code
     // entered (or a resend clicked) right after sign-up would then be refused.
@@ -1390,7 +1399,7 @@ export class ZitadelIdpClient implements IdpClient {
     // registration (console, import) has no mirror row until a sweep heals it.
     const mirrorFaults: CodeSendFault[] = [];
     const directory = this.config.registeredEmails;
-    if (directory && !isPhoneIdentifier(identifier)) {
+    if (directory) {
       const registered = await this.registeredEmailUser(
         directory,
         identifier,
@@ -1399,12 +1408,10 @@ export class ZitadelIdpClient implements IdpClient {
       );
       if (registered) return registered;
     }
-    const query = await this.signInUserQuery(identifier);
-    if (!query) return null;
     const res = await this.fetchImpl(this.url("/v2/users"), {
       method: "POST",
       headers: this.headers(),
-      body: JSON.stringify({ queries: [query] }),
+      body: JSON.stringify({ queries: [identifierQuery(identifier)] }),
       ...(signal ? { signal } : {}),
     });
     if (!res.ok) {
@@ -1639,30 +1646,24 @@ export class ZitadelIdpClient implements IdpClient {
     }
   }
 
-  async requestSmsPasswordReset(phone: string): Promise<SmsResetOutcome> {
-    // 003 EARS-53 (design → Password reset by SMS). The mirror names the
-    // account that holds `phone` confirmed (EARS-58); the IdP user is then
-    // re-read immediately before the send, because Zitadel texts the reset
-    // code to the user's LAST phone whether or not it is verified, and the
-    // mirror can lag the IdP (a failed displacement write, a console change).
-    // Only a verified IdP phone equal to the identifier is sent to, and only
-    // on an account whose email is verified: the completion resolves an email
-    // and a phone identifier to the same user and the same per-user code, so
-    // an SMS code on an unproven mailbox would let EARS-35 verify it. The send is
+  async requestSmsPasswordReset(phone: string): Promise<SmsSendOutcome> {
+    // 003 EARS-53 (design → Password reset by SMS). {@link phoneAccount} reads
+    // the IdP user immediately before the send, because Zitadel texts the reset
+    // code to the user's LAST phone whether or not it is verified. Only an
+    // account whose email is verified is sent to: the completion resolves an
+    // email and a phone identifier to the same user and the same per-user code,
+    // so an SMS code on an unproven mailbox would let EARS-35 verify it. The send is
     // the `sendLink` medium with `NOTIFICATION_TYPE_SMS`: Zitadel generates the
     // code (`PASSWORD_RESET_CODE`), renders the `passwordreset` message text
     // and hands it to the active SMS provider; the code is not returned, so it
     // never transits the BFF (EARS-30). Never throws (EARS-16).
     let step: CodeSendStep = "lookup";
     try {
-      const sub = await this.confirmedPhoneSubject(phone);
-      if (!sub) return "unconfirmed";
-      const user = await this.getUser(sub, undefined, (fault) =>
+      const account = await this.phoneAccount(phone, (fault) =>
         this.logCodeNotSent("password_reset_sms", "lookup", fault),
       );
-      if (!user) return "failed";
-      if (!user.phoneVerified || user.phone !== phone) return "unconfirmed";
-      if (!user.emailVerified) return "email_unverified";
+      if (typeof account === "string") return account;
+      const sub = account.userId;
       step = "issue";
       const res = await this.fetchImpl(
         this.url(`/v2/users/${sub}/password_reset`),
@@ -1690,13 +1691,17 @@ export class ZitadelIdpClient implements IdpClient {
     identifier: string,
     code: string,
     newPassword: string,
+    beforeFirst: BeforeFirstConfirmation,
   ): Promise<PasswordResetSubmission | null> {
     // Zitadel User v2: POST /v2/users/{userId}/password with the verificationCode
     // from the reset flow sets the new password. A non-2xx (bad/expired code) or
     // an unknown identifier both resolve to `null` — indistinguishable, generic
     // (EARS-16). The IdP owns the password and the code check (design §2).
-    const userId = await this.resolveSignInUserId(identifier);
-    if (!userId) return null;
+    // The e-mail state is the one from before the password is set (EARS-35).
+    const user = await this.resolveUserVerification(identifier);
+    if (!user) return null;
+    const { userId } = user;
+    if (!user.emailVerified && !(await beforeFirst(userId))) return null;
     const res = await this.unboundedFetch(
       this.url(`/v2/users/${userId}/password`),
       {
@@ -1713,6 +1718,7 @@ export class ZitadelIdpClient implements IdpClient {
     // caller learns the subject and ends its older sessions (#4883).
     return {
       sub: userId,
+      emailWasVerified: user.emailVerified,
       session: await this.sessionAfterReset(
         identifier,
         userId,
@@ -1821,16 +1827,17 @@ export class ZitadelIdpClient implements IdpClient {
   }
 
   /**
-   * {@link requestOtpChallenge} with the reason a challenge was not armed:
-   * `no_account` when the identifier names no account (for a phone: no
-   * account holds it confirmed, 003 EARS-58), `failed` for any provider or
-   * store fault. The SMS path needs the distinction for 003 EARS-56.
+   * {@link requestOtpChallenge} with the reason a challenge was not armed, as
+   * the {@link SmsSendOutcome} the SMS path needs for 003 EARS-56:
+   * `unconfirmed` when the identifier names no account, `email_unverified` when
+   * its phone signs nobody in yet ({@link phoneAccount}), `failed` for any
+   * provider or store fault.
    */
   private async armOtpChallenge(
     identifier: string,
     challenge: "otpEmail" | "otpSms",
     deliver?: (to: MailRecipient, code: string) => Promise<void>,
-  ): Promise<"armed" | "no_account" | "failed"> {
+  ): Promise<"armed" | Exclude<SmsSendOutcome, "sent">> {
     // Enumeration-safe like `requestPasswordReset`: an unknown identifier (no
     // user) is a silent no-op, and ANY provider error still resolves — the
     // caller's acknowledgement must never become an existence/health oracle
@@ -1844,17 +1851,14 @@ export class ZitadelIdpClient implements IdpClient {
     try {
       const user =
         challenge === "otpEmail"
-          ? await this.resolveUserVerification(
+          ? ((await this.resolveUserVerification(
               identifier,
               undefined,
               onLookupFault,
-            )
-          : null;
-      const userId =
-        challenge === "otpEmail"
-          ? user?.userId
-          : await this.resolveSignInUserId(identifier, onLookupFault);
-      if (!userId) return "no_account";
+            )) ?? "unconfirmed")
+          : await this.phoneAccount(identifier, onLookupFault);
+      if (typeof user === "string") return user;
+      const { userId } = user;
       step = "issue";
       const factor = await this.ensureOtpFactor(userId, challenge);
       // 003 EARS-6/29: the email code returns to the BFF mailer (Zitadel sends
@@ -1904,7 +1908,7 @@ export class ZitadelIdpClient implements IdpClient {
         // Off the acknowledgement path: SMTP latency/failure is not an oracle.
         // Transport diagnostics already scrub secrets; never log the code here.
         const to: MailRecipient = {
-          email: user?.email ?? identifier,
+          email: user.email ?? identifier,
           account: { idpSubject: userId },
         };
         const send =
@@ -1928,18 +1932,24 @@ export class ZitadelIdpClient implements IdpClient {
    * Verify a login OTP against the cached challenge for `identifier` and, on
    * success, hand the now-checked session to the OIDC exchange. Returns the
    * checked {@link IdpSession} or `null` on any miss (no live challenge /
-   * wrong-or-expired code), all indistinguishable (EARS-16).
+   * wrong-or-expired code), all indistinguishable (EARS-16). With `sub` given, a
+   * challenge made for another account is dropped before the code is checked.
    */
   private async loginWithOtpChallenge(
     identifier: string,
     code: string,
     check: "otpEmail" | "otpSms",
+    sub?: string,
   ): Promise<IdpSession | null> {
     const key = identifier.toLowerCase();
     const challenge = await this.otpChallengeStore.get(key);
     // No prior `request*Otp` for this identifier (or an unknown identifier, which
     // armed nothing) → null, indistinguishable from a wrong code (EARS-16).
     if (!challenge) return null;
+    if (sub !== undefined && challenge.sub !== sub) {
+      await this.otpChallengeStore.delete(key);
+      return null;
+    }
     // Verify the code by updating the session: `PATCH /v2/sessions/{sessionId}`
     // body `{ sessionToken, checks: { otpEmail: { code } } }` (SMS: `{ otpSms: {
     // code } }`). Live wire-shape delta (#153, vs Zitadel v4.15): the session
@@ -2102,11 +2112,21 @@ export class ZitadelIdpClient implements IdpClient {
   async submitEmailCode(
     identifier: string,
     code: string,
+    beforeFirst: BeforeFirstConfirmation,
     registration?: EmailCodeRegistration,
   ): Promise<EmailCodeSubmission | null> {
+    let user: Awaited<ReturnType<typeof this.resolveUserVerification>>;
     try {
-      const user = await this.resolveUserVerification(identifier);
-      if (!user) return null;
+      user = await this.resolveUserVerification(identifier);
+    } catch (error) {
+      // #4883: no answer in time is not a wrong code.
+      if (isDeadlineFailure(error)) throw error;
+      return null;
+    }
+    if (!user) return null;
+    // Outside the `try` below: its rejection is not a wrong code either.
+    if (!user.emailVerified && !(await beforeFirst(user.userId))) return null;
+    try {
       if (user.emailVerified) {
         const session = await this.loginWithOtpChallenge(
           identifier,
@@ -2158,9 +2178,8 @@ export class ZitadelIdpClient implements IdpClient {
           user.userId,
           submitted,
         );
-        if (outcome === "unanswered")
-          return { ...verified, session: null, unanswered: true };
-        if (outcome === "failed") return { ...verified, session: null };
+        if (outcome === "failed")
+          return { ...verified, session: null, passwordOwed: true };
       }
       try {
         const session = await this.armAndCompleteEmailOtpSession(user.userId);
@@ -2175,6 +2194,23 @@ export class ZitadelIdpClient implements IdpClient {
       if (isDeadlineFailure(error)) throw error;
       return null;
     }
+  }
+
+  async replacePassword(
+    sub: string,
+    submitted?: string,
+  ): Promise<PasswordReplacement> {
+    if (submitted === undefined) {
+      const has = await this.hasPassword(sub).catch(() => null);
+      if (has === false) return "replaced";
+      if (has === null) {
+        this.logger.error(
+          `003 EARS-41: the password of Zitadel user ${sub} could not be read while its e-mail confirmation was being finished; no session was issued`,
+        );
+        return "failed";
+      }
+    }
+    return this.replacePreVerificationPassword(sub, submitted);
   }
 
   /**
@@ -2204,18 +2240,15 @@ export class ZitadelIdpClient implements IdpClient {
    * replace the pre-verification password, failing closed. The flip cannot be
    * undone (SetEmail on the current address is rejected, proven live #1131), so
    * the replacement is retried: the submitted password twice, then a random,
-   * never-recorded value twice — the registrant can always set a password later
-   * through reset (EARS-11/12), but a squatter's password must not outlive the
-   * owner's first code. `failed` (`unanswered` when the last attempt got no
-   * answer in time) only when every attempt failed: the caller then issues no
-   * session, and the error log names the account so an operator can force a
-   * reset.
+   * never-recorded value twice — a password can always be set later through
+   * reset (EARS-11/12). `failed` only when every attempt failed: the caller then
+   * issues no session and leaves the confirmation unfinished, so the next
+   * accepted code or reset replaces it; the error log names the account.
    */
   private async replacePreVerificationPassword(
     userId: string,
     submitted: string | undefined,
-  ): Promise<"replaced" | "failed" | "unanswered"> {
-    let unanswered = false;
+  ): Promise<PasswordReplacement> {
     const attempts = [
       ...(submitted === undefined ? [] : [submitted, submitted]),
       ZitadelIdpClient.unrecordedPassword(),
@@ -2223,17 +2256,15 @@ export class ZitadelIdpClient implements IdpClient {
     ];
     for (const password of attempts) {
       try {
-        unanswered = false;
         if (await this.setPassword(userId, password)) return "replaced";
-      } catch (error) {
+      } catch {
         // A network fault is one more failed attempt.
-        unanswered = isDeadlineFailure(error);
       }
     }
     this.logger.error(
-      `003 EARS-41: the pre-verification password of Zitadel user ${userId} could not be replaced after its first email verification; no session was issued — force a password reset for this account`,
+      `003 EARS-41: the pre-verification password of Zitadel user ${userId} could not be replaced after its first email verification; no session was issued — the next accepted code or completed reset replaces it`,
     );
-    return unanswered ? "unanswered" : "failed";
+    return "failed";
   }
 
   /** Management SetPassword (no current password, no code) — `true` on 2xx. */
@@ -2310,15 +2341,23 @@ export class ZitadelIdpClient implements IdpClient {
     // native send (no budget logic here, by contract). A phone no account holds
     // confirmed arms nothing (003 EARS-58) and is reported for EARS-56.
     const armed = await this.armOtpChallenge(identifier, "otpSms");
-    if (armed === "armed") return "sent";
-    return armed === "no_account" ? "unconfirmed" : "failed";
+    return armed === "armed" ? "sent" : armed;
   }
 
-  loginWithSmsOtp(
+  async loginWithSmsOtp(
     identifier: string,
     code: string,
   ): Promise<IdpSession | null> {
-    return this.loginWithOtpChallenge(identifier, code, "otpSms");
+    // The phone has to sign the account in now, not only when the code was
+    // sent, and it has to be the account the code was sent for (003 EARS-7/58).
+    const account = await this.phoneAccount(identifier);
+    if (typeof account === "string") return null;
+    return this.loginWithOtpChallenge(
+      identifier,
+      code,
+      "otpSms",
+      account.userId,
+    );
   }
 
   /**
@@ -2699,8 +2738,8 @@ export class ZitadelIdpClient implements IdpClient {
   }
 
   /**
-   * 047 EARS-4: the subject holding `email`, through the same User v2 search the
-   * reset paths use ({@link resolveUserId}) — but failing LOUDLY, because the
+   * 047 EARS-4: the subject holding `email`, through the User v2 search of
+   * {@link resolveUserId} — but failing LOUDLY, because the
    * caller creates an account on `null` and an outage read as «nobody» would
    * create a second account for an existing person. Zitadel does not keep
    * emails unique across users, so more than one account on the address is
@@ -3551,7 +3590,7 @@ export class ZitadelIdpClient implements IdpClient {
     // a 404 from anything in between says nothing about the user.
     if (res.status === 404 && body?.code === 5) return null;
     if (!res.ok) {
-      throw new Error(`zitadel user read failed: HTTP ${res.status}`);
+      throw new UserReadRefused(res.status);
     }
     const user = body?.user;
     if (user?.userId !== sub || !user.state) {
@@ -3650,6 +3689,9 @@ const USER_GRANT_SEARCH_PASSES = 3;
 
 /** The page budget of an enumeration whose response reports no total. */
 const PAGES_WITHOUT_TOTAL = 1000;
+
+/** Zitadel's error id of «phone not found», proven live against v4.15 (#5034). */
+const PHONE_NOT_FOUND = "COMMAND-ieJ2e";
 
 /** The `details` block of a Zitadel search response (an uint64 arrives as a string). */
 interface SearchDetails {

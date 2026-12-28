@@ -56,7 +56,7 @@ beforeEach(() => {
   registerForEvent.mockReset().mockResolvedValue({ registered: true });
   push.mockReset();
   refresh.mockReset();
-  login.mockReset().mockResolvedValue(undefined);
+  login.mockReset().mockResolvedValue({ status: "redirect", url: "/" });
   requestOtp.mockReset().mockResolvedValue(undefined);
   loginWithOtp.mockReset().mockResolvedValue(undefined);
   clearStoredReturnTarget();
@@ -103,14 +103,20 @@ function signUpEntry(eventPath: string, door = "/login") {
   return `${door}?returnTo=${encodeURIComponent(eventPath)}`;
 }
 
-async function signInWithPassword(config: AuthFlowHostConfig, props: {
-  landing: string;
-  returnTarget: string | null;
-}) {
+async function signInWithPassword(
+  config: AuthFlowHostConfig,
+  props: {
+    landing: string;
+    returnTarget: string | null;
+  },
+) {
   const user = userEvent.setup();
   render(<LoginDoor config={config} {...props} />);
   const copy = resolveAuthFlowCopy(config).login;
-  await user.type(screen.getByLabelText(copy.password.identifierLabel), "doc@clinic.ru");
+  await user.type(
+    screen.getByLabelText(copy.password.identifierLabel),
+    "doc@clinic.ru",
+  );
   await user.type(
     screen.getByLabelText(copy.password.passwordLabel, { selector: "input" }),
     "correct-horse-battery",
@@ -151,10 +157,17 @@ describe.each(HOSTS)(
       const copy = resolveAuthFlowCopy(config).login;
       const user = userEvent.setup();
       render(
-        <LoginDoor config={config} landing={landing} returnTarget={eventPath} />,
+        <LoginDoor
+          config={config}
+          landing={landing}
+          returnTarget={eventPath}
+        />,
       );
       await user.click(screen.getByTestId("login-method-otp"));
-      await user.type(screen.getByLabelText(copy.otp.emailLabel), "doc@clinic.ru");
+      await user.type(
+        screen.getByLabelText(copy.otp.emailLabel),
+        "doc@clinic.ru",
+      );
       await user.click(screen.getByTestId("otp-send"));
       await screen.findByTestId("otp-verify");
       await user.click(screen.getByRole("textbox"));

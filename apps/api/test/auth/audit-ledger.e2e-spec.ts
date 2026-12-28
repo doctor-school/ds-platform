@@ -18,6 +18,7 @@ import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 import {
   Jar,
+  confirmEmail,
   hostLogin,
   openHostForm,
   postHostForm,
@@ -179,6 +180,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Auth audit ledger (e2e)", () => {
   it("EARS-18: when a login succeeds, the system shall append auth.login.success with the method", async () => {
     const email = uniqueEmail("ok");
     await register(email);
+    await confirmEmail(app, email);
     const res = await hostLogin(
       app,
       new Jar(),

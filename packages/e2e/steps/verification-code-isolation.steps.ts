@@ -7,9 +7,17 @@ import { randomUUID } from "node:crypto";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { prepareCaptchaForJourney } from "../lib/captcha-stub.js";
 import { captureResponse } from "../lib/captured-response.js";
+import { gatedPasswordLogin } from "../lib/gated-password-login.js";
+import {
+  captureAddressedMailCheckpoint,
+  fetchRecoveryCode,
+  mailpitUrlFor,
+  nativeRecoveryMail,
+} from "../lib/mailpit.js";
 import {
   assertNoPrivateRegistrationAccess,
   inputSecret,
+  passwordCodeStepEvidence,
   registerOwnedCredentials,
   registrationEvidence,
   verificationEvidence,
@@ -43,9 +51,9 @@ function state(key: Page): Isolation {
   return value;
 }
 
-async function identity(owner: Registrant, page = owner.page, verified = true) {
+async function identity(owner: Registrant, page = owner.page) {
   const result = await page.evaluate(
-    async ({ email, subject, phoneState, verified }) => {
+    async ({ email, subject, phoneState }) => {
       const profileResponse = await fetch("/v1/me/profile", {
         credentials: "include",
         cache: "no-store",
@@ -67,7 +75,7 @@ async function identity(owner: Registrant, page = owner.page, verified = true) {
           profile: profileResponse.status,
           session: sessionResponse.status,
           sameEmail: profile.email === email,
-          verifiedMatches: profile.emailVerified === verified,
+          emailVerified: profile.emailVerified === true,
           subjectPresent:
             typeof session.sub === "string" && session.sub.length > 0,
           sameSubject: subject === undefined || session.sub === subject,
@@ -80,17 +88,16 @@ async function identity(owner: Registrant, page = owner.page, verified = true) {
       email: owner.email,
       subject: owner.subject,
       phoneState: owner.phoneState,
-      verified,
     },
   );
   expect(
     result.evidence,
-    "rightful owner, expected verification state and unchanged absent phone",
+    "rightful verified owner and unchanged absent phone",
   ).toEqual({
     profile: 200,
     session: 200,
     sameEmail: true,
-    verifiedMatches: true,
+    emailVerified: true,
     subjectPresent: true,
     sameSubject: true,
     samePhone: true,
@@ -104,9 +111,7 @@ async function identity(owner: Registrant, page = owner.page, verified = true) {
       .evaluate((element, email) => element.textContent === email, owner.email),
     "owned email rendered",
   ).toBe(true);
-  if (verified)
-    await expect(page.getByTestId("profile-email-verified")).toBeVisible();
-  else await expect(page.getByTestId("profile-email-verified")).toHaveCount(0);
+  await expect(page.getByTestId("profile-email-verified")).toBeVisible();
 }
 
 Given(
@@ -214,7 +219,7 @@ When(
 );
 
 Then(
-  "Academy refuses the foreign code without granting its tab private access and an independent owned password session observes the second account still unverified before logout",
+  "Academy refuses the foreign code without granting its tab private access and an independent owned password step observes the second account still unverified on its code step",
   async ({ page, browser, baseURL, httpCredentials, world }) => {
     const value = state(page);
     const second = value.owners[1]!;
@@ -244,39 +249,42 @@ Then(
       baseURL ?? world.hostBaseUrl,
       process.env.BOT_PROTECTION_ENABLED === "false" ? false : undefined,
     );
-    const response = await passwordLogin(guest.page, second, world.hostBaseUrl);
-    await guest.page.waitForURL(
-      (url) =>
-        url.origin === new URL(world.hostBaseUrl).origin &&
-        url.pathname === "/account",
+    const mailbox =
+      process.env.E2E_MAILPIT_URL ?? mailpitUrlFor(world.hostBaseUrl);
+    const before = await captureAddressedMailCheckpoint(
+      nativeRecoveryMail(),
+      mailbox,
+      second.email,
     );
-    await waitForClientReady(guest.page);
-    await assertSecureSession(guest.page, response, world.hostBaseUrl);
-    await identity(second, guest.page, false);
-    const revoked = await guest.page.evaluate(async () => {
-      const logout = await fetch("/v1/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
-      const session = await fetch("/v1/auth/session", {
-        credentials: "include",
-        cache: "no-store",
-      });
-      const profile = await fetch("/v1/me/profile", {
-        credentials: "include",
-        cache: "no-store",
-      });
-      return {
-        logout: logout.status,
-        session: session.status,
-        profile: profile.status,
-      };
-    });
+    const answer = await passwordLogin(guest.page, second, world.hostBaseUrl);
     expect(
-      revoked,
-      "owned password observation session revoked before code completion",
-    ).toEqual({ logout: 200, session: 401, profile: 401 });
-    await assertNoPrivateRegistrationAccess(guest.page, "", second);
+      passwordCodeStepEvidence(
+        answer.response.request().postData() ?? "",
+        answer.body,
+        second,
+      ),
+      "the unverified owner's password continues on its code step",
+    ).toEqual({ credentialsMatch: true, acknowledgementMatches: true });
+    await expect(
+      guest.page.getByRole("heading", { level: 1, name: "Проверьте почту" }),
+    ).toBeVisible();
+    await assertNoPrivateRegistrationAccess(
+      guest.page,
+      (await answer.response.headerValue("set-cookie")) ?? "",
+      second,
+    );
+    // The password step mails a new code; the owner enters the newest one.
+    second.code = await fetchRecoveryCode(
+      nativeRecoveryMail(),
+      mailbox,
+      second.email,
+      before,
+      "register",
+    );
+    expect(
+      /^\d{6}$/.test(second.code),
+      "actual delivered six-digit newest code",
+    ).toBe(true);
     await assertNoPrivateRegistrationAccess(second.page, "", second);
   },
 );
@@ -292,9 +300,12 @@ async function passwordLogin(page: Page, owner: Registrant, base: string) {
     page.locator('input[autocomplete="current-password"]'),
     owner.password,
   );
-  const pending = captureResponse(page, signInHostApiPath("/v1/auth/login"));
-  await page.getByTestId("password-login-submit").click();
-  const result = await pending;
+  // A password step that signs nobody in counts towards the login challenge.
+  const result = await gatedPasswordLogin(page, base, async () => {
+    const pending = captureResponse(page, signInHostApiPath("/v1/auth/login"));
+    await page.getByTestId("password-login-submit").click();
+    return pending;
+  });
   let exactCredentials = false;
   try {
     const submitted = result.response.request().postDataJSON();
@@ -308,11 +319,11 @@ async function passwordLogin(page: Page, owner: Registrant, base: string) {
     { status: result.response.status(), exactCredentials },
     "original owned password submitted",
   ).toEqual({ status: 200, exactCredentials: true });
-  return result.response;
+  return result;
 }
 
 When(
-  "each registrant submits its own retained confirmation code",
+  "the first registrant submits its retained confirmation code and the second registrant the newest code delivered to it",
   async ({ page, world }) => {
     for (const owner of state(page).owners) {
       const pending = captureResponse(
@@ -326,7 +337,7 @@ When(
       const accepted = await pending;
       expect(
         accepted.response.status(),
-        "retained rightful-owner challenge accepted",
+        "rightful owner's live code accepted",
       ).toBe(200);
       expect(
         verificationEvidence(
@@ -373,7 +384,7 @@ Then(
     ]);
     expect(
       value.owners[1]!.posts,
-      "second owner retries only the retained challenge",
+      "second owner's own tab requests no other challenge",
     ).toEqual([
       signInHostApiPath("/v1/auth/register"),
       signInHostApiPath("/v1/auth/verify"),
@@ -403,7 +414,11 @@ Then(
     const value = state(page);
     const second = value.owners[1]!;
     const guest = value.guest!;
-    const response = await passwordLogin(guest.page, second, world.hostBaseUrl);
+    const { response } = await passwordLogin(
+      guest.page,
+      second,
+      world.hostBaseUrl,
+    );
     await guest.page.waitForURL(
       (url) =>
         url.origin === new URL(world.hostBaseUrl).origin &&

@@ -5,6 +5,7 @@ import {
   differentVerificationCode,
   verificationRefusalEvidence,
   coldVerificationEvidence,
+  passwordCodeStepEvidence,
   registrationUrl,
   storefrontCallbackAcknowledgement,
 } from "./owned-registration.js";
@@ -23,6 +24,43 @@ const held = { password: account.password, consent: request.consent };
 const hostRedirect = JSON.stringify({
   status: "redirect",
   url: `${base}/auth/callback?code=idp-code&state=tx-state`,
+});
+
+describe("password step evidence of an account with an unconfirmed e-mail", () => {
+  const submitted = JSON.stringify({
+    identifier: account.email,
+    password: account.password,
+    ...form,
+  });
+  const sent = { status: "otp_sent", identifier: account.email };
+  it("EARS-5: accepts the owned credentials answered with the code step of their address", () => {
+    expect(
+      passwordCodeStepEvidence(submitted, JSON.stringify(sent), account),
+    ).toEqual({ credentialsMatch: true, acknowledgementMatches: true });
+  });
+  it.each([
+    ["a redirect", hostRedirect],
+    ["another address", JSON.stringify({ ...sent, identifier: "x@y.test" })],
+    ["an extra field", JSON.stringify({ ...sent, url: base })],
+    ["no JSON", "refused"],
+  ])("EARS-5: %s is not the code step answer", (_case, answer) => {
+    expect(passwordCodeStepEvidence(submitted, answer, account)).toEqual({
+      credentialsMatch: true,
+      acknowledgementMatches: false,
+    });
+  });
+  it.each([{ password: "other-password" }, { identifier: "x@y.test" }])(
+    "EARS-5: other submitted credentials are not the owned ones %#",
+    (other) => {
+      expect(
+        passwordCodeStepEvidence(
+          JSON.stringify({ ...JSON.parse(submitted), ...other }),
+          JSON.stringify(sent),
+          account,
+        ).credentialsMatch,
+      ).toBe(false);
+    },
+  );
 });
 
 describe("cold verification evidence without secret diagnostics", () => {

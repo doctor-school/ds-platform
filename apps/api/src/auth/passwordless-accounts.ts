@@ -12,12 +12,9 @@ import {
   withRequestAuditContext,
   type AuditedTransaction,
 } from "../audit/audit-context.tx.js";
+import { isUniqueViolation } from "../database/unique-violation.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import {
-  GENERIC_FAILURE,
-  GENERIC_UNAVAILABLE,
-  isUniqueViolation,
-} from "./auth.service.js";
+import { GENERIC_FAILURE, GENERIC_UNAVAILABLE } from "./auth.service.js";
 import {
   DOCTOR_GUEST_ROLE,
   IDP_CLIENT,
@@ -26,6 +23,7 @@ import {
   type IdpClient,
 } from "./idp/idp.types.js";
 import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
+import { describeSyncFailure } from "./sync-failure.js";
 
 /**
  * 044 EARS-4 — what the congress intake hands
@@ -333,12 +331,16 @@ export class PasswordlessAccounts {
         // IdP↔mirror divergence: the IdP knows the address, the mirror does not.
         // Insert the missing row rather than refuse — refusing would make the
         // congress intake permanently unavailable to exactly the accounts the
-        // EARS-19 reconciliation sweep exists to heal.
+        // EARS-19 reconciliation sweep exists to heal. The row says whether the
+        // e-mail is confirmed as the sweep's row would: the sync never writes a
+        // confirmation on a row that exists (003 EARS-41).
+        const emailVerified = await this.emailStateAtIdp(sub);
         const [row] = await tx
           .insert(users)
           .values({
             zitadelSub: sub,
             email: input.email,
+            emailVerified,
             role: "doctor_guest",
             displayName: passwordlessDisplayName(input),
           })
@@ -358,5 +360,24 @@ export class PasswordlessAccounts {
       }
       throw err;
     }
+  }
+
+  /**
+   * Whether the IdP holds the e-mail of `sub` confirmed. A state that cannot be
+   * read is the 503 of an unreachable IdP: the row is written once and the sync
+   * would not correct a guess (003 EARS-19).
+   */
+  private async emailStateAtIdp(sub: string): Promise<boolean> {
+    let failure = "no such user";
+    try {
+      const user = await this.idp.getUserOrThrow(sub);
+      if (user) return user.emailVerified;
+    } catch (err) {
+      failure = describeSyncFailure(err);
+    }
+    this.logger.error(
+      `003 EARS-19: the e-mail state of Zitadel user ${sub} could not be read; no row was written: ${failure}`,
+    );
+    throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);
   }
 }

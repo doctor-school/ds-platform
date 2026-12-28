@@ -142,15 +142,20 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const res = await getProfile(cookieHeader(cookie));
       expect(res.statusCode).toBe(200);
       const profile = MyProfileSchema.parse(res.json());
-      // The caller's own row: email-registered. The fixture registers + logs in
-      // WITHOUT completing the email-verify step (fake IdP), so the mirror's
-      // email_verified is still false — and the read serves that TRUTHFUL false,
-      // never a fabricated true. Phone was never provided and the display name
-      // never collected — both are EXPLICIT nulls on the wire (design §12:
-      // nullable-and-present, not optional), so the client can distinguish
-      // "unset" from "field missing".
+      // The caller's own row: email-registered, the e-mail confirmed by the code
+      // that signed the person in (003 EARS-5). Phone was never provided and the
+      // display name never collected — both are EXPLICIT nulls on the wire
+      // (design §12: nullable-and-present, not optional), so the client can
+      // distinguish "unset" from "field missing".
       expect(profile.email).toBe(email);
-      expect(profile.emailVerified).toBe(false);
+      expect(profile.emailVerified).toBe(true);
+      // The flag is the mirror's own, never a fabricated true.
+      await pool.query(
+        "UPDATE users SET email_verified = false WHERE email = $1",
+        [email],
+      );
+      const unconfirmed = await getProfile(cookieHeader(cookie));
+      expect(unconfirmed.json()).toMatchObject({ emailVerified: false });
       expect(profile.phone).toBeNull();
       // No phone on file ⇒ the verified-state is null (meaningless for an
       // absent identifier), never a fabricated `false` "unverified phone".

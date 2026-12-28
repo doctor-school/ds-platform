@@ -9,7 +9,7 @@ import {
   withRequestAuditContext,
   type AuditedTransaction,
 } from "../../audit/audit-context.tx.js";
-import { isUniqueViolation } from "../../auth/auth.service.js";
+import { isUniqueViolation } from "../../database/unique-violation.js";
 import {
   IdpInvalidArgumentError,
   IdpUnavailableError,

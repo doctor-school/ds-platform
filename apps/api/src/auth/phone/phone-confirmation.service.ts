@@ -28,11 +28,8 @@ import {
   GENERIC_UNAVAILABLE,
   issuedCode,
 } from "../auth.service.js";
-import {
-  PHONE_MIRROR,
-  type PhoneAccount,
-  type PhoneMirror,
-} from "./phone-mirror.js";
+import { PHONE_MIRROR, type PhoneMirror } from "./phone-mirror.js";
+import { SignInPhone } from "./sign-in-phone.js";
 
 /** The request-coupled inputs of an SMS send (EARS-14). */
 export interface PhoneRequestContext {
@@ -88,6 +85,7 @@ export class PhoneConfirmationService {
     private readonly synthetic: SyntheticSuppression,
     private readonly rateLimit: RateLimitService,
     private readonly smsBudget: SmsBudgetService,
+    private readonly signInPhone: SignInPhone,
   ) {}
 
   /** EARS-47 (+49 change, 51 elsewhere): request or re-send a code. */
@@ -125,7 +123,7 @@ export class PhoneConfirmationService {
       // number — the requester's phone is dropped at the IdP and displaced on
       // the mirror — but no SMS, and the taken number is written nowhere.
       if (idpUser.phone) await this.dropIdpPhone(sub);
-      await this.displaceConfirmed(sub, account);
+      await this.signInPhone.displaceConfirmed(sub, account);
       return { status: "code_sent" };
     }
 
@@ -154,20 +152,9 @@ export class PhoneConfirmationService {
 
     // EARS-47/49 displacement: the IdP no longer holds the old number
     // verified, so the mirror stops calling it confirmed in this request.
-    await this.displaceConfirmed(sub, account);
+    await this.signInPhone.displaceConfirmed(sub, account);
     await this.audit.record({ type: "PhoneConfirmRequested", sub });
     return { status: "code_sent" };
-  }
-
-  /** EARS-47/49/51: the mirror stops holding a displaced confirmed phone. */
-  private async displaceConfirmed(
-    sub: string,
-    account: PhoneAccount,
-  ): Promise<void> {
-    if (account.phoneVerified && account.phone !== null) {
-      await this.mirror.clearConfirmedPhone(sub);
-      await this.audit.record({ type: "PhoneChanged", sub });
-    }
   }
 
   /** Drop the IdP user's phone; an IdP failure is the generic unavailable. */

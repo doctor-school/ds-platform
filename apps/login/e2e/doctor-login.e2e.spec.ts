@@ -4,8 +4,10 @@ import {
   authRequestId,
   doorPath,
   formPostFields,
+  fulfillHostRedirect,
   HOST_ORIGIN,
   hostRoute,
+  isIdpCallback,
 } from "./support/sign-in-door";
 
 /**
@@ -293,6 +295,68 @@ test("017 #1933: a rejected credential renders the block's own error", async ({
 
   // Still on the door: a failed sign-in must not navigate anywhere.
   await expect(page).toHaveURL(exactly(LOGIN));
+});
+
+/**
+ * 003 EARS-5 — a correct password on an account whose e-mail is not confirmed
+ * yet: the host answers `otp_sent` and the door continues on the e-mail code
+ * step of EARS-42 without navigating. The answers are fulfilled at the network
+ * edge; the journey against the real backend is `@login-password-unconfirmed`.
+ */
+test("003 EARS-5: a password step answered with otp_sent continues on the e-mail code step", async ({
+  page,
+}) => {
+  await page.setViewportSize(MOBILE);
+  await page.route(hostRoute("/v1/auth/login"), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "otp_sent",
+        identifier: "doctor@clinic.ru",
+      }),
+    }),
+  );
+  const codes: unknown[] = [];
+  await page.route(hostRoute("/v1/auth/login/otp"), async (route) => {
+    codes.push(route.request().postDataJSON());
+    await fulfillHostRedirect(route);
+  });
+
+  await page.goto(LOGIN);
+  const form = passwordForm(page);
+  await form
+    .getByLabel("Электронная почта или телефон")
+    .fill("doctor@clinic.ru");
+  await form.getByLabel("Пароль", { exact: true }).fill("correct-password-123");
+  await page.getByTestId("password-login-submit").click();
+
+  await expect(page.getByText("Проверьте почту")).toBeVisible();
+  await expect(
+    page.getByText("doctor@clinic.ru", { exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(exactly(LOGIN));
+
+  // Leaving the step returns to the password form, the identifier kept.
+  await page.getByTestId("otp-change-method").click();
+  await expect(form.getByLabel("Электронная почта или телефон")).toHaveValue(
+    "doctor@clinic.ru",
+  );
+  await expect(form.getByLabel("Пароль", { exact: true })).toHaveValue("");
+
+  await form.getByLabel("Пароль", { exact: true }).fill("correct-password-123");
+  await page.getByTestId("password-login-submit").click();
+  const cells = page.locator('input[autocomplete="one-time-code"]');
+  await expect(cells).toBeFocused();
+  await page.keyboard.type("482913");
+  await page.waitForURL(isIdpCallback, { waitUntil: "commit" });
+  expect(codes).toEqual([
+    expect.objectContaining({
+      identifier: "doctor@clinic.ru",
+      channel: "email",
+      code: "482913",
+    }),
+  ]);
 });
 
 /**

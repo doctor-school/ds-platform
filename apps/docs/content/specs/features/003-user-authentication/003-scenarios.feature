@@ -593,6 +593,19 @@ Feature: Net-new web authentication producing a doctor_guest identity
     # status/body and interleaved triad median timing within 50 ms (30 ms floor).
     # Keep the distinct verified golden EARS-6 browser journey above intact.
 
+  @EARS-5 @EARS-16 @EARS-41 @EARS-42 @happy @login-password-unconfirmed @door:login @host:login @stage-only:login(mail) @rule
+  Scenario: A correct password on an unconfirmed address continues on the code step
+    Given a uniquely owned Academy registrant left before entering the registration code
+    When that registrant returns in another browser and submits the registration password
+    Then Academy opens its code step for that address, sends a fresh code and grants no private access
+    When that registrant enters a different six-digit code on that step
+    Then the step stays with its generic refusal and empty cells and grants no private access
+    When that registrant enters the delivered code on that step
+    Then Academy opens that registrant's own account with its e-mail confirmed
+    And after signing out the same password signs that registrant in without a code
+    # A session needs a confirmed e-mail (EARS-5 amended): the password step
+    # answers otp_sent with the account's address, never a redirect.
+
   @EARS-34 @EARS-16 @EARS-41 @EARS-8 @EARS-22 @happy @verified-login-email-code @door:login @host:login @stage-only:login(mail) @rule
   Scenario: A login-email-code request for a verified account arms the challenge unchanged
     Given a uniquely registered and verified Academy doctor_guest account is logged out for an email-code request
@@ -1375,11 +1388,12 @@ Feature: Net-new web authentication producing a doctor_guest identity
   Scenario: Academy binds live registration codes to their own unverified accounts
     Given two owned Academy registrants retain distinct actually delivered live confirmation codes
     When the second registrant submits the first registrant's live confirmation code
-    Then Academy refuses the foreign code without granting its tab private access and an independent owned password session observes the second account still unverified before logout
-    When each registrant submits its own retained confirmation code
+    Then Academy refuses the foreign code without granting its tab private access and an independent owned password step observes the second account still unverified on its code step
+    When the first registrant submits its retained confirmation code and the second registrant the newest code delivered to it
     Then both rightful owners reach their own verified Academy profiles with secure sessions surviving reload
     And the second account's original password still authenticates the same verified owner
-    # Existing account-bound EARS-3/16/41 projection; no new auth behavior.
+    # Account-bound EARS-3/16/41 projection. The password step of EARS-5 mails a
+    # new code to the second address, so its owner enters the newest delivery.
 
   @EARS-3 @EARS-8 @EARS-16 @EARS-41 @failure @verification-code-reuse @door:verify @host:login @stage-only:login(mail) @rule
   Scenario: Academy refuses a consumed registration code and preserves its verified owner

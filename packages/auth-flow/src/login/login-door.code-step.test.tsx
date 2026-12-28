@@ -199,7 +199,10 @@ describe("003 EARS-42: sign-in by code shows the one code step", () => {
 
       await user.click(screen.getByTestId("otp-change-method"));
       await user.clear(screen.getByLabelText(COPY.otp.emailLabel));
-      await user.type(screen.getByLabelText(COPY.otp.emailLabel), LONG);
+      // Pasted, not typed: 84 keystrokes re-render the card 84 times, and this
+      // test is about the step that follows.
+      await user.click(screen.getByLabelText(COPY.otp.emailLabel));
+      await user.paste(LONG);
       await user.click(screen.getByTestId("otp-send"));
       await screen.findByTestId("otp-verify");
 

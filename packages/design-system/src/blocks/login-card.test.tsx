@@ -107,18 +107,16 @@ function setup(
   return render(<Card {...overrides} />);
 }
 
-/** The card under test — a component so a test can rerender it with a new nonce. */
+/** The card under test — a component so a test can rerender it with new props. */
 function Card(
   overrides: Parameters<typeof setup>[0] & object,
 ): React.ReactElement {
   return (
     <LoginCard
       copy={copy}
-      // A sent code exists only on the code tab — the host clears it on switch.
-      defaultMethod={
-        overrides.defaultMethod ??
-        (overrides.sentIdentifier ? "otp" : "password")
-      }
+      {...(overrides.defaultMethod
+        ? { defaultMethod: overrides.defaultMethod }
+        : {})}
       codeStepIcon={<span data-testid="code-step-icon" />}
       links={{ register: "/register", reset: "/reset" }}
       onMethodChange={overrides.onMethodChange ?? vi.fn()}
@@ -459,6 +457,63 @@ describe("<LoginCard>", () => {
       </React.StrictMode>,
     );
     expect(screen.queryByTestId("otp-resend-notice")).toBeNull();
+  });
+
+  it("003 EARS-5: a code sent from the password step opens the same code step on the e-mail channel, whatever channel «По коду» stood on", async () => {
+    const onVerify = vi.fn();
+    const { rerender } = render(<Card onVerify={onVerify} />);
+    // «По коду» was visited on the phone channel before the password step.
+    await userEvent.click(screen.getByTestId("login-method-otp"));
+    await userEvent.click(screen.getByTestId("otp-channel-sms"));
+    await userEvent.click(screen.getByTestId("login-method-password"));
+
+    rerender(<Card onVerify={onVerify} sentIdentifier="doc@clinic.ru" />);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "copy.otp.verifyTitle.email",
+    );
+    expect(
+      screen.getByText("copy.otp.sentTo.email:doc@clinic.ru"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("password-login-form")).toBeNull();
+    expect(screen.queryByTestId("login-method-password")).toBeNull();
+
+    await userEvent.click(screen.getByLabelText("copy.otp.codeLabel.email"));
+    await userEvent.keyboard("482913");
+    await vi.waitFor(() =>
+      expect(onVerify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          identifier: "doc@clinic.ru",
+          code: "482913",
+          channel: "email",
+        }),
+      ),
+    );
+  });
+
+  it("003 EARS-5: leaving that code step returns to the password form with the typed identifier and no password", async () => {
+    const { rerender } = render(<Card />);
+    await userEvent.type(
+      screen.getByLabelText("copy.password.identifierLabel"),
+      "doc@clinic.ru",
+    );
+    await userEvent.type(
+      screen.getByLabelText("copy.password.passwordLabel"),
+      "hunter2hunter2",
+    );
+    rerender(<Card sentIdentifier="doc@clinic.ru" />);
+    rerender(<Card sentIdentifier={null} />);
+
+    expect(screen.getByLabelText("copy.password.identifierLabel")).toHaveValue(
+      "doc@clinic.ru",
+    );
+    expect(screen.getByLabelText("copy.password.passwordLabel")).toHaveValue(
+      "",
+    );
+    expect(screen.getByTestId("login-method-password")).toHaveAttribute(
+      "data-state",
+      "active",
+    );
   });
 
   it("verifies through the host once the stage is open", async () => {

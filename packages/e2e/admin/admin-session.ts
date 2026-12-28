@@ -54,7 +54,7 @@ function required(name: string): string {
  * auth rate limit (EARS-13). The user projection lags the register write (CQRS
  * eventual consistency), so poll until it surfaces.
  */
-async function resolveSub(email: string): Promise<string> {
+export async function resolveSub(email: string): Promise<string> {
   const issuer = required("IDP_ISSUER").replace(/\/$/, "");
   const headers = {
     authorization: `Bearer ${required("IDP_SERVICE_TOKEN")}`,
@@ -232,7 +232,11 @@ export async function bootstrapAdminSession(
   return { email, password: E2E_PASSWORD };
 }
 
-/** Provision a `doctor_guest` (non-admin) account — register only, no role grant. */
+/**
+ * Provision a `doctor_guest` (non-admin) account — register only, no role grant.
+ * Its e-mail is NOT confirmed: `confirmAccountEmail`
+ * (`@ds/e2e/storefront-session-seed`) before it signs in by password.
+ */
 export async function bootstrapDoctorSession(
   adminOrigin: string,
   prefix = "doc",

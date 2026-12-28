@@ -1,8 +1,10 @@
 import {
   request as playwrightRequest,
+  type APIRequestContext,
   type APIResponse,
 } from "@playwright/test";
 
+import { resolveSub } from "../admin/admin-session.js";
 import {
   AUTH_REQUEST_PARAM,
   SIGN_IN_HOST_API_ROOT,
@@ -31,6 +33,10 @@ import {
  * the caller passes the `user-agent` / `accept-language` the browser that will
  * carry the cookie sends. Browser tiers with a storefront use
  * `signInPageThroughHost` (`./host-sign-in.ts`) instead.
+ *
+ * The password step opens a session only on an account whose e-mail is confirmed
+ * (003 EARS-5): a caller that registered the account first confirms it with
+ * {@link confirmAccountEmail}.
  */
 
 export interface StorefrontSessionSeedInput {
@@ -105,13 +111,11 @@ async function expectOk(step: string, res: APIResponse): Promise<void> {
   }
 }
 
-/**
- * Sign the CONFIRMED account `email` in through the sign-in host and return
- * the storefront session cookie the redeem minted.
- */
-export async function seedStorefrontSession(
-  input: StorefrontSessionSeedInput,
-): Promise<StorefrontSessionCookie> {
+/** The storefront client and the browser headers a host form is opened for. */
+type FormInput = Pick<StorefrontSessionSeedInput, "fingerprint" | "client">;
+
+/** Steps 1-3: a sign-in host form opened for `client`, ready for its step. */
+async function openHostForm(ctx: APIRequestContext, input: FormInput) {
   const api = required("INTERNAL_API_URL").replace(/\/$/, "");
   const token = required("INTERNAL_API_TOKEN");
   const hostOrigin = new URL(required("IDP_SIGN_IN_BASE_URI")).origin;
@@ -125,68 +129,89 @@ export async function seedStorefrontSession(
     authorization: `Bearer ${token}`,
     "content-type": "application/json",
   };
-  // No jar: every cookie a step needs is named on the request, so nothing a
-  // context would keep (or drop as `Secure` on plain http) decides the steps.
-  const ctx = await playwrightRequest.newContext();
-  try {
-    const tx = await ctx.post(`${api}/v1/internal/oidc/transaction`, {
-      headers: internal,
-      data: { client, kind: "interactive", door: "login" },
-    });
-    await expectOk("storefront transaction", tx);
-    const { txId, authorizeUrl } = (await tx.json()) as {
-      txId: string;
-      authorizeUrl: string;
-    };
+  const tx = await ctx.post(`${api}/v1/internal/oidc/transaction`, {
+    headers: internal,
+    data: { client, kind: "interactive", door: "login" },
+  });
+  await expectOk("storefront transaction", tx);
+  const { txId, authorizeUrl } = (await tx.json()) as {
+    txId: string;
+    authorizeUrl: string;
+  };
 
-    const authorize = await ctx.get(authorizeUrl, {
-      headers: browserHeaders,
-      maxRedirects: 0,
-    });
-    const authRequest = authRequestOf(authorize.headers()["location"]);
+  const authorize = await ctx.get(authorizeUrl, {
+    headers: browserHeaders,
+    maxRedirects: 0,
+  });
+  const authRequest = authRequestOf(authorize.headers()["location"]);
 
-    const entry = await ctx.get(
-      `${api}${SIGN_IN_HOST_API_ROOT}/entry?${AUTH_REQUEST_PARAM}=${encodeURIComponent(authRequest)}`,
-      { headers: browserHeaders },
+  const entry = await ctx.get(
+    `${api}${SIGN_IN_HOST_API_ROOT}/entry?${AUTH_REQUEST_PARAM}=${encodeURIComponent(authRequest)}`,
+    { headers: browserHeaders },
+  );
+  await expectOk("sign-in host entry", entry);
+  const form = (await entry.json()) as { action: string; csrf?: string };
+  if (form.action !== "render" || !form.csrf) {
+    throw new Error(
+      `sign-in host entry did not render a form: ${JSON.stringify(form)}`,
     );
-    await expectOk("sign-in host entry", entry);
-    const form = (await entry.json()) as { action: string; csrf?: string };
-    if (form.action !== "render" || !form.csrf) {
-      throw new Error(
-        `sign-in host entry did not render a form: ${JSON.stringify(form)}`,
-      );
-    }
-    const formCookies = setCookiePairs(entry.headersArray());
+  }
+  const cookie = [...setCookiePairs(entry.headersArray())]
+    .map(([n, v]) => `${n}=${v}`)
+    .join("; ");
 
-    const login = await ctx.post(
-      `${api}${signInHostApiPath("/v1/auth/login")}`,
-      {
+  return {
+    /** A host step, as a same-origin form post of the host origin. */
+    step: (path: string, command: Record<string, unknown>) =>
+      ctx.post(`${api}${signInHostApiPath(path)}`, {
         headers: {
           ...browserHeaders,
           "content-type": "application/json",
           origin: hostOrigin,
           "sec-fetch-site": "same-origin",
-          cookie: [...formCookies].map(([n, v]) => `${n}=${v}`).join("; "),
+          cookie,
         },
-        data: {
-          identifier: input.email,
-          password: input.password,
-          authRequest,
-          csrf: form.csrf,
-        },
-      },
-    );
-    await expectOk("sign-in host password step", login);
-    const step = (await login.json()) as { status: string; url?: string };
-    if (step.status !== "redirect" || !step.url) {
-      throw new Error(`sign-in host password step: ${JSON.stringify(step)}`);
-    }
+        data: { ...command, authRequest, csrf: form.csrf },
+      }),
+    /** The storefront callback's redeem of the code the host step answered. */
+    redeem: (callback: { code: string; state: string }) =>
+      ctx.post(`${api}/v1/internal/oidc/redeem`, {
+        headers: internal,
+        data: { client, txId, ...callback },
+      }),
+  };
+}
 
-    const { code, state } = callbackParams(step.url);
-    const redeem = await ctx.post(`${api}/v1/internal/oidc/redeem`, {
-      headers: internal,
-      data: { client, txId, state, code },
-    });
+/** The callback URL a finished host step answers. */
+async function callbackOf(step: string, res: APIResponse): Promise<string> {
+  await expectOk(step, res);
+  const body = (await res.json()) as { status: string; url?: string };
+  if (body.status !== "redirect" || !body.url) {
+    throw new Error(`${step}: ${JSON.stringify(body)}`);
+  }
+  return body.url;
+}
+
+/**
+ * Sign the CONFIRMED account `email` in through the sign-in host and return
+ * the storefront session cookie the redeem minted.
+ */
+export async function seedStorefrontSession(
+  input: StorefrontSessionSeedInput,
+): Promise<StorefrontSessionCookie> {
+  // No jar: every cookie a step needs is named on the request, so nothing a
+  // context would keep (or drop as `Secure` on plain http) decides the steps.
+  const ctx = await playwrightRequest.newContext();
+  try {
+    const form = await openHostForm(ctx, input);
+    const url = await callbackOf(
+      "sign-in host password step",
+      await form.step("/v1/auth/login", {
+        identifier: input.email,
+        password: input.password,
+      }),
+    );
+    const redeem = await form.redeem(callbackParams(url));
     await expectOk("storefront redeem", redeem);
     const minted = [...setCookiePairs(redeem.headersArray())];
     const session = minted.find(([name]) => name.endsWith("ds_session"));
@@ -195,4 +220,84 @@ export async function seedStorefrontSession(
   } finally {
     await ctx.dispose();
   }
+}
+
+const CODE_ATTEMPTS = 3;
+const PROJECTION_ATTEMPTS = 20;
+
+function idp(): { users: string; headers: Record<string, string> } {
+  return {
+    users: `${required("IDP_ISSUER").replace(/\/$/, "")}/v2/users`,
+    headers: {
+      authorization: `Bearer ${required("IDP_SERVICE_TOKEN")}`,
+      "content-type": "application/json",
+    },
+  };
+}
+
+/** A fresh e-mail code, returned by the IdP instead of being mailed. */
+async function issueEmailCode(sub: string): Promise<string> {
+  const { users, headers } = idp();
+  const res = await fetch(`${users}/${sub}/email/resend`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ returnCode: {} }),
+  });
+  if (!res.ok) throw new Error(`IdP email code: HTTP ${res.status}`);
+  const { verificationCode } = (await res.json()) as {
+    verificationCode?: string;
+  };
+  if (!verificationCode) throw new Error("the IdP returned no email code");
+  return verificationCode;
+}
+
+/** Resolves once the IdP's user read, which lags the write, shows the address confirmed. */
+async function untilConfirmedAtIdp(sub: string): Promise<void> {
+  const { users, headers } = idp();
+  for (let attempt = 0; attempt < PROJECTION_ATTEMPTS; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 250));
+    const res = await fetch(`${users}/${sub}`, { headers });
+    if (!res.ok) continue;
+    const { user } = (await res.json()) as {
+      user?: { human?: { email?: { isVerified?: boolean } } };
+    };
+    if (user?.human?.email?.isVerified) return;
+  }
+  throw new Error("the IdP does not show the address confirmed");
+}
+
+/**
+ * Confirm the e-mail of the registered account `email` the way a registrant
+ * does (003 EARS-3/41): the code goes through the Academy form's own code step,
+ * together with the registration password, so the IdP and the `users` row both
+ * hold the address confirmed and the account keeps `password`. For the tiers
+ * without a mail sink: the code is returned by the IdP, not read from a mailbox.
+ *
+ * The registration's own mail is sent in the background and its code replaces
+ * an earlier one, so a refused code is asked for again.
+ */
+export async function confirmAccountEmail(account: {
+  readonly email: string;
+  readonly password: string;
+}): Promise<void> {
+  const sub = await resolveSub(account.email);
+  const ctx = await playwrightRequest.newContext();
+  try {
+    const form = await openHostForm(ctx, {
+      fingerprint: { userAgent: "ds-e2e/1.0", acceptLanguage: "ru-RU" },
+    });
+    for (let attempt = 1; ; attempt++) {
+      const answer = await form.step("/v1/auth/verify", {
+        email: account.email,
+        code: await issueEmailCode(sub),
+        registration: { password: account.password, consent: [] },
+      });
+      if (answer.status() === 400 && attempt < CODE_ATTEMPTS) continue;
+      await callbackOf("sign-in host code step", answer);
+      break;
+    }
+  } finally {
+    await ctx.dispose();
+  }
+  await untilConfirmedAtIdp(sub);
 }

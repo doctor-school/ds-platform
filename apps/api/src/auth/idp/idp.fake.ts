@@ -10,6 +10,7 @@ import {
   type AdminAuthorityVerdict,
   type CreatedUser,
   type CreateUserInput,
+  type BeforeFirstConfirmation,
   type EmailCodeRegistration,
   type EmailCodeSubmission,
   type EmailCodeTrigger,
@@ -18,13 +19,13 @@ import {
   type IdpProjectGrant,
   type IdpProjectGrantHolder,
   type IdpSession,
+  type PasswordReplacement,
   type PasswordResetSubmission,
   type IdpTokens,
   type IdpUser,
   type IdpUserChange,
   type PasswordLoginResult,
   type RevalidateAdminAuthorityInput,
-  type SmsResetOutcome,
   type SmsSendOutcome,
   type TotpRegistration,
 } from "./idp.types.js";
@@ -425,7 +426,7 @@ export class FakeIdpClient implements IdpClient {
   ): Promise<PasswordLoginResult> {
     const record =
       this.byEmail.get(normalizeSignInIdentifier(identifier)) ??
-      this.confirmedPhoneRecord(identifier);
+      this.phoneAccountRecord(identifier);
 
     // Unknown identifier and wrong password are indistinguishable (EARS-16); a
     // failed check is tallied, and never locks (003 EARS-15: lockout off).
@@ -909,11 +910,7 @@ export class FakeIdpClient implements IdpClient {
     return this.totpSecrets.get(sub)?.secret;
   }
 
-  /**
-   * 003 EARS-58 parity: a phone identifier names an account only while that
-   * account holds the phone verified — the rule the real adapter applies
-   * through the mirror's confirmed phone.
-   */
+  /** 003 EARS-58 parity: the account that holds `phone` verified. */
   private confirmedPhoneRecord(phone: string): FakeRecord | undefined {
     for (const record of this.bySub.values()) {
       if (record.phone === phone && record.phoneVerified) return record;
@@ -921,10 +918,20 @@ export class FakeIdpClient implements IdpClient {
     return undefined;
   }
 
+  /**
+   * 003 EARS-5/7/58 parity: a phone names an account for signing in only while
+   * that account also holds its e-mail verified, the rule the real adapter
+   * applies to a password, an SMS code and a reset.
+   */
+  private phoneAccountRecord(phone: string): FakeRecord | undefined {
+    const record = this.confirmedPhoneRecord(phone);
+    return record?.emailVerified ? record : undefined;
+  }
+
   private findByIdentifier(identifier: string): FakeRecord | undefined {
     return (
       this.byEmail.get(identifier.toLowerCase()) ??
-      this.confirmedPhoneRecord(identifier)
+      this.phoneAccountRecord(identifier)
     );
   }
 
@@ -1024,18 +1031,20 @@ export class FakeIdpClient implements IdpClient {
     return Promise.resolve(this.checkedSession(record.sub));
   }
 
-  submitEmailCode(
+  async submitEmailCode(
     identifier: string,
     code: string,
+    beforeFirst: BeforeFirstConfirmation,
     registration?: EmailCodeRegistration,
   ): Promise<EmailCodeSubmission | null> {
     // 003 EARS-41 fake/real parity: the account state, never the caller,
     // picks the check; every miss is the same `null`.
     const record = this.findByIdentifier(identifier);
-    if (!record || code !== FAKE_VALID_CODE) return Promise.resolve(null);
+    if (!record) return null;
+    if (!record.emailVerified && !(await beforeFirst(record.sub))) return null;
+    if (code !== FAKE_VALID_CODE) return null;
     if (record.emailVerified) {
-      if (!this.emailOtpChallenges.has(record.sub))
-        return Promise.resolve(null);
+      if (!this.emailOtpChallenges.has(record.sub)) return null;
       this.emailOtpChallenges.delete(record.sub);
       if (
         registration &&
@@ -1045,23 +1054,41 @@ export class FakeIdpClient implements IdpClient {
         record.password = registration.password;
       }
       const session = this.checkedSession(record.sub);
-      return Promise.resolve({ sub: record.sub, verifiedNow: false, session });
+      return { sub: record.sub, verifiedNow: false, session };
     }
     record.emailVerified = true;
-    if (registration && "password" in registration) {
-      record.password = registration.password;
-    } else if (
+    // 003 EARS-41: the host-proven warm step keeps the typed password.
+    const keep =
       registration !== undefined &&
       "keepPasswordOf" in registration &&
-      registration.keepPasswordOf === record.sub
-    ) {
-      // 003 EARS-41: the host-proven warm step keeps the typed password.
-    } else if (record.password != null) {
-      // Invalidated: a value nobody holds, as the real adapter sets.
-      record.password = `unrecorded-${randomUUID()}`;
-    }
+      registration.keepPasswordOf === record.sub;
+    const submitted =
+      registration && "password" in registration
+        ? registration.password
+        : undefined;
+    if (
+      !keep &&
+      (await this.replacePassword(record.sub, submitted)) === "failed"
+    )
+      return {
+        sub: record.sub,
+        verifiedNow: true,
+        session: null,
+        passwordOwed: true,
+      };
     const session = this.checkedSession(record.sub);
-    return Promise.resolve({ sub: record.sub, verifiedNow: true, session });
+    return { sub: record.sub, verifiedNow: true, session };
+  }
+
+  replacePassword(
+    sub: string,
+    submitted?: string,
+  ): Promise<PasswordReplacement> {
+    const record = this.bySub.get(sub);
+    // Invalidated: a value nobody holds, as the real adapter sets.
+    if (record && (submitted !== undefined || record.password != null))
+      record.password = submitted ?? `unrecorded-${randomUUID()}`;
+    return Promise.resolve("replaced");
   }
 
   requestSmsOtp(identifier: string): Promise<SmsSendOutcome> {
@@ -1071,8 +1098,13 @@ export class FakeIdpClient implements IdpClient {
     // identifier existing; the outcome is a server-side decision only (the
     // EARS-18 ledger row, the EARS-56 counter), never a response (EARS-7/16).
     this.smsSends++;
-    const record = this.findByIdentifier(identifier);
-    if (!record) return Promise.resolve("unconfirmed");
+    const record = this.phoneAccountRecord(identifier);
+    if (!record)
+      return Promise.resolve(
+        this.confirmedPhoneRecord(identifier)
+          ? "email_unverified"
+          : "unconfirmed",
+      );
     this.smsOtpChallenges.add(record.sub);
     this.logSmsRequested(record.sub, "login-code-sms.v1");
     return Promise.resolve("sent");
@@ -1082,7 +1114,7 @@ export class FakeIdpClient implements IdpClient {
     identifier: string,
     code: string,
   ): Promise<IdpSession | null> {
-    const record = this.findByIdentifier(identifier);
+    const record = this.phoneAccountRecord(identifier);
     if (
       !record ||
       !this.smsOtpChallenges.has(record.sub) ||
@@ -1119,7 +1151,7 @@ export class FakeIdpClient implements IdpClient {
   async requestPasswordReset(identifier: string): Promise<void> {
     const record =
       this.byEmail.get(identifier.toLowerCase()) ??
-      this.confirmedPhoneRecord(identifier);
+      this.phoneAccountRecord(identifier);
     // A code is issued only for an existing identifier, but the resolution is
     // identical either way — an unknown identifier is a silent no-op, never a
     // throw, so the caller's response stays enumeration-safe (EARS-11/16).
@@ -1141,7 +1173,7 @@ export class FakeIdpClient implements IdpClient {
     }
   }
 
-  requestSmsPasswordReset(phone: string): Promise<SmsResetOutcome> {
+  requestSmsPasswordReset(phone: string): Promise<SmsSendOutcome> {
     // 003 EARS-53 parity: only a phone an account holds verified, on an account
     // whose email is verified, is texted the reset code (the real adapter
     // re-reads the IdP user before the send). The code stays inside the "IdP"
@@ -1160,18 +1192,20 @@ export class FakeIdpClient implements IdpClient {
     return this.smsResetSends;
   }
 
-  completePasswordReset(
+  async completePasswordReset(
     identifier: string,
     code: string,
     newPassword: string,
+    beforeFirst: BeforeFirstConfirmation,
   ): Promise<PasswordResetSubmission | null> {
     const record =
       this.byEmail.get(identifier.toLowerCase()) ??
-      this.confirmedPhoneRecord(identifier);
+      this.phoneAccountRecord(identifier);
     // Unknown identifier and invalid/expired code are indistinguishable (EARS-16).
-    if (!record) return Promise.resolve(null);
+    if (!record) return null;
+    if (!record.emailVerified && !(await beforeFirst(record.sub))) return null;
     const expected = this.resetCodes.get(record.sub);
-    if (!expected || expected !== code) return Promise.resolve(null);
+    if (!expected || expected !== code) return null;
     // The IdP is the only party that sets the password (design §2); the fake
     // updates its stored credential so a subsequent passwordLogin proves it.
     record.password = newPassword;
@@ -1180,10 +1214,11 @@ export class FakeIdpClient implements IdpClient {
     // shape passwordLogin yields) so the BFF mints a fresh session via the shared
     // establishment hop. The fake is no more permissive than the real adapter,
     // which likewise mints a post-reset session only after the password is set.
-    return Promise.resolve({
+    return {
       sub: record.sub,
+      emailWasVerified: record.emailVerified,
       session: this.checkedSession(record.sub),
-    });
+    };
   }
 
   /** Test accessor: how many failed password checks the fake recorded for `identifier`. */
@@ -1200,6 +1235,20 @@ export class FakeIdpClient implements IdpClient {
    */
   hasCredential(sub: string): boolean {
     return this.bySub.get(sub)?.password != null;
+  }
+
+  /**
+   * Test accessor: every sign-in method `sub` holds (a one-time e-mail code
+   * needs no method of its own). A method the fake learns later belongs here,
+   * so a suite that lists them sees it.
+   */
+  signInMethods(sub: string): string[] {
+    const r = this.bySub.get(sub);
+    return [
+      ...(r?.password != null ? ["password"] : []),
+      ...(r?.phone ? [`phone:${r.phone}`] : []),
+      ...(this.totpFactors.has(sub) ? ["totp"] : []),
+    ];
   }
 
   /** #4894: subs the listings skip, and for how many more listings. */

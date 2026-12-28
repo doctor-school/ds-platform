@@ -96,7 +96,7 @@ test("2987: the box-side rollback is the same rollback(): it installs nothing, r
   assert.equal((rollback.match(/releaseCheckScript\(RELEASE_ENV, own\)/g) || []).length, 1);
   assert.match(
     rollback,
-    /releaseSupersedeScript\(\s*RELEASE_ENV,[\s\S]{0,400}?\n\s*own,\n\s*\),\s*\{ label: "rollback up" \}/,
+    /releaseSupersedeScript\(\s*RELEASE_ENV,[\s\S]{0,400}?\n\s*own,\n\s*\),\s*(?:\/\/[^\n]*\s*)?\{ label: "rollback up", stallBudgetMs: STALL_BUDGET_BUILD_MS \}/,
   );
   // The install is the workstation path's alone.
   assert.match(rollback, /if \(!local\) \{\s*let releaseSources;/);

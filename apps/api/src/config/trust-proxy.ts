@@ -14,9 +14,9 @@ import { isIP } from "node:net";
  * The fix is a PREDICATE over trusted proxy ADDRESSES, not a hop count. The two
  * live paths have different chain lengths:
  *
- *   • academy / api direct — client → Caddy → api            (1 proxy hop)
- *   • doctor storefront    — client → Caddy → Next `/v1/:path*` rewrite → api
- *                                                             (2 proxy hops)
+ *   • api direct           — client → Caddy → api            (1 proxy hop)
+ *   • through a storefront — client → Caddy → Next (`/v1/:path*` rewrite or a
+ *                            page read) → api-proxy → api    (3 proxy hops)
  *
  * A static `trustProxy: <number>` is therefore wrong for one of the two paths in
  * either direction (too few ⇒ the storefront resolves to the Next container; too

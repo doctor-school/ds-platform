@@ -16,7 +16,8 @@ import test from "node:test";
 
 import { parse } from "yaml";
 
-import { migrateAndUpScript, rollbackUpScript } from "./prod.mjs";
+import { STALL_BUDGET_BUILD_MS } from "./lib/remote.mjs";
+import { API_WAIT_S, migrateAndUpScript, rollbackUpScript } from "./prod.mjs";
 import {
   HOLDING_PROXY,
   deployServiceSet,
@@ -255,4 +256,21 @@ test("5030: a release replaces the api first, alone, and the rest once it is hea
   assert.ok(slot.includes("--wait") && slot.includes("--no-build"));
   assert.ok(!slot.includes("--remove-orphans"));
   assert.ok(upCommandPlan("main").command.includes("--remove-orphans"));
+});
+
+// `up --wait` prints nothing while it waits, and the ssh watchdog kills a step that is
+// silent past its budget (2 minutes by default): the storefronts would never go back.
+test("5030: a rollback outlives the longest silent wait for an api that stays unhealthy", () => {
+  const source = read("tools/deploy/prod.mjs");
+  const step = /rollbackUpScript\(sha\),\s*own,\s*\),\s*(?:\/\/[^\n]*\s*)?\{([^}]*)\}/.exec(
+    source,
+  );
+  assert.ok(step, "the rollback's up step");
+  assert.match(step[1], /label: "rollback up"/);
+  assert.match(step[1], /stallBudgetMs: STALL_BUDGET_BUILD_MS/);
+  const waitMs = API_WAIT_S * 1000;
+  assert.ok(
+    STALL_BUDGET_BUILD_MS >= waitMs + 60_000,
+    "with room for the stop before it",
+  );
 });

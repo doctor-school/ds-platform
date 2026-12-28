@@ -3240,7 +3240,8 @@ done`,
         rollbackUpScript(sha),
         own,
       ),
-      { label: "rollback up" },
+      // The wait for the api prints nothing: past the default budget of a silent step.
+      { label: "rollback up", stallBudgetMs: STALL_BUDGET_BUILD_MS },
     );
   } catch (e) {
     die(`--rollback: the supersede / up -d failed (${e.message}); ${await rollbackSwapFailureReport()}`);

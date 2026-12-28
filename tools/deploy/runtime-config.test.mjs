@@ -550,7 +550,7 @@ test("3274: the rollback writes and validates the target's configs before its up
     "runtimeConfigInstallScript(targetConfigs)",
     'await assertRuntimeConfigsValid(targetConfigs, { swapped: "Nothing was rolled back" });',
     'dataProd().call(["supersede", ...dataProdExcept(own)]',
-    '{ label: "rollback up" }',
+    '{ label: "rollback up", stallBudgetMs: STALL_BUDGET_BUILD_MS }',
     "await applyRuntimeConfigsOrDie();",
     "await verifyRunningSha(sha, services);",
   ].map(at);
@@ -565,7 +565,7 @@ test("3274: a rollback that dies between the validate and its up -d puts the run
   );
   assert.match(
     swap,
-    /try \{[\s\S]*dataProd\(\)\.call\(\["supersede", \.\.\.dataProdExcept\(own\)\][\s\S]*\{ label: "rollback up" \}[\s\S]*\} catch \(e\) \{[\s\S]*die\([\s\S]*await rollbackSwapFailureReport\(\)/,
+    /try \{[\s\S]*dataProd\(\)\.call\(\["supersede", \.\.\.dataProdExcept\(own\)\][\s\S]*\{ label: "rollback up", [^}]*\}[\s\S]*\} catch \(e\) \{[\s\S]*die\([\s\S]*await rollbackSwapFailureReport\(\)/,
   );
   const report = SOURCE.slice(SOURCE.indexOf("export async function rollbackSwapFailureReport(")).slice(0, 900);
   assert.ok(report.indexOf("await restore()") < report.indexOf("await compare()"), "restore, then compare");

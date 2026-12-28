@@ -76,7 +76,7 @@ public edge and BFF rewrite refuses the prefix, the routes are excluded from the
 OpenAPI document and the generated client (`access: internal` in the matrix), and
 `InternalApiMiddleware` answers 404 to a request without
 `Authorization: Bearer <INTERNAL_API_TOKEN>`. The storefront Next server calls
-them on the compose network (`api:3000`) with a typed fetch over the Zod schemas,
+them on the compose network (through `api-proxy:3000`) with a typed fetch over the Zod schemas,
 forwarding the browser's `user-agent`, `accept-language` and `x-forwarded-for`
 exactly as its BFF rewrite does (they make the fingerprint and the per-IP limit).
 

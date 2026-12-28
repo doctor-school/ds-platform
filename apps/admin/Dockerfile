@@ -27,8 +27,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # API_PROXY_TARGET must be present at BUILD time: Next evaluates `rewrites()`
 # during `next build` and freezes the destination into .next/routes-manifest.json
 # — runtime env cannot change it (DSO-100 portal precedent). The default keeps
-# local single-app builds working; the prod compose passes
-# build.args API_PROXY_TARGET=http://api:3000. The ARG/ENV alone is NOT enough:
+# local single-app builds working; runtime-images.yml passes
+# API_PROXY_TARGET=http://api-proxy:3000. The ARG/ENV alone is NOT enough:
 # the build runs through turbo, whose strict env mode strips undeclared vars —
 # API_PROXY_TARGET is on the `build` task's `env` allowlist in turbo.json
 # (declared for the portal, shared by every build task; #477).

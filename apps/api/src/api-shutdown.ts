@@ -23,8 +23,11 @@ import { closeRedisClients } from "./outside-call/redis-client.js";
 
 /** A connection accepted just before the signal may still send its request. */
 const UNUSED_GRACE_MS = 500;
-/** The longest wait for requests in flight: below Docker's 10 s stop timeout. */
-const DRAIN_MS = 8_000;
+/**
+ * The longest wait for requests in flight. Docker kills after 10 s; the rest is for the
+ * poller's lock, the pool and Redis (`REDIS_COMMAND_LIMIT_MS`).
+ */
+const DRAIN_MS = 6_000;
 
 export interface ApiStopOptions {
   unusedGraceMs?: number;

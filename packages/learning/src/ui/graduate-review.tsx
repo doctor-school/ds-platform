@@ -19,7 +19,7 @@ import {
 } from "@ds/design-system";
 import { FormError } from "@ds/design-system/form";
 
-import { createLearningClient } from "../client/index";
+import { LearningClientError, createLearningClient } from "../client/index";
 import { useHydrated } from "./hydrated";
 import { SCHOOL_UI_COPY } from "./learning-ui-copy";
 
@@ -40,6 +40,8 @@ const CHIP = {
 export interface GraduateReviewProps {
   /** The courses of the school the doctor has done, in school order; never empty. */
   courses: LearningOwnReviews["courses"];
+  /** The host's sign-in, for a send after the session ended. */
+  signInHref: string;
   /** The stored review after a send, with the one it replaced. */
   onSent: (review: LearningOwnReview, before: LearningOwnReview | null) => void;
 }
@@ -47,7 +49,7 @@ export interface GraduateReviewProps {
 /** The open form: a new review, or the change of the one of a course. */
 type Open = { kind: "new" } | { kind: "edit"; courseId: string } | null;
 
-export function GraduateReview({ courses, onSent }: GraduateReviewProps) {
+export function GraduateReview({ courses, signInHref, onSent }: GraduateReviewProps) {
   const reviewed = courses
     .flatMap((c) => (c.review ? [{ ...c, review: c.review }] : []))
     .sort((a, b) => b.review.submittedAt.localeCompare(a.review.submittedAt));
@@ -72,6 +74,7 @@ export function GraduateReview({ courses, onSent }: GraduateReviewProps) {
       {open?.kind === "new" && left.length > 0 ? (
         <ReviewForm
           courses={left}
+          signInHref={signInHref}
           choose={courses.length > 1}
           focusHeading={focus?.on === "form"}
           onSent={sent}
@@ -96,6 +99,7 @@ export function GraduateReview({ courses, onSent }: GraduateReviewProps) {
           {open?.kind === "edit" && open.courseId === course.courseId ? (
             <ReviewForm
               courses={[course]}
+              signInHref={signInHref}
               choose={false}
               focusHeading
               onSent={sent}
@@ -203,6 +207,7 @@ function ReviewForm({
   courses,
   choose,
   focusHeading,
+  signInHref,
   onSent,
   onCancel,
 }: {
@@ -210,6 +215,7 @@ function ReviewForm({
   courses: readonly DoneCourse[];
   choose: boolean;
   focusHeading: boolean;
+  signInHref: string;
   onSent: GraduateReviewProps["onSent"];
   onCancel?: (() => void) | undefined;
 }) {
@@ -222,7 +228,7 @@ function ReviewForm({
   const [text, setText] = useState(before?.text ?? "");
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"send" | "signed-out" | null>(null);
 
   const heading = useRef<HTMLHeadingElement>(null);
   const starGroup = useRef<HTMLDivElement>(null);
@@ -243,7 +249,7 @@ function ReviewForm({
     event.preventDefault();
     if (sending) return;
     setTried(true);
-    setFailed(false);
+    setFailed(null);
     if (stars === null) {
       starGroup.current?.querySelector("button")?.focus();
       return;
@@ -257,9 +263,11 @@ function ReviewForm({
       .sendReview(course.courseId, { stars, text: text.trim() })
       .then(
         (review) => onSent(review, before),
-        () => {
+        (e: unknown) => {
           setSending(false);
-          setFailed(true);
+          setFailed(
+            e instanceof LearningClientError && e.status === 401 ? "signed-out" : "send",
+          );
         },
       );
   };
@@ -280,7 +288,20 @@ function ReviewForm({
           </p>
         )}
       </div>
-      {failed ? <Alert variant="danger">{C.sendFailed}</Alert> : null}
+      {failed === "send" ? <Alert variant="danger">{C.sendFailed}</Alert> : null}
+      {failed === "signed-out" ? (
+        <Alert variant="danger">
+          <div className="flex flex-col items-start gap-3">
+            <span>{C.signedOut}</span>
+            {/* A new tab: this one holds the unsent text. */}
+            <Button asChild variant="outline" size="sm">
+              <a href={signInHref} target="_blank" rel="noopener noreferrer">
+                {C.signIn}
+              </a>
+            </Button>
+          </div>
+        </Alert>
+      ) : null}
       {choose ? (
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-course`}>
@@ -332,6 +353,8 @@ function ReviewForm({
           aria-invalid={noText || undefined}
           aria-describedby={noText ? `${id}-missing ${id}-note` : `${id}-note`}
           maxLength={LEARNING_REVIEW_TEXT_MAX}
+          // The counter, the refusal and the send take one text: the trimmed one.
+          countedText={(value) => value.trim()}
           showCounter
           // The canvas draws no counter: the limit speaks only once it is passed.
           formatCounter={(rest, _used, max) => (rest < 0 ? C.tooLong(max, -rest) : "")}

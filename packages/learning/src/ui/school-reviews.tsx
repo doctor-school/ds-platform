@@ -34,10 +34,17 @@ export interface SchoolReviewsProps {
   school: { id: string; slug: string };
   /** The signed-in doctor has done a course of the school. */
   graduate: boolean;
+  /** The host's sign-in, returning to this school. */
+  signInHref: string;
   initial: SchoolReviewsRead;
 }
 
-export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps) {
+export function SchoolReviews({
+  school,
+  graduate,
+  signInHref,
+  initial,
+}: SchoolReviewsProps) {
   const hydrated = useHydrated();
   const [read, setRead] = useState(initial);
   const [retrying, setRetrying] = useState(false);
@@ -175,7 +182,9 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
             />
           </div>
         ) : null}
-        {own.length > 0 ? <GraduateReview courses={own} onSent={sent} /> : null}
+        {own.length > 0 ? (
+          <GraduateReview courses={own} signInHref={signInHref} onSent={sent} />
+        ) : null}
         {!read ? (
           <ReadFailed text={C.failed} disabled={!hydrated || retrying} onRetry={retry} />
         ) : read.list.count === 0 ? (

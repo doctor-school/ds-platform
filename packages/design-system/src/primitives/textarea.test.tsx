@@ -81,4 +81,16 @@ describe("012 EARS-1 Textarea — character counter", () => {
     const { container } = render(<Textarea aria-label="Описание" />);
     expect(container.querySelectorAll("[aria-live]")).toHaveLength(0);
   });
+
+  it("023 EARS-18: `countedText` alone changes what the budget counts — the value stays as typed", () => {
+    const { rerender } = render(
+      <Textarea aria-label="Отзыв" showCounter maxLength={5} defaultValue={"12345\n\n"} countedText={(v) => v.trim()} />,
+    );
+    expect(screen.getByLabelText("Отзыв")).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("5 / 5")).toBeInTheDocument();
+    expect(screen.getByLabelText("Отзыв")).toHaveValue("12345\n\n");
+    rerender(<Textarea aria-label="Отзыв" showCounter maxLength={5} defaultValue={"12345\n\n"} />);
+    expect(screen.getByLabelText("Отзыв")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("7 / 5")).toBeInTheDocument();
+  });
 });

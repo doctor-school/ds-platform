@@ -69,7 +69,14 @@ const OWN = `GET /v1/me/learning/schools/${SCHOOL.id}/reviews`;
 const mount = (
   read: { list: LearningSchoolReviews; own: LearningOwnReviews | null } | null,
   graduate = (read?.own?.courses.length ?? 0) > 0,
-) => render(<SchoolReviews school={SCHOOL} graduate={graduate} initial={read} />);
+) => render(
+    <SchoolReviews
+      school={SCHOOL}
+      graduate={graduate}
+      initial={read}
+      signInHref="/login?returnTo=%2Fschools%2Forto"
+    />,
+  );
 
 const field = () => screen.getByLabelText("Что курс дал вам в практике");
 const star = (n: number) => screen.getByRole("button", { name: `Оценка ${n} из 5` });
@@ -266,6 +273,44 @@ describe("the graduate's review", () => {
     expect(field()).toHaveAttribute("aria-invalid", "true");
     expect(field()).toHaveFocus();
     expect(net.calls()).toEqual([]);
+  });
+
+  it("EARS-18: white space around a text at the limit is not counted: no error, and the trimmed text is sent", async () => {
+    const text = "я".repeat(LEARNING_REVIEW_TEXT_MAX);
+    const net = api({ [PUT(1)]: own(1, { stars: 5, text }) });
+    mount({ list: list(0), own: done(null) });
+    fireEvent.click(star(5));
+    fireEvent.change(field(), { target: { value: `${text}\n\n` } });
+    expect(screen.queryByText(/длиннее 2000 символов/)).toBeNull();
+    expect(field()).not.toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(field(), { target: { value: `${text}я\n\n` } });
+    expect(screen.getByText(/Сократите его на 1\./)).toBeInTheDocument();
+    fireEvent.change(field(), { target: { value: `${text}\n\n` } });
+    press("Отправить отзыв");
+    expect(await screen.findByText("На проверке")).toBeInTheDocument();
+    expect(net.bodies).toEqual([{ stars: 5, text }]);
+  });
+
+  it("EARS-18: a send after the session ended asks to sign in in a new tab, keeps the text, and the same button sends it afterwards", async () => {
+    let n = 0;
+    api({ [PUT(1)]: () => (n++ ? own(1) : 401) });
+    mount({ list: list(0), own: done(null) });
+    fireEvent.click(star(4));
+    fireEvent.change(field(), { target: { value: "Текст" } });
+    press("Отправить отзыв");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Вы вышли из аккаунта. Войдите в новой вкладке и отправьте отзыв ещё раз — текст останется здесь.",
+    );
+    expect(alert).not.toHaveTextContent("Отзыв не отправился");
+    const link = within(alert).getByRole("link", { name: "Войти" });
+    expect(link).toHaveAttribute("href", "/login?returnTo=%2Fschools%2Forto");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(field()).toHaveValue("Текст");
+    expect(star(4)).toHaveAttribute("aria-pressed", "true");
+    press("Отправить отзыв");
+    expect(await screen.findByText("На проверке")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("EARS-18: a sent review stands «На проверке» in place of the form and is not in the list", async () => {

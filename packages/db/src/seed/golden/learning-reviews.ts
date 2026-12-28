@@ -7,8 +7,9 @@
 // after the fact that finished it, as the endpoint would have stored it — so
 // the reviewers' facts on the one-lesson courses are written here too.
 //
-// The login doctors (the worker pool) have done a course on every school over
-// six and hold no review, so a drive starts from the open form.
+// The login doctors (the worker pool) have done a course of the second and the
+// third volume school and hold no review, so a drive starts there from the open
+// form. On the fourth their finished course still waits for a required event.
 
 import type { learningFacts, learningReviews } from "../../schema/learning.js";
 import { golden, goldenLearningVolumeOrdinal, goldenUuid, GOLDEN_GROUP } from "./ids.js";

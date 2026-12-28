@@ -10,6 +10,7 @@ import type { SchoolReviewsRead } from "./school-reviews-read";
 import {
   expertHref,
   registerHref,
+  signInHref,
   schoolHref,
   type LearningHostConfig,
 } from "./host-config";
@@ -142,6 +143,7 @@ export function SchoolScreen({ config, read, reviews }: SchoolScreenProps) {
         <SchoolReviews
           school={school}
           graduate={isGraduate(read)}
+          signInHref={signInHref(config, schoolHref(config, school.slug))}
           initial={reviews}
         />
       ) : null}

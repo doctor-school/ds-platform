@@ -55,7 +55,7 @@
           <div class="{{ themeClass }}" data-theme="{{ themeVal }}" style="flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--space-gutter-sm);padding:var(--space-controls) var(--space-gutter-sm);background:var(--color-tint);color:var(--color-tint-foreground);font-size:var(--font-size-sm);font-weight:var(--font-weight-bold)"><span>{{ hintText }}</span><x-import component-from-global-scope="DsDesignSystem.Button" size="sm" on-click="{{ openPoll }}">{{ hintButton }}</x-import></div>
         </sc-if>
         <sc-if value="{{ lateVote }}" hint-placeholder-val="{{ false }}">
-          <div class="{{ themeClass }}" data-theme="{{ themeVal }}" role="status" style="flex:none;display:flex;flex-direction:column;gap:var(--space-controls);padding:12px 20px;background:{{ surface }}"><x-import component-from-global-scope="DsDesignSystem.Alert" variant="{{ lateVariant }}">{{ lateText }}</x-import><sc-if value="{{ lateRepeat }}" hint-placeholder-val="{{ false }}"><div><x-import component-from-global-scope="DsDesignSystem.Button" size="sm" on-click="{{ repeatLate }}">Повторить</x-import></div></sc-if></div>
+          <div class="{{ themeClass }}" data-theme="{{ themeVal }}" role="status" style="flex:none;display:flex;flex-direction:column;gap:var(--space-controls);padding:12px 20px;background:{{ surface }}"><sc-if value="{{ lateAccepted }}" hint-placeholder-val="{{ false }}"><b style="font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);color:var(--color-foreground)">Голос принят</b></sc-if><sc-if value="{{ lateAlert }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Alert" variant="{{ lateVariant }}">{{ lateText }}</x-import></sc-if><sc-if value="{{ lateRepeat }}" hint-placeholder-val="{{ false }}"><div><x-import component-from-global-scope="DsDesignSystem.Button" size="sm" on-click="{{ repeatLate }}">Повторить</x-import></div></sc-if></div>
         </sc-if>
         <div style="padding:12px 20px;display:flex;align-items:baseline;column-gap:14px;row-gap:4px;flex-wrap:wrap;flex:none;background:{{ surface }}">
           <span style="font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ accent }};white-space:nowrap">Школа травматологии и ортопедии · Эфир № 042</span>
@@ -125,7 +125,7 @@
       <span style="font-size:11px;font-weight:700;color:{{ inkFaint }};white-space:nowrap;flex:none;margin-left:auto">214 в комнате</span>
     </div>
     <sc-if value="{{ lateVote }}" hint-placeholder-val="{{ false }}">
-      <div class="{{ themeClass }}" data-theme="{{ themeVal }}" role="status" style="flex:none;display:flex;flex-direction:column;gap:var(--space-controls);padding:12px 20px;background:{{ surface }}"><x-import component-from-global-scope="DsDesignSystem.Alert" variant="{{ lateVariant }}">{{ lateText }}</x-import><sc-if value="{{ lateRepeat }}" hint-placeholder-val="{{ false }}"><div><x-import component-from-global-scope="DsDesignSystem.Button" size="sm" on-click="{{ repeatLate }}">Повторить</x-import></div></sc-if></div>
+      <div class="{{ themeClass }}" data-theme="{{ themeVal }}" role="status" style="flex:none;display:flex;flex-direction:column;gap:var(--space-controls);padding:12px 20px;background:{{ surface }}"><sc-if value="{{ lateAccepted }}" hint-placeholder-val="{{ false }}"><b style="font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);color:var(--color-foreground)">Голос принят</b></sc-if><sc-if value="{{ lateAlert }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Alert" variant="{{ lateVariant }}">{{ lateText }}</x-import></sc-if><sc-if value="{{ lateRepeat }}" hint-placeholder-val="{{ false }}"><div><x-import component-from-global-scope="DsDesignSystem.Button" size="sm" on-click="{{ repeatLate }}">Повторить</x-import></div></sc-if></div>
     </sc-if>
     <sc-if value="{{ pollMark }}" hint-placeholder-val="{{ false }}">
       <div class="{{ themeClass }}" data-theme="{{ themeVal }}" style="flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--space-gutter-sm);padding:var(--space-controls) var(--space-gutter-sm);background:var(--color-tint);color:var(--color-tint-foreground);font-size:var(--font-size-sm);font-weight:var(--font-weight-bold)"><span>{{ hintText }}</span><x-import component-from-global-scope="DsDesignSystem.Button" size="sm" on-click="{{ openPoll }}">{{ hintButton }}</x-import></div>
@@ -223,13 +223,14 @@ class Component extends DCLogic {
       pollKind: this.props['вид ответа'] ?? 'один ответ', pollTime: this.props['время'] ?? '3 минуты', pollVoters: this.props['число голосов'] ?? 'показано',
       onPhase: (v, sel) => this.setState({ phase: v, sel }), pollSaved: { phase: this.state.phase, sel: this.state.sel },
       lateVote: over, lateRepeat: pollNow === 'эфир завершён, голос не подтверждён',
-      lateVariant: { 'эфир завершён, голос не подтверждён': 'warn', 'эфир завершён, голос принят': 'success' }[pollNow] ?? 'danger',
-      lateText: { 'эфир завершён, голос не подтверждён': 'Голос не подтверждён: сервер не ответил. Ваш выбор сохранён, отправьте его ещё раз.', 'эфир завершён, голос принят': 'Голос принят.' }[pollNow] ?? 'Эфир завершён, голос не принят.',
+      lateAccepted: pollNow === 'эфир завершён, голос принят', lateAlert: pollNow !== 'эфир завершён, голос принят',
+      lateVariant: pollNow === 'эфир завершён, голос не подтверждён' ? 'warn' : 'danger',
+      lateText: pollNow === 'эфир завершён, голос не подтверждён' ? 'Голос не подтверждён: сервер не ответил. Ваш выбор сохранён, отправьте его ещё раз.' : 'Эфир завершён, голос не принят.',
       repeatLate: () => this.setState({ phase: 'эфир завершён, голос принят' }),
       deskTabs: !m && poll && !collapsed, deskMark: !m && !collapsed,
       deskTabPoll: !m && poll && !collapsed && tab === 'poll', deskChatShown: collapsed || !(poll && tab === 'poll'),
       deskHint: !m && poll && collapsed,
-      hintText: pollLive ? 'Идёт опрос' : 'Опрос закрыт', hintButton: waits ? 'Ответить' : (['отправляется', 'закрыт, голос не подтверждён', 'закрыт, ответов нет'].includes(pollNow) ? 'Открыть опрос' : 'Показать результаты'),
+      hintText: pollLive ? 'Идёт опрос' : 'Опрос закрыт', hintButton: waits ? 'Ответить' : (['отправляется', 'закрыт, отправляется', 'закрыт, голос не подтверждён', 'закрыт, ответов нет'].includes(pollNow) ? 'Открыть опрос' : 'Показать результаты'),
       openPoll: () => this.setState({ colOv: false, tabOv: poll ? 'poll' : 'chat' }),
       chatOn: tab === 'chat' || (tab === 'poll' && !poll) ? 'true' : 'false', pollOn: tab === 'poll' ? 'true' : 'false', infoOn: tab === 'info' ? 'true' : 'false',
       mobTabs: poll, mobTabPoll: poll && tab === 'poll',

@@ -353,15 +353,15 @@
       "note": "public channel Stage A approved by the owner 2026-12-11 on board v1796979298-4f5e (#4679)"
     },
     "unit-room-frame.dc.html": {
-      "sha256": "fd328b240d933de5afd240a5d043cf9e1124ce66f054e28df7299e7650df7a02",
-      "pulledSha256": "94ef4c94e0dd82af92c62679934aa44a34ad9395c4b36cb9d44fea10dd05e691",
-      "pulledAt": "2026-12-28T06:24:40.587Z",
+      "sha256": "1b3099cd04f256aec9c66d2a295fca534710851cb188cd337736cad3db63eeff",
+      "pulledSha256": "9d25a09bd31cae35cf5971d906e212271ba59646a9ff4ffa1b689b9365921322",
+      "pulledAt": "2026-12-28T06:37:32.825Z",
       "remotePath": "project/unit-room-frame.dc.html"
     },
     "unit-room-poll.dc.html": {
-      "sha256": "d04ebf3c338fad4c9c5f0b8d6ff207545359aae281243bc4db4191120f379d89",
-      "pulledSha256": "b0dfdb95d8dc86ea201c638420858f27922bb0c21f3e01bb68b0b29c12fafc6b",
-      "pulledAt": "2026-12-28T06:24:39.636Z",
+      "sha256": "24e9ff596afb77d581fe75998bc5a316d521bb11ea12e7a78cb7c34478072bc2",
+      "pulledSha256": "88781034fbee577bdf8dfd93caf9c7ac26c16ec3fcd0a28fc8d2a24cd7a0e315",
+      "pulledAt": "2026-12-28T06:37:29.737Z",
       "remotePath": "project/unit-room-poll.dc.html"
     }
   }

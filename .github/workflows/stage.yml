@@ -486,6 +486,7 @@ jobs:
       always() && needs.converge.result == 'success' &&
       needs.suite.result != 'success' && needs.suite.result != 'failure'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       # Unused by the step (`gh api …/statuses` only); the `workflow-auth` guard
       # requires it (with `contents: read`) on every job that runs `gh`.

@@ -23,11 +23,11 @@ gh run list --workflow auto-deploy.yml --limit 5 # decisions; a skipped run deci
 gh run view <run-id> --log # why the newest one released nothing
 ```
 
-A merge gets one `main-candidate.yml` run: images, full CI, stage suite. One runs, one waits; a newer merge replaces the waiting one (`cancelled`, no job). **Never re-run it**: its commit ships in the next. The candidate is the newest `main` SHA with a green `stage-suite`. A release usually starts 1.5–4 hours after the merge. Nothing red and less time gone, or the log waits for CI or a release → do nothing; bootstrap's merged-not-live list is no task. Otherwise, by the log or the notice:
+A merge gets one `main-candidate.yml` run: images, full CI, stage suite. One runs, one waits; a newer merge replaces the waiting one (`cancelled`, no job). **Do not re-run it**: its commit ships in the next. The candidate is the newest `main` SHA with a green `stage-suite`. A release usually starts 1.5–4 hours after the merge. Nothing red and less time gone, or the log waits for CI or a release → do nothing; bootstrap's merged-not-live list is no task. Otherwise, by the log or the notice:
 
 - **`stage-suite` red, no new candidate** → fix the cause of the red `stage / …` job; re-run a flake.
-- **«CI … красный»** → fix on `main`, or re-run a flake: `gh run rerun <run-id> --failed` and its `DEBT.md` line (repo-conventions → «CI rerun ≠ free»). The green re-run releases by itself. **«CI … отменён»** → `gh run rerun <run-id>`.
-- **A re-run can replace the newest commit's waiting run**: re-run that one too.
+- **«CI … красный»** → fix on `main`, or re-run a flake: `gh run rerun <run-id> --failed` and its `DEBT.md` line (repo-conventions → «CI rerun ≠ free»). The green re-run releases by itself. **«CI … отменён»** → none waits: `gh run rerun <run-id>`.
+- **Your re-run replaced the newest commit's waiting run** → re-run that one.
 - **«pre-flight отклонил релиз»** → production is untouched. Clear the gate (Failure modes → `preflight` refuses), then release it again.
 - **«не дошёл до замены контейнеров»**: failed or cancelled before the swap → production is untouched. Read the run (Failure modes), fix the cause, release it again.
 - **«deploy-prod не закончен»**: a rollback or a redeploy is unfinished → let it end; after a redeploy `gh workflow run auto-deploy.yml` decides at once.

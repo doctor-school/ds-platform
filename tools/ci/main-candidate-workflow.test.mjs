@@ -156,6 +156,15 @@ describe("main-candidate.yml — the locks of the called workflows", () => {
     assert.equal(new Set(groups).size, 4, groups.join(", "));
   });
 
+  it("every job of the run has a time limit: a hung one holds back every later main commit", () => {
+    // GitHub's default is 360 min, and nothing announces a hang (#5077, #5101).
+    for (const [part, workflow] of Object.entries(callee))
+      for (const [name, job] of Object.entries(workflow.jobs)) {
+        const limit = job["timeout-minutes"];
+        assert.ok(limit > 0 && limit <= 120, `${part} / ${name}: ${limit}`);
+      }
+  });
+
   it("CI of a main commit shares no group with another commit's", () => {
     assert.equal(locks.ci.cancel, "false");
     assert.notEqual(locks.ci.group, lockOf(callee.ci, push(B)).group);

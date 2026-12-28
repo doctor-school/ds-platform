@@ -213,7 +213,7 @@ its own schedule state, the badge and the countdown, and the row that keeps «э
 view holds a day with more events than its three-pill cap and renders «+N ещё»
 at any pin. The day lives in the month of the last seed run only: after the
 month rolls over it is absent until the next `seed:golden` upsert (the slot
-`main` converge re-seeds on every push to `main`).
+`main` converge re-seeds for every `main` commit that reaches the stage).
 
 **State is a function of position, never of a quota.** A cell ahead of the pin is
 `published` (with one `draft` and one `hidden` per future month, always on the

@@ -149,6 +149,7 @@ jobs:
   # (no run at all, hence no `ci` check-run and a failed merge gate).
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       code: ${{ steps.classify.outputs.code }}
       discipline: ${{ steps.discipline.outputs.discipline }}
@@ -1014,6 +1015,7 @@ jobs:
   # Glossary output remains covered separately by `glossary-roundtrip` below.
   generated-artifacts:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -1031,6 +1033,7 @@ jobs:
   # No install — docker and the runner's own node.
   caddyfile-validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash tools/ci/validate-caddyfiles.sh
@@ -1045,6 +1048,7 @@ jobs:
   # lychee link check walks the whole tree.
   guards-block:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Union of the member jobs' permission blocks: `prod-surface` needs
     # `issues: read` (its deferred-Issue OPEN check); `host-allowlist` and
     # `route-mount` are tools/lint/lib/gh.ts consumers, so the batch carries the
@@ -1393,6 +1397,7 @@ jobs:
   # itself and falls back to SKIP, which is the behavior its posture assumes.
   guards-warn:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Union of the member jobs' permission blocks: `tdd-signal` is a
     # tools/lint/lib/gh.ts consumer, so the batch carries the
     # canonical Issue-#10 pattern (`contents: read` + `pull-requests: read`) and each step
@@ -1844,6 +1849,7 @@ jobs:
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-playwright-axe == 'true'
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -1878,6 +1884,7 @@ jobs:
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-playwright-axe-portal == 'true'
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -1915,6 +1922,7 @@ jobs:
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-playwright-axe-doctor == 'true'
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -1974,6 +1982,7 @@ jobs:
     if: (needs.changes.outputs.code == 'true' || needs.changes.outputs.scenarios == 'true') && needs.changes.outputs.run-playwright-axe-login == 'true'
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -2931,6 +2940,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-standalone-boot == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -2994,6 +3004,7 @@ jobs:
       ]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # Two classes of need, because #1251 made `skipped` a LEGITIMATE outcome
       # for some of them. The old blanket

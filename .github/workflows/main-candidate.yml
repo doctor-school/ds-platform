@@ -14,6 +14,9 @@ name: Main candidate
 # `cancelled` with no job: its commit has no `stage-suite`, so it is never the release
 # candidate, and ci-gate.mjs reads it as red. Its change ships inside the next commit.
 #
+# While a run is under way no later commit starts, so every job it calls has a time limit:
+# a hung one would hold back an urgent fix for GitHub's default of six hours.
+#
 # A RE-RUN joins the same group. While another run is under way it takes the one waiting
 # place and replaces a newer commit's waiting run, which then ends `cancelled`: re-run
 # that newest run itself (`gh run rerun <id>`), or the head of `main` stays untested

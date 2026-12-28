@@ -451,7 +451,9 @@ post-merge acceptance remains tracked by #3144 until that observation is recorde
   with the token on stdin — the token authenticates; the username is not checked.
   No token is ever written into this repo, an env file or chat.
 
-- **Image naming.** Every `main` merge pushes `ds-platform.registry.twcstorage.ru/<image>:<sha>`;
+- **Image naming.** The Main candidate run of a `main` commit pushes
+  `ds-platform.registry.twcstorage.ru/<image>:<sha>` (a commit replaced by a newer merge
+  while its run waited has no images, #5127);
   an internal pull request carrying the `stage-slot` label pushes
   `ds-platform.registry.twcstorage.ru/pr/<image>:<head-sha>`; any other pull request
   (internal unlabelled or fork) builds and boots its images from a tar and never pushes.

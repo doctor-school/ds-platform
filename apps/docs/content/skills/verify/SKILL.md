@@ -14,7 +14,7 @@ mode: inline
 ## When
 
 - **Applies** to a change that a user or an API client can notice. For a UI change with no visible difference the proof is different: [change-tiers.md][tiers] → Stage-B and stands.
-- **Does not apply** to docs, tests, a change without runtime effect, or a Ship-tier change (copy, a value substitution, a small look tweak).
+- **Does not apply** to docs, tests, a change without runtime effect, or a Ship-tier change (copy, a small look tweak).
 - **An intermediate commit goes on without it.** Drive once, on the finished change. Drive again only when a later edit changes what you drove.
 - **Who drives.** A cloud session: itself. Locally: a subagent for interactive browser work, because its payloads fill the lead's context (it returns the verdict and the screenshot paths); the lead for a scripted check with a short pass/fail output; an implementer only when its brief says so.
 
@@ -29,7 +29,7 @@ mode: inline
 
 Walk the changed journey in a real browser (Playwright), signed in as the role that uses it. Take routes from the route tree and ids from the stand database, not from memory. Then its dependent states: loading, empty, filled, error, disabled, and each lifecycle state of the entity (an event: upcoming, live, ended). A link or button that leads nowhere is a defect.
 
-Then try to break it, as a user would and not along the script:
+Then try to break it, not along the script:
 
 - **Refusals:** for each touched field one rejected and one accepted value; the text is in the user's language, appears at the right moment, and goes away after the next success.
 - **Order:** click twice, click out of order, make every transition from every state, save a form between transitions, leave and come back, reload.
@@ -50,11 +50,11 @@ Call the running api over HTTP; a unit test does not pass the guards and the val
 
 ## What to show
 
-In the PR body, or in your return to the lead:
+In the PR body or your return to the lead:
 
 - what you drove, as which role, and the SHA. Commit first: a run on uncommitted code proves no SHA;
 - the accepted and the refused cases, each with the result you saw;
-- for a UI change the screenshots, each opened and looked at whole, not only at the changed element;
+- for a UI change the screenshots, each opened and checked whole, not only the changed element;
 - plainly, what you did not check and why.
 
 Fix a defect you find and drive the affected part again. The drive never replaces an owner approval: Stage-B, Stage-check and their records stay with [change-tiers.md][tiers], canvas parity with [parity-evidence.md](../build-ui-from-design-system/parity-evidence.md).

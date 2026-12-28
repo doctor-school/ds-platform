@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * tools/lint/tsc-version-lint.ts — one-compiler guard (#1258, STATIC_GUARDS family).
+ * tools/lint/tsc-version-lint.ts — build compiler guard (#1258, STATIC_GUARDS family).
  *
  * What `nest build` actually loads. `apps/api` builds with `nest build`, and the
  * CLI does NOT do a plain `require("typescript")`. Its `TypeScriptBinaryLoader`
@@ -15,8 +15,8 @@
  * about what is INSTALLED (`@nestjs/cli@11.0.24` did ship a nested typescript@5.9.3)
  * and wrong about what is LOADED: there was no live compiler divergence, and prod
  * was always built by the workspace pin. The root `pnpm.overrides.typescript`
- * entry is hardening — it removes the stale nested copy so the tree holds ONE
- * compiler — not a defect fix.
+ * entry prevents a stale build compiler from being installed. No-emit checks
+ * run the native CLI via a separate alias in tools/typecheck (#5142).
  *
  * This guard therefore models the resolution the build performs, cwd-first from
  * `apps/api`, instead of nested-copy proximity. A merely-present nested copy is
@@ -114,8 +114,7 @@ const REMEDY =
   `\`${BUILD_ANCHOR_REL.split(sep).join("/")}\` upward (nest-cli resolves cwd-first). Keep that ` +
   `package's own \`typescript\` dependency declared at the root's range, keep the root ` +
   `\`pnpm.overrides.typescript: "$typescript"\` entry so no vendored copy can linger, and ` +
-  `re-run \`pnpm install\`. Never leave the api emitting on a compiler \`pnpm typecheck\` ` +
-  `does not run (#1258).\n`;
+  `re-run \`pnpm install\`.\n`;
 
 function info(msg: string): void {
   process.stdout.write(`${TAG} ${msg}\n`);
@@ -209,8 +208,7 @@ function checkBuildCompiler(findings: Finding[]): void {
       detail:
         `\`nest build\` resolves typescript@${build.version} from ` +
         `${BUILD_ANCHOR_REL.split(sep).join("/")}, but the workspace runs ` +
-        `typescript@${workspace.version} — the emitted artifact would NOT be produced by ` +
-        `the compiler \`pnpm typecheck\` uses. Evidence: ` +
+        `typescript@${workspace.version} for builds. Evidence: ` +
         `${relative(REPO_ROOT, build.dir) || build.dir}`,
     });
   }
@@ -284,7 +282,7 @@ function main(): void {
   checkDeclaredPins(findings);
 
   if (findings.length === 0) {
-    info("PASS — one TypeScript compiler across typecheck and build.");
+    info("PASS — no TypeScript build compiler discrepancies found.");
     process.exit(0);
   }
   for (const f of findings) {

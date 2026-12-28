@@ -10,7 +10,7 @@
     "./server": "./src/server.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc7 --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",
     "test": "vitest run",
     "lint": "eslint ."
   },

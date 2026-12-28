@@ -42,7 +42,7 @@
   ],
   "scripts": {
     "build": "tsc -b",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc7 --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",
     "test": "vitest run",
     "seed:golden": "tsx src/seed/golden/run.ts",
     "gar:load": "tsx src/seed/gar/run.ts",

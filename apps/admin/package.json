@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start -p 3200 --keepAliveTimeout 125000",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc7 --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",
     "test": "vitest run",
     "test:e2e": "bddgen && playwright test",
     "test:axe": "playwright test --config=playwright.axe.config.ts",

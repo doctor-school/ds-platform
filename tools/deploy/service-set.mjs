@@ -245,6 +245,35 @@ export function bootProbeSet(services) {
   return probed;
 }
 
+/** The holding proxy between the storefront servers and the api (#5030). */
+export const HOLDING_PROXY = "api-proxy";
+
+/**
+ * The holding proxy as a compose text declares it, for the running verify: every page
+ * read goes through it, so a release with a broken one is not done. It runs a pinned
+ * image, which no release pulls or replaces, so it is not in `deployServiceSet`. A
+ * target from before it declares none: `[]`.
+ *
+ * @param {string} composeText
+ * @returns {{ name: string, image: string, pinned: true }[]}
+ */
+export function holdingProxyOf(composeText) {
+  const lines = String(composeText ?? "").split(/\r?\n/);
+  const at = lines.findIndex((line) => line.trimEnd() === `  ${HOLDING_PROXY}:`);
+  if (at < 0) return [];
+  for (const line of lines.slice(at + 1)) {
+    if (/^ {0,2}[^\s#]/.test(line)) break; // the next service or top-level key
+    const image = /^ {4}image:\s*(\S+)/.exec(line);
+    if (image) return [{ name: HOLDING_PROXY, image: image[1], pinned: true }];
+  }
+  throw new ServiceSetError(`${HOLDING_PROXY} is declared without an \`image:\``);
+}
+
+/** The image a service's container must run after the release of `sha`. */
+export function runningImage(service, sha) {
+  return service.pinned ? service.image : `${service.image}:${sha}`;
+}
+
 /** `api + portal + admin` — the human label for a derived set. */
 export function formatServiceNames(services) {
   return (services ?? []).map((s) => s.name).join(" + ");

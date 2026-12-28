@@ -79,12 +79,36 @@
 	}
 }
 
+# #5030: a release stops each app container before the new one answers. An upstream
+# that a release replaces is therefore waited for instead of answered with a 502.
+# Caddy v2.11.9 (`LoadBalancing.tryAgain`) repeats a request of any method while no
+# connection could be made — a refused one, a name that does not resolve — since no
+# byte of it left; once connected it repeats a GET only, so a POST that may have
+# reached the upstream is never sent twice. A service that is really down still gets
+# its 502, after `lb_try_duration`.
+# `keepalive off`: a request per connection. On a kept one a POST could meet the socket
+# the stopping server is just closing, and a Next server waits for its kept connections
+# until Docker kills it.
+# Not on Centrifugo and Zitadel: a release does not replace them (pinned images). The
+# browser's socket reconnects by itself, and a Zitadel upgrade lasts longer than any
+# sensible wait (zitadel-upgrade.md).
+(waits_for_release) {
+	lb_try_duration 30s
+	lb_try_interval 250ms
+	transport http {
+		dial_timeout 2s
+		keepalive off
+	}
+}
+
 # Portal (Next.js standalone) — user-facing auth screens (#1171).
 academy.doctor.school {
 	import internal_api_unreachable
 	import access_log
 	handle {
-		reverse_proxy portal:3001
+		reverse_proxy portal:3001 {
+			import waits_for_release
+		}
 	}
 }
 
@@ -102,7 +126,9 @@ new.doctor.school {
 	import internal_api_unreachable
 	import access_log
 	handle {
-		reverse_proxy doctor:3004
+		reverse_proxy doctor:3004 {
+			import waits_for_release
+		}
 	}
 }
 
@@ -117,7 +143,9 @@ login.doctor.school {
 	import internal_api_unreachable
 	import access_log
 	handle {
-		reverse_proxy login:3005
+		reverse_proxy login:3005 {
+			import waits_for_release
+		}
 	}
 }
 
@@ -129,7 +157,9 @@ admin.doctor.school {
 	import internal_api_unreachable
 	import access_log
 	handle {
-		reverse_proxy admin:3002
+		reverse_proxy admin:3002 {
+			import waits_for_release
+		}
 	}
 }
 
@@ -156,7 +186,9 @@ api.doctor.school {
 		reverse_proxy centrifugo:8000
 	}
 	handle {
-		reverse_proxy api:3000
+		reverse_proxy api:3000 {
+			import waits_for_release
+		}
 	}
 }
 

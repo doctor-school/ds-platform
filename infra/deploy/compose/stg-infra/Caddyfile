@@ -30,7 +30,7 @@
 # service; the `map` table below is the §3 «Hostnames» mapping verbatim). A slot
 # coming up or going down changes NOTHING here — Caddy is never reloaded by
 # `tools/staging/slot.mjs`. Until a slot is up its hosts answer 401 (no credentials)
-# or 502 (credentials, no upstream) — never a certificate error, never an indexable
+# or, after the edge's wait, 502 (credentials, no upstream) — never a certificate error, never an indexable
 # page.
 #
 # Basic-auth exemptions — exactly five (spec §3), each because the caller carries no browser
@@ -145,6 +145,19 @@
 	}
 }
 
+# Production's `(waits_for_release)` (api-prod/Caddyfile, where the rules are explained,
+# #5030): a converge replaces a slot's app containers as a release does. The copies are
+# kept equal by tools/deploy/edge-cookies-internal-api.test.mjs. A slot that is not up
+# answers its 502 after that wait. Not on Centrifugo and the shared IdP, as there.
+(waits_for_release) {
+	lb_try_duration 30s
+	lb_try_interval 250ms
+	transport http {
+		dial_timeout 2s
+		keepalive off
+	}
+}
+
 # Shared cookie/basic-auth gate for slot hosts and Mailpit.
 (staging_gate) {
 	# Gate (#2210): the stand-wide cookie skips the challenge; anything else is
@@ -156,7 +169,9 @@
 	# substituted value is regexp-inert.
 	@gated header_regexp gate Cookie "(^|;[ ]*)ds_stage_gate={$STAGE_GATE_TOKEN}(;|$)"
 	handle @gated {
-		reverse_proxy {args[0]}
+		reverse_proxy {args[0]} {
+			import waits_for_release
+		}
 	}
 	handle {
 		# `route` pins the order: `basic_auth` FIRST, the cookie only on its
@@ -167,7 +182,9 @@
 		route {
 			import staging_basic_auth
 			header +Set-Cookie "ds_stage_gate={$STAGE_GATE_TOKEN}; Domain={$STAGE_BASE_DOMAIN}; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax"
-			reverse_proxy {args[0]}
+			reverse_proxy {args[0]} {
+				import waits_for_release
+			}
 		}
 	}
 }
@@ -311,7 +328,9 @@ http://127.0.0.1:2020 {
 		path /v1/auth/back-channel-logout
 	}
 	handle @stage_back_channel_logout {
-		reverse_proxy {re.slot.2}-api:3000
+		reverse_proxy {re.slot.2}-api:3000 {
+			import waits_for_release
+		}
 	}
 
 	# Kinescope's DRM viewer check (exemption 5, spec §3, 024-design §10.5):
@@ -325,7 +344,9 @@ http://127.0.0.1:2020 {
 		path /v1/integrations/kinescope/drm-auth
 	}
 	handle @stage_kinescope_drm_auth {
-		reverse_proxy {re.slot.2}-api:3000
+		reverse_proxy {re.slot.2}-api:3000 {
+			import waits_for_release
+		}
 	}
 
 	# 003 EARS-72: only the login journey, its way out and browser assets

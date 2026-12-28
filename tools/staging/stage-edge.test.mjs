@@ -248,7 +248,8 @@ test("3545: the back-channel logout exemption admits only POST of the one logout
   // maps `api` to — with no gate, and it is reached before the gated slot handler.
   const [, service, port] = mapRows().find((row) => row.startsWith("api ")).split(" ");
   assert.deepEqual(blockBody("handle @stage_back_channel_logout {"), [
-    `reverse_proxy {re.slot.2}-${service}:${port}`,
+    `reverse_proxy {re.slot.2}-${service}:${port} {`,
+    "import waits_for_release",
   ]);
   const lines = text.split(NEWLINE).map((line) => line.trim());
   assert.ok(
@@ -282,7 +283,8 @@ test("4574 / 024 §10.5: the Kinescope drm-auth exemption admits only POST of th
   assert.ok(!text.includes("/v1/integrations/kinescope/webhook"), "no matcher names the webhook");
   const [, service, port] = mapRows().find((row) => row.startsWith("api ")).split(" ");
   assert.deepEqual(blockBody("handle @stage_kinescope_drm_auth {"), [
-    `reverse_proxy {re.slot.2}-${service}:${port}`,
+    `reverse_proxy {re.slot.2}-${service}:${port} {`,
+    "import waits_for_release",
   ]);
   const lines = text.split(NEWLINE).map((line) => line.trim());
   assert.ok(

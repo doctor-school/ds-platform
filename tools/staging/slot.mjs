@@ -79,6 +79,8 @@ import {
 import {
   bootProbeSet,
   deployServiceSet,
+  holdingProxyOf,
+  runningImage,
   shellVarName,
 } from "../deploy/service-set.mjs";
 import {
@@ -1014,6 +1016,30 @@ export function upCommandPlan(slot) {
   };
 }
 
+/** The longest wait for a replaced api to answer its healthcheck. */
+const API_WAIT_S = 180;
+
+/**
+ * The slot's api replaced alone, until healthy, before {@link upCommandPlan} replaces the
+ * rest: production's order and its reason (`API_UP` in tools/deploy/prod.mjs, #5030).
+ */
+export function apiUpCommandPlan(slot) {
+  return {
+    kind: "sh",
+    label: "api up",
+    command: [
+      ...composeBase(slot),
+      "up",
+      "-d",
+      "--no-build",
+      "--wait",
+      "--wait-timeout",
+      String(API_WAIT_S),
+      "api",
+    ],
+  };
+}
+
 /**
  * `docker compose down` for a slot.
  *
@@ -1086,7 +1112,13 @@ export function slotServiceSet(text) {
   const longRunning = services.filter(
     (service) => !SLOT_ONE_SHOT_SERVICES.includes(service.name),
   );
-  return { services, longRunning, bootProbe: bootProbeSet(longRunning) };
+  return {
+    services,
+    longRunning,
+    bootProbe: bootProbeSet(longRunning),
+    // What the running verify asserts: the holding proxy too (#5030), on its own pin.
+    running: [...longRunning, ...holdingProxyOf(text)],
+  };
 }
 
 /**
@@ -1793,6 +1825,7 @@ export function planSlotUp({
     signInHostStep(slot, baseDomain),
     durable(slot, sha, "migrate", migrateCommandPlan(slot)),
     durable(slot, sha, "seed", seedCommandPlan(slot)),
+    durable(slot, sha, "up-api", apiUpCommandPlan(slot)),
     durable(slot, sha, "up", upCommandPlan(slot)),
     caddyAttachCommand(slot),
     idpRedirectStep([...Object.keys(live), slot], baseDomain, { slot, membership: "include" }),
@@ -2753,7 +2786,7 @@ export function verifyRunningScript({ slot, sha, services }) {
   const condition = services
     .map(
       (service) =>
-        `[ "$${shellVarName(service.name)}_img" = "${service.image}:${sha}" ] && [ "$${shellVarName(service.name)}_h" = healthy ]`,
+        `[ "$${shellVarName(service.name)}_img" = "${runningImage(service, sha)}" ] && [ "$${shellVarName(service.name)}_h" = healthy ]`,
     )
     .join(" \\\n     && ");
   return `deadline=$(( $(date +%s) + 240 ))
@@ -3368,10 +3401,10 @@ function realEffects(
       return assertImagesBoot(out, bootProbe);
     },
     verifyRunning: async (step) => {
-      const { longRunning } = await readSlotServices(step.slot);
+      const { running } = await readSlotServices(step.slot);
       const out = await sshCapture(
         STAGE_1,
-        verifyRunningScript({ slot: step.slot, sha: step.sha, services: longRunning }),
+        verifyRunningScript({ slot: step.slot, sha: step.sha, services: running }),
       );
       console.log(`  ${out}`);
       return assertRunningVerdict(out, { slot: step.slot, sha: step.sha });

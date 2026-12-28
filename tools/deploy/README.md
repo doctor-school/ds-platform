@@ -389,7 +389,7 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
    `infra/deploy/compose/api-prod/zitadel-upgrade.md`; one that does not turn healthy
    within 600 s fails the release here, before the converge; an unchanged healthy core is
    a no-op) → **phase `idp`: convergence/readback (#2149)** → `migrate` (`compose run`, no `--build`: the migrate image is the recorded
-   `api-migrate` digest of the same SHA) → `up -d`. The compose
+   `api-migrate` digest of the same SHA) → the api alone, until healthy (#5030) → `up -d`. The compose
    (`infra/deploy/compose/api-prod/compose.yml`) has no `build:` and tags every
    `ds-*` image `${DEPLOY_SHA:?}` from the `DEPLOY_SHA` `.env` the script writes
    beside `compose.yml` (DSO-127) — a compose call without it is an error, never
@@ -422,7 +422,7 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
    on every PR.
    5b. **Pre-swap edge config validate (#3274)** — right after the boot verify,
    before IdP, `migrate` and `up -d`: `caddy validate` of the shipped
-   `Caddyfile` on the caddy image the shipped `compose.yml` pins (the command of
+   `Caddyfile` and `api-proxy/Caddyfile` on the caddy image the shipped `compose.yml` pins (the command of
    `tools/ci/validate-caddyfiles.sh`, no published port), and the shipped
    `centrifugo/config.json` must parse as a JSON object (a JSON parse, not
    `centrifugo checkconfig`: its secrets come from the env file). Invalid →

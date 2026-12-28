@@ -1234,6 +1234,7 @@ test("up: floor → ship → env → pull → verify → clone → bucket → mi
     "converge the slot's sign-in host clients and env",
     "migrate",
     "seed:golden",
+    "api up",
     "up -d",
     "attach caddy",
     "converge the shared IdP redirect set",
@@ -2491,6 +2492,7 @@ test("2982: pull, migrate, seed, up and prune run as durable units; the converge
   const release = (step) => ({ env: "stage-pr-7", sha: SHA, step });
   assert.deepEqual(stepOf(plan, "migrate").durable, release("migrate"));
   assert.deepEqual(stepOf(plan, "seed:golden").durable, release("seed"));
+  assert.deepEqual(stepOf(plan, "api up").durable, release("up-api"));
   assert.deepEqual(stepOf(plan, "up -d").durable, release("up"));
   assert.deepEqual(stepOf(plan, "prune images and build cache").durable, release("prune"));
   const pulls = stepOf(plan, "pull recorded images").items.map((item) => item.durable);

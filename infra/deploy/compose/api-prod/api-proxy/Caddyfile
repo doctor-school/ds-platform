@@ -1,0 +1,60 @@
+# The holding proxy between the storefront servers and the api (#5030), one container
+# per compose project: `api-proxy` of api-prod and of every stage slot, both on this file.
+#
+# The portal, doctor, admin and sign-in servers call the api from the inside: page reads,
+# the internal routes and the `/v1` rewrite. The public edge is not on that path, so while
+# a release replaces the api, this proxy holds their requests until the new one answers.
+# It publishes no port and no edge routes to it: `/v1/internal/*` stays on the compose
+# network.
+#
+# A change of this file changes its checksum in the `ds.config-sha256` label of both
+# compose files, which is what makes `up -d` recreate the container; an ordinary release
+# leaves it running (tools/deploy/api-proxy.test.mjs).
+
+# The masking format of the public edges (api-prod/Caddyfile, #4331), a copy kept equal
+# by the same test. Only runtime errors are logged: the edge has the access log.
+(masked_log_format) {
+	format filter {
+		wrap json
+		fields {
+			request>remote_ip ip_mask 24 48
+			request>client_ip ip_mask 24 48
+			request>uri regexp "\?.*$" "?redacted"
+			request>headers delete
+			resp_headers delete
+			error regexp "->\S*[^\s:]" "->redacted"
+			uri regexp "\?.*$" "?redacted"
+			remote_addr ip_mask 24 48
+			remote ip_mask 24 48
+			user_agent delete
+		}
+	}
+}
+
+{
+	# The healthcheck reads it; loopback of this container only.
+	admin 127.0.0.1:2019
+	auto_https off
+	persist_config off
+	log default {
+		import masked_log_format
+	}
+}
+
+:3000 {
+	reverse_proxy api:3000 {
+		# The caller is a storefront container, and `x-forwarded-for` already names the
+		# visitor: without this Caddy drops it, and every visitor of a storefront shares
+		# one address in the api's rate limits and session fingerprint. The public edge
+		# has replaced whatever a visitor put there.
+		trusted_proxies private_ranges
+		# The waiting rules of the public edge (`(waits_for_release)`), with a shorter
+		# limit: it ends before the 30 s of a Next `/v1` rewrite does.
+		lb_try_duration 25s
+		lb_try_interval 250ms
+		transport http {
+			dial_timeout 2s
+			keepalive off
+		}
+	}
+}

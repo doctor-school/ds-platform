@@ -142,7 +142,7 @@ export function SchoolReviews({ school, graduate, initial }: SchoolReviewsProps)
           <GraduateReview courses={read.own.courses} onSent={sent} />
         ) : null}
         {!read ? (
-          <Alert variant="danger">
+          <Alert variant="danger" className="items-center">
             <div className="flex flex-wrap items-center gap-3.5">
               <span className="min-w-0 flex-1 basis-55 font-bold">{C.failed}</span>
               <Button

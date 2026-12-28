@@ -249,6 +249,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         const twice = await moderate(row!.id, "publish", done.body.version);
         expect(twice.status).toBe(409);
         expect(twice.body.errorCode).toBe("INVALID_TRANSITION");
+        // Nor from a window opened before the first one: «already decided», not «changed».
+        const late = await moderate(row!.id, "reject", seen!.version);
+        expect(late.body.errorCode).toBe("INVALID_TRANSITION");
       }
     });
 

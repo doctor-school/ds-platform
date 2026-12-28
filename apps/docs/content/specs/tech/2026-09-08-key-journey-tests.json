@@ -97,6 +97,10 @@
       "status": "NONE",
       "gap": 4950
     },
+    "D24": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -2475,6 +2479,18 @@
         [
           "024 V-32 — the events of a lesson",
           "024 EARS-22, EARS-59, EARS-60: a guest opens an event from the path and from a step screen on the phone, with no registration asked"
+        ]
+      ]
+    },
+    {
+      "rows": ["D24"],
+      "leg": "live/doctor/learning",
+      "file": "school-reviews-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "023 — the graduate reviews of a school",
+          "023 EARS-18, EARS-19, EARS-20: a graduate's review is absent until staff publish it, then stands on the school page with the specialty and without the name; a changed one leaves the page and is refused"
         ]
       ]
     },

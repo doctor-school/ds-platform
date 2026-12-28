@@ -75,7 +75,7 @@ const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
         >
           {meta.glyph}
         </span>
-        <div className="text-sm leading-normal text-foreground [&_b]:font-bold">
+        <div className="min-w-0 flex-1 text-sm leading-normal text-foreground [&_b]:font-bold">
           {children}
         </div>
       </div>

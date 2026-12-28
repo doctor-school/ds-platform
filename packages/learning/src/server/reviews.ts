@@ -274,15 +274,16 @@ export async function moderateReview(
       .for("update");
     if (!current)
       throw new LearningServerError("NOT_FOUND", "review not found");
-    if (current.version !== expectedVersion)
-      throw new LearningServerError(
-        "PRECONDITION_FAILED",
-        "the review changed since it was read; reload and read it again",
-      );
+    // Before the version: a colleague's decision is not a change by the doctor.
     if (current.state !== "pending")
       throw new LearningServerError(
         "INVALID_TRANSITION",
         `the review is already ${current.state}`,
+      );
+    if (current.version !== expectedVersion)
+      throw new LearningServerError(
+        "PRECONDITION_FAILED",
+        "the review changed since it was read; reload and read it again",
       );
     await tx
       .update(learningReviews)

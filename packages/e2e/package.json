@@ -20,6 +20,7 @@
     "./sms-sink": "./lib/sms-sink.ts",
     "./storefront-entry": "./lib/storefront-entry.ts",
     "./not-found-page": "./lib/not-found-page.ts",
+    "./server-error-page": "./lib/server-error-page.ts",
     "./sign-in-host-api": "./lib/sign-in-host-api.ts",
     "./storefront-entry-watch": "./lib/storefront-entry-watch.ts",
     "./admin-events": "./admin/index.ts",

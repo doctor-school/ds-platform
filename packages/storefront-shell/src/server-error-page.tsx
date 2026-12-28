@@ -3,6 +3,8 @@
 import {
   type ComponentProps,
   type ReactNode,
+  useLayoutEffect,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -14,6 +16,13 @@ import { StatusPage } from "@ds/design-system/status-page";
 import { SERVER_ERROR_COPY as COPY } from "./copy/server-error";
 import { THEME_FOUC_GUARD, THEME_INIT_SCRIPT } from "./theme";
 import { ThemeWatcher } from "./theme-watcher";
+
+/**
+ * Whether the retry had the focus when its screen went away. A retry that fails
+ * again puts a new copy of the screen in place of the old one within one commit;
+ * the new copy takes the focus over, so a keyboard user can press again.
+ */
+let retryHadFocus = false;
 
 /**
  * #1652 — the failed-page state of the platform's one error page (`StatusPage`,
@@ -31,6 +40,15 @@ function ServerErrorState({
   pending: boolean;
   onRetry: () => void;
 }) {
+  const retry = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = retry.current;
+    if (retryHadFocus) button?.focus();
+    return () => {
+      retryHadFocus = button !== null && document.activeElement === button;
+      queueMicrotask(() => (retryHadFocus = false));
+    };
+  }, []);
   return (
     <div role="alert" className="flex flex-1 flex-col">
       <title>{COPY.pageTitle}</title>
@@ -41,6 +59,7 @@ function ServerErrorState({
         actions={
           <>
             <Button
+              ref={retry}
               size="lg"
               className="w-full lg:w-auto lg:min-w-72"
               aria-busy={pending || undefined}

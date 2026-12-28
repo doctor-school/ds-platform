@@ -44,6 +44,20 @@ describe("server error page", () => {
     expect(calls).toEqual(["refresh", "reset"]);
   });
 
+  it("keeps the focus on the retry when it fails again, and takes it only then", async () => {
+    const { rerender } = render(
+      <StorefrontServerError key="1" reset={() => {}} />,
+    );
+    expect(document.activeElement).toBe(document.body);
+    retryButton().focus();
+    rerender(<StorefrontServerError key="2" reset={() => {}} />);
+    expect(document.activeElement).toBe(retryButton());
+    rerender(<p>the page</p>);
+    await Promise.resolve();
+    rerender(<StorefrontServerError key="3" reset={() => {}} />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("titles the tab and keeps the page out of the index", () => {
     render(<StorefrontServerError reset={() => {}} />);
     expect(document.title).toBe(SERVER_ERROR_COPY.pageTitle);

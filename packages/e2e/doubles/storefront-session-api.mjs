@@ -262,6 +262,15 @@ createServer((req, res) => {
       emailVerified: true,
     });
   }
+  // #1652 — «Мои события» fails like any unanswered path, except for the
+  // session value `my-events`: a doctor with no registrations.
+  if (url.pathname === "/v1/me/events" && session === "my-events") {
+    return json(res, 200, {
+      tab: url.searchParams.get("tab") ?? "upcoming",
+      data: [],
+      counts: { upcoming: 0, recordings: 0 },
+    });
+  }
   // 017 — the public Минздрав specialty book (`SpecialtyBook`), which the
   // Academy «Подать заявку» form reads server-side for its «Специальность»
   // (033 EARS-4); three entries plus the book's own «Другое» row.

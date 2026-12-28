@@ -42,7 +42,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.1",
+    "@axe-core/playwright": "^4.13.0",
     "@ds/e2e": "workspace:*",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.3",

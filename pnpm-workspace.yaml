@@ -6,3 +6,47 @@ packages:
   - "tools/lint/eslint-rules"
   - "tools/lint/guard-tests"
   - "infra/dev-stand/sms-aero-adapter"
+
+engineStrict: true
+autoInstallPeers: true
+strictPeerDependencies: false
+preferWorkspacePackages: true
+linkWorkspacePackages: true
+
+allowBuilds:
+  "@nestjs/core": true
+  esbuild: true
+  simple-git-hooks: true
+  "@parcel/watcher": false
+  "@scarf/scarf": false
+  "@swc/core": false
+  protobufjs: false
+
+overrides:
+  "@esbuild-kit/core-utils>esbuild": 0.28.2
+  fastify: 5.12.10
+  gray-matter>js-yaml: 3.15.2
+  superagent>form-data: 4.0.6
+  typescript: $typescript
+  "@redocly/openapi-core>js-yaml": 4.3.2
+  fast-uri@>=3.0.0 <3.1.9: 3.1.9
+  fast-uri@>=4.0.0 <4.2.3: 4.2.3
+  ip-address@>=10.0.0 <10.7.4: 10.7.4
+  launch-editor@>=2.0.0 <2.14.2: 2.14.2
+  shell-quote@>=1.8.4 <1.11.0: 1.11.0
+  brace-expansion@>=1.0.0 <1.1.22: 1.1.22
+  brace-expansion@>=2.0.0 <2.1.8: 2.1.8
+  brace-expansion@>=5.0.0 <5.0.12: 5.0.12
+  glob@>=13.0.0 <13.0.7: 13.0.7
+  js-yaml@>=5.0.0 <5.4.1: 5.4.1
+  "@fastify/busboy@>=3.0.0 <3.2.2": 3.2.2
+  qs@>=6.7.0 <6.16.1: 6.16.1
+  protobufjs@>=7.0.0 <7.6.6: 7.6.6
+  http-cache-semantics@>=4.0.0 <4.3.0: 4.3.0
+  papaparse@>=5.0.0 <5.7.1: 5.7.1
+  parse5@>=8.0.0 <8.1.1: 8.1.1
+  terser@>=5.0.0 <5.51.3: 5.51.3
+  semver@>=7.0.0 <7.8.6: 7.8.6
+  source-map-js@>=1.0.0 <1.2.2: 1.2.2
+  undici@>=8.0.0 <8.12.2: 8.12.2
+  postcss-selector-parser@>=7.0.0 <7.1.8: 7.2.1

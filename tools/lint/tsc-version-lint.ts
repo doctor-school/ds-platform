@@ -14,8 +14,8 @@
  * is never reached. #1258 was filed on an installed-tree inspection that was correct
  * about what is INSTALLED (`@nestjs/cli@11.0.24` did ship a nested typescript@5.9.3)
  * and wrong about what is LOADED: there was no live compiler divergence, and prod
- * was always built by the workspace pin. The root `pnpm.overrides.typescript`
- * entry prevents a stale build compiler from being installed. No-emit checks
+ * was always built by the workspace pin. The `typescript` override in
+ * `pnpm-workspace.yaml` prevents a stale build compiler from being installed. No-emit checks
  * run the native CLI via a separate alias in tools/typecheck (#5142).
  *
  * This guard therefore models the resolution the build performs, cwd-first from
@@ -113,7 +113,8 @@ const REMEDY =
   `${TAG} Remedy: the api's build compiler is whatever \`typescript\` resolves from ` +
   `\`${BUILD_ANCHOR_REL.split(sep).join("/")}\` upward (nest-cli resolves cwd-first). Keep that ` +
   `package's own \`typescript\` dependency declared at the root's range, keep the root ` +
-  `\`pnpm.overrides.typescript: "$typescript"\` entry so no vendored copy can linger, and ` +
+  `\`overrides.typescript: "$typescript"\` entry in \`pnpm-workspace.yaml\` so no ` +
+  `vendored copy can linger, and ` +
   `re-run \`pnpm install\`.\n`;
 
 function info(msg: string): void {

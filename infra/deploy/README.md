@@ -1331,7 +1331,7 @@ in certificate chain`) — even though the cert is a valid public GlobalSign cer
 
    > **DSO-100 on-box findings (all three fixed in the committed files):**
    >
-   > - **`apps/api/Dockerfile` needs `--legacy`:** pnpm v10's `deploy` refuses a
+   > - **`apps/api/Dockerfile` needs `--legacy`:** pnpm's `deploy` refuses a
    >   non-injected workspace (`ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`); the deploy
    >   line is now `pnpm --filter=@ds/api deploy --prod --legacy /out`.
    > - **Portal `/v1/*` proxy is baked at BUILD time:** `apps/portal/next.config.ts`
@@ -1792,8 +1792,8 @@ deploy.
 The workstation has no Docker, so the following are **build/run-verify-only** on the
 first `apply` (report, don't assume green):
 
-- `apps/api/Dockerfile` — `pnpm deploy --prod /out` resolving the workspace graph
-  (add `--legacy` if pnpm 10 requires it); `node dist/main.js` boot.
+- `apps/api/Dockerfile` — `pnpm deploy --prod --legacy /out` resolving the workspace graph,
+  offline pnpm startup in the migration image and `node dist/main.js` boot.
 - `apps/portal/Dockerfile` — the Next standalone COPY paths (the pinned
   `outputFileTracingRoot` should land the entry at `apps/portal/server.js`).
 - `apps/admin/Dockerfile` (#729) — same standalone pattern, entry expected at

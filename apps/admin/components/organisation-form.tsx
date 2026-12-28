@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useCustom } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import type { z } from "zod";
@@ -43,7 +43,9 @@ import {
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useAcademyPublicUrl } from "@/components/academy-origin-provider";
+import { OrganisationDuplicateHint } from "@/components/organisation-duplicate-hint";
 import { organisationRolesUrl } from "@/providers/data-provider";
+import { useSimilarOrganisations } from "@/lib/use-similar-organisations";
 import {
   offeredRoles,
   rolesBookReady,
@@ -144,6 +146,15 @@ export function OrganisationForm({
     });
   const roles = offeredRoles(rolesResult.data?.data ?? [], detail?.roles ?? []);
   const rolesReady = rolesBookReady(rolesQuery);
+  // EARS-10 — only a new organisation is checked for look-alikes.
+  const [title, websiteUrl] = useWatch({
+    control: form.control,
+    name: ["title", "websiteUrl"],
+  });
+  const similar = useSimilarOrganisations(
+    { title, websiteUrl },
+    { enabled: detail === undefined },
+  );
   const [logo, setLogo] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
@@ -220,6 +231,10 @@ export function OrganisationForm({
                     id="title"
                     data-testid="organisation-title"
                     {...field}
+                    onBlur={() => {
+                      field.onBlur();
+                      similar.ask();
+                    }}
                   />
                 </FormControl>
                 <FormMessage>{t("organisations.fields.titleHint")}</FormMessage>
@@ -290,6 +305,10 @@ export function OrganisationForm({
                       "organisations.fields.websiteUrlPlaceholder",
                     )}
                     {...field}
+                    onBlur={() => {
+                      field.onBlur();
+                      similar.ask();
+                    }}
                   />
                 </FormControl>
                 <FormMessage>
@@ -297,6 +316,12 @@ export function OrganisationForm({
                 </FormMessage>
               </FormItem>
             )}
+          />
+
+          <OrganisationDuplicateHint
+            matches={similar.matches}
+            submitting={submitting}
+            disabled={!rolesReady}
           />
 
           <FormField

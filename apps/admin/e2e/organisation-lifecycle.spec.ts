@@ -2,6 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signInAsAdmin } from "@ds/e2e/admin-events";
 
 import {
+  expectNoRawCode,
+  pageState as state,
+  watchConsole,
+} from "./support/page-state";
+import {
   newLedger,
   openProjectPage,
   portal,
@@ -23,52 +28,13 @@ import {
  * `E2E_SHOT_DIR` opts into the captures the PR body cites; unset, the spec
  * still asserts.
  */
-const SHOT_DIR = process.env.E2E_SHOT_DIR;
-const SIZES = { 1280: 900, 390: 844 } as const;
 const DETAIL = /\/organisations\/[0-9a-f-]{36}$/;
-
-/** At both widths the page never scrolls sideways (EARS-14); a capture when asked. */
-async function state(page: Page, name: string): Promise<void> {
-  for (const width of [390, 1280] as const) {
-    await page.setViewportSize({ width, height: SIZES[width] });
-    // A button that has just become available is still fading in.
-    await page.evaluate(() =>
-      Promise.allSettled(
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-          .map((a) => a.finished),
-      ),
-    );
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    );
-    expect(overflow, `${name} at ${width} px`).toBe(0);
-    if (!SHOT_DIR) continue;
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme });
-      await page.screenshot({
-        path: `${SHOT_DIR}/${name}-${width}-${colorScheme}.png`,
-      });
-    }
-    await page.emulateMedia({ colorScheme: "light" });
-  }
-}
 
 /** The input is `sr-only` behind its painted box: the label is the click target. */
 const toggle = (box: Locator) =>
   box.locator("xpath=ancestor::label[1]").click();
 
 const status = (page: Page) => page.getByTestId("organisation-status");
-
-/** A refusal is a Russian sentence, never the code of the API. */
-async function expectNoRawCode(page: Page): Promise<void> {
-  await expect(page.locator("body")).not.toContainText(
-    /[A-Z]{3,}_[A-Z_]{3,}|organisations?\.(errors|publish)|organisationRoles\./,
-  );
-}
 
 async function createDraft(page: Page, title: string): Promise<string> {
   await page.goto("/organisations/create");
@@ -77,18 +43,6 @@ async function createDraft(page: Page, title: string): Promise<string> {
   await page.waitForURL(DETAIL, { timeout: 20_000 });
   await expect(status(page)).toHaveText("Черновик");
   return page.url();
-}
-
-/** Console errors of the page; a refused command is logged by the browser itself. */
-function watchConsole(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() !== "error") return;
-    if (/Failed to load resource.*40[0-9]/.test(message.text())) return;
-    errors.push(message.text());
-  });
-  page.on("pageerror", (error) => errors.push(error.message));
-  return errors;
 }
 
 test.describe("032 — the organisation and role lifecycle in the live admin", () => {

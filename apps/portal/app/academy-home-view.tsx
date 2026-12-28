@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import NextLink from "next/link";
 import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
+import { Link } from "@ds/design-system/link";
 import { EventsFeed, NearestEventsTitle } from "@ds/events-storefront/feed";
 import type { PublicProjectCatalog } from "@ds/schemas";
 
@@ -42,6 +43,8 @@ export const ACADEMY_HOME_EVENTS_LIMIT = 3;
 const APPLY_HREF = "/apply";
 /** The 034 «Как это работает» page (034 slice 1). */
 const INVESTORS_HREF = "/investors";
+/** The 3D model page (053). */
+const MODEL_HREF = "/model";
 
 const KICKER =
   "text-pill font-extrabold uppercase tracking-eyebrow text-primary-action";
@@ -179,6 +182,13 @@ function WhoSection() {
           Doctor.School создаёт децентрализованное образование для врачей —
           образование, в развитии которого может участвовать каждый: и эксперт,
           и компания.
+        </p>
+        <p className="mt-4">
+          <Link asChild variant="inline" weight="strong">
+            <NextLink href={MODEL_HREF} prefetch={false}>
+              Посмотреть Doctor.School на объёмном макете →
+            </NextLink>
+          </Link>
         </p>
         <div className="mt-6 flex flex-col gap-4 layout:mt-10 layout:grid layout:grid-cols-2 layout:items-stretch layout:gap-7">
           <div data-who-panel="mission" className={SOLID_PANEL}>

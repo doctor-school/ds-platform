@@ -408,6 +408,17 @@ describe("029 V-3 — the Academy home composition", () => {
     expect(text(who)).not.toContain("готовится");
   });
 
+  it("029 EARS-6: «Кто мы» links to the 3D model page", async () => {
+    stubPlatform(BACKGROUND);
+    const { container } = await renderHome();
+
+    expect(
+      container.querySelectorAll(
+        '[data-academy-section="who"] a[href="/model"]',
+      ),
+    ).toHaveLength(1);
+  });
+
   it("029 EARS-7: «Ближайшие эфиры» mounts the shared EventsFeed with the Academy config, limit 3 and the Academy block retry", async () => {
     stubPlatform(BACKGROUND);
     const { container } = await renderHome();

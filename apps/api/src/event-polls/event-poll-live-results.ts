@@ -6,7 +6,10 @@ import {
 } from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { CentrifugoChatGateway } from "../room-channel/chat.gateway.js";
+import {
+  CentrifugoChatGateway,
+  POLL_RESULTS_TIMEOUT_MS,
+} from "../room-channel/chat.gateway.js";
 import { toResults } from "./event-poll-views.js";
 import { EventPollsRepository } from "./event-polls.repository.js";
 
@@ -15,6 +18,10 @@ const PAUSE_MS = 1_000;
 
 /** 052 EARS-9: the rhythm where the event hides its number of participants. */
 const BEAT_MS = 5_000;
+/** A beat not over by then is given up, in time for the second one after it. */
+const BEAT_LIMIT_MS = 2 * BEAT_MS - 1_000;
+/** The latest start of a publication that surely ends within its beat. */
+const LAST_SEND_MS = BEAT_LIMIT_MS - POLL_RESULTS_TIMEOUT_MS;
 /** How long after a closing the beat still sends the message that follows it. */
 const CLOSING_MS = 60_000;
 
@@ -48,7 +55,7 @@ export class EventPollLiveResults implements OnModuleDestroy {
   /** Until then a closing may be waiting for its message. */
   private closingsUntil = 0;
   /** The closings of the last {@link CLOSING_MS} that have had their message. */
-  private followed = new Set<string>();
+  private readonly followed = new Set<string>();
 
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
@@ -109,45 +116,80 @@ export class EventPollLiveResults implements OnModuleDestroy {
     room.timer.unref();
   }
 
-  /** One beat at a time: one that outlasts the pause takes the place of the next. */
+  /**
+   * One beat at a time. A link that died in silence never answers, and must not
+   * silence every room with it: such a beat is given up, and what is left of it
+   * starts no publication beside a later beat.
+   */
   private async beat(): Promise<void> {
     if (this.beating) return;
     this.beating = true;
+    const startedAt = performance.now();
+    const mayStillSend = () => performance.now() - startedAt <= LAST_SEND_MS;
+    let limit: NodeJS.Timeout | undefined;
     try {
-      const open = await this.repo.openPolls();
-      if (open.length > 0) this.watchClosings();
-      const now = new Date();
-      for (const { id, eventId, closesAt, showVoters } of open)
-        // Past its deadline it is closed, and its closing is settled elsewhere.
-        if (!showVoters && (closesAt === null || closesAt > now))
-          await this.publish(eventId, id, "hidden");
-      if (now.getTime() < this.closingsUntil) await this.followClosings(now);
+      await Promise.race([
+        this.sendBeat(mayStillSend),
+        new Promise((_, reject) => {
+          limit = setTimeout(
+            () => reject(new Error(`given up after ${BEAT_LIMIT_MS} ms`)),
+            BEAT_LIMIT_MS,
+          );
+          limit.unref();
+        }),
+      ]);
     } catch (err) {
-      this.logger.warn(`polls not read for a beat of results: ${String(err)}`);
+      this.logger.warn(`a beat of poll results failed: ${String(err)}`);
     } finally {
+      clearTimeout(limit);
       this.beating = false;
     }
+  }
+
+  private async sendBeat(mayStillSend: () => boolean): Promise<void> {
+    const open = await this.repo.openPolls();
+    if (open.length > 0) this.watchClosings();
+    const now = new Date();
+    // Side by side: a room whose message hangs holds back no other.
+    await Promise.all([
+      ...open
+        // Past its deadline it is closed, and its closing is settled elsewhere.
+        .filter(
+          ({ closesAt, showVoters }) =>
+            !showVoters && (closesAt === null || closesAt > now),
+        )
+        .map(({ id, eventId }) =>
+          this.publish(eventId, id, "hidden", mayStillSend),
+        ),
+      now.getTime() < this.closingsUntil &&
+        this.followClosings(now, mayStillSend),
+    ]);
   }
 
   /**
    * One message after each closing, a late vote or not. A whole beat after it, so
    * that a vote that came in time and is still being stored gets into it.
    */
-  private async followClosings(now: Date): Promise<void> {
+  private async followClosings(
+    now: Date,
+    mayStillSend: () => boolean,
+  ): Promise<void> {
     const closings = await this.repo.closedInHiddenEvents(
       new Date(now.getTime() - CLOSING_MS),
       new Date(now.getTime() - BEAT_MS),
     );
-    const followed = new Set<string>();
-    for (const { id, eventId, transitions } of closings) {
-      const closing = `${id}:${transitions}`;
-      if (
-        this.followed.has(closing) ||
-        (await this.publish(eventId, id, "hidden"))
-      )
-        followed.add(closing);
-    }
-    this.followed = followed;
+    if (!mayStillSend()) return;
+    const due = new Map(
+      closings.map((poll) => [`${poll.id}:${poll.transitions}`, poll]),
+    );
+    for (const closing of this.followed)
+      if (!due.delete(closing)) this.followed.delete(closing);
+    await Promise.all(
+      [...due].map(async ([closing, { id, eventId }]) => {
+        if (await this.publish(eventId, id, "hidden", mayStillSend))
+          this.followed.add(closing);
+      }),
+    );
   }
 
   /**
@@ -158,6 +200,7 @@ export class EventPollLiveResults implements OnModuleDestroy {
     eventId: string,
     pollId: string,
     whereNumberIs: "shown" | "hidden",
+    mayStillSend = () => true,
   ): Promise<boolean> {
     if (this.stopped) return false;
     try {
@@ -173,12 +216,14 @@ export class EventPollLiveResults implements OnModuleDestroy {
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
-      if (results)
+      if (results) {
+        if (!mayStillSend()) throw new Error("counted too late for its beat");
         await this.channel.publishPollResults(eventId, {
           type: "poll-results",
           pollId,
           results,
         });
+      }
       return true;
     } catch (err) {
       this.logger.warn(

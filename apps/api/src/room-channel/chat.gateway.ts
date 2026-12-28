@@ -57,7 +57,8 @@ export function resolveRoomChatConfig(env: ApiEnv): RoomChatConfig | null {
   };
 }
 
-const POLL_RESULTS_TIMEOUT_MS = 5_000;
+/** How long one publication of poll results may take. */
+export const POLL_RESULTS_TIMEOUT_MS = 5_000;
 
 /** base64url of a UTF-8 string / buffer, no padding (JWT segment encoding). */
 function base64url(input: string): string {

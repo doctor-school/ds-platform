@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Logger } from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
 import type { CentrifugoChatGateway } from "../room-channel/chat.gateway.js";
 import { EventPollLiveResults } from "./event-poll-live-results.js";
@@ -54,6 +55,7 @@ describe("052 the beat of live results", () => {
 
   afterEach(() => {
     live.onModuleDestroy();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -65,18 +67,65 @@ describe("052 the beat of live results", () => {
     expect(sent()).toEqual(["a", "a", "a"]);
   });
 
-  it("052 EARS-9: a beat that outlasts the pause is never joined by another, and the rhythm goes on after it", async () => {
+  /** An answer that comes only when the test lets it. */
+  function held<T>() {
+    let release!: (value: T) => void;
+    const answer = new Promise<T>((resolve) => (release = resolve));
+    return { answer, release };
+  }
+
+  it("052 EARS-9: a beat that outlasts the pause is not joined by another, and the rhythm goes on after it", async () => {
     openPolls.mockResolvedValue([open("a")]);
-    let arrive!: () => void;
-    publishPollResults.mockReturnValueOnce(
-      new Promise((resolve) => (arrive = resolve)),
-    );
+    const { answer, release } = held<void>();
+    publishPollResults.mockReturnValueOnce(answer);
     live.start();
-    await vi.advanceTimersByTimeAsync(2 * BEAT_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(BEAT_MS + 1_000);
     expect(openPolls).toHaveBeenCalledTimes(1);
-    arrive();
+    release();
     await vi.advanceTimersByTimeAsync(BEAT_MS);
     expect(sent()).toEqual(["a", "a"]);
+  });
+
+  it("052 EARS-9: a read that never ends is logged and costs the rooms one more beat at most; ending late, it sends nothing", async () => {
+    const logged = vi.spyOn(Logger.prototype, "warn").mockReturnValue();
+    openPolls.mockResolvedValue([open("a")]);
+    const { answer, release } =
+      held<Awaited<ReturnType<EventPollsRepository["openPolls"]>>>();
+    openPolls.mockReturnValueOnce(answer);
+    live.start();
+    await vi.advanceTimersByTimeAsync(2 * BEAT_MS - 1);
+    expect(sent()).toEqual([]);
+    expect(logged).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent()).toEqual(["a"]);
+    release([open("late")]);
+    await vi.advanceTimersByTimeAsync(BEAT_MS);
+    expect(sent()).toEqual(["a", "a"]);
+  });
+
+  it("052 EARS-9: a publication that never ends is logged and holds back neither the other rooms nor the beats after the next", async () => {
+    const logged = vi.spyOn(Logger.prototype, "warn").mockReturnValue();
+    openPolls.mockResolvedValue([open("a"), open("b")]);
+    publishPollResults.mockReturnValueOnce(held<void>().answer);
+    live.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent()).toEqual(["a", "b"]);
+    await vi.advanceTimersByTimeAsync(2 * BEAT_MS);
+    expect(logged).toHaveBeenCalledOnce();
+    expect(sent()).toEqual(["a", "b", "a", "b"]);
+  });
+
+  it("052 EARS-9: a publication starts only while it can end before the next beat may begin", async () => {
+    const logged = vi.spyOn(Logger.prototype, "warn").mockReturnValue();
+    const { answer, release } =
+      held<Awaited<ReturnType<EventPollsRepository["openPolls"]>>>();
+    openPolls.mockReturnValueOnce(answer);
+    live.start();
+    await vi.advanceTimersByTimeAsync(BEAT_MS - 500);
+    release([open("a")]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent()).toEqual([]);
+    expect(logged).toHaveBeenCalledOnce();
   });
 
   it("052 EARS-9: a failed read and a failed publication stop neither the rhythm nor the other rooms", async () => {

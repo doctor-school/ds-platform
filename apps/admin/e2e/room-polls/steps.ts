@@ -497,9 +497,12 @@ Then(
     const at = resultsMessages(scene).map(({ asOf }) => Date.parse(asOf));
     expect(at.length).toBeGreaterThan(1);
     for (let n = 1; n < at.length; n += 1) {
+      const gap = at[n]! - at[n - 1]!;
+      // One beat may be missed: the next one brings the results.
+      const beats = Math.round(gap / 5_000);
+      expect([1, 2]).toContain(beats);
       // `asOf` is the time of the count, which a busy stand reaches later.
-      expect(at[n]! - at[n - 1]!).toBeGreaterThan(3_500);
-      expect(at[n]! - at[n - 1]!).toBeLessThan(6_500);
+      expect(Math.abs(gap - beats * 5_000)).toBeLessThan(1_500);
     }
   },
 );

@@ -60,7 +60,8 @@ events → event-polls and room → event-polls, never back: this module reads t
      votes.** A beat every 5 seconds sends the results of every open poll, and once
      more those of a closed one, 5 to 10 seconds after its closing was recorded, late
      vote or not. `listenApiServer` starts the beat; it finds the polls in the
-     database each time and keeps only which closings it has followed.
+     database each time and keeps only which closings it has followed. A beat that
+     hangs is given up, logged, and never publishes beside the next one.
 10. **A heartbeat never fails because of a poll**: the version is `null` when it cannot
     be read. A beat that meets an expired poll settles it.
 11. **`ROOM_POLLS_ENABLED`** stops only the opening. The pull request with the

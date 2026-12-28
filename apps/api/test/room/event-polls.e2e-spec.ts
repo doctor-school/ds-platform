@@ -6,6 +6,7 @@ import {
   CurrentEventPollSchema,
   type EventPollAdmin,
   EventPollAdminSchema,
+  type EventPollResults,
   type EventPollVoteAck,
   EventPollVoteAckSchema,
   EventPollVoteRefusalSchema,
@@ -946,181 +947,167 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const BEAT_MS = 5_000;
       /** How far from its beat a message may come on a busy machine. */
       const LATE_MS = 900;
-      const processes: EventPollLiveResults[] = [];
+      const CASES = [
+        // Open all the time, with that many votes.
+        "none",
+        "one",
+        "several",
+        "shown",
+        // Closed: how.
+        "byStaff",
+        "punctual",
+        "late",
+        "lapsed",
+        "ended",
+        "betweenProcesses",
+        "switched",
+      ] as const;
+      type Case = (typeof CASES)[number];
+      let got: Record<Case, { ms: number; results: EventPollResults }[]>;
+      /** When the vote after the switch to «shown» was sent. */
+      let votedWhereShown: number;
 
       /** An API process that starts now, beside the one that takes the requests. */
-      function startProcess() {
+      function startProcess(): EventPollLiveResults {
         const live = new EventPollLiveResults(
           h.app.get(DRIZZLE_DB),
           app(EventPollsRepository),
           app(CentrifugoChatGateway),
         );
-        processes.push(live);
-        const startedAt = performance.now();
         live.start();
-        return {
-          stop: () => live.onModuleDestroy(),
-          /** Wait until `ms` after the start. */
-          until: (ms: number) =>
-            sleep(Math.max(0, startedAt + ms - performance.now())),
-          /** On which beats the event got its messages; the start is beat 0. */
-          beats: (eventId: string) =>
-            messages(eventId).map(({ at }) => {
-              const beat = Math.floor((at - startedAt) / BEAT_MS);
-              expect(at - startedAt - beat * BEAT_MS).toBeLessThan(LATE_MS);
-              return beat;
-            }),
-        };
+        return live;
       }
 
-      afterEach(() => {
-        for (const live of processes.splice(0)) live.onModuleDestroy();
+      // One period of real time for all cases, each in an event of its own.
+      beforeAll(async () => {
+        const events = {} as Record<Case, string>;
+        const polls = {} as Record<Case, EventPollAdmin>;
+        for (const name of CASES) {
+          events[name] = await room({ showCount: name === "shown" });
+          const limited = ["punctual", "late", "lapsed"].includes(name);
+          polls[name] = await h.opened(events[name], {}, limited ? 3 : null);
+        }
+        const cast = (name: Case, viewer: Viewer, i: number) =>
+          h.vote(events[name], polls[name].id, viewer, [
+            option(polls[name], i),
+          ]);
+        const votes = async (...vote: Parameters<typeof cast>) => {
+          accepted(await cast(...vote));
+        };
+        // Nothing has met this deadline yet, and the viewers have no open poll.
+        await h.moveDeadline(polls.lapsed.id, new Date(Date.now() - 120_000));
+        await votes("ended", anna, 0);
+
+        const before = startProcess();
+        await sleep(1_000);
+        before.onModuleDestroy();
+        await h.closePoll(events.betweenProcesses, polls.betweenProcesses.id);
+
+        h.resultsPublications.length = 0;
+        const startedAt = performance.now();
+        const live = startProcess();
+        const until = (ms: number) =>
+          sleep(Math.max(0, startedAt + ms - performance.now()));
+        try {
+          await until(1_000);
+          await h.closePoll(events.byStaff, polls.byStaff.id);
+          await h.moveDeadline(polls.punctual.id, new Date());
+          await read(events.punctual);
+          await read(events.lapsed);
+          expect((await h.endEvent(events.ended)).statusCode).toBeLessThan(300);
+          const [late] = await h.queued(
+            polls.late.id,
+            [() => cast("late", anna, 2)],
+            (gate) =>
+              gate.query(
+                `UPDATE event_polls SET state = 'closed', closed_by = 'deadline',
+                        transitions = transitions + 1, closes_at = $2,
+                        closed_at = $2, updated_at = $2
+                  WHERE id = $1`,
+                [polls.late.id, new Date()],
+              ),
+          );
+          accepted(late!);
+          await votes("several", anna, 0);
+          await votes("switched", anna, 0);
+          await until(2_600);
+          await votes("several", boris, 1);
+          await votes("one", anna, 0);
+
+          await until(6_300);
+          await votes("several", clara, 1);
+          await h.showCount(events.switched, true);
+          votedWhereShown = performance.now() - startedAt;
+          await votes("switched", boris, 0);
+
+          await until(11_000);
+          await h.showCount(events.switched, false);
+          await votes("switched", clara, 1);
+          await until(16_000);
+        } finally {
+          live.onModuleDestroy();
+        }
+        const sentTo = (eventId: string) =>
+          h.resultsPublications
+            .filter((p) => p.channel === `room:event:${eventId}`)
+            .map((p) => {
+              expect(p.skip_history).toBe(true);
+              return { ms: p.at - startedAt, results: p.data.results };
+            });
+        got = Object.fromEntries(
+          CASES.map((name) => [name, sentTo(events[name])]),
+        ) as typeof got;
+      }, 60_000);
+
+      /** On which beats the event got its messages; the start is beat 0. */
+      const beats = (name: Case, messages = got[name]) =>
+        messages.map(({ ms }) => {
+          const beat = Math.floor(ms / BEAT_MS);
+          expect(ms - beat * BEAT_MS).toBeLessThan(LATE_MS);
+          return beat;
+        });
+      const shownBy = (name: Case) => got[name].map((m) => percents(m.results));
+      const voters = (name: Case) => got[name].map((m) => m.results.voters);
+
+      it("052 EARS-9: no vote, one vote and several votes give the same messages at the same times", () => {
+        for (const name of ["none", "one", "several"] as const) {
+          expect(beats(name)).toEqual([0, 1, 2, 3]);
+          expect(voters(name)).toEqual([null, null, null, null]);
+        }
+        expect(shownBy("none")).toEqual([[], [], [], []]);
+        const one = [100, 0, 0];
+        expect(shownBy("one")).toEqual([[], one, one, one]);
+        const all = [33, 67, 0];
+        expect(shownBy("several")).toEqual([[], [50, 50, 0], all, all]);
+        // Nobody voted where the number is shown, so nothing was sent there.
+        expect(got.shown).toEqual([]);
       });
 
-      const hiddenRoom = () => room({ showCount: false });
-      const messages = (eventId: string) =>
-        h.resultsPublications.filter(
-          (p) => p.channel === `room:event:${eventId}`,
-        );
-      const shownBy = (eventId: string) =>
-        messages(eventId).map((p) => percents(p.data.results));
+      it("052 EARS-9: one message follows every closing, a late vote or not, however late the deadline was settled", () => {
+        for (const name of ["byStaff", "punctual", "late"] as const)
+          expect(beats(name)).toEqual([0, 2]);
+        expect(beats("lapsed")).toEqual([2]);
+        expect(shownBy("late")).toEqual([[], [0, 0, 100]]);
+        expect(shownBy("punctual")).toEqual([[], []]);
+      });
 
-      it("052 EARS-9: no vote, one vote and several votes give the same messages at the same times, from the start of a process with the polls already open", async () => {
-        const [none, one, several, shown] = [
-          await hiddenRoom(),
-          await hiddenRoom(),
-          await hiddenRoom(),
-          await room(),
-        ];
-        const polls = new Map<string, EventPollAdmin>();
-        for (const eventId of [none, one, several, shown])
-          polls.set(eventId, await h.opened(eventId));
-        const voteIn = async (eventId: string, viewer: Viewer, i: number) => {
-          const poll = polls.get(eventId)!;
-          accepted(await h.vote(eventId, poll.id, viewer, [option(poll, i)]));
-        };
+      it("052 EARS-9: no message follows the end of the event", () => {
+        expect(beats("ended")).toEqual([0]);
+      });
 
-        const { until, beats } = startProcess();
-        await until(1_200);
-        await voteIn(several, anna, 0);
-        await until(2_600);
-        await voteIn(several, boris, 1);
-        await voteIn(one, anna, 0);
-        await until(6_300);
-        await voteIn(several, clara, 1);
-        await until(11_500);
+      it("052 EARS-9: a switch of the setting during an open poll changes the way of sending with the next message, in both directions", () => {
+        expect(voters("switched")).toEqual([null, null, 2, null]);
+        const [first, second, afterVote, last] = got.switched;
+        expect(beats("switched", [first!, second!, last!])).toEqual([0, 1, 3]);
+        expect(afterVote!.ms).toBeGreaterThan(votedWhereShown);
+        expect(afterVote!.ms - votedWhereShown).toBeLessThan(LATE_MS);
+        expect(shownBy("switched").at(-1)).toEqual([67, 33, 0]);
+      });
 
-        for (const eventId of [none, one, several])
-          expect(beats(eventId)).toEqual([0, 1, 2]);
-        expect(shownBy(none)).toEqual([[], [], []]);
-        expect(shownBy(one)).toEqual([[], [100, 0, 0], [100, 0, 0]]);
-        expect(shownBy(several)).toEqual([[], [50, 50, 0], [33, 67, 0]]);
-        for (const { data, skip_history } of h.resultsPublications) {
-          expect(data.results.voters).toBeNull();
-          expect(skip_history).toBe(true);
-        }
-        // Nobody voted where the number is shown, so nothing was sent there.
-        expect(messages(shown)).toEqual([]);
-      }, 30_000);
-
-      it("052 EARS-9: one message follows every closing, a late vote or not, however late the deadline was settled; none follows the end of the event", async () => {
-        const [byStaff, punctual, late, lapsed, ended] = [
-          await hiddenRoom(),
-          await hiddenRoom(),
-          await hiddenRoom(),
-          await hiddenRoom(),
-          await hiddenRoom(),
-        ];
-        const [staffPoll, punctualPoll, latePoll, lapsedPoll, endedPoll] = [
-          await h.opened(byStaff),
-          await h.opened(punctual, {}, 3),
-          await h.opened(late, {}, 3),
-          await h.opened(lapsed, {}, 3),
-          await h.opened(ended),
-        ];
-        // Nothing has met this deadline yet: no poll is open for the viewers.
-        await h.moveDeadline(lapsedPoll.id, new Date(Date.now() - 120_000));
-        accepted(
-          await h.vote(ended, endedPoll.id, anna, [option(endedPoll, 0)]),
-        );
-
-        const { until, beats } = startProcess();
-        await until(1_000);
-        expect((await h.closePoll(byStaff, staffPoll.id)).statusCode).toBe(200);
-        await h.moveDeadline(punctualPoll.id, new Date());
-        await read(punctual);
-        await read(lapsed);
-        expect((await h.endEvent(ended)).statusCode).toBeLessThan(300);
-        const [vote] = await h.queued(
-          latePoll.id,
-          [() => h.vote(late, latePoll.id, anna, [option(latePoll, 2)])],
-          (gate) =>
-            gate.query(
-              `UPDATE event_polls SET state = 'closed', closed_by = 'deadline',
-                      transitions = transitions + 1, closes_at = $2,
-                      closed_at = $2, updated_at = $2
-                WHERE id = $1`,
-              [latePoll.id, new Date()],
-            ),
-        );
-        accepted(vote!);
-        await until(4_000);
-        for (const eventId of [byStaff, punctual, late, ended])
-          expect(beats(eventId)).toEqual([0]);
-        expect(messages(lapsed)).toEqual([]);
-
-        await until(16_000);
-        for (const eventId of [byStaff, punctual, late])
-          expect(beats(eventId)).toEqual([0, 2]);
-        expect(beats(lapsed)).toEqual([2]);
-        expect(beats(ended)).toEqual([0]);
-        expect(shownBy(late)).toEqual([[], [0, 0, 100]]);
-        expect(shownBy(punctual)).toEqual([[], []]);
-      }, 40_000);
-
-      it("052 EARS-9: a switch of the setting during an open poll changes the way of sending with the next message, in both directions", async () => {
-        const eventId = await hiddenRoom();
-        const poll = await h.opened(eventId);
-        const { until, beats } = startProcess();
-        const voters = () =>
-          messages(eventId).map((p) => p.data.results.voters);
-        await until(1_000);
-        accepted(await h.vote(eventId, poll.id, anna, [option(poll, 0)]));
-        await until(6_000);
-        expect(beats(eventId)).toEqual([0, 1]);
-        expect(voters()).toEqual([null, null]);
-
-        await h.showCount(eventId, true);
-        accepted(await h.vote(eventId, poll.id, boris, [option(poll, 0)]));
-        await until(7_000);
-        expect(voters()).toEqual([null, null, 2]);
-        // The next beat is not for this event.
-        await until(11_000);
-        expect(messages(eventId)).toHaveLength(3);
-
-        await h.showCount(eventId, false);
-        accepted(await h.vote(eventId, poll.id, clara, [option(poll, 1)]));
-        await until(13_500);
-        expect(messages(eventId)).toHaveLength(3);
-        await until(16_000);
-        expect(voters()).toEqual([null, null, 2, null]);
-        expect(shownBy(eventId).at(-1)).toEqual([67, 33, 0]);
-      }, 40_000);
-
-      it("052 EARS-9: a process that starts after another one stopped goes on with the open poll and with a closing not yet followed", async () => {
-        const [open, closed] = [await hiddenRoom(), await hiddenRoom()];
-        await h.opened(open);
-        const poll = await h.opened(closed);
-        const first = startProcess();
-        await first.until(1_000);
-        first.stop();
-        await h.closePoll(closed, poll.id);
-        h.resultsPublications.length = 0;
-        const second = startProcess();
-        await second.until(11_000);
-        expect(second.beats(open)).toEqual([0, 1, 2]);
-        expect(second.beats(closed)).toHaveLength(1);
-      }, 30_000);
+      it("052 EARS-9: a process that starts after another one stopped goes on at once with the open polls and follows a closing between the two", () => {
+        expect(beats("none")[0]).toBe(0);
+        expect(beats("betweenProcesses")).toHaveLength(1);
+      });
     });
 
     describe("the version in the heartbeat", () => {

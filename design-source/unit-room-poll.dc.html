@@ -81,12 +81,12 @@
   </div>
 </section>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":340,"height":640},"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"state":{"editor":"enum","options":["открыт","отправляется","не подтверждён","голос принят","другой ответ отклонён","закрыт, голосовал","закрыт, не голосовал","закрыт, голос не принят","закрыт, ответов нет","открыт снова"],"default":"открыт"},"size":{"editor":"enum","options":["4 коротких","10 длинных"],"default":"4 коротких"},"kind":{"editor":"enum","options":["один ответ","несколько ответов"],"default":"один ответ"},"time":{"editor":"enum","options":["3 минуты","без ограничения"],"default":"3 минуты"},"voters":{"editor":"enum","options":["показано","скрыто"],"default":"показано"},"saved":{"editor":null},"onPhase":{"editor":null}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":340,"height":640},"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"state":{"editor":"enum","options":["открыт","отправляется","не подтверждён","голос принят","другой ответ отклонён","закрыт, голосовал","закрыт, не голосовал","закрыт, голос не подтверждён","закрыт, голос не принят","закрыт, ответов нет","открыт снова"],"default":"открыт"},"size":{"editor":"enum","options":["4 коротких","10 длинных"],"default":"4 коротких"},"kind":{"editor":"enum","options":["один ответ","несколько ответов"],"default":"один ответ"},"time":{"editor":"enum","options":["3 минуты","без ограничения"],"default":"3 минуты"},"voters":{"editor":"enum","options":["показано","скрыто"],"default":"показано"},"saved":{"editor":null},"onPhase":{"editor":null}}'>
 class Component extends DCLogic {
   // ответ помнит комната: блок уходит с экрана вместе со своей вкладкой
   state = {
     sel: this.props.saved?.sel ?? null,
-    phase: this.props.saved?.phase === 'отправляется' ? 'голос принят' : (this.props.saved?.phase ?? null)
+    phase: { 'отправляется': 'голос принят', 'закрыт, отправляется': 'закрыт, голосовал' }[this.props.saved?.phase] ?? this.props.saved?.phase ?? null
   };
   componentDidUpdate(prev) {
     if (prev.state !== this.props.state || prev.kind !== this.props.kind || prev.size !== this.props.size) {
@@ -118,14 +118,16 @@ class Component extends DCLogic {
     ];
     const rows = long ? long10 : short4;
     const mineDefault = multiple ? [0, 2] : [1];
-    const needsSel = ['отправляется', 'не подтверждён'].includes(st);
+    const unsure = ['не подтверждён', 'закрыт, голос не подтверждён'].includes(st);
+    const sending = ['отправляется', 'закрыт, отправляется'].includes(st);
+    const needsSel = sending || unsure;
     const sel = this.state.sel ?? (needsSel ? mineDefault : []);
     const own = this.state.sel && this.state.sel.length ? this.state.sel : mineDefault;
     const closed = st.startsWith('закрыт');
     const empty = st === 'закрыт, ответов нет';
     const voted = ['голос принят', 'другой ответ отклонён', 'закрыт, голосовал'].includes(st);
-    const showForm = ['открыт', 'отправляется', 'не подтверждён'].includes(st);
-    const showResults = voted || (closed && !empty);
+    const showForm = st === 'открыт' || needsSel;
+    const showResults = voted || (closed && !empty && !needsSel);
     const pick = (i) => () => this.setState((s) => {
       const cur = s.sel ?? [];
       return { sel: multiple ? (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]) : [i] };
@@ -134,8 +136,8 @@ class Component extends DCLogic {
     const send = () => {
       if (!sel.length) return;
       this.setState({ sel });
-      phase('отправляется');
-      this.timer = setTimeout(() => phase('голос принят'), 900);
+      phase(closed ? 'закрыт, отправляется' : 'отправляется');
+      this.timer = setTimeout(() => phase(closed ? 'закрыт, голосовал' : 'голос принят'), 900);
     };
     const votersOn = (p.voters ?? 'показано') === 'показано';
     const count = votersOn && showResults ? 'Проголосовали 143 человека' : '';
@@ -145,7 +147,7 @@ class Component extends DCLogic {
       'другой ответ отклонён': ['info', 'Вы уже голосовали в этом опросе. Засчитан первый ответ.'],
       'закрыт, голос не принят': ['danger', 'Опрос закрыт, голос не принят.']
     };
-    const alert = alerts[st];
+    const alert = alerts[unsure ? 'не подтверждён' : st];
     const lead = st === 'голос принят' || st === 'закрыт, голосовал' ? 'Голос принят' : (empty ? 'Ответов нет' : (st === 'закрыт, не голосовал' ? 'Вы не голосовали' : ''));
     const note = showForm ? 'После отправки ответ изменить нельзя.' : (st === 'открыт снова' ? 'Результаты появятся после вашего голоса или когда опрос закроют.' : (showResults ? share : ''));
     return {
@@ -166,8 +168,8 @@ class Component extends DCLogic {
       }),
       hasAlert: !!alert, alertVariant: alert ? alert[0] : 'info', alertText: alert ? alert[1] : '',
       hasButton: showForm, send,
-      buttonText: st === 'отправляется' ? 'Отправляем…' : (st === 'не подтверждён' ? 'Повторить' : 'Проголосовать'),
-      buttonOff: st === 'отправляется' || !sel.length,
+      buttonText: sending ? 'Отправляем…' : (unsure ? 'Повторить' : 'Проголосовать'),
+      buttonOff: sending || !sel.length,
       hasSummary: !!(lead || count), leadText: lead, count, note, hasNote: !!note
     };
   }

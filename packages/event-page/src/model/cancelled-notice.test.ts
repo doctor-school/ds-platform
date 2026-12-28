@@ -39,26 +39,28 @@ const CANCELLED: EventPageView = {
       title: "PRP при гонартрозе",
       // 2 октября 2026, 19:00 МСК (a Friday).
       startsAt: "2026-10-02T16:00:00.000Z",
+      format: "offline",
     },
   },
   links: { speakerPages: [] },
 };
 
 describe("020 EARS-30 cancelledNotice — the cancelled render's facts", () => {
-  it("EARS-30: when the event is cancelled, the notice states that it will not take place, in МСК, with the struck start", () => {
+  it("EARS-30: when the event is cancelled, the notice states that it will not take place, with the words around the page's time island", () => {
     const notice = cancelledNotice(CANCELLED, "/events");
     expect(notice).not.toBeNull();
     expect(notice?.stateLabel).toBe("Отменено");
-    // The plate's time and date are the page's viewer-zone island; the notice
-    // carries only the sub-line's words around them.
+    // Every time is the page's viewer-zone island (#4560); the notice carries
+    // only the words around it.
     expect(notice?.scheduled).toEqual({
       desktop: "было назначено на",
       mobile: "было на",
     });
     expect(notice?.title).toBe("Событие отменено");
-    expect(notice?.body).toBe(
-      "Оно не состоится 28 августа в 19:00 МСК. Всем, кто записался, мы отправили письмо.",
-    );
+    expect(notice?.body).toEqual({
+      before: "Оно не состоится",
+      after: ". Всем, кто записался, мы отправили письмо.",
+    });
   });
 
   it("EARS-30: when the operator gave a public text, the notice carries it under «Сообщение организаторов»", () => {
@@ -78,12 +80,12 @@ describe("020 EARS-30 cancelledNotice — the cancelled render's facts", () => {
     }
   });
 
-  it("EARS-30: when the read carries a public replacement, the «перенесено →» link stays on the host's event route with its title and start", () => {
+  it("EARS-30: when the read carries a public replacement, the «перенесено →» link stays on the host's event route with its title, start instant and own format", () => {
     expect(cancelledNotice(CANCELLED, "/webinars")?.replacement).toEqual({
       eyebrow: "Перенесено",
       href: "/webinars/prp-2026-10",
       title: "PRP при гонартрозе",
-      start: "2 октября, пятница, 19:00 МСК",
+      moment: { startsAt: "2026-10-02T16:00:00.000Z", format: "offline" },
     });
     expect(cancelledNotice(CANCELLED, "/events")?.replacement?.href).toBe(
       "/events/prp-2026-10",

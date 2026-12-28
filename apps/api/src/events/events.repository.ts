@@ -281,7 +281,7 @@ const ACADEMY_AUDIENCE = eq(events.audience, "experts");
 export interface EventListingWindow {
   fromInstant: Date | null;
   toInstant: Date;
-  /** The window holds today: every running эфир is in it (004 EARS-9, {@link eventStartsInRange}). */
+  /** The window holds today: every current эфир is in it ({@link eventStartsInRange}). */
   running: boolean;
 }
 
@@ -319,7 +319,10 @@ function listingWhere(
       ? stillToComeWhere(tense.now)
       : [listedStateWhere(PAST_BROADCAST_STATES)]),
   ];
-  if (window !== undefined) where.push(...eventStartsInRange(window));
+  if (window !== undefined) {
+    const now = tense.timeframe === "upcoming" ? tense.now : null;
+    where.push(...eventStartsInRange(window, now));
+  }
   return where;
 }
 

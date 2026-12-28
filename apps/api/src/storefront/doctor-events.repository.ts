@@ -131,8 +131,8 @@ export interface DoctorFeedFilters {
   fromInstant: Date | null;
   toInstant: Date | null;
   /**
-   * 004 EARS-9 (#3639) — the horizon holds today, so every running (`live`)
-   * эфир is in it whatever day it started ({@link eventStartsInRange}).
+   * The horizon holds today, so every current эфир is in it whatever day it
+   * started ({@link eventStartsInRange}, read at `upcomingAt`).
    */
   running: boolean;
   /** 012 event-kind dictionary SLUGS of the `kind` facet — matched on `events.kind_id`. */
@@ -169,7 +169,7 @@ export class DoctorEventsRepository {
       // cancelled from `published` in its slot; the live and past sets do not.
       listedStateWhere(filters.states, filters.upcomingAt),
     ];
-    where.push(...eventStartsInRange(filters));
+    where.push(...eventStartsInRange(filters, filters.upcomingAt));
 
     // `specialty=all` drops the restriction entirely rather than passing every
     // id, so an event with no managed row is still readable on that view.

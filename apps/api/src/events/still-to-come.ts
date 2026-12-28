@@ -24,6 +24,11 @@ import { listedStateWhere } from "./listed-cancelled.js";
  */
 export const AIR_WINDOW_MS = 6 * 60 * 60 * 1000;
 
+/** The earliest start still inside the air window at `now`. */
+export function airWindowStart(now: Date): Date {
+  return new Date(now.getTime() - AIR_WINDOW_MS);
+}
+
 /**
  * The ONE «still to come» predicate of the Academy «Будущие» read at `now`
  * (004 EARS-7 + EARS-21): a `published`/`live` event at or after the air-window
@@ -34,7 +39,7 @@ export const AIR_WINDOW_MS = 6 * 60 * 60 * 1000;
 export function stillToComeWhere(now: Date): SQL[] {
   return [
     listedStateWhere(UPCOMING_BROADCAST_STATES, now),
-    gte(events.startsAt, new Date(now.getTime() - AIR_WINDOW_MS)),
+    gte(events.startsAt, airWindowStart(now)),
   ];
 }
 

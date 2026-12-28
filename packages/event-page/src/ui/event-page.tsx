@@ -363,6 +363,15 @@ export async function EventPage({
               notice={cancelled}
               timeLabel={<ViewerZoneTime moment={moment} part="time" />}
               dateLabel={<ViewerZoneTime moment={moment} part="date" />}
+              startLabel={<ViewerZoneTime moment={moment} part="dateAtTime" />}
+              replacementStartLabel={
+                cancelled.replacement ? (
+                  <ViewerZoneTime
+                    moment={cancelled.replacement.moment}
+                    part="fullStart"
+                  />
+                ) : null
+              }
               pinned
             />
           ) : cta ? (

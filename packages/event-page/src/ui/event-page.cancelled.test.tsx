@@ -86,6 +86,7 @@ const CANCELLED: EventPageView = {
       slug: "prp-2026-10",
       title: "PRP при гонартрозе — новая дата",
       startsAt: "2026-10-02T16:00:00.000Z",
+      format: "online",
     },
   },
   links: { speakerPages: [] },
@@ -177,20 +178,86 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     expect(screen.queryByTestId("event-cancelled-replacement")).toBeNull();
   });
 
-  it("EARS-30: the plate's struck time and date read in the viewer's zone like the hero, while the sentence and the replacement start stay explicit МСК", async () => {
-    viewerZone.current = "Asia/Yekaterinburg";
-    await mount(ACADEMY, CANCELLED);
+  // 22:00 МСК on 28 August (a Friday) is 02:00 of 29 August in GMT+7, so the
+  // date and the weekday change with the zone, not only the hour.
+  const LATE = "2026-08-28T19:00:00.000Z";
+  const LATE_REPLACEMENT = "2026-10-02T19:00:00.000Z";
+  const lateView = (
+    format: EventPageView["format"],
+    replacementFormat: EventPageView["format"],
+  ): EventPageView => ({
+    ...CANCELLED,
+    startsAt: LATE,
+    format,
+    cancellation: {
+      publicText: null,
+      replacement: {
+        slug: "prp-2026-10",
+        title: "PRP при гонартрозе — новая дата",
+        startsAt: LATE_REPLACEMENT,
+        format: replacementFormat,
+      },
+    },
+  });
+
+  it.each(["online", "hybrid"] as const)(
+    "EARS-30: a cancelled %s event states every time in the viewer's zone — the hero, the plate, the sentence and the replacement start (#4560)",
+    async (format) => {
+      viewerZone.current = "Asia/Krasnoyarsk";
+      for (const host of [ACADEMY, DOCTOR]) {
+        await mount(host, lateView(format, format));
+        expect(screen.getByTestId("event-page-hero")).toHaveTextContent(
+          "29 августа, 02:00 (GMT+7)",
+        );
+        const card = screen.getByTestId("event-cancelled-card");
+        expect(
+          within(card).getByTestId("event-cancelled-time-value"),
+        ).toHaveTextContent(/^02:00$/u);
+        expect(
+          within(card).getByTestId("event-cancelled-scheduled-desktop"),
+        ).toHaveTextContent(/^было назначено на 29 августа$/u);
+        expect(card).toHaveTextContent(
+          "Оно не состоится 29 августа в 02:00 GMT+7. Всем, кто записался, мы отправили письмо.",
+        );
+        expect(
+          within(card).getByTestId("event-cancelled-replacement"),
+        ).toHaveTextContent("3 октября, суббота, 02:00 GMT+7");
+        expect(document.body.textContent).not.toContain("МСК");
+        cleanup();
+      }
+    },
+  );
+
+  it("EARS-30: a cancelled offline event states every time in МСК for every viewer (#4560)", async () => {
+    viewerZone.current = "Asia/Krasnoyarsk";
+    await mount(ACADEMY, lateView("offline", "offline"));
     expect(screen.getByTestId("event-page-hero")).toHaveTextContent(
-      "28 августа, 21:00 (GMT+5)",
+      "28 августа, 22:00 (МСК)",
     );
-    const plate = screen.getByTestId("event-cancelled-time");
-    expect(
-      within(plate).getByTestId("event-cancelled-time-value"),
-    ).toHaveTextContent(/^21:00$/u);
     const card = screen.getByTestId("event-cancelled-card");
-    expect(card).toHaveTextContent("Оно не состоится 28 августа в 19:00 МСК.");
+    expect(
+      within(card).getByTestId("event-cancelled-time-value"),
+    ).toHaveTextContent(/^22:00$/u);
+    expect(card).toHaveTextContent("Оно не состоится 28 августа в 22:00 МСК.");
+    expect(
+      within(card).getByTestId("event-cancelled-replacement"),
+    ).toHaveTextContent("2 октября, пятница, 22:00 МСК");
+    expect(document.body.textContent).not.toContain("GMT");
+  });
+
+  it("EARS-30: the replacement start follows the replacement's own format, not the cancelled event's (#4560)", async () => {
+    viewerZone.current = "Asia/Krasnoyarsk";
+    await mount(ACADEMY, lateView("online", "offline"));
+    expect(screen.getByTestId("event-cancelled-card")).toHaveTextContent(
+      "Оно не состоится 29 августа в 02:00 GMT+7.",
+    );
     expect(screen.getByTestId("event-cancelled-replacement")).toHaveTextContent(
-      "2 октября, пятница, 19:00 МСК",
+      "2 октября, пятница, 22:00 МСК",
+    );
+    cleanup();
+    await mount(ACADEMY, lateView("offline", "online"));
+    expect(screen.getByTestId("event-cancelled-replacement")).toHaveTextContent(
+      "3 октября, суббота, 02:00 GMT+7",
     );
   });
 

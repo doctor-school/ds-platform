@@ -126,11 +126,12 @@ function reachBeyond(
 }
 
 /**
- * 004 EARS-9 (#3639) — whether the МСК days `[from, to)` hold `today`: a
- * «Будущие» range that does holds every running (`live`) эфир, whatever day
+ * 004 EARS-7, EARS-9 (#4557, #3639) — whether the МСК days `[from, to)` hold
+ * `today`: a «Будущие» range that does holds every current эфир, whatever day
  * it started on; one that does not (a later `from`, the reach past a moving
- * edge) holds only the эфиры that start inside it, so a running эфир is listed
- * once and never counted again as lying beyond.
+ * edge) holds only the эфиры that start inside it, so a current эфир is listed
+ * once and never counted again as lying beyond. Which эфиры are current:
+ * {@link import("./event-horizon-where.js").eventStartsInRange}.
  */
 function holdsToday(from: string, to: string, today: string): boolean {
   return from <= today && today < to;
@@ -336,7 +337,7 @@ export function clampRequestedEdge(
 /**
  * The range a tense's read selects from a horizon: its half-open instants
  * ({@link eventHorizonInstants}) plus, on «Будущие», whether it holds today and
- * so every running эфир ({@link EventHorizonReach.running}, 004 EARS-9).
+ * so every current эфир ({@link EventHorizonReach.running}).
  */
 export function eventHorizonWindow(
   horizon: EventHorizon,
@@ -387,8 +388,8 @@ export function eventHorizonTenseReach(
  * 00:00 МСК to the end of the served years — the upcoming arm of
  * {@link eventHorizonTenseReach}. From today, it is what the default
  * «Будущие» feed can ever list (019 LD-9: the emptiness test of the
- * visitor's default scope). From today on it also holds every running эфир
- * (004 EARS-9).
+ * visitor's default scope). From today on it also holds every current эфир
+ * ({@link EventHorizonReach.running}).
  */
 export function eventHorizonUpcomingReach(
   from: string,
@@ -411,10 +412,11 @@ export interface EventHorizonReach {
   fromInstant: Date | null;
   toInstant: Date;
   /**
-   * 004 EARS-9 (#3639) — the range holds today, so a running (`live`) эфир
-   * that started before `fromInstant` (before today's МСК midnight) is in it
-   * too: only `ended` / `archived` drop a card from «Будущие». Always `false`
-   * on «Прошедшие» and on a range that does not hold today.
+   * The range holds today, so an эфир current now that started before
+   * `fromInstant` (before today's МСК midnight) is in it too: a `live` one
+   * (004 EARS-9, #3639) and a `published` one inside its air window (004
+   * EARS-7, #4557). Always `false` on «Прошедшие» and on a range that does not
+   * hold today.
    */
   running: boolean;
 }

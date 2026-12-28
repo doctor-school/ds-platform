@@ -21,6 +21,8 @@ export const PublicEventCancellationSchema = z
         slug: z.string(),
         title: z.string(),
         startsAt: z.iso.datetime({ offset: true }),
+        // The page states the start by 004 EARS-12, which depends on the format.
+        format: EventParticipationFormatSchema,
       })
       .strict()
       .nullable(),

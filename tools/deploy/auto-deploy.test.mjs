@@ -609,7 +609,10 @@ describe("decideAutoDeploy — the candidate's CI (#4761)", () => {
     assert.deepEqual([d.action, d.notify], ["hold", true]);
     assert.match(d.text, /отменён/);
     // A re-run would replace the newest commit's waiting run (#5127).
-    assert.match(d.text, /Main candidate.*ждёт.*не перезапускайте/);
+    assert.match(
+      d.text,
+      /Main candidate.*идёт или ждёт, ничего не перезапускайте.*если такого нет, перезапустите/,
+    );
     assert.match(d.text, /не ошибка кода/);
     assert.match(d.text, /перезапустите/);
     assert.doesNotMatch(d.text, /красный/);

@@ -3,7 +3,7 @@
 #
 # Built with the REPO ROOT as build context, in two places today:
 #   - GitHub Actions (`.github/workflows/runtime-images.yml`) builds every image once
-#     per `main` merge / PR head; a `main` build and a `stage-slot`-labelled internal
+#     per tested `main` commit / PR head; a `main` build and a `stage-slot`-labelled internal
 #     PR head push it to the container registry (infra/deploy/README.md → Container
 #     registry), its digest recorded in the run's `images-<sha>.json` artifact — any
 #     other PR builds and boots it from a tar only;

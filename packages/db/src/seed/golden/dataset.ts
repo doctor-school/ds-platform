@@ -227,6 +227,8 @@ export interface GoldenDataset {
   /** 024 EARS-23 (#4013) — the lesson ratings and the partner-step feedback. */
   learningLessonRatings: GoldenLearningVolume["learningLessonRatings"];
   learningFeedback: GoldenLearningVolume["learningFeedback"];
+  /** 023 EARS-18…EARS-20 (#4021) — the graduate reviews (`learning-reviews.ts`). */
+  learningReviews: GoldenLearningVolume["learningReviews"];
   /** #4172 — the golden doctors' attention-points accruals (`points-ledger.ts`). */
   pointsLedger: GoldenPointsLedger;
   /** 033 (#4030) — the admin «Заявки» queue and its team notes. */
@@ -1205,6 +1207,7 @@ function mergeGoldenLearning(
   | "learningSchoolInterests"
   | "learningLessonRatings"
   | "learningFeedback"
+  | "learningReviews"
 > {
   return {
     learningSchools: [...course.learningSchools, ...volume.learningSchools],
@@ -1235,6 +1238,7 @@ function mergeGoldenLearning(
     learningSchoolInterests: volume.learningSchoolInterests,
     learningLessonRatings: volume.learningLessonRatings,
     learningFeedback: volume.learningFeedback,
+    learningReviews: volume.learningReviews,
   };
 }
 

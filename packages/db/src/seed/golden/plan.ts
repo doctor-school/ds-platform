@@ -82,6 +82,7 @@ import {
   learningQuestions,
   learningRuleChanges,
   learningRuleLayers,
+  learningReviews,
   learningSchoolInterests,
   learningSchools,
   learningSteps,
@@ -268,6 +269,7 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   // 024 EARS-23 (#4013) — after the lessons, the steps and the doctors.
   "learning_lesson_ratings",
   "learning_feedback",
+  "learning_reviews",
   // #4172 — the doctors' 025 accruals: accounts, then each fact's posting keys
   // and journal row, then the postings that reference both.
   "points_accounts",
@@ -720,6 +722,15 @@ export function buildGoldenSeedPlan(
       learningFeedback,
       dataset.learningFeedback,
       ["id"],
+      { appendOnly: true },
+    ),
+    // 023 EARS-18 (#4021) — a review is its doctor's and the staff's decision
+    // once written: a re-run inserts what is missing.
+    step(
+      "learning_reviews",
+      learningReviews,
+      dataset.learningReviews,
+      ["personId", "courseId"],
       { appendOnly: true },
     ),
     // #4172 — the 025 ledger is append-only (triggers refuse UPDATE/DELETE):
@@ -1305,6 +1316,18 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
   check(
     "learning_feedback",
     dataset.learningFeedback,
+    "personId",
+    idSet(dataset.users),
+  );
+  check(
+    "learning_reviews",
+    dataset.learningReviews,
+    "courseId",
+    idSet(dataset.learningCourses),
+  );
+  check(
+    "learning_reviews",
+    dataset.learningReviews,
     "personId",
     idSet(dataset.users),
   );

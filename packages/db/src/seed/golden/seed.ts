@@ -48,6 +48,7 @@ import {
   writeGoldenMedia,
   type GoldenMediaStore,
 } from "./media.js";
+import { goldenReviewerCities } from "./learning-reviews.js";
 import { resolveGoldenNow } from "./now.js";
 import {
   buildGoldenSeedPlan,
@@ -126,6 +127,27 @@ export async function loadLearningPresetByName(
       { id: row.id, values: row.values as Record<string, unknown> },
     ]),
   );
+}
+
+/**
+ * #4021 — gives the golden reviewers a city from the settlement book, where the
+ * GAR loader has filled it: the golden seed never writes the book, and a review
+ * without a city is a state the screen shows. A profile that has a city keeps it.
+ */
+async function linkGoldenReviewerCities(tx: GoldenExecutor): Promise<void> {
+  const links = goldenReviewerCities();
+  await tx.execute(sql`
+    UPDATE users u SET settlement_id = book.id
+    FROM (VALUES ${sql.join(
+      links.map((l) => sql`(${l.personId}::uuid, ${l.city}::text)`),
+      sql`, `,
+    )}) AS link (person_id, city)
+    CROSS JOIN LATERAL (
+      SELECT id FROM settlements
+      WHERE title = link.city AND kind = 'г' AND retired_at IS NULL
+      ORDER BY fias_id LIMIT 1
+    ) book
+    WHERE u.id = link.person_id AND u.settlement_id IS NULL`);
 }
 
 /**
@@ -526,6 +548,7 @@ export async function seedGolden(
       await clearVolumeNamespace(tx, step);
       steps.push({ name: step.name, rows: await applyGoldenStep(tx, step) });
     }
+    await linkGoldenReviewerCities(tx);
     return {
       now: now.toISOString(),
       steps,

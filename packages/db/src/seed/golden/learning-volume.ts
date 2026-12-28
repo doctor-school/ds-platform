@@ -30,6 +30,10 @@ import {
   buildGoldenLearningSoonVolume,
   type GoldenLearningSoonVolume,
 } from "./learning-soon-volume.js";
+import {
+  buildGoldenLearningReviews,
+  type GoldenLearningReviews,
+} from "./learning-reviews.js";
 import type {
   learningCourses,
   learningFacts,
@@ -339,6 +343,8 @@ export interface GoldenLearningVolume {
   /** 024 EARS-23 (#4013) — the ratings and the partner-step feedback (`learning-feedback.ts`). */
   learningLessonRatings: GoldenLearningFeedback["learningLessonRatings"];
   learningFeedback: GoldenLearningFeedback["learningFeedback"];
+  /** 023 EARS-18…EARS-20 (#4021) — the graduate reviews (`learning-reviews.ts`). */
+  learningReviews: GoldenLearningReviews["learningReviews"];
 }
 
 /** Builds the volume schools and the golden doctor's facts; `created` is the dataset's creation instant. */
@@ -368,6 +374,7 @@ export function buildGoldenLearningVolume(
     learningSchoolInterests: [],
     learningLessonRatings: [],
     learningFeedback: [],
+    learningReviews: [],
   };
   const doctors = golden.workerPool.verifiedCardiologist;
   const factAt = (day: number) =>
@@ -623,5 +630,9 @@ export function buildGoldenLearningVolume(
   const soon = buildGoldenLearningSoonVolume(created);
   out.learningSchools.push(...soon.learningSchools);
   out.learningSchoolInterests.push(...soon.learningSchoolInterests);
+  // #4021 — the graduate reviews with the facts of the courses they are about.
+  const reviews = buildGoldenLearningReviews(created, ruleEditorSub);
+  out.learningFacts.push(...reviews.learningFacts);
+  out.learningReviews.push(...reviews.learningReviews);
   return out;
 }

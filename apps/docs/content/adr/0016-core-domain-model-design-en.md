@@ -284,7 +284,7 @@ One programme model serves both a broadcast and the congress:
 
 Each of the three, and each reference below, also has the retained-row lifecycle; `position` is unique among the active rows of one parent.
 
-A section's moderators (`programme_section_moderators`) and a talk's speakers (`programme_talk_speakers`) are ordered references: `id` · `section_id` / `talk_id` · `expert_id` (fk → §2.9, NULL) · `source_system` / `source_entity` / `source_id` · `source_name` · `position`. When no expert can be found, the row keeps the key of the source record, as `migration_crosswalk` spells it (§2.20), and the name to show; the four source fields are set together, and none holds an e-mail or a phone. A row has an expert, a source record or both. Once an expert is set, a reader gets the expert and never the source name, and an expert who is not public is left out.
+A section's moderators (`programme_section_moderators`) and a talk's speakers (`programme_talk_speakers`) are ordered references: `id` · `section_id` / `talk_id` · `expert_id` (fk → §2.9) · `position`. A moderator or a speaker is always an expert: a person the old data names without a speaker card is carried as a draft expert linked to their account (§2.10). A reader does not get an expert who is not public.
 
 **Programme files — `event_programme_files`.** `id` · `event_id` · `file_id` (fk → §2.21) · `title` (NULL) · `position`: an event may carry several programme files in order. A file is at most once in one event. The row is only the link and is deleted when the file leaves the event: a retained one would hold the file for ever (§2.21). Where one programme PDF is shown or uploaded, it is the first file; an upload replaces that file and leaves the others.
 
@@ -311,7 +311,7 @@ Four tables trace how old data entered the model and how its duplicates were dec
 | `source_modified_at`           | timestamptz | the record's last change in the source; a re-run compares against it                                                                   |
 | `first_run_at` / `last_run_at` | timestamptz | the run that wrote the row first, and the latest run that wrote it                                                                     |
 
-A re-run finds what it has already carried by `(source_system, source_entity, source_id)` and updates instead of inserting; support answers «where did this record come from» from the same row. Several source records may point at one DS row — that is how a merged person or expert keeps every old id. The crosswalk is the only place the old id of a carried record lives: no entity, `old_platform_people` (§2.1) included, carries an old-id column. The one exception is a moderator or a speaker of a programme with no expert yet (§2.18): their source record became no DS row, so the reference row itself holds its key.
+A re-run finds what it has already carried by `(source_system, source_entity, source_id)` and updates instead of inserting; support answers «where did this record come from» from the same row. Several source records may point at one DS row — that is how a merged person or expert keeps every old id. The crosswalk is the only place the old id of a carried record lives: no entity, `old_platform_people` (§2.1) included, carries an old-id column.
 
 **Merge log — `merge_log`.** Every merge of two DS rows of one entity — people (§2.1) and experts (§2.10) — is a row:
 

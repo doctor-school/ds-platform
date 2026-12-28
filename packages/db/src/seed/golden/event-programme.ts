@@ -1,6 +1,5 @@
 // ADR-0016 design §2.18 (#4610) — the programme of one event: the upcoming volume
-// congress. One day, two sections, four talks; people are the event's own experts and
-// one speaker the old platform names whom no expert was found for.
+// congress. One day, two sections, four talks; people are the event's own experts.
 
 import type {
   NewEventProgrammeFile,
@@ -23,48 +22,38 @@ import { GOLDEN_VOLUME_ORDINAL_BASE } from "./volume.js";
 
 const MS_MINUTE = 60_000;
 
-/** `expert` is an index into the event's experts, taken round; `source` an unmatched person. */
-type Person = { expert: number } | { source: { id: string; name: string } };
-
+/** A moderator or a speaker is an index into the event's experts, taken round. */
 const SECTIONS: readonly {
   title: string;
   hall: string;
   /** Minutes from the event's start. */
   from: number;
-  moderators: readonly Person[];
+  moderators: readonly number[];
   talks: readonly {
     topic: string;
     from: number;
     minutes: number | null;
-    speakers: readonly Person[];
+    speakers: readonly number[];
   }[];
 }[] = [
   {
     title: "Сердечная недостаточность: от поликлиники до стационара",
     hall: "Большой зал",
     from: 0,
-    moderators: [{ expert: 0 }],
+    moderators: [0],
     talks: [
       {
         topic:
           "Ранняя диагностика сердечной недостаточности на амбулаторном приёме",
         from: 0,
         minutes: 20,
-        speakers: [{ expert: 0 }, { expert: 1 }],
+        speakers: [0, 1],
       },
       {
         topic: "Железодефицит при сердечной недостаточности: кого обследовать",
         from: 20,
         minutes: 20,
-        speakers: [
-          {
-            source: {
-              id: "1700000000000x100000000000000001",
-              name: "Соловьёва Марина Аркадьевна",
-            },
-          },
-          { expert: 1 },
-        ],
+        speakers: [2, 1],
       },
     ],
   },
@@ -72,13 +61,13 @@ const SECTIONS: readonly {
     title: "Разбор клинических случаев",
     hall: "Малый зал",
     from: 45,
-    moderators: [{ expert: 1 }],
+    moderators: [1],
     talks: [
       {
         topic: "Фибрилляция предсердий у пациента старше 80 лет",
         from: 45,
         minutes: 15,
-        speakers: [{ expert: 0 }],
+        speakers: [0],
       },
       {
         topic: "Дискуссия и вопросы",
@@ -118,15 +107,7 @@ export function buildGoldenEventProgramme(
   ];
   const id = (group: number, ordinal: number) =>
     goldenUuid(group, GOLDEN_VOLUME_ORDINAL_BASE + ordinal);
-  const reference = (person: Person) =>
-    "expert" in person
-      ? { expertId: experts[person.expert % experts.length]! }
-      : {
-          sourceSystem: "bubble" as const,
-          sourceEntity: "users",
-          sourceId: person.source.id,
-          sourceName: person.source.name,
-        };
+  const expertAt = (index: number) => experts[index % experts.length]!;
 
   const day: NewProgrammeDay = {
     id: id(GOLDEN_GROUP.programmeDays, 0),
@@ -153,14 +134,14 @@ export function buildGoldenEventProgramme(
       position: s,
       ...stamps,
     });
-    section.moderators.forEach((person, position) => {
+    section.moderators.forEach((index, position) => {
       rows.programmeSectionModerators.push({
         id: id(
           GOLDEN_GROUP.programmeSectionModerators,
           rows.programmeSectionModerators.length,
         ),
         sectionId,
-        ...reference(person),
+        expertId: expertAt(index),
         position,
         ...stamps,
       });
@@ -179,14 +160,14 @@ export function buildGoldenEventProgramme(
         position,
         ...stamps,
       });
-      talk.speakers.forEach((person, speakerPosition) => {
+      talk.speakers.forEach((index, speakerPosition) => {
         rows.programmeTalkSpeakers.push({
           id: id(
             GOLDEN_GROUP.programmeTalkSpeakers,
             rows.programmeTalkSpeakers.length,
           ),
           talkId,
-          ...reference(person),
+          expertId: expertAt(index),
           position: speakerPosition,
           ...stamps,
         });

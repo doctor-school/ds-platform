@@ -14,7 +14,7 @@ import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 import { mediaFile } from "../setup/media-files.js";
 
 // #4610 (ADR-0016 design §2.18) — the read contract of an event's programme: the
-// order of days, sections, talks, people and files, and who stands for a person.
+// order of days, sections, talks, people and files, and which experts it names.
 
 const START = "2027-05-17T07:00:00.000Z";
 
@@ -102,20 +102,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return {
         id,
         person: {
-          kind: "expert",
           expertId: id,
           slug,
           name: `${familyName} Анна`,
         },
       };
     }
-
-    const unmatched = (name: string) => ({
-      source_system: "bubble",
-      source_entity: "users",
-      source_id: randomUUID(),
-      source_name: name,
-    });
 
     const day = (position: number, columns: Record<string, unknown> = {}) =>
       insert("programme_days", {
@@ -150,9 +142,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await section(second, "Секция В", 0);
       const last = await talk(early, "Доклад 2", 7);
       const opening = await talk(early, "Доклад 1", 1);
-      const [ivanova, petrova] = [
+      const [ivanova, petrova, solovyova] = [
         await expert("Иванова"),
         await expert("Петрова"),
+        await expert("Соловьёва"),
       ];
       await insert("programme_section_moderators", {
         section_id: early,
@@ -171,7 +164,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       await insert("programme_talk_speakers", {
         talk_id: opening,
-        ...unmatched("Соловьёва Марина"),
+        expert_id: solovyova.id,
         position: 2,
       });
       for (const [position, title] of [
@@ -210,10 +203,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
                   id: opening,
                   topic: "Доклад 1",
                   ...plain,
-                  speakers: [
-                    { kind: "source", name: "Соловьёва Марина" },
-                    ivanova.person,
-                  ],
+                  speakers: [solovyova.person, ivanova.person],
                 },
                 { id: last, topic: "Доклад 2", ...plain, speakers: [] },
               ],
@@ -249,38 +239,39 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ]);
     });
 
-    it("4610: the source name shall stand for a person until an expert is set, then the expert; an expert who is not public shall be left out, never replaced by the source name", async () => {
+    it("4610: an expert who is not public shall be left out, among the moderators and among the speakers", async () => {
       await event();
-      const talkId = await talk(
-        await section(await day(0), "Секция", 0),
-        "Т",
-        0,
-      );
-      const row = await insert("programme_talk_speakers", {
-        talk_id: talkId,
-        ...unmatched("Иванова А."),
-        position: 0,
-      });
-      const speakers = async () =>
-        (await programme.programmeOf(eventId))!.days[0]!.sections[0]!.talks[0]!
-          .speakers;
-      const match = (id: string) =>
-        pool.query(
-          "UPDATE programme_talk_speakers SET expert_id = $2 WHERE id = $1",
-          [row, id],
-        );
+      const sectionId = await section(await day(0), "Секция", 0);
+      const talkId = await talk(sectionId, "Доклад", 0);
+      const people = [
+        await expert("Черновикова", { status: "draft" }),
+        await expert("Иванова"),
+        await expert("Снятова", {
+          status: "retired",
+          first_published_at: START,
+          deleted_at: START,
+        }),
+        await expert("Петрова"),
+      ];
+      for (const [position, { id }] of people.entries()) {
+        await insert("programme_section_moderators", {
+          section_id: sectionId,
+          expert_id: id,
+          position,
+        });
+        await insert("programme_talk_speakers", {
+          talk_id: talkId,
+          expert_id: id,
+          position,
+        });
+      }
 
-      expect(await speakers()).toEqual([
-        { kind: "source", name: "Иванова А." },
-      ]);
+      const answer = (await programme.programmeOf(eventId))!;
 
-      const published = await expert("Иванова");
-      await match(published.id);
-      expect(await speakers()).toEqual([published.person]);
-
-      const draft = await expert("Черновикова", { status: "draft" });
-      await match(draft.id);
-      expect(await speakers()).toEqual([]);
+      const shown = answer.days[0]!.sections[0]!;
+      const published = [people[1]!.person, people[3]!.person];
+      expect(shown.moderators).toEqual(published);
+      expect(shown.talks[0]!.speakers).toEqual(published);
     });
 
     it("4610: an event without a programme shall answer empty lists, a retired and an unknown one nothing", async () => {

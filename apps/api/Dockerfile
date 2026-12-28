@@ -31,7 +31,7 @@
 # DSO-100: build-verified ON-BOX (api-prod, 2026-07-03) — image builds, boots, and
 # passes /v1/health + /v1/ready against the prod data plane (2026-07-03: postgres+
 # pgvector; /v1/ready also reports objectStorage since #2821).
-# `pnpm deploy` REQUIRES `--legacy` on pnpm 10 (ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE
+# `pnpm deploy` REQUIRES `--legacy` (ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE
 # otherwise — this workspace does not set inject-workspace-packages).
 FROM node:24-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
@@ -67,12 +67,12 @@ RUN pnpm --filter=@ds/db deploy --legacy /migrate/packages/db && rm /migrate/pac
 # `drizzle-kit migrate` between dropping and re-creating the `agent_ro` read views
 # (their SQL, `packages/db/src/agent-ro/{drop,views}.sql`, rides the @ds/db deploy's
 # `src`); NO dev:snapshot wrapper — that is a dev-stand-only alias.
-# The root package.json carries the `packageManager` pin; `corepack install` caches
-# that pnpm in the image so `pnpm run` never downloads it at deploy time.
+# Corepack caches the pinned wrapper. Its first invocation downloads the native
+# pnpm binary, so warm it here and check it offline from the final working directory.
 FROM base AS migrate
 WORKDIR /migrate
 COPY package.json ./package.json
-RUN corepack install
+RUN corepack install && pnpm --version
 COPY --from=migrate-tree /migrate/packages/db ./packages/db
 COPY packages/db/drizzle.config.ts ./packages/db/drizzle.config.ts
 COPY packages/db/scripts ./packages/db/scripts
@@ -80,6 +80,7 @@ COPY apps/api/package.json ./apps/api/package.json
 COPY apps/api/drizzle ./apps/api/drizzle
 ENV PATH=/migrate/packages/db/node_modules/.bin:$PATH
 WORKDIR /migrate/apps/api
+RUN --network=none COREPACK_ENABLE_NETWORK=0 pnpm --version
 CMD ["pnpm", "run", "drizzle:migrate:ci"]
 
 FROM node:24-slim AS runtime

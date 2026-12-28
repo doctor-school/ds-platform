@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { parse } from "yaml";
+import { parseAllDocuments } from "yaml";
 
 export function isVersionPackagesPr(metadata) {
   return (
@@ -9,6 +9,30 @@ export function isVersionPackagesPr(metadata) {
       metadata.author.login,
     )
   );
+}
+
+function readLock(source) {
+  const docs = parseAllDocuments(source);
+  if (
+    ![1, 2].includes(docs.length) ||
+    docs.some((doc) => doc.errors.length || doc.warnings.length)
+  )
+    return null;
+
+  // Normalizing a workspace reference must never mutate an aliased snapshot.
+  const graph = docs.at(-1).toJS({ maxAliasCount: 0 });
+  if (
+    !graph?.importers?.["."] ||
+    graph.importers["."].packageManagerDependencies
+  )
+    return null;
+  if (docs.length === 1) return { graph, manager: null };
+
+  const manager = docs[0].toJS({ maxAliasCount: 0 });
+  if (!manager?.importers?.["."]?.packageManagerDependencies?.pnpm) return null;
+  // ADR-0008 SD1: only the workspace graph may be regenerated. Compare
+  // everything preceding its document marker, including comments and quoting.
+  return { graph, manager: source.slice(0, docs[1].range[0]) };
 }
 
 /** Complete base/head blobs are supplied from the PR's native git comparison. */
@@ -62,18 +86,16 @@ export function classifyReleaseFiles(files) {
   )) {
     let before, after;
     try {
-      before = parse(file.baseContent);
-      after = parse(file.headContent);
+      const base = readLock(file.baseContent);
+      const head = readLock(file.headContent);
+      if (!base || !head) return deny("invalid lockfile");
+      if (base.manager !== head.manager)
+        return deny("lockfile package manager document changed");
+      before = base.graph;
+      after = head.graph;
     } catch {
       return deny("complete lockfile blobs unavailable");
     }
-    if (
-      !before ||
-      !after ||
-      typeof before !== "object" ||
-      typeof after !== "object"
-    )
-      return deny("invalid lockfile");
     // Only references to packages versioned in this release may change. All
     // external resolutions, settings, importer keys and package snapshots stay exact.
     for (const [workspace, importer] of Object.entries(

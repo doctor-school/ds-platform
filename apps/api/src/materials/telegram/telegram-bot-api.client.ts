@@ -134,15 +134,15 @@ export class TelegramBotApiClient implements TelegramBotApi {
     return this.call("getUpdates", body, z.array(RawUpdateSchema), options);
   }
 
-  async deleteWebhook(): Promise<void> {
+  async deleteWebhook(options: TelegramCallOptions = {}): Promise<void> {
     const body = DeleteWebhookParamsSchema.parse({
       drop_pending_updates: false,
     });
-    await this.call("deleteWebhook", body, z.literal(true));
+    await this.call("deleteWebhook", body, z.literal(true), options);
   }
 
-  async getMe(): Promise<BotUser> {
-    return this.call("getMe", {}, BotUserSchema);
+  async getMe(options: TelegramCallOptions = {}): Promise<BotUser> {
+    return this.call("getMe", {}, BotUserSchema, options);
   }
 
   async getChat(chat: TelegramChatRef): Promise<ChatInfo> {

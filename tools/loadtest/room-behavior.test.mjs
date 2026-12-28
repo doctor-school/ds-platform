@@ -18,6 +18,7 @@ import {
   publicationPassesReceiveCursor,
   roomSessionHeaders,
 } from "./room-seams.mjs";
+import { stubTransport } from "./stub-transport.mjs";
 
 const successfulTrace = {
   runStartedAt: "2026-08-04T12:34:56.000Z",
@@ -501,15 +502,14 @@ test("EARS-5: a repeated run fails fast when the participant is still inside the
 });
 
 // --- room:verify refuses production on every origin it requests -------------
-// Stubbed fetch only: a broken guard reaches a scripted stand, never a network.
+// Stubbed transport only: a broken guard reaches a scripted stand, never a network.
 
 /**
- * Run `fn` with a scripted `fetch` and exactly the given `LOADTEST_*` env (any
+ * Run `fn` with a scripted transport and exactly the given `LOADTEST_*` env (any
  * other `LOADTEST_*` value of the shell is cleared); restore both after.
  */
 async function withScriptedStand(env, route, fn) {
   const calls = [];
-  const savedFetch = globalThis.fetch;
   const savedEnv = {};
   for (const k of Object.keys(process.env)) {
     if (k.startsWith("LOADTEST_")) {
@@ -521,17 +521,17 @@ async function withScriptedStand(env, route, fn) {
     if (!(k in savedEnv)) savedEnv[k] = undefined;
     process.env[k] = v;
   }
-  globalThis.fetch = async (url) => {
-    calls.push(String(url));
-    return route(String(url));
-  };
+  const restoreTransport = stubTransport((url) => {
+    calls.push(url);
+    return route(url);
+  });
   try {
     await fn();
     return { error: undefined, calls };
   } catch (error) {
     return { error, calls };
   } finally {
-    globalThis.fetch = savedFetch;
+    restoreTransport();
     for (const [k, v] of Object.entries(savedEnv)) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;

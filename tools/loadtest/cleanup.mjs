@@ -11,7 +11,7 @@
 // run that crashed before writing the manifest. The sweep is domain-scoped by
 // construction, so it can only ever touch `@loadtest.invalid` accounts.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { deleteByEmail, idpConfig } from "./zitadel.mjs";
 import { invokedDirectly, optEnv } from "./lib.mjs";
@@ -22,7 +22,10 @@ const MANIFEST = optEnv(
 );
 
 function headers(token) {
-  return { authorization: `Bearer ${token}`, "content-type": "application/json" };
+  return {
+    authorization: `Bearer ${token}`,
+    "content-type": "application/json",
+  };
 }
 
 /** Search every user whose email ends with the reserved domain (v2 ENDS_WITH). */
@@ -81,6 +84,14 @@ async function main() {
       console.log(`  MISS  ${email} (already gone)`);
     }
   }
+  // The sessions `loadtest:room-polls` keeps between its two runs.
+  rmSync(
+    optEnv(
+      "LOADTEST_SESSIONS",
+      resolve(process.cwd(), "tools/loadtest/.room-polls-sessions.json"),
+    ),
+    { force: true },
+  );
   console.log(`─ deleted ${deleted}, ${missing} already gone`);
   process.exit(0);
 }

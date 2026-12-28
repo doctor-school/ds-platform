@@ -47,8 +47,17 @@ export function judge(run) {
   };
 
   if (channelStopped)
-    everyone("channel", "live channel down all along, viewers", (v) => !v.channelEverUp);
-  else everyone("channel", "live channel up at the opening, viewers", (v) => v.channelUp);
+    everyone(
+      "channel",
+      "live channel down all along, viewers",
+      (v) => !v.channelEverUp,
+    );
+  else
+    everyone(
+      "channel",
+      "live channel up at the opening, viewers",
+      (v) => v.channelUp,
+    );
 
   const seen = viewers.map((v) => v.seenMs ?? Infinity);
   if (channelStopped) {
@@ -121,7 +130,9 @@ export function judge(run) {
   );
 
   const accepted = viewers.filter((v) => v.accepted !== null);
-  everyone("accepted", "votes accepted as sent", (v) => sameSet(v.accepted, v.choice));
+  everyone("accepted", "votes accepted as sent", (v) =>
+    sameSet(v.accepted, v.choice),
+  );
   const kept = accepted.filter((v) => sameSet(v.readBack, v.choice)).length;
   check(
     "read-back",
@@ -168,11 +179,22 @@ export function judge(run) {
 }
 
 /** `about` and `notes`: `[label, text]` lines around the checks. */
-export function renderReport({ pass, viewers, fullRoom, checks, about, notes = [] }) {
+export function renderReport({
+  pass,
+  viewers,
+  fullRoom,
+  checks,
+  about,
+  notes = [],
+}) {
   const wide = (rows) => Math.max(0, ...rows.map(([label]) => label.length));
   const list = (rows) =>
     rows.map(([label, text]) => `  ${label.padEnd(wide(rows))}  ${text}`);
-  const rows = checks.map((c) => [c.name, `${c.value}  (limit: ${c.limit})`, c.pass]);
+  const rows = checks.map((c) => [
+    c.name,
+    `${c.value}  (limit: ${c.limit})`,
+    c.pass,
+  ]);
   return [
     "── room-polls ".padEnd(72, "─"),
     ...list(about),

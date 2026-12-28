@@ -14,6 +14,8 @@
 // env-overridable) but inverts its default: a load generator must never point at
 // prod by accident.
 
+import http from "node:http";
+import https from "node:https";
 import { isIP } from "node:net";
 import { resolve as resolvePath } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -226,6 +228,36 @@ export function apiOrigin() {
 // --- HTTP with timing ------------------------------------------------------
 
 /**
+ * A document navigation over node:http. `fetch` cannot make one: it overwrites
+ * `Sec-Fetch-Mode` with `cors`, and the storefront door and callback answer only a
+ * request with `navigate` (packages/auth-flow `isTopLevelNavigation`). Redirects are
+ * never followed; every navigation of the harness reads its `location` itself.
+ */
+function navigate(url, { method = "GET", headers, signal }) {
+  return new Promise((resolveAnswer, reject) => {
+    const { request } = String(url).startsWith("https:") ? https : http;
+    const req = request(url, { method, headers, signal }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("error", reject);
+      res.on("end", () => {
+        const answered = new globalThis.Headers();
+        for (let i = 0; i < res.rawHeaders.length; i += 2)
+          answered.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
+        const body = Buffer.concat(chunks).toString("utf8");
+        resolveAnswer({
+          status: res.statusCode,
+          headers: answered,
+          text: async () => body,
+        });
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/**
  * A single timed HTTP request. Never throws on a non-2xx — a 4xx/5xx is a
  * measured outcome (the caller decides whether it counts as an error), only a
  * transport/timeout failure rejects. Returns { ok, status, ms, body, error }.
@@ -236,7 +268,9 @@ export async function timedFetch(url, opts = {}) {
   const timeoutMs = opts.timeoutMs ?? 15000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { ...opts, signal: controller.signal });
+    const send =
+      opts.headers?.["sec-fetch-mode"] === "navigate" ? navigate : fetch;
+    const res = await send(url, { ...opts, signal: controller.signal });
     const body = await res.text();
     return {
       ok: res.status >= 200 && res.status < 400,

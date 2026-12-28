@@ -99,7 +99,11 @@ test("only an exact pr-<N> names a slot", () => {
     "pr-12\npr-13",
     "production",
   ])
-    for (const origin of [API, `https://api-main.${BASE}`, "http://localhost:1"])
+    for (const origin of [
+      API,
+      `https://api-main.${BASE}`,
+      "http://localhost:1",
+    ])
       assert.throws(
         () => roomPollsGate(origin, { [ROOM_POLLS_SLOT_ENV]: name }),
         new RegExp(`${ROOM_POLLS_SLOT_ENV}.*pr-<N>`, "s"),

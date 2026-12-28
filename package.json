@@ -119,6 +119,7 @@
     "dev:cloud": "node tools/dev/cloud.mjs",
     "dev:smoke": "node tools/dev/smoke.mjs",
     "loadtest:room": "node tools/loadtest/room-fanout.mjs",
+    "loadtest:room-polls": "node tools/loadtest/room-polls.mjs",
     "loadtest:room:verify": "node tools/loadtest/room-behavior.mjs",
     "loadtest:auth": "node tools/loadtest/auth-burst.mjs",
     "loadtest:browse": "node tools/loadtest/listing-browse.mjs",

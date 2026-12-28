@@ -125,6 +125,12 @@ it("every `pnpm deploy` tree drops .modules.yaml, the one file pnpm writes in a 
   }
 });
 
+it("5143: the migration image proves pnpm starts offline from its deploy directory", () => {
+  const dockerfile = readFileSync(new URL("../../apps/api/Dockerfile", import.meta.url), "utf8");
+  const migrate = dockerfile.split("FROM base AS migrate\n")[1].split("\nFROM ")[0];
+  assert.match(migrate, /WORKDIR \/migrate\/apps\/api\nRUN --network=none COREPACK_ENABLE_NETWORK=0 pnpm --version\nCMD \["pnpm", "run", "drizzle:migrate:ci"\]/);
+});
+
 // #4099: a lost connection to the registry does not turn the build red.
 const stepOf = (job, name) => workflow.jobs[job].steps.find((s) => s.name === name);
 

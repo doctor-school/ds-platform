@@ -43,6 +43,7 @@ import {
   EventList,
   EventPageHero,
   EventPageShell,
+  EventPartnersSection,
   EventPageSkeleton,
   EventPageStateFrame,
   EventSignupCard,
@@ -3993,6 +3994,27 @@ const EVENT_PAGE_CONDITIONS = [
   { label: "НМО", value: <Badge variant="label">2 балла</Badge> },
 ];
 
+/** An invented mark, a name, a logo that does not load and a long name (020 EARS-17). */
+const EVENT_PAGE_PARTNERS = [
+  {
+    name: "Ортелла Биотех",
+    logoUrl:
+      "data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 60 20%27%3E%3Ccircle cx=%2710%27 cy=%2710%27 r=%278%27 fill=%27%23114D9E%27/%3E%3Crect x=%2724%27 y=%276%27 width=%2732%27 height=%278%27 fill=%27%23114D9E%27/%3E%3C/svg%3E",
+    href: "#partner",
+  },
+  { name: "Кардиолинк Системс", logoUrl: null, href: "#partner" },
+  {
+    name: "Клиника «Северный мост»",
+    logoUrl: "data:image/png;base64,AA==",
+    href: null,
+  },
+  {
+    name: "Межобластная ассоциация специалистов по восстановительному лечению и медицинской реабилитации",
+    logoUrl: null,
+    href: null,
+  },
+];
+
 const EVENT_PAGE_PROPS: PropRow[] = [
   {
     name: "hero / aside / children",
@@ -4028,6 +4050,13 @@ const EVENT_PAGE_PROPS: PropRow[] = [
     required: true,
     description:
       "EventFormatBlock — online: the room panel; offline: the remaining seats (no ticket, QR or venue lines); hybrid: the page-supplied «очно / онлайн» switcher over EventFormatSeatsPanel / EventFormatRoomPanel, with the EARS-9 statement when the seats are gone (020 EARS-8/EARS-9).",
+  },
+  {
+    name: "partners",
+    type: "EventPartner[]",
+    required: true,
+    description:
+      "EventPartnersSection — a tile per partner: the logo, or the name without one or when it does not load; `href` makes the tile a link; an empty list renders nothing (020 EARS-17).",
   },
 ];
 
@@ -4113,6 +4142,12 @@ function EventPagePreview({
         kind="offline"
         heading="Места"
         seatsLine="Осталось 12 мест"
+      />
+      <EventPartnersSection
+        className="mt-18"
+        heading="Партнёры"
+        mark="Партнёрский материал"
+        partners={EVENT_PAGE_PARTNERS}
       />
     </EventPageShell>
   );
@@ -4211,7 +4246,7 @@ function EventPageSection() {
   return (
     <BlockSection
       title="Event page"
-      exportsLine="EventPageShell · EventPageHero · EventPageKicker · EventSignupCard · EventAboutSection · EventProgrammeSection · EventSpeakerCard · EventFormatBlock · EventPageStateFrame · EventPageSkeleton"
+      exportsLine="EventPageShell · EventPageHero · EventPageKicker · EventSignupCard · EventAboutSection · EventProgrammeSection · EventSpeakerCard · EventFormatBlock · EventPartnersSection · EventPageStateFrame · EventPageSkeleton"
     >
       <SubRow label="Preview">
         <WideCanvas>

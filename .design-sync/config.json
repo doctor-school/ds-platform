@@ -332,6 +332,9 @@
     "EventPageKicker": {
       "cardMode": "column"
     },
+    "EventPartnersSection": {
+      "cardMode": "column"
+    },
     "EventProgrammeSection": {
       "cardMode": "column"
     },

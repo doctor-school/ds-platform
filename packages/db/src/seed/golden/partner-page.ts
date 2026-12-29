@@ -24,7 +24,11 @@ import { VOLUME_PROJECTS } from "./content.js";
 import { golden, GOLDEN_GROUP, goldenUuid } from "./ids.js";
 import { shiftFromNow } from "./now.js";
 import { partnerLogoKey, type GoldenPartnerRow } from "./programme.js";
-import { GOLDEN_VOLUME_ORDINAL_BASE, goldenVolumeExpertId } from "./volume.js";
+import {
+  GOLDEN_VOLUME_ORDINAL_BASE,
+  goldenPartnerId,
+  goldenVolumeExpertId,
+} from "./volume.js";
 
 /** First ordinal of these rows in every group: above the hand-numbered ones. */
 const ORDINAL = 100;
@@ -211,7 +215,7 @@ export function buildGoldenPartnerPage(
   ];
 
   const volumeEvent = (index: number) => sources.volumeEvents[index]!;
-  const eventLinks: { event: NewEvent["id"]; key: Key }[] = [
+  const eventLinks: { event: NewEvent["id"]; key: Key; joins?: true }[] = [
     ...[
       golden.events.live.id,
       golden.events.academyLive.id,
@@ -231,6 +235,21 @@ export function buildGoldenPartnerPage(
     })),
     { event: volumeEvent(37).id, key: "catalogueHidden" },
     { event: volumeEvent(41).id, key: "nameHidden" },
+    // #4310 — every state of a tile of the «Партнёры» block on one event page,
+    // beside the full partner, which stays the first.
+    ...(
+      [
+        "eventsOnly",
+        "noLogo",
+        "logoHidden",
+        "longName",
+        "catalogueHidden",
+      ] as const
+    ).map((key) => ({
+      event: golden.events.doctorCongress.id,
+      key,
+      joins: true as const,
+    })),
   ];
 
   return {
@@ -287,10 +306,26 @@ export function buildGoldenPartnerPage(
       id: goldenUuid(GOLDEN_GROUP.projectPartners, ORDINAL + k),
       projectId: project,
     })),
-    eventPartners: eventLinks.map(({ event, key }, k) => ({
-      ...partnerLink(key, true),
-      id: goldenUuid(GOLDEN_GROUP.eventPartners, ORDINAL + k),
-      eventId: event as string,
-    })),
+    eventPartners: eventLinks
+      .map(({ event, key, joins }, k) => ({
+        ...partnerLink(key, !joins),
+        id: goldenUuid(GOLDEN_GROUP.eventPartners, ORDINAL + k),
+        eventId: event as string,
+      }))
+      .concat(
+        // Two volume partners beside them, for more than one logo in a row.
+        [0, 1].map((slot, i) => ({
+          ...link,
+          id: goldenUuid(
+            GOLDEN_GROUP.eventPartners,
+            ORDINAL + eventLinks.length + i,
+          ),
+          eventId: golden.events.doctorCongress.id,
+          organisationId: goldenPartnerId(slot),
+          roleId: roles.investor.id,
+          isPrimary: false,
+          updatedAt: created,
+        })),
+      ),
   };
 }

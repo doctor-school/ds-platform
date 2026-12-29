@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EventPageView, ParticipationCta } from "@ds/schemas";
@@ -119,6 +119,8 @@ const SIGNED_IN = new Headers({
   "user-agent": "vitest",
 });
 
+const LOGO = "https://storage.example/logo.svg?X-Amz-Signature=1";
+
 /** The api behind the page's own signed-in partners read (#4985). */
 const partnersApi = vi.fn<typeof fetch>();
 vi.stubGlobal("fetch", partnersApi);
@@ -146,13 +148,13 @@ beforeEach(() => {
 describe.each(Object.entries(HOSTS))(
   "wave-3 PR 3.2 convergences on the %s mount",
   (_host, config) => {
-    it("020 EARS-17 (#4985): a guest's HTML carries no partners plate, no mark and no partner name, and the partners read is never issued", async () => {
+    it("020 EARS-17 (#4985): a guest's HTML carries no «Партнёры» block, no mark and no partner name, and the partners read is never issued", async () => {
       // The api would name them: only the skipped read keeps the guest without.
       partnersApi.mockResolvedValue(
         Response.json({
           partners: [
-            { label: "Партнёр А", slug: "partner-a" },
-            { label: "Партнёр Б", slug: null },
+            { label: "Партнёр А", slug: "partner-a", logoUrl: LOGO },
+            { label: "Партнёр Б", slug: null, logoUrl: null },
           ],
         }),
       );
@@ -165,7 +167,7 @@ describe.each(Object.entries(HOSTS))(
       expect(partnersApi).not.toHaveBeenCalled();
     });
 
-    it("020 EARS-17 (#4985): a failed, refused or empty partners read leaves the signed-in page whole and without the plate", async () => {
+    it("020 EARS-17 (#4985): a failed, refused or empty partners read leaves the signed-in page whole and without the block", async () => {
       headers.mockResolvedValue(SIGNED_IN);
       for (const answer of [
         () => Promise.reject(new TypeError("fetch failed")),
@@ -189,7 +191,7 @@ describe.each(Object.entries(HOSTS))(
         () => Promise.resolve(new Response(new ReadableStream())),
       ],
     ])(
-      "020 EARS-17 (#4985): a partners read that %s costs the signed-in page the plate after 10 s, never the page",
+      "020 EARS-17 (#4985): a partners read that %s costs the signed-in page the block after 10 s, never the page",
       async (_case, answer) => {
         headers.mockResolvedValue(SIGNED_IN);
         // As the real `fetch`: an abort ends the call and a body still arriving.
@@ -222,28 +224,49 @@ describe.each(Object.entries(HOSTS))(
       },
     );
 
-    it("020 EARS-17, EARS-19: a signed-in user's partners plate carries the partner-material mark, names the partners of the signed-in read and states no financing on both hosts (gate row 26, D5)", async () => {
+    it("EARS-17: a signed-in user gets the «Партнёры» block with the mark and the partners of the signed-in read, last in the main column, and nothing about who pays (EARS-19)", async () => {
       headers.mockResolvedValue(SIGNED_IN);
       partnersApi.mockResolvedValue(
         Response.json({
           partners: [
-            { label: "Партнёр В", slug: null },
-            { label: "Партнёр Г", slug: null },
+            { label: "Партнёр В", slug: null, logoUrl: LOGO },
+            { label: "Партнёр Г", slug: null, logoUrl: null },
           ],
         }),
       );
-      const html = await renderPage(config);
+      document.body.innerHTML = await renderPage(config);
       const [url, init] = partnersApi.mock.calls[0]!;
       expect(String(url)).toMatch(/\/v1\/events\/prp-gonartroz\/partners$/u);
       expect(init?.cache).toBe("no-store");
       expect(new Headers(init?.headers).get("cookie")).toBe(
         "__Host-ds_session=abc",
       );
-      expect(html).not.toMatch(/Партнёр [АБ]/u);
-      const plate = html.slice(html.indexOf('data-testid="event-partners"'));
-      expect(plate).toContain("Партнёрский материал");
-      expect(plate).toContain("Партнёр В · Партнёр Г");
-      expect(html).not.toMatch(/оплачивает|финансир|Спонсор/u);
+      const block = screen.getByRole("region", { name: "Партнёры" });
+      expect(block).toBe(
+        screen.getByTestId("event-page-open-part").lastElementChild,
+      );
+      expect(block).toHaveTextContent("Партнёрский материал");
+      expect(within(block).getAllByRole("listitem")).toHaveLength(2);
+      expect(
+        within(block).getByRole("img", { name: "Партнёр В" }),
+      ).toHaveAttribute("src", LOGO);
+      expect(within(block).getByText("Партнёр Г")).toBeInTheDocument();
+      expect(document.body.innerHTML).not.toMatch(
+        /оплачивает|финансир|Спонсор/u,
+      );
+    });
+
+    it("EARS-17: one partner is headed «Партнёр»", async () => {
+      headers.mockResolvedValue(SIGNED_IN);
+      partnersApi.mockResolvedValue(
+        Response.json({
+          partners: [{ label: "Партнёр В", slug: null, logoUrl: null }],
+        }),
+      );
+      document.body.innerHTML = await renderPage(config);
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Партнёр" }),
+      ).toBeInTheDocument();
     });
 
     it("020 EARS-10: the guest gate's sub-line reads «Вход — по почте, две минуты.» on both hosts and carries no «бесплатн» (gate row 44, H3)", async () => {
@@ -261,38 +284,42 @@ describe.each(Object.entries(HOSTS))(
   },
 );
 
-describe("032 EARS-34 (#5009): where a partner's name leads", () => {
-  /** The plate's line of names as a signed-in visitor of `config` gets it. */
-  const namesOf = async (config: EventPageHostConfig) => {
+describe("032 EARS-34 (#5009), 020 EARS-17 (#4310): where a partner's tile leads", () => {
+  /** The links of the block as a signed-in visitor of `config` gets them. */
+  const linksOf = async (config: EventPageHostConfig) => {
     headers.mockResolvedValue(SIGNED_IN);
     partnersApi.mockResolvedValue(
       Response.json({
         partners: [
-          { label: "Партнёр В", slug: "partner-v" },
-          { label: "Партнёр Г", slug: null },
-          { label: "Партнёр Д", slug: "partner-d" },
+          { label: "Партнёр В", slug: "partner-v", logoUrl: LOGO },
+          { label: "Партнёр Г", slug: null, logoUrl: LOGO },
+          { label: "Партнёр Д", slug: "partner-d", logoUrl: null },
         ],
       }),
     );
     document.body.innerHTML = await renderPage(config);
-    const names = screen.getByTestId("event-partners").lastElementChild!;
-    // The names, their order and the « · » between them are the same everywhere.
-    expect(names.textContent).toBe("Партнёр В · Партнёр Г · Партнёр Д");
-    return [...names.querySelectorAll("a")].map((a) => [
-      a.textContent,
-      a.getAttribute("href"),
-    ]);
+    const block = within(screen.getByTestId("event-partners"));
+    // The partners and their order are the same everywhere.
+    expect(
+      block
+        .getAllByRole("listitem")
+        .map((li) => li.querySelector("img")?.alt ?? li.textContent),
+    ).toEqual(["Партнёр В", "Партнёр Г", "Партнёр Д"]);
+    return block.queryAllByRole("link");
   };
 
-  it("032 EARS-34: on the Academy the name of an organization with a page is a link to it, and any other name is plain text", async () => {
-    expect(await namesOf(HOSTS.academy)).toEqual([
-      ["Партнёр В", "/partners/partner-v"],
-      ["Партнёр Д", "/partners/partner-d"],
+  it("EARS-17: on the Academy the tile of a partner with a page is a link to it, named by the partner, and any other tile is not (032 EARS-34)", async () => {
+    const links = await linksOf(HOSTS.academy);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/partners/partner-v",
+      "/partners/partner-d",
     ]);
+    expect(links[0]).toHaveAccessibleName("Партнёр В");
+    expect(links[1]).toHaveAccessibleName("Партнёр Д");
   });
 
-  it("032 EARS-34: on doctor.school every name is plain text and the HTML holds no partner address", async () => {
-    expect(await namesOf(HOSTS.doctor)).toEqual([]);
+  it("EARS-17: on doctor.school no tile is a link and the HTML holds no partner address (032 EARS-34)", async () => {
+    expect(await linksOf(HOSTS.doctor)).toEqual([]);
     expect(document.body.innerHTML).not.toMatch(/\/partners\/|partner-[vd]/u);
   });
 });

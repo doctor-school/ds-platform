@@ -193,13 +193,14 @@ Feature: 032 — Organization registry, partners catalogue and partner page
     Scenario: A partner hidden from the catalogue is named without a link
       Given "Фарма Плюс" is hidden from the partners catalogue and is a partner of an event
       When a signed-in visitor opens the project "Школа кардиологии" and the event page
-      Then both name "Фарма Плюс" in plain text
+      Then the project names "Фарма Плюс" in plain text
+      And its tile in «Партнёры» on the event page is not a link
 
     @EARS-34 @rule @proof:app-e2e
     Scenario: A signed-in visitor opens a partner from an event page
       Given "Фарма Плюс" is a partner of an event
       And the visitor is signed in
-      When the visitor opens "Фарма Плюс" on the event page
+      When the visitor opens the tile of "Фарма Плюс" in «Партнёры» on the event page
       Then the partner page of "Фарма Плюс" is shown
 
     @EARS-28 @rule @proof:app-e2e

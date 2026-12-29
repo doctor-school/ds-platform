@@ -13,7 +13,7 @@ from `apps/portal/app/webinars/[slug]/(event-page)/page.tsx`: the event read, th
 server-resolved participation card with the one-tap slot, the hero status plate
 with the recording badge, the room access-branch guidance (`?from=room`), the
 recording plaque / guest gate / player / raw-original spoiler, the about and
-programme sections, the speakers, the format block and the partners plate. The
+programme sections, the speakers, the format block and the «Партнёры» block. The
 Academy mounts it at `/webinars/[slug]` (`ACADEMY_EVENT_PAGE`); since PR 3.2 the
 doctor storefront mounts it at `/events/[slug]` (`DOCTOR_EVENT_PAGE`). The page
 read forwards the client chain and only the host's `contentSet.relayCookie`
@@ -33,7 +33,7 @@ The page composes the recording player, which needs `@ds/room/embed`, and
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/ui/**`       | `EventPage` (server component) and the recording units: `RecordingGate` (server) and `RecordingPlayer` (`"use client"`)                                       |
 | `src/server/**`   | `fetchEventPlayback` — the authenticated 014 source read (`/v1/events/:slug/recordings`), `no-store`, never for a guest                                       |
-| `src/server/**`   | `fetchEventPartners` — the authenticated partners read (`/v1/events/:slug/partners`, 020 EARS-17), `no-store`, never for a guest; a failed read is «no plate» |
+| `src/server/**`   | `fetchEventPartners` — the authenticated partners read (`/v1/events/:slug/partners`, 020 EARS-17), `no-store`, never for a guest; a failed read is «no block» |
 | `src/copy/**`     | `EVENT_PAGE_COPY` — every fixed sentence of the page, the Academy's catalogue sentences moved verbatim (gate D7)                                              |
 | `src/host-config` | `EventPageHostConfig` — the data a host states (gate §4.4)                                                                                                    |
 

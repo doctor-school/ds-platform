@@ -63,7 +63,11 @@ export const EVENT_PAGE_COPY = {
     about: "О чём событие",
     program: "Программа",
     programDownload: "Скачать программу (PDF)",
-    sponsorEyebrow: "Партнёрский материал",
+  },
+  /** The «Партнёры» block (020 EARS-17). */
+  partners: {
+    heading: (count: number) => (count === 1 ? "Партнёр" : "Партнёры"),
+    mark: "Партнёрский материал",
   },
   /**
    * The segment's failed read — canvas `pageState: ошибка` (gate row 28). One

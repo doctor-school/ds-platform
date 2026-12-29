@@ -1393,6 +1393,29 @@ describe("#5006 golden states of the partner page", () => {
     ).toEqual([golden.partnerPage.catalogueHidden.slug]);
   });
 
+  it("020 EARS-17: one published event has eight partners: with a logo and without, one whose logo is hidden, one with a long name and one without a page", () => {
+    const links = dataset.eventPartners.filter(
+      (l) => l.eventId === golden.events.doctorCongress.id,
+    );
+    const shown = links.map((l) => {
+      const p = dataset.partners.find((row) => row.id === l.organisationId)!;
+      expect(p.status).toBe("published");
+      expect(p.publicNameVisible ?? true).toBe(true);
+      return {
+        logo: p.logoKey != null && (p.publicLogoVisible ?? true),
+        hiddenLogo: p.logoKey != null && p.publicLogoVisible === false,
+        long: (p.title as string).length > 100,
+        page: !p.catalogueHidden,
+      };
+    });
+    expect(shown).toHaveLength(8);
+    expect(links.filter((l) => l.isPrimary)).toHaveLength(1);
+    expect(shown.filter((p) => p.logo)).toHaveLength(4);
+    expect(shown.filter((p) => p.hiddenLogo)).toHaveLength(1);
+    expect(shown.filter((p) => p.long)).toHaveLength(1);
+    expect(shown.filter((p) => !p.page)).toHaveLength(1);
+  });
+
   it("032 EARS-15: these partners join no event that has another first partner, and keep the first partner of the projects they join", () => {
     const own = new Set<unknown>(
       Object.values(golden.partnerPage).map(({ id }) => id),
@@ -5537,7 +5560,11 @@ describe("023 EARS-15…EARS-17 (#4022) the golden schools beyond lessons", () =
       .map((m) => eventOf.get(m.clubEventId!)!);
 
   it("023 EARS-15: the schools hold 1, 4 and more than 4 scheduled clubs, one ended clubs only and the others none, at every pin", () => {
-    for (const pin of [now, new Date("2026-12-29T09:00:00.000Z"), new Date("2027-02-13T20:00:00.000Z")]) {
+    for (const pin of [
+      now,
+      new Date("2026-12-29T09:00:00.000Z"),
+      new Date("2027-02-13T20:00:00.000Z"),
+    ]) {
       const at = new Map(
         buildGoldenDataset(pin, subjects).events.map((e) => [e.id, e]),
       );
@@ -5546,7 +5573,9 @@ describe("023 EARS-15…EARS-17 (#4022) the golden schools beyond lessons", () =
           .map((e) => at.get(e.id)!)
           .filter((e) => e.audience === "doctors");
         return {
-          upcoming: clubs.filter((e) => e.state === "published" && e.startsAt > pin).length,
+          upcoming: clubs.filter(
+            (e) => e.state === "published" && e.startsAt > pin,
+          ).length,
           ended: clubs.filter((e) => e.state === "ended").length,
         };
       });
@@ -5597,7 +5626,9 @@ describe("023 EARS-15…EARS-17 (#4022) the golden schools beyond lessons", () =
     expect(
       new Set(requests.map((r) => `${r.personId} ${r.schoolId}`)).size,
     ).toBe(requests.length);
-    const pool = new Set(golden.workerPool.verifiedCardiologist.map((d) => d.id));
+    const pool = new Set(
+      golden.workerPool.verifiedCardiologist.map((d) => d.id),
+    );
     const active = new Set(
       dataset.users.filter((u) => u.recordStatus === "active").map((u) => u.id),
     );
@@ -5606,10 +5637,13 @@ describe("023 EARS-15…EARS-17 (#4022) the golden schools beyond lessons", () =
       expect(active.has(r.personId)).toBe(true);
       expect(r.requestedAt! < now).toBe(true);
     }
-    for (const r of requests.filter((x) => x.schoolId === V[0]!.id || x.schoolId === V[1]!.id)) {
+    for (const r of requests.filter(
+      (x) => x.schoolId === V[0]!.id || x.schoolId === V[1]!.id,
+    )) {
       const review = dataset.learningReviews.find(
         (x) =>
-          x.personId === r.personId && courseSchool.get(x.courseId) === r.schoolId,
+          x.personId === r.personId &&
+          courseSchool.get(x.courseId) === r.schoolId,
       );
       expect(review && review.submittedAt! < r.requestedAt!, r.id).toBe(true);
     }

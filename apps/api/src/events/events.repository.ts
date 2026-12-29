@@ -86,6 +86,7 @@ import {
   organisationHasPublicPage,
   organisationPageSlug,
   organisationPubliclyDisplayed,
+  publicOrganisationColumns,
 } from "../taxonomy/organisation-public-display.js";
 import { countEventSignUps, partitionEventSignUps } from "./event-sign-ups.js";
 import { countEventViewers } from "./event-viewers.js";
@@ -169,6 +170,11 @@ export class EventReplacementSourceMovedError extends Error {
  */
 export const EVENT_RESCHEDULED_AUDIT_TYPE = "event.rescheduled";
 export const EVENT_DATE_CORRECTED_AUDIT_TYPE = "event.date_corrected";
+
+/** One public partner before its logo address is signed (020 EARS-17). */
+export type PublicPartnerRow = Omit<PublicPartner, "logoUrl"> & {
+  logoKey: string | null;
+};
 
 /**
  * 007 EARS-19 — a start change `UpdateEvent` committed and recorded: which
@@ -523,13 +529,18 @@ export class EventsRepository {
    * titles of the organisations its ACTIVE `event_organisations` links
    * name, through the ONE 032 display predicate (published, not retired, name
    * shown), so a name-hidden organisation contributes nothing. The primary
-   * first, then by title, each with its partner page (032 EARS-34). Only the
+   * first, then by title, each with its partner page (032 EARS-34) and the key of
+   * a logo that may be shown (032 EARS-5). Only the
    * signed-in read serves them (020 EARS-17, #4985); the public event read
    * names no partner.
    */
-  publicPartners(eventId: string): Promise<PublicPartner[]> {
+  publicPartners(eventId: string): Promise<PublicPartnerRow[]> {
     return this.db
-      .select({ label: organisations.title, slug: organisationPageSlug })
+      .select({
+        label: organisations.title,
+        slug: organisationPageSlug,
+        logoKey: publicOrganisationColumns.logoKey,
+      })
       .from(eventOrganisations)
       .innerJoin(
         organisations,

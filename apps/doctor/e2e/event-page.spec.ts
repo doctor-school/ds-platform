@@ -1,5 +1,6 @@
 import { openPlayerPage } from "@ds/e2e/page-ready";
-import { withoutPresignNonces } from "@ds/e2e";
+import AxeBuilder from "@axe-core/playwright";
+import { MAIN_LANDMARK_RULES, withoutPresignNonces } from "@ds/e2e";
 import {
   PLAYER_SIGNAL_BINDING,
   watchOwnSite,
@@ -425,31 +426,90 @@ test("014 EARS-6/8: a doctor returns to the past event, plays the montage and op
   await expect(spoiler).toHaveCount(0);
 });
 
-test("032 EARS-34, 020 EARS-17: doctor.school names the partners of an event to a signed-in doctor in plain text, and a guest gets neither names nor addresses", async ({
-  page,
-  request,
-}) => {
+test.describe("020 EARS-17 (#4310) — the partners of an event on doctor.school", () => {
   test.skip(
     !BASE || !DOCTOR_EMAIL || !DOCTOR_PASSWORD,
     "requires the live doctor storefront and a doctor account",
   );
   // The golden events of `apps/portal/e2e/event-partner-links.e2e.spec.ts`,
-  // where the same names are links.
-  const events = [
-    { slug: "golden-event-upcoming", names: /^Клиника «Северный мост»$/ },
-    { slug: "golden-volume-event-145", names: /^\S.* · .*\S$/ },
-  ];
-  await loginAsDoctor(page);
-  for (const { slug, names } of events) {
-    await openPlayerPage(page, `${BASE}/events/${slug}`);
-    const plate = page.getByTestId("event-partners");
-    await expect(plate.locator("> div").last()).toHaveText(names);
-    await expect(plate.getByRole("link")).toHaveCount(0);
-    expect(await page.content()).not.toContain("/partners/");
+  // where the same tiles are links.
+  const ONE = "golden-event-upcoming";
+  const ALL_TILES = "golden-doctor-congress";
+  const LOGOS = 4;
 
-    const guest = await (await request.get(`${BASE}/events/${slug}`)).text();
-    expect(guest).toContain("<title>");
-    expect(guest).not.toMatch(/event-partners|golden-partner|\/partners\//);
-    expect(guest).not.toContain("Партнёрский материал");
-  }
+  test("EARS-17: a signed-in doctor sees the tiles with logos and names and no tile is a link, and a guest gets neither the block nor the mark (032 EARS-34)", async ({
+    page,
+    request,
+  }) => {
+    await loginAsDoctor(page);
+    for (const { slug, heading, tiles, logos } of [
+      { slug: ONE, heading: "Партнёр", tiles: 1, logos: 1 },
+      { slug: ALL_TILES, heading: "Партнёры", tiles: 8, logos: LOGOS },
+    ]) {
+      await openPlayerPage(page, `${BASE}/events/${slug}`);
+      const block = page.getByTestId("event-partners");
+      await expect(
+        block.getByRole("heading", { level: 2, name: heading, exact: true }),
+      ).toBeVisible();
+      await expect(block).toContainText("Партнёрский материал");
+      await expect(block.getByRole("listitem")).toHaveCount(tiles);
+      await expect(block.getByRole("img")).toHaveCount(logos);
+      await expect(
+        block.getByRole("img", { name: "Клиника «Северный мост»" }),
+      ).toBeVisible();
+      await expect(block.getByRole("link")).toHaveCount(0);
+      expect(await page.content()).not.toContain("/partners/golden");
+
+      const guest = await (await request.get(`${BASE}/events/${slug}`)).text();
+      expect(guest).toContain("<title>");
+      expect(guest).not.toMatch(/event-partners|golden-partner|\/partners\//);
+      expect(guest).not.toContain("Партнёрский материал");
+    }
+  });
+
+  test("EARS-17, EARS-20: at every width in both themes the block fits and passes axe", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await loginAsDoctor(page);
+    for (const width of [390, 1280, 1440])
+      for (const theme of ["light", "dark"] as const) {
+        await page.setViewportSize({ width, height: 900 });
+        // The site reads the theme from its own key, not from the system.
+        await page.evaluate(
+          (value) => window.localStorage.setItem("ds-theme", value),
+          theme,
+        );
+        await openPlayerPage(page, `${BASE}/events/${ALL_TILES}`);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await expect(page.locator("html")).toHaveClass(
+          theme === "dark" ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b)/,
+        );
+        const at = `${width} ${theme}`;
+        await expect(
+          page.getByTestId("event-partners").getByRole("listitem"),
+          at,
+        ).toHaveCount(8);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+          `${at}: no sideways scroll`,
+        ).toBe(true);
+        const { violations } = await new AxeBuilder({ page })
+          .options({ rules: MAIN_LANDMARK_RULES })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          // #2189 / #2180 — the leaf exclusions every storefront axe scan carries.
+          .exclude('[data-testid="shell-topbar"]')
+          .exclude('[data-testid="footer-giant"]')
+          .analyze();
+        expect(
+          violations.map(({ id, nodes }) => ({
+            id,
+            nodes: nodes.flatMap((node) => node.target),
+          })),
+          at,
+        ).toEqual([]);
+      }
+  });
 });

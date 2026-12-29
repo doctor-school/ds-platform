@@ -214,7 +214,6 @@ describe("stage.yml", () => {
       env: {
         ...process.env,
         PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-        OUTCOME: "started",
         SHA: "0123456789abcdef0123456789abcdef01234567",
         STAGE_SSH_USER: "deploy",
         STAGE_SSH_HOST: "stage",
@@ -243,6 +242,107 @@ describe("stage.yml", () => {
     }));
     assert.equal(status, 1);
     assert.ok(out.includes("::error::converge failed (driver=failed rc=1 state=failed)\n"), out);
+  });
+
+  it("5168: a finished converge is read from the unit and the record alone, whatever the start call answered", () => {
+    const { status, out } = runPoll(JSON.stringify({
+      release: { state: "succeeded", step: "prune" },
+      driver: { active: "inactive", rc: 0, failure: null },
+    }));
+    assert.equal(status, 0, out);
+    assert.doesNotMatch(read("stage.yml"), /already-succeeded/);
+  });
+
+  // #5168: the step runs for real against stand-ins for `ssh` and `sleep`.
+  const golden = () => stage.jobs.suite.steps.find((s) => s.id === "golden");
+  const runGolden = (sshBody) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "stage-golden-"));
+    const bin = path.join(dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, "ssh"), `#!/usr/bin/env bash\necho "\${!#}" >> "${dir}/ssh.log"\n${sshBody}\n`, { mode: 0o755 });
+    writeFileSync(path.join(bin, "sleep"), "#!/usr/bin/env bash\n", { mode: 0o755 });
+    const summary = path.join(dir, "summary.md");
+    writeFileSync(summary, "");
+    const r = spawnSync("bash", ["-e", "-c", golden().run], {
+      cwd: fileURLToPath(new URL("../..", import.meta.url)),
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        SHA: "0123456789abcdef0123456789abcdef01234567",
+        STAGE_SSH_USER: "deploy",
+        STAGE_SSH_HOST: "stage",
+        RUNNER_TEMP: dir,
+        GITHUB_RUN_ID: "19876543210",
+        GITHUB_STEP_SUMMARY: summary,
+      },
+    });
+    return {
+      status: r.status,
+      out: r.stdout + r.stderr,
+      summary: readFileSync(summary, "utf8"),
+      calls: readFileSync(path.join(dir, "ssh.log"), "utf8").trim().split("\n"),
+    };
+  };
+  const seeded = (minutesAgo) => {
+    const at = new Date(Date.now() - minutesAgo * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
+    return `cat <<'JSON'\n${JSON.stringify({
+      release: {
+        sha: "0123456789abcdef0123456789abcdef01234567",
+        state: "succeeded",
+        steps: [{ name: "seed", startedAt: at, endedAt: at, rc: 0 }],
+      },
+      driver: { active: "inactive", rc: 0 },
+    })}\nJSON`;
+  };
+
+  it("5168: checks the age of the golden data right before the suite, which a refusal skips", () => {
+    const steps = stage.jobs.suite.steps;
+    const at = steps.findIndex((s) => s.id === "golden");
+    assert.ok(at > steps.findIndex((s) => s.name === "Write the ssh key"));
+    assert.equal(at + 1, steps.findIndex((s) => s.id === "suite"));
+    assert.equal(steps[at + 1].if, undefined, "no status function: a refusal skips the suite");
+    assert.equal(golden().if, undefined);
+  });
+
+  it("5168: fresh golden data let the suite start, half an hour's wait for a machine included", () => {
+    const { status, out, calls } = runGolden(seeded(45));
+    assert.equal(status, 0, out);
+    assert.deepEqual(calls, ["status stage-main 0123456789abcdef0123456789abcdef01234567"]);
+  });
+
+  it("5168: golden data over the limit refuse with the one command that repeats converge and suite", () => {
+    const { status, out, summary } = runGolden(seeded(6 * 60));
+    assert.equal(status, 1);
+    assert.equal(out.match(/::error/g).length, 1, out);
+    const command = `gh run rerun --job "$(gh run view 19876543210 --json jobs --jq '.jobs[] | select(.name == "stage / converge") | .databaseId')"`;
+    assert.ok(out.includes(command), out);
+    assert.ok(summary.includes(command), summary);
+  });
+
+  it("5168: a box that does not answer is asked 4 times, then refused; one lost connection is not", () => {
+    const dead = runGolden("exit 255");
+    assert.equal(dead.status, 1);
+    assert.equal(dead.calls.length, 4);
+    assert.match(dead.out, /::error.*age of the golden data .*unknown/);
+    const flaky = runGolden(`[ "$(wc -l < "$RUNNER_TEMP/ssh.log")" -gt 1 ] || exit 255\n${seeded(10)}`);
+    assert.equal(flaky.status, 0, flaky.out);
+  });
+
+  it("5168: the status of a refused suite says that it was not run, never a count of zero", () => {
+    const verdict = stage.jobs.suite.steps.find((s) => s.name === "Commit status — the suite verdict");
+    assert.equal(verdict.env.GOLDEN, "${{ steps.golden.outcome }}");
+    const dir = mkdtempSync(path.join(tmpdir(), "stage-verdict-"));
+    writeFileSync(path.join(dir, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${dir}/gh.log"\n`, { mode: 0o755 });
+    const r = spawnSync("bash", ["-e", "-c", verdict.run], {
+      cwd: fileURLToPath(new URL("../..", import.meta.url)),
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, OUTCOME: "skipped", GOLDEN: "failure", REPORT_DIR: path.join(dir, "none") },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const sent = readFileSync(path.join(dir, "gh.log"), "utf8");
+    assert.match(sent, /state=failure/);
+    assert.match(sent, /description=suite not run: golden data too old or of unknown age/);
   });
 });
 

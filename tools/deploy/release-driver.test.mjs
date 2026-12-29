@@ -439,27 +439,19 @@ describe("2985: release-driver", { skip: SKIP }, () => {
     notStarted();
   });
 
-  it("answers already-succeeded for a finished rc-0 unit whose release record closed succeeded", () => {
-    setUnit({
-      LoadState: "loaded",
-      ActiveState: "active",
-      SubState: "exited",
-      ExecMainCode: 1,
-      ExecMainStatus: 0,
-    });
-    setRecord("succeeded");
-    const r = run(["stage-main", SHA]);
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, "ds-release-driver: already-succeeded\n");
-    notStarted();
-    assert.equal(
-      log("systemctl.log"),
-      "",
-      "the finished unit is kept: its rc answers status",
-    );
-  });
-
   for (const [what, props, record] of [
+    // #5168: a repeated converge resets the golden data again, so a finished stage
+    // release never answers for a new one (production's still does: the 3354 block).
+    [
+      "a succeeded unit whose release closed succeeded",
+      {
+        ActiveState: "active",
+        SubState: "exited",
+        ExecMainCode: 1,
+        ExecMainStatus: 0,
+      },
+      "succeeded",
+    ],
     [
       "a failed unit",
       {
@@ -491,6 +483,11 @@ describe("2985: release-driver", { skip: SKIP }, () => {
         log("systemctl.log"),
         `stop ${UNIT}.service\nreset-failed ${UNIT}.service\n`,
       );
+      assert.deepEqual(log("systemd-run.args").trim().split("\n").slice(-3), [
+        "_run",
+        "stage-main",
+        SHA,
+      ]);
     });
   }
 

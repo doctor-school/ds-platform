@@ -481,7 +481,8 @@ A **domain 409** (`INVALID_TRANSITION`, `EVENT_NOT_PAST`, a state that allows no
 edit or no stream config) is decided BEFORE the version check — a request illegal at
 every version gets the reason it is illegal, not «reload and retry». A programme PDF
 is uploaded after the pre-read; when the compare-and-set then misses, the uploaded
-object is deleted, and the stored file stays. The admin UI supplies the validator of
+object is deleted, and the stored file stays. The specialties of an event for doctors
+are written under the same compare-and-set, so a refused save leaves them too. The admin UI supplies the validator of
 the state the operator saw: the lifecycle bar the page's (`apps/admin/lib/lifecycle.ts`
 → `lifecycleCommandRequest`), a form the one it was rendered from
 (`apps/admin/lib/use-event-card.ts`). The list read carries

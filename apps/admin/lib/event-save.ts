@@ -52,7 +52,28 @@ export function showsFields(
 
 /** A number box answers a string, and nested values compare by content. */
 function comparable(value: unknown): string {
-  return typeof value === "object" ? JSON.stringify(value) : String(value);
+  return typeof value === "object"
+    ? JSON.stringify(value, sortedKeys)
+    : String(value);
+}
+
+/** A row the form built has the keys of a stored one, not their order. */
+function sortedKeys(_key: string, value: unknown): unknown {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+      )
+    : value;
+}
+
+/**
+ * Does a form's `dirtyFields` mark any field? A list field is marked by row and
+ * key, and a row typed back leaves its marks behind as `false` or empty.
+ */
+export function marksAnEdit(dirty: unknown): boolean {
+  return typeof dirty === "object" && dirty !== null
+    ? Object.values(dirty).some(marksAnEdit)
+    : dirty === true;
 }
 
 /** What a form of the event card says about a refused save. */

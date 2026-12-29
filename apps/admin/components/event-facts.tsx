@@ -38,9 +38,26 @@ export function EventFacts({ detail }: { detail: EventAdminDetail }) {
           {t(`events.audiences.${detail.audience}`)}
         </Fact>
         <Fact label={t("events.fields.venue")}>{detail.venue}</Fact>
-        <Fact label={t("events.fields.specialties")} wide>
-          {detail.specialties.join(", ")}
-        </Fact>
+        {detail.audience === "doctors" ? (
+          <Fact label={t("events.specialties.label")} wide>
+            {detail.specialtyLinks.length > 0 ? (
+              <ol data-testid="event-facts-specialties">
+                {detail.specialtyLinks.map((link) => (
+                  <li key={link.specialtyId}>
+                    {link.name}
+                    {link.isPrimary && detail.specialtyLinks.length > 1
+                      ? ` (${t("events.specialties.primaryInline")})`
+                      : ""}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </Fact>
+        ) : (
+          <Fact label={t("events.fields.forWhom")} wide>
+            {detail.specialties.join(", ")}
+          </Fact>
+        )}
         <Fact label={t("events.fields.description")} wide>
           {detail.description}
         </Fact>

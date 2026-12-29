@@ -8,6 +8,7 @@ import { stateLabelKey } from "@/lib/lifecycle";
 import { FORM_SAVED_RESET_OPTIONS } from "@/lib/event-form-fields";
 import {
   eventSaveRefusal,
+  marksAnEdit,
   newerDetail,
   showsFields,
   versionToSend,
@@ -213,7 +214,7 @@ export function useRenderedVersion<Fields extends FieldValues>(
   const rendered = useRef(detail?.version ?? 0);
   // `dirtyFields`, not `isDirty`: a synced re-read keeps the edited fields but
   // resets the summary flag.
-  const edited = held || Object.keys(form.formState.dirtyFields).length > 0;
+  const edited = held || marksAnEdit(form.formState.dirtyFields);
 
   useEffect(() => onEdited?.(edited), [edited, onEdited]);
 

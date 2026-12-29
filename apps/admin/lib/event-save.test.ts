@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EventAdminDetail } from "@ds/schemas";
 import {
   eventSaveRefusal,
+  marksAnEdit,
   newerDetail,
   showsFields,
   versionToSend,
@@ -56,6 +57,33 @@ describe("007 EARS-25 — the version a form is saved from (#1719)", () => {
     expect(
       showsFields({ ...server, recording: { kind: "edited" } }, server),
     ).toBe(false);
+  });
+
+  it("007 EARS-25: the specialties count by content, order and primary mark, whatever order their keys are in (#2612)", () => {
+    const therapy = { specialtyId: "1", name: "Терапия", isPrimary: true };
+    const surgery = { specialtyId: "2", name: "Хирургия", isPrimary: false };
+    const server = { specialtyLinks: [therapy, surgery] };
+    const shows = (...specialtyLinks: object[]) =>
+      showsFields({ specialtyLinks }, server);
+    expect(
+      shows({ isPrimary: true, name: "Терапия", specialtyId: "1" }, surgery),
+    ).toBe(true);
+    expect(shows(surgery, therapy)).toBe(false);
+    expect(shows(therapy)).toBe(false);
+    expect(
+      shows({ ...therapy, isPrimary: false }, { ...surgery, isPrimary: true }),
+    ).toBe(false);
+  });
+});
+
+describe("007 EARS-25 — whether a form holds an edit", () => {
+  it("007 EARS-25: marks of a list field count only while one of them is set", () => {
+    expect(marksAnEdit({})).toBe(false);
+    expect(marksAnEdit({ title: true })).toBe(true);
+    expect(marksAnEdit({ specialtyLinks: true })).toBe(true);
+    expect(marksAnEdit({ specialtyLinks: [{ isPrimary: true }] })).toBe(true);
+    expect(marksAnEdit({ specialtyLinks: [] })).toBe(false);
+    expect(marksAnEdit({ specialtyLinks: [{ isPrimary: false }] })).toBe(false);
   });
 });
 

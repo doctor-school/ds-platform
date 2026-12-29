@@ -959,6 +959,8 @@ function ExpectedByForm({
           type="button"
           size="sm"
           variant="outline"
+          // A press during a save would send nothing (007 EARS-25).
+          disabled={mutation.isPending}
           data-testid="recording-expected-by-clear"
           onClick={() => {
             // Clearing is always legal — an empty box IS «no promise» — so it

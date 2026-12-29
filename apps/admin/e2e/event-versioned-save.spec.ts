@@ -1,4 +1,5 @@
 import {
+  addEventSpecialty,
   createDraftEvent,
   publishEvent,
   runLifecycleAction,
@@ -335,6 +336,8 @@ test.describe("007 EARS-25 — a save never overwrites another administrator's",
     await expect(page.getByTestId("edit-error")).toContainText(STALE);
 
     await page.getByTestId("edit-reload").click();
+    // The load replaces the input, so the next edit starts once it is done.
+    await expect(page.getByTestId("edit-error")).toHaveCount(0);
     await expect(page.locator("#description")).toHaveValue("Чужая правка");
     await page.locator("#title").fill(title);
     const failing = `**/v1/admin/events/${id}`;
@@ -351,6 +354,106 @@ test.describe("007 EARS-25 — a save never overwrites another administrator's",
     await expect(page.getByTestId("edit-ok")).toBeVisible();
     expect(writes).toHaveLength(4);
     expect((await stored(page, id)).title).toBe(title);
+  });
+
+  /** The specialty rows of the form, the primary one marked with `*`. */
+  async function specialties(page: Page): Promise<string[]> {
+    const rows = page.locator('[data-testid^="event-specialty-row-"]');
+    return rows.evaluateAll((items) =>
+      items.map((item) => {
+        const [name] = item.querySelector("span")!.childNodes;
+        const primary = item.textContent!.includes("Основная");
+        return `${name!.textContent!.trim()}${primary ? "*" : ""}`;
+      }),
+    );
+  }
+
+  test("007 EARS-25: the specialties of an event for doctors are part of the versioned save", async ({
+    page,
+  }) => {
+    const id = await createDraftEvent(
+      page,
+      `Специальности двух ${Date.now()}`,
+      {
+        kindTitle: "Вебинар",
+        audience: "doctors",
+      },
+    );
+    await openEvent(page, id);
+    await addEventSpecialty(page, "Терапия");
+    await saveForm(page);
+    await expect(page.getByTestId("edit-ok")).toBeVisible();
+
+    // Another administrator changes nothing but the specialties.
+    const other = await page.context().newPage();
+    await openEvent(other, id);
+    await expect.poll(() => specialties(other)).toEqual(["Терапия*"]);
+    await addEventSpecialty(other, "Хирургия");
+    await saveForm(other);
+    await expect(other.getByTestId("edit-ok")).toBeVisible();
+
+    // An untouched form takes them over and saves from there.
+    await runLifecycleAction(page, "action-publish");
+    await expect
+      .poll(() => specialties(page))
+      .toEqual(["Терапия*", "Хирургия"]);
+    await page.locator("#school").fill("Школа после чужой правки");
+    await saveForm(page);
+    await expect(page.getByTestId("edit-ok")).toBeVisible();
+
+    // A list under edit is refused as a whole and kept on the screen.
+    await openEvent(other, id);
+    await expect(other.locator("#school")).toHaveValue(
+      "Школа после чужой правки",
+    );
+    await addEventSpecialty(other, "Неврология");
+    await saveForm(other);
+    await expect(other.getByTestId("edit-ok")).toBeVisible();
+    await other.close();
+    await page.getByRole("button", { name: "Убрать: Терапия" }).click();
+    await saveForm(page);
+    await expect(page.getByTestId("edit-error")).toContainText(STALE);
+    expect(await specialties(page)).toEqual(["Хирургия*"]);
+    await page.getByTestId("edit-reload").click();
+    await expect
+      .poll(() => specialties(page))
+      .toEqual(["Терапия*", "Хирургия", "Неврология"]);
+
+    // The hidden event shows them as text.
+    for (const step of ["publish", "open", "close", "hide"])
+      await runLifecycleAction(page, `action-${step}`);
+    await expect(
+      page.getByTestId("event-facts-specialties").locator("li"),
+    ).toHaveText(["Терапия (основная)", "Хирургия", "Неврология"]);
+    await evidenceShot(page, "hidden-event-doctors", { desktopWidth: 1280 });
+  });
+
+  test("007 EARS-25: «Убрать дату» is disabled while the readiness date is being saved", async ({
+    page,
+  }) => {
+    const id = await createDraftEvent(page, `Убрать дату ${Date.now()}`);
+    await openEvent(page, id);
+    await page.getByTestId("tab-recordings").click();
+    const date = page.getByTestId("recording-expected-by-input");
+    const clear = page.getByTestId("recording-expected-by-clear");
+    let send = () => {};
+    const held = new Promise<void>((resolve) => (send = resolve));
+    await page.route(`**/v1/admin/events/${id}`, async (route) => {
+      if (route.request().method() === "PATCH") await held;
+      await route.continue();
+    });
+    await date.fill("2030-10-01");
+    await page.getByTestId("recording-expected-by-save").click();
+    await expect(clear).toBeDisabled();
+    await expect(date).toHaveValue("2030-10-01");
+    send();
+    await expect(page.getByTestId("recordings-notice")).toBeVisible();
+    await expect(clear).toBeEnabled();
+    await clear.click();
+    await expect(date).toHaveValue("");
+    await expect(page.getByTestId("recording-expected-by-error")).toHaveCount(
+      0,
+    );
   });
 });
 

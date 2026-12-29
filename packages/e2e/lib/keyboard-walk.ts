@@ -126,7 +126,17 @@ function prepare(selector: string): string[] {
 
   /** Whether a point of the control is on screen and not under another layer. */
   const uncovered = (at: HTMLElement) => {
-    const seen = [at, at.closest("label"), at.nextElementSibling];
+    // What stands beside the control counts as the control only where it draws a
+    // visually hidden input; beside anything else it is a layer of its own.
+    const { width, height } = at.getBoundingClientRect();
+    const hiddenInput =
+      at.matches("input") &&
+      (width <= 1 || height <= 1 || getComputedStyle(at).opacity === "0");
+    const seen = [
+      at,
+      at.closest("label"),
+      hiddenInput ? at.nextElementSibling : null,
+    ];
     const shown = at.closest("label") ?? at;
     return [...shown.getClientRects()].some((r) => {
       const left = Math.max(r.left, 0);

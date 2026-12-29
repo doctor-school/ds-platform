@@ -90,6 +90,13 @@ async function screen(page: Page, name: string) {
     await page.setViewportSize(size);
     await waitForClientReady(page);
     await settleClientTurn(page);
+    // The path redraws itself in script once `matchMedia` reports the new width;
+    // its outline column is there in the desktop drawing alone. Until then the
+    // phone still holds the desktop path, whose event marks reach past 390 px.
+    const onPath = (await page.locator("#path").count()) > 0;
+    await expect(page.locator("#path aside")).toHaveCount(
+      onPath && size === DESKTOP ? 1 : 0,
+    );
     await page.evaluate(() =>
       Promise.all(
         document
@@ -243,13 +250,8 @@ test("024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits
 }) => {
   test.setTimeout(480_000);
   const { editor, doctor, run } = j;
-  const event = async (
-    input: Parameters<typeof authorJourneyEvent>[1],
-  ): Promise<JourneyEvent> => {
-    const made = await authorJourneyEvent(editor, input);
-    j.events.push(made);
-    return made;
-  };
+  const event = (input: Parameters<typeof authorJourneyEvent>[1]) =>
+    authorJourneyEvent(editor, input, j.events);
   const missed = await event({
     title: `Осмотр коленного сустава после травмы: очная отработка диагностических тестов для врачей первичного звена и приёмных отделений ${run}`,
     startsInMs: -10 * DAY_MS,
@@ -309,8 +311,7 @@ test("024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits
   // The event on air: taken part in, whatever becomes of it later.
   await takePart(j, live);
   // The cancelled one is met by its replacement and gets no participation mark.
-  const replacement = await replaceJourneyEvent(editor, cancelled);
-  j.events.push(replacement);
+  const replacement = await replaceJourneyEvent(editor, cancelled, j.events);
   await takePart(j, replacement);
   await openPath(j);
   await expect(eventRow(doctor, live.title)).toContainText("Вы участвовали");
@@ -386,14 +387,16 @@ test("024 V-36 EARS-17, EARS-64: a course names its required events only while i
 }) => {
   test.setTimeout(300_000);
   const { editor, doctor, run } = j;
-  const optional = await authorJourneyEvent(editor, {
-    title: `Встреча по желанию ${run}`,
-  });
-  j.events.push(optional);
-  const required = await authorJourneyEvent(editor, {
-    title: `Обязательный семинар ${run}`,
-  });
-  j.events.push(required);
+  const optional = await authorJourneyEvent(
+    editor,
+    { title: `Встреча по желанию ${run}` },
+    j.events,
+  );
+  const required = await authorJourneyEvent(
+    editor,
+    { title: `Обязательный семинар ${run}` },
+    j.events,
+  );
   j.course = await authorJourneyCourse(editor, {
     run,
     lessons: ["Осмотр"],

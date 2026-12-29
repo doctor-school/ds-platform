@@ -108,7 +108,11 @@ const PATH_TO: Record<JourneyEventState, readonly string[]> = {
   cancelled: ["publish", "cancel"],
 };
 
-/** An event for doctors, of the seeded «Эфир» kind, brought to `state`. */
+/**
+ * An event for doctors, of the seeded «Эфир» kind, brought to `state`. It is
+ * added to `made` as soon as it exists, so that a lifecycle step that throws
+ * leaves it to {@link retireRequiredEventsCourse}.
+ */
 export async function authorJourneyEvent(
   page: Page,
   input: {
@@ -117,6 +121,7 @@ export async function authorJourneyEvent(
     durationMin?: number;
     state?: JourneyEventState;
   },
+  made: JourneyEvent[],
 ): Promise<JourneyEvent> {
   const kinds = await done<{ data: { id: string; title: string }[] }>(
     page,
@@ -124,7 +129,7 @@ export async function authorJourneyEvent(
     "/v1/admin/event-kinds?pageSize=100",
   );
   const startsAt = Date.now() + (input.startsInMs ?? 7 * DAY_MS);
-  const event = await done<JourneyEvent>(page, "POST", EVENTS, {
+  const { id, slug } = await done<JourneyEvent>(page, "POST", EVENTS, {
     multipart: true,
     body: {
       title: input.title,
@@ -139,8 +144,10 @@ export async function authorJourneyEvent(
       audience: "doctors",
     },
   });
-  await moveJourneyEvent(page, event.id, PATH_TO[input.state ?? "published"]);
-  return { id: event.id, slug: event.slug, title: input.title };
+  const event = { id, slug, title: input.title };
+  made.push(event);
+  await moveJourneyEvent(page, id, PATH_TO[input.state ?? "published"]);
+  return event;
 }
 
 /** Runs the 007 lifecycle commands in turn. */
@@ -158,14 +165,15 @@ export async function moveJourneyEvent(
     );
 }
 
-/** A published copy that stands as the replacement of a cancelled event (007 EARS-23). */
+/** A published copy that stands as the replacement of a cancelled event (007 EARS-23), added to `made` as above. */
 export async function replaceJourneyEvent(
   page: Page,
   cancelled: JourneyEvent,
+  made: JourneyEvent[],
   startsInMs = 9 * DAY_MS,
 ): Promise<JourneyEvent> {
   const { version } = await done(page, "GET", `${EVENTS}/${cancelled.id}`);
-  const copy = await done<JourneyEvent>(
+  const { id, slug } = await done<JourneyEvent>(
     page,
     "POST",
     `${EVENTS}/${cancelled.id}/copy`,
@@ -177,8 +185,10 @@ export async function replaceJourneyEvent(
       },
     },
   );
-  await moveJourneyEvent(page, copy.id, ["publish"]);
-  return { id: copy.id, slug: copy.slug, title: cancelled.title };
+  const copy = { id, slug, title: cancelled.title };
+  made.push(copy);
+  await moveJourneyEvent(page, id, ["publish"]);
+  return copy;
 }
 
 /** The desk's «Присутствовал» of a registered doctor on the event's first day (044 EARS-34). */

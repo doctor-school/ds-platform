@@ -475,7 +475,10 @@ test("024 EARS-34/19/18, EARS-14 — a doctor answers an exit test of the six qu
   // The image-choice row shows the question's image, loaded from the result's signed URL.
   const resultImage = rows.filter({ hasText: IMAGE.text }).getByRole("img", { name: IMAGE.alt });
   await expect(resultImage).toBeVisible();
-  expect(await resultImage.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // The rows are drawn before the image has arrived from the media store: wait for its pixels.
+  await expect
+    .poll(() => resultImage.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+    .toBe(true);
   await expect(rows.getByRole("img")).toHaveCount(1);
   await expect(field(MULTI.text, "Правильный ответ")).toHaveText(MULTI.right.join("\n"), { useInnerText: true });
   await expect(field(ORDER.text, "Правильный ответ")).toHaveText(ORDER.items.map((t, i) => `${i + 1}. ${t}`).join("\n"), { useInnerText: true });

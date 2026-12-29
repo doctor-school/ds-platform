@@ -154,12 +154,11 @@ async function authorEvent(
   desk: Desk,
   input: Parameters<typeof authorJourneyEvent>[1],
 ): Promise<JourneyEvent> {
-  const made = await authorJourneyEvent(desk.editor, {
-    ...input,
-    title: `${input.title} ${desk.run}`,
-  });
-  desk.events.push(made);
-  return made;
+  return authorJourneyEvent(
+    desk.editor,
+    { ...input, title: `${input.title} ${desk.run}` },
+    desk.events,
+  );
 }
 
 /** The section «События урока» of a lesson, open on `page`. */

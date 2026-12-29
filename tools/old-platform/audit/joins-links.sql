@@ -86,6 +86,12 @@ r as materialized (
   union all select 'sendler_log', id from raw_directual.sendler_log
   union all select 'feedback_form_ds', id from raw_directual.feedback_form_ds
   union all select 'support_questions', "unique id" from raw_bubble.support_questions
+  union all select 'partners', "unique id" from raw_bubble.partners
+  union all select 'projects', "unique id" from raw_bubble.projects
+  union all select 'project', id from raw_directual.project
+  union all select 'partnertypes', "unique id" from raw_bubble.partnertypes
+  union all select 'partners_projects', "unique id" from raw_bubble.partners_projects
+  union all select 'partners_projects', id from raw_directual.partners_projects
 )
 select 'I1.9 crosswalk row whose source record is not in raw: ' || ent, count(*) filter (where r.sid is null), '0'
 from cw left join r using (ent, sid)
@@ -159,6 +165,47 @@ from a where id not in (select tid from cw where tt = 'applications')
 union all
 select 'I1.14 support request with a notice', count(*), '0'
 from a where team_notice <> 'imported' or receipt_notice <> 'not_applicable';
+
+-- The old partners and projects: every one with a title has a crosswalk row, and every crosswalk row a DS row.
+with cw as materialized (
+  select source_system::text sys, source_entity ent, source_id sid, target_table tt, target_id tid
+  from migration_crosswalk
+  where target_table in ('organisations', 'projects', 'project_organisations')
+),
+r as materialized (
+  select 'bubble' sys, 'partners' ent, "unique id" sid, title from raw_bubble.partners
+  union all select 'bubble', 'projects', "unique id", title from raw_bubble.projects
+  union all
+  select 'directual', 'project', id, title from raw_directual.project
+  where id not in (select "unique id" from raw_bubble.projects)
+),
+d as materialized (
+  select 'organisations' tt, id from organisations
+  union all select 'projects', id from projects
+  union all select 'project_organisations', id from project_organisations
+)
+select 'I1.17 old partner or project with a title, not carried', count(*), '0'
+from r left join cw using (sys, ent, sid)
+where btrim(coalesce(title, '')) <> '' and cw.sid is null
+union all
+select 'I1.18 old partner or project without a title, not carried', count(*), 'track'
+from r left join cw using (sys, ent, sid)
+where btrim(coalesce(title, '')) = '' and cw.sid is null
+union all
+select 'I1.19 crosswalk row -> no organisation, project or link of them', count(*), '0'
+from cw left join d on d.tt = cw.tt and d.id = cw.tid
+where d.id is null
+union all
+select 'I1.20 two old projects in one project', count(*), '0'
+from (select 1 from cw where tt = 'projects' group by tid having count(*) > 1) z
+union all
+select 'I1.21 organisation of an old partner, not retired, without the investor role', count(distinct tid), '0 until an editor removes one'
+from cw join organisations g on g.id = tid
+where tt = 'organisations' and g.status <> 'retired' and tid not in (
+  select a.organisation_id
+  from organisation_role_assignments a join organisation_roles o on o.id = a.role_id
+  where o.slug = 'investor'
+);
 
 -- The recipient is certain, so the letter should have been carried.
 with cw as materialized (

@@ -1,0 +1,927 @@
+import { describe, expect, it } from "vitest";
+
+import { ImportRefusal } from "../../src/old-platform-migration/import-run.js";
+import { partnershipOf } from "../../src/old-platform-migration/projects/partnership-level.js";
+import {
+  planProjects,
+  type DsState,
+} from "../../src/old-platform-migration/projects/projects-plan.js";
+import { projectsReport } from "../../src/old-platform-migration/projects/projects-report.js";
+import type { RawProjects } from "../../src/old-platform-migration/projects/project-records.js";
+import {
+  CHANGED_AT,
+  CREATED_AT,
+  directualProject,
+  ds,
+  dsLink,
+  dsProject,
+  held,
+  id,
+  LATER,
+  LATER_AT,
+  LEVELS,
+  old,
+  organisation,
+  partner,
+  partnerLink,
+  project,
+  rawProjects,
+} from "./projects-fixtures.js";
+
+/** #4612 — the pure plan of the old partners and projects; every value is made up. */
+const plan = (raw: Partial<RawProjects>, state: Partial<DsState> = {}) =>
+  planProjects(old(raw), ds(state));
+const report = (raw: Partial<RawProjects>, state: Partial<DsState> = {}) => {
+  const p = plan(raw, state);
+  return projectsReport(p, false, (t) => t.held?.id ?? null);
+};
+/** The plan without the records it was made from: they stand in the order of the raw rows. */
+const planned = (raw: Partial<RawProjects>) => ({ ...plan(raw), old: null });
+const total = (counts: Record<string, number | readonly unknown[]>) =>
+  Object.values(counts).reduce<number>(
+    (sum, n) => sum + (typeof n === "number" ? n : n.length),
+    0,
+  );
+const carried = (over: Partial<DsState["carried"]>) => ({
+  ...ds().carried,
+  ...over,
+});
+
+describe("#4612 old partners → organisations", () => {
+  it("a partner becomes a draft with the investor role, its texts and its source dates", () => {
+    const { organisations } = plan({
+      partners: [
+        partner("p", "  Компания\u00a0 «Ромашка» ", {
+          description: " Описание\nв две строки ",
+          website: " http://Example.test/a ",
+        }),
+      ],
+    });
+    expect(organisations).toMatchObject([
+      {
+        held: null,
+        addInvestor: true,
+        values: {
+          title: "Компания «Ромашка»",
+          description: "Описание\nв две строки",
+          websiteUrl: "https://Example.test/a",
+        },
+        createdAt: CREATED_AT,
+        updatedAt: CHANGED_AT,
+      },
+    ]);
+  });
+
+  it("a website that is no URL and a description over 1000 characters stay raw and are named", () => {
+    const r = report({
+      partners: [
+        partner("a", "А", { website: "example.test" }),
+        partner("b", "Б", { description: "я".repeat(1001) }),
+        partner("c", "В", { description: "я".repeat(1000), website: "нет" }),
+      ],
+    });
+    expect(r.partners).toMatchObject({
+      created: 3,
+      websitesNotUrl: [id("a"), id("c")],
+      descriptionsTooLong: [id("b")],
+    });
+  });
+
+  it("two titles that differ only in case are one organisation with two crosswalk rows; the newer row gives a field, the older fills its gaps", () => {
+    const raw = {
+      partners: [
+        partner("old", "РОМАШКА", {
+          description: "Старое",
+          website: "https://a.test",
+        }),
+        partner("new", "Ромашка", {
+          description: "Новое",
+          "Modified Date": LATER,
+        }),
+      ],
+    };
+    const { organisations } = plan(raw);
+    expect(organisations).toHaveLength(1);
+    expect(organisations[0]).toMatchObject({
+      values: {
+        title: "Ромашка",
+        description: "Новое",
+        websiteUrl: "https://a.test",
+      },
+      createdAt: CREATED_AT,
+      updatedAt: LATER_AT,
+    });
+    expect(organisations[0]!.traces.map((t) => t.id).sort()).toEqual(
+      [id("new"), id("old")].sort(),
+    );
+    expect(planned({ partners: [...raw.partners].reverse() })).toEqual(
+      planned(raw),
+    );
+    expect(report(raw).partners).toMatchObject({
+      read: 2,
+      created: 1,
+      sameTitle: 1,
+    });
+  });
+
+  it("ё and е part two partner titles: only case is folded", () => {
+    expect(
+      plan({ partners: [partner("a", "Приём"), partner("b", "Прием")] })
+        .organisations,
+    ).toHaveLength(2);
+  });
+
+  it("a published organisation with the title is reused: its texts stay, it gets the investor role if it has none", () => {
+    const raw = {
+      partners: [
+        partner("p", "РОМАШКА", {
+          description: "Старое",
+          website: "https://a.test",
+        }),
+      ],
+    };
+    const p = plan(raw, {
+      organisations: [
+        organisation("o", " Ромашка ", {
+          status: "published",
+          made: false,
+          investor: false,
+        }),
+      ],
+    });
+    expect(p.organisations).toMatchObject([
+      { held: { id: "o" }, patch: {}, addInvestor: true },
+    ]);
+    expect(
+      plan(raw, {
+        organisations: [
+          organisation("o", "ромашка", { status: "published", made: false }),
+        ],
+      }).organisations[0],
+    ).toMatchObject({ patch: {}, addInvestor: false });
+  });
+
+  it("a draft with the title is reused and only its empty texts are filled", () => {
+    const p = plan(
+      {
+        partners: [
+          partner("p", "Ромашка", {
+            description: "Старое",
+            website: "https://a.test",
+          }),
+        ],
+      },
+      {
+        organisations: [
+          organisation("o", "ромашка", { made: false, description: "Своё" }),
+        ],
+      },
+    );
+    expect(p.organisations[0]!.patch).toEqual({ websiteUrl: "https://a.test" });
+  });
+
+  it("of several organisations with the title the published one is taken, then a draft; a retired one is reused before a double is made, and is not touched", () => {
+    const raw = {
+      partners: [partner("p", "Ромашка", { description: "Текст" })],
+    };
+    const retired = organisation("r", "Ромашка", {
+      status: "retired",
+      investor: false,
+    });
+    const draft = organisation("d", "Ромашка");
+    const published = organisation("p", "Ромашка", { status: "published" });
+    const taken = (...organisations: (typeof draft)[]) =>
+      plan(raw, { organisations }).organisations[0]!.held?.id;
+    expect(taken(retired, draft, published)).toBe("p");
+    expect(taken(retired, draft)).toBe("d");
+    expect(plan(raw, { organisations: [retired] }).organisations).toMatchObject(
+      [{ held: { id: "r" }, patch: {}, addInvestor: false }],
+    );
+  });
+
+  it("a new partner with the title of a carried one goes to its organisation, also after an editor renamed it", () => {
+    const p = plan(
+      { partners: [partner("a", "Ромашка"), partner("b", "РОМАШКА")] },
+      {
+        organisations: [
+          organisation("o", "Новое имя", { edited: new Set(["title"]) }),
+        ],
+        carried: carried({
+          organisations: held({ "bubble:partners:a": "o" }),
+        }),
+      },
+    );
+    expect(p.organisations).toMatchObject([
+      {
+        held: { id: "o" },
+        patch: {},
+        addInvestor: false,
+        traces: [{ id: id("b") }],
+      },
+    ]);
+  });
+
+  it("a partner without a title or with one over 160 characters is not carried and is named", () => {
+    const r = report({
+      partners: [
+        partner("a", " "),
+        partner("b", "я".repeat(161)),
+        partner("c", "я".repeat(160)),
+      ],
+    });
+    expect(r.partners).toMatchObject({
+      read: 3,
+      created: 1,
+      notCarried: { "title-missing": [id("a")], "title-too-long": [id("b")] },
+    });
+  });
+});
+
+describe("#4612 old projects → projects", () => {
+  it("a project becomes a draft: stage by the archive flag, address by the code, the short text where there is no long one", () => {
+    const { projects } = plan({
+      projects: [
+        project("ab", "Проект А", {
+          archive: "да",
+          desc: "Полный",
+          short_desc: "Краткий",
+        }),
+        project("cd", "Проект Б", { short_desc: "Краткий" }),
+        project("ef", "Проект В"),
+      ],
+    });
+    expect(projects.map((p) => [p.slugText, p.values]).sort()).toEqual([
+      [
+        "legacy-ab",
+        { title: "Проект А", description: "Полный", stage: "completed" },
+      ],
+      [
+        "legacy-cd",
+        { title: "Проект Б", description: "Краткий", stage: "running" },
+      ],
+      ["legacy-ef", { title: "Проект В", description: null, stage: "running" }],
+    ]);
+    expect(projects[0]).toMatchObject({
+      createdAt: CREATED_AT,
+      updatedAt: CHANGED_AT,
+    });
+  });
+
+  it("repeated titles give one row per project, and the report lists the groups", () => {
+    const r = report(
+      {
+        projects: [
+          project("ab", "Школа"),
+          project("cd", "ШКОЛА"),
+          project("ef", "Другой"),
+        ],
+        directualProjects: [directualProject("d", "школа")],
+      },
+      {
+        projects: [dsProject("p", "Школа")],
+        carried: carried({ projects: held({ "bubble:projects:ab": "p" }) }),
+      },
+    );
+    expect(r.projects.repeatedTitles).toEqual([
+      [
+        { source: id("ab"), project: "p" },
+        { source: id("cd"), project: null },
+        { source: id("d"), project: null },
+      ],
+    ]);
+    expect(r.writes.projects).toBe(3);
+  });
+
+  it("Bubble's row wins over its Directual mirror; a project only Directual has is dated by its id and named by it", () => {
+    const raw = {
+      projects: [project("ab", "Из Bubble")],
+      directualProjects: [
+        directualProject("ab", "Зеркало"),
+        directualProject("only", "Только Directual", { desc: "Текст" }),
+        directualProject("draft", ""),
+      ],
+    };
+    const { projects } = plan(raw);
+    expect(projects).toHaveLength(2);
+    expect(
+      projects.find((p) => p.traces[0]!.system === "directual"),
+    ).toMatchObject({
+      slugText: `legacy-${id("only")}`,
+      values: {
+        title: "Только Directual",
+        description: "Текст",
+        stage: "running",
+      },
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+      traces: [
+        { entity: "project", modifiedAt: new Date("2023-06-07T10:00:00Z") },
+      ],
+    });
+    expect(report(raw).projects).toMatchObject({
+      bubble: { read: 1, created: 1 },
+      directual: {
+        read: 3,
+        mirrored: 1,
+        created: 1,
+        notCarried: { "title-missing": [id("draft")] },
+      },
+    });
+  });
+
+  it("a title over 160 characters is not carried; a description over 2000 is left out and named", () => {
+    const r = report({
+      projects: [
+        project("ab", "я".repeat(161)),
+        project("cd", "Проект", { desc: "я".repeat(2001) }),
+      ],
+    });
+    expect(r.projects).toMatchObject({
+      bubble: {
+        read: 2,
+        created: 1,
+        notCarried: { "title-too-long": [id("ab")] },
+      },
+      descriptionsTooLong: [id("cd")],
+    });
+  });
+});
+
+describe("#4612 partners of projects → project_organisations", () => {
+  const partners = [partner("p1", "Ромашка"), partner("p2", "Лютик")];
+  const linked = (links: ReturnType<typeof partnerLink>[], over = {}) => ({
+    partners,
+    projects: [
+      project("ab", "Проект", {
+        partners: links.map((l) => l["unique id"]).join(" , "),
+      }),
+    ],
+    partnerLinks: links,
+    ...over,
+  });
+
+  it("each listed row is a link with its level; the first is the primary one; a label outside the list goes to the note", () => {
+    const { links } = plan(
+      linked([
+        partnerLink("l1", "ромашка", "Генеральный партнер"),
+        partnerLink("l2", "Лютик", "Партнер проекта"),
+      ]),
+    );
+    expect(links).toMatchObject([
+      {
+        held: null,
+        isPrimary: true,
+        values: { partnershipLevelId: "l-general", note: null },
+        createdAt: CREATED_AT,
+        updatedAt: CHANGED_AT,
+      },
+      {
+        isPrimary: false,
+        values: { partnershipLevelId: null, note: "Партнер проекта" },
+      },
+    ]);
+  });
+
+  it("a row that is not confirmed gives no link, and the next one is then the primary", () => {
+    const raw = linked([
+      partnerLink("l1", "Ромашка", "не подтвержен"),
+      partnerLink("l2", "Лютик"),
+    ]);
+    expect(plan(raw).links).toMatchObject([
+      { isPrimary: true, traces: [{ id: id("l2") }] },
+    ]);
+    expect(report(raw).links.notCarried["not-confirmed"]).toEqual([
+      { project: id("ab"), link: id("l1") },
+    ]);
+  });
+
+  it("two rows of one organisation on one project are one link with two crosswalk rows, and the level is not lost", () => {
+    const raw = linked([
+      partnerLink("l1", "Ромашка"),
+      partnerLink("l2", "РОМАШКА", "Партнер отдельной передачи"),
+    ]);
+    const { links } = plan(raw);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({
+      values: { partnershipLevelId: "l-single" },
+      traces: [{ id: id("l1") }, { id: id("l2") }],
+    });
+    expect(report(raw).links).toMatchObject({
+      listed: 2,
+      created: 1,
+      sameLink: 1,
+    });
+  });
+
+  it("a link an editor made is reused as it is, a retired one too", () => {
+    for (const status of ["active", "retired"] as const) {
+      const p = plan(
+        linked([partnerLink("l1", "Ромашка", "Генеральный партнер")]),
+        {
+          organisations: [organisation("o", "Ромашка")],
+          projects: [dsProject("p", "Проект")],
+          links: [dsLink("x", "p", "o", { status, made: false })],
+          carried: carried({ projects: held({ "bubble:projects:ab": "p" }) }),
+        },
+      );
+      expect(p.links).toMatchObject([
+        { held: { id: "x" }, patch: {}, traces: [{ id: id("l1") }] },
+      ]);
+    }
+  });
+
+  it("a new link of a project that has links already is not the primary one", () => {
+    const p = plan(linked([partnerLink("l1", "Ромашка")]), {
+      organisations: [organisation("other", "Другая")],
+      projects: [dsProject("p", "Проект")],
+      links: [dsLink("x", "p", "other")],
+      carried: carried({ projects: held({ "bubble:projects:ab": "p" }) }),
+    });
+    expect(p.links).toMatchObject([{ held: null, isPrimary: false }]);
+  });
+
+  it("a link that cannot be made is named with its reason, and the sums close", () => {
+    const many = Array.from({ length: 9 }, (_, i) => `Партнёр ${i}`);
+    const raw = {
+      partners: [
+        ...many.map((t, i) => partner(`p${i}`, t)),
+        partner("long", "я".repeat(161)),
+      ],
+      projects: [
+        project("ok", "Проект", {
+          partners: ["gone", "nobody", "long", "retired", "norole", "good"]
+            .map((n) => id(n))
+            .join(","),
+        }),
+        project("tw", "Второй", { partners: id("good") }),
+        project("re", "Снятый", { partners: id("onretired") }),
+        project("no", " ", { partners: id("onmissing") }),
+      ],
+      partnerLinks: [
+        partnerLink("nobody", "Никто"),
+        partnerLink("long", "я".repeat(161)),
+        partnerLink("retired", many[0]!),
+        partnerLink("norole", many[1]!),
+        partnerLink("good", many[2]!),
+        partnerLink("onretired", many[2]!),
+        partnerLink("onmissing", many[2]!),
+        partnerLink("removed", many[3]!, "", { project: "Проект" }),
+        partnerLink("event", many[3]!),
+      ],
+    };
+    const r = report(raw, {
+      organisations: [
+        organisation("o0", many[0]!, { status: "retired" }),
+        organisation("o1", many[1]!, { investor: false }),
+      ],
+      projects: [dsProject("r", "Снятый", { status: "retired" })],
+      carried: carried({
+        organisations: held({
+          "bubble:partners:p0": "o0",
+          "bubble:partners:p1": "o1",
+        }),
+        projects: held({ "bubble:projects:re": "r" }),
+      }),
+    });
+    const at = (p: string, link: string) => [
+      { project: id(p), link: id(link) },
+    ];
+    expect(r.links.notCarried).toEqual({
+      "link-missing": at("ok", "gone"),
+      "listed-twice": at("tw", "good"),
+      "project-not-carried": at("no", "onmissing"),
+      "project-retired": at("re", "onretired"),
+      "not-confirmed": [],
+      "partner-unknown": at("ok", "nobody"),
+      "partner-not-carried": at("ok", "long"),
+      "organisation-retired": at("ok", "retired"),
+      "role-not-held": at("ok", "norole"),
+      "label-too-long": [],
+    });
+    expect(r.links.created).toBe(1);
+    expect(
+      r.links.created +
+        r.links.sameLink +
+        r.links.reused +
+        r.links.carried +
+        total(r.links.notCarried),
+    ).toBe(r.links.listed);
+    expect(r.partnerLinkRows.bubble).toEqual({
+      read: 9,
+      listedByProjects: 7,
+      noLongerListed: [],
+      removedFromProjects: [id("removed")],
+      ofEvents: 1,
+    });
+  });
+
+  it("a Directual-only project finds its partner by id and its level by the id of the type", () => {
+    const { links } = plan({
+      partners,
+      directualProjects: [
+        directualProject("d", "Только Directual", { partners: id("dl") }),
+      ],
+      directualPartnerLinks: [
+        { id: id("dl"), partner: id("p2"), type: id("type0") },
+      ],
+    });
+    expect(links).toMatchObject([
+      {
+        ends: { organisation: { values: { title: "Лютик" } } },
+        values: { partnershipLevelId: "l-strategic" },
+        traces: [{ system: "directual", entity: "partners_projects" }],
+      },
+    ]);
+  });
+});
+
+describe("#4612 a later run", () => {
+  const raw = (over = {}) => ({
+    partners: [partner("p", "Ромашка", { description: "Новое", ...over })],
+    projects: [
+      project("ab", "Проект", {
+        desc: "Новое",
+        archive: "да",
+        partners: id("l"),
+        ...over,
+      }),
+    ],
+    partnerLinks: [partnerLink("l", "Ромашка", "Генеральный партнер", over)],
+    partnerTypes: [],
+  });
+  const state = (over: {
+    organisation?: object;
+    project?: object;
+    link?: object;
+  }): Partial<DsState> => ({
+    organisations: [
+      organisation("o", "Ромашка", {
+        description: "Старое",
+        ...over.organisation,
+      }),
+    ],
+    projects: [
+      dsProject("j", "Проект", { description: "Старое", ...over.project }),
+    ],
+    links: [dsLink("x", "j", "o", { note: "Старое", ...over.link })],
+    carried: {
+      organisations: held({ "bubble:partners:p": "o" }),
+      projects: held({ "bubble:projects:ab": "j" }),
+      links: held({ "bubble:partners_projects:l": "x" }),
+      levels: new Map(),
+    },
+  });
+  const changes = (p: ReturnType<typeof planProjects>) =>
+    [...p.organisations, ...p.projects, ...p.links].map((t) => t.patch);
+
+  it("the same source changes nothing, whatever an editor did", () => {
+    const p = plan(raw(), state({}));
+    expect(changes(p)).toEqual([]);
+    expect(Object.values(p.touched).flat()).toEqual([]);
+    expect(projectsReport(p, false, () => null).writes).toMatchObject({
+      organisations: 0,
+      projects: 0,
+      links: 0,
+      crosswalk: 0,
+      crosswalkTouched: 0,
+    });
+  });
+
+  it("a changed source changes the fields of a draft nobody edited", () => {
+    const p = plan(raw({ "Modified Date": LATER }), state({}));
+    expect(changes(p)).toEqual([
+      { description: "Новое" },
+      { description: "Новое", stage: "completed" },
+      { partnershipLevelId: "l-general", note: null },
+    ]);
+    expect(Object.values(p.touched).flat()).toHaveLength(3);
+    expect(p.kept).toEqual([]);
+  });
+
+  it("a link row that names another partner now keeps its link, and an editor is told", () => {
+    const later = raw({ "Modified Date": LATER });
+    const p = plan(
+      {
+        ...later,
+        partners: [...later.partners, partner("q", "Лютик")],
+        partnerLinks: [
+          partnerLink("l", "Лютик", "", { "Modified Date": LATER }),
+        ],
+      },
+      {
+        ...state({ link: { note: null } }),
+        organisations: [
+          organisation("o", "Ромашка", { description: "Новое" }),
+          organisation("o2", "Лютик"),
+        ],
+      },
+    );
+    expect(p.links).toEqual([]);
+    expect(p.kept).toEqual([
+      { target: "project_organisations", id: "x", fields: ["organisationId"] },
+    ]);
+  });
+
+  it("a changed source does not overwrite an edited field, a published or retired row, nor a row the import did not make; each is named", () => {
+    const later = raw({ "Modified Date": LATER });
+    const edited = plan(
+      later,
+      state({
+        organisation: { edited: new Set(["description"]) },
+        project: { edited: new Set(["description"]) },
+        link: { edited: new Set(["note"]) },
+      }),
+    );
+    expect(changes(edited)).toEqual([
+      { stage: "completed" },
+      { partnershipLevelId: "l-general" },
+    ]);
+    expect(edited.kept).toEqual([
+      { target: "organisations", id: "o", fields: ["description"] },
+      { target: "projects", id: "j", fields: ["description"] },
+      { target: "project_organisations", id: "x", fields: ["note"] },
+    ]);
+    for (const over of [
+      { status: "published" },
+      { made: false },
+      { status: "retired" },
+    ])
+      expect(
+        changes(
+          plan(
+            later,
+            state({
+              organisation: over,
+              project: over,
+              link: "status" in over ? { status: "retired" } : over,
+            }),
+          ),
+        ),
+      ).toEqual([]);
+  });
+});
+
+describe("#4612 what the report names and refuses", () => {
+  const raw = {
+    partners: [partner("p", "Ромашка")],
+    projects: [project("ab", "Проект", { partners: id("l") })],
+    partnerLinks: [partnerLink("l", "Ромашка")],
+    directualProjects: [directualProject("ab", "Зеркало")],
+  };
+  const linkedState = (link: object = {}): Partial<DsState> => ({
+    organisations: [organisation("o", "Ромашка")],
+    projects: [dsProject("j", "Проект"), dsProject("k", "Другой")],
+    links: [dsLink("x", "j", "o", link)],
+    carried: carried({
+      organisations: held({ "bubble:partners:p": "o" }),
+      projects: held({ "bubble:projects:ab": "j" }),
+      links: held({ "bubble:partners_projects:l": "x" }),
+    }),
+  });
+
+  it("a sum that does not close stops the run: a record without an outcome, or without its crosswalk row", () => {
+    const p = plan(raw);
+    const reported = (over: object) => () =>
+      projectsReport({ ...p, ...over }, true, () => null);
+    expect(reported({})).not.toThrow();
+    for (const [over, name] of [
+      [{ partnerOutcomes: new Map() }, "partners"],
+      [{ projectOutcomes: new Map() }, "projects.bubble"],
+      [{ linkOutcomes: [] }, "links"],
+      [{ typeOutcomes: new Map() }, "partnerTypes"],
+      [{ projects: [] }, "writes.crosswalk"],
+    ] as const) {
+      expect(reported(over)).toThrow(ImportRefusal);
+      expect(reported(over)).toThrow(
+        new RegExp(`the counts do not add up: .*${name.replace(".", "\\.")}`),
+      );
+    }
+    // `read` is the number of raw rows, whatever the records say.
+    expect(reported({ old: { ...p.old, partners: [] } })).not.toThrow();
+    expect(
+      reported({
+        old: { ...p.old, rows: { ...p.old.rows, directualProjects: 2 } },
+      }),
+    ).toThrow(/projects\.directual/);
+  });
+
+  it("a carried link whose label became «не подтвержен» stays and is named, on every run until an editor retires it", () => {
+    const now = {
+      ...raw,
+      partnerLinks: [partnerLink("l", "Ромашка", "не подтвержен")],
+    };
+    const p = plan(now, linkedState());
+    expect(p.links).toEqual([]);
+    expect(p.kept).toEqual([
+      { target: "project_organisations", id: "x", fields: ["not-confirmed"] },
+    ]);
+    expect(plan(now, linkedState({ status: "retired" })).kept).toEqual([]);
+  });
+
+  it("a carried link its project no longer lists is named under its own heading and is no row of an event", () => {
+    const now = { ...raw, projects: [project("ab", "Проект")] };
+    const rows = report(now, linkedState()).partnerLinkRows;
+    expect(rows.bubble).toEqual({
+      read: 1,
+      listedByProjects: 0,
+      noLongerListed: [{ source: id("l"), link: "x" }],
+      removedFromProjects: [],
+      ofEvents: 0,
+    });
+  });
+
+  it("a carried link another project lists now keeps its project, and an editor is told", () => {
+    const p = plan(
+      {
+        ...raw,
+        projects: [
+          project("ab", "Проект"),
+          project("cd", "Другой", { partners: id("l") }),
+        ],
+      },
+      {
+        ...linkedState(),
+        carried: carried({
+          ...linkedState().carried,
+          projects: held({
+            "bubble:projects:ab": "j",
+            "bubble:projects:cd": "k",
+          }),
+        }),
+      },
+    );
+    expect(p.kept).toEqual([
+      { target: "project_organisations", id: "x", fields: ["projectId"] },
+    ]);
+  });
+
+  it("organisations whose titles differ only in quotes, spaces or ё/е are listed, not merged", () => {
+    const partners = [
+      partner("a", 'ООО "Ромашка"'),
+      partner("b", "Приём"),
+      partner("c", "Прием"),
+      partner("d", "Другая"),
+      partner("e", "ДРУГАЯ"),
+    ];
+    const state = (status: "published" | "retired") => ({
+      organisations: [
+        organisation("o", "ООО «Рома шка»", { status, made: false }),
+        organisation("p", "«Пара»", { made: false }),
+        organisation("q", "Пара", { made: false }),
+      ],
+    });
+    const r = report({ partners }, state("published"));
+    expect(r.partners.created).toBe(4);
+    expect(r.partners.similarTitles).toEqual([
+      [
+        { organisation: null, sources: [id("a")] },
+        { organisation: "o", sources: [] },
+      ],
+      [
+        { organisation: null, sources: [id("b")] },
+        { organisation: null, sources: [id("c")] },
+      ],
+    ]);
+    // An editor who retired the double has answered.
+    expect(
+      report({ partners }, state("retired")).partners.similarTitles,
+    ).toHaveLength(1);
+  });
+
+  it("an old project whose title a DS project already has is listed, not merged", () => {
+    const state = {
+      projects: [
+        dsProject("own", "Проёкт «А»", { made: false }),
+        dsProject("gone", "Проект А", { made: false, status: "retired" }),
+        dsProject("j", "Проект Б"),
+      ],
+      carried: carried({ projects: held({ "bubble:projects:cd": "j" }) }),
+    };
+    const r = report(
+      {
+        projects: [
+          project("ab", "Проект А"),
+          project("cd", "Проект Б"),
+          project("ef", "Проект В"),
+        ],
+      },
+      state,
+    );
+    expect(r.projects.bubble.created).toBe(2);
+    expect(r.projects.titlesInDs).toEqual([
+      { source: id("ab"), project: null, inDs: ["own"] },
+    ]);
+  });
+
+  it("a partner matched to a retired organisation is not among the reused ones", () => {
+    const r = report(
+      { partners: [partner("a", "Снятая"), partner("b", "Живая")] },
+      {
+        organisations: [
+          organisation("r", "Снятая", { status: "retired" }),
+          organisation("o", "Живая"),
+        ],
+      },
+    );
+    expect(r.partners).toMatchObject({
+      read: 2,
+      reused: 1,
+      reusedOrganisations: ["o"],
+      reusedRetired: 1,
+      retiredOrganisations: ["r"],
+    });
+  });
+});
+
+describe("#4612 partnership levels", () => {
+  it("the old labels find their level whatever the case and ё/е; the rest is a label", () => {
+    const of = partnershipOf(LEVELS);
+    const level = (label: string) => {
+      const p = of(label);
+      return p.kind === "level" ? p.level.slug : p.kind;
+    };
+    expect(
+      [
+        "Партнер мероприятия",
+        "партнёр  Мероприятия ",
+        "Партнер отдельной передачи",
+        "Стратегический партнер",
+        "Генеральный партнер",
+        "Партнер проекта",
+        "",
+        "не подтвержен",
+      ].map(level),
+    ).toEqual([
+      "event",
+      "event",
+      "single-broadcast",
+      "strategic",
+      "general",
+      "label",
+      "empty",
+      "not-confirmed",
+    ]);
+  });
+
+  it("the type rows of the levels get crosswalk rows, the rest are named", () => {
+    const r = report(
+      {},
+      {
+        carried: carried({
+          levels: held({ "bubble:partnertypes:type1": "l-general" }),
+        }),
+      },
+    );
+    expect(r.partnerTypes).toEqual({
+      read: 6,
+      traced: 3,
+      carried: 1,
+      notLevels: [id("type4"), id("type5")],
+    });
+  });
+});
+
+describe("#4612 refusals", () => {
+  const refused = (raw: Partial<RawProjects>) => () => old(raw);
+  it("an unknown archive flag, a repeated id and rows of two zones refuse the run without a value", () => {
+    expect(
+      refused({ projects: [project("ab", "Секрет", { archive: "может" })] }),
+    ).toThrow(ImportRefusal);
+    expect(
+      refused({ projects: [project("ab", "Секрет", { archive: "может" })] }),
+    ).toThrow(
+      /^1 row\(s\) of raw_bubble\.projects have an unknown archive flag$/,
+    );
+    expect(
+      refused({ partners: [partner("a", "Один"), partner("a", "Два")] }),
+    ).toThrow(/repeated id in raw_bubble\.partners/);
+    expect(
+      refused({
+        partnerLinks: [
+          partnerLink("a", "Один"),
+          partnerLink("b", "Два", "", {
+            "Creation Date": "Mar 28, 2023 5:47 pm",
+          }),
+        ],
+      }),
+    ).toThrow(/time zone of the raw_bubble\.partners_projects export/);
+  });
+  it("the result does not depend on the order of the raw rows", () => {
+    const raw = rawProjects({
+      partners: [
+        partner("a", "Один"),
+        partner("b", "ОДИН"),
+        partner("c", "Два"),
+      ],
+      projects: [
+        project("ab", "Проект", { partners: `${id("l1")},${id("l2")}` }),
+        project("cd", "Проект"),
+      ],
+      partnerLinks: [partnerLink("l1", "Два"), partnerLink("l2", "Один")],
+    });
+    const reversed = Object.fromEntries(
+      Object.entries(raw).map(([k, rows]) => [k, [...rows].reverse()]),
+    );
+    expect(planned(reversed)).toEqual(planned(raw));
+  });
+});

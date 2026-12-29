@@ -23,7 +23,7 @@ private_name,park,,,internal admin name; DS projects have one public title
 short_desc,map,projects.description,the 10 carried Directual-only projects (see id): fallback when desc is empty; mirrored rows: Bubble wins,
 speakers,map,project_experts.expert_id,"list of raw_directual.event_people ids: on 79 mirrored projects whose Bubble list is empty (80 of 80 ids resolve) and on 3 of the 10 carried projects (5 ids) → the same rows raw_directual.event_people.project carries, one project_experts row each; where Bubble has a list, Bubble wins",
 specialties,park,,,"specialties of the project; DS keeps specialties on events (event_specialties, ADR-0016 design §2.17) and projects have none"
-title,map,projects.title,the 10 carried Directual-only projects (see id): text as is; mirrored rows: Bubble wins,
+title,map,projects.title,"the 10 carried Directual-only projects (see id): by the rule of raw_bubble.projects.title, status and defaults included; mirrored rows: Bubble wins",
 accreditation_status,park,,,НМО configuration (codes; points; accreditation) is deferred by the owner (#4500); stays raw until that feature
 eventsCounter,park,,,derived count of events; recomputed from event_projects
 @dateCreated,map,projects.created_at,"the 10 carried Directual-only projects (see id): the creation time inside the id (epoch milliseconds before the x), because this column is the sync time; mirrored rows: Bubble wins",

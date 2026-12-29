@@ -63,6 +63,9 @@ export interface OrganisationInsert {
   publicNameVisible: boolean;
   publicLogoVisible: boolean;
   catalogueHidden: boolean;
+  /** The source's own dates (the old-platform import); left out — now. */
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 /** The field patch a PATCH applies. `undefined` means unchanged. */

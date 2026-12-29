@@ -10,10 +10,12 @@ import {
 import { ImportRefusal } from "../../src/old-platform-migration/import-run.js";
 import { OldPlatformMessagesModule } from "../../src/old-platform-migration/messages/messages.module.js";
 import { OldPlatformMessages } from "../../src/old-platform-migration/messages/messages.service.js";
+import { OldPlatformProjectsModule } from "../../src/old-platform-migration/projects/projects.module.js";
+import { OldPlatformProjects } from "../../src/old-platform-migration/projects/projects.service.js";
 import { OldPlatformRequestsModule } from "../../src/old-platform-migration/requests/requests.module.js";
 import { OldPlatformRequests } from "../../src/old-platform-migration/requests/requests.service.js";
 
-/** #4613 — the operator entry of `old-platform:messages` and `old-platform:requests`. */
+/** #4613 — the operator entry the later imports share. */
 const NAME = "old-platform:messages";
 const REPORT = { dryRun: true };
 const command = async (argv: string[], run: () => Promise<object>) => {
@@ -73,11 +75,12 @@ describe("#4613 the import CLI", () => {
     expect(failed.close).toHaveBeenCalledOnce();
   });
 
-  it("#4613: both modules boot with the database alone", async () => {
+  it("#4613, #4612: the modules boot with the database alone", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://u:p@127.0.0.1:1/none");
     for (const [module, service] of [
       [OldPlatformMessagesModule, OldPlatformMessages],
       [OldPlatformRequestsModule, OldPlatformRequests],
+      [OldPlatformProjectsModule, OldPlatformProjects],
     ] as const) {
       const app = await NestFactory.createApplicationContext(module, {
         logger: false,

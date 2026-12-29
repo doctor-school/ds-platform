@@ -235,6 +235,38 @@ describe("public-note parsePublicNote() (#4679)", () => {
     expect(parsed).toMatchObject({ kind: "invalid" });
   });
 
+  const shots = (names: string) =>
+    parsePublicNote(
+      body(NOTE.replace(/^public-shot:.*$/m, `public-shot: ${names}`)),
+    );
+
+  it("4938: one to three after shots, kept in the note's order", () => {
+    const names = ["public-vote-after.png", "public-results-after.png"];
+    expect(shots(names.join(" "))).toMatchObject({
+      kind: "note",
+      shots: names,
+    });
+    expect(shots(`${names.join(" ")} public-archive-after.png`).kind).toBe(
+      "note",
+    );
+  });
+
+  it.each([
+    [
+      "four after shots",
+      "public-a-after.png public-b-after.png public-c-after.png public-d-after.png",
+    ],
+    [
+      "a before shot beside two after shots",
+      "public-a-after.png public-b-after.png public-a-before.png",
+    ],
+    ["the same shot twice", "public-a-after.png public-a-after.png"],
+  ])("4938 invalid: %s", (_name, names) => {
+    const parsed = shots(names);
+    expect(parsed).toMatchObject({ kind: "invalid" });
+    expect(parsed.reason).toContain("one to three -after.png");
+  });
+
   it("invalid: no -after shot", () => {
     const parsed = parsePublicNote(
       body(
@@ -294,6 +326,24 @@ describe("public-note digest (#4679)", () => {
     );
     expect(result).toMatchObject({ kind: "note" });
     expect(result.digest).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("4938: the digest binds every one of several after shots", () => {
+    const two = body(
+      NOTE.replace(
+        /^public-shot:.*$/m,
+        "public-shot: public-vote-after.png public-results-after.png",
+      ),
+    );
+    const digest = (second: string) =>
+      computePublicNoteDigest({
+        body: two,
+        prNumber: 42,
+        readShot: (path: string) =>
+          Buffer.from(path.includes("results") ? second : "vote"),
+      });
+    expect(digest("a").kind).toBe("note");
+    expect(digest("a").digest).not.toBe(digest("b").digest);
   });
 
   it("computePublicNoteDigest: a missing shot → missing-shot, never a digest", () => {

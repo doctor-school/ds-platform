@@ -1,5 +1,7 @@
 # Public release posts (`tools/public-notes/`)
 
+A post is for a reader who has never seen the change. From one post they understand what they can do now, where it is and how it looks. Every rule below follows from that.
+
 One post per changed feature of a production release into the public Telegram channel, each forwarded into the team chat (#4680, #4938). Design: `apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md` §5.
 
 ## Files
@@ -26,7 +28,7 @@ It reuses, never copies:
 
 1. It resolves the released PRs of the SHA, exactly as the release digest does.
 2. For every PR whose `## Public note (RU)` is not `none` or `none — <reason>` (absent counts as `none`), it runs the composer check (§5.2): the digest recomputed from the PR body as it is now and the shots at the merge SHA must equal the latest `public-note: PASS sha256:<hex>` line of the latest Mode (a) APPROVE, pinned to the merged head or carried to it by a pure rebase. Anything else holds back that item alone, with its reason: no review, a stale line, a malformed note, a missing shot, an unmerged PR or a read failure.
-3. It composes one post per note, in the order in which the PRs were merged: the headline in bold, the text once, a closing line composed from `Сайт:` («Работает в Академии.», «Работает на сайте для врачей.» or «Работает и в Академии, и на сайте для врачей.»), and the note's shots (a before shot right ahead of its after shot). A note over Telegram's 4096 characters is held back, never truncated.
+3. It composes one post per note, in the order in which the PRs were merged: the headline in bold, the text once, a closing line composed from `Сайт:` («Работает в Академии.», «Работает на сайте для врачей.» or «Работает и в Академии, и на сайте для врачей.»), and the note's shots (after shots in the note's order; a before shot right ahead of its after shot). A note over Telegram's 4096 characters is held back, never truncated.
 4. It sends each post into `PUBLIC_CHANNEL_ID` and forwards its messages into `TEAM_CHAT_ID` (`forwardMessages`) before the next one. A failed post does not stop the next.
 5. The team Mattermost gets at most two notices, with PR numbers, reasons and commands, no note text: the held-back items, and the posts that did not go out (below).
 6. The job summary also lists every released PR without a note under «Without a public note»: its number and the reason from its `none — <reason>`, or that it gave none.
@@ -41,8 +43,14 @@ No publishable item means no post. Every failure is reported (`::warning::`, job
 Сайт: Академия | Витрина врача | оба
 Заголовок: <what changed, up to 80 characters>
 <1–3 short sentences to the user>
-public-shot: public-<slug>-after.png [public-<slug>-before.png]
+public-shot: <one to three public-<slug>-after.png | public-<slug>-after.png public-<slug>-before.png>
 ```
+
+How to write it:
+
+- A picture for each thing the text promises: one to three after shots in the order of the reader's steps, or a before/after pair. A text that says «вы увидите, как отвечают коллеги» also shows the results.
+- The shots of one post tell one story: the same question, the same choice, the same data from picture to picture.
+- The headline and the first sentence do not say the same thing twice.
 
 The `product-note` guard refuses a note without a headline, and «Обновление платформы» or «Витрина врача» in the headline or the text. A PR merged before the headline was required is held back and named in the notice.
 
@@ -120,7 +128,7 @@ It needs `gh` auth, the release tags fetched (`git fetch --tags`) and the SHA in
 
 ## Annotated shots: `pnpm public-shot`
 
-The shots a `## Public note (RU)` names (design §5.1, §5.3), drawn to the owner-approved canvas `design-source/unit-public-shot.dc.html`. Playwright opens one route at 1280 × 800 or 390 × 844, light or dark (the visitor theme choice `ds-theme`), on a stand with golden data. The shot is the page as is: a red frame (`--color-destructive`) around each target element and a red caption pill (`--color-destructive` / `--color-destructive-foreground`) on the first frame's top edge, no scrim. A before/after pair carries neutral «Было» / «Стало» marks (`--color-foreground` on `--color-background`) bottom-right; a lone after shot has no mark and the before shot has no highlight. The overlay reads the page's own design-system tokens; a page that does not define them is refused.
+The shots a `## Public note (RU)` names (design §5.1, §5.3), drawn to the owner-approved canvas `design-source/unit-public-shot.dc.html`. Playwright opens one route at 1280 × 800 or 390 × 844, light or dark (the visitor theme choice `ds-theme`), on a stand with golden data. The shot is the page as is, no scrim. When the change is a small part of it, a red frame (`--color-destructive`) goes around each target element and a red caption pill (`--color-destructive` / `--color-destructive-foreground`) on the first frame's top edge. A before/after pair carries neutral «Было» / «Стало» marks (`--color-foreground` on `--color-background`) bottom-right; a lone after shot has no mark and the before shot has no highlight. The overlay reads the page's own design-system tokens; a page that does not define them is refused.
 
 ```sh
 pnpm public-shot --slug expert-events --site academy --path /experts/<slug> \
@@ -131,6 +139,8 @@ pnpm public-shot --slug expert-events --site academy --path /experts/<slug> \
 - `--at` / `--before`: a stage slot (`main`, `pr-<N>`; its database is cloned from the golden template) or a local stand origin `http(s)://…`. A production host is refused. A slot's `/v1/health` must answer, and the SHA it serves is printed.
 - **The gate.** With nothing exported, the tool reads `STAGE_BASE_DOMAIN` and `STAGE_GATE_TOKEN` (those two lines only) from the stage box over ssh and passes the gate with the `ds_stage_gate` cookie, set for the stage base domain only. A complete exported trio `STAGE_BASE_DOMAIN`, `E2E_HTTP_USER`, `E2E_HTTP_PASS` (`tools/staging/README.md`) wins, and the box is then not read for the gate. The pair is sent only to the shot's own stage origin. Without ssh and without the trio the run is refused.
 - **The admin.** `--site admin` takes a slot only and signs in as the agent admin (`tools/staging/README.md` → «Agent admin sign-in recipe»); its credentials come from the box over ssh, also when the trio is exported. A code already used in the same 30 seconds is refused by the admin, so the tool waits for the next one. The admin has no dark theme.
+- **The red frame only points at a place.** When the targets together cover a third of the shot or more, the new element is the shot itself: no frame, no pill, and `--caption` is not needed. Under a third both are drawn, and a run without `--caption` is refused. The tool prints which it did and why.
+- **Several shots of one note**: one run per shot, each with its own `--slug`.
 - **The target** is the block or section that changed, not its heading: the caption pill sits on the frame's top edge and covers what lies right above the target and its first line.
 - Dates and times the page formats itself render in `ru-RU`, Moscow time, whatever the machine's own settings. A native date input keeps the browser's own placeholder (`yyyy-mm-dd`).
 - `--path` is a route of the stand. A path that names another host is refused, and so is a page that redirects to another origin.

@@ -452,6 +452,27 @@ test("4938: two notes give two posts, two shots and two forwards; held items go 
   assert.match(r.notices[0], /-f prs=52/);
 });
 
+test("4938: a note with two after shots goes out as one post with both, in the note's order", async () => {
+  const a = makePr(
+    53,
+    "Сайт: оба\nЗаголовок: Опросы\nОтветьте и посмотрите результаты.\npublic-shot: public-vote-after.png public-results-after.png",
+  );
+  const r = runner([a]);
+  const res = await r.run;
+  assert.equal(res.status, "posted");
+  const [send, forward] = r.telegram.calls;
+  assert.equal(send.method, "sendMediaGroup");
+  assert.deepEqual(
+    send.params.media.map((m) => m.media.path),
+    [
+      "/tmp/shots/53-public-vote-after.png",
+      "/tmp/shots/53-public-results-after.png",
+    ],
+  );
+  assert.equal(forward.params.message_ids.length, 2);
+  assert.equal(r.telegram.calls.length, 2);
+});
+
 test("no publishable item: no post, green; held items are still reported", async () => {
   const none = makePr(60, "none");
   const bad = makePr(61, noteFor("Академия", "z", "Отложен."), { pass: false });

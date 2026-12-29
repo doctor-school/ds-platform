@@ -193,6 +193,8 @@ Without a live session nothing is lost: the hourly job collects, and the next se
 
 ## 5. Public release channel
 
+A post is for a reader who has never seen the change. From one post they understand what they can do now, where it is and how it looks. Every rule below follows from that. (Owner, 2026-12-29.)
+
 ### 5.1 The public note
 
 Every PR template gains `## Public note (RU)` next to `## Product note (RU)`. It holds `none`, `none — <reason>`, or:
@@ -201,10 +203,10 @@ Every PR template gains `## Public note (RU)` next to `## Product note (RU)`. It
 Сайт: Академия | Витрина врача | оба
 Заголовок: <what changed, up to 80 characters>
 <1–3 short sentences to the user, «вы»: what changed for you and where to find it>
-public-shot: public-<slug>-after.png  [public-<slug>-before.png]
+public-shot: <one to three public-<slug>-after.png | public-<slug>-after.png public-<slug>-before.png>
 ```
 
-The PR author writes the section when the PR is opened. The `product-note` guard family gains a structural check: the section is `none`, `none — <reason>` or has the four-part shape, and every named shot exists under `.github/ui-evidence/<PR>/`. An absent section reads as `none`. The shots are one `public-<slug>-after.png` and at most one `public-<slug>-before.png`. A note without a headline is refused with the form shown. «Обновление платформы» and «Витрина врача» are refused in the headline and the text, in any case form: a reader does not know these names, and `Сайт:` is a value for the composer, never printed.
+The PR author writes the section when the PR is opened. The `product-note` guard family gains a structural check: the section is `none`, `none — <reason>` or has the four-part shape, and every named shot exists under `.github/ui-evidence/<PR>/`. An absent section reads as `none`. The shots are one to three `public-<slug>-after.png` in the order of the reader's steps, or one before/after pair: each thing the text promises has its picture, so a text that says «вы увидите, как отвечают коллеги» also shows the results. A note without a headline is refused with the form shown. «Обновление платформы» and «Витрина врача» are refused in the headline and the text, in any case form: a reader does not know these names, and `Сайт:` is a value for the composer, never printed.
 
 A PR that changes what a storefront user sees or receives has to decide whether users are told. It writes the full note or `none — <why users will not notice this or need not be told>`; the guard refuses an absent section, a bare `none` and an empty reason there, and its refusal blocks the merge (a BLOCK step of `pr-body-guards.yml`, re-run by a body edit). The guard's older finding, a `feature`/`bug` PR without a real `## Product note (RU)`, stays a warning and blocks nothing. The files that count are the runtime of `apps/doctor`, `apps/portal` and `apps/login`, every runtime source of the shared UI packages without their admin and server parts, and the e-mail, SMS and legal texts (`isStorefrontVisiblePath` in `tools/lint/lib/change-tier.ts`). Any other PR keeps `none` or no section. `none — <reason>` is no note for the merge gate and the composer.
 
@@ -222,8 +224,8 @@ The `request-mode-a-review` skill gains the check list behind `public-note: PASS
 - No infrastructure, providers, incidents, volumes, internal names, PR/Issue numbers or people.
 - Nothing that is not yet visible to every user of the named site (flags, staged rollouts).
 - The standing copy rules: address the user; no «бесплатно» or money framing.
-- The shots show golden data only and highlight what the text names.
-- The headline names the change, and the text does not repeat it or say on which site it works.
+- The shots, opened and looked at, show golden data only. Each thing the text promises has its picture; the pictures of one post tell one story (the same question, the same choice, the same data); a red frame only points at a small place on a page (§5.3).
+- The headline names the change, and the first sentence does not say the same thing again; the text does not say on which site the change works.
 
 The lead reads the composed post before the merge: `pnpm public-note:preview <PR>` prints it for an open PR through the composer's own functions, as the channel will show it.
 
@@ -231,9 +233,13 @@ On a storefront change without a note, the reviewer checks the `none — <reason
 
 ### 5.3 Annotated screenshots
 
-`pnpm public-shot` (Playwright) renders one route at a given viewport (1280 and 390) and theme on a stand or a stage slot (`main`, `pr-<N>`) with the golden seed: a public page of either storefront, or an admin page signed in as the stage agent admin. From a workstation it passes the stage gate with the gate cookie read from the box over ssh. It draws the highlight as an overlay: an outline around the target element(s) and a short caption pill, in design-system tokens. It writes `public-<slug>-after.png`, and with `--before <slot|origin>` the same page on a stand that serves the state before the change (usually slot `main`) as `public-<slug>-before.png`. A new feature gets an «after» with the highlight; a change gets the before/after pair. Real production data is never used.
+`pnpm public-shot` (Playwright) renders one route at a given viewport (1280 and 390) and theme on a stand or a stage slot (`main`, `pr-<N>`) with the golden seed: a public page of either storefront, or an admin page signed in as the stage agent admin. From a workstation it passes the stage gate with the gate cookie read from the box over ssh. It draws the highlight as an overlay in design-system tokens: an outline around the target element(s) and a short caption pill.
 
-The look of the overlay and of a post is a public visual the owner picked on the design board (Stage A): `design-source/unit-public-shot.dc.html` and `design-source/public-post.dc.html`. The text of a post in the second canvas (one heading, items grouped by site) is replaced by the owner's later model of a post (§5.4); its photos stay as drawn. The shot is the page as is, in a neutral frame with no brand field. The changed element gets a red frame (`--color-destructive`) and a red caption pill (`--color-destructive` / `--color-destructive-foreground`) on the frame's top edge, with no scrim. Neutral «Было / Стало» marks (`--color-foreground` / `--color-background`) sit bottom-right, only on a before/after pair: a lone «after» carries no mark, and the «before» carries no highlight. The tool implements that canvas; its usage is in `tools/public-notes/README.md`.
+**The red frame only points at a place.** It is drawn when the shot shows a page and the change is a small part of it. When the new element itself fills the shot, a frame says nothing: from one third of the shot up (the visible area of all targets together) there is no frame and no caption pill, `--caption` is not needed, and the tool prints which of the two it did and why.
+
+It writes `public-<slug>-after.png`, and with `--before <slot|origin>` the same page on a stand that serves the state before the change (usually slot `main`) as `public-<slug>-before.png`. A new feature gets an «after» for each step the text names; a change gets the before/after pair. Real production data is never used.
+
+The look of the overlay and of a post is a public visual the owner picked on the design board (Stage A): `design-source/unit-public-shot.dc.html` and `design-source/public-post.dc.html`. The text of a post in the second canvas (one heading, items grouped by site) is replaced by the owner's later model of a post (§5.4); its photos stay as drawn. The frame rule above is the owner's (2026-12-29) and is newer than the canvas. The shot is the page as is, in a neutral frame with no brand field. A framed element gets a red frame (`--color-destructive`) and a red caption pill (`--color-destructive` / `--color-destructive-foreground`) on the frame's top edge, with no scrim. Neutral «Было / Стало» marks (`--color-foreground` / `--color-background`) sit bottom-right, only on a before/after pair: a lone «after» carries no mark, and the «before» carries no highlight. The tool implements that canvas; its usage is in `tools/public-notes/README.md`.
 
 ### 5.4 The post at release
 
@@ -249,7 +255,7 @@ The composer collects every released PR whose public note is not `none`. It hold
 - The note's headline in bold; it names the change.
 - The note's text, once.
 - One closing line composed from `Сайт:`: «Работает в Академии.», «Работает на сайте для врачей.» or, for «оба», «Работает и в Академии, и на сайте для врачей.»
-- Photos: the `-after` shots, and the before/after pairs as adjacent items. One photo → `sendPhoto`. 2–10 photos → `sendMediaGroup`, with the text as the first item's caption when it fits 1024 characters; otherwise the text goes as `sendMessage` and the photos follow. More than 10 → several groups, a leftover single photo by `sendPhoto`. Nothing is dropped silently.
+- Photos: the `-after` shots in the note's order, or the before/after pair with the before shot first. One photo → `sendPhoto`. 2–10 photos → `sendMediaGroup`, with the text as the first item's caption when it fits 1024 characters; otherwise the text goes as `sendMessage` and the photos follow. More than 10 → several groups, a leftover single photo by `sendPhoto`. Nothing is dropped silently.
 - A note whose post is over Telegram's 4096 characters is held back.
 
 A note without a headline (a PR merged before the headline was required) is held back like any malformed one; no headline is invented for it.

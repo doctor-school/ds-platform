@@ -36,6 +36,8 @@ const INTERNAL_NAMES = [
   ["Витрина врача", /витрин[а-яё]*\s+врача/i],
 ];
 const SHOT_LINE_RE = /^public-shot:\s*(.*)$/i;
+/** One picture for each thing the text promises (#4938). */
+const AFTER_SHOTS_MAX = 3;
 const SHOT_NAME_RE = /^public-[a-z0-9]+(?:-[a-z0-9]+)*-(after|before)\.png$/;
 const PASS_LINE_RE =
   /^[ \t>*-]*public-note:\s*PASS\s+sha256:([a-fA-F0-9]{64})[ \t]*$/gm;
@@ -125,7 +127,7 @@ export function parsePublicNote(body) {
   const shotLine = SHOT_LINE_RE.exec(lines[lines.length - 1]);
   if (!shotLine)
     return invalid(
-      "the last line must be `public-shot: public-<slug>-after.png [public-<slug>-before.png]`, after 1–3 sentences of text",
+      "the last line must be `public-shot: public-<slug>-after.png […]`, after 1–3 sentences of text",
     );
   const shots = shotLine[1].split(/[\s,]+/).filter(Boolean);
   const bad = shots.filter((s) => !SHOT_NAME_RE.test(s));
@@ -135,9 +137,11 @@ export function parsePublicNote(body) {
     );
   const after = shots.filter((s) => s.endsWith("-after.png")).length;
   const before = shots.length - after;
-  if (after !== 1 || before > 1 || new Set(shots).size !== shots.length)
+  const pair = after === 1 && before === 1;
+  const afters = before === 0 && after >= 1 && after <= AFTER_SHOTS_MAX;
+  if (!(pair || afters) || new Set(shots).size !== shots.length)
     return invalid(
-      "`public-shot:` names exactly one -after.png and at most one -before.png",
+      "`public-shot:` names one to three -after.png, in the order of the reader's steps, or one -after.png with one -before.png",
     );
   const textLines = lines.slice(2, -1);
   if (

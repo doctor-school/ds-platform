@@ -108,7 +108,7 @@ export function parseArgs(argv) {
 
 // --- composition (pure) --------------------------------------------------------
 
-/** The note's shots with a before shot ahead of its after shot (an adjacent pair, §5.4). */
+/** The note's shots: a before shot ahead of its after shot, several after shots in the note's order (§5.4). */
 export function orderShots(names) {
   return [...names].sort(
     (a, b) =>

@@ -3,9 +3,10 @@
 // screenshot a public note names (#4679; design
 // apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md
 // §5.3). The look is the owner-approved canvas design-source/unit-public-shot.dc.html
-// (Stage A 2026-12-11): the shot is the site page as is, the changed block gets a
-// red frame and a red caption pill on its top edge, no scrim, and neutral
-// «Было / Стало» marks only on a before/after pair.
+// (Stage A 2026-12-11): the shot is the site page as is, no scrim, and neutral
+// «Было / Стало» marks only on a before/after pair. The red frame and its caption
+// pill point at a place (owner, 2026-12-29, #4938): they are drawn when the change
+// is a small part of the shot, never around an element that fills it.
 //
 // The overlay is drawn in the page itself with the design-system custom
 // properties the page already carries, so light and dark come from the page's
@@ -15,7 +16,7 @@
 // from the golden template) or a local stand origin; a production host is refused.
 //
 // Usage: pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route>
-//          --target <css> [--target <css>…] --caption <text>
+//          --target <css> [--target <css>…] [--caption <text>]
 //          --at <slot|origin> [--before <slot|origin>]
 //          [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)
 // A slot needs nothing exported: the gate is read from the stage box over ssh, and
@@ -53,6 +54,8 @@ export const SITES = Object.freeze(["academy", "doctor", "admin"]);
 export const MARKS = Object.freeze({ before: "Было", after: "Стало" });
 /** One short line on the frame's top edge; longer text does not fit a 390 shot. */
 export const CAPTION_MAX = 40;
+/** From this share of the shot up, the targets are the shot: no frame, no pill. */
+export const FRAME_MAX_SHARE = 1 / 3;
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HEALTH_TIMEOUT_MS = 15_000;
 
@@ -74,7 +77,7 @@ export const OVERLAY_TOKENS = Object.freeze([
 
 function usage(message) {
   const err = new Error(
-    `public-shot: ${message}\nusage: pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route> --target <css> [--target <css>…] --caption <text> --at <slot|origin> [--before <slot|origin>] [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)`,
+    `public-shot: ${message}\nusage: pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route> --target <css> [--target <css>…] [--caption <text>] --at <slot|origin> [--before <slot|origin>] [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)`,
   );
   err.exitCode = 2;
   return err;
@@ -131,7 +134,11 @@ export function parseArgs(argv) {
     );
   if (o.targets.length === 0)
     throw usage("--target names the changed element (a CSS selector)");
-  if (!o.caption || [...o.caption].length > CAPTION_MAX)
+  // Optional here: only the rendered page tells whether a frame, and so a pill, is drawn.
+  if (
+    o.caption !== null &&
+    !(o.caption && [...o.caption].length <= CAPTION_MAX)
+  )
     throw usage(`--caption takes the pill text, 1–${CAPTION_MAX} characters`);
   if (!o.at)
     throw usage("--at takes the stand of the change: a slot or an origin");
@@ -220,9 +227,41 @@ const px = (n) => `${Math.round(n * 100) / 100}px`;
 const OUT = "var(--space-2) - var(--border-width-4)";
 
 /**
+ * The share of the shot (0–1) that the target rectangles cover: only what the
+ * viewport shows counts, and overlapping targets count once.
+ */
+export function coveredShare(rects, { width, height }) {
+  const clamp = (n, max) => Math.min(Math.max(n, 0), max);
+  const boxes = rects.map((r) => ({
+    x1: clamp(r.left, width),
+    x2: clamp(r.left + r.width, width),
+    y1: clamp(r.top, height),
+    y2: clamp(r.top + r.height, height),
+  }));
+  const xs = [...new Set(boxes.flatMap((b) => [b.x1, b.x2]))].sort(
+    (a, b) => a - b,
+  );
+  let area = 0;
+  for (let i = 1; i < xs.length; i += 1) {
+    // The union of the boxes that span this vertical strip.
+    const spans = boxes
+      .filter((b) => b.x1 <= xs[i - 1] && b.x2 >= xs[i])
+      .sort((a, b) => a.y1 - b.y1);
+    let end = 0;
+    let filled = 0;
+    for (const s of spans) {
+      filled += Math.max(0, s.y2 - Math.max(s.y1, end));
+      end = Math.max(end, s.y2);
+    }
+    area += filled * (xs[i] - xs[i - 1]);
+  }
+  return area / (width * height);
+}
+
+/**
  * The overlay for one shot, as positioned elements with token-only styles.
- * `rects` are viewport rectangles of the target elements; the before shot passes
- * none and no caption. The pill sits on the first frame's top edge, the mark in
+ * `rects` are viewport rectangles of the target elements to frame; the before shot
+ * and a shot its targets fill pass none and no caption. The pill sits on the first frame's top edge, the mark in
  * the bottom-right corner of the viewport.
  */
 export function overlayModel({ rects, caption, mark }) {
@@ -456,9 +495,16 @@ async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
       throw new Error(
         `public-shot: --target ${m.missing.join(", ")} matches no visible element on ${stand.label}${o.path}`,
       );
+    const share = coveredShare(m.rects, VIEWPORTS[o.viewport]);
+    const framed = highlight && share < FRAME_MAX_SHARE;
+    const percent = `${(share * 100).toFixed(1)}%`;
+    if (framed && !o.caption)
+      throw new Error(
+        `public-shot: the target covers ${percent} of the shot, so the red frame is drawn and its pill needs --caption`,
+      );
     const model = overlayModel({
-      rects: highlight ? m.rects : [],
-      caption: highlight ? o.caption : null,
+      rects: framed ? m.rects : [],
+      caption: framed ? o.caption : null,
       mark,
     });
     const drawn = await page.evaluate(drawInPage, { op: "draw", model });
@@ -472,7 +518,10 @@ async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
       fullPage: false,
       animations: "disabled",
     });
-    return { png, scrollY: m.scrollY };
+    const why = framed
+      ? `red frame drawn: the target covers ${percent} of the shot, under a third, so the frame points at the place`
+      : `no red frame: the target covers ${percent} of the shot, a third or more, so it is the shot itself${o.caption ? " (--caption is not used)" : ""}`;
+    return { png, scrollY: m.scrollY, why };
   } finally {
     await context.close();
   }
@@ -505,6 +554,7 @@ export async function publicShot(o, effects) {
   }
   const browser = await launch();
   let shots;
+  let why;
   try {
     const a = await render(browser, after, o, {
       highlight: true,
@@ -520,6 +570,7 @@ export async function publicShot(o, effects) {
           signIn,
         })
       : null;
+    why = a.why;
     shots = [[names.after, a.png], ...(b ? [[names.before, b.png]] : [])];
   } finally {
     await browser.close();
@@ -535,6 +586,7 @@ export async function publicShot(o, effects) {
     log(
       `[public-shot] ${key}: ${key === "after" ? after.label : before.label} serves ${sha.slice(0, 12)}`,
     );
+  log(`[public-shot] ${why}`);
   for (const f of files) log(`[public-shot] wrote ${f}`);
   return { files, served };
 }

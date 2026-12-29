@@ -9,6 +9,7 @@ import {
   MARKS,
   OVERLAY_TOKENS,
   VIEWPORTS,
+  coveredShare,
   drawInPage,
   loadBrowser,
   measureInPage,
@@ -106,7 +107,7 @@ test("parseArgs refuses what the shot cannot honour", () => {
     [[...without("--path"), "--path", "/\t/admin.example.test/x"], /--path/],
     [[...without("--path"), "--path", "//"], /--path/],
     [without("--target"), /--target/],
-    [without("--caption"), /--caption/],
+    [[...without("--caption"), "--caption", " "], /--caption/],
     [[...without("--caption"), "--caption", "x".repeat(41)], /--caption/],
     [without("--at"), /--at/],
     [without("--pr"), /--pr|--out/],
@@ -115,6 +116,12 @@ test("parseArgs refuses what the shot cannot honour", () => {
     [[...BASE, "--bogus"], /unknown argument/],
   ])
     assert.throws(() => parseArgs(argv), pattern);
+});
+
+test("4938 parseArgs: --caption may be left out; whether a frame needs it is known from the page", () => {
+  const i = BASE.indexOf("--caption");
+  const o = parseArgs([...BASE.slice(0, i), ...BASE.slice(i + 2)]);
+  assert.equal(o.caption, null);
 });
 
 test("shotNames: the after shot, and the before shot only with --before (design §5.1 shape)", () => {
@@ -303,6 +310,7 @@ function fakeBrowser({
   dark = null,
   tokens = true,
   overflow = false,
+  rects = null,
   landsOn = [],
 } = {}) {
   const log = [];
@@ -327,15 +335,18 @@ function fakeBrowser({
       if (name === "measure")
         return {
           missing: targetsFound ? [] : arg.targets,
-          rects: Array.from(
-            { length: arg.targets.length ? targetsFound : 0 },
-            (_, i) => ({
-              left: 10,
-              top: 300 + i * 100,
-              width: 300,
-              height: 80,
-            }),
-          ),
+          rects:
+            arg.targets.length && rects
+              ? rects
+              : Array.from(
+                  { length: arg.targets.length ? targetsFound : 0 },
+                  (_, i) => ({
+                    left: 10,
+                    top: 300 + i * 100,
+                    width: 300,
+                    height: 80,
+                  }),
+                ),
           scrollY: arg.scrollY ?? 600,
         };
       if (name === "draw") return { overflow };
@@ -436,6 +447,76 @@ test("publicShot: one highlighted after shot, no mark, at the chosen viewport an
   // A viewport shot, never the full page: the post shows what a reader sees on screen.
   const shot = b.log.find((l) => l[0] === "screenshot")[1];
   assert.equal(shot.fullPage, false);
+});
+
+const WIDE = { left: 0, width: 1280 };
+/** One target of the whole 1280 × 800 viewport width; a third of 800 is 266.67. */
+const shoot = async (height, { argv = BASE, top = 0 } = {}) => {
+  const b = fakeBrowser({ rects: [{ ...WIDE, top, height }] });
+  const e = effects(b);
+  const lines = [];
+  const run = publicShot(parseArgs(argv), {
+    ...e.effects,
+    log: (l) => lines.push(l),
+  });
+  return { b, e, lines, run };
+};
+const drawnModel = (b) =>
+  b.log.find((l) => l[0] === "evaluate" && l[1] === "draw")[2].model;
+const NO_CAPTION = BASE.filter(
+  (a, i) => a !== "--caption" && BASE[i - 1] !== "--caption",
+);
+
+test("4938: a target under a third of the shot gets the frame and the pill, and the tool says why", async () => {
+  const s = await shoot(266);
+  await s.run;
+  const model = drawnModel(s.b);
+  assert.equal(model.frames.length, 1);
+  assert.equal(model.pill.text, "Новое: ближайшие события");
+  assert.ok(
+    s.lines.some((l) => /red frame drawn.*33\.3%.*under a third/.test(l)),
+  );
+});
+
+test("4938: from a third up the element is the shot: no frame, no pill, no caption needed", async () => {
+  for (const argv of [BASE, NO_CAPTION]) {
+    const s = await shoot(267, { argv });
+    await s.run;
+    const model = drawnModel(s.b);
+    assert.deepEqual(model.frames, []);
+    assert.equal(model.pill, null);
+    assert.equal(s.e.written.length, 1);
+    assert.ok(
+      s.lines.some((l) => /no red frame.*33\.4%.*a third or more/.test(l)),
+    );
+    assert.equal(
+      s.lines.some((l) => /--caption is not used/.test(l)),
+      argv === BASE,
+    );
+  }
+});
+
+test("4938: a small target without --caption is refused, nothing written", async () => {
+  const s = await shoot(100, { argv: NO_CAPTION });
+  await assert.rejects(s.run, /--caption/);
+  assert.deepEqual(s.e.written, []);
+});
+
+test("4938: coveredShare counts what the shot shows, and overlapping targets once", () => {
+  const view = { width: 1000, height: 100 };
+  const r = (left, top, width, height) => ({ left, top, width, height });
+  assert.equal(coveredShare([r(0, 0, 500, 100)], view), 0.5);
+  // The part below the fold and left of the page is not in the shot.
+  assert.equal(coveredShare([r(-500, 50, 1000, 900)], view), 0.25);
+  assert.equal(
+    coveredShare([r(0, 0, 500, 100), r(100, 0, 100, 100)], view),
+    0.5,
+  );
+  assert.equal(
+    coveredShare([r(0, 0, 100, 100), r(500, 0, 100, 100)], view),
+    0.2,
+  );
+  assert.equal(coveredShare([r(0, 200, 100, 100)], view), 0);
 });
 
 test("publicShot --before: the after shot marked «Стало», the before shot at the same scroll, marked «Было», no highlight", async () => {

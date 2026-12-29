@@ -35,7 +35,12 @@ The note is exactly four parts:
 Сайт: Академия | Витрина врача | оба
 Заголовок: <what changed, up to 80 characters, the bold first line of the post>
 1–3 short sentences to the user, «вы»: what changed for you and where to find it.
-public-shot: public-<slug>-after.png [public-<slug>-before.png]
+public-shot: <one to three public-<slug>-after.png | public-<slug>-after.png public-<slug>-before.png>
+
+From one post a reader who has never seen the change understands what they can do now,
+where it is and how it looks. So: a picture for each thing the text promises, in the
+order of the reader's steps; the pictures tell one story (same question, same choice,
+same data); the headline and the first sentence do not say the same thing twice.
 
 Each note becomes one post of its own. The line that says on which site it works is
 added from `Сайт:`; do not write it. Neither «Обновление платформы» nor «Витрина

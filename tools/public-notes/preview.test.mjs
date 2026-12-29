@@ -57,6 +57,19 @@ test("prints the post of an open PR as the channel shows it: shots in order, the
   ]);
 });
 
+test("several after shots show in the note's order", async () => {
+  const { out } = await preview(
+    NOTE.replace(
+      /public-shot:.*/,
+      "public-shot: public-vote-after.png public-results-after.png",
+    ),
+  );
+  assert.match(
+    out,
+    /^\[фото: public-vote-after\.png\]\n\[фото: public-results-after\.png\]\n/,
+  );
+});
+
 test("a text over the caption limit shows as two messages, the way it is sent", async () => {
   const long = `${"слово ".repeat(200).trim()}.`;
   const { out } = await preview(

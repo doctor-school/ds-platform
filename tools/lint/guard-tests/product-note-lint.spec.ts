@@ -225,6 +225,16 @@ describe("product-note-lint: a storefront change says why it has no public note 
     expect(code).toBe(0);
   });
 
+  it("4938: two after shots, each checked at the head", () => {
+    const two = `${NOTE} public-course-list-after.png`;
+    const first = ".github/ui-evidence/300/public-course-after.png";
+    const second = ".github/ui-evidence/300/public-course-list-after.png";
+    expect(run(two, [PAGE, first, second]).code).toBe(0);
+    const { code, stderr } = run(two, [PAGE, first]);
+    expect(code).toBe(1);
+    expect(stderr).toContain(second);
+  });
+
   it("4938 red: a note without a headline → the refusal shows the form", () => {
     const { code, stderr } = run(NOTE.replace(/Заголовок:.*\n/, ""), [
       PAGE,

@@ -539,7 +539,15 @@ export function parseModeAExempt(args) {
 
 // ── impure CLI (skipped on import) ──────────────────────────────────────────
 
-/** Scope is determined by changed paths, never by the exemption reason. */
+/** Tools whose files gate other PRs; tests and fixtures there gate too. */
+const GATING_TOOLS_RE = /^tools\/(?:lint|gh|ci|hooks|deploy)\//;
+
+/**
+ * Scope is determined by changed paths, never by the exemption reason. A skill
+ * change (either skill folder) never passes this exemption (#5088), with or
+ * without recorded verification lines; of the gating tools only `*.md` can, with
+ * those lines.
+ */
 export function classifyModeAExemption(files, body, headSha, metadata = {}) {
   if (!Array.isArray(files) || !files.length)
     return { ok: false, reason: "No complete changed-file set" };
@@ -561,8 +569,13 @@ export function classifyModeAExemption(files, body, headSha, metadata = {}) {
         ok: false,
         reason: `Spec/security artifact requires review: ${path}`,
       };
+    if (/^(?:apps\/docs\/content|\.claude)\/skills\//.test(path))
+      return {
+        ok: false,
+        reason: `Skill change always requires Mode (a) review: ${path}`,
+      };
     if (
-      /(?:^|\/)(?:AGENTS|CLAUDE)\.md$|^(?:\.claude|\.codex|\.github|tools)\/.*\.md$|^apps\/docs\/content\/skills\//.test(
+      /(?:^|\/)(?:AGENTS|CLAUDE)\.md$|^(?:\.claude|\.codex|\.github|tools)\/.*\.md$/.test(
         path,
       )
     ) {
@@ -586,21 +599,20 @@ export function classifyModeAExemption(files, body, headSha, metadata = {}) {
       continue;
     }
     if (
-      /\.(?:test|spec|e2e-spec)\.[cm]?[jt]sx?$|(?:^|\/)__tests__\//.test(path)
+      /\.(?:test|spec|e2e-spec)\.[cm]?[jt]sx?$|(?:^|\/)__tests__\//.test(
+        path,
+      ) &&
+      !GATING_TOOLS_RE.test(path)
     )
       continue;
-    if (/\.mdx?$/.test(path)) continue;
+    if (/\.mdx?$/.test(path) && !GATING_TOOLS_RE.test(path)) continue;
     if (
       /^packages\/api-client\/(?:src\/types\.generated\.ts|openapi\.snapshot\.json)$|^packages\/glossary\/src\/ids\.ts$/.test(
         path,
       )
     )
       continue;
-    if (
-      /^tools\//.test(path) &&
-      !/^tools\/(?:lint|gh|ci|hooks|deploy)\//.test(path)
-    )
-      continue;
+    if (/^tools\//.test(path) && !GATING_TOOLS_RE.test(path)) continue;
     return {
       ok: false,
       reason: `Runtime/CI gate or unproven regeneration requires review: ${path}`,

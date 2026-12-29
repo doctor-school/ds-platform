@@ -86,7 +86,7 @@ Run it in the foreground. The gate inside `pr:land` is itself a bounded poll wit
 - You edit, create, delete and commit no repository files. The two sanctioned exceptions are the Step 0b `worktree:teardown` and the Step 1 throwaway `land-<N>` worktree (created, rebased in, always removed).
 - No review dispatch, no review of your own, no `## Mode (a) Review` comment.
 - No `gh run rerun`, no CI re-trigger, no hand polling of checks — the gate inside `pr:land` is the only sanctioned wait.
-- A clean rebase does not invalidate the Mode (a) APPROVE, but on a `ui-parity: N/A (no render delta)` PR the `ui-parity` CI guard stays head-pinned: if it goes red after your rebase, STOP and return (the lead re-dispatches a delta-only review).
+- A clean rebase does not invalidate the Mode (a) APPROVE, but on a `ui-parity: N/A (no render delta)` or `N/A (copy-only)` PR the `ui-parity` CI guard stays head-pinned: if it goes red after your rebase, STOP and return (the lead re-dispatches a delta-only review).
 - A missing prerequisite (no verdict, red CI, dirty base) is a STOP with the reason, not a patch (AGENTS.md §6).
 
 ## Return contract

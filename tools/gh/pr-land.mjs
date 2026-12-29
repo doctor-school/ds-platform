@@ -59,9 +59,11 @@
  *   pnpm pr:land <pr#>                                   # alias
  *
  * Exit codes: 0 = full tail complete; on a failed stage, that stage's exit
- * code (gate: 1 RED / 2 TIMEOUT / 4 refusal; merge/board/teardown/sweep: the
- * child's code, 1 when the child had none); 3 = usage / context-resolution /
- * spawn error; 4 = worktree-cwd refusal.
+ * code (gate: 1 for a RED, a TIMEOUT, a branch held by a worktree and any
+ * failed guard of the sweep alike — read the printed lines; merge/board/
+ * teardown/sweep: the child's code, 1 when the child had none; teardown 4 =
+ * uncommitted changes); 3 = usage / context-resolution / spawn error; 4 before
+ * any stage = worktree-cwd refusal.
  *
  * Canon: AGENTS.md §4 + §6, skill `merge-when-green`, Issue #1026.
  */

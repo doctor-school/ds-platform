@@ -92,12 +92,22 @@ function refusal({ step, next }) {
   return null;
 }
 
+/** The refused checkouts; an exempt job may hold one plain checkout, not more. */
+function refusals(list, exempt) {
+  const used = new Set();
+  return list.flatMap((c) => {
+    const why = refusal(c);
+    if (!why) return [];
+    if (exempt[c.where] && !used.has(c.where)) {
+      used.add(c.where);
+      return [];
+    }
+    return [[c.where, why]];
+  });
+}
+
 test("5161: every checkout leaves the PR screenshots out", () => {
-  const refused = checkouts
-    .filter(({ where }) => !WHOLE_TREE[where])
-    .map((c) => [c.where, refusal(c)])
-    .filter(([, why]) => why);
-  assert.deepEqual(refused, []);
+  assert.deepEqual(refusals(checkouts, WHOLE_TREE), []);
   const known = new Set(checkouts.map(({ where }) => where));
   for (const [where, reason] of Object.entries(WHOLE_TREE)) {
     assert.ok(known.has(where), `stale exception: ${where}`);
@@ -116,6 +126,34 @@ test("5161: a plain checkout, and one without the second step, are refused", () 
     refusal({ step: { ...step, "continue-on-error": true }, next }),
     /continue-on-error/,
   );
+});
+
+/** Every `actions/checkout` of a local action: it would escape the list above. */
+const inAction = (action) =>
+  (action.runs?.steps ?? []).filter((s) =>
+    s.uses?.startsWith("actions/checkout@"),
+  );
+
+test("5161: no local action checks the code out", () => {
+  const files = readdirSync(actionsDir, { recursive: true }).filter((f) =>
+    /action\.ya?ml$/.test(f),
+  );
+  assert.ok(files.length >= 2);
+  for (const file of files)
+    assert.deepEqual(
+      inAction(parse(readFileSync(path.join(actionsDir, file), "utf8"))),
+      [],
+      `${file}: a plain checkout`,
+    );
+  const plain = { uses: "actions/checkout@x" };
+  assert.deepEqual(inAction({ runs: { steps: [plain] } }), [plain]);
+});
+
+test("5161: an exempt job has its one plain checkout, not a second", () => {
+  const plain = { where: "a.yml x", step: { uses: "actions/checkout@x" } };
+  const exempt = { "a.yml x": "why" };
+  assert.deepEqual(refusals([plain], exempt), []);
+  assert.equal(refusals([plain, plain], exempt).length, 1);
 });
 
 test("5161: a job that takes an older commit hands it to the action, not to the first step", () => {

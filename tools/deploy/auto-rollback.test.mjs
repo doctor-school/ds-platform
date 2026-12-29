@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -429,6 +429,88 @@ describe("classifiedMigrationsViaGit", () => {
     );
     r = await decideAt(git(dir, "rev-parse", "HEAD"));
     assert.equal(r.d.action, "notify");
+  });
+
+  // The clone of the job (#5161): files over 16 KB of a commit behind `main` are
+  // downloaded on demand. `drops` = how many downloads the server cuts first.
+  const partialClone = async ({ drops, sql = "DROP TABLE x;" }) => {
+    const { dir: origin, base } = repo();
+    git(origin, "config", "uploadpack.allowFilter", "true");
+    git(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+    const register = "apps/api/migration-review.json";
+    const entry = (reason) =>
+      JSON.stringify({
+        "0091_drop.sql": { verdict: "safe", reason },
+        "0001_pad.sql": { verdict: "safe", reason: "p".repeat(20_000) },
+      });
+    const released = commit(
+      origin,
+      {
+        "apps/api/drizzle/0091_drop.sql": sql,
+        [register]: entry("x is unread since 0080"),
+      },
+      "released",
+    );
+    commit(origin, { [register]: entry("changed later on main") }, "main");
+    const root = mkdtempSync(path.join(tmpdir(), "auto-rb-partial-"));
+    const dir = path.join(root, "clone");
+    git(
+      root,
+      "clone",
+      "-q",
+      "--filter=blob:limit=16k",
+      `file://${origin}`,
+      dir,
+    );
+    writeFileSync(
+      path.join(root, "upload-pack"),
+      `#!/usr/bin/env bash\necho x >> "${root}/downloads"\n[ "$(wc -l < "${root}/downloads")" -gt ${drops} ] || exit 1\nexec git-upload-pack "$@"\n`,
+      { mode: 0o755 },
+    );
+    git(
+      dir,
+      "config",
+      "remote.origin.uploadpack",
+      path.join(root, "upload-pack"),
+    );
+    const at = (cwd) =>
+      classifiedMigrationsViaGit({
+        from: base,
+        to: released,
+        cwd,
+        pause: () => {},
+      });
+    const migrations = await at(dir);
+    return {
+      local: await at(origin),
+      migrations,
+      d: decide({ previousSha: base, sha: released, migrations }),
+      downloads: () =>
+        readFileSync(path.join(root, "downloads"), "utf8").trim().split("\n")
+          .length,
+    };
+  };
+
+  it("5161: a register that differs from main's is downloaded again after a lost connection: the decision of a local file", async () => {
+    const r = await partialClone({ drops: 1 });
+    assert.deepEqual(r.local, [{ file: "0091_drop.sql", hold: null }]);
+    assert.deepEqual(r.migrations, r.local);
+    assert.equal(r.d.action, "rollback");
+    assert.equal(r.downloads(), 2);
+  });
+
+  it("5161: a register that cannot be downloaded is named in the notice, never called a held migration", async () => {
+    const r = await partialClone({ drops: 99 });
+    assert.equal(r.downloads(), 3);
+    assert.equal(r.d.action, "notify");
+    assert.match(r.d.text, /решение по миграции 0091_drop\.sql не прочитано/);
+    assert.match(r.d.text, /migration-review\.json/);
+    assert.doesNotMatch(r.d.text, /не аддитивна/);
+  });
+
+  it("5161: an additive migration rolls back without the register", async () => {
+    const r = await partialClone({ drops: 99, sql: "CREATE TABLE x ();" });
+    assert.equal(r.d.action, "rollback");
   });
 
   it("a modified shipped migration holds; a classifier that cannot load holds", async () => {

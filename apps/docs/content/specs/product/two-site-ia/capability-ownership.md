@@ -93,13 +93,14 @@ This table is the checked-in answer key for every `apps/portal` / `apps/doctor` 
 
 ### `apps/doctor/app`
 
-| path                                                                     | reason                                                                                                                                                  | until     |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| `apps/doctor/app/(storefront)/events/retry-block-action.ts`              | thin `"use server"` projection of `@ds/events-storefront` `renderEventsBlock` over the host config (019 EARS-9 per-block retry)                         | permanent |
-| `apps/doctor/app/(storefront)/experts/[slug]/retry-section-action.ts`    | thin `"use server"` projection of `@ds/events-storefront` `renderExpertSection` over the host config (031 EARS-8 per-section retry)                     | permanent |
-| `apps/doctor/app/(storefront)/feed/[specialty]/retry-adjacent-action.ts` | thin `"use server"` re-read of the 018 adjacent-areas block (`GET /v1/storefront/feed/{specialty}/adjacent`) for its per-block «Повторить» (EARS-8)     | permanent |
-| `apps/doctor/app/(storefront)/feed/[specialty]/retry-lessons-action.ts`  | thin `"use server"` re-read of the 018 lessons block (`GET /v1/storefront/feed/{specialty}/lessons`) for its per-block «Повторить» (EARS-6)             | permanent |
-| `apps/doctor/app/(storefront)/feed/[specialty]/retry-schools-action.ts`  | thin `"use server"` re-read of the 018 schools-and-courses block (`GET /v1/storefront/feed/{specialty}/schools`) for its per-block «Повторить» (EARS-5) | permanent |
+| path                                                                      | reason                                                                                                                                                  | until     |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `apps/doctor/app/(storefront)/events/retry-block-action.ts`               | thin `"use server"` projection of `@ds/events-storefront` `renderEventsBlock` over the host config (019 EARS-9 per-block retry)                         | permanent |
+| `apps/doctor/app/(storefront)/schools/[schoolSlug]/retry-block-action.ts` | thin `"use server"` projection of `@ds/learning/ui` `renderSchoolEventsBlock` over the host config (023 EARS-15 retry of the school's events)           | permanent |
+| `apps/doctor/app/(storefront)/experts/[slug]/retry-section-action.ts`     | thin `"use server"` projection of `@ds/events-storefront` `renderExpertSection` over the host config (031 EARS-8 per-section retry)                     | permanent |
+| `apps/doctor/app/(storefront)/feed/[specialty]/retry-adjacent-action.ts`  | thin `"use server"` re-read of the 018 adjacent-areas block (`GET /v1/storefront/feed/{specialty}/adjacent`) for its per-block «Повторить» (EARS-8)     | permanent |
+| `apps/doctor/app/(storefront)/feed/[specialty]/retry-lessons-action.ts`   | thin `"use server"` re-read of the 018 lessons block (`GET /v1/storefront/feed/{specialty}/lessons`) for its per-block «Повторить» (EARS-6)             | permanent |
+| `apps/doctor/app/(storefront)/feed/[specialty]/retry-schools-action.ts`   | thin `"use server"` re-read of the 018 schools-and-courses block (`GET /v1/storefront/feed/{specialty}/schools`) for its per-block «Повторить» (EARS-5) | permanent |
 
 ### `apps/doctor/components`
 

@@ -1,9 +1,7 @@
 import { SchoolPage } from "@ds/learning/ui";
 
-import {
-  DOCTOR_LEARNING,
-  DOCTOR_SCHOOL_EVENTS,
-} from "../../../../lib/learning.host-config";
+import { DOCTOR_EVENTS_STOREFRONT } from "../../../../lib/events-storefront.host-config";
+import { DOCTOR_LEARNING } from "../../../../lib/learning.host-config";
 import { retrySchoolEventsBlock } from "./retry-block-action";
 
 /** 023 EARS-4 — the school screen, per viewer (`private, no-store` reads). */
@@ -17,7 +15,7 @@ export default async function DoctorSchoolPage({
   return (
     <SchoolPage
       config={DOCTOR_LEARNING}
-      events={DOCTOR_SCHOOL_EVENTS}
+      events={DOCTOR_EVENTS_STOREFRONT}
       retryEvents={retrySchoolEventsBlock}
       params={params}
     />

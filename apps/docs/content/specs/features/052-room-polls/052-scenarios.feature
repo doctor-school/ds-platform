@@ -206,12 +206,6 @@ Feature: 052 — Polls in the broadcast room
     When all of them vote within ten seconds
     Then no vote is refused because of the address
 
-  @rule @EARS-14 @proof:api @proof:app-e2e
-  Scenario: Polls are off in production until the load test has passed
-    Given polls are switched off
-    Then the event card does not offer polls
-    And the server refuses to open one
-
   @rule @EARS-9
   Scenario: The results build up in front of those who voted
     Given a doctor has voted in an open poll and sees the results

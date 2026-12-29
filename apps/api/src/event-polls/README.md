@@ -64,8 +64,6 @@ events → event-polls and room → event-polls, never back: this module reads t
      hangs is given up, logged, and never publishes beside the next one.
 10. **A heartbeat never fails because of a poll**: the version is `null` when it cannot
     be read. A beat that meets an expired poll settles it.
-11. **`ROOM_POLLS_ENABLED`** stops only the opening. The pull request with the
-    passed load test (052 EARS-14) removes it.
 
 ## Tests
 

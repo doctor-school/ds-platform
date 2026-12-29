@@ -228,7 +228,7 @@ A question has up to 300 characters and an option up to 150. A question must not
 | `POST /v1/admin/events/:id/polls` · `PATCH` / `DELETE …/polls/:pollId` | the same                                                                          |
 | `POST …/polls/:pollId/open` · `POST …/polls/:pollId/close`             | the same                                                                          |
 
-All of them join the generated endpoint-authz matrix, and the admin rows join «Director reach» of 049. The heartbeat answer gains `pollVersion`. Refusals carry a machine-readable code: `poll-not-draft`, `poll-not-open` (closing a draft), `event-not-live`, `event-not-editable` (preparing a poll outside a platform event in draft, published or live), `another-poll-open`, `polls-disabled`, `already-voted`, `poll-closed`, `invalid-choice`. A refused vote is a `409`, an invalid choice a `400`; a draft or a poll of another event is a `404`.
+All of them join the generated endpoint-authz matrix, and the admin rows join «Director reach» of 049. The heartbeat answer gains `pollVersion`. Refusals carry a machine-readable code: `poll-not-draft`, `poll-not-open` (closing a draft), `event-not-live`, `event-not-editable` (preparing a poll outside a platform event in draft, published or live), `another-poll-open`, `already-voted`, `poll-closed`, `invalid-choice`. A refused vote is a `409`, an invalid choice a `400`; a draft or a poll of another event is a `404`.
 
 **Limits.** Per account: 30 votes and 60 reads a minute, far above what the client does. None per address. The per-address limits of sign-in (ADR-0001 §7) are not touched.
 
@@ -250,8 +250,6 @@ All of them join the generated endpoint-authz matrix, and the admin rows join «
 
 **Pass** is the list of EARS-14. If a threshold is missed, the cause is fixed and the test is run again; the threshold is not lowered.
 
-**The switch.** `ROOM_POLLS_ENABLED`, off by default, on for the dev stand and staging. It exists because every green `main` reaches production by itself. The pull request that carries the passed report turns polls on by removing the switch, so no setting is left behind.
-
 ## What this does not solve
 
 - A viewer with no network at all cannot vote. The room says so and keeps the choice while the page is open.
@@ -259,11 +257,11 @@ All of them join the generated endpoint-authz matrix, and the admin rows join «
 
 ## Delivery slices
 
-| Slice                                                        | Content                                                                                                                                                                                                      | Order                                                         |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| **1. Staff prepare and run polls** (EARS-1, 2, 3, 4, 12, 13) | All tables, commands, deadline, end of the event, the results, the admin block, the switch, V-1 and V-2                                                                                                      | First                                                         |
-| **2. The poll in the room** (EARS-5, 6, 8, 11, 13)           | The read, the vote, `poll-state`, what a viewer gets, the room view on both storefronts, V-3, V-5, V-7, V-8 and V-11. The server part may go in a first pull request, since the switch keeps it out of sight | After 1: it needs the tables and the opening                  |
-| **3. Live results and recovery** (EARS-7, 9, 10)             | `poll-results`, the version in the heartbeat, every read of the table above, the unconfirmed vote, V-4, V-6, V-9 and V-10                                                                                    | After 2: it extends the room's poll model and read            |
-| **4. Load test and switching on** (EARS-14)                  | The scenario, both runs, the report, removing the switch, V-12                                                                                                                                               | After 3: the test must include the live results and the reads |
+| Slice                                                        | Content                                                                                                                   | Order                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| **1. Staff prepare and run polls** (EARS-1, 2, 3, 4, 12, 13) | All tables, commands, deadline, end of the event, the results, the admin block, V-1 and V-2                               | First                                                         |
+| **2. The poll in the room** (EARS-5, 6, 8, 11, 13)           | The read, the vote, `poll-state`, what a viewer gets, the room view on both storefronts, V-3, V-5, V-7, V-8 and V-11      | After 1: it needs the tables and the opening                  |
+| **3. Live results and recovery** (EARS-7, 9, 10)             | `poll-results`, the version in the heartbeat, every read of the table above, the unconfirmed vote, V-4, V-6, V-9 and V-10 | After 2: it extends the room's poll model and read            |
+| **4. Load test** (EARS-14)                                   | The scenario, both runs, the report, V-12                                                                                 | After 3: the test must include the live results and the reads |
 
-In slice 2 the room reads on entry, at the first subscription to the room channel and on return to the tab, and applies `poll-state`; slice 3 makes it live. Until slice 4 is done, nobody in production sees any of it.
+In slice 2 the room reads on entry, at the first subscription to the room channel and on return to the tab, and applies `poll-state`; slice 3 makes it live.

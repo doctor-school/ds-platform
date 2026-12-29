@@ -39,7 +39,6 @@ import {
   EventPollsRepository,
   POLL_DEADLINE_SOURCE,
 } from "../../src/event-polls/event-polls.repository.js";
-import { ROOM_POLLS_ENABLED } from "../../src/event-polls/event-polls.tokens.js";
 import {
   type AdminSessionHandle,
   authHeaders,
@@ -97,15 +96,13 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
   const eventIds: string[] = [];
   const keys: string[] = [];
 
-  async function boot(polls: boolean): Promise<NestFastifyApplication> {
+  async function boot(): Promise<NestFastifyApplication> {
     const moduleRef: TestingModule = await withSignInHost(
       Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(IDP_CLIENT)
         .useValue(fake)
         .overrideProvider(RATE_LIMIT_THRESHOLDS)
-        .useValue(RELAXED_RATE_LIMIT)
-        .overrideProvider(ROOM_POLLS_ENABLED)
-        .useValue(polls),
+        .useValue(RELAXED_RATE_LIMIT),
     ).compile();
     const booted = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
@@ -121,11 +118,10 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
 
   async function register(
     prefix: string,
-    on = app,
   ): Promise<{ email: string; sub: string }> {
     const email = `ears052-${prefix}-${randomUUID().slice(0, 13)}@ds.test`;
     staffEmails.push(email);
-    const reg = await on.inject({
+    const reg = await app.inject({
       method: "POST",
       url: "/v1/auth/register",
       payload: {
@@ -143,11 +139,11 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
   }
 
   /** An admin session for a principal holding exactly `role` at the IdP. */
-  async function staff(role: string, on = app): Promise<AdminSessionHandle> {
-    const { email, sub } = await register("staff", on);
+  async function staff(role: string): Promise<AdminSessionHandle> {
+    const { email, sub } = await register("staff");
     await fake.revokeProjectRole(sub, "doctor_guest");
     await fake.grantProjectRole(sub, role);
-    return establishAdminSession(on, {
+    return establishAdminSession(app, {
       identifier: email,
       password: PASSWORD,
     });
@@ -170,7 +166,6 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
   interface SendOptions {
     as?: AdminSessionHandle;
     key?: string;
-    on?: NestFastifyApplication;
   }
 
   /** One request to `/v1/admin/events/:id/polls…`, a new key unless given. */
@@ -179,10 +174,10 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
     eventId: string,
     tail = "",
     payload?: object,
-    { as = director, key = randomUUID(), on = app }: SendOptions = {},
+    { as = director, key = randomUUID() }: SendOptions = {},
   ) {
     keys.push(key);
-    return on.inject({
+    return app.inject({
       method,
       url: `/v1/admin/events/${eventId}/polls${tail}`,
       headers: { ...as.headers, "idempotency-key": key },
@@ -349,7 +344,7 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
 
   beforeAll(async () => {
     fake = new FakeIdpClient();
-    app = await boot(true);
+    app = await boot();
     pool = app.get<pg.Pool>(DRIZZLE_POOL);
     admin = await staff("platform_admin");
     director = await staff("broadcast_director");
@@ -398,9 +393,7 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
       });
       const second = await draft(eventId);
       expect(second.kind).toBe("single");
-      const list = await read(eventId);
-      expect(list.enabled).toBe(true);
-      expect(list.polls).toEqual([created, second]);
+      expect((await read(eventId)).polls).toEqual([created, second]);
     });
 
     it("052 EARS-1: an invalid poll is refused with the reason at its field and nothing is stored", async () => {
@@ -1218,29 +1211,5 @@ describe.skipIf(!process.env.DATABASE_URL)("052 event polls (e2e)", () => {
       await setEventState(eventId, "live");
       expect(poll(await open(eventId, id, {}, { key })).state).toBe("open");
     });
-  });
-
-  describe("polls switched off", () => {
-    it("052 EARS-14: the server refuses to open a poll and says so in the read; the rest works", async () => {
-      const off = await boot(false);
-      try {
-        const there = { on: off, as: await staff("broadcast_director", off) };
-        const eventId = await makeEvent();
-        const { id } = await draft(eventId);
-        const res = await open(eventId, id, {}, there);
-        expect(res.statusCode).toBe(409);
-        expect(res.json()).toMatchObject({ code: "polls-disabled" });
-        const list = await read(eventId, there);
-        expect(list.enabled).toBe(false);
-        expect(list.polls[0]!.state).toBe("draft");
-
-        await openedPoll(eventId);
-        const running = (await read(eventId, there)).polls[1]!;
-        const closed = await close(eventId, running.id, there);
-        expect(poll(closed).state).toBe("closed");
-      } finally {
-        await off.close();
-      }
-    }, 60_000);
   });
 });

@@ -58,7 +58,6 @@ lang: en
 - **The live channel is shared with the chat and keeps only 100 messages.** Polls never take a place in that history and never rely on it.
 - **A vote is not anonymous.** It is stored with the account. No text tells viewers that it is.
 - **The look is the owner's pick** ([#5026](https://github.com/doctor-school/ds-platform/issues/5026), 2026-12-24): a tab of the room on desktop and phone, and a bar under each option for the results. The canvases are `design-source/unit-room-poll.dc.html` and `unit-room-frame.dc.html`. This spec fixes behaviour, not the look.
-- Every green `main` ships itself to production. Polls therefore stay switched off in production until the load test of EARS-14 has passed.
 
 ## Prior decisions
 
@@ -120,7 +119,7 @@ What the ADRs and live specs settle:
 
 - **EARS-12** _(realizes: US-3, US-4)_ — THE SYSTEM SHALL show staff, on the same place of the event card, for every opened poll the votes and percent of each option and the number of voters, whatever the event shows its viewers; WHILE a poll is open the card SHALL read them again every 3 seconds, and once more after it closes, and after the broadcast the final ones SHALL stay there. These numbers SHALL go over no channel. No screen or answer of this feature SHALL show which account chose what.
 - **EARS-13** _(realizes: US-1, US-2, US-6)_ — THE SYSTEM SHALL admit to the poll commands and results of the admin only `platform_admin` and `broadcast_director`, to the viewer's read only a caller the room gate admits (006 EARS-1), to the vote only a signed-in viewer registered for the event, and SHALL refuse everybody else on the server. Every creation, change, deletion, opening and closing of a poll SHALL append one `audit_ledger` event with the actor; a closing by deadline SHALL name the system and the reason, whoever's request met the expired poll. A viewer SHALL never receive another person's vote or any account data. Request limits on poll reads and votes SHALL be per account and SHALL NOT be per network address, so that a hospital behind one address can vote.
-- **EARS-14** _(realizes: US-11)_ — THE SYSTEM SHALL keep polls switched off in production until a recorded load test has passed on a staging slot with at least 1,000 viewers in one live room, all voting within 10 seconds of the opening: every accepted vote stored once and the final count staff see equal to it; the vote answered within 1 second and the opened poll on the screen within 2 seconds for 95% of viewers; no heartbeat refused or failed because of the poll and 95% of heartbeats answered within 1 second. The same test with the live channel stopped SHALL lose no vote, and every viewer SHALL get the poll within one heartbeat interval. WHILE polls are switched off, the admin SHALL NOT offer them and the server SHALL refuse to open one.
+- **EARS-14** _(realizes: US-11)_ — THE SYSTEM SHALL let a full room vote at once, proven before the first real poll by a recorded load test on a staging slot with at least 1,000 viewers in one live room, all voting within 10 seconds of the opening: every accepted vote stored once and the final count staff see equal to it; the vote answered within 1 second and the opened poll on the screen within 2 seconds for 95% of viewers; no heartbeat refused or failed because of the poll and 95% of heartbeats answered within 1 second. The same test with the live channel stopped SHALL lose no vote, and every viewer SHALL get the poll within one heartbeat interval.
 
 ## Invariants
 
@@ -157,4 +156,4 @@ The order and its reasons: `052-design.md` («Delivery slices»).
 | 1     | EARS-1, 2, 3, 4, 12, 13 (staff) | **Staff prepare and run polls** — the event card with its results, and everything behind it |
 | 2     | EARS-5, 6, 8, 11, 13 (viewers)  | **The poll in the room** — seen, answered and shown with results on both storefronts        |
 | 3     | EARS-7, 9, 10                   | **Live results and recovery** — results building up, lost connection, unconfirmed vote      |
-| 4     | EARS-14                         | **The load test and switching polls on in production**                                      |
+| 4     | EARS-14                         | **The load test of a full room**                                                            |

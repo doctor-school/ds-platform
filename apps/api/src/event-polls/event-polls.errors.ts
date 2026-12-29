@@ -13,7 +13,6 @@ const MESSAGES: Record<EventPollRefusalCode, string> = {
   "event-not-editable":
     "polls are prepared only for a platform event in draft, published or live",
   "another-poll-open": "another poll of this event is open",
-  "polls-disabled": "polls are switched off",
 };
 
 /** A poll command refused by the state it met; answered as `409`. */

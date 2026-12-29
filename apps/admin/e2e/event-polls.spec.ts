@@ -24,8 +24,7 @@ import {
  *
  * Runs in the flows tier (`playwright.flows.config.ts`). ENV SET: `E2E_ADMIN_URL`,
  * `IDP_ISSUER`, `IDP_SERVICE_TOKEN`, `IDP_PROJECT_ID`, and `DATABASE_URL` of the
- * database the api runs on (the votes). The api needs `ROOM_POLLS_ENABLED=true`:
- * without it the card has no «Опросы» tab.
+ * database the api runs on (the votes).
  */
 const TEN_LONG = Array.from(
   { length: 10 },
@@ -418,9 +417,12 @@ test.describe("052 — polls in the event card", () => {
     await expect(page.getByTestId("event-poll-add")).toHaveCount(0);
   });
 
-  test("052 EARS-14: no tab with the switch off or a refused read; a read that fails later keeps the last data", async () => {
+  test("052 EARS-12: no tab after a refused read; a read that fails later keeps the last data", async () => {
     test.setTimeout(300_000);
-    const eventId = await createDraftEvent(page, `Опросы: выключены ${stamp}`);
+    const eventId = await createDraftEvent(
+      page,
+      `Опросы: чтение не удалось ${stamp}`,
+    );
     await openPollsTab(page, eventId);
     const card = await addPoll(page, "Остаётся на экране", ["Да", "Нет"]);
     const polls = `**/v1/admin/events/${eventId}/polls`;
@@ -440,26 +442,6 @@ test.describe("052 — polls in the event card", () => {
     await page.waitForTimeout(9_000);
     await expect(page.getByTestId("tab-polls")).toHaveCount(0);
     await expect(page.getByTestId("event-form")).toBeVisible();
-
-    // The switch goes off under an open tab, and stays off for a new page.
-    await page.unroute(polls);
-    await openPollsTab(page, eventId);
-    await page.route(polls, (route) =>
-      route.fulfill({
-        json: {
-          enabled: false,
-          serverNow: new Date().toISOString(),
-          polls: [],
-        },
-      }),
-    );
-    await page.getByTestId("tab-main").click();
-    await page.getByTestId("tab-polls").click();
-    await expect(page.getByTestId("tab-polls")).toHaveCount(0);
-    await expect(page.getByTestId("event-form")).toBeVisible();
-    await page.reload();
-    await expect(page.getByTestId("event-form")).toBeVisible();
-    await expect(page.getByTestId("tab-polls")).toHaveCount(0);
     await page.unroute(polls);
   });
 });

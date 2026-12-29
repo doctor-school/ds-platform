@@ -4549,9 +4549,6 @@
       },
       "EventPollAdminListDto": {
         "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
           "polls": {
             "items": {
               "properties": {
@@ -4694,7 +4691,7 @@
             "type": "string"
           }
         },
-        "required": ["enabled", "serverNow", "polls"],
+        "required": ["serverNow", "polls"],
         "type": "object"
       },
       "EventPollDeletedDto": {
@@ -4716,8 +4713,7 @@
               "poll-not-open",
               "event-not-live",
               "event-not-editable",
-              "another-poll-open",
-              "polls-disabled"
+              "another-poll-open"
             ],
             "type": "string"
           },

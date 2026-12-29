@@ -539,6 +539,9 @@ export function placeNames(
   return placed.map(({ x, y }) => ({ x, y }));
 }
 
+/** Names are put to a tenth of a pixel: less than this between two may be none. */
+const ROUNDING = 0.25;
+
 /**
  * Whether the name of a circle or of a school has room where it is. The names
  * follow the lean of the model, so one that is shown needs less room than one
@@ -550,7 +553,7 @@ export function hasRoom(
   stage: StageSize,
   shown: boolean,
 ): boolean {
-  const air = shown ? 0 : 2;
+  const air = shown ? ROUNDING : 2;
   const inside = within(name, stage, air);
   if (inside.x !== name.x || inside.y !== name.y) return false;
   return taken.every((box) => wayOut(name, box, air).every((by) => by === 0));

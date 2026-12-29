@@ -138,9 +138,14 @@
   text-shadow:
     0 0 2px rgb(9 45 117 / 70%),
     0 1px 6px rgb(9 45 117 / 60%);
+}
 
-  /* A name is put in place with the frame it belongs to. For reduced motion the
-     base styles give everything a transition of no length: a frame too late. */
+/* A name is put in place with the frame it belongs to. For reduced motion the
+   base styles give everything a transition of no length: a frame too late. The
+   lines inside a name take their font size from it, so they have none either:
+   they would be measured and drawn at the size of the last view (#5154). */
+.name,
+.name * {
   transition: none;
 }
 

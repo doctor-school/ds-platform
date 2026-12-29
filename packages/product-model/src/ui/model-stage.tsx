@@ -160,15 +160,14 @@ export function ModelStage({ assetsPath, poster, story }: ModelStageProps) {
 
   useEffect(() => {
     let here = true;
+    // Another font gives the names another size; a still scene draws no frame.
     void document.fonts?.ready.then(() => {
-      if (!here) return;
-      tags.forget();
-      world?.refresh();
+      if (here) world?.refresh();
     });
     return () => {
       here = false;
     };
-  }, [tags, world]);
+  }, [world]);
 
   const { handlers, isPress } = useGestures({
     stage,

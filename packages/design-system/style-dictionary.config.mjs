@@ -23,9 +23,10 @@
  * Run with: `pnpm --filter @ds/design-system build`
  */
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import StyleDictionary from "style-dictionary";
+import { transforms } from "style-dictionary/enums";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TOKENS_DIR = join(__dirname, "tokens");
@@ -38,9 +39,17 @@ const GENERATED_HEADER =
 async function resolveTokens(sources) {
   const sd = new StyleDictionary({
     usesDtcg: true,
-    source: sources,
-    // A real `css` platform so getPlatformTokens can resolve references.
-    platforms: { css: { transformGroup: "css" } },
+    // Style Dictionary treats source paths as globs, where backslashes escape characters.
+    source: sources.map((file) => file.replaceAll(sep, "/")),
+    // Keep source duration units in the generated CSS. In 5.8.1 the default
+    // time/seconds transform also converts DTCG duration tokens.
+    platforms: {
+      css: {
+        transforms: StyleDictionary.hooks.transformGroups.css.filter(
+          (transform) => transform !== transforms.timeSeconds,
+        ),
+      },
+    },
     // Collision "warnings" here are benign merge-time notices ($type group
     // headers shared across the layered source files) — the resolved output has
     // zero duplicate names (verified) and we validate references ourselves via

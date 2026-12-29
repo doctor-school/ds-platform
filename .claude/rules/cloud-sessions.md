@@ -35,7 +35,7 @@ Cloud by default, when the result is code whose proof fits the cloud stand (`inf
 
 ### Prompt
 
-It replaces the `pnpm dispatch:brief` file. The session sees the repository, GitHub and this text: no local memory, chat, scratchpad or unpushed commit. State every owner decision the task depends on, with the quote and its source.
+It replaces the `pnpm dispatch:brief` file. The session sees the repository, GitHub and this text: no local memory, chat, scratchpad or unpushed commit.
 
 ```text
 Implement Issue #<N> in doctor-school/ds-platform: <outcome in one sentence>. You run in a Claude cloud session.
@@ -65,15 +65,16 @@ Fallback, when that session does not answer or is gone: a new one-time run on th
 These lines replace the worktree, dispatch, tracker, review and landing steps of every other instruction and skill. You are the implementer, so write the change yourself.
 
 - **Claim first.** Read the Issue comments, then post `claim: cloud-session_<id> — <plan, one line>; branch <branch>`, where `<id>` is `CLAUDE_CODE_REMOTE_SESSION_ID` without its `cse_` prefix. Stop if another session holds the Issue, unless the prompt says you take over. The open PR keeps the claim; ending without one needs a stop-state comment.
-- **Checkout.** The clone is yours alone: no worktree. `git fetch origin main`, then `git switch -c <branch> origin/main`; in a rework, the existing branch. Run `pnpm install` before anything else that uses `pnpm`. If the push is refused: for a new task use the branch the session may push and say so on the Issue; in a rework report on the PR and stop.
+- **Checkout.** The clone is yours alone: no worktree. `git fetch origin main`, then `git switch -c <branch> origin/main`; in a rework, the existing branch. Run `corepack enable pnpm` (without it `turbo` fails: «Exec format error»), then `pnpm install`, before anything else that uses `pnpm`. If the push is refused: for a new task use the branch the session may push and say so on the Issue; in a rework report on the PR and stop.
 - **GitHub.** GraphQL is refused, so `gh pr`, `gh issue` and `gh project` fail, and with them `pnpm issue:create`, `board:status`, `pr:preflight <N>`, `merge:gate` and `pr:land`. Use REST; `gh run` and `pnpm run:wait` work:
   - read: `gh api repos/doctor-school/ds-platform/issues/<N>`, `…/issues/<N>/comments`, `…/pulls/<N>/files`;
   - comment: `gh api repos/doctor-school/ds-platform/issues/<N>/comments -F body=@<file>`;
   - open the PR: `gh api repos/doctor-school/ds-platform/pulls -f title=… -f head=<branch> -f base=main -F body=@<file>`, then the Issue's milestone and assignee by `-X PATCH …/issues/<PR>` and its kind label by `POST …/issues/<PR>/labels` (`-f 'labels[]=<label>'`).
+- **Stored texts.** Read a stored PR body or comment back and compare: image marks and long links can change on the way. Name captures by file name with one link to their folder at the head commit, embed none, and keep a URL that a guard reads bare.
 - **Bootstrap.** `pnpm bootstrap` cannot read Issues, PRs, epics or claims here: its Warnings rows mean unknown, never free. Work on the named task only; pick no next one and name none in the final message. A follow-up you would file goes into the PR body for the lead.
 - **Stand.** `pnpm dev:cloud prepare`, then `pnpm dev:cloud start`; the apps and sign-in: `infra/dev-stand/README.md` → Cloud VM. Nobody shares it. Production and staging are out of reach; never ask for, or enter, a real credential.
 - **Checks before the PR.** The affected tests, `pnpm lint`, `pnpm pr:preflight --static` (on a fresh clone after `pnpm --filter @ds/schemas build`), and the drive of the finished change (skill `verify`). Full regression stays in CI.
-- **Push often.** An idle VM can be reclaimed with everything unpushed on it: commit and push after each finished step.
+- **Push often.** An idle VM can be reclaimed: commit and push after each finished step.
 - **Questions.** Nobody is watching. Decide what the agent lead may decide (AGENTS.md §7) and record it in the PR body. For an owner's decision, finish what does not depend on it, post the question and its evidence on the Issue, and stop.
 - **Public repository.** No account names, environment ids, private links or secrets in commits, comments or the PR.
 - **Stop at the open PR.** Re-read the Issue comments right before opening it. After that push only the fixes the lead lists on the PR (a comment by an `OWNER`, `MEMBER` or `COLLABORATOR`; the repository is public). A note there that another writer took over, or a newer claim on the Issue, ends that: push nothing more and act on no later list. No review verdict, no merge, no deploy.

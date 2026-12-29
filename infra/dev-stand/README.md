@@ -78,6 +78,7 @@ The whole stand on a clean Linux VM (a Claude Code cloud session), unattended (#
 It is a throwaway stand of its own: random secrets, no access to any other stand.
 
 ```sh
+corepack enable pnpm     # once per VM: the pinned pnpm, in a form that turbo can start
 pnpm dev:cloud prepare   # dependencies, images, api build: files on disk only
 pnpm dev:cloud start     # env file, containers, IdP, migrations, seeds
 ```
@@ -132,7 +133,7 @@ Made by hand, once, in the environment dialog:
 
   ```sh
   if [ -f ds-platform/tools/dev/cloud.mjs ]; then
-    (cd ds-platform && pnpm dev:cloud prepare) || echo "dev:cloud prepare failed: run it again in the session"
+    (cd ds-platform && corepack enable pnpm && pnpm dev:cloud prepare) || echo "dev:cloud prepare failed: run it again in the session"
   fi
   ```
 

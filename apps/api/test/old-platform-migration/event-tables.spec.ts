@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
+import { AttachRecordingRequestSchema } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -51,6 +52,22 @@ describe("#4612 the committed tables of the old events", () => {
       programme: 1,
     });
     expect(readEventTables().starts.size).toBe(52);
+  });
+
+  it("#4612: a measured video belongs to one recording of the table and is a reference DS can store", () => {
+    const rows = tableRows("old-recording-refs.csv");
+    const known = new Set(tableRows("old-recordings.csv").map(([id]) => id));
+    expect(new Set(rows.map(([id]) => id)).size).toBe(rows.length);
+    for (const [id, provider, embedRef] of rows) {
+      expect(known).toContain(id);
+      expect(
+        AttachRecordingRequestSchema.safeParse({
+          kind: "edited",
+          provider,
+          embedRef,
+        }).success,
+      ).toBe(true);
+    }
   });
 
   it("#4612: 978 recordings, each of its own event; 21 do not play, 8 of them are gone", () => {

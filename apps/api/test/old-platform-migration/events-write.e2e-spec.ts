@@ -23,6 +23,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
 } from "vitest";
 
 import { AppModule } from "../../src/app.module.js";
@@ -52,6 +53,7 @@ import { EventProjectsService } from "../../src/taxonomy/event-projects.service.
 import {
   directualEvent,
   event as eventRow,
+  HEX,
   RUTUBE,
   YOUTUBE,
 } from "./events-fixtures.js";
@@ -100,7 +102,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     let specialties: { id: string; name: string }[] = [];
     const recordings = new Map<
       string,
-      { durationSec: number | null; playable: boolean }
+      EventTables["recordings"] extends ReadonlyMap<string, infer R> ? R : never
     >();
     const tables: EventTables = { starts: new Map(), recordings };
 
@@ -255,8 +257,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
     beforeEach(async () => {
       tag = randomUUID().slice(0, 8);
       recordings.clear();
-      recordings.set(at("a"), { durationSec: 5400, playable: true });
-      recordings.set(at("b"), { durationSec: 5400, playable: false });
+      recordings.set(at("a"), {
+        durationSec: 5400,
+        playable: true,
+        video: `youtube ${YOUTUBE}`,
+      });
+      recordings.set(at("b"), {
+        durationSec: 5400,
+        playable: false,
+        video: `rutube ${HEX}`,
+      });
       await decide("specialty", t("Первая"), specialties[0]!.id);
       await decide("specialty", t("Вторая"), null);
     });
@@ -457,7 +467,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       // A reviewer matched the title, and the video plays now.
       await decide("specialty", t("Вторая"), specialties[1]!.id);
-      recordings.set(at("b"), { durationSec: 5400, playable: true });
+      recordings.set(at("b"), {
+        durationSec: 5400,
+        playable: true,
+        video: `rutube ${HEX}`,
+      });
       const r = await run();
       expect(r.writes).toEqual({
         ...NOTHING,
@@ -521,6 +535,52 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `ALTER TABLE "${PREFIX}bubble".events DROP COLUMN duration`,
       );
       await expect(run()).rejects.toThrow(/raw_bubble\.events\.duration/);
+    });
+
+    it("#4612: a kind the book lacks is made, published, and its event has it", async () => {
+      const slug = "slet";
+      // The database may hold the kind from an earlier import.
+      await pool.query(
+        `UPDATE event_kinds SET slug = slug || $2, title = title || $2 WHERE slug = $1`,
+        [slug, `-${tag}`],
+      );
+      // Runs after the rows of the test are gone.
+      onTestFinished(async () => {
+        await pool.query(`DELETE FROM event_kinds WHERE slug = $1`, [slug]);
+        await pool.query(
+          `UPDATE event_kinds SET slug = $1, title = replace(title, $2, '')
+            WHERE slug = $1 || $2`,
+          [slug, `-${tag}`],
+        );
+      });
+      const raw = sample();
+      await prepare({
+        ...raw,
+        "bubble.events": [
+          event("k", "Сбор", {
+            format: "Офлайн",
+            offline_format_types: "Слёт",
+          }),
+        ],
+        "directual.event": [],
+      });
+      const r = await run();
+      expect(r).toMatchObject({ newKinds: [slug], writes: { kinds: 1 } });
+      const { rows } = await pool.query(
+        `SELECT id, title, status, allowed_formats::text[] AS formats
+           FROM event_kinds WHERE slug = $1`,
+        [slug],
+      );
+      expect(rows).toEqual([
+        {
+          id: expect.any(String),
+          title: "Слёт",
+          status: "published",
+          formats: ["online", "offline", "hybrid"],
+        },
+      ]);
+      expect((await eventNamed("k"))["kind_id"]).toBe(rows[0].id);
+      expect((await run()).writes).toEqual(NOTHING);
     });
 
     it("#4612: a later run waits for the event row before it writes a child of it", async () => {

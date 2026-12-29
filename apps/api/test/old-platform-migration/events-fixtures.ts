@@ -81,15 +81,17 @@ export const old = (over: Partial<RawEvents> = {}, book: string[] = []) =>
 export const tables = (
   recordings: Record<
     string,
-    [durationSec: number | null, playable: boolean]
+    [durationSec: number | null, playable: boolean, video?: string | null]
   > = {},
   starts: Record<string, string> = {},
 ): EventTables => ({
   recordings: new Map(
-    Object.entries(recordings).map(([name, [durationSec, playable]]) => [
-      id(name),
-      { durationSec, playable },
-    ]),
+    Object.entries(recordings).map(
+      ([name, [durationSec, playable, video = `youtube ${YOUTUBE}`]]) => [
+        id(name),
+        { durationSec, playable, video: video ?? undefined },
+      ],
+    ),
   ),
   starts: new Map(
     Object.entries(starts).map(([name, at]) => [id(name), new Date(at)]),

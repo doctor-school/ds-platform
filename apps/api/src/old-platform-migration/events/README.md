@@ -13,7 +13,8 @@ Not here: speakers, the programme and its files, photos and posters (PR 3 of #46
 | `event-records.ts`                    | Which raw columns are read (a missing one refuses the run), and raw rows → cleansed events.                                                                           |
 | `old-event-starts.csv`                | The start of the 52 in-person events outside Moscow time, settled from their programmes. `taken_from`: the stored time was local, was right, or fits neither reading. |
 | `old-recordings.csv`                  | The length of every recording and whether an embedded player plays it.                                                                                                |
-| `event-tables.ts`                     | Reads both tables. They reach the image as assets of `nest-cli.json`.                                                                                                 |
+| `old-recording-refs.csv`              | Which video each line of `old-recordings.csv` measured: `event_id,provider,embed_ref`. The run refuses while no line has one.                                         |
+| `event-tables.ts`                     | Reads the three tables. They reach the image as assets of `nest-cli.json`.                                                                                            |
 | `events-plan.ts`                      | Pure: records + tables + the DS state → the rows to make and to change. The result does not depend on the order of the rows.                                          |
 | `events-state.ts`                     | The stored rows, what earlier runs carried, and who wrote what (the audit ledger).                                                                                    |
 | `events.service.ts`                   | `OldPlatformEvents`: the run and its writes, in batches.                                                                                                              |
@@ -25,21 +26,21 @@ Not here: speakers, the programme and its files, photos and posters (PR 3 of #46
 - Every event of Bubble with a title and a readable start, `origin` `legacy`, for doctors. The address is `legacy-` and the old code.
 - A row of Directual whose id Bubble has is a mirror: Bubble's row is carried.
 - A row only Directual has that repeats the title and the start of one event of Bubble gets a crosswalk row to that event and nothing else.
-- Any other row only Directual has is an event of its own, always hidden. Not carried and named: a row without a title, a draft nobody registered for, a start in 1970.
+- Any other row only Directual has is an event of its own, always hidden. Not carried and named: a row without a title, a draft nobody registered for, a start in 1970, and the mirror of an event that an earlier run carried from Bubble and Bubble has deleted since.
 
 ## Values
 
 - **Start:** the committed table, else the exported time.
-- **Length,** the first that applies: `duration`; the end minus the start, up to one day; for several days the same by the clock of the day; the length of the recording; 90 minutes online, 480 in person. The last ones are named (`usual`).
+- **Length,** the first that applies: `duration`; the end minus the start, up to one day; for several days the same by the clock of the day; the length of the recording; 90 minutes online, 480 in person. The last ones are named (`usual`), and so is a `duration` or an end that cannot be read or used (`lengthsUnread`).
 - **School:** the title of the project in DS; of several projects the one the event names; without one «Doctor.School».
-- **Venue:** «city, address». The link to a settlement waits for the column of #4952; the report counts the events (`citiesNotLinked`).
+- **Venue:** «city, address». The link to a settlement waits for the column of #4952; the report counts the events (`citiesNotLinked`). A city of Directual that is an id nobody can resolve is left out and named (`citiesUnknown`).
 - **Kind:** «Клуб» is «Встреча клуба». «Практическая школа», «Образовательная школа» and «Слёт» join the book, published and open to every format, when they are missing. A kind that does not allow the format of its event gives way to «Вебинар» online and «Практическая школа» in person, because an editor could not save the event otherwise; `kindsReplaced` names it. A kind that is not published refuses the run.
 - A format, a kind or an archive flag outside the known values refuses the run.
 - A description over 20,000 characters and a venue over 300 stay raw; the report names them.
 
 ## Archive or hidden
 
-A recording is `published` when the table says that it plays, first public at the end of its event; otherwise it is a `draft`. An event is `in_archive` when it has the archive flag and a published recording. All others are `hidden`; the report says why. Named are the events whose recording does not play or is not in the table, and the ones from 1970: an editor decides there. A Rutube link with a private key and a cell without a link give no recording.
+A recording is `published` when the table says that it plays, and `old-recording-refs.csv` names the very video the event has now; first public at the end of its event; otherwise it is a `draft`. A line that measured another video says nothing of this one, neither that it plays nor its length: such a recording is `recording-not-checked`. An event is `in_archive` when it has the archive flag and a published recording. All others are `hidden`; the report says why. Named are the events whose recording does not play or is not in the table, and the ones from 1970: an editor decides there. A Rutube link with a private key and a cell without a link give no recording.
 
 ## Links
 
@@ -52,7 +53,7 @@ Every entry that gives no link is in `notCarried` under its reason, with the eve
 
 ## A later run
 
-A record is found through its crosswalk row. When its source date moved, a new value replaces the stored one only if nobody else changed that field (the audit ledger); otherwise it stays, and `kept` names the row and its fields in that run. The start, the length and the recording also follow the committed tables, so a corrected line reaches the event with the next run: a video that plays now is published, and its event goes to the archive. A state or a recording an editor set stays.
+A record is found through its crosswalk row. When its source date moved, a new value replaces the stored one only if nobody else changed that field (the audit ledger); otherwise it stays, and `kept` names the row and its fields in that run. The start, the length and the recording also follow the committed tables, so a corrected line reaches the event with the next run: a video that plays now is published, and its event goes to the archive. A video the source replaced goes back to a draft until the table knows it, and its event is hidden. A state or a recording an editor set stays; a recording an editor published keeps its video, and `kept` names it.
 
 A link that is new in the source, or that a reviewer's decision made possible, is added. One an editor retired is not made again. The import never takes a link away: `noLongerNamed` lists the active ones the source no longer names, on every run until an editor retires them.
 

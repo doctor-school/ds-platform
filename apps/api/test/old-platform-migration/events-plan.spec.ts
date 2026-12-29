@@ -189,7 +189,7 @@ describe("#4612 the values of an old event", () => {
         ],
       },
       {},
-      tables({ a: [3600, true] }),
+      tables({ a: [3600, true, `rutube ${HEX}`] }),
     );
     expect(plan.events).toHaveLength(3);
     for (const t of plan.events) {
@@ -204,6 +204,28 @@ describe("#4612 the values of an old event", () => {
       expect(
         AttachRecordingRequestSchema.parse({ kind: "edited", ...r }),
       ).toMatchObject(r);
+  });
+
+  it("#4612: a length nobody can use and a city nobody can resolve are named", () => {
+    const { plan, report } = run({
+      events: [
+        event("a", "Один", { duration: "2000" }),
+        event("b", "Два", { duration: "", end_date: "скоро" }),
+        event("c", "Три", { duration: "0" }),
+      ],
+      directualEvents: [
+        directualEvent("d", "Лекция", {
+          city: "1699999999999x123",
+          address: "ул. Лесная",
+        }),
+      ],
+    });
+    expect(report.events).toMatchObject({
+      lengthsUnread: [id("a"), id("b")],
+      citiesUnknown: [id("d")],
+      citiesNotLinked: 0,
+    });
+    expect(plan.events.at(-1)!.values.venue).toBe("ул. Лесная");
   });
 
   it("#4612: a text DS cannot hold stays raw and is named", () => {
@@ -356,6 +378,26 @@ describe("#4612 the archive", () => {
     expect([...plan.hidden.values()][0]).toBe(because);
   });
 
+  it("#4612: a line that measured another video says nothing of this one", () => {
+    const { plan, made, report } = one(
+      video,
+      {},
+      tables({ a: [3600, true, `rutube ${HEX}`] }),
+    );
+    expect(plan.recordings[0]!.values).toMatchObject({
+      status: "draft",
+      durationSec: null,
+    });
+    expect(made.state).toBe("hidden");
+    expect(report.bySource.hidden["recording-not-checked"]).toEqual([id("a")]);
+  });
+
+  it("#4612: the run refuses while the table does not say which videos it measured", () => {
+    expect(() => one(video, {}, tables({ a: [3600, true, null] }))).toThrow(
+      /old-recording-refs\.csv/,
+    );
+  });
+
   it("#4612: a recording was first public at the end of its event", () => {
     const { plan } = one(video, {}, tables({ a: [3600, true] }));
     expect(plan.recordings[0]).toMatchObject({
@@ -378,7 +420,7 @@ describe("#4612 the archive", () => {
         ],
       },
       {},
-      tables({ a: [3600, true], b: [3600, true] }),
+      tables({ a: [3600, true, `rutube ${HEX}`], b: [3600, true] }),
     );
     expect(plan.recordings.map((r) => r.values.provider)).toEqual([
       "rutube",
@@ -638,6 +680,7 @@ describe("#4612 the partners and associations of an event", () => {
         partnerLink("l4", "Нет такого"),
         partnerLink("l5", "Пион"),
         partnerLink("l6", "Пион"),
+        partnerLink("l7", "Пион", "", { project: "Школа" }),
       ],
     };
     const { plan, report } = run(
@@ -674,12 +717,13 @@ describe("#4612 the partners and associations of an event", () => {
       partnership: { level: 2, label: 1, empty: 0 },
     });
     expect(report.partnerLinkRows).toEqual({
-      read: 6,
+      read: 7,
       sharedByEvents: 1,
       listedByEvents: 4,
       listedByProjects: 0,
       removedFromEvents: [id("l5")],
-      others: 1,
+      removedFromProjects: 1,
+      namingNothing: [id("l6")],
     });
     // The crosswalk row of the shared one is the link of the event it names.
     const shared = plan.linkTraces.find((t) => t.record.id === id("l1"))!;
@@ -1172,6 +1216,168 @@ describe("#4612 a later run", () => {
     expect(report.noLongerNamed).toEqual([
       { target: "event_projects", link: "pl" },
     ]);
+  });
+
+  it("#4612: a video put in the place of the measured one is not checked: it leaves the archive without a length", () => {
+    const { plan, report } = again({ report_videos: RUTUBE, ...changed });
+    expect(plan.recordings[0]!.patch).toEqual({
+      provider: "rutube",
+      embedRef: HEX,
+      durationSec: null,
+      status: "draft",
+    });
+    expect(plan.events[0]!.patch).toEqual({ state: "hidden" });
+    expect(report.bySource.hidden["recording-not-checked"]).toEqual([id("a")]);
+  });
+
+  it("#4612: a recording an editor published keeps its video when the source replaces it", () => {
+    const { plan, report } = again(
+      { report_videos: RUTUBE, ...changed },
+      ran({
+        recordings: [dsRecording("r", "e", { edited: new Set(["status"]) })],
+      }),
+    );
+    expect(plan.recordings).toEqual([]);
+    expect(plan.events).toEqual([]);
+    expect(report.kept).toEqual([
+      { target: "event_recordings", id: "r", fields: ["status", "embedRef"] },
+    ]);
+  });
+
+  it("#4612: an editor's own published recording keeps the event in the archive", () => {
+    const { plan } = again(
+      { report_videos: "", ...changed },
+      ran({
+        recordings: [
+          dsRecording("r", "e", { status: "draft" }),
+          dsRecording("own", "e", { kind: "raw", made: false }),
+        ],
+      }),
+    );
+    expect(plan.events).toEqual([]);
+  });
+
+  it("#4612: a source that lost its link is named, and the recording stays", () => {
+    const { plan, report } = again({ report_videos: "", ...changed });
+    expect(plan.recordings).toEqual([]);
+    expect(report.kept).toEqual([
+      { target: "event_recordings", id: "r", fields: ["embedRef"] },
+    ]);
+  });
+
+  it("#4612: a level an editor set stays and is named", () => {
+    const edited = ran({
+      organisationLinks: [
+        dsOrganisationLink("ol", "e", "p-o1", {
+          partnershipLevelId: "l-event",
+          edited: new Set(["partnershipLevelId"]),
+        }),
+      ],
+    });
+    const { plan, report } = again({}, edited, known, {
+      partnerLinks: [
+        partnerLink("l1", "Ромашка", "Генеральный партнер", changed),
+      ],
+    });
+    expect(plan.organisationLinkChanges).toEqual([]);
+    expect(report.kept).toEqual([
+      {
+        target: "event_organisations",
+        id: "ol",
+        fields: ["partnershipLevelId"],
+      },
+    ]);
+  });
+
+  it("#4612: links an editor made are not named as lost", () => {
+    const { report } = again(
+      {},
+      ran({
+        organisationLinks: [
+          dsOrganisationLink("ol", "e", "p-o1", {
+            partnershipLevelId: "l-general",
+          }),
+          dsOrganisationLink("own", "e", "p-o2", { made: false }),
+        ],
+        specialtyLinks: [
+          {
+            id: "own",
+            eventId: "e",
+            specialtyId: "s-cardio",
+            isPrimary: true,
+            position: 0,
+            active: true,
+            made: false,
+            edited: new Set(),
+          },
+        ],
+      }),
+    );
+    expect(report.noLongerNamed).toEqual([]);
+  });
+
+  it("#4612: a stored project link is not made again", () => {
+    const stored = {
+      id: "pl",
+      eventId: "e",
+      projectId: "p-p1",
+      active: true,
+      made: true,
+      edited: new Set<string>(),
+    };
+    const only = { projects: [projectRow("p1", "Школа")] };
+    const state = after(only, {
+      events: [dsEvent("e")],
+      projectLinks: [stored],
+    });
+    const { report } = run(
+      {
+        projects: only,
+        events: [event("a", "Эфир")],
+        projectEvents: [lists("p1", "a")],
+      },
+      {
+        ...state,
+        carried: { ...state.carried, events: held({ "bubble:events:a": "e" }) },
+      },
+    );
+    expect(report.projects.bubble).toMatchObject({ created: 0, carried: 1 });
+    expect(report.noLongerNamed).toEqual([]);
+  });
+
+  it("#4612: an event Bubble deleted after it was carried is not made again from its mirror", () => {
+    const { plan, report } = run(
+      { directualEvents: [directualEvent("a", "Эфир")] },
+      {
+        events: [dsEvent("e")],
+        carried: { events: held({ "bubble:events:a": "e" }) },
+      },
+    );
+    expect(plan.events).toEqual([]);
+    expect(report.events.directual.notCarried).toEqual({
+      "gone-from-bubble": [id("a")],
+    });
+  });
+
+  it("#4612: a carried repeat stays one when the event it repeats leaves the export", () => {
+    const { plan, report } = run(
+      {
+        directualEvents: [
+          directualEvent("copy", "Эфир", {
+            duration: "45",
+            "@dateChanged": "Fri Jun 07 10:00:00 UTC 2024",
+          }),
+        ],
+      },
+      {
+        events: [dsEvent("e", { state: "in_archive" })],
+        carried: {
+          events: held({ "bubble:events:a": "e", "directual:event:copy": "e" }),
+        },
+      },
+    );
+    expect(plan.events).toEqual([]);
+    expect(report.bySource.events).toBe(0);
   });
 
   it("#4612: a carried repeat stays one when Bubble renames the event it repeats", () => {

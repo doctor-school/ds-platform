@@ -44,7 +44,7 @@ import {
   type OldEvents,
   type OldKind,
 } from "./event-records.js";
-import type { EventTables } from "./event-tables.js";
+import type { EventTables, KnownRecording } from "./event-tables.js";
 
 export type ParticipationFormat = "online" | "offline" | "hybrid";
 
@@ -196,6 +196,8 @@ export const EVENT_REFUSED = [
   /** Of the rows only Directual has. */
   "unused-draft",
   "start-1970",
+  /** An earlier run carried the row of Bubble, and Bubble has deleted it since. */
+  "gone-from-bubble",
 ] as const;
 export type EventRefused = (typeof EVENT_REFUSED)[number];
 export type EventOutcome =
@@ -376,6 +378,23 @@ export function oldLength(
   return { minutes: USUAL[e.format ?? "online"].minutes, source: "usual" };
 }
 
+/**
+ * The line of the table that speaks of the video the event has now. A line that
+ * measured another video says nothing of this one. A cell that gives no
+ * recording has nothing to publish; there the line gives the length alone.
+ */
+function knownRecording(
+  { id, recording }: OldEvent,
+  tables: EventTables,
+): KnownRecording | undefined {
+  const line = tables.recordings.get(id);
+  return recording === null ||
+    "refused" in recording ||
+    line?.video === `${recording.provider} ${recording.embedRef}`
+    ? line
+    : undefined;
+}
+
 /** The import needs the rows of `old-platform:projects`. */
 function assertProjectsCarried(old: OldEvents, { carried }: DsState): void {
   const missing = <R extends SourceRecordKey & { readonly title: OldValue }>(
@@ -417,10 +436,15 @@ export function planEvents(
   const touchedEvents = touchedRecords(events, state.carried.events);
   const isTouched = new Set<SourceRecordKey>(touchedEvents);
 
-  const { outcomes, repeatOf } = classify(old, events, state);
+  const measured = [...tables.recordings.values()];
+  if (measured.length > 0 && measured.every((r) => r.video === undefined))
+    throw new ImportRefusal(
+      "old-recording-refs.csv does not say which videos old-recordings.csv measured",
+    );
+  const { outcomes, repeats, repeatOf } = classify(old, events, state);
   const isCarried = (e: OldEvent) => {
     const o = outcomes.get(e);
-    return o === "created" || (o === "carried" && !repeatOf.has(e));
+    return o === "created" || (o === "carried" && !repeats.has(e));
   };
   const carriedEvents = events.filter(isCarried);
 
@@ -439,7 +463,7 @@ export function planEvents(
 
   for (const record of carriedEvents) {
     const held = heldOf(record);
-    const known = tables.recordings.get(record.id);
+    const known = knownRecording(record, tables);
     const length = oldLength(record, known?.durationSec ?? null);
     lengths.set(record, length.source);
     const settled = tables.starts.get(record.id);
@@ -622,6 +646,13 @@ function classify(old: OldEvents, events: readonly OldEvent[], state: DsState) {
   const targetOf = (e: OldEvent) =>
     state.carried.events.get(traceKey(e))?.targetId;
   const refused = (e: OldEvent): EventRefused | null => {
+    if (
+      e.system === "directual" &&
+      state.carried.events.has(
+        traceKey({ system: "bubble", entity: "events", id: e.id }),
+      )
+    )
+      return "gone-from-bubble";
     const title = titleRefused(e.title);
     if (title !== null) return title;
     if (e.system === "directual" && e.draft && !old.registered.has(e.id))
@@ -637,6 +668,13 @@ function classify(old: OldEvents, events: readonly OldEvent[], state: DsState) {
     key,
   );
   const byTarget = new Map(bubble.map((e) => [targetOf(e), e]));
+  const madeByBubble = new Set(
+    [...state.carried.events].flatMap(([key, c]) =>
+      key.startsWith("bubble:") ? c.targetId : [],
+    ),
+  );
+  /** Directual rows that share the event of a Bubble row, one gone from the export too. */
+  const repeats = new Set<OldEvent>();
   const outcomes = new Map<OldEvent, EventOutcome>();
   const repeatOf = new Map<OldEvent, OldEvent>();
   for (const e of events) {
@@ -652,6 +690,7 @@ function classify(old: OldEvents, events: readonly OldEvent[], state: DsState) {
             ? (byKey.get(key(e)) ?? [])
             : [];
       if (twins.length === 1) repeatOf.set(e, twins[0]!);
+      if (twins.length === 1 || madeByBubble.has(target ?? "")) repeats.add(e);
     }
     outcomes.set(
       e,
@@ -660,7 +699,7 @@ function classify(old: OldEvents, events: readonly OldEvent[], state: DsState) {
         : (reason ?? (repeatOf.has(e) ? "repeats" : "created")),
     );
   }
-  return { outcomes, repeatOf };
+  return { outcomes, repeats, repeatOf };
 }
 
 /** The kinds of the book, and the ones it lacks. */
@@ -1159,10 +1198,20 @@ function planRecording({
     true,
     values,
   );
-  // The link and its host are one value.
-  const source = ["provider", "embedRef"] as const;
-  if (source.some((f) => fields.includes(f)))
-    for (const f of source) delete (patch as Record<string, unknown>)[f];
+  // The link, its host and the length are one video. It stays whole when an
+  // editor has a part of it, or keeps the recording public: the new video would
+  // be seen unchecked.
+  const video = ["provider", "embedRef", "durationSec"] as const;
+  const replaced = patch.embedRef !== undefined || patch.provider !== undefined;
+  if (
+    fields.includes("provider") ||
+    fields.includes("embedRef") ||
+    (replaced && fields.includes("status"))
+  ) {
+    if (replaced && !fields.includes("embedRef")) fields.push("embedRef");
+    for (const f of [...video, "status"] as const)
+      delete (patch as Record<string, unknown>)[f];
+  }
   if (touched && fields.length > 0)
     kept.push({ target: "event_recordings", id: mine.id, fields });
   return {

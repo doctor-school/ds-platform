@@ -74,6 +74,10 @@ export interface EventsReport {
     readonly slugsNumbered: readonly string[];
     /** Name a city: the text is in `venue`, the settlement link waits for #4952. */
     readonly citiesNotLinked: number;
+    /** The city is an id nobody can resolve; it is left out of the venue. */
+    readonly citiesUnknown: readonly string[];
+    /** `duration` or `end_date` holds a value that cannot be a length: the next rule gave it. */
+    readonly lengthsUnread: readonly string[];
     /** Old events with the title and the start of an event of DS's own. */
     readonly sameInDs: readonly {
       readonly source: string;
@@ -117,7 +121,7 @@ export interface EventsReport {
       readonly "type-unknown": number;
     };
   };
-  /** `listedByEvents + listedByProjects + removedFromEvents + others = read`. */
+  /** `listedByEvents + listedByProjects + removedFromEvents + removedFromProjects + namingNothing = read`. */
   readonly partnerLinkRows: {
     readonly read: number;
     /** Of them listed by more than one event. */
@@ -127,7 +131,10 @@ export interface EventsReport {
     readonly listedByProjects: number;
     /** They name an event that does not list them. */
     readonly removedFromEvents: readonly string[];
-    readonly others: number;
+    /** They name a project and stand in no list: the report of the projects import names them. */
+    readonly removedFromProjects: number;
+    /** They name neither an event nor a project. */
+    readonly namingNothing: readonly string[];
   };
   readonly associations: BySystem<(typeof ASSOCIATION_REFUSED)[number]>;
   readonly specialties: BySystem<(typeof SPECIALTY_REFUSED)[number]> & {
@@ -256,6 +263,9 @@ export function eventsReport(plan: EventsPlan, dryRun: boolean): EventsReport {
     .map((l) => l.id)
     .sort();
 
+  const removedSet = new Set(removed);
+  const nameless = unlisted.filter((l) => !removedSet.has(l.id));
+
   const isNew = (row: { readonly held: unknown }) => row.held === null;
   const count = <T>(rows: readonly T[], test: (row: T) => boolean) =>
     rows.filter(test).length;
@@ -279,6 +289,8 @@ export function eventsReport(plan: EventsPlan, dryRun: boolean): EventsReport {
         (e, t) => isNew(t) && t.slug !== `legacy-${e.slugText}`.toLowerCase(),
       ),
       citiesNotLinked: eventsWith((e) => e.namesCity).length,
+      citiesUnknown: eventsWith((e) => e.cityUnknown),
+      lengthsUnread: eventsWith((e) => e.lengthUnread),
       sameInDs: plan.sameInDs.map(({ event, inDs }) => ({
         source: event.id,
         inDs: inDs.map((e) => e.id),
@@ -335,7 +347,11 @@ export function eventsReport(plan: EventsPlan, dryRun: boolean): EventsReport {
           l.system === "bubble" && inProjects.has(l.id) && !listing.has(l.id),
       ),
       removedFromEvents: removed,
-      others: unlisted.length - removed.length,
+      removedFromProjects: count(nameless, (l) => l.namesProject),
+      namingNothing: nameless
+        .filter((l) => !l.namesProject)
+        .map((l) => l.id)
+        .sort(),
     },
     associations: useCounts(plan.associationUses, ASSOCIATION_REFUSED),
     specialties: {
@@ -409,7 +425,8 @@ function sumsOf(report: EventsReport, plan: EventsPlan) {
         listedByEvents: partnerLinkRows.listedByEvents,
         listedByProjects: partnerLinkRows.listedByProjects,
         removed: partnerLinkRows.removedFromEvents,
-        others: partnerLinkRows.others,
+        removedFromProjects: partnerLinkRows.removedFromProjects,
+        namingNothing: partnerLinkRows.namingNothing,
       },
     ],
     // Every record this run carries gets its crosswalk row.

@@ -194,6 +194,10 @@ export interface OldEvent extends SourceRecordKey, Dated {
   /** The city and the address. */
   readonly venue: OldValue;
   readonly namesCity: boolean;
+  /** The city is an id that the list of cities does not hold; it is left out. */
+  readonly cityUnknown: boolean;
+  /** A length or an end the source fills and nobody can read or use. */
+  readonly lengthUnread: boolean;
   /** Null: empty. */
   readonly format: "online" | "offline" | null;
   readonly kind: OldKind;
@@ -259,6 +263,15 @@ export const DAY_MINUTES = 24 * 60;
 function minutes(text: string): number | null {
   const n = Math.round(Number(text));
   return n > 0 && n <= DAY_MINUTES ? n : null;
+}
+
+function lengthUnread(r: RawCells, end: (text: string) => Date | null) {
+  const duration = cell(r, "duration");
+  const endsAt = cell(r, "end_date");
+  return (
+    (duration !== "" && Number(duration) !== 0 && minutes(duration) === null) ||
+    (endsAt !== "" && end(endsAt) === null)
+  );
 }
 
 const RUTUBE = /^(?:https?:)?\/\/(?:www\.)?rutube\.ru\//i;
@@ -359,6 +372,7 @@ export function buildEvents(
         oldVenue(place, whitespace(cell(r, "address")).result),
       ),
       namesCity: place !== "",
+      cityUnknown: false,
       partnerLinks: idList(cell(r, "partners")),
     };
   };
@@ -391,6 +405,7 @@ export function buildEvents(
         slugText: cell(r, "Slug") || id,
         startsAt: parseBubbleDate(cell(r, "start_date"), zone),
         endsAt: parseBubbleDate(cell(r, "end_date"), zone),
+        lengthUnread: lengthUnread(r, (end) => parseBubbleDate(end, zone)),
         format: bubble.format(r),
         kind: bubble.kind(r),
         archived: bubble.archived(r),
@@ -409,6 +424,8 @@ export function buildEvents(
       const id = cell(r, "id");
       // `@dateCreated` is the time of the sync, so the id gives the date.
       const createdAt = idInstant(id);
+      const city = cell(r, "city");
+      const cityUnknown = !cityOf.has(city) && idInstant(city) !== null;
       const named = (column: string, of: ReadonlyMap<string, string>) =>
         idList(cell(r, column)).map((x) => of.get(x) ?? x);
       return {
@@ -418,10 +435,12 @@ export function buildEvents(
         createdAt,
         updatedAt: createdAt,
         modifiedAt: parseDirectualDate(cell(r, "@dateChanged")),
-        ...text(r, cityOf.get(cell(r, "city")) ?? cell(r, "city")),
+        ...text(r, cityUnknown ? "" : (cityOf.get(city) ?? city)),
+        cityUnknown,
         slugText: id,
         startsAt: wholeMinute(parseDirectualIso(cell(r, "start_date"))),
         endsAt: wholeMinute(parseDirectualIso(cell(r, "end_date"))),
+        lengthUnread: lengthUnread(r, parseDirectualIso),
         format: directual.format(r),
         kind: directual.kind(r),
         archived: directual.archived(r),

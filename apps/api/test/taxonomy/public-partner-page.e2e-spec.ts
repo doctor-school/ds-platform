@@ -516,7 +516,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         );
         return read(`/v1/events/${slug}/partners`, sid);
       };
-      const shown = { partners: [{ label: title, slug: partner.slug }] };
+      const shown = {
+        partners: [{ label: title, slug: partner.slug, logoUrl: null }],
+      };
       expect(await named()).toEqual(shown);
 
       const setHidden = (value: boolean) =>
@@ -535,7 +537,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
       // Named still, with no address to lead to (032 EARS-34).
       expect(await named()).toEqual({
-        partners: [{ label: title, slug: null }],
+        partners: [{ label: title, slug: null, logoUrl: null }],
       });
       expect(await count()).toBe(before);
 

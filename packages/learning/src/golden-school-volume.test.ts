@@ -132,16 +132,15 @@ const coursesOf = (schoolId: string) =>
     .sort((a, b) => a.position! - b.position!);
 
 describe("023 EARS-5 (#4017) — the golden schools at volume hold the admin path's rules", () => {
-  it("every course's own layer passes the layer validator at the course level", () => {
+  it("every own layer passes the layer validator at its level", () => {
     for (const layer of rows.learningOwnRuleLayers) {
-      const model = courseModel(layer.scopeId);
-      const steps = model.modules.flatMap((m) =>
-        m.lessons.flatMap((l) => l.steps),
-      );
+      const modules =
+        layer.scopeKind === "course" ? courseModel(layer.scopeId).modules : [];
+      const steps = modules.flatMap((m) => m.lessons.flatMap((l) => l.steps));
       expect(
-        validateSettingValues(layer.values, "course", {
+        validateSettingValues(layer.values, layer.scopeKind, {
           stepIds: new Set(steps.map((s) => s.id)),
-          moduleIds: new Set(model.modules.map((m) => m.id)),
+          moduleIds: new Set(modules.map((m) => m.id)),
           testStepIds: new Set(),
         }),
       ).toMatchObject({ ok: true });

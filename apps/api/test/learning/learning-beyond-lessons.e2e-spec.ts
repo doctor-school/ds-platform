@@ -9,6 +9,7 @@ import {
 } from "@ds/schemas";
 import { SPECIALTY_CHOICE_COOKIE_NAME } from "../../src/storefront/specialty-choice.cookie.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
+import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 import {
   bookSpecialty,
   linkEventSpecialties,
@@ -111,6 +112,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const DAY = 86_400_000;
       /** In every title, so a search holds the general feed to this run. */
       const RUN = `клуб${randomUUID().slice(0, 8)}`;
+      const events: string[] = [];
+      // The feed suites count what the shared database holds.
+      afterAll(async () => {
+        for (const id of events) await deleteEventFixture(h.pool, id);
+      });
       const club = async (
         inDays: number,
         over: {
@@ -121,6 +127,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         } = {},
       ): Promise<string> => {
         const id = randomUUID();
+        events.push(id);
         await h.pool.query(
           `INSERT INTO events (id, slug, title, school, starts_at, duration_min, state, kind_id, audience, record_status, deleted_at)
            VALUES ($1, $2, $3, 'Школа', $4, 60, $5, ${eventClassificationSql(over.audience ?? "doctors")}, $6, $7)`,

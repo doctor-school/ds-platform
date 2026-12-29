@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,6 +14,7 @@ import {
   decodePartResult,
   encodePartResult,
   legSelection,
+  PART_RESULT_MAX,
   PART_NAMES,
   selects,
   slimReport,
@@ -145,11 +147,12 @@ const ENV = {
   DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET: "ctotp",
   GITHUB_ACTIONS: "true",
 };
-async function runPart(part, extra = []) {
+const runSlotPart = (extra) => runPart("doors", extra, ["pr-7", "--local"]);
+async function runPart(part, extra = [], target = ["main", "--expect-sha", SHA]) {
   const calls = [];
   const files = new Map();
   const code = await runE2eStage(
-    ["main", "--expect-sha", SHA, "--report-dir", "/tmp/r", ...(part ? ["--part", part, "--part-result", "/tmp/r.json"] : []), ...extra],
+    [...target, "--report-dir", "/tmp/r", ...(part ? ["--part", part, "--part-result", "/tmp/r.json"] : []), ...extra],
     {
       env: ENV,
       effects: {
@@ -194,12 +197,21 @@ describe("5178: e2e-stage --part", () => {
     assert.deepEqual(staff, [...doors, ...content]);
   });
 
+  it("a share of the main suite that selects no test is red; only a filter may leave it empty", async () => {
+    const suiteOf = async (extra) =>
+      (await runPart("doors", extra)).tests.find(({ argv }) => argv.includes("test:e2e")).argv;
+    assert.ok(!(await suiteOf([])).includes("--pass-with-no-tests"));
+    const { calls } = await runSlotPart(["--grep", "x"]);
+    assert.ok(calls.find(({ argv }) => argv.includes("test:e2e")).argv.includes("--pass-with-no-tests"));
+  });
+
   it("each part signs in as its own accounts, and only one sees the staff credentials", async () => {
     const seen = new Set();
-    for (const { name, accounts, staff } of SUITE_PARTS) {
+    for (const { name, accounts, size, staff } of SUITE_PARTS) {
       const { calls } = await runPart(name);
       for (const { env } of calls) {
         assert.equal(env.E2E_GOLDEN_ACCOUNT_OFFSET, String(accounts));
+        assert.equal(env.E2E_GOLDEN_ACCOUNT_COUNT, String(size));
         if (!staff) assert.equal(env.DS_STAGE_AGENT_ADMIN_PASSWORD, undefined, name);
         for (const key of ["E2E_DOCTOR_EMAIL", "E2E_DOCTOR2_EMAIL"])
           if (env[key]) seen.add(`${env[key]} ${name}`);
@@ -349,9 +361,19 @@ describe("5178: one verdict over all parts", () => {
     assert.doesNotMatch(JSON.stringify(decodePartResult(text)), /secret/);
     assert.equal(decodePartResult("no gzip"), undefined);
     assert.equal(decodePartResult(undefined), undefined);
-    // Linux takes no single variable over 128 KiB. 800 tests, each with a title of its own.
-    const many = { suites: [{ title: "f", file: "f", specs: Array.from({ length: 800 }, (_, i) => ({ ...GREEN("academy", `Сценарий ${i * 7919} — врач открывает страницу ${i * 104729}`).suites[0].specs[0] })) }] };
-    assert.ok(encodePartResult({ reports: { suite: slimReport(many) } }).length < 128 * 1024);
+  });
+
+  it("a whole suite fits into a job output, and one that does not is refused by name", () => {
+    const report = (n, title) => ({ suites: [{ title: "f", file: "f", specs: Array.from({ length: n }, (_, i) => ({ ...GREEN("academy", title(i)).suites[0].specs[0] })) }] });
+    // The whole suite, in one part: 1509 tests of the main one and 460 of the live legs.
+    const many = report(1969, (i) => `Сценарий ${i * 7919} — врач открывает страницу ${i * 104729}`);
+    assert.ok(encodePartResult({ reports: { suite: slimReport(many) } }).length < PART_RESULT_MAX);
+    assert.ok(PART_RESULT_MAX < 128 * 1024, "Linux takes no single variable over 128 KiB");
+    const noise = report(4000, () => randomBytes(40).toString("hex"));
+    assert.throws(
+      () => encodePartResult({ part: "doors", reports: { suite: slimReport(noise) } }),
+      /the result of part doors is \d+ bytes/,
+    );
   });
 
   it("the command reads the parts from its env and writes the file, red without any part", () => {

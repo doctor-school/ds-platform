@@ -2015,7 +2015,10 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   if (publicLogEnabled(env)) suiteEnv.E2E_PUBLIC_LOG = "1";
   // Every part signs in as golden accounts of its own (`suite-parts.mjs`).
   const firstAccount = part === undefined ? 0 : suitePart(part).accounts;
-  if (part !== undefined) suiteEnv.E2E_GOLDEN_ACCOUNT_OFFSET = String(firstAccount);
+  if (part !== undefined) {
+    suiteEnv.E2E_GOLDEN_ACCOUNT_OFFSET = String(firstAccount);
+    suiteEnv.E2E_GOLDEN_ACCOUNT_COUNT = String(suitePart(part).size);
+  }
   const axeLeg = (host) => publicAxeLeg(env, suiteEnv.E2E_REPORT_DIR, host);
 
   const legs = [];
@@ -2028,7 +2031,8 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   // A `--grep` may select a live leg's tests only (024 V-19 / V-20): the suite leg
   // then has nothing to run, which is not a failure. An empty selection across
   // every leg still is — see `grepSelection` below.
-  if (options.grep || part !== undefined) suiteArgv.push("--pass-with-no-tests");
+  // A part has a share of every suite, so without a filter zero tests are red.
+  if (options.grep || (part !== undefined && options.project)) suiteArgv.push("--pass-with-no-tests");
   const suiteShare = legSelection(part, "suite");
   for (const [flag, files] of [
     ["--test-list", suiteShare?.only],

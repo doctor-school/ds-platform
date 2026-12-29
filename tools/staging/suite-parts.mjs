@@ -12,9 +12,12 @@
  * - `staff` signs in the one stage agent admin, whose one-time code the IdP accepts once
  *   (#5118): every leg that signs staff in is here, and only this part gets the staff
  *   credentials. Those legs also publish live events, hide a post of the Academy home
- *   and publish experts, which every listing of the storefronts shows. So whatever reads
- *   a listing, a calendar, a catalogue or a home page runs here too, never beside them.
- * - `doors` is the sign-in host and everything that types a wrong password: the api
+ *   and publish experts, which every listing of the storefronts shows. So a test whose
+ *   result depends on WHICH rows a listing, a calendar, a catalogue or a home page shows
+ *   runs here too, never beside them. One that only opens such a page may run elsewhere:
+ *   `live/doctor/shell` searches for a word of the first card, `feed-live` reads its own
+ *   block, the axe legs check accessibility. In doubt it belongs here.
+ * - `doors` is the sign-in host and the scenarios that type a wrong password: the api
  *   counts failures per IP address and one machine's lock (`login-failure-gate.ts`)
  *   keeps at most one outstanding.
  * - `content` reads its own golden rows by slug, signed in as the golden doctor pair.
@@ -35,7 +38,8 @@ import { LIVE_TIERS } from "./live-tiers.mjs";
 /**
  * `accounts` is the first account of the golden worker pool the part signs in as: worker
  * `n` of the main suite is account `accounts + n`, and the live legs' doctor pair is the
- * part's first two. `size` accounts from there belong to the part alone.
+ * part's first two. `size` accounts from there belong to the part alone; a worker beyond
+ * them that asks for one is refused (`packages/e2e/lib/worker-golden.ts`).
  */
 export const SUITE_PARTS = Object.freeze([
   Object.freeze({ name: "staff", accounts: 6, size: 4, staff: true }),
@@ -194,8 +198,20 @@ export function slimReport(report) {
   return { suites: report.suites.map(suite) };
 }
 
-export const encodePartResult = (result) =>
-  gzipSync(JSON.stringify(result), { level: 9 }).toString("base64");
+/**
+ * The most a part may hand over. The verdict job gets it in one environment variable, and
+ * Linux takes 128 KiB there, the name included. Over it that job could not even start.
+ */
+export const PART_RESULT_MAX = 120 * 1024;
+
+export function encodePartResult(result) {
+  const text = gzipSync(JSON.stringify(result), { level: 9 }).toString("base64");
+  if (text.length > PART_RESULT_MAX)
+    throw new Error(
+      `the result of part ${result.part} is ${text.length} bytes, over the ${PART_RESULT_MAX} a job output may hold here — split the part`,
+    );
+  return text;
+}
 
 /** The result, or undefined when the job handed nothing readable over. */
 export function decodePartResult(text) {

@@ -6,7 +6,7 @@ import {
   GoldenSeedError,
   resolveGoldenDoctor,
 } from "./golden";
-import { goldenAccountOffset } from "./worker-golden";
+import { goldenAccountIndex, goldenAccountOffset } from "./worker-golden";
 
 /**
  * `Given the golden doctor "verified-cardiologist" is signed in` (tech spec §6.1)
@@ -66,6 +66,18 @@ describe("resolveGoldenDoctor", () => {
       expect(() =>
         goldenAccountOffset({ E2E_GOLDEN_ACCOUNT_OFFSET: bad }),
       ).toThrow(/E2E_GOLDEN_ACCOUNT_OFFSET/);
+  });
+
+  it("5178: a worker beyond the accounts of its part is refused, never handed another part's", () => {
+    const env = {
+      E2E_GOLDEN_ACCOUNT_OFFSET: "2",
+      E2E_GOLDEN_ACCOUNT_COUNT: "2",
+    };
+    expect([0, 1].map((worker) => goldenAccountIndex(worker, env))).toEqual([
+      2, 3,
+    ]);
+    expect(() => goldenAccountIndex(2, env)).toThrow(/2 golden accounts/);
+    expect(goldenAccountIndex(5, {})).toBe(5);
   });
 
   it("refuses an unpooled seed on any worker but 0", () => {

@@ -174,6 +174,7 @@ export {
   buildGoldenLearners,
   buildGoldenLearningResults,
   GOLDEN_LEARNERS,
+  GOLDEN_RESULT_POOL,
   GOLDEN_LEARNING_PATH_PASS_MARK,
   GOLDEN_RESULTS_REALISTIC_MODULES,
   goldenLearnerId,

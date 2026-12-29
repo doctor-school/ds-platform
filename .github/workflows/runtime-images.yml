@@ -278,7 +278,7 @@ jobs:
           # The push rides `outputs` (not `push:`, which would add a second exporter)
           # so rewrite-timestamp applies to it; without a push the image travels to
           # the verify job as a tar.
-          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image.tar,rewrite-timestamp=true', runner.temp) }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-{1}.tar,rewrite-timestamp=true', runner.temp, matrix.image) }}
           provenance: false
           sbom: false
           cache-from: type=gha,scope=${{ matrix.image }}
@@ -301,7 +301,7 @@ jobs:
           build-args: ${{ matrix.build-args }}
           tags: ${{ env.TAG }}
           labels: ${{ github.event_name == 'pull_request' && format('org.opencontainers.image.revision={0}', needs.plan.outputs.sha) || '' }}
-          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image.tar,rewrite-timestamp=true', runner.temp) }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-{1}.tar,rewrite-timestamp=true', runner.temp, matrix.image) }}
           provenance: false
           sbom: false
           cache-from: type=gha,scope=${{ matrix.image }}
@@ -317,7 +317,7 @@ jobs:
           target: migrate
           tags: ${{ env.MIGRATE_TAG }}
           labels: ${{ github.event_name == 'pull_request' && format('org.opencontainers.image.revision={0}', needs.plan.outputs.sha) || '' }}
-          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-migrate.tar,rewrite-timestamp=true', runner.temp) }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-api-migrate.tar,rewrite-timestamp=true', runner.temp) }}
           provenance: false
           sbom: false
           cache-from: type=gha,scope=api-migrate
@@ -337,7 +337,7 @@ jobs:
           target: migrate
           tags: ${{ env.MIGRATE_TAG }}
           labels: ${{ github.event_name == 'pull_request' && format('org.opencontainers.image.revision={0}', needs.plan.outputs.sha) || '' }}
-          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-migrate.tar,rewrite-timestamp=true', runner.temp) }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-api-migrate.tar,rewrite-timestamp=true', runner.temp) }}
           provenance: false
           sbom: false
           cache-from: type=gha,scope=api-migrate
@@ -380,7 +380,7 @@ jobs:
               ref="$(cat "digests/$image")"
               retry "docker pull of $image" timeout -k 5 120 docker pull "$ref"
             else
-              ref="$(docker load -i "tars/image-$image/image.tar" | sed -n 's/^Loaded image: //p' | tail -n1)"
+              ref="$(docker load -i "tars/image-$image/image-$image.tar" | sed -n 's/^Loaded image: //p' | tail -n1)"
             fi
             test -n "$ref"
             docker tag "$ref" "ds-runtime:$image"
@@ -544,7 +544,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ matrix.image }}
-          path: ${{ runner.temp }}/image.tar
+          path: ${{ runner.temp }}/image-${{ matrix.image }}.tar
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
@@ -553,22 +553,27 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-api-migrate
-          path: ${{ runner.temp }}/image-migrate.tar
+          path: ${{ runner.temp }}/image-api-migrate.tar
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
       # The job that ends last writes the manifest: a job after all of these would wait for
       # a machine again. Each looks only after its own digests are uploaded, so the last one
-      # sees all; the repeats cover a list that is a moment behind.
+      # sees all; the repeats cover a list that is a moment behind. A list that cannot be
+      # read fails the job: a green one that wrote nothing would not be re-run.
+      # A re-run of ALL jobs also finds the digests of the attempt before it, so its first
+      # job to end may record some of those. They were booted from the same commit, and
+      # reproducible layers normally make them the same digests; if one differs, its tag has
+      # moved on and the release pre-flight, which asks the registry for every digest, decides.
       - name: Is every image booted?
         if: env.APP != '' && needs.plan.outputs.push == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in 1 2 3; do
-            missing=""
+            missing=""; unread=""
             for image in api api-migrate portal admin doctor login; do
-              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=digest-$image" --jq .total_count) || n=0
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=digest-$image" --jq .total_count) || { n=0; unread=true; }
               [ "$n" -gt 0 ] || missing="$missing $image"
             done
             if [ -z "$missing" ]; then
@@ -578,6 +583,10 @@ jobs:
             fi
             [ "$attempt" = 3 ] || sleep 5
           done
+          if [ -n "$unread" ]; then
+            echo "::error::the list of digests cannot be read: whether the manifest is this job's to write is unknown"
+            exit 1
+          fi
           echo "the manifest is another job's: not booted yet:$missing"
       - &download-digests
         if: env.ALL_BOOTED == 'true'

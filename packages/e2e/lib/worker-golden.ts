@@ -18,6 +18,20 @@ export function goldenAccountOffset(
   return offset;
 }
 
+/** The pool account of worker `worker`: never one of another part of the suite. */
+export function goldenAccountIndex(
+  worker: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): number {
+  const own = env.E2E_GOLDEN_ACCOUNT_COUNT;
+  if (own !== undefined && !(worker < Number(own)))
+    throw new Error(
+      `worker ${worker} needs a golden account, and this part of the stage suite has ${own} golden accounts ` +
+        `(tools/staging/suite-parts.mjs). Move the test to a part with one per worker.`,
+    );
+  return goldenAccountOffset(env) + worker;
+}
+
 /**
  * #2805 — the golden doctor THIS Playwright worker signs in as.
  *
@@ -34,6 +48,6 @@ export function goldenAccountOffset(
 export function resolveWorkerGoldenDoctor(seedName: string): GoldenDoctor {
   return resolveGoldenDoctor(
     seedName,
-    goldenAccountOffset() + test.info().parallelIndex,
+    goldenAccountIndex(test.info().parallelIndex),
   );
 }

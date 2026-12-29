@@ -111,7 +111,7 @@ it("layers are reproducible: a constant SOURCE_DATE_EPOCH and rewritten file tim
   // push goes through `outputs`, so `push:` stays off rather than adding a second exporter.
   assert.equal(
     buildStep.with.outputs,
-    "${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image.tar,rewrite-timestamp=true', runner.temp) }}",
+    "${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-{1}.tar,rewrite-timestamp=true', runner.temp, matrix.image) }}",
   );
   assert.equal(buildStep.with.push, undefined);
 });
@@ -350,10 +350,10 @@ it("5178: the digest that is recorded is the one that was booted", () => {
 });
 
 /** The step of the job that ends last, against the digests uploaded so far. */
-function everyImage(uploaded) {
+function everyImage(uploaded, { broken = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "runtime-images-last-"));
   try {
-    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\ncase " ${uploaded.join(" ")} " in *" \${2##*name=digest-} "*) echo 1;; *) echo 0;; esac\n`, { mode: 0o755 });
+    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\n${broken ? "exit 1" : ""}\ncase " ${uploaded.join(" ")} " in *" \${2##*name=digest-} "*) echo 1;; *) echo 0;; esac\n`, { mode: 0o755 });
     writeFileSync(join(dir, "sleep"), "#!/usr/bin/env bash\n", { mode: 0o755 });
     const output = join(dir, "out");
     writeFileSync(output, "");
@@ -362,8 +362,8 @@ function everyImage(uploaded) {
       encoding: "utf8",
       env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, GITHUB_ENV: output, GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "1" },
     });
-    assert.equal(res.status, 0, res.stderr);
-    return { complete: readFileSync(output, "utf8").includes("ALL_BOOTED=true"), out: res.stdout };
+    if (!broken) assert.equal(res.status, 0, res.stderr);
+    return { status: res.status, complete: readFileSync(output, "utf8").includes("ALL_BOOTED=true"), out: res.stdout };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -394,6 +394,37 @@ it("5178: a build job of a pull request writes no manifest; its `images` job doe
     assert.equal(holds(step, { APP: "api", ALL_BOOTED: "true" }), true);
     assert.equal(holds(step, images.env), true);
   }
+});
+
+it("5178: an image that travels as a tar has one file name where it is written, uploaded and loaded", () => {
+  const fill = (text, image) => {
+    const [, format, args] = /format\('type=docker,dest=([^,]+),[^']*', ([^)]+)\)/.exec(text);
+    const values = args.split(",").map((a) => (a.trim() === "runner.temp" ? "/tmp" : image));
+    return format.replace(/\{(\d)\}/g, (_, i) => values[i]);
+  };
+  const path = (step, image) =>
+    step.with.path.replace("${{ runner.temp }}", "/tmp").replace("${{ matrix.image }}", image);
+  const written = (ids, image) =>
+    ids.map((id) => fill(workflow.jobs.build.steps.find((s) => s.id === id).with.outputs, image));
+  const own = stepOf("build", "Upload image tar (no push)");
+  const migrate = stepOf("build", "Upload the migrate image tar (no push)");
+  const load = stepOf("verify", "Load the built images").run;
+  const reads = (image) =>
+    `/tmp/${/docker load -i "tars\/image-\$image\/([^"]+)"/.exec(load)[1].replace("$image", image)}`;
+  for (const image of ["api", "portal", "admin", "doctor", "login"]) {
+    assert.deepEqual(written(["build", "build-again"], image), [path(own, image), path(own, image)]);
+    assert.equal(path(own, image), reads(image));
+  }
+  for (const file of written(["build-migrate", "build-migrate-again"], "api"))
+    assert.equal(file, path(migrate, "api"));
+  assert.equal(path(migrate, "api"), reads("api-migrate"));
+  assert.equal(migrate.with.name, stepOf("verify", "Download migrate image tar").with.name);
+});
+
+it("5178: an artifact list that cannot be read fails the job, so a re-run of the failed jobs repairs it", () => {
+  const { status, out } = everyImage(IMAGES, { broken: true });
+  assert.equal(status, 1);
+  assert.match(out, /::error::the list of digests cannot be read/);
 });
 
 it("5178: a failed push of the migrate image is tried once more with the same inputs", () => {

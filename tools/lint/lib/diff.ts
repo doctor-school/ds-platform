@@ -109,7 +109,7 @@ export function parseTouchedPaths(text: string): Set<string> {
 /**
  * The set of repo-relative paths this PR created or modified. Reads the
  * `LINT_DIFF_NAMESTATUS_FILE` seam when set, else `git diff --name-status
- * --find-renames <base>...HEAD` in `cwd`. The three-dot form diffs the branch
+ * --no-renames <base>...HEAD` in `cwd`. The three-dot form diffs the branch
  * since it diverged from the base.
  *
  * Returns `null` when the diff cannot be taken at all (a shallow checkout with
@@ -132,7 +132,9 @@ export async function touchedPaths(cwd: string): Promise<Set<string> | null> {
     try {
       const { stdout } = await execa(
         "git",
-        ["diff", "--name-status", "--find-renames", `${base}...HEAD`],
+        // A renamed path is touched either way; looking for renames would make a CI
+        // clone download the screenshots of the range.
+        ["diff", "--name-status", "--no-renames", `${base}...HEAD`],
         { cwd },
       );
       paths = parseTouchedPaths(stdout);

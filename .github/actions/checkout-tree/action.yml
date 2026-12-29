@@ -1,0 +1,53 @@
+name: Check out the tree without the PR screenshots
+description: Download the files of the checked-out commit except `.github/ui-evidence/`, with a repeat.
+
+# #5161. The PR screenshots are 96 % of a full download and no job reads them from its
+# working tree. This action holds the one exclusion and the one repeat.
+#
+# `actions/checkout` repeats a failed fetch, not `git checkout`, and a partial clone
+# downloads its missing files there. So its step takes only this folder, out of a fetch
+# that already carries every file under 16 KiB, and this action downloads the rest.
+# The low-speed limit of the workflow's `env` ends a slow download here as well (#5149).
+#
+# A file outside the tree is still in the commit: `git ls-files`, `git show` and
+# `git diff` see it. A job that reads such files from disk asks for them by name.
+
+inputs:
+  ref:
+    description: Another commit to check out, when the job works on one that may not hold this action
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Download the tree
+      shell: bash
+      env:
+        REF: ${{ inputs.ref }}
+        TOKEN: ${{ github.token }}
+      # The token reaches git through this step's environment only, so a job with
+      # `persist-credentials: false` keeps none. The empty value drops the header a
+      # persisted token sets: GitHub refuses two.
+      run: |
+        basic=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+        echo "::add-mask::$basic"
+        export GIT_CONFIG_COUNT=2
+        export GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0=
+        export GIT_CONFIG_KEY_1="$GIT_CONFIG_KEY_0" GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $basic"
+        take() {
+          if [ -n "$REF" ]; then
+            git fetch --no-tags --depth=1 origin "$REF" &&
+              git checkout --force --detach FETCH_HEAD || return
+          fi
+          git sparse-checkout set --no-cone '/*' '!/.github/ui-evidence/'
+        }
+        for attempt in 1 2 3; do
+          if take; then
+            git count-objects -vH
+            exit 0
+          fi
+          echo "download attempt $attempt of 3 failed"
+          [ "$attempt" = 3 ] || sleep 15
+        done
+        echo "::error::the code was not downloaded: 3 attempts failed"
+        exit 1

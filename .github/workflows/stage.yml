@@ -299,6 +299,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc, cache: pnpm }
@@ -465,13 +469,20 @@ jobs:
           GOLDEN: ${{ steps.golden.outcome }}
           OUTCOME: ${{ steps.suite.outcome }}
         run: |
-          # The suite report plus every live leg's (#4222): a failed live tier is
-          # counted and named, so a red status never reads «0 failed».
-          counts=$(node --input-type=module -e '
-            import { suiteStatusDescriptionFromDir } from "./tools/staging/e2e-stage.mjs";
-            console.log(suiteStatusDescriptionFromDir(process.argv[1]));
-          ' "$REPORT_DIR")
-          [ "$GOLDEN" != "failure" ] || counts="suite not run: golden data too old or of unknown age"
+          # A suite that never started has no report, and a job whose checkout failed has
+          # no code to read one with (#5161).
+          if [ "$GOLDEN" = "failure" ]; then
+            counts="suite not run: golden data too old or of unknown age"
+          elif [ "$OUTCOME" = "skipped" ]; then
+            counts="suite not run: an earlier step of its job failed"
+          else
+            # The suite report plus every live leg's (#4222): a failed live tier is
+            # counted and named, so a red status never reads «0 failed».
+            counts=$(node --input-type=module -e '
+              import { suiteStatusDescriptionFromDir } from "./tools/staging/e2e-stage.mjs";
+              console.log(suiteStatusDescriptionFromDir(process.argv[1]));
+            ' "$REPORT_DIR")
+          fi
           state=failure
           [ "$OUTCOME" = "success" ] && state=success
           echo "stage-suite: $state — $counts"
@@ -537,6 +548,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc }
       - name: Gate the dispatch
@@ -600,6 +615,10 @@ jobs:
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       # No Actions cache in this job, restore or save: the run's cache scope is the PR
       # branch (never main's), and a saved entry would only cost the branch's quota.
@@ -708,6 +727,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc }
       - name: Comment the verdict on the PR

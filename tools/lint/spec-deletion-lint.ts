@@ -198,7 +198,15 @@ async function readNameStatus(): Promise<string> {
   const base = process.env.LINT_DIFF_BASE ?? "origin/main";
   const { stdout } = await execa(
     "git",
-    ["diff", "--name-status", "--find-renames", `${base}...HEAD`],
+    [
+      "diff",
+      "--name-status",
+      "--find-renames",
+      `${base}...HEAD`,
+      // A CI clone has no screenshots and would download the range's to compare them.
+      "--",
+      ":(top,exclude).github/ui-evidence/",
+    ],
     { cwd: REPO_ROOT },
   );
   return stdout;

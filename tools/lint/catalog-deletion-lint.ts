@@ -51,7 +51,11 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ghViewJson } from "./lib/gh";
-import { parseNameStatus, isDeletion, type DiffEntry } from "./spec-deletion-lint";
+import {
+  parseNameStatus,
+  isDeletion,
+  type DiffEntry,
+} from "./spec-deletion-lint";
 
 const REPO_ROOT = process.env.LINT_FIXTURE_ROOT
   ? resolve(process.env.LINT_FIXTURE_ROOT)
@@ -142,6 +146,9 @@ async function readNameStatus(staged: boolean): Promise<string> {
         "--name-status",
         "--find-renames",
         `${process.env.LINT_DIFF_BASE ?? "origin/main"}...HEAD`,
+        // A CI clone has no screenshots and would download the range's to compare them.
+        "--",
+        ":(top,exclude).github/ui-evidence/",
       ];
   const { stdout } = await execa("git", args, { cwd: REPO_ROOT });
   return stdout;
@@ -195,7 +202,9 @@ async function main(): Promise<void> {
           `staged change deletes ${verdict.offenders.length} skill-catalog file(s) with an explicit CATALOG_DELETION reason — sanctioned.`,
         );
       } else {
-        info("staged change deletes no skill-catalog file, rule does not apply");
+        info(
+          "staged change deletes no skill-catalog file, rule does not apply",
+        );
       }
       process.exit(0);
     }

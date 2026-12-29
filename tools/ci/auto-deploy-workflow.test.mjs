@@ -218,7 +218,7 @@ describe("auto-deploy.yml", () => {
       ["secrets.MATTERMOST_WEBHOOK_URL"],
     );
     assert.equal(job.environment, undefined);
-    for (const s of job.steps.filter((x) => x.uses))
+    for (const s of job.steps.filter((x) => x.uses && !x.uses.startsWith("./")))
       assert.match(s.uses, /@[0-9a-f]{40}$/);
   });
 
@@ -226,7 +226,10 @@ describe("auto-deploy.yml", () => {
     const checkout = job.steps.find((s) =>
       s.uses?.startsWith("actions/checkout@"),
     );
-    assert.deepEqual(checkout.with, { "persist-credentials": false });
+    assert.equal(checkout.with["persist-credentials"], false);
+    assert.equal(checkout.with.ref, undefined);
+    const tree = job.steps.find((s) => s.uses === "./.github/actions/checkout-tree");
+    assert.equal(tree.with, undefined, "it takes no other commit");
   });
 
   it("decides, dispatches the candidate once with the policy quote, then waits until the run is listed", () => {

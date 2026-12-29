@@ -36,6 +36,7 @@ import {
   classifyMigration,
   migrationChanges,
   readRegisterAt,
+  REGISTER_PATH,
   registerEntryProblem,
 } from "./migration-guard.mjs";
 import { postToMattermost } from "./release-notes.mjs";
@@ -213,20 +214,28 @@ export async function runBake({
  * so an app-only range needs no parser, and a failed `deploy-prod.yml` install of it
  * reads each added migration «не прочитана» (#4651).
  *
- * @returns {Promise<Array<{file: string, hold: string|null}>|null>}
+ * @returns {Promise<Array<{file: string, hold: string|null, unread?: string}>|null>}
  */
 export async function classifiedMigrationsViaGit({
   from,
   to,
   cwd = process.cwd(),
   classify = classifyMigration,
+  pause = () => spawnSync("sleep", ["10"]),
 }) {
   const git = (args) => {
-    const r = spawnSync("git", args, {
-      cwd,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    const read = () =>
+      spawnSync("git", args, {
+        cwd,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      });
+    let r = read();
+    // The job's clone downloads a larger file of an older commit when it is read (#5161).
+    for (let n = 1; n < 3 && r.status !== 0 && args[0] === "show"; n++) {
+      pause();
+      r = read();
+    }
     if (r.status !== 0)
       throw new Error(oneLine(r.stderr, 120) || `git exit ${r.status}`);
     return r.stdout;
@@ -238,12 +247,14 @@ export async function classifiedMigrationsViaGit({
     return null;
   }
   // The decision made at merge (#4704), as committed at the released SHA. An
-  // unreadable register is no decision: every held migration keeps its hold.
-  let register;
+  // unreadable register is no decision: every held migration keeps its hold, and
+  // `unread` says why its decision is not known.
+  let register = {};
+  let unread;
   try {
-    register = changes.length ? readRegisterAt({ sha: to, git }) : {};
-  } catch {
-    register = {};
+    if (changes.length) register = readRegisterAt({ sha: to, git });
+  } catch (e) {
+    unread = `${REGISTER_PATH}: ${oneLine(e?.message ?? e, 80)}`;
   }
   const out = [];
   for (const c of changes) {
@@ -269,7 +280,11 @@ export async function classifiedMigrationsViaGit({
             ? null
             : `${entry.verdict} — ${entry.reason.trim()}`;
       }
-      out.push({ file: c.file, hold });
+      out.push({
+        file: c.file,
+        hold,
+        ...(hold !== null && unread ? { unread } : {}),
+      });
     } catch (e) {
       out.push({
         file: c.file,
@@ -288,7 +303,7 @@ export async function classifiedMigrationsViaGit({
  * (spec §10.12 «What the owner keeps»), and an unread range holds by the guard's own «uncertain →
  * hold» rule. Additive migrations stay compatible with the previous code.
  *
- * @param {{migrations: Array<{file: string, hold: string|null}>|null}} args
+ * @param {{migrations: Array<{file: string, hold: string|null, unread?: string}>|null}} args
  * @returns {{action: "rollback"|"notify"|"none", target: string, text: string}}
  */
 export function decideAutoRollback({
@@ -360,6 +375,11 @@ export function decideAutoRollback({
     );
   }
   const held = migrations.find((m) => m.hold !== null);
+  if (held?.unread) {
+    return notify(
+      `${cause}; решение по миграции ${held.file} не прочитано (${held.unread}) — автооткат ждёт решения владельца`,
+    );
+  }
   if (held) {
     return notify(
       `${cause}; миграция ${held.file} не аддитивна (${oneLine(held.hold, 60)}) — откат кода после неё ждёт решения владельца`,

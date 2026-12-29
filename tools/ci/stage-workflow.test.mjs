@@ -329,20 +329,39 @@ describe("stage.yml", () => {
     assert.equal(flaky.status, 0, flaky.out);
   });
 
-  it("5168: the status of a refused suite says that it was not run, never a count of zero", () => {
+  // The verdict step runs for real against a stand-in `gh`; returns what it sent.
+  const verdictOf = ({ outcome, golden, cwd = fileURLToPath(new URL("../..", import.meta.url)) }) => {
     const verdict = stage.jobs.suite.steps.find((s) => s.name === "Commit status — the suite verdict");
+    assert.equal(verdict.if, "always()");
     assert.equal(verdict.env.GOLDEN, "${{ steps.golden.outcome }}");
+    assert.equal(verdict.env.OUTCOME, "${{ steps.suite.outcome }}");
     const dir = mkdtempSync(path.join(tmpdir(), "stage-verdict-"));
     writeFileSync(path.join(dir, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${dir}/gh.log"\n`, { mode: 0o755 });
     const r = spawnSync("bash", ["-e", "-c", verdict.run], {
-      cwd: fileURLToPath(new URL("../..", import.meta.url)),
+      cwd: cwd ?? dir,
       encoding: "utf8",
-      env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, OUTCOME: "skipped", GOLDEN: "failure", REPORT_DIR: path.join(dir, "none") },
+      env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, OUTCOME: outcome, GOLDEN: golden, REPORT_DIR: path.join(dir, "none") },
     });
     assert.equal(r.status, 0, r.stderr);
-    const sent = readFileSync(path.join(dir, "gh.log"), "utf8");
+    return readFileSync(path.join(dir, "gh.log"), "utf8");
+  };
+
+  it("5168: the status of a refused suite says that it was not run, never a count of zero", () => {
+    const sent = verdictOf({ outcome: "skipped", golden: "failure" });
     assert.match(sent, /state=failure/);
     assert.match(sent, /description=suite not run: golden data too old or of unknown age/);
+  });
+
+  it("5161: a suite job without code, its checkout failed, ends the status as a failure that says the suite did not run", () => {
+    const sent = verdictOf({ outcome: "skipped", golden: "skipped", cwd: null });
+    assert.match(sent, /state=failure/);
+    assert.match(sent, /description=suite not run: an earlier step of its job failed/);
+  });
+
+  it("5161: a suite that ran keeps the description of its report", () => {
+    const sent = verdictOf({ outcome: "failure", golden: "success" });
+    assert.match(sent, /state=failure/);
+    assert.doesNotMatch(sent, /suite not run/);
   });
 });
 

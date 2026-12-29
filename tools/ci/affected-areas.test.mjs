@@ -10,8 +10,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
 import {
+  HARMLESS,
   HEAVY_JOBS,
   classifyAffectedAreas,
   parseWorkspacePatterns,
@@ -162,9 +166,11 @@ test("EARS-5: shared build/CI inputs fail open to the full set", () => {
     ".npmrc",
     ".nvmrc",
     ".github/workflows/ci.yml",
-    "tools/ci/standalone-boot-check.mjs",
-    "tools/scripts/api-e2e-diagnostics.mjs",
-    "infra/dev-stand/idp/provision.sh",
+    ".github/actions/checkout-tree/action.yml",
+    "tools/ci/affected-areas.mjs",
+    "tools/ci/discipline-changes.mjs",
+    "tools/ci/scenario-changes.mjs",
+    "infra/dev-stand/sms-aero-adapter/package.json",
     "apps/portal/Dockerfile",
     ".dockerignore",
     "eslint.config.js",
@@ -401,4 +407,419 @@ test("EARS-15: operational BDD inputs run api-e2e without widening storefront-st
     pr(["packages/e2e/steps/public-event-visibility.steps.ts"]).jobs["api-e2e"],
     false,
   );
+});
+
+// ─── #5182: only the files a heavy job reads or runs ─────────────────────────
+
+test("EARS-17: a CI, tooling or infra file no heavy job uses starts none", () => {
+  for (const path of [
+    ".github/workflows/pnpm-audit.yml",
+    ".github/workflows/stage.yml",
+    ".github/CODEOWNERS",
+    "tools/ci/pnpm-audit.mjs",
+    "tools/ci/stage-workflow.test.mjs",
+    "tools/scripts/image-readiness.mjs",
+    "infra/deploy/README.md",
+    "infra/deploy/terraform/api-prod.tf",
+    "infra/deploy/compose/slot/compose.yml",
+    "infra/deploy/compose/data-prod/postgres/Dockerfile",
+    "infra/dev-stand/sms-aero-adapter/server.mjs",
+  ]) {
+    const result = pr([path]);
+    assert.equal(result.fullRun, null, path);
+    assert.deepEqual(running(result), [], path);
+  }
+  // It hides nothing that changed beside it.
+  assert.deepEqual(
+    running(pr([".github/workflows/stage.yml", "apps/api/src/x.ts"])),
+    ["admin-e2e", "api-e2e"],
+  );
+  assert.deepEqual(
+    running(pr([".github/workflows/stage.yml", ".github/workflows/ci.yml"])),
+    ALL,
+  );
+});
+
+test("EARS-18: a file only some heavy jobs use starts exactly those jobs", () => {
+  const stand = ["admin-e2e", "api-e2e"];
+  for (const [path, jobs] of [
+    [
+      ".github/actions/playwright-install/action.yml",
+      ALL.filter((job) => job !== "api-e2e" && job !== "standalone-boot"),
+    ],
+    ["tools/ci/test-parts.mjs", stand],
+    ["tools/ci/test-part-seconds.json", stand],
+    ["infra/dev-stand/idp/provision.sh", stand],
+    ["infra/dev-stand/idp/wait-ready.mjs", stand],
+    ["infra/dev-stand/postgres/Dockerfile", stand],
+    ["tools/ci/standalone-boot-check.mjs", ["standalone-boot"]],
+    ["tools/ci/assert-no-skipped-e2e.ts", ["api-e2e"]],
+    ["tools/scripts/api-e2e-diagnostics.mjs", ["api-e2e"]],
+    ["infra/dev-stand/sms-sink/server.mjs", ["api-e2e"]],
+    ["infra/deploy/bin/ds-deploy-entrypoint", ["api-e2e"]],
+    ["infra/deploy/compose/api-prod/compose.yml", ["api-e2e"]],
+  ]) {
+    const result = pr([path]);
+    assert.equal(result.fullRun, null, path);
+    assert.deepEqual(running(result), jobs, path);
+  }
+});
+
+test("EARS-19: a file nobody has classified starts the full set", () => {
+  for (const path of [
+    ".github/workflows/brand-new.yml",
+    ".github/actions/brand-new/action.yml",
+    ".github/brand-new.json",
+    "tools/ci/brand-new.mjs",
+    "tools/scripts/brand-new.mjs",
+    "infra/brand-new/config.yml",
+    "infra/dev-stand/brand-new.sh",
+    "infra/deploy/bin/brand-new",
+    "infra/deploy/compose/api-prod/brand-new.conf",
+  ]) {
+    const result = pr([path]);
+    assert.match(result.fullRun ?? "", /nobody has classified/, path);
+    assert.deepEqual(running(result), ALL, path);
+  }
+});
+
+const repoFiles = () =>
+  spawnSync("git", ["ls-files", "-z"], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  })
+    .stdout.split("\0")
+    .filter(Boolean);
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+// Not a URL: a tracked name may hold a `%`.
+const readRepo = (file) => readFileSync(REPO + file, "utf8");
+
+test("EARS-20: every harmless entry gives a reason and names real files", () => {
+  const files = repoFiles();
+  for (const { why, paths } of HARMLESS) {
+    assert.ok(why.length > 10, `reason of ${paths}`);
+    for (const entry of paths)
+      assert.ok(
+        files.some((f) =>
+          entry instanceof RegExp ? entry.test(f) : f === entry,
+        ),
+        `${entry} matches no tracked file`,
+      );
+  }
+});
+
+// The files a heavy job uses, derived from ci.yml and the call chain: the job's
+// steps and the jobs it `needs` → local actions → pnpm scripts, turbo tasks and
+// install hooks → scripts and what they import or name → the sources of every
+// workspace package the job builds, boots or tests. Any path in that text which
+// resolves to a tracked file or folder counts as a use, so a mere mention errs
+// towards running the job.
+//
+// It cannot see: a path put together at run time from variables or read from a
+// data file; a file only a third-party action or tool opens by its own convention;
+// a pnpm script that package code starts; the paths inside a file a test reads as
+// text (a compose file, a box script); what tools/staging and tools/deploy open —
+// packages/e2e loads those only against the stage box, which no heavy job has.
+const GUARDED = /^(?:\.github|infra|tools)\//;
+const TESTED = /^(?:\.github|infra|tools\/ci|tools\/scripts)\//;
+const PROGRAM =
+  /\.(?:[cm]?[jt]sx?|sh|py)$|(?:^|\/)Dockerfile[^/]*$|^\.github\/actions\//;
+const NOT_FOLLOWED =
+  /^\.github\/workflows\/|^tools\/(?:staging|deploy)\/|^tools\/ci\/affected-areas\.mjs$/;
+const TEST_FILE = /\.(?:test|spec|e2e-spec)\.[cm]?[jt]sx?$/;
+const INSTALL_HOOKS = ["preinstall", "install", "postinstall", "prepare"];
+
+const withoutComments = (text) =>
+  text.replace(/^\s*(?:\/\/|\*|\/\*|#(?!!)).*$/gm, "");
+/** `"a", "b"` → `a<glue>b`: path segments of a join, or the words of an argv. */
+const glued = (text, glue) => text.replace(/["'`]\s*,\s*["'`]/g, glue);
+const strings = (value) =>
+  typeof value === "string"
+    ? [value]
+    : value && typeof value === "object"
+      ? Object.values(value).flatMap(strings)
+      : [];
+
+/** @returns {Record<string, Map<string, string>>} job → used file → what uses it */
+function deriveUses({ files, read, workspace }) {
+  const ci = parse(read(".github/workflows/ci.yml"));
+  // What the checkout leaves out, no job can read.
+  const absent = [
+    ...read(".github/actions/checkout-tree/action.yml").matchAll(
+      /'!\/([^']+)'/g,
+    ),
+  ].map((m) => m[1]);
+  const tree = files.filter((f) => !absent.some((dir) => f.startsWith(dir)));
+  const tracked = new Set(tree);
+  const folders = new Map();
+  for (const file of tree)
+    for (let d = posix.dirname(file); d !== "."; d = posix.dirname(d))
+      folders.set(d, [...(folders.get(d) ?? []), file]);
+  const rootScripts = JSON.parse(read("package.json")).scripts;
+
+  function resolveToken(token, from) {
+    const candidates = [];
+    if (from && /^\.{0,2}\//.test(token))
+      candidates.push(posix.join(posix.dirname(from), token));
+    const at = token.search(/(?:^|\/)(?:\.github|infra|tools)(?:\/|$)/);
+    if (at !== -1) candidates.push(token.slice(at).replace(/^\//, ""));
+    return candidates.flatMap((candidate) => {
+      const path = posix.normalize(candidate).replace(/\/$/, "");
+      const stem = path.replace(/\.[cm]?jsx?$/, "");
+      const file = [
+        path,
+        ...[".ts", ".tsx", ".mts"].map((ext) => stem + ext),
+        ...[".mjs", ".js", "/index.ts", "/index.mjs"].map((ext) => path + ext),
+      ].find((f) => tracked.has(f));
+      if (file) return [file];
+      // A folder stands for all its files, except one around the reader itself.
+      return GUARDED.test(`${path}/`) && !from?.startsWith(`${path}/`)
+        ? (folders.get(path) ?? [])
+        : [];
+    });
+  }
+  function references(text, from) {
+    const raw = withoutComments(text);
+    const joined = glued(raw, "/");
+    const found = new Set();
+    const scan = (source, pattern) => {
+      for (const [token] of source.matchAll(pattern))
+        for (const file of resolveToken(token, from)) found.add(file);
+    };
+    scan(raw, /[\w.@()[\]+-]*(?:\/[\w.@()[\]+-]*)+/g);
+    scan(joined, /[\w.@()[\]+-]*(?:\/[\w.@()[\]+-]*)+/g);
+    scan(joined, /(?<=["'`])(?:\.github|infra|tools)(?=["'`])/g);
+    return found;
+  }
+
+  function usesOf(jobName) {
+    const used = new Map();
+    const packages = new Set();
+    const vitest = new Set();
+    const scriptsSeen = new Set();
+
+    const addPackage = (name) => {
+      const pkg = workspace.byName.get(name);
+      if (!pkg || packages.has(name)) return;
+      packages.add(name);
+      for (const field of [
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "optionalDependencies",
+      ])
+        Object.keys(pkg.manifest[field] ?? {}).forEach(addPackage);
+    };
+    const runScript = (owner, scripts, name) => {
+      const id = `${owner.name} script ${name}`;
+      if (!scripts?.[name] || scriptsSeen.has(id)) return;
+      scriptsSeen.add(id);
+      follow(scripts[name], `${owner.dir}package.json`, id, { owner, scripts });
+    };
+    const ROOT = { name: "root", dir: "" };
+    const runPackageScript = (name, script) => {
+      const pkg = workspace.byName.get(name);
+      if (pkg)
+        runScript({ name, dir: `${pkg.dir}/` }, pkg.manifest.scripts, script);
+    };
+    const add = (file, via, command) => {
+      if (used.has(file)) return;
+      used.set(file, via);
+      const program = PROGRAM.test(file) || (command && /\.ya?ml$/.test(file));
+      if (
+        program &&
+        GUARDED.test(file) &&
+        !TEST_FILE.test(file) &&
+        !NOT_FOLLOWED.test(file)
+      )
+        follow(read(file), file, file);
+    };
+    function follow(text, from, via, own) {
+      const command = !from || own !== undefined || /\.sh$/.test(from);
+      for (const file of references(text, from)) add(file, via, command);
+      const argv = glued(withoutComments(text), " ");
+      if (command)
+        for (const [dir] of argv.matchAll(
+          /(?<=\s)(?:\.github|infra|tools)(?=\s|$)/g,
+        ))
+          for (const file of folders.get(dir)) add(file, via, true);
+      // One script serves two tiers; the job names its own.
+      const tier = argv.match(/tools\/ci\/test-parts\.mjs run ([\w-]+)/)?.[1];
+      if (tier) {
+        const body = read("tools/ci/test-parts.mjs")
+          .split("\nconst RUNNERS = {")[1]
+          ?.match(
+            new RegExp(`\\n  "?${tier}"?: \\{\\n[\\s\\S]*?\\n  \\},`),
+          )?.[0];
+        assert.ok(body, `test-parts.mjs: no RUNNERS entry for tier ${tier}`);
+        commands(glued(body, " "));
+      }
+      if (from !== "tools/ci/test-parts.mjs") commands(argv, own);
+    }
+    function commands(argv, own) {
+      for (const [, name, word] of argv.matchAll(
+        /--filter[=\s]+["']?(@ds\/[\w-]+)["']?(?:\s+(?:run\s+|exec\s+)?([\w:-]+))?/g,
+      )) {
+        addPackage(name);
+        if (word === "vitest") vitest.add(name);
+        runPackageScript(name, word);
+      }
+      for (const [, task] of argv.matchAll(/\bturbo run ([\w:-]+)/g))
+        for (const name of packages) runPackageScript(name, task);
+      for (const [, word] of argv.matchAll(
+        /\bpnpm\s+(?:-w\s+)?(?:run\s+)?([\w:-]+)/g,
+      )) {
+        if (own) runScript(own.owner, own.scripts, word);
+        runScript(ROOT, rootScripts, word);
+        if (word !== "install") continue;
+        // The install reads every workspace manifest and runs the hooks.
+        for (const hook of INSTALL_HOOKS) runScript(ROOT, rootScripts, hook);
+        for (const pkg of workspace.byName.values()) {
+          if (GUARDED.test(pkg.dir))
+            add(`${pkg.dir}/package.json`, "pnpm install");
+          for (const hook of INSTALL_HOOKS) runPackageScript(pkg.name, hook);
+        }
+      }
+    }
+    const visitJob = (name) => {
+      const { steps = [], needs = [], ...rest } = ci.jobs[name];
+      for (const text of strings(rest)) follow(text, undefined, `job ${name}`);
+      for (const { name: label, ...step } of steps) {
+        // Its inputs say what to download, not what the job reads.
+        if (/^actions\/checkout@/.test(step.uses ?? "")) continue;
+        const via = `job ${name}, step "${label ?? step.uses ?? step.run}"`;
+        for (const text of strings(step)) follow(text, undefined, via);
+      }
+      [needs].flat().forEach(visitJob);
+    };
+
+    used.set(".github/workflows/ci.yml", "the workflow itself");
+    visitJob(jobName);
+    for (const name of packages) {
+      const { dir } = workspace.byName.get(name);
+      for (const file of folders.get(dir) ?? []) {
+        if (!/\.(?:[cm]?[jt]sx?|sh)$/.test(file)) continue;
+        // Unit tests run only where the job starts the package's vitest.
+        if (
+          TEST_FILE.test(file) &&
+          !vitest.has(name) &&
+          !file.slice(dir.length).includes("/e2e/")
+        )
+          continue;
+        const text = read(file);
+        if (!/infra|tools|\.github/.test(text)) continue;
+        for (const ref of references(text, file))
+          if (GUARDED.test(ref)) add(ref, file);
+      }
+    }
+    return new Map([...used].filter(([file]) => TESTED.test(file)));
+  }
+  return Object.fromEntries(ALL.map((job) => [job, usesOf(job)]));
+}
+
+/** Uses the rule would not start the job for, one line each. */
+function missedUses(uses, workspace) {
+  const missed = [];
+  for (const [job, files] of Object.entries(uses))
+    for (const [file, via] of files) {
+      const { jobs } = classifyAffectedAreas({
+        event: "pull_request",
+        paths: [file],
+        workspace,
+      });
+      if (!jobs[job])
+        missed.push(`${job} uses ${file} (${via}), but the rule skips it`);
+    }
+  return missed;
+}
+
+test("EARS-21: every file a heavy job uses starts that job", () => {
+  const workspace = readWorkspaceAt("HEAD");
+  const uses = deriveUses({ files: repoFiles(), read: readRepo, workspace });
+  // The derivation is not blind: one use of each kind it has to find.
+  for (const [job, file] of [
+    ["admin-e2e", ".github/actions/playwright-install/action.yml"], // action
+    ["admin-e2e", "infra/dev-stand/postgres/Dockerfile"], // image folder
+    ["admin-e2e", "tools/ci/test-part-seconds.json"], // read by a script
+    ["api-e2e", "infra/dev-stand/sms-sink/server.mjs"], // mounted file
+    ["api-e2e", "tools/ci/assert-no-skipped-e2e.ts"], // package.json script
+    ["api-e2e", "infra/deploy/compose/api-prod/compose.yml"], // read by a test
+    ["standalone-boot", "tools/ci/standalone-boot-check.mjs"],
+    ["playwright-axe", "tools/ci/scenario-changes.mjs"], // the job it needs
+  ])
+    assert.ok(uses[job].has(file), `${job}: ${file} not derived`);
+  assert.deepEqual(missedUses(uses, workspace), []);
+});
+
+test("EARS-22: a new use of a harmless file is found, with its job and file", () => {
+  const workspace = readWorkspaceAt("HEAD");
+  const files = repoFiles();
+  const CI = ".github/workflows/ci.yml";
+  const inJob = (job, step) => (text) =>
+    text.replace(
+      new RegExp(`(\\n  ${job}:\\n[\\s\\S]*?\\n    steps:\\n)`),
+      `$1      - ${step}\n`,
+    );
+  const append = (line) => (text) => `${text}\n${line}\n`;
+  for (const [job, file, edited, edit] of [
+    [
+      "playwright-axe",
+      "tools/ci/pnpm-audit.mjs",
+      CI,
+      inJob("playwright-axe", "run: node tools/ci/pnpm-audit.mjs"),
+    ],
+    [
+      "api-e2e",
+      "infra/dev-stand/centrifugo/config.json",
+      CI,
+      inJob(
+        "api-e2e",
+        "run: docker compose -f infra/dev-stand/compose.core.yml up -d",
+      ),
+    ],
+    [
+      "standalone-boot",
+      "infra/deploy/terraform/s3.tf",
+      CI,
+      inJob(
+        "standalone-boot",
+        "working-directory: infra/deploy\n        run: ls",
+      ),
+    ],
+    [
+      "playwright-axe-login",
+      "tools/scripts/image-readiness.mjs",
+      ".github/actions/playwright-install/action.yml",
+      append("    - run: node tools/scripts/image-readiness.mjs"),
+    ],
+    [
+      "admin-e2e",
+      "tools/ci/public-note.mjs",
+      "tools/ci/test-parts.mjs",
+      append('import "./public-note.mjs";'),
+    ],
+    [
+      "api-e2e",
+      ".github/workflows/stage.yml",
+      "apps/api/test/setup/migrate.ts",
+      append('readFileSync(join(ROOT, ".github", "workflows", "stage.yml"));'),
+    ],
+    [
+      "playwright-axe-doctor",
+      "infra/deploy/compose/api-prod/Caddyfile",
+      "apps/doctor/playwright.ci.config.ts",
+      append('readFileSync("../../infra/deploy/compose/api-prod/Caddyfile");'),
+    ],
+  ]) {
+    const read = (f) => (f === edited ? edit(readRepo(f)) : readRepo(f));
+    assert.notEqual(read(edited), readRepo(edited), `${edited} not edited`);
+    const missed = missedUses(
+      deriveUses({ files, read, workspace }),
+      workspace,
+    );
+    assert.ok(
+      missed.some((line) => line.startsWith(`${job} uses ${file} (`)),
+      `${job} → ${file} via ${edited} was not reported:\n${missed.join("\n")}`,
+    );
+  }
 });

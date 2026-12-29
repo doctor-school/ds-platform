@@ -116,6 +116,7 @@ import {
   specFeature,
 } from "./lib/ears-tests.js";
 import { parseScenarios } from "./lib/feature-scenarios.js";
+import { lookupIssue } from "./lib/issue-lookup.js";
 
 const REPO_ROOT = process.env.LINT_FIXTURE_ROOT
   ? resolve(process.env.LINT_FIXTURE_ROOT)
@@ -1130,81 +1131,10 @@ async function baseScenarioKeys(): Promise<
   return { status: "ok", keys, statusOf };
 }
 
-type IssueLookup =
-  | { kind: "issue"; state: string }
-  | { kind: "pull" }
-  | { kind: "missing" }
-  | { kind: "unavailable"; reason: string };
-
-/** `gh`'s answer for a number that is neither an Issue nor a pull request. */
-const GH_NOT_FOUND_RE = /Could not resolve to an? (?:issue|pull request)/i;
-
 /** True when `CI` is set to anything but an explicit off value. */
 function inCi(): boolean {
   const ci = (process.env.CI ?? "").trim().toLowerCase();
   return ci !== "" && ci !== "false" && ci !== "0";
-}
-
-/**
- * What a debt line's `#<n>` names. `gh issue view` also answers for a pull
- * request (same number space), so the URL decides: `/issues/` is an Issue,
- * `/pull/` is not. A failed call is "missing" only on gh's not-found answer;
- * anything else (no binary, no auth, network) means the lookup did not run.
- */
-async function lookupIssue(n: number): Promise<IssueLookup> {
-  const classify = (raw: string): IssueLookup => {
-    let data: { state?: unknown; url?: unknown };
-    try {
-      data = JSON.parse(raw) as typeof data;
-    } catch {
-      return { kind: "unavailable", reason: "unparsable gh answer" };
-    }
-    const url = typeof data.url === "string" ? data.url : "";
-    if (/\/pull\/\d+$/.test(url)) return { kind: "pull" };
-    if (!/\/issues\/\d+$/.test(url) || typeof data.state !== "string") {
-      return {
-        kind: "unavailable",
-        reason: "gh answer has no Issue url/state",
-      };
-    }
-    return { kind: "issue", state: data.state.toUpperCase() };
-  };
-  const failed = (stderr: string): IssueLookup =>
-    GH_NOT_FOUND_RE.test(stderr)
-      ? { kind: "missing" }
-      : {
-          kind: "unavailable",
-          reason: stderr.trim().split("\n")[0] || "gh failed",
-        };
-  const fixtureDir = process.env.LINT_GH_FIXTURE_DIR;
-  if (fixtureDir) {
-    const answer = resolve(fixtureDir, `issue-view-${n}.json`);
-    const error = resolve(fixtureDir, `issue-view-${n}.error`);
-    if (existsSync(answer)) return classify(readFileSync(answer, "utf8"));
-    if (existsSync(error)) return failed(readFileSync(error, "utf8"));
-    return { kind: "unavailable", reason: `no gh fixture for #${n}` };
-  }
-  try {
-    const res = await execa(
-      "gh",
-      ["issue", "view", String(n), "--json", "state,url"],
-      { cwd: REPO_ROOT, reject: false },
-    );
-    if (res.failed && res.exitCode === undefined) {
-      return {
-        kind: "unavailable",
-        reason: (res.shortMessage ?? "gh did not run").split("\n")[0],
-      };
-    }
-    return res.exitCode === 0
-      ? classify(String(res.stdout))
-      : failed(String(res.stderr));
-  } catch (e) {
-    return {
-      kind: "unavailable",
-      reason: (e as Error).message.split("\n")[0] ?? "gh did not run",
-    };
-  }
 }
 
 const DEBT_HEADER = [
@@ -1616,7 +1546,7 @@ async function main(): Promise<void> {
         );
         continue;
       }
-      const res = await lookupIssue(e.issue);
+      const res = await lookupIssue(e.issue, REPO_ROOT);
       if (res.kind === "unavailable") {
         const msg =
           `${e.key} -> could not look up #${e.issue} (${res.reason}); ` +

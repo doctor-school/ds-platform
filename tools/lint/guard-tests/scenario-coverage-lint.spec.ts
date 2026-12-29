@@ -247,6 +247,27 @@ describe("scenario-coverage-lint", () => {
     expect(stderr).toContain("4 untracked quarantine(s)");
   });
 
+  it("red: a number that names nothing or a pull request; a GitHub that does not answer stays a WARN → exit 1", () => {
+    const { code, stdout, stderr } = runGuard(
+      GUARD,
+      dir("red-quarantine-no-such-issue"),
+      seams("red-quarantine-no-such-issue"),
+    );
+    expect(code).toBe(1);
+    const feature =
+      "apps/docs/content/specs/features/038-size-picker/038-scenarios.feature";
+    expect(stderr).toContain(
+      `${feature}:11 -> @quarantine(#9005) names #9005, which does not exist`,
+    );
+    expect(stderr).toContain(
+      `${feature}:17 -> @quarantine(#9003) names #9003, which is a pull request, not an Issue`,
+    );
+    expect(stderr).toContain("2 untracked quarantine(s)");
+    expect(stdout).toContain(
+      `WARN ${feature}:23 -> could not read Issue #9004 (error connecting to api.github.com)`,
+    );
+  });
+
   it("green: an open Issue on one Examples block and in a backend-only spec, whose handlers still owe no scenario → exit 0", () => {
     const { code, stdout } = runGuard(
       GUARD,

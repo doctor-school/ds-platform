@@ -1233,7 +1233,7 @@ jobs:
       # that blocks everywhere is §6.5's — a `@quarantine` naming no Issue or a
       # CLOSED one, which is a test switched off for good rather than tracked
       # debt. GH_TOKEN is what lets that OPEN-Issue check run (`gh issue view`
-      # via tools/lint/lib/gh.ts); without it the guard reports the quarantine as
+      # via tools/lint/lib/issue-lookup.ts); without it the guard reports the quarantine as
       # unverified instead of guessing.
       - name: scenario-coverage
         run: pnpm lint:scenario-coverage

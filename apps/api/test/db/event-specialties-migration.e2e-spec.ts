@@ -7,16 +7,16 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { eventClassificationSql } from "../setup/event-classification.js";
-import { rewindToPre0118 } from "./rewind-0118.js";
+import { rewindToPre0119 } from "./rewind-0119.js";
 
-// ADR-0016 design §2.17 (#2612) — migration 0118: `event_specialties` and the
+// ADR-0016 design §2.17 (#2612) — migration 0119: `event_specialties` and the
 // carry of the typed `events.specialties` of the events for doctors.
 //
 // Same harness as `event-organisations-migration.e2e-spec.ts`: ONE transaction
-// that is always rolled back, rewound to the pre-0118 shape, then the COMMITTED
+// that is always rolled back, rewound to the pre-0119 shape, then the COMMITTED
 // file executed statement by statement.
 const STATEMENTS = readFileSync(
-  resolve(__dirname, "../../drizzle/0118_2612_event_specialties.sql"),
+  resolve(__dirname, "../../drizzle/0119_2612_event_specialties.sql"),
   "utf8",
 )
   .split("--> statement-breakpoint")
@@ -25,7 +25,7 @@ const STATEMENTS = readFileSync(
 const CARRY = STATEMENTS.filter((s) => /\$carry(_check)?\$/.test(s));
 
 describe.skipIf(!process.env.DATABASE_URL)(
-  "#2612 event specialties migration 0118 (e2e)",
+  "#2612 event specialties migration 0119 (e2e)",
   () => {
     let pool: pg.Pool;
 
@@ -52,7 +52,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await c.query(
         `INSERT INTO "events" ("id", "slug", "title", "school", "starts_at", "duration_min", "specialties", "state", "kind_id", "audience")
          VALUES ($1, $2, 'Событие', 'Школа', now(), 60, $3, $4, ${eventClassificationSql(options.audience ?? "doctors")})`,
-        [id, `mig-0118-${id}`, specialties, options.state ?? "published"],
+        [id, `mig-0119-${id}`, specialties, options.state ?? "published"],
       );
       return id;
     }
@@ -68,7 +68,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       c.on("notice", listen);
       try {
         await c.query("BEGIN");
-        await rewindToPre0118(c);
+        await rewindToPre0119(c);
         await body(c, warnings);
       } finally {
         await c.query("ROLLBACK");

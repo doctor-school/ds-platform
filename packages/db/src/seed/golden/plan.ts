@@ -183,7 +183,7 @@ export interface GoldenSeedStep {
   /**
    * The rows of these parents are the step's alone: whatever else hangs off
    * them is deleted before the upsert. The specialties of the golden events
-   * need it (#2612): migration 0118 makes links of its own for events an older
+   * need it (#2612): migration 0119 makes links of its own for events an older
    * seed wrote, and a tester may edit them, so rows with other ids may hold the
    * pair or the primary mark. Nothing references a link.
    */

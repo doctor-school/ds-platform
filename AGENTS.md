@@ -12,6 +12,7 @@ Read the indexed reference in full before its action, once per session and after
 - `.claude/rules/cloud-sessions.md`: before dispatching a coding task; first of all when `CLAUDE_CODE_REMOTE=true`, where it replaces every worktree, dispatch, tracker, review and landing step.
 - `.claude/rules/change-tiers.md`: Ship/Show/Ask tier (before any repository change; procedure, PR declaration).
 - `.claude/rules/dev-stand.md`: Endpoints, DX commands (`dev:*`, stand endpoints); Snapshot before migrate (migration); Shared-stand discipline (DB/volume operations, stand-capable brief); Parallel sessions (ports, listeners, branch DB); Rules for agents + skills `verify` (checking a change live), `build-ui-from-design-system` (Stage-B handback or slot; `change-tiers.md` → Stage-B and stands).
+- `apps/docs/content/product/principles.md`, `…/threat-model.md`: before designing, specifying or reviewing a product feature.
 - `apps/docs/content/operations/prod-incident-response.md`: any production question or incident — users, events, registrations, sign-in or code delivery, box state (read verbs `prod:sql` over `agent_ro`, `prod:case`, `prod:read`; Loki/Prometheus on the monitoring box; recovery verbs and their authorization).
 - `apps/docs/content/skills/triage-team-chat/SKILL.md`: the team chat — only on the owner's «проверь чат» / «разбери чат» / «дежурь в чате» in this session; otherwise do not touch it.
 - `apps/docs/content/skills/operate-claude-design/SKILL.md`: drawing or editing a canvas, a Stage-A pick on a canvas, canvas review or vendoring.
@@ -20,11 +21,11 @@ Read the indexed reference in full before its action, once per session and after
 
 ## 1. What is DS Platform
 
-Medical-education platform for Doctor.School with two storefronts on one code and one DB, funded by partners (B2B pharma sponsors) buying doctors' attention: the doctor storefront `doctor.school` serves doctors; the Academy `academy.doctor.school` serves experts and partners, not doctors (OWD-5, `specs/product/two-site-ia/one-way-doors-ru.md`). ADRs 0001–0008 accepted.
+Medical-education platform for Doctor.School with two storefronts on one code and one DB, funded by partners (B2B pharma sponsors) buying doctors' attention: the doctor storefront `doctor.school` serves doctors; the Academy `academy.doctor.school` serves experts and partners, not doctors (OWD-5, `specs/product/two-site-ia/one-way-doors-ru.md`).
 
 **Production is live with users** on Timeweb (ru-3): `academy.doctor.school` / `api.` / `id.`. Never tell the owner "there is no production". Authoritative deployed scope = the derived `## Project reality` bootstrap section (`pnpm bootstrap`) + GitHub Releases/Deployments — never inferred from these docs.
 
-Stack (ADR-0002–0006 in `apps/docs/content/adr/` + `README.md`): NestJS + Zod + REST + openapi-typescript SDK; Postgres 17 + Drizzle + pgvector; Next.js 15 + Refine (promo/portal/admin/cms-Payload-v3); React Native + Expo + WatermelonDB; Fumadocs + glossary.
+Stack (ADR-0002–0006): NestJS + Zod + REST + openapi-typescript SDK; Postgres 17 + Drizzle + pgvector; Next.js 15 + Refine (promo/portal/admin/cms-Payload-v3); React Native + Expo + WatermelonDB; Fumadocs + glossary.
 
 ---
 
@@ -141,7 +142,6 @@ Roles: Tech Lead — the single CODEOWNERS owner (ADR-0008 §2.7) and single hum
 - API contract SSOT / DB schema SSOT: `packages/schemas/` (Zod) / `packages/db/src/schema/` (Drizzle)
 - Generated — never edit by hand: `packages/api-client/`, `packages/glossary/src/ids.ts`
 - Lint tools / bootstrap: `tools/lint/*.ts` / `tools/agent-bootstrap.ts` (`pnpm bootstrap`)
-- Strategic / cross-team work-items: Plane `doctor-school` (DSP, DSC, DSM, DSO)
 
 ---
 

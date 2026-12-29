@@ -1860,6 +1860,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/learning/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LearningAdminController_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/learning/reviews/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningAdminController_publishReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/learning/reviews/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningAdminController_rejectReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/learning/rules/{scopeKind}/{scopeId}": {
         parameters: {
             query?: never;
@@ -3316,6 +3364,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/learning/schools/{schoolSlug}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LearningPublicController_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/applications": {
         parameters: {
             query?: never;
@@ -3476,6 +3540,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/learning/courses/{courseId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LearningMeController_sendReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/learning/facts": {
         parameters: {
             query?: never;
@@ -3519,6 +3599,22 @@ export interface paths {
         put: operations["LearningMeController_registerInterest"];
         post?: never;
         delete: operations["LearningMeController_withdrawInterest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/learning/schools/{schoolId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LearningMeController_ownReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7115,6 +7211,33 @@ export interface components {
             title: string;
             version: number;
         };
+        LearningOwnReviewDto: {
+            /** Format: uuid */
+            courseId: string;
+            stars: number;
+            /** @enum {string} */
+            state: "pending" | "published" | "rejected";
+            /** Format: date-time */
+            submittedAt: string;
+            text: string;
+        };
+        LearningOwnReviewsDto: {
+            courses: {
+                /** Format: uuid */
+                courseId: string;
+                review: {
+                    /** Format: uuid */
+                    courseId: string;
+                    stars: number;
+                    /** @enum {string} */
+                    state: "pending" | "published" | "rejected";
+                    /** Format: date-time */
+                    submittedAt: string;
+                    text: string;
+                } | null;
+                title: string;
+            }[];
+        };
         LearningPresetDto: {
             /** Format: uuid */
             id: string;
@@ -7261,6 +7384,41 @@ export interface components {
                 of: components["schemas"]["LearningPresetListDto__schema0"][];
             };
         };
+        LearningReviewAdminDto: {
+            city: string | null;
+            courseTitle: string;
+            /** Format: uuid */
+            id: string;
+            schoolTitle: string;
+            specialty: string | null;
+            stars: number;
+            /** @enum {string} */
+            state: "pending" | "published" | "rejected";
+            /** Format: date-time */
+            submittedAt: string;
+            text: string;
+            version: number;
+        };
+        LearningReviewListDto: {
+            data: {
+                city: string | null;
+                courseTitle: string;
+                /** Format: uuid */
+                id: string;
+                schoolTitle: string;
+                specialty: string | null;
+                stars: number;
+                /** @enum {string} */
+                state: "pending" | "published" | "rejected";
+                /** Format: date-time */
+                submittedAt: string;
+                text: string;
+                version: number;
+            }[];
+            page: number;
+            pageSize: number;
+            total: number;
+        };
         LearningRuleChangePreviewDto: {
             affectedDoctors: number;
             toDone: number;
@@ -7403,6 +7561,18 @@ export interface components {
                 title: string;
             };
             signedIn: boolean;
+        };
+        LearningSchoolReviewsDto: {
+            average: number | null;
+            count: number;
+            data: {
+                city: string | null;
+                /** Format: uuid */
+                id: string;
+                specialty: string | null;
+                text: string;
+            }[];
+            nextCursor: string | null;
         };
         LearningScopeRulesDto: {
             appliedPreset: string | null;
@@ -11546,6 +11716,67 @@ export interface operations {
             };
         };
     };
+    LearningAdminController_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningReviewListDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_publishReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningReviewAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_rejectReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningReviewAdminDto"];
+                };
+            };
+        };
+    };
     LearningAdminController_rules: {
         parameters: {
             query?: never;
@@ -13734,6 +13965,29 @@ export interface operations {
             };
         };
     };
+    LearningPublicController_reviews: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                schoolSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningSchoolReviewsDto"];
+                };
+            };
+        };
+    };
     ApplicationsMeController_listOwn: {
         parameters: {
             query: {
@@ -14087,6 +14341,27 @@ export interface operations {
             };
         };
     };
+    LearningMeController_sendReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningOwnReviewDto"];
+                };
+            };
+        };
+    };
     LearningMeController_fact: {
         parameters: {
             query?: never;
@@ -14165,6 +14440,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearningSchoolInterestDto"];
+                };
+            };
+        };
+    };
+    LearningMeController_ownReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schoolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningOwnReviewsDto"];
                 };
             };
         };

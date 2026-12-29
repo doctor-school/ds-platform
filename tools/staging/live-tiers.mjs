@@ -485,6 +485,20 @@ export const LIVE_TIERS = Object.freeze([
         requires: [URL_DOCTOR, ...IDP_MAIL, "E2E_LEARNING_SOON_SCHOOL_SLUG"],
       },
       {
+        // 023 EARS-18…20 (#4021): a fresh graduate's review, published and
+        // refused by the stage agent admin on the admin host (D24).
+        file: "e2e/school-reviews-live.spec.ts",
+        requires: [
+          URL_DOCTOR,
+          "E2E_ADMIN_URL",
+          ...IDP_MAIL,
+          "E2E_LEARNING_VOLUME_SCHOOL_SLUGS",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
+        ],
+      },
+      {
         // 024 EARS-34 (#4272): the exit test in the six question formats,
         // authored by staff on the admin host and answered on the doctor host.
         file: "e2e/learning-question-formats-live.spec.ts",

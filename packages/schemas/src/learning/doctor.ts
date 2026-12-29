@@ -595,18 +595,21 @@ export type LearningLessonRating = z.infer<typeof LearningLessonRatingSchema>;
 /** The longest feedback a doctor may send on a partner's step. */
 export const LEARNING_FEEDBACK_TEXT_MAX = 2000;
 
+/** A doctor's free text: a feedback on a step or a review of a course. */
+export const LearningDoctorTextSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(LEARNING_FEEDBACK_TEXT_MAX)
+  // Postgres text holds no NUL: a field error here, not a failed insert.
+  .refine((v) => !v.includes("\u0000"), { message: "unsupported character" });
+
 /** The most feedback one doctor may send on one step within 24 hours. */
 export const LEARNING_FEEDBACK_DAILY_MAX = 10;
 
 /** `POST /v1/me/learning/steps/{stepId}/feedback` — a partner's step only; each send under its own `Idempotency-Key` is a new one. */
 export const SendLearningFeedbackRequestSchema = z.strictObject({
-  text: z
-    .string()
-    .trim()
-    .min(1)
-    .max(LEARNING_FEEDBACK_TEXT_MAX)
-    // Postgres text holds no NUL: a field error here, not a failed insert.
-    .refine((v) => !v.includes("\u0000"), { message: "unsupported character" }),
+  text: LearningDoctorTextSchema,
 });
 export type SendLearningFeedbackRequest = z.infer<
   typeof SendLearningFeedbackRequestSchema

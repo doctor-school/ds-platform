@@ -16,6 +16,8 @@ import { cn } from "../lib/utils";
  *                       (`webinar-archive` canvas). Same geometry as `label`,
  *                       green ink so a positive outcome reads apart from a
  *                       neutral meta tag at a glance.
+ *   • `danger`          the pale-red refusal plate — a review that was not
+ *                       published (`doctor-school.dc.html`), `success`'s pair.
  *   • `updated`         the pale `tint` «обновлено» flag on a documents-list row
  *                       (028 EARS-11) — a boolean marker, never a version number.
  *   • `label`/`speaker` the pale `tint` tag with `tint-foreground` copy (a meta
@@ -41,6 +43,10 @@ const badgeVariants = cva(
         // as the pale-green plate with the darker green ink the token docs
         // designate for exactly this (light 4.96:1, dark 8.81:1).
         success: "bg-success-tint px-3 py-1.5 text-success-text",
+        // 023 EARS-18 (#4021): the same geometry with the danger TEXT tone. In dark
+        // red.400 on the danger tint is 4.37:1, under AA at 11px, so the copy is ink.
+        danger:
+          "bg-destructive-tint px-3 py-1.5 text-destructive-text dark:text-foreground",
         // 028 EARS-11 (#1966, canvas `design-source/document.dc.html` L245-247):
         // the «обновлено» chip on a documents-list row. Same pale `tint` plate as
         // `label` on a tighter inset, because it rides INSIDE a row title line

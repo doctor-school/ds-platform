@@ -664,6 +664,56 @@ export const learningFeedback = pgTable("learning_feedback", {
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 023 EARS-18, EARS-19 — a graduate review's moderation state (023-design §7). */
+export const learningReviewState = pgEnum("learning_review_state", [
+  "pending",
+  "published",
+  "rejected",
+]);
+
+/**
+ * 023 EARS-18…EARS-20 (#4021) — a graduate's review of a course, one per doctor
+ * and course. Every change by the doctor returns it to `pending` under a new
+ * `version`, so staff publish only the text they read. Ownership `doctor`;
+ * `state` is `admin-only` until published.
+ */
+export const learningReviews = pgTable(
+  "learning_reviews",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => users.id),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => learningCourses.id),
+    stars: integer("stars").notNull(),
+    text: text("text").notNull(),
+    state: learningReviewState("state").notNull().default("pending"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    /** The admin session's subject that published or rejected it. */
+    moderatedBySub: text("moderated_by_sub"),
+    moderatedAt: timestamp("moderated_at", { withTimezone: true }),
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    unique("learning_reviews_person_course_key").on(t.personId, t.courseId),
+    index("learning_reviews_course_state_idx").on(
+      t.courseId,
+      t.state,
+      t.moderatedAt,
+    ),
+    index("learning_reviews_state_submitted_idx").on(t.state, t.submittedAt),
+    check("learning_reviews_stars", sql`${t.stars} BETWEEN 1 AND 5`),
+    check(
+      "learning_reviews_moderated",
+      sql`(${t.state} = 'pending') = (${t.moderatedAt} IS NULL)`,
+    ),
+  ],
+);
+
 // ── 024 §10 — lesson video on Kinescope (EARS-44…EARS-53, ADR-0017) ─────────
 // Ownership `admin-only`: the masters and handoffs are the editors' and the
 // integration's working records; no doctor read touches them.
@@ -772,4 +822,5 @@ export type LearningCourseRow = typeof learningCourses.$inferSelect;
 export type LearningModuleRow = typeof learningModules.$inferSelect;
 export type LearningLessonRow = typeof learningLessons.$inferSelect;
 export type LearningStepRow = typeof learningSteps.$inferSelect;
+export type LearningReviewRow = typeof learningReviews.$inferSelect;
 export type LearningFactRow = typeof learningFacts.$inferSelect;

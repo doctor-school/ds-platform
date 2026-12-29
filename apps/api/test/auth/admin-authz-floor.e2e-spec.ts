@@ -1499,6 +1499,18 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/lessons/:id",
         `/v1/admin/learning/lessons/${ABSENT_ID}`,
       ],
+      // 023 EARS-19 (#4021) — the moderation of the graduate reviews.
+      ["GET", "/v1/admin/learning/reviews", "/v1/admin/learning/reviews"],
+      [
+        "POST",
+        "/v1/admin/learning/reviews/:id/publish",
+        `/v1/admin/learning/reviews/${ABSENT_ID}/publish`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/reviews/:id/reject",
+        `/v1/admin/learning/reviews/${ABSENT_ID}/reject`,
+      ],
       // 024 EARS-28 (#4013) — the feedback on the lesson's partner materials.
       [
         "GET",

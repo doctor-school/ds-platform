@@ -64,7 +64,7 @@ import {
   AlertDialogTrigger,
 } from "@ds/design-system/alert-dialog";
 import { FilterChip } from "@ds/design-system/filter-chip";
-import { StarRating } from "@ds/design-system/star-rating";
+import { StarRating, StarScore } from "@ds/design-system/star-rating";
 import { Badge } from "@ds/design-system/badge";
 import { Avatar } from "@ds/design-system/avatar";
 import { Checkbox } from "@ds/design-system/checkbox";
@@ -1644,7 +1644,7 @@ function StarRatingSection() {
   return (
     <PrimitiveSection
       title="Star rating"
-      exportsLine="StarRating — value 1…5 or null, busy (aria-busy, still answers), disabled (aria-pressed on the picked star)"
+      exportsLine="StarRating — value 1…5 or null, busy (aria-busy, still answers), disabled, invalid (aria-pressed on the picked star) · StarScore — a given rating, read only"
     >
       <SubRow label="Live sample (press a star)">
         <StarRatingLive />
@@ -1670,6 +1670,12 @@ function StarRatingSection() {
               <Cell label="disabled">
                 <StarRating {...STAR_RATING_COPY} value={null} disabled />
               </Cell>
+              <Cell label="invalid">
+                <StarRating {...STAR_RATING_COPY} value={null} invalid />
+              </Cell>
+              <Cell label="given (read only)">
+                <StarScore value={4} label="Ваша оценка: 4 из 5" />
+              </Cell>
             </div>
           )}
         />
@@ -1690,6 +1696,8 @@ function BadgeSection() {
             <Badge variant="live">В эфире</Badge>
             <Badge variant="label">Метка</Badge>
             <Badge variant="speaker">Спикер</Badge>
+            <Badge variant="success">Опубликован</Badge>
+            <Badge variant="danger">Не опубликован</Badge>
           </div>
         )}
       />

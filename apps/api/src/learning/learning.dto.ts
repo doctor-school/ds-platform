@@ -12,15 +12,20 @@ import {
   LearningLessonRatingSchema,
   LearningLessonReadSchema,
   LearningModuleAdminSchema,
+  LearningOwnReviewSchema,
+  LearningOwnReviewsSchema,
   LearningPresetListSchema,
   LearningLessonEventMarkSchema,
   LearningPresetSchema,
+  LearningReviewAdminSchema,
+  LearningReviewListSchema,
   LearningRuleChangePreviewSchema,
   LearningSchoolAdminDetailSchema,
   LearningSchoolAdminSchema,
   LearningSchoolInterestSchema,
   LearningSchoolListSchema,
   LearningSchoolReadSchema,
+  LearningSchoolReviewsSchema,
   LearningScopeRulesSchema,
   LearningStepAdminSchema,
   LearningVideoUploadSchema,
@@ -50,6 +55,15 @@ export class RecordLearningFactResponseDto extends createZodDto(
 ) {}
 export class LearningSchoolInterestDto extends createZodDto(
   LearningSchoolInterestSchema,
+) {}
+export class LearningSchoolReviewsDto extends createZodDto(
+  LearningSchoolReviewsSchema,
+) {}
+export class LearningOwnReviewsDto extends createZodDto(
+  LearningOwnReviewsSchema,
+) {}
+export class LearningOwnReviewDto extends createZodDto(
+  LearningOwnReviewSchema,
 ) {}
 export class LearningLessonRatingDto extends createZodDto(
   LearningLessonRatingSchema,
@@ -95,6 +109,12 @@ export class LearningLessonAdminDto extends createZodDto(
 ) {}
 export class LearningFeedbackListDto extends createZodDto(
   LearningFeedbackListSchema,
+) {}
+export class LearningReviewListDto extends createZodDto(
+  LearningReviewListSchema,
+) {}
+export class LearningReviewAdminDto extends createZodDto(
+  LearningReviewAdminSchema,
 ) {}
 export class LearningVideoUploadDto extends createZodDto(
   LearningVideoUploadSchema,

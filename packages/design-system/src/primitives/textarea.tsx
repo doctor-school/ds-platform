@@ -44,6 +44,11 @@ export interface TextareaProps
    * in the consumer's typed RU catalogue — the design system ships no strings.
    */
   formatCounter?: (remaining: number, used: number, max: number) => string;
+  /**
+   * The text the budget counts, where it is not the value as typed: a consumer
+   * whose schema trims passes the trimmed one. The value itself is untouched.
+   */
+  countedText?: (value: string) => string;
 }
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
@@ -52,6 +57,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       className,
       showCounter,
       formatCounter,
+      countedText,
       maxLength,
       value,
       defaultValue,
@@ -64,9 +70,10 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
   ) => {
     const isControlled = value !== undefined;
     const [uncontrolled, setUncontrolled] = React.useState(
-      () => String(defaultValue ?? "").length,
+      () => String(defaultValue ?? ""),
     );
-    const used = isControlled ? String(value ?? "").length : uncontrolled;
+    const typed = isControlled ? String(value ?? "") : uncontrolled;
+    const used = (countedText ? countedText(typed) : typed).length;
     const counterVisible =
       Boolean(showCounter) && typeof maxLength === "number" && maxLength > 0;
     const remaining = counterVisible ? maxLength - used : 0;
@@ -88,9 +95,8 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           aria-describedby={
             [describedBy, counterId].filter(Boolean).join(" ") || undefined
           }
-          aria-invalid={over ? true : props["aria-invalid"]}
           onChange={(event) => {
-            if (!isControlled) setUncontrolled(event.target.value.length);
+            if (!isControlled) setUncontrolled(event.target.value);
             onChange?.(event);
           }}
           className={cn(
@@ -102,6 +108,8 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
             className,
           )}
           {...props}
+          // After the spread: a caller's `aria-invalid={undefined}` must not undo it.
+          aria-invalid={over ? true : props["aria-invalid"]}
         />
         {counterVisible ? (
           <span

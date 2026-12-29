@@ -22,5 +22,9 @@ export {
   SchoolEditorScreen,
   type SchoolEditorScreenProps,
 } from "./school-editor";
+export {
+  ReviewModerationScreen,
+  type ReviewModerationScreenProps,
+} from "./review-moderation";
 export { STRUCTURE_COPY, FIELD_LABEL } from "./admin-copy";
 export { structureRefusalLines } from "./refusals";

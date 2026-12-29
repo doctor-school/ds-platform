@@ -12,6 +12,8 @@ export type LearningHostConfig = {
     schools: string;
     /** The sign-up door of the guest gate (it returns the doctor to `?from=`). */
     register: string;
+    /** 023 EARS-18 — the sign-in of a doctor whose session ended (it returns the doctor too). */
+    signIn: string;
     /** EARS-59, EARS-60 — the event page base: an event's page is `${eventPage}/${slug}`. */
     eventPage: string;
     /** 031 EARS-16 — the expert page base: a person is at `${expertPage}/${slug}`. */
@@ -55,3 +57,7 @@ export const testedOutPathHref = (
 /** The guest gate's door, carrying the page as the same-origin return target. */
 export const registerHref = (c: LearningHostConfig, back: string): string =>
   withReturnTarget(c.routes.register, back);
+
+/** The sign-in, carrying the page as the same-origin return target. */
+export const signInHref = (c: LearningHostConfig, back: string): string =>
+  withReturnTarget(c.routes.signIn, back);

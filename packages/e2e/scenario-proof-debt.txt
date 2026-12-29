@@ -513,10 +513,7 @@
 021 | The verification code field does not fight the code that was actually sent
 021 | Wave 2 — the form promises the registration points before submission
 023 | A doctor opens a school and goes from a course card to the course path | #4023
-023 | A doctor who has not finished a course cannot leave a review | #4021
 023 | A doctor without confirmed documents sees the verification band and the waiting certificate | #4020
-023 | A failed reviews read leaves the rest of the school working | #4021
-023 | A graduate's review appears only after staff publish it | #4021
 023 | A guest reads the school and the gate says what needs an account | #4023
 023 | A partner's course is labelled | #4023
 023 | A school may open mentoring to every doctor | #4022

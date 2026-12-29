@@ -19,6 +19,11 @@ import { schoolInterestFetch, soonSchool } from "./__tests__/school-soon";
 // `design-source/doctor-school.dc.html`: the poster header, «О школе», the
 // courses as the doctor content card and the guest gate.
 
+const NO_REVIEWS = {
+  list: { average: null, count: 0, data: [], nextCursor: null },
+  own: { courses: [] },
+};
+
 const uuid = (n: number) =>
   `00000000-0000-4000-a000-${String(n).padStart(12, "0")}`;
 
@@ -78,7 +83,7 @@ function school(over: Partial<LearningSchoolRead> = {}): LearningSchoolRead {
 
 describe("023 — the school screen", () => {
   it("023 EARS-4: the poster header shows the breadcrumb, title, description, expert and the counts from the read", () => {
-    render(<SchoolScreen config={CONFIG} read={school()} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school()} />);
     const crumbs = within(screen.getByRole("navigation", { name: "Вы здесь" }));
     expect(crumbs.getByText("Травматология и ортопедия")).toBeInTheDocument();
     expect(crumbs.getByText("Школа ортобиологии")).toHaveAttribute(
@@ -98,7 +103,7 @@ describe("023 — the school screen", () => {
   });
 
   it("031 EARS-16: the leading expert's name, and the name alone, links to the expert page", () => {
-    render(<SchoolScreen config={CONFIG} read={school()} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school()} />);
     expect(screen.getByRole("link", { name: "Пётр Петров" })).toHaveAttribute(
       "href",
       "/experts/petrov",
@@ -108,7 +113,7 @@ describe("023 — the school screen", () => {
   it("023 EARS-4: without facts there is no «О школе» section", () => {
     render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={school({ school: { ...school().school, facts: [] } })}
       />,
     );
@@ -124,7 +129,7 @@ describe("023 — the school screen", () => {
     }));
     render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={school({ school: { ...school().school, facts } })}
       />,
     );
@@ -133,6 +138,15 @@ describe("023 — the school screen", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Факт 4")).toBeInTheDocument();
     expect(screen.queryByText("Факт 5")).toBeNull();
+  });
+
+  it("023 EARS-20: an open school ends with its reviews; when their read failed, the alert stands beside the working courses", () => {
+    render(<SchoolScreen config={CONFIG} read={school()} reviews={null} />);
+    const reviews = screen.getByRole("region", { name: "Отзывы выпускников" });
+    expect(within(reviews).getByRole("button", { name: "Повторить" })).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/courses/")),
+    ).toHaveLength(2);
   });
 
   it("023 EARS-4: the loading state is the canvas skeleton, announced as busy", () => {
@@ -145,7 +159,7 @@ describe("023 — the school screen", () => {
   it("023 EARS-5: each course is a content card in school order with lessons, academic hours, document and a link to its path", () => {
     render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={school({
           courses: [
             course(1),
@@ -176,7 +190,7 @@ describe("023 — the school screen", () => {
     const none = { kind: "none", prerequisites: "" } as const;
     render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={school({
           courses: [
             course(1, { document: none }),
@@ -201,7 +215,7 @@ describe("023 — the school screen", () => {
   it("023 EARS-5: a card carries the doctor's state — done and started", () => {
     render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={school({
           courses: [
             course(1, { state: "done" }),
@@ -224,7 +238,7 @@ describe("023 — the school screen", () => {
   it("024 EARS-64: a course with every lesson done and a required event left has no next lesson — its card says «Продолжить» with no number and opens the course", () => {
     render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={school({ courses: [course(2, { state: "started", nextLessonNumber: null })] })}
       />,
     );
@@ -239,7 +253,7 @@ describe("023 — the school screen", () => {
   it("023 EARS-22: the partner mark appears only on a course with a partner", () => {
     render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={school({
           courses: [course(1, { partner: { name: "Партнёр А" } }), course(2)],
         })}
@@ -252,7 +266,7 @@ describe("023 — the school screen", () => {
   });
 
   it("023 EARS-8: a guest reads the school and its courses and meets the registration gate returning to the school", () => {
-    render(<SchoolScreen config={CONFIG} read={school({ signedIn: false })} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school({ signedIn: false })} />);
     expect(
       screen
         .getAllByRole("link")
@@ -267,7 +281,7 @@ describe("023 — the school screen", () => {
   });
 
   it("023 EARS-8: a signed-in doctor meets no registration gate", () => {
-    render(<SchoolScreen config={CONFIG} read={school()} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school()} />);
     expect(
       screen.queryByRole("link", { name: "Зарегистрироваться" }),
     ).toBeNull();
@@ -276,7 +290,7 @@ describe("023 — the school screen", () => {
   it("023 EARS-23: the counts follow the read and the screen says nothing of money, «проект», «сериал» or «серий»", () => {
     const { container } = render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={school({
           school: { ...school().school, courseCount: 1, lessonCount: 21 },
           courses: [course(1)],
@@ -313,7 +327,7 @@ describe("023 — the school screen", () => {
       [...container.querySelectorAll('[data-feed-card="content"]')] as HTMLAnchorElement[];
 
     it("023 EARS-5: at six courses every course is a card and there is no search", () => {
-      const { container } = render(<SchoolScreen config={CONFIG} read={school({ courses: many(6) })} />);
+      const { container } = render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school({ courses: many(6) })} />);
       expect(cards(container)).toHaveLength(6);
       expect(rows(container)).toHaveLength(0);
       expect(screen.queryByRole("searchbox", { name: "Найти курс" })).toBeNull();
@@ -321,7 +335,7 @@ describe("023 — the school screen", () => {
 
     it("023 EARS-5: a guest sees no «Вы учитесь» — every course is a row in school order, ten at a time", () => {
       const { container } = render(
-        <SchoolScreen config={CONFIG} read={school({ signedIn: false, courses: many(22) })} />,
+        <SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school({ signedIn: false, courses: many(22) })} />,
       );
       expect(screen.queryByText("Вы учитесь")).toBeNull();
       expect(cards(container)).toHaveLength(0);
@@ -334,7 +348,7 @@ describe("023 — the school screen", () => {
     });
 
     it("023 EARS-5: «Показать ещё 10» reveals the next ten rows until none is left", () => {
-      const { container } = render(<SchoolScreen config={CONFIG} read={school({ courses: many(22) })} />);
+      const { container } = render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school({ courses: many(22) })} />);
       fireEvent.click(screen.getByRole("button", { name: "Показать ещё 10 · осталось 12" }));
       expect(rows(container)).toHaveLength(20);
       fireEvent.click(screen.getByRole("button", { name: "Показать ещё 2 · осталось 2" }));
@@ -345,7 +359,7 @@ describe("023 — the school screen", () => {
     it("023 EARS-5: the doctor's started and done courses are cards under «Вы учитесь», the rest are rows", () => {
       const { container } = render(
         <SchoolScreen
-          config={CONFIG}
+          config={CONFIG} reviews={NO_REVIEWS}
           read={school({
             courses: many(22, (i) =>
               i === 2 ? { state: "started", nextLessonNumber: 8 } : i === 6 ? { state: "done" } : { state: "not-started" },
@@ -366,7 +380,7 @@ describe("023 — the school screen", () => {
     });
 
     it("023 EARS-5: «Найти курс» filters the rows by title over the whole list", () => {
-      const { container } = render(<SchoolScreen config={CONFIG} read={school({ courses: many(62) })} />);
+      const { container } = render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school({ courses: many(62) })} />);
       const search = screen.getByRole("searchbox", { name: "Найти курс" });
       fireEvent.change(search, { target: { value: "тенд" } });
       expect(rows(container).map((a) => a.textContent)).toEqual([expect.stringContaining("Тендинопатии")]);
@@ -378,7 +392,7 @@ describe("023 — the school screen", () => {
     });
 
     it("023 EARS-5: a search with no match names the query", () => {
-      const { container } = render(<SchoolScreen config={CONFIG} read={school({ courses: many(22) })} />);
+      const { container } = render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school({ courses: many(22) })} />);
       fireEvent.change(screen.getByRole("searchbox", { name: "Найти курс" }), { target: { value: "гастро" } });
       expect(rows(container)).toHaveLength(0);
       expect(
@@ -399,7 +413,7 @@ describe("023 — the «скоро» school and the interest capture", () => {
   const DELETE = `DELETE /v1/me/learning/schools/${uuid(1)}/interest`;
 
   it("EARS-6: a soon school shows «Скоро» in the header, «Школа готовится» with its note, the capture and the empty events and reviews", () => {
-    render(<SchoolScreen config={CONFIG} read={soon()} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={soon()} />);
     expect(screen.getByText("Скоро")).toBeInTheDocument();
     const courses = within(screen.getByRole("region", { name: "Курсы школы" }));
     expect(courses.getByText("Школа готовится")).toBeInTheDocument();
@@ -425,7 +439,7 @@ describe("023 — the «скоро» school and the interest capture", () => {
     const read = soon();
     render(
       <SchoolScreen
-        config={CONFIG}
+        config={CONFIG} reviews={NO_REVIEWS}
         read={{ ...read, school: { ...read.school, soonNote: null } }}
       />,
     );
@@ -436,7 +450,7 @@ describe("023 — the «скоро» school and the interest capture", () => {
   });
 
   it("EARS-6: an open school keeps its counts and shows no soon state", () => {
-    render(<SchoolScreen config={CONFIG} read={school()} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={school()} />);
     expect(screen.queryByText("Скоро")).not.toBeInTheDocument();
     expect(screen.queryByText("Школа готовится")).not.toBeInTheDocument();
     expect(
@@ -446,7 +460,7 @@ describe("023 — the «скоро» school and the interest capture", () => {
 
   it("EARS-7: a signed-in doctor's capture stores the interest and shows «Вы в списке»; a withdraw shows the capture again", async () => {
     const fetch = schoolInterestFetch({ [PUT]: "active", [DELETE]: "withdrawn" });
-    render(<SchoolScreen config={CONFIG} read={soon()} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={soon()} />);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Сообщить об открытии" }));
     });
@@ -462,14 +476,14 @@ describe("023 — the «скоро» school and the interest capture", () => {
   });
 
   it("EARS-7: a doctor already in the list sees «Вы в списке» from the read", () => {
-    render(<SchoolScreen config={CONFIG} read={soon({ interested: true })} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={soon({ interested: true })} />);
     expect(screen.getByText("Вы в списке")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Не сообщать" })).toBeInTheDocument();
   });
 
   it("EARS-7: a failed interest write keeps the capture and says so", async () => {
     schoolInterestFetch({ [PUT]: 500 });
-    render(<SchoolScreen config={CONFIG} read={soon()} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={soon()} />);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Сообщить об открытии" }));
     });
@@ -484,7 +498,7 @@ describe("023 — the «скоро» school and the interest capture", () => {
 
   it("EARS-7: a guest's capture leads to registration with the school and the capture marker as the return target", () => {
     render(
-      <SchoolScreen config={CONFIG} read={soon({ signedIn: false, interested: null })} />,
+      <SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={soon({ signedIn: false, interested: null })} />,
     );
     const link = screen.getByRole("link", { name: "Сообщить об открытии" });
     expect(link).toHaveAttribute(
@@ -498,7 +512,7 @@ describe("023 — the «скоро» school and the interest capture", () => {
   it("EARS-7: back from registration the same capture completes once and the marker is dropped", async () => {
     window.history.replaceState(null, "", "/schools/orto?capture=interest");
     const fetch = schoolInterestFetch({ [PUT]: "active" });
-    render(<SchoolScreen config={CONFIG} read={soon()} />);
+    render(<SchoolScreen config={CONFIG} reviews={NO_REVIEWS} read={soon()} />);
     expect(await screen.findByText("Вы в списке")).toBeInTheDocument();
     await waitFor(() => expect(fetch.calls()).toEqual([PUT]));
     expect(window.location.search).toBe("");

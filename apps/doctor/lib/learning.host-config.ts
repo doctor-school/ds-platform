@@ -6,6 +6,7 @@ export const DOCTOR_LEARNING = {
     courses: "/courses",
     schools: "/schools",
     register: "/register",
+    signIn: "/login",
     eventPage: "/events",
     expertPage: "/experts",
   },

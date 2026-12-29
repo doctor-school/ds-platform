@@ -18,7 +18,7 @@ lang: en
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.`        | The `module.reward` setting key and its platform seed (EARS-2); the school-status and course-state derivations over the 024 evaluator (EARS-3); RU copy of the school screen.                                                                                                                                                                                                                                         |
 | `./server` | The school read, the review, mentoring and school-interest services, the school-opened notice sender (EARS-7), the module/course-done listener that requests 038 documents (EARS-14), the admin school / course / module editor endpoints.                                                                                                                                                                            |
-| `./client` | `/v1/learning/schools/*`, `/v1/me/learning/reviews`, `/v1/me/learning/mentoring-requests`, `/v1/me/learning/schools/{schoolId}/interest`.                                                                                                                                                                                                                                                                             |
+| `./client` | `/v1/learning/schools/*`, `/v1/me/learning/courses/{courseId}/review`, `/v1/me/learning/schools/{schoolId}/reviews`, `/v1/me/learning/mentoring-requests`, `/v1/me/learning/schools/{schoolId}/interest`.                                                                                                                                                                                                             |
 | `./ui`     | `SchoolScreen` per `design-source/doctor-school.dc.html` (course cards as the 018 content card `FeedCard` (`packages/design-system/src/blocks/feed-card.tsx`; the canvas's `unit-content-card`), the events section as a mount of `@ds/events-storefront/feed` with a cap of 4 and the school's club-event filter (EARS-15)), `CourseHeader` over 024 `CoursePath`; the single-module mode of `CoursePath` (EARS-12). |
 | `./admin`  | `SchoolEditor`, `CourseStructureEditor`, `ReviewModeration` — `@ds/design-system` primitives and the 012 list/form compositions; module reward and club in completion edit through 024 `RulesEditor` fields.                                                                                                                                                                                                          |
 
@@ -39,7 +39,7 @@ erDiagram
 ```
 
 - **Columns over 024 rows** (`doctor`): `learning_schools` + `description`, `facts jsonb` (≤4 `{label, text}`), `soon_note NULL`, `community_url NULL`, `mentoring_offer NULL`, `internship_offer NULL`; `learning_courses` + `description`, `academic_hours`, `document_kind: certificate | certificate-nmo | none` (default `certificate`), `document_prerequisites`, `partner_organisation_id NULL`, `position`; `learning_modules` + `club_event_id NULL`. The 024 rows, keys and `school_id` NOT NULL are unchanged.
-- **Reviews** (`doctor`; `state` `admin-only` until published): `learning_reviews (id, person_id, course_id, stars 1..5, text, state: pending | published | rejected, submitted_at, moderated_by NULL, moderated_at NULL, version; U (person_id, course_id))`. A resubmission updates the row back to `pending` (reviews are not facts; 010 audits staff moderation).
+- **Reviews** (`doctor`; `state` `admin-only` until published): `learning_reviews (id, person_id, course_id, stars 1..5, text, state: pending | published | rejected, submitted_at, moderated_by_sub NULL, moderated_at NULL, version; U (person_id, course_id))`. A resubmission updates the row back to `pending` under a new `version` (reviews are not facts; 010 audits staff moderation); the same review sent again while it waits changes nothing.
 - **Mentoring requests** (`doctor`): `learning_mentoring_requests (id, person_id, school_id, requested_at, state: open | closed; U (person_id, school_id) WHERE state = open)`.
 - **School interests** (`doctor`): `learning_school_interests (person_id, school_id, state: active | withdrawn, registered_at, withdrawn_at NULL, notified_at NULL; PK (person_id, school_id))` — a register is an upsert to `active` (idempotent), a withdraw sets `withdrawn`; it never touches `person_specialties` or any 017 / 018 row (017's `PUT /v1/me/specialty` replaces the single primary specialty and is not used). The staff count is `count(*) WHERE state = active`.
 - **Document requests** (`doctor`): `learning_document_requests (request_id U, person_id, item_kind: module | course, item_id, requested_at)` — the outbox to 038, `request_id = learning:<kind>-document:<personId>:<itemId>`.
@@ -134,11 +134,14 @@ stateDiagram-v2
   [*] --> pending: graduate submits
   pending --> published: staff publish (010 audit)
   pending --> rejected: staff reject (010 audit)
+  published --> rejected: staff take down (010 audit)
   published --> pending: author resubmits
   rejected --> pending: author resubmits
 ```
 
-Only `published` rows reach a doctor read; the author line is the profile's specialty and city, never the name.
+Only `published` rows reach a public read, which carries no name, person id or state; the author line is the profile's primary specialty and the city of its settlement, what there is of the two, «врач» without both. The average is over published reviews, one decimal. The form stands over the reviews for every graduate, with reviews and without (EARS-20); the doctor's own reviews with their states are a separate signed-in read, whose failure leaves the published ones on the page and whose `401` reads as a guest. With several done courses the form offers those without a review, and «Отзыв о другом курсе» opens the next.
+
+A publish or a reject carries `If-Match` with the version staff read: a review its author changed meanwhile is `412 PRECONDITION_FAILED`, one already decided is `409 INVALID_TRANSITION`. A published review takes one more decision, a reject that takes it down; a rejected one takes none until its author sends it again. The admin list opens on `pending`, the longest wait first, and by its state filter shows `published`, the latest decision first. A changed published review leaves the page until it is published again.
 
 ## 8. API
 
@@ -146,12 +149,13 @@ Only `published` rows reach a doctor read; the author line is the profile's spec
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | -------------- |
 | `GET /v1/learning/schools/{schoolSlug}`                                                                                                                                                                   | anyone (states per session) | EARS-3         |
 | `GET /v1/learning/schools/{schoolSlug}/reviews?cursor=`                                                                                                                                                   | anyone                      | EARS-20        |
+| `GET /v1/me/learning/schools/{schoolId}/reviews` (the done courses with the own reviews)                                                                                                                  | doctor, graduate            | EARS-18        |
 | `PUT /v1/me/learning/courses/{courseId}/review`                                                                                                                                                           | doctor, graduate            | EARS-18        |
 | `POST /v1/me/learning/schools/{schoolId}/mentoring-requests`                                                                                                                                              | doctor, graduate            | EARS-16        |
 | `PUT /v1/me/learning/schools/{schoolId}/interest` · `DELETE …/interest` (withdraw)                                                                                                                        | doctor                      | EARS-7         |
 | `PATCH /v1/admin/learning/schools/{id}` · `…/publish` · `…/unpublish` (create is 024's)                                                                                                                   | staff (047 content editing) | EARS-26, 28    |
 | `PATCH /v1/admin/learning/courses/{id}` · `…/publish` · `PUT /v1/admin/learning/schools/{id}/course-order` · `PUT /v1/admin/learning/courses/{id}/module-order` · `PATCH /v1/admin/learning/modules/{id}` | staff                       | EARS-27, 28    |
-| `GET /v1/admin/learning/reviews?state=pending` · `POST …/{id}/publish` · `POST …/{id}/reject`                                                                                                             | staff                       | EARS-19        |
+| `GET /v1/admin/learning/reviews?state=` · `POST …/{id}/publish` · `POST …/{id}/reject`                                                                                                                    | staff                       | EARS-19        |
 | `GET /v1/admin/learning/schools/{id}/mentoring-requests` · the interest count on `GET /v1/admin/learning/schools/{id}`                                                                                    | staff                       | EARS-7, 16, 26 |
 
 The course header (EARS-11, EARS-13) adds no route: its fields ride the existing 024 path read `GET /v1/learning/courses/{courseSlug}/path` (anyone), whose `course` carries the EARS-1 columns and the rules summary.
@@ -160,7 +164,7 @@ Problems are RFC 7807: `REVIEW_NOT_GRADUATE` (403), `MENTORING_NOT_ELIGIBLE` (40
 
 ## 9. UI mapping
 
-- **School screen** — `design-source/doctor-school.dc.html` (Stage A «Го» 2026-11-12): poster header, loading, «О школе» with the verification band, courses (volumes 3 / 22 / 62: cards; «Вы учитесь» + rows + search + «Показать ещё 10»), «Школа готовится», the guest gate, events, document block (default / certificate available / waiting for verification), mentoring, reviews (ok / empty / error), community.
+- **School screen** — `design-source/doctor-school.dc.html` (Stage A «Го» 2026-11-12): poster header, loading, «О школе» with the verification band, courses (volumes 3 / 22 / 62: cards; «Вы учитесь» + rows + search + «Показать ещё 10»), «Школа готовится», the guest gate, events, document block (default / certificate available / waiting for verification), mentoring, reviews (the graduate's form and own review over ok / empty; error), community.
 - **Course header** — over the 024 `CoursePath` of `design-source/doctor-course.dc.html` v16.
 - **School-opened letter** (EARS-7) — no canvas yet: its copy and look go to the owner's Stage A in slice 3 (AGENTS.md §6, emails).
 - **Admin** — no canvas, no Stage A (lead decision, Issue #1793 comment 6822255430): `build-ui-from-design-system` inventory → whitelist → report recorded in the slice PR.

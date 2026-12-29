@@ -46,6 +46,9 @@ import {
   type LearningElementType,
   type LearningFeedbackList,
   type LearningFeedbackListQuery,
+  type LearningReviewAdmin,
+  type LearningReviewList,
+  type LearningReviewListQuery,
   type LearningLessonAdmin,
   type LearningLessonEventAdmin,
   type LearningEventParticipation,
@@ -124,6 +127,7 @@ import {
   claimSchoolOpenedNotices,
   claimSchoolRepublishedNotices,
 } from "./school-interest.js";
+import { moderateReview, reviewsInState } from "./reviews.js";
 import {
   EMPTY_RULE_SCOPE,
   publishRequirements,
@@ -1478,6 +1482,29 @@ export class LearningAdminService {
       page,
       pageSize,
     };
+  }
+
+  /** 023 EARS-19 — the reviews in a state; the moderation queue is `pending`. */
+  reviews(query: LearningReviewListQuery): Promise<LearningReviewList> {
+    return reviewsInState(this.deps.db, query);
+  }
+
+  /** 023 EARS-19 — publish or reject a pending review, or take a published one down, under its `If-Match`. */
+  moderateReview(
+    reviewId: string,
+    state: "published" | "rejected",
+    expectedVersion: number,
+    actorSub: string | null,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningReviewAdmin>> {
+    return moderateReview(
+      this.deps,
+      reviewId,
+      state,
+      expectedVersion,
+      actorSub,
+      complete,
+    );
   }
 
   async updateLesson(

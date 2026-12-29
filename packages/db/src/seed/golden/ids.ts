@@ -143,6 +143,8 @@ export const GOLDEN_GROUP = Object.freeze({
   programmeTalks: 0x003b,
   programmeSectionModerators: 0x003c,
   programmeTalkSpeakers: 0x003d,
+  // 023 EARS-18 (#4021) — the graduate reviews.
+  learningReviews: 0x003e,
 });
 
 /**

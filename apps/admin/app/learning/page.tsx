@@ -20,7 +20,8 @@ import { learningUrl } from "@/providers/data-provider";
  * lessons, the course's rule preset). The API answers the list whole, so the
  * search (title or slug) and the pager work on what it holds, like «Доступы».
  * Courses are created in their school: «Школы» (023 EARS-26, EARS-27, #4018)
- * opens the school → course structure editor.
+ * opens the school → course structure editor. «Отзывы выпускников» (023 EARS-19)
+ * holds the reviews waiting for a decision and the published ones.
  */
 export default function LearningCoursesPage() {
   const t = useTranslations();
@@ -68,6 +69,13 @@ export default function LearningCoursesPage() {
             data-testid="learning-schools-link"
           >
             {t("learning.schoolsLink")}
+          </Link>
+          <Link
+            href="/learning/reviews"
+            variant="standalone"
+            data-testid="learning-reviews-link"
+          >
+            {t("learning.reviewsLink")}
           </Link>
           <Link
             href="/learning/rules/platform/platform"

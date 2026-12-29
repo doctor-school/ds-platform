@@ -120,7 +120,7 @@ export { HEADER_CHIP_SURFACE } from "./primitives/header-chip";
 export { Checkbox, type CheckboxProps } from "./primitives/checkbox";
 export { Radio, type RadioProps } from "./primitives/radio";
 export { Switch, type SwitchProps } from "./primitives/switch";
-export { StarRating, type StarRatingProps } from "./primitives/star-rating";
+export { StarRating, StarScore, type StarRatingProps } from "./primitives/star-rating";
 export { Alert, alertVariants, type AlertProps } from "./primitives/alert";
 export { SaveRefusal, SaveRefusalLine } from "./primitives/save-refusal";
 export { Skeleton } from "./primitives/skeleton";

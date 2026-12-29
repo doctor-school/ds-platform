@@ -34,7 +34,10 @@ import type {
   LearningPathTestOut,
   LearningPathTestedOut,
   LearningSchoolCourse,
+  LearningOwnReview,
+  LearningOwnReviews,
   LearningSchoolInterest,
+  LearningSchoolReviews,
   LearningSchoolRead,
   LearningStepBody,
   LearningStepPartner,
@@ -46,6 +49,7 @@ import type {
   RecordLearningFactRequest,
   RecordLearningFactResponse,
   SendLearningFeedbackRequest,
+  SendLearningReviewRequest,
   SubmitLearningAttemptRequest,
 } from "@ds/schemas";
 import {
@@ -128,7 +132,9 @@ import {
   registerSchoolInterest,
   withdrawSchoolInterest,
 } from "./school-interest.js";
+import { ownReviews, schoolReviews, storeReview } from "./reviews.js";
 import {
+  courseById,
   courseBySlug,
   coursePlaces,
   courseOfLesson,
@@ -145,6 +151,7 @@ import {
   publishedCoursesOfSchools,
   publishedSchoolsOfDirections,
   questionCounts,
+  schoolById,
   schoolBySlug,
   scopesOf,
   type LoadedCourse,
@@ -918,6 +925,71 @@ export class LearningDoctorService {
     schoolId: string,
   ): Promise<LearningSchoolInterest> {
     return withdrawSchoolInterest(this.deps, personId, schoolId);
+  }
+
+  // ── Graduate reviews (023 EARS-18, EARS-20) ───────────────────────────────
+
+  /** 023 EARS-20 — `GET /v1/learning/schools/{schoolSlug}/reviews`. */
+  async schoolReviews(
+    schoolSlug: string,
+    cursor: string | null,
+  ): Promise<LearningSchoolReviews> {
+    const school = await schoolBySlug(this.deps.db, schoolSlug);
+    if (!school || school.state !== "published") throw notFound("school");
+    return schoolReviews(this.deps.db, school.id, cursor);
+  }
+
+  /**
+   * 023 EARS-18 — `GET /v1/me/learning/schools/{schoolId}/reviews`: the
+   * school's courses the doctor has done, each with the doctor's own review.
+   */
+  async ownReviews(
+    personId: string,
+    schoolId: string,
+  ): Promise<LearningOwnReviews> {
+    const db = this.deps.db;
+    const school = await schoolById(db, schoolId);
+    if (!school || school.state !== "published") throw notFound("school");
+    const done = (
+      await this.courseReads(
+        db,
+        await publishedCoursesOfSchool(db, schoolId),
+        personId,
+      )
+    ).filter((c) => c.state === "done");
+    const reviews = await ownReviews(
+      db,
+      personId,
+      done.map((c) => c.id),
+    );
+    return {
+      courses: done.map((c) => ({
+        courseId: c.id,
+        title: c.title,
+        review: reviews.find((r) => r.courseId === c.id) ?? null,
+      })),
+    };
+  }
+
+  /** 023 EARS-18 — `PUT /v1/me/learning/courses/{courseId}/review`. */
+  async sendReview(
+    personId: string,
+    courseId: string,
+    review: SendLearningReviewRequest,
+  ): Promise<LearningOwnReview> {
+    return this.deps.transaction(async (tx) => {
+      const course = await courseById(tx, courseId);
+      const school = course && (await schoolById(tx, course.schoolId));
+      if (course?.state !== "published" || school?.state !== "published")
+        throw notFound("course");
+      const e = await this.evaluate(tx, course, personId);
+      if (courseProgress(e.loaded.model, e.evaluation) !== "done")
+        throw new LearningServerError(
+          "REVIEW_NOT_GRADUATE",
+          "only a doctor who has done the course reviews it",
+        );
+      return storeReview(tx, personId, courseId, review, this.now());
+    });
   }
 
   /** EARS-13 — `GET /v1/learning/courses/{courseSlug}/path`. */

@@ -1,19 +1,20 @@
+import type { ReactNode } from "react";
 import type { LearningSchoolRead } from "@ds/schemas";
 import { EventsFeed } from "@ds/events-storefront/feed";
 import type { EventsStorefrontHostConfig } from "@ds/events-storefront/host-config";
-import type { EventsBlockRetryAction } from "@ds/events-storefront/retry";
+import {
+  type EventsBlockRetryAction,
+  type EventsBlockRetryInput,
+  renderEventsBlock,
+} from "@ds/events-storefront/retry";
 
 import { SCHOOL_UI_COPY } from "./learning-ui-copy";
 import { SectionHeading } from "./section-heading";
 
+export type SchoolEventsRetryInput = EventsBlockRetryInput;
+
 /** 023 EARS-15 — how many club events the school's section shows. */
 const SCHOOL_EVENTS_LIMIT = 4;
-
-/** What the host's events page is: the section is its feed block. */
-export interface SchoolEventsHost {
-  config: EventsStorefrontHostConfig;
-  retry: EventsBlockRetryAction;
-}
 
 /**
  * 023 EARS-15 — «Вебинары-разборы»: the events feed block over the school's
@@ -21,10 +22,13 @@ export interface SchoolEventsHost {
  * upcoming ones, the empty state and «Повторить» are the block's.
  */
 export function SchoolEvents({
-  host,
+  config,
+  retry,
   clubEventIds,
 }: {
-  host: SchoolEventsHost;
+  /** The host's events page: the section is its feed block. */
+  config: EventsStorefrontHostConfig;
+  retry: EventsBlockRetryAction;
   clubEventIds: LearningSchoolRead["clubEventIds"];
 }) {
   return (
@@ -35,9 +39,9 @@ export function SchoolEvents({
     >
       <div className="mx-auto max-w-content">
         <EventsFeed
-          config={host.config}
+          config={config}
           limit={SCHOOL_EVENTS_LIMIT}
-          retry={host.retry}
+          retry={retry}
           clubs={clubEventIds}
           heading={
             <SectionHeading id="school-events">
@@ -48,4 +52,13 @@ export function SchoolEvents({
       </div>
     </section>
   );
+}
+
+/** «Повторить» of the section: what the host's server action of the school route answers with. */
+export function renderSchoolEventsBlock(
+  config: EventsStorefrontHostConfig,
+  retry: EventsBlockRetryAction,
+  input: SchoolEventsRetryInput,
+): Promise<ReactNode> {
+  return renderEventsBlock(config, retry, input);
 }

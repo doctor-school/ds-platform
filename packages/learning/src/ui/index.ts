@@ -10,6 +10,7 @@ export {
   SchoolScreenSkeleton,
   type SchoolScreenProps,
 } from "./school-screen";
+export { renderSchoolEventsBlock, type SchoolEventsRetryInput } from "./school-events";
 export { CourseHeader } from "./course-header";
 export {
   courseCard,

@@ -191,6 +191,7 @@ function checkOut({ drops = 0, older = false, depth = ["--depth=1"] } = {}) {
   write("src/big.txt", big("new"));
   rmSync(path.join(origin, "src/gone.txt"));
   write(".github/ui-evidence/7/README.md", "[after](./after.png)");
+  write(".github/ui-evidence/7/new.png", big("newshot"));
   const head = commit("the workflow's commit");
 
   const script = (name, text) => {
@@ -262,7 +263,12 @@ function checkOut({ drops = 0, older = false, depth = ["--depth=1"] } = {}) {
       writeFileSync(output, "");
       execFileSync("bash", ["-e", "-c", text], {
         cwd: work,
-        env: { ...env, ...extra, GITHUB_OUTPUT: output },
+        env: {
+          ...env,
+          ...extra,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: "/dev/null",
+        },
         stdio: ["ignore", "pipe", "pipe"],
       });
       return readFileSync(output, "utf8");
@@ -336,3 +342,44 @@ test("5161: the link check gets the evidence text a PR changed, with the capture
   assert.ok(r.has(SHOT));
   assert.ok(!r.has(".github/ui-evidence/6"), "no other PR's evidence");
 });
+
+/**
+ * In a partial clone a comparison that looks for renames downloads every added and
+ * deleted file of the range, the screenshots included.
+ */
+const repo = fileURLToPath(new URL("../../", import.meta.url));
+const step = (job, id) =>
+  parse(readFileSync(new URL("ci.yml", dir), "utf8")).jobs[job].steps.find(
+    (s) => s.id === id,
+  ).run;
+const tsx = (file) =>
+  `"${repo}node_modules/.bin/tsx" "${repo}tools/lint/${file}"`;
+const READERS = {
+  "ci.yml changes: classify": step("changes", "classify"),
+  "discipline-changes": `node "${repo}tools/ci/discipline-changes.mjs"`,
+  "scenario-changes": `node "${repo}tools/ci/scenario-changes.mjs"`,
+  "spec-deletion": tsx("spec-deletion-lint.ts"),
+  "catalog-deletion": tsx("catalog-deletion-lint.ts"),
+  "scenario-coverage (lib/diff.ts)": tsx("scenario-coverage-lint.ts"),
+};
+for (const [name, command] of Object.entries(READERS))
+  test(`5161: ${name} compares the PR with its base and downloads no screenshot`, (t) => {
+    const r = checkOut({ depth: [] });
+    t.after(r.dispose);
+    r.run(command, {
+      EVENT_NAME: "pull_request",
+      GITHUB_EVENT_NAME: "pull_request",
+      PR_NUMBER: "1",
+      PR_BODY: "",
+      BASE_SHA: r.before,
+      HEAD_SHA: r.head,
+      LINT_DIFF_BASE: r.before,
+      LINT_FIXTURE_ROOT: r.git("rev-parse", "--show-toplevel"),
+    });
+    const missing = r.git("rev-list", "--objects", "--missing=print", "HEAD");
+    const shot = r.git("rev-parse", "HEAD:.github/ui-evidence/7/new.png");
+    assert.ok(
+      missing.split("\n").includes(`?${shot}`),
+      "the screenshot was downloaded",
+    );
+  });

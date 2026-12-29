@@ -28,6 +28,8 @@ if (
       [
         "diff",
         "--name-only",
+        // A CI clone would download the screenshots of the range to look for renames.
+        "--no-renames",
         "-z",
         `${process.env.BASE_SHA}...${process.env.HEAD_SHA}`,
       ],

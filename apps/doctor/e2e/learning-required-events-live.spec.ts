@@ -1,24 +1,19 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import {
-  ADMIN_ORIGIN,
   addJourneyLessonEvent,
   authorJourneyCourse,
   authorJourneyEvent,
-  bootstrapRulesEditorAccount,
   deleteJourneyAccounts,
   markJourneyPresence,
   moveJourneyEvent,
+  openRulesEditor,
   replaceJourneyEvent,
   retireRequiredEventsCourse,
-  signInAsAdmin,
   type JourneyCourse,
   type JourneyEvent,
 } from "@ds/e2e/admin-events";
-import {
-  provisionConfirmedAccount,
-  signInPageThroughHost,
-} from "@ds/e2e/host-sign-in";
+import { registerSignedInAccount } from "@ds/e2e/host-sign-in";
 import { settleClientTurn, waitForClientReady } from "@ds/e2e/page-ready";
 import {
   expect,
@@ -48,14 +43,15 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *
  * Each test authors its own course and events through the production admin API
  * and, at its end, unpublishes the course, hides the events (neither has a
- * delete) and deletes the accounts it created at the IdP. Desktop 1280 px and
+ * delete) and, on a local stand, deletes the accounts it created at the IdP. Desktop 1280 px and
  * phone 390 px, no horizontal scroll, axe clean; `E2E_THEME=dark` runs it dark.
  *
  * Canvases: `design-source/doctor-course.dc.html`, `design-source/doctor-lesson.dc.html`.
  *
  * ENV SET (`requireLiveStandEnv`: bare → skip, partial → loud failure):
- * E2E_DOCTOR_URL, E2E_ADMIN_URL, MAILPIT_URL, IDP_ISSUER, IDP_SERVICE_TOKEN
- * (the role grant also reads IDP_PROJECT_ID).
+ * E2E_DOCTOR_URL, E2E_ADMIN_URL, MAILPIT_URL, IDP_ISSUER, and the staff member of
+ * `openRulesEditor` (`@ds/e2e/admin-events`): the stage agent admin on a slot,
+ * an account granted with IDP_SERVICE_TOKEN and IDP_PROJECT_ID on a local stand.
  *   E2E_SHOT_DIR=<dir> pnpm --filter @ds/doctor exec \
  *   playwright test --config=playwright.learning-live.config.ts learning-required-events
  */
@@ -65,10 +61,15 @@ requireLiveStandEnv([
   "E2E_ADMIN_URL",
   "MAILPIT_URL",
   "IDP_ISSUER",
-  "IDP_SERVICE_TOKEN",
 ]);
 
-test.use({ actionTimeout: 20_000 });
+// The slot reports are published: keep the staff sign-in and MFA out of them.
+test.use({
+  actionTimeout: 20_000,
+  trace: "off",
+  screenshot: "off",
+  video: "off",
+});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
@@ -148,30 +149,24 @@ async function journey(browser: Browser, steps: (j: Journey) => Promise<void>) {
   const emails: string[] = [];
   let j: Journey | undefined;
   try {
-    const admin = await browser.newContext({
-      baseURL: ADMIN_ORIGIN,
-      viewport: DESKTOP,
-      locale: "ru-RU",
-    });
-    contexts.push(admin);
-    const staff = await bootstrapRulesEditorAccount(ADMIN_ORIGIN);
-    emails.push(staff.email);
-    const editor = await admin.newPage();
-    await signInAsAdmin(editor, staff);
+    const staff = await openRulesEditor(browser);
+    const editor = staff.page;
+    contexts.push(editor.context());
+    emails.push(...staff.emails);
     const account = {
       email: `e2e-4880-${run}@ds.test`,
       password: `Doc-${run}-aA1!`,
     };
     emails.push(account.email);
-    await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, account);
-    const context = await browser.newContext({
-      viewport: DESKTOP,
-      locale: "ru-RU",
-    });
-    contexts.push(context);
-    if (DARK) await context.addInitScript(DARK_INIT);
-    const doctor = await context.newPage();
-    await signInPageThroughHost(doctor, DOCTOR_URL, account);
+    const doctor = await registerSignedInAccount(
+      browser,
+      "doctor",
+      DOCTOR_URL,
+      account,
+    );
+    contexts.push(doctor.context());
+    if (DARK) await doctor.context().addInitScript(DARK_INIT);
+    await doctor.setViewportSize(DESKTOP);
     j = { run, editor, doctor, email: account.email, events: [] };
     await steps(j);
   } finally {

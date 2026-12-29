@@ -1,10 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
-import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
 import {
-  provisionConfirmedAccount,
-  signInPageThroughHost,
-} from "@ds/e2e/host-sign-in";
+  deleteJourneyAccounts,
+  openRulesEditor,
+  retireRequiredEventsCourse,
+} from "@ds/e2e/admin-events";
+import { registerSignedInAccount } from "@ds/e2e/host-sign-in";
+import { expectPhoneKeyboardReach } from "@ds/e2e/keyboard-walk";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -29,19 +31,22 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *    which leads to that step (EARS-19, #4014);
  *  - accept: «Повторить тест», every question right — `order` sorted with the
  *    buttons from the keyboard, `match` tapped left → right — passes at 100 %
- *    with every question «Верно».
+ *    with every question «Верно»;
+ *  - staff take the only lesson back: the published course shows the empty
+ *    state «Уроки появятся здесь, когда курс будет опубликован.» (EARS-14).
  *
  * Canvas: the «Тест» state of `design-source/doctor-lesson.dc.html` (формат /
  * ответ / вопросов в результате), the owner's Stage-A pick (#4272
- * c.7279880625). Desktop 1280 px and phone 390 px, axe clean on every
- * question; `E2E_THEME=dark` runs the same journey in the dark theme. The
+ * c.7279880625). Desktop 1280 px and phone 390 px, axe clean and
+ * reached by the Tab key (EARS-25) on every question; `E2E_THEME=dark` runs the same journey in the dark theme. The
  * course's rules free the step order and complete the lesson on the passed
  * test, so the corrective video after the test opens from the result and the
  * lesson completes without watching it.
  *
  * Harness: the `learning-path-live.spec.ts` stand (api, doctor host, sign-in
- * host) plus the admin host at `E2E_ADMIN_URL`; IdP service token for the
- * staff grant (`IDP_SERVICE_TOKEN`).
+ * host) plus the admin host at `E2E_ADMIN_URL`; the staff member of
+ * `openRulesEditor` (`@ds/e2e/admin-events`): the stage agent admin on a slot,
+ * an account granted with IDP_SERVICE_TOKEN and IDP_PROJECT_ID on a local stand.
  *   E2E_SHOT_DIR=.github/ui-evidence/4272 pnpm --filter @ds/doctor exec \
  *   playwright test --config=playwright.learning-live.config.ts learning-question-formats
  */
@@ -51,8 +56,10 @@ requireLiveStandEnv([
   "E2E_ADMIN_URL",
   "MAILPIT_URL",
   "IDP_ISSUER",
-  "IDP_SERVICE_TOKEN",
 ]);
+
+// The slot reports are published: keep the staff sign-in and MFA out of them.
+test.use({ trace: "off", screenshot: "off", video: "off" });
 
 const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
@@ -212,8 +219,28 @@ const EXPLAIN = (n: number) => `Пояснение к вопросу ${n}.`;
 /** EARS-19 — the `choice` question's corrective step, the lesson's second step. */
 const FIX = { title: "Разбор: возврат к бегу после пластики ПКС", durationMin: 3 };
 
+/** The staff member of the file; its course taken off the storefront at the end (a course has no delete). */
+let editor: Page | undefined;
+let course: { id: string; lessonId: string } | undefined;
+const emails: string[] = [];
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(180_000);
+  const staff = await openRulesEditor(browser);
+  editor = staff.page;
+  emails.push(...staff.emails);
+});
+test.afterAll(async () => {
+  test.setTimeout(120_000);
+  try {
+    if (editor) await retireRequiredEventsCourse(editor, course);
+  } finally {
+    await editor?.context().close();
+    await deleteJourneyAccounts(emails);
+  }
+});
+
 /** One published course of one lesson: the six-format exit test, the image uploaded. */
-async function authorCourse(page: Page) {
+async function authorCourse(page: Page): Promise<{ id: string; lessonId: string }> {
   const A = "/v1/admin";
   const direction = await ok(api(page, "POST", `${A}/directions`, { title: `Спортивная медицина ${RUN}` }), "direction");
   const expert = await ok(
@@ -321,6 +348,7 @@ async function authorCourse(page: Page) {
   await ok(api(page, "POST", `${A}/learning/lessons/${lesson.json.id}/publish`, undefined, read.etag), "lesson publish");
   const c = await ok(api(page, "GET", `${A}/learning/courses/${courseId}`), "course read");
   await ok(api(page, "POST", `${A}/learning/courses/${courseId}/publish`, undefined, c.etag), "course publish");
+  return { id: courseId, lessonId: lesson.json.id as string };
 }
 
 const FORMAT_OF: [string, string][] = [
@@ -396,6 +424,7 @@ async function answer(page: Page, right: boolean, evidence: boolean): Promise<st
     await noSpill(page);
     if (format === "match") await wordsBreakOnlyAtHyphens(page);
     await axeClean(page);
+    await expectPhoneKeyboardReach(page, `question-${format}`);
     await shoot(page, `question-${format}-390`);
     await page.setViewportSize(DESKTOP);
   }
@@ -403,20 +432,16 @@ async function answer(page: Page, right: boolean, evidence: boolean): Promise<st
   return format;
 }
 
-test("024 EARS-34/19/18 — a doctor answers an exit test of the six question formats wrong, sees every question's result, then passes it", async ({ browser }) => {
+test("024 EARS-34/19/18, EARS-14 — a doctor answers an exit test of the six question formats wrong, sees every question's result, then passes it; the course whose only lesson staff take back says its lessons will appear", async ({ browser }) => {
   test.setTimeout(300_000);
-  const admin = await browser.newContext({ baseURL: ADMIN_ORIGIN, viewport: DESKTOP });
-  const staff = await admin.newPage();
-  await signInAsAdmin(staff);
-  await authorCourse(staff);
-  await admin.close();
+  course = await authorCourse(editor!);
 
   const doctor = { email: `e2e-4272-${RUN}@ds.test`, password: `Doc-${RUN}-aA1!` };
-  await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
-  const context = await browser.newContext({ locale: "ru-RU", viewport: DESKTOP });
+  emails.push(doctor.email);
+  const page = await registerSignedInAccount(browser, "doctor", DOCTOR_URL, doctor);
+  const context = page.context();
   if (DARK) await context.addInitScript(DARK_INIT);
-  const page = await context.newPage();
-  await signInPageThroughHost(page, DOCTOR_URL, doctor);
+  await page.setViewportSize(DESKTOP);
   await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
   await page.getByRole("link", { name: "Начать курс" }).click();
   await expect(page.getByText(/^Шаг 1 из 2 · Тест · 6 вопросов · порог \d+\s%$/)).toBeVisible();
@@ -469,6 +494,7 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   await shoot(page, "result-failed-1280");
   await page.setViewportSize(PHONE);
   await axeClean(page);
+  await expectPhoneKeyboardReach(page, "result-failed");
   await shoot(page, "result-failed-390");
   await page.setViewportSize(DESKTOP);
   // «Посмотреть разбор» leads to the corrective step's own screen (opened in a
@@ -499,6 +525,22 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   await shoot(page, "result-passed-1280");
   await page.setViewportSize(PHONE);
   await axeClean(page);
+  await expectPhoneKeyboardReach(page, "result-passed");
   await shoot(page, "result-passed-390");
+
+  // EARS-14 — staff take the only lesson back: the published course is empty.
+  const lessonPath = `/v1/admin/learning/lessons/${course.lessonId}`;
+  const lesson = await ok(api(editor!, "GET", lessonPath), "lesson read");
+  await ok(api(editor!, "POST", `${lessonPath}/unpublish`, undefined, lesson.etag), "lesson unpublish");
+  expect((await page.goto(`${DOCTOR_URL}/courses/${SLUG}`))?.status()).toBe(200);
+  await expect(page.getByText("Уроки появятся здесь, когда курс будет опубликован.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Урок \d+, шаг \d+\./ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^(Начать курс|Продолжить)/ })).toHaveCount(0);
+  await axeClean(page);
+  await expectPhoneKeyboardReach(page, "course-empty");
+  await shoot(page, "course-empty-390");
+  await page.setViewportSize(DESKTOP);
+  await axeClean(page);
+  await shoot(page, "course-empty-1280");
   await context.close();
 });

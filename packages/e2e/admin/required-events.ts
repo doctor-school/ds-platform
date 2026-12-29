@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { stageStaff } from "./rules-editor-session";
 
 /**
  * 024 V-36 (#4880) — what the two required-events journeys (the doctor's and
@@ -323,8 +324,8 @@ export async function addJourneyLessonEvent(
 /** Takes the course and its events off the storefronts: neither has a delete, so both leave by their own lifecycle. */
 export async function retireRequiredEventsCourse(
   page: Page,
-  course: JourneyCourse | undefined,
-  events: readonly JourneyEvent[],
+  course: { id: string } | undefined,
+  events: readonly JourneyEvent[] = [],
 ): Promise<void> {
   if (course)
     await command(page, `${LEARNING}/courses/${course.id}`, "unpublish");
@@ -343,10 +344,15 @@ export async function retireRequiredEventsCourse(
   }
 }
 
-/** Deletes the journey's own accounts at the stand's IdP, each found by its exact email. */
+/**
+ * Deletes the journey's own accounts at the stand's IdP, each found by its exact
+ * email. On a slot they stay, as every live journey's do: their names are unique
+ * and the IdP service token never reaches that run.
+ */
 export async function deleteJourneyAccounts(
   emails: readonly string[],
 ): Promise<void> {
+  if (stageStaff()) return;
   const issuer = process.env.IDP_ISSUER!.replace(/\/$/, "");
   const headers = {
     authorization: `Bearer ${process.env.IDP_SERVICE_TOKEN}`,

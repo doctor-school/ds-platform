@@ -19,8 +19,8 @@ The owner's request of 2026-12-10 (chat) has two linked parts.
 
 Owner decisions in the same exchange:
 
-- One short post per production release that carries a user-visible change. There is no periodic digest: «регулярные дайджесты читать скучно и регулярность как раз залог игнора… Получить краткий апдейт в моменте — норм».
-- Audience: every user of DS Platform, the Academy included («для всех пользователей Платформы DS, включая Академию»). Posts address the reader as «вы» and say which site an item is about.
+- One short post per user-visible change, sent when its release goes live: two changes are two posts («это два разных поста, а не один», 2026-12-21). There is no periodic digest: «регулярные дайджесты читать скучно и регулярность как раз залог игнора… Получить краткий апдейт в моменте — норм».
+- Audience: every user of DS Platform, the Academy included («для всех пользователей Платформы DS, включая Академию»). Posts address the reader as «вы» and say where the change works; a change on both sites is told once («Зачем ты написал один и тот же текст в двух абзацах для каждой платформы?», 2026-12-21).
 - The existing `## Product note (RU)` → Mattermost stream is a technical log, far from the wanted voice. The public note is a new layer written for users, not a reformat of that stream. The Mattermost log stays as the team's internal log, unchanged.
 - The bot is a new one, unrelated to the 048 feed bot (`TELEGRAM_BOT_TOKEN` in the production API).
 
@@ -199,11 +199,12 @@ Every PR template gains `## Public note (RU)` next to `## Product note (RU)`. It
 
 ```
 Сайт: Академия | Витрина врача | оба
+Заголовок: <what changed, up to 80 characters>
 <1–3 short sentences to the user, «вы»: what changed for you and where to find it>
 public-shot: public-<slug>-after.png  [public-<slug>-before.png]
 ```
 
-The PR author writes the section when the PR is opened. The `product-note` guard family gains a structural check: the section is `none`, `none — <reason>` or has the three-part shape, and every named shot exists under `.github/ui-evidence/<PR>/`. An absent section reads as `none`. The shape is one `public-<slug>-after.png` and at most one `public-<slug>-before.png`.
+The PR author writes the section when the PR is opened. The `product-note` guard family gains a structural check: the section is `none`, `none — <reason>` or has the four-part shape, and every named shot exists under `.github/ui-evidence/<PR>/`. An absent section reads as `none`. The shots are one `public-<slug>-after.png` and at most one `public-<slug>-before.png`. A note without a headline is refused with the form shown. «Обновление платформы» and «Витрина врача» are refused in the headline and the text, in any case form: a reader does not know these names, and `Сайт:` is a value for the composer, never printed.
 
 A PR that changes what a storefront user sees or receives has to decide whether users are told. It writes the full note or `none — <why users will not notice this or need not be told>`; the guard refuses an absent section, a bare `none` and an empty reason there, and its refusal blocks the merge (a BLOCK step of `pr-body-guards.yml`, re-run by a body edit). The guard's older finding, a `feature`/`bug` PR without a real `## Product note (RU)`, stays a warning and blocks nothing. The files that count are the runtime of `apps/doctor`, `apps/portal` and `apps/login`, every runtime source of the shared UI packages without their admin and server parts, and the e-mail, SMS and legal texts (`isStorefrontVisiblePath` in `tools/lint/lib/change-tier.ts`). Any other PR keeps `none` or no section. `none — <reason>` is no note for the merge gate and the composer.
 
@@ -222,6 +223,9 @@ The `request-mode-a-review` skill gains the check list behind `public-note: PASS
 - Nothing that is not yet visible to every user of the named site (flags, staged rollouts).
 - The standing copy rules: address the user; no «бесплатно» or money framing.
 - The shots show golden data only and highlight what the text names.
+- The headline names the change, and the text does not repeat it or say on which site it works.
+
+The lead reads the composed post before the merge: `pnpm public-note:preview <PR>` prints it for an open PR through the composer's own functions, as the channel will show it.
 
 On a storefront change without a note, the reviewer checks the `none — <reason>` against the diff and the Product note: a user-visible improvement marked `none` is a finding.
 
@@ -229,7 +233,7 @@ On a storefront change without a note, the reviewer checks the `none — <reason
 
 `pnpm public-shot` (Playwright) renders one route at a given viewport (1280 and 390) and theme on a stand or a stage slot (`main`, `pr-<N>`) with the golden seed: a public page of either storefront, or an admin page signed in as the stage agent admin. From a workstation it passes the stage gate with the gate cookie read from the box over ssh. It draws the highlight as an overlay: an outline around the target element(s) and a short caption pill, in design-system tokens. It writes `public-<slug>-after.png`, and with `--before <slot|origin>` the same page on a stand that serves the state before the change (usually slot `main`) as `public-<slug>-before.png`. A new feature gets an «after» with the highlight; a change gets the before/after pair. Real production data is never used.
 
-The look of the overlay and of a post is a public visual the owner picked on the design board (Stage A): `design-source/unit-public-shot.dc.html` and `design-source/public-post.dc.html`. The shot is the page as is, in a neutral frame with no brand field. The changed element gets a red frame (`--color-destructive`) and a red caption pill (`--color-destructive` / `--color-destructive-foreground`) on the frame's top edge, with no scrim. Neutral «Было / Стало» marks (`--color-foreground` / `--color-background`) sit bottom-right, only on a before/after pair: a lone «after» carries no mark, and the «before» carries no highlight. The tool implements that canvas; its usage is in `tools/public-notes/README.md`.
+The look of the overlay and of a post is a public visual the owner picked on the design board (Stage A): `design-source/unit-public-shot.dc.html` and `design-source/public-post.dc.html`. The text of a post in the second canvas (one heading, items grouped by site) is replaced by the owner's later model of a post (§5.4); its photos stay as drawn. The shot is the page as is, in a neutral frame with no brand field. The changed element gets a red frame (`--color-destructive`) and a red caption pill (`--color-destructive` / `--color-destructive-foreground`) on the frame's top edge, with no scrim. Neutral «Было / Стало» marks (`--color-foreground` / `--color-background`) sit bottom-right, only on a before/after pair: a lone «after» carries no mark, and the «before» carries no highlight. The tool implements that canvas; its usage is in `tools/public-notes/README.md`.
 
 ### 5.4 The post at release
 
@@ -240,22 +244,27 @@ A normal release reaches the team digest through `workflow_call` from `deploy-pr
 - **Break-glass.** The `deployment_status` path has no bake job. It waits 30 minutes, the same rule as the done-reply (§4.7), then posts only if the production Deployment is still the newest one, is a release record (a `rollback` / `redeploy` record posts nothing), still reads `success`, and is the first successful Deployment of its SHA: no earlier Deployment of that SHA ever reached `success`, including one GitHub has since marked `inactive` because a newer Deployment succeeded (a break-glass re-deploy of a released SHA was announced already). A public post is harder to take back than a chat reply, so its wait is never the shorter of the two.
 - **Range.** It is resolved exactly as the digest resolves it (`tools/ci/post-release-digest.mjs` anchors + `tools/deploy/release-notes.mjs` patch-id range), reused, not copied.
 
-The composer collects every released PR whose public note is not `none`. It holds back any item that fails the composer check (§5.2) or is malformed; one bad note drops only its own item. No publishable item → no post, exit green. Otherwise it composes one post:
+The composer collects every released PR whose public note is not `none`. It holds back any item that fails the composer check (§5.2) or is malformed; one bad note drops only its own item. No publishable item → no post, exit green. Otherwise it composes one post per item and sends them one after another, in the order in which the PRs were merged. The owner approved this model of a post (2026-12-21):
 
-- Heading «Обновление платформы».
-- Items grouped by site («Академия», «Витрина врача»; «оба» under both), one line or short paragraph each.
+- The note's headline in bold; it names the change.
+- The note's text, once.
+- One closing line composed from `Сайт:`: «Работает в Академии.», «Работает на сайте для врачей.» or, for «оба», «Работает и в Академии, и на сайте для врачей.»
 - Photos: the `-after` shots, and the before/after pairs as adjacent items. One photo → `sendPhoto`. 2–10 photos → `sendMediaGroup`, with the text as the first item's caption when it fits 1024 characters; otherwise the text goes as `sendMessage` and the photos follow. More than 10 → several groups, a leftover single photo by `sendPhoto`. Nothing is dropped silently.
-- Text over Telegram's 4096 characters: the post continues in the next message at an item boundary, each message with the photos of the items it first lists; a continuation reopens its site heading. A note that cannot fit one message even alone is held back.
+- A note whose post is over Telegram's 4096 characters is held back.
+
+A note without a headline (a PR merged before the headline was required) is held back like any malformed one; no headline is invented for it.
+
+**A post that does not go out.** A failed send does not stop the next post. A send without an answer is not repeated by the job: the message may have arrived, and a repeat would publish it twice; only a rate-limit refusal is retried. After the last post the team Mattermost gets one notice that names each such PR with what is known (not published; no answer, so check the channel first; published in part, with the message ids to delete) and the command that posts that PR alone. A post that is in the channel but was not forwarded is named without a command. The job stays green.
 
 The job summary also lists every released PR without a note and the reason its body gives.
 
-At most one post per release. Releases with only `none` notes post nothing, so the cadence follows user-visible changes, not deploys. A rollback or an env-change redeploy posts nothing. Held-back items go to the team Mattermost as a notice naming the PR and the reason. The lead posts them with `workflow_dispatch -f sha= -f prs=` once fixed.
+Releases with only `none` notes post nothing, so the cadence follows user-visible changes, not deploys. A rollback or an env-change redeploy posts nothing. Held-back items go to the team Mattermost as a notice naming the PR and the reason. The lead posts them with `workflow_dispatch -f sha= -f prs=` once fixed.
 
-The kill switch is the repo variable `PUBLIC_POSTS_ENABLED`: anything but `true` → the job composes in dry run, renders the would-be post (text, calls, shot names, held-back items) into the job summary and sends nothing, neither the post nor the Mattermost notice. It ships unset. The lead switches it on after the owner has seen the first real composed post in that summary; `--dry-run` (dispatch input `dry_run`) does the same with the switch on. Code and commands: `tools/public-notes/`.
+The kill switch is the repo variable `PUBLIC_POSTS_ENABLED`: anything but `true` → the job composes in dry run, renders the would-be posts (text, calls, shot names, held-back items) into the job summary and sends nothing, neither the post nor the Mattermost notice. It ships unset. The lead switches it on after the owner has seen the first real composed post in that summary; `--dry-run` (dispatch input `dry_run`) does the same with the switch on. Code and commands: `tools/public-notes/`.
 
 ### 5.5 Forward into the team chat
 
-After a successful channel post, the job forwards the sent messages into `TEAM_CHAT_ID` (`forwardMessages`), so colleagues see the same post with its channel attribution. The channel's linked discussion group is deliberately not used: comments on a public channel's posts land in its discussion group, so linking the team chat would open it to any reader.
+After each channel post, the job forwards its messages into `TEAM_CHAT_ID` (`forwardMessages`), so colleagues see the same posts with its channel attribution. The channel's linked discussion group is deliberately not used: comments on a public channel's posts land in its discussion group, so linking the team chat would open it to any reader.
 
 ## 6. Data handling
 

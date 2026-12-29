@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// tools/public-notes/release-post.mjs — the public release post (#4680; design
+// tools/public-notes/release-post.mjs — the public release posts (#4680; design
 // apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md
 // §5.2 «Composer check», §5.4, §5.5). Run by `.github/workflows/release-public-post.yml`.
 //
@@ -8,9 +8,11 @@
 // `releasedPrNumbers`); per PR whose public note is not `none`, the digest
 // recomputed from the body now and the shots at the merge SHA must match the
 // latest `public-note: PASS` line on the merged head or carried to it by a pure
-// rebase (`mode-a-verdict.mjs`, the merge gate's own rule); one post composed,
-// sent into PUBLIC_CHANNEL_ID through `telegram-send.mjs` and forwarded into
-// TEAM_CHAT_ID. Held-back items go to Mattermost as one notice.
+// rebase (`mode-a-verdict.mjs`, the merge gate's own rule); one post per note
+// (#4938), in the order of the release range, each sent into PUBLIC_CHANNEL_ID
+// through `telegram-send.mjs` and forwarded into TEAM_CHAT_ID. A post that fails
+// does not stop the next one and is never repeated by itself. Held-back items
+// and posts that did not go out are reported to Mattermost.
 //
 // Non-fatal by contract (§5.4): the release outcome never depends on the post,
 // so every failure is reported and the process exits 0. This repository's
@@ -64,10 +66,12 @@ import {
   visibleLength,
 } from "../team-chat/telegram-send.mjs";
 
-export const HEADING = "Обновление платформы";
-/** Site groups in post order; a note for «оба» is listed under both (§5.4). */
-const SITES = ["Академия", "Витрина врача"];
-const BOTH = "оба";
+/** The closing line of a post, from the note's `Сайт:` value (§5.4). */
+const WHERE_IT_WORKS = {
+  Академия: "Работает в Академии.",
+  "Витрина врача": "Работает на сайте для врачей.",
+  оба: "Работает и в Академии, и на сайте для врачей.",
+};
 const HEX_RE = /^[0-9a-f]{7,40}$/i;
 const WORKFLOW = "release-public-post.yml";
 
@@ -104,18 +108,8 @@ export function parseArgs(argv) {
 
 // --- composition (pure) --------------------------------------------------------
 
-/** The user-facing sentences of a parsed note: between `Сайт:` and `public-shot:`. */
-function noteText(section) {
-  return section
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .slice(1, -1)
-    .join(" ");
-}
-
 /** The note's shots with a before shot ahead of its after shot (an adjacent pair, §5.4). */
-function orderShots(names) {
+export function orderShots(names) {
   return [...names].sort(
     (a, b) =>
       Number(a.endsWith("-after.png")) - Number(b.endsWith("-after.png")),
@@ -123,78 +117,89 @@ function orderShots(names) {
 }
 
 /**
- * Compose the post (§5.4) from publishable items `{ pr, site, text, photos:
- * [{ name, path }] }`: the heading, items grouped by site, «оба» under both, and
- * each item's photos once, with the message that first lists it. `planSend`
- * refuses text over Telegram's limit and never splits, so when the items do not
- * fit one message the post continues in the next message at an item boundary —
- * a continuation re-opens its site heading. An item that cannot fit a message
- * even alone is returned in `tooLong` (held back), never truncated.
+ * Compose the posts (§5.4), one per publishable item `{ pr, site, headline, text,
+ * photos: [{ name, path }] }` in the order given: the bold headline, the text
+ * once, the closing line of its site. `planSend` refuses text over Telegram's
+ * limit and never splits, so an item that cannot fit one message is returned in
+ * `tooLong` (held back), never truncated.
  *
- * @returns {{ messages: {html: string, photos: string[], prs: number[]}[], tooLong: {pr: number, reason: string}[] }}
+ * @returns {{ posts: {pr: number, html: string, photos: string[]}[], tooLong: {pr: number, reason: string}[] }}
  */
-export function composeMessages(items, { limit = TEXT_LIMIT } = {}) {
-  const head = `<b>${HEADING}</b>\n\n`;
+export function composePosts(items, { limit = TEXT_LIMIT } = {}) {
+  const posts = [];
   const tooLong = [];
-  const fits = items.filter((it) => {
-    const worst = Math.max(
-      ...SITES.map((s) =>
-        visibleLength(`${head}<b>${s}</b>\n• ${escapeHtml(it.text)}`),
-      ),
-    );
-    if (worst <= limit) return true;
-    tooLong.push({
-      pr: it.pr,
-      reason: `the note does not fit one Telegram message (${worst} characters with its headings, the limit is ${limit})`,
-    });
-    return false;
-  });
-
-  const messages = [];
-  const photographed = new Set();
-  let cur = null;
-  let curSite = null;
-  for (const site of SITES) {
-    for (const it of fits.filter((i) => i.site === site || i.site === BOTH)) {
-      const line = `• ${escapeHtml(it.text)}`;
-      if (cur) {
-        const add =
-          site === curSite ? `\n${line}` : `\n\n<b>${site}</b>\n${line}`;
-        if (visibleLength(cur.html + add) <= limit) cur.html += add;
-        else cur = null;
-      }
-      if (!cur) {
-        cur = {
-          html: `${messages.length === 0 ? head : ""}<b>${site}</b>\n${line}`,
-          photos: [],
-          prs: [],
-        };
-        messages.push(cur);
-      }
-      curSite = site;
-      cur.prs.push(it.pr);
-      if (!photographed.has(it.pr)) {
-        photographed.add(it.pr);
-        cur.photos.push(...it.photos.map((p) => p.path));
-      }
-    }
+  for (const it of items) {
+    const html = `<b>${escapeHtml(it.headline)}</b>\n\n${escapeHtml(it.text)}\n\n${WHERE_IT_WORKS[it.site]}`;
+    const length = visibleLength(html);
+    if (length > limit)
+      tooLong.push({
+        pr: it.pr,
+        reason: `the note does not fit one Telegram message (${length} characters with its headline and closing line, the limit is ${limit})`,
+      });
+    else posts.push({ pr: it.pr, html, photos: it.photos.map((p) => p.path) });
   }
-  return { messages, tooLong };
+  return { posts, tooLong };
 }
 
-/** The Bot API calls of the whole post, message after message (`planSend` rules). */
-export function planPost(messages) {
-  return messages.flatMap((m) => planSend({ html: m.html, photos: m.photos }));
-}
+const postCommand = (sha, prs) =>
+  `\`gh workflow run ${WORKFLOW} -f sha=${sha} -f prs=${prs}\``;
 
 /** The team's Mattermost notice: PR numbers and reasons, no note text (§5.4). */
 export function heldNotice({ sha, held }) {
   const prs = held.map((h) => h.pr).join(",");
   return [
-    `#### Публичный пост релиза \`${sha.slice(0, 12)}\`: пункты отложены`,
+    `#### Публичные посты релиза \`${sha.slice(0, 12)}\`: пункты отложены`,
     ...held.map((h) => `- #${h.pr} — ${h.reason}`),
     "",
-    `После исправления и нового \`public-note: PASS\`: \`gh workflow run ${WORKFLOW} -f sha=${sha} -f prs=${prs}\``,
+    `После исправления и нового \`public-note: PASS\`: ${postCommand(sha, prs)}`,
+  ].join("\n");
+}
+
+/**
+ * How a post failed: `partial` — some of its messages are in the channel;
+ * `unanswered` — Telegram gave no definite answer (no reply, a server error or an
+ * unreadable reply), so it may be there; `refused` — it is not there.
+ */
+function unsentKind(err) {
+  if (err instanceof SendError && err.sent.length) return "partial";
+  const status = err?.cause?.status;
+  const definite =
+    typeof status !== "number" || (status >= 400 && status < 500);
+  return definite ? "refused" : "unanswered";
+}
+
+/** One line per post that is not (wholly) out: PR, what is known, its command. */
+function unsentLines({ sha, unsent, notForwarded }) {
+  const what = {
+    refused: () => "не опубликован",
+    unanswered: () =>
+      "Telegram не ответил, пост мог дойти: сначала проверьте канал и отправляйте, только если его там нет",
+    partial: (u) =>
+      `опубликован частично: сначала удалите из канала всё, что дошло (сообщения ${u.messageIds.join(", ")})`,
+  };
+  return [
+    ...unsent.map(
+      (u) =>
+        `- #${u.pr} — ${what[u.kind](u)} (${u.reason}). Отправить: ${postCommand(sha, u.pr)}`,
+    ),
+    ...notForwarded.map(
+      (f) =>
+        `- #${f.pr} — опубликован в канале, пересылка в чат команды не подтверждена (${f.reason}). Второй раз не публикуйте: перешлите пост из канала вручную`,
+    ),
+  ];
+}
+
+/**
+ * The Mattermost notice of the posts that did not go out or were not forwarded
+ * (§5.4, #4938), null when there are none. Each unsent post has a command of its
+ * own: one that may have arrived must not be repeated together with the rest.
+ */
+export function unsentNotice({ sha, unsent, notForwarded }) {
+  const lines = unsentLines({ sha, unsent, notForwarded });
+  if (!lines.length) return null;
+  return [
+    `#### Публичные посты релиза \`${sha.slice(0, 12)}\`: отправлены не все`,
+    ...lines,
   ].join("\n");
 }
 
@@ -282,7 +287,7 @@ export function breakGlassViaGh({ deploymentId, ghJson }) {
  * failing any step is held back with its reason and the rest go on. The PRs with
  * no note are listed with what their body says about it (#4802).
  *
- * @returns {{ items: {pr, site, text, photos}[], held: {pr, reason}[], without: {pr, reason}[] }}
+ * @returns {{ items: {pr, site, headline, text, photos}[], held: {pr, reason}[], without: {pr, reason}[] }}
  */
 export function collectItems({
   prNumbers,
@@ -346,7 +351,8 @@ export function collectItems({
       items.push({
         pr: n,
         site: parsed.site,
-        text: noteText(parsed.text),
+        headline: parsed.headline,
+        text: parsed.copy,
         photos: orderShots(parsed.shots).map((name) => ({
           name,
           path: saveShot(
@@ -365,18 +371,36 @@ export function collectItems({
 
 // --- the run -------------------------------------------------------------------
 
-function summaryMarkdown({ sha, mode, messages, items, held, without, plan }) {
-  const out = [`### Public release post — \`${sha.slice(0, 12)}\``, "", mode];
-  if (messages.length) {
-    out.push("", `Calls: ${describePlan(plan).join(", ")}`);
-    messages.forEach((m, i) => {
-      out.push("", `#### Message ${i + 1}`, "", "````html", m.html, "````");
-      const shots = items
-        .filter((it) => m.photos.includes(it.photos[0]?.path))
-        .flatMap((it) => it.photos.map((p) => `#${it.pr} \`${p.name}\``));
-      if (shots.length) out.push("", `Shots: ${shots.join(", ")}`);
-    });
-  } else out.push("", "No publishable item — no post.");
+function summaryMarkdown({
+  sha,
+  mode,
+  posts,
+  items,
+  held,
+  without,
+  unsent = [],
+  notForwarded = [],
+}) {
+  const out = [`### Public release posts — \`${sha.slice(0, 12)}\``, "", mode];
+  if (!posts.length) out.push("", "No publishable item — no post.");
+  posts.forEach((p, i) => {
+    out.push(
+      "",
+      `#### Post ${i + 1} — #${p.pr}`,
+      "",
+      `Calls: ${describePlan(planSend(p)).join(", ")}`,
+      "",
+      "````html",
+      p.html,
+      "````",
+    );
+    const shots = items.find((it) => it.pr === p.pr).photos;
+    if (shots.length)
+      out.push("", `Shots: ${shots.map((s) => `\`${s.name}\``).join(", ")}`);
+  });
+  const failed = unsentLines({ sha, unsent, notForwarded });
+  if (failed.length)
+    out.push("", "#### Not posted or not forwarded", ...failed);
   if (held.length)
     out.push(
       "",
@@ -393,9 +417,74 @@ function summaryMarkdown({ sha, mode, messages, items, held, without, plan }) {
 }
 
 /**
- * One release post. Every outcome resolves (never throws):
+ * Sends each post into the channel and forwards what arrived into the team chat,
+ * one after another: a failure is recorded with its PR and the next post still
+ * goes out. A post is tried once (`sendPlan` repeats only a 429 refusal): one
+ * without an answer may have arrived, and a repeat would publish it twice. Fills
+ * `result.sent` / `result.forwarded` with the message ids.
+ */
+async function sendPosts({ posts, deps, result, log }) {
+  const unsent = [];
+  const notForwarded = [];
+  let config;
+  let telegram;
+  try {
+    config = deps.config ?? deps.loadConfig();
+    if (!/^-\d+$/.test(String(config.publicChannelId ?? "")))
+      throw new Error("PUBLIC_CHANNEL_ID is not a channel id like -100…");
+    telegram = deps.telegram ?? deps.createTelegram(config);
+  } catch (err) {
+    const reason = err?.message ?? String(err);
+    for (const p of posts) {
+      log(`#${p.pr} not posted: ${reason}`);
+      unsent.push({ pr: p.pr, kind: "refused", reason });
+    }
+    return { unsent, notForwarded };
+  }
+  const sleep = deps.sleep ?? realSleep;
+  for (const post of posts) {
+    let ids;
+    try {
+      ids = await sendPlan(telegram, planSend(post), {
+        chatId: config.publicChannelId,
+        config,
+        sleep,
+      });
+      log(`#${post.pr} posted: message(s) [${ids.join(",")}].`);
+    } catch (err) {
+      ids = err instanceof SendError ? err.sent : [];
+      const kind = unsentKind(err);
+      const reason = err?.message ?? String(err);
+      log(`#${post.pr} not posted (${kind}): ${reason}`);
+      unsent.push({ pr: post.pr, kind, reason, messageIds: ids });
+    }
+    result.sent.push(...ids);
+    if (!ids.length) continue;
+    try {
+      const copies = await forwardSent(telegram, {
+        fromChatId: config.publicChannelId,
+        toChatId: config.chatId,
+        messageIds: ids,
+        config,
+        sleep,
+      });
+      result.forwarded.push(...copies);
+    } catch (err) {
+      const reason = err?.message ?? String(err);
+      log(`#${post.pr} not forwarded: ${reason}`);
+      // A post out only in part is already reported, and is to be replaced.
+      if (!unsent.some((u) => u.pr === post.pr))
+        notForwarded.push({ pr: post.pr, reason });
+    }
+  }
+  return { unsent, notForwarded };
+}
+
+/**
+ * The posts of one release. Every outcome resolves (never throws):
  * `skipped` (break-glass verdict no), `nothing` (no range / no publishable
- * item), `dry-run`, `posted`, `failed` (reported, green).
+ * item), `dry-run`, `posted`, `failed` (a post is not out or not forwarded, or the
+ * run broke; reported, green).
  */
 export async function runReleasePost({
   sha,
@@ -433,108 +522,63 @@ export async function runReleasePost({
       prNumbers = all.filter((n) => prs.includes(n));
     }
     const { items, held, without } = collectItems({ prNumbers, ...deps });
-    const { messages, tooLong } = composeMessages(items);
+    const { posts, tooLong } = composePosts(items);
     result.held = [...held, ...tooLong].sort((a, b) => a.pr - b.pr);
-    const posted = items.filter((it) => !tooLong.some((t) => t.pr === it.pr));
-    result.items = posted.map((it) => it.pr);
+    result.items = posts.map((p) => p.pr);
     for (const h of result.held) log(`held back #${h.pr}: ${h.reason}`);
     log(
-      `release ${sha.slice(0, 12)}: ${prNumbers.length} PR(s), ${posted.length} publishable, ${result.held.length} held back.`,
+      `release ${sha.slice(0, 12)}: ${prNumbers.length} PR(s), ${posts.length} publishable, ${result.held.length} held back.`,
     );
 
     const enabled = env.PUBLIC_POSTS_ENABLED === "true";
-    const plan = messages.length ? planPost(messages) : [];
-    const mode = !enabled
-      ? "Dry run: the repository variable `PUBLIC_POSTS_ENABLED` is not `true` — nothing was sent."
-      : dryRun
-        ? "Dry run (`--dry-run`) — nothing was sent."
-        : "Sent to the public channel and forwarded into the team chat.";
+    const summary = { sha, posts, items, held: result.held, without };
     if (!enabled || dryRun) {
-      deps.writeSummary(
-        summaryMarkdown({
-          sha,
-          mode,
-          messages,
-          items: posted,
-          held: result.held,
-          without,
-          plan,
-        }),
+      const mode = enabled
+        ? "Dry run (`--dry-run`) — nothing was sent."
+        : "Dry run: the repository variable `PUBLIC_POSTS_ENABLED` is not `true` — nothing was sent.";
+      deps.writeSummary(summaryMarkdown({ ...summary, mode }));
+      const calls = posts.map(
+        (p) => `#${p.pr} ${describePlan(planSend(p)).join(", ")}`,
       );
-      log(
-        `dry run — ${describePlan(plan).join(", ") || "no post"}; nothing sent.`,
-      );
-      return { ...result, status: messages.length ? "dry-run" : "nothing" };
+      log(`dry run — ${calls.join("; ") || "no post"}; nothing sent.`);
+      return { ...result, status: posts.length ? "dry-run" : "nothing" };
     }
 
-    if (result.held.length) {
+    const notify = async (text) => {
       try {
-        await deps.postNotice(heldNotice({ sha, held: result.held }));
+        await deps.postNotice(text);
       } catch (err) {
-        log(
-          `⚠ the held-back notice did not reach Mattermost: ${err?.message ?? err}`,
-        );
+        log(`⚠ the notice did not reach Mattermost: ${err?.message ?? err}`);
       }
-    }
-    if (!messages.length) {
-      deps.writeSummary(
-        summaryMarkdown({
-          sha,
-          mode: "No post.",
-          messages,
-          items: posted,
-          held: result.held,
-          without,
-          plan,
-        }),
-      );
+    };
+    if (result.held.length)
+      await notify(heldNotice({ sha, held: result.held }));
+    if (!posts.length) {
+      deps.writeSummary(summaryMarkdown({ ...summary, mode: "No post." }));
       return result;
     }
 
-    const config = deps.config ?? deps.loadConfig();
-    if (!/^-\d+$/.test(String(config.publicChannelId ?? "")))
-      throw new Error("PUBLIC_CHANNEL_ID is not a channel id like -100…");
-    const telegram = deps.telegram ?? deps.createTelegram(config);
-    const sleep = deps.sleep ?? realSleep;
-    let failure = null;
-    try {
-      result.sent = await sendPlan(telegram, plan, {
-        chatId: config.publicChannelId,
-        config,
-        sleep,
-      });
-    } catch (err) {
-      failure = err;
-      result.sent = err instanceof SendError ? err.sent : [];
-    }
-    if (result.sent.length) {
-      try {
-        result.forwarded = await forwardSent(telegram, {
-          fromChatId: config.publicChannelId,
-          toChatId: config.chatId,
-          messageIds: result.sent,
-          config,
-          sleep,
-        });
-      } catch (err) {
-        failure ??= err;
-      }
-    }
-    log(
-      `sent ${result.sent.length} message(s) [${result.sent.join(",")}] to the public channel, forwarded ${result.forwarded.length} into the team chat.`,
-    );
+    const { unsent, notForwarded } = await sendPosts({
+      posts,
+      deps,
+      result,
+      log,
+    });
+    const failed = [...unsent, ...notForwarded];
+    const notice = unsentNotice({ sha, unsent, notForwarded });
+    if (notice) await notify(notice);
     deps.writeSummary(
       summaryMarkdown({
-        sha,
-        mode,
-        messages,
-        items: posted,
-        held: result.held,
-        without,
-        plan,
+        ...summary,
+        mode: failed.length
+          ? "Not every post went out — see «Not posted or not forwarded»."
+          : "Sent to the public channel and forwarded into the team chat.",
+        unsent,
+        notForwarded,
       }),
     );
-    if (failure) throw failure;
+    if (failed.length)
+      throw new Error(failed.map((f) => `#${f.pr}: ${f.reason}`).join("; "));
     return { ...result, status: "posted" };
   } catch (err) {
     const error = err?.message ?? String(err);
@@ -617,7 +661,7 @@ function realDeps(env) {
     postNotice: async (text) => {
       if (!env.MATTERMOST_WEBHOOK_URL) {
         process.stdout.write(
-          "[public-post] MATTERMOST_WEBHOOK_URL is not set — the held-back notice is in the job summary only.\n",
+          "[public-post] MATTERMOST_WEBHOOK_URL is not set — the notice is in the job summary only.\n",
         );
         return;
       }
@@ -651,7 +695,7 @@ runIfMain(import.meta.url, async (argv) => {
   }
   if (res.status === "failed")
     process.stdout.write(
-      `::warning::public release post failed: ${res.error}\n`,
+      `::warning::public release posts failed: ${res.error}\n`,
     );
   // Green whatever happened: the release never depends on the post (§5.4).
   return 0;

@@ -1,17 +1,19 @@
-# Public release post (`tools/public-notes/`)
+# Public release posts (`tools/public-notes/`)
 
-One post per user-visible production release into the public Telegram channel, forwarded into the team chat (#4680). Design: `apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md` §5.
+One post per changed feature of a production release into the public Telegram channel, each forwarded into the team chat (#4680, #4938). Design: `apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md` §5.
 
 ## Files
 
-| File                    | Role                                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------------------- |
-| `release-post.mjs`      | The composer: released PRs → composer check → one post → channel + forward → held notice. |
-| `release-post.test.mjs` | Synthetic PR bodies, shots and reviews; Telegram is `FakeTelegram` (`tools/team-chat/`).  |
-| `public-shot.mjs`       | `pnpm public-shot`: the annotated shots a public note names (below).                      |
-| `public-shot.test.mjs`  | Arguments, stand resolution, the overlay, the in-page scroll and clamp, and the run.      |
-| `stand-access.mjs`      | The way through the stage gate and the agent-admin sign-in for `public-shot`.             |
-| `stand-access.test.mjs` | The gate and credential reads and the sign-in, against a fake box and page.               |
+| File                    | Role                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `release-post.mjs`      | The composer: released PRs → composer check → one post per note → channel + forward → notices. |
+| `release-post.test.mjs` | Synthetic PR bodies, shots and reviews; Telegram is `FakeTelegram` (`tools/team-chat/`).       |
+| `preview.mjs`           | `pnpm public-note:preview`: the post of one PR as the channel will show it (below).            |
+| `preview.test.mjs`      | The printed post, the refusals and the arguments, without GitHub.                              |
+| `public-shot.mjs`       | `pnpm public-shot`: the annotated shots a public note names (below).                           |
+| `public-shot.test.mjs`  | Arguments, stand resolution, the overlay, the in-page scroll and clamp, and the run.           |
+| `stand-access.mjs`      | The way through the stage gate and the agent-admin sign-in for `public-shot`.                  |
+| `stand-access.test.mjs` | The gate and credential reads and the sign-in, against a fake box and page.                    |
 
 It reuses, never copies:
 
@@ -24,15 +26,34 @@ It reuses, never copies:
 
 1. It resolves the released PRs of the SHA, exactly as the release digest does.
 2. For every PR whose `## Public note (RU)` is not `none` or `none — <reason>` (absent counts as `none`), it runs the composer check (§5.2): the digest recomputed from the PR body as it is now and the shots at the merge SHA must equal the latest `public-note: PASS sha256:<hex>` line of the latest Mode (a) APPROVE, pinned to the merged head or carried to it by a pure rebase. Anything else holds back that item alone, with its reason: no review, a stale line, a malformed note, a missing shot, an unmerged PR or a read failure.
-3. It composes one post: «Обновление платформы», items grouped by site (Академия, Витрина врача; «оба» under both), and each item's shots once (a before shot right ahead of its after shot). Telegram refuses a text over 4096 characters, so a longer post continues in the next message at an item boundary. A continuation reopens its site heading, and nothing is truncated or dropped. A note that cannot fit one message even alone is held back.
-4. It sends the post into `PUBLIC_CHANNEL_ID`, then forwards the sent messages into `TEAM_CHAT_ID` (`forwardMessages`).
-5. Held-back items go to the team Mattermost as one notice: PR numbers and reasons, no note text.
-
+3. It composes one post per note, in the order in which the PRs were merged: the headline in bold, the text once, a closing line composed from `Сайт:` («Работает в Академии.», «Работает на сайте для врачей.» or «Работает и в Академии, и на сайте для врачей.»), and the note's shots (a before shot right ahead of its after shot). A note over Telegram's 4096 characters is held back, never truncated.
+4. It sends each post into `PUBLIC_CHANNEL_ID` and forwards its messages into `TEAM_CHAT_ID` (`forwardMessages`) before the next one. A failed post does not stop the next.
+5. The team Mattermost gets at most two notices, with PR numbers, reasons and commands, no note text: the held-back items, and the posts that did not go out (below).
 6. The job summary also lists every released PR without a note under «Without a public note»: its number and the reason from its `none — <reason>`, or that it gave none.
 
 A PR that changes what a storefront user sees or receives needs the note or `none — <why users will not notice this or need not be told>`; the `product-note` guard (`tools/lint/product-note-lint.ts`) refuses a missing section, a bare `none` and an empty reason there. For the composer, the digest and the merge gate `none — <reason>` is no note.
 
-No publishable item means no post. Every failure is reported (`::warning::`, job summary) and the script exits 0: the release never depends on the post. The Actions log is public, so it carries PR numbers, reasons and message ids only. The composed text (public note content) goes to the job summary.
+No publishable item means no post. Every failure is reported (`::warning::`, job summary, Mattermost for a post) and the script exits 0: the release never depends on the post. The Actions log is public, so it carries PR numbers, reasons and message ids only. The composed text (public note content) goes to the job summary.
+
+## The note and its preview
+
+```
+Сайт: Академия | Витрина врача | оба
+Заголовок: <what changed, up to 80 characters>
+<1–3 short sentences to the user>
+public-shot: public-<slug>-after.png [public-<slug>-before.png]
+```
+
+The `product-note` guard refuses a note without a headline, and «Обновление платформы» or «Витрина врача» in the headline or the text. A PR merged before the headline was required is held back and named in the notice.
+
+The lead reads the post before the merge, exactly as the channel will show it:
+
+```sh
+pnpm public-note:preview <PR>                      # the body and shots of the PR head
+pnpm public-note:preview <PR> --body-file <file>   # a draft body
+```
+
+It sends nothing. A note that the composer would hold back for its shape, length or a missing shot prints the reason and exits 1; the review line is not checked here.
 
 ## When it runs
 
@@ -52,13 +73,13 @@ No publishable item means no post. Every failure is reported (`::warning::`, job
 | `TEAM_BOT_TOKEN`         | repository secret   | The team bot (`tools/team-chat/README.md`); an admin of the public channel. |
 | `PUBLIC_CHANNEL_ID`      | repository secret   | Bot API id of the public channel (`-100…`).                                 |
 | `TEAM_CHAT_ID`           | repository secret   | Bot API id of the team chat; the forward target.                            |
-| `MATTERMOST_WEBHOOK_URL` | repository secret   | The held-back notice (the release digest's webhook). Unset → summary only.  |
+| `MATTERMOST_WEBHOOK_URL` | repository secret   | Both notices (the release digest's webhook). Unset → summary only.          |
 
 The workflow's `GITHUB_TOKEN` (read-only) serves `gh`.
 
 ## Kill switch and dry run
 
-While `PUBLIC_POSTS_ENABLED` is not `true`, every run composes in dry run and sends nothing: no Telegram call and no Mattermost notice. It writes the would-be post into the job summary: each message's HTML, the Bot API calls, the shot names per PR and the held-back items. `--dry-run` (dispatch input `dry_run`) does the same with the switch on.
+While `PUBLIC_POSTS_ENABLED` is not `true`, every run composes in dry run and sends nothing: no Telegram call and no Mattermost notice. It writes the would-be posts into the job summary: each post's HTML, Bot API calls and shot names, and the held-back items. `--dry-run` (dispatch input `dry_run`) does the same with the switch on.
 
 The lead switches it on after the owner has seen the first real composed post in a dry-run summary:
 
@@ -77,6 +98,17 @@ gh workflow run release-public-post.yml -f sha=<released sha> -f prs=<N> -f dry_
 ```
 
 A PR number that is not in that release is ignored and logged.
+
+## Posts that did not go out
+
+The Mattermost notice names each PR and gives the command for that PR alone. The job repeats a send only when Telegram refused it for its rate limit.
+
+| The notice says        | The channel                         | What to do                                                       |
+| ---------------------- | ----------------------------------- | ---------------------------------------------------------------- |
+| «не опубликован»       | The post is not there.              | Fix the reason, run the command.                                 |
+| «Telegram не ответил»  | The post may be there.              | Look at the channel; run the command only if it is not there.    |
+| «опубликован частично» | The named messages are there.       | Delete them from the channel and the team chat, run the command. |
+| «опубликован в канале» | The post is there, the copy may not | Forward it by hand if the team chat has no copy; do not re-post. |
 
 ## Local run
 

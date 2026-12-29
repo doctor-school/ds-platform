@@ -1558,6 +1558,7 @@ describe("merge-gate classifyPublicNoteGate() (#4679, design 2026-12-10 §5.2)",
   const OLD = "d".repeat(40);
   const NOTE = [
     "Сайт: оба",
+    "Заголовок: Вебинар на главной",
     "Теперь вы видите ближайший вебинар на главной.",
     "public-shot: public-home-webinar-after.png",
   ].join("\n");

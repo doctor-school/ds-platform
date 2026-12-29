@@ -26,6 +26,7 @@
     "issue:create": "node tools/gh/create-issue.mjs",
     "merge:gate": "node tools/gh/merge-gate.mjs",
     "public-note:digest": "node tools/ci/public-note.mjs",
+    "public-note:preview": "node tools/public-notes/preview.mjs",
     "public-shot": "node tools/public-notes/public-shot.mjs",
     "merge:when-green": "node tools/gh/merge-when-green.mjs",
     "roadmap:forecast": "node tools/gh/roadmap-forecast.mjs",

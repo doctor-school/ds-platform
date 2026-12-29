@@ -95,7 +95,7 @@ describe("product-note-lint", () => {
     expect(stdout).toContain("Public note absent (= none)");
   });
 
-  it("green: Public note in the three-part shape with both shots in the PR (#4679)", () => {
+  it("green: Public note in the four-part shape with both shots in the PR (#4679)", () => {
     const { code, stdout } = runGuard(
       GUARD,
       caseDir("product-note", "public-note-valid"),
@@ -117,7 +117,7 @@ describe("product-note-lint", () => {
     );
   });
 
-  it("red: Public note neither none nor the three-part shape (#4679)", () => {
+  it("red: Public note neither none nor the four-part shape (#4679)", () => {
     const { code, stderr } = runGuard(
       GUARD,
       caseDir("product-note", "public-note-malformed"),
@@ -149,7 +149,7 @@ describe("product-note-lint: a storefront change says why it has no public note 
   });
 
   const NOTE =
-    "Сайт: Витрина врача\nУ курсов без документа больше нет упоминаний сертификата.\npublic-shot: public-course-after.png";
+    "Сайт: Витрина врача\nЗаголовок: Курсы без документа\nУ курсов без документа больше нет упоминаний сертификата.\npublic-shot: public-course-after.png";
 
   function run(
     section: string | null,
@@ -223,6 +223,15 @@ describe("product-note-lint: a storefront change says why it has no public note 
       ".github/ui-evidence/300/public-course-after.png",
     ]);
     expect(code).toBe(0);
+  });
+
+  it("4938 red: a note without a headline → the refusal shows the form", () => {
+    const { code, stderr } = run(NOTE.replace(/Заголовок:.*\n/, ""), [
+      PAGE,
+      ".github/ui-evidence/300/public-course-after.png",
+    ]);
+    expect(code).toBe(1);
+    expect(stderr).toContain("`Заголовок: <");
   });
 
   it("red: a missing Product note does not hide the Public-note refusal", () => {

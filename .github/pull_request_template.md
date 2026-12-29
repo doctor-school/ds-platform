@@ -30,11 +30,17 @@ changes nothing a storefront user sees or receives (`apps/doctor`, `apps/portal`
 `product-note` guard refuses a bare `none`: write the note, or
 `none — <why users will not notice this or need not be told>`.
 
-The note is exactly three parts:
+The note is exactly four parts:
 
 Сайт: Академия | Витрина врача | оба
+Заголовок: <what changed, up to 80 characters, the bold first line of the post>
 1–3 short sentences to the user, «вы»: what changed for you and where to find it.
 public-shot: public-<slug>-after.png [public-<slug>-before.png]
+
+Each note becomes one post of its own. The line that says on which site it works is
+added from `Сайт:`; do not write it. Neither «Обновление платформы» nor «Витрина
+врача» may stand in the headline or the text. Read the post as the channel will show
+it: `pnpm public-note:preview <PR>`.
 
 The named shots live in `.github/ui-evidence/<PR>/` (the `product-note` guard checks
 the shape and the shots). A real note merges only with a head-pinned Mode (a) review

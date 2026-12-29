@@ -27,6 +27,14 @@ const NONE_RE = /^none[.!]?$/i;
 /** `none — <reason>` (#4802): still no note; the reason may run over lines. */
 const NONE_REASON_RE = /^none[ \t]*[-–—]\s*([\s\S]*)$/i;
 const SITE_RE = /^Сайт:\s*(Академия|Витрина врача|оба)$/;
+const HEADLINE_RE = /^Заголовок:\s*(.*)$/;
+/** The headline is one bold line of the post; a longer one is a sentence of the text. */
+const HEADLINE_MAX = 80;
+/** Internal names a reader of the channel does not know (#4938), in any case form. */
+const INTERNAL_NAMES = [
+  ["Обновление платформы", /обновлени[а-яё]*\s+платформы/i],
+  ["Витрина врача", /витрин[а-яё]*\s+врача/i],
+];
 const SHOT_LINE_RE = /^public-shot:\s*(.*)$/i;
 const SHOT_NAME_RE = /^public-[a-z0-9]+(?:-[a-z0-9]+)*-(after|before)\.png$/;
 const PASS_LINE_RE =
@@ -79,8 +87,8 @@ function sentenceCount(text) {
 /**
  * Parse the section (§5.1). `absent` — no heading, treated as `none` (PRs opened
  * before the template carried the section); `none` (with the `reason` text of
- * `none — <reason>`, when there is one); `note` — the three-part
- * shape; `invalid` with the reason otherwise.
+ * `none — <reason>`, when there is one); `note` — the four-part
+ * shape, with its `headline` and `copy` (the sentences on one line); `invalid` with the reason otherwise.
  */
 export function parsePublicNote(body) {
   const section = publicNoteSection(body);
@@ -105,8 +113,17 @@ export function parsePublicNote(body) {
     return invalid(
       "the first line must be `Сайт: Академия | Витрина врача | оба`",
     );
+  const headline = HEADLINE_RE.exec(lines[1] ?? "")?.[1].trim() ?? "";
+  if (!headline || /^<.*>$/.test(headline))
+    return invalid(
+      `the second line must be \`Заголовок: <what changed, up to ${HEADLINE_MAX} characters>\`, the bold first line of the post, for example \`Заголовок: Очно или онлайн — видно сразу\``,
+    );
+  if (headline.length > HEADLINE_MAX)
+    return invalid(
+      `the headline has ${headline.length} characters, the limit is ${HEADLINE_MAX}`,
+    );
   const shotLine = SHOT_LINE_RE.exec(lines[lines.length - 1]);
-  if (!shotLine || lines.length < 3)
+  if (!shotLine)
     return invalid(
       "the last line must be `public-shot: public-<slug>-after.png [public-<slug>-before.png]`, after 1–3 sentences of text",
     );
@@ -122,15 +139,32 @@ export function parsePublicNote(body) {
     return invalid(
       "`public-shot:` names exactly one -after.png and at most one -before.png",
     );
-  const textLines = lines.slice(1, -1);
-  if (textLines.some((l) => SITE_RE.test(l) || SHOT_LINE_RE.test(l)))
-    return invalid("`Сайт:` and `public-shot:` each appear once");
-  const sentences = sentenceCount(textLines.join(" "));
+  const textLines = lines.slice(2, -1);
+  if (
+    textLines.some((l) =>
+      [SITE_RE, HEADLINE_RE, SHOT_LINE_RE].some((re) => re.test(l)),
+    )
+  )
+    return invalid("`Сайт:`, `Заголовок:` and `public-shot:` each appear once");
+  const copy = textLines.join(" ");
+  for (const [name, re] of INTERNAL_NAMES)
+    if (re.test(headline) || re.test(copy))
+      return invalid(
+        `«${name}» is an internal name and never stands in a post — name the change itself; the site line is added to the post from \`Сайт:\``,
+      );
+  const sentences = sentenceCount(copy);
   if (sentences < 1 || sentences > 3)
     return invalid(
       `the text must be 1–3 short sentences to the user (found ${sentences})`,
     );
-  return { kind: "note", site: site[1], text: section, shots };
+  return {
+    kind: "note",
+    site: site[1],
+    headline,
+    copy,
+    text: section,
+    shots,
+  };
 }
 
 /** Repository path of a named shot for PR `prNumber`. */

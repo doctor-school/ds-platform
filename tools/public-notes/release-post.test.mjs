@@ -4,18 +4,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { computePublicNoteDigest } from "../ci/public-note.mjs";
+import { TelegramError } from "../team-chat/clients.mjs";
 import { FakeTelegram } from "../team-chat/fakes.mjs";
-import { TEXT_LIMIT, visibleLength } from "../team-chat/telegram-send.mjs";
+import { TEXT_LIMIT, planSend } from "../team-chat/telegram-send.mjs";
 import {
-  HEADING,
   breakGlassVerdict,
   breakGlassViaGh,
   collectItems,
-  composeMessages,
+  composePosts,
   heldNotice,
   parseArgs,
-  planPost,
   runReleasePost,
+  unsentNotice,
 } from "./release-post.mjs";
 
 const SHA = "a".repeat(40);
@@ -28,7 +28,7 @@ const config = {
 const bodyWith = (note) =>
   `## Summary\n\nSynthetic change.\n\n## Public note (RU)\n\n${note}\n\n## Product note (RU)\n\nnone\n`;
 const noteFor = (site, slug, text, before = false) =>
-  `Сайт: ${site}\n${text}\npublic-shot: public-${slug}-after.png${before ? ` public-${slug}-before.png` : ""}`;
+  `Сайт: ${site}\nЗаголовок: Новое: ${slug}\n${text}\npublic-shot: public-${slug}-after.png${before ? ` public-${slug}-before.png` : ""}`;
 
 /** A synthetic released PR: body, heads, shots and a matching Mode (a) review. */
 function makePr(n, note, { pass = true, reviewHead, shots } = {}) {
@@ -94,8 +94,14 @@ function deps(prs, overrides = {}) {
   };
 }
 
-function runner(prs, { env = {}, overrides = {}, ...opts } = {}) {
+function runner(
+  prs,
+  { env = {}, overrides = {}, channel = config, failAt = {}, ...opts } = {},
+) {
   const telegram = new FakeTelegram();
+  // Set before the run starts: its first call may come synchronously.
+  for (const [method, err] of Object.entries(failAt))
+    telegram.failAt.set(method, err);
   const notices = [];
   const summaries = [];
   const logs = [];
@@ -106,7 +112,7 @@ function runner(prs, { env = {}, overrides = {}, ...opts } = {}) {
     deps: {
       ...d,
       telegram,
-      config,
+      config: channel,
       postNotice: async (text) => notices.push(text),
       writeSummary: (md) => summaries.push(md),
       log: (line) => logs.push(line),
@@ -145,79 +151,76 @@ test("parseArgs reads sha, prs, dry-run and the break-glass deployment id", () =
 
 // --- composition -------------------------------------------------------------
 
-const item = (pr, site, text, photos = []) => ({ pr, site, text, photos });
+const item = (pr, site, headline, text, photos = []) => ({
+  pr,
+  site,
+  headline,
+  text,
+  photos,
+});
+const FORBIDDEN = /обновлени[а-яё]* платформы|витрин[а-яё]* врача/i;
 
-test("one post: the heading, items grouped by site, «оба» under both, photos once and before→after", () => {
-  const { messages, tooLong } = composeMessages([
-    item(1, "Витрина врача", "Курс стал короче.", [
-      { name: "public-a-before.png", path: "/s/1-before" },
-      { name: "public-a-after.png", path: "/s/1-after" },
+test("4938: one post per note, in the given order, each with its own headline and shots", () => {
+  const { posts, tooLong } = composePosts([
+    item(2, "Витрина врача", "Отзывы о курсах", "Курс можно оценить.", [
+      { name: "public-a-before.png", path: "/s/2-before" },
+      { name: "public-a-after.png", path: "/s/2-after" },
     ]),
-    item(2, "оба", "Вход стал быстрее.", [
-      { name: "public-b-after.png", path: "/s/2-after" },
-    ]),
-    item(3, "Академия", "Каталог <новый> & удобный.", [
-      { name: "public-c-after.png", path: "/s/3-after" },
+    item(1, "Академия", "Каталог <новый>", "Поиск & фильтры рядом.", [
+      { name: "public-c-after.png", path: "/s/1-after" },
     ]),
   ]);
   assert.deepEqual(tooLong, []);
-  assert.equal(messages.length, 1);
-  const [m] = messages;
+  assert.deepEqual(posts, [
+    {
+      pr: 2,
+      html: "<b>Отзывы о курсах</b>\n\nКурс можно оценить.\n\nРаботает на сайте для врачей.",
+      photos: ["/s/2-before", "/s/2-after"],
+    },
+    {
+      pr: 1,
+      html: "<b>Каталог &lt;новый&gt;</b>\n\nПоиск &amp; фильтры рядом.\n\nРаботает в Академии.",
+      photos: ["/s/1-after"],
+    },
+  ]);
+  assert.deepEqual(
+    posts.map((p) => planSend(p).map((s) => [s.method, Boolean(s.caption)])),
+    [[["sendMediaGroup", true]], [["sendPhoto", true]]],
+  );
+});
+
+test("4938: a note for both sites has its text exactly once and the closing line for both", () => {
+  const text = "На карточках событий появилась метка.";
+  const { posts } = composePosts([item(1, "оба", "Очно или онлайн", text)]);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].html.split(text).length - 1, 1);
   assert.equal(
-    m.html,
-    `<b>${HEADING}</b>\n\n<b>Академия</b>\n• Вход стал быстрее.\n• Каталог &lt;новый&gt; &amp; удобный.\n\n<b>Витрина врача</b>\n• Курс стал короче.\n• Вход стал быстрее.`,
-  );
-  assert.deepEqual(m.photos, [
-    "/s/2-after",
-    "/s/3-after",
-    "/s/1-before",
-    "/s/1-after",
-  ]);
-  // 4 photos, text under the caption limit → one media group with the caption.
-  assert.deepEqual(
-    planPost(messages).map((s) => [s.method, Boolean(s.caption)]),
-    [["sendMediaGroup", true]],
+    posts[0].html,
+    `<b>Очно или онлайн</b>\n\n${text}\n\nРаботает и в Академии, и на сайте для врачей.`,
   );
 });
 
-test("a post over the text limit splits at item boundaries, nothing truncated or dropped", () => {
-  const long = "Очень длинное пояснение. ".repeat(40).trim(); // ~1000 chars
-  const items = Array.from({ length: 9 }, (_, i) =>
-    item(i + 1, i < 5 ? "Академия" : "Витрина врача", `${i + 1}: ${long}`, [
-      { name: `public-x${i}-after.png`, path: `/s/${i}` },
-    ]),
-  );
-  const { messages, tooLong } = composeMessages(items);
-  assert.deepEqual(tooLong, []);
-  assert.ok(messages.length > 1);
-  for (const m of messages) assert.ok(visibleLength(m.html) <= TEXT_LIMIT);
-  const all = messages.map((m) => m.html).join("\n");
-  for (let i = 1; i <= 9; i += 1) assert.ok(all.includes(`• ${i}: ${long}`));
-  assert.ok(messages[0].html.startsWith(`<b>${HEADING}</b>`));
-  // A continuation re-opens its site, so every item still sits under its site.
-  for (const m of messages.slice(1))
-    assert.match(m.html, /^<b>(Академия|Витрина врача)<\/b>\n• /);
-  // Each photo rides with the message carrying its item, once.
-  assert.deepEqual(
-    messages.flatMap((m) => m.photos),
-    items.map((it) => it.photos[0].path),
-  );
-  // Long text → each message's text goes first, its photos follow.
-  assert.equal(planPost(messages)[0].method, "sendMessage");
+test("4938: neither internal name stands in a composed post, whatever the site", () => {
+  for (const site of ["Академия", "Витрина врача", "оба"]) {
+    const { posts } = composePosts([item(1, site, "Новое", "Текст.")]);
+    assert.doesNotMatch(posts[0].html, FORBIDDEN);
+  }
 });
 
-test("an item that cannot fit one message alone is held back, the rest still compose", () => {
-  const { messages, tooLong } = composeMessages([
-    item(1, "Академия", "x".repeat(TEXT_LIMIT)),
-    item(2, "Академия", "Короткий пункт."),
+test("a note that cannot fit one message is held back, the rest still compose", () => {
+  const { posts, tooLong } = composePosts([
+    item(1, "Академия", "Длинное", "x".repeat(TEXT_LIMIT)),
+    item(2, "Академия", "Короткое", "Короткий пункт."),
   ]);
   assert.deepEqual(
     tooLong.map((t) => t.pr),
     [1],
   );
   assert.match(tooLong[0].reason, /4096/);
-  assert.equal(messages.length, 1);
-  assert.match(messages[0].html, /Короткий пункт/);
+  assert.deepEqual(
+    posts.map((p) => p.pr),
+    [2],
+  );
 });
 
 // --- the composer check (§5.2) ---------------------------------------------
@@ -236,6 +239,7 @@ test("collectItems publishes a note whose PASS line matches the body now and the
     {
       pr: 10,
       site: "Академия",
+      headline: "Новое: cat",
       text: "Каталог открыт.",
       photos: [
         {
@@ -265,7 +269,7 @@ test("one bad note drops only its own item, with the reason", () => {
   });
   const malformed = makePr(
     23,
-    "Сайт: Луна\nТекст.\npublic-shot: public-m-after.png",
+    "Сайт: Луна\nЗаголовок: Новое\nТекст.\npublic-shot: public-m-after.png",
   );
   const missing = makePr(24, noteFor("Академия", "ms", "Без снимка."));
   missing.files.clear();
@@ -301,6 +305,27 @@ test("one bad note drops only its own item, with the reason", () => {
   assert.doesNotMatch(why[24], /PR head/);
   assert.match(why[25], /not merged/);
   assert.match(why[26], /HTTP 502/);
+});
+
+test("4938: a note without a headline (a PR merged before the rule) is held back and named, never posted", async () => {
+  const old = makePr(
+    27,
+    "Сайт: оба\nТекст без заголовка.\npublic-shot: public-o-after.png",
+  );
+  // Reviewed under the old shape: its PASS line does not make it publishable.
+  const good = makePr(28, noteFor("Академия", "ok", "Всё хорошо."));
+  const r = runner([old, good]);
+  const res = await r.run;
+  assert.equal(res.status, "posted");
+  assert.deepEqual(res.items, [28]);
+  assert.equal(r.notices.length, 1);
+  assert.match(r.notices[0], /#27 — .*Заголовок: /);
+  assert.doesNotMatch(r.notices[0], /Текст без заголовка/);
+  assert.match(r.notices[0], /-f prs=27`/);
+  assert.equal(
+    r.telegram.calls.filter((c) => c.method === "sendPhoto").length,
+    1,
+  );
 });
 
 test("an outside account's review with a matching PASS line holds the item back", () => {
@@ -390,22 +415,36 @@ test("--dry-run with the switch on also sends nothing", async () => {
   assert.deepEqual(r.telegram.calls, []);
 });
 
-test("switch on: posts once into the public channel, forwards it into the team chat, reports held items to Mattermost", async () => {
-  const a = makePr(50, noteFor("Академия", "a", "Первый пункт.", true));
-  const b = makePr(51, noteFor("Витрина врача", "b", "Второй пункт."));
+test("4938: two notes give two posts, two shots and two forwards; held items go to Mattermost", async () => {
+  const a = makePr(51, noteFor("Витрина врача", "a", "Первый пункт."));
+  const b = makePr(50, noteFor("оба", "b", "Второй пункт."));
   const bad = makePr(52, noteFor("Академия", "c", "Отложен."), { pass: false });
+  // The release range lists #51 first: it merged first.
   const r = runner([a, b, bad]);
   const res = await r.run;
   assert.equal(res.status, "posted");
-  const methods = r.telegram.calls.map((c) => [c.method, c.params.chat_id]);
-  assert.deepEqual(methods, [
-    ["sendMediaGroup", "-1002"],
-    ["forwardMessages", "-1001"],
-  ]);
-  const fwd = r.telegram.calls[1].params;
-  assert.equal(fwd.from_chat_id, "-1002");
-  assert.deepEqual(fwd.message_ids, res.sent);
-  assert.equal(res.sent.length, 3);
+  assert.deepEqual(res.items, [51, 50]);
+  const { calls } = r.telegram;
+  assert.deepEqual(
+    calls.map((c) => [c.method, c.params.chat_id]),
+    [
+      ["sendPhoto", "-1002"],
+      ["forwardMessages", "-1001"],
+      ["sendPhoto", "-1002"],
+      ["forwardMessages", "-1001"],
+    ],
+  );
+  assert.match(calls[0].params.photo.path, /51-public-a-after/);
+  assert.match(calls[2].params.photo.path, /50-public-b-after/);
+  assert.match(calls[0].params.caption, /^<b>Новое: a<\/b>/);
+  assert.match(calls[2].params.caption, /^<b>Новое: b<\/b>/);
+  for (const c of [calls[0], calls[2]])
+    assert.doesNotMatch(c.params.caption, FORBIDDEN);
+  assert.equal(calls[1].params.from_chat_id, "-1002");
+  assert.deepEqual(
+    [...calls[1].params.message_ids, ...calls[3].params.message_ids],
+    res.sent,
+  );
   assert.equal(r.notices.length, 1);
   assert.match(r.notices[0], /#52/);
   assert.match(r.notices[0], /no Mode \(a\) review/);
@@ -441,12 +480,54 @@ test("--prs re-posts only the named items of the release", async () => {
   assert.ok(r.logs.some((l) => /#999/.test(l) && /not in the release/.test(l)));
 });
 
-test("a Telegram failure is reported, never thrown; what reached the channel is still forwarded", async () => {
-  const a = makePr(80, noteFor("Академия", "a", "x ".repeat(600).trim() + "."));
-  const r = runner([a]);
-  const err = new Error("telegram sendPhoto: 400 Bad Request");
-  err.status = 400;
-  r.telegram.failAt.set("sendPhoto", err);
+test("4938: a first send without an answer is not repeated, does not stop the second, and is reported", async () => {
+  const a = makePr(80, noteFor("Академия", "a", "Первый."));
+  const b = makePr(81, noteFor("оба", "b", "Второй."));
+  const r = runner([a, b], {
+    failAt: {
+      sendPhoto: new TelegramError("sendPhoto", 0, "no answer (TimeoutError)"),
+    },
+  });
+  const res = await r.run;
+  assert.equal(res.status, "failed");
+  assert.match(res.error, /#80/);
+  assert.doesNotMatch(res.error, /#81/);
+  assert.deepEqual(
+    r.telegram.calls.map((c) => c.method),
+    ["sendPhoto", "sendPhoto", "forwardMessages"],
+  );
+  assert.match(r.telegram.calls[1].params.caption, /Второй\./);
+  assert.equal(r.notices.length, 1);
+  assert.match(r.notices[0], /#80 — .*мог дойти/);
+  assert.match(
+    r.notices[0],
+    new RegExp(
+      `gh workflow run release-public-post\\.yml -f sha=${SHA} -f prs=80\``,
+    ),
+  );
+  assert.doesNotMatch(r.notices[0], /81|Первый\./);
+  assert.match(
+    r.summaries.join("\n"),
+    /#### Not posted or not forwarded[\s\S]*#80/,
+  );
+});
+
+test("4938: a refused post is named as not in the channel, with its command", async () => {
+  const a = makePr(82, noteFor("Академия", "a", "Первый."));
+  const r = runner([a], {
+    failAt: { sendPhoto: new TelegramError("sendPhoto", 400, "Bad Request") },
+  });
+  assert.equal((await r.run).status, "failed");
+  assert.match(r.notices[0], /#82 — .*400/);
+  assert.doesNotMatch(r.notices[0], /мог дойти/);
+  assert.match(r.notices[0], /-f prs=82`/);
+});
+
+test("a post that reached the channel in part is forwarded as far as it went and its message ids are named", async () => {
+  const a = makePr(83, noteFor("Академия", "a", "x ".repeat(600).trim() + "."));
+  const r = runner([a], {
+    failAt: { sendPhoto: new TelegramError("sendPhoto", 400, "Bad Request") },
+  });
   const res = await r.run;
   assert.equal(res.status, "failed");
   assert.match(res.error, /sendPhoto/);
@@ -454,27 +535,69 @@ test("a Telegram failure is reported, never thrown; what reached the channel is 
     r.telegram.calls.map((c) => c.method),
     ["sendMessage", "sendPhoto", "forwardMessages"],
   );
-  assert.equal(r.telegram.calls[2].params.message_ids.length, 1);
+  assert.deepEqual(r.telegram.calls[2].params.message_ids, res.sent);
+  assert.match(r.notices[0], new RegExp(`#83 — .*частично.*${res.sent[0]}`));
 });
 
-test("a missing PUBLIC_CHANNEL_ID with the switch on fails green, nothing sent", async () => {
-  const a = makePr(81, noteFor("Академия", "a", "Пункт."));
+test("4938: a failed forward is reported without a command that would post twice", async () => {
+  const a = makePr(84, noteFor("Академия", "a", "Первый."));
+  const b = makePr(85, noteFor("Академия", "b", "Второй."));
+  const r = runner([a, b], {
+    failAt: {
+      forwardMessages: new TelegramError(
+        "forwardMessages",
+        0,
+        "no answer (TimeoutError)",
+      ),
+    },
+  });
+  const res = await r.run;
+  assert.equal(res.status, "failed");
+  assert.equal(res.sent.length, 2);
+  assert.equal(res.forwarded.length, 1);
+  assert.match(r.notices[0], /#84 — .*чат команды/);
+  assert.doesNotMatch(r.notices[0], /gh workflow run|#85/);
+});
+
+test("4938: Mattermost down as well: still green, and the log names the PR", async () => {
+  const a = makePr(86, noteFor("Академия", "a", "Первый."));
   const telegram = new FakeTelegram();
+  telegram.failAt.set("sendPhoto", new TelegramError("sendPhoto", 0, "x"));
+  const logs = [];
   const res = await runReleasePost({
     sha: SHA,
     env: { PUBLIC_POSTS_ENABLED: "true" },
     deps: {
       ...deps([a]).deps,
       telegram,
-      config: { ...config, publicChannelId: "" },
-      postNotice: async () => {},
+      config,
+      postNotice: async () => {
+        throw new Error("Mattermost 500");
+      },
       writeSummary: () => {},
-      log: () => {},
+      log: (l) => logs.push(l),
     },
   });
   assert.equal(res.status, "failed");
+  assert.ok(logs.some((l) => /#86/.test(l) && /not posted/.test(l)));
+  assert.ok(logs.some((l) => /did not reach Mattermost/.test(l)));
+});
+
+test("a missing PUBLIC_CHANNEL_ID with the switch on fails green, nothing sent, every post reported", async () => {
+  const a = makePr(87, noteFor("Академия", "a", "Пункт."));
+  const b = makePr(88, noteFor("Академия", "b", "Пункт."));
+  const r = runner([a, b], {
+    channel: { ...config, publicChannelId: "" },
+  });
+  const res = await r.run;
+  assert.equal(res.status, "failed");
   assert.match(res.error, /PUBLIC_CHANNEL_ID/);
-  assert.deepEqual(telegram.calls, []);
+  assert.deepEqual(r.telegram.calls, []);
+  assert.match(r.notices[0], /#87[\s\S]*prs=87[\s\S]*#88[\s\S]*prs=88/);
+});
+
+test("unsentNotice is empty when every post went out and was forwarded", () => {
+  assert.equal(unsentNotice({ sha: SHA, unsent: [], notForwarded: [] }), null);
 });
 
 test("heldNotice names PR numbers and reasons only", () => {

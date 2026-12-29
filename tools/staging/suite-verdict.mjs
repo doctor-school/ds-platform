@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+/**
+ * The one verdict of a stage suite that ran in parts (#5178).
+ *
+ *   PART_<NAME>=<job result> REPORT_<NAME>=<job output> [REFUSED_<NAME>=<reason>] …
+ *   node tools/staging/suite-verdict.mjs --out <file> [--expect-sha <sha>] [--grep <re>]
+ *
+ * Green only when EVERY part of `suite-parts.mjs` ran, on one commit, and passed. A part
+ * that is missing, cancelled, out of time or without a report makes the whole red and is
+ * named. The key journeys (§6.7) are judged over the reports of all parts together, so a
+ * citation of another part never reads as missing.
+ *
+ * Writes `{ ok, description, block, tally }` to `--out` and prints the block; the exit is
+ * 0 whenever it was written. The workflow posts it: `description` is the `stage-suite`
+ * status, `block` and `tally` the comment on a PR.
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+
+import { isMain } from "../deploy/lib/is-main.mjs";
+import {
+  compactTally,
+  KEY_JOURNEYS_PATH,
+  grepSelection,
+  keyJourneyTests,
+  keyJourneyVerdict,
+  renderVerdictBlock,
+  reportTally,
+  suiteStatusDescription,
+  summarizeReport,
+} from "./e2e-stage.mjs";
+import { decodePartResult, PART_NAMES, SPLIT_LEGS } from "./suite-parts.mjs";
+
+const NOT_RUN = "not run";
+
+/** Why a part gives no verdict, or null when it gave one. */
+function partProblem({ result, data, refused }, sha) {
+  if (refused) return refused;
+  if (result === undefined || result === "" || result === "skipped") return NOT_RUN;
+  if (result === "cancelled") return "cancelled";
+  if (data?.refusal) return "refused";
+  if (!data || !Array.isArray(data.legs) || data.legs.length === 0) return "no report";
+  if (sha !== undefined && data.sha !== sha) return "another commit";
+  const green = [...data.legs, ...(data.live ?? [])].every((leg) => leg.ok === true);
+  return green && result !== "success" ? `job ${result}` : null;
+}
+
+/**
+ * @param {{ parts: Record<string, { result?: string, data?: object, refused?: string }>,
+ *   citations?: object[], sha?: string, grep?: string }} input
+ *   `sha`: the commit every part must have run on; `citations` only for the release check.
+ */
+export function mergeParts({ parts, citations, sha, grep }) {
+  const seen = PART_NAMES.map((name) => ({ name, ...(parts[name] ?? {}) }));
+  const expected = sha ?? seen.find((p) => p.data?.sha)?.data.sha;
+  const problems = seen.flatMap((p) => {
+    const why = partProblem(p, expected);
+    return why === null ? [] : [{ name: p.name, why, refusal: p.data?.refusal }];
+  });
+  const ran = seen.filter((p) => Array.isArray(p.data?.legs));
+
+  // One report per leg: a split leg has its tests in several parts.
+  const reports = new Map();
+  for (const { data } of ran)
+    for (const [leg, report] of Object.entries(data.reports ?? {})) {
+      const suites = [...(reports.get(leg)?.suites ?? []), ...(report?.suites ?? [])];
+      reports.set(leg, { suites });
+    }
+
+  const tag = (name, part) => (SPLIT_LEGS[name] ? `${name} [${part}]` : name);
+  const legs = ran.flatMap((p) => p.data.legs.map((leg) => ({ ...leg, name: tag(leg.name, p.name) })));
+  const live = ran.flatMap((p) =>
+    (p.data.live ?? []).map((leg) => ({ ...leg, name: tag(leg.name, p.name) })),
+  );
+  legs.push(...problems.map(({ name, why }) => ({ name: `part ${name} (${why})`, ok: false })));
+
+  const union = (key) => [...new Set(ran.flatMap((p) => p.data.verdict?.[key] ?? []))];
+  const verdict = {
+    parts: problems.map(({ name, why }) => `${name} (${why})`),
+    died: union("died"),
+    exited: union("exited"),
+    axeBlocking: union("axeBlocking"),
+    keyJourneyRows: [],
+    suiteExited: ran.some((p) => p.data.verdict?.suiteExited === true),
+    providers: ran.flatMap((p) => p.data.verdict?.providers ?? []),
+  };
+  let journeyFailures = [];
+  if (citations !== undefined) {
+    const required = keyJourneyVerdict(citations, reports);
+    legs.push(required);
+    verdict.keyJourneyRows = required.rows;
+    journeyFailures = required.failures;
+  }
+  const summary = summarizeReport(reports.get("suite"));
+  if (grep) legs.push(grepSelection({ grep, summary, live }));
+
+  const liveNames = [...reports.keys()].filter((leg) => leg !== "suite");
+  const first = ran[0]?.data;
+  const tally = { passed: 0, failed: 0, flaky: 0, skipped: 0, failing: [] };
+  for (const [leg, report] of reports) {
+    const one = reportTally(report);
+    for (const key of ["passed", "failed", "flaky", "skipped"]) tally[key] += one[key];
+    tally.failing.push(...one.failing.map((title) => `${leg}: ${title}`));
+  }
+  const notRun = [
+    ...new Map(ran.flatMap((p) => p.data.notRun ?? []).map((t) => [t.title, t])).values(),
+  ];
+  return {
+    ok: problems.length === 0 && [...legs, ...live].every((leg) => leg.ok === true),
+    description: suiteStatusDescription({
+      suite: reports.get("suite"),
+      live: liveNames.map((name) => ({ name, report: reports.get(name) })),
+      verdict,
+    }),
+    block: renderVerdictBlock({
+      slot: first?.slot ?? "?",
+      healthUrl: first?.healthUrl ?? "?",
+      sha: expected,
+      summary,
+      legs,
+      live,
+      axeNote: first?.axeNote ?? "?",
+      reportDir: "one per part",
+      preflightReason: problems.find((p) => p.refusal)?.refusal,
+      notRun,
+    }),
+    tally: ran.length > 0 ? compactTally(tally) : undefined,
+    journeyFailures,
+  };
+}
+
+/** The parts as the workflow hands them over; one variable per part and kind. */
+export function partsFromEnv(env) {
+  return Object.fromEntries(
+    PART_NAMES.map((name) => {
+      const key = name.toUpperCase();
+      return [
+        name,
+        {
+          result: env[`PART_${key}`],
+          data: decodePartResult(env[`REPORT_${key}`]),
+          refused: env[`REFUSED_${key}`] || undefined,
+        },
+      ];
+    }),
+  );
+}
+
+function main() {
+  const { values } = parseArgs({
+    options: {
+      out: { type: "string" },
+      "expect-sha": { type: "string" },
+      grep: { type: "string" },
+    },
+  });
+  if (!values.out) throw new Error("usage: suite-verdict.mjs --out <file> [--expect-sha <sha>] [--grep <re>]");
+  const sha = values["expect-sha"];
+  const merged = mergeParts({
+    parts: partsFromEnv(process.env),
+    citations: sha ? keyJourneyTests(JSON.parse(readFileSync(KEY_JOURNEYS_PATH, "utf8"))) : undefined,
+    sha,
+    grep: values.grep || undefined,
+  });
+  for (const failure of merged.journeyFailures) console.log(`key journey FAIL: ${failure}`);
+  console.log(merged.block);
+  console.log(merged.description);
+  writeFileSync(values.out, JSON.stringify(merged));
+}
+
+if (isMain(import.meta.url)) main();

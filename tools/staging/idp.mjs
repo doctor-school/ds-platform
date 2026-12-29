@@ -194,6 +194,50 @@ export const GOLDEN_IDP_ACCOUNTS = Object.freeze([
     subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W5",
     passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
   }),
+  Object.freeze({
+    key: "doctorVerifiedW6",
+    username: "golden.doctor.verified.w6@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W6",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
+  Object.freeze({
+    key: "doctorVerifiedW7",
+    username: "golden.doctor.verified.w7@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W7",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
+  Object.freeze({
+    key: "doctorVerifiedW8",
+    username: "golden.doctor.verified.w8@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W8",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
+  Object.freeze({
+    key: "doctorVerifiedW9",
+    username: "golden.doctor.verified.w9@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W9",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
 ]);
 
 /**
@@ -216,6 +260,10 @@ export const GOLDEN_RECREATE_KEYS = Object.freeze([
   "doctorVerifiedW3",
   "doctorVerifiedW4",
   "doctorVerifiedW5",
+  "doctorVerifiedW6",
+  "doctorVerifiedW7",
+  "doctorVerifiedW8",
+  "doctorVerifiedW9",
 ]);
 
 /** Root-only (0600), tool-owned: what the converge last set as each account's password. */

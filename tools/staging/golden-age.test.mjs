@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { parse } from "yaml";
+
+import { PART_LIMIT_MINUTES, PART_QUEUE_MINUTES } from "./suite-parts.mjs";
 import {
   GOLDEN_AGE_LIMIT_MS,
+  GOLDEN_START_LIMIT_MS,
   goldenAgeVerdict,
   refusalMessage,
   repeatCommand,
@@ -35,12 +40,12 @@ const verdict = (text, now = at(HOUR)) =>
 
 describe("5168: the age of the golden data", () => {
   it("is fresh up to the limit, counted from the start of the box's seed step", () => {
-    assert.equal(GOLDEN_AGE_LIMIT_MS, 2 * HOUR);
     for (const age of [0, 45 * 60_000, GOLDEN_AGE_LIMIT_MS])
       assert.deepEqual(verdict(status(), at(age)), {
         ok: true,
         ageMs: age,
         seededAt: SEEDED,
+        startBy: (Date.parse(SEEDED) + GOLDEN_START_LIMIT_MS) / 1000,
       });
   });
 
@@ -49,14 +54,26 @@ describe("5168: the age of the golden data", () => {
     assert.equal(ok, false);
     assert.equal(
       reason,
-      `the golden data are 5 h 53 min old (seeded ${SEEDED}), over the limit of 2 h 0 min`,
+      `the golden data are 5 h 53 min old (seeded ${SEEDED}), over the limit of 2 h 30 min`,
     );
     assert.equal(verdict(status(), at(GOLDEN_AGE_LIMIT_MS + 1000)).ok, false);
   });
 
-  it("the limit and the longest suite end before a live room leaves the listing", () => {
-    // still-to-come.ts AIR_WINDOW_MS, volume.ts LIVE_OFFSETS_MIN, stage.yml suite timeout-minutes.
-    assert.ok(GOLDEN_AGE_LIMIT_MS + 120 * 60_000 < 6 * HOUR - 45 * 60_000);
+  it("5178: a part that starts as late as allowed ends before a live room leaves the listing", () => {
+    // still-to-come.ts AIR_WINDOW_MS, volume.ts LIVE_OFFSETS_MIN.
+    const window = 6 * HOUR - 45 * 60_000;
+    const { jobs } = parse(
+      readFileSync(new URL("../../.github/workflows/stage.yml", import.meta.url), "utf8"),
+    );
+    const parts = Object.entries(jobs).filter(([name]) => name.startsWith("suite-"));
+    assert.ok(parts.length > 1);
+    for (const [name, job] of parts) {
+      assert.equal(job["timeout-minutes"], PART_LIMIT_MINUTES, name);
+      assert.ok(GOLDEN_START_LIMIT_MS + job["timeout-minutes"] * 60_000 <= window, name);
+    }
+    // The one check leaves every part the longest wait for a machine that was seen (80 min).
+    assert.equal(GOLDEN_AGE_LIMIT_MS + PART_QUEUE_MINUTES * 60_000, GOLDEN_START_LIMIT_MS);
+    assert.ok(PART_QUEUE_MINUTES > 80 && GOLDEN_AGE_LIMIT_MS > HOUR);
   });
 
   for (const [what, text, now] of [

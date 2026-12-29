@@ -381,6 +381,8 @@ describe("parseE2eArgs", () => {
       verdictFile: undefined,
       slotSha: undefined,
       boxObserve: true,
+      part: undefined,
+      partResult: undefined,
     });
   });
 
@@ -415,6 +417,8 @@ describe("parseE2eArgs", () => {
         verdictFile: "verdict.txt",
         slotSha: undefined,
         boxObserve: true,
+      part: undefined,
+      partResult: undefined,
       },
     );
   });

@@ -5,6 +5,8 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { parse } from "yaml";
+
 import {
   ACTIONS_RUN_HOLD_MS,
   HOLD_REFUSED_EXIT,
@@ -24,6 +26,7 @@ import {
   slotHoldDecision,
   takeHoldScript,
 } from "./slot-hold.mjs";
+import { PART_NAMES, PART_QUEUE_MINUTES } from "./suite-parts.mjs";
 
 const T0 = Date.parse("2026-11-19T09:00:00Z");
 const ME = operatorHolder({ user: "anton", host: "ws-1", pid: 4242 });
@@ -84,7 +87,10 @@ const job = (name, status = "completed", conclusion = "success", startedAt = "20
 });
 // The PR-slot jobs of stage.yml are listed as skipped in every Main candidate run.
 const SLOT_JOB = job("slot-gate", "completed", "skipped");
-const SUITE_RUNS = [SLOT_JOB, job("converge"), job("suite", "in_progress", "")];
+/** The parts of the suite: all in one state, but for the ones named in `over`. */
+const parts = (state, over = {}) =>
+  PART_NAMES.map((name) => job(`suite-${name}`, ...(over[name] ?? state)));
+const SUITE_RUNS = [SLOT_JOB, job("converge"), ...parts(["in_progress", ""])];
 const run = (over) => ({
   databaseId: 44500619750,
   status: "in_progress",
@@ -109,9 +115,15 @@ test("5127: every moment of the stage part holds the slot, the ones between its 
     [job("converge", "pending", "")],
     [job("converge", "queued", "")],
     [SLOT_JOB, job("converge", "in_progress", "")],
-    // The suite job is not listed yet.
+    // No part is listed yet.
     [SLOT_JOB, job("converge")],
-    [SLOT_JOB, job("converge"), job("suite", "queued", "")],
+    [SLOT_JOB, job("converge"), ...parts(["queued", ""])],
+    // 5178: until the LAST part ends, whichever that is and however the others ended.
+    ...PART_NAMES.map((last) => [
+      job("converge"),
+      ...parts(["completed", "failure"], { [last]: ["in_progress", ""] }),
+    ]),
+    [job("converge"), ...parts(["completed"]).slice(1)],
   ])
     assert.notEqual(actionsRunHold([run({ jobs })]), null, JSON.stringify(jobs));
 });
@@ -122,9 +134,9 @@ test("5127: a Main candidate run does not hold the slot before its stage part st
     [],
     [ci],
     [ci, { ...ci, name: "images / build (api)" }],
-    [ci, SLOT_JOB, job("converge"), job("suite")],
-    [ci, SLOT_JOB, job("converge"), job("suite", "completed", "failure")],
-    [ci, SLOT_JOB, job("converge", "completed", "failure"), job("suite", "completed", "skipped")],
+    [ci, SLOT_JOB, job("converge"), ...parts(["completed"])],
+    [ci, SLOT_JOB, job("converge"), ...parts(["completed", "failure"])],
+    [ci, SLOT_JOB, job("converge", "completed", "failure"), ...parts(["completed", "skipped"])],
     [ci, SLOT_JOB, job("converge", "completed", "cancelled")],
   ])
     assert.equal(actionsRunHold([run({ jobs })]), null, JSON.stringify(jobs));
@@ -156,7 +168,10 @@ test("5127: the stale bound counts from the stage part, not from a run that wait
   const hold = actionsRunHold([run({ createdAt: "2026-11-19T02:00:00Z" })]);
   assert.equal(at("2026-11-19T10:20:00Z", hold).action, "refuse");
   // A re-run of the failed suite: the converge is the first attempt's, a day old.
-  const rerun = [job("converge", "completed", "success", "2026-11-18T09:54:00Z"), job("suite", "in_progress", "")];
+  const rerun = [
+    job("converge", "completed", "success", "2026-11-18T09:54:00Z"),
+    ...parts(["completed", "success", "2026-11-18T10:10:00Z"], { doors: ["in_progress", ""] }),
+  ];
   assert.equal(at("2026-11-19T10:20:00Z", actionsRunHold([run({ jobs: rerun })])).action, "refuse");
 });
 
@@ -254,13 +269,16 @@ test("converge path: a live operator hold refuses the converge, naming the holde
   assert.match(stale.note, /went stale .*; the converge proceeds$/);
 });
 
-test("the Actions stale bound is the converge and suite job limits of stage.yml plus 15 min", () => {
-  const yml = readFileSync(new URL("../../.github/workflows/stage.yml", import.meta.url), "utf8");
-  const limit = (job) => {
-    const body = yml.split(new RegExp(`^  ${job}:$`, "m"))[1].split(/^ {2}[a-z-]+:$/m)[0];
-    return Number(body.match(/^ {4}timeout-minutes: (\d+)$/m)[1]);
-  };
-  assert.equal(ACTIONS_RUN_HOLD_MS, (limit("converge") + limit("suite") + 15) * 60 * 1000);
+test("the Actions stale bound is the job limits of stage.yml and the wait of a part, plus 15 min", () => {
+  const { jobs } = parse(
+    readFileSync(new URL("../../.github/workflows/stage.yml", import.meta.url), "utf8"),
+  );
+  const limit = (job) => jobs[job]["timeout-minutes"];
+  for (const name of PART_NAMES)
+    assert.equal(
+      ACTIONS_RUN_HOLD_MS,
+      (limit("converge") + PART_QUEUE_MINUTES + limit(`suite-${name}`) + 15) * 60 * 1000,
+    );
 });
 
 test("B1: a hold refusal has its own exit code, apart from e2e:stage's 1 and 2", () => {

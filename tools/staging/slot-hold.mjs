@@ -4,8 +4,8 @@
  *
  * The automatic side is already serialised by Actions itself: it is the stage part of a
  * Main candidate run (`main-candidate.yml` calls `stage.yml`, #5127), in the `stage-main`
- * concurrency group. Its converge job and its suite job hold the slot together from the
- * moment the converge is queued until the suite ends; the images before them and the CI
+ * concurrency group. Its converge job and the parts of its suite (#5178) hold the slot
+ * together from the moment the converge is queued until the last part ends; the images before them and the CI
  * beside them do not. That run is the holder; nothing on the box duplicates it.
  *
  * The operator side has no Actions run, so an operator run records its hold on the box
@@ -29,6 +29,7 @@
 import { randomBytes } from "node:crypto";
 
 import { CANDIDATE_WORKFLOW } from "../deploy/lib/registry.mjs";
+import { PART_LIMIT_MINUTES, PART_NAMES, PART_QUEUE_MINUTES } from "./suite-parts.mjs";
 
 /** The hold record on the stage box; `/var/lib/ds-platform` already holds the e2e reports. */
 export const SLOT_HOLD_DIR = "/var/lib/ds-platform/slot-holds";
@@ -44,11 +45,11 @@ export const OPERATOR_HOLD_MS = 2 * 60 * 60 * 1000;
 
 /**
  * The stale bound of a live stage part, from its newest job's start: its converge job's
- * `timeout-minutes: 55` plus its suite job's `timeout-minutes: 120`, plus 15 minutes
- * for runner queueing and the status jobs. GitHub ends a job at its limit, so a run
+ * `timeout-minutes: 55`, the wait of a suite part for a machine and its time limit, plus
+ * 15 minutes for the verdict job. GitHub ends a job at its limit, so a run
  * still reported live past this is GitHub's own wedge, not a converge.
  */
-export const ACTIONS_RUN_HOLD_MS = (55 + 120 + 15) * 60 * 1000;
+export const ACTIONS_RUN_HOLD_MS = (55 + PART_QUEUE_MINUTES + PART_LIMIT_MINUTES + 15) * 60 * 1000;
 
 /**
  * The exit of a run that does not get the slot (held, or the hold / `gh` unreadable):
@@ -156,8 +157,8 @@ const STAGE_PART = "stage / ";
 /**
  * When the live stage part of a Main candidate run started (ms), or `null` when the part
  * has not begun or is over. Between the converge and the suite no job of it runs and the
- * slot is still held, so the part ends with its suite, or with a converge that did not
- * succeed. The start is its newest job's: a re-run lists the converge of an earlier
+ * slot is still held, so it ends with the LAST part of its suite, or with a converge that
+ * did not succeed. The start is its newest job's: a re-run lists the converge of an earlier
  * attempt, and the run itself may have waited for hours. An unreadable one falls back to
  * the run's creation.
  */
@@ -165,10 +166,10 @@ function stagePartStart(run) {
   const part = (run.jobs ?? []).filter((j) => String(j?.name).startsWith(STAGE_PART));
   if (part.length === 0) return null;
   const job = (name) => part.find((j) => j.name === `${STAGE_PART}${name}`);
-  const suite = job("suite");
+  const suites = PART_NAMES.map((name) => job(`suite-${name}`));
   const converge = job("converge");
-  const over = suite
-    ? suite.status === "completed"
+  const over = suites.some(Boolean)
+    ? suites.every((suite) => suite?.status === "completed")
     : converge?.status === "completed" && converge.conclusion !== "success";
   if (over) return null;
   const starts = part.map((j) => Date.parse(j.startedAt)).filter((t) => !Number.isNaN(t));

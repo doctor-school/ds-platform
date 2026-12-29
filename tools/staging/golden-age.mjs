@@ -2,8 +2,10 @@
 // tools/staging/golden-age.mjs — Issue #5168.
 //
 // Refuses a stage suite over golden data that are too old. The dataset is written around
-// the instant of its seed (packages/db/src/seed/golden/now.ts), and a re-run of the suite
-// job alone (`gh run rerun <run> --failed`) does not seed again.
+// the instant of its seed (packages/db/src/seed/golden/now.ts), and a re-run of a part of
+// the suite alone (`gh run rerun <run> --failed`) does not seed again. The check is made
+// once for all parts; its outputs `start-by` (epoch seconds) and `repeat` let each part
+// refuse a start that is too late for the data (#5178).
 //
 //   ssh … "status stage-main <sha>" | node tools/staging/golden-age.mjs --sha <sha> --run <run id>
 //
@@ -15,13 +17,23 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { isMain } from "../deploy/lib/is-main.mjs";
+import { PART_LIMIT_MINUTES, PART_QUEUE_MINUTES } from "./suite-parts.mjs";
 
 /**
- * At the START of the suite. The tightest window of the dataset is a live room: it starts
- * up to 45 min before the seed and leaves «Будущие» 6 h after its start (004 EARS-7), so
- * 5 h 15 min after the seed; the suite job itself may take 2 h.
+ * How long the dataset holds after its seed. The tightest window is a live room: it starts
+ * up to 45 min before the seed and leaves «Будущие» 6 h after its start (004 EARS-7).
  */
-export const GOLDEN_AGE_LIMIT_MS = 2 * 60 * 60_000;
+export const GOLDEN_WINDOW_MS = (6 * 60 - 45) * 60_000;
+
+/** The latest START of a part: one that runs up to its job's limit still ends in the window. */
+export const GOLDEN_START_LIMIT_MS = GOLDEN_WINDOW_MS - PART_LIMIT_MINUTES * 60_000;
+
+/**
+ * The age at the check, which is made once, before any part (#5178): a part may then wait
+ * for a machine for PART_QUEUE_MINUTES. One that waited longer, or that is re-run alone,
+ * meets `startBy` and refuses.
+ */
+export const GOLDEN_AGE_LIMIT_MS = GOLDEN_START_LIMIT_MS - PART_QUEUE_MINUTES * 60_000;
 
 /** The box and the runner keep their own clocks. */
 const CLOCK_SKEW_MS = 5 * 60_000;
@@ -36,7 +48,7 @@ const duration = (ms) => {
 
 /**
  * @param {{ text: string, sha: string, now?: Date }} input `text`: the answer to `status stage-main <sha>`
- * @returns {{ ok: true, ageMs: number, seededAt: string } | { ok: false, superseded?: true, reason: string }}
+ * @returns {{ ok: true, ageMs: number, seededAt: string, startBy: number } | { ok: false, superseded?: true, reason: string }}
  */
 export function goldenAgeVerdict({ text, sha, now = new Date() }) {
   const unknown = (why) => ({
@@ -76,7 +88,8 @@ export function goldenAgeVerdict({ text, sha, now = new Date() }) {
         `the golden data are ${duration(ageMs)} old (seeded ${seed.startedAt}), ` +
         `over the limit of ${duration(GOLDEN_AGE_LIMIT_MS)}`,
     };
-  return { ok: true, ageMs, seededAt: seed.startedAt };
+  const startBy = Math.floor((Date.parse(seed.startedAt) + GOLDEN_START_LIMIT_MS) / 1000);
+  return { ok: true, ageMs, seededAt: seed.startedAt, startBy };
 }
 
 /**
@@ -119,6 +132,11 @@ function main() {
     console.log(
       `golden data: ${duration(Math.max(0, verdict.ageMs))} old, seeded ${verdict.seededAt}`,
     );
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        `start-by=${verdict.startBy}\nrepeat=${repeatCommand(values.run)}\n`,
+      );
     return;
   }
   const message = refusalMessage(verdict, values.run);

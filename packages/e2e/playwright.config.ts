@@ -15,6 +15,7 @@ import {
   signInHostTags,
 } from "./lib/host-tags.js";
 import { publicLogEnabled, reportersFor } from "./lib/reporters.js";
+import { goldenAccountOffset } from "./lib/worker-golden.js";
 
 /**
  * The C6 REGRESSION SUITE — staging/regression-contour tech spec §6 (Issue #2067).
@@ -119,13 +120,11 @@ const httpCredentials =
  * (`infra/deploy/compose/slot/compose.yml`, #2684) and in CI.
  */
 const workers = Number(process.env.E2E_WORKERS ?? 4);
-if (
-  !Number.isInteger(workers) ||
-  workers < 1 ||
-  workers > GOLDEN_WORKER_POOL_SIZE
-) {
+// #5178: a part of the stage suite starts at its own account of the pool.
+const poolLeft = GOLDEN_WORKER_POOL_SIZE - goldenAccountOffset();
+if (!Number.isInteger(workers) || workers < 1 || workers > poolLeft) {
   throw new Error(
-    `E2E_WORKERS=${process.env.E2E_WORKERS} — the suite runs on 1..${GOLDEN_WORKER_POOL_SIZE} workers, ` +
+    `E2E_WORKERS=${process.env.E2E_WORKERS} — the suite runs on 1..${poolLeft} workers, ` +
       `one golden worker-pool account each (GOLDEN_WORKER_POOL_SIZE in @ds/db).`,
   );
 }

@@ -14,17 +14,25 @@ name: Stage main
 #              the release driver, a `systemd-run` unit that survives this job's
 #              death, spec §5) and polls `status stage-main <sha>` until the driver
 #              unit is terminal.
-#   suite    — runs `node tools/staging/e2e-stage.mjs main --expect-sha <sha>` from
+#              Its last step checks once, for every part of the suite, that the golden
+#              data are fresh (#5168).
+#   suite-<part> — one job per part of tools/staging/suite-parts.mjs, all at the same time
+#              (#5178); that file says why a leg is in its part. Each runs
+#              `node tools/staging/e2e-stage.mjs main --expect-sha <sha> --part <part>` from
 #              the runner, never reading the box (STAGE_BASE_DOMAIN + E2E_HTTP_* are
 #              exported), with `E2E_PUBLIC_LOG=1`: the console is the summary-only
 #              reporter (packages/e2e/reporters/summary.ts); the full HTML/JSON report
 #              is shipped to the box (`upload-report <sha> <attempt>` ->
-#              /var/lib/ds-platform/e2e-reports/<sha>/attempt-<N>-run-<id>/, one dir
-#              per workflow attempt, never overwritten: #4250), NEVER to Actions artifacts —
-#              this repository's Actions logs and artifacts are public (spec §4).
+#              /var/lib/ds-platform/e2e-reports/<sha>/attempt-<N>-run-<id>-<part>/, one dir
+#              per workflow attempt and part, never overwritten: #4250), NEVER to Actions
+#              artifacts — this repository's Actions logs and artifacts are public (spec §4).
+#              What the verdict needs (test names and outcomes) travels as a job output.
+#   verdict  — after ALL parts ended, however they ended: one verdict over their reports,
+#              key journeys included (tools/staging/suite-verdict.mjs).
 #
-# Commit status `stage-suite` on the SHA: pending when the converge starts, then
-# success / failure with counts only. It is the check the release gate requires; the end
+# Commit status `stage-suite` on the SHA: pending when the converge starts, then ONE
+# success / failure with counts only, written by `verdict`: success only if every part ran
+# and passed. It is the check the release gate requires; the end
 # of the whole Main candidate run wakes the continuous-deployment trigger (auto-deploy.yml).
 #
 # PR slots (#4202): a `workflow_dispatch` (`pnpm e2e:stage pr-<N>` sends it with
@@ -37,12 +45,13 @@ name: Stage main
 #                  boundary: refuses a run under `main`'s ref, a ref that is not PR N's
 #                  head branch, a slot that is not `pr-<N>`, a non-40-hex SHA and a SHA
 #                  that is not the head of an open PR N from this repository.
-#   slot-suite   — environment `stage-pr` (stage-only secrets, never `stage`'s ssh key):
+#   slot-suite-<part> — the same parts; environment `stage-pr` (stage-only secrets, never `stage`'s ssh key):
 #                  checks the SHA out and runs `e2e-stage.mjs pr-<N> --local` (its
 #                  `/v1/health` pre-flight refuses a slot that does not answer). No
 #                  `statuses` permission: a PR-slot run never writes `stage-suite`.
 #   slot-verdict — `GITHUB_TOKEN` only (`pull-requests: write`): renders the compact
-#                  verdict from slot-suite's outputs, as plain text, and posts it on PR N.
+#                  verdict over all parts from their outputs, as plain text, and posts one
+#                  comment on PR N.
 
 # The title of a PR-slot run: `pnpm e2e:stage` finds its run by it. A called run has the
 # caller's title (`Main candidate <sha>`).
@@ -136,6 +145,9 @@ jobs:
     environment: stage
     # The poll below gives up after 45 min; the job limit only backs it up.
     timeout-minutes: 55
+    outputs:
+      start-by: ${{ steps.golden.outputs.start-by }}
+      repeat: ${{ steps.golden.outputs.repeat }}
     permissions:
       contents: read
       # Unused by the steps (`gh api …/statuses` only); kept because the
@@ -254,34 +266,70 @@ jobs:
             sleep 15
           done
 
+      # #5168: one check for all parts, before any of them starts; here and not in a job of
+      # its own, which would wait for a machine once more. The box is asked up to 4 times,
+      # like the poll above: one lost connection is no stale data.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc }
+      - name: Golden data are fresh
+        id: golden
+        run: |
+          for n in 1 2 3 4; do
+            json=$(ssh -i "$RUNNER_TEMP/stage-ssh/key" \
+              -o UserKnownHostsFile="$RUNNER_TEMP/stage-ssh/known_hosts" \
+              -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
+              "$STAGE_SSH_USER@$STAGE_SSH_HOST" "status stage-main $SHA" 2>/dev/null) && break
+            json=""
+            echo "status: no answer from the stage box (attempt $n of 4)"
+            [ "$n" -eq 4 ] || sleep 15
+          done
+          node tools/staging/golden-age.mjs --sha "$SHA" --run "$GITHUB_RUN_ID" <<< "$json"
+
       - name: Commit status — converge failed
         if: failure() || cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
+          GOLDEN: ${{ steps.golden.outcome }}
         run: |
+          why="stage main converge failed — suite not run"
+          [ "$GOLDEN" != "failure" ] || why="suite not run: golden data too old or of unknown age"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
             -f state=failure -f context="$STATUS_CONTEXT" \
-            -f description="stage main converge failed — suite not run" \
+            -f description="$why" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
       - name: Remove the ssh key
         if: always()
         run: rm -rf "$RUNNER_TEMP/stage-ssh"
 
-  suite:
+  # One part of the suite; the part is the job's own name after `suite-`. The jobs below it
+  # are the same job under another name (tools/ci/stage-workflow.test.mjs holds the names
+  # against tools/staging/suite-parts.mjs).
+  suite-staff: &suite
     needs: converge
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
     environment: stage
-    # A run takes 48-60 min; two repeats of the longest live leg (#4844, up to 16 min
-    # each, `live/doctor/learning`) on top of the slowest run end at about 95 min.
-    timeout-minutes: 120
+    # PART_LIMIT_MINUTES of suite-parts.mjs, on which the freshness limit of the golden
+    # data and the slot hold rely. The slowest part takes about 30 min; a slow run and two
+    # repeats of the leg that plays a video (#4844) end at about 65 min.
+    timeout-minutes: 75
     permissions:
       contents: read
       # `e2e-stage.mjs` reads the axe-gate Issue's state (`gh issue view`).
       issues: read
       pull-requests: read
-      statuses: write
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+      refused: ${{ steps.fresh.outputs.refused }}
     env:
       CI: "1"
       E2E_PUBLIC_LOG: "1"
@@ -293,8 +341,24 @@ jobs:
       # the peak memory the «Memory» step summary records on the first live runs.
       E2E_WORKERS: "4"
     steps:
-      - name: Name the report dir
-        run: echo "REPORT_DIR=$RUNNER_TEMP/e2e-report" >> "$GITHUB_ENV"
+      # A part that waited too long for a machine, or that is re-run alone hours later,
+      # would outlive the golden data (tools/staging/golden-age.mjs).
+      - name: The golden data outlast this part
+        id: fresh
+        env:
+          START_BY: ${{ needs.converge.outputs.start-by }}
+          REPEAT: ${{ needs.converge.outputs.repeat }}
+        run: |
+          [[ "$START_BY" =~ ^[0-9]+$ ]] && [ "$(date +%s)" -le "$START_BY" ] && exit 0
+          echo "refused=golden data too old" >> "$GITHUB_OUTPUT"
+          message="Part not run: the golden data are too old for a part that starts now. Once this run has ended, and only if no newer Main candidate run waits or runs (the re-run would replace it), repeat the converge (it seeds again) and the suite together: $REPEAT"
+          echo "::error::$message"
+          echo "- $message" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: Name the part and its report dir
+        run: |
+          echo "PART=${GITHUB_JOB#suite-}" >> "$GITHUB_ENV"
+          echo "REPORT_DIR=$RUNNER_TEMP/e2e-report" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -346,22 +410,6 @@ jobs:
           printf '%s\n' "$STAGE_SSH_KNOWN_HOSTS" > "$dir/known_hosts"
           chmod 600 "$dir/key" "$dir/known_hosts"
 
-      # #5168: a re-run of this job alone does not seed the golden data again. The box is
-      # asked up to 4 times, like the poll above: one lost connection is no stale data.
-      - name: Golden data are fresh
-        id: golden
-        run: |
-          for n in 1 2 3 4; do
-            json=$(ssh -i "$RUNNER_TEMP/stage-ssh/key" \
-              -o UserKnownHostsFile="$RUNNER_TEMP/stage-ssh/known_hosts" \
-              -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
-              "$STAGE_SSH_USER@$STAGE_SSH_HOST" "status stage-main $SHA" 2>/dev/null) && break
-            json=""
-            echo "status: no answer from the stage box (attempt $n of 4)"
-            [ "$n" -eq 4 ] || sleep 15
-          done
-          node tools/staging/golden-age.mjs --sha "$SHA" --run "$GITHUB_RUN_ID" <<< "$json"
-
       - name: Stage suite
         id: suite
         env:
@@ -401,7 +449,8 @@ jobs:
           DS_STAGE_AGENT_COMMITTEE_PASSWORD="$stage_suite_committee_password" \
           DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET="$stage_suite_committee_totp" \
           /usr/bin/time -v -o "$RUNNER_TEMP/time.log" \
-            node tools/staging/e2e-stage.mjs main --expect-sha "$SHA" --report-dir "$REPORT_DIR"
+            node tools/staging/e2e-stage.mjs main --expect-sha "$SHA" --report-dir "$REPORT_DIR" \
+            --part "$PART" --part-result "$RUNNER_TEMP/part.json"
           rc=$?
           unset stage_suite_admin_password stage_suite_admin_totp stage_suite_committee_password stage_suite_committee_totp
           set -e
@@ -414,6 +463,19 @@ jobs:
             echo "- peak runner memory used (free -m, 5 s samples): $(sort -n "$mem" | tail -n 1) MiB of $(free -m | awk '/^Mem:/ {print $2}') MiB"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$rc"
+
+      # Test names and outcomes only: a job output of a public repository can be read.
+      - name: Hand the outcome over to the verdict
+        id: report
+        if: always()
+        run: |
+          [ -s "$RUNNER_TEMP/part.json" ] || { echo "the part wrote no result"; exit 0; }
+          report=$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { encodePartResult } from "./tools/staging/suite-parts.mjs";
+            console.log(encodePartResult(JSON.parse(readFileSync(process.argv[1], "utf8"))));
+          ' "$RUNNER_TEMP/part.json")
+          echo "report=$report" >> "$GITHUB_OUTPUT"
 
       # The full report goes to the box, never to Actions (public). Always: a red
       # suite is exactly the run whose evidence is needed.
@@ -428,11 +490,11 @@ jobs:
           # pipefail: a failed tar or ssh (cap exceeded, key or host refusal) must
           # not pass for a shipped report. The upload never decides the suite
           # verdict, so a failure is a warning + a step-summary line, not a red step.
-          # One dir per attempt (#4250): a re-run on the same SHA never overwrites the
+          # One dir per attempt and part (#4250, #5178): a re-run on the same SHA never overwrites the
           # failed attempt's report. The key and the path come from e2e-stage.mjs.
           if ! attempt=$(node --input-type=module -e '
             import { boxReportDir, reportAttemptKey } from "./tools/staging/e2e-stage.mjs";
-            const key = reportAttemptKey({ runAttempt: process.env.GITHUB_RUN_ATTEMPT, runId: process.env.GITHUB_RUN_ID });
+            const key = reportAttemptKey({ runAttempt: process.env.GITHUB_RUN_ATTEMPT, runId: process.env.GITHUB_RUN_ID, part: process.env.PART });
             console.log(key, boxReportDir(process.argv[1], key));
           ' "$SHA" 2>&1); then
             echo "::warning::report not shipped: no attempt key ($attempt)"
@@ -462,67 +524,71 @@ jobs:
             echo "- **report upload FAILED** (rc=$rc): $first — the box holds no report of this run" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Commit status — the suite verdict
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GOLDEN: ${{ steps.golden.outcome }}
-          OUTCOME: ${{ steps.suite.outcome }}
-        run: |
-          # A suite that never started has no report, and a job whose checkout failed has
-          # no code to read one with (#5161).
-          if [ "$GOLDEN" = "failure" ]; then
-            counts="suite not run: golden data too old or of unknown age"
-          elif [ "$OUTCOME" = "skipped" ]; then
-            counts="suite not run: an earlier step of its job failed"
-          else
-            # The suite report plus every live leg's (#4222): a failed live tier is
-            # counted and named, so a red status never reads «0 failed».
-            counts=$(node --input-type=module -e '
-              import { suiteStatusDescriptionFromDir } from "./tools/staging/e2e-stage.mjs";
-              console.log(suiteStatusDescriptionFromDir(process.argv[1]));
-            ' "$REPORT_DIR")
-          fi
-          state=failure
-          [ "$OUTCOME" = "success" ] && state=success
-          echo "stage-suite: $state — $counts"
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
-            -f state="$state" -f context="$STATUS_CONTEXT" \
-            -f description="$counts" \
-            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-
       - name: Remove the ssh key
         if: always()
         run: rm -rf "$RUNNER_TEMP/stage-ssh"
 
-  # The one path the two jobs cannot close themselves: the run is cancelled after
-  # `converge` succeeded but before `suite` got a runner, so no `always()` step of
-  # `suite` runs and `stage-suite` would stay pending.
-  close-status:
-    needs: [converge, suite]
-    if: >-
-      always() && needs.converge.result == 'success' &&
-      needs.suite.result != 'success' && needs.suite.result != 'failure'
+  suite-doors: *suite
+  suite-content: *suite
+
+  # The one writer of the suite's status. `always()`: a part that was cancelled, never got
+  # a machine or left no report is a red part here, never a pending status.
+  verdict:
+    needs: [converge, suite-staff, suite-doors, suite-content]
+    if: always() && needs.converge.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      # Unused by the step (`gh api …/statuses` only); the `workflow-auth` guard
-      # requires it (with `contents: read`) on every job that runs `gh`.
+      # `pull-requests` is unused by the steps (`gh api …/statuses` only); the
+      # `workflow-auth` guard requires it on every job that runs `gh`.
       contents: read
       pull-requests: read
       statuses: write
     steps:
-      - name: Commit status — the suite never reached a verdict
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc }
+      - name: One verdict over all parts
+        id: merge
+        env:
+          PART_STAFF: ${{ needs.suite-staff.result }}
+          REPORT_STAFF: ${{ needs.suite-staff.outputs.report }}
+          PART_DOORS: ${{ needs.suite-doors.result }}
+          REPORT_DOORS: ${{ needs.suite-doors.outputs.report }}
+          PART_CONTENT: ${{ needs.suite-content.result }}
+          REPORT_CONTENT: ${{ needs.suite-content.outputs.report }}
+          REFUSED_STAFF: ${{ needs.suite-staff.outputs.refused }}
+          REFUSED_DOORS: ${{ needs.suite-doors.outputs.refused }}
+          REFUSED_CONTENT: ${{ needs.suite-content.outputs.refused }}
+        run: node tools/staging/suite-verdict.mjs --expect-sha "$SHA" --out "$RUNNER_TEMP/verdict.json"
+      - name: Commit status — the suite verdict
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          SUITE_RESULT: ${{ needs.suite.result }}
         run: |
+          # No verdict file (the checkout or the merge failed): red, and it says so.
+          verdict="$RUNNER_TEMP/verdict.json"
+          state=failure
+          description="the stage suite ended without a verdict"
+          if [ -s "$verdict" ]; then
+            [ "$(jq -r .ok "$verdict")" = true ] && state=success
+            description=$(jq -r .description "$verdict")
+          fi
+          echo "stage-suite: $state — $description"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
-            -f state=failure -f context="$STATUS_CONTEXT" \
-            -f description="stage suite $SUITE_RESULT before a verdict" \
+            -f state="$state" -f context="$STATUS_CONTEXT" \
+            -f description="$description" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          [ "$state" = success ]
 
-  # The PR-slot run (#4202), three jobs. Every input reaches a shell through `env:`
+  # The PR-slot run (#4202): a gate, the parts of the suite, one verdict. Every input reaches a shell through `env:`
   # only, always quoted.
   #
   # slot-gate — the dispatched branch's code, no environment, no secret: a correctness
@@ -579,27 +645,26 @@ jobs:
             process.exit(1);
           ' "$pr_json"
 
-  # slot-suite — runs the PR's code: the dispatched SHA's suite, in environment
+  # slot-suite-<part> — runs the PR's code: the dispatched SHA's suite, in environment
   # `stage-pr`, which holds only the secrets the suite itself reads — never `stage`,
   # whose ssh key reaches the box. Never under `main`'s ref (its cache scope). No
   # `statuses` permission: a PR-slot run never writes `stage-suite`, on any SHA. The full report stays on the
   # runner — never an Actions artifact (public, spec §4); `--local` reproduces it.
-  # Its outputs are data for `slot-verdict`: counts + failing titles, verdict block.
-  slot-suite:
+  # Its output is data for `slot-verdict`: test names and outcomes.
+  slot-suite-staff: &slot-suite
     needs: slot-gate
     if: github.ref != 'refs/heads/main'
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
     environment: stage-pr
-    timeout-minutes: 90
+    timeout-minutes: 75
     permissions:
       contents: read
       # `e2e-stage.mjs` reads the axe-gate Issue's state (`gh issue view`).
       issues: read
       pull-requests: read
     outputs:
-      tally: ${{ steps.summary.outputs.tally }}
-      verdict: ${{ steps.summary.outputs.verdict }}
+      report: ${{ steps.report.outputs.report }}
     env:
       SLOT: ${{ inputs.slot }}
       SHA: ${{ inputs.sha }}
@@ -609,8 +674,10 @@ jobs:
       E2E_HTTP_USER: stage
       E2E_WORKERS: "4"
     steps:
-      - name: Name the report dir
-        run: echo "REPORT_DIR=$RUNNER_TEMP/e2e-report" >> "$GITHUB_ENV"
+      - name: Name the part and its report dir
+        run: |
+          echo "PART=${GITHUB_JOB#slot-suite-}" >> "$GITHUB_ENV"
+          echo "REPORT_DIR=$RUNNER_TEMP/e2e-report" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha }}
@@ -690,33 +757,35 @@ jobs:
           DS_STAGE_AGENT_COMMITTEE_PASSWORD="$stage_suite_committee_password" \
           DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET="$stage_suite_committee_totp" \
           node tools/staging/e2e-stage.mjs "$SLOT" --local --report-dir "$REPORT_DIR" \
-            --verdict-file "$RUNNER_TEMP/verdict.txt" --slot-sha "$SHA" --no-box-observe "${filters[@]}"
+            --part "$PART" --part-result "$RUNNER_TEMP/part.json" --slot-sha "$SHA" --no-box-observe "${filters[@]}"
           rc=$?
           unset stage_suite_admin_password stage_suite_admin_totp stage_suite_committee_password stage_suite_committee_totp
           set -e
           exit "$rc"
 
-      - name: Summarize for the verdict
-        id: summary
+      # Test names and outcomes only: a job output of a public repository can be read.
+      - name: Hand the outcome over to the verdict
+        id: report
         if: always()
         run: |
-          tally=$(node --input-type=module -e '
-            import { compactTally, reportDirTally } from "./tools/staging/e2e-stage.mjs";
-            console.log(JSON.stringify(compactTally(reportDirTally(process.argv[1]))));
-          ' "$REPORT_DIR") || tally=""
-          echo "tally=$tally" >> "$GITHUB_OUTPUT"
-          if [ -s "$RUNNER_TEMP/verdict.txt" ]; then
-            delimiter="verdict-$(openssl rand -hex 16)"
-            { echo "verdict<<$delimiter"; cat "$RUNNER_TEMP/verdict.txt"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
-          fi
+          [ -s "$RUNNER_TEMP/part.json" ] || { echo "the part wrote no result"; exit 0; }
+          report=$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { encodePartResult } from "./tools/staging/suite-parts.mjs";
+            console.log(encodePartResult(JSON.parse(readFileSync(process.argv[1], "utf8"))));
+          ' "$RUNNER_TEMP/part.json")
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+
+  slot-suite-doors: *slot-suite
+  slot-suite-content: *slot-suite
 
   # slot-verdict — the branch's code, treated as PR code: no environment, no secret,
   # only `GITHUB_TOKEN` with `pull-requests: write` (+ `contents: read` for its
-  # checkout). It renders the comment from slot-suite's outputs (data, escaped to
-  # plain text) and posts it on PR N. PASS only when slot-suite succeeded; a refused
+  # checkout). It renders the comment from the outputs of all parts (data, escaped to
+  # plain text) and posts it on PR N. PASS only when every part succeeded; a refused
   # gate or a run that stopped early is a FAIL naming why.
   slot-verdict:
-    needs: [slot-gate, slot-suite]
+    needs: [slot-gate, slot-suite-staff, slot-suite-doors, slot-suite-content]
     if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -739,9 +808,13 @@ jobs:
           SLOT: ${{ inputs.slot }}
           SHA: ${{ inputs.sha }}
           GATE_REASON: ${{ needs.slot-gate.outputs.reason }}
-          SUITE_RESULT: ${{ needs.slot-suite.result }}
-          TALLY: ${{ needs.slot-suite.outputs.tally }}
-          VERDICT: ${{ needs.slot-suite.outputs.verdict }}
+          GREP: ${{ inputs.grep }}
+          PART_STAFF: ${{ needs.slot-suite-staff.result }}
+          REPORT_STAFF: ${{ needs.slot-suite-staff.outputs.report }}
+          PART_DOORS: ${{ needs.slot-suite-doors.result }}
+          REPORT_DOORS: ${{ needs.slot-suite-doors.outputs.report }}
+          PART_CONTENT: ${{ needs.slot-suite-content.result }}
+          REPORT_CONTENT: ${{ needs.slot-suite-content.outputs.report }}
           BRANCH: ${{ github.ref_name }}
         run: |
           if ! [[ "$SLOT" =~ ^pr-[1-9][0-9]{0,9}$ ]]; then
@@ -749,23 +822,24 @@ jobs:
             exit 0
           fi
           body="$RUNNER_TEMP/comment.md"
+          node tools/staging/suite-verdict.mjs --out "$RUNNER_TEMP/verdict.json" ${GREP:+--grep "$GREP"}
           node --input-type=module -e '
-            import { writeFileSync } from "node:fs";
+            import { readFileSync, writeFileSync } from "node:fs";
             import { renderPrVerdictComment, suiteStoppedReason } from "./tools/staging/e2e-stage.mjs";
             const e = process.env;
-            let tally;
-            try { tally = JSON.parse(e.TALLY); } catch {}
+            const merged = JSON.parse(readFileSync(process.argv[2], "utf8"));
+            const results = `${e.PART_STAFF}, ${e.PART_DOORS}, ${e.PART_CONTENT}`;
             const reason = e.GATE_REASON ||
-              (e.VERDICT ? undefined : suiteStoppedReason({ suiteResult: e.SUITE_RESULT, branch: e.BRANCH }));
+              (merged.tally ? undefined : suiteStoppedReason({ suiteResult: results, branch: e.BRANCH }));
             writeFileSync(process.argv[1], renderPrVerdictComment({
               runId: e.GITHUB_RUN_ID,
               runUrl: `${e.GITHUB_SERVER_URL}/${e.GITHUB_REPOSITORY}/actions/runs/${e.GITHUB_RUN_ID}`,
               slot: e.SLOT,
               sha: e.SHA,
-              passed: !e.GATE_REASON && e.SUITE_RESULT === "success",
+              passed: !e.GATE_REASON && merged.ok === true,
               reason,
-              verdictBlock: e.VERDICT || undefined,
-              tally,
+              verdictBlock: e.GATE_REASON ? undefined : merged.block,
+              tally: merged.tally,
             }));
-          ' "$body"
+          ' "$body" "$RUNNER_TEMP/verdict.json"
           gh api "repos/$GITHUB_REPOSITORY/issues/${SLOT#pr-}/comments" --silent -F body=@"$body"

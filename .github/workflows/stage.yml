@@ -809,6 +809,7 @@ jobs:
           SHA: ${{ inputs.sha }}
           GATE_REASON: ${{ needs.slot-gate.outputs.reason }}
           GREP: ${{ inputs.grep }}
+          PROJECT: ${{ inputs.project }}
           PART_STAFF: ${{ needs.slot-suite-staff.result }}
           REPORT_STAFF: ${{ needs.slot-suite-staff.outputs.report }}
           PART_DOORS: ${{ needs.slot-suite-doors.result }}
@@ -822,7 +823,7 @@ jobs:
             exit 0
           fi
           body="$RUNNER_TEMP/comment.md"
-          node tools/staging/suite-verdict.mjs --out "$RUNNER_TEMP/verdict.json" ${GREP:+--grep "$GREP"}
+          node tools/staging/suite-verdict.mjs --out "$RUNNER_TEMP/verdict.json" ${GREP:+--grep "$GREP"} ${PROJECT:+--project "$PROJECT"}
           node --input-type=module -e '
             import { readFileSync, writeFileSync } from "node:fs";
             import { renderPrVerdictComment, suiteStoppedReason } from "./tools/staging/e2e-stage.mjs";

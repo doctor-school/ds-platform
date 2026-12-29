@@ -3,7 +3,7 @@
  * The one verdict of a stage suite that ran in parts (#5178).
  *
  *   PART_<NAME>=<job result> REPORT_<NAME>=<job output> [REFUSED_<NAME>=<reason>] …
- *   node tools/staging/suite-verdict.mjs --out <file> [--expect-sha <sha>] [--grep <re>]
+ *   node tools/staging/suite-verdict.mjs --out <file> [--expect-sha <sha>] [--grep <re>] [--project <name>]
  *
  * Green only when EVERY part of `suite-parts.mjs` ran, on one commit, and passed. A part
  * that is missing, cancelled, out of time or without a report makes the whole red and is
@@ -54,10 +54,11 @@ function notRunDescription(problems) {
 
 /**
  * @param {{ parts: Record<string, { result?: string, data?: object, refused?: string }>,
- *   citations?: object[], sha?: string, grep?: string }} input
+ *   citations?: object[], sha?: string, grep?: string,
+ *   project?: string }} input
  *   `sha`: the commit every part must have run on; `citations` only for the release check.
  */
-export function mergeParts({ parts, citations, sha, grep }) {
+export function mergeParts({ parts, citations, sha, grep, project }) {
   const seen = PART_NAMES.map((name) => ({ name, ...(parts[name] ?? {}) }));
   const expected = sha ?? seen.find((p) => p.data?.sha)?.data.sha;
   const problems = seen.flatMap((p) => {
@@ -100,7 +101,11 @@ export function mergeParts({ parts, citations, sha, grep }) {
     journeyFailures = required.failures;
   }
   const summary = summarizeReport(reports.get("suite"));
-  if (grep) legs.push(grepSelection({ grep, summary, live }));
+  // A filter may leave a part empty, never all of them.
+  if (grep || project) {
+    const chosen = grepSelection({ grep, summary, live });
+    legs.push(grep ? chosen : { ...chosen, name: `project ${project}` });
+  }
 
   const liveNames = [...reports.keys()].filter((leg) => leg !== "suite");
   const first = ran[0]?.data;
@@ -163,15 +168,17 @@ function main() {
       out: { type: "string" },
       "expect-sha": { type: "string" },
       grep: { type: "string" },
+      project: { type: "string" },
     },
   });
-  if (!values.out) throw new Error("usage: suite-verdict.mjs --out <file> [--expect-sha <sha>] [--grep <re>]");
+  if (!values.out) throw new Error("usage: suite-verdict.mjs --out <file> [--expect-sha <sha>] [--grep <re>] [--project <name>]");
   const sha = values["expect-sha"];
   const merged = mergeParts({
     parts: partsFromEnv(process.env),
     citations: sha ? keyJourneyTests(JSON.parse(readFileSync(KEY_JOURNEYS_PATH, "utf8"))) : undefined,
     sha,
     grep: values.grep || undefined,
+    project: values.project || undefined,
   });
   for (const failure of merged.journeyFailures) console.log(`key journey FAIL: ${failure}`);
   console.log(merged.block);

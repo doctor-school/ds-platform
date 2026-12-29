@@ -347,7 +347,12 @@ describe("5178: one verdict over all parts", () => {
     const none = (name) => part(name, { reports: { suite: { suites: [] } } });
     const empty = { staff: none("staff"), doors: none("doors") };
     assert.equal(merge(empty, { grep: "x" }).ok, true);
-    assert.equal(merge({ ...empty, content: none("content") }, { grep: "x" }).ok, false);
+    const nowhere = { ...empty, content: none("content") };
+    assert.equal(merge(nowhere, { grep: "x" }).ok, false);
+    const project = merge(nowhere, { project: "login" });
+    assert.equal(project.ok, false);
+    assert.match(project.block, /project login FAIL/);
+    assert.equal(merge(empty, { project: "login" }).ok, true);
   });
 
   it("6.5: a provider outage in one part is named in a green status", () => {

@@ -609,7 +609,9 @@ account, workers 1–9 = `golden.doctor.verified.w<n>@example.test`, all with th
 same `DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED`). A logout, a reset request or a sign-in
 code in one worker therefore never reaches another worker's session or inbox read.
 The parts of the stage suite run at the same time against one slot, so each starts at
-its own account, `E2E_GOLDEN_ACCOUNT_OFFSET` (`tools/staging/suite-parts.mjs`, #5178).
+its own account, `E2E_GOLDEN_ACCOUNT_OFFSET`, and owns `E2E_GOLDEN_ACCOUNT_COUNT` of them
+(`tools/staging/suite-parts.mjs`, #5178). A worker beyond that count that asks for a golden
+account is refused: a new scenario that signs one in belongs in a part with one per worker.
 Every other journey registers its own `randomUUID` account or only reads, and the
 per-IP auth limit is already lifted on every stage slot (#2684). The derived
 navigation walk signs the doctor in once per worker and host and reuses that

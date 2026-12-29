@@ -209,7 +209,7 @@ async function listActiveRuns(repo, workflow) {
 }
 
 /** First-parent `main` history, newest first. CI-only: registry-retention.yml checks
- *  out `main` as a `filter: tree:0` partial clone, so this filtered fetch refreshes
+ *  out `main` as a partial clone, so this filtered fetch refreshes
  *  FETCH_HEAD and changes no clone config there. On a full workstation clone the same
  *  fetch would register the remote as a promisor in `.git/config` — workstation
  *  readers use `mainHistoryFromApi` (`lib/github-release-facts.mjs`) instead. */

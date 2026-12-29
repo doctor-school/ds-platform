@@ -217,7 +217,13 @@ jobs:
       TAG: ${{ format('ds-platform.registry.twcstorage.ru/{0}{1}:{2}', needs.plan.outputs.prefix, matrix.image, needs.plan.outputs.sha) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ needs.plan.outputs.sha }}" }
+        with:
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
+        with:
+          ref: "${{ needs.plan.outputs.sha }}"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # The push token lives only in this job. After login it runs nothing but
       # buildx and shell steps of this workflow — no PR-head node/pnpm on the
@@ -331,7 +337,13 @@ jobs:
       PUSH: ${{ needs.plan.outputs.push }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ needs.plan.outputs.sha }}" }
+        with:
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
+        with:
+          ref: "${{ needs.plan.outputs.sha }}"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc }
       # This job runs PR-head code (image-readiness.mjs, the booted images) after

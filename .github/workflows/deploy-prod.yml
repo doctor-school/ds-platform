@@ -232,6 +232,10 @@ jobs:
           # walk git history; a shallow clone fails them.
           fetch-depth: 0
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       # The migration guard parses SQL with @libpg-query/parser, a root devDependency:
       # a release installs the workspace root only (no app, no build, no lifecycle
       # script). Every other mode runs release-runner.mjs on node alone.
@@ -313,6 +317,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -356,6 +364,10 @@ jobs:
           # The release cut and the release notes walk tags and history.
           fetch-depth: 0
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -832,6 +844,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -872,6 +888,10 @@ jobs:
           # The decision reads the range's migrations from git history.
           fetch-depth: 0
           persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc

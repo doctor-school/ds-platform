@@ -100,6 +100,9 @@ export default defineConfig({
     // 018 EARS-6 (#1501): the lessons block reads its own block read from
     // the events stand-in, so its spec rides the same tier.
     "feed-lessons.spec.ts",
+    // 024 EARS-14 (#4016): the failed read of the course path is made to fail by
+    // the events stand-in, so its spec rides the same tier.
+    "learning-path-states.spec.ts",
     "specialty-feed-pick-live.spec.ts",
     // #3757: the home canvas-structure check reads the events block and the
     // specialty book the events stand-in serves; the documents check rides

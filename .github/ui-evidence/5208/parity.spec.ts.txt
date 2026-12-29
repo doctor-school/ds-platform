@@ -38,14 +38,14 @@ const read = (page: Page, root: string) =>
   }, { root, PROPS });
 
 test("parity", async ({ page, context }) => {
-  await signInPageThroughHost(page, "http://localhost:3001", {
+  await signInPageThroughHost(page, process.env.E2E_PORTAL_URL!, {
     email: process.env.DRIVE_EMAIL!, password: process.env.DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED!,
   });
   for (const theme of ["light", "dark"] as const)
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate((t) => localStorage.setItem("ds-theme", t), theme);
-      await page.goto("http://localhost:3001/webinars/golden-doctor-congress");
+      await page.goto(`${process.env.E2E_PORTAL_URL}/webinars/golden-doctor-congress`);
       await waitForClientReady(page);
       const runtime = await openRuntimeCanvas(context, "event-page.dc.html", {
         props: { header: "Академия", auth: "вошёл", partners: "8", partnerLogos: "у части", dark: theme === "dark" },

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signInAsAdmin } from "../admin/index";
 import { golden } from "@ds/db/seed/golden";
 
-test.use({ baseURL: "http://localhost:3200" });
+test.use({ baseURL: process.env.E2E_ADMIN_URL! });
 test("admin hint", async ({ page }) => {
   await signInAsAdmin(page);
   await page.setViewportSize({ width: 1280, height: 900 });

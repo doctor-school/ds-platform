@@ -33,8 +33,8 @@ const describeTiles = (page: Page) =>
     );
 
 for (const [host, base, path, pages] of [
-  ["academy", "http://localhost:3001", "/webinars", true],
-  ["doctor", "http://localhost:3004", "/events", false],
+  ["academy", process.env.E2E_PORTAL_URL!, "/webinars", true],
+  ["doctor", process.env.E2E_DOCTOR_URL!, "/events", false],
 ] as const) {
   test(host, async ({ page }) => {
     const url = (slug: string) => `${base}${path}/${slug}`;

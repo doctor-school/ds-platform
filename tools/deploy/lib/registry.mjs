@@ -40,6 +40,7 @@ export const IMAGES_WORKFLOW = "runtime-images.yml";
 /** The run of a push to `main` (#5127): it calls IMAGES_WORKFLOW as its job `images`. */
 export const CANDIDATE_WORKFLOW = "main-candidate.yml";
 const IMAGES_PART = "images / ";
+const BUILD_JOBS = "images / build";
 /** IMAGES_WORKFLOW's last job: it writes the manifest once every image was built and booted. */
 const RECORD_JOB = `${IMAGES_PART}images`;
 /**
@@ -229,6 +230,12 @@ export function imagesPart(run, jobs) {
   );
   if (failed) return { ...run, status: "completed", conclusion: failed.conclusion };
   const record = current.find((job) => job.name === RECORD_JOB);
+  // #5178: on `main` the build jobs write the manifest and the record job is skipped.
+  const built = current.filter((job) => job.name.startsWith(BUILD_JOBS));
+  if (record?.conclusion === "skipped" && built.length > 0) {
+    const done = built.every((job) => job.conclusion === "success");
+    return done ? { ...run, status: "completed", conclusion: "success" } : run;
+  }
   if (record?.status === "completed") {
     return { ...run, status: "completed", conclusion: record.conclusion };
   }

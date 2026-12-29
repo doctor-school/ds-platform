@@ -28,8 +28,9 @@
 #   upload-report <sha> <attempt>
 #                          -> a tar stream on stdin into
 #                             /var/lib/ds-platform/e2e-reports/<sha>/<attempt>/ (stage
-#                             box only; <attempt> = attempt-<N>-run-<id>, one dir per
-#                             workflow attempt, never overwritten: #4250)
+#                             box only; <attempt> = attempt-<N>-run-<id>[-<part>], one
+#                             dir per workflow attempt and per part of the suite, never
+#                             overwritten: #4250, #5178)
 #   observe <name>         -> one named read-only observation of the stage `main`
 #                             slot (stage box only; Issue #3119), its parameters as
 #                             one JSON object on stdin
@@ -131,11 +132,11 @@ MAX_REPORT_UNPACKED_BYTES=$(override DS_ENTRYPOINT_MAX_UNPACKED_BYTES $((2 * 102
 MAX_REPORT_ENTRIES=$(override DS_ENTRYPOINT_MAX_REPORT_ENTRIES 20000)                          # archive members
 REPORT_FREE_MARGIN_BYTES=$(override DS_ENTRYPOINT_FREE_MARGIN_BYTES $((1024 * 1024 * 1024)))   # left free after unpacking
 # The service logs kept beside a report: the `main` slot's api and the shared IdP, over
-# the longest a suite job may run (stage.yml's 120 min, plus its upload). No byte cap
+# the longest a part of the suite may run (stage.yml's 75 min, plus its upload; #5178). No byte cap
 # here: docker's own rotation bounds each log (api 3 x 50 MB, IdP 15 x 50 MB: `logging`
 # in the slot and stg-infra compose files), and a lower one cut the start of the suite.
 RUN_LOG_CONTAINERS=(main-api stg-infra-idp-1)
-RUN_LOG_WINDOW=130m
+RUN_LOG_WINDOW=85m
 RUN_LOG_TIMEOUT=30
 [[ $MAX_REPORT_BYTES =~ ^[0-9]+$ && $MAX_REPORT_UNPACKED_BYTES =~ ^[0-9]+$ &&
   $MAX_REPORT_ENTRIES =~ ^[0-9]+$ && $REPORT_FREE_MARGIN_BYTES =~ ^[0-9]+$ ]] ||
@@ -145,7 +146,7 @@ ENV_RE='^(prod|stage-main|stage-pr-[1-9][0-9]*)$'
 SHA_RE='^[0-9a-f]{40}$'
 # One suite attempt's report key: GITHUB_RUN_ATTEMPT and GITHUB_RUN_ID (#4250). A copy
 # of REPORT_ATTEMPT_RE in tools/staging/e2e-stage.mjs, pinned equal by the tests.
-REPORT_ATTEMPT_RE='^attempt-([1-9][0-9]{0,4})-run-([1-9][0-9]{0,19})$'
+REPORT_ATTEMPT_RE='^attempt-([1-9][0-9]{0,4})-run-([1-9][0-9]{0,19})(-[a-z]{1,16})?$'
 # The whole request, before it is split: words of the characters the verbs, envs and
 # SHAs use, joined by single spaces. A shell metacharacter, a tab, a newline, a
 # doubled, leading or trailing space is rejected outright.
@@ -3850,9 +3851,9 @@ case "$verb" in
     postgres_artifact
     ;;
   upload-report)
-    [[ ${#words[@]} -eq 3 ]] || reject "usage: upload-report <sha> <attempt-N-run-ID>"
+    [[ ${#words[@]} -eq 3 ]] || reject "usage: upload-report <sha> <attempt-N-run-ID[-part]>"
     check_sha "${words[1]}"
-    [[ ${words[2]} =~ $REPORT_ATTEMPT_RE ]] || reject "bad report attempt (want attempt-<N>-run-<id>)"
+    [[ ${words[2]} =~ $REPORT_ATTEMPT_RE ]] || reject "bad report attempt (want attempt-<N>-run-<id>[-<part>])"
     accepted
     upload_report "${words[1]}" "${words[2]}"
     ;;

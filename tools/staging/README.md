@@ -298,11 +298,11 @@ slot=pr-<N> -f sha=<head SHA>` plus the filters you passed; branch and SHA come 
   branch, which `main` never reads. The whole run is therefore the branch's code, so
   **the branch must contain this workflow's PR-slot jobs — rebase it on `main`**; a
   branch without them is refused by `gh workflow run` and the CLI says to rebase. A
-  branch outside the `stage-pr` policy (below) never reaches `slot-suite`, rebased or
+  branch outside the `stage-pr` policy (below) never reaches the suite, rebased or
   not: the CLI refuses it before dispatching and the verdict names the policy.
   A `slot-gate` job (no environment, no secret) refuses a run under `main`'s ref, a ref
   that is not PR N's head branch, a short or non-hex SHA, a closed PR, a fork's commit
-  and a stale SHA, each as a red run naming the reason, before `slot-suite` starts. It
+  and a stale SHA, each as a red run naming the reason, before the suite starts. It
   is branch code, so it is a correctness check, not a security boundary. The
   boundary for the **`stage-pr`** secrets is repository write access: any code that
   can push a same-repo branch the environment's deployment-branch policy admits
@@ -310,11 +310,11 @@ slot=pr-<N> -f sha=<head SHA>` plus the filters you passed; branch and SHA come 
   more `/` are excluded) can reach them through a workflow of its own on that branch,
   not only through this dispatch, so dispatch rights are not the boundary. What
   bounds the exposure is that `stage-pr` holds only the suite's stage-only secrets,
-  never `stage`'s ssh key, and a branch-ref run has no `main` cache scope. `slot-suite` takes its secrets from
+  never `stage`'s ssh key, and a branch-ref run has no `main` cache scope. `slot-suite-<part>` (the same parts, below) takes its secrets from
   `stage-pr`, checks out the dispatched SHA and runs that tree's suite — no
   `statuses` permission, so a PR-slot run never posts or changes the `stage-suite`
   status. A `slot-verdict` job (`GITHUB_TOKEN` with `pull-requests: write` only)
-  renders the comment as plain text — passed / failed / flaky / skipped counts, the
+  renders one comment over all parts as plain text — passed / failed / flaky / skipped counts, the
   failing titles (≤20), the e2e:stage verdict block and the run link — and posts it on
   PR N; link it in the PR body. The full HTML/JSON report
   is not kept: never an Actions artifact (this repository's artifacts are public,
@@ -443,7 +443,7 @@ exits **2** on any of these refusals. It runs the storefront live-tier legs (bel
 every other leg (#3191) — all of them since #3229; a leg `live-tiers.mjs` excludes with
 a reason is named instead of run — `--no-live` is refused like the other narrowing
 flags — and a red live leg fails it. You do not normally run it by hand. For a
-target from `main` the suite job of its Main candidate run runs it in Actions and posts the
+target from `main` its Main candidate run runs it in Actions, in parts, and posts the
 `stage-suite` status the release pre-flight reads (below). For a `--ref` hotfix target,
 which is no `main` push, `pnpm deploy:prod` runs it on the PC as its last pre-flight step,
 from a clean detached checkout of the target SHA, right after `stage:slot up main --ref
@@ -479,8 +479,9 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
    printing one line per poll: driver state, exit code, release step, release state.
    A converge repeated on the same commit attaches to a unit still running; a finished one
    starts again as a fresh attempt, seed included (#5168).
-2. **`suite`** (environment `stage`) checks out the SHA and runs
-   `node tools/staging/e2e-stage.mjs main --expect-sha <sha>` with `STAGE_BASE_DOMAIN`,
+2. **`suite-staff`, `suite-doors`, `suite-content`** (environment `stage`) run the suite in
+   parts at the same time (#5178, «The parts of the suite» below). Each checks out the SHA and runs
+   `node tools/staging/e2e-stage.mjs main --expect-sha <sha> --part <part>` with `STAGE_BASE_DOMAIN`,
    `E2E_HTTP_USER` and the stage secrets (basic-auth password, captcha test token, the
    four golden passwords) exported — the no-SSH mode above, so `e2e-stage.mjs` itself
    never reads the box — plus `CI=1` and **`E2E_PUBLIC_LOG=1`**. The box-observing
@@ -505,28 +506,29 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
    step summary records the run's peak memory (`/usr/bin/time -v` max RSS and sampled
    `free -m`), the number `E2E_WORKERS` is set from.
 
-   **Golden data over 2 hours old refuse the suite (#5168).** The dataset is written around
-   the instant of its seed, and `gh run rerun <run-id> --failed` after a red suite starts the
-   suite alone, without a new seed. Right before the suite the job reads
+   **Golden data over 2 h 30 min old refuse the suite (#5168).** The dataset is written around
+   the instant of its seed, so the converge job ends with one check for all parts: it reads
    `status stage-main <sha>` and counts the age from the start of the `seed` step in the
    box's release record (`tools/staging/golden-age.mjs`). Too old, or an age it cannot
-   read: the suite is not run, `stage-suite` is `failure` with «suite not run: …», and the
+   read: no part runs, `stage-suite` is `failure` with «suite not run: …», and the
    log and the step summary name the command that repeats the converge and the suite
    together, with neither the images nor the CI, and its condition: no newer Main candidate
    run waits or runs. When a newer commit holds the slot, they name no command: the newer
-   run decides. The limit follows from the tightest window
-   of the data: a live room starts up to 45 minutes before the seed and leaves «Будущие»
-   6 hours after its start, and the suite job itself may take 2 hours.
+   run decides. The limit follows from the tightest window of the data: a live room starts
+   up to 45 minutes before the seed and leaves «Будущие» 6 hours after its start; from that
+   go the time limit of a part (75 min) and the longest wait of a part for a machine
+   (90 min). A part that waited longer, or that `gh run rerun <run-id> --failed` starts alone
+   hours later, would outlive the data: it refuses before its first test, with the same command.
 
 3. Always, pass or fail, the report dir is streamed as a tar to
-   `upload-report <sha> attempt-<N>-run-<id>` (`GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`;
+   `upload-report <sha> attempt-<N>-run-<id>-<part>` (`GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`;
    `reportAttemptKey` / `boxReportDir` in `e2e-stage.mjs`): it lands on the box at
-   `/var/lib/ds-platform/e2e-reports/<sha>/attempt-<N>-run-<id>/`, so a re-run on the
+   `/var/lib/ds-platform/e2e-reports/<sha>/attempt-<N>-run-<id>-<part>/`, one dir per part, so a re-run on the
    same SHA keeps the failed attempt's report beside its own; the box refuses an
    attempt dir that already exists (#4250). The latest attempt is the highest run id,
    then the highest attempt (`latestReportAttempt`); a SHA dir is pruned 14 days after
    its newest attempt. The box adds `service-logs/` to the attempt dir:
-   `main-api.log.gz` and `stg-infra-idp-1.log.gz`, the last 130 minutes of the `main`
+   `main-api.log.gz` and `stg-infra-idp-1.log.gz`, the last 85 minutes of the `main`
    slot's api log and of the shared IdP's as far back as docker still holds them (3 files
    of 50 MB for the api, 15 for the IdP), which the next converge would otherwise take away with the
    containers (#4883). Read one on the box with
@@ -536,7 +538,12 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
    A failed upload is a warning and a step-summary line, never the suite verdict.
    Nothing is uploaded as an Actions artifact — the repository's logs and artifacts are
    public (release-pipeline spec §4).
-4. The commit status `stage-suite` becomes `success` / `failure` with the suite and
+4. **`verdict`** starts when all parts ended, however they ended, and writes the one commit
+   status `stage-suite` (`tools/staging/suite-verdict.mjs`): `success` only when every part ran
+   and passed. It reads the names and outcomes of the tests from the outputs of the parts and
+   judges the key journeys over all of them together. A part that is missing, cancelled, out
+   of time or without a report is a failure that names it
+   (`; no verdict of part doors (cancelled)`). The status carries the suite and
    live-tier counts (`412 passed, 3 failed (live/academy/default), 12 skipped`), then
    every red verdict the counts cannot show, read from the run's `status-verdict.json`:
    `; live/doctor/room died; key-journey D8,A3 failed; axe/academy blocking`, plus
@@ -546,8 +553,29 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
    The report dir keeps each replaced attempt as `<leg>-attempt-<N>/` beside the leg's own.
    Within 140 chars no group is ever dropped: names fold into `+N more`, then counts,
    then short forms (`; 4 died; 4 exited; KJ 2 rows; 1 axe blocking`). A failed converge sets it to `failure` and the
-   suite does not run; a run cancelled between the two jobs is closed as `failure` by
-   the `close-status` job, so the status is never left pending.
+   suite does not run; a cancelled run is closed as `failure` by
+   the `verdict` job, so the status is never left pending.
+
+#### The parts of the suite (#5178)
+
+`tools/staging/suite-parts.mjs` holds the split and its reasons; without `--part` the command
+is the whole suite in one process, as `pnpm deploy:prod` and `--local` run it. Two legs run at
+the same time only when neither changes what the other reads:
+
+| Part      | What it runs                                                                                                                                                                                                                                        | Why together                                                                                                                                                                                                                       | Golden accounts                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `staff`   | both `live/admin/*` legs, the staff specs of `live/doctor/learning`; every test whose result depends on which rows a listing, a calendar, a catalogue or a home page shows: the rest of the main suite and of `live/academy/default`, `events-live` | the IdP accepts a one-time code of the agent admin once (#5118); these legs publish live events, hide a post of the Academy home and publish experts, which all listings show. It is the only part that gets the staff credentials | `w6`…`w9`; the doctor pair `w6 w7` |
+| `doors`   | the sign-in host, both walks, the sign-in and registration scenarios, `register-live`, `account-live`, the rest of `live/doctor/learning`                                                                                                           | the api counts wrong passwords per IP address, and the lock that keeps one outstanding works inside one machine; everything else registers doctors of its own                                                                      | `w2`…`w5`                          |
+| `content` | the 3D model, the legal pages, the education index; the legs that open golden rows by slug as the golden doctor pair                                                                                                                                | the pair signs in and out in one place at a time                                                                                                                                                                                   | the verified doctor and `w1`       |
+
+A split leg names files for some parts and gives every other file to one of them
+(`--test-list` in one part, `--test-list-invert` with the same names in the other), so a new
+spec runs without being named. A new leg must be named there: until it is, every part refuses to
+start it. **A new test whose result depends on which rows a listing shows belongs in `staff`** — the rest of the main suite and
+of `live/academy/default` already goes there; a new file in a leg of another part has to be moved.
+
+To run one part against a slot by hand:
+`pnpm e2e:stage pr-<N> --local --part doors --part-result <file>`; it gives no verdict.
 
 Every slot (incl. `main`) runs the api with the CI test-runner auth ceilings (`RATE_LIMIT_*`
 in `infra/deploy/compose/slot/compose.yml`): the suite signs in hundreds of times from one
@@ -600,8 +628,8 @@ other run (#4096). `tools/staging/slot-hold.mjs` holds the decision:
 
 - **The automatic side** is held by the stage part of a Main candidate run itself — the
   `stage-main` Actions concurrency group already serialises it. It holds the slot from the
-  moment its converge is queued until its suite ends, the pause between the two jobs
-  included; the images before it and the CI beside it do not hold the slot (#5127).
+  moment its converge is queued until the last part of its suite ends, the pauses between
+  its jobs included; the images before it and the CI beside it do not hold the slot (#5127).
 - **A workstation run of `main`** records its hold on the box,
   `/var/lib/ds-platform/slot-holds/main.json` (root-owned, written as root over the
   operator's ssh): the holder (`operator <user>@<host> e2e:stage main (pid N)`), an opaque
@@ -622,8 +650,8 @@ e2e:stage main run (hold <id>) since <when>`), and the `stage.yml` converge step
   journal, and the operator's own terminal shows it. A converge refused this way stays red until the failed jobs of its Main candidate run
   are re-run (`gh run rerun <run-id> --failed`) after the holder is done. Nothing retries it.
 - **Stale holders** never wedge the slot. An operator hold is stale 2 h after it was taken,
-  and a stage part 190 min after its newest job started (its two job limits, 55 + 120 min,
-  plus 15 min). A stale or unreadable record is reclaimed as a separate step. The record is
+  and a stage part 235 min after its newest job started (the converge's limit of 55 min, 90 min
+  for a part of the suite to get a machine, its limit of 75 min, plus 15 min). A stale or unreadable record is reclaimed as a separate step. The record is
   renamed aside and replaced only while it is still the one judged stale; anything else is
   put back and the reclaimer refuses. The reclaim prints whose hold it was.
 
@@ -954,7 +982,7 @@ With neither route resolvable the command refuses, naming both.
 ## `reset-identities <slot>` — the golden accounts on the shared IdP
 
 The golden dataset's live accounts (two doctors, the MFA doctor, the admin, and the #2805
-worker pool `golden.doctor.verified.w1…w5@example.test`, which reuses
+worker pool `golden.doctor.verified.w1…w9@example.test`, which reuses
 `DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED`) and the
 soft-deleted doctor live on the SHARED stage Zitadel, not per slot, and nothing else
 provisions them — without this command `slot up` refuses at its `seed:golden` one-shot.
@@ -973,7 +1001,7 @@ One run does four things, in order (plus the agent admin, below):
    the way a broken login does. Every step is probe-then-act and a failing
    act is a hard failure: there is no blanket tolerated-failure flag in this path.
 2. **Write the subjects.** Every `DS_GOLDEN_SUB_*` (the five named accounts and the
-   worker pool's `…_VERIFIED_W1`…`_W5`) is written idempotently to
+   worker pool's `…_VERIFIED_W1`…`_W9`) is written idempotently to
    `/etc/ds-platform/golden-subjects.env` (root, 0644 — opaque ids, not secrets), and
    `renderSlotEnv` merges that file into every rendered slot env, so `seed:golden`
    resolves them with no human step. Rendering a slot env before this command has ever
@@ -1037,7 +1065,7 @@ once; deleting it is safe.
 **An account past 2,000 events is replaced** (`GOLDEN_EVENT_LIMIT` in `idp.mjs`), only by a
 converge of slot `main` (`up`, `sync`, `reset` and `reset-identities`). It is deleted and
 created with the same username, password, email state and role, and gets a new Zitadel id.
-Only `golden.doctor.verified` and its workers `w1`…`w5` may be replaced
+Only `golden.doctor.verified` and its workers `w1`…`w9` may be replaced
 (`GOLDEN_RECREATE_KEYS`). `golden.admin`, `golden.doctor.mfa`, `golden.admin.agent` and
 `golden.committee.agent` never are. An account on the list is replaced only when the IdP
 names nothing but a password and email or SMS codes for it; the api enrols the code factors

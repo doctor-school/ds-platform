@@ -10,7 +10,7 @@
  * SHA (`dispatchStageRun`), waits for it, and prints the compact verdict the run posts
  * on PR N. `--local` keeps the workstation run, for debugging a single spec — and it
  * is what the Actions job itself runs. `--expect-sha` is the release check: for a `main`
- * push the Actions `stage.yml` suite job runs it and posts the `stage-suite` commit
+ * push the Actions `stage.yml` run does it in parts and posts the `stage-suite` commit
  * status the release pre-flight reads (#2985, #3198); `pnpm deploy:prod` runs it itself
  * only for a `--ref` hotfix target (C7, tools/deploy/stage-main-check.mjs).
  *
@@ -33,6 +33,11 @@
  * the axe gate, the verdict block, the exit codes — on a machine with no box.
  * The live-tier registry is injectable too (`liveTiers`, default `LIVE_TIERS`), so
  * the release-check exclusion path stays tested while no committed leg is excluded.
+ *
+ * ── Parts (#5178) ────────────────────────────────────────────────────────────
+ * `--part <name>` runs one part of the suite (`suite-parts.mjs`) and leaves the verdict
+ * over all of them, key journeys included, to `suite-verdict.mjs`, which reads what each
+ * part wrote with `--part-result`. Without it this command is the whole suite.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -73,6 +78,7 @@ import {
 } from "./idp.mjs";
 import { GOLDEN_LIVE_ENV, LIVE_TIERS } from "./live-tiers.mjs";
 import { boxObservingGrep, boxObservingTests } from "./box-observing.mjs";
+import { legSelection, PART_NAMES, selects, slimReport, suitePart } from "./suite-parts.mjs";
 import {
   actionsRunHold,
   clearHoldScript,
@@ -136,7 +142,8 @@ export function parseE2eArgs(argv) {
     throw new SlotError(
       "usage: pnpm e2e:stage <slot> [--project academy|doctor|walks|login|sign-in-host] [--grep <re>] " +
         "[--no-axe] [--no-live] [--local] [--report-dir <path>] [--verdict-file <path>] [--expect-sha <sha>] " +
-        "[--slot-sha <sha>] [--no-box-observe] " +
+        "[--slot-sha <sha>] [--no-box-observe] [--part " +
+        `${PART_NAMES.join("|")} --part-result <path>] ` +
         "— the slot must be named",
     );
   }
@@ -153,6 +160,8 @@ export function parseE2eArgs(argv) {
     verdictFile: undefined,
     slotSha: undefined,
     boxObserve: true,
+    part: undefined,
+    partResult: undefined,
   };
   const takeValue = (flag) => {
     const value = rest.shift();
@@ -189,6 +198,17 @@ export function parseE2eArgs(argv) {
       case "--verdict-file":
         options.verdictFile = takeValue(flag);
         break;
+      case "--part": {
+        const part = takeValue(flag);
+        if (!PART_NAMES.includes(part)) {
+          throw new SlotError(`unusable --part: ${part} — expected ${PART_NAMES.join("|")}`);
+        }
+        options.part = part;
+        break;
+      }
+      case "--part-result":
+        options.partResult = takeValue(flag);
+        break;
       case "--no-box-observe":
         options.boxObserve = false;
         break;
@@ -217,10 +237,16 @@ export function parseE2eArgs(argv) {
     }
   }
   if (options.expectSha !== undefined) assertReleaseCheckShape(options);
+  if ((options.part === undefined) !== (options.partResult === undefined)) {
+    throw new SlotError(
+      "--part and --part-result go together: one part is no verdict, suite-verdict.mjs gives it over all of them",
+    );
+  }
   // The PR-slot Actions run's own flags (#4202): they describe a run made HERE, so
   // they need `--local` — a dispatched run sets them itself.
   const runHere = [
     options.slotSha !== undefined && "--slot-sha",
+    options.part !== undefined && options.slot !== "main" && "--part",
     !options.boxObserve && "--no-box-observe",
   ].filter(Boolean);
   if (runHere.length > 0 && !options.local) {
@@ -413,11 +439,12 @@ export function slotLiveEnv({ baseDomain }) {
   };
 }
 
-/** The golden accounts a live spec signs in as: `E2E_DOCTOR_*` and `E2E_DOCTOR2_*`. */
-const LIVE_DOCTOR_ACCOUNTS = Object.freeze([
-  { prefix: "E2E_DOCTOR", key: "doctorVerified" },
-  { prefix: "E2E_DOCTOR2", key: "doctorVerifiedW1" },
-]);
+/**
+ * The golden accounts a live spec signs in as, `E2E_DOCTOR_*` and `E2E_DOCTOR2_*`: two
+ * neighbours of the worker pool, from the account the part starts at (#5178).
+ */
+const LIVE_DOCTOR_PREFIXES = Object.freeze(["E2E_DOCTOR", "E2E_DOCTOR2"]);
+const poolAccountKey = (index) => (index === 0 ? "doctorVerified" : `doctorVerifiedW${index}`);
 
 /**
  * The live legs' env DERIVED for a slot (#3191), so a live spec runs instead of
@@ -428,19 +455,21 @@ const LIVE_DOCTOR_ACCOUNTS = Object.freeze([
  * in Actions (no ssh, README «The same check in Actions») and an operator run with
  * ssh hand a live spec the same env. An operator export wins over the defaults:
  * - `E2E_DOCTOR_*` / `E2E_DOCTOR2_*` — the golden verified doctor and its first
- *   worker-pool copy (`idp.mjs` GOLDEN_IDP_ACCOUNTS); no password ⇒ no account.
+ *   worker-pool copy (`idp.mjs` GOLDEN_IDP_ACCOUNTS), or the first two accounts of the
+ *   suite part that runs (`firstAccount`); no password ⇒ no account.
  * - `GOLDEN_LIVE_ENV[host]` — the golden event slugs and `/events` paths a
  *   spec of that storefront reads (`live-tiers.mjs`).
  * A stand key Actions does not carry (an IdP management token, the congress
  * sign-up block, a database URL) is not derived: its spec is declared with a
  * `slotReason` in `live-tiers.mjs` and reported «not run».
  */
-export function slotLiveStandEnv(operatorEnv, goldenPasswords, host) {
+export function slotLiveStandEnv(operatorEnv, goldenPasswords, host, firstAccount = 0) {
   const env = {};
   for (const [name, value] of Object.entries(GOLDEN_LIVE_ENV[host] ?? {})) {
     env[name] = operatorEnv?.[name] || value;
   }
-  for (const { prefix, key } of LIVE_DOCTOR_ACCOUNTS) {
+  for (const [n, prefix] of LIVE_DOCTOR_PREFIXES.entries()) {
+    const key = poolAccountKey(firstAccount + n);
     const account = GOLDEN_IDP_ACCOUNTS.find((a) => a.key === key);
     const email = operatorEnv?.[`${prefix}_EMAIL`] || account.username;
     const password =
@@ -476,8 +505,10 @@ export function seededLegEnv(tier, operatorEnv) {
  * kept out through Playwright's `--test-list-invert`, whose lines resolve against
  * the config's `rootDir`. Kept out, not run-and-skipped: `requireLiveStandEnv`
  * reads a slot run (storefront URL set) as an INTENDED tier and would fail loudly.
+ * `selection` is the share of a suite part (#5178): a spec another part runs is kept
+ * out the same way, and is not reported as «not run».
  */
-export function planLiveLeg(tier, available) {
+export function planLiveLeg(tier, available, selection = { all: true }) {
   const missingOf = (names) => names.filter((name) => !isSet(available, name));
   const configMissing = missingOf(tier.configRequires ?? []);
   if (configMissing.length > 0) {
@@ -489,6 +520,7 @@ export function planLiveLeg(tier, available) {
     };
   }
   const notRun = tier.gated
+    .filter((g) => selects(selection, g.file))
     .map((g) => ({
       file: g.file,
       missing: missingOf(g.requires),
@@ -499,9 +531,11 @@ export function planLiveLeg(tier, available) {
   return {
     run: true,
     notRun,
-    invertList: [...(tier.exclude ?? []), ...notRun.map((n) => n.file)].map(
-      toLine,
-    ),
+    invertList: [
+      ...(tier.exclude ?? []),
+      ...(selection.except ?? []),
+      ...notRun.map((n) => n.file),
+    ].map(toLine),
   };
 }
 
@@ -814,6 +848,14 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
     short: (n) => ` (${plural(n, "tier", "tiers")})`,
   };
   const groups = [
+    // A part without a verdict (#5178) comes first: its tests are in no count.
+    {
+      names: list(verdict.parts),
+      sep: ", ",
+      full: (text) => `; no verdict of part ${text}`,
+      count: (n) => `; no verdict of ${plural(n, "part", "parts")}`,
+      short: (n) => `; ${plural(n, "part", "parts")} missing`,
+    },
     {
       names: list(verdict.died),
       sep: ", ",
@@ -1123,14 +1165,17 @@ export const BOX_REPORTS_ROOT = "/var/lib/ds-platform/e2e-reports";
  * The key of one suite attempt's report dir under its SHA. A re-run of the workflow
  * on the same SHA is a new attempt (GITHUB_RUN_ATTEMPT) or a new run (GITHUB_RUN_ID),
  * so each lands in its own dir and a green re-run never overwrites the failed
- * attempt's evidence. The box checks the key against its copy of this pattern
+ * attempt's evidence. A part of the suite adds its name (#5178), so the parts of one
+ * attempt lie beside each other. The box checks the key against its copy of this pattern
  * (`REPORT_ATTEMPT_RE` in infra/deploy/bin/ds-deploy-entrypoint, pinned equal by
  * tools/deploy/ds-deploy-entrypoint.test.mjs).
  */
-export const REPORT_ATTEMPT_RE = /^attempt-([1-9][0-9]{0,4})-run-([1-9][0-9]{0,19})$/;
+export const REPORT_ATTEMPT_RE = /^attempt-([1-9][0-9]{0,4})-run-([1-9][0-9]{0,19})(-[a-z]{1,16})?$/;
 
-export function reportAttemptKey({ runAttempt, runId }) {
-  const key = `attempt-${String(runAttempt ?? "").trim()}-run-${String(runId ?? "").trim()}`;
+export function reportAttemptKey({ runAttempt, runId, part }) {
+  const key =
+    `attempt-${String(runAttempt ?? "").trim()}-run-${String(runId ?? "").trim()}` +
+    (part === undefined ? "" : `-${part}`);
   if (!REPORT_ATTEMPT_RE.test(key)) {
     throw new Error(
       `report attempt key needs GITHUB_RUN_ATTEMPT and GITHUB_RUN_ID as positive integers, got ${JSON.stringify(key)}`,
@@ -1148,13 +1193,14 @@ export function boxReportDir(sha, key) {
 
 /**
  * The latest attempt among the dir names under one SHA's report dir: the highest run
- * id (runs are numbered in start order), then the highest attempt of that run.
+ * id (runs are numbered in start order), then the highest attempt of that run. Of a run
+ * in parts it is one part's dir, the first by name; the others share its prefix.
  * Names that are not attempt keys (a pre-#4250 flat report's files) are ignored;
  * null when there is no attempt.
  */
 export function latestReportAttempt(names) {
   let best = null;
-  for (const name of names) {
+  for (const name of [...names].sort()) {
     const m = REPORT_ATTEMPT_RE.exec(name);
     if (!m) continue;
     const at = { name, attempt: Number(m[1]), run: BigInt(m[2]) };
@@ -1318,7 +1364,7 @@ export const slotRunTitle = (slot, sha) => `Stage ${slot} ${sha}`;
 const FAILING_TITLES_MAX = 20;
 const DISPATCH_POLL_MS = 20_000;
 const RUN_APPEAR_POLLS = 12;
-/** Queue + install + the suite job's 90-min limit, with margin. */
+/** Queue + the time limit of a part's job (PART_LIMIT_MINUTES), with margin. */
 export const RUN_WAIT_MS = 150 * 60_000;
 
 /**
@@ -1396,7 +1442,7 @@ export function reportDirTally(reportDir) {
 }
 
 /**
- * The tally `slot-suite` hands `slot-verdict` as a job output: the counts and at
+ * The tally of the PR comment (`suite-verdict.mjs`): the counts and at
  * most 20 failing titles, with the total so the comment can say how many more.
  */
 export function compactTally(tally) {
@@ -1412,7 +1458,7 @@ export function compactTally(tally) {
 
 /**
  * The correctness check of a PR-slot dispatch (#4202) — the right slot, the PR's head,
- * a same-repo PR — run by the `slot-gate` job before `slot-suite` starts. It is the
+ * a same-repo PR — run by the `slot-gate` job before the suite's parts start. It is the
  * dispatched branch's own code, so it is not a security boundary: those are the write
  * access a dispatch needs, the `stage-pr` deployment-branch policy, and `stage-pr`
  * holding no ssh key under no `main` cache scope. `ref` is the run's `github.ref`;
@@ -1492,14 +1538,14 @@ const commentText = (text) =>
 /**
  * The compact verdict the Actions run posts on PR N (#4202): verdict, counts, the
  * failing titles (≤20), the run link, and the e2e:stage verdict block when the run
- * produced one. Rendered by the `slot-verdict` job (`GITHUB_TOKEN` only) from `slot-suite`'s
+ * produced one. Rendered by the `slot-verdict` job (`GITHUB_TOKEN` only) from the suite parts'
  * outputs, which are data: `passed` is decided by the caller from the job result,
  * never read from them. A refused gate, an unanswered `/v1/health`, a red leg —
  * anything but a green suite — is FAIL, with its reason.
  */
 // The `stage-pr` environment's deployment-branch policy is `*/*`, and a deployment-
 // branch `*` never matches `/`: only a ref with exactly one `/` between two non-empty
-// segments reaches `slot-suite`. The policy is the operator's; this mirrors it only to
+// segments reaches the suite. The policy is the operator's; this mirrors it only to
 // name the cause when a branch falls outside it.
 export function stagePrPolicyAdmits(branch) {
   return /^[^/]+\/[^/]+$/.test(String(branch ?? ""));
@@ -1510,11 +1556,11 @@ const STAGE_PR_POLICY_MISS =
 
 /**
  * Why a PR-slot run stopped before the suite reached a verdict. A branch outside the
- * `stage-pr` policy never gets `slot-suite` started, whatever it is rebased on; only a
+ * `stage-pr` policy never gets the suite started, whatever it is rebased on; only a
  * branch inside it points at a stale `e2e-stage.mjs` (not rebased on `main`).
  */
 export function suiteStoppedReason({ suiteResult, branch }) {
-  const head = `the run stopped before the suite reached a verdict (slot-suite ${suiteResult})`;
+  const head = `the run stopped before the suite reached a verdict (${suiteResult})`;
   return stagePrPolicyAdmits(branch)
     ? `${head}; a branch not rebased on main lacks the PR-slot flags of e2e-stage.mjs: rebase it on main and dispatch again`
     : `${head}; ${STAGE_PR_POLICY_MISS}, and ${branch} is outside it: rename the branch and dispatch again`;
@@ -1862,6 +1908,13 @@ export async function runE2eStage(
   const recordVerdict = (text) => {
     if (options.verdictFile !== undefined) effects.writeFile(options.verdictFile, text);
   };
+  const recordPart = (result) => {
+    if (options.partResult !== undefined)
+      effects.writeFile(
+        options.partResult,
+        JSON.stringify({ part: options.part, slot, ...result }),
+      );
+  };
 
   if (options.expectSha !== undefined) {
     const refusal = releaseCheckEnvRefusal(env);
@@ -1871,14 +1924,14 @@ export async function runE2eStage(
     }
   }
 
-  const slotRun = () => runOnSlot({ options, env, effects, liveTiers, recordVerdict });
+  const slotRun = () => runOnSlot({ options, env, effects, liveTiers, recordVerdict, recordPart });
   if (!slotHoldApplies(slot, env)) return slotRun();
   return withSlotHold(effects, slotRun);
 }
 
 /** The run against the slot itself, once it is this run's (see `withSlotHold`). */
-async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
-  const { slot } = options;
+async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, recordPart }) {
+  const { slot, part } = options;
   // The box is read ONLY for what the caller's own env does not already carry: the
   // Actions suite job and a PR-slot run without ssh export `STAGE_BASE_DOMAIN` +
   // `E2E_HTTP_USER`/`E2E_HTTP_PASS`. A workstation run of `main` has already been to the
@@ -1911,6 +1964,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
       "` first.";
     effects.log(refusal);
     recordVerdict(`${["```text", refusal, "```"].join("\n")}\n`);
+    recordPart({ refusal });
     return exitCodeFor({ preflightOk: false, legs: [] });
   }
 
@@ -1923,6 +1977,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
       const refusal = slotShaRefusal(preflight.sha, options.slotSha, slot);
       effects.log(refusal);
       recordVerdict(`${["```text", refusal, "```"].join("\n")}\n`);
+      recordPart({ refusal });
       return exitCodeFor({ preflightOk: false, legs: [] });
     }
   }
@@ -1932,10 +1987,11 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
   if (options.expectSha !== undefined) {
     const served = healthVerdict({ ...health, sha: options.expectSha });
     if (!served.ok) {
-      effects.log(
+      const refusal =
         `e2e:stage refuses the release check: ${healthUrl} — ${served.reason}. ` +
-          `Converge it with \`pnpm stage:slot up main --ref ${options.expectSha}\` first.`,
-      );
+        `Converge it with \`pnpm stage:slot up main --ref ${options.expectSha}\` first.`;
+      effects.log(refusal);
+      recordPart({ refusal });
       return exitCodeFor({ preflightOk: false, legs: [] });
     }
   }
@@ -1957,6 +2013,12 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
   const notRun = options.boxObserve ? [] : effects.boxObservingTests();
   if (notRun.length > 0) suiteEnv.E2E_GREP_INVERT = boxObservingGrep(notRun);
   if (publicLogEnabled(env)) suiteEnv.E2E_PUBLIC_LOG = "1";
+  // Every part signs in as golden accounts of its own (`suite-parts.mjs`).
+  const firstAccount = part === undefined ? 0 : suitePart(part).accounts;
+  if (part !== undefined) {
+    suiteEnv.E2E_GOLDEN_ACCOUNT_OFFSET = String(firstAccount);
+    suiteEnv.E2E_GOLDEN_ACCOUNT_COUNT = String(suitePart(part).size);
+  }
   const axeLeg = (host) => publicAxeLeg(env, suiteEnv.E2E_REPORT_DIR, host);
 
   const legs = [];
@@ -1969,7 +2031,18 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
   // A `--grep` may select a live leg's tests only (024 V-19 / V-20): the suite leg
   // then has nothing to run, which is not a failure. An empty selection across
   // every leg still is — see `grepSelection` below.
-  if (options.grep) suiteArgv.push("--pass-with-no-tests");
+  // A part has a share of every suite, so without a filter zero tests are red.
+  if (options.grep || (part !== undefined && options.project)) suiteArgv.push("--pass-with-no-tests");
+  const suiteShare = legSelection(part, "suite");
+  for (const [flag, files] of [
+    ["--test-list", suiteShare?.only],
+    ["--test-list-invert", suiteShare?.except],
+  ]) {
+    if (files === undefined) continue;
+    const listFile = toPosix(path.join(suiteEnv.E2E_REPORT_DIR, "suite-files.txt"));
+    effects.writeFile(listFile, `${files.join("\n")}\n`);
+    suiteArgv.push(`${flag}=${listFile}`);
+  }
   effects.removeReport(suiteReport);
   legs.push({
     name: "suite",
@@ -1987,8 +2060,9 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
   // gets neither leg, instead of silently pulling both storefront suites back in.
   const axeHost = (host) =>
     options.project === undefined || options.project === host;
+  const inPart = (leg) => legSelection(part, leg) !== null;
   if (axe.run) {
-    if (axeHost("academy")) {
+    if (axeHost("academy") && inPart("axe/academy")) {
       const leg = axeLeg("academy");
       legs.push({
         name: "axe/academy",
@@ -1999,7 +2073,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
           ).status === 0,
       });
     }
-    if (axeHost("doctor")) {
+    if (axeHost("doctor") && inPart("axe/doctor")) {
       const leg = axeLeg("doctor");
       legs.push({
         name: "axe/doctor",
@@ -2031,6 +2105,8 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
   const live = [];
   if (options.live) {
     for (const tier of liveTiers.filter((t) => axeHost(t.host))) {
+      const share = legSelection(part, tier.name);
+      if (share === null) continue;
       const excluded = releaseCheckExclusion(tier);
       if (options.expectSha !== undefined && excluded !== undefined) {
         effects.log(
@@ -2046,7 +2122,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
       const legEnv = {
         ...suiteEnv,
         ...slotLiveEnv({ baseDomain }),
-        ...slotLiveStandEnv(env, suiteEnv, tier.host),
+        ...slotLiveStandEnv(env, suiteEnv, tier.host, firstAccount),
         // A tier's own golden slugs (#2996) are more specific than the host's.
         ...seededLegEnv(tier, env),
         E2E_API_URL: env.E2E_API_URL || new URL(healthUrl).origin,
@@ -2055,7 +2131,9 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
       // `staffAdmin`: a non-admin tier whose journey authors its own content as
       // the stage agent admin on the slot's admin host (024 V-19, #4517) — the
       // admin's origin and secrets only, never the committee member's.
-      if (tier.host === "admin" || tier.staffAdmin) {
+      // Only one part may sign staff in: the others never see the credentials (#5178).
+      const staffPart = part === undefined || suitePart(part).staff;
+      if ((tier.host === "admin" || tier.staffAdmin) && staffPart) {
         const staff =
           tier.host === "admin"
             ? [STAGE_AGENT_ADMIN, STAGE_AGENT_COMMITTEE]
@@ -2070,7 +2148,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
         for (const { passwordEnvVar, totpEnvVar } of staff)
           for (const name of [passwordEnvVar, totpEnvVar]) legEnv[name] = env[name];
       }
-      const plan = planLiveLeg(tier, { ...env, ...legEnv });
+      const plan = planLiveLeg(tier, { ...env, ...legEnv }, share);
       if (!plan.run) {
         live.push(liveLegVerdict({ name: tier.name, plan }));
         continue;
@@ -2086,16 +2164,16 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
           if (status !== 0) return status;
         }
         const selection = [];
-        if (tier.include) {
+        const chosen = share.only ?? tier.include;
+        if (chosen) {
           const listFile = `${reporting.dir}/selected.txt`;
-          const files = tier.include.map((file) =>
+          const files = chosen.map((file) =>
             path.posix.relative(tier.rootDir, file),
           );
           effects.writeFile(listFile, `${files.join("\n")}\n`);
           selection.push(`--test-list=${listFile}`);
-        } else {
-          selection.push("--pass-with-no-tests");
         }
+        if (!tier.include) selection.push("--pass-with-no-tests");
         if (plan.invertList.length > 0) {
           const listFile = `${reporting.dir}/not-run.txt`;
           effects.writeFile(listFile, `${plan.invertList.join("\n")}\n`);
@@ -2151,14 +2229,15 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
     }
   }
 
-  if (options.expectSha !== undefined) {
+  // Both need the reports of every part: `suite-verdict.mjs` judges them.
+  if (options.expectSha !== undefined && part === undefined) {
     const required = keyJourneyVerdict(effects.readKeyJourneys(), reports);
     for (const failure of required.failures)
       effects.log(`key journey FAIL: ${failure}`);
     legs.push(required);
   }
   const summary = summarizeReport(reports.get("suite"));
-  if (options.grep) {
+  if (options.grep && part === undefined) {
     const selection = grepSelection({ grep: options.grep, summary, live });
     if (!selection.ok) effects.log(selection.detail);
     legs.push(selection);
@@ -2176,10 +2255,18 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
   });
   effects.log(block);
   recordVerdict(block);
-  effects.writeFile(
-    verdictFile,
-    `${JSON.stringify(statusVerdict({ legs, live, suiteFailed: summary.failed }))}\n`,
-  );
+  const verdict = statusVerdict({ legs, live, suiteFailed: summary.failed });
+  effects.writeFile(verdictFile, `${JSON.stringify(verdict)}\n`);
+  recordPart({
+    sha: preflight.sha,
+    healthUrl,
+    axeNote: axe.note,
+    notRun: notRun.map(({ title }) => ({ title })),
+    legs,
+    live,
+    verdict,
+    reports: Object.fromEntries([...reports].map(([leg, report]) => [leg, slimReport(report)])),
+  });
   return exitCodeFor({ preflightOk: true, legs: [...legs, ...live] });
 }
 

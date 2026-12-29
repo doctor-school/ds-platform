@@ -1,7 +1,12 @@
 name: Runtime images
 
 # Builds every production image ONCE per run, pushes it to the container registry
-# (infra/deploy/README.md → Container registry) and boots the exact pushed digest:
+# (infra/deploy/README.md → Container registry) and boots the exact pushed digest.
+# On `main` and a hotfix the job that built an image boots it too, and the job that ends
+# last writes the manifest: between the build and the converge no job waits for a machine
+# again (#5178). A pull request keeps the two jobs apart: its head's code never runs in a
+# job that holds the push token. Logging out would not be enough: the runner keeps every
+# secret a job names until the job ends.
 #   - push to `main`: main-candidate.yml calls this workflow (#5127, no paths filter), so
 #     every commit the stage tests has digests; pushed as `<registry>/<image>:<sha>`. A
 #     commit replaced while its run waited builds nothing and is never released itself.
@@ -17,8 +22,9 @@ name: Runtime images
 #   - fork pull_request: built and booted, never logged in, never pushed.
 #   - workflow_dispatch: pushes like `main` only when dispatched on `main` or on a
 #     `hotfix/<N>-<slug>` branch.
-# The `images` job writes `images-<sha>.json` (artifact `images-<sha>`, 90 days) —
+# The manifest is `images-<sha>.json` (artifact `images-<sha>`, 90 days) —
 # the digest manifest the stage/prod deploys read. Keep its shape.
+# Its digests are the ones that were booted.
 
 on:
   push:
@@ -118,6 +124,7 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
       ref: ${{ steps.plan.outputs.ref }}
       prefix: ${{ steps.plan.outputs.prefix }}
+      boot-in-build: ${{ steps.plan.outputs.boot-in-build }}
     steps:
       - id: plan
         env:
@@ -130,10 +137,12 @@ jobs:
           PR_IMAGES_LABELED: ${{ contains(github.event.pull_request.labels.*.name, 'stage-slot') }}
           REPO: ${{ github.repository }}
         run: |
-          push=false; prefix=""; ref=""; sha="$SHA"
+          push=false; prefix=""; ref=""; sha="$SHA"; boot=true
           if [ "$EVENT" = pull_request ]; then
             # The image is the PR head, so a slot for pr-<N> at <head-sha> pulls it.
             sha="$PR_HEAD_SHA"; ref="pr/$PR_NUMBER"; prefix="pr/"
+            # The code of a PR head never runs in the job that holds the push token.
+            boot=false
             # Only an internal head with the label pushes; a fork never logs in.
             if [ "$PR_HEAD_REPO" = "$REPO" ] && [ "$PR_IMAGES_LABELED" = true ]; then push=true; fi
           elif [ "$GIT_REF" = refs/heads/main ]; then
@@ -148,31 +157,36 @@ jobs:
             fi
             push=true
           else
-            ref="dispatch"
+            # A dispatch on any other branch pushes nothing: its image travels as a tar.
+            ref="dispatch"; boot=false
           fi
           {
             echo "push=$push"; echo "sha=$sha"; echo "ref=$ref"; echo "prefix=$prefix"
+            echo "boot-in-build=$boot"
           } | tee -a "$GITHUB_OUTPUT"
 
   build:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Two tries of a build and the checks of the booted image (30 min in `verify`).
+    timeout-minutes: 70
     environment: build
+    permissions:
+      contents: read
+      # Reads the list of this run's artifacts: which images are booted already.
+      actions: read
+      # `workflow-auth` asks it of every job that runs `gh`.
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Builds `api-migrate` too (the steps below): the api boots on a database that
+          # image migrated, and waiting for another job's image would cost a machine.
           - {
               image: api,
               dockerfile: apps/api/Dockerfile,
               target: runtime,
-              build-args: "",
-            }
-          - {
-              image: api-migrate,
-              dockerfile: apps/api/Dockerfile,
-              target: migrate,
               build-args: "",
             }
           # API_PROXY_TARGET is a build-time constant (Next freezes rewrites() at
@@ -206,6 +220,10 @@ jobs:
             }
     env:
       PUSH: ${{ needs.plan.outputs.push }}
+      # The app the shared steps below boot; empty = not in this job.
+      APP: ${{ needs.plan.outputs.boot-in-build == 'true' && matrix.image || '' }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      REF: ${{ needs.plan.outputs.ref }}
       # Reproducible layers (#3701): every build clamps file mtimes and the image
       # `created` to this CONSTANT (never the commit time), and the exporter rewrites
       # the timestamps of rebuilt layers to it. `COPY . .` precedes the install/build in
@@ -215,6 +233,7 @@ jobs:
       # The registry host is spelled out: `env` is not available in jobs.<id>.env, so
       # a change to env.REGISTRY must change this line too.
       TAG: ${{ format('ds-platform.registry.twcstorage.ru/{0}{1}:{2}', needs.plan.outputs.prefix, matrix.image, needs.plan.outputs.sha) }}
+      MIGRATE_TAG: ${{ format('ds-platform.registry.twcstorage.ru/{0}api-migrate:{1}', needs.plan.outputs.prefix, needs.plan.outputs.sha) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -225,9 +244,9 @@ jobs:
         with:
           ref: "${{ needs.plan.outputs.sha }}"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # The push token lives only in this job. After login it runs nothing but
-      # buildx and shell steps of this workflow — no PR-head node/pnpm on the
-      # runner; the job's last step logs out.
+      # The push token lives only in this job. For a pull request it runs nothing but
+      # buildx and shell steps of this workflow — no PR-head node/pnpm and no booted image
+      # on the runner (`boot-in-build`); the job's last step logs out.
       - name: Log in to the registry (push)
         if: needs.plan.outputs.push == 'true'
         env:
@@ -259,7 +278,7 @@ jobs:
           # The push rides `outputs` (not `push:`, which would add a second exporter)
           # so rewrite-timestamp applies to it; without a push the image travels to
           # the verify job as a tar.
-          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image.tar,rewrite-timestamp=true', runner.temp) }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-{1}.tar,rewrite-timestamp=true', runner.temp, matrix.image) }}
           provenance: false
           sbom: false
           cache-from: type=gha,scope=${{ matrix.image }}
@@ -282,23 +301,224 @@ jobs:
           build-args: ${{ matrix.build-args }}
           tags: ${{ env.TAG }}
           labels: ${{ github.event_name == 'pull_request' && format('org.opencontainers.image.revision={0}', needs.plan.outputs.sha) || '' }}
-          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image.tar,rewrite-timestamp=true', runner.temp) }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-{1}.tar,rewrite-timestamp=true', runner.temp, matrix.image) }}
           provenance: false
           sbom: false
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
+      - name: Build the migrate image
+        id: build-migrate
+        if: matrix.image == 'api'
+        continue-on-error: ${{ needs.plan.outputs.push == 'true' }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: migrate
+          tags: ${{ env.MIGRATE_TAG }}
+          labels: ${{ github.event_name == 'pull_request' && format('org.opencontainers.image.revision={0}', needs.plan.outputs.sha) || '' }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-api-migrate.tar,rewrite-timestamp=true', runner.temp) }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=api-migrate
+          cache-to: type=gha,scope=api-migrate,mode=max
+      - name: Wait before the second try of the migrate image
+        if: steps.build-migrate.outcome == 'failure' && needs.plan.outputs.push == 'true'
+        run: |
+          echo "::warning::the build or the push of the migrate image failed (the error is above), trying once more"
+          sleep 30
+      - name: Build the migrate image (second try)
+        id: build-migrate-again
+        if: steps.build-migrate.outcome == 'failure' && needs.plan.outputs.push == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: migrate
+          tags: ${{ env.MIGRATE_TAG }}
+          labels: ${{ github.event_name == 'pull_request' && format('org.opencontainers.image.revision={0}', needs.plan.outputs.sha) || '' }}
+          outputs: ${{ needs.plan.outputs.push == 'true' && 'type=image,push=true,rewrite-timestamp=true' || format('type=docker,dest={0}/image-api-migrate.tar,rewrite-timestamp=true', runner.temp) }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=api-migrate
+          cache-to: type=gha,scope=api-migrate,mode=max
       - name: Record the pushed digest
         if: needs.plan.outputs.push == 'true'
         env:
           IMAGE: ${{ matrix.image }}
           DIGEST: ${{ steps.build-again.outputs.digest || steps.build.outputs.digest }}
+          MIGRATE_DIGEST: ${{ steps.build-migrate-again.outputs.digest || steps.build-migrate.outputs.digest }}
           PREFIX: ${{ needs.plan.outputs.prefix }}
         run: |
-          case "$DIGEST" in sha256:*) ;; *) echo "::error::no pushed digest for $IMAGE"; exit 1;; esac
-          mkdir -p digests
-          echo "$REGISTRY/$PREFIX$IMAGE@$DIGEST" > "digests/$IMAGE"
-          cat "digests/$IMAGE"
-          echo "$IMAGE: \`$REGISTRY/$PREFIX$IMAGE@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+          record() {
+            case "$2" in sha256:*) ;; *) echo "::error::no pushed digest for $1"; exit 1;; esac
+            mkdir -p digests
+            echo "$REGISTRY/$PREFIX$1@$2" > "digests/$1"
+            cat "digests/$1"
+            echo "$1: \`$REGISTRY/$PREFIX$1@$2\`" >> "$GITHUB_STEP_SUMMARY"
+          }
+          record "$IMAGE" "$DIGEST"
+          if [ "$IMAGE" = api ]; then record api-migrate "$MIGRATE_DIGEST"; fi
+      # --- the checks of the booted image: here, or in `verify` for a pull request -------
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: env.APP != ''
+        with: { node-version-file: .nvmrc }
+      # Boot the image that was built — when pushed, pulled back BY DIGEST, so the
+      # readiness evidence is about the exact artifact a deploy will pull.
+      - &load
+        name: Load the built images
+        if: env.APP != ''
+        run: |
+          eval "$REGISTRY_RETRY"
+          images="$APP"
+          if [ "$APP" = api ]; then images="api api-migrate"; fi
+          # A pull normally takes under a minute. 4 x 125 s and the pauses for each of
+          # the two `api` images, after the longest login, stay under 25 min: a registry
+          # that stays down ends here with its reason, not at the job's 30 min limit.
+          for image in $images; do
+            if [ "$PUSH" = true ]; then
+              ref="$(cat "digests/$image")"
+              retry "docker pull of $image" timeout -k 5 120 docker pull "$ref"
+            else
+              ref="$(docker load -i "tars/image-$image/image-$image.tar" | sed -n 's/^Loaded image: //p' | tail -n1)"
+            fi
+            test -n "$ref"
+            docker tag "$ref" "ds-runtime:$image"
+            echo "$image <- $ref" | tee -a readiness.txt
+          done
+          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep ds-runtime | tee -a readiness.txt
+      # The migrate image carries drizzle-kit + the committed migrations, not the
+      # whole workspace install (that was 1.92 GB); the budget keeps it that way.
+      - &budget
+        name: Check the migrate image size budget
+        if: env.APP == 'api'
+        run: |
+          bytes="$(docker image inspect --format '{{.Size}}' ds-runtime:api-migrate)"
+          budget=$((800 * 1000 * 1000))
+          echo "api-migrate: $bytes bytes (budget $budget)" | tee -a readiness.txt
+          if [ "$bytes" -gt "$budget" ]; then
+            echo "::error::ds-api-migrate is $bytes bytes, over the $budget budget — it must carry @ds/db's deployed tree, not the workspace install"
+            exit 1
+          fi
+      # Proves the migrate image (drizzle-kit + committed migrations only) migrates a
+      # real database, and gives the api readiness probe its schema.
+      - &db
+        name: Prepare isolated API database
+        if: env.APP == 'api'
+        run: |
+          docker build -t ds-runtime-postgres infra/dev-stand/postgres
+          docker run -d --name ds-runtime-db --network host \
+            -e POSTGRES_USER=ds -e POSTGRES_PASSWORD=ds -e POSTGRES_DB=ds_image \
+            ds-runtime-postgres
+          ready=false
+          for i in $(seq 1 30); do
+            if docker exec ds-runtime-db pg_isready -U ds -d ds_image; then
+              ready=true; break
+            fi
+            sleep 2
+          done
+          test "$ready" = true
+          docker run --rm --network host \
+            -e DATABASE_URL=postgres://ds:ds@localhost:5432/ds_image \
+            ds-runtime:api-migrate pnpm run drizzle:migrate:ci
+          docker exec ds-runtime-db psql -U ds -d ds_image -tAc \
+            'select count(*) from drizzle.__drizzle_migrations' | tee -a readiness.txt
+      # The stage box scripts run the golden seed in this same image (slot.mjs
+      # `seedCommandPlan`, golden-db.mjs `buildCommands`), so the image must run it.
+      # Same argv as those scripts; the subject ids are throwaway strings (the seed
+      # never creates IdP users) and the media goes to a throwaway S3Mock bucket
+      # (S3Mock: minio/minio is no longer pullable from Docker Hub).
+      - &seed
+        name: Seed the golden dataset from the migrate image
+        if: env.APP == 'api'
+        run: |
+          docker run -d --name ds-runtime-s3 --network host adobe/s3mock:5.2.2
+          ready=false
+          for i in $(seq 1 30); do
+            if curl -sf -o /dev/null http://localhost:9090/; then ready=true; break; fi
+            sleep 2
+          done
+          test "$ready" = true
+          curl -sf -X PUT http://localhost:9090/ds-golden
+          subs=""
+          for key in DOCTOR_UNVERIFIED DOCTOR_VERIFIED DOCTOR_MFA DOCTOR_DELETED ADMIN \
+            DOCTOR_VERIFIED_W1 DOCTOR_VERIFIED_W2 DOCTOR_VERIFIED_W3 DOCTOR_VERIFIED_W4 DOCTOR_VERIFIED_W5 \
+            DOCTOR_VERIFIED_W6 DOCTOR_VERIFIED_W7 DOCTOR_VERIFIED_W8 DOCTOR_VERIFIED_W9; do
+            subs="$subs -e DS_GOLDEN_SUB_$key=ci-golden-$key"
+          done
+          docker run --rm --network host $subs \
+            -e DATABASE_URL=postgres://ds:ds@localhost:5432/ds_image \
+            -e S3_ENDPOINT=http://localhost:9090 -e S3_REGION=us-east-1 \
+            -e S3_BUCKET_UPLOADS=ds-golden -e S3_ACCESS_KEY=ci-golden \
+            -e S3_SECRET_KEY=ci-golden-secret \
+            ds-runtime:api-migrate pnpm --dir ../../packages/db run seed:golden
+          seeded="$(docker exec ds-runtime-db psql -U ds -d ds_image -tAc \
+            "select count(*) from users where zitadel_sub like 'ci-golden-%'")"
+          echo "golden accounts seeded: $seeded" | tee -a readiness.txt
+          if [ "$seeded" != 14 ]; then
+            echo "::error::the golden seed wrote $seeded of the 14 golden accounts from ds-api-migrate — the stage slot/template seed would not seed"
+            exit 1
+          fi
+      - &boot
+        name: Boot image and verify HTTP readiness
+        if: env.APP != ''
+        run: |
+          docker run -d --name ds-runtime-app --network host \
+            -e PORT=3000 -e HOSTNAME=0.0.0.0 \
+            -e DATABASE_URL=postgres://ds:ds@localhost:5432/ds_image \
+            -e AUDIT_IDENTIFIER_PEPPER=ci-image-audit-pepper \
+            -e LIFECYCLE_IMPACT_TOKEN_SECRET=ci-image-impact-secret \
+            -e ACADEMY_PUBLIC_ORIGIN=http://localhost:3001             -e DOCTOR_PUBLIC_ORIGIN=http://localhost:3004 \
+            "ds-runtime:$APP"
+          path=/
+          if [ "$APP" = api ]; then path=/v1/ready; fi
+          # The sign-in host answers top-level navigations only on every page
+          # (003 EARS-70) and each page asks the API, so it is probed on its
+          # liveness route, which carries no auth state.
+          if [ "$APP" = login ]; then path=/healthz; fi
+          node tools/scripts/image-readiness.mjs "http://127.0.0.1:3000$path" >> readiness.txt
+          docker exec ds-runtime-app node --version >> readiness.txt
+          docker inspect --format '{{.Image}}' ds-runtime-app >> readiness.txt
+          cat readiness.txt
+      # Runtime-fs routes must answer 200 FROM THE IMAGE (#2220/#2012). The legal
+      # texts are Markdown read with `fs` at request time; the root .dockerignore
+      # once stripped them from the build context and every /documents/<slug>
+      # answered 404 on prod while `/` readiness and every in-repo tier were green.
+      # This is the one job that builds with the real .dockerignore, so it is the
+      # only place the build-context half of that defect can be caught.
+      - &routes
+        name: Verify runtime-fs routes answer 200 from the image
+        if: env.APP == 'portal' || env.APP == 'doctor'
+        run: |
+          for route in /documents /documents/privacy-policy; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$route")"
+            echo "$route -> $code" | tee -a readiness.txt
+            if [ "$code" != 200 ]; then
+              echo "::error::$route answered HTTP $code from the $APP image (expected 200) — a runtime asset is missing from the image (#2220)"
+              exit 1
+            fi
+          done
+      - &evidence
+        name: Upload image readiness evidence
+        if: env.APP != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-image-${{ env.APP }}
+          path: readiness.txt
+          if-no-files-found: error
+          retention-days: 7
+      - &inspect
+        name: Inspect failed image
+        if: failure() && env.APP != ''
+        run: |
+          docker logs ds-runtime-app || true
+          docker logs ds-runtime-db || true
+          docker logs ds-runtime-s3 || true
+      - &stop
+        name: Stop isolated containers
+        if: always() && env.APP != ''
+        run: docker rm -f ds-runtime-app ds-runtime-db ds-runtime-s3 || true
+      # Uploaded only now: on `main` a digest artifact means that its image was booted.
       - name: Upload digest
         if: needs.plan.outputs.push == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -311,21 +531,122 @@ jobs:
           # — they are gigabytes of the artifact quota, and a later rerun of all jobs
           # rebuilds them.
           retention-days: 7
+      - name: Upload the migrate digest
+        if: matrix.image == 'api' && needs.plan.outputs.push == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-api-migrate
+          path: digests/api-migrate
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload image tar (no push)
         if: needs.plan.outputs.push != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ matrix.image }}
-          path: ${{ runner.temp }}/image.tar
+          path: ${{ runner.temp }}/image-${{ matrix.image }}.tar
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+      - name: Upload the migrate image tar (no push)
+        if: matrix.image == 'api' && needs.plan.outputs.push != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-api-migrate
+          path: ${{ runner.temp }}/image-api-migrate.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      # The job that ends last writes the manifest: a job after all of these would wait for
+      # a machine again. Each looks only after its own digests are uploaded, so the last one
+      # sees all; the repeats cover a list that is a moment behind. A list that cannot be
+      # read fails the job: a green one that wrote nothing would not be re-run.
+      # A re-run of ALL jobs also finds the digests of the attempt before it, so its first
+      # job to end may record some of those. They were booted from the same commit, and
+      # reproducible layers normally make them the same digests; if one differs, its tag has
+      # moved on and the release pre-flight, which asks the registry for every digest, decides.
+      - name: Is every image booted?
+        if: env.APP != '' && needs.plan.outputs.push == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            missing=""; unread=""
+            for image in api api-migrate portal admin doctor login; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=digest-$image" --jq .total_count) || { n=0; unread=true; }
+              [ "$n" -gt 0 ] || missing="$missing $image"
+            done
+            if [ -z "$missing" ]; then
+              rm -rf digests
+              echo "ALL_BOOTED=true" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            [ "$attempt" = 3 ] || sleep 5
+          done
+          if [ -n "$unread" ]; then
+            echo "::error::the list of digests cannot be read: whether the manifest is this job's to write is unknown"
+            exit 1
+          fi
+          echo "the manifest is another job's: not booted yet:$missing"
+      - &download-digests
+        if: env.ALL_BOOTED == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: digest-*, path: digests, merge-multiple: true }
+      - &write-manifest
+        name: Write images-<sha>.json
+        if: env.ALL_BOOTED == 'true'
+        run: |
+          for image in api api-migrate portal admin doctor login; do
+            test -s "digests/$image" || { echo "::error::missing digest for $image"; exit 1; }
+          done
+          jq -n --arg sha "$SHA" --arg ref "$REF" \
+            --arg api "$(cat digests/api)" \
+            --arg migrate "$(cat digests/api-migrate)" \
+            --arg portal "$(cat digests/portal)" \
+            --arg admin "$(cat digests/admin)" \
+            --arg doctor "$(cat digests/doctor)" \
+            --arg login "$(cat digests/login)" \
+            '{sha: $sha, ref: $ref, images: {api: $api, "api-migrate": $migrate, portal: $portal, admin: $admin, doctor: $doctor, login: $login}}' \
+            > "images-$SHA.json"
+          {
+            echo "### images-$SHA.json"
+            echo '```json'
+            cat "images-$SHA.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "images-$SHA.json"
+      # Two jobs that end together both see all digests and write the same manifest; the
+      # second upload is refused, which is no failure.
+      - &upload-manifest
+        id: manifest
+        if: env.ALL_BOOTED == 'true'
+        continue-on-error: ${{ env.APP != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ env.SHA }}
+          path: images-${{ env.SHA }}.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: The manifest is recorded
+        if: env.ALL_BOOTED == 'true' && steps.manifest.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=images-$SHA" --jq .total_count) || n=0
+            if [ "$n" -gt 0 ]; then echo "images-$SHA.json was recorded by another job"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::images-$SHA.json was not recorded"
+          exit 1
       - name: Log out of the registry
         if: always() && needs.plan.outputs.push == 'true'
         run: docker logout "$REGISTRY"
 
   verify:
     needs: [plan, build]
+    # A pull request, or a dispatch without a push: see `boot-in-build` above.
+    if: needs.plan.outputs.boot-in-build != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: build
@@ -335,6 +656,7 @@ jobs:
         app: [api, portal, admin, doctor, login]
     env:
       PUSH: ${{ needs.plan.outputs.push }}
+      APP: ${{ matrix.app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -375,195 +697,35 @@ jobs:
         if: needs.plan.outputs.push != 'true' && matrix.app == 'api'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: image-api-migrate, path: tars/image-api-migrate }
-      # Boot the image that was built — when pushed, pulled back BY DIGEST, so the
-      # readiness evidence is about the exact artifact a deploy will pull.
-      - name: Load the built images
-        env:
-          APP: ${{ matrix.app }}
-        run: |
-          eval "$REGISTRY_RETRY"
-          images="$APP"
-          if [ "$APP" = api ]; then images="api api-migrate"; fi
-          # A pull normally takes under a minute. 4 x 125 s and the pauses for each of
-          # the two `api` images, after the longest login, stay under 25 min: a registry
-          # that stays down ends here with its reason, not at the job's 30 min limit.
-          for image in $images; do
-            if [ "$PUSH" = true ]; then
-              ref="$(cat "digests/$image")"
-              retry "docker pull of $image" timeout -k 5 120 docker pull "$ref"
-            else
-              ref="$(docker load -i "tars/image-$image/image.tar" | sed -n 's/^Loaded image: //p' | tail -n1)"
-            fi
-            test -n "$ref"
-            docker tag "$ref" "ds-runtime:$image"
-            echo "$image <- $ref" | tee -a readiness.txt
-          done
-          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep ds-runtime | tee -a readiness.txt
-      # The migrate image carries drizzle-kit + the committed migrations, not the
-      # whole workspace install (that was 1.92 GB); the budget keeps it that way.
-      - name: Check the migrate image size budget
-        if: matrix.app == 'api'
-        run: |
-          bytes="$(docker image inspect --format '{{.Size}}' ds-runtime:api-migrate)"
-          budget=$((800 * 1000 * 1000))
-          echo "api-migrate: $bytes bytes (budget $budget)" | tee -a readiness.txt
-          if [ "$bytes" -gt "$budget" ]; then
-            echo "::error::ds-api-migrate is $bytes bytes, over the $budget budget — it must carry @ds/db's deployed tree, not the workspace install"
-            exit 1
-          fi
-      # Proves the migrate image (drizzle-kit + committed migrations only) migrates a
-      # real database, and gives the api readiness probe its schema.
-      - name: Prepare isolated API database
-        if: matrix.app == 'api'
-        run: |
-          docker build -t ds-runtime-postgres infra/dev-stand/postgres
-          docker run -d --name ds-runtime-db --network host \
-            -e POSTGRES_USER=ds -e POSTGRES_PASSWORD=ds -e POSTGRES_DB=ds_image \
-            ds-runtime-postgres
-          ready=false
-          for i in $(seq 1 30); do
-            if docker exec ds-runtime-db pg_isready -U ds -d ds_image; then
-              ready=true; break
-            fi
-            sleep 2
-          done
-          test "$ready" = true
-          docker run --rm --network host \
-            -e DATABASE_URL=postgres://ds:ds@localhost:5432/ds_image \
-            ds-runtime:api-migrate pnpm run drizzle:migrate:ci
-          docker exec ds-runtime-db psql -U ds -d ds_image -tAc \
-            'select count(*) from drizzle.__drizzle_migrations' | tee -a readiness.txt
-      # The stage box scripts run the golden seed in this same image (slot.mjs
-      # `seedCommandPlan`, golden-db.mjs `buildCommands`), so the image must run it.
-      # Same argv as those scripts; the subject ids are throwaway strings (the seed
-      # never creates IdP users) and the media goes to a throwaway S3Mock bucket
-      # (S3Mock: minio/minio is no longer pullable from Docker Hub).
-      - name: Seed the golden dataset from the migrate image
-        if: matrix.app == 'api'
-        run: |
-          docker run -d --name ds-runtime-s3 --network host adobe/s3mock:5.2.2
-          ready=false
-          for i in $(seq 1 30); do
-            if curl -sf -o /dev/null http://localhost:9090/; then ready=true; break; fi
-            sleep 2
-          done
-          test "$ready" = true
-          curl -sf -X PUT http://localhost:9090/ds-golden
-          subs=""
-          for key in DOCTOR_UNVERIFIED DOCTOR_VERIFIED DOCTOR_MFA DOCTOR_DELETED ADMIN \
-            DOCTOR_VERIFIED_W1 DOCTOR_VERIFIED_W2 DOCTOR_VERIFIED_W3 DOCTOR_VERIFIED_W4 DOCTOR_VERIFIED_W5; do
-            subs="$subs -e DS_GOLDEN_SUB_$key=ci-golden-$key"
-          done
-          docker run --rm --network host $subs \
-            -e DATABASE_URL=postgres://ds:ds@localhost:5432/ds_image \
-            -e S3_ENDPOINT=http://localhost:9090 -e S3_REGION=us-east-1 \
-            -e S3_BUCKET_UPLOADS=ds-golden -e S3_ACCESS_KEY=ci-golden \
-            -e S3_SECRET_KEY=ci-golden-secret \
-            ds-runtime:api-migrate pnpm --dir ../../packages/db run seed:golden
-          seeded="$(docker exec ds-runtime-db psql -U ds -d ds_image -tAc \
-            "select count(*) from users where zitadel_sub like 'ci-golden-%'")"
-          echo "golden accounts seeded: $seeded" | tee -a readiness.txt
-          if [ "$seeded" != 10 ]; then
-            echo "::error::the golden seed wrote $seeded of the 10 golden accounts from ds-api-migrate — the stage slot/template seed would not seed"
-            exit 1
-          fi
-      - name: Boot image and verify HTTP readiness
-        env:
-          APP: ${{ matrix.app }}
-        run: |
-          docker run -d --name ds-runtime-app --network host \
-            -e PORT=3000 -e HOSTNAME=0.0.0.0 \
-            -e DATABASE_URL=postgres://ds:ds@localhost:5432/ds_image \
-            -e AUDIT_IDENTIFIER_PEPPER=ci-image-audit-pepper \
-            -e LIFECYCLE_IMPACT_TOKEN_SECRET=ci-image-impact-secret \
-            -e ACADEMY_PUBLIC_ORIGIN=http://localhost:3001             -e DOCTOR_PUBLIC_ORIGIN=http://localhost:3004 \
-            "ds-runtime:$APP"
-          path=/
-          if [ "$APP" = api ]; then path=/v1/ready; fi
-          # The sign-in host answers top-level navigations only on every page
-          # (003 EARS-70) and each page asks the API, so it is probed on its
-          # liveness route, which carries no auth state.
-          if [ "$APP" = login ]; then path=/healthz; fi
-          node tools/scripts/image-readiness.mjs "http://127.0.0.1:3000$path" >> readiness.txt
-          docker exec ds-runtime-app node --version >> readiness.txt
-          docker inspect --format '{{.Image}}' ds-runtime-app >> readiness.txt
-          cat readiness.txt
-      # Runtime-fs routes must answer 200 FROM THE IMAGE (#2220/#2012). The legal
-      # texts are Markdown read with `fs` at request time; the root .dockerignore
-      # once stripped them from the build context and every /documents/<slug>
-      # answered 404 on prod while `/` readiness and every in-repo tier were green.
-      # This is the one job that builds with the real .dockerignore, so it is the
-      # only place the build-context half of that defect can be caught.
-      - name: Verify runtime-fs routes answer 200 from the image
-        if: matrix.app == 'portal' || matrix.app == 'doctor'
-        run: |
-          for route in /documents /documents/privacy-policy; do
-            code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$route")"
-            echo "$route -> $code" | tee -a readiness.txt
-            if [ "$code" != 200 ]; then
-              echo "::error::$route answered HTTP $code from the $APP image (expected 200) — a runtime asset is missing from the image (#2220)"
-              exit 1
-            fi
-          done
-        env:
-          APP: ${{ matrix.app }}
-      - name: Upload image readiness evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: runtime-image-${{ matrix.app }}
-          path: readiness.txt
-          if-no-files-found: error
-          retention-days: 7
-      - name: Inspect failed image
-        if: failure()
-        run: |
-          docker logs ds-runtime-app || true
-          docker logs ds-runtime-db || true
-          docker logs ds-runtime-s3 || true
-      - name: Stop isolated containers
-        if: always()
-        run: docker rm -f ds-runtime-app ds-runtime-db ds-runtime-s3 || true
+      # The checks of the build job, over the image downloaded above.
+      - *load
+      - *budget
+      - *db
+      - *seed
+      - *boot
+      - *routes
+      - *evidence
+      - *inspect
+      - *stop
       - name: Log out of the registry
         if: always() && needs.plan.outputs.push == 'true'
         run: docker logout "$REGISTRY"
 
-  # The digest manifest, written only for pushed images that passed readiness.
+  # The digest manifest of a pull request (label `stage-slot`), written only for pushed
+  # images that passed readiness. On `main` and a hotfix the build jobs write it.
   # Its keys are `RECORDED_IMAGE_NAMES` (tools/deploy/lib/registry.mjs).
   images:
     needs: [plan, build, verify]
-    if: needs.plan.outputs.push == 'true'
+    if: needs.plan.outputs.push == 'true' && needs.plan.outputs.boot-in-build != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      APP: ""
+      # `verify` booted them: this job runs only after it.
+      ALL_BOOTED: "true"
+      SHA: ${{ needs.plan.outputs.sha }}
+      REF: ${{ needs.plan.outputs.ref }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { pattern: digest-*, path: digests, merge-multiple: true }
-      - name: Write images-<sha>.json
-        env:
-          SHA: ${{ needs.plan.outputs.sha }}
-          REF: ${{ needs.plan.outputs.ref }}
-        run: |
-          for image in api api-migrate portal admin doctor login; do
-            test -s "digests/$image" || { echo "::error::missing digest for $image"; exit 1; }
-          done
-          jq -n --arg sha "$SHA" --arg ref "$REF" \
-            --arg api "$(cat digests/api)" \
-            --arg migrate "$(cat digests/api-migrate)" \
-            --arg portal "$(cat digests/portal)" \
-            --arg admin "$(cat digests/admin)" \
-            --arg doctor "$(cat digests/doctor)" \
-            --arg login "$(cat digests/login)" \
-            '{sha: $sha, ref: $ref, images: {api: $api, "api-migrate": $migrate, portal: $portal, admin: $admin, doctor: $doctor, login: $login}}' \
-            > "images-$SHA.json"
-          {
-            echo "### images-$SHA.json"
-            echo '```json'
-            cat "images-$SHA.json"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat "images-$SHA.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: images-${{ needs.plan.outputs.sha }}
-          path: images-${{ needs.plan.outputs.sha }}.json
-          if-no-files-found: error
-          retention-days: 90
+      - *download-digests
+      - *write-manifest
+      - *upload-manifest

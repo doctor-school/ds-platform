@@ -601,13 +601,17 @@ password (`DS_GOLDEN_PASSWORD_DOCTOR_*` — the seed never invents a password). 
 mistyped name fails loudly with the accepted names listed.
 
 **Parallel workers (#2805).** The suite runs `fullyParallel` on `E2E_WORKERS`
-workers (default 4, at most `GOLDEN_WORKER_POOL_SIZE` = 6 — more is refused when
+workers (default 4, at most `GOLDEN_WORKER_POOL_SIZE` = 10 — more is refused when
 the config loads). Each worker signs in as its OWN golden account: steps and walks
 resolve a seed name through `lib/worker-golden.ts`, which picks
 `golden.workerPool.<seed>[testInfo.parallelIndex]` (worker 0 = the catalogue
-account, workers 1–5 = `golden.doctor.verified.w<n>@example.test`, all with the
+account, workers 1–9 = `golden.doctor.verified.w<n>@example.test`, all with the
 same `DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED`). A logout, a reset request or a sign-in
 code in one worker therefore never reaches another worker's session or inbox read.
+The parts of the stage suite run at the same time against one slot, so each starts at
+its own account, `E2E_GOLDEN_ACCOUNT_OFFSET`, and owns `E2E_GOLDEN_ACCOUNT_COUNT` of them
+(`tools/staging/suite-parts.mjs`, #5178). A worker beyond that count that asks for a golden
+account is refused: a new scenario that signs one in belongs in a part with one per worker.
 Every other journey registers its own `randomUUID` account or only reads, and the
 per-IP auth limit is already lifted on every stage slot (#2684). The derived
 navigation walk signs the doctor in once per worker and host and reuses that

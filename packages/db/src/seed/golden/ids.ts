@@ -176,6 +176,10 @@ export const GOLDEN_ACCOUNT_KEYS = [
   "doctorVerifiedW3",
   "doctorVerifiedW4",
   "doctorVerifiedW5",
+  "doctorVerifiedW6",
+  "doctorVerifiedW7",
+  "doctorVerifiedW8",
+  "doctorVerifiedW9",
 ] as const;
 
 export type GoldenAccountKey = (typeof GOLDEN_ACCOUNT_KEYS)[number];
@@ -193,12 +197,16 @@ export type GoldenAccountKey = (typeof GOLDEN_ACCOUNT_KEYS)[number];
  * more workers than this ceiling fails loudly in `packages/e2e/lib/golden.ts`
  * rather than letting two workers share an account.
  *
+ * #5178: the stage suite runs in parts at the same time, and every part signs in as
+ * accounts of its own (`tools/staging/suite-parts.mjs`): four workers of `staff`, four of
+ * `doors` and the doctor pair of `content` — ten in all.
+ *
  * Only `verifiedCardiologist` is pooled: it is the one golden doctor any scenario
  * or walk signs in as. `mfaEnrolled` and `admin` carry a second factor enrolled in
  * the owner's authenticator (no automation can sign in as them), `unverified` is
  * named by no scenario and `deleted` has no IdP account at all.
  */
-export const GOLDEN_WORKER_POOL_SIZE = 6;
+export const GOLDEN_WORKER_POOL_SIZE = 10;
 
 /** The default doctor of the regression suite: verified, one primary specialty. */
 const VERIFIED_CARDIOLOGIST = Object.freeze({

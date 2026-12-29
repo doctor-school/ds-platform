@@ -540,9 +540,9 @@ test("an app the shared project does not carry is a hard failure, never a create
 const LIVE_ACCOUNT_COUNT = GOLDEN_IDP_ACCOUNTS.filter((account) => account.idpAccountExpected).length;
 
 test("the catalogue holds the four named live accounts and the #2805 worker pool", () => {
-  assert.equal(LIVE_ACCOUNT_COUNT, 4 + 5);
+  assert.equal(LIVE_ACCOUNT_COUNT, 4 + 9);
   const pool = GOLDEN_IDP_ACCOUNTS.filter((account) => /^doctorVerifiedW\d$/.test(account.key));
-  assert.equal(pool.length, 5);
+  assert.equal(pool.length, 9);
   assert.ok(pool.every((account) => account.passwordEnvVar === "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED"));
   assert.equal(new Set(GOLDEN_SUBJECT_ENV_VARS).size, GOLDEN_SUBJECT_ENV_VARS.length);
 });

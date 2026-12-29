@@ -3,6 +3,7 @@ import {
   buildGoldenLearningVolume,
   golden,
   GOLDEN_LEARNERS,
+  GOLDEN_RESULT_POOL,
   GOLDEN_LEARNING_PATH_COURSES,
   GOLDEN_LEARNING_PATH_PASS_MARK,
   GOLDEN_RULE_CHANGE_COURSE,
@@ -129,7 +130,7 @@ describe("024 EARS-24, EARS-29–31 (#4012) — the golden long-path results hol
   const plans = goldenResultPlans();
 
   it("seeds results for the worker pool on the 12-module path and 200 doctors on the 30-module path", () => {
-    const pool = golden.workerPool.verifiedCardiologist.length;
+    const pool = GOLDEN_RESULT_POOL;
     expect(plans.filter((p) => p.course === 0)).toHaveLength(pool);
     expect(plans.filter((p) => p.course === 1)).toHaveLength(
       pool + GOLDEN_LEARNERS,

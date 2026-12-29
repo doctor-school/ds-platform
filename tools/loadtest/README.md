@@ -278,7 +278,7 @@ The generator runs on another machine than the slot.
 
 **No `stage-suite` on the box during a run.** All slots share its processor. A commit of
 `main` converges the stage and runs its suite inside its Main candidate run
-(`main-candidate.yml`, jobs `stage / converge` and `stage / suite`), a re-run of an old
+(`main-candidate.yml`, jobs `stage / converge` and `stage / suite-<part>`), a re-run of an old
 candidate does the same, and a PR slot's suite is a `stage.yml` run. Before each run:
 
 ```sh
@@ -304,7 +304,7 @@ for w in main-candidate.yml stage.yml; do
     --jq ".[]|select(.status!=\"completed\" or .updatedAt>=\"$T0\")|.databaseId"
 done | while read -r id; do   # filter=all: also the earlier attempts of a re-run
   gh api --paginate "repos/{owner}/{repo}/actions/runs/$id/jobs?filter=all&per_page=100" \
-    --jq ".jobs[]|select(.name|test(\"(^|/ )(converge|suite|slot-suite)$\"))
+    --jq ".jobs[]|select(.name|test(\"(^|/ )(converge|(slot-)?suite(-[a-z]+)?)$\"))
       |select(.conclusion!=\"skipped\" and .status!=\"queued\")
       |select(.completed_at==null or .completed_at>=\"$T0\")
       |[.name,.started_at,.completed_at//\"running\"]|@tsv"

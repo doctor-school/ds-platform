@@ -381,6 +381,8 @@ describe("parseE2eArgs", () => {
       verdictFile: undefined,
       slotSha: undefined,
       boxObserve: true,
+      part: undefined,
+      partResult: undefined,
     });
   });
 
@@ -415,6 +417,8 @@ describe("parseE2eArgs", () => {
         verdictFile: "verdict.txt",
         slotSha: undefined,
         boxObserve: true,
+      part: undefined,
+      partResult: undefined,
       },
     );
   });
@@ -2837,7 +2841,7 @@ describe("the PR-slot run in Actions (#4202)", () => {
     assert.equal(stagePrPolicyAdmits(BRANCH), true);
     for (const b of ["main", "unprefixed", "a/b/c", "/x", "x/", ""]) assert.equal(stagePrPolicyAdmits(b), false, b);
     const outside = suiteStoppedReason({ suiteResult: "failure", branch: "a/b/c" });
-    assert.match(outside, /slot-suite failure/);
+    assert.match(outside, /\(failure\)/);
     assert.match(outside, /`stage-pr` environment's deployment-branch policy `\*\/\*`/);
     assert.doesNotMatch(outside, /rebase/);
     const stale = suiteStoppedReason({ suiteResult: "failure", branch: BRANCH });
@@ -2869,7 +2873,7 @@ describe("the PR-slot run in Actions (#4202)", () => {
     }
   });
 
-  it("renders slot-suite's outputs as data: hostile titles and counts cannot forge the verdict", () => {
+  it("renders the parts' outputs as data: hostile titles and counts cannot forge the verdict", () => {
     const body = renderPrVerdictComment({
       runId: 9,
       runUrl: "u",
@@ -3408,6 +3412,11 @@ describe("4250: every stage-suite attempt keeps its own report dir on the box", 
       "numeric, not lexical",
     );
     assert.equal(latestReportAttempt(["attempt-3-run-100", "attempt-1-run-101"]), "attempt-1-run-101");
+    // 5178: a run in parts; its parts share the prefix.
+    assert.equal(
+      latestReportAttempt(["attempt-1-run-101-staff", "attempt-1-run-101-doors", "attempt-9-run-100"]),
+      "attempt-1-run-101-doors",
+    );
     assert.equal(
       latestReportAttempt(["results.json", "attempt-1-run-9", "index.html"]),
       "attempt-1-run-9",

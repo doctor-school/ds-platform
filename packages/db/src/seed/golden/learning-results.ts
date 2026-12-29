@@ -23,8 +23,8 @@
 // raising it to 80 % with «Потребовать заново» re-judges every 50 % lesson:
 //
 // - realistic — the 12-module course: the verified golden doctor and its
-//   worker-pool copies passed modules 1–4 (10 lessons), a third of them at 50 %;
-// - extreme — the 30-module course: 200 doctors (the worker pool and
+//   first five worker-pool copies passed modules 1–4 (10 lessons), a third of them at 50 %;
+// - extreme — the 30-module course: 200 doctors (the same six and
 //   {@link GOLDEN_LEARNERS} non-login learners) passed two to five lessons,
 //   each with at least one 50 %, so the preview reads «Изменится статус у 200
 //   врачей» and the recompute runs at that size.
@@ -57,6 +57,12 @@ export const GOLDEN_LEARNING_PATH_PASS_MARK = 50;
 
 /** Non-login doctors beside the worker pool on the 30-module course: 200 in all. */
 export const GOLDEN_LEARNERS = 194;
+
+/**
+ * How many accounts of the worker pool hold results: with the learners 200 doctors, the
+ * size the preview is held at. A later account of the pool (#5178) only signs in.
+ */
+export const GOLDEN_RESULT_POOL = 6;
 
 /** The modules of the 12-module course the worker pool has passed. */
 export const GOLDEN_RESULTS_REALISTIC_MODULES = 4;
@@ -212,7 +218,9 @@ export interface GoldenResultPlan {
  * `s` passes `2 + s % 4` lessons, 50 where `(i + s) % 2 === 0`.
  */
 export function goldenResultPlans(): GoldenResultPlan[] {
-  const pool = golden.workerPool.verifiedCardiologist.map((d) => d.id);
+  const pool = golden.workerPool.verifiedCardiologist
+    .slice(0, GOLDEN_RESULT_POOL)
+    .map((d) => d.id);
   const lessonsIn = (modules: number) =>
     Array.from({ length: modules }, (_, m) => 2 + (m % 2)).reduce(
       (a, b) => a + b,

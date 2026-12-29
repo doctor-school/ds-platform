@@ -119,13 +119,14 @@ const httpCredentials =
  * (`infra/deploy/compose/slot/compose.yml`, #2684) and in CI.
  */
 const workers = Number(process.env.E2E_WORKERS ?? 4);
-if (
-  !Number.isInteger(workers) ||
-  workers < 1 ||
-  workers > GOLDEN_WORKER_POOL_SIZE
-) {
+// #5178: a part of the stage suite starts at its own account of the pool. Read here and
+// not through `lib/worker-golden.ts`: what this config imports decides what CI runs
+// (`E2E_RUN_SELECTION_MODULES`), and the accounts do not.
+const poolLeft =
+  GOLDEN_WORKER_POOL_SIZE - Number(process.env.E2E_GOLDEN_ACCOUNT_OFFSET ?? 0);
+if (!Number.isInteger(workers) || workers < 1 || !(workers <= poolLeft)) {
   throw new Error(
-    `E2E_WORKERS=${process.env.E2E_WORKERS} — the suite runs on 1..${GOLDEN_WORKER_POOL_SIZE} workers, ` +
+    `E2E_WORKERS=${process.env.E2E_WORKERS} — the suite runs on 1..${poolLeft} workers, ` +
       `one golden worker-pool account each (GOLDEN_WORKER_POOL_SIZE in @ds/db).`,
   );
 }

@@ -45,7 +45,9 @@ jobs:
   images:
     uses: ./.github/workflows/runtime-images.yml
     permissions:
+      actions: read
       contents: read
+      pull-requests: read
     secrets:
       REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
       REGISTRY_PUSH_TOKEN: ${{ secrets.REGISTRY_PUSH_TOKEN }}

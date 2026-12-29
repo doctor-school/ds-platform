@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 import { slotRunTitle } from "../staging/e2e-stage.mjs";
+import { PART_LIMIT_MINUTES, PART_NAMES, encodePartResult } from "../staging/suite-parts.mjs";
 
 /**
  * `.github/workflows/stage.yml` (#2985) — the static promises a public repository's
@@ -21,6 +22,10 @@ const WORKFLOWS = fileURLToPath(
 );
 const read = (name) => readFileSync(path.join(WORKFLOWS, name), "utf8");
 const stage = parse(read("stage.yml"));
+/** The jobs of the parts (#5178): one definition under a name per part. */
+const SUITE_JOBS = PART_NAMES.map((name) => `suite-${name}`);
+const SLOT_SUITE_JOBS = PART_NAMES.map((name) => `slot-suite-${name}`);
+const suiteJob = stage.jobs[SUITE_JOBS[0]];
 
 const environmentOf = (job) =>
   typeof job.environment === "string" ? job.environment : job.environment?.name;
@@ -44,11 +49,11 @@ describe("stage.yml", () => {
       .filter(([, job]) => environmentOf(job) === "stage")
       .map(([name]) => name)
       .sort();
-    assert.deepEqual(withStage, ["converge", "suite"]);
+    assert.deepEqual(withStage, ["converge", ...SUITE_JOBS].sort());
     const withStagePr = Object.entries(stage.jobs)
       .filter(([, job]) => environmentOf(job) === "stage-pr")
       .map(([name]) => name);
-    assert.deepEqual(withStagePr, ["slot-suite"]);
+    assert.deepEqual(withStagePr.sort(), [...SLOT_SUITE_JOBS].sort());
   });
 
   it("is the only workflow that names environment `stage`", () => {
@@ -84,11 +89,11 @@ describe("stage.yml", () => {
       group,
     );
     assert.deepEqual(stage.permissions, { contents: "read" });
-    assert.deepEqual(stage.jobs.suite.needs, "converge");
+    for (const name of SUITE_JOBS) assert.equal(stage.jobs[name].needs, "converge");
   });
 
   it("runs the suite in public-log mode, as the release check", () => {
-    const suite = stage.jobs.suite;
+    const suite = suiteJob;
     assert.equal(suite.env.E2E_PUBLIC_LOG, "1");
     assert.equal(suite.env.CI, "1");
     const run = suite.steps.find((s) => s.id === "suite").run;
@@ -104,27 +109,28 @@ describe("stage.yml", () => {
   });
 
   it("4250: ships each attempt to its own box dir, keyed by e2e-stage.mjs", () => {
-    const ship = stage.jobs.suite.steps.find((s) => s.name === "Ship the report to the box");
+    const ship = suiteJob.steps.find((s) => s.name === "Ship the report to the box");
     const m = ship.run.match(/node --input-type=module -e '([\s\S]*?)' "\$SHA"/);
     assert.ok(m, "the key comes from tools/staging/e2e-stage.mjs");
     const sha = "0123456789abcdef0123456789abcdef01234567";
-    const out = (attempt) =>
+    const out = (attempt, part = "doors") =>
       execFileSync(process.execPath, ["--input-type=module", "-e", m[1], sha], {
         cwd: fileURLToPath(new URL("../..", import.meta.url)),
-        env: { ...process.env, GITHUB_RUN_ATTEMPT: attempt, GITHUB_RUN_ID: "19876543210" },
+        env: { ...process.env, GITHUB_RUN_ATTEMPT: attempt, GITHUB_RUN_ID: "19876543210", PART: part },
         encoding: "utf8",
       }).trim();
     assert.equal(
       out("1"),
-      `attempt-1-run-19876543210 /var/lib/ds-platform/e2e-reports/${sha}/attempt-1-run-19876543210/`,
+      `attempt-1-run-19876543210-doors /var/lib/ds-platform/e2e-reports/${sha}/attempt-1-run-19876543210-doors/`,
     );
     assert.notEqual(out("2"), out("1"), "a re-run is a new dir");
+    assert.equal(new Set(PART_NAMES.map((part) => out("1", part))).size, PART_NAMES.length, "a part overwrites no other");
     assert.match(ship.run, /echo "report: \$box_dir on the stage box"/);
     assert.doesNotMatch(ship.run, /e2e-reports\/\$SHA\//, "no flat per-SHA path left");
   });
 
   it("scopes staff credentials to the timed suite invocation", () => {
-    const suite = stage.jobs.suite.steps.find((step) => step.id === "suite");
+    const suite = suiteJob.steps.find((step) => step.id === "suite");
     const commands = suite.run
       .split("\n")
       .filter((line) => line && !line.startsWith("#"));
@@ -153,7 +159,7 @@ describe("stage.yml", () => {
   });
 
   it("3119: the suite reads the box through the CI key's observe verb, written before it runs", () => {
-    const steps = stage.jobs.suite.steps;
+    const steps = suiteJob.steps;
     const key = steps.findIndex((s) => s.name === "Write the ssh key");
     const suite = steps.findIndex((s) => s.id === "suite");
     assert.ok(key >= 0 && key < suite, "the key is written before the suite");
@@ -178,7 +184,7 @@ describe("stage.yml", () => {
   });
 
   it("ships the report under pipefail and surfaces a failed upload as a warning", () => {
-    const ship = stage.jobs.suite.steps.find(
+    const ship = suiteJob.steps.find(
       (s) => s.name === "Ship the report to the box",
     );
     assert.match(ship.run, /set -o pipefail/);
@@ -186,15 +192,110 @@ describe("stage.yml", () => {
     assert.match(ship.run, /GITHUB_STEP_SUMMARY/);
   });
 
-  it("closes a stage-suite status the suite job never reached", () => {
-    const close = stage.jobs["close-status"];
-    assert.deepEqual(close.needs, ["converge", "suite"]);
-    assert.match(close.if, /always\(\)/);
-    assert.match(close.if, /needs\.converge\.result == 'success'/);
-    assert.match(close.if, /needs\.suite\.result != 'success'/);
-    assert.match(close.if, /needs\.suite\.result != 'failure'/);
-    assert.equal(environmentOf(close), undefined);
-    assert.match(close.steps[0].run, /state=failure/);
+  // --- #5178: the parts and their one verdict ---
+  it("5178: one job per part, all after the converge and at the same time, on one definition", () => {
+    for (const [names, definition] of [
+      [SUITE_JOBS, suiteJob],
+      [SLOT_SUITE_JOBS, stage.jobs[SLOT_SUITE_JOBS[0]]],
+    ]) {
+      const prefix = names[0].slice(0, -PART_NAMES[0].length);
+      const inFile = Object.keys(stage.jobs).filter((name) => name.startsWith(prefix));
+      assert.deepEqual(inFile.sort(), [...names].sort(), "a job without a part, or a part without a job");
+      for (const name of names) assert.deepEqual(stage.jobs[name], definition, name);
+      assert.equal(definition["timeout-minutes"], PART_LIMIT_MINUTES);
+      assert.equal(definition.strategy, undefined);
+      const run = definition.steps.find((s) => s.id === "suite").run;
+      assert.match(run, /--part "\$PART" --part-result "\$RUNNER_TEMP\/part\.json"/);
+      // The part is the job's own name.
+      const naming = definition.steps.find((s) => s.name === "Name the part and its report dir");
+      for (const [at, name] of names.entries()) {
+        const env = path.join(mkdtempSync(path.join(tmpdir(), "stage-part-")), "env");
+        execFileSync("bash", ["-e", "-c", naming.run], {
+          env: { ...process.env, GITHUB_ENV: env, GITHUB_JOB: name, RUNNER_TEMP: "/t" },
+        });
+        assert.match(readFileSync(env, "utf8"), new RegExp(`^PART=${PART_NAMES[at]}$`, "m"));
+      }
+    }
+  });
+
+  it("5178: only the verdict job writes the suite's status, after ALL parts, however they ended", () => {
+    const { verdict } = stage.jobs;
+    assert.deepEqual([...verdict.needs].sort(), ["converge", ...SUITE_JOBS].sort());
+    assert.equal(verdict.if, "always() && needs.converge.result == 'success'");
+    assert.equal(environmentOf(verdict), undefined);
+    const writers = Object.entries(stage.jobs)
+      .filter(([, job]) => (job.steps ?? []).some((s) => /\/statuses\//.test(s.run ?? "")))
+      .map(([name]) => name);
+    assert.deepEqual(writers.sort(), ["converge", "verdict"]);
+    for (const name of SUITE_JOBS) assert.equal(stage.jobs[name].permissions.statuses, undefined);
+    const { env } = verdict.steps.find((s) => s.id === "merge");
+    for (const name of PART_NAMES) {
+      const key = name.toUpperCase();
+      assert.equal(env[`PART_${key}`], `\${{ needs.suite-${name}.result }}`);
+      assert.equal(env[`REPORT_${key}`], `\${{ needs.suite-${name}.outputs.report }}`);
+      assert.equal(env[`REFUSED_${key}`], `\${{ needs.suite-${name}.outputs.refused }}`);
+    }
+  });
+
+  /** Both steps of the verdict job for real, against a stand-in `gh`. */
+  const runVerdict = (parts) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "stage-verdict-"));
+    writeFileSync(path.join(dir, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${dir}/gh.log"\n`, { mode: 0o755 });
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    const env = {
+      ...process.env,
+      PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+      RUNNER_TEMP: dir,
+      SHA: sha,
+      STATUS_CONTEXT: "stage-suite",
+      ...Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v])),
+    };
+    const steps = stage.jobs.verdict.steps;
+    const run = (step) =>
+      spawnSync("bash", ["-e", "-c", step.run], {
+        cwd: fileURLToPath(new URL("../..", import.meta.url)),
+        encoding: "utf8",
+        env,
+      });
+    const merge = parts.NO_MERGE ? undefined : run(steps.find((s) => s.id === "merge"));
+    const post = run(steps.find((s) => s.name === "Commit status — the suite verdict"));
+    return { merge, status: post.status, sent: readFileSync(path.join(dir, "gh.log"), "utf8") };
+  };
+
+  it("5178: a part that was cancelled closes the status as a failure that names it, never pending", () => {
+    const { status, sent } = runVerdict({ PART_STAFF: "cancelled", PART_DOORS: "cancelled", PART_CONTENT: "cancelled" });
+    assert.equal(status, 1, "the job is red, so a re-run of the failed jobs repeats it");
+    assert.match(sent, /state=failure/);
+    assert.match(sent, /description=suite not run: cancelled$/m);
+  });
+
+  it("5168: a part that came too late for the golden data says so, never a count alone", () => {
+    const { sent } = runVerdict({ PART_STAFF: "failure", REFUSED_STAFF: "golden data too old" });
+    assert.match(sent, /state=failure/);
+    assert.match(sent, /staff \(golden data too old\)/);
+  });
+
+  it("5178: a verdict that could not be made is a failure, not a missing status", () => {
+    const { status, sent } = runVerdict({ NO_MERGE: "1" });
+    assert.equal(status, 1);
+    assert.match(sent, /state=failure\n[\s\S]*description=the stage suite ended without a verdict/);
+  });
+
+  it("5178: reports that lack the cited key journeys are red although every part is green", () => {
+    const data = (part) => ({
+      part, slot: "main", sha: "0123456789abcdef0123456789abcdef01234567", healthUrl: "u", axeNote: "a",
+      legs: [{ name: "suite", ok: true }], live: [], verdict: {}, reports: {},
+    });
+    const { sent } = runVerdict(
+      Object.fromEntries(
+        PART_NAMES.flatMap((name) => [
+          [`PART_${name.toUpperCase()}`, "success"],
+          [`REPORT_${name.toUpperCase()}`, encodePartResult(data(name))],
+        ]),
+      ),
+    );
+    assert.match(sent, /state=failure/);
+    assert.match(sent, /KJ \d+ rows|key-journey/);
   });
 
   // #4259 B2: a converge the box refused (an operator `e2e:stage main` hold) names its
@@ -254,7 +355,7 @@ describe("stage.yml", () => {
   });
 
   // #5168: the step runs for real against stand-ins for `ssh` and `sleep`.
-  const golden = () => stage.jobs.suite.steps.find((s) => s.id === "golden");
+  const golden = () => stage.jobs.converge.steps.find((s) => s.id === "golden");
   const runGolden = (sshBody) => {
     const dir = mkdtempSync(path.join(tmpdir(), "stage-golden-"));
     const bin = path.join(dir, "bin");
@@ -262,7 +363,9 @@ describe("stage.yml", () => {
     writeFileSync(path.join(bin, "ssh"), `#!/usr/bin/env bash\necho "\${!#}" >> "${dir}/ssh.log"\n${sshBody}\n`, { mode: 0o755 });
     writeFileSync(path.join(bin, "sleep"), "#!/usr/bin/env bash\n", { mode: 0o755 });
     const summary = path.join(dir, "summary.md");
+    const output = path.join(dir, "output");
     writeFileSync(summary, "");
+    writeFileSync(output, "");
     const r = spawnSync("bash", ["-e", "-c", golden().run], {
       cwd: fileURLToPath(new URL("../..", import.meta.url)),
       encoding: "utf8",
@@ -275,11 +378,13 @@ describe("stage.yml", () => {
         RUNNER_TEMP: dir,
         GITHUB_RUN_ID: "19876543210",
         GITHUB_STEP_SUMMARY: summary,
+        GITHUB_OUTPUT: output,
       },
     });
     return {
       status: r.status,
       out: r.stdout + r.stderr,
+      output: readFileSync(output, "utf8"),
       summary: readFileSync(summary, "utf8"),
       calls: readFileSync(path.join(dir, "ssh.log"), "utf8").trim().split("\n"),
     };
@@ -296,13 +401,44 @@ describe("stage.yml", () => {
     })}\nJSON`;
   };
 
-  it("5168: checks the age of the golden data right before the suite, which a refusal skips", () => {
-    const steps = stage.jobs.suite.steps;
+  it("5178: the age of the golden data is checked once, before any part starts", () => {
+    const checks = Object.values(stage.jobs).flatMap((job) =>
+      (job.steps ?? []).filter((s) => String(s.run).includes("golden-age.mjs")),
+    );
+    assert.equal(checks.length, 1);
+    const steps = stage.jobs.converge.steps;
     const at = steps.findIndex((s) => s.id === "golden");
-    assert.ok(at > steps.findIndex((s) => s.name === "Write the ssh key"));
-    assert.equal(at + 1, steps.findIndex((s) => s.id === "suite"));
-    assert.equal(steps[at + 1].if, undefined, "no status function: a refusal skips the suite");
+    assert.ok(at > steps.findIndex((s) => s.name === "Poll the driver until it is terminal"));
     assert.equal(golden().if, undefined);
+    for (const output of ["start-by", "repeat"])
+      assert.equal(stage.jobs.converge.outputs[output], `\${{ steps.golden.outputs.${output} }}`);
+  });
+
+  it("5178: a part refuses a start the golden data would not outlast: a long queue, or a re-run alone", () => {
+    const fresh = suiteJob.steps[0];
+    assert.equal(fresh.id, "fresh", "before anything else of the job");
+    assert.equal(fresh.env.START_BY, "${{ needs.converge.outputs.start-by }}");
+    const { output } = runGolden(seeded(45));
+    const startBy = Number(/^start-by=(\d+)$/m.exec(output)[1]);
+    const repeat = /^repeat=(.+)$/m.exec(output)[1];
+    assert.match(repeat, /^gh run rerun --job /);
+    const start = (by) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "stage-fresh-"));
+      const file = (name) => path.join(dir, name);
+      for (const name of ["out", "sum"]) writeFileSync(file(name), "");
+      const r = spawnSync("bash", ["-e", "-c", fresh.run], {
+        encoding: "utf8",
+        env: { ...process.env, START_BY: by, REPEAT: repeat, GITHUB_OUTPUT: file("out"), GITHUB_STEP_SUMMARY: file("sum") },
+      });
+      return { status: r.status, out: r.stdout, output: readFileSync(file("out"), "utf8") };
+    };
+    assert.equal(start(String(startBy)).status, 0);
+    for (const late of [String(Math.floor(Date.now() / 1000) - 1), ""]) {
+      const { status, out, output } = start(late);
+      assert.equal(status, 1);
+      assert.ok(out.includes(repeat), out);
+      assert.match(output, /^refused=golden data too old$/m);
+    }
   });
 
   it("5168: fresh golden data let the suite start, half an hour's wait for a machine included", () => {
@@ -329,39 +465,10 @@ describe("stage.yml", () => {
     assert.equal(flaky.status, 0, flaky.out);
   });
 
-  // The verdict step runs for real against a stand-in `gh`; returns what it sent.
-  const verdictOf = ({ outcome, golden, cwd = fileURLToPath(new URL("../..", import.meta.url)) }) => {
-    const verdict = stage.jobs.suite.steps.find((s) => s.name === "Commit status — the suite verdict");
-    assert.equal(verdict.if, "always()");
-    assert.equal(verdict.env.GOLDEN, "${{ steps.golden.outcome }}");
-    assert.equal(verdict.env.OUTCOME, "${{ steps.suite.outcome }}");
-    const dir = mkdtempSync(path.join(tmpdir(), "stage-verdict-"));
-    writeFileSync(path.join(dir, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${dir}/gh.log"\n`, { mode: 0o755 });
-    const r = spawnSync("bash", ["-e", "-c", verdict.run], {
-      cwd: cwd ?? dir,
-      encoding: "utf8",
-      env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, OUTCOME: outcome, GOLDEN: golden, REPORT_DIR: path.join(dir, "none") },
-    });
-    assert.equal(r.status, 0, r.stderr);
-    return readFileSync(path.join(dir, "gh.log"), "utf8");
-  };
-
-  it("5168: the status of a refused suite says that it was not run, never a count of zero", () => {
-    const sent = verdictOf({ outcome: "skipped", golden: "failure" });
-    assert.match(sent, /state=failure/);
-    assert.match(sent, /description=suite not run: golden data too old or of unknown age/);
-  });
-
-  it("5161: a suite job without code, its checkout failed, ends the status as a failure that says the suite did not run", () => {
-    const sent = verdictOf({ outcome: "skipped", golden: "skipped", cwd: null });
-    assert.match(sent, /state=failure/);
-    assert.match(sent, /description=suite not run: an earlier step of its job failed/);
-  });
-
-  it("5161: a suite that ran keeps the description of its report", () => {
-    const sent = verdictOf({ outcome: "failure", golden: "success" });
-    assert.match(sent, /state=failure/);
-    assert.doesNotMatch(sent, /suite not run/);
+  it("5168: the status of a refused suite says that it was not run, never that the converge failed", () => {
+    const post = stage.jobs.converge.steps.find((s) => s.name === "Commit status — converge failed");
+    assert.equal(post.env.GOLDEN, "${{ steps.golden.outcome }}");
+    assert.match(post.run, /suite not run: golden data too old or of unknown age/);
   });
 });
 
@@ -376,7 +483,7 @@ it("5127: the title of a PR-slot run is the one `pnpm e2e:stage` looks for; a ma
 
 describe("stage.yml — the PR-slot dispatch (#4202)", () => {
   const gate = stage.jobs["slot-gate"];
-  const slotSuite = stage.jobs["slot-suite"];
+  const slotSuite = stage.jobs[SLOT_SUITE_JOBS[0]];
   const slotVerdict = stage.jobs["slot-verdict"];
   const slotJobs = [gate, slotSuite, slotVerdict];
   const step = (job, pred) => job.steps.find(pred);
@@ -401,7 +508,7 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
     // No status function: the default success() holds, so slot-suite runs only when
     // the gate succeeded — and never under main's ref.
     assert.equal(slotSuite.if, "github.ref != 'refs/heads/main'");
-    assert.deepEqual(slotVerdict.needs, ["slot-gate", "slot-suite"]);
+    assert.deepEqual([...slotVerdict.needs].sort(), ["slot-gate", ...SLOT_SUITE_JOBS].sort());
     assert.equal(slotVerdict.if, "always() && github.event_name == 'workflow_dispatch'");
     assert.ok(
       stage.concurrency.group.startsWith(
@@ -468,7 +575,7 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
     const suite = step(slotSuite, (s) => s.id === "suite");
     assert.match(
       suite.run,
-      /node tools\/staging\/e2e-stage\.mjs "\$SLOT" --local --report-dir "\$REPORT_DIR" \\\n\s+--verdict-file "\$RUNNER_TEMP\/verdict\.txt" --slot-sha "\$SHA" --no-box-observe "\$\{filters\[@\]\}"/,
+      /node tools\/staging\/e2e-stage\.mjs "\$SLOT" --local --report-dir "\$REPORT_DIR" \\\n\s+--part "\$PART" --part-result "\$RUNNER_TEMP\/part\.json" --slot-sha "\$SHA" --no-box-observe "\$\{filters\[@\]\}"/,
     );
     assert.doesNotMatch(suite.run, /--expect-sha/);
     assert.equal(slotSuite.env.E2E_PUBLIC_LOG, "1");
@@ -482,19 +589,47 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
     }
   });
 
-  it("renders and posts the verdict with GITHUB_TOKEN only, PASS only from the job result", () => {
+  it("posts ONE comment over all parts with GITHUB_TOKEN only, PASS only when every part passed", () => {
     assert.equal(checkoutOf(slotVerdict).with.ref, undefined);
     assert.equal(environmentOf(slotVerdict), undefined);
     assert.deepEqual(secretsOf(slotVerdict), []);
     assert.deepEqual(slotVerdict.permissions, { contents: "read", "pull-requests": "write" });
     const post = step(slotVerdict, (s) => s.name === "Comment the verdict on the PR");
-    assert.equal(post.env.SUITE_RESULT, "${{ needs.slot-suite.result }}");
-    assert.match(post.run, /passed: !e\.GATE_REASON && e\.SUITE_RESULT === "success"/);
-    assert.match(post.run, /issues\/\$\{SLOT#pr-\}\/comments/);
+    assert.equal(post.run.match(/issues\/\$\{SLOT#pr-\}\/comments/g).length, 1);
     // The stop reason names the branch policy or a stale branch from the dispatched ref.
     assert.equal(post.env.BRANCH, "${{ github.ref_name }}");
-    assert.match(post.run, /suiteStoppedReason\(\{ suiteResult: e\.SUITE_RESULT, branch: e\.BRANCH \}\)/);
-    assert.equal(slotSuite.outputs.tally, "${{ steps.summary.outputs.tally }}");
+    const comment = (env) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "slot-verdict-"));
+      writeFileSync(path.join(dir, "gh"), "#!/usr/bin/env bash\n", { mode: 0o755 });
+      const r = spawnSync("bash", ["-e", "-c", post.run], {
+        cwd: fileURLToPath(new URL("../..", import.meta.url)),
+        encoding: "utf8",
+        env: {
+          ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, RUNNER_TEMP: dir, SLOT: "pr-7",
+          SHA: "a".repeat(40), BRANCH: "ci/7-x", GREP: "", GITHUB_RUN_ID: "1", GITHUB_REPOSITORY: "o/r",
+          GITHUB_SERVER_URL: "https://github.com", ...env,
+        },
+      });
+      assert.equal(r.status, 0, r.stderr);
+      return readFileSync(path.join(dir, "comment.md"), "utf8");
+    };
+    const data = (part) => ({
+      part, slot: "pr-7", sha: "a".repeat(40), healthUrl: "u", axeNote: "a",
+      legs: [{ name: "suite", ok: true }], live: [], verdict: {}, reports: { suite: { suites: [] } },
+    });
+    const green = Object.fromEntries(
+      PART_NAMES.flatMap((name) => [
+        [`PART_${name.toUpperCase()}`, "success"],
+        [`REPORT_${name.toUpperCase()}`, encodePartResult(data(name))],
+      ]),
+    );
+    for (const name of PART_NAMES)
+      assert.equal(post.env[`REPORT_${name.toUpperCase()}`], `\${{ needs.slot-suite-${name}.outputs.report }}`);
+    assert.match(comment(green), /### e2e:stage pr-7 — PASS/);
+    assert.match(comment({ ...green, PART_DOORS: "cancelled" }), /— FAIL[\s\S]*part doors \(cancelled\)/);
+    assert.match(comment({ PART_STAFF: "skipped" }), /— FAIL[\s\S]*Refused: the run stopped before the suite/);
+    const refused = comment({ GATE_REASON: "PR 7 is not open" });
+    assert.match(refused, /— FAIL[\s\S]*Refused: PR 7 is not open/);
   });
 });
 

@@ -1,3 +1,4 @@
+import { GOLDEN_WORKER_POOL_SIZE } from "@ds/db/seed/golden";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,6 +6,7 @@ import {
   GoldenSeedError,
   resolveGoldenDoctor,
 } from "./golden";
+import { goldenAccountIndex, goldenAccountOffset } from "./worker-golden";
 
 /**
  * `Given the golden doctor "verified-cardiologist" is signed in` (tech spec §6.1)
@@ -52,9 +54,30 @@ describe("resolveGoldenDoctor", () => {
   });
 
   it("refuses a worker beyond the pool instead of sharing an account", () => {
-    expect(() => resolveGoldenDoctor("verified-cardiologist", 6)).toThrow(
-      /exceeds the golden worker pool/,
-    );
+    expect(() =>
+      resolveGoldenDoctor("verified-cardiologist", GOLDEN_WORKER_POOL_SIZE),
+    ).toThrow(/exceeds the golden worker pool/);
+  });
+
+  it("5178: a part of the stage suite starts at its own account, a whole run at the first", () => {
+    expect(goldenAccountOffset({})).toBe(0);
+    expect(goldenAccountOffset({ E2E_GOLDEN_ACCOUNT_OFFSET: "6" })).toBe(6);
+    for (const bad of ["-1", "x", "1.5"])
+      expect(() =>
+        goldenAccountOffset({ E2E_GOLDEN_ACCOUNT_OFFSET: bad }),
+      ).toThrow(/E2E_GOLDEN_ACCOUNT_OFFSET/);
+  });
+
+  it("5178: a worker beyond the accounts of its part is refused, never handed another part's", () => {
+    const env = {
+      E2E_GOLDEN_ACCOUNT_OFFSET: "2",
+      E2E_GOLDEN_ACCOUNT_COUNT: "2",
+    };
+    expect([0, 1].map((worker) => goldenAccountIndex(worker, env))).toEqual([
+      2, 3,
+    ]);
+    expect(() => goldenAccountIndex(2, env)).toThrow(/2 golden accounts/);
+    expect(goldenAccountIndex(5, {})).toBe(5);
   });
 
   it("refuses an unpooled seed on any worker but 0", () => {

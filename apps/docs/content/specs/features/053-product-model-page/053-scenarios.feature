@@ -192,7 +192,7 @@ Feature: 053 — The 3D model of Doctor.School
     When the guest scrolls the model back into view
     Then frames are drawn again
 
-  @rule @EARS-12 @EARS-13 @quarantine(#5154)
+  @rule @EARS-12 @EARS-13
   Scenario Outline: Names stay readable at every supported size
     Given the viewport is <size>
     When a guest looks at the whole picture, at each person, at each of the eleven steps and at each open place

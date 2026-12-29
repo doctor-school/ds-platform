@@ -176,7 +176,6 @@ jobs:
           chmod 600 "$dir/key" "$dir/known_hosts"
 
       - name: Start the release driver
-        id: release
         run: |
           set +e
           line=$(ssh -i "$RUNNER_TEMP/stage-ssh/key" \
@@ -190,8 +189,6 @@ jobs:
           # output); only its first line is ever shown.
           first=$(printf '%s\n' "$line" | head -n 1)
           echo "release: rc=$rc $first"
-          # `started` / `attached` / `already-succeeded` — the poll needs to know.
-          echo "outcome=$(printf '%s' "$first" | awk '{print $2}')" >> "$GITHUB_OUTPUT"
           case "$rc" in
             0) ;;
             3) echo "::error::release refused: $first"; exit 1 ;;
@@ -199,8 +196,6 @@ jobs:
           esac
 
       - name: Poll the driver until it is terminal
-        env:
-          OUTCOME: ${{ steps.release.outputs.outcome }}
         run: |
           # 45 min = 180 polls x 15 s: today's operator converge of the `main` slot
           # (pull, migrate, golden reset, health) runs well under 20 min; the rest
@@ -236,12 +231,6 @@ jobs:
               active=$(jq -r '.driver.active // ""' <<<"$json")
               rc=$(jq -r '.driver.rc // ""' <<<"$json")
               state=$(jq -r '.release.state // ""' <<<"$json")
-              # Nothing was started: the record alone decides, on the first reply.
-              if [ "$OUTCOME" = "already-succeeded" ]; then
-                [ "$state" = "succeeded" ] && { echo "converge: already succeeded"; exit 0; }
-                echo "::error::driver said already-succeeded, record says state=${state:--}"
-                exit 1
-              fi
               case "$active" in
                 inactive|failed|absent)
                   if [ "$rc" = "0" ] && [ "$state" = "succeeded" ]; then
@@ -353,6 +342,22 @@ jobs:
           printf '%s\n' "$STAGE_SSH_KNOWN_HOSTS" > "$dir/known_hosts"
           chmod 600 "$dir/key" "$dir/known_hosts"
 
+      # #5168: a re-run of this job alone does not seed the golden data again. The box is
+      # asked up to 4 times, like the poll above: one lost connection is no stale data.
+      - name: Golden data are fresh
+        id: golden
+        run: |
+          for n in 1 2 3 4; do
+            json=$(ssh -i "$RUNNER_TEMP/stage-ssh/key" \
+              -o UserKnownHostsFile="$RUNNER_TEMP/stage-ssh/known_hosts" \
+              -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
+              "$STAGE_SSH_USER@$STAGE_SSH_HOST" "status stage-main $SHA" 2>/dev/null) && break
+            json=""
+            echo "status: no answer from the stage box (attempt $n of 4)"
+            [ "$n" -eq 4 ] || sleep 15
+          done
+          node tools/staging/golden-age.mjs --sha "$SHA" --run "$GITHUB_RUN_ID" <<< "$json"
+
       - name: Stage suite
         id: suite
         env:
@@ -457,6 +462,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          GOLDEN: ${{ steps.golden.outcome }}
           OUTCOME: ${{ steps.suite.outcome }}
         run: |
           # The suite report plus every live leg's (#4222): a failed live tier is
@@ -465,6 +471,7 @@ jobs:
             import { suiteStatusDescriptionFromDir } from "./tools/staging/e2e-stage.mjs";
             console.log(suiteStatusDescriptionFromDir(process.argv[1]));
           ' "$REPORT_DIR")
+          [ "$GOLDEN" != "failure" ] || counts="suite not run: golden data too old or of unknown age"
           state=failure
           [ "$OUTCOME" = "success" ] && state=success
           echo "stage-suite: $state — $counts"

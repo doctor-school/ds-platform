@@ -9,7 +9,7 @@ mode: inline
 
 **Execution contract:** Read [portable agent discipline](../../agent-discipline.md) before first use; map tools/models to the active harness and preserve its authorization, context and memory rules. **Kind:** procedural · **Mode:** inline. **`/deploy`** means: read this skill and execute it.
 
-**Every green `main` ships by itself.** While the repository variable `AUTO_DEPLOY` is `on` (since 2026-12-14), `auto-deploy.yml` dispatches `deploy-prod.yml` for the current release candidate. Readiness is decided at merge (Mode (a), Stage-B, `Release-requires`): not ready → not merged; merged → nothing more to do. You act when a release was refused, failed or rolled back, the owner asks, production is broken, or the switch is off. The agent does every step; the owner runs nothing.
+**Every green `main` ships by itself.** While the repository variable `AUTO_DEPLOY` is `on`, `auto-deploy.yml` dispatches `deploy-prod.yml` for the current release candidate. Readiness is decided at merge (Mode (a), Stage-B, `Release-requires`): not ready → not merged; merged → nothing more to do. You act when a release was refused, failed or rolled back, production is broken, the switch is off, or the owner asks. The owner runs nothing.
 
 Inside: `tools/deploy/README.md` (tooling), `infra/deploy/README.md` (boxes), [release-cycle spec](../../specs/tech/2026-07-15-release-cycle-context-freshness-design-en.md) §10 («spec»: policy), [release-pipeline spec](../../specs/tech/2026-10-16-release-pipeline-off-workstation-en.md).
 
@@ -25,20 +25,21 @@ gh run view <run-id> --log # why the newest one released nothing
 
 A merge gets one `main-candidate.yml` run: images, full CI, stage suite. One runs, one waits; a newer merge replaces the waiting one (`cancelled`, no job). **Do not re-run it** (its commit ships in the next), unless your own re-run replaced the newest commit's. The candidate is the newest `main` SHA with a green `stage-suite`. A release usually starts 1.5–4 hours after the merge. Nothing red and less time gone, or the log waits for CI or a release → do nothing; bootstrap's merged-not-live list is no task. Otherwise, by the log or the notice:
 
-- **`stage-suite` red, no new candidate** → fix the cause of the red `stage / …` job; re-run a flake.
-- **«CI … красный»** → fix on `main`, or re-run a flake: `gh run rerun <run-id> --failed` and its `DEBT.md` line (repo-conventions → «CI rerun ≠ free»). The green re-run releases by itself. **«CI … отменён»** → no newer run waits or runs: `gh run rerun <run-id>`.
+- **`stage-suite` red, no new candidate** → fix the cause of the red `stage / …` job. A flake or old golden data → converge and suite again (rule below): `gh run rerun --job "$(gh run view <run-id> --json jobs --jq '.jobs[] | select(.name == "stage / converge") | .databaseId')"`. `--failed` repeats the suite alone, without a new seed.
+- **«CI … красный»** → fix on `main`, or re-run a flake: `gh run rerun <run-id> --failed`. **Re-run rule:** the run has ended, no newer Main candidate waits, a `DEBT.md` line (repo-conventions → «CI rerun ≠ free»). The green re-run releases by itself. **«CI … отменён»** → no newer run waits or runs: `gh run rerun <run-id>`.
+- **A cancelled Main candidate still open** holds the next until its last job `ci / ci` gets a machine → no other job left: `gh run cancel <run-id> --force`.
 - **«pre-flight отклонил релиз»** → production is untouched. Clear the gate (Failure modes → `preflight` refuses), then release it again.
 - **«не дошёл до замены контейнеров»**: failed or cancelled before the swap → production is untouched. Read the run (Failure modes), fix the cause, release it again.
-- **«deploy-prod не закончен»**: a rollback or a redeploy is unfinished → let it end; after a redeploy `gh workflow run auto-deploy.yml` decides at once.
+- **«deploy-prod не закончен»**: a rollback or redeploy is unfinished → let it end; after a redeploy `gh workflow run auto-deploy.yml`.
 - **«автодеплой стоит», «автооткат прода …», «откат прода …»** → §4a «After a release went wrong».
 - **«не стоит впереди прода»**: production runs a hotfix off `main` → §5 «After a hotfix», once the rest of `main` is ready; `release:lane` says «older than production» → wait for a newer candidate.
 - **«CI … не прочитан», «stage-suite … не прочитан», «факты GitHub не прочитаны»** → `gh workflow run auto-deploy.yml` decides again.
 - **«не запустился», «прогон deploy-prod не появился»**, no such run in the list → release by hand (§2).
-- **Release it again**: nothing retries a SHA that already had a release run, `gh workflow run auto-deploy.yml` included, until a new CI or stage run of it ends. So release it by hand (§2), or let the next green `main` carry it.
+- **Release it again**: nothing retries a SHA that already had a release run, `gh workflow run auto-deploy.yml` included, until a new CI or stage run of it ends. Release it by hand (§2), or let the next green `main` carry it.
 
 ## What needs the owner's word
 
-Never ask twice for a word, or for one an automatic release does not need. At any time, switch on or off, these need it:
+Never ask twice for a word, or for one an automatic release does not need. Switch on or off, these need it:
 
 - «включай релизы» and «стоп релизы» (§4a);
 - every use of break-glass (§5), the way back after a hotfix included; each gate exception separately, a valid `release-blocker` included;
@@ -61,7 +62,7 @@ Never ask twice for a word, or for one an automatic release does not need. At an
 
 Every pre-flight checks items 3, 4, 6, 7, 8, 11 and the recorded images. Go through it to clear a hold and BEFORE a release by hand, for the **whole range** `<deployed>..<target>`. A failing item holds the deployment, not diagnosis or preparation; never bypass it. Never re-judge risk: merge review did.
 
-1. **Range enumerated.** `git log --oneline <deployed>..<target>`. The target is the `pnpm release:lane` candidate, never `main`'s head. The report names the PRs.
+1. **Range enumerated.** `git log --oneline <deployed>..<target>`. The target is the `pnpm release:lane` candidate, never `main`'s head.
 2. **All Stage-B GO.** Every `user-facing` PR in the range records `Stage-B: GO`, `Stage-B: batched at #<gate>` or `Stage-B: N/A (no visual surface) — lead-certified` (`gh pr view <N> --json body,comments`). Missing → **hold**.
 3. **CI green at the target SHA.** `gh api repos/{owner}/{repo}/commits/<sha>/check-runs`, without the workflows in `NON_CI_WORKFLOW_PATHS` (`tools/deploy/ci-gate.mjs`). A run queued, or cancelled before it started, has no check-run: see `gh run list --commit <sha>` too.
 4. **Migrations.** The check `migrations` holds every statement it cannot prove safe for the previous release: `DROP COLUMN`, `RENAME`, a type change, `DELETE` … (allowlist: spec §10.12 item 1). It ships only with a valid entry in `apps/api/migration-review.json` at the target: `verdict` `safe` / `rollback-unsafe` / `destroys-data`, a true `reason`, for `destroys-data` the owner's word verbatim. The migration's own PR adds it (guard `migration-review`; Mode (a) verifies it). No entry → the release waits for a PR that lands it; no `owner_quote` replaces it. An edited or deleted shipped file always holds.
@@ -98,7 +99,7 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
 - Run it as **its own statement**, never piped: `| tee` hides a failure.
 - **Production runs a hotfix → the box refuses every release of `main` from here**, a retry or a cleared hold too: §5 «After a hotfix».
 
-**Incident recovery is not a release.** A prod health probe is red (a release caused it → §4): diagnose read-only from the monitoring box, then redeploy the live SHA under the owner's standing authorization (chat 2026-10-28: «redeploy разрешаю») with exactly this quote; tell the owner the cause afterwards: `gh workflow run deploy-prod.yml --ref main -f mode=redeploy -f sha=<live sha> -f owner_quote="redeploy разрешаю (standing authorization 2026-10-28) — incident: <probe> red since <UTC>"`. Triage, queries, verification: [prod-incident-response](../../operations/prod-incident-response.md). **Check the Zitadel pin of that SHA first** (command: its §5). Production has run 4.22.1 since 2026-12-22: never release or redeploy a SHA that pins 4.17.3. After a Zitadel recovery, never one that pins 4.22.1 or names another Zitadel database. Instead: `infra/deploy/compose/api-prod/zitadel-upgrade.md`.
+**Incident recovery is not a release.** A prod health probe is red (a release caused it → §4): diagnose read-only from the monitoring box, then redeploy the live SHA under the owner's standing authorization with exactly this quote; tell the owner the cause afterwards: `gh workflow run deploy-prod.yml --ref main -f mode=redeploy -f sha=<live sha> -f owner_quote="redeploy разрешаю (standing authorization 2026-10-28) — incident: <probe> red since <UTC>"`. Runbook: [prod-incident-response](../../operations/prod-incident-response.md). **Check the Zitadel pin of that SHA first** (command: its §5). Production runs 4.22.1: never release or redeploy a SHA that pins 4.17.3. After a Zitadel recovery, never one that pins 4.22.1 or names another Zitadel database. Instead: `infra/deploy/compose/api-prod/zitadel-upgrade.md`.
 
 **A changed prod env line** (ds-api-prod's `api.env`, compose `.env`) needs no release and no break-glass key:
 
@@ -108,10 +109,10 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
 
 ## 3. Poll the run, then verify
 
-For a release you dispatched, repair, or were asked for. A post-release check of an ordinary change is a record on its Issue; no session waits for it. Find the run with `gh run list --workflow deploy-prod.yml --limit 1 --json databaseId,status,conclusion`, wait with `gh run watch <run-id> --exit-status` (Claude: `pnpm run:wait <run-id> --timeout 540`, again on exit 2). Then all three:
+For a release you dispatched, repair, or were asked for. A post-release check of an ordinary change is a record on its Issue; no session waits for it. Find the run with `gh run list --workflow deploy-prod.yml --limit 1`, wait with `gh run watch <run-id> --exit-status` (Claude: `pnpm run:wait <run-id> --timeout 540`, again on exit 2). Then all three:
 
 - **Deployment record** — `gh api repos/{owner}/{repo}/deployments?environment=production\&sha=<sha>` has ONE record with the quote and the new `release-YYYY.MM.DD-n` tag, its latest status `success`.
-- **Health** — `curl -s https://api.doctor.school/v1/health | jq -r .version` equals the deployed SHA.
+- **Health** — `/v1/health` (first command above) reports the deployed SHA.
 - **Digest content**, not its HTTP 200 — the `release-digest` log says `delivered … (N product PR(s))`. No «release done» until N>0 **or** the owner knows that zero is intended.
 
 Report the deployed SHA, the evidence and the PRs; only then is it finished. A gate stops it → record what is not live and what it awaits. Where it applies:
@@ -124,7 +125,7 @@ Report the deployed SHA, the evidence and the PRs; only then is it finished. A g
 
 ## 4. Rollback (app-only, no owner word)
 
-A release visibly broke production (smoke, site or login down): roll it off at once, then tell the owner (owner decision 2026-10-22). First see whether the automatic one already runs: `gh run list --workflow deploy-prod.yml --limit 5`.
+A release visibly broke production (smoke, site or login down): roll it off at once, then tell the owner. First check for an automatic one: `gh run list --workflow deploy-prod.yml --limit 5`.
 
 ```bash
 gh workflow run deploy-prod.yml --ref main -f mode=rollback -f sha=<target sha> -f reason="<why>"
@@ -143,7 +144,7 @@ The target is one of the latest 3 `release-*` Releases, behind the live SHA; aft
 **«стоп релизы»** also covers the release under way:
 
 1. `gh variable set AUTO_DEPLOY --body off`.
-2. `gh run list --workflow deploy-prod.yml --limit 5 --json databaseId,status,displayTitle`: find an unfinished `Deploy prod release auto …`.
+2. `gh run list --workflow deploy-prod.yml --limit 5`: find an unfinished `Deploy prod release auto …`.
 3. `gh run view <run-id> --json status,jobs`: has its `deploy` job reached the step `Start the release driver`?
 4. Not reached → `gh run cancel <run-id>`; production is untouched, no hold follows. Reached → do **not** cancel: the box goes on without the job. Let it finish and report it.
 5. From now on the word rule governs; rollback and incident redeploy work as before. A late automatic dispatch refuses itself.
@@ -152,7 +153,7 @@ The target is one of the latest 3 `release-*` Releases, behind the live SHA; aft
 
 1. Merge the fix or the revert, and wait until the `pnpm release:lane` candidate contains it.
 2. Release that candidate by hand (§2), `owner_quote` naming the fix PR, after the owner's words if there are any (switch off: they are required).
-3. It succeeds with no rollback of its own → automatic releases resume by themselves. Nothing else clears the hold. Never re-run an old failed release or rollback: that can bring a cleared hold back. A refusal, a failure before the swap and a redeploy set no hold.
+3. It succeeds with no rollback of its own → automatic releases resume. Nothing else clears the hold. Never re-run an old failed release or rollback: that can bring a cleared hold back. A refusal, a failure before the swap and a redeploy set no hold.
 
 ## 5. Break-glass: `pnpm deploy:prod`
 
@@ -169,16 +170,16 @@ git push -u origin hotfix/<N>-<slug> && gh workflow run ci.yml --ref hotfix/<N>-
 gh run list --workflow ci.yml --branch hotfix/<N>-<slug> --limit 1 # wait for green
 gh run list --workflow runtime-images.yml --branch hotfix/<N>-<slug> --limit 1 # wait for green
 pnpm deploy:prod --ref $(git rev-parse origin/hotfix/<N>-<slug>)
-git push origin --delete hotfix/<N>-<slug> && git branch -D hotfix/<N>-<slug>   # once recorded
+git push origin --delete hotfix/<N>-<slug> && git branch -D hotfix/<N>-<slug> # once recorded
 ```
 
 It refuses a target not cut from the live SHA, or with a commit not on `main`; a release went live meanwhile → cut the branch again. A conflicted cherry-pick means another order: never resolve it by hand. No automatic rollback watches a break-glass release.
 
-**After a hotfix** production is off `main`: the trigger holds, and the box refuses `main` through `deploy-prod.yml` as a downgrade (until #5131 is fixed). Once the rest of `main` is ready, the way back is `pnpm deploy:prod` without `--ref`, on the owner's word: it ships the head of `origin/main` under the same gates. Then automatic releases go on.
+**After a hotfix** production is off `main`: the trigger holds, and the box refuses `main` through `deploy-prod.yml` as a downgrade (until #5131 is fixed). Once the rest of `main` is ready, the way back is `pnpm deploy:prod` without `--ref`, on the owner's word: it ships the head of `origin/main` under the same gates.
 
 ## `main` stays deployable — revert by default (spec §10.10)
 
-A release ships the whole range, within hours while the switch is on. Never leave a known-broken PR on `main` without one of these:
+A release ships the whole range. Never leave a known-broken PR on `main` without one of these:
 
 - **Revert it from `main`** — the default: a normal PR with `git revert <squash-sha>`, the defect Issue, Mode (a), green CI, a changeset if user-facing. The fix lands later as its own PR.
 - **Or, when a revert is disproportionate,** add `Release-requires: #N` (the fix Issue) to the broken PR's body and record why. Only releases with that PR wait; `release-blocker` is for a hazard to any deployment (item 8).
@@ -188,7 +189,7 @@ A release ships the whole range, within hours while the switch is on. Never leav
 A failed run names its phase and reason. The full log (for `unexpected error — see the box journal`, a failed `data-secret.yml` apply) takes no break-glass key: `gh workflow run prod-observe.yml --ref main -f verb=release-journal -f sha=<sha>`, then `pnpm prod:read <run-id>`. `not read — <reason>` in it means unread, not empty.
 
 - **`preflight` refuses** — nothing was touched. CI → item 3, `migrations` → 4, SHA not in `main` → 6, broadcast → 7, release gate → 8, `stage-suite` → 11. `recorded images for <sha>: …` → that SHA's image build (`main-candidate.yml` or `runtime-images.yml`) is missing, unfinished, failed or expired: wait or re-run it. `registry-images: …` → pruned: take the current `pnpm release:lane` candidate. Never build on the box.
-- **Images red on npm registry 503** — a flake: `gh run rerun <run-id> --failed` and its `DEBT.md` line.
+- **Images red on npm registry 503** — a flake: re-run as for a red CI.
 - **`lacks required runtime variable(s)`** — nothing was changed. Set the line (§2), then release the same SHA again: `infra/deploy/README.md` → «Runtime env refusal».
 - **Phase `rehearse`** — the migrations did not pass on a restored copy, or it could not run; production data is untouched. The report names the reason: `gh workflow run prod-observe.yml -f verb=rehearsal-status -f sha=<sha>`, then `pnpm prod:read <run-id>`. Fix the migration on `main`; never weaken the gate. `a rehearsal is running` → wait for it, then release again.
 - **`freshly pulled image(s) do NOT boot`** — production is untouched: a build defect, fix it on `main`, no rollback.

@@ -17,7 +17,8 @@
 #       and starts the transient unit
 #       ds-<env>-<sha12>-driver, then returns: ONE status line on stdout,
 #         ds-release-driver: started <unit> | attached <unit> | already-succeeded
-#       exit 0. A refusal is one line on stderr and exit 3; usage exit 2.
+#       exit 0. `already-succeeded` is a prod answer only: a finished stage-main converge
+#       of <sha> runs again, so that the golden data are seeded again (#5168). A refusal is one line on stderr and exit 3; usage exit 2.
 #   release-driver redeploy prod <sha>       < images-<sha>.json   (#3354)
 #       The release of the LIVE prod SHA run again (prod box only), so every
 #       container is recreated with the box's current env files: the release's
@@ -623,8 +624,9 @@ release_unit() {
     record=$(sudo "$DS_RELEASE" status "$env" "$sha" 2>/dev/null |
       python3 -I -c 'import json,sys; r=json.load(sys.stdin).get("release") or {}; print(r.get("state",""))' ||
       true)
-    # A redeploy exists to run a succeeded release again (#3354).
-    if [[ $mode == release && $rc == 0 && $record == succeeded ]]; then
+    # A redeploy exists to run a succeeded release again (#3354), and a repeated stage
+    # converge to seed the golden data again (#5168).
+    if [[ $env == prod && $mode == release && $rc == 0 && $record == succeeded ]]; then
       say "already-succeeded"
       return 0
     fi

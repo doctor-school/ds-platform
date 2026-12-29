@@ -7,14 +7,14 @@
 //
 // Manifest reap deletes exactly the accounts `loadtest:provision` created. The
 // optional domain sweep additionally searches Zitadel for EVERY user whose email
-// ends with the reserved synthetic domain and deletes them — a safety net for a
-// run that crashed before writing the manifest. The sweep is domain-scoped by
+// ends with the reserved synthetic domain and deletes them — a safety net for
+// accounts whose manifest was lost. The sweep is domain-scoped by
 // construction, so it can only ever touch `@loadtest.invalid` accounts.
 
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { deleteByEmail, idpConfig } from "./zitadel.mjs";
-import { invokedDirectly, optEnv } from "./lib.mjs";
+import { inParallel, intEnv, invokedDirectly, optEnv } from "./lib.mjs";
 
 const MANIFEST = optEnv(
   "LOADTEST_MANIFEST",
@@ -54,8 +54,34 @@ async function sweepDomain(cfg) {
     .filter(Boolean);
 }
 
+/**
+ * Deletes the accounts, at most `limit` at a time. One that could not be deleted stops
+ * nobody else's deletion and is counted: the manifest stays for another run.
+ */
+export async function reapAccounts({
+  emails,
+  limit,
+  remove,
+  log = console.log,
+}) {
+  const counts = { deleted: 0, missing: 0, failed: 0 };
+  await inParallel(emails, limit, async (email) => {
+    try {
+      const deleted = await remove(email);
+      counts[deleted ? "deleted" : "missing"] += 1;
+      log(deleted ? `  DEL   ${email}` : `  MISS  ${email} (already gone)`);
+    } catch (err) {
+      counts.failed += 1;
+      log(`  FAIL  ${email} — ${err.message}`);
+    }
+  });
+  return counts;
+}
+
 async function main() {
   const cfg = idpConfig();
+  const limit = intEnv("LOADTEST_IDP_PARALLEL", 4);
+  if (limit < 1) throw new Error("LOADTEST_IDP_PARALLEL must be positive");
   const emails = new Set();
 
   if (existsSync(MANIFEST)) {
@@ -72,18 +98,11 @@ async function main() {
     console.log(`domain sweep @${cfg.domain}: ${swept.length} user(s)`);
   }
 
-  let deleted = 0;
-  let missing = 0;
-  for (const email of emails) {
-    const ok = await deleteByEmail(cfg, email);
-    if (ok) {
-      deleted += 1;
-      console.log(`  DEL   ${email}`);
-    } else {
-      missing += 1;
-      console.log(`  MISS  ${email} (already gone)`);
-    }
-  }
+  const { deleted, missing, failed } = await reapAccounts({
+    emails: [...emails],
+    limit,
+    remove: (email) => deleteByEmail(cfg, email),
+  });
   // The sessions `loadtest:room-polls` keeps between its two runs.
   rmSync(
     optEnv(
@@ -92,8 +111,11 @@ async function main() {
     ),
     { force: true },
   );
-  console.log(`─ deleted ${deleted}, ${missing} already gone`);
-  process.exit(0);
+  console.log(
+    `─ deleted ${deleted}, ${missing} already gone` +
+      (failed ? `, ${failed} NOT deleted: run cleanup again` : ""),
+  );
+  process.exit(failed > 0 ? 1 : 0);
 }
 
 if (invokedDirectly(import.meta.url)) {

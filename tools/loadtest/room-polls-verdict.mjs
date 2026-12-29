@@ -8,6 +8,7 @@ export const VOTE_WINDOW_MS = 10_000;
 /** Below this share of «viewers / interval» the heartbeats are not a room's load. */
 const BEAT_RATE_SHARE = 0.8;
 export const FULL_ROOM = 1_000;
+const NO_STAFF_VIEW = "no staff view";
 
 /** Nearest rank; null for no samples, so that nothing measured is never a pass. */
 export function percentile(samples, p) {
@@ -27,6 +28,31 @@ export const ms = (value) => {
   return Number.isFinite(value) ? `${Math.round(value)} ms` : "never";
 };
 
+/** The heartbeats sent in the measured part, whose length their rate is divided by. */
+export const beatsWithin = (beats, from, lengthMs) =>
+  beats.filter((b) => b.sentAt >= from && b.sentAt < from + lengthMs);
+
+/**
+ * The counts of the poll in the staff view read after the measured part, or the
+ * reason why there are none: the numbers measured before it are reported either way.
+ */
+export function readStaffCounts({ ok, status, error, json }, pollId) {
+  if (!ok) return { staff: null, problem: `not read: ${status || error}` };
+  const poll = json?.polls?.find(({ id }) => id === pollId);
+  if (!poll) return { staff: null, problem: "read, but without the poll" };
+  return {
+    staff: {
+      voters: poll.voters,
+      options: poll.options.map(({ id, votes, percent }) => ({
+        id,
+        votes,
+        percent,
+      })),
+    },
+    problem: null,
+  };
+}
+
 /**
  * `run.viewers[]`, all times in ms on the generator's clock:
  * - `seenMs` — from the opening command to the poll on this viewer's screen;
@@ -36,6 +62,9 @@ export const ms = (value) => {
  * - `choice` sent, `accepted` as the answer said, `readBack` from the read afterwards;
  * - `finalPercents` — on the screen after the closing, by option id;
  * - `channelUp` at the opening, `channelEverUp` at any time.
+ *
+ * `run.staff` is null when the staff view could not be read: what is compared with it
+ * then fails.
  */
 export function judge(run) {
   const { viewers, beats, staff, channelStopped } = run;
@@ -124,12 +153,13 @@ export function judge(run) {
   // that a small room with a handful of them is not failed by the rounding.
   const seconds = run.measuredMs / 1_000;
   const due = (count * seconds) / run.heartbeatIntervalSeconds;
+  const needed = Math.floor(BEAT_RATE_SHARE * due);
   check(
     "beat-rate",
     "heartbeat rate of the room",
     `${(beats.length / seconds).toFixed(1)} a second`,
-    `${Math.round(BEAT_RATE_SHARE * 100)}% of viewers / interval = ${(due / seconds).toFixed(1)} a second`,
-    beats.length > 0 && beats.length >= Math.floor(BEAT_RATE_SHARE * due),
+    `${(needed / seconds).toFixed(1)} a second, ${Math.round(BEAT_RATE_SHARE * 100)}% of viewers / interval`,
+    beats.length > 0 && beats.length >= needed,
   );
   everyone(
     "vote-window",
@@ -161,30 +191,32 @@ export function judge(run) {
   check(
     "staff-voters",
     "voters in the staff view",
-    String(staff.voters),
+    staff ? String(staff.voters) : NO_STAFF_VIEW,
     `${accepted.length} accepted`,
-    staff.voters === accepted.length,
+    staff?.voters === accepted.length,
   );
-  const tally = new Map(staff.options.map(({ id }) => [id, 0]));
+  const options = staff?.options ?? [];
+  const tally = new Map(options.map(({ id }) => [id, 0]));
   for (const { accepted: own } of accepted)
     for (const id of own) tally.set(id, (tally.get(id) ?? 0) + 1);
-  const counted = staff.options.map(({ votes }) => votes);
+  const counted = options.map(({ votes }) => votes);
   const expected = [...tally.values()];
   check(
     "staff-options",
     "votes by option in the staff view",
-    counted.join(" / "),
-    `${expected.join(" / ")} accepted`,
+    staff ? counted.join(" / ") : NO_STAFF_VIEW,
+    staff ? `${expected.join(" / ")} accepted` : "equal to the accepted ones",
     counted.length > 0 &&
       counted.length === expected.length &&
       counted.every((votes, i) => votes === expected[i]),
   );
   everyone(
     "final-percents",
-    `final percents equal to the staff view (${staff.options.map((o) => o.percent).join(" / ")}), viewers`,
+    `final percents equal to the staff view (${staff ? options.map((o) => o.percent).join(" / ") : NO_STAFF_VIEW}), viewers`,
     (v) =>
+      staff !== null &&
       v.finalPercents !== null &&
-      staff.options.every(({ id, percent }) => v.finalPercents[id] === percent),
+      options.every(({ id, percent }) => v.finalPercents[id] === percent),
   );
 
   return {

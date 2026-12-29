@@ -64,6 +64,7 @@ error, never a silent fallback to prod.
 | `LOADTEST_SYNTHETIC_DOMAIN`            | provision, cleanup, auth | reserved domain (default `loadtest.invalid`)                                                                                                |
 | `LOADTEST_AUTH_PASSWORD`               | provision, auth, room    | synthetic-account password                                                                                                                  |
 | `LOADTEST_USERS`                       | provision                | how many accounts to create                                                                                                                 |
+| `LOADTEST_IDP_PARALLEL`                | provision, cleanup       | accounts created or deleted at the same time (default `4`)                                                                                  |
 | `LOADTEST_MANIFEST`                    | provision, cleanup, …    | manifest path (default `tools/loadtest/.synthetic-users.json`, gitignored)                                                                  |
 | `LOADTEST_BEHAVIOR_PUBLISH_GRACE_MS`   | room verify              | fresh +1 / age-out −1 publication budget (default `1000`)                                                                                   |
 | `LOADTEST_BEHAVIOR_COMMAND_TIMEOUT_MS` | room verify              | transport/setup command timeout (default `10000`)                                                                                           |
@@ -228,7 +229,8 @@ moment of its own, so that the beats are spread as in a room people entered over
 In both: the vote of 95% of viewers and 95% of heartbeats answered within 1 s, no heartbeat
 refused, heartbeats at no less than 80% of «viewers / interval» a second, every
 vote stored once as it was sent, one set of final percents. The limits stand in
-`room-polls-verdict.mjs`; they are those of EARS-14 and are not lowered.
+`room-polls-verdict.mjs`; they are those of EARS-14 and are not lowered. Only the 80% is
+the harness's own: it proves that the room really carried the heartbeats of its size.
 
 **The result** is a report on stdout and a JSON file in `tools/loadtest/reports/`
 (gitignored; `LOADTEST_REPORT` names another path), both without account names or
@@ -274,25 +276,48 @@ API call is followed. No other scenario reads the variable.
 
 The generator runs on another machine than the slot.
 
-**No `stage-suite` on the box during a run.** All slots share its processor, and every green
-`main` starts a converge and a suite by itself. Before each run:
+**No `stage-suite` on the box during a run.** All slots share its processor. A commit of
+`main` converges the stage and runs its suite inside its Main candidate run
+(`main-candidate.yml`, jobs `stage / converge` and `stage / suite`), a re-run of an old
+candidate does the same, and a PR slot's suite is a `stage.yml` run. Before each run:
 
 ```sh
-gh run list --workflow stage.yml --limit 10            # a suite, of main or of a PR slot
-gh run list --workflow runtime-images.yml --limit 10   # a green one of main starts a suite
+for w in main-candidate.yml stage.yml; do   # what has not ended, a waiting run included
+  gh run list --workflow $w --limit 100 --json status,displayTitle,createdAt \
+    --jq '.[]|select(.status!="completed")'
+done
 ssh ds-stage-1 "sudo cat /var/lib/ds-platform/slot-holds/main.json"   # a suite from a workstation
 ```
 
-Start when no row of the first two is `queued`, `pending` or `in_progress` and the third file
-is not there (or its `until` has passed), and when no merge to `main` is about to land: agree
-on a pause with the other sessions. Repeat the first command after the run. If a suite started
-meanwhile, the run does not count, whatever its verdict: leave the suite alone, since a release
-needs its status, wait until it is `completed`, and run again. Do not write a hold for `main` by
-hand to keep it away: a converge refused by a hold stays red until somebody starts it again.
+Start when the loop prints nothing and the file is not there (or its `until` has passed),
+and when no merge to `main` is about to land: agree on a pause with the other sessions. A
+candidate stays in the list until its CI has ended too, and the waiting one starts right
+after it.
+
+After the run list every converge and suite that was at work since its start, those that
+have already ended included:
+
+```sh
+T0=2026-12-29T10:00:00Z   # «started» of the report
+for w in main-candidate.yml stage.yml; do
+  gh run list --workflow $w --limit 100 --json databaseId,status,updatedAt \
+    --jq ".[]|select(.status!=\"completed\" or .updatedAt>=\"$T0\")|.databaseId"
+done | while read -r id; do   # filter=all: also the earlier attempts of a re-run
+  gh api --paginate "repos/{owner}/{repo}/actions/runs/$id/jobs?filter=all&per_page=100" \
+    --jq ".jobs[]|select(.name|test(\"(^|/ )(converge|suite|slot-suite)$\"))
+      |select(.conclusion!=\"skipped\" and .status!=\"queued\")
+      |select(.completed_at==null or .completed_at>=\"$T0\")
+      |[.name,.started_at,.completed_at//\"running\"]|@tsv"
+done
+```
+
+A row whose start (the second column) is before the end of the run means that the run does
+not count, whatever its verdict: leave the suite alone, since a release needs its status,
+wait until it has ended, and run again. Do not write a hold for `main` by hand to keep it
+away: a converge refused by a hold stays red until somebody starts it again.
 
 1. **The slot.** `pnpm stage:slot up pr-<N> --ref <40-char sha>`
-   (`tools/staging/README.md`). `ROOM_POLLS_ENABLED=true` must stand in the box's
-   `stage.env`. The report takes the commit from the slot's `/v1/health`.
+   (`tools/staging/README.md`). The report takes the commit from the slot's `/v1/health`.
 2. **The target**, in the shell of the run:
 
    ```sh
@@ -322,11 +347,15 @@ hand to keep it away: a converge refused by a hold stays red until somebody star
    LOADTEST_USERS=1020 pnpm loadtest:provision
    ```
 
-   They are created one after another, about a second each on a dev stand, so 1,020 take
-   some 17 minutes; both runs use the same ones. Provisioning and cleanup need no permission
-   for a slot: they have no target gate, they act on the IdP that `LOADTEST_IDP_ISSUER`
-   names and touch `@loadtest.invalid` accounts only, and the token is their only guard. So
-   check the issuer before the start: `id.doctor.school` there would be production.
+   One takes about a second on a dev stand, and four are created at a time
+   (`LOADTEST_IDP_PARALLEL`), so 1,020 take some 5 minutes if the IdP keeps that pace; both
+   runs use the same ones. The manifest names every account before the first is created:
+   after an interrupted or partly failed provisioning run the cleanup of step 7 before you
+   provision again, because the next one overwrites the manifest. Provisioning and cleanup
+   need no permission for a slot: they have no target gate, they act on the IdP that
+   `LOADTEST_IDP_ISSUER` names and touch `@loadtest.invalid` accounts only, and the token is
+   their only guard. So check the issuer before the start: `id.doctor.school` there would be
+   production.
 
 4. **The staff account.** The agent admin of the stand, `golden.admin.agent@example.test`:
    `LOADTEST_STAFF_EMAIL`, `LOADTEST_STAFF_PASSWORD` (`DS_STAGE_AGENT_ADMIN_PASSWORD`) and
@@ -346,8 +375,9 @@ hand to keep it away: a converge refused by a hold stays red until somebody star
    ssh ds-stage-1 "sudo docker start $S-centrifugo"
    ```
 
-7. **Cleanup.** `pnpm loadtest:cleanup` with the environment of step 3 deletes the accounts
-   and the saved sessions. `LOADTEST_CLEANUP_SWEEP=1` would delete the load-test accounts of
+7. **Cleanup.** `pnpm loadtest:cleanup` with the environment of step 3 deletes the accounts,
+   four at a time too, and the saved sessions. Exit code `1` and «NOT deleted» mean that some
+   are left: run it again. `LOADTEST_CLEANUP_SWEEP=1` would delete the load-test accounts of
    every other run on the shared IdP too. The votes, registrations and the closed polls stay
    in the slot's own database and go with `pnpm stage:slot down pr-<N>`. The accounts also
    appear in the user table of every other live slot, `main` included, because each API

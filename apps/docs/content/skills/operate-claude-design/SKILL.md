@@ -23,25 +23,26 @@ Three layers, each carrying only what the layer above does not:
 - **Design board** — every canon canvas at `project/<file>`: `ds-foundation` shows the visual language, the `unit-*` canvases carry the reuse units, and screen canvases `<dc-import>` those units across pages.
 - **Drawing brief** — only the delta for this one drawing: goal, audience, which canvas to edit, layout, reuse units with what differs, content, tweaks. The lead writes it from the template below before it draws. It names a design-system component by its export name (`EventSignupCard`, `Button`) and a reuse unit by its canvas, and never restates tokens, component anatomy or constraints that the design system and the canvases already carry (owner correction 2026-07-13, #770).
 
-**Keep the design system current.** A merged change to `packages/design-system` that a canvas would draw (a new or changed component, block, field or token) ⇒ before the next drawing that uses it the lead re-syncs the published bundle per `.design-sync/NOTES.md` **and** refreshes the board's own installed copy at `project/ds/dsdesignsystem/`, which does not follow that publish. A drawing never runs against a bundle older than the component it shows.
+**Keep the design system current.** A merged change to `packages/design-system` that a canvas would draw (a new or changed component, block, field or token) ⇒ before the next drawing that uses it the lead re-syncs the published bundle per `.design-sync/NOTES.md` **and** refreshes the board's own installed copy at `project/ds/dsdesignsystem/`, which does not follow that publish (its recipe is still missing: [#3967](https://github.com/doctor-school/ds-platform/issues/3967)). A drawing never runs against a bundle older than the component it shows.
 
 ### Board pages
 
 The board groups its artboards into native pages (`#page-<id>`), one per product section, at most ~8 artboards each:
 
 - `osnova` «Основа» — `ds-foundation`, `ds-shell`
-- `units` «Юниты» — every `unit-*`
-- `v-learning` «Витрина · Обучение» — `doctor-school`, `-course`, `-lesson`
+- `units` «Юниты» — every `unit-*` except `unit-public-shot`
+- `v-learning` «Витрина · Обучение» — `doctor-school`, `-course`, `-lesson`, `-series`
 - `v-cabinet` «Витрина · Главная и кабинет» — `doctor-home`, `-feed`, `-cabinet`, `-community`, `-docs`
-- `v-congress` «Витрина · Конгресс»
+- `v-congress` «Витрина · Конгресс» — `doctor-congress`, `doctor-lk-congress`
 - `events` «Общие · События» — `event-page`, `events-feed`, `room`
 - `account` «Общие · Аккаунт и документы» — `account-*`, `document`
 - `auth` «Вход и ошибки» — `auth`, `sign-in-refusal`
-- `a-main` «Академия · Главная и материалы»
-- `a-people` «Академия · Эксперты, проекты, партнёры»
+- `a-main` «Академия · Главная и материалы» — `academy-home`, `-index-demo`, `-material`, `-docs`, `-apply`
+- `a-people` «Академия · Эксперты, проекты, партнёры» — `academy-experts`, `-expert`, `-projects`, `-project`, `-partners`, `-partner`, `-invest`, `-investor-cabinet`
 - `letters` «Письма» — `email-*`
+- `channel` «Канал обновлений» — `public-post`, `unit-public-shot`
 
-A new canvas goes onto its section's page; a new page opens when a section passes ~8 artboards or a new section appears. Units stay on «Юниты». The as-is «DS Platform» seed is stale — never attach it or cite it as canon. The deleted canvases artifact and the standalone Claude Design projects (`1366789c-…`, `8cc2f39a-…`) are history, never a live source ([`design-source/README.md`](../../../../../design-source/README.md) → «Provenance & how to refresh»).
+A new canvas goes onto its section's page; a new page opens when a section passes ~8 artboards or a new section appears. Units stay on «Юниты», except `unit-public-shot` on «Канал обновлений». The as-is «DS Platform» seed is stale — never attach it or cite it as canon. The deleted canvases artifact and the standalone Claude Design projects (`1366789c-…`, `8cc2f39a-…`) are history, never a live source ([`design-source/README.md`](../../../../../design-source/README.md) → «Provenance & how to refresh»).
 
 ## Canvas inventory first
 
@@ -74,7 +75,7 @@ Unit — canvas file — how it is used:
 - **Event page** — `event-page.dc.html` — both storefronts, past event and recording included; differs by header and the `format` tweak (online / offline / hybrid).
 - **Past event and recording** — `event-page.dc.html` (`phase` «прошло», `recording` tweak) — as is: recording, editing states, guest sign-in gate.
 - **Live room and chat** — `room.dc.html` (composes its units) — one for both storefronts, never redrawn; units `unit-room-frame` + `unit-chat-column` + `unit-room-poll`.
-- **Sign-in / registration** — `auth.dc.html` — as is, prop `host` (it also switches the doctor-only declaration and split consents of 021); a screen differs only by return point and the content of the split's right half.
+- **Sign-in / registration** — `auth.dc.html` — as is, prop `host` (it also switches the doctor-only blocks of 021: promo code, declaration, split consents); a screen differs only by return point and the content of the split's right half.
 - **Error page** (refusal, not found, …) — `sign-in-refusal.dc.html` — as is, prop `host`; a new error or absence case is a new state with its own copy, never a new canvas (owner 2026-11-05, #2478).
 - **Profile and «Мои события»** — `account-profile.dc.html`, `account-my-events.dc.html` — as is; the doctor storefront reuses them as the base of its account.
 - **Expert card / project card** — `unit-expert-card.dc.html`, `unit-project-card.dc.html` — as is, no edits.
@@ -160,7 +161,7 @@ The brief and the hand-over live on the drawing Issue. Neither is committed as a
 
 ## After the drawing
 
-- **Vendor:** the board is the only vendoring source. Pull the exact bytes with an `Artifact read` of `project/<file>` on the board, then `pnpm design:vendor <saved file> --remote project/<file>` in a design-source-only PR; recipe, drift check and convergence duty: [`design-source/README.md`](../../../../../design-source/README.md) → «Provenance & how to refresh»; canvas-source rules: [`canvas-source.md`](../build-ui-from-design-system/canvas-source.md). Canon rules 4–5 apply in the same PR.
+- **Vendor:** the board is the only vendoring source. The lead pulls the exact bytes with an `Artifact read` of `project/<file>` on the board, then runs `pnpm design:vendor <saved file> --remote project/<file>` in a design-source-only PR; recipe, drift check and convergence duty: [`design-source/README.md`](../../../../../design-source/README.md) → «Provenance & how to refresh»; canvas-source rules: [`canvas-source.md`](../build-ui-from-design-system/canvas-source.md). Canon rules 4–5 apply in the same PR.
 - **Canvas = decision.** The canvas default is the decision; the date of the owner's pick is the approval date. A conflict between canvas and spec is resolved by a redraw and re-vendor, never by code divergence.
 - **Parity is driven, not screenshotted:** a real Playwright run drives the UI against the vendored canvas — [`parity-evidence.md`](../build-ui-from-design-system/parity-evidence.md).
 

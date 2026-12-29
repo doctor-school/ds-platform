@@ -83,6 +83,7 @@ import {
   learningQuestions,
   learningRuleChanges,
   learningRuleLayers,
+  learningMentoringRequests,
   learningReviews,
   learningSchoolInterests,
   learningSchools,
@@ -282,6 +283,7 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "learning_lesson_ratings",
   "learning_feedback",
   "learning_reviews",
+  "learning_mentoring_requests",
   // #4172 — the doctors' 025 accruals: accounts, then each fact's posting keys
   // and journal row, then the postings that reference both.
   "points_accounts",
@@ -771,6 +773,15 @@ export function buildGoldenSeedPlan(
       learningReviews,
       dataset.learningReviews,
       ["personId", "courseId"],
+      { appendOnly: true },
+    ),
+    // 023 EARS-16 (#4022) — a request is its doctor's once sent: a re-run
+    // inserts what is missing.
+    step(
+      "learning_mentoring_requests",
+      learningMentoringRequests,
+      dataset.learningMentoringRequests,
+      ["id"],
       { appendOnly: true },
     ),
     // #4172 — the 025 ledger is append-only (triggers refuse UPDATE/DELETE):
@@ -1289,7 +1300,25 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "learning_rule_layers",
     dataset.learningRuleLayers,
     "scopeId",
-    courseIds,
+    new Set([...courseIds, ...idSet(dataset.learningSchools)]),
+  );
+  check(
+    "learning_modules",
+    dataset.learningModules.filter((m) => m.clubEventId),
+    "clubEventId",
+    idSet(dataset.events),
+  );
+  check(
+    "learning_mentoring_requests",
+    dataset.learningMentoringRequests,
+    "schoolId",
+    idSet(dataset.learningSchools),
+  );
+  check(
+    "learning_mentoring_requests",
+    dataset.learningMentoringRequests,
+    "personId",
+    idSet(dataset.users),
   );
   check(
     "learning_rule_changes",

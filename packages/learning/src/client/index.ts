@@ -5,6 +5,7 @@ import type {
   LearningFeedbackReceipt,
   LearningLessonRating,
   LearningLessonRead,
+  LearningMentoringRequest,
   LearningOwnReview,
   LearningOwnReviews,
   LearningSchoolInterest,
@@ -63,6 +64,8 @@ export interface LearningClient {
     courseId: string,
     body: SendLearningReviewRequest,
   ): Promise<LearningOwnReview>;
+  /** 023 EARS-16 — ask for a mentor of the school; a repeat answers the open request (`MENTORING_NOT_ELIGIBLE` when the school's setting is not met). */
+  requestMentoring(schoolId: string): Promise<LearningMentoringRequest>;
   /** 023 EARS-7 — register the doctor's interest in a «скоро» school (idempotent). */
   registerSchoolInterest(schoolId: string): Promise<LearningSchoolInterest>;
   /** 023 EARS-7 — withdraw it; 404 when there is no active interest. */
@@ -158,6 +161,8 @@ export function createLearningClient(
     ownReviews: (id) => call("GET", `/v1/me/learning/schools/${seg(id)}/reviews`),
     sendReview: (id, body) =>
       call("PUT", `/v1/me/learning/courses/${seg(id)}/review`, body),
+    requestMentoring: (id) =>
+      call("POST", `/v1/me/learning/schools/${seg(id)}/mentoring-requests`),
     registerSchoolInterest: (id) =>
       call("PUT", `/v1/me/learning/schools/${seg(id)}/interest`),
     withdrawSchoolInterest: (id) =>

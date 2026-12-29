@@ -1273,6 +1273,31 @@ export const LearningFeedbackListSchema = z.strictObject({
 });
 export type LearningFeedbackList = z.infer<typeof LearningFeedbackListSchema>;
 
+/**
+ * 023 EARS-16, EARS-26 — an open mentoring request as staff read it: the
+ * account's CURRENT name and email (read live, never copied) and the instant.
+ */
+export const LearningMentoringRequestAdminSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string().nullable(),
+  email: z.string().nullable(),
+  requestedAt: z.iso.datetime(),
+});
+export type LearningMentoringRequestAdmin = z.infer<
+  typeof LearningMentoringRequestAdminSchema
+>;
+
+/** `GET …/schools/{id}/mentoring-requests` — the open requests of the school, newest first. */
+export const LearningMentoringRequestListSchema = z.strictObject({
+  data: z.array(LearningMentoringRequestAdminSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+});
+export type LearningMentoringRequestList = z.infer<
+  typeof LearningMentoringRequestListSchema
+>;
+
 /** The course composition: modules → lessons (no steps) for the admin outline. */
 export const LearningCourseCompositionSchema = LearningCourseAdminSchema.extend(
   {

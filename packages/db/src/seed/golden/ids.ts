@@ -148,6 +148,8 @@ export const GOLDEN_GROUP = Object.freeze({
   // ADR-0016 design §2.17 (#2612) — the specialties of the events for doctors:
   // the event's ordinal × {@link GOLDEN_EVENT_SPECIALTY_SLOTS} + the position.
   eventSpecialties: 0x003f,
+  // 023 EARS-16 (#4022) — the mentoring requests.
+  learningMentoringRequests: 0x0040,
 });
 
 /** The most specialties one golden event may name. */

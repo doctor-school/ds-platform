@@ -75,6 +75,16 @@ export interface GoldenLearningReviews {
   learningReviews: (typeof learningReviews.$inferInsert)[];
 }
 
+/** When reviewer `i` of a volume school finished the course they review. */
+export const goldenReviewerFinishedAt = (
+  created: Date,
+  school: number,
+  i: number,
+): Date =>
+  new Date(
+    created.getTime() + FIRST_DAY * DAY + school * 3_600_000 + i * 5_400_000,
+  );
+
 /** Builds the reviews and the facts that finished their courses. */
 export function buildGoldenLearningReviews(
   created: Date,
@@ -89,9 +99,7 @@ export function buildGoldenLearningReviews(
       const learner = i % GOLDEN_LEARNERS;
       const course = spec.courses[i % spec.courses.length]!;
       const personId = goldenLearnerId(learner);
-      const finished = new Date(
-        created.getTime() + FIRST_DAY * DAY + spec.school * 3_600_000 + i * 5_400_000,
-      );
+      const finished = goldenReviewerFinishedAt(created, spec.school, i);
       // Course 6 is one download; the other one-lesson courses add a video.
       const steps = course === 5 ? (["download"] as const) : (["download", "video"] as const);
       steps.forEach((type, s) => {

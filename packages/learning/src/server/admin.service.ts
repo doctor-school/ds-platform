@@ -46,6 +46,7 @@ import {
   type LearningElementType,
   type LearningFeedbackList,
   type LearningFeedbackListQuery,
+  type LearningMentoringRequestList,
   type LearningReviewAdmin,
   type LearningReviewList,
   type LearningReviewListQuery,
@@ -128,6 +129,7 @@ import {
   claimSchoolRepublishedNotices,
 } from "./school-interest.js";
 import { moderateReview, reviewsInState } from "./reviews.js";
+import { mentoringRequestsOfSchool } from "./mentoring.js";
 import {
   EMPTY_RULE_SCOPE,
   publishRequirements,
@@ -159,6 +161,7 @@ import {
   loadLayersFor,
   loadQuestions,
   requirementsInForce,
+  schoolById,
   scopesOf,
   toStepModel,
 } from "./repository.js";
@@ -1482,6 +1485,15 @@ export class LearningAdminService {
       page,
       pageSize,
     };
+  }
+
+  /** 023 EARS-16, EARS-26 — the school's open mentoring requests, newest first. */
+  async mentoringRequests(
+    schoolId: string,
+    query: LearningFeedbackListQuery,
+  ): Promise<LearningMentoringRequestList> {
+    if (!(await schoolById(this.deps.db, schoolId))) throw notFound("school");
+    return mentoringRequestsOfSchool(this.deps.db, schoolId, query);
   }
 
   /** 023 EARS-19 — the reviews in a state; the moderation queue is `pending`. */

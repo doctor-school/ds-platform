@@ -1,5 +1,6 @@
 import {
   directions,
+  events,
   experts,
   learningCourses,
   learningFacts,
@@ -24,15 +25,17 @@ import {
   type LearningModuleRow,
   type LearningStepRow,
 } from "@ds/db";
-import type {
-  LearningElementType,
-  LearningScopeKind,
-  LearningSettingValues,
+import {
+  DOCTOR_EVENTS_FEED_CLUBS_MAX,
+  type LearningElementType,
+  type LearningScopeKind,
+  type LearningSettingValues,
 } from "@ds/schemas";
 import {
   and,
   asc,
   count,
+  desc,
   eq,
   inArray,
   isNotNull,
@@ -901,6 +904,37 @@ export async function coursePlaces(db: Handle, schoolId: string) {
     )
     .where(eq(learningSchools.id, schoolId));
   return row;
+}
+
+/**
+ * 023 EARS-15 — the club events of the school's published modules, each once: a
+ * module reaches doctors with a published lesson in a published course. The
+ * filter they become is bounded ({@link DOCTOR_EVENTS_FEED_CLUBS_MAX}): past it
+ * the oldest events stay out, so the upcoming and the latest ended ones are kept.
+ */
+export async function clubEventIdsOfSchool(
+  db: Handle,
+  schoolId: string,
+): Promise<string[]> {
+  const clubs = db
+    .select({ id: learningModules.clubEventId })
+    .from(learningModules)
+    .innerJoin(learningCourses, eq(learningCourses.id, learningModules.courseId))
+    .innerJoin(learningLessons, eq(learningLessons.moduleId, learningModules.id))
+    .where(
+      and(
+        eq(learningCourses.schoolId, schoolId),
+        eq(learningCourses.state, "published"),
+        eq(learningLessons.state, "published"),
+      ),
+    );
+  const rows = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(inArray(events.id, clubs))
+    .orderBy(desc(events.startsAt), desc(events.id))
+    .limit(DOCTOR_EVENTS_FEED_CLUBS_MAX);
+  return rows.map((r) => r.id);
 }
 
 /** A school by its id, whatever its state. */

@@ -108,17 +108,18 @@ export class DoctorEventsService {
     query: DoctorEventsFeedQuery;
     /** The remembered specialty of the 017 anonymous session / profile; `null` for a visitor who has not chosen. */
     specialtyReference: string | null;
+    /** 023 EARS-15 — the only events to list, in place of the targeting; empty = none, absent = no such filter. */
+    clubs?: readonly string[] | undefined;
     now?: Date;
   }): Promise<DoctorEventsFeed> {
     const now = input.now ?? new Date();
     const today = doctorEventsFeedDayOf(now);
-    const { query } = input;
+    const { query, clubs } = input;
 
-    const { targeting, reach: targeted } = await this.resolveTargeting(
-      query,
-      input.specialtyReference,
-      now,
-    );
+    const { targeting, reach: targeted } =
+      clubs === undefined
+        ? await this.resolveTargeting(query, input.specialtyReference, now)
+        : untargeted();
 
     // Row 30 — the tense is the lifecycle split the Academy listing applies,
     // shown in its own order: «Будущие» soonest first, «Прошедшие» newest first.
@@ -130,6 +131,7 @@ export class DoctorEventsService {
       // 004 EARS-21 (#4636) — «Будущие» drops a cancelled event at its start.
       upcomingAt: query.tense === "past" ? null : now,
       order: query.tense === "past" ? "desc" : "asc",
+      onlyEventIds: clubs,
     } as const;
     // The feed predicate AND the card facets the window obeys — what the
     // default «Прошедшие» screen counts (LD-2) and, #1803 + gate rows 30, 32,
@@ -594,7 +596,10 @@ export class DoctorEventsService {
    */
   private async facetOptions(
     query: DoctorEventsFeedQuery,
-    base: Pick<DoctorFeedFilters, "states" | "upcomingAt" | "targeting">,
+    base: Pick<
+      DoctorFeedFilters,
+      "states" | "upcomingAt" | "targeting" | "onlyEventIds"
+    >,
     reach: EventHorizonReach,
   ): Promise<DoctorEventFacetOptions> {
     const kind = await this.repository.findKindOptions({

@@ -21,7 +21,8 @@ import {
 // `nextAt`, when the next attempt opens) and `422 LEARNING_SERIES_PART_INVALID`
 // (EARS-37) and `422 LEARNING_FEEDBACK_NOT_TAKEN` (EARS-23: the step has no
 // partner) and `429 LEARNING_FEEDBACK_LIMIT_REACHED` (EARS-23) and
-// `403 REVIEW_NOT_GRADUATE` (023 EARS-18); the admin routes add `409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED`
+// `403 REVIEW_NOT_GRADUATE` (023 EARS-18) and `403 MENTORING_NOT_ELIGIBLE`
+// (023 EARS-16); the admin routes add `409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED`
 // (EARS-35).
 
 const ADMIN_CODE: Record<string, TaxonomyErrorCode> = {
@@ -71,6 +72,7 @@ const DOCTOR_STATUS: Record<LearningServerError["code"], number> = {
   LEARNING_FEEDBACK_NOT_TAKEN: 422,
   LEARNING_FEEDBACK_LIMIT_REACHED: 429,
   REVIEW_NOT_GRADUATE: 403,
+  MENTORING_NOT_ELIGIBLE: 403,
 };
 
 /**

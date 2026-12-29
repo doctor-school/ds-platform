@@ -20,6 +20,7 @@ import {
   type EventPageView,
   type MonthlyEventCount,
   type ParticipationCta,
+  parseDoctorEventsFeedClubs,
   parseDoctorEventsFeedQuery,
   parseDoctorEventsLiveQuery,
   parseDoctorEventsMonthCountsQuery,
@@ -142,6 +143,12 @@ export class DoctorEventsPublicController {
   @ApiQuery({ name: "nmo", required: false, type: Boolean })
   @ApiQuery({ name: "free", required: false, type: Boolean })
   @ApiQuery({ name: "q", required: false })
+  @ApiQuery({
+    name: "clubs",
+    required: false,
+    description:
+      "023 EARS-15: comma-separated event ids, the clubs of a school's modules. Replaces the specialty targeting; an empty value lists no events.",
+  })
   @ApiOkResponse({ type: DoctorEventsFeedDto })
   @Public()
   @Header("Cache-Control", "private, max-age=30")
@@ -163,9 +170,14 @@ export class DoctorEventsPublicController {
     if (!parsed.success) {
       throw new BadRequestException("invalid doctor events feed query");
     }
+    const clubs = parseDoctorEventsFeedClubs(query ?? {});
+    if (!clubs.success) {
+      throw new BadRequestException("invalid doctor events club filter");
+    }
 
     return this.feed.feed({
       query: parsed.data,
+      clubs: clubs.data,
       specialtyReference: await this.specialtyOf(req),
     });
   }

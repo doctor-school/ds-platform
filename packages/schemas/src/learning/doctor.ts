@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { UtcInstantInputSchema } from "../instant-input.js";
 import { DoctorEventCardSchema } from "../events/doctor-event-card.schema.js";
+import { DOCTOR_EVENTS_FEED_CLUBS_MAX } from "../events/doctor-events-feed.schema.js";
 import { StreamProviderSchema } from "../events/events.schema.js";
 import {
   LEARNING_SETTING_KEYS,
+  LEARNING_SETTING_SCHEMAS,
   LearningElementTypeSchema,
   LearningScopeKindSchema,
   type LearningSettingKey,
@@ -335,6 +337,29 @@ export const LearningSchoolCourseSchema = z.strictObject({
 });
 export type LearningSchoolCourse = z.infer<typeof LearningSchoolCourseSchema>;
 
+/** 023 EARS-16 — the doctor's open mentoring request to a school. */
+export const LearningMentoringRequestSchema = z.strictObject({
+  id: z.uuid(),
+  schoolId: z.uuid(),
+  requestedAt: z.iso.datetime(),
+});
+export type LearningMentoringRequest = z.infer<
+  typeof LearningMentoringRequestSchema
+>;
+
+/** 023 EARS-16 — who may ask the school for a mentor, and where the reader stands. */
+export const LearningSchoolMentoringSchema = z.strictObject({
+  /** The school's resolved `school.mentoringEligibility`. */
+  eligibility: LEARNING_SETTING_SCHEMAS["school.mentoringEligibility"],
+  /** Whether the signed-in doctor meets it; null for a guest. */
+  eligible: z.boolean().nullable(),
+  /** The doctor's open request; null without one and for a guest. */
+  request: LearningMentoringRequestSchema.nullable(),
+});
+export type LearningSchoolMentoring = z.infer<
+  typeof LearningSchoolMentoringSchema
+>;
+
 /** `GET /v1/learning/schools/{schoolSlug}` (023 EARS-3). */
 export const LearningSchoolReadSchema = z.strictObject({
   school: z.strictObject({
@@ -364,6 +389,14 @@ export const LearningSchoolReadSchema = z.strictObject({
    * in the school («Вы в списке»); null for a guest.
    */
   interested: z.boolean().nullable(),
+  /** EARS-16 — null WHILE the school has neither a mentoring nor an internship offer. */
+  mentoring: LearningSchoolMentoringSchema.nullable(),
+  /**
+   * EARS-15 — the 020 events that are the clubs of the school's published
+   * modules, the filter of its events section. Ids only: whether a doctor sees
+   * an event is the feed's answer.
+   */
+  clubEventIds: z.array(z.uuid()).max(DOCTOR_EVENTS_FEED_CLUBS_MAX),
   courses: z.array(LearningSchoolCourseSchema),
 });
 export type LearningSchoolRead = z.infer<typeof LearningSchoolReadSchema>;

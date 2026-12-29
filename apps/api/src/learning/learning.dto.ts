@@ -11,6 +11,8 @@ import {
   LearningLessonAdminSchema,
   LearningLessonRatingSchema,
   LearningLessonReadSchema,
+  LearningMentoringRequestListSchema,
+  LearningMentoringRequestSchema,
   LearningModuleAdminSchema,
   LearningOwnReviewSchema,
   LearningOwnReviewsSchema,
@@ -55,6 +57,9 @@ export class RecordLearningFactResponseDto extends createZodDto(
 ) {}
 export class LearningSchoolInterestDto extends createZodDto(
   LearningSchoolInterestSchema,
+) {}
+export class LearningMentoringRequestDto extends createZodDto(
+  LearningMentoringRequestSchema,
 ) {}
 export class LearningSchoolReviewsDto extends createZodDto(
   LearningSchoolReviewsSchema,
@@ -109,6 +114,9 @@ export class LearningLessonAdminDto extends createZodDto(
 ) {}
 export class LearningFeedbackListDto extends createZodDto(
   LearningFeedbackListSchema,
+) {}
+export class LearningMentoringRequestListDto extends createZodDto(
+  LearningMentoringRequestListSchema,
 ) {}
 export class LearningReviewListDto extends createZodDto(
   LearningReviewListSchema,

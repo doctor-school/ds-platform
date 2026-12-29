@@ -206,7 +206,7 @@ The rule is 004 EARS-12 and EARS-22…EARS-24 read under [«Amendment — 2026-1
 - **City filter.** The `city` facet of the doctor feed (019 LD-4) keeps receiving no options from this work. It should filter by the settlement and not by a name, because names repeat; it comes with [#4952](https://github.com/doctor-school/ds-platform/issues/4952).
 - **Letters.** The senders pass the format, the zone and the length to the formatter instead of pinning Moscow; only an `offline` event changes its text.
 - **Structured data.** `startDate` and `endDate` would be ISO 8601 with the numeric offset of the zone the server renders in. No such block exists on `main`, and this work adds none.
-- **The published Congress.** Its stored length is 2880 minutes from a morning start, so by EARS-22 it ends on the morning of a third day and would read «23–25 апреля · 3 дня». The order is therefore fixed: the admin fields of 007 EARS-27 are released first, the operator enters the real end, and only then the range is released on the sites. The action is recorded on [#4986](https://github.com/doctor-school/ds-platform/issues/4986).
+- **The published Congress.** Its stored length is 2880 minutes from a morning start, so by EARS-22 it ends on the morning of a third day and would read «23–25 апреля · 3 дня». The order is therefore fixed: the admin fields of 007 EARS-27 are released first, the operator enters the real end, and only then the range is released on the sites ([#5200](https://github.com/doctor-school/ds-platform/issues/5200), which the range PR names in `Release-requires`). Between the two releases an event over several days still shows its minutes, as today; the second follows the first at once.
 
 ## 7. Copy & i18n (EARS-13)
 

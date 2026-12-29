@@ -382,6 +382,20 @@ it("5178: the manifest is written by the job that sees every digest, and by no j
   assert.match(stepOf("build", "The manifest is recorded").if, /steps\.manifest\.outcome == 'failure'/);
 });
 
+it("5178: a build job of a pull request writes no manifest; its `images` job does", () => {
+  const { build, images } = workflow.jobs;
+  const holds = (step, env) =>
+    new Function("env", `return ${step.if}`)({ APP: "", ALL_BOOTED: "", ...env });
+  const at = build.steps.findIndex((s) => s.name === "Is every image booted?");
+  const shared = build.steps.slice(at + 1, at + 4);
+  assert.deepEqual(shared, images.steps);
+  for (const step of shared) {
+    assert.equal(holds(step, {}), false, "a PR's build job, or one that is not the last");
+    assert.equal(holds(step, { APP: "api", ALL_BOOTED: "true" }), true);
+    assert.equal(holds(step, images.env), true);
+  }
+});
+
 it("5178: a failed push of the migrate image is tried once more with the same inputs", () => {
   const [first, again] = ["build-migrate", "build-migrate-again"].map((id) =>
     workflow.jobs.build.steps.find((s) => s.id === id),

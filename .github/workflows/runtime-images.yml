@@ -580,12 +580,12 @@ jobs:
           done
           echo "the manifest is another job's: not booted yet:$missing"
       - &download-digests
-        if: env.APP == '' || env.ALL_BOOTED == 'true'
+        if: env.ALL_BOOTED == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: digest-*, path: digests, merge-multiple: true }
       - &write-manifest
         name: Write images-<sha>.json
-        if: env.APP == '' || env.ALL_BOOTED == 'true'
+        if: env.ALL_BOOTED == 'true'
         run: |
           for image in api api-migrate portal admin doctor login; do
             test -s "digests/$image" || { echo "::error::missing digest for $image"; exit 1; }
@@ -610,7 +610,7 @@ jobs:
       # second upload is refused, which is no failure.
       - &upload-manifest
         id: manifest
-        if: env.APP == '' || env.ALL_BOOTED == 'true'
+        if: env.ALL_BOOTED == 'true'
         continue-on-error: ${{ env.APP != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -712,6 +712,8 @@ jobs:
     timeout-minutes: 10
     env:
       APP: ""
+      # `verify` booted them: this job runs only after it.
+      ALL_BOOTED: "true"
       SHA: ${{ needs.plan.outputs.sha }}
       REF: ${{ needs.plan.outputs.ref }}
     steps:

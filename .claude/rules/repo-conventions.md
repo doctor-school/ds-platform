@@ -31,7 +31,7 @@ Stale branches: auto-deleted on merge via `--delete-branch`; PRs closed without 
 - `pnpm merge:when-green <N>` — only when the post-merge tail is intentionally completed separately (it stops at the merge; board Done + teardown + re-sweep are then yours by hand).
 - Raw `gh pr merge <N> --squash --delete-branch` — the exception only: the Version-Packages bot branch (`--admin` REQUIRED: the branch carries no `ci` check-run, so the ruleset refuses a plain merge — the admin PR-scoped bypass is the documented hatch; no CI, no Mode-a — see _Version-Packages release PR_ below) or manual recovery. Invoked on its own statement, never downstream of a piped gate.
 
-**Recovery — remote merge landed, local cleanup failed.** Canonical procedure: skill `merge-when-green` Step 2a (confirm `state:MERGED` → verify the remote branch is gone → `git fetch origin --prune` + `git branch -D <branch>` → `pnpm worktree:teardown <N>` and assert `git worktree list` no longer shows it). Stated once there; do not re-derive it here or in `AGENTS.md`.
+**Recovery — remote merge landed, local cleanup failed.** Canonical procedure: skill `merge-when-green` Step 2a (confirm `state:MERGED` → verify the remote branch is gone → `pnpm worktree:teardown <N>`, assert `git worktree list` no longer shows it → `git fetch origin --prune` + `git branch -D <branch>`). Stated once there; do not re-derive it here or in `AGENTS.md`.
 
 ## Commits, versioning, PRs
 

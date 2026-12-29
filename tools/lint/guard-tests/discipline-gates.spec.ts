@@ -111,14 +111,22 @@ describe("EARS-1920: discipline gate regressions", () => {
     "tools/ci/x.test.mjs",
     "tools/hooks/x.test.mjs",
     "tools/deploy/x.test.mjs",
+    "tools/lint/guard-tests/fixtures/x/page.mdx",
   ])(
-    "refuses the exemption for a test of the gating tools: %s (#5088)",
+    "refuses the exemption for a test or fixture of the gating tools: %s (#5088)",
     (path) => {
       const verdict = classifyModeAExemption([{ filename: path }], "", "abc");
       expect(verdict.ok).toBe(false);
       expect(verdict.reason).toContain(path);
     },
   );
+  it("keeps the recorded verification route for *.md of the gating tools (#5088)", () => {
+    const head = "a".repeat(40);
+    const proof = `mode-a-exempt-head: ${head}\nmode-a-exempt-command: pnpm lint\nmode-a-exempt-live-verification: https://github.com/acme/repo/pull/5088#issuecomment-1`;
+    const files = [{ filename: "tools/lint/README.md" }];
+    expect(classifyModeAExemption(files, proof, head).ok).toBe(true);
+    expect(classifyModeAExemption(files, "", head).ok).toBe(false);
+  });
   it("keeps tests of non-gating dev tooling exempt (#5088)", () => {
     expect(
       classifyModeAExemption([{ filename: "tools/dev/x.test.mjs" }], "", "abc")
@@ -128,6 +136,9 @@ describe("EARS-1920: discipline gate regressions", () => {
   it.each([
     [{ filename: "apps/docs/content/skills/merge-when-green/SKILL.md" }],
     [{ filename: "apps/docs/content/skills/x/helper.test.mjs" }],
+    [{ filename: ".claude/skills/verify/SKILL.md" }],
+    [{ filename: ".claude/skills/verify/page.mdx" }],
+    [{ filename: ".claude/skills/verify/helper.test.mjs" }],
     [
       {
         filename: "apps/docs/content/guide.md",

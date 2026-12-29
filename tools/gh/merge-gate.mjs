@@ -539,13 +539,14 @@ export function parseModeAExempt(args) {
 
 // ── impure CLI (skipped on import) ──────────────────────────────────────────
 
-/** Tools whose files gate other PRs: neither they nor their tests are exempt. */
+/** Tools whose files gate other PRs; tests and fixtures there gate too. */
 const GATING_TOOLS_RE = /^tools\/(?:lint|gh|ci|hooks|deploy)\//;
 
 /**
  * Scope is determined by changed paths, never by the exemption reason. A skill
- * change and a test of the gating tools never pass this exemption (#5088), with
- * or without recorded verification lines.
+ * change (either skill folder) never passes this exemption (#5088), with or
+ * without recorded verification lines; of the gating tools only `*.md` can, with
+ * those lines.
  */
 export function classifyModeAExemption(files, body, headSha, metadata = {}) {
   if (!Array.isArray(files) || !files.length)
@@ -568,7 +569,7 @@ export function classifyModeAExemption(files, body, headSha, metadata = {}) {
         ok: false,
         reason: `Spec/security artifact requires review: ${path}`,
       };
-    if (path.startsWith("apps/docs/content/skills/"))
+    if (/^(?:apps\/docs\/content|\.claude)\/skills\//.test(path))
       return {
         ok: false,
         reason: `Skill change always requires Mode (a) review: ${path}`,
@@ -604,7 +605,7 @@ export function classifyModeAExemption(files, body, headSha, metadata = {}) {
       !GATING_TOOLS_RE.test(path)
     )
       continue;
-    if (/\.mdx?$/.test(path)) continue;
+    if (/\.mdx?$/.test(path) && !GATING_TOOLS_RE.test(path)) continue;
     if (
       /^packages\/api-client\/(?:src\/types\.generated\.ts|openapi\.snapshot\.json)$|^packages\/glossary\/src\/ids\.ts$/.test(
         path,

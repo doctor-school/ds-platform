@@ -152,27 +152,36 @@ export async function grantProjectRole(
   throw new Error(`grantProjectRole ${roleKey} → HTTP ${res.status}`);
 }
 
-/** Find a user id by exact email (v2 search). Returns the id or null. */
-export async function findUserIdByEmail({ issuer, token }, email) {
-  const res = await fetch(`${issuer}/v2/users`, {
+/**
+ * Find a user id by exact email (v2 search). Null means that there is no such user;
+ * a refused search throws, or cleanup would report a living account as gone.
+ */
+export async function findUserIdByEmail(
+  { issuer, token },
+  email,
+  fetchImpl = fetch,
+) {
+  const res = await fetchImpl(`${issuer}/v2/users`, {
     method: "POST",
     headers: headers(token),
     body: JSON.stringify({
       queries: [{ emailQuery: { emailAddress: email } }],
     }),
   });
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(`user search → HTTP ${res.status}`);
   const data = await res.json();
   return data?.result?.[0]?.userId ?? null;
 }
 
-/** Delete one synthetic user by email (search+DELETE). Returns true if deleted. */
-export async function deleteByEmail(cfg, email) {
-  const id = await findUserIdByEmail(cfg, email);
+/** Delete one synthetic user by email (search+DELETE). False: there was none. */
+export async function deleteByEmail(cfg, email, fetchImpl = fetch) {
+  const id = await findUserIdByEmail(cfg, email, fetchImpl);
   if (!id) return false;
-  const res = await fetch(`${cfg.issuer}/v2/users/${id}`, {
+  const res = await fetchImpl(`${cfg.issuer}/v2/users/${id}`, {
     method: "DELETE",
     headers: headers(cfg.token),
   });
-  return res.ok;
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`user deletion → HTTP ${res.status}`);
+  return true;
 }

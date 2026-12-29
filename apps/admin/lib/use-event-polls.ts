@@ -22,8 +22,8 @@ export interface EventPollsRead {
 
 /**
  * 052 EARS-12 — the polls of the event card, or `null` where the card offers
- * none: a legacy event, the switch off (EARS-14), no answer yet or a refused
- * one. The card itself does not depend on this read.
+ * none: a legacy event, no answer yet or a refused one. The card itself does not
+ * depend on this read.
  *
  * `refetchInterval` pauses in a hidden tab, and TanStack Query never starts an
  * interval read while another is in flight.
@@ -80,6 +80,6 @@ export function useEventPolls(
     // Once for each such closing.
   }, [endedAt]);
 
-  if (!list?.enabled) return null;
+  if (!list) return null;
   return { polls: list.polls, stale: query.isError, serverNow, refresh };
 }

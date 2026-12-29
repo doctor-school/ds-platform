@@ -89,8 +89,7 @@ function usePollCommand(
         onEventChanged();
       if (next.reason === "gone" && after.gone) after.gone();
       else setRefusal(next);
-      // With the switch off the answer would take the tab, and the reason, away.
-      if (next.reason !== "polls-disabled") await refresh();
+      await refresh();
     } finally {
       setBusy(false);
     }

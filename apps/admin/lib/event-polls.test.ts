@@ -32,7 +32,6 @@ function poll(over: Partial<EventPollAdmin> = {}): EventPollAdmin {
 }
 
 const list = (...polls: EventPollAdmin[]): EventPollAdminList => ({
-  enabled: true,
   serverNow: NOW,
   polls,
 });

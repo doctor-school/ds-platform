@@ -26,7 +26,6 @@ import {
 } from "../../src/auth/rate-limit/rate-limit.store.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
-import { ROOM_POLLS_ENABLED } from "../../src/event-polls/event-polls.tokens.js";
 import type { RoomChatConfig } from "../../src/room-channel/chat.gateway.js";
 import { ROOM_CHAT_CONFIG } from "../../src/room-channel/room-channel.tokens.js";
 import {
@@ -70,9 +69,9 @@ export type ResultsPublication = Publication<RoomPollResultsMessage> & {
 };
 
 /**
- * 052 — the api with polls switched on, a director, viewers signed in through
- * the storefront, and a stand-in for Centrifugo's HTTP API that keeps what it is
- * sent. Shared by the room's poll suite and the `agent_ro` one.
+ * 052 — the api, a director, viewers signed in through the storefront, and a
+ * stand-in for Centrifugo's HTTP API that keeps what it is sent. Shared by the
+ * room's poll suite and the `agent_ro` one.
  */
 export class RoomPollsHarness {
   /** The production ceilings can be put back for one test. */
@@ -121,9 +120,7 @@ export class RoomPollsHarness {
         .overrideProvider(RATE_LIMIT_THRESHOLDS)
         .useValue(this.thresholds)
         .overrideProvider(ROOM_CHAT_CONFIG)
-        .useValue(CHAT_CONFIG)
-        .overrideProvider(ROOM_POLLS_ENABLED)
-        .useValue(true),
+        .useValue(CHAT_CONFIG),
     ).compile();
     // No logger, as in production: Fastify then keeps no request start of its own.
     this.app = moduleRef.createNestApplication<NestFastifyApplication>(

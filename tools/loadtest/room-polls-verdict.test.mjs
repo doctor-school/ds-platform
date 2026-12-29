@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { judge, percentile, renderReport } from "./room-polls-verdict.mjs";
+import {
+  beatsWithin,
+  judge,
+  percentile,
+  readStaffCounts,
+  renderReport,
+} from "./room-polls-verdict.mjs";
 
 const OPTIONS = ["opt-a", "opt-b"];
 
@@ -296,5 +302,56 @@ test("a room that beats clearly slower than viewers / interval fails", () => {
   const rate = checks.find((c) => c.id === "beat-rate");
   assert.equal(rate.pass, false);
   assert.match(rate.value, /^10\.0 a second/);
-  assert.match(rate.limit, /16\.7/);
+  // The number that is compared, not the full rate of 16.7.
+  assert.match(rate.limit, /^13\.3 a second/);
+});
+
+test("only the heartbeats sent in the measured part count for its rate", () => {
+  const beats = [999, 1_000, 1_500, 1_999, 2_000, 2_400].map((sentAt) => ({
+    sentAt,
+  }));
+  assert.deepEqual(
+    beatsWithin(beats, 1_000, 1_000).map((b) => b.sentAt),
+    [1_000, 1_500, 1_999],
+  );
+});
+
+test("the counts of the staff view are those of the poll of this run", () => {
+  const options = [{ id: "opt-a", label: "A", votes: 3, percent: 100 }];
+  const json = {
+    polls: [
+      { id: "other", voters: 9, options: [] },
+      { id: "poll", voters: 3, options },
+    ],
+  };
+  assert.deepEqual(readStaffCounts({ ok: true, status: 200, json }, "poll"), {
+    staff: { voters: 3, options: [{ id: "opt-a", votes: 3, percent: 100 }] },
+    problem: null,
+  });
+});
+
+test("a staff view that failed after the measured part fails the run and keeps its numbers", () => {
+  for (const [answer, reason] of [
+    [{ ok: false, status: 502, json: null }, /502/],
+    [{ ok: false, status: 0, error: "timeout>15000ms", json: null }, /timeout/],
+    [{ ok: true, status: 200, json: { polls: [] } }, /without the poll/],
+    [{ ok: true, status: 200, json: null }, /without the poll/],
+    [
+      { ok: true, status: 200, json: { polls: [{ id: "poll", voters: 3 }] } },
+      /without the options/,
+    ],
+  ]) {
+    const { staff, problem } = readStaffCounts(answer, "poll");
+    assert.equal(staff, null);
+    assert.match(problem, reason);
+  }
+  const verdict = judge(cleanRun((run) => (run.staff = null)));
+  assert.equal(verdict.pass, false);
+  assert.deepEqual(
+    verdict.checks.filter((c) => !c.pass).map((c) => c.id),
+    ["staff-voters", "staff-options", "final-percents"],
+  );
+  const report = renderReport({ ...verdict, about: [], notes: [] });
+  assert.match(report, /PASS {2}vote answered, 95% of viewers +90 ms/);
+  assert.match(report, /VERDICT: FAIL/);
 });

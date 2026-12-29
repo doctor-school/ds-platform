@@ -5,6 +5,7 @@ import {
   type CurrentEventPoll,
   CurrentEventPollSchema,
   type EventPollAdmin,
+  EventPollAdminListSchema,
   EventPollAdminSchema,
   type EventPollResults,
   type EventPollVoteAck,
@@ -554,6 +555,46 @@ describe.skipIf(!process.env.DATABASE_URL)(
           { execution_state: "completed", response_body: null },
         ]);
       });
+
+      it("052 EARS-14: a full room votes at the same moment, one in ten sends the vote twice, and staff see every vote once", async () => {
+        const doctors: Viewer[] = [];
+        // One by one, as `signIn` needs it.
+        while (doctors.length < 30) doctors.push(await h.viewer());
+        const eventId = await h.event(doctors);
+        const poll = await h.opened(eventId);
+        const ballots = doctors.map((viewer, i) => ({
+          viewer,
+          choice: option(poll, [0, 0, 0, 1, 1, 2][i % 6]!),
+          key: h.key(),
+          requests: i % 10 === 0 ? 2 : 1,
+        }));
+
+        const answers = await Promise.all(
+          ballots.flatMap(({ viewer, choice, key, requests }) =>
+            Array.from({ length: requests }, async () => ({
+              choice,
+              res: await h.vote(eventId, poll.id, viewer, [choice], key),
+            })),
+          ),
+        );
+        expect(answers).toHaveLength(33);
+        for (const { choice, res } of answers)
+          expect(accepted(res).ownVote).toEqual({ optionIds: [choice] });
+        for (const { viewer, choice } of ballots)
+          expect((await read(eventId, viewer)).ownVote).toEqual({
+            optionIds: [choice],
+          });
+
+        const res = await h.app.inject({
+          method: "GET",
+          url: `/v1/admin/events/${eventId}/polls`,
+          headers: h.director.headers,
+        });
+        expect(res.statusCode, res.body).toBe(200);
+        const [staffView] = EventPollAdminListSchema.parse(res.json()).polls;
+        expect(staffView!.voters).toBe(30);
+        expect(staffView!.options.map((o) => o.votes)).toEqual([15, 10, 5]);
+      }, 90_000);
     });
 
     describe("the results", () => {

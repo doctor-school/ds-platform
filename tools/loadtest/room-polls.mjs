@@ -26,6 +26,7 @@ import { totpCode } from "../../packages/e2e/admin/totp.ts";
 import { hostSignIn } from "./host-sign-in.mjs";
 import {
   apiOrigin,
+  inParallel,
   intEnv,
   invokedDirectly,
   optEnv,
@@ -36,7 +37,6 @@ import { nextBeatDelay, RoomPollViewer } from "./room-poll-viewer.mjs";
 import { roomPollsGate } from "./room-polls-gate.mjs";
 import {
   createSender,
-  inParallel,
   parseFlags,
   parseJson,
   prepareViewers,
@@ -46,10 +46,12 @@ import {
   statusCounts,
 } from "./room-polls-setup.mjs";
 import {
+  beatsWithin,
   FULL_ROOM,
   judge,
   ms,
   percentile,
+  readStaffCounts,
   renderReport,
   VOTE_WINDOW_MS,
 } from "./room-polls-verdict.mjs";
@@ -69,7 +71,7 @@ const CHOICES = [0, 0, 0, 0, 1, 1, 1, 2, 2, 3];
 const GRACE_MS = 5_000;
 const PING_EVERY_MS = 500;
 
-/** A staff request that failed in the measured part or after it: a failed run. */
+/** A staff command that failed in the measured part: a failed run. */
 class RunFailed extends Error {}
 
 /** One viewer in ten, and each of them with another choice than the one before. */
@@ -297,20 +299,13 @@ async function main() {
     requireStoppedLongEnough(stoppedAt, heartbeatIntervalSeconds);
 
   const pollsPath = `/v1/admin/events/${eventId}/polls`;
-  const staffView = async (Failure = SetupError) => {
-    const res = await staff("GET", pollsPath);
-    if (!res.ok)
-      throw new Failure(
-        `the staff view of the polls → ${res.status || res.error}`,
-      );
-    return res.json;
-  };
+  const staffView = () => staff("GET", pollsPath);
   const before = await staffView();
-  if (!before.enabled)
+  if (!before.ok)
     throw new SetupError(
-      "polls are switched off on the target: ROOM_POLLS_ENABLED",
+      `the staff view of the polls → ${before.status || before.error}`,
     );
-  if (before.polls.some((poll) => poll.state === "open"))
+  if (before.json.polls.some((poll) => poll.state === "open"))
     throw new SetupError(
       "another poll of the event is open: close it in the admin app, or take an event without one",
     );
@@ -483,12 +478,13 @@ async function main() {
       ? (read.ownVote?.optionIds ?? null)
       : null;
   });
-  const counted = (await staffView(RunFailed)).polls.find(
-    ({ id }) => id === poll.id,
+  const { staff: counted, problem } = readStaffCounts(
+    await staffView(),
+    poll.id,
   );
 
   const allBeats = viewers.flatMap((v) => v.beats);
-  const beats = allBeats.filter((b) => b.sentAt >= openedAt);
+  const beats = beatsWithin(allBeats, openedAt, measuredMs);
   const record = {
     channelStopped,
     heartbeatIntervalSeconds,
@@ -505,14 +501,7 @@ async function main() {
       channelEverUp: channelEverUp[i],
     })),
     beats,
-    staff: {
-      voters: counted.voters,
-      options: counted.options.map(({ id, votes: n, percent }) => ({
-        id,
-        votes: n,
-        percent,
-      })),
-    },
+    staff: counted,
   };
   const verdict = judge(record);
 
@@ -534,6 +523,7 @@ async function main() {
     viewersToldByMessage: viewers.filter((v) => v.heardByMessage).length,
     channelLosses: viewers.reduce((n, v) => n + v.channelLosses, 0),
     channelStoppedBeforeOpeningMs: stoppedBeforeMs,
+    staffViewProblem: problem,
     roundTripMs: roundTrip.open,
     roundTripOnNewConnectionMs: roundTrip.fresh,
     generator,
@@ -576,6 +566,7 @@ async function main() {
         : `lost ${numbers.channelLosses} time(s)`,
     ],
     ["staff commands", `open ${ms(opening.ms)}, close ${ms(closing.ms)}`],
+    ...(problem ? [["staff view afterwards", problem]] : []),
     ["bare round trip", spreadText(roundTrip.open)],
     ["… new connection", spreadText(roundTrip.fresh)],
     [

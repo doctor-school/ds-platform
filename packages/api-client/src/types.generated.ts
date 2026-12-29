@@ -5895,7 +5895,6 @@ export interface components {
             voters: number | null;
         };
         EventPollAdminListDto: {
-            enabled: boolean;
             polls: {
                 closedAt: string | null;
                 closedBy: ("staff" | "deadline" | "event_end") | null;
@@ -5926,7 +5925,7 @@ export interface components {
         };
         EventPollRefusalDto: {
             /** @enum {string} */
-            code: "poll-not-draft" | "poll-not-open" | "event-not-live" | "event-not-editable" | "another-poll-open" | "polls-disabled";
+            code: "poll-not-draft" | "poll-not-open" | "event-not-live" | "event-not-editable" | "another-poll-open";
             message: string;
             openPoll?: {
                 /** Format: uuid */

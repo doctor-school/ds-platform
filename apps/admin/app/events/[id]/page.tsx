@@ -158,7 +158,8 @@ export default function EventEditPage() {
               </div>
             </div>
 
-            {/* «Опросы» can leave the card while it is open (052 EARS-14). */}
+            {/* Without a read of the polls (052 EARS-12) there is no «Опросы»
+                tab, so its value falls back to the main one. */}
             <Tabs
               value={tab === "polls" && !polls ? "main" : tab}
               onValueChange={setTab}

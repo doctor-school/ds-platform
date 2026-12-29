@@ -21,7 +21,6 @@ import {
   type PollEvent,
   type PollWithResults,
 } from "./event-polls.repository.js";
-import { ROOM_POLLS_ENABLED } from "./event-polls.tokens.js";
 import { percentOfVoters } from "./poll-results.js";
 
 type Tx = AuditedTransaction;
@@ -42,7 +41,6 @@ export class EventPollsService {
     @Inject(EventPollDeadlines) private readonly deadlines: EventPollDeadlines,
     @Inject(EventPollCommands) private readonly commands: EventPollCommands,
     @Inject(EventPollNews) private readonly news: EventPollNews,
-    @Inject(ROOM_POLLS_ENABLED) private readonly enabled: boolean,
   ) {}
 
   async list(eventId: string): Promise<EventPollAdminList> {
@@ -59,7 +57,6 @@ export class EventPollsService {
         );
       });
     return {
-      enabled: this.enabled,
       serverNow: now.toISOString(),
       polls: rows.map((r) => toAdmin(r, now)),
     };
@@ -126,7 +123,6 @@ export class EventPollsService {
     { durationMinutes }: OpenEventPollRequest,
     command: PollCommand,
   ): Promise<EventPollAdmin> {
-    if (!this.enabled) throw new EventPollRefusedError("polls-disabled");
     const news: PollNews[] = [];
     const opened = await this.commands.run(command, 200, async (tx) => {
       const event = await this.repo.lockEvent(tx, eventId);

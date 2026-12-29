@@ -109,8 +109,6 @@ export type EventPollAdmin = z.infer<typeof EventPollAdminSchema>;
 
 /** `GET /v1/admin/events/:id/polls` (052 EARS-12), in the order of creation. */
 export const EventPollAdminListSchema = z.object({
-  /** The switch (052 EARS-14): false = the admin does not offer polls. */
-  enabled: z.boolean(),
   serverNow: z.iso.datetime(),
   polls: z.array(EventPollAdminSchema),
 });
@@ -127,7 +125,6 @@ export const EVENT_POLL_REFUSAL_CODES = [
   "event-not-live",
   "event-not-editable",
   "another-poll-open",
-  "polls-disabled",
 ] as const;
 export const EventPollRefusalSchema = z.object({
   code: z.enum(EVENT_POLL_REFUSAL_CODES),

@@ -104,7 +104,14 @@ export async function expectCancelledPage(
   const card = page.getByTestId("event-cancelled-card");
   await expect(card).toBeVisible();
   await expect(card).toContainText("Событие отменено");
-  await expect(card).toContainText(/Оно не состоится .+ МСК\./u);
+  // One zone on the page (004 EARS-12, #4560): the sentence names the label the
+  // hero settles on after hydration, whatever zone the browser runs in.
+  await expect(async () => {
+    const hero = await page.getByTestId("event-page-hero").innerText();
+    const zone = /\((МСК|GMT[+-]\d+(?::\d{2})?)\)/u.exec(hero)?.[1];
+    expect(zone, "the hero's zone label").toBeDefined();
+    expect(await card.innerText()).toContain(` ${zone}. Всем, кто записался`);
+  }).toPass();
   const plate = card.getByTestId("event-cancelled-time");
   await expect(plate).toContainText("Отменено");
   const decoration = await plate

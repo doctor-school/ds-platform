@@ -1678,7 +1678,7 @@ export class EventsService {
    * 004 EARS-20 (#4434) — the cancellation a public page carries: non-null
    * only on a `cancelled` event (the gate has already refused one cancelled
    * from `draft`). It projects the public text and, when one is marked, the
-   * replacement's slug, title and start — only while the replacement is
+   * replacement's slug, title, start and format — only while the replacement is
    * `published`, `live` or `ended` (007 EARS-23); a draft copy, a hidden or
    * archived event and a cancelled one are never named. The
    * internal reason category and the left state are never read onto it
@@ -1700,6 +1700,7 @@ export class EventsService {
               slug: replacement.slug,
               title: replacement.title,
               startsAt: replacement.startsAt.toISOString(),
+              format: replacement.participationFormat,
             }
           : null,
     };

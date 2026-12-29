@@ -257,9 +257,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     it.each(["published", "live", "ended"] as const)(
-      "004 EARS-20: the cancellation names a replacement that is %s by slug, title and start",
+      "004 EARS-20: the cancellation names a replacement that is %s by slug, title, start and format",
       async (replacementState) => {
         const replacement = await seedEvent({ state: replacementState });
+        // The replacement's own format, not the cancelled event's (#4560).
+        const replacementFormat = "offline";
+        await pool.query(
+          `UPDATE events SET participation_format = $2 WHERE id = $1`,
+          [replacement.id, replacementFormat],
+        );
         const { slug } = await seedEvent({
           state: "cancelled",
           cancelledFrom: "published",
@@ -274,6 +280,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             slug: replacement.slug,
             title: replacement.title,
             startsAt: replacement.startsAt,
+            format: replacementFormat,
           },
         });
       },

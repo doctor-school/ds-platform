@@ -4069,6 +4069,10 @@
                       {
                         "additionalProperties": false,
                         "properties": {
+                          "format": {
+                            "enum": ["online", "offline", "hybrid"],
+                            "type": "string"
+                          },
                           "slug": {
                             "type": "string"
                           },
@@ -4081,7 +4085,7 @@
                             "type": "string"
                           }
                         },
-                        "required": ["slug", "title", "startsAt"],
+                        "required": ["slug", "title", "startsAt", "format"],
                         "type": "object"
                       },
                       {

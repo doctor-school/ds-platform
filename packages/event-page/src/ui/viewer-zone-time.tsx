@@ -7,6 +7,28 @@ import {
 } from "@ds/design-system/blocks";
 import { useViewerZone } from "@ds/events-storefront/ui";
 
+import { EVENT_PAGE_COPY } from "../copy/event-page-copy";
+
+type ViewerZoneTimeProps =
+  /** The hero line — the one rendering that states the duration. */
+  | { moment: EventPageMoment & { durationMin: number }; part: "dateLine" }
+  | {
+      moment: EventPageMoment;
+      /**
+       * A sign-up card label, the ended meta row's date, or a start of the
+       * cancelled notice: «28 августа в 19:00 МСК» in the sentence
+       * (`dateAtTime`), «2 октября, пятница, 19:00 МСК» on the replacement
+       * (`fullStart`).
+       */
+      part:
+        | "time"
+        | "date"
+        | "dateWithYear"
+        | "weekdayLabel"
+        | "dateAtTime"
+        | "fullStart";
+    };
+
 /**
  * 020 «Amendment — 2026-10-02» (004 EARS-12 as amended, wave-3 gate D9) — the
  * event page's one client island for time. The server render and the hydration
@@ -15,14 +37,7 @@ import { useViewerZone } from "@ds/events-storefront/ui";
  * its explicit label, the way the feed does since wave 2. An offline event
  * stays МСК — `formatEventTime` pins it whatever the zone.
  */
-export function ViewerZoneTime({
-  moment,
-  part,
-}: {
-  moment: EventPageMoment & { durationMin: number };
-  /** Which rendering of the instant: the hero line, a sign-up card label or the ended meta row's date. */
-  part: "dateLine" | "time" | "date" | "dateWithYear" | "weekdayLabel";
-}) {
+export function ViewerZoneTime({ moment, part }: ViewerZoneTimeProps) {
   const zone = useViewerZone();
   if (part === "dateLine")
     return <>{eventPageDateLine(moment, undefined, zone)}</>;
@@ -33,5 +48,18 @@ export function ViewerZoneTime({
   if (part === "time") return <>{time}</>;
   if (part === "date") return <>{date}</>;
   if (part === "dateWithYear") return <>{dateWithYear}</>;
+  if (part === "dateAtTime")
+    return <>{EVENT_PAGE_COPY.cancelled.bodyStart(date, time, zoneLabel)}</>;
+  if (part === "fullStart")
+    return (
+      <>
+        {EVENT_PAGE_COPY.cancelled.replacementStart(
+          date,
+          weekday,
+          time,
+          zoneLabel,
+        )}
+      </>
+    );
   return <>{`${weekday} · ${zoneLabel}`}</>;
 }

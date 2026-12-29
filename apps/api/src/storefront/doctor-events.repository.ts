@@ -116,7 +116,8 @@ export interface DoctorFeedFilters {
    * cancelled from `published` keeps its slot there only while its start is in
    * the future, so it is admitted at or after this instant only. `null` for
    * every other read — the month keeps it on its day, past or future; the live
-   * and past sets never hold it.
+   * and past sets never hold it. The air window of an эфир from before today
+   * is counted back from the same instant ({@link eventStartsInRange}).
    */
   upcomingAt: Date | null;
   /** `asc` = soonest first («Будущие», the month grid); `desc` = newest first («Прошедшие», LD-13). */
@@ -131,8 +132,8 @@ export interface DoctorFeedFilters {
   fromInstant: Date | null;
   toInstant: Date | null;
   /**
-   * 004 EARS-9 (#3639) — the horizon holds today, so every running (`live`)
-   * эфир is in it whatever day it started ({@link eventStartsInRange}).
+   * The horizon holds today, so every current эфир is in it whatever day it
+   * started ({@link eventStartsInRange}, read at `upcomingAt`).
    */
   running: boolean;
   /** 012 event-kind dictionary SLUGS of the `kind` facet — matched on `events.kind_id`. */
@@ -169,7 +170,7 @@ export class DoctorEventsRepository {
       // cancelled from `published` in its slot; the live and past sets do not.
       listedStateWhere(filters.states, filters.upcomingAt),
     ];
-    where.push(...eventStartsInRange(filters));
+    where.push(...eventStartsInRange(filters, filters.upcomingAt));
 
     // `specialty=all` drops the restriction entirely rather than passing every
     // id, so an event with no managed row is still readable on that view.
@@ -258,8 +259,8 @@ export class DoctorEventsRepository {
    * ({@link feedWhere}) with no facet applied, asked for one row. The test
    * behind the default scope's fall-back to every specialty — the same
    * states, audience, record-status, start range and targeting restriction the
-   * feed reads, so a past-dated event still `published` is
-   * not «upcoming» here either.
+   * feed reads, so what is «upcoming» here is exactly what the feed lists
+   * ({@link eventStartsInRange}).
    */
   async hasUpcomingEventOn(
     targeting: EventTargeting,

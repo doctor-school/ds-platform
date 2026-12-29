@@ -18,6 +18,8 @@ export function EventCancelledCard({
   notice,
   timeLabel,
   dateLabel,
+  startLabel,
+  replacementStartLabel,
   pinned = false,
 }: {
   notice: CancelledNotice;
@@ -25,6 +27,10 @@ export function EventCancelledCard({
   timeLabel: ReactNode;
   /** The sub-line's date — the same island. */
   dateLabel: ReactNode;
+  /** The sentence's start, «28 августа в 19:00 МСК» — the same island. */
+  startLabel: ReactNode;
+  /** The replacement's start — the island over the replacement's own moment. */
+  replacementStartLabel: ReactNode;
   /** Sticks to the viewport on desktop, as the sign-up card does. */
   pinned?: boolean;
 }) {
@@ -70,7 +76,8 @@ export function EventCancelledCard({
               {notice.title}
             </p>
             <p className="text-caption leading-relaxed text-muted-foreground">
-              {notice.body}
+              {notice.body.before} {startLabel}
+              {notice.body.after}
             </p>
           </div>
           {notice.publicText ? (
@@ -104,7 +111,7 @@ export function EventCancelledCard({
                       {notice.replacement.title}
                     </span>
                     <span className="mt-0.5 block text-caption font-semibold text-muted-foreground">
-                      {notice.replacement.start}
+                      {replacementStartLabel}
                     </span>
                   </span>
                   <span

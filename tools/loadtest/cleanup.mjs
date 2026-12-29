@@ -28,7 +28,10 @@ function headers(token) {
   };
 }
 
-/** Search every user whose email ends with the reserved domain (v2 ENDS_WITH). */
+/**
+ * Search every user whose email ends with the reserved domain (v2 ENDS_WITH). A refused
+ * search throws, or cleanup would report a clean domain it has not seen.
+ */
 async function sweepDomain(cfg) {
   const res = await fetch(`${cfg.issuer}/v2/users`, {
     method: "POST",
@@ -44,10 +47,7 @@ async function sweepDomain(cfg) {
       ],
     }),
   });
-  if (!res.ok) {
-    console.log(`  sweep search → HTTP ${res.status} (skipped)`);
-    return [];
-  }
+  if (!res.ok) throw new Error(`domain sweep search → HTTP ${res.status}`);
   const data = await res.json();
   return (data?.result ?? [])
     .map((u) => u?.preferredLoginName || u?.human?.email?.email)
@@ -92,10 +92,17 @@ async function main() {
     console.log(`no manifest at ${MANIFEST}`);
   }
 
+  // A failed sweep does not keep the accounts of the manifest from being deleted.
+  let sweepFailed = false;
   if (optEnv("LOADTEST_CLEANUP_SWEEP", "") === "1") {
-    const swept = await sweepDomain(cfg);
-    for (const e of swept) emails.add(e);
-    console.log(`domain sweep @${cfg.domain}: ${swept.length} user(s)`);
+    try {
+      const swept = await sweepDomain(cfg);
+      for (const e of swept) emails.add(e);
+      console.log(`domain sweep @${cfg.domain}: ${swept.length} user(s)`);
+    } catch (err) {
+      sweepFailed = true;
+      console.log(`domain sweep @${cfg.domain}: FAILED — ${err.message}`);
+    }
   }
 
   const { deleted, missing, failed } = await reapAccounts({
@@ -113,9 +120,11 @@ async function main() {
   );
   console.log(
     `─ deleted ${deleted}, ${missing} already gone` +
-      (failed ? `, ${failed} NOT deleted: run cleanup again` : ""),
+      (failed ? `, ${failed} NOT deleted: run cleanup again` : "") +
+      (sweepFailed ? ", the domain NOT swept: run cleanup again" : ""),
   );
-  process.exit(failed > 0 ? 1 : 0);
+  // Not `process.exit`: on Windows it can crash Node while a fetch connection closes.
+  process.exitCode = failed > 0 || sweepFailed ? 1 : 0;
 }
 
 if (invokedDirectly(import.meta.url)) {

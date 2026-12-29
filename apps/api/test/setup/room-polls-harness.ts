@@ -69,9 +69,9 @@ export type ResultsPublication = Publication<RoomPollResultsMessage> & {
 };
 
 /**
- * 052 — the api with polls switched on, a director, viewers signed in through
- * the storefront, and a stand-in for Centrifugo's HTTP API that keeps what it is
- * sent. Shared by the room's poll suite and the `agent_ro` one.
+ * 052 — the api, a director, viewers signed in through the storefront, and a
+ * stand-in for Centrifugo's HTTP API that keeps what it is sent. Shared by the
+ * room's poll suite and the `agent_ro` one.
  */
 export class RoomPollsHarness {
   /** The production ceilings can be put back for one test. */

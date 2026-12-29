@@ -40,6 +40,11 @@ export function readStaffCounts({ ok, status, error, json }, pollId) {
   if (!ok) return { staff: null, problem: `not read: ${status || error}` };
   const poll = json?.polls?.find(({ id }) => id === pollId);
   if (!poll) return { staff: null, problem: "read, but without the poll" };
+  if (!Array.isArray(poll.options))
+    return {
+      staff: null,
+      problem: "read, but without the options of the poll",
+    };
   return {
     staff: {
       voters: poll.voters,

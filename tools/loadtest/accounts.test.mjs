@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { reapAccounts } from "./cleanup.mjs";
 import { provisionAccounts } from "./provision.mjs";
 import { deleteByEmail } from "./zitadel.mjs";
@@ -99,6 +105,45 @@ test("cleanup deletes several at once, never more than the limit, and counts wha
   const counts = await reapAccounts({ emails: EMAILS, limit: 4, remove, log });
   assert.equal(seen.most, 4);
   assert.deepEqual(counts, { deleted: 10, missing: 1, failed: 1 });
+});
+
+test("a refused domain sweep fails the cleanup and still deletes the accounts of the manifest", async (t) => {
+  const deleted = [];
+  const idp = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (req.method === "DELETE") deleted.push(req.url);
+    else if (body.includes("ENDS_WITH")) res.statusCode = 429;
+    res.end(JSON.stringify({ result: [{ userId: "1" }] }));
+  });
+  await new Promise((resolve) => idp.listen(0, "127.0.0.1", resolve));
+  const dir = mkdtempSync(join(tmpdir(), "loadtest-cleanup-"));
+  t.after(() => {
+    idp.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const manifest = join(dir, "users.json");
+  writeFileSync(manifest, JSON.stringify({ users: [{ email: EMAILS[0] }] }));
+  const { code, stdout } = await new Promise((resolve) =>
+    execFile(
+      process.execPath,
+      [fileURLToPath(new URL("./cleanup.mjs", import.meta.url))],
+      {
+        env: {
+          ...process.env,
+          LOADTEST_IDP_ISSUER: `http://127.0.0.1:${idp.address().port}`,
+          LOADTEST_IDP_SERVICE_TOKEN: "t",
+          LOADTEST_MANIFEST: manifest,
+          LOADTEST_SESSIONS: join(dir, "sessions.json"),
+          LOADTEST_CLEANUP_SWEEP: "1",
+        },
+      },
+      (err, out) => resolve({ code: err ? err.code : 0, stdout: out }),
+    ),
+  );
+  assert.equal(code, 1, stdout);
+  assert.match(stdout, /FAILED — domain sweep search → HTTP 429/);
+  assert.deepEqual(deleted, ["/v2/users/1"]);
 });
 
 test("only an account that does not exist is reported as gone", async () => {

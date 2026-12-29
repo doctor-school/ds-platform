@@ -336,6 +336,10 @@ test("a staff view that failed after the measured part fails the run and keeps i
     [{ ok: false, status: 0, error: "timeout>15000ms", json: null }, /timeout/],
     [{ ok: true, status: 200, json: { polls: [] } }, /without the poll/],
     [{ ok: true, status: 200, json: null }, /without the poll/],
+    [
+      { ok: true, status: 200, json: { polls: [{ id: "poll", voters: 3 }] } },
+      /without the options/,
+    ],
   ]) {
     const { staff, problem } = readStaffCounts(answer, "poll");
     assert.equal(staff, null);

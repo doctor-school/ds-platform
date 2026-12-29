@@ -316,6 +316,13 @@ not count, whatever its verdict: leave the suite alone, since a release needs it
 wait until it has ended, and run again. Do not write a hold for `main` by hand to keep it
 away: a converge refused by a hold stays red until somebody starts it again.
 
+A suite started from a workstation is not in that list, so read the hold file again as well;
+one that both began and ended during the run is not detected:
+
+```sh
+ssh ds-stage-1 "sudo cat /var/lib/ds-platform/slot-holds/main.json"
+```
+
 1. **The slot.** `pnpm stage:slot up pr-<N> --ref <40-char sha>`
    (`tools/staging/README.md`). The report takes the commit from the slot's `/v1/health`.
 2. **The target**, in the shell of the run:

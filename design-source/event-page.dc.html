@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="./support.js"></script>
+<link rel="stylesheet" href="ds/dsdesignsystem/tokens.css">
 </head>
 <body>
 <x-dc>
@@ -382,11 +383,6 @@
           </div>
         </sc-if>
 
-        <!-- рекламная маркировка · по закону -->
-        <div style="margin-top:44px;border:2px solid {{ hairline }};padding:22px 26px;display:flex;align-items:center;gap:22px;flex-wrap:wrap">
-          <div style="width:112px;height:52px;border:2px dashed {{ dashBorder }};display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:{{ inkFaint }};flex:none;text-align:center">Лого<br>партнёра</div>
-          <div style="font-size:13px;line-height:1.65;color:{{ inkMuted }};min-width:180px;flex:1"><b style="color:{{ ink }};text-transform:uppercase;font-size:11px;letter-spacing:.1em">Партнёрский материал · Партнёр А</b><br>В программе — партнёрская лекция с пометкой «реклама». Содержание события определяют школа и спикер.</div>
-        </div>
       </div>
 
       <aside>
@@ -677,6 +673,33 @@
       </section>
     </sc-if>
 
+    <!-- ═══ Партнёры · 020 EARS-17 (#4310) · выбор владельца 2026-12-29: только логотипы, без логотипа — название; только вошедшему, гостю — ни блока, ни пометки (#4985) ═══ -->
+    <sc-if value="{{ showPartners }}" hint-placeholder-val="{{ false }}">
+      <section data-screen-label="d-event · партнёры" data-theme="{{ partnersTheme }}" aria-labelledby="partners-title" style="margin-top:72px">
+        <div style="display:flex;align-items:baseline;gap:18px;margin-bottom:var(--space-4)">
+          <h2 id="partners-title" style="margin:0;font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:{{ ink }};white-space:nowrap">{{ partnersTitle }}</h2>
+          <span style="flex:1;border-top:2px solid {{ ink }}"></span>
+        </div>
+        <div style="font-size:11px;font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-muted-foreground);margin-bottom:var(--space-5)">Партнёрский материал</div>
+        <div style="display:grid;grid-template-columns:{{ partnerCols }};gap:var(--space-4);align-items:stretch">
+          <sc-for list="{{ partnerTiles }}" as="pt" hint-placeholder-count="3">
+            <sc-if value="{{ pt.linked }}" hint-placeholder-val="{{ false }}">
+              <a data-link="" href="academy-partner.dc.html" style="{{ pt.tileStyle }}" style-hover="border-color:var(--color-primary-action);color:var(--color-primary-action)">
+              <sc-if value="{{ pt.logo }}" hint-placeholder-val="{{ true }}"><span role="img" aria-label="{{ pt.logoAlt }}" style="{{ pt.plateStyle }}"><sc-if value="{{ pt.mark }}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 40 40" aria-hidden="true" style="flex:none;width:{{ pt.markSize }};height:{{ pt.markSize }}"><path d="{{ pt.mark }}" fill-rule="evenodd" style="fill:{{ pt.tone }}"></path></svg></sc-if><sc-if value="{{ pt.word }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="min-width:0;font-size:{{ pt.wordSize }};font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-tight);line-height:var(--font-line-height-tight);color:var(--color-neutral-900);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ pt.word }}</span></sc-if></span></sc-if>
+              <sc-if value="{{ pt.noLogo }}" hint-placeholder-val="{{ false }}"><span style="{{ pt.nameStyle }}">{{ pt.name }}</span></sc-if>
+              </a>
+            </sc-if>
+            <sc-if value="{{ pt.plain }}" hint-placeholder-val="{{ true }}">
+              <div style="{{ pt.tileStyle }}">
+              <sc-if value="{{ pt.logo }}" hint-placeholder-val="{{ true }}"><span role="img" aria-label="{{ pt.logoAlt }}" style="{{ pt.plateStyle }}"><sc-if value="{{ pt.mark }}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 40 40" aria-hidden="true" style="flex:none;width:{{ pt.markSize }};height:{{ pt.markSize }}"><path d="{{ pt.mark }}" fill-rule="evenodd" style="fill:{{ pt.tone }}"></path></svg></sc-if><sc-if value="{{ pt.word }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="min-width:0;font-size:{{ pt.wordSize }};font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-tight);line-height:var(--font-line-height-tight);color:var(--color-neutral-900);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ pt.word }}</span></sc-if></span></sc-if>
+              <sc-if value="{{ pt.noLogo }}" hint-placeholder-val="{{ false }}"><span style="{{ pt.nameStyle }}">{{ pt.name }}</span></sc-if>
+              </div>
+            </sc-if>
+          </sc-for>
+        </div>
+      </section>
+    </sc-if>
+
     <!-- ═══ Блок 6 · связи · REQ-137 ═══ -->
     <section data-screen-label="d-event · связи" style="margin-top:72px">
       <div style="display:flex;align-items:baseline;gap:18px;margin-bottom:24px">
@@ -886,7 +909,7 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1104,&quot;height&quot;:900},&quot;header&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;витрина врача&quot;,&quot;Академия&quot;],&quot;default&quot;:&quot;витрина врача&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Оболочка · D-4&quot;},&quot;format&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;эфир&quot;,&quot;офлайн&quot;,&quot;гибрид&quot;],&quot;default&quot;:&quot;эфир&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Формат · D-4&quot;},&quot;days&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;один&quot;,&quot;два подряд&quot;,&quot;через границу месяца&quot;,&quot;через границу года&quot;],&quot;default&quot;:&quot;один&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Формат · D-4 · дни очного события&quot;},&quot;venueCity&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Казань&quot;,&quot;Владивосток&quot;],&quot;default&quot;:&quot;Казань&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Формат · D-4 · город очного события&quot;},&quot;speakers&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1&quot;,&quot;2&quot;,&quot;3&quot;],&quot;default&quot;:&quot;1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Контент&quot;},&quot;phase&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;до начала&quot;,&quot;идёт сейчас&quot;,&quot;прошло&quot;,&quot;отменено&quot;,&quot;в архиве&quot;],&quot;default&quot;:&quot;до начала&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;recording&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;монтаж&quot;,&quot;только оригинал&quot;,&quot;готовится&quot;,&quot;нет записи&quot;],&quot;default&quot;:&quot;монтаж&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · прошло&quot;},&quot;auth&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;registered&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;pul&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;хватает&quot;,&quot;не хватает — партнёрская ссылка&quot;,&quot;не хватает — пришёл сам&quot;],&quot;default&quot;:&quot;хватает&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;medGate&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;soldOut&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;nmoOk&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Оболочка · D-4&quot;},&quot;pageState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;cancelText&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;короткий&quot;,&quot;длинный ≈1000 знаков&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · отменено&quot;},&quot;replacement&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;есть&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · отменено&quot;},&quot;board&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;выкл&quot;,&quot;билет и QR&quot;,&quot;блок записи — А·Б·В&quot;,&quot;гибрид — А·Б&quot;,&quot;мест нет — А·Б·В&quot;,&quot;мини-опрос — А·Б&quot;],&quot;default&quot;:&quot;выкл&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Стенды&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1104,&quot;height&quot;:900},&quot;header&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;витрина врача&quot;,&quot;Академия&quot;],&quot;default&quot;:&quot;витрина врача&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Оболочка · D-4&quot;},&quot;format&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;эфир&quot;,&quot;офлайн&quot;,&quot;гибрид&quot;],&quot;default&quot;:&quot;эфир&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Формат · D-4&quot;},&quot;days&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;один&quot;,&quot;два подряд&quot;,&quot;через границу месяца&quot;,&quot;через границу года&quot;],&quot;default&quot;:&quot;один&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Формат · D-4 · дни очного события&quot;},&quot;venueCity&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Казань&quot;,&quot;Владивосток&quot;],&quot;default&quot;:&quot;Казань&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Формат · D-4 · город очного события&quot;},&quot;speakers&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1&quot;,&quot;2&quot;,&quot;3&quot;],&quot;default&quot;:&quot;1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Контент&quot;},&quot;phase&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;до начала&quot;,&quot;идёт сейчас&quot;,&quot;прошло&quot;,&quot;отменено&quot;,&quot;в архиве&quot;],&quot;default&quot;:&quot;до начала&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;recording&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;монтаж&quot;,&quot;только оригинал&quot;,&quot;готовится&quot;,&quot;нет записи&quot;],&quot;default&quot;:&quot;монтаж&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · прошло&quot;},&quot;auth&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;registered&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;pul&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;хватает&quot;,&quot;не хватает — партнёрская ссылка&quot;,&quot;не хватает — пришёл сам&quot;],&quot;default&quot;:&quot;хватает&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;medGate&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;soldOut&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;nmoOk&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Оболочка · D-4&quot;},&quot;pageState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;cancelText&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;короткий&quot;,&quot;длинный ≈1000 знаков&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · отменено&quot;},&quot;replacement&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;есть&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · отменено&quot;},&quot;partners&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;3&quot;,&quot;1&quot;,&quot;8&quot;,&quot;20&quot;,&quot;нет&quot;],&quot;default&quot;:&quot;3&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Партнёры&quot;},&quot;partnerLogos&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;у части&quot;,&quot;у всех&quot;,&quot;ни у кого&quot;],&quot;default&quot;:&quot;у части&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Партнёры&quot;},&quot;board&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;выкл&quot;,&quot;билет и QR&quot;,&quot;блок записи — А·Б·В&quot;,&quot;гибрид — А·Б&quot;,&quot;мест нет — А·Б·В&quot;,&quot;мини-опрос — А·Б&quot;],&quot;default&quot;:&quot;выкл&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Стенды&quot;}}">
 class Component extends DCLogic {
   state = {
     isMobile: false, q: '',
@@ -1103,6 +1126,28 @@ class Component extends DCLogic {
     else if (recPlayer) { footCtaTitle = 'Понравился разбор?'; footCtaSub = 'Следующий эфир школы — 11 сентября.'; }
     else if (recPrep) { footCtaTitle = 'Запись готовится.'; footCtaSub = 'Следующий эфир школы — 11 сентября.'; }
 
+    // партнёры · 020 EARS-17 (#4310); организации вымышлены
+    const PM = ['M4 36 L20 4 L36 36 Z', 'M20 4 A16 16 0 1 1 19.9 4 Z M20 13 A7 7 0 1 0 20.1 13 Z', 'M4 4 H18 V36 H4 Z M22 4 H36 V18 H22 Z M22 22 H36 V36 H22 Z', 'M15 4 H25 V15 H36 V25 H25 V36 H15 V25 H4 V15 H15 Z', 'M4 20 L20 4 L36 20 L20 36 Z'];
+    const PT = ['var(--color-blue-700)', 'var(--color-neutral-700)', 'var(--color-blue-500)', 'var(--color-neutral-900)', 'var(--color-blue-800)'];
+    // [название, слово в логотипе, вид логотипа: з — знак и слово, с — только слово, к — только знак, '' — логотипа нет]
+    const PARTNERS = [['Нордмед Лабс', 'Нордмед', 'з'], ['Клиника «Северный мост»', 'Северный мост', 'с'], ['Кардиолинк Системс', 'Кардиолинк', ''], ['Межобластная ассоциация специалистов по восстановительному лечению, медицинской реабилитации и профилактике заболеваний опорно-двигательного аппарата и суставов', 'МАСВЛ', ''], ['Ортелла Биотех', 'Ортелла', 'з'], ['Амплитуда', 'Амплитуда', 'к'], ['Санофарм', 'Санофарм', 'с'], ['Реабмед', 'Реабмед', ''],
+      ['Вектор Импланты', 'Вектор', 'з'], ['Альфафарм', 'Альфафарм', 'з'], ['Биопротез', 'Биопротез', ''], ['Витаген', 'Витаген', 'с'], ['Гемолайн', 'Гемолайн', 'з'], ['Интертех', 'Интертех', 'к'], ['Кинетикмед', 'Кинетикмед', ''], ['Лаборасфера', 'Лаборасфера', 'с'], ['Нейролаб', 'Нейролаб', 'з'], ['Остеосервис', 'Остеосервис', ''], ['Терадиагностика', 'Терадиа', 'с'], ['Физиотех', 'Физиотех', 'з']];
+    const pLogos = p.partnerLogos || 'у части';
+    const pCount = p.partners === 'нет' ? 0 : parseInt(p.partners || '3', 10);
+    const partnerTiles = PARTNERS.slice(0, pCount).map(([name, word, kind], i) => {
+      const k = pLogos === 'ни у кого' ? '' : pLogos === 'у всех' ? (kind || 'с') : kind, logo = !!k;
+      const long = name.length > 60 && !logo, linked = !hdrDoctor && i !== 1;
+      return {
+        name, logo, linked, plain: !linked, logoAlt: name,
+        mark: logo && k !== 'с' ? PM[i % 5] : '', tone: PT[i % 5], word: logo && k !== 'к' ? word : '',
+        markSize: m ? 'var(--space-6)' : 'var(--space-8)', wordSize: m ? (word.length > 12 ? '12px' : '14px') : '20px',
+        noLogo: !logo,
+        tileStyle: 'box-sizing:border-box;min-width:0;min-height:calc(var(--space-12) * 2);display:flex;flex-direction:column;border:var(--border-width-2) solid var(--color-hairline);background:var(--color-card);color:var(--color-foreground);text-decoration:none' + (long ? ';grid-column:span 2' : ''),
+        plateStyle: 'box-sizing:border-box;min-width:0;display:flex;align-items:center;justify-content:center;gap:var(--space-2);padding:var(--space-4) ' + (m ? 'var(--space-3)' : 'var(--space-5)') + ';background:var(--color-white);flex:1',
+        nameStyle: 'flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:var(--space-4);font-weight:var(--font-weight-extrabold);line-height:var(--font-line-height-snug);overflow-wrap:anywhere;font-size:' + (long ? '14px' : '16px')
+      };
+    });
+
     const chooserOn = s.hybChoice === 'очно' || (registered && !s.hybChoice);
     const tileBase = 'font:inherit;text-align:left;display:flex;flex-direction:column;gap:8px;padding:24px;cursor:pointer;background:' + surface + ';';
     const tileSel = 'border:2px solid ' + accent + ';box-shadow:6px 6px 0 ' + shadow;
@@ -1127,6 +1172,8 @@ class Component extends DCLogic {
       hdrDoctor, hdrAcademy: !hdrDoctor,
       shellHost: hdrDoctor ? 'doctor' : 'academy',
       guest, loggedIn, balancePul,
+      showPartners: loggedIn && partnerTiles.length > 0, partnerTiles, partnersTheme: d ? 'dark' : 'light', partnersTitle: partnerTiles.length === 1 ? 'Партнёр' : 'Партнёры',
+      partnerCols: m ? 'repeat(2,minmax(0,1fr))' : 'repeat(auto-fill,minmax(calc(var(--space-12) * 4),1fr))',
       fmtWord,
       dateLine: span ? span.r + ', 10:00 (' + Z + ') · ' + span.n : '28 августа, 19:00 (' + Z + ') · 90 минут',
       dateYear: span ? span.y : '28 августа 2026',

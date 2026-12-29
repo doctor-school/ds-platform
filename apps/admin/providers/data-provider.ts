@@ -271,6 +271,8 @@ export interface TaxonomyHttpError extends HttpError {
    * own problem schema.
    */
   problems?: unknown[];
+  /** The field refusals of the 007 event writes (a Zod-issue-shaped 400). */
+  issues?: { path: (string | number)[]; params?: { reason?: string } }[];
   /** 052 EARS-3 — with `another-poll-open`: the poll to close first. */
   openPoll?: unknown;
   /**
@@ -287,6 +289,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
   let traceId: string | undefined;
   let fieldErrors: { path: string; message: string }[] | undefined;
   let problems: unknown[] | undefined;
+  let issues: TaxonomyHttpError["issues"];
   let openPoll: unknown;
   let stepUpUrl: string | undefined;
   try {
@@ -299,6 +302,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
       traceId?: unknown;
       errors?: unknown;
       problems?: unknown;
+      issues?: unknown;
       openPoll?: unknown;
       stepUpUrl?: unknown;
     };
@@ -320,6 +324,9 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
       fieldErrors = body.errors as { path: string; message: string }[];
     }
     if (Array.isArray(body.problems)) problems = body.problems;
+    if (Array.isArray(body.issues)) {
+      issues = body.issues as TaxonomyHttpError["issues"];
+    }
     openPoll = body.openPoll;
     if (typeof body.stepUpUrl === "string") stepUpUrl = body.stepUpUrl;
   } catch {
@@ -332,6 +339,7 @@ async function toHttpError(res: Response): Promise<TaxonomyHttpError> {
     ...(traceId ? { traceId } : {}),
     ...(fieldErrors ? { fieldErrors } : {}),
     ...(problems ? { problems } : {}),
+    ...(issues ? { issues } : {}),
     ...(openPoll ? { openPoll } : {}),
     ...(stepUpUrl ? { stepUpUrl } : {}),
   };

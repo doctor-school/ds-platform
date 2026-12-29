@@ -931,10 +931,10 @@ export type EventProject = typeof eventProjects.$inferSelect;
  * This is the ONLY way an event is classified by subject: the operator LINKS an
  * existing, non-retired `directions` row, so there is no inline direction
  * creation path and no per-event string that could drift into a second spelling
- * of the same subject. The pre-012 `events.specialties[]` text array is a
- * SEPARATE axis and is neither read nor written by this join
- * (012-requirements EARS-11, §axis invariant): the two coexist, byte-for-byte
- * untouched by each other.
+ * of the same subject. The event's specialties — `event_specialties` for the
+ * audience `doctors`, the text array `events.specialties[]` for `experts` — are
+ * a SEPARATE axis and are neither read nor written by this join
+ * (012-requirements EARS-11, §axis invariant).
  *
  * Several directions may classify one event and several events may carry one
  * direction; the row is the relationship itself, never a copy of either
@@ -1296,6 +1296,62 @@ export const eventOrganisations = pgTable(
 
 export type EventOrganisation = typeof eventOrganisations.$inferSelect;
 export type NewEventOrganisation = typeof eventOrganisations.$inferInsert;
+
+/**
+ * `event_specialties` — the retained event↔specialty relationship (ADR-0016
+ * design §2.17, #2612): an event of the audience `doctors` names its
+ * specialties from the closed Минздрав book, in the editor's order, exactly one
+ * of them primary. An event of the audience `experts` has no row that is active.
+ *
+ * The rows are written with the event itself, in its transaction and under its
+ * `version` (`EventsRepository`), so no endpoint addresses one row. A pair the
+ * editor takes out is retired and, when picked again, restored.
+ */
+export const eventSpecialties = pgTable(
+  "event_specialties",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "restrict" }),
+    specialtyId: uuid("specialty_id")
+      .notNull()
+      .references(() => specialtiesMinzdrav.id, { onDelete: "restrict" }),
+    /** At most one ACTIVE true per event — the index below is the backstop. */
+    isPrimary: boolean("is_primary").notNull().default(false),
+    /** The editor's order, 0-based; the public pages put the primary first. */
+    position: integer("position").notNull(),
+    status: relationshipStatus("status").notNull().default("active"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("event_specialties_pair_key").on(t.eventId, t.specialtyId),
+    uniqueIndex("event_specialties_event_primary_active_uniq")
+      .on(t.eventId)
+      .where(sql`${t.status} = 'active' AND ${t.isPrimary}`),
+    check(
+      "event_specialties_retired_iff_deleted",
+      sql`(${t.status} = 'retired') = (${t.deletedAt} IS NOT NULL)`,
+    ),
+    check("event_specialties_position_nonnegative", sql`${t.position} >= 0`),
+    check("event_specialties_version_positive", sql`${t.version} >= 1`),
+    // The feed enters from the specialty side (019 EARS-3) and needs the event
+    // id of the active links only, so this index answers it alone.
+    index("event_specialties_specialty_active_idx")
+      .on(t.specialtyId, t.eventId)
+      .where(sql`${t.status} = 'active'`),
+  ],
+);
+
+export type EventSpecialty = typeof eventSpecialties.$inferSelect;
+export type NewEventSpecialty = typeof eventSpecialties.$inferInsert;
 
 export const PROJECT_OUTPUT_KIND_TITLE_MAX = 60;
 export const PROJECT_RESULT_TITLE_MAX = 120;

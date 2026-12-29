@@ -1,5 +1,8 @@
 import type { EventKind } from "@ds/db";
-import type { EventParticipationFormat } from "@ds/schemas";
+import type {
+  EventParticipationFormat,
+  EventSpecialtyRefusal,
+} from "@ds/schemas";
 
 // 012 EARS-26 (#2509) — the one rule every admin event write seam applies to
 // the event's kind and participation format, read inside the write transaction
@@ -7,7 +10,11 @@ import type { EventParticipationFormat } from "@ds/schemas";
 // slip an event past it.
 
 /** The event fields a classification refusal names (field errors, not 500s). */
-export type EventClassificationField = "kindId" | "participationFormat";
+export type EventClassificationField =
+  | "kindId"
+  | "participationFormat"
+  | "specialties"
+  | "specialtyLinks";
 
 /**
  * A deterministic refusal of an event write's classification. The admin
@@ -18,6 +25,8 @@ export class EventClassificationError extends Error {
   constructor(
     readonly field: EventClassificationField,
     message: string,
+    /** What was wrong with a specialty choice, so the form names it. */
+    readonly reason?: EventSpecialtyRefusal,
   ) {
     super(message);
     this.name = "EventClassificationError";
@@ -57,10 +66,22 @@ export function assertEventClassification(
 /** Zod-issue-shaped body the admin controllers answer a classification refusal with. */
 export function classificationProblem(err: EventClassificationError): {
   message: string;
-  issues: Array<{ code: "custom"; path: string[]; message: string }>;
+  issues: Array<{
+    code: "custom";
+    path: string[];
+    message: string;
+    params?: { reason: EventSpecialtyRefusal };
+  }>;
 } {
   return {
     message: "invalid event payload",
-    issues: [{ code: "custom", path: [err.field], message: err.message }],
+    issues: [
+      {
+        code: "custom",
+        path: [err.field],
+        message: err.message,
+        ...(err.reason ? { params: { reason: err.reason } } : {}),
+      },
+    ],
   };
 }

@@ -13,6 +13,7 @@ import {
   type AuthoringRow,
   type EventAuthoringWorld,
 } from "./event-authoring-world.js";
+import { addEventSpecialty } from "../admin/event-classification.js";
 import { openEventLive, runLifecycleAction } from "../admin/events.js";
 import { assertAuthoringTerminal } from "./event-authoring-report.js";
 
@@ -65,7 +66,7 @@ export async function proveDraftProjections(world: EventAuthoringWorld) {
     );
   const admin = world.admin.bind(world);
   const book = (await read("/v1/public/specialties")).body as {
-    entries: { id: string; code: string; isOther: boolean }[];
+    entries: { id: string; code: string; name: string; isOther: boolean }[];
   };
   const specialty = book.entries.find((entry) => !entry.isOther)!;
   expect(specialty).toBeDefined();
@@ -155,7 +156,7 @@ export async function proveDraftProjections(world: EventAuthoringWorld) {
   world.pendingMsk = controlMsk;
   await world.page.locator("#startsAtMsk").fill(controlMsk);
   await world.page.getByTestId("event-audience").selectOption("doctors");
-  await world.page.locator("#specialties").fill(specialty.code);
+  await addEventSpecialty(world.page, specialty.name);
   const control = await world.saveNewEvent("doctor live control");
   await admin("POST", "/v1/admin/event-directions", {
     eventId: control,
@@ -167,7 +168,7 @@ export async function proveDraftProjections(world: EventAuthoringWorld) {
   world.pendingMsk = msk;
   await world.page.locator("#startsAtMsk").fill(msk);
   await world.page.getByTestId("event-audience").selectOption("doctors");
-  await world.page.locator("#specialties").fill(specialty.code);
+  await addEventSpecialty(world.page, specialty.name);
   const doctorDraft = await world.saveNewEvent("doctor draft companion");
   await admin("POST", "/v1/admin/event-directions", {
     eventId: doctorDraft,

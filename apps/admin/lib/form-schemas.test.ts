@@ -22,6 +22,7 @@ function fields(over: Partial<EventFormFields> = {}): EventFormFields {
     description: "",
     venue: "",
     specialtiesText: "",
+    specialtyLinks: [],
     legacy: false,
     recording: { kind: "edited", provider: "rutube", embedRef: "" },
     kindId: "44444444-4444-4444-8444-444444444444",
@@ -157,5 +158,47 @@ describe("EventFormSchema — legacy эфир", () => {
     const editing = fields({ legacy: true, school: "" });
     expect(EventFormSchema.safeParse(editing).success).toBe(false);
     expect(EventEditFormSchema.safeParse(editing).success).toBe(true);
+  });
+});
+
+describe("EventFormSchema — one field per audience (#2612)", () => {
+  const link = {
+    specialtyId: "44444444-4444-4444-8444-444444444444",
+    name: "Терапия",
+    isPrimary: true,
+  };
+
+  it("007 EARS-1: only the field of the chosen audience is checked and kept", () => {
+    const both = {
+      specialtyLinks: [link],
+      specialtiesText: "Подкастер",
+    };
+    const doctors = EventFormSchema.parse(
+      fields({ ...both, audience: "doctors" }),
+    );
+    expect(doctors.specialtyLinks).toEqual([link]);
+    expect(doctors.specialtiesText).toBe("");
+    const experts = EventFormSchema.parse(
+      fields({ ...both, audience: "experts" }),
+    );
+    expect(experts.specialtyLinks).toEqual([]);
+    expect(experts.specialtiesText).toBe("Подкастер");
+    // A text too long to save does not block an event it is not a field of.
+    expect(
+      EventFormSchema.safeParse(
+        fields({ audience: "doctors", specialtiesText: "a".repeat(101) }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it("007 EARS-1: rows without one primary mark are refused", () => {
+    expect(
+      EventFormSchema.safeParse(
+        fields({
+          audience: "doctors",
+          specialtyLinks: [{ ...link, isPrimary: false }],
+        }),
+      ).success,
+    ).toBe(false);
   });
 });

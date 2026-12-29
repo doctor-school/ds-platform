@@ -625,6 +625,33 @@ describe("#2063 golden dataset", () => {
     ).toHaveLength(1);
   });
 
+  it("#2612: an event for doctors names its specialties by links with one primary and holds no text; an event for experts has no link", () => {
+    const linksOf = (id: string) =>
+      dataset.eventSpecialties.filter((link) => link.eventId === id);
+    for (const event of dataset.events) {
+      const links = linksOf(event.id as string);
+      if (event.audience === "experts") {
+        expect(links, event.slug).toEqual([]);
+        continue;
+      }
+      expect(event.specialties, event.slug).toEqual([]);
+      expect(links.length, event.slug).toBeGreaterThan(0);
+      expect(links.filter((link) => link.isPrimary)).toHaveLength(1);
+      expect(links.map((link) => link.position)).toEqual(links.map((_, i) => i));
+      const names = links.map((link) => link.specialtyName);
+      expect(new Set(names).size, event.slug).toBe(names.length);
+    }
+    expect(goldenSpecialtyIssues(dataset.eventSpecialties)).toEqual([]);
+    const ids = dataset.eventSpecialties.map((link) => link.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("#2612: the two specialties left without events on purpose are on no event by link either (#2836, #2871)", () => {
+    const named = dataset.eventSpecialties.map((link) => link.specialtyName);
+    expect(named).not.toContain(GOLDEN_EMPTY_SPECIALTY);
+    expect(named).not.toContain(GOLDEN_EMPTY_SCOPE_SPECIALTY);
+  });
+
   it("#2618: no event lists the same specialty twice — the card would render the chip twice", () => {
     const repeated = dataset.events
       .filter((e) => {
@@ -2377,10 +2404,11 @@ describe("#2213 golden dataset at volume", () => {
 //
 // PR #2216 filled the calendar and the owner still found the stand «кусочно»:
 // «Направления», «Связи специальностей», «Смежность» and «Партнёры» were empty
-// admin lists, and — because the doctor feed is resolved through
+// admin lists, and — because the doctor feed was then resolved only through
 // `direction_specialties` → `directions` → `event_directions` — a doctor who had
-// chosen a specialty saw NOTHING. An empty taxonomy is not a missing nicety, it
-// is a feed that returns `totalCount: 0` for every specialty in the book.
+// chosen a specialty saw NOTHING. The feed now also finds an эфир by the
+// specialties it names (#2612), but the season names only some of the book: with
+// an empty taxonomy every other specialty still gets `totalCount: 0`.
 describe("#2213 golden taxonomy and targeting", () => {
   const dataset = buildGoldenDataset(now, subjects);
 
@@ -2521,10 +2549,10 @@ describe("#2213 golden taxonomy and targeting", () => {
   });
 
   it("#2213: leads every specialty of the book to an upcoming published эфир", () => {
-    // The whole chain the doctor feed walks, asserted end to end and replayed
-    // at the month boundaries: a specialty that resolves to a direction nothing
-    // upcoming is classified under renders the same empty feed as no direction
-    // at all.
+    // The direction chain of the doctor feed, asserted end to end and replayed
+    // at the month boundaries: for a specialty no эфир names by link (#2612), a
+    // direction nothing upcoming is classified under renders the same empty feed
+    // as no direction at all.
     for (const pin of [
       "2026-01-15T12:00:00.000Z",
       "2026-12-31T23:30:00.000Z",
@@ -2651,8 +2679,9 @@ describe("#2213 golden taxonomy and targeting", () => {
   it("#2836: carries one pickable specialty with no эфиры and a managed adjacency", () => {
     // 019 EARS-9 / LD-9: «в вашей специальности пока ничего нет» is a render of
     // its own, and a scenario can only drive it on a specialty that is empty
-    // for real — every direction it resolves to classifies NO эфир at all —
-    // while its adjacent directions lead to upcoming ones.
+    // for real — every direction it resolves to classifies NO эфир at all, and
+    // no эфир names it by link (#2612) — while its adjacent directions lead to
+    // upcoming ones.
     expect(RAZDEL_I_NAMES).toContain(GOLDEN_EMPTY_SPECIALTY);
     const emptyId = goldenDirectionId(GOLDEN_EMPTY_DIRECTION.slug);
     const own = ownDirectionIds(
@@ -2708,9 +2737,10 @@ describe("#2213 golden taxonomy and targeting", () => {
 
   it("#2871: carries one pickable specialty whose default «Моя и смежные» has no upcoming эфир", () => {
     // 019 LD-9 / EARS-9: the feed falls back to «Все специальности» only when
-    // the default «Моя и смежные» read — own AND adjacent directions — is
-    // empty. A scenario drives that on a specialty whose own direction and
-    // every managed adjacent one classify no upcoming эфир at all.
+    // the default «Моя и смежные» read — own AND adjacent, by direction or by a
+    // named specialty (#2612) — is empty. A scenario drives that on a specialty
+    // whose own direction and every managed adjacent one classify no upcoming
+    // эфир at all, and which no эфир names by link, nor an adjacent specialty.
     expect(RAZDEL_I_NAMES).toContain(GOLDEN_EMPTY_SCOPE_SPECIALTY);
     const scopeId = goldenDirectionId(GOLDEN_EMPTY_SCOPE_DIRECTION.slug);
     const own = ownDirectionIds(

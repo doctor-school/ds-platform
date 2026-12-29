@@ -25,6 +25,7 @@ import {
   deleteEventFixture,
   deleteUserFixture,
 } from "../setup/fixture-cleanup.js";
+import { bookSpecialty } from "../setup/specialty-fixtures.js";
 import { eventClassification } from "../setup/event-classification.js";
 
 /** The 032 investor role (seeded by 0054) and the «general» level (seeded by 0103). */
@@ -47,6 +48,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     let app: NestFastifyApplication;
     let pool: pg.Pool;
     let storage: ObjectStorage;
+    let therapyId: string;
+    let surgeryId: string;
     const fake = new FakeIdpClient();
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -143,7 +146,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         participationFormat: "online",
         durationMin: 75,
         description: "Разбор клинических рекомендаций.",
-        specialties: ["cardiology", "therapy"],
+        specialtyLinks: [
+          { specialtyId: therapyId, isPrimary: false },
+          { specialtyId: surgeryId, isPrimary: true },
+        ],
         venue: "Москва, Конгресс-центр",
         hideSignUpCount: false,
         showPresenceCount: true,
@@ -302,6 +308,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.getHttpAdapter().getInstance().ready();
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
       storage = app.get<ObjectStorage>(OBJECT_STORAGE);
+      therapyId = (await bookSpecialty(pool, "Терапия")).id;
+      surgeryId = (await bookSpecialty(pool, "Хирургия")).id;
     });
 
     afterEach(async () => {
@@ -368,7 +376,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         school: source.school,
         durationMin: source.durationMin,
         description: source.description,
-        specialties: source.specialties,
+        specialtyLinks: source.specialtyLinks,
         venue: source.venue,
         kind: source.kind,
         participationFormat: source.participationFormat,

@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 
 import {
   ADMIN_ORIGIN,
+  addEventSpecialty,
   chooseEventClassification,
   signInAsAdmin,
   runLifecycleAction,
@@ -190,7 +191,6 @@ async function createEvent(
   await admin
     .locator("#description")
     .fill(`Разбор клинических решений ${token}`);
-  await admin.locator("#specialties").fill("Кардиология, Терапия");
   await admin.locator("#venue").fill("Москва, учебный центр");
   await admin.getByTestId("program-pdf").setInputFiles({
     name: `program-${token}.pdf`,
@@ -200,6 +200,11 @@ async function createEvent(
   await chooseEventClassification(admin, {
     audience: lifecycle === "draft" ? "doctors" : "experts",
   });
+  if (lifecycle === "draft") await addEventSpecialty(admin, "Терапия");
+  else
+    await admin
+      .locator("#specialties")
+      .fill("Эксперты в медицине, Подкастеры");
   await admin.getByTestId("submit-event").click();
   await admin.waitForURL(/\/events\/[0-9a-f-]{36}$/u);
   const id = admin.url().split("/").pop()!;

@@ -37,15 +37,14 @@ async function createDirection(page: Page, title: string): Promise<string> {
   return title;
 }
 
-/** The `specialties` value an event is created with — the axis fence's subject. */
-const SPECIALTIES = "кардиология, терапия";
+/** The «Для кого» text an event is created with — the axis fence's subject. */
+const SPECIALTIES = "Эксперты в медицине, Подкастеры";
 
 /** A real event row carrying specialties; returns its detail URL. */
 async function createEvent(page: Page, title: string): Promise<string> {
   await page.goto("/events/create");
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#specialties").fill(SPECIALTIES);
   await page.locator("#startsAtMsk").fill("2026-07-17T19:00");
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
@@ -54,6 +53,7 @@ async function createEvent(page: Page, title: string): Promise<string> {
     buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n%%EOF"),
   });
   await chooseEventClassification(page);
+  await page.locator("#specialties").fill(SPECIALTIES);
   await page.getByTestId("submit-event").click();
   await page.waitForURL(/\/events\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   return page.url();

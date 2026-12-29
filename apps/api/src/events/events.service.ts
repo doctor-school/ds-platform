@@ -52,6 +52,7 @@ import { SpeakerProjectionService } from "../taxonomy/speaker-projection.service
 import {
   type CancellationWrite,
   type EventAggregate,
+  type ListedEvent,
   type EventKindProjection,
   type EventListingCursor,
   EVENT_RESCHEDULED_AUDIT_TYPE,
@@ -64,6 +65,7 @@ import {
 } from "./events.repository.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
+import { publicSpecialtyNames } from "./event-specialties.js";
 import { academyFacetsOf, NO_ACADEMY_FACETS } from "./academy-facets.js";
 import { denseMonthlyCounts } from "./monthly-counts.js";
 import {
@@ -705,6 +707,7 @@ export class EventsService {
         showPresenceCount: input.showPresenceCount,
       },
       programPdf,
+      input.specialtyLinks,
     );
 
     return this.toDetail(aggregate);
@@ -761,7 +764,9 @@ export class EventsService {
       school: e.school,
       durationMin: e.durationMin,
       description: e.description,
-      specialties: e.specialties,
+      // A text left on an event for doctors stays with the source (#2612); its
+      // specialties are copied as links, in the write.
+      specialties: e.audience === "experts" ? e.specialties : [],
       venue: e.venue,
       kindId: e.kindId,
       participationFormat: e.participationFormat,
@@ -977,7 +982,13 @@ export class EventsService {
       ? await this.storeProgramPdf(current.event.slug, pdf)
       : undefined;
 
-    const updated = await this.repo.updateEvent(id, patch, actor, programPdf);
+    const updated = await this.repo.updateEvent(
+      id,
+      patch,
+      actor,
+      programPdf,
+      input.specialtyLinks,
+    );
     // The row existed a moment ago; a concurrent delete is the only null path.
     if (!updated) return null;
 
@@ -1490,6 +1501,7 @@ export class EventsService {
         posterRef: input.recording.posterRef ?? null,
         durationSec: input.recording.durationSec ?? null,
       },
+      input.specialtyLinks,
     );
     return this.toDetail(aggregate);
   }
@@ -1908,7 +1920,7 @@ export class EventsService {
   /** One listing page → its cards; a past page carries each event's recording answer. */
   private async toListingCards(
     timeframe: PublicEventListingQuery["timeframe"],
-    rows: EventAggregate[],
+    rows: ListedEvent[],
   ): Promise<PublicEventListingPage["data"]> {
     const cards = await this.toUpcomingCards(rows);
     return timeframe === "past" ? this.toPastCards(cards) : cards;
@@ -1939,10 +1951,10 @@ export class EventsService {
    * serves `signUpCount: null` — the number never reaches the client.
    */
   private async toUpcomingCards(
-    rows: EventAggregate[],
+    rows: ListedEvent[],
   ): Promise<UpcomingBroadcastCard[]> {
     const ids = rows.map((row) => row.event.id);
-    const [speakers, kinds, signUps] = await Promise.all([
+    const [speakers, kinds, signUps, specialties] = await Promise.all([
       this.speakerProjection.resolveMany(ids),
       this.repo.findKinds(rows.map((row) => row.event.kindId)),
       this.repo.countSignUps(
@@ -1950,6 +1962,7 @@ export class EventsService {
           .filter((row) => !row.event.hideSignUpCount)
           .map((row) => row.event.id),
       ),
+      this.repo.specialtiesOfEvents(ids),
     ]);
     return rows.map((row) => {
       const kind = kinds.get(row.event.kindId);
@@ -1965,6 +1978,7 @@ export class EventsService {
         speakers.get(row.event.id) ?? [],
         kind,
         row.event.hideSignUpCount ? null : (signUps.get(row.event.id) ?? 0),
+        publicSpecialtyNames(row.event, specialties.get(row.event.id) ?? []),
       );
     });
   }
@@ -2024,10 +2038,11 @@ export class EventsService {
   }
 
   private toUpcomingCard(
-    a: EventAggregate,
+    a: ListedEvent,
     merged: PublicEventPageSpeaker[],
     kind: EventKindProjection,
     signUpCount: number | null,
+    specialties: string[],
   ): UpcomingBroadcastCard {
     const e = a.event;
     return {
@@ -2036,7 +2051,7 @@ export class EventsService {
       title: e.title,
       school: e.school,
       startsAt: e.startsAt.toISOString(),
-      specialties: e.specialties,
+      specialties,
       // Card speakers are name-only — no `regalia`/credentials cross onto the
       // listing (thinner than the event page, EARS-10). The ORDER and the
       // membership are the merged resolver's (012 EARS-8); only the projection
@@ -2072,7 +2087,7 @@ export class EventsService {
       // 012 EARS-8: the merged legacy+expert union from the ONE canonical
       // resolver — byte-identical to `GET /v1/public/events/:key/speakers`.
       speakers: await this.speakerProjection.resolve(e.id),
-      specialties: e.specialties,
+      specialties: publicSpecialtyNames(e, a.specialtyLinks),
       // 020 EARS-17 (#4985): this body is one and the same for a guest and a
       // signed-in user, so it names no partner to anyone; the names are
       // `eventPartners`.
@@ -2147,6 +2162,7 @@ export class EventsService {
       durationMin: e.durationMin,
       description: e.description,
       specialties: e.specialties,
+      specialtyLinks: a.specialtyLinks,
       venue: e.venue,
       programPdfRef: a.programPdf?.storageKey ?? null,
       programPdfUrl: a.programPdf

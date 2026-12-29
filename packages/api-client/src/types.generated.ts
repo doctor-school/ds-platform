@@ -8146,6 +8146,12 @@ export interface components {
             school: string;
             /** @default [] */
             specialties: string[];
+            /** @default [] */
+            specialtyLinks: {
+                isPrimary: boolean;
+                /** Format: uuid */
+                specialtyId: string;
+            }[];
             title: string;
         };
         LoginHandoffOwnershipRequestDto: {

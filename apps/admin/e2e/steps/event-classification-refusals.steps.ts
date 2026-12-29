@@ -102,7 +102,6 @@ async function fillBasics(page: Page, title: string): Promise<void> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#specialties").fill("cardiology");
   await page
     .locator("#startsAtMsk")
     .fill(
@@ -218,7 +217,6 @@ function payload(world: AdminWorld): Record<string, unknown> {
       .toISOString()
       .slice(0, 16),
     durationMin: 90,
-    specialties: ["cardiology"],
     kindId: current.kind!.id,
     participationFormat: "online",
     audience: "doctors",

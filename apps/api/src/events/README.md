@@ -219,6 +219,18 @@ first file's key for a release that knows only the key; nothing in the code name
 (`event` / `file`), so the superseded object goes after the commit, is retried until it is
 gone, and stays while another link holds it. Full rationale: 007 design §3.
 
+## The specialties of an event (ADR-0016 design §2.17, #2612)
+
+`event-specialties.ts` owns the link `event_specialties` of an event of the
+audience `doctors`. The create, edit, copy and legacy-broadcast commands take the
+whole ordered `specialtyLinks` and write it in the event's own transaction and
+version (`replaceEventSpecialties`: a pair that leaves is retired, one that
+returns is restored, an unchanged row is not written). An event for `doctors`
+refuses the text field, one for `experts` refuses specialties, and a change of
+the audience to `experts` retires the links. `publicSpecialtyNames` fills
+`specialties: string[]` of the public reads: the link for `doctors`, the primary
+first; the text column for `experts` until #5130.
+
 ## The programme (ADR-0016 design §2.18)
 
 `EventProgrammeService.programmeOf(eventId)` answers `EventProgramme` (`@ds/schemas`):

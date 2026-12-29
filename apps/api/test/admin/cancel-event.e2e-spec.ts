@@ -140,7 +140,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           startsAtMsk: "2026-07-17T19:00",
           ...eventClassification(audience),
           durationMin: 90,
-          specialties: ["cardiology"],
         }),
       });
       const res = await app.inject({

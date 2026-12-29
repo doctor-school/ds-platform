@@ -39,6 +39,7 @@ import {
   resolveEventHorizonFromData,
 } from "../events/event-horizon.js";
 import { EventsLiveService } from "../events/events-live.service.js";
+import type { EventTargeting } from "../events/event-targeting.js";
 import { eventHasPassed } from "../events/still-to-come.js";
 import { denseMonthlyCounts, tallyMonths } from "../events/monthly-counts.js";
 import type { ParticipationRoutes } from "../events/participation-cta.resolver.js";
@@ -61,7 +62,7 @@ import { TargetingService } from "./targeting.service.js";
  * The horizon, the day grouping and the envelope. That is all. Targeting is
  * ASKED of 017's {@link TargetingService} (#1484), which resolves the managed
  * specialty → own direction → adjacent direction chain over 018's authored
- * adjacency rows (#1483). This service never compares two names, never computes
+ * adjacency rows (#1483) and the specialties adjacent through it. This service never compares two names, never computes
  * a likeness and holds no fallback that would widen a specialty with no
  * adjacency rows: such a specialty simply contributes an EMPTY adjacency list
  * and the feed then carries only that specialty's own events (@EARS-3 @failure).
@@ -113,16 +114,11 @@ export class DoctorEventsService {
     const today = doctorEventsFeedDayOf(now);
     const { query } = input;
 
-    const targeting = await this.resolveTargeting(
+    const { targeting, reach: targeted } = await this.resolveTargeting(
       query,
       input.specialtyReference,
       now,
     );
-
-    const directionIds =
-      targeting.mode === "all"
-        ? null
-        : [...targeting.directionIds, ...targeting.adjacentDirectionIds];
 
     // Row 30 — the tense is the lifecycle split the Academy listing applies,
     // shown in its own order: «Будущие» soonest first, «Прошедшие» newest first.
@@ -141,7 +137,7 @@ export class DoctorEventsService {
     const listStartsIn = async (range: EventHorizonReach) => {
       const rangeRows = await this.repository.findFeedRows({
         ...tenseRead,
-        directionIds,
+        targeting: targeted,
         ...range,
         kindSlugs: query.kind,
         formats: query.format,
@@ -162,7 +158,7 @@ export class DoctorEventsService {
     );
     const read = await this.repository.findFeedRows({
       ...tenseRead,
-      directionIds,
+      targeting: targeted,
       ...eventHorizonWindow(requested, query.tense, today),
       kindSlugs: query.kind,
       formats: query.format,
@@ -211,7 +207,7 @@ export class DoctorEventsService {
     // `q`; each option counted under the OTHER facets' selection.
     const facets = await this.facetOptions(
       query,
-      { ...tenseRead, directionIds },
+      { ...tenseRead, targeting: targeted },
       eventHorizonTenseReach(requested, query.tense, today),
     );
 
@@ -275,14 +271,14 @@ export class DoctorEventsService {
     const month = input.query.month ?? doctorEventsMonthOf(today);
 
     const facets = doctorEventsMonthFacets(input.query);
-    const targeting = await this.resolveTargeting(
+    const { targeting, reach } = await this.resolveTargeting(
       facets,
       input.specialtyReference,
       now,
     );
     const rows = await this.monthWindowRows(
       facets,
-      targeting,
+      reach,
       doctorEventsMonthFirstDay(month),
       doctorEventsMonthNextFirstDay(month),
     );
@@ -333,7 +329,7 @@ export class DoctorEventsService {
     specialtyReference: string | null;
   }): Promise<MonthlyEventCount[]> {
     const facets = doctorEventsMonthFacets(input.query);
-    const targeting = await this.resolveTargeting(
+    const { reach } = await this.resolveTargeting(
       facets,
       input.specialtyReference,
       new Date(),
@@ -341,7 +337,7 @@ export class DoctorEventsService {
     const year = Number(input.query.year);
     const rows = await this.monthWindowRows(
       facets,
-      targeting,
+      reach,
       `${year}-01-01`,
       `${year + 1}-01-01`,
     );
@@ -362,7 +358,7 @@ export class DoctorEventsService {
    */
   private async monthWindowRows(
     facets: ReturnType<typeof doctorEventsMonthFacets>,
-    targeting: DoctorEventsFeedTargeting,
+    targeting: EventTargeting | null,
     fromDay: string,
     toDay: string,
   ): Promise<DoctorFeedRow[]> {
@@ -370,10 +366,7 @@ export class DoctorEventsService {
       states: MONTH_BROADCAST_STATES,
       upcomingAt: null,
       order: "asc",
-      directionIds:
-        targeting.mode === "all"
-          ? null
-          : [...targeting.directionIds, ...targeting.adjacentDirectionIds],
+      targeting,
       fromInstant: new Date(`${fromDay}T00:00:00+03:00`),
       toInstant: new Date(`${toDay}T00:00:00+03:00`),
       // The grid places every эфир, a running one too, on its start day.
@@ -417,20 +410,16 @@ export class DoctorEventsService {
     // LD-9 fall-back to every specialty included (019 «Amendment —
     // 2026-10-13», #2907), so it runs the feed's own targeting resolution.
     const { query } = input;
-    const targeting = await this.resolveTargeting(
+    const { reach: targeting } = await this.resolveTargeting(
       query,
       input.specialtyReference,
       input.now ?? new Date(),
     );
-    const directionIds =
-      targeting.mode === "all"
-        ? null
-        : [...targeting.directionIds, ...targeting.adjacentDirectionIds];
     const rows = await this.repository.findFeedRows({
       states: ["live"],
       upcomingAt: null,
       order: "asc",
-      directionIds,
+      targeting,
       fromInstant: null,
       toInstant: null,
       running: false,
@@ -446,7 +435,7 @@ export class DoctorEventsService {
     );
     return this.liveEvents.live({
       audience: "doctors",
-      directionIds,
+      targeting,
       routes: input.routes,
       sub: input.sub,
       staff: input.staff,
@@ -457,7 +446,8 @@ export class DoctorEventsService {
   /**
    * The read's targeting. `defaultScopeEmpty` describes the VISITOR, not the
    * query (019 LD-9 / EARS-9): whether the visitor's default «Моя и смежные»
-   * — own directions plus adjacent ones — holds no upcoming doctors event. It
+   * — own and adjacent, by specialty link or by direction — holds no upcoming
+   * doctors event. It
    * is reported on every read, whatever scope the URL names, so the page knows
    * this visitor's default scope. Only an ABSENT `specialty` — the default
    * «Моя и смежные» — falls back to every specialty on it; an explicit
@@ -469,45 +459,36 @@ export class DoctorEventsService {
     query: Pick<DoctorEventsFeedQuery, "specialty">,
     remembered: string | null,
     now: Date,
-  ): Promise<DoctorEventsFeedTargeting> {
+  ): Promise<ResolvedScope> {
     const today = doctorEventsFeedDayOf(now);
     const own = await this.resolveScope("mine-and-adjacent", remembered);
     const defaultScopeEmpty =
-      own.mode !== "all" &&
+      own.reach !== null &&
       !(await this.repository.hasUpcomingEventOn(
-        [...own.directionIds, ...own.adjacentDirectionIds],
+        own.reach,
         eventHorizonUpcomingReach(today, today),
         now,
       ));
     if (query.specialty === undefined) {
       if (!defaultScopeEmpty) return own;
-      return {
-        mode: "all",
-        specialtyReference: own.specialtyReference,
-        directionIds: [],
-        adjacentDirectionIds: [],
-        defaultScopeEmpty: true,
-      };
+      return untargeted(own.targeting.specialtyReference, true);
     }
-    const targeting =
+    const scope =
       query.specialty === "mine-and-adjacent"
         ? own
         : await this.resolveScope(query.specialty, remembered);
-    return { ...targeting, defaultScopeEmpty };
+    return {
+      reach: scope.reach,
+      targeting: { ...scope.targeting, defaultScopeEmpty },
+    };
   }
 
   private async resolveScope(
     specialty: NonNullable<DoctorEventsFeedQuery["specialty"]>,
     remembered: string | null,
-  ): Promise<DoctorEventsFeedTargeting> {
+  ): Promise<ResolvedScope> {
     if (specialty === "all") {
-      return {
-        mode: "all",
-        specialtyReference: null,
-        directionIds: [],
-        adjacentDirectionIds: [],
-        defaultScopeEmpty: false,
-      };
+      return untargeted();
     }
 
     const references = Array.isArray(specialty)
@@ -520,17 +501,12 @@ export class DoctorEventsService {
     // — the read degrades to the untargeted one, which is the readable-for-a-
     // guest posture of EARS-12.
     if (references.length === 0) {
-      return {
-        mode: "all",
-        specialtyReference: null,
-        directionIds: [],
-        adjacentDirectionIds: [],
-        defaultScopeEmpty: false,
-      };
+      return untargeted();
     }
 
     const directionIds = new Set<string>();
     const adjacentDirectionIds = new Set<string>();
+    const specialtyIds = new Set<string>();
     let mode: DoctorEventsFeedTargeting["mode"] = "general";
     let resolvedAny = false;
 
@@ -544,13 +520,19 @@ export class DoctorEventsService {
       const set = await this.resolveOrDegrade(reference);
       if (set === null) continue;
       resolvedAny = true;
-      if (set.mode === "targeted") mode = "targeted";
+      if (set.mode === "targeted") {
+        mode = "targeted";
+        specialtyIds.add(set.primary.id);
+      }
       for (const direction of set.directions) directionIds.add(direction.id);
       // An explicit `specialty=<ids>` pick is the doctor asking for THOSE
       // specialties; the adjacency widening belongs to «моя и смежные».
       if (!Array.isArray(specialty)) {
         for (const direction of set.adjacentDirections) {
           adjacentDirectionIds.add(direction.id);
+        }
+        for (const row of await this.targeting.adjacentSpecialties(set)) {
+          specialtyIds.add(row.id);
         }
       }
     }
@@ -559,25 +541,25 @@ export class DoctorEventsService {
     // than a `targeted`/`general` envelope over an empty direction set, which
     // would render as «ничего не найдено» instead of the general feed.
     if (!resolvedAny) {
-      return {
-        mode: "all",
-        specialtyReference: null,
-        directionIds: [],
-        adjacentDirectionIds: [],
-        defaultScopeEmpty: false,
-      };
+      return untargeted();
     }
 
     for (const id of directionIds) adjacentDirectionIds.delete(id);
 
     return {
-      mode,
-      specialtyReference: Array.isArray(specialty)
-        ? specialty.join(",")
-        : remembered,
-      directionIds: [...directionIds],
-      adjacentDirectionIds: [...adjacentDirectionIds],
-      defaultScopeEmpty: false,
+      targeting: {
+        mode,
+        specialtyReference: Array.isArray(specialty)
+          ? specialty.join(",")
+          : remembered,
+        directionIds: [...directionIds],
+        adjacentDirectionIds: [...adjacentDirectionIds],
+        defaultScopeEmpty: false,
+      },
+      reach: {
+        directionIds: [...directionIds, ...adjacentDirectionIds],
+        specialtyIds: [...specialtyIds],
+      },
     };
   }
 
@@ -612,7 +594,7 @@ export class DoctorEventsService {
    */
   private async facetOptions(
     query: DoctorEventsFeedQuery,
-    base: Pick<DoctorFeedFilters, "states" | "upcomingAt" | "directionIds">,
+    base: Pick<DoctorFeedFilters, "states" | "upcomingAt" | "targeting">,
     reach: EventHorizonReach,
   ): Promise<DoctorEventFacetOptions> {
     const kind = await this.repository.findKindOptions({
@@ -710,6 +692,33 @@ export class DoctorEventsService {
       ...(pastIds.has(row.id) ? { recording: recordings.get(row.id)! } : {}),
     }));
   }
+}
+
+/**
+ * One read's applied scope: what the response reports and what the query
+ * restricts by (`null` = not targeted). The specialties of the scope stay in
+ * `reach`: the reported targeting is the published contract of the feed.
+ */
+interface ResolvedScope {
+  targeting: DoctorEventsFeedTargeting;
+  reach: EventTargeting | null;
+}
+
+/** The read over every doctors event. */
+function untargeted(
+  specialtyReference: string | null = null,
+  defaultScopeEmpty = false,
+): ResolvedScope {
+  return {
+    targeting: {
+      mode: "all",
+      specialtyReference,
+      directionIds: [],
+      adjacentDirectionIds: [],
+      defaultScopeEmpty,
+    },
+    reach: null,
+  };
 }
 
 function isEnded(state: DoctorFeedRow["state"]): boolean {

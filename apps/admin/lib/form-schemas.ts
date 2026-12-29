@@ -51,6 +51,8 @@ import {
   type EventAudience,
   type EventParticipationFormat,
   EventParticipationFormatSchema,
+  type EventSpecialtyLink,
+  EventSpecialtyLinkSchema,
 } from "@ds/schemas";
 import {
   CurrentPasswordFieldSchema,
@@ -109,109 +111,133 @@ export function eventFormSchema({
    */
   requireRecording: boolean;
 }) {
-  return z
-    .object({
-      title: create.title,
-      // Validated in the refinement below, not here: «Школа / серия» is REQUIRED
-      // for a platform broadcast (`CreateEvent`) and optional for an архивный эфир
-      // (`LegacyBroadcastCreateBody` defaults it to ""), because an эфир that
-      // predates the platform routinely predates the series taxonomy too. Both
-      // rules are the SSOT's own — the branch picks which one applies.
-      school: z.string(),
-      startsAtMsk: create.startsAtMsk,
-      durationMin: create.durationMin,
-      description: create.description,
-      // «Место проведения» (#2517) — validated in the refinement below, not
-      // here: it is a PLATFORM-only field. The legacy variant of the form does
-      // not render it, so a value left over from before the box was checked
-      // must not fail a submit on a field the operator can no longer see.
-      venue: z.string(),
-      // 012 EARS-26/29/30 (#2509) — three required choices the form offers from
-      // closed lists: the kind (published kinds), the participation format (only
-      // those the chosen kind allows) and the audience. An empty select is the
-      // «Обязательное поле.» refusal; the value set itself is the server's rule.
-      kindId: z.string().min(1),
-      participationFormat: z.string().min(1),
-      audience: z.string().min(1),
-      // Optional and CREATE-only: the project the new event is linked to, whose
-      // default audience prefills `audience` (EARS-30). "" = no project.
-      projectId: z.string(),
-      specialtiesText: z.string().superRefine((text, ctx) => {
-        const result = create.specialties.safeParse(parseSpecialties(text));
+  // One of the two fields exists at a time, chosen by the audience (#2612): the
+  // other is not on the screen, so what was typed there is neither checked nor
+  // sent.
+  return z.preprocess(
+    (values) => {
+      const fields = values as Partial<EventFormFields>;
+      if (fields.audience === "doctors") {
+        return { ...fields, specialtiesText: "" };
+      }
+      return { ...fields, specialtyLinks: [] };
+    },
+    z
+      .object({
+        title: create.title,
+        // Validated in the refinement below, not here: «Школа / серия» is REQUIRED
+        // for a platform broadcast (`CreateEvent`) and optional for an архивный эфир
+        // (`LegacyBroadcastCreateBody` defaults it to ""), because an эфир that
+        // predates the platform routinely predates the series taxonomy too. Both
+        // rules are the SSOT's own — the branch picks which one applies.
+        school: z.string(),
+        startsAtMsk: create.startsAtMsk,
+        durationMin: create.durationMin,
+        description: create.description,
+        // «Место проведения» (#2517) — validated in the refinement below, not
+        // here: it is a PLATFORM-only field. The legacy variant of the form does
+        // not render it, so a value left over from before the box was checked
+        // must not fail a submit on a field the operator can no longer see.
+        venue: z.string(),
+        // 012 EARS-26/29/30 (#2509) — three required choices the form offers from
+        // closed lists: the kind (published kinds), the participation format (only
+        // those the chosen kind allows) and the audience. An empty select is the
+        // «Обязательное поле.» refusal; the value set itself is the server's rule.
+        kindId: z.string().min(1),
+        participationFormat: z.string().min(1),
+        audience: z.string().min(1),
+        // Optional and CREATE-only: the project the new event is linked to, whose
+        // default audience prefills `audience` (EARS-30). "" = no project.
+        projectId: z.string(),
+        specialtiesText: z.string().superRefine((text, ctx) => {
+          const result = create.specialties.safeParse(parseSpecialties(text));
+          if (result.success) return;
+          for (const issue of result.error.issues) {
+            // A too_big at the ARRAY level (empty path) is the list-count cap → a `custom`
+            // issue the resolver maps to "too many"; a too_big on an element (numeric path)
+            // is a per-token length problem → keep the too_big code (mapped to "too long").
+            // NB: no baked `message` on either issue — an explicit issue message outranks
+            // the localized per-parse error map and would leak English (#200 precedent).
+            if (issue.code === "too_big" && issue.path.length === 0) {
+              ctx.addIssue({ code: "custom" });
+            } else {
+              ctx.addIssue({
+                code: "too_big",
+                origin: "string",
+                maximum: 100,
+                inclusive: true,
+              });
+            }
+          }
+        }),
+        // The field itself keeps the rows whole; the SSOT rule is the backstop.
+        specialtyLinks: z
+          .array(EventSpecialtyLinkSchema)
+          .superRefine((links, ctx) => {
+            const result = create.specialtyLinks.safeParse(
+              links.map(({ specialtyId, isPrimary }) => ({
+                specialtyId,
+                isPrimary,
+              })),
+            );
+            if (!result.success) ctx.addIssue({ code: "custom" });
+          }),
+        legacy: z.boolean(),
+        // 007 EARS-12 (#2913) — «Скрыть число записавшихся», a plain boolean.
+        hideSignUpCount: z.boolean(),
+        // 007 EARS-13 (#2911) — «Показывать зрителям число участников», a plain boolean.
+        showPresenceCount: z.boolean(),
+        // Free-text at the object level; the CONDITIONAL rules below are what make it
+        // a real source triple, so an untouched block on a platform event is not an
+        // error the operator has to clear before saving.
+        recording: z.object({
+          kind: RecordingKindSchema,
+          provider: TypedStreamProviderSchema,
+          embedRef: z.string(),
+        }),
+      })
+      .superRefine((values, ctx) => {
+        const school = (
+          values.legacy ? legacyCreate.school : create.school
+        ).safeParse(values.school);
+        if (!school.success) {
+          for (const issue of school.error.issues) {
+            const { message: _resolved, ...rest } = issue;
+            ctx.addIssue({ ...rest, path: ["school"] } as never);
+          }
+        }
+
+        if (!values.legacy) {
+          const venue = create.venue.safeParse(values.venue);
+          if (!venue.success) {
+            for (const issue of venue.error.issues) {
+              const { message: _resolved, ...rest } = issue;
+              ctx.addIssue({ ...rest, path: ["venue"] } as never);
+            }
+          }
+        }
+
+        // The recording block is authored WITH the эфир and only then: on the edit
+        // form the «Записи» tab owns recordings, the block is not rendered, and a
+        // requirement here would make an existing архивный эфир unsavable.
+        if (!values.legacy || !requireRecording) return;
+        const result = RecordingSourceRefSchema.safeParse(values.recording);
         if (result.success) return;
         for (const issue of result.error.issues) {
-          // A too_big at the ARRAY level (empty path) is the list-count cap → a `custom`
-          // issue the resolver maps to "too many"; a too_big on an element (numeric path)
-          // is a per-token length problem → keep the too_big code (mapped to "too long").
-          // NB: no baked `message` on either issue — an explicit issue message outranks
-          // the localized per-parse error map and would leak English (#200 precedent).
-          if (issue.code === "too_big" && issue.path.length === 0) {
-            ctx.addIssue({ code: "custom" });
-          } else {
-            ctx.addIssue({
-              code: "too_big",
-              origin: "string",
-              maximum: 100,
-              inclusive: true,
-            });
-          }
+          // Re-pathed under `recording`, and stripped of its already-resolved
+          // `message`: an explicit message outranks the localized per-parse error
+          // map and would leak English into the form (#200 precedent). Everything
+          // else — the `custom` provider tag `params.shape` included — is carried
+          // through unchanged, which is what keeps this a fold of the SSOT rule
+          // rather than a second copy of it.
+          const { message: _resolved, path, ...rest } = issue;
+          ctx.addIssue({
+            ...rest,
+            path: ["recording", ...(path ?? [])],
+          } as never);
         }
       }),
-      legacy: z.boolean(),
-      // 007 EARS-12 (#2913) — «Скрыть число записавшихся», a plain boolean.
-      hideSignUpCount: z.boolean(),
-      // 007 EARS-13 (#2911) — «Показывать зрителям число участников», a plain boolean.
-      showPresenceCount: z.boolean(),
-      // Free-text at the object level; the CONDITIONAL rules below are what make it
-      // a real source triple, so an untouched block on a platform event is not an
-      // error the operator has to clear before saving.
-      recording: z.object({
-        kind: RecordingKindSchema,
-        provider: TypedStreamProviderSchema,
-        embedRef: z.string(),
-      }),
-    })
-    .superRefine((values, ctx) => {
-      const school = (
-        values.legacy ? legacyCreate.school : create.school
-      ).safeParse(values.school);
-      if (!school.success) {
-        for (const issue of school.error.issues) {
-          const { message: _resolved, ...rest } = issue;
-          ctx.addIssue({ ...rest, path: ["school"] } as never);
-        }
-      }
-
-      if (!values.legacy) {
-        const venue = create.venue.safeParse(values.venue);
-        if (!venue.success) {
-          for (const issue of venue.error.issues) {
-            const { message: _resolved, ...rest } = issue;
-            ctx.addIssue({ ...rest, path: ["venue"] } as never);
-          }
-        }
-      }
-
-      // The recording block is authored WITH the эфир and only then: on the edit
-      // form the «Записи» tab owns recordings, the block is not rendered, and a
-      // requirement here would make an existing архивный эфир unsavable.
-      if (!values.legacy || !requireRecording) return;
-      const result = RecordingSourceRefSchema.safeParse(values.recording);
-      if (result.success) return;
-      for (const issue of result.error.issues) {
-        // Re-pathed under `recording`, and stripped of its already-resolved
-        // `message`: an explicit message outranks the localized per-parse error
-        // map and would leak English into the form (#200 precedent). Everything
-        // else — the `custom` provider tag `params.shape` included — is carried
-        // through unchanged, which is what keeps this a fold of the SSOT rule
-        // rather than a second copy of it.
-        const { message: _resolved, path, ...rest } = issue;
-        ctx.addIssue({
-          ...rest,
-          path: ["recording", ...(path ?? [])],
-        } as never);
-      }
-    });
+  );
 }
 
 /** The CREATE form's schema — the recording block is part of it. */
@@ -234,7 +260,10 @@ export interface EventFormFields {
   description: string;
   /** «Место проведения» (#2517) — "" when unset. */
   venue: string;
+  /** «Для кого» of an event for `experts`: text labels, comma-separated. */
   specialtiesText: string;
+  /** «Специальности» of an event for `doctors`, in the editor's order (#2612). */
+  specialtyLinks: EventSpecialtyLink[];
   /** 014 EARS-24 — «Это архивный эфир» (server-assigned `legacy` origin). */
   legacy: boolean;
   recording: EventRecordingFields;

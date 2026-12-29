@@ -54,6 +54,16 @@ describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
     expect(fields.specialtiesText).toBe("cardiology, therapy");
   });
 
+  it("#2612: the specialties are copied from the detail in their order, never shared with it", () => {
+    const specialtyLinks = [
+      { specialtyId: "b", name: "Хирургия", isPrimary: false },
+      { specialtyId: "a", name: "Терапия", isPrimary: true },
+    ];
+    const fields = eventFormFields({ ...detail, specialtyLinks });
+    expect(fields.specialtyLinks).toEqual(specialtyLinks);
+    expect(fields.specialtyLinks[0]).not.toBe(specialtyLinks[0]);
+  });
+
   it("012 EARS-24: the projection carries no free-text speaker list — event experts are the only speaker source", () => {
     const fields = eventFormFields(detail);
     expect(fields).not.toHaveProperty("speakers");
@@ -69,6 +79,7 @@ describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
       description: "",
       venue: "",
       specialtiesText: "",
+      specialtyLinks: [],
       legacy: false,
       recording: { kind: "edited", provider: "rutube", embedRef: "" },
       // 012 EARS-26/29/30 — no kind, no format and no audience are preselected:

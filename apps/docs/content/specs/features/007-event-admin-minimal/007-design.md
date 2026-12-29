@@ -371,3 +371,11 @@ Feature 007 is live in production, so this is recorded as an amendment. It repla
 - An event's partners are `event_organisations` links to organisations from «Организации» with a role, an optional partnership level and note, and at most one active primary (ADR-0016 design §2.17). The operator keeps them on the «Партнёры» tab of the event page, through `/v1/admin/event-partners`; what the public page shows is 020 EARS-17.
 - The form no longer sends `partnerRef`, and the admin API no longer reads, returns or stores it: a request that still carries the key has it ignored. The `partner_ref` column is dropped from `events`.
 - `CopyEvent` (EARS-22) carries the partner as these links: the active ones, each with its role, level, note and primary mark, in the copy's transaction.
+
+## Amendment — 2026-12-28 — an event for doctors names its specialties by a link ([#2612](https://github.com/doctor-school/ds-platform/issues/2612))
+
+Feature 007 is live in production, so this is recorded as an amendment. It narrows `specialties` of the §3 entity diagram to the text labels of an event of the audience `experts`.
+
+- `event_specialties` (ADR-0016 design §2.17) holds the specialties of an event of the audience `doctors`: one row per pair, `position`, `is_primary`, the retained-row lifecycle. No endpoint addresses one row: the event commands replace the whole ordered list under the event's row lock and version, writing only the rows that change.
+- `EventAdminDetail` carries `specialtyLinks: [{ specialtyId, name, isPrimary }]` in the editor's order beside `specialties`, the stored text. A text left on an event for doctors is kept, shown on no public page, and seen again only if the audience becomes `experts`.
+- A refusal is the 400 «invalid event payload» of the other field errors, with `issues[].params.reason`: `duplicate`, `primary`, `unknown`, `other`, `audience`.

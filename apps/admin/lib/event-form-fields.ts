@@ -35,6 +35,7 @@ export function eventFormFields(detail?: EventAdminDetail): EventFormFields {
     // projection that shared them with the fetched DTO would let an edit leak
     // into the cached detail (and back out on the next re-projection).
     specialtiesText: (detail?.specialties ?? []).join(", "),
+    specialtyLinks: (detail?.specialtyLinks ?? []).map((link) => ({ ...link })),
     // 014 EARS-24 — «Это архивный эфир». On CREATE this is the checkbox the
     // operator ticks; on EDIT it is not a choice at all but the server's own
     // `origin`, projected so the edit form renders the same field variant the

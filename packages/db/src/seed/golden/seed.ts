@@ -294,6 +294,20 @@ async function clearVolumeNamespace(
   await tx.delete(step.table).where(range);
 }
 
+/** Deletes what hangs off the parents whose rows the step owns. */
+async function clearRowsOfParents(
+  tx: GoldenExecutor,
+  step: GoldenSeedStep,
+): Promise<void> {
+  if (!step.replacesRowsOf) return;
+  const { parentKey, ids } = step.replacesRowsOf;
+  const column = getTableColumns(step.table)[parentKey];
+  if (!column) {
+    throw new GoldenPlanError(`${step.name}: has no "${parentKey}" column`);
+  }
+  await tx.delete(step.table).where(inArray(column, ids));
+}
+
 /**
  * #2875 — adopts the IdP mirror's own row of a golden identity.
  *
@@ -546,6 +560,7 @@ export async function seedGolden(
       if (step.table === eventPolls)
         await closeOpenPollsOfGoldenEvents(tx, dataset);
       await clearVolumeNamespace(tx, step);
+      await clearRowsOfParents(tx, step);
       steps.push({ name: step.name, rows: await applyGoldenStep(tx, step) });
     }
     await linkGoldenReviewerCities(tx);

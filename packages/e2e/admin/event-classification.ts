@@ -27,3 +27,20 @@ export async function chooseEventClassification(
     .getByTestId("event-audience")
     .selectOption(options.audience ?? "experts");
 }
+
+/**
+ * #2612 — add one specialty of the Минздрав book to the event form. The field
+ * is there only while the audience is `doctors`, so choose the audience first.
+ */
+export async function addEventSpecialty(
+  page: Page,
+  name: string,
+): Promise<void> {
+  const trigger = page.getByTestId("event-specialty");
+  await trigger.click();
+  const panel = page.locator(
+    `[id="${await trigger.getAttribute("aria-controls")}"]`,
+  );
+  await panel.getByRole("combobox").fill(name);
+  await panel.getByText(name, { exact: true }).click();
+}

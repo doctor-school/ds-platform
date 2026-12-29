@@ -45,7 +45,10 @@ export function eventUpdateVars(
     startsAtMsk: values.startsAtMsk,
     durationMin: values.durationMin,
     description: values.description,
-    specialties: values.specialties,
+    // #2612 — the field the audience has; the other one is not named at all.
+    ...(values.audience === "doctors"
+      ? { specialtyLinks: values.specialtyLinks }
+      : { specialties: values.specialties }),
     // #2517 — always sent: null clears the venue, a string sets it.
     venue: values.venue,
     programPdf: values.programPdf,

@@ -1,7 +1,7 @@
 ﻿import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
-import { runLifecycleAction } from "@ds/e2e/admin-events";
+import { addEventSpecialty, runLifecycleAction } from "@ds/e2e/admin-events";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, request, type Page, type Response } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
@@ -236,7 +236,6 @@ Given(
     await expect(page.getByTestId("event-form")).toBeVisible();
     await page.locator("#title").fill(`Событие связей ${randomUUID()}`);
     await page.locator("#school").fill("Кардиология");
-    await page.locator("#specialties").fill("cardiology");
     await page
       .locator("#startsAtMsk")
       .fill(
@@ -247,6 +246,7 @@ Given(
     await page.locator("#durationMin").fill("90");
     await page.getByTestId("event-kind").selectOption(kinds[0]!.id as string);
     await page.getByTestId("event-audience").selectOption("doctors");
+    await addEventSpecialty(page, "Кардиология");
     const created = mutation(page, "POST", "/v1/admin/events");
     await page.getByTestId("submit-event").click();
     const answer = await created;

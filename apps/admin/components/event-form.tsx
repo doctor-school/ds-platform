@@ -6,6 +6,7 @@ import { useForm, type UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import type { z } from "zod";
 import {
+  Alert,
   Button,
   Checkbox,
   Input,
@@ -30,9 +31,11 @@ import {
   type EventAudience,
   type EventKindAdminListItem,
   type EventParticipationFormat,
+  type EventSpecialtyLinksInput,
   type ProjectAdminDetail,
   RECORDING_KINDS,
 } from "@ds/schemas";
+import { EventSpecialtiesField } from "@/components/event-specialties-field";
 import { TokenSelect, TokenTextarea } from "@/components/fields";
 import { RecordingSourceFieldSet } from "@/components/recording-source-fields";
 import {
@@ -49,6 +52,7 @@ import {
   EventFormSchema,
   type EventFormFields,
 } from "@/lib/form-schemas";
+import type { EventSpecialtyRefused } from "@/lib/event-specialty-refusal";
 import { showsRescheduleHint } from "@/lib/event-reschedule-hint";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
@@ -56,7 +60,7 @@ import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 /**
  * The authored payload the form emits (007 EARS-1/2). The МСК wall-clock is the
  * raw `datetime-local` value (`YYYY-MM-DDTHH:mm`) the api folds into one canonical
- * instant; `specialties` is the parsed comma list; `programPdf` is the optional
+ * instant; `specialties` is the parsed comma list of labels; `programPdf` is the optional
  * file part (a create upload or an edit replacement).
  */
 export interface EventFormValues {
@@ -65,7 +69,10 @@ export interface EventFormValues {
   startsAtMsk: string;
   durationMin: number;
   description: string;
+  /** «Для кого» of an event for `experts`; empty for `doctors`. */
   specialties: string[];
+  /** «Специальности» of an event for `doctors`; empty for `experts` (#2612). */
+  specialtyLinks: EventSpecialtyLinksInput;
   /** «Место проведения» (#2517) — trimmed; null when left empty. */
   venue: string | null;
   programPdf: File | null;
@@ -160,6 +167,7 @@ export function EventForm({
   onSubmit,
   submitting,
   savedAt,
+  specialtyRefusal = null,
   offerLegacy = false,
 }: {
   detail?: EventAdminDetail;
@@ -179,6 +187,8 @@ export function EventForm({
    * every field ever touched on this mount.
    */
   savedAt?: number;
+  /** The specialty choice the last save was refused for, marked at its field. */
+  specialtyRefusal?: EventSpecialtyRefused | null;
 }) {
   const t = useTranslations();
   const form = useForm<EventFormFields>({
@@ -224,6 +234,12 @@ export function EventForm({
   // its registrants get a letter about the new date (EARS-20).
   const rescheduleHint = showsRescheduleHint(detail, form.watch("startsAtMsk"));
 
+  const audience = form.watch("audience");
+  const losesSpecialties =
+    detail !== undefined &&
+    detail.specialtyLinks.length > 0 &&
+    audience === "experts";
+
   useEffect(() => {
     if (!savedAt || !submitted.current) return;
     // Keyed on the save COUNTER only (`form` is a stable RHF handle): re-running
@@ -231,8 +247,17 @@ export function EventForm({
     form.reset(submitted.current, FORM_SAVED_RESET_OPTIONS);
   }, [savedAt, form]);
 
+  useEffect(() => {
+    if (!specialtyRefusal) return;
+    form.setError(specialtyRefusal.field, {
+      type: "server",
+      message: t(`events.specialties.refused.${specialtyRefusal.reason}`),
+    });
+  }, [specialtyRefusal, form, t]);
+
   function submit(fieldsValue: EventFormFields) {
-    submitted.current = fieldsValue;
+    // What is on the form, the field the audience hides included.
+    submitted.current = form.getValues();
     onSubmit({
       title: fieldsValue.title,
       school: fieldsValue.school,
@@ -243,6 +268,9 @@ export function EventForm({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
+      specialtyLinks: fieldsValue.specialtyLinks.map(
+        ({ specialtyId, isPrimary }) => ({ specialtyId, isPrimary }),
+      ),
       // The legacy branch OVERRIDES these with nothing on purpose: an архивный
       // эфир has neither a venue nor a programme file in its API body, and the
       // boxes it does not render must not smuggle values a `.strict()` schema
@@ -477,21 +505,33 @@ export function EventForm({
           )}
         />
 
-        <FormField
-          control={form.control}
-          name="specialtiesText"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel htmlFor="specialties">
-                {t("events.fields.specialties")}
-              </FormLabel>
-              <FormControl>
-                <Input id="specialties" {...field} />
-              </FormControl>
-              <FormMessage>{t("events.fields.specialtiesHint")}</FormMessage>
-            </FormItem>
-          )}
-        />
+        {/* #2612 — one field, chosen by the audience: the specialties of the
+            book for doctors, the text labels for the Academy (until #5130). */}
+        {audience === "doctors" ? <EventSpecialtiesField form={form} /> : null}
+        {losesSpecialties ? (
+          <Alert variant="warn" data-testid="event-specialties-lost">
+            {t("events.specialties.audienceChange", {
+              names: detail.specialtyLinks.map((link) => link.name).join(", "),
+            })}
+          </Alert>
+        ) : null}
+        {audience === "experts" ? (
+          <FormField
+            control={form.control}
+            name="specialtiesText"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel htmlFor="specialties">
+                  {t("events.fields.forWhom")}
+                </FormLabel>
+                <FormControl>
+                  <Input id="specialties" {...field} />
+                </FormControl>
+                <FormMessage>{t("events.fields.forWhomHint")}</FormMessage>
+              </FormItem>
+            )}
+          />
+        ) : null}
 
         {/* «Место проведения» (#2517) — optional for every platform event; the
             congress confirmation email names it (044 EARS-13). Not on an

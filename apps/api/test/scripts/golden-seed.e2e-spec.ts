@@ -18,6 +18,7 @@ import {
   learningSteps,
   messageLog,
   organisations,
+  pointsAccounts,
   pointsPostings,
   projectResults,
   projects,
@@ -521,6 +522,91 @@ describe("golden seed adopts IdP-mirrored rows of a golden identity (#2875)", ()
     const message = String((failure as Error)?.message);
     expect(message).toContain("cannot adopt");
     expect(message).toContain(poolEmail);
+  }, 120_000);
+});
+
+// #5211 — stage `main` is re-seeded in place, so the seed meets what an earlier
+// version of it wrote. Before #5188 the worker pool held 6 doctors and an
+// account id was the position of its doctor among the holders.
+describe("golden seed over a database of the six-account worker pool (#5211)", () => {
+  if (!process.env.DATABASE_URL)
+    throw new Error("DATABASE_URL is required by the e2e harness");
+  const { db, pool } = createDrizzle(process.env.DATABASE_URL);
+  const subjects = resolveGoldenSubjects(
+    Object.fromEntries(
+      GOLDEN_IDP_ACCOUNTS.map((account, i) => [
+        account.subjectEnvVar,
+        `5211-subject-${i}`,
+      ]),
+    ),
+  );
+  const olderPin = "2026-12-28T08:00:00.000Z";
+  const pin = "2026-12-29T08:00:00.000Z";
+  const rollback = new Error("5211 fixture rollback");
+  afterAll(() => pool.end());
+
+  it("#5211: opens an account for each new pool doctor, keeps the older account ids, and passes again", async () => {
+    const older = buildGoldenDataset(new Date(olderPin), subjects);
+    const added = golden.workerPool.verifiedCardiologist.slice(6);
+    const addedIds = added.map((d) => d.id);
+    const olderAccounts = older.pointsLedger.accounts
+      .filter((a) => !addedIds.includes(a.subjectId!))
+      .map((a, i) => ({
+        ...a,
+        id: goldenUuid(
+          GOLDEN_GROUP.pointsAccounts,
+          GOLDEN_VOLUME_ORDINAL_BASE + i,
+        ),
+      }));
+    await db
+      .transaction(async (tx) => {
+        await tx.insert(pointsAccounts).values(olderAccounts);
+        // What the API writes at a first sign-in of an account the seed does
+        // not know yet: its own uuid under the golden subject and address.
+        await tx.insert(users).values(
+          added.map((d) => ({
+            id: randomUUID(),
+            zitadelSub: older.users.find((u) => u.id === d.id)!.zitadelSub,
+            email: d.email,
+            emailVerified: true,
+            role: "doctor_guest" as const,
+          })),
+        );
+        const accountIds = async () =>
+          new Map(
+            (
+              await tx
+                .select()
+                .from(pointsAccounts)
+                .where(eq(pointsAccounts.subjectKind, "person"))
+            ).map((a) => [a.subjectId!, a.id]),
+          );
+
+        await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
+        const seeded = await accountIds();
+        for (const a of olderAccounts)
+          expect(seeded.get(a.subjectId!)).toBe(a.id);
+        for (const id of addedIds) expect(seeded.has(id)).toBe(true);
+        const rows = await tx
+          .select({ id: users.id, email: users.email })
+          .from(users)
+          .where(
+            inArray(
+              users.email,
+              added.map((d) => d.email),
+            ),
+          );
+        expect(new Map(rows.map((r) => [r.email, r.id]))).toEqual(
+          new Map(added.map((d) => [d.email, d.id])),
+        );
+
+        await seedGolden(tx, { subjects, env: { GOLDEN_NOW: pin } });
+        expect(await accountIds()).toEqual(seeded);
+        throw rollback;
+      })
+      .catch((error) => {
+        if (error !== rollback) throw error.cause ?? error;
+      });
   }, 120_000);
 });
 

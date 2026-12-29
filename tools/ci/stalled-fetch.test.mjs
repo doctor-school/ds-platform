@@ -65,7 +65,10 @@ const FIRST_STEP = {
   "sparse-checkout-cone-mode": false,
 };
 /** Jobs that may take the whole tree: `"<file> <job>": "<reason>"`. */
-const WHOLE_TREE = {};
+const WHOLE_TREE = {
+  "release.yml release":
+    "`changeset version` runs `git log --follow` for every changeset: in a partial clone that is hundreds of downloads",
+};
 
 const actionsDir = fileURLToPath(new URL("../actions/", dir));
 const checkouts = checkingOut.flatMap(([file, { jobs }]) =>

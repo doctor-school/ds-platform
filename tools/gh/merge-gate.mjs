@@ -544,8 +544,8 @@ const GATING_TOOLS_RE = /^tools\/(?:lint|gh|ci|hooks|deploy)\//;
 
 /**
  * Scope is determined by changed paths, never by the exemption reason. A skill
- * change and a test of the gating tools always need Mode (a) (#5088): no body
- * line and no test-only claim exempts them.
+ * change and a test of the gating tools never pass this exemption (#5088), with
+ * or without recorded verification lines.
  */
 export function classifyModeAExemption(files, body, headSha, metadata = {}) {
   if (!Array.isArray(files) || !files.length)

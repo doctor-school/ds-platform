@@ -43,7 +43,7 @@ pnpm merge:gate <N>   # [--timeout <sec>] [--interval <sec>] [--reg-timeout <sec
 - Exit `3` = wrong argument (an Issue number, a closed or merged PR) or a failed `gh` call.
 - Exit `4` = run from a worktree, or a registered worktree holds the PR branch → Step 2.0.
 
-**What it reads for CI.** Only the check-runs of the PR's exact **head SHA**, by their `status` / `conclusion` fields, never by name. Of runs with the same name the newest counts. RED: any newest run that ended neither `success` nor `skipped` (a cancelled one included); **zero registered runs**, once the registration window has passed; a latest workflow attempt that ended in `startup_failure` or registered no checks; a `ci` that is missing or comes from an earlier attempt (#3264); a head that moved during the poll.
+**What it reads for CI.** Only the check-runs of the PR's exact **head SHA**, by their `status` / `conclusion` fields, never by name. Of runs with the same name the newest counts. RED: any newest run that ended neither `success` nor `skipped` (a cancelled one included); **zero registered runs**, once the registration window (180 s by default) has passed; a latest workflow attempt that ended in `startup_failure` or registered no checks; a required `ci` that is not `success` from the latest attempt: missing, `skipped`, bound to no workflow run or from an earlier attempt (#3264); a head that moved during the poll.
 
 **The verdict (#992).** The gate requires a **head-SHA-pinned Mode (a) APPROVE**: the latest review by an owner, member or collaborator whose body has the `## Mode (a) Review` header and a `VERDICT:` line must be `APPROVE`, with a native `commit_id` equal to the current head. A missing verdict, a latest `REQUEST_CHANGES` or an APPROVE on an older head is RED: re-dispatch the review.
 
@@ -78,7 +78,7 @@ A conflict (abort the rebase) or a rejected lease goes back to the lead as `BLOC
 
 After the rebase:
 
-- The new head needs its own terminal GREEN / exit `0`, from the main tree, and a freshness answer of `fresh` or `merge-as-is`. A RED gate now is a STOP, never a second rebase.
+- The new head needs its own terminal GREEN / exit `0`, from the main tree, and a freshness answer of `fresh` or `merge-as-is`. A RED gate or a second `rebase` answer now is a STOP, never a second rebase.
 - The APPROVE survives a clean rebase: the lander must **not** ask for a re-review, except on the two `ui-parity: N/A` routes above.
 - Re-read the latest Stage-B evidence for the new head. The `stage-b` guard carries a GO only over a pure rebase or a PR delta (net of `main`) of non-runtime files alone (tests, changesets, `.github/ui-evidence/**`, docs, `.feature`) and prints the carried files; a runtime file needs a fresh verdict.
 
@@ -91,16 +91,18 @@ pnpm pr:preflight <N> --pre-merge
 It runs the create-time guards, then `stage-b` (#692), the merge gate, and after a GREEN `stage-b` again and `ui-parity-review`. Exit `0` → Step 2. Any other exit → do **NOT** merge. `stage-b` passes when:
 
 - the PR has no render surface and no runtime file in a Stage-check class: nothing to confirm;
-- it has none, but changes a Stage-check class (auth/session, IdP, email/SMS code, captcha): the agent's `Stage-check: PASS` is recorded;
-- it is user-facing: `Stage-B: GO`, `Stage-B: batched at #<gate>` (a child PR under an epic's batched Stage-B Issue) or `Stage-B: N/A (no visual surface) — lead-certified` is recorded in the PR body, a PR comment or a comment on the linked Issue, with the fields of [design-approval](../build-ui-from-design-system/design-approval.md).
+- it has none, but changes a Stage-check class (auth/session, IdP, email/SMS code, captcha): the agent's `Stage-check: PASS` is recorded with its head and time (`change-tiers.md` → Stage-B and stands, item 2);
+- it is user-facing: `Stage-B: GO`, `Stage-B: batched at #<gate>` (a child PR under an epic's batched Stage-B Issue) or `Stage-B: N/A (no visual surface) — lead-certified` is recorded with the fields of [design-approval](../build-ui-from-design-system/design-approval.md).
+
+The guard reads records in the PR body, in PR comments and in comments of the Issues that the body closes by keyword (`Refs` is not read), comments only by an owner, member or collaborator.
 
 No record: get the owner's verdict by the tier's route and record it first. A review that already answered `REQUEST_CHANGES` for the missing record then needs a re-review (`request-mode-a-review` → Dispatch).
 
-`pnpm pr:land` runs this whole sweep as its first stage, so before it Steps 1 and 1b are only an earlier look. `pnpm merge:when-green` runs the merge gate alone: before it Step 1b is mandatory.
+`pnpm pr:land` runs this whole sweep as its first stage, so before it Steps 1 and 1b are only an earlier look; what no command checks is a posted `REQUEST_CHANGES` on a Ship, Show or exempt PR (Input). `pnpm merge:when-green` runs the merge gate alone: before it Step 1b is mandatory.
 
-**Step 2 — close out from the MAIN tree via the single entry point.** Only with Step 1a at `fresh` or `merge-as-is`:
+**Step 2 — close out from the MAIN tree via the single entry point.** Only with Step 1a at `fresh` or `merge-as-is`, and with Steps 1 and 1b green (`pr:land` proves these two itself):
 
-**2.0 — return to the main tree FIRST.** Inside a worktree, return by yourself with a plain `cd` to the main tree before the merge command (canon: repo-conventions → Closeout). Then `git worktree list --porcelain`: if a registered worktree still holds the PR branch, run `pnpm worktree:teardown <M> --keep-branch`, where `<M>` is the Issue from `Closes #M` or, with no closing line, the number in the branch name. `--keep-branch`, because the branch must survive until the merge. This is an ordered step, not a preference: the gate refuses a held branch, and `pr:land` tears a worktree down only after the merge. A PR written in a cloud session has no local worktree, so there is nothing to tear down.
+**2.0 — return to the main tree FIRST.** Inside a worktree, return by yourself with a plain `cd` to the main tree before the merge command (canon: repo-conventions → Closeout). Then `git worktree list --porcelain`: if a registered worktree still holds the PR branch, run `pnpm worktree:teardown <M> --keep-branch`, where `<M>` is the Issue from `Closes #M` or, with no closing line, the number in the branch name. `--keep-branch`, because the branch must survive until the merge. This is an ordered step, not a preference: the gate refuses a held branch, and `pr:land` tears a worktree down only after the merge. A PR written in a cloud session usually has no local worktree (a local rework may have made one): nothing listed, nothing to tear down.
 
 **2.1 — the command: `pnpm pr:land <N>` (#1026).**
 
@@ -110,17 +112,17 @@ pnpm pr:land <N>   # sweep of Step 1b → squash-merge → main-sync → PR's bo
 
 **The sanctioned runner is the `ds-lander` subagent**, dispatched from the main tree with the PR number: 2.0, then Step 1a, then this command in the FOREGROUND (its bounded poll is the wait; in the background the terminal line is lost). It returns a ≤7-line `teardown-pre/gate/merged/main-sync/board/teardown/resweep` report. The lead runs `pnpm pr:land` by hand only to resolve a reason the lander returned (`BLOCKED`, a non-zero stage).
 
-The first failed stage stops the tail and prints its name and a one-line remedy. Go by the **stage name and the gate's terminal line**, not by the exit code alone:
+The first failed stage (`main-sync` excepted) stops the tail and prints its name and a one-line remedy. Go by the **stage name and the printed lines**, not by the exit code alone:
 
 - **Exit `4` before any stage** — you are in a worktree: Step 2.0.
-- **`gate`** — nothing was merged. The exit is `1` for a RED, a TIMEOUT and a branch held by a worktree alike; read which, resolve it, run `pr:land` again. The merge is never retried past a non-green gate.
+- **`gate`** — nothing was merged. The exit is `1` for a RED, a TIMEOUT, a branch held by a worktree and any failed guard of the sweep alike. Read the `FAIL` rows under `summary:`, then the lines of that guard (the merge gate can be GREEN while `stage-b` or `ui-parity-review` failed); resolve it, run `pr:land` again. The merge is never retried past a non-green gate.
 - **`merge`** — first look whether the merge landed (Step 2a, item 1). `MERGED` → Step 2a; else re-run `pr:land`, the gate re-confirms.
 - **`main-sync: FAIL <reason>`** (index lock, tracked changes, not on `main`, non-ff) — the other stages still run, then the exit is non-zero. Clear the cause, then `git pull --ff-only origin main` in the main tree; never delete a lock while a git process runs.
 - **`board-done`, `teardown`, `re-sweep`** — the merge has landed: finish by hand per the printed remedy. Exit `4` at `teardown` = uncommitted changes in the worktree, listed: save them before anything else.
 
 A PR that closes no Issue gets `board-done: SKIP`. A failed removal of the PR's own board row and a red `stage-suite` on `main` are warnings only.
 
-**2.2 — `pnpm merge:when-green <N>` — only when the tail is intentionally completed separately.** After Step 1b it runs the merge gate as its **own statement** and spawns `gh pr merge <N> --squash --delete-branch` **only** on exit `0`; any other gate exit is passed on and nothing is merged. It stops at the merge: board Done, worktree teardown, `git pull --ff-only origin main` in the main tree and the re-sweep are then yours by hand.
+**2.2 — `pnpm merge:when-green <N>` — only when the tail is intentionally completed separately.** Run Step 1b first. The command runs the merge gate as its **own statement** and spawns `gh pr merge <N> --squash --delete-branch` **only** on exit `0`; any other gate exit is passed on and nothing is merged. It stops at the merge: the PR's own board row, board Done, worktree teardown, `git pull --ff-only origin main` in the main tree and the re-sweep (`gh pr list`, `git ls-remote --heads origin`: bot branches can appear after a merge) are then yours by hand.
 
 **Do NOT hand-chain the gate into the merge**: neither `pnpm merge:gate <N> && gh pr merge …` nor, worse, a **piped** form (`pnpm merge:gate <N> | tail && gh pr merge …`). A pipe returns the exit status of `tail`, so a RED gate blocks nothing (#928).
 
@@ -132,8 +134,8 @@ A PR that closes no Issue gets `board-done: SKIP`. A failed removal of the PR's 
 
 1. Confirm the merge landed: `gh pr view <N> --json state,mergedAt` → `state:MERGED`, `mergedAt` set.
 2. Verify that the **remote** branch is gone: `git ls-remote --heads origin <branch>` is empty.
-3. Clean the **local** branch: `git fetch origin --prune`, then `git branch -D <branch>` (after a squash it is no ancestor of `main`, so `-d` refuses). While a worktree still holds the branch git refuses `-D` too: do item 4 first.
-4. Tear the worktree down: `pnpm worktree:teardown <N> --branch <branch>`. The argument is the **bare slug** (e.g. `598`), never a backslashed Windows path (Git Bash mangles it, exit `3`). Then **assert it is gone**: `git worktree list` no longer shows it. The merge is not complete until this passes: a surviving worktree reads as unfinished work to later sessions.
+3. Clean the **local** branch: `git fetch origin --prune`, then `git branch -D <branch>` (after a squash it is no ancestor of `main`, so `-d` refuses). While a worktree still holds the branch git refuses `-D` too: do item 4 first, then this one: the teardown keeps a squash-merged branch.
+4. Tear the worktree down: `pnpm worktree:teardown <N> --branch <branch>`. Here `<N>` is the worktree's **bare slug**, usually the Issue number (e.g. `598`), never a backslashed Windows path (Git Bash mangles it, exit `3`). Then **assert it is gone**: `git worktree list` no longer shows it. The merge is not complete until this passes: a surviving worktree reads as unfinished work to later sessions.
 5. Finish the rest of the tail as in 2.2.
 
 **Tear any slot down — the owner's after the verdict.** After every landing, not only a recovery:

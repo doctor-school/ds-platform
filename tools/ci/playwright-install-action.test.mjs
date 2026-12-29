@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import { PART_NAMES } from "../staging/suite-parts.mjs";
+
 /**
  * `.github/actions/playwright-install` (#4765) — the one way a workflow installs
  * Playwright browsers with their system packages. `--with-deps` runs `apt-get update`
@@ -83,9 +85,11 @@ describe("4765: workflows install Playwright browsers through the shared action"
       "ci.yml playwright-axe: @ds/showcase chromium",
       "material-pages.yml material-pages: @ds/e2e chromium",
       "public-feed-entry.yml public-feed-entry: @ds/e2e chromium",
-      "stage.yml slot-suite: @ds/e2e chromium chrome",
-      "stage.yml suite: @ds/e2e chromium chrome",
-    ]);
+      ...PART_NAMES.flatMap((part) => [
+        `stage.yml slot-suite-${part}: @ds/e2e chromium chrome`,
+        `stage.yml suite-${part}: @ds/e2e chromium chrome`,
+      ]),
+    ].sort());
   });
 });
 

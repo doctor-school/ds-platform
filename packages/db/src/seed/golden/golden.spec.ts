@@ -637,7 +637,9 @@ describe("#2063 golden dataset", () => {
       expect(event.specialties, event.slug).toEqual([]);
       expect(links.length, event.slug).toBeGreaterThan(0);
       expect(links.filter((link) => link.isPrimary)).toHaveLength(1);
-      expect(links.map((link) => link.position)).toEqual(links.map((_, i) => i));
+      expect(links.map((link) => link.position)).toEqual(
+        links.map((_, i) => i),
+      );
       const names = links.map((link) => link.specialtyName);
       expect(new Set(names).size, event.slug).toBe(names.length);
     }
@@ -4854,7 +4856,9 @@ describe("024 EARS-24, EARS-29–31 (#4012) golden long-path results", () => {
   // `packages/learning/src/golden-learning-results.test.ts`.
   const dataset = buildGoldenDataset(now, subjects);
   const plans = goldenResultPlans();
-  const pool = golden.workerPool.verifiedCardiologist.map((d) => d.id);
+  const pool = golden.workerPool.verifiedCardiologist
+    .slice(0, 6)
+    .map((d) => d.id);
   const attemptFacts = dataset.learningFacts.filter(
     (f) => f.kind === "attempt-submitted",
   );
@@ -5410,7 +5414,9 @@ describe("024 EARS-23 (#4013) golden lesson ratings and partner feedback", () =>
 
 describe("023 EARS-18…EARS-20 (#4021) golden graduate reviews", () => {
   const dataset = buildGoldenDataset(now, subjects);
-  const schoolOf = new Map(dataset.learningCourses.map((c) => [c.id, c.schoolId]));
+  const schoolOf = new Map(
+    dataset.learningCourses.map((c) => [c.id, c.schoolId]),
+  );
   const inState = (state: string) =>
     dataset.learningReviews.filter((r) => r.state === state);
 
@@ -5418,8 +5424,9 @@ describe("023 EARS-18…EARS-20 (#4021) golden graduate reviews", () => {
     expect(
       golden.learning.volumeSchools.map(
         (school) =>
-          inState("published").filter((r) => schoolOf.get(r.courseId) === school.id)
-            .length,
+          inState("published").filter(
+            (r) => schoolOf.get(r.courseId) === school.id,
+          ).length,
       ),
     ).toEqual([2, 26, 0, 200]);
     const lengths = inState("published").map((r) => r.text.length);
@@ -5437,7 +5444,8 @@ describe("023 EARS-18…EARS-20 (#4021) golden graduate reviews", () => {
 
   it("023 EARS-18: one review per doctor and course, written after the last step of the course and before now", () => {
     expect(
-      new Set(dataset.learningReviews.map((r) => `${r.personId} ${r.courseId}`)).size,
+      new Set(dataset.learningReviews.map((r) => `${r.personId} ${r.courseId}`))
+        .size,
     ).toBe(dataset.learningReviews.length);
     const moduleCourse = new Map(
       dataset.learningModules.map((m) => [m.id, m.courseId]),
@@ -5451,7 +5459,10 @@ describe("023 EARS-18…EARS-20 (#4021) golden graduate reviews", () => {
       stepsOf.set(course, [...(stepsOf.get(course) ?? []), s.id!]);
     }
     const factAt = new Map(
-      dataset.learningFacts.map((f) => [`${f.personId} ${f.stepId}`, f.occurredAt!]),
+      dataset.learningFacts.map((f) => [
+        `${f.personId} ${f.stepId}`,
+        f.occurredAt!,
+      ]),
     );
     for (const r of dataset.learningReviews) {
       for (const step of stepsOf.get(r.courseId)!) {
@@ -5463,8 +5474,12 @@ describe("023 EARS-18…EARS-20 (#4021) golden graduate reviews", () => {
   });
 
   it("leaves the login doctors, who have done a course, without a review, so a drive starts from the open form", () => {
-    const pool = new Set(golden.workerPool.verifiedCardiologist.map((d) => d.id));
-    expect(dataset.learningReviews.filter((r) => pool.has(r.personId))).toEqual([]);
+    const pool = new Set(
+      golden.workerPool.verifiedCardiologist.map((d) => d.id),
+    );
+    expect(dataset.learningReviews.filter((r) => pool.has(r.personId))).toEqual(
+      [],
+    );
   });
 });
 

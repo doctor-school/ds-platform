@@ -23,8 +23,8 @@
 // raising it to 80 % with «Потребовать заново» re-judges every 50 % lesson:
 //
 // - realistic — the 12-module course: the verified golden doctor and its
-//   worker-pool copies passed modules 1–4 (10 lessons), a third of them at 50 %;
-// - extreme — the 30-module course: 200 doctors (the worker pool and
+//   first five worker-pool copies passed modules 1–4 (10 lessons), a third of them at 50 %;
+// - extreme — the 30-module course: 200 doctors (the same six and
 //   {@link GOLDEN_LEARNERS} non-login learners) passed two to five lessons,
 //   each with at least one 50 %, so the preview reads «Изменится статус у 200
 //   врачей» and the recompute runs at that size.
@@ -57,6 +57,12 @@ export const GOLDEN_LEARNING_PATH_PASS_MARK = 50;
 
 /** Non-login doctors beside the worker pool on the 30-module course: 200 in all. */
 export const GOLDEN_LEARNERS = 194;
+
+/**
+ * How many accounts of the worker pool hold results: with the learners 200 doctors, the
+ * size the preview is held at. A later account of the pool (#5178) only signs in.
+ */
+export const GOLDEN_RESULT_POOL = 6;
 
 /** The modules of the 12-module course the worker pool has passed. */
 export const GOLDEN_RESULTS_REALISTIC_MODULES = 4;
@@ -104,13 +110,18 @@ const GIVEN = [
   ["Олег Викторович", "Ольга Николаевна"],
   ["Павел Игоревич", "Светлана Юрьевна"],
 ] as const;
-const SPECIALTIES = ["Кардиология", "Терапия", "Общая врачебная практика (семейная медицина)"] as const;
+const SPECIALTIES = [
+  "Кардиология",
+  "Терапия",
+  "Общая врачебная практика (семейная медицина)",
+] as const;
 
 /** Learner `i`'s display name: a surname × given-name walk, alternating gender. */
 function learnerName(i: number): string {
   const g = i % 2;
   const surname = SURNAMES[Math.floor(i / 2) % SURNAMES.length]![g]!;
-  const given = GIVEN[Math.floor(i / (2 * SURNAMES.length)) % GIVEN.length]![g]!;
+  const given =
+    GIVEN[Math.floor(i / (2 * SURNAMES.length)) % GIVEN.length]![g]!;
   return `${surname} ${given}`;
 }
 
@@ -212,7 +223,9 @@ export interface GoldenResultPlan {
  * `s` passes `2 + s % 4` lessons, 50 where `(i + s) % 2 === 0`.
  */
 export function goldenResultPlans(): GoldenResultPlan[] {
-  const pool = golden.workerPool.verifiedCardiologist.map((d) => d.id);
+  const pool = golden.workerPool.verifiedCardiologist
+    .slice(0, GOLDEN_RESULT_POOL)
+    .map((d) => d.id);
   const lessonsIn = (modules: number) =>
     Array.from({ length: modules }, (_, m) => 2 + (m % 2)).reduce(
       (a, b) => a + b,
@@ -275,11 +288,17 @@ function statusesOf(
   let previousModuleDone: boolean | undefined;
   for (const module of tree) {
     const mLocked = previousModuleDone === false;
-    out.set(module.id, moduleDone(module) ? "done" : mLocked ? "locked" : "open");
+    out.set(
+      module.id,
+      moduleDone(module) ? "done" : mLocked ? "locked" : "open",
+    );
     let previousLessonDone: boolean | undefined;
     for (const lesson of module.lessons) {
       const lLocked = mLocked || previousLessonDone === false;
-      out.set(lesson.id, lessonDone(lesson) ? "done" : lLocked ? "locked" : "open");
+      out.set(
+        lesson.id,
+        lessonDone(lesson) ? "done" : lLocked ? "locked" : "open",
+      );
       let previousStepDone: boolean | undefined;
       for (const step of lesson.steps) {
         const sLocked = lLocked || previousStepDone === false;
@@ -339,7 +358,9 @@ export function buildGoldenLearningResults(
       .filter((q) => q.testId === testId)
       .sort((a, b) => a.position - b.position)
       .map((q, qi) => {
-        const options = rows.learningOptions.filter((o) => o.questionId === q.id);
+        const options = rows.learningOptions.filter(
+          (o) => o.questionId === q.id,
+        );
         // 100 %: both right; 50 %: the first right, the second wrong.
         const right = score === 100 || qi === 0;
         return {
@@ -364,9 +385,15 @@ export function buildGoldenLearningResults(
     const doneSteps = new Set<string>();
     const shape = tree.map((m) => ({
       id: m.id,
-      lessons: m.lessons.map((l) => ({ id: l.id, steps: l.steps.map((s) => s.id!) })),
+      lessons: m.lessons.map((l) => ({
+        id: l.id,
+        steps: l.steps.map((s) => s.id!),
+      })),
     }));
-    const projected = new Map<string, { status: Status; since: Date; causeId: string }>();
+    const projected = new Map<
+      string,
+      { status: Status; since: Date; causeId: string }
+    >();
     const kinds = new Map<string, Item["kind"]>([[course.id, "course"]]);
     for (const m of tree) {
       kinds.set(m.id, "module");
@@ -384,7 +411,10 @@ export function buildGoldenLearningResults(
           lesson * 10 +
           kind,
       );
-    const record = (fact: (typeof learningFacts.$inferInsert), doneStep: string) => {
+    const record = (
+      fact: typeof learningFacts.$inferInsert,
+      doneStep: string,
+    ) => {
       out.learningFacts.push(fact);
       doneSteps.add(doneStep);
       // `project()`: diff the statuses against the projection, upsert the changed.
@@ -394,7 +424,11 @@ export function buildGoldenLearningResults(
       statusesAt.set(key, statuses);
       for (const [itemId, status] of statuses) {
         if (projected.get(itemId)?.status === status) continue;
-        projected.set(itemId, { status, since: fact.occurredAt!, causeId: fact.id! });
+        projected.set(itemId, {
+          status,
+          since: fact.occurredAt!,
+          causeId: fact.id!,
+        });
       }
     };
 

@@ -19,14 +19,15 @@ It needs no other import. Run `old-platform:files` after it: that one sets the l
 ## Partners → organisations
 
 - Titles are compared without case, and nothing else is folded. Two old partners of one title are one organisation with two crosswalk rows; the newer row gives each field, the older one fills its gaps.
-- An organisation already in DS with the title is reused: a published one before a draft, a draft before a retired one. The texts of a published one do not change; a draft gets its empty ones, in the run that first reaches it. A retired one is not touched.
+- An organisation already in DS with the title is reused: a published one before a draft, a draft before a retired one. The texts of a published one do not change; a draft gets its empty ones, in the run that first reaches it. A retired one is not touched and gets no role; the report counts it apart (`reusedRetired`).
+- Titles that differ only in quotes, dashes, spaces or ё/е make two organisations. The report lists them as possible doubles (`similarTitles`) until an editor retires one.
 - Any other partner is a new `draft`: title, description, website, the source dates.
 - Each organisation the run first reaches gets the investor role beside the roles it has, unless it is retired: every link of an old partner has that role (register), and a link may only have a role its organisation holds (030 EARS-4).
 - `http://` becomes `https://`. A website that is no URL and a description over 1000 characters stay raw; the report names them.
 
 ## Projects
 
-- One old project gives one row. Repeated titles are different projects; the report lists the groups for the editors.
+- One old project gives one row. Repeated titles are different projects; the report lists the groups for the editors, and in `titlesInDs` the old projects whose title a project of DS's own has.
 - Every project arrives as a `draft`, for doctors, not on the home page, last in the display order, the newest first. The stage is `completed` with the archive flag and `running` without.
 - The address is `legacy-` and the old code, for a project only Directual has `legacy-` and its id.
 - `desc`, else `short_desc`. A description over 2000 characters stays raw; the report names it.
@@ -53,7 +54,9 @@ The label gives the level; case and ё/е do not matter. A label outside the lev
 
 ## A later run
 
-A record is found through its crosswalk row. When its source date moved, a new value replaces the stored one only if the import made the row, nobody else changed that field (the audit ledger) and the row is still a draft, or for a link active. Otherwise the value stays and `kept` names the row and its fields for an editor. The page address and the primary flag never change. `source_modified_at` follows the source in either case.
+A record is found through its crosswalk row. When its source date moved, a new value replaces the stored one only if the import made the row, nobody else changed that field (the audit ledger) and the row is still a draft, or for a link active. Otherwise the value stays and `kept` names the row and its fields for an editor, in the run that sees the change. The page address and the primary flag never change. `source_modified_at` follows the source in either case.
+
+The import never takes a link away. An active link whose label became «не подтвержен», or whose row another project lists now, is in `kept` (`not-confirmed`, `projectId`) on every run until an editor retires it; one that no project lists any more is in `noLongerListed`.
 
 ## What is written to `migration_crosswalk`, and how the next imports use it
 
@@ -81,7 +84,7 @@ A partner link of Bubble names its partner by title: `titleKey` of `project-reco
 
 ## The report
 
-It holds counts, reasons and ids, never a title or a text. The sums are named on the fields of `ProjectsReport`: each kind of row adds up to its `read`, the links to `listed`. `writes` is what the run wrote; in a dry run, what it would write.
+It holds counts, reasons and ids, never a title or a text. The sums are named on the fields of `ProjectsReport`: each kind of row adds up to its `read`, the number of raw rows, and the links to `listed`. A sum that does not close refuses the run, and nothing is written. `writes` is what the run wrote; in a dry run, what it would write.
 
 ## Running
 

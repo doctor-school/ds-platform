@@ -199,9 +199,9 @@ union all
 select 'I1.20 two old projects in one project', count(*), '0'
 from (select 1 from cw where tt = 'projects' group by tid having count(*) > 1) z
 union all
-select 'I1.21 organisation of an old partner without the investor role', count(distinct tid), '0 until an editor removes one'
-from cw
-where tt = 'organisations' and tid not in (
+select 'I1.21 organisation of an old partner, not retired, without the investor role', count(distinct tid), '0 until an editor removes one'
+from cw join organisations g on g.id = tid
+where tt = 'organisations' and g.status <> 'retired' and tid not in (
   select a.organisation_id
   from organisation_role_assignments a join organisation_roles o on o.id = a.role_id
   where o.slug = 'investor'

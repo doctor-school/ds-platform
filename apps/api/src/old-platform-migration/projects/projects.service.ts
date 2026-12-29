@@ -11,7 +11,6 @@ import {
   taxonomySlugBase,
 } from "../../taxonomy/taxonomy-slug.js";
 import { ImportRefusal, runImport, type ImportOptions } from "../import-run.js";
-import { byCodeUnit } from "../people/source-records.js";
 import { writeTraces } from "../source-traces.js";
 import { buildProjects, readRawProjects } from "./project-records.js";
 import {
@@ -33,11 +32,6 @@ const sourceDates = (t: {
   ...(t.createdAt === null ? {} : { createdAt: t.createdAt }),
   ...(t.updatedAt === null ? {} : { updatedAt: t.updatedAt }),
 });
-/** Stored rows are locked in the order of their ids, new ones keep the order of the plan. */
-const byHeldId = <T extends { readonly held: { readonly id: string } | null }>(
-  targets: readonly T[],
-) =>
-  [...targets].sort((a, b) => byCodeUnit(a.held?.id ?? "", b.held?.id ?? ""));
 
 /**
  * #4612 — the old partners → `organisations`, the old projects → `projects`,
@@ -68,12 +62,12 @@ export class OldPlatformProjects {
         const { investorRoleId, state } = await readDsState(client);
         const plan = planProjects(old, state);
         const made = dryRun
-          ? new Map<ProjectTarget, string>()
+          ? new Map<ProjectTarget | OrganisationTarget, string>()
           : await this.write(client, tx, plan, investorRoleId);
         return projectsReport(
           plan,
           dryRun,
-          (p) => p.held?.id ?? made.get(p) ?? null,
+          (row) => row.held?.id ?? made.get(row) ?? null,
         );
       },
     );
@@ -85,12 +79,13 @@ export class OldPlatformProjects {
     tx: AuditedTransaction,
     plan: ProjectsPlan,
     investorRoleId: string,
-  ): Promise<Map<ProjectTarget, string>> {
+  ): Promise<Map<ProjectTarget | OrganisationTarget, string>> {
+    await this.lockStored(tx, plan);
     const projectIds = new Map<ProjectTarget, string>();
-    for (const t of byHeldId(plan.projects))
+    for (const t of plan.projects)
       projectIds.set(t, await this.writeProject(tx, t));
     const organisationIds = new Map<OrganisationTarget, string>();
-    for (const t of byHeldId(plan.organisations))
+    for (const t of plan.organisations)
       organisationIds.set(
         t,
         await this.writeOrganisation(tx, t, investorRoleId),
@@ -135,7 +130,37 @@ export class OldPlatformProjects {
       })),
       [],
     );
-    return projectIds;
+    return new Map<ProjectTarget | OrganisationTarget, string>([
+      ...projectIds,
+      ...organisationIds,
+    ]);
+  }
+
+  /** Every stored row the run changes or links, each table once in the order of the ids. */
+  private async lockStored(
+    tx: AuditedTransaction,
+    plan: ProjectsPlan,
+  ): Promise<void> {
+    const links = plan.links.filter((t) => t.held === null || changed(t));
+    const projectIds = [
+      ...plan.projects.filter(changed).map((t) => t.held!.id),
+      ...links.flatMap((t) =>
+        t.ends === null ? t.held!.projectId : (t.ends.project.held?.id ?? []),
+      ),
+    ];
+    const organisationIds = [
+      ...plan.organisations.flatMap((t) =>
+        t.held !== null && (changed(t) || t.addInvestor) ? t.held.id : [],
+      ),
+      ...links.flatMap((t) =>
+        t.ends === null
+          ? t.held!.organisationId
+          : (t.ends.organisation.held?.id ?? []),
+      ),
+    ];
+    await this.links.lockProjects(tx, projectIds);
+    for (const id of [...new Set(organisationIds)].sort())
+      await this.links.claimPartner(tx, id);
   }
 
   private async writeProject(
@@ -223,23 +248,8 @@ export class OldPlatformProjects {
     },
   ) {
     const writes = plan.links.filter((t) => t.held === null || changed(t));
-    const ends = writes.map((t) =>
-      t.ends === null
-        ? t.held!
-        : {
-            projectId: ids.project(t.ends.project),
-            organisationId: ids.organisation(t.ends.organisation),
-          },
-    );
-    await this.links.lockProjects(
-      tx,
-      ends.map((e) => e.projectId),
-    );
-    for (const id of [...new Set(ends.map((e) => e.organisationId))].sort())
-      await this.links.claimPartner(tx, id);
-
     const made = new Map<(typeof writes)[number], string>();
-    for (const [i, t] of writes.entries()) {
+    for (const t of writes) {
       if (t.held !== null) {
         const { id, version } = t.held;
         if (
@@ -248,10 +258,9 @@ export class OldPlatformProjects {
           throw new ImportRefusal("a partner link changed during the run");
         continue;
       }
-      const { projectId, organisationId } = ends[i]!;
       const row = await this.links.insert(tx, {
-        projectId,
-        partnerId: organisationId,
+        projectId: ids.project(t.ends!.project),
+        partnerId: ids.organisation(t.ends!.organisation),
         roleId: ids.investorRoleId,
         ...t.values,
         isPrimary: t.isPrimary,

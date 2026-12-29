@@ -12,7 +12,12 @@ import {
   parseBubbleDate,
   parseDirectualDate,
 } from "../cleansing/source-dates.js";
-import { caseFold, whitespace } from "../cleansing/value-rules.js";
+import {
+  caseFold,
+  comparisonKey,
+  quotesDashes,
+  whitespace,
+} from "../cleansing/value-rules.js";
 import { ImportRefusal } from "../import-run.js";
 import {
   missingRawColumns,
@@ -163,6 +168,8 @@ export interface OldPartnerType extends SourceRecordKey {
 }
 
 export interface OldProjects {
+  /** The number of raw rows; the sums of the report are held against it. */
+  readonly rows: Readonly<Record<keyof RawProjects, number>>;
   readonly partners: readonly OldPartner[];
   /** Bubble's projects and the ones only Directual has. */
   readonly projects: readonly OldProject[];
@@ -177,6 +184,13 @@ const cell = (r: RawCells, column: string) => (r[column] ?? "").trim();
 /** Case does not part two titles, and nothing else is folded (lead decision, 2026-12-29). */
 export const titleKey = (title: string) =>
   caseFold(whitespace(title).result).result;
+
+/** Titles with one key may name one thing: quotes, dashes, spaces, case and ё/е are folded. For a list, never for a match. */
+export const similarTitleKey = (title: string) =>
+  comparisonKey(quotesDashes(whitespace(title).result).result).value.replace(
+    /["'\s]/g,
+    "",
+  );
 
 interface Bound {
   safeParse(value: string): { success: boolean };
@@ -355,10 +369,21 @@ export function buildProjects(raw: RawProjects): OldProjects {
   ];
   for (const records of [partners, projects, links, types])
     assertDistinctIds(records);
+  const count = (rows: readonly RawCells[]) => rows.length;
   return {
+    rows: {
+      partners: count(raw.partners),
+      projects: count(raw.projects),
+      partnerLinks: count(raw.partnerLinks),
+      partnerTypes: count(raw.partnerTypes),
+      directualProjects: count(raw.directualProjects),
+      directualPartnerLinks: count(raw.directualPartnerLinks),
+    },
     partners,
     projects,
-    mirroredProjects: raw.directualProjects.length - onlyDirectual.length,
+    mirroredProjects: raw.directualProjects.filter((r) =>
+      inBubble.has(cell(r, "id")),
+    ).length,
     links,
     types,
   };

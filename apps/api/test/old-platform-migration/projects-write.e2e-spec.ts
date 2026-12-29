@@ -281,6 +281,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const untold = (r: typeof first) => ({
         ...r,
         dryRun: true,
+        partners: { ...r.partners, similarTitles: [] },
         projects: { ...r.projects, repeatedTitles: [] },
       });
       expect(untold(first)).toEqual(untold(dry));
@@ -469,6 +470,24 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ),
       ).toHaveLength(4);
       expect((await run()).writes).toEqual(NOTHING);
+
+      // The import's own change is no editor's change.
+      await load({
+        ...raw,
+        partners: [
+          ...raw.partners.slice(0, 2),
+          {
+            ...raw.partners[2]!,
+            description: "Третий текст",
+            "Modified Date": "Jun 1, 2024 12:30 pm",
+          },
+        ],
+      });
+      await run();
+      expect(now(await organisationRows(), buttercup.id)).toMatchObject({
+        description: "Третий текст",
+        version: 3,
+      });
     });
 
     it("#4612: an organisation already in DS is not doubled: a published one keeps its texts and gets the investor role beside its own", async () => {
@@ -537,6 +556,22 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       expect(r.writes).toMatchObject({ organisations: 0, investorRoles: 0 });
       expect(await organisationRows()).toHaveLength(2);
+    });
+
+    it("#4612: a run that fails after its first writes leaves nothing", async () => {
+      const raw = sample();
+      await load(raw);
+      // A crosswalk row of another table under the id of a listed link: the
+      // link cannot get its own, and the run ends whole or not at all.
+      await pool.query(
+        `INSERT INTO migration_crosswalk
+           (source_system, source_entity, source_id, target_table, target_id, first_run_at, last_run_at)
+         VALUES ('bubble', 'partners_projects', $1, 'event_organisations', $2, now(), now())`,
+        [at("l1"), randomUUID()],
+      );
+      await expect(run()).rejects.toThrow();
+      expect(await projectRows()).toEqual([]);
+      expect(await organisationRows()).toEqual([]);
     });
 
     it("#4612: a missing raw column, a lost row of an earlier run and a second run at the same time are refused, and nothing is written", async () => {

@@ -1,10 +1,12 @@
 import { countBy } from "../count-by.js";
+import { ImportRefusal } from "../import-run.js";
 import type { OldProject, OldValue } from "./project-records.js";
 import {
   LINK_REFUSED,
   TITLE_REFUSED,
   type KeptRow,
   type LinkRefused,
+  type OrganisationTarget,
   type ProjectsPlan,
   type ProjectTarget,
   type TitleRefused,
@@ -20,13 +22,19 @@ interface ProjectCounts {
   readonly notCarried: Readonly<Record<TitleRefused, readonly string[]>>;
 }
 
+interface NoLongerListed {
+  readonly source: string;
+  /** The link in DS. */
+  readonly link: string;
+}
+
 /**
  * The run's one JSON line: counts, reasons, and ids of the old and the DS rows.
  * Never a title, a text or an address of a partner or a project.
  */
 export interface ProjectsReport {
   readonly dryRun: boolean;
-  /** `created + sameTitle + reused + carried + notCarried = read`. */
+  /** `created + sameTitle + reused + reusedRetired + carried + notCarried = read`. */
   readonly partners: {
     readonly read: number;
     readonly created: number;
@@ -34,10 +42,24 @@ export interface ProjectsReport {
     readonly sameTitle: number;
     /** Rows whose organisation was in DS before the import. */
     readonly reused: number;
+    /** Rows whose organisation in DS an editor had retired: it is not touched. */
+    readonly reusedRetired: number;
     readonly carried: number;
     readonly notCarried: Readonly<Record<TitleRefused, readonly string[]>>;
     /** Of `reused`: the organisations. */
     readonly reusedOrganisations: readonly string[];
+    /** Of `reusedRetired`: the organisations. */
+    readonly retiredOrganisations: readonly string[];
+    /**
+     * Different organisations whose titles differ only in quotes, dashes,
+     * spaces or ё/е: possible doubles for an editor, not merged.
+     * `organisation` is null when a dry run did not make it; `sources` are its
+     * old partners, none for one that is DS's own.
+     */
+    readonly similarTitles: readonly (readonly {
+      readonly organisation: string | null;
+      readonly sources: readonly string[];
+    }[])[];
     readonly websitesNotUrl: readonly string[];
     readonly descriptionsTooLong: readonly string[];
   };
@@ -55,6 +77,12 @@ export interface ProjectsReport {
       readonly source: string;
       readonly project: string | null;
     }[])[];
+    /** Old projects whose title a project of DS's own has, compared as `similarTitles`. */
+    readonly titlesInDs: readonly {
+      readonly source: string;
+      readonly project: string | null;
+      readonly inDs: readonly string[];
+    }[];
   };
   /** `created + sameLink + reused + carried + notCarried = listed`. */
   readonly links: {
@@ -84,17 +112,20 @@ export interface ProjectsReport {
   };
   /** The rows of `partners_projects`; the ones of events are not of this import. */
   readonly partnerLinkRows: {
-    /** `listedByProjects + removedFromProjects + ofEvents = read`. */
+    /** `listedByProjects + noLongerListed + removedFromProjects + ofEvents = read`. */
     readonly bubble: {
       readonly read: number;
       readonly listedByProjects: number;
-      /** They name a project that does not list them. */
+      /** Carried by an earlier run; the link stands in DS, and an editor decides. */
+      readonly noLongerListed: readonly NoLongerListed[];
+      /** Never carried; they name a project that does not list them. */
       readonly removedFromProjects: readonly string[];
       readonly ofEvents: number;
     };
     readonly directual: {
       readonly read: number;
       readonly listedByProjects: number;
+      readonly noLongerListed: readonly NoLongerListed[];
     };
   };
   /** `traced + carried + notLevels = read`. */
@@ -104,7 +135,7 @@ export interface ProjectsReport {
     readonly carried: number;
     readonly notLevels: readonly string[];
   };
-  /** A source that changed after it was carried and whose new value was not taken over: for an editor. */
+  /** Rows the source no longer agrees with: for an editor. */
   readonly kept: readonly KeptRow[];
   /** What the run wrote; all 0 on a second run. A dry run: what a run would write. */
   readonly writes: {
@@ -135,11 +166,21 @@ function repeatedTitles(plan: ProjectsPlan) {
   return [...groups.values()].filter((g) => g.length > 1);
 }
 
-/** `idOf`: the DS id of a project; null while it has none. */
+type Counts = Readonly<Record<string, number | readonly unknown[]>>;
+const sum = (counts: Counts) =>
+  Object.values(counts).reduce<number>(
+    (total, n) => total + (typeof n === "number" ? n : n.length),
+    0,
+  );
+
+/**
+ * `idOf`: the DS id of a row; null while it has none. Refuses when a sum does
+ * not close, so a writing run is rolled back.
+ */
 export function projectsReport(
   plan: ProjectsPlan,
   dryRun: boolean,
-  idOf: (project: ProjectTarget) => string | null,
+  idOf: (row: ProjectTarget | OrganisationTarget) => string | null,
 ): ProjectsReport {
   const { old } = plan;
   const ids = <R extends { id: string }>(rows: Iterable<R>) =>
@@ -161,7 +202,7 @@ export function projectsReport(
       [...plan.projectOutcomes].filter(([p]) => p.system === system),
     );
     return {
-      read: own.size,
+      read: old.rows[system === "bubble" ? "projects" : "directualProjects"],
       ...countBy(["created", "carried"], [...own.values()]),
       notCarried: titles(own),
     };
@@ -171,27 +212,47 @@ export function projectsReport(
   const outcomes = plan.linkOutcomes.map((o) => o.outcome);
   const rows = countBy(["created", "same-link", "reused", "carried"], outcomes);
   const listed = new Set(plan.linkOutcomes.flatMap((o) => o.record ?? []));
+  const noLonger = new Map(
+    plan.noLongerListed.map((n) => [n.record, n.linkId]),
+  );
+  const noLongerListed = (system: "bubble" | "directual") =>
+    plan.noLongerListed
+      .filter((n) => n.record.system === system)
+      .map((n) => ({ source: n.record.id, link: n.linkId }));
   const linkRows = (system: "bubble" | "directual") =>
     old.links.filter((l) => l.system === system);
-  const unlisted = linkRows("bubble").filter((l) => !listed.has(l));
+  const unlisted = linkRows("bubble").filter(
+    (l) => !listed.has(l) && !noLonger.has(l),
+  );
   const removed = unlisted.filter((l) => l.namesProject);
   const types = countBy(["traced", "carried"], [...plan.typeOutcomes.values()]);
   const traces = [...plan.organisations, ...plan.projects, ...plan.links];
+  const organisationsOf = (outcome: "reused" | "reused-retired") =>
+    plan.organisations
+      .flatMap((t) =>
+        t.traces.some((p) => plan.partnerOutcomes.get(p) === outcome)
+          ? t.held!.id
+          : [],
+      )
+      .sort();
 
-  return {
+  const report: ProjectsReport = {
     dryRun,
     partners: {
-      read: old.partners.length,
+      read: old.rows.partners,
       ...countBy(["created", "reused", "carried"], partners),
+      reusedRetired: partners.filter((o) => o === "reused-retired").length,
       sameTitle: partners.filter((o) => o === "same-title").length,
       notCarried: titles(plan.partnerOutcomes),
-      reusedOrganisations: plan.organisations
-        .flatMap((t) =>
-          t.traces.some((p) => plan.partnerOutcomes.get(p) === "reused")
-            ? t.held!.id
-            : [],
-        )
-        .sort(),
+      reusedOrganisations: organisationsOf("reused"),
+      retiredOrganisations: organisationsOf("reused-retired"),
+      similarTitles: plan.similarOrganisations.map((group) =>
+        group.map(({ organisation, sources }) => ({
+          organisation:
+            "values" in organisation ? idOf(organisation) : organisation.id,
+          sources: sources.map((p) => p.id),
+        })),
+      ),
       websitesNotUrl: ids(
         old.partners.filter(
           (p) => p.website.value === null && p.website.reason === "not-url",
@@ -205,7 +266,6 @@ export function projectsReport(
       bubble: projectCounts("bubble"),
       directual: {
         ...directual,
-        read: directual.read + old.mirroredProjects,
         mirrored: old.mirroredProjects,
       },
       stages: countBy(
@@ -225,9 +285,14 @@ export function projectsReport(
             .sort((a, b) => (a.source < b.source ? -1 : 1)),
         )
         .sort((a, b) => (a[0]!.source < b[0]!.source ? -1 : 1)),
+      titlesInDs: plan.titlesInDs.map(({ project, inDs }) => ({
+        source: project.id,
+        project: idOf(plan.projectOf.get(project)!),
+        inDs: inDs.map((p) => p.id),
+      })),
     },
     links: {
-      listed: outcomes.length,
+      listed: old.projects.reduce((n, p) => n + p.partnerLinks.length, 0),
       created: rows.created,
       sameLink: rows["same-link"],
       reused: rows.reused,
@@ -247,19 +312,22 @@ export function projectsReport(
     },
     partnerLinkRows: {
       bubble: {
-        read: linkRows("bubble").length,
-        listedByProjects: linkRows("bubble").length - unlisted.length,
+        read: old.rows.partnerLinks,
+        listedByProjects: linkRows("bubble").filter((l) => listed.has(l))
+          .length,
+        noLongerListed: noLongerListed("bubble"),
         removedFromProjects: ids(removed),
-        ofEvents: unlisted.length - removed.length,
+        ofEvents: unlisted.filter((l) => !l.namesProject).length,
       },
       directual: {
-        read: linkRows("directual").length,
+        read: old.rows.directualPartnerLinks,
         listedByProjects: linkRows("directual").filter((l) => listed.has(l))
           .length,
+        noLongerListed: noLongerListed("directual"),
       },
     },
     partnerTypes: {
-      read: old.types.length,
+      read: old.rows.partnerTypes,
       ...types,
       notLevels: having(plan.typeOutcomes, "not-level"),
     },
@@ -278,4 +346,83 @@ export function projectsReport(
       crosswalkTouched: Object.values(plan.touched).flat().length,
     },
   };
+
+  const { bubble, directual: only } = report.projects;
+  const { partnerLinkRows, partnerTypes, links } = report;
+  const p = report.partners;
+  // Counted from the lists of the report and held against the raw rows.
+  const sums: Record<string, readonly [read: number, counts: Counts]> = {
+    partners: [
+      p.read,
+      {
+        created: p.created,
+        sameTitle: p.sameTitle,
+        reused: p.reused,
+        reusedRetired: p.reusedRetired,
+        carried: p.carried,
+        ...p.notCarried,
+      },
+    ],
+    "projects.bubble": [
+      bubble.read,
+      {
+        created: bubble.created,
+        carried: bubble.carried,
+        ...bubble.notCarried,
+      },
+    ],
+    "projects.directual": [
+      only.read,
+      {
+        created: only.created,
+        carried: only.carried,
+        mirrored: only.mirrored,
+        ...only.notCarried,
+      },
+    ],
+    links: [
+      links.listed,
+      {
+        created: links.created,
+        sameLink: links.sameLink,
+        reused: links.reused,
+        carried: links.carried,
+        ...links.notCarried,
+      },
+    ],
+    "links.partnership": [links.created + links.sameLink, links.partnership],
+    "partnerLinkRows.bubble": [
+      partnerLinkRows.bubble.read,
+      {
+        listed: partnerLinkRows.bubble.listedByProjects,
+        noLonger: partnerLinkRows.bubble.noLongerListed,
+        removed: partnerLinkRows.bubble.removedFromProjects,
+        ofEvents: partnerLinkRows.bubble.ofEvents,
+      },
+    ],
+    partnerTypes: [
+      partnerTypes.read,
+      {
+        traced: partnerTypes.traced,
+        carried: partnerTypes.carried,
+        notLevels: partnerTypes.notLevels,
+      },
+    ],
+    // Every record this run carries gets its crosswalk row.
+    "writes.crosswalk": [
+      report.writes.crosswalk,
+      {
+        partners: p.created + p.sameTitle + p.reused + p.reusedRetired,
+        projects: bubble.created + only.created,
+        links: links.created + links.sameLink + links.reused,
+        types: partnerTypes.traced,
+      },
+    ],
+  };
+  const open = Object.entries(sums)
+    .filter(([, [read, counts]]) => sum(counts) !== read)
+    .map(([name]) => name);
+  if (open.length > 0)
+    throw new ImportRefusal(`the counts do not add up: ${open.join(", ")}`);
+  return report;
 }

@@ -13,6 +13,7 @@ import {
   type PartnershipLevelRow,
 } from "./partnership-level.js";
 import {
+  similarTitleKey,
   titleKey,
   type OldPartner,
   type OldPartnerLink,
@@ -144,13 +145,20 @@ export type PartnerOutcome =
   /** Its organisation is made of, or found through, another old partner of the same title. */
   | "same-title"
   | "reused"
+  /** Its organisation was in DS, but an editor had retired it. */
+  | "reused-retired"
   | "carried"
   | TitleRefused;
 export type ProjectOutcome = "created" | "carried" | TitleRefused;
 export type LinkOutcome =
   "created" | "same-link" | "reused" | "carried" | LinkRefused;
 
-/** A changed source whose new value is not taken over: an editor has the row or the field. */
+/**
+ * A stored row the source no longer agrees with, for an editor. A field: the
+ * changed source has another value, and an editor has the row or the field.
+ * `organisationId`, `projectId`: the link row names another partner, or
+ * another project lists it. `not-confirmed`: the partnership no longer is.
+ */
 export interface KeptRow {
   readonly target: "organisations" | "projects" | "project_organisations";
   readonly id: string;
@@ -188,6 +196,22 @@ export interface ProjectsPlan {
     Record<"organisations" | "projects" | "links", readonly SourceRecordKey[]>
   >;
   readonly kept: readonly KeptRow[];
+  /** Links in DS whose old project no longer lists their row. */
+  readonly noLongerListed: readonly {
+    readonly record: OldPartnerLink;
+    readonly linkId: string;
+  }[];
+  /** Different organisations of nearly one title, an old partner's among them. */
+  readonly similarOrganisations: readonly (readonly {
+    /** A stored one, or a target of the plan. */
+    readonly organisation: OrganisationState | OrganisationTarget;
+    readonly sources: readonly OldPartner[];
+  }[])[];
+  /** Old projects whose title a project of DS's own already has. */
+  readonly titlesInDs: readonly {
+    readonly project: OldProject;
+    readonly inDs: readonly ProjectState[];
+  }[];
 }
 
 const time = (d: Date | null) => d?.getTime() ?? 0;
@@ -247,7 +271,13 @@ export function planProjects(old: OldProjects, state: DsState): ProjectsPlan {
       return [record, "traced" as const];
     }),
   );
-  const listed = links.outcomes.flatMap((o) => o.record ?? []);
+  const listed = new Set(links.outcomes.flatMap((o) => o.record ?? []));
+  const noLongerListed = [...old.links].sort(byId).flatMap((record) => {
+    const before = state.carried.links.get(traceKey(record));
+    return before === undefined || listed.has(record)
+      ? []
+      : { record, linkId: before.targetId };
+  });
   return {
     old,
     // A row that neither changes nor gets a trace is no target of the run.
@@ -273,10 +303,69 @@ export function planProjects(old: OldProjects, state: DsState): ProjectsPlan {
         [...old.projects].sort(byId),
         state.carried.projects,
       ),
-      links: touchedRecords([...new Set(listed)], state.carried.links),
+      links: touchedRecords([...listed], state.carried.links),
     },
     kept,
+    noLongerListed,
+    similarOrganisations: similarOrganisations(state, organisations.of),
+    titlesInDs: titlesInDs(state, projects.of),
   };
+}
+
+/** A retired organisation is no double any more: an editor has decided. */
+function similarOrganisations(
+  state: DsState,
+  of: ReadonlyMap<OldPartner, OrganisationTarget>,
+): ProjectsPlan["similarOrganisations"] {
+  type Entry = ProjectsPlan["similarOrganisations"][number][number];
+  const sources = new Map<OrganisationTarget, OldPartner[]>();
+  for (const [partner, target] of of)
+    sources.set(target, [...(sources.get(target) ?? []), partner]);
+  const targeted = new Set([...sources.keys()].map((t) => t.held?.id));
+  const groups = new Map<string, Entry[]>();
+  const add = (title: string, entry: Entry) => {
+    const key = similarTitleKey(title);
+    if (key !== "") groups.set(key, [...(groups.get(key) ?? []), entry]);
+  };
+  for (const [target, partners] of [...sources]
+    .map(([t, p]) => [t, p.sort(byId)] as const)
+    .sort(([, a], [, b]) => byId(a[0]!, b[0]!)))
+    if (target.held?.status !== "retired")
+      add(target.held?.title ?? target.values.title, {
+        organisation: target,
+        sources: partners,
+      });
+  for (const o of [...state.organisations].sort((a, b) =>
+    byCodeUnit(a.id, b.id),
+  ))
+    if (o.status !== "retired" && !targeted.has(o.id))
+      add(o.title, { organisation: o, sources: [] });
+  return [...groups.values()].filter(
+    (g) => g.length > 1 && g.some((e) => e.sources.length > 0),
+  );
+}
+
+function titlesInDs(
+  state: DsState,
+  of: ReadonlyMap<OldProject, ProjectTarget>,
+): ProjectsPlan["titlesInDs"] {
+  const old = new Set([...of.values()].map((t) => t.held?.id));
+  const own = new Map<string, ProjectState[]>();
+  for (const p of [...state.projects].sort((a, b) => byCodeUnit(a.id, b.id)))
+    if (p.status !== "retired" && !old.has(p.id)) {
+      const key = similarTitleKey(p.title);
+      own.set(key, [...(own.get(key) ?? []), p]);
+    }
+  return [...of]
+    .sort(([a], [b]) => byId(a, b))
+    .flatMap(([project, target]) => {
+      const inDs = own.get(
+        similarTitleKey(target.held?.title ?? target.values.title),
+      );
+      return inDs === undefined || target.held?.status === "retired"
+        ? []
+        : { project, inDs };
+    });
 }
 
 /** The organisation that stands for a title: a published one, else a draft, else a retired one; the oldest. */
@@ -353,7 +442,13 @@ function planOrganisations(
     const group = join(held?.id ?? `new ${r.titleKey}`, held, r);
     outcomes.set(
       r,
-      group.records.length > 1 ? "same-title" : held ? "reused" : "created",
+      group.records.length > 1
+        ? "same-title"
+        : held === null
+          ? "created"
+          : held.status === "retired"
+            ? "reused-retired"
+            : "reused",
     );
     group.traces.push(r);
   }
@@ -547,7 +642,12 @@ function planLinks(
       const { kind, values } = read(record);
       if (before !== undefined) {
         const held = stored.get(before.targetId)!;
-        // An unconfirmed partnership is an editor's case: the link stays.
+        const differs: string[] = [];
+        // The link stays; it is named until an editor retires it.
+        if (held.status === "active" && kind === "not-confirmed")
+          differs.push(kind);
+        if (held.status === "active" && target?.held?.id !== held.projectId)
+          differs.push("projectId");
         if (
           touchedRecords([record], carried.links).length > 0 &&
           kind !== "not-confirmed"
@@ -560,7 +660,8 @@ function planLinks(
           const partner = partnerOf(record);
           const now = partner && organisationOf.get(partner)?.held?.id;
           if (now !== undefined && now !== held.organisationId)
-            changes.kept.push("organisationId");
+            differs.push("organisationId");
+          differs.unshift(...changes.kept);
           if (Object.keys(changes.patch).length > 0)
             targets.push({
               held,
@@ -572,13 +673,13 @@ function planLinks(
               ends: null,
               isPrimary: false,
             });
-          if (changes.kept.length > 0)
-            kept.push({
-              target: "project_organisations",
-              id: held.id,
-              fields: changes.kept,
-            });
         }
+        if (differs.length > 0)
+          kept.push({
+            target: "project_organisations",
+            id: held.id,
+            fields: differs,
+          });
         return "carried";
       }
       if (target === undefined) return "project-not-carried";

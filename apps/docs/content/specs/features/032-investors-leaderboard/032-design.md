@@ -297,6 +297,8 @@ The response schemas are strict: a storefront that does not know `slug` refuses 
 
 ## The link from the event page (S2.4)
 
+> **Amended 2026-12-29 ([#4310](https://github.com/doctor-school/ds-platform/issues/4310)):** the plate described here is replaced by the «Партнёры» block: a tile per partner, a logo or else the name, and the whole tile is the link. There the rule P3 («the name is always written, with a logo too») does not apply, by the owner's pick of 2026-12-29; it stays for the partner page and the catalogue. See [`020-design.md`](../020-event-page-two-storefronts/020-design.md) → «Amendment — 2026-12-29».
+
 The item of `GET /v1/events/{idOrSlug}/partners` (#4985) gains `slug: string | null` by the same rule. Where the name leads is the host's part of `@ds/event-page`: `/partners/{slug}` on the Academy, nothing on doctor.school. The look of the plate at rest and the « · » between names do not change. That read and the plate belong to 020, so the pull request of this slice carries the line of 020 that says so; 020 is not touched before #4985 lands.
 
 ## Metadata

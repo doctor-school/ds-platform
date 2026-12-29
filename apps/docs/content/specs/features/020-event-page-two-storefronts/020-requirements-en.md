@@ -471,7 +471,7 @@ The total does not change. The specialties shown on the page: 004 «Amendment �
 
 ## Amendment — 2026-12-29 — the «Партнёры» block with logos replaces the partner plate (source: [#4310](https://github.com/doctor-school/ds-platform/issues/4310), owner decisions 2026-12-15 and 2026-12-29)
 
-> **Status:** the event page is live in production, so this is recorded as an amendment rather than an inline rewrite of EARS-17 (AGENTS.md §6). The clause is read under this block, «Amendment — 2026-12-22» and «Amendment — 2026-12-25»; wherever they and «Amendment — 2026-11-10» say «partner plate», read «the «Партнёры» block». The look is `design-source/event-page.dc.html`, section «Партнёры». The RU twin is [`020-requirements-ru.md`](./020-requirements-ru.md) → «Amendment — 2026-12-29».
+> **Status:** the event page is live in production, so this is recorded as an amendment rather than an inline rewrite of EARS-17 (AGENTS.md §6). The clause is read under this block, «Amendment — 2026-12-22» and «Amendment — 2026-12-25»; wherever they and «Amendment — 2026-11-10» say «partner plate», read «the «Партнёры» block». Two of their rules are replaced: that the plate carries the mark, the names «and nothing else» (2026-11-10), and that its look at rest does not change (2026-12-25). The look is `design-source/event-page.dc.html`, section «Партнёры». The RU twin is [`020-requirements-ru.md`](./020-requirements-ru.md) → «Amendment — 2026-12-29».
 
 **The rules (EARS-17).**
 
@@ -481,3 +481,9 @@ The total does not change. The specialties shown on the page: 004 «Amendment �
 - **The read.** An item of `GET /v1/events/:idOrSlug/partners` carries `logoUrl` beside the name and `slug`: the address of the logo, or `null` when there is no logo or its logo rule is off.
 
 **What does not change.** A guest gets neither the block nor the mark; which organisations are named and their order; an event without such partners has no block; a failed read costs the block, never the page. Logos on event cards and in the room are not part of this amendment, and a rule of its own for events with НМО credits belongs to feature 038.
+
+**Verification.** The tests come with the implementation, together with the scenarios of `020-scenarios.feature`:
+
+- API e2e: `logoUrl` is an address for a shown logo and `null` without a logo or with its rule off; a guest still gets 401.
+- Unit: a logo, no logo, and a picture that does not load, which gives the name; the name is the accessible name of the tile; the tile is a link only on the Academy and only with a page; no block without partners.
+- Playwright on both hosts: a signed-in user sees the block, a guest neither the block nor the mark; `playwright-axe` at 1280 and 390 in both themes.

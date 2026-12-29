@@ -371,7 +371,7 @@ Feature 004 is the **read side** of the webinar aggregate. Event creation and li
 
 - **Range.** «23–24 апреля»; «30 апреля – 2 мая» across a month; «30 декабря 2026 – 2 января 2027» across a year. Where a surface shows the year of a one-day event, the range ends with it («23–24 апреля 2027»). The weekdays go as a range too («пт–сб»).
 - **Length.** The number of days («2 дня», «5 дней») stands instead of the minutes. A one-day event keeps its minutes.
-- **Time.** The start time stays the main figure; the time of the end is not shown. The one exception is the strip «Идёт сейчас» (019 EARS-6), which names the end as before: for an in-person event in the zone of its city, and with the date when the event is over several days («до 24 апреля, 18:00 МСК+7»).
+- **Time.** The start time stays the main figure; the time of the end is not shown. The one exception is the strip «Идёт сейчас» (019 EARS-6), which names the end as before: for an in-person event in the zone of its city, and with the date of the end itself when the event is over several days («до 24 апреля, 18:00 МСК+7»; an end at midnight reads «до 25 апреля, 00:00»).
 
 **Until when an event is still to come (EARS-23).** The six-hour window of EARS-7 was set for broadcasts. A two-day event that nobody opens as `live` would leave the feed on its first day. The window therefore ends at the **later** of two moments: the planned end, and six hours after the start.
 

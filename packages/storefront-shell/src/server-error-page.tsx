@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -14,6 +15,7 @@ import { Link } from "@ds/design-system/link";
 import { StatusPage } from "@ds/design-system/status-page";
 
 import { SERVER_ERROR_COPY as COPY } from "./copy/server-error";
+import { pickVariant } from "./pick-variant";
 import { THEME_FOUC_GUARD, THEME_INIT_SCRIPT } from "./theme";
 import { ThemeWatcher } from "./theme-watcher";
 
@@ -25,10 +27,63 @@ import { ThemeWatcher } from "./theme-watcher";
 let retryHadFocus = false;
 
 /**
+ * The variant a pressed retry leaves for the screen that comes if it fails
+ * again, so that the button does not move under the pointer. In the tab's
+ * storage, because the retry of a failed layout loads the document anew; for a
+ * minute, because nothing clears it after such a retry has succeeded.
+ */
+const KEPT_KEY = "ds-server-error-variant";
+const KEPT_MS = 60_000;
+
+function keepVariant(variant: number) {
+  try {
+    sessionStorage.setItem(KEPT_KEY, `${variant} ${Date.now()}`);
+  } catch {
+    // Storage unavailable: the next screen picks its own variant.
+  }
+}
+
+function keptVariant(): number | null {
+  try {
+    const [variant, at] = (sessionStorage.getItem(KEPT_KEY) ?? "").split(" ");
+    return at && Date.now() - Number(at) < KEPT_MS ? Number(variant) : null;
+  } catch {
+    return null;
+  }
+}
+
+function dropKeptVariant() {
+  try {
+    sessionStorage.removeItem(KEPT_KEY);
+  } catch {
+    // Storage unavailable: nothing was kept.
+  }
+}
+
+const subscribeToNothing = () => () => {};
+
+/**
+ * One variant per failure, for as long as its screen stands. A document served
+ * as HTML always says the first one, and React taking it over keeps it: a pick
+ * of its own would differ from the text already on the screen.
+ */
+function useVariant(): number {
+  const servedAsHtml = useSyncExternalStore(
+    subscribeToNothing,
+    () => false,
+    () => true,
+  );
+  const [variant] = useState(() =>
+    servedAsHtml ? 0 : (keptVariant() ?? pickVariant(COPY.variants.length)),
+  );
+  return variant;
+}
+
+/**
  * #1652 — the failed-page state of the platform's one error page (`StatusPage`,
  * canvas `design-source/sign-in-refusal.dc.html`): the heading, the line, the
- * retry and the way home. The error itself is never shown: the
- * server logs its own, a browser one goes to the console.
+ * retry and the way home. The error itself is never shown: the server logs its
+ * own, a browser one goes to the console.
  *
  * An error boundary is a client component and exports no metadata, so the state
  * carries its own tab title and `noindex` (React moves both into `<head>`).
@@ -40,13 +95,19 @@ function ServerErrorState({
   pending: boolean;
   onRetry: () => void;
 }) {
+  const variant = useVariant();
+  const { title, text } = COPY.variants[variant] ?? COPY.variants[0];
   const retry = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const button = retry.current;
     if (retryHadFocus) button?.focus();
+    dropKeptVariant();
     return () => {
       retryHadFocus = button !== null && document.activeElement === button;
-      queueMicrotask(() => (retryHadFocus = false));
+      queueMicrotask(() => {
+        retryHadFocus = false;
+        dropKeptVariant();
+      });
     };
   }, []);
   return (
@@ -54,8 +115,8 @@ function ServerErrorState({
       <title>{COPY.pageTitle}</title>
       <meta name="robots" content="noindex, nofollow" />
       <StatusPage
-        title={COPY.title}
-        text={COPY.text}
+        title={title}
+        text={text}
         actions={
           <>
             <Button
@@ -64,7 +125,10 @@ function ServerErrorState({
               className="w-full lg:w-auto lg:min-w-72"
               loading={pending}
               focusableWhenDisabled
-              onClick={onRetry}
+              onClick={() => {
+                keepVariant(variant);
+                onRetry();
+              }}
             >
               {COPY.retry}
             </Button>

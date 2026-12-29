@@ -1,8 +1,10 @@
 import {
   expectServerErrorPage,
+  pinServerErrorVariant,
   serverErrorHeading,
   serverErrorRetry,
 } from "@ds/e2e/server-error-page";
+import { SERVER_ERROR_COPY } from "@ds/storefront-shell/server-error-copy";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -25,7 +27,13 @@ for (const width of [1280, 390]) {
       await page.setExtraHTTPHeaders(as("e2e-doctor"));
       await expectServerErrorPage(page, PAGE, { shell: true });
 
-      // It fails again: a new copy of the screen, the focus still on the retry.
+      // It fails again: a new copy of the screen in the same words, though a
+      // pick of its own would be the other ones; the focus still on the retry.
+      const words = await serverErrorHeading(page).innerText();
+      const other = SERVER_ERROR_COPY.variants.findIndex(
+        (v) => v.title !== words,
+      );
+      await pinServerErrorVariant(page, other);
       const pressed = await serverErrorRetry(page).elementHandle();
       await pressed!.focus();
       await page.keyboard.press("Enter");
@@ -33,6 +41,7 @@ for (const width of [1280, 390]) {
         .poll(() => pressed!.evaluate((button) => button.isConnected))
         .toBe(false);
       await expect(serverErrorRetry(page)).toBeFocused();
+      await expect(serverErrorHeading(page)).toHaveText(words);
 
       // A slow server: the button shows its work until the answer comes.
       await page.setExtraHTTPHeaders(as("my-events"));
@@ -60,9 +69,17 @@ for (const width of [1280, 390]) {
       const url = `${process.env.E2E_BROKEN_LAYOUT_URL}/documents`;
       await expectServerErrorPage(page, url, { shell: false });
       await expect(page.locator("html")).toHaveAttribute("lang", "ru");
-      const reload = page.waitForRequest((r) => r.isNavigationRequest());
+      // The retry loads the document again; the words stay the same.
+      const words = await serverErrorHeading(page).innerText();
+      const other = SERVER_ERROR_COPY.variants.findIndex(
+        (v) => v.title !== words,
+      );
+      await pinServerErrorVariant(page, other);
+      const reload = page.waitForEvent("load");
       await serverErrorRetry(page).click();
-      expect((await reload).url()).toBe(url);
+      await reload;
+      expect(page.url()).toBe(url);
+      await expect(serverErrorHeading(page)).toHaveText(words);
     });
   });
 }
@@ -79,5 +96,15 @@ for (const [name, path] of [
     await page.goto(path);
     await expect(serverErrorHeading(page)).toBeVisible();
     await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
+  });
+}
+
+for (const [index, variant] of SERVER_ERROR_COPY.variants.entries()) {
+  test(`#1652: the error page can say «${variant.title}»`, async ({ page }) => {
+    await pinServerErrorVariant(page, index);
+    await page.setExtraHTTPHeaders(as("e2e-doctor"));
+    await page.goto(PAGE);
+    await expect(serverErrorHeading(page)).toHaveText(variant.title);
+    await expect(page.getByText(variant.text)).toBeVisible();
   });
 }

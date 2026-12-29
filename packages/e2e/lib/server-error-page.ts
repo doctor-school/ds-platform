@@ -11,9 +11,39 @@ import { MAIN_LANDMARK_RULES } from "./axe-landmarks.js";
 export const serverErrorRetry = (page: Page) =>
   page.getByRole("button", { name: SERVER_ERROR_COPY.retry, exact: true });
 
-/** The page's `h1` — the failed-page heading. */
+/** The page's `h1` — either variant's heading. */
 export const serverErrorHeading = (page: Page) =>
-  page.getByRole("heading", { level: 1, name: SERVER_ERROR_COPY.title });
+  page.getByRole("heading", {
+    level: 1,
+    name: new RegExp(
+      `^(?:${SERVER_ERROR_COPY.variants.map((v) => v.title).join("|")})$`,
+      "u",
+    ),
+  });
+
+/** Makes every failure of the page from now on pick the variant at `index`. */
+export async function pinServerErrorVariant(page: Page, index: number) {
+  const random = (index + 0.5) / SERVER_ERROR_COPY.variants.length;
+  const pin = (value: number) => {
+    Math.random = () => value;
+  };
+  await page.addInitScript(pin, random);
+  await page.evaluate(pin, random);
+}
+
+/** Collects what React reports of a document it could not take over. */
+export function watchHydrationErrors(page: Page): string[] {
+  const seen: string[] = [];
+  const note = (text: string) => {
+    // React's production codes of a hydration mismatch, and its own words.
+    if (/hydrat|did not match|#(?:418|422|423|425)\b/iu.test(text)) {
+      seen.push(text);
+    }
+  };
+  page.on("console", (m) => m.type() === "error" && note(m.text()));
+  page.on("pageerror", (e) => note(e.message));
+  return seen;
+}
 
 /**
  * One address whose render fails on the server: HTTP 500, never indexed, the
@@ -26,6 +56,7 @@ export async function expectServerErrorPage(
   url: string,
   { shell }: { shell: boolean },
 ): Promise<void> {
+  const hydration = watchHydrationErrors(page);
   const response = await page.goto(url);
   expect(response?.status(), `HTTP status of ${url}`).toBe(500);
   await expect(serverErrorHeading(page)).toBeVisible();
@@ -38,9 +69,11 @@ export async function expectServerErrorPage(
   const main = page.getByRole("main");
   await expect(main).toHaveCount(1);
   // The whole of the state: no error text, digest or code beside its words.
-  expect((await main.innerText()).split(/\n+/u)).toEqual([
-    SERVER_ERROR_COPY.title,
-    SERVER_ERROR_COPY.text,
+  const words = (await main.innerText()).split(/\n+/u);
+  const variant = SERVER_ERROR_COPY.variants.find((v) => v.title === words[0]);
+  expect(words).toEqual([
+    variant?.title,
+    variant?.text,
     SERVER_ERROR_COPY.retry,
     SERVER_ERROR_COPY.home,
   ]);
@@ -62,4 +95,5 @@ export async function expectServerErrorPage(
     .exclude('[data-testid="footer-giant"]')
     .analyze();
   expect(axe.violations).toEqual([]);
+  expect(hydration).toEqual([]);
 }

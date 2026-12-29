@@ -3,9 +3,10 @@
 // screenshot a public note names (#4679; design
 // apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md
 // §5.3). The look is the owner-approved canvas design-source/unit-public-shot.dc.html
-// (Stage A 2026-12-11): the shot is the site page as is, the changed block gets a
-// red frame and a red caption pill on its top edge, no scrim, and neutral
-// «Было / Стало» marks only on a before/after pair.
+// (Stage A 2026-12-11): the shot is the site page as is, no scrim, and neutral
+// «Было / Стало» marks only on a before/after pair. The red frame and its caption
+// pill point at a place (owner, 2026-12-29, #4938): they are drawn when the change
+// is a small part of the shot, never around an element that fills it.
 //
 // The overlay is drawn in the page itself with the design-system custom
 // properties the page already carries, so light and dark come from the page's
@@ -15,9 +16,9 @@
 // from the golden template) or a local stand origin; a production host is refused.
 //
 // Usage: pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route>
-//          --target <css> [--target <css>…] --caption <text>
+//          --target <css> [--target <css>…] [--caption <text>]
 //          --at <slot|origin> [--before <slot|origin>]
-//          [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)
+//          [--close-up] [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)
 // A slot needs nothing exported: the gate is read from the stage box over ssh, and
 // `--site admin` signs in as the agent admin (stand-access.mjs). The exported trio
 // STAGE_BASE_DOMAIN, E2E_HTTP_USER, E2E_HTTP_PASS wins over the box. See README.md.
@@ -34,6 +35,7 @@ import {
   basicAuthHeader,
   slotHostnames,
 } from "../staging/slot.mjs";
+import { pngText } from "./png-text.mjs";
 import {
   GATE_COOKIE,
   exportedGate,
@@ -53,6 +55,15 @@ export const SITES = Object.freeze(["academy", "doctor", "admin"]);
 export const MARKS = Object.freeze({ before: "Было", after: "Стало" });
 /** One short line on the frame's top edge; longer text does not fit a 390 shot. */
 export const CAPTION_MAX = 40;
+/** From this share of the shot up, the targets are the shot: no frame, no pill. */
+export const FRAME_MAX_SHARE = 1 / 3;
+/** A page shot grows downwards to this many screens to keep the page's heading in it. */
+const PAGE_MAX_SCREENS = 2;
+/** What stays free around a target, and above a close-up for a sticky site header. */
+const MARGIN = 16;
+const HEADER_ROOM = 120;
+/** Telegram shows a photo at up to 1280 px on its long side. */
+const TELEGRAM_LONG_SIDE = 1280;
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HEALTH_TIMEOUT_MS = 15_000;
 
@@ -74,7 +85,7 @@ export const OVERLAY_TOKENS = Object.freeze([
 
 function usage(message) {
   const err = new Error(
-    `public-shot: ${message}\nusage: pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route> --target <css> [--target <css>…] --caption <text> --at <slot|origin> [--before <slot|origin>] [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)`,
+    `public-shot: ${message}\nusage: pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route> --target <css> [--target <css>…] [--caption <text>] --at <slot|origin> [--before <slot|origin>] [--close-up] [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)`,
   );
   err.exitCode = 2;
   return err;
@@ -95,6 +106,7 @@ export function parseArgs(argv) {
     caption: null,
     at: null,
     before: null,
+    closeUp: false,
     viewport: "1280",
     theme: "light",
     out: null,
@@ -115,6 +127,7 @@ export function parseArgs(argv) {
     else if (flag === "--caption") o.caption = value().trim();
     else if (flag === "--at") o.at = value();
     else if (flag === "--before") o.before = value();
+    else if (flag === "--close-up") o.closeUp = true;
     else if (flag === "--viewport") o.viewport = value();
     else if (flag === "--theme") o.theme = value();
     else if (flag === "--pr") pr = value();
@@ -131,8 +144,20 @@ export function parseArgs(argv) {
     );
   if (o.targets.length === 0)
     throw usage("--target names the changed element (a CSS selector)");
-  if (!o.caption || [...o.caption].length > CAPTION_MAX)
+  // Optional here: only the rendered page tells whether a frame, and so a pill, is drawn.
+  if (
+    o.caption !== null &&
+    !(o.caption && [...o.caption].length <= CAPTION_MAX)
+  )
     throw usage(`--caption takes the pill text, 1–${CAPTION_MAX} characters`);
+  if (o.closeUp && o.caption !== null)
+    throw usage(
+      "--close-up draws no frame and no pill, so it takes no --caption",
+    );
+  if (o.closeUp && o.before)
+    throw usage(
+      "--before belongs to a page shot: a pair has no other picture that shows the place",
+    );
   if (!o.at)
     throw usage("--at takes the stand of the change: a slot or an origin");
   if (!Object.hasOwn(VIEWPORTS, o.viewport))
@@ -220,9 +245,59 @@ const px = (n) => `${Math.round(n * 100) / 100}px`;
 const OUT = "var(--space-2) - var(--border-width-4)";
 
 /**
+ * The share of the shot (0–1) that the target rectangles cover: only what the
+ * viewport shows counts, and overlapping targets count once.
+ */
+export function coveredShare(rects, { width, height }) {
+  const clamp = (n, max) => Math.min(Math.max(n, 0), max);
+  const boxes = rects.map((r) => ({
+    x1: clamp(r.left, width),
+    x2: clamp(r.left + r.width, width),
+    y1: clamp(r.top, height),
+    y2: clamp(r.top + r.height, height),
+  }));
+  const xs = [...new Set(boxes.flatMap((b) => [b.x1, b.x2]))].sort(
+    (a, b) => a - b,
+  );
+  let area = 0;
+  for (let i = 1; i < xs.length; i += 1) {
+    // The union of the boxes that span this vertical strip.
+    const spans = boxes
+      .filter((b) => b.x1 <= xs[i - 1] && b.x2 >= xs[i])
+      .sort((a, b) => a.y1 - b.y1);
+    let end = 0;
+    let filled = 0;
+    for (const s of spans) {
+      filled += Math.max(0, s.y2 - Math.max(s.y1, end));
+      end = Math.max(end, s.y2);
+    }
+    area += filled * (xs[i] - xs[i - 1]);
+  }
+  return area / (width * height);
+}
+
+/** Device pixels per pixel that keep a close-up sharp in Telegram. */
+export function closeUpScale({ width, height }) {
+  const scale = Math.ceil(TELEGRAM_LONG_SIDE / Math.max(width, height));
+  return Math.min(Math.max(scale, 2), 4);
+}
+
+/** The box around all targets, in viewport pixels. */
+function unionBox(rects) {
+  const left = Math.min(...rects.map((r) => r.left));
+  const top = Math.min(...rects.map((r) => r.top));
+  return {
+    left,
+    top,
+    right: Math.max(...rects.map((r) => r.left + r.width)),
+    bottom: Math.max(...rects.map((r) => r.top + r.height)),
+  };
+}
+
+/**
  * The overlay for one shot, as positioned elements with token-only styles.
- * `rects` are viewport rectangles of the target elements; the before shot passes
- * none and no caption. The pill sits on the first frame's top edge, the mark in
+ * `rects` are viewport rectangles of the target elements to frame; the before shot
+ * and a shot its targets fill pass none and no caption. The pill sits on the first frame's top edge, the mark in
  * the bottom-right corner of the viewport.
  */
 export function overlayModel({ rects, caption, mark }) {
@@ -409,11 +484,70 @@ function assertOnStand(page, stand, path) {
     );
 }
 
-async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
+/**
+ * Frame a page shot: the page from its top, grown downwards until the targets are in
+ * it, so one picture shows the page's own heading and the new part. Targets too far
+ * down for {@link PAGE_MAX_SCREENS} screens are scrolled to instead. A page whose
+ * layout follows the window height is measured again after each step.
+ */
+async function framePage(page, view, measure) {
+  let m = await measure(null);
+  let { height } = view;
+  for (let i = 0; i < 3; i += 1) {
+    if (!m.rects.length) return { m, height };
+    const need = Math.ceil(unionBox(m.rects).bottom + m.scrollY + MARGIN);
+    if (need <= height) return { m, height };
+    if (need > view.height * PAGE_MAX_SCREENS) break;
+    height = need;
+    await page.setViewportSize({ width: view.width, height });
+    m = await measure(0);
+  }
+  if (height !== view.height) {
+    await page.setViewportSize(view);
+    m = await measure(null);
+  }
+  return { m, height: view.height };
+}
+
+/** Frame a close-up: the targets whole, in the middle of the window, and their clip. */
+async function frameCloseUp(page, view, measure) {
+  let m = await measure(null);
+  let box = unionBox(m.rects);
+  const tall = box.bottom - box.top;
+  const height = Math.max(view.height, Math.ceil(tall + 2 * HEADER_ROOM));
+  const tooTall = () =>
+    new Error(
+      `public-shot: the target is ${Math.round(tall)} px tall, too tall for one close-up — name a smaller element`,
+    );
+  if (height > view.height * PAGE_MAX_SCREENS) throw tooTall();
+  if (height !== view.height) {
+    await page.setViewportSize({ width: view.width, height });
+    m = await measure(0);
+    box = unionBox(m.rects);
+  }
+  const middle = (box.top + box.bottom) / 2 + m.scrollY;
+  m = await measure(Math.max(0, Math.round(middle - height / 2)));
+  box = unionBox(m.rects);
+  if (box.top < 0 || box.bottom > height) throw tooTall();
+  const x = Math.max(0, Math.floor(box.left - MARGIN));
+  const y = Math.max(0, Math.floor(box.top - MARGIN));
+  const clip = {
+    x,
+    y,
+    width: Math.min(view.width, Math.ceil(box.right + MARGIN)) - x,
+    height: Math.min(height, Math.ceil(box.bottom + MARGIN)) - y,
+  };
+  return { m, height, clip };
+}
+
+async function render(browser, stand, o, how) {
+  const { highlight, mark, scrollY, signIn, scale = 2 } = how;
+  const base = VIEWPORTS[o.viewport];
+  const view = { width: base.width, height: how.height ?? base.height };
   const context = await browser.newContext({
     baseURL: stand.origin,
-    viewport: VIEWPORTS[o.viewport],
-    deviceScaleFactor: 2,
+    viewport: view,
+    deviceScaleFactor: scale,
     colorScheme: o.theme,
     reducedMotion: "reduce",
     // The readers' locale and clock, not those of the machine that takes the shot.
@@ -447,18 +581,39 @@ async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
       throw new Error(
         `public-shot: ${stand.label}${o.path} does not define the design-system tokens ${ready.missingTokens.join(", ")}`,
       );
-    const m = await page.evaluate(measureInPage, {
-      op: "measure",
-      targets: highlight ? o.targets : [],
-      scrollY,
-    });
-    if (highlight && m.missing.length)
+    const measure = async (y) => {
+      const m = await page.evaluate(measureInPage, {
+        op: "measure",
+        targets: highlight ? o.targets : [],
+        scrollY: y,
+      });
+      if (highlight && m.missing.length)
+        throw new Error(
+          `public-shot: --target ${m.missing.join(", ")} matches no visible element on ${stand.label}${o.path}`,
+        );
+      return m;
+    };
+    const { m, height, clip } = !highlight
+      ? { m: await measure(scrollY), height: view.height }
+      : o.closeUp
+        ? await frameCloseUp(page, view, measure)
+        : await framePage(page, view, measure);
+    // The scale belongs to the context, and the element's size is known only now.
+    if (clip && closeUpScale(clip) !== scale && !how.scale)
+      return await render(browser, stand, o, {
+        ...how,
+        scale: closeUpScale(clip),
+      });
+    const share = coveredShare(m.rects, { width: view.width, height });
+    const framed = highlight && !o.closeUp && share < FRAME_MAX_SHARE;
+    const percent = `${(share * 100).toFixed(1)}%`;
+    if (framed && !o.caption)
       throw new Error(
-        `public-shot: --target ${m.missing.join(", ")} matches no visible element on ${stand.label}${o.path}`,
+        `public-shot: the target covers ${percent} of the shot, so the red frame is drawn and its pill needs --caption`,
       );
     const model = overlayModel({
-      rects: highlight ? m.rects : [],
-      caption: highlight ? o.caption : null,
+      rects: framed ? m.rects : [],
+      caption: framed ? o.caption : null,
       mark,
     });
     const drawn = await page.evaluate(drawInPage, { op: "draw", model });
@@ -471,8 +626,30 @@ async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
       type: "png",
       fullPage: false,
       animations: "disabled",
+      ...(clip ? { clip } : {}),
     });
-    return { png, scrollY: m.scrollY };
+    if (clip)
+      return {
+        png,
+        made: "close-up",
+        why: [
+          `close-up of the element, ${clip.width * scale} × ${clip.height * scale} px, no red frame: it answers «what is it»; the picture before it shows the page`,
+        ],
+      };
+    const frame = framed
+      ? `red frame drawn: the target covers ${percent} of the shot, under a third, so the frame points at the place`
+      : `no red frame: the target covers ${percent} of the shot, a third or more, so it is the shot itself${o.caption ? " (--caption is not used)" : ""}`;
+    const place =
+      m.scrollY === 0
+        ? `the page from its top, ${view.width} × ${height}, so the picture shows where the new part is`
+        : `the target lies too far down the page, so it was scrolled to and the page's heading is not in the picture`;
+    return {
+      png,
+      height,
+      scrollY: m.scrollY,
+      made: !highlight ? "before" : framed ? "page framed" : "page unframed",
+      why: [place, frame],
+    };
   } finally {
     await context.close();
   }
@@ -505,6 +682,7 @@ export async function publicShot(o, effects) {
   }
   const browser = await launch();
   let shots;
+  let why;
   try {
     const a = await render(browser, after, o, {
       highlight: true,
@@ -517,24 +695,27 @@ export async function publicShot(o, effects) {
           highlight: false,
           mark: MARKS.before,
           scrollY: a.scrollY,
+          height: a.height,
           signIn,
         })
       : null;
-    shots = [[names.after, a.png], ...(b ? [[names.before, b.png]] : [])];
+    why = a.why;
+    shots = [[names.after, a], ...(b ? [[names.before, b]] : [])];
   } finally {
     await browser.close();
   }
   await effects.mkdir(o.out, { recursive: true });
   const files = [];
-  for (const [name, png] of shots) {
+  for (const [name, { png, made }] of shots) {
     const file = join(o.out, name).replace(/\\/g, "/");
-    await effects.writeFile(file, png);
+    await effects.writeFile(file, pngText(png, "public-shot", made));
     files.push(file);
   }
   for (const [key, sha] of Object.entries(served))
     log(
       `[public-shot] ${key}: ${key === "after" ? after.label : before.label} serves ${sha.slice(0, 12)}`,
     );
+  for (const line of why) log(`[public-shot] ${line}`);
   for (const f of files) log(`[public-shot] wrote ${f}`);
   return { files, served };
 }

@@ -39,7 +39,7 @@ name: Deploy prod
 #               reason naming the failed probe, and posts the owner a Mattermost
 #               notice; a range carrying a migration, a lost outcome or a phase it
 #               cannot place notifies instead. A pre-swap failure runs nothing.
-#   public-post — #4680: after a green bake, the public release post through
+#   public-post — #4680: after a green bake, the public release posts through
 #               `release-public-post.yml` (Telegram channel + forward into the team
 #               chat; kill switch `PUBLIC_POSTS_ENABLED`). A release the bake rolls
 #               back is never announced; the called workflow ends green whatever

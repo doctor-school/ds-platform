@@ -81,6 +81,7 @@ describe("public-note readFileAtRef() (#4679)", () => {
  */
 const NOTE = [
   "Сайт: Академия",
+  "Заголовок: Ближайший вебинар — на главной",
   "Теперь вы видите ближайший вебинар на главной. Он открывается одним нажатием.",
   "public-shot: public-home-webinar-after.png public-home-webinar-before.png",
 ].join("\n");
@@ -137,11 +138,13 @@ describe("public-note parsePublicNote() (#4679)", () => {
     );
   });
 
-  it("the three-part shape → note with site, text and ordered shots", () => {
+  it("the four-part shape → note with site, headline, copy and ordered shots", () => {
     const parsed = parsePublicNote(body(NOTE));
     expect(parsed).toMatchObject({
       kind: "note",
       site: "Академия",
+      headline: "Ближайший вебинар — на главной",
+      copy: "Теперь вы видите ближайший вебинар на главной. Он открывается одним нажатием.",
       shots: [
         "public-home-webinar-after.png",
         "public-home-webinar-before.png",
@@ -174,9 +177,44 @@ describe("public-note parsePublicNote() (#4679)", () => {
     expect(parsed.reason).toContain("Сайт:");
   });
 
+  const HEADLINE = "Заголовок: Ближайший вебинар — на главной";
+
+  it.each([
+    ["missing", NOTE.replace(`${HEADLINE}\n`, "")],
+    ["empty", NOTE.replace(HEADLINE, "Заголовок:")],
+    ["a placeholder", NOTE.replace(HEADLINE, "Заголовок: <что изменилось>")],
+    ["after the text", NOTE.replace(/(Заголовок.*)\n(Теперь.*)/, "$2\n$1")],
+  ])("4938 invalid: headline %s → the reason shows the form", (_name, note) => {
+    const parsed = parsePublicNote(body(note));
+    expect(parsed).toMatchObject({ kind: "invalid" });
+    expect(parsed.reason).toContain("`Заголовок: <");
+  });
+
+  it("4938 invalid: two headlines, or one over 80 characters", () => {
+    expect(
+      parsePublicNote(body(NOTE.replace(HEADLINE, `${HEADLINE}\n${HEADLINE}`)))
+        .reason,
+    ).toContain("each appear once");
+    const long = (n: number) =>
+      parsePublicNote(
+        body(NOTE.replace(HEADLINE, `Заголовок: ${"я".repeat(n)}`)),
+      );
+    expect(long(80).kind).toBe("note");
+    expect(long(81).reason).toContain("80");
+  });
+
+  it.each([
+    ["Обновление платформы", HEADLINE, "Заголовок: Обновление платформы"],
+    ["Витрина врача", "на главной.", "на витрине врача."],
+  ])("4938 invalid: «%s» in the headline or the text", (name, from, to) => {
+    const parsed = parsePublicNote(body(NOTE.replace(from, to)));
+    expect(parsed).toMatchObject({ kind: "invalid" });
+    expect(parsed.reason).toContain(`«${name}»`);
+  });
+
   it("invalid: no public-shot line", () => {
     const parsed = parsePublicNote(
-      body(NOTE.split("\n").slice(0, 2).join("\n")),
+      body(NOTE.split("\n").slice(0, 3).join("\n")),
     );
     expect(parsed).toMatchObject({ kind: "invalid" });
     expect(parsed.reason).toContain("public-shot:");
@@ -195,6 +233,38 @@ describe("public-note parsePublicNote() (#4679)", () => {
       body(NOTE.replace("public-home-webinar-before.png", "screenshot.png")),
     );
     expect(parsed).toMatchObject({ kind: "invalid" });
+  });
+
+  const shots = (names: string) =>
+    parsePublicNote(
+      body(NOTE.replace(/^public-shot:.*$/m, `public-shot: ${names}`)),
+    );
+
+  it("4938: one to three after shots, kept in the note's order", () => {
+    const names = ["public-vote-after.png", "public-results-after.png"];
+    expect(shots(names.join(" "))).toMatchObject({
+      kind: "note",
+      shots: names,
+    });
+    expect(shots(`${names.join(" ")} public-archive-after.png`).kind).toBe(
+      "note",
+    );
+  });
+
+  it.each([
+    [
+      "four after shots",
+      "public-a-after.png public-b-after.png public-c-after.png public-d-after.png",
+    ],
+    [
+      "a before shot beside two after shots",
+      "public-a-after.png public-b-after.png public-a-before.png",
+    ],
+    ["the same shot twice", "public-a-after.png public-a-after.png"],
+  ])("4938 invalid: %s", (_name, names) => {
+    const parsed = shots(names);
+    expect(parsed).toMatchObject({ kind: "invalid" });
+    expect(parsed.reason).toContain("one to three -after.png");
   });
 
   it("invalid: no -after shot", () => {
@@ -256,6 +326,24 @@ describe("public-note digest (#4679)", () => {
     );
     expect(result).toMatchObject({ kind: "note" });
     expect(result.digest).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("4938: the digest binds every one of several after shots", () => {
+    const two = body(
+      NOTE.replace(
+        /^public-shot:.*$/m,
+        "public-shot: public-vote-after.png public-results-after.png",
+      ),
+    );
+    const digest = (second: string) =>
+      computePublicNoteDigest({
+        body: two,
+        prNumber: 42,
+        readShot: (path: string) =>
+          Buffer.from(path.includes("results") ? second : "vote"),
+      });
+    expect(digest("a").kind).toBe("note");
+    expect(digest("a").digest).not.toBe(digest("b").digest);
   });
 
   it("computePublicNoteDigest: a missing shot → missing-shot, never a digest", () => {

@@ -1452,7 +1452,7 @@ shell, no interpolation — so a `$(...)`/backtick in a note cannot execute.
   (`git cherry` non-zero) → log + **skip green** — never a fabricated all-history
   range, never a broken deploy.
 
-**The public release post (#4680)** reuses this range (`releasedPrNumbers`) for its
+**The public release posts (#4680)**, one per public note, reuse this range (`releasedPrNumbers`) for its
 own channel: `deploy-prod.yml` job `public-post` → `release-public-post.yml` →
 `tools/public-notes/release-post.mjs`. Commands, kill switch and re-posting:
 [`tools/public-notes/README.md`](../public-notes/README.md).

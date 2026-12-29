@@ -22,7 +22,7 @@
  *     (`none` is the sanctioned value there)
  *
  * Before that, on every PR: the `## Public note (RU)` section (#4679) is absent
- * (= `none`), `none`, `none — <reason>`, or the three-part shape with every named
+ * (= `none`), `none`, `none — <reason>`, or the four-part shape with every named
  * shot in the PR — else FAIL (`checkPublicNote`). A PR that changes a file a
  * storefront user sees or receives (`isStorefrontVisiblePath`, #4802) owes the
  * full note or `none — <reason>`: absent, a bare `none` or an empty reason FAILs.
@@ -120,7 +120,7 @@ function isUserFacing(labels: GhLabel[]): boolean {
 /**
  * `## Public note (RU)` (§5.1): absent passes as `none` (PRs opened before the
  * template carried the section); present, it is `none`, `none — <reason>` or the
- * three-part shape,
+ * four-part shape (`Сайт:`, `Заголовок:`, the text, `public-shot:`),
  * and every named shot is added or modified by this PR under
  * `.github/ui-evidence/<PR>/` — that directory is written only by its own PR,
  * so the PR's file list at its head is where the shot exists. Without a note, a
@@ -151,7 +151,7 @@ async function checkPublicNote(pr: GhPR): Promise<void> {
     if (visible.length)
       fail(
         `PR #${pr.number} changes what storefront users see or receive (${visible.slice(0, 3).join(", ")}${visible.length > 3 ? ` and ${visible.length - 3} more` : ""}): ` +
-          "in `## Public note (RU)` write the full note for them (`Сайт:`, 1–3 sentences, `public-shot:`) or " +
+          "in `## Public note (RU)` write the full note for them (`Сайт:`, `Заголовок:`, 1–3 sentences, `public-shot:`) or " +
           "`none — <why users will not notice this or need not be told>`.",
       );
     info(

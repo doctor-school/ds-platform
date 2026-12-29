@@ -31,7 +31,9 @@ export function stageStaff(
   const missing = STAGE_VARS.filter((name) => !env[name]);
   if (missing.length === STAGE_VARS.length) return undefined;
   if (missing.length > 0)
-    throw new Error(`the stage agent admin is set in part: ${missing.join(", ")}`);
+    throw new Error(
+      `the stage agent admin is set in part: ${missing.join(", ")}`,
+    );
   const [email, password, totpSecret] = STAGE_VARS.map((name) => env[name]!);
   return { email: email!, password: password!, totpSecret: totpSecret! };
 }

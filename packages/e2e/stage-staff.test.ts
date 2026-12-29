@@ -50,9 +50,7 @@ it("a local stand has no stage staff, a partly set one is named", () => {
   expect(stageStaff({})).toBeUndefined();
   expect(() =>
     stageStaff({ E2E_STAGE_ADMIN_EMAIL: "agent@example.test" }),
-  ).toThrow(
-    /DS_STAGE_AGENT_ADMIN_PASSWORD, DS_STAGE_AGENT_ADMIN_TOTP_SECRET/,
-  );
+  ).toThrow(/DS_STAGE_AGENT_ADMIN_PASSWORD, DS_STAGE_AGENT_ADMIN_TOTP_SECRET/);
 });
 
 it("#4950: a slot signs the staff account in once for the worker, again only after its session ended", async () => {

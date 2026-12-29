@@ -350,6 +350,7 @@ function liveBody(cookie) {
  * with a retry while the live block and «Мои события» keep rendering.
  */
 let feedFailing = false;
+let coursePathFailing = false;
 let monthFailing = false;
 /**
  * 017 EARS-9 (#1485, #4411) — the same control may also empty the reads the
@@ -795,6 +796,21 @@ const server = createServer((request, response) => {
     return undefined;
   }
 
+  // Test-only control: fail the course path read, the server's and «Повторить»'s.
+  if (url.pathname === "/__e2e/course-path" && request.method === "POST") {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      try {
+        coursePathFailing = JSON.parse(body || "{}").failing === true;
+      } catch {
+        coursePathFailing = false;
+      }
+      json(response, 200, { failing: coursePathFailing });
+    });
+    return undefined;
+  }
+
   // Test-only control: fail the month read so the month view states its cause.
   if (url.pathname === "/__e2e/month" && request.method === "POST") {
     let body = "";
@@ -1168,6 +1184,8 @@ const server = createServer((request, response) => {
   // 024 EARS-13 — the path read of the feed fixture's course, so its card leads
   // to a rendered course page; its document follows the `schoolsCase` control.
   if (url.pathname === "/v1/learning/courses/ortobiologiya-osnovy/path") {
+    // 024 EARS-14 — a read that fails (`POST /__e2e/course-path`).
+    if (coursePathFailing) return json(response, 503, { status: 503 });
     return json(
       response,
       200,

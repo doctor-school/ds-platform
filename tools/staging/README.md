@@ -737,7 +737,9 @@ environment:
 
 The runner forwards the staff keys only to the admin leg, and the admin's keys alone
 (never the committee member's) to a tier marked `staffAdmin` — `live/doctor/learning`,
-whose interactive-series journey (#4517) and lesson-video journey (#4582) author their courses as the stage agent admin. The specs disable
+whose journeys author their courses and change their rules as the stage agent admin, which
+holds `learning_rules_editor` for that (#4950). `openRulesEditor` of `@ds/e2e/admin-events`
+signs it in once per worker: the account has one code per 30 seconds. The specs disable
 trace, screenshot and video capture. The runner sets
 `PLAYWRIGHT_NO_COPY_PROMPT=1` to keep the MFA form out of Playwright's error-time
 accessibility snapshot.

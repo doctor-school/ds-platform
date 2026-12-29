@@ -1,11 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
-import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
+import { openRulesEditor } from "@ds/e2e/admin-events";
 import { provisionConfirmedAccount, signInPageThroughHost } from "@ds/e2e/host-sign-in";
-import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { expectPhoneKeyboardReach } from "@ds/e2e/keyboard-walk";
 import { requireLiveStandEnv } from "./support/live-stand-env";
 
 /**
@@ -99,6 +99,7 @@ async function state(page: Page, name: string) {
     await page.setViewportSize(size);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await axeClean(page);
+    if (size === PHONE) await expectPhoneKeyboardReach(page, name);
     await shoot(page, `${name}-${tag}`);
   }
 }
@@ -267,17 +268,7 @@ test.describe("024 — the feedback on a partner's material", () => {
     await context.close();
 
     // EARS-28 — the staff find it once in the lesson's feedback, newest first, without the doctor.
-    const staff = await browser.newContext({
-      baseURL: ADMIN_ORIGIN,
-      viewport: DESKTOP,
-      httpCredentials: standHttpCredentials(),
-    });
-    const admin = await staff.newPage();
-    await signInAsAdmin(admin, {
-      email: process.env.E2E_STAGE_ADMIN_EMAIL ?? "",
-      password: process.env.DS_STAGE_AGENT_ADMIN_PASSWORD ?? "",
-      totpSecret: process.env.DS_STAGE_AGENT_ADMIN_TOTP_SECRET ?? "",
-    });
+    const { page: admin } = await openRulesEditor(browser);
     await admin.goto(`/learning/lessons/${lessonId}`);
     const feedback = admin.getByTestId("lesson-feedback");
     const items = feedback.getByTestId("lesson-feedback-item");
@@ -287,6 +278,6 @@ test.describe("024 — the feedback on a partner's material", () => {
     await expect(item).toContainText(step.title);
     await expect(feedback).not.toContainText(eleventh);
     await expect(feedback).not.toContainText(doctor.email);
-    await staff.close();
+    await admin.context().close();
   });
 });

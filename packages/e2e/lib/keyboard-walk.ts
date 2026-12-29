@@ -60,18 +60,38 @@ function prepare(selector: string): string[] {
     },
   );
 
-  /** What a reader can see of the control: itself, its label and what stands beside a hidden input. */
+  /**
+   * What a reader can see of the control: itself, its label and what stands
+   * beside a hidden input, each with its `::before` / `::after` (a card's title
+   * link draws its ring around the whole card on `::after`).
+   */
   const drawn = (el: HTMLElement) => {
     const label = el.closest("label");
-    return [el, label, ...(label?.querySelectorAll("*") ?? []), el.nextElementSibling]
+    return [
+      el,
+      label,
+      ...(label?.querySelectorAll("*") ?? []),
+      el.nextElementSibling,
+    ]
       .filter((node): node is Element => node !== null)
-      .map((node) => {
-        const s = getComputedStyle(node);
+      .flatMap((node) => [
+        getComputedStyle(node),
+        getComputedStyle(node, "::before"),
+        getComputedStyle(node, "::after"),
+      ])
+      .map((s) => {
         const outline =
           s.outlineStyle === "none" || parseFloat(s.outlineWidth) === 0
             ? ""
             : `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`;
-        return [outline, s.boxShadow, s.borderColor, s.borderWidth, s.backgroundColor, s.textDecorationLine].join("|");
+        return [
+          outline,
+          s.boxShadow,
+          s.borderColor,
+          s.borderWidth,
+          s.backgroundColor,
+          s.textDecorationLine,
+        ].join("|");
       })
       .join("\n");
   };
@@ -82,7 +102,8 @@ function prepare(selector: string): string[] {
     "*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }";
   document.head.append(still);
   const before = document.activeElement;
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  if (document.activeElement instanceof HTMLElement)
+    document.activeElement.blur();
   const atRest = controls.map(drawn);
 
   // The next Tab starts from the top of the page (of the dialog, whose focus is held inside).
@@ -200,5 +221,8 @@ export async function expectPhoneKeyboardReach(
     if (!stop.marked) return [`${control}: focused without a visible mark`];
     return [];
   });
-  expect(faults, `${name}: the controls of the page, by the Tab key alone`).toEqual([]);
+  expect(
+    faults,
+    `${name}: the controls of the page, by the Tab key alone`,
+  ).toEqual([]);
 }

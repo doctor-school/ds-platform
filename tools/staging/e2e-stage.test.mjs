@@ -2312,6 +2312,31 @@ describe("golden live env (#3191) — derived from the dataset every slot is clo
     );
   });
 
+  it("runs the staff journeys of the course as the stage agent admin, never with the IdP service token (#4950)", () => {
+    const leg = LIVE_TIERS.find((t) => t.name === "live/doctor/learning");
+    assert.equal(leg.staffAdmin, true);
+    for (const name of [
+      "question-formats",
+      "entry-test",
+      "test-out",
+      "rule-change",
+      "required-events",
+    ]) {
+      const spec = leg.gated.find(
+        (g) => g.file === `e2e/learning-${name}-live.spec.ts`,
+      );
+      assert.equal(spec.slotReason, undefined, name);
+      for (const variable of [
+        "E2E_STAGE_ADMIN_EMAIL",
+        "DS_STAGE_AGENT_ADMIN_PASSWORD",
+        "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
+      ])
+        assert.ok(spec.requires.includes(variable), `${name}: ${variable}`);
+    }
+    for (const g of leg.gated)
+      assert.ok(!g.requires.includes("IDP_SERVICE_TOKEN"), g.file);
+  });
+
   it("hands the doctor learning leg the golden course (#4059)", () => {
     const ids = repoFile("packages/db/src/seed/golden/ids.ts");
     assert.ok(ids.includes(`slug: "${GOLDEN_LEARNING_COURSE_SLUG}"`));

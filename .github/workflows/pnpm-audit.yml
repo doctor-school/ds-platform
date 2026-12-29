@@ -32,6 +32,3 @@ jobs:
           status=0
           pnpm audit --json > "$RUNNER_TEMP/audit.json" 2>/dev/null || status=$?
           node tools/ci/pnpm-audit.mjs "$status" < "$RUNNER_TEMP/audit.json" >> "$GITHUB_STEP_SUMMARY"
-      - name: List locked components for release review
-        if: "!cancelled()"
-        run: node tools/ci/component-review.mjs >> "$GITHUB_STEP_SUMMARY"

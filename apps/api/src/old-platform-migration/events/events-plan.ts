@@ -805,8 +805,14 @@ function planProjectLinks(
     })();
     return { system, eventId, entry: projectId, outcome };
   });
+  const inSource = new Set([...eventOf.values()].map((t) => t.held?.id));
   for (const l of state.projectLinks)
-    if (l.active && l.made && !named.has(pair(l.eventId, l.projectId)))
+    if (
+      inSource.has(l.eventId) &&
+      l.active &&
+      l.made &&
+      !named.has(pair(l.eventId, l.projectId))
+    )
       noLongerNamed.push({ target: "event_projects", link: l.id });
   return { made, uses };
 }

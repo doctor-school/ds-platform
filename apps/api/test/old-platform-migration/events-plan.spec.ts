@@ -1156,6 +1156,24 @@ describe("#4612 a later run", () => {
     expect(report).toMatchObject({ kept: [], writes: { eventsChanged: 0 } });
   });
 
+  it("#4612: a project that no longer lists the event is named; a link of an event raw does not hold is not", () => {
+    const link = (key: string, eventId: string) => ({
+      id: key,
+      eventId,
+      projectId: "p",
+      active: true,
+      made: true,
+      edited: new Set<string>(),
+    });
+    const { report } = again(
+      {},
+      ran({ projectLinks: [link("pl", "e"), link("other", "elsewhere")] }),
+    );
+    expect(report.noLongerNamed).toEqual([
+      { target: "event_projects", link: "pl" },
+    ]);
+  });
+
   it("#4612: a carried repeat stays one when Bubble renames the event it repeats", () => {
     const { plan, report } = run(
       {

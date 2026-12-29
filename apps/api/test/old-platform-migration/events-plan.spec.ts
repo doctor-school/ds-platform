@@ -28,6 +28,7 @@ import {
   organisation,
   project,
   RUTUBE,
+  RUTUBE_VIDEO,
   START_AT,
   tables,
   YOUTUBE,
@@ -78,7 +79,7 @@ describe("#4612 the values of an old event", () => {
     [`https://rutube.ru/video/${HEX}/`, { provider: "rutube", embedRef: HEX }],
     [
       `https://rutube.ru/video/private/${HEX}/?p=k`,
-      { refused: "private-link" },
+      { refused: "private-link", provider: "rutube", embedRef: HEX },
     ],
     ["Название записи", { refused: "not-a-link" }],
     [`https://example.test/${HEX}`, { refused: "not-a-link" }],
@@ -189,7 +190,7 @@ describe("#4612 the values of an old event", () => {
         ],
       },
       {},
-      tables({ a: [3600, true, `rutube ${HEX}`] }),
+      tables({ a: [3600, true, RUTUBE_VIDEO] }),
     );
     expect(plan.events).toHaveLength(3);
     for (const t of plan.events) {
@@ -382,7 +383,7 @@ describe("#4612 the archive", () => {
     const { plan, made, report } = one(
       video,
       {},
-      tables({ a: [3600, true, `rutube ${HEX}`] }),
+      tables({ a: [3600, true, RUTUBE_VIDEO] }),
     );
     expect(plan.recordings[0]!.values).toMatchObject({
       status: "draft",
@@ -392,10 +393,14 @@ describe("#4612 the archive", () => {
     expect(report.bySource.hidden["recording-not-checked"]).toEqual([id("a")]);
   });
 
-  it("#4612: the run refuses while the table does not say which videos it measured", () => {
-    expect(() => one(video, {}, tables({ a: [3600, true, null] }))).toThrow(
-      /old-recording-refs\.csv/,
-    );
+  it("#4612: the length of a video with a key is taken only when it is the measured one", () => {
+    const link = `https://rutube.ru/video/private/${HEX}/?p=k`;
+    const cells = { report_videos: link, duration: "" };
+    const lengths = (video?: string) =>
+      one(cells, {}, tables({ a: [3600, true, video] })).made.values
+        .durationMin;
+    expect(lengths(RUTUBE_VIDEO)).toBe(60);
+    expect(lengths()).toBe(90);
   });
 
   it("#4612: a recording was first public at the end of its event", () => {
@@ -420,7 +425,7 @@ describe("#4612 the archive", () => {
         ],
       },
       {},
-      tables({ a: [3600, true, `rutube ${HEX}`], b: [3600, true] }),
+      tables({ a: [3600, true, RUTUBE_VIDEO], b: [3600, true] }),
     );
     expect(plan.recordings.map((r) => r.values.provider)).toEqual([
       "rutube",
@@ -452,6 +457,7 @@ describe("#4612 kinds and formats", () => {
     ["Онлайн", "", "vebinar", "online", [], 0],
     ["Офлайн", "Конгресс", "kongress", "offline", [], 0],
     ["Офлайн", "Клуб", "vstrecha-kluba", "offline", [], 0],
+    ["Онлайн", "Клубы", "vstrecha-kluba", "online", [], 0],
     [
       "Офлайн",
       "Практическая школа",
@@ -722,7 +728,7 @@ describe("#4612 the partners and associations of an event", () => {
       listedByEvents: 4,
       listedByProjects: 0,
       removedFromEvents: [id("l5")],
-      removedFromProjects: 1,
+      removedFromProjects: [id("l7")],
       namingNothing: [id("l6")],
     });
     // The crosswalk row of the shared one is the link of the event it names.

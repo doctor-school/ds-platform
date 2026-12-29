@@ -131,8 +131,8 @@ export interface EventsReport {
     readonly listedByProjects: number;
     /** They name an event that does not list them. */
     readonly removedFromEvents: readonly string[];
-    /** They name a project and stand in no list: the report of the projects import names them. */
-    readonly removedFromProjects: number;
+    /** They name a project that does not list them. */
+    readonly removedFromProjects: readonly string[];
     /** They name neither an event nor a project. */
     readonly namingNothing: readonly string[];
   };
@@ -347,7 +347,10 @@ export function eventsReport(plan: EventsPlan, dryRun: boolean): EventsReport {
           l.system === "bubble" && inProjects.has(l.id) && !listing.has(l.id),
       ),
       removedFromEvents: removed,
-      removedFromProjects: count(nameless, (l) => l.namesProject),
+      removedFromProjects: nameless
+        .filter((l) => l.namesProject)
+        .map((l) => l.id)
+        .sort(),
       namingNothing: nameless
         .filter((l) => !l.namesProject)
         .map((l) => l.id)

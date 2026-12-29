@@ -2,7 +2,10 @@ import {
   buildEvents,
   type RawEvents,
 } from "../../src/old-platform-migration/events/event-records.js";
-import type { EventTables } from "../../src/old-platform-migration/events/event-tables.js";
+import {
+  videoFingerprint,
+  type EventTables,
+} from "../../src/old-platform-migration/events/event-tables.js";
 import type {
   DsState,
   EventState,
@@ -81,16 +84,16 @@ export const old = (over: Partial<RawEvents> = {}, book: string[] = []) =>
 export const tables = (
   recordings: Record<
     string,
-    [durationSec: number | null, playable: boolean, video?: string | null]
+    [durationSec: number | null, playable: boolean, video?: string]
   > = {},
   starts: Record<string, string> = {},
 ): EventTables => ({
   recordings: new Map(
     Object.entries(recordings).map(
-      ([name, [durationSec, playable, video = `youtube ${YOUTUBE}`]]) => [
-        id(name),
-        { durationSec, playable, video: video ?? undefined },
-      ],
+      ([
+        name,
+        [durationSec, playable, video = videoFingerprint("youtube", YOUTUBE)],
+      ]) => [id(name), { durationSec, playable, video }],
     ),
   ),
   starts: new Map(
@@ -213,3 +216,5 @@ export const ds = (
     ...over.carried,
   },
 });
+
+export const RUTUBE_VIDEO = videoFingerprint("rutube", HEX);

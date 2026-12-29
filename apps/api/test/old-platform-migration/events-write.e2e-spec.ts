@@ -35,6 +35,7 @@ import {
 } from "../../src/old-platform-migration/events/event-records.js";
 import {
   EVENT_TABLES,
+  videoFingerprint,
   type EventTables,
 } from "../../src/old-platform-migration/events/event-tables.js";
 import { OldPlatformEventsModule } from "../../src/old-platform-migration/events/events.module.js";
@@ -53,8 +54,8 @@ import { EventProjectsService } from "../../src/taxonomy/event-projects.service.
 import {
   directualEvent,
   event as eventRow,
-  HEX,
   RUTUBE,
+  RUTUBE_VIDEO,
   YOUTUBE,
 } from "./events-fixtures.js";
 import { dropRawLayer, loadRawLayer } from "./people-fixtures.js";
@@ -260,12 +261,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
       recordings.set(at("a"), {
         durationSec: 5400,
         playable: true,
-        video: `youtube ${YOUTUBE}`,
+        video: videoFingerprint("youtube", YOUTUBE),
       });
       recordings.set(at("b"), {
         durationSec: 5400,
         playable: false,
-        video: `rutube ${HEX}`,
+        video: RUTUBE_VIDEO,
       });
       await decide("specialty", t("Первая"), specialties[0]!.id);
       await decide("specialty", t("Вторая"), null);
@@ -470,7 +471,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       recordings.set(at("b"), {
         durationSec: 5400,
         playable: true,
-        video: `rutube ${HEX}`,
+        video: RUTUBE_VIDEO,
       });
       const r = await run();
       expect(r.writes).toEqual({

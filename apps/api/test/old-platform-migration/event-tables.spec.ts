@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { AttachRecordingRequestSchema } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 
 import {
   readEventTables,
   tableRows,
+  videoFingerprint,
 } from "../../src/old-platform-migration/events/event-tables.js";
 
 const ID = /^\d{13}x\d+$/;
@@ -54,35 +54,22 @@ describe("#4612 the committed tables of the old events", () => {
     expect(readEventTables().starts.size).toBe(52);
   });
 
-  it("#4612: a measured video belongs to one recording of the table and is a reference DS can store", () => {
-    const rows = tableRows("old-recording-refs.csv");
-    const known = new Set(tableRows("old-recordings.csv").map(([id]) => id));
-    expect(new Set(rows.map(([id]) => id)).size).toBe(rows.length);
-    for (const [id, provider, embedRef] of rows) {
-      expect(known).toContain(id);
-      expect(
-        AttachRecordingRequestSchema.safeParse({
-          kind: "edited",
-          provider,
-          embedRef,
-        }).success,
-      ).toBe(true);
-    }
-  });
-
   it("#4612: 978 recordings, each of its own event; 21 do not play, 8 of them are gone", () => {
     const rows = tableRows("old-recordings.csv");
     expect(sha("old-recordings.csv")).toBe(
-      "f9c8609093dcbc1105b16454455213e102f15abef2d0a665a55f365f29592179",
+      "b55c6e36e0b29c026493117c126aeccb0f03fc92faac735bd5ce0ea894f2eb01",
     );
     expect(rows).toHaveLength(978);
-    for (const [id, duration, playable] of rows) {
+    for (const [id, video, duration, playable] of rows) {
       expect(id).toMatch(ID);
+      expect(video).toMatch(/^[0-9a-f]{12}$/);
       // Only a video that is gone has no length.
       expect(duration).toMatch(playable === "yes" ? /^[1-9]\d*$/ : /^\d*$/);
     }
-    expect(countOf(rows.map((r) => r[2]!))).toEqual({ yes: 957, no: 21 });
-    expect(rows.filter((r) => r[1] === "")).toHaveLength(8);
+    expect(countOf(rows.map((r) => r[3]!))).toEqual({ yes: 957, no: 21 });
+    expect(rows.filter((r) => r[2] === "")).toHaveLength(8);
+    // The definition of the fingerprint, as `printf '%s' youtube:abcdefghi_1 | sha256sum` gives it.
+    expect(videoFingerprint("youtube", "abcdefghi_1")).toBe("f471213926bd");
     const { recordings } = readEventTables();
     expect(recordings.size).toBe(978);
     for (const { durationSec } of recordings.values())

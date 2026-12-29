@@ -44,7 +44,11 @@ import {
   type OldEvents,
   type OldKind,
 } from "./event-records.js";
-import type { EventTables, KnownRecording } from "./event-tables.js";
+import {
+  videoFingerprint,
+  type EventTables,
+  type KnownRecording,
+} from "./event-tables.js";
 
 export type ParticipationFormat = "online" | "offline" | "hybrid";
 
@@ -380,17 +384,15 @@ export function oldLength(
 
 /**
  * The line of the table that speaks of the video the event has now. A line that
- * measured another video says nothing of this one. A cell that gives no
- * recording has nothing to publish; there the line gives the length alone.
+ * measured another video says nothing of this one.
  */
 function knownRecording(
   { id, recording }: OldEvent,
   tables: EventTables,
 ): KnownRecording | undefined {
   const line = tables.recordings.get(id);
-  return recording === null ||
-    "refused" in recording ||
-    line?.video === `${recording.provider} ${recording.embedRef}`
+  return recording?.embedRef !== undefined &&
+    line?.video === videoFingerprint(recording.provider, recording.embedRef)
     ? line
     : undefined;
 }
@@ -436,11 +438,6 @@ export function planEvents(
   const touchedEvents = touchedRecords(events, state.carried.events);
   const isTouched = new Set<SourceRecordKey>(touchedEvents);
 
-  const measured = [...tables.recordings.values()];
-  if (measured.length > 0 && measured.every((r) => r.video === undefined))
-    throw new ImportRefusal(
-      "old-recording-refs.csv does not say which videos old-recordings.csv measured",
-    );
   const { outcomes, repeats, repeatOf } = classify(old, events, state);
   const isCarried = (e: OldEvent) => {
     const o = outcomes.get(e);
@@ -1178,7 +1175,8 @@ function planRecording({
     return none(old === null ? null : old.refused);
   }
   const values: RecordingValues = {
-    ...old,
+    provider: old.provider,
+    embedRef: old.embedRef,
     durationSec,
     status: playable === true ? "published" : "draft",
   };

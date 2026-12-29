@@ -8,18 +8,17 @@ Not here: speakers, the programme and its files, photos and posters (PR 3 of #46
 
 ## Files
 
-| File                                  | What                                                                                                                                                                  |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event-records.ts`                    | Which raw columns are read (a missing one refuses the run), and raw rows → cleansed events.                                                                           |
-| `old-event-starts.csv`                | The start of the 52 in-person events outside Moscow time, settled from their programmes. `taken_from`: the stored time was local, was right, or fits neither reading. |
-| `old-recordings.csv`                  | The length of every recording and whether an embedded player plays it.                                                                                                |
-| `old-recording-refs.csv`              | Which video each line of `old-recordings.csv` measured: `event_id,provider,embed_ref`. The run refuses while no line has one.                                         |
-| `event-tables.ts`                     | Reads the three tables. They reach the image as assets of `nest-cli.json`.                                                                                            |
-| `events-plan.ts`                      | Pure: records + tables + the DS state → the rows to make and to change. The result does not depend on the order of the rows.                                          |
-| `events-state.ts`                     | The stored rows, what earlier runs carried, and who wrote what (the audit ledger).                                                                                    |
-| `events.service.ts`                   | `OldPlatformEvents`: the run and its writes, in batches.                                                                                                              |
-| `events-report.ts`                    | `EventsReport`, the one JSON line.                                                                                                                                    |
-| `events.main.ts` / `events.module.ts` | The operator command and its process: the database alone.                                                                                                             |
+| File                                  | What                                                                                                                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `event-records.ts`                    | Which raw columns are read (a missing one refuses the run), and raw rows → cleansed events.                                                                                                                                                |
+| `old-event-starts.csv`                | The start of the 52 in-person events outside Moscow time, settled from their programmes. `taken_from`: the stored time was local, was right, or fits neither reading.                                                                      |
+| `old-recordings.csv`                  | The length of every recording and whether an embedded player plays it. `video` is the fingerprint of the video that was measured: the first 12 hex digits of the sha256 of `<provider>:<embed_ref>`; the video itself is not written here. |
+| `event-tables.ts`                     | Reads both tables and makes the fingerprint. They reach the image as assets of `nest-cli.json`.                                                                                                                                            |
+| `events-plan.ts`                      | Pure: records + tables + the DS state → the rows to make and to change. The result does not depend on the order of the rows.                                                                                                               |
+| `events-state.ts`                     | The stored rows, what earlier runs carried, and who wrote what (the audit ledger).                                                                                                                                                         |
+| `events.service.ts`                   | `OldPlatformEvents`: the run and its writes, in batches.                                                                                                                                                                                   |
+| `events-report.ts`                    | `EventsReport`, the one JSON line.                                                                                                                                                                                                         |
+| `events.main.ts` / `events.module.ts` | The operator command and its process: the database alone.                                                                                                                                                                                  |
 
 ## Which rows become an event
 
@@ -34,13 +33,13 @@ Not here: speakers, the programme and its files, photos and posters (PR 3 of #46
 - **Length,** the first that applies: `duration`; the end minus the start, up to one day; for several days the same by the clock of the day; the length of the recording; 90 minutes online, 480 in person. The last ones are named (`usual`), and so is a `duration` or an end that cannot be read or used (`lengthsUnread`).
 - **School:** the title of the project in DS; of several projects the one the event names; without one «Doctor.School».
 - **Venue:** «city, address». The link to a settlement waits for the column of #4952; the report counts the events (`citiesNotLinked`). A city of Directual that is an id nobody can resolve is left out and named (`citiesUnknown`).
-- **Kind:** «Клуб» is «Встреча клуба». «Практическая школа», «Образовательная школа» and «Слёт» join the book, published and open to every format, when they are missing. A kind that does not allow the format of its event gives way to «Вебинар» online and «Практическая школа» in person, because an editor could not save the event otherwise; `kindsReplaced` names it. A kind that is not published refuses the run.
+- **Kind:** «Клуб» and «Клубы» are «Встреча клуба». «Практическая школа», «Образовательная школа» and «Слёт» join the book, published and open to every format, when they are missing. A kind that does not allow the format of its event gives way to «Вебинар» online and «Практическая школа» in person, because an editor could not save the event otherwise; `kindsReplaced` names it. A kind that is not published refuses the run.
 - A format, a kind or an archive flag outside the known values refuses the run.
 - A description over 20,000 characters and a venue over 300 stay raw; the report names them.
 
 ## Archive or hidden
 
-A recording is `published` when the table says that it plays, and `old-recording-refs.csv` names the very video the event has now; first public at the end of its event; otherwise it is a `draft`. A line that measured another video says nothing of this one, neither that it plays nor its length: such a recording is `recording-not-checked`. An event is `in_archive` when it has the archive flag and a published recording. All others are `hidden`; the report says why. Named are the events whose recording does not play or is not in the table, and the ones from 1970: an editor decides there. A Rutube link with a private key and a cell without a link give no recording.
+A recording is `published` when the table says that it plays, and its fingerprint is that of the very video the event has now; first public at the end of its event; otherwise it is a `draft`. A line that measured another video says nothing of this one, neither that it plays nor its length: such a recording is `recording-not-checked`. An event is `in_archive` when it has the archive flag and a published recording. All others are `hidden`; the report says why. Named are the events whose recording does not play or is not in the table, and the ones from 1970: an editor decides there. A Rutube link with a private key and a cell without a link give no recording.
 
 ## Links
 

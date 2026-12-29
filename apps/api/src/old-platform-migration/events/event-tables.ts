@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 /**
@@ -20,8 +21,8 @@ export interface KnownRecording {
   readonly durationSec: number | null;
   /** An embedded player plays it. */
   readonly playable: boolean;
-  /** `<provider> <embed ref>` of the video that was measured. Undefined: `old-recording-refs.csv` has no line. */
-  readonly video: string | undefined;
+  /** The fingerprint of the video that was measured (`videoFingerprint`). */
+  readonly video: string;
 }
 
 /** The rows of a table without its header line; no cell holds a comma or a quote. */
@@ -32,26 +33,28 @@ export const tableRows = (name: string): string[][] =>
     .slice(1)
     .map((line) => line.split(","));
 
-export function readEventTables(): EventTables {
-  const videos = new Map(
-    tableRows("old-recording-refs.csv").map(([id, provider, ref]) => [
+/**
+ * The first 12 hex digits of the sha256 of `<provider>:<embed ref>`. The table
+ * says which video it measured without showing it: the repository is public.
+ */
+export const videoFingerprint = (provider: string, embedRef: string) =>
+  createHash("sha256")
+    .update(`${provider}:${embedRef}`)
+    .digest("hex")
+    .slice(0, 12);
+
+export const readEventTables = (): EventTables => ({
+  starts: new Map(
+    tableRows("old-event-starts.csv").map(([id, at]) => [id!, new Date(at!)]),
+  ),
+  recordings: new Map(
+    tableRows("old-recordings.csv").map(([id, video, duration, playable]) => [
       id!,
-      `${provider} ${ref}`,
+      {
+        video: video!,
+        durationSec: duration === "" ? null : Number(duration),
+        playable: playable === "yes",
+      },
     ]),
-  );
-  return {
-    starts: new Map(
-      tableRows("old-event-starts.csv").map(([id, at]) => [id!, new Date(at!)]),
-    ),
-    recordings: new Map(
-      tableRows("old-recordings.csv").map(([id, duration, playable]) => [
-        id!,
-        {
-          durationSec: duration === "" ? null : Number(duration),
-          playable: playable === "yes",
-          video: videos.get(id!),
-        },
-      ]),
-    ),
-  };
-}
+  ),
+});

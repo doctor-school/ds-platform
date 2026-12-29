@@ -156,16 +156,25 @@ export const RECORDING_REFUSED = [
 ] as const;
 export type OldRecording =
   | { readonly provider: StreamProvider; readonly embedRef: string }
-  | { readonly refused: (typeof RECORDING_REFUSED)[number] };
+  /** It is not stored; its video still says how long the event was. */
+  | {
+      readonly refused: "private-link";
+      readonly provider: StreamProvider;
+      readonly embedRef: string | undefined;
+    }
+  | { readonly refused: "not-a-link"; readonly embedRef?: undefined };
 
-/** The six options of the old platform; the empty one is a webinar. */
+const CLUB = { slug: "vstrecha-kluba", title: "Встреча клуба" };
+/** The options of the old platform; the empty one is a webinar. */
 export const OLD_KINDS = {
   вебинар: { slug: "vebinar", title: "Вебинар" },
   "практическая школа": {
     slug: "prakticheskaya-shkola",
     title: "Практическая школа",
   },
-  клуб: { slug: "vstrecha-kluba", title: "Встреча клуба" },
+  клуб: CLUB,
+  // Directual has the club in the plural on some rows.
+  клубы: CLUB,
   "образовательная школа": {
     slug: "obrazovatelnaya-shkola",
     title: "Образовательная школа",
@@ -280,10 +289,14 @@ export function oldRecording(text: string): OldRecording | null {
   if (EMBED_REF_SHAPES.youtube.test(text))
     return { provider: "youtube", embedRef: text };
   if (RUTUBE.test(text)) {
-    if (/\/video\/private\//i.test(text)) return { refused: "private-link" };
-    const id = /\/(?:play\/embed|video)\/([0-9a-f]{32})(?:[/?#]|$)/i.exec(text);
-    if (id !== null)
-      return { provider: "rutube", embedRef: id[1]!.toLowerCase() };
+    const id =
+      /\/(play\/embed|video|video\/private)\/([0-9a-f]{32})(?:[/?#]|$)/i.exec(
+        text,
+      );
+    const embedRef = id?.[2]!.toLowerCase();
+    if (/\/video\/private\//i.test(text))
+      return { refused: "private-link", provider: "rutube", embedRef };
+    if (embedRef !== undefined) return { provider: "rutube", embedRef };
   }
   return { refused: "not-a-link" };
 }

@@ -1,3 +1,4 @@
+import { landOnPlayerPage } from "@ds/e2e/page-ready";
 import { test, expect, type Page } from "@playwright/test";
 import { HOSTS } from "@ds/e2e/hosts";
 import { submitSignInHostForm } from "@ds/e2e/sign-in";
@@ -218,7 +219,10 @@ test.describe("006 EARS-6 denied-access routing (auth/register/not-live front do
     const { email, password } = await registerDoctor(page, {
       returnTo: `/webinars/${SLUG_LIVE}`,
     });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}(?:$|[?#])`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${SLUG_LIVE}(?:$|[?#])`),
+    );
     await expectRegistered(page, "live");
 
     // Log the doctor out and hit the room as a GUEST.
@@ -240,7 +244,7 @@ test.describe("006 EARS-6 denied-access routing (auth/register/not-live front do
     // On login the gate RE-EVALUATES: the doctor lands BACK on the room url (not
     // `/account`) and — registered for a live room — is admitted, the room renders.
     await loginAs(page, email, password);
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}/room$`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SLUG_LIVE}/room$`));
     await expectRoomRendered(page);
   });
 
@@ -267,7 +271,10 @@ test.describe("006 EARS-6 denied-access routing (auth/register/not-live front do
     // being unregistered — routes to the 005 register front door on the event
     // page (`?from=room`): the participation path, no room composition.
     await loginAs(page, email, password);
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}\\?from=room`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${SLUG_LIVE}\\?from=room`),
+    );
     await expect(page.getByTestId("room-access-guidance")).toBeVisible();
     await expect(page.getByTestId("event-register-one-tap")).toBeVisible();
     await expectNoRoom(page);
@@ -290,7 +297,10 @@ test.describe("006 EARS-6 denied-access routing (auth/register/not-live front do
     await page.goto(`${BASE}/webinars/${SLUG_LIVE}/room`, {
       waitUntil: "domcontentloaded",
     });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}\\?from=room`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${SLUG_LIVE}\\?from=room`),
+    );
 
     // The catalog-sourced access guidance is surfaced above the register CTA, and
     // no player/chat/room shell renders (no soft wall).
@@ -307,7 +317,7 @@ test.describe("006 EARS-6 denied-access routing (auth/register/not-live front do
     await page.goto(`${BASE}/webinars/${SLUG_LIVE}/room`, {
       waitUntil: "domcontentloaded",
     });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}/room$`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SLUG_LIVE}/room$`));
     await expectRoomRendered(page);
   });
 
@@ -316,7 +326,10 @@ test.describe("006 EARS-6 denied-access routing (auth/register/not-live front do
   }) => {
     // A freshly provisioned doctor, registered for an UPCOMING (not-`live`) event.
     await registerDoctor(page, { returnTo: `/webinars/${SLUG_NOT_LIVE}` });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_NOT_LIVE}(?:$|[?#])`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${SLUG_NOT_LIVE}(?:$|[?#])`),
+    );
     await expectRegistered(page, "not-live");
 
     // Reaching the room of the not-`live` event is refused (409 not-live) and
@@ -325,7 +338,7 @@ test.describe("006 EARS-6 denied-access routing (auth/register/not-live front do
     await page.goto(`${BASE}/webinars/${SLUG_NOT_LIVE}/room`, {
       waitUntil: "domcontentloaded",
     });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_NOT_LIVE}$`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SLUG_NOT_LIVE}$`));
     await expect(page.getByTestId("room-access-guidance")).toHaveCount(0);
     // The truthful registered-upcoming lifecycle state holds (the `registered`
     // statement, no room-entry control), and no room composition renders.

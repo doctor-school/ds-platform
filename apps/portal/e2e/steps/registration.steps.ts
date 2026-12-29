@@ -1,3 +1,4 @@
+import { landOnPlayerPage } from "@ds/e2e/page-ready";
 import { expect, type Page } from "@playwright/test";
 import { Given, Then, When, test } from "../support/fixtures";
 import {
@@ -116,7 +117,10 @@ Then(
   async ({ page, world }) => {
     // EARS-2: the doctor returns to the ORIGINALLY chosen event, registered — no
     // re-search, no second «Участвовать» tap. The resume navigates to the returnTo.
-    await page.waitForURL(new RegExp(`/webinars/${world.slug}(?:$|[?#])`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${world.slug}(?:$|[?#])`),
+    );
     await expectRegisteredState(page, world.slug);
   },
 );
@@ -158,7 +162,10 @@ When(
   "the doctor opens the listed event from «мои события»",
   async ({ page, world }) => {
     await page.locator(`a[href="/webinars/${world.slug}"]`).first().click();
-    await page.waitForURL(new RegExp(`/webinars/${world.slug}(?:$|[?#])`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${world.slug}(?:$|[?#])`),
+    );
   },
 );
 

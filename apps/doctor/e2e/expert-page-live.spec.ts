@@ -1,3 +1,4 @@
+import { openPlayerPage } from "@ds/e2e/page-ready";
 import { expectFitsAndPassesAxe, tabStops } from "@ds/e2e/expert-page";
 import { expectStorefrontNotFound } from "@ds/e2e/not-found-page";
 import { expect, test, type Page } from "@playwright/test";
@@ -26,27 +27,33 @@ const FOR_EXPERTS = {
   title: "Резистентная гипертензия: с чего начать поиск причины",
 };
 
+const openPage = (page: Page, path: string) => page.goto(path);
+
 /** Each place of doctor.school that names the person, and the name in it. */
 const WAYS_IN = [
   {
     from: "a speaker's name on an event page",
     path: FOR_DOCTORS.path,
+    open: openPlayerPage,
     within: (page: Page) => page.getByTestId("event-speaker-card"),
   },
   {
     from: "the author's name in the course header",
     path: "/courses/golden-course-path",
+    open: openPage,
     within: (page: Page) =>
       page.locator("dl > div").filter({ hasText: "Ведущий эксперт" }),
   },
   {
     from: "the author's name in «Автор курса»",
     path: "/courses/golden-course-path",
+    open: openPage,
     within: (page: Page) => page.getByTestId("event-speaker-card"),
   },
   {
     from: "the leading expert's name on a school page",
     path: "/schools/golden-school-cardiology",
+    open: openPage,
     within: (page: Page) =>
       page.locator("p").filter({ hasText: /^Ведущий эксперт/ }),
   },
@@ -65,11 +72,11 @@ test.describe("031 the expert page of doctor.school over the real API", () => {
     "requires both live storefronts (E2E_DOCTOR_URL, E2E_PORTAL_URL)",
   );
 
-  for (const { from, path, within } of WAYS_IN) {
+  for (const { from, path, open, within } of WAYS_IN) {
     test(`031 EARS-16, EARS-5: ${from} opens the expert page here, and a past broadcast for doctors opens here too`, async ({
       page,
     }) => {
-      await page.goto(path);
+      await open(page, path);
       await within(page)
         .getByRole("link", { name: EXPERT_NAME, exact: true })
         .click();

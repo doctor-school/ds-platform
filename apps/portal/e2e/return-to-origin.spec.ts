@@ -1,3 +1,4 @@
+import { landOnPlayerPage, openPlayerPage } from "@ds/e2e/page-ready";
 import { test, expect, type Page } from "@playwright/test";
 
 import { fetchOtpCode } from "./support/mailpit";
@@ -80,8 +81,7 @@ async function submitPastThrottle(
     await submit();
     const throttled = page.getByRole("alert").filter({ hasText: /повторите/i });
     const landed = await Promise.race([
-      page
-        .waitForURL(settled, { timeout: 45_000 })
+      landOnPlayerPage(page, settled, { timeout: 45_000 })
         .then(() => true)
         .catch(() => false),
       throttled
@@ -144,7 +144,7 @@ async function registerThroughMail(
   });
   await page.locator('input[autocomplete="one-time-code"]').fill(code!);
   // Auto-submit on completion carries the flow (#175).
-  await page.waitForURL((url) => !url.pathname.startsWith("/verify"), {
+  await landOnPlayerPage(page, (url) => !url.pathname.startsWith("/verify"), {
     timeout: 60_000,
   });
   return { email, password };
@@ -218,7 +218,7 @@ test.describe("014 EARS-6 platform-wide return-to-origin", () => {
   }) => {
     // The origin of the whole mechanism: the gated page itself hands the auth
     // entry a same-origin RELATIVE target — never a hardcoded origin.
-    await page.goto(ORIGIN_PATH);
+    await openPlayerPage(page, ORIGIN_PATH);
     const entry = page.locator('a[href^="/register?returnTo="]').first();
     await expect(entry).toBeVisible();
     const href = await entry.getAttribute("href");
@@ -321,7 +321,7 @@ test.describe("014 EARS-6 platform-wide return-to-origin", () => {
     // (the server-resolved CTA carries the tab), and passes the sign-in door.
     const hybridPath = `/webinars/${HYBRID_SLUG}`;
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(hybridPath);
+    await openPlayerPage(page, hybridPath);
     await page.getByRole("tab", { name: "Онлайн" }).click();
     await expect(page).toHaveURL(/[?&]mode=online\b/u);
     const returnTo = `${hybridPath}?mode=online`;

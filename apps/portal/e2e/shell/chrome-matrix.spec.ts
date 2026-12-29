@@ -1,3 +1,4 @@
+import { landOnPlayerPage } from "@ds/e2e/page-ready";
 import { isSignInHostForm } from "@ds/e2e/sign-in-host-api";
 import { test, expect, type Page } from "@playwright/test";
 import { LIVE_STAND, submitRegisterAndVerify } from "../support/doctor-session";
@@ -274,7 +275,10 @@ test.describe("008 EARS-12 academy chrome is absent inside the webinar room (e2e
       { waitUntil: "domcontentloaded" },
     );
     await submitRegisterAndVerify(page);
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}(?:$|[?#])`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${SLUG_LIVE}(?:$|[?#])`),
+    );
 
     // A freshly registered doctor carries NO display name, and the room's 006
     // EARS-14 just-in-time prompt then renders IN PLACE OF the room composition —

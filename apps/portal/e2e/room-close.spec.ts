@@ -1,3 +1,4 @@
+import { landOnPlayerPage } from "@ds/e2e/page-ready";
 import { test, expect, type Page } from "@playwright/test";
 import {
   readyRegisterForm,
@@ -143,14 +144,17 @@ test.describe("006 EARS-7 room-close degrades to the truthful ended state", () =
     // Provision a doctor REGISTERED for the live event (register carrying the event
     // returnTo → auto-login completes the 005 registration), then enter the room.
     await registerDoctor(page, { returnTo: `/webinars/${SLUG_LIVE}` });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}(?:$|[?#])`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${SLUG_LIVE}(?:$|[?#])`),
+    );
     await page.goto(`${BASE}/webinars/${SLUG_LIVE}/room`, {
       waitUntil: "domcontentloaded",
     });
 
     // The gate admits (authenticated ∧ registered ∧ live) → the room composition
     // renders: the room is watchable while it is open.
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}/room$`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SLUG_LIVE}/room$`));
     // A SELF-SIGNED-UP doctor carries no display name, so 006 EARS-14 renders the
     // JIT name prompt as a PRE-RENDER step and the room composition is not mounted
     // yet (`room-display-name.spec.ts` pins that behaviour). Satisfy the prompt —
@@ -177,7 +181,10 @@ test.describe("006 EARS-7 room-close degrades to the truthful ended state", () =
     await page.goto(`${BASE}/webinars/${SLUG_ENDED}/room`, {
       waitUntil: "domcontentloaded",
     });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_ENDED}(?:$|[?#])`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${SLUG_ENDED}(?:$|[?#])`),
+    );
 
     // The truthful ended lifecycle state is shown («Эфир завершён» — the 004 ended
     // render), and NO room composition (player / chat / context) is present: the

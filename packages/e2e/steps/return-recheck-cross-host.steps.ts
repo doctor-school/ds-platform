@@ -2,7 +2,7 @@ import { golden } from "@ds/db/seed/golden";
 import { expect, type Page, type Request } from "@playwright/test";
 
 import { HOSTS, baseUrlFor, type HostId } from "../hosts.js";
-import { waitForClientReady } from "../lib/page-ready.js";
+import { openPlayerPage, waitForClientReady } from "../lib/page-ready.js";
 import { signInGoldenDoctor } from "../lib/sign-in.js";
 import { isSignInHostForm } from "../lib/sign-in-host-api.js";
 import { STOREFRONT_SIGN_OUT_PATH } from "../lib/storefront-sign-out.js";
@@ -90,9 +90,7 @@ async function hasSession(page: Page, id: HostId): Promise<boolean> {
 async function signInOnBoth(page: Page): Promise<void> {
   await page.context().clearCookies();
   await signInGoldenDoctor(page, HOSTS.doctor, SEED, base("doctor"));
-  await page.goto(`${base("academy")}${eventPath("academy")}`, {
-    waitUntil: "load",
-  });
+  await openPlayerPage(page, `${base("academy")}${eventPath("academy")}`);
   for (const id of ["doctor", "academy"] as const) {
     expect(await hasSession(page, id), `signed in on ${id}`).toBe(true);
   }
@@ -106,11 +104,8 @@ async function openTab(
 ): Promise<WatchedTab> {
   const target = tab ?? (await page.context().newPage());
   const requests = record(target);
-  const response = await target.goto(`${base(id)}${path}`, {
-    waitUntil: "load",
-  });
+  const response = await openPlayerPage(target, `${base(id)}${path}`);
   expect(response?.status(), `${path} renders`).toBe(200);
-  await waitForClientReady(target);
   await expect(
     target.getByTestId("shell-auth-cluster"),
     "the tab renders signed in",

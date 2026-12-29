@@ -1,4 +1,4 @@
-import { waitForClientReady } from "../lib/page-ready.js";
+import { landOnPlayerPage, waitForClientReady } from "../lib/page-ready.js";
 import { randomUUID } from "node:crypto";
 
 import { golden } from "@ds/db/seed/golden";
@@ -225,7 +225,8 @@ async function registerAndConfirmLandingOn(
   // The wait IS the assertion of the amended clause: there is no outcome card
   // to wait for, so the first thing observable after the code is the
   // destination itself, on the doctor storefront.
-  await page.waitForURL(
+  await landOnPlayerPage(
+    page,
     (u) => u.origin === new URL(doctorBase()).origin && u.pathname === landing,
   );
   return sent;
@@ -595,7 +596,8 @@ test.describe("021 #1945: the doctor host's sign-in landing", () => {
     );
     await page.getByRole("button", { name: /войти|продолжить/i }).click();
 
-    await page.waitForURL(
+    await landOnPlayerPage(
+      page,
       (u) =>
         u.origin === new URL(doctorBase()).origin &&
         u.pathname === `/events/${LIVE}`,
@@ -631,7 +633,8 @@ test.describe("020 EARS-5: the guest hand-off into 021 and the exact return", ()
     // EXACTLY that page: the confirmation lands the doctor on the page the
     // journey started on, not the storefront home and not the cabinet — and
     // it lands them there itself, with no tap in between (021 EARS-10).
-    await page.waitForURL(
+    await landOnPlayerPage(
+      page,
       (u) =>
         u.origin === new URL(doctorBase()).origin &&
         u.pathname === `/events/${LIVE}`,

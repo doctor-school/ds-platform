@@ -1,3 +1,4 @@
+import { expectPlayerPageUrl, landOnPlayerPage } from "../lib/page-ready.js";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { golden } from "@ds/db/seed/golden";
 
@@ -237,7 +238,10 @@ When(
 Then(
   "the visitor lands on the recorded event page showing its matching title",
   async ({ page, host }) => {
-    await expect(page).toHaveURL((url) => url.pathname === recordedPath(host));
+    await expectPlayerPageUrl(
+      page,
+      (url) => url.pathname === recordedPath(host),
+    );
     await expect(
       page.getByRole("heading", {
         level: 1,
@@ -258,7 +262,7 @@ When(
 Then(
   "the visitor lands on the golden event page showing its matching title",
   async ({ page, host }) => {
-    await page.waitForURL((url) => url.pathname === eventPath(host));
+    await landOnPlayerPage(page, (url) => url.pathname === eventPath(host));
     expect(new URL(page.url()).pathname).toBe(eventPath(host));
     await expect(
       page.getByRole("heading", { level: 1, name: TITLE, exact: true }),

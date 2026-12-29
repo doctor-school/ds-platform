@@ -15,14 +15,20 @@ export const VIEWS = [
 
 export const cookieOf = (session: string) => `__Host-ds_session=${session}`;
 
+/** `open` is `openPlayerPage` (`@ds/e2e/page-ready`) for an event page (#5116). */
 export async function openIn(
   page: Page,
   { width, theme }: (typeof VIEWS)[number],
   path: string,
+  open: (page: Page, path: string) => Promise<unknown> = (to, address) =>
+    to.goto(address),
 ) {
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ colorScheme: theme });
-  await page.goto(path);
+  await open(page, path);
+  // What follows measures text: the page's own fonts, which `load` waits for
+  // and an event page's opening does not.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect(page.locator("html")).toHaveClass(
     theme === "dark" ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b)/,
   );

@@ -1,3 +1,4 @@
+import { expectPlayerPageUrl, openPlayerPage } from "../lib/page-ready.js";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 import { Given, Then, When } from "./support/fixtures.js";
@@ -99,7 +100,7 @@ Given(
   async ({ page, world }) => {
     const { opened } = walkOf(world);
     await page.context().clearCookies();
-    const answer = await page.goto(`/webinars/${opened.slug}`);
+    const answer = await openPlayerPage(page, `/webinars/${opened.slug}`);
     expect(answer?.status()).toBe(200);
   },
 );
@@ -163,7 +164,8 @@ Then(
   "its event page opens on the Academy showing {string}",
   async ({ page, world }, label: string) => {
     const { other } = walkOf(world);
-    await expect(page).toHaveURL(
+    await expectPlayerPageUrl(
+      page,
       (url) =>
         url.origin === new URL(world.hostBaseUrl).origin &&
         url.pathname === `/webinars/${other.slug}`,

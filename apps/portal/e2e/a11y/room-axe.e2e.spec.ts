@@ -1,3 +1,4 @@
+import { landOnPlayerPage } from "@ds/e2e/page-ready";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
@@ -122,7 +123,6 @@ requireLiveStandEnv([
 ]);
 
 test.describe("006 EARS-11 axe-core a11y scan of the portal room route", () => {
-
   test("the gated live room composition passes WCAG 2 A/AA (both themes)", async ({
     page,
   }) => {
@@ -134,7 +134,7 @@ test.describe("006 EARS-11 axe-core a11y scan of the portal room route", () => {
       { waitUntil: "domcontentloaded" },
     );
     await submitRegisterAndVerify(page);
-    await page.waitForURL(new RegExp(`/webinars/${SLUG}(?:$|[?#])`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SLUG}(?:$|[?#])`));
     // A LIVE registered event renders the room-entry CTA «Войти в эфир», NOT the
     // «Вы записаны» statement — key off the card's locale-agnostic policy
     // attribute (#1871).
@@ -143,14 +143,16 @@ test.describe("006 EARS-11 axe-core a11y scan of the portal room route", () => {
       "enter-room",
     );
 
-    await page.goto(`/webinars/${SLUG}/room`, { waitUntil: "domcontentloaded" });
+    await page.goto(`/webinars/${SLUG}/room`, {
+      waitUntil: "domcontentloaded",
+    });
     // The gate admits → the room url holds (no redirect). Since 006 EARS-14
     // (#803) a fresh doctor carries NO display name, so the server page renders
     // the just-in-time «Имя и фамилия» prompt INSTEAD of the room — complete it
     // the way `room-display-name.spec.ts` does, then the refreshed server page
     // composes the full room: context + chat aside + the rutube provider frame
     // (seed-005-live is the rutube-provider room).
-    await page.waitForURL(new RegExp(`/webinars/${SLUG}/room$`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SLUG}/room$`));
     await expect(page.getByTestId("display-name-prompt")).toBeVisible();
     await page.getByTestId("display-name-input").fill("Тест Врачов");
     await page.getByTestId("display-name-submit").click();

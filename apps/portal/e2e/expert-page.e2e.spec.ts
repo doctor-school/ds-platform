@@ -1,3 +1,4 @@
+import { expectPlayerPageUrl, openPlayerPage } from "@ds/e2e/page-ready";
 import { expectFitsAndPassesAxe, tabStops } from "@ds/e2e/expert-page";
 import { expectStorefrontNotFound } from "@ds/e2e/not-found-page";
 import { expect, test, type Page } from "@playwright/test";
@@ -40,7 +41,7 @@ test.describe("031 the expert page over the real API", () => {
   test("031 EARS-3, EARS-4, EARS-5, EARS-16 @journey: a visitor goes from a speaker's name to another recording of the same person", async ({
     page,
   }) => {
-    await page.goto("/webinars/golden-event-past-recorded");
+    await openPlayerPage(page, "/webinars/golden-event-past-recorded");
     await page
       .getByTestId("event-speaker-card")
       .getByRole("link", { name: EXPERT_NAME })
@@ -71,7 +72,8 @@ test.describe("031 the expert page over the real API", () => {
         name: "Резистентная гипертензия: с чего начать поиск причины",
       })
       .click();
-    await expect(page).toHaveURL(
+    await expectPlayerPageUrl(
+      page,
       (url) => url.pathname === "/webinars/golden-expert-page-past-4",
     );
     await expect(

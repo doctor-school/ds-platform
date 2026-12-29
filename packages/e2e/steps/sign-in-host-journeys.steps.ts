@@ -20,7 +20,11 @@ import {
   submitOwnedRegistration,
   type OwnedCredentials,
 } from "../lib/owned-registration.js";
-import { waitForClientReady } from "../lib/page-ready.js";
+import {
+  landOnPlayerPage,
+  openPlayerPage,
+  waitForClientReady,
+} from "../lib/page-ready.js";
 import { assertSecureSession } from "../lib/secure-session.js";
 import {
   isSignInHostForm,
@@ -158,11 +162,11 @@ async function openEventPage(journey: Journey, path: string): Promise<void> {
   expect(path, "the golden published эфир's Academy page").toBe(
     eventPathOf("academy", EVENT.slug),
   );
-  const response = await journey.page.goto(`${base("academy")}${path}`, {
-    waitUntil: "load",
-  });
+  const response = await openPlayerPage(
+    journey.page,
+    `${base("academy")}${path}`,
+  );
   expect(response?.status(), "the эфир page document").toBe(200);
-  await waitForClientReady(journey.page);
   journey.eventPath = path;
   journey.eventTitle = (
     await journey.page.getByRole("heading", { level: 1 }).first().innerText()
@@ -304,11 +308,11 @@ function signInMark(page: Page): number {
 
 /** The Academy `/auth/callback` answer among the documents after `from`. */
 async function callbackOf(journey: Journey, from: number): Promise<Response> {
-  await journey.page.waitForURL(
+  await landOnPlayerPage(
+    journey.page,
     (url) =>
       url.origin === origin("academy") && url.pathname !== "/auth/callback",
   );
-  await journey.page.waitForLoadState("load");
   const callback = since(journey, from).find(
     (r) =>
       new URL(r.url()).origin === origin("academy") &&
@@ -331,10 +335,10 @@ async function expectSignedInAt(
     c.startsWith(`${SESSION_COOKIE}=`),
   );
   expect(minted, "the callback itself mints the session").toBeDefined();
-  await journey.page.waitForURL(
+  await landOnPlayerPage(
+    journey.page,
     (url) => url.origin === origin("academy") && url.pathname === path,
   );
-  await waitForClientReady(journey.page);
   await assertSecureSession(journey.page, callback, base("academy"));
   expect(await sessionStatus(journey.page), "the Academy session is live").toBe(
     200,
@@ -439,11 +443,11 @@ Given(
   async ({ page, browser, httpCredentials }) => {
     const journey = await openGuest(page, browser, httpCredentials);
     const path = eventPathOf("academy", UPCOMING.slug);
-    const response = await journey.page.goto(`${base("academy")}${path}`, {
-      waitUntil: "load",
-    });
+    const response = await openPlayerPage(
+      journey.page,
+      `${base("academy")}${path}`,
+    );
     expect(response?.status(), "an Academy page").toBe(200);
-    await waitForClientReady(journey.page);
     expect(
       await hasSession(journey.page, "academy"),
       "no Academy session",
@@ -549,9 +553,10 @@ Then(
     ).toBe(false);
     const from = journey.documents.length;
     const path = eventPathOf("doctor", UPCOMING.slug);
-    const response = await journey.page.goto(`${base("doctor")}${path}`, {
-      waitUntil: "load",
-    });
+    const response = await openPlayerPage(
+      journey.page,
+      `${base("doctor")}${path}`,
+    );
     expect(response?.status(), "the doctor page document").toBe(200);
     const doctor = since(journey, from).filter(
       (r) => new URL(r.url()).origin === origin("doctor"),

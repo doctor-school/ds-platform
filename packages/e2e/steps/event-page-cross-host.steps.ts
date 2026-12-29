@@ -1,3 +1,9 @@
+import {
+  expectPlayerPageUrl,
+  landOnPlayerPage,
+  openPlayerPage,
+  reloadPlayerPage,
+} from "../lib/page-ready.js";
 import { randomUUID } from "node:crypto";
 
 import { golden } from "@ds/db/seed/golden";
@@ -120,11 +126,10 @@ async function sessionStatus(page: Page): Promise<number> {
 
 async function openAsDocument(page: Page, id: HostId): Promise<void> {
   recordDocuments(page);
-  const response = await page.goto(`${base(id)}${eventPath(id)}`, {
-    waitUntil: "load",
-  });
+  const response = await openPlayerPage(page, `${base(id)}${eventPath(id)}`);
   expect(response?.status(), "the event page document").toBe(200);
-  await expect(page).toHaveURL(
+  await expectPlayerPageUrl(
+    page,
     (url) => url.origin === origin(id) && url.pathname === eventPath(id),
   );
 }
@@ -266,9 +271,10 @@ Then(
       checks.filter((r) => new URL(r.url()).pathname === eventPath("academy")),
     ).toHaveLength(1);
     // The next navigation: the marker holds the check back.
-    const again = await page.goto(`${base("academy")}${eventPath("academy")}`, {
-      waitUntil: "load",
-    });
+    const again = await openPlayerPage(
+      page,
+      `${base("academy")}${eventPath("academy")}`,
+    );
     expect(again?.status()).toBe(200);
     expect(again?.request().redirectedFrom(), "no second check").toBeNull();
   },
@@ -339,11 +345,10 @@ async function openEventAsDocument(
 ): Promise<void> {
   recordDocuments(page);
   const path = pathOf(id, journeySlug(page));
-  const response = await page.goto(`${base(id)}${path}${query}`, {
-    waitUntil: "load",
-  });
+  const response = await openPlayerPage(page, `${base(id)}${path}${query}`);
   expect(response?.status(), `the ${id} event page document`).toBe(200);
-  await expect(page).toHaveURL(
+  await expectPlayerPageUrl(
+    page,
     (url) => url.origin === origin(id) && url.pathname === path,
   );
 }
@@ -426,11 +431,12 @@ Then(
   "the return after registration lands on the academy.doctor.school page it started on",
   async ({ page }) => {
     const path = pathOf("academy", journeySlug(page));
-    await expect(page).toHaveURL(
+    await expectPlayerPageUrl(
+      page,
       (url) => url.origin === origin("academy") && url.pathname === path,
     );
     expect(await hasSession(page, "academy")).toBe(true);
-    await page.reload({ waitUntil: "load" });
+    await reloadPlayerPage(page);
     await expect(page.getByText("Вы записаны").first()).toBeVisible();
   },
 );
@@ -522,7 +528,8 @@ Then(
   "the browser lands on the same Academy event page with the «онлайн» tab, signed in",
   async ({ page }) => {
     const path = pathOf("academy", journeySlug(page));
-    await page.waitForURL(
+    await landOnPlayerPage(
+      page,
       (url) =>
         url.origin === origin("academy") &&
         url.pathname === path &&

@@ -1,3 +1,4 @@
+import { openPlayerPage } from "../lib/page-ready.js";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
@@ -364,7 +365,8 @@ Given(
 );
 When("any visitor opens its post-live page", async ({ world, host }) => {
   const state = journey(world);
-  const response = await state.page.goto(
+  const response = await openPlayerPage(
+    state.page,
     `${host.eventsPath}/${state.selected!.slug}`,
   );
   expect(response?.status()).toBe(200);

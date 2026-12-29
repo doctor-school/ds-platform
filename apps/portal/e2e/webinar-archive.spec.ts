@@ -1,3 +1,4 @@
+import { openPlayerPage } from "@ds/e2e/page-ready";
 import { HOSTS } from "@ds/e2e/hosts";
 import { isReactHydrated, signInWithPassword } from "@ds/e2e/sign-in";
 import {
@@ -431,9 +432,7 @@ test.describe("014 EARS-8 the raw-original spoiler (e2e)", () => {
     page,
   }) => {
     await signIn(page);
-    await page.goto(`${BASE}/webinars/${BOTH_CUTS_SLUG}`, {
-      waitUntil: "networkidle",
-    });
+    await openPlayerPage(page, `${BASE}/webinars/${BOTH_CUTS_SLUG}`);
 
     // The primary player is the page's main object; the spoiler sits UNDER it.
     await expect(page.getByTestId("recording-player").first()).toBeVisible();
@@ -454,9 +453,7 @@ test.describe("014 EARS-8 the raw-original spoiler (e2e)", () => {
     page,
   }) => {
     await signIn(page);
-    await page.goto(`${BASE}/webinars/${BOTH_CUTS_SLUG}`, {
-      waitUntil: "networkidle",
-    });
+    await openPlayerPage(page, `${BASE}/webinars/${BOTH_CUTS_SLUG}`);
 
     const spoiler = page.getByTestId("recording-spoiler");
     const summary = spoiler.locator("summary");
@@ -528,9 +525,7 @@ test.describe("014 EARS-8 the raw-original spoiler (e2e)", () => {
     page,
   }) => {
     await signIn(page);
-    await page.goto(`${BASE}/webinars/${ENDED_SLUG}`, {
-      waitUntil: "networkidle",
-    });
+    await openPlayerPage(page, `${BASE}/webinars/${ENDED_SLUG}`);
 
     // The player is there — this is a published recording, just not two of them.
     await expect(page.getByTestId("recording-player").first()).toBeVisible();

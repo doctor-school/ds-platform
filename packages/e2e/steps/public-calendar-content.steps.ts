@@ -1,4 +1,4 @@
-import { waitForClientReady } from "../lib/page-ready.js";
+import { expectPlayerPageUrl, waitForClientReady } from "../lib/page-ready.js";
 import { golden, isGoldenUuid } from "@ds/db/seed/golden";
 import { expect, type Page } from "@playwright/test";
 
@@ -545,7 +545,7 @@ When(
       .getByRole("link", { name: world.publicEvent.title, exact: true })
       .and(card.locator(`a[href="${path}"]`))
       .click();
-    await expect(page).toHaveURL((url) => url.pathname === path);
+    await expectPlayerPageUrl(page, (url) => url.pathname === path);
     await expect(
       page.getByRole("heading", {
         level: 1,

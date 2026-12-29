@@ -8,6 +8,8 @@ import type { Page } from "@playwright/test";
 export const STAGE = '[data-testid="product-model-stage"]';
 export const CARD = '[data-testid="product-model-card"]';
 
+const SELECTORS = { stageSelector: STAGE, cardSelector: CARD };
+
 /**
  * One change of the view. Its length is counted as the scene counts it, from the
  * first frame drawn after the camera is sent to the frame it rests in: with the
@@ -21,6 +23,9 @@ export interface Flight {
 interface Probe {
   frames: number;
   flights: Flight[];
+  /** The stage in the very frame a view arrived in, since they were last taken. */
+  arrivals: StageReport[];
+  read: () => StageReport;
 }
 
 declare global {
@@ -37,8 +42,60 @@ declare global {
  * and that is the defect this has to show.
  */
 export async function installProbe(page: Page): Promise<void> {
-  await page.addInitScript((stageSelector) => {
-    const probe: Probe = { frames: 0, flights: [] };
+  await page.addInitScript(({ stageSelector, cardSelector }) => {
+    const read = (): StageReport => {
+      const stage = document.querySelector<HTMLElement>(stageSelector)!;
+      const frame = stage.getBoundingClientRect();
+      const boxes = [
+        ["heading", "h1"],
+        ["lead", "h1 + p"],
+        ["label", ":scope > p"],
+        ["switch", '[role="group"][aria-label="Как смотреть"]'],
+        ["card", cardSelector],
+        ["place", "[data-place]"],
+        ["circle", "[data-circle]"],
+        ["school", "[data-school]"],
+      ].flatMap(([kind, selector]) =>
+        [...stage.querySelectorAll<HTMLElement>(selector!)].flatMap(
+          (element) => {
+            const style = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            // What is hidden from view and stays in the document is a 1 px box.
+            if (
+              rect.width <= 2 ||
+              rect.height <= 2 ||
+              style.visibility === "hidden" ||
+              style.opacity === "0"
+            )
+              return [];
+            const { place, circle, school } = element.dataset;
+            const id = place ?? circle ?? school;
+            return [{ name: id === undefined ? kind! : `${kind}:${id}`, rect }];
+          },
+        ),
+      );
+      const meeting: string[] = [];
+      const outside: string[] = [];
+      boxes.forEach(({ name, rect }, index) => {
+        if (
+          rect.left < frame.left - 0.5 ||
+          rect.top < frame.top - 0.5 ||
+          rect.right > frame.right + 0.5 ||
+          rect.bottom > frame.bottom + 0.5
+        )
+          outside.push(name);
+        for (const other of boxes.slice(index + 1))
+          if (
+            rect.left < other.rect.right &&
+            other.rect.left < rect.right &&
+            rect.top < other.rect.bottom &&
+            other.rect.top < rect.bottom
+          )
+            meeting.push(`${name} × ${other.name}`);
+      });
+      return { visible: boxes.map(({ name }) => name), meeting, outside };
+    };
+    const probe: Probe = { frames: 0, flights: [], arrivals: [], read };
     window.modelProbe = probe;
     let drawing = false;
     /** The time stamp of the last drawn frame. */
@@ -76,6 +133,7 @@ export async function installProbe(page: Page): Promise<void> {
         if (target.dataset["settled"] === "false")
           sent ??= { frame: probe.frames };
         else if (sent) {
+          probe.arrivals.push(read());
           probe.flights.push({
             ms: stamp - (sent.at ?? stamp),
             frames: probe.frames - sent.frame,
@@ -88,7 +146,7 @@ export async function installProbe(page: Page): Promise<void> {
       attributeFilter: ["data-settled"],
       subtree: true,
     });
-  }, STAGE);
+  }, SELECTORS);
 }
 
 export const framesDrawn = (page: Page) =>
@@ -118,55 +176,15 @@ export interface StageReport {
 
 /** The boxes of the names, the heading, the lead, the label, the card and the switch (053 EARS-12). */
 export function readStage(page: Page): Promise<StageReport> {
-  return page.locator(STAGE).evaluate((stage, cardSelector) => {
-    const frame = stage.getBoundingClientRect();
-    const boxes = [
-      ["heading", "h1"],
-      ["lead", "h1 + p"],
-      ["label", ":scope > p"],
-      ["switch", '[role="group"][aria-label="Как смотреть"]'],
-      ["card", cardSelector],
-      ["place", "[data-place]"],
-      ["circle", "[data-circle]"],
-      ["school", "[data-school]"],
-    ].flatMap(([kind, selector]) =>
-      [...stage.querySelectorAll<HTMLElement>(selector!)].flatMap((element) => {
-        const style = getComputedStyle(element);
-        const rect = element.getBoundingClientRect();
-        // What is hidden from view and stays in the document is a 1 px box.
-        if (
-          rect.width <= 2 ||
-          rect.height <= 2 ||
-          style.visibility === "hidden" ||
-          style.opacity === "0"
-        )
-          return [];
-        const { place, circle, school } = element.dataset;
-        const id = place ?? circle ?? school;
-        return [{ name: id === undefined ? kind! : `${kind}:${id}`, rect }];
-      }),
-    );
-    const meeting: string[] = [];
-    const outside: string[] = [];
-    boxes.forEach(({ name, rect }, index) => {
-      if (
-        rect.left < frame.left - 0.5 ||
-        rect.top < frame.top - 0.5 ||
-        rect.right > frame.right + 0.5 ||
-        rect.bottom > frame.bottom + 0.5
-      )
-        outside.push(name);
-      for (const other of boxes.slice(index + 1))
-        if (
-          rect.left < other.rect.right &&
-          other.rect.left < rect.right &&
-          rect.top < other.rect.bottom &&
-          other.rect.top < rect.bottom
-        )
-          meeting.push(`${name} × ${other.name}`);
-    });
-    return { visible: boxes.map(({ name }) => name), meeting, outside };
-  }, CARD);
+  return page.evaluate(() => window.modelProbe.read());
+}
+
+/**
+ * What the stage showed at the moment each view arrived. A visitor sees that
+ * frame as well, and a step that looks later may miss what met in it (#5154).
+ */
+export function takeArrivals(page: Page): Promise<readonly StageReport[]> {
+  return page.evaluate(() => window.modelProbe.arrivals.splice(0));
 }
 
 /**

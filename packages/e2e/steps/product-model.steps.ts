@@ -29,6 +29,7 @@ import {
   readStage,
   STAGE,
   type StageReport,
+  takeArrivals,
   touch,
 } from "../lib/product-model.js";
 import { settleClientTurn, waitForClientReady } from "../lib/page-ready.js";
@@ -67,7 +68,12 @@ interface ModelWorld {
   /** Lets the held model file go. */
   release?: () => void;
   scrollY: number;
-  report: { view: string; stage: StageReport }[];
+  /** Each view as it stands, and as it arrived since the view before. */
+  report: {
+    view: string;
+    stage: StageReport;
+    arrivals: readonly StageReport[];
+  }[];
   gesture?: { offsets: string; scrollY: number }[];
   historyLength: number;
   frames: number;
@@ -1291,7 +1297,11 @@ When(
     await openPage(world, "/model");
     const look = async (view: string) => {
       await expectSettled(page);
-      model.report.push({ view, stage: await readStage(page) });
+      model.report.push({
+        view,
+        stage: await readStage(page),
+        arrivals: await takeArrivals(page),
+      });
     };
     await expectWhole(page);
     await look("whole");
@@ -1339,21 +1349,34 @@ Then(
     expect(whole).toContain("heading");
     // Only a narrow phone and a low window may do without the lead (EARS-3).
     if (width >= 380 && height >= 640) expect(whole).toContain("lead");
-    expect(
-      report
-        .filter(({ stage: seen }) => seen.meeting.length > 0)
-        .map(({ view, stage: seen }) => `${view}: ${seen.meeting.join(", ")}`),
-    ).toEqual([]);
+    // The first view arrives before the text gives way, and every other one since.
+    for (const { view, arrivals } of report)
+      expect(arrivals.length, `the arrival of ${view}`).toBeGreaterThan(0);
+    expect(faults(report, "meeting")).toEqual([]);
   },
 );
 
 Then("all of them are inside the stage", async ({ world }) => {
-  expect(
-    modelOf(world)
-      .report.filter(({ stage: seen }) => seen.outside.length > 0)
-      .map(({ view, stage: seen }) => `${view}: ${seen.outside.join(", ")}`),
-  ).toEqual([]);
+  expect(faults(modelOf(world).report, "outside")).toEqual([]);
 });
+
+/** What is wrong in the views as they stand and in the frames they arrived in. */
+function faults(
+  report: ModelWorld["report"],
+  kind: "meeting" | "outside",
+): string[] {
+  return report.flatMap(({ view, stage: seen, arrivals }) =>
+    [
+      { when: view, found: seen[kind] },
+      ...arrivals.map((arrival) => ({
+        when: `${view}, on arrival`,
+        found: arrival[kind],
+      })),
+    ]
+      .filter(({ found }) => found.length > 0)
+      .map(({ when, found }) => `${when}: ${found.join(", ")}`),
+  );
+}
 
 /** The states of V-10 as an opened page reaches them; the text has one. */
 async function throughStates(

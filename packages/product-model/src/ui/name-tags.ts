@@ -22,8 +22,6 @@ export const schoolKey = (index: number) => `school-${index}`;
  */
 export class NameTags {
   readonly #elements = new Map<string, HTMLElement>();
-  /** Width and height of a name at a font size of one pixel. */
-  readonly #sizes = new Map<string, readonly [number, number]>();
   readonly #shown = new Set<string>();
 
   readonly #refs = new Map<string, (element: HTMLElement | null) => void>();
@@ -36,7 +34,6 @@ export class NameTags {
         if (element) this.#elements.set(key, element);
         else {
           this.#elements.delete(key);
-          this.#sizes.delete(key);
           this.#shown.delete(key);
         }
       };
@@ -49,51 +46,51 @@ export class NameTags {
     return this.#elements.get(key);
   }
 
-  /** The font has changed: every name is measured again. */
-  forget(): void {
-    this.#sizes.clear();
-  }
-
   place(labels: LabelFrame, { boxes, obstacles }: Layout): void {
     const ids = PLACE_IDS.filter(
       (id) => labels.places[id] && this.#elements.has(id),
     );
-    const names = ids.map((id) =>
-      this.#sized(id, labels.places[id]!, labels.placeSize),
+    const schoolSize = Math.max(SCHOOL_SIZE, labels.placeSize);
+    // Every size is set before the first one is read, and every one is read
+    // before a name is moved: one layout for a frame.
+    for (const id of ids) this.#resize(id, labels.placeSize);
+    labels.circles.forEach((circle, index) => {
+      // The second line of a circle has the size of the name of a place.
+      if (circle) this.#resize(circleKey(index), circle.size, labels.placeSize);
+    });
+    labels.schools?.forEach((_, index) =>
+      this.#resize(schoolKey(index), schoolSize),
     );
+
+    const names = ids.map((id) => this.#measured(id, labels.places[id]!)!);
+    const circles = labels.circles.map(
+      (circle, index) => circle && this.#measured(circleKey(index), circle),
+    );
+    const schools = labels.schools?.map((school, index) =>
+      this.#measured(schoolKey(index), school),
+    );
+
     const taken: Box[] = [...obstacles];
     placeNames(names, obstacles, boxes).forEach((point, index) => {
       this.#put(ids[index]!, point).style.opacity = "1";
       taken.push(boxOf({ ...names[index]!, ...point }));
     });
 
-    labels.circles.forEach((circle, index) => {
+    circles.forEach((circle, index) => {
       const key = circleKey(index);
-      const element = this.#elements.get(key);
-      if (!element) return;
-      // The second line of a circle has the size of the name of a place.
-      element.style.setProperty("--second-line", `${labels.placeSize}px`);
       const spot =
-        circle &&
-        circleSpot(
-          this.#sized(key, circle, circle.size),
-          taken,
-          boxes,
-          this.#shown.has(key),
-        );
+        circle && circleSpot(circle, taken, boxes, this.#shown.has(key));
       if (spot) taken.push(this.#showName(key, spot));
       else this.#leaveOut(key);
     });
-    labels.schools?.forEach((school, index) => {
+    schools?.forEach((school, index) => {
       const key = schoolKey(index);
-      if (!this.#elements.has(key)) return;
-      const size = Math.max(SCHOOL_SIZE, labels.placeSize);
-      const name = this.#sized(key, school, size);
       if (
-        schoolFits(school, name.width, boxes) &&
-        hasRoom(name, taken, boxes, this.#shown.has(key))
+        school &&
+        schoolFits(school, school.width, boxes) &&
+        hasRoom(school, taken, boxes, this.#shown.has(key))
       )
-        taken.push(this.#showName(key, name));
+        taken.push(this.#showName(key, school));
       else this.#leaveOut(key);
     });
   }
@@ -110,16 +107,24 @@ export class NameTags {
     if (element) element.style.visibility = "hidden";
   }
 
-  #sized(key: string, { x, y }: Point, size: number): NameBox {
-    const element = this.#elements.get(key)!;
+  #resize(key: string, size: number, secondLine?: number): void {
+    const style = this.#elements.get(key)?.style;
+    if (!style) return;
     const font = `${size.toFixed(1)}px`;
-    if (element.style.fontSize !== font) element.style.fontSize = font;
-    let ratio = this.#sizes.get(key);
-    if (!ratio) {
-      ratio = [element.offsetWidth / size, element.offsetHeight / size];
-      this.#sizes.set(key, ratio);
-    }
-    return { x, y, width: ratio[0] * size, height: ratio[1] * size };
+    if (style.fontSize !== font) style.fontSize = font;
+    if (secondLine === undefined) return;
+    const second = `${secondLine.toFixed(1)}px`;
+    if (style.getPropertyValue("--second-line") !== second)
+      style.setProperty("--second-line", second);
+  }
+
+  /**
+   * The name as this frame draws it. A size kept from another font size, or in
+   * whole pixels, is not the one on the stage, and names then meet (#5154).
+   */
+  #measured(key: string, { x, y }: Point): NameBox | null {
+    const box = this.#elements.get(key)?.getBoundingClientRect();
+    return box ? { x, y, width: box.width, height: box.height } : null;
   }
 
   #put(key: string, { x, y }: Point): HTMLElement {

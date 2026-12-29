@@ -21,7 +21,7 @@ Three layers, each carrying only what the layer above does not:
 
 - **Design system** «Doctor.School Design System» (<https://claude.ai/artifact/XN7wqQUcA83AQyyUhqtoFs>) — the components and tokens the lead draws with and checks a drawing against. It is a published copy: the package in the repository stays the single source of truth (ADR-0013). The lead publishes it from `@ds/design-system` with `pnpm design:artifact` and the Artifact tool; recipe: `.design-sync/NOTES.md`.
 - **Design board** — every canon canvas at `project/<file>`: `ds-foundation` shows the visual language, the `unit-*` canvases carry the reuse units, and screen canvases `<dc-import>` those units across pages.
-- **Drawing brief** — only the delta for this one drawing: goal, audience, which canvas to edit, reuse units with what differs, content, tweaks. The lead writes it from the template below before it draws. It names a design-system component by its export name (`EventSignupCard`, `Button`) and a reuse unit by its canvas, and never restates tokens, component anatomy or constraints that the design system and the canvases already carry (owner correction 2026-07-13, #770).
+- **Drawing brief** — only the delta for this one drawing: goal, audience, which canvas to edit, layout, reuse units with what differs, content, tweaks. The lead writes it from the template below before it draws. It names a design-system component by its export name (`EventSignupCard`, `Button`) and a reuse unit by its canvas, and never restates tokens, component anatomy or constraints that the design system and the canvases already carry (owner correction 2026-07-13, #770).
 
 **Keep the design system current.** A merged change to `packages/design-system` that a canvas would draw (a new or changed component, block, field or token) ⇒ before the next drawing that uses it the lead re-syncs the published bundle per `.design-sync/NOTES.md` **and** refreshes the board's own installed copy at `project/ds/dsdesignsystem/`, which does not follow that publish. A drawing never runs against a bundle older than the component it shows.
 
@@ -74,7 +74,7 @@ Unit — canvas file — how it is used:
 - **Event page** — `event-page.dc.html` — both storefronts, past event and recording included; differs by header and the `format` tweak (online / offline / hybrid).
 - **Past event and recording** — `event-page.dc.html` (`phase` «прошло», `recording` tweak) — as is: recording, editing states, guest sign-in gate.
 - **Live room and chat** — `room.dc.html` (composes its units) — one for both storefronts, never redrawn; units `unit-room-frame` + `unit-chat-column` + `unit-room-poll`.
-- **Sign-in / registration** — `auth.dc.html` — as is, prop `host` (it also switches the doctor-only declaration and consents of 021); a screen differs only by return point and the content of the split's right half.
+- **Sign-in / registration** — `auth.dc.html` — as is, prop `host` (it also switches the doctor-only declaration and split consents of 021); a screen differs only by return point and the content of the split's right half.
 - **Error page** (refusal, not found, …) — `sign-in-refusal.dc.html` — as is, prop `host`; a new error or absence case is a new state with its own copy, never a new canvas (owner 2026-11-05, #2478).
 - **Profile and «Мои события»** — `account-profile.dc.html`, `account-my-events.dc.html` — as is; the doctor storefront reuses them as the base of its account.
 - **Expert card / project card** — `unit-expert-card.dc.html`, `unit-project-card.dc.html` — as is, no edits.
@@ -97,7 +97,7 @@ They bind every canvas; a brief states one only where the drawing touches it, ne
 - **UI strings stay Russian, verbatim.** Every label, heading and placeholder the brief quotes is product text in Russian, in «guillemets», exactly as it should render. Everything else in the brief is English.
 - **Brand words:** «Doctor.School» is the platform brand as a whole; «витрина врача» is the site `doctor.school`; «Академия» is the site `academy.doctor.school`. «Doctor.School» alone never means the doctor storefront.
 - **The interface makes no statement about money or who pays** (owner 2026-11-10). The model "doctors learn for free because pharma and medical-device companies fund the education" is designer background only: no heading, kicker, placeholder or diagram caption states it in any form, and no copy says «бесплатно» in any form — not even «бесплатно для врача», which reads as if it were paid for everyone else. Where a screen must explain the model, it describes roles and the path (the expert produces, the investor takes part in a project, the doctor learns), never a money flow.
-- **Advertising marking.** Partner and educational-advertising material carries a visible mark («Партнёрский материал · Партнёр», «Партнёрский материал · Партнёр А», «реклама»). It is a legal requirement, not decoration; every layout that can show such material leaves room for it.
+- **Advertising marking.** Partner material always carries the visible mark «Партнёрский материал · Партнёр» (with a name: «Партнёрский материал · Партнёр А»); educational-advertising material carries its visible mark too («реклама»). It is a legal requirement, not decoration; every layout that can show such material leaves room for it.
 - **Forbidden words:** «спонсор», «рекламодатель», «вкладчик», «создатель», «вложения», and any wording about who pays («оплачивают партнёры», «за счёт партнёров», «платят партнёры», «покупают внимание врачей», «оплачивает проекты», «платят за показы», «спонсируется»). «Верификация» means only confirming a doctor's status by documents; content quality review is «медицинская экспертиза».
 - **Role words:** «автор», «соавтор», «инвестор» (the same party is «партнёр» in partnership contexts), «первоинвестор» (a smart-contract role — the party who invested in a specific unit), «участник» (a BBM participant entitled to payouts — a doctor taking courses is a doctor, never «участник»).
 - **Pul is not money** (owner 2026-10-01). Never pair Pul with any price wording; write «N Pul» only where the amount is greater than zero — a zero cost shows nothing.
@@ -139,7 +139,7 @@ Rules the template encodes:
 
 - **One canvas renders one responsive page** (owner 2026-10-05, #2562). It reflows with the preview width — the desktop layout from 1024 px up, the mobile layout below: no fixed 1440 / 390 frames, no side-by-side copies, no artboard grids or frame matrices (breakpoint × theme × state).
 - **Every variation is a tweak**, never a separate artboard: host, signed-in, theme (`dark`), data `state` and screen-specific variations are native `data-props` tweaks in the artboard's Tweaks panel, default value first. The state checklist lives as tweak values: at least empty, loading, error and guest vs signed-in where the screen has them, and form fields «пусто / заполнено / ошибка / отправлено».
-- **No designer control in the markup.** A fixed panel, pill strip or host tabs drawn into the mockup is banned; product UI a site user clicks (tabs, sheets, a sticky CTA) stays. The `canvas-provenance` guard refuses a `position:fixed` panel that neither covers the viewport nor spans a full edge, and any `localStorage`; other designer controls are caught in review.
+- **No designer control in the markup.** A fixed panel, pill strip or host tabs drawn into the mockup is banned; product UI a site user clicks (tabs, sheets, a sticky CTA) stays. In a non-archive `.dc.html` the `canvas-provenance` guard refuses an inline `style="…"` with `position:fixed` that neither covers the viewport (`inset:0`) nor spans a full edge, and any `localStorage`; other designer controls are caught in review.
 - **Interactions work on the page.** Hover and focus, sheets, tabs and links between views are live, not drawn as frozen copies.
 - **Open forks are tweaks.** A fork the owner has not decided is a tweak whose values are the options («option A | B»); a decided fork has no tweak — name the decision and its date. Open questions go into the hand-over, never onto the canvas.
 
@@ -149,8 +149,10 @@ Rules the template encodes:
 
 1. **Draw.** Edit the artboard on its section's page of the board from the brief, keeping every rule above.
 2. **Check every tweak value.** Before handing over, run `renderVals` across all tweak values: no render error, every binding resolves, every handler fires; a failing canvas is fixed first.
-3. **Hand over.** One comment on the drawing Issue, sent to the owner in chat as well: the link `<board url>#artboard-<file>` (or `#page-<id>` for a whole section) and the version, what was added, the `renderVals` result, the lead's UX-mechanics decisions, and the tweak list — one line per open-fork tweak with its values, then «вид годится». Say who does what («я нарисовал канвас; выберите вариант в панели Tweaks»), never a bare tool verb.
+3. **Hand over.** One comment on the drawing Issue, sent to the owner in chat as well: the link `<board url>#artboard-<file>` (or `#page-<id>` for a whole section) and the version, what was added, the `renderVals` result, the lead's UX-mechanics decisions, and the tweak list — one line per open-fork tweak with its values, then «вид годится».
 4. **The answer.** The owner's answer is the Stage-A pick; a change the owner asks for is redrawn by the lead and handed over again. A picked option becomes the tweak default and the fork tweak is removed; then vendor.
+
+Every text to the owner says who does what («я нарисовал канвас; выберите вариант в панели Tweaks»), never a bare tool verb.
 
 ## Provenance
 

@@ -69,7 +69,7 @@ The import never takes a link away. An active link whose label became «не п�
 
 The files import finds the owner of a logo or a cover through the first two (`../files/file-columns.ts`).
 
-The events import (PR 2) finds its rows the same way:
+The events import (`../events/`) finds its rows the same way:
 
 ```ts
 const organisations = await readCarried(client, "organisations");
@@ -80,7 +80,7 @@ projects.get(traceKey({ system: "bubble", entity: "projects", id })) ??
   projects.get(traceKey({ system: "directual", entity: "project", id }));
 ```
 
-A partner link of Bubble names its partner by title: `titleKey` of `project-records.ts` compares it. `partnershipOf` gives the level of its label. A source record has one crosswalk row, so a link row that a project list has already used keeps the target it has here.
+A partner link of Bubble names its partner by title: `partnerFinder` of `project-records.ts` finds it. `partnershipOf` gives the level of its label. A source record has one crosswalk row, so a link row that a project list has already used keeps the target it has here.
 
 ## The report
 

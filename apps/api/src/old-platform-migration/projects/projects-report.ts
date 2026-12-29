@@ -1,15 +1,18 @@
 import { countBy } from "../count-by.js";
-import { ImportRefusal } from "../import-run.js";
-import type { OldProject, OldValue } from "./project-records.js";
+import { assertSums, type Counts } from "../report-sums.js";
+import {
+  isTooLong,
+  TITLE_REFUSED,
+  type TitleRefused,
+} from "../source-values.js";
+import type { OldProject } from "./project-records.js";
 import {
   LINK_REFUSED,
-  TITLE_REFUSED,
   type KeptRow,
   type LinkRefused,
   type OrganisationTarget,
   type ProjectsPlan,
   type ProjectTarget,
-  type TitleRefused,
 } from "./projects-plan.js";
 
 /** `created + carried + notCarried (+ mirrored) = read`. A list holds source ids. */
@@ -152,7 +155,6 @@ export interface ProjectsReport {
   };
 }
 
-const tooLong = (v: OldValue) => v.value === null && v.reason === "too-long";
 const isChange = (t: { held: unknown; patch: object }) =>
   t.held !== null && Object.keys(t.patch).length > 0;
 
@@ -165,13 +167,6 @@ function repeatedTitles(plan: ProjectsPlan) {
   }
   return [...groups.values()].filter((g) => g.length > 1);
 }
-
-type Counts = Readonly<Record<string, number | readonly unknown[]>>;
-const sum = (counts: Counts) =>
-  Object.values(counts).reduce<number>(
-    (total, n) => total + (typeof n === "number" ? n : n.length),
-    0,
-  );
 
 /**
  * `idOf`: the DS id of a row; null while it has none. Refuses when a sum does
@@ -259,7 +254,7 @@ export function projectsReport(
         ),
       ),
       descriptionsTooLong: ids(
-        old.partners.filter((p) => tooLong(p.description)),
+        old.partners.filter((p) => isTooLong(p.description)),
       ),
     },
     projects: {
@@ -273,7 +268,7 @@ export function projectsReport(
         created.map((p) => p.values.stage),
       ),
       descriptionsTooLong: ids(
-        old.projects.filter((p) => tooLong(p.description)),
+        old.projects.filter((p) => isTooLong(p.description)),
       ),
       repeatedTitles: repeatedTitles(plan)
         .map((group) =>
@@ -419,10 +414,6 @@ export function projectsReport(
       },
     ],
   };
-  const open = Object.entries(sums)
-    .filter(([, [read, counts]]) => sum(counts) !== read)
-    .map(([name]) => name);
-  if (open.length > 0)
-    throw new ImportRefusal(`the counts do not add up: ${open.join(", ")}`);
+  assertSums(sums);
   return report;
 }

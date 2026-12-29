@@ -1,5 +1,6 @@
 import { ProjectOrganisationNoteSchema, type ProjectStage } from "@ds/schemas";
 
+import { sourceChanges, type Authorship } from "../authorship.js";
 import { byCodeUnit } from "../people/source-records.js";
 import {
   touchedRecords,
@@ -8,30 +9,31 @@ import {
   type SourceRecordKey,
 } from "../source-traces.js";
 import {
+  titleKey,
+  titleRefused,
+  valueOf,
+  type TitleRefused,
+} from "../source-values.js";
+import {
+  linkPartnership,
+  mainLink,
   partnershipOf,
-  type OldPartnership,
+  type LinkPartnership,
   type PartnershipLevelRow,
 } from "./partnership-level.js";
 import {
+  linkRowFinder,
+  partnerFinder,
   similarTitleKey,
-  titleKey,
   type OldPartner,
   type OldPartnerLink,
   type OldPartnerType,
   type OldProject,
   type OldProjects,
-  type OldValue,
 } from "./project-records.js";
 
 type EntityStatus = "draft" | "published" | "retired";
 
-/** Who wrote a stored row, read from the audit ledger. */
-export interface Authorship {
-  /** The migration inserted it. */
-  readonly made: boolean;
-  /** The columns, by their field names here, that somebody else has changed. */
-  readonly edited: ReadonlySet<string>;
-}
 interface StoredRow extends Authorship {
   readonly id: string;
   readonly version: number;
@@ -119,9 +121,6 @@ export interface LinkTarget extends Target<
   readonly isPrimary: boolean;
 }
 
-export const TITLE_REFUSED = ["title-missing", "title-too-long"] as const;
-export type TitleRefused = (typeof TITLE_REFUSED)[number];
-
 export const LINK_REFUSED = [
   /** The list of the project names a row that raw does not hold. */
   "link-missing",
@@ -184,7 +183,7 @@ export interface ProjectsPlan {
     readonly record: OldPartnerLink | undefined;
     readonly outcome: LinkOutcome;
     /** Of a link that was or is made. */
-    readonly partnership?: OldPartnership["kind"] | "type-unknown";
+    readonly partnership?: LinkPartnership["kind"];
   }[];
   readonly typeOutcomes: ReadonlyMap<
     OldPartnerType,
@@ -220,34 +219,6 @@ const byId = (a: SourceRecordKey, b: SourceRecordKey) =>
 /** The newest first. */
 const byChange = (a: SourceRecordKey, b: SourceRecordKey) =>
   time(b.modifiedAt) - time(a.modifiedAt) || byId(a, b);
-
-/** Undefined: the source has a value that DS cannot hold. */
-const valueOf = (v: OldValue) =>
-  v.value ?? (v.reason === "empty" ? null : undefined);
-
-const titleRefused = (title: OldValue): TitleRefused | null =>
-  title.value !== null
-    ? null
-    : title.reason === "empty"
-      ? "title-missing"
-      : "title-too-long";
-
-/** What a changed source changes in a stored row, and what it may not. */
-function sourceChanges<V extends object>(
-  held: V & Authorship,
-  open: boolean,
-  source: Partial<V>,
-): { patch: Partial<V>; kept: string[] } {
-  const patch: Partial<V> = {};
-  const kept: string[] = [];
-  for (const field of Object.keys(source) as (keyof V & string)[]) {
-    if (source[field] === undefined || source[field] === held[field]) continue;
-    if (open && held.made && !held.edited.has(field))
-      patch[field] = source[field];
-    else kept.push(field);
-  }
-  return { patch, kept };
-}
 
 /**
  * Old partners, projects and the partners of projects + the DS state → the
@@ -585,46 +556,15 @@ function planLinks(
 ) {
   const { carried } = state;
   const partnership = partnershipOf(state.levels);
-  const rows = new Map(old.links.map((l) => [traceKey(l), l]));
-  const partnerById = new Map(old.partners.map((p) => [p.id, p]));
-  const partnerByTitle = new Map(
-    [...old.partners]
-      .sort(byId)
-      .filter((p) => p.titleKey !== "")
-      .map((p) => [p.titleKey, p]),
-  );
+  const rowOf = linkRowFinder(old.links);
+  const partnerOf = partnerFinder(old.partners);
   const stored = new Map(state.links.map((l) => [l.id, l]));
   const storedPair = new Map(
     state.links.map((l) => [`${l.projectId} ${l.organisationId}`, l]),
   );
   const linked = new Set(state.links.map((l) => l.projectId));
 
-  /** Bubble's row wins; a project only Directual has may list a row only Directual has. */
-  const rowOf = (project: OldProject, id: string) => {
-    const at = (system: "bubble" | "directual") =>
-      rows.get(traceKey({ system, entity: "partners_projects", id }));
-    return (
-      at("bubble") ??
-      (project.system === "directual" ? at("directual") : undefined)
-    );
-  };
-  const partnerOf = ({ partner }: OldPartnerLink) =>
-    "id" in partner
-      ? partnerById.get(partner.id)
-      : partnerByTitle.get(partner.titleKey);
-  const read = (record: OldPartnerLink) => {
-    const p: OldPartnership | { kind: "type-unknown" } =
-      record.type === undefined
-        ? { kind: "type-unknown" }
-        : partnership(record.type);
-    return {
-      kind: p.kind,
-      values: {
-        partnershipLevelId: p.kind === "level" ? p.level.id : null,
-        note: p.kind === "label" ? p.label : null,
-      } satisfies ProjectLinkValues,
-    };
-  };
+  const read = (record: OldPartnerLink) => linkPartnership(partnership, record);
 
   const outcomes: ProjectsPlan["linkOutcomes"][number][] = [];
   const targets: LinkTarget[] = [];
@@ -737,11 +677,7 @@ function planLinks(
     }
     let first = target?.held === null || !linked.has(target?.held?.id ?? "");
     for (const [organisation, records] of made) {
-      // Two rows of one partner: the one with a level says more than the other.
-      const main =
-        records.find((r) => read(r).kind === "level") ??
-        records.find((r) => read(r).kind === "label") ??
-        records[0]!;
+      const main = mainLink(records, (r) => read(r).kind);
       targets.push({
         held: null,
         values: read(main).values,

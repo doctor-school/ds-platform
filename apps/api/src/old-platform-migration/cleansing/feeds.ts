@@ -58,6 +58,7 @@ export const CLEANSING_FEEDS: readonly CleansingFeed[] = [
   feed("position", "bubble", "users", "positions", true),
   feed("position", "directual", "all_users", "positions", true),
   feed("position", "directual", "position", "title"),
+  feed("association", "bubble", "events", "associations", true),
   feed("association", "bubble", "users", "associations", true),
   feed("association", "directual", "all_users", "associations", true),
   feed("association", "directual", "association", "title"),

@@ -92,6 +92,8 @@ r as materialized (
   union all select 'partnertypes', "unique id" from raw_bubble.partnertypes
   union all select 'partners_projects', "unique id" from raw_bubble.partners_projects
   union all select 'partners_projects', id from raw_directual.partners_projects
+  union all select 'events', "unique id" from raw_bubble.events
+  union all select 'event', id from raw_directual.event
 )
 select 'I1.9 crosswalk row whose source record is not in raw: ' || ent, count(*) filter (where r.sid is null), '0'
 from cw left join r using (ent, sid)
@@ -205,6 +207,102 @@ where tt = 'organisations' and g.status <> 'retired' and tid not in (
   select a.organisation_id
   from organisation_role_assignments a join organisation_roles o on o.id = a.role_id
   where o.slug = 'investor'
+);
+
+-- The old events and their links. A list cell holds ids; an old partner is found by its title, as the import finds it.
+with cw as materialized (
+  select source_system::text sys, source_entity ent, source_id sid, target_table tt, target_id tid
+  from migration_crosswalk
+  where target_table in ('events', 'event_organisations', 'projects', 'organisations')
+),
+r as materialized (
+  select 'bubble' sys, 'events' ent, "unique id" sid, title, "desc" descr, coalesce(address, '') || coalesce(city, '') place,
+    partners, coalesce(report_videos, '') video
+  from raw_bubble.events
+  union all
+  select 'directual', 'event', id, title, "desc", coalesce(address, '') || coalesce(city, ''), partners, coalesce(report_videos, '')
+  from raw_directual.event
+  where id not in (select "unique id" from raw_bubble.events)
+),
+-- The moved events, each once: a row that repeats an event of Bubble leads to the same one.
+m as materialized (
+  select e.* from events e where id in (select tid from cw where tt = 'events')
+),
+-- Raw rows with their event; of a repeat only Bubble's.
+j as materialized (
+  select r.*, e.id eid, e.description, e.venue
+  from r join cw using (sys, ent, sid) join m e on e.id = tid
+  where r.sys = 'bubble' or tid not in (select tid from cw where sys = 'bubble' and ent = 'events')
+),
+d as materialized (
+  select 'events' tt, id from events
+  union all select 'event_organisations', id from event_organisations
+)
+select 'I1.22 old event of Bubble with a title, not carried', count(*), '0'
+from r left join cw using (sys, ent, sid)
+where sys = 'bubble' and btrim(coalesce(title, '')) <> '' and cw.sid is null
+union all
+select 'I1.23 old event of Directual alone with a title, not carried', count(*), '15: 14 drafts nobody joined, 1 from 1970'
+from r left join cw using (sys, ent, sid)
+where sys = 'directual' and btrim(coalesce(title, '')) <> '' and cw.sid is null
+union all
+select 'I1.24 crosswalk row -> no event or link of an organisation', count(*), '0'
+from cw left join d on d.tt = cw.tt and d.id = cw.tid
+where cw.tt in ('events', 'event_organisations') and d.id is null
+union all
+select 'I1.25 two old events in one event', count(*), '12: the repeats of Directual'
+from (select 1 from cw where tt = 'events' group by tid having count(*) > 1) z
+union all
+select 'I1.26 moved event in the archive', count(*), 'track; 956 after the first run'
+from m where state = 'in_archive'
+union all
+select 'I1.27 event in the archive without a published recording', count(*), '0'
+from m where state = 'in_archive' and id not in (
+  select event_id from event_recordings where status = 'published' and deleted_at is null
+)
+union all
+select 'I1.28 old event with a video and no recording', count(*), '2: a link with a key, a title in place of a link'
+from j where btrim(video) <> '' and eid not in (select event_id from event_recordings)
+union all
+select 'I1.29 moved event for doctors without one primary specialty', count(*), '0'
+from m where audience = 'doctors' and 1 <> (
+  select count(*) from event_specialties s where s.event_id = m.id and s.status = 'active' and s.is_primary
+)
+union all
+select 'I1.30 event listed by an old project, no link to it', count(*), '0; a retired project has none'
+from raw_bubble.projects p, regexp_split_to_table(p.events, '[,[:space:]]+') x(sid)
+join cw e on e.ent = 'events' and e.sid = x.sid
+where not exists (
+  select 1 from event_projects l join cw q on q.ent = 'projects' and q.tid = l.project_id
+  where l.event_id = e.tid and q.sid = p."unique id"
+)
+union all
+select 'I1.31 partner listed by an old event, no link to it', count(*), 'track; a partnership that was not confirmed has none'
+from j, regexp_split_to_table(j.partners, '[,[:space:]]+') x(sid)
+join raw_bubble.partners_projects l on l."unique id" = x.sid
+where not exists (
+  select 1 from event_organisations o
+  join cw q on q.ent = 'partners' and q.tid = o.organisation_id
+  join raw_bubble.partners p on p."unique id" = q.sid
+  where o.event_id = j.eid and lower(btrim(p.title)) = lower(btrim(l.partner))
+)
+union all
+select 'I1.32 organisation of a moved event without the role of the link', count(*), '0 until an editor removes one'
+from event_organisations l join m on m.id = l.event_id
+where l.status = 'active' and not exists (
+  select 1 from organisation_role_assignments a where a.organisation_id = l.organisation_id and a.role_id = l.role_id
+)
+union all
+select 'I1.33 old event with a description or a place, none in DS', count(*), '0; a text over the limit stays raw'
+from j where (btrim(coalesce(descr, '')) <> '' and description = '') or (btrim(place) <> '' and venue is null)
+union all
+select 'I1.34 moved event that starts before 2015 or a year from now', count(*), '1: the one from 1970'
+from m where starts_at < '2015-01-01' or starts_at > now() + interval '1 year'
+union all
+select 'I1.35 moved event of the title and start of another event', count(*), 'track'
+from m where exists (
+  select 1 from events o where o.id <> m.id and o.record_status = 'active'
+    and lower(btrim(o.title)) = lower(btrim(m.title)) and o.starts_at = m.starts_at
 );
 
 -- The recipient is certain, so the letter should have been carried.

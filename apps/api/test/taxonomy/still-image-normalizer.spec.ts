@@ -58,7 +58,10 @@ describe("012 taxonomy — shared still-image normalizer", () => {
       expect(out.contentType).toBe(CANONICAL_IMAGE_MIME);
       expect(out.width).toBe(64);
       expect(out.height).toBe(48);
-      expect(out.profileVersion).toBe("webp-1");
+      expect(out).toMatchObject({
+        profileVersion: "webp-2",
+        codecBuild: "sharp-0.35.6/libwebp-1.6.0/libvips-8.18.8",
+      });
       expect(out.sourceBytes).toBe(source.length);
       expect(out.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
       // The stored MIME is derived from the OUTPUT bytes, not the declared type.
@@ -73,7 +76,6 @@ describe("012 taxonomy — shared still-image normalizer", () => {
     const b = await normalizer.normalize(part(source, "image/png"));
     expect(a.canonicalSha256).toBe(b.canonicalSha256);
     expect(a.body.equals(b.body)).toBe(true);
-    expect(a.codecBuild).toMatch(/^sharp-\d/);
   });
 
   it("012 EARS-1: when an image carries EXIF, XMP, GPS or an original filename, the system shall strip every ancillary block", async () => {

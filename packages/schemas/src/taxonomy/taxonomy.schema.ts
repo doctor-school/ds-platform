@@ -83,7 +83,7 @@ export const MAX_IMAGE_DECODED_PIXELS = 25_000_000;
  * that is what keeps "the same bytes under the same key" an honest claim across
  * a normalizer upgrade rather than a silent re-encode.
  */
-export const MEDIA_PROFILE_VERSION = "webp-1";
+export const MEDIA_PROFILE_VERSION = "webp-2";
 /** Canonical stored MIME — every accepted still image is re-encoded to this. */
 export const CANONICAL_IMAGE_MIME = "image/webp";
 

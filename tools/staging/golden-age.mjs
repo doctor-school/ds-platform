@@ -53,13 +53,17 @@ export function goldenAgeVerdict({ text, sha, now = new Date() }) {
     return unknown("the stage box has no release record of this commit");
   // `superseded`: the slot has moved to another commit since.
   if (release.state !== "succeeded")
-    return unknown("the release of this commit on the stage box is not closed as succeeded");
+    return unknown(
+      "the release of this commit on the stage box is not closed as succeeded",
+    );
   const seed = release.steps?.find?.((step) => step?.name === "seed");
   if (!seed || seed.rc !== 0 || !seed.endedAt)
     return unknown("its release record holds no finished seed step");
   const ageMs = now.getTime() - Date.parse(seed.startedAt);
-  if (Number.isNaN(ageMs)) return unknown("its seed step has no readable start time");
-  if (ageMs < -CLOCK_SKEW_MS) return unknown("its seed step starts in the future");
+  if (Number.isNaN(ageMs))
+    return unknown("its seed step has no readable start time");
+  if (ageMs < -CLOCK_SKEW_MS)
+    return unknown("its seed step starts in the future");
   if (ageMs > GOLDEN_AGE_LIMIT_MS)
     return {
       ok: false,
@@ -86,12 +90,19 @@ function main() {
     options: { sha: { type: "string" }, run: { type: "string" } },
   });
   if (!values.sha || !/^\d+$/.test(values.run ?? "")) {
-    console.error("usage: golden-age.mjs --sha <sha> --run <run id>  < status JSON");
+    console.error(
+      "usage: golden-age.mjs --sha <sha> --run <run id>  < status JSON",
+    );
     process.exit(2);
   }
-  const verdict = goldenAgeVerdict({ text: readFileSync(0, "utf8"), sha: values.sha });
+  const verdict = goldenAgeVerdict({
+    text: readFileSync(0, "utf8"),
+    sha: values.sha,
+  });
   if (verdict.ok) {
-    console.log(`golden data: ${duration(Math.max(0, verdict.ageMs))} old, seeded ${verdict.seededAt}`);
+    console.log(
+      `golden data: ${duration(Math.max(0, verdict.ageMs))} old, seeded ${verdict.seededAt}`,
+    );
     return;
   }
   const message =

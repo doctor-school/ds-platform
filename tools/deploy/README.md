@@ -90,7 +90,8 @@ images of <sha12>: admin, portal (…)`. Pick a SHA whose images the registry
   group, not the changesets workflow's `release`. A re-dispatch of the same SHA
   reattaches to the running driver unit (`attached`) or reports
   `already-succeeded`; to run a succeeded release of the live SHA again (an env
-  file changed on the box) dispatch redeploy mode (below).
+  file changed on the box) dispatch redeploy mode (below). The stage `main` driver never
+  gives that answer: a finished converge runs again and seeds the golden data again (#5168).
 - **Status line (#3439).** Each poll prints
   `status: driver=<active> rc=<rc> step=<step> state=<state>` from
   `release-runner.mjs release-status`. `step` is the last step ds-release recorded,

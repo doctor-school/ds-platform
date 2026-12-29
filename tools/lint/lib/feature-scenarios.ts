@@ -4,11 +4,26 @@
  * here because a guard module runs its `main()` on import.
  */
 
-/** A Gherkin tag line (only tag tokens on it). */
-const TAG_LINE_RE = /^\s*@\S+(\s+@\S+)*\s*$/;
+/**
+ * The tags of a line, read as the Gherkin parser reads them (`getTags` of
+ * `@cucumber/gherkin`): a ` #` starts a comment, and an `@` starts a tag with or
+ * without a space before it. `null` for a line that is no tag line — also one
+ * Gherkin would refuse as a tag line, such as doc-string text opening on `@`.
+ */
+function tagsOfLine(raw: string): string[] | null {
+  const line = raw.trim();
+  if (!line.startsWith("@")) return null;
+  const names = line
+    .split(/\s#/)[0]
+    .split("@")
+    .map((name) => name.trimEnd())
+    .filter(Boolean);
+  if (names.some((name) => /\s/.test(name))) return null;
+  return names.map((name) => `@${name}`);
+}
 const SCENARIO_RE = /^\s*(Scenario|Scenario Outline|Example)\b/;
 const FEATURE_RE = /^\s*Feature\b/;
-const RULE_RE = /^\s*Rule\b/;
+const RULE_RE = /^\s*Rule\s*:/;
 const EXAMPLES_RE = /^\s*(Examples|Scenarios)\s*:/;
 
 export interface ExamplesTags {
@@ -46,8 +61,9 @@ export function parseScenarios(text: string): ScenarioTags[] {
   let seenFeature = false;
   lines.forEach((raw, idx) => {
     if (/^\s*#/.test(raw)) return;
-    if (TAG_LINE_RE.test(raw)) {
-      pending.push(...raw.trim().split(/\s+/).filter(Boolean));
+    const tags = tagsOfLine(raw);
+    if (tags) {
+      pending.push(...tags);
       return;
     }
     if (!seenFeature && FEATURE_RE.test(raw)) {

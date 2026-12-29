@@ -202,6 +202,97 @@ describe("scenario-coverage-lint", () => {
     );
   });
 
+  // #5164 — the stage suite leaves out every test carrying `@quarantine(#N)`
+  // (`quarantinedPattern`, `packages/e2e/lib/host-tags.ts`), whatever level the tag
+  // is inherited from and whatever the spec's surface, so the guard reads them all.
+  it("red: a closed or missing Issue on one Examples block, on a Rule and in a backend-only spec → exit 1", () => {
+    const { code, stderr } = runGuard(
+      GUARD,
+      dir("red-quarantine-everywhere"),
+      seams("red-quarantine-everywhere"),
+    );
+    expect(code).toBe(1);
+    const specs = "apps/docs/content/specs/features";
+    const userFacing = `${specs}/038-size-picker/038-scenarios.feature`;
+    const backendOnly = `${specs}/039-outbox-relay/039-scenarios.feature`;
+    const closed = "@quarantine(#9001) tracks Issue #9001, which is CLOSED";
+    const bare = "@quarantine names no Issue";
+    expect(stderr).toContain(`${userFacing}:15 -> ${closed}`);
+    expect(stderr).toContain(`${userFacing}:20 -> ${bare}`);
+    expect(stderr).toContain(`${userFacing}:38 -> ${closed}`);
+    expect(stderr).toContain(`${backendOnly}:5 -> ${closed}`);
+    expect(stderr).toContain(`${backendOnly}:11 -> ${bare}`);
+    expect(stderr).toContain(`${backendOnly}:28 -> ${closed}`);
+    // The open-Issue tags beside them are no finding.
+    expect(stderr).toContain("6 untracked quarantine(s)");
+    expect(stderr).not.toContain("#9002");
+  });
+
+  it("red: a tag line read as Gherkin reads it — a trailing comment, no space between tags, a description after Rule — and a tag in a title → exit 1", () => {
+    const { code, stderr } = runGuard(
+      GUARD,
+      dir("red-quarantine-tag-forms"),
+      seams("red-quarantine-tag-forms"),
+    );
+    expect(code).toBe(1);
+    const feature =
+      "apps/docs/content/specs/features/038-size-picker/038-scenarios.feature";
+    const closed = "@quarantine(#9001) tracks Issue #9001, which is CLOSED";
+    expect(stderr).toContain(`${feature}:12 -> ${closed}`);
+    expect(stderr).toContain(`${feature}:18 -> ${closed}`);
+    expect(stderr).toContain(`${feature}:33 -> ${closed}`);
+    expect(stderr).toContain(
+      `${feature}:24 -> @quarantine(#9001) in a title parks the test`,
+    );
+    expect(stderr).toContain("4 untracked quarantine(s)");
+  });
+
+  it("red: a number that names nothing or a pull request; a GitHub that does not answer stays a WARN → exit 1", () => {
+    const { code, stdout, stderr } = runGuard(
+      GUARD,
+      dir("red-quarantine-no-such-issue"),
+      seams("red-quarantine-no-such-issue"),
+    );
+    expect(code).toBe(1);
+    const feature =
+      "apps/docs/content/specs/features/038-size-picker/038-scenarios.feature";
+    expect(stderr).toContain(
+      `${feature}:11 -> @quarantine(#9005) names #9005, which does not exist`,
+    );
+    expect(stderr).toContain(
+      `${feature}:17 -> @quarantine(#9003) names #9003, which is a pull request, not an Issue`,
+    );
+    expect(stderr).toContain("2 untracked quarantine(s)");
+    expect(stdout).toContain(
+      `WARN ${feature}:23 -> could not read Issue #9004 (error connecting to api.github.com)`,
+    );
+  });
+
+  it("green: an open Issue on one Examples block and in a backend-only spec, whose handlers still owe no scenario → exit 0", () => {
+    const { code, stdout } = runGuard(
+      GUARD,
+      dir("green-quarantine-everywhere"),
+      seams("green-quarantine-everywhere"),
+    );
+    expect(code).toBe(0);
+    expect(stdout).toContain("scanned 1 user-facing feature spec(s).");
+    expect(stdout).not.toContain("uncovered handler(s)");
+    expect(stdout).toContain("PASS");
+  });
+
+  it("red: an outline is absent for coverage only when every Examples block is parked; a parked Rule is absent → exit 1", () => {
+    const { code, stderr } = runGuard(
+      GUARD,
+      dir("red-quarantine-coverage"),
+      seams("red-quarantine-coverage"),
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain(
+      "uncovered handler(s): EARS-2, EARS-3 (quarantined, therefore absent: EARS-2, EARS-3)",
+    );
+    expect(stderr).toContain("0 untracked quarantine(s)");
+  });
+
   it("green: a Feature-level @host: tag does not cost a handler its coverage", () => {
     const feature = readFileSync(
       resolve(

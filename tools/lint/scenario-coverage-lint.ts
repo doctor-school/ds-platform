@@ -18,8 +18,18 @@
  * Quarantine (§6.5). `@quarantine(#N)` on a scenario parks it: it counts as
  * ABSENT for coverage, so a quarantined `@EARS-N` shows as uncovered. `#N` must
  * be an OPEN Issue naming the scenario — a bare `@quarantine` with no Issue, or
- * one whose Issue is CLOSED, is a finding at BLOCK severity wherever it sits,
- * because a quarantine nobody tracks is a test switched off for good.
+ * one whose number is a CLOSED Issue, a pull request or nothing at all, is a
+ * finding at BLOCK severity wherever it sits, because a quarantine nobody
+ * tracks is a test switched off for good. A GitHub that does not answer leaves
+ * the state unverified: a WARN row, not a block on a guess.
+ * "Wherever" is where the suite honours the tag (#5164): `packages/e2e` leaves
+ * out a test by any tag Gherkin gives it, so the tag is read on the scenario,
+ * its Feature, its `Rule:` and a single `Examples:` block, in every spec
+ * feature file — a `surface: backend-only` spec included, which stays free of
+ * the coverage findings. A tag on one `Examples:` block parks that block only:
+ * the outline still covers its handlers while another block runs. The suite
+ * matches the title together with the tags, so `@quarantine(#N)` written in a
+ * title parks the test too; that is a finding, because it is no tag.
  *
  * Severity (§6.4). BLOCK for a spec this PR created or modified (either the
  * requirements file or its feature file); a WARN report row for untouched specs,
@@ -68,8 +78,8 @@
  * a stage-only class splits them into tagged blocks; each block is one run.
  * The stage suite still runs every binding of either class.
  *
- * Seams: `LINT_FIXTURE_ROOT` (spec tree), `LINT_GH_FIXTURE_DIR` (lib/gh.ts —
- * canned `gh issue view` JSON for the quarantine check),
+ * Seams: `LINT_FIXTURE_ROOT` (spec tree), `LINT_GH_FIXTURE_DIR`
+ * (lib/issue-lookup.ts — canned `gh issue view` answers for the quarantine check),
  * `LINT_DIFF_NAMESTATUS_FILE` / `LINT_DIFF_BASE` (lib/diff.ts — touched set).
  * All inert in production.
  * Run: `pnpm exec tsx tools/lint/scenario-coverage-lint.ts`.
@@ -79,10 +89,10 @@ import { resolve, dirname, relative, sep, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fg from "fast-glob";
 
-import { ghViewJson } from "./lib/gh.js";
 import { touchedPaths } from "./lib/diff.js";
+import { lookupIssue } from "./lib/issue-lookup.js";
 import { parseRegistryRows } from "./lib/registry-rows.js";
-import { parseScenarios } from "./lib/feature-scenarios.js";
+import { parseScenarios, type ScenarioTags } from "./lib/feature-scenarios.js";
 
 export {
   parseScenarios,
@@ -106,6 +116,9 @@ const HANDLER_RE = /^\s*[-*]\s+\*\*EARS-(\d+)\*\*/;
 const RETIRED_RE = /_Retired\._/i;
 const EARS_TAG_RE = /^@EARS-(\d+)$/;
 const QUARANTINE_RE = /^@quarantine(?:\((#?\d+)\))?$/i;
+/** A title holding the text the suite's `quarantinedPattern` leaves out by. */
+const TITLE_QUARANTINE_RE =
+  /^\s*(?:Feature|Rule|Scenario(?: Outline| Template)?|Example)\s*:.*?\s(@quarantine\(#?\d+\))(?=\s|$)/;
 
 /** The doors `@ds/auth-flow` renders; each is a sign-in-host route once mounted. */
 export const DOORS = ["login", "register", "reset", "verify"] as const;
@@ -164,6 +177,57 @@ interface Quarantine {
   line: number;
   raw: string;
   issue: number | null;
+}
+
+/** The ordinary quarantine among `tags`, positioned at `line`, if there is one. */
+function findQuarantine(
+  tags: readonly string[],
+  file: string,
+  line: number,
+): Quarantine | null {
+  const q = tags.map((t) => t.match(QUARANTINE_RE)).find((m) => m !== null);
+  if (!q) return null;
+  return {
+    file,
+    line,
+    raw: q[0],
+    issue: q[1] ? Number(q[1].replace("#", "")) : null,
+  };
+}
+
+/**
+ * The ordinary quarantines of one scenario and whether they park all of it.
+ * The scenario's own, Feature and Rule tags park every run; an `Examples:`
+ * block's own tag parks that block's rows only.
+ */
+function scenarioQuarantines(
+  scenario: ScenarioTags,
+  file: string,
+): { quarantines: Quarantine[]; parked: boolean } {
+  const whole = findQuarantine(
+    [...scenario.tags, ...scenario.ruleTags],
+    file,
+    scenario.line,
+  );
+  const blocks = scenario.examples
+    .map((block) => findQuarantine(block.tags, file, block.line))
+    .filter((q) => q !== null);
+  return {
+    quarantines: whole ? [whole, ...blocks] : blocks,
+    parked:
+      whole !== null ||
+      (blocks.length > 0 && blocks.length === scenario.examples.length),
+  };
+}
+
+/** Every spec feature file — the same set `packages/e2e` generates from. */
+async function specFeatureFiles(): Promise<string[]> {
+  const files = await fg([FEATURE_GLOB], {
+    cwd: REPO_ROOT,
+    ignore: ["**/node_modules/**"],
+    absolute: true,
+  });
+  return files.sort();
 }
 
 interface SpecReport {
@@ -245,12 +309,7 @@ function checkRunClass(
 }
 
 /** The sign-in-host binding rule over every spec feature file (header above). */
-async function scanDoorBindings(): Promise<DoorScan> {
-  const files = await fg([FEATURE_GLOB], {
-    cwd: REPO_ROOT,
-    ignore: ["**/node_modules/**"],
-    absolute: true,
-  });
+function scanDoorBindings(files: readonly string[]): DoorScan {
   const scan: DoorScan = {
     findings: [],
     hostQuarantines: [],
@@ -272,7 +331,7 @@ async function scanDoorBindings(): Promise<DoorScan> {
     }
     return mounted ?? null;
   };
-  for (const file of files.sort()) {
+  for (const file of files) {
     const rel = relPath(file);
     const text = readFileSync(file, "utf8");
     text.split(/\r?\n/).forEach((line, idx) => {
@@ -389,7 +448,6 @@ async function main(): Promise<void> {
 
   const touched = await touchedPaths(REPO_ROOT);
   const reports: SpecReport[] = [];
-  const quarantines: Quarantine[] = [];
 
   for (const reqFile of reqFiles) {
     const reqText = readFileSync(reqFile, "utf8");
@@ -408,20 +466,11 @@ async function main(): Promise<void> {
     if (hasFeature) {
       const featureText = readFileSync(featureFile, "utf8");
       for (const scenario of parseScenarios(featureText)) {
-        const q = scenario.tags
-          .map((t) => t.match(QUARANTINE_RE))
-          .find((m) => m !== null);
         const ears = scenario.tags
           .map((t) => t.match(EARS_TAG_RE))
           .filter((m): m is RegExpMatchArray => m !== null)
           .map((m) => Number(m[1]));
-        if (q) {
-          quarantines.push({
-            file: featureFile,
-            line: scenario.line,
-            raw: q[0],
-            issue: q[1] ? Number(q[1].replace("#", "")) : null,
-          });
+        if (scenarioQuarantines(scenario, featureFile).parked) {
           // §6.5: a quarantined scenario counts as ABSENT for coverage.
           for (const id of ears) quarantined.add(id);
           continue;
@@ -445,12 +494,32 @@ async function main(): Promise<void> {
     });
   }
 
-  const doorScan = await scanDoorBindings();
-  quarantines.push(...doorScan.hostQuarantines);
+  const featureFiles = await specFeatureFiles();
+  const doorScan = scanDoorBindings(featureFiles);
+  const quarantines = [
+    ...featureFiles.flatMap((file) =>
+      parseScenarios(readFileSync(file, "utf8")).flatMap(
+        (scenario) => scenarioQuarantines(scenario, file).quarantines,
+      ),
+    ),
+    ...doorScan.hostQuarantines,
+  ];
 
   // §6.5 — every quarantine must name an OPEN Issue. BLOCK wherever it sits: a
   // quarantine nobody tracks is a test switched off for good, not tracked debt.
   const badQuarantines: string[] = [];
+  for (const file of featureFiles) {
+    readFileSync(file, "utf8")
+      .split(/\r?\n/)
+      .forEach((line, idx) => {
+        const m = line.match(TITLE_QUARANTINE_RE);
+        if (!m) return;
+        badQuarantines.push(
+          `${relPath(file)}:${idx + 1} -> ${m[1]} in a title parks the test ` +
+            `without a tag; write it as a tag above the line`,
+        );
+      });
+  }
   for (const q of quarantines) {
     if (q.issue === null) {
       badQuarantines.push(
@@ -458,23 +527,24 @@ async function main(): Promise<void> {
       );
       continue;
     }
-    const res = await ghViewJson<{ state?: string }>(
-      "issue",
-      q.issue,
-      "state",
-      REPO_ROOT,
-    );
-    if (!res.ok) {
+    const at = `${relPath(q.file)}:${q.line}`;
+    const res = await lookupIssue(q.issue, REPO_ROOT);
+    if (res.kind === "unavailable") {
       info(
-        `WARN ${relPath(q.file)}:${q.line} -> could not read Issue #${q.issue} ` +
-          `(${res.error}); quarantine state unverified, not blocked on a guess.`,
+        `WARN ${at} -> could not read Issue #${q.issue} ` +
+          `(${res.reason}); quarantine state unverified, not blocked on a guess.`,
       );
-      continue;
-    }
-    if ((res.data.state ?? "").toUpperCase() !== "OPEN") {
+    } else if (res.kind === "missing") {
       badQuarantines.push(
-        `${relPath(q.file)}:${q.line} -> ${q.raw} tracks Issue #${q.issue}, ` +
-          `which is ${res.data.state}`,
+        `${at} -> ${q.raw} names #${q.issue}, which does not exist`,
+      );
+    } else if (res.kind === "pull") {
+      badQuarantines.push(
+        `${at} -> ${q.raw} names #${q.issue}, which is a pull request, not an Issue`,
+      );
+    } else if (res.state !== "OPEN") {
+      badQuarantines.push(
+        `${at} -> ${q.raw} tracks Issue #${q.issue}, which is ${res.state}`,
       );
     }
   }

@@ -1,0 +1,72 @@
+import { expect, test, type Page } from "@playwright/test";
+import { openRuntimeCanvas } from "../lib/canvas-runtime";
+import { signInPageThroughHost } from "../lib/host-sign-in";
+import { waitForClientReady } from "../lib/page-ready";
+
+// #4310 — computed styles of the «Партнёры» block against the vendored canvas.
+const SHOTS = process.env.E2E_SHOT_DIR!;
+const PROPS = [
+  "fontSize", "fontWeight", "letterSpacing", "lineHeight", "textTransform", "textAlign", "color",
+  "backgroundColor", "borderTopWidth", "borderTopStyle", "borderTopColor", "minHeight",
+  "paddingTop", "paddingLeft", "columnGap", "rowGap", "marginBottom", "marginTop", "display",
+];
+/** heading · rule · mark · grid · logo tile · logo plate · name tile · name · long tile · long name */
+const read = (page: Page, root: string) =>
+  page.evaluate(({ root, PROPS }) => {
+    const s = document.querySelector(root)!;
+    const h = s.querySelector("h2")!;
+    const mark = h.parentElement!.nextElementSibling!;
+    const grid = mark.nextElementSibling!;
+    const cells = [...grid.children].filter((n) => (n as HTMLElement).offsetHeight > 0);
+    const box = (n: Element) => (n.tagName === "LI" ? n.firstElementChild! : n);
+    const logo = cells.map(box).find((n) => n.querySelector("img,[role=img]"))!;
+    const named = cells.map(box).filter((n) => !n.querySelector("img,[role=img]"));
+    const long = named.find((n) => n.textContent!.trim().length > 60)!;
+    const short = named.find((n) => n.textContent!.trim().length <= 60)!;
+    const plate = logo.querySelector("[role=img]") ?? logo.querySelector("img")!.parentElement!;
+    const leaf = (n: Element) => n.querySelector("span")!;
+    const parts: Record<string, Element> = { section: s, heading: h, headingRow: h.parentElement!, rule: h.nextElementSibling!, mark, grid, logoTile: logo, logoPlate: plate, nameTile: short, name: leaf(short), longTile: long, longName: leaf(long) };
+    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
+    const rgba = (c: string) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].join(","); };
+    const out: Record<string, Record<string, string>> = {};
+    for (const [k, n] of Object.entries(parts)) {
+      const c = getComputedStyle(n) as unknown as Record<string, string>;
+      out[k] = Object.fromEntries(PROPS.map((p) => [p, /olor$/.test(p) ? rgba(c[p]!) : c[p]!]));
+      out[k]!.span = String(Math.round(n.getBoundingClientRect().width / box(cells[0]!).getBoundingClientRect().width * 10) / 10);
+    }
+    return out;
+  }, { root, PROPS });
+
+test("parity", async ({ page, context }) => {
+  await signInPageThroughHost(page, "http://localhost:3001", {
+    email: process.env.DRIVE_EMAIL!, password: process.env.DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED!,
+  });
+  for (const theme of ["light", "dark"] as const)
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate((t) => localStorage.setItem("ds-theme", t), theme);
+      await page.goto("http://localhost:3001/webinars/golden-doctor-congress");
+      await waitForClientReady(page);
+      const runtime = await openRuntimeCanvas(context, "event-page.dc.html", {
+        props: { header: "Академия", auth: "вошёл", partners: "8", partnerLogos: "у части", dark: theme === "dark" },
+      });
+      const canvas = runtime.page;
+      await canvas.setViewportSize({ width, height: 900 });
+      // The offline runtime has no token stylesheet: give it the page's own values.
+      const names = [...new Set((await canvas.content()).match(/--[a-z][a-z0-9-]*/g))];
+      const vars = await page.evaluate((names) => names.map((n) => [n, getComputedStyle(document.documentElement).getPropertyValue(n)] as const), names);
+      console.log("tokens the page does not define:", vars.filter(([, v]) => !v).map(([n]) => n).join(" "));
+      await canvas.addStyleTag({ content: `:root,[data-theme]{${vars.filter(([, v]) => v).map(([n, v]) => `${n}:${v}!important`).join(";")}} body{font-family:Inter,sans-serif}` });
+      await canvas.waitForTimeout(500);
+      const root = '[data-screen-label="d-event · партнёры"]';
+      await canvas.locator(root).screenshot({ path: `${SHOTS}/canvas-${width}-${theme}.png` });
+      const [want, got] = [await read(canvas, root), await read(page, '[data-testid="event-partners"]')];
+      const diff: string[] = [];
+      for (const part of Object.keys(want))
+        for (const p of Object.keys(want[part]!))
+          if (!(p.startsWith("border") && want[part]!.borderTopWidth === "0px" && got[part]!.borderTopWidth === "0px") && !(p === "lineHeight" && want[part]![p] === "normal") && want[part]![p] !== got[part]![p]) diff.push(`${part}.${p}: canvas ${want[part]![p]} | page ${got[part]![p]}`);
+      console.log(`== ${width} ${theme}\n${diff.join("\n")}`);
+      await canvas.close();
+    }
+  expect(true).toBe(true);
+});

@@ -1,0 +1,144 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signInPageThroughHost } from "../lib/host-sign-in";
+import { waitForClientReady } from "../lib/page-ready";
+
+// Live drive of #4310 on production builds over the golden seed. The object of
+// the logo golden/partners/105.svg («Верба Мед») is deleted from the storage.
+const ALL = "golden-doctor-congress";
+const ONE = "golden-event-upcoming";
+const NONE = process.env.DRIVE_NONE!;
+const SHOTS = process.env.E2E_SHOT_DIR!;
+const FULL = "Клиника «Северный мост»";
+const block = (page: Page) => page.getByTestId("event-partners");
+
+async function open(page: Page, url: string) {
+  const res = await page.goto(url, { waitUntil: "load" });
+  expect(res!.status()).toBe(200);
+  await waitForClientReady(page);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  return res!.text();
+}
+const describeTiles = (page: Page) =>
+  block(page)
+    .getByRole("listitem")
+    .evaluateAll((items) =>
+      items.map((li) => {
+        const img = li.querySelector("img");
+        return {
+          name: (img?.alt ?? li.textContent)!.slice(0, 40),
+          shows: img ? `logo ${img.naturalWidth}px` : "name",
+          href: li.querySelector("a")?.getAttribute("href") ?? null,
+        };
+      }),
+    );
+
+for (const [host, base, path, pages] of [
+  ["academy", "http://localhost:3001", "/webinars", true],
+  ["doctor", "http://localhost:3004", "/events", false],
+] as const) {
+  test(host, async ({ page }) => {
+    const url = (slug: string) => `${base}${path}/${slug}`;
+    const read = (slug: string) =>
+      page.evaluate(async (p) => {
+        const r = await fetch(p);
+        return { status: r.status, cache: r.headers.get("cache-control"), body: await r.text() };
+      }, `/v1/events/${slug}/partners`);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    // Guest
+    const html = await open(page, url(ALL));
+    for (const text of [html, await page.content()])
+      expect(text).not.toMatch(/event-partners|Партнёрский материал|Северный мост|golden\/partners/);
+    const refused = await read(ALL);
+    expect(refused.status).toBe(401);
+    expect(refused.body).not.toContain("Северный мост");
+    await page.screenshot({ path: `${SHOTS}/${host}-guest-1280-light.png`, fullPage: true });
+    console.log(host, "guest: no block, no mark, read 401");
+
+    await signInPageThroughHost(page, base, {
+      email: process.env.DRIVE_EMAIL!,
+      password: process.env.DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED!,
+    });
+    await open(page, url(ALL));
+    const ok = await read(ALL);
+    expect(ok.status).toBe(200);
+    console.log(host, "read", ok.cache, ok.body.replace(/\?X-Amz[^"]*/g, "?<signed>"));
+    expect(await read("no-such-event")).toMatchObject({ status: 404 });
+    await expect(block(page).getByRole("img")).toHaveCount(3);
+    console.log(host, JSON.stringify(await describeTiles(page), null, 1));
+    expect(await block(page).getByRole("link").count()).toBe(pages ? 7 : 0);
+
+    for (const theme of ["light", "dark"] as const) {
+      await page.evaluate((t) => localStorage.setItem("ds-theme", t), theme);
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await open(page, url(ALL));
+        await expect(block(page).getByRole("img")).toHaveCount(3);
+        expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await page.screenshot({ path: `${SHOTS}/${host}-${width}-${theme}.png`, fullPage: true });
+        await block(page).screenshot({ path: `${SHOTS}/${host}-${width}-${theme}-block.png` });
+      }
+    }
+    await page.evaluate(() => localStorage.setItem("ds-theme", "light"));
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    if (pages) {
+      const style = (l: ReturnType<Page["locator"]>) =>
+        l.evaluate((n) => {
+          const s = getComputedStyle(n);
+          return `${s.cursor} | border ${s.borderTopColor} | ${s.color} | ring ${s.boxShadow}`;
+        });
+      const link = block(page).getByRole("link", { name: FULL });
+      const plain = block(page).getByRole("link", { name: "Учебный центр" });
+      for (const theme of ["light", "dark"] as const) {
+        await page.evaluate((t) => localStorage.setItem("ds-theme", t), theme);
+        await open(page, url(ALL));
+        console.log("rest ", theme, await style(link));
+        await link.hover();
+        console.log("hover", theme, await style(link));
+        await block(page).getByRole("link", { name: "Верба Мед" }).focus();
+        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Tab");
+        await plain.hover();
+        await block(page).screenshot({ path: `${SHOTS}/${host}-hover-focus-${theme}.png` });
+      }
+      await page.evaluate(() => localStorage.setItem("ds-theme", "light"));
+      await open(page, url(ALL));
+      await link.click();
+      await expect(page).toHaveURL(/\/partners\/golden-partner-full$/);
+      await page.goBack();
+      await expect(block(page)).toBeVisible();
+      await waitForClientReady(page);
+      // A tile whose logo did not load still leads to its page.
+      await block(page).getByRole("link", { name: "Компания «Верба Мед»" }).click();
+      await expect(page).toHaveURL(/\/partners\/golden-partner-events-only$/);
+      console.log("clicks lead to the partner pages, «назад» returns");
+    } else {
+      await block(page).getByRole("listitem").first().click();
+      await expect(page).toHaveURL(url(ALL));
+    }
+
+    // The shots of the public note: the page with the block in a frame, the block.
+    await open(page, url("golden-volume-event-463"));
+    await expect(block(page).getByRole("img")).toHaveCount(2);
+    await block(page).screenshot({ path: `${SHOTS}/public-${host}-block-after.png` });
+    await block(page).evaluate((n) => {
+      n.style.outline = "4px solid #e00000";
+      n.style.outlineOffset = "12px";
+      window.scrollTo(0, n.getBoundingClientRect().bottom + scrollY - innerHeight + 60);
+    });
+    await page.screenshot({ path: `${SHOTS}/public-${host}-page-after.png` });
+
+    await open(page, url(ONE));
+    await expect(block(page).getByRole("heading", { name: "Партнёр", exact: true })).toBeVisible();
+    await expect(block(page).getByRole("listitem")).toHaveCount(1);
+    await block(page).screenshot({ path: `${SHOTS}/${host}-one-1280-light.png` });
+    await open(page, url(NONE));
+    expect((await read(NONE)).body).toBe('{"partners":[]}');
+    await expect(block(page)).toHaveCount(0);
+    expect(await page.content()).not.toContain("Партнёрский материал");
+    await page.screenshot({ path: `${SHOTS}/${host}-none-1280-light.png`, fullPage: true });
+    console.log(host, "one partner: «Партнёр»; none: no block, no mark");
+  });
+}

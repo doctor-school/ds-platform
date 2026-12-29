@@ -201,6 +201,11 @@ test.describe("023 — the school beyond lessons", () => {
         return ((await read.json()) as { school: { title: string } }).school.title;
       }, slug);
       await admin.goto("/learning/schools");
+      // By the list's search: the course journeys of the run add schools of their own,
+      // and the list is paged (#4950).
+      const search = admin.getByRole("searchbox", { name: "Поиск школы" });
+      await search.fill(slug);
+      await search.press("Enter");
       await admin.getByRole("link", { name: title, exact: true }).first().click();
       const requests = admin.getByTestId("mentoring-requests");
       await expect(

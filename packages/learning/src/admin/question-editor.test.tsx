@@ -41,12 +41,20 @@ function mount(transport = fakeTransport()) {
   return transport;
 }
 
+// Looks a question's field up inside its own card: a label query over the whole
+// screen costs jsdom enough to push the six-format test past its 5 s limit.
+const cardOf = (label: string | RegExp): HTMLElement => {
+  const no = typeof label === "string" && /^Вопрос (\d+)/.exec(label)?.[1];
+  return no ? screen.getByTestId(`question-${no}`) : document.body;
+};
 const change = (
   label: string | RegExp,
   value: string,
-  root: HTMLElement = document.body,
+  root: HTMLElement = cardOf(label),
 ) =>
   fireEvent.change(within(root).getByLabelText(label), { target: { value } });
+const mark = (label: string) =>
+  fireEvent.click(within(cardOf(label)).getByLabelText(label));
 const click = (name: string | RegExp, root: HTMLElement = document.body) =>
   fireEvent.click(within(root).getByRole("button", { name }));
 
@@ -83,22 +91,22 @@ describe("question editor", () => {
     change("Вопрос 1: пояснение после ответа (необязательно)", "Лахман точнее.");
     change("Вопрос 1, вариант 1", "Лахмана");
     change("Вопрос 1, вариант 2", "Апли");
-    fireEvent.click(screen.getByLabelText("Вопрос 1, вариант 1 — верный"));
+    mark("Вопрос 1, вариант 1 — верный");
     // 2 — multi: several correct.
     click("Добавить вопрос");
     change("Вопрос 2: формат", "multi");
     change("Вопрос 2", "Признаки разрыва?");
     change("Вопрос 2, вариант 1", "Гемартроз");
     change("Вопрос 2, вариант 2", "Щелчок");
-    click("Добавить вариант к вопросу 2");
+    click("Добавить вариант к вопросу 2", screen.getByTestId("question-2"));
     change("Вопрос 2, вариант 3", "Лихорадка");
-    fireEvent.click(screen.getByLabelText("Вопрос 2, вариант 1 — верный"));
-    fireEvent.click(screen.getByLabelText("Вопрос 2, вариант 2 — верный"));
+    mark("Вопрос 2, вариант 1 — верный");
+    mark("Вопрос 2, вариант 2 — верный");
     // 3 — statement.
     click("Добавить вопрос");
     change("Вопрос 3: формат", "statement");
     change("Вопрос 3", "Лахман выполняют при 20–30°.");
-    fireEvent.click(screen.getByLabelText("Вопрос 3: верно"));
+    mark("Вопрос 3: верно");
     // 4 — order: three items, the last moved up.
     click("Добавить вопрос");
     change("Вопрос 4: формат", "order");
@@ -106,7 +114,7 @@ describe("question editor", () => {
     change("Вопрос 4, пункт 1", "Покой");
     change("Вопрос 4, пункт 2", "Сила");
     change("Вопрос 4, пункт 3", "Объём движений");
-    click("Поднять пункт 3 вопроса 4");
+    click("Поднять пункт 3 вопроса 4", screen.getByTestId("question-4"));
     // 5 — match: three pairs.
     click("Добавить вопрос");
     change("Вопрос 5: формат", "match");
@@ -126,7 +134,7 @@ describe("question editor", () => {
     change("Вопрос 6", "Что на снимке?");
     change("Вопрос 6, вариант 1", "Разрыв ПКС");
     change("Вопрос 6, вариант 2", "Норма");
-    fireEvent.click(screen.getByLabelText("Вопрос 6, вариант 1 — верный"));
+    mark("Вопрос 6, вариант 1 — верный");
     click("Добавить шаг");
     await waitFor(() => expect(t.createStep).toHaveBeenCalledTimes(1));
     expect(t.createStep.mock.calls[0]![0].payload).toEqual({

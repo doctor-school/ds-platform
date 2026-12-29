@@ -539,7 +539,14 @@ export function parseModeAExempt(args) {
 
 // ── impure CLI (skipped on import) ──────────────────────────────────────────
 
-/** Scope is determined by changed paths, never by the exemption reason. */
+/** Tools whose files gate other PRs: neither they nor their tests are exempt. */
+const GATING_TOOLS_RE = /^tools\/(?:lint|gh|ci|hooks|deploy)\//;
+
+/**
+ * Scope is determined by changed paths, never by the exemption reason. A skill
+ * change and a test of the gating tools always need Mode (a) (#5088): no body
+ * line and no test-only claim exempts them.
+ */
 export function classifyModeAExemption(files, body, headSha, metadata = {}) {
   if (!Array.isArray(files) || !files.length)
     return { ok: false, reason: "No complete changed-file set" };
@@ -561,8 +568,13 @@ export function classifyModeAExemption(files, body, headSha, metadata = {}) {
         ok: false,
         reason: `Spec/security artifact requires review: ${path}`,
       };
+    if (path.startsWith("apps/docs/content/skills/"))
+      return {
+        ok: false,
+        reason: `Skill change always requires Mode (a) review: ${path}`,
+      };
     if (
-      /(?:^|\/)(?:AGENTS|CLAUDE)\.md$|^(?:\.claude|\.codex|\.github|tools)\/.*\.md$|^apps\/docs\/content\/skills\//.test(
+      /(?:^|\/)(?:AGENTS|CLAUDE)\.md$|^(?:\.claude|\.codex|\.github|tools)\/.*\.md$/.test(
         path,
       )
     ) {
@@ -586,7 +598,10 @@ export function classifyModeAExemption(files, body, headSha, metadata = {}) {
       continue;
     }
     if (
-      /\.(?:test|spec|e2e-spec)\.[cm]?[jt]sx?$|(?:^|\/)__tests__\//.test(path)
+      /\.(?:test|spec|e2e-spec)\.[cm]?[jt]sx?$|(?:^|\/)__tests__\//.test(
+        path,
+      ) &&
+      !GATING_TOOLS_RE.test(path)
     )
       continue;
     if (/\.mdx?$/.test(path)) continue;
@@ -596,11 +611,7 @@ export function classifyModeAExemption(files, body, headSha, metadata = {}) {
       )
     )
       continue;
-    if (
-      /^tools\//.test(path) &&
-      !/^tools\/(?:lint|gh|ci|hooks|deploy)\//.test(path)
-    )
-      continue;
+    if (/^tools\//.test(path) && !GATING_TOOLS_RE.test(path)) continue;
     return {
       ok: false,
       reason: `Runtime/CI gate or unproven regeneration requires review: ${path}`,

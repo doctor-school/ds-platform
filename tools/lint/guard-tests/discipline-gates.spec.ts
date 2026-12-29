@@ -96,7 +96,7 @@ describe("EARS-1920: discipline gate regressions", () => {
     ).toBe(true);
     expect(
       classifyModeAExemption(
-        [{ filename: "tools/lint/guard-tests/x.spec.ts" }],
+        [{ filename: "packages/schemas/src/x.spec.ts" }],
         "",
         "abc",
       ).ok,
@@ -105,6 +105,47 @@ describe("EARS-1920: discipline gate regressions", () => {
       classifyModeAExemption([{ filename: "AGENTS.md" }], "", "abc").ok,
     ).toBe(false);
   });
+  it.each([
+    "tools/lint/guard-tests/x.spec.ts",
+    "tools/gh/x.test.mjs",
+    "tools/ci/x.test.mjs",
+    "tools/hooks/x.test.mjs",
+    "tools/deploy/x.test.mjs",
+  ])(
+    "refuses the exemption for a test of the gating tools: %s (#5088)",
+    (path) => {
+      const verdict = classifyModeAExemption([{ filename: path }], "", "abc");
+      expect(verdict.ok).toBe(false);
+      expect(verdict.reason).toContain(path);
+    },
+  );
+  it("keeps tests of non-gating dev tooling exempt (#5088)", () => {
+    expect(
+      classifyModeAExemption([{ filename: "tools/dev/x.test.mjs" }], "", "abc")
+        .ok,
+    ).toBe(true);
+  });
+  it.each([
+    [{ filename: "apps/docs/content/skills/merge-when-green/SKILL.md" }],
+    [{ filename: "apps/docs/content/skills/x/helper.test.mjs" }],
+    [
+      {
+        filename: "apps/docs/content/guide.md",
+        previous_filename: "apps/docs/content/skills/x/SKILL.md",
+      },
+    ],
+  ])(
+    "refuses a skill change even with a recorded live verification: %o (#5088)",
+    (file) => {
+      const head = "a".repeat(40);
+      const proof = `mode-a-exempt-head: ${head}\nmode-a-exempt-command: pnpm merge:gate 5088\nmode-a-exempt-live-verification: https://github.com/acme/repo/pull/5088#issuecomment-1`;
+      const verdict = classifyModeAExemption([file], proof, head);
+      expect(verdict.ok).toBe(false);
+      expect(verdict.reason).toMatch(
+        /^Skill change always requires Mode \(a\)/,
+      );
+    },
+  );
   it("preserves recorded procedure verification and canonical generated artifacts, rejects renamed runtime files", () => {
     const head = "a".repeat(40);
     const proof = `mode-a-exempt-head: ${head}\nmode-a-exempt-command: pnpm pr:preflight 1920\nmode-a-exempt-live-verification: https://github.com/acme/repo/pull/1920#issuecomment-1`;

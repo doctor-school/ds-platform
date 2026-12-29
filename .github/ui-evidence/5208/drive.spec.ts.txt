@@ -119,17 +119,6 @@ for (const [host, base, path, pages] of [
       await expect(page).toHaveURL(url(ALL));
     }
 
-    // The shots of the public note: the page with the block in a frame, the block.
-    await open(page, url("golden-volume-event-463"));
-    await expect(block(page).getByRole("img")).toHaveCount(2);
-    await block(page).screenshot({ path: `${SHOTS}/public-${host}-block-after.png` });
-    await block(page).evaluate((n) => {
-      n.style.outline = "4px solid #e00000";
-      n.style.outlineOffset = "12px";
-      window.scrollTo(0, n.getBoundingClientRect().bottom + scrollY - innerHeight + 60);
-    });
-    await page.screenshot({ path: `${SHOTS}/public-${host}-page-after.png` });
-
     await open(page, url(ONE));
     await expect(block(page).getByRole("heading", { name: "Партнёр", exact: true })).toBeVisible();
     await expect(block(page).getByRole("listitem")).toHaveCount(1);

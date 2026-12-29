@@ -213,7 +213,7 @@ describe("scripts/seed-events (#1851)", () => {
     }
   }, 60_000);
 
-  // ADR-0016 design §2.17 (#4609) — the partner plate reads `event_organisations`.
+  // ADR-0016 design §2.17 (#4609) — the «Партнёры» block reads `event_organisations`.
   it("020 EARS-17: every seed event is linked to one published golden organisation as its primary partner, and a re-run keeps the same links", async () => {
     const readPartners = () =>
       db

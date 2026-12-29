@@ -159,7 +159,7 @@ test.describe("020 the partners of an event page over the real API", () => {
     await expect(link).toHaveAttribute("href", PARTNER_PAGE);
   });
 
-  test("EARS-17, 032 EARS-34: no answer to a guest or to an ended session holds a partner's name, its address, the block or the mark", async ({
+  test("EARS-17: no answer to a guest or to an ended session holds a partner's name, its address, the block or the mark (032 EARS-34)", async ({
     page,
     request,
   }) => {
@@ -181,7 +181,7 @@ test.describe("020 the partners of an event page over the real API", () => {
     ).toBe(401);
   });
 
-  test("EARS-17, EARS-20: at every width in both themes the block fits and passes axe", async ({
+  test("EARS-17: at every width in both themes the block fits and passes axe (EARS-20)", async ({
     page,
   }) => {
     await provisionLoggedInDoctor(page);

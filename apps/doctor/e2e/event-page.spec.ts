@@ -467,7 +467,7 @@ test.describe("020 EARS-17 (#4310) — the partners of an event on doctor.school
     }
   });
 
-  test("EARS-17, EARS-20: at every width in both themes the block fits and passes axe", async ({
+  test("EARS-17: at every width in both themes the block fits and passes axe (EARS-20)", async ({
     page,
   }) => {
     test.setTimeout(180_000);

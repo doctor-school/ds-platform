@@ -498,4 +498,5 @@ The page follows 004 EARS-12 and EARS-22 ([004 «Amendment — 2026-12-29»](../
 - **Kicker.** The format word of an in-person or hybrid event is followed by its city when the event has one.
 - **Venue block.** It adds «время местное» to the start of an in-person event when its zone is not Moscow's.
 - **Cancelled page (EARS-30).** An event over several days is named by its range, and the replacement's date by the same rule in the replacement's own city.
-- **Past page.** «Было» shows the range.
+- **Past page.** «Было» shows the range and the time of the city, as the upcoming page did.
+- **Ticket.** The ticket of an in-person seat carries the date or the range, the start time and the zone label.

@@ -103,6 +103,7 @@
 004 | A guest opens a sponsor-distributed link and reads the full page without logging in
 004 | A hybrid event names the local time in its venue block | #2544
 004 | A live event routes toward the room
+004 | A past in-person event keeps the time of its city | #2547
 004 | A second day without a group of its own opens the feed at the card of the event | #4986
 004 | A short event keeps its six hours after the start | #4986
 004 | A visitor finds a cancelled published event in its feed and calendar slot and reads its cancelled page | #4412
@@ -110,6 +111,7 @@
 004 | An in-person event stands under the date of its city | #2547
 004 | An in-person event without a city shows Moscow time | #2547
 004 | An online event is labelled from Moscow time in the viewer's zone | #2547
+004 | Events of one day are ordered by the time they show | #2547
 004 | The listing shows an empty-state when nothing is upcoming
 004 | The month read rejects an unknown timezone
 004 | The month shows an event over several days on each of its days | #4986

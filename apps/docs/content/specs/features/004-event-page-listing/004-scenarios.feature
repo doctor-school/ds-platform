@@ -408,6 +408,22 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Then the event stands under 1 May in the feed and on 1 May in the month of May
       And the month of April neither shows nor counts it
 
+    @EARS-12 @EARS-24 @rule @edge
+    Scenario: Events of one day are ordered by the time they show
+      Given on 24 April a published in-person event in Новосибирск at 12:30 and one in Москва at 10:00, both of their city's time
+      And a published in-person event in Казань from 23 to 25 April
+      And a live online event of the same day
+      When a viewer in Moscow opens the cell, the agenda and the feed of 24 April
+      Then the live event is first in each of them
+      And in the cell and the agenda the event in Казань follows with "2-й день"
+      And the event of 10:00 in Москва stands above the event of 12:30 in Новосибирск
+
+    @EARS-12 @EARS-22 @rule @edge
+    Scenario: A past in-person event keeps the time of its city
+      Given an ended in-person event in Владивосток from 23 April 10:00 to 24 April 18:00 of the city's time
+      When a viewer in Moscow opens its page
+      Then the page reads "23–24 апреля" and "10:00" with the label "МСК+7", as before the event
+
     @EARS-22 @rule @edge
     Scenario Outline: The range of days is written by the borders it crosses
       Given a published in-person event in Москва from <start> to <end>

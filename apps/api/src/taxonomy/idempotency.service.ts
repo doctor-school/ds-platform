@@ -34,6 +34,9 @@ import { type ReplayLeaseRef, TaxonomyError } from "./taxonomy.errors.js";
 type Db = DrizzleHandle["db"];
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+// 012-design §6: preserve the bytes already stored for requests without an upload.
+const NO_FILE_PROFILE_VERSION = "webp-1";
+
 /** Everything the fingerprint binds (012-design §6). */
 export interface FingerprintInput {
   method: string;
@@ -160,6 +163,8 @@ export class IdempotencyService {
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([k, v]) => `${k}=${v}`)
       .join("&");
+    const hasUpload =
+      typeof input.fileSha256 === "string" || typeof input.fileBytes === "number";
     const parts = [
       input.method.toUpperCase(),
       input.path,
@@ -171,7 +176,7 @@ export class IdempotencyService {
       input.fileBytes === null || input.fileBytes === undefined
         ? ""
         : String(input.fileBytes),
-      MEDIA_PROFILE_VERSION,
+      hasUpload ? MEDIA_PROFILE_VERSION : NO_FILE_PROFILE_VERSION,
     ];
     return createHash("sha256").update(parts.join("\n")).digest("hex");
   }

@@ -228,6 +228,25 @@ describe("scenario-coverage-lint", () => {
     expect(stderr).not.toContain("#9002");
   });
 
+  it("red: a tag line read as Gherkin reads it — a trailing comment, no space between tags, a description after Rule — and a tag in a title → exit 1", () => {
+    const { code, stderr } = runGuard(
+      GUARD,
+      dir("red-quarantine-tag-forms"),
+      seams("red-quarantine-tag-forms"),
+    );
+    expect(code).toBe(1);
+    const feature =
+      "apps/docs/content/specs/features/038-size-picker/038-scenarios.feature";
+    const closed = "@quarantine(#9001) tracks Issue #9001, which is CLOSED";
+    expect(stderr).toContain(`${feature}:12 -> ${closed}`);
+    expect(stderr).toContain(`${feature}:18 -> ${closed}`);
+    expect(stderr).toContain(`${feature}:33 -> ${closed}`);
+    expect(stderr).toContain(
+      `${feature}:24 -> @quarantine(#9001) in a title parks the test`,
+    );
+    expect(stderr).toContain("4 untracked quarantine(s)");
+  });
+
   it("green: an open Issue on one Examples block and in a backend-only spec, whose handlers still owe no scenario → exit 0", () => {
     const { code, stdout } = runGuard(
       GUARD,

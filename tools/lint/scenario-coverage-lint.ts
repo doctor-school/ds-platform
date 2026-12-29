@@ -25,7 +25,9 @@
  * its Feature, its `Rule:` and a single `Examples:` block, in every spec
  * feature file — a `surface: backend-only` spec included, which stays free of
  * the coverage findings. A tag on one `Examples:` block parks that block only:
- * the outline still covers its handlers while another block runs.
+ * the outline still covers its handlers while another block runs. The suite
+ * matches the title together with the tags, so `@quarantine(#N)` written in a
+ * title parks the test too; that is a finding, because it is no tag.
  *
  * Severity (§6.4). BLOCK for a spec this PR created or modified (either the
  * requirements file or its feature file); a WARN report row for untouched specs,
@@ -112,6 +114,9 @@ const HANDLER_RE = /^\s*[-*]\s+\*\*EARS-(\d+)\*\*/;
 const RETIRED_RE = /_Retired\._/i;
 const EARS_TAG_RE = /^@EARS-(\d+)$/;
 const QUARANTINE_RE = /^@quarantine(?:\((#?\d+)\))?$/i;
+/** A title holding the text the suite's `quarantinedPattern` leaves out by. */
+const TITLE_QUARANTINE_RE =
+  /^\s*(?:Feature|Rule|Scenario(?: Outline| Template)?|Example)\s*:.*?\s(@quarantine\(#?\d+\))(?=\s|$)/;
 
 /** The doors `@ds/auth-flow` renders; each is a sign-in-host route once mounted. */
 export const DOORS = ["login", "register", "reset", "verify"] as const;
@@ -501,6 +506,18 @@ async function main(): Promise<void> {
   // §6.5 — every quarantine must name an OPEN Issue. BLOCK wherever it sits: a
   // quarantine nobody tracks is a test switched off for good, not tracked debt.
   const badQuarantines: string[] = [];
+  for (const file of featureFiles) {
+    readFileSync(file, "utf8")
+      .split(/\r?\n/)
+      .forEach((line, idx) => {
+        const m = line.match(TITLE_QUARANTINE_RE);
+        if (!m) return;
+        badQuarantines.push(
+          `${relPath(file)}:${idx + 1} -> ${m[1]} in a title parks the test ` +
+            `without a tag; write it as a tag above the line`,
+        );
+      });
+  }
   for (const q of quarantines) {
     if (q.issue === null) {
       badQuarantines.push(

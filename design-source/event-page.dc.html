@@ -684,7 +684,7 @@
         <div style="display:grid;grid-template-columns:{{ partnerCols }};gap:var(--space-4);align-items:stretch">
           <sc-for list="{{ partnerTiles }}" as="pt" hint-placeholder-count="3">
             <sc-if value="{{ pt.linked }}" hint-placeholder-val="{{ false }}">
-              <a href="academy-partner.dc.html" style="{{ pt.tileStyle }}" style-hover="border-color:var(--color-primary-action);color:var(--color-primary-action)">
+              <a data-link="" href="academy-partner.dc.html" style="{{ pt.tileStyle }}" style-hover="border-color:var(--color-primary-action);color:var(--color-primary-action)">
               <sc-if value="{{ pt.logo }}" hint-placeholder-val="{{ true }}"><span role="img" aria-label="{{ pt.logoAlt }}" style="{{ pt.plateStyle }}"><sc-if value="{{ pt.mark }}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 40 40" aria-hidden="true" style="flex:none;width:{{ pt.markSize }};height:{{ pt.markSize }}"><path d="{{ pt.mark }}" fill-rule="evenodd" style="fill:{{ pt.tone }}"></path></svg></sc-if><sc-if value="{{ pt.word }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="min-width:0;font-size:{{ pt.wordSize }};font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-tight);line-height:var(--font-line-height-tight);color:var(--color-neutral-900);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ pt.word }}</span></sc-if></span></sc-if>
               <sc-if value="{{ pt.noLogo }}" hint-placeholder-val="{{ false }}"><span style="{{ pt.nameStyle }}">{{ pt.name }}</span></sc-if>
               </a>

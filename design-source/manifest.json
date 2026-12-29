@@ -252,9 +252,9 @@
       "remotePath": "project/email-event-change.dc.html"
     },
     "event-page.dc.html": {
-      "sha256": "e8db7f7814b6ba227a194e866872ee4b3f23b8121696c4fffb19583a01463153",
-      "pulledSha256": "6fbd8dbbc154418964dadd104a15f14a318a740d7a93da4e6dcc4db7206380ea",
-      "pulledAt": "2026-12-29T13:06:52.711Z",
+      "sha256": "e13894cd9937493fb61cd55dfcf8e95eb517e8529627c0cfdd8cc3931ef483da",
+      "pulledSha256": "3cf00840f2c2e65699b84d48118ba199ed9ded24ab42eabca27f2ca2b0cba715",
+      "pulledAt": "2026-12-29T13:11:23.993Z",
       "remotePath": "project/event-page.dc.html"
     },
     "events-feed-kit.js": {

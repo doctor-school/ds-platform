@@ -65,6 +65,10 @@ pnpm public-note:preview <PR> --body-file <file>   # a draft body
 
 It numbers the pictures in sending order and says what each one is (page or close-up, with or without the red frame), from the record `public-shot` leaves in the PNG file. A close-up in the first place and a picture without such a record are pointed out. It sends nothing. A note that the composer would hold back for its shape, length or a missing shot prints the reason and exits 1; the review line is not checked here.
 
+## The message for the staff
+
+When the change also has a side for the staff (a new tab, button or setting in the admin), the lead sends a separate message into the team chat right after the forwarded post: where it is in the admin, the steps, one or two pictures (`public-shot --site admin`). The author prepares its text in the PR body, in the Summary, under the line «Message for the staff (RU)». It is not part of the public note and never goes into the public channel; the release job does not send it.
+
 ## When it runs
 
 `.github/workflows/release-public-post.yml`:

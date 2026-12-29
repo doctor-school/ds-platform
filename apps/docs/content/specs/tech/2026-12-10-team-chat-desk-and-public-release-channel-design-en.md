@@ -274,6 +274,8 @@ The kill switch is the repo variable `PUBLIC_POSTS_ENABLED`: anything but `true`
 
 After each channel post, the job forwards its messages into `TEAM_CHAT_ID` (`forwardMessages`), so colleagues see the same posts with its channel attribution. The channel's linked discussion group is deliberately not used: comments on a public channel's posts land in its discussion group, so linking the team chat would open it to any reader.
 
+**The message for the staff.** When the change also has a side for the staff (a new tab, button or setting in the admin), the lead sends a separate message into the team chat right after the forwarded post: where it is in the admin, the steps, one or two pictures. Its text is ready in the PR body before the merge. It is not part of the public note and never goes into the public channel. (Owner, 2026-12-29.)
+
 ## 6. Data handling
 
 - Chat content lives only in Telegram, in `ds-team-desk` and in the owner's workstation scratchpad or export folder. A ds-platform artifact refers to a request only as `Source: team chat request (private desk)`.

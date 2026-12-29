@@ -1156,6 +1156,23 @@ describe("#4612 a later run", () => {
     expect(report).toMatchObject({ kept: [], writes: { eventsChanged: 0 } });
   });
 
+  it("#4612: a carried repeat stays one when Bubble renames the event it repeats", () => {
+    const { plan, report } = run(
+      {
+        events: [event("a", "Новое имя", { "Modified Date": LATER })],
+        directualEvents: [directualEvent("copy", "Эфир", { duration: "45" })],
+      },
+      {
+        events: [dsEvent("e")],
+        carried: {
+          events: held({ "bubble:events:a": "e", "directual:event:copy": "e" }),
+        },
+      },
+    );
+    expect(plan.events.map((t) => t.patch)).toEqual([{ title: "Новое имя" }]);
+    expect(report.bySource.events).toBe(1);
+  });
+
   it("#4612: a corrected start of the table reaches the event without a new source date", () => {
     const t = {
       ...known,

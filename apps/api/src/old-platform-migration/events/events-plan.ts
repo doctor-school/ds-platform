@@ -619,12 +619,8 @@ export function planEvents(
 /** Which old events become a DS row; register row `id` of `raw_directual.event`. */
 function classify(old: OldEvents, events: readonly OldEvent[], state: DsState) {
   const key = (e: OldEvent) => `${e.titleKey} ${e.startsAt?.getTime()}`;
-  const bubble = groupBy(
-    events.filter((e) => e.system === "bubble" && e.startsAt !== null),
-    key,
-  );
-  const outcomes = new Map<OldEvent, EventOutcome>();
-  const repeatOf = new Map<OldEvent, OldEvent>();
+  const targetOf = (e: OldEvent) =>
+    state.carried.events.get(traceKey(e))?.targetId;
   const refused = (e: OldEvent): EventRefused | null => {
     const title = titleRefused(e.title);
     if (title !== null) return title;
@@ -635,30 +631,31 @@ function classify(old: OldEvents, events: readonly OldEvent[], state: DsState) {
       ? "start-1970"
       : null;
   };
+  const bubble = events.filter((e) => e.system === "bubble");
+  const byKey = groupBy(
+    bubble.filter((e) => refused(e) === null),
+    key,
+  );
+  const byTarget = new Map(bubble.map((e) => [targetOf(e), e]));
+  const outcomes = new Map<OldEvent, EventOutcome>();
+  const repeatOf = new Map<OldEvent, OldEvent>();
   for (const e of events) {
+    const target = targetOf(e);
     const reason = refused(e);
-    const before = state.carried.events.get(traceKey(e));
-    const twins =
-      e.system === "directual" && reason === null
-        ? (bubble.get(key(e)) ?? [])
-        : [];
-    // An earlier run may have made the row of its own; it stays that.
-    const twin =
-      twins.length === 1 &&
-      outcomes.get(twins[0]!) !== undefined &&
-      (before === undefined ||
-        before.targetId ===
-          state.carried.events.get(traceKey(twins[0]!))?.targetId)
-        ? twins[0]!
-        : undefined;
-    if (
-      twin !== undefined &&
-      !EVENT_REFUSED.includes(outcomes.get(twin) as EventRefused)
-    )
-      repeatOf.set(e, twin);
+    if (e.system === "directual") {
+      // Once carried, the crosswalk says what the row repeats: the title and
+      // the start of either system may have changed since.
+      const twins =
+        target !== undefined
+          ? [byTarget.get(target)].flatMap((twin) => twin ?? [])
+          : reason === null
+            ? (byKey.get(key(e)) ?? [])
+            : [];
+      if (twins.length === 1) repeatOf.set(e, twins[0]!);
+    }
     outcomes.set(
       e,
-      before !== undefined
+      target !== undefined
         ? "carried"
         : (reason ?? (repeatOf.has(e) ? "repeats" : "created")),
     );

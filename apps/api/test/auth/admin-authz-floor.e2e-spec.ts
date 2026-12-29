@@ -1499,6 +1499,12 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/lessons/:id",
         `/v1/admin/learning/lessons/${ABSENT_ID}`,
       ],
+      // 023 EARS-16 (#4022) — who asked a school for a mentor.
+      [
+        "GET",
+        "/v1/admin/learning/schools/:id/mentoring-requests",
+        `/v1/admin/learning/schools/${ABSENT_ID}/mentoring-requests`,
+      ],
       // 023 EARS-19 (#4021) — the moderation of the graduate reviews.
       ["GET", "/v1/admin/learning/reviews", "/v1/admin/learning/reviews"],
       [

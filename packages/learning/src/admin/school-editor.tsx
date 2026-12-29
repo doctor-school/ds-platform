@@ -31,6 +31,7 @@ import {
   STRUCTURE_COPY as S,
 } from "./admin-copy";
 import { isStale, structureRefusalLines } from "./refusals";
+import { SchoolMentoringSection } from "./school-mentoring";
 import type { LearningAdminTransport } from "./transport";
 
 // 023 EARS-26, EARS-27 (#4018) — the school editor (023-design §1 `./admin`
@@ -40,9 +41,8 @@ import type { LearningAdminTransport } from "./transport";
 // the school (EARS-7, a count only), and the school's courses in school order
 // with «Выше / Ниже» and a new course placed last. Every write carries the
 // version the screen rendered from (EARS-28); the host transport adds the
-// admin session, CSRF and the idempotency key. The school's mentoring requests
-// and `school.mentoringEligibility` land with the mentoring slice (023-design
-// §10 slice 6).
+// admin session, CSRF and the idempotency key. Who may ask for a mentor and who
+// has asked are the mentoring part (`SchoolMentoringSection`, EARS-16).
 
 export interface SchoolEditorScreenProps {
   schoolId: string;
@@ -50,6 +50,8 @@ export interface SchoolEditorScreenProps {
   courseHref: (courseId: string) => string;
   /** EARS-29 — the rules editor of a scope, when the host has one. */
   rulesHref?: (scopeKind: LearningScopeKind, scopeId: string) => string;
+  /** The signed-in staff member's roles; undefined until the session is read. */
+  staffRoles?: readonly string[] | undefined;
 }
 
 interface DetailsDraft {
@@ -93,6 +95,7 @@ export function SchoolEditorScreen({
   transport,
   courseHref,
   rulesHref,
+  staffRoles,
 }: SchoolEditorScreenProps) {
   const [school, setSchool] = useState<LearningSchoolAdminDetail | null>(null);
   const [courses, setCourses] = useState<LearningCourseAdmin[]>([]);
@@ -500,6 +503,12 @@ export function SchoolEditorScreen({
           </FormActions>
         </form>
       </section>
+
+      <SchoolMentoringSection
+        schoolId={school.id}
+        transport={transport}
+        staffRoles={staffRoles}
+      />
     </div>
   );
 }

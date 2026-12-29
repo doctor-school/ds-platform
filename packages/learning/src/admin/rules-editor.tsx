@@ -75,12 +75,22 @@ function sameValues(a: object, b: object): boolean {
 const clone = <T,>(v: T): T =>
   v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T);
 
-export function RulesEditorScreen({
+export function RulesEditorScreen(props: RulesEditorScreenProps) {
+  return <ScopeRules {...props} />;
+}
+
+/**
+ * The rules of a scope: the whole editor, or with `only` one setting of it
+ * inside another screen (023 EARS-26). Either way a save writes the scope's
+ * whole layer, under the same authority and through the same change dialog.
+ */
+export function ScopeRules({
   scopeKind,
   scopeId,
   transport,
   staffRoles,
-}: RulesEditorScreenProps) {
+  only,
+}: RulesEditorScreenProps & { only?: LearningSettingKey }) {
   const [rules, setRules] = useState<LearningScopeRules | null>(null);
   const [draft, setDraft] = useState<LearningSettingValues>({});
   const [editing, setEditing] = useState<Set<LearningSettingKey>>(new Set());
@@ -208,14 +218,31 @@ export function RulesEditorScreen({
     }
   }
 
+  const settingRow = (key: LearningSettingKey) => (
+    <SettingRow
+      key={key}
+      settingKey={key}
+      scopeKind={scopeKind}
+      rules={current}
+      draft={draft}
+      editing={editing.has(key)}
+      canEdit={canEdit}
+      onOverride={() => override(key)}
+      onRevert={() => revert(key)}
+      onChange={(value) => setDraft((d) => ({ ...d, [key]: value }))}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-6" data-testid="rules-editor">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-xl font-extrabold text-foreground">
-          {R.heading(scopeKind)}
-        </h1>
-        <p className="text-sm text-muted-foreground">{R.hint}</p>
-      </header>
+      {only ? null : (
+        <header className="flex flex-col gap-2">
+          <h1 className="text-xl font-extrabold text-foreground">
+            {R.heading(scopeKind)}
+          </h1>
+          <p className="text-sm text-muted-foreground">{R.hint}</p>
+        </header>
+      )}
 
       {deniedReason ? (
         <SaveRefusal variant="info" data-testid="rules-read-only">
@@ -238,7 +265,7 @@ export function RulesEditorScreen({
         </SaveRefusal>
       ) : null}
 
-      {scopeKind === "school" || scopeKind === "course" ? (
+      {!only && (scopeKind === "school" || scopeKind === "course") ? (
         <PresetPanel
           scopeKind={scopeKind}
           scopeId={scopeId}
@@ -250,31 +277,24 @@ export function RulesEditorScreen({
         />
       ) : null}
 
-      {SETTING_SECTIONS.map((section) => (
-        <section
-          key={section.title}
-          aria-label={section.title}
-          className="flex flex-col gap-3"
-        >
-          <h2 className="text-lg font-bold text-foreground">{section.title}</h2>
-          <ul className="flex flex-col">
-            {section.keys.map((key) => (
-              <SettingRow
-                key={key}
-                settingKey={key}
-                scopeKind={scopeKind}
-                rules={current}
-                draft={draft}
-                editing={editing.has(key)}
-                canEdit={canEdit}
-                onOverride={() => override(key)}
-                onRevert={() => revert(key)}
-                onChange={(value) => setDraft((d) => ({ ...d, [key]: value }))}
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {only ? (
+        <ul className="flex flex-col">{settingRow(only)}</ul>
+      ) : (
+        SETTING_SECTIONS.filter(
+          ({ levels }) => !levels || levels.includes(scopeKind),
+        ).map((section) => (
+          <section
+            key={section.title}
+            aria-label={section.title}
+            className="flex flex-col gap-3"
+          >
+            <h2 className="text-lg font-bold text-foreground">
+              {section.title}
+            </h2>
+            <ul className="flex flex-col">{section.keys.map(settingRow)}</ul>
+          </section>
+        ))
+      )}
 
       {canEdit ? (
         <div className="flex flex-wrap gap-3">

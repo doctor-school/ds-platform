@@ -46,6 +46,7 @@ export const SETTING_LABEL: Record<LearningSettingKey, string> = {
   "course.clubInCompletion": "Клуб входит в прохождение",
   "club.onlinePresenceShare": "Участие онлайн засчитывается от",
   "module.reward": "Награда за модуль",
+  "school.mentoringEligibility": "Кто может просить наставника",
 };
 
 export const CONDITION_LABEL: Record<LearningConditionType, string> = {
@@ -83,6 +84,10 @@ const ENUM_WORDS: Partial<Record<LearningSettingKey, Record<string, string>>> =
       points: "Баллы",
       document: "Документ",
       both: "Баллы и документ",
+    },
+    "school.mentoringEligibility": {
+      "course-done": "врач, прошедший курс школы",
+      "any-doctor": "любой врач",
     },
   };
 
@@ -399,6 +404,8 @@ export const LEVEL_LABEL: Record<LearningScopeKind, string> = {
 export const SETTING_SECTIONS: readonly {
   title: string;
   keys: readonly LearningSettingKey[];
+  /** The scopes that show the section; every scope without it. */
+  levels?: readonly LearningScopeKind[];
 }[] = [
   {
     title: "Прохождение",
@@ -444,6 +451,11 @@ export const SETTING_SECTIONS: readonly {
       "club.onlinePresenceShare",
       "module.reward",
     ],
+  },
+  {
+    title: "Школа",
+    keys: ["school.mentoringEligibility"],
+    levels: ["platform", "school"],
   },
 ];
 
@@ -788,6 +800,26 @@ export const STRUCTURE_COPY = {
   stale:
     "Данные изменили в другом окне — показана текущая версия, повторите изменение.",
   alreadyInState: "Состояние уже изменено — показана текущая версия.",
+} as const;
+
+/** 023 EARS-16, EARS-26 — the mentoring part of the school editor. */
+export const MENTORING_COPY = {
+  heading: "Наставничество",
+  requestsHeading: "Заявки к наставнику",
+  requests: (n: number) => `Заявки к наставнику: ${n}`,
+  name: "Врач",
+  noName: "Имя не указано",
+  email: "Почта",
+  requestedAt: "Дата заявки",
+  at: (iso: string) => `${moscowDateTime(iso)} МСК`,
+  empty: "Заявок пока нет",
+  emptyHint:
+    "Врач просит наставника на странице школы, когда в её данных есть предложение наставничества или стажировки.",
+  loadFailed: "Не удалось загрузить заявки.",
+  pages: "Страницы заявок",
+  previous: "Назад",
+  next: "Вперёд",
+  page: (n: number) => `Страница ${n}`,
 } as const;
 
 /** 023 EARS-19 — the moderation of the graduate reviews. */

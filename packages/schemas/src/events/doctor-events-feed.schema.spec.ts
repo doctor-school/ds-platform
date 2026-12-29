@@ -3,6 +3,10 @@ import {
   DOCTOR_EVENTS_QUERY_YEAR_MAX,
   DOCTOR_EVENTS_QUERY_YEAR_MIN,
   DoctorEventsFeedSchema,
+  DOCTOR_EVENTS_FEED_CLUBS_MAX,
+  encodeDoctorEventsFeedClubs,
+  encodeDoctorEventsFeedQueryEntries,
+  parseDoctorEventsFeedClubs,
   parseDoctorEventsFeedQuery,
 } from "./doctor-events-feed.schema.js";
 import { EVENTS_PAGE_QUERY_CODEC } from "./events-page-query.schema.js";
@@ -135,6 +139,41 @@ describe("019 EARS-8.17 doctor events feed — the served calendar days (#2831)"
     // The shape is still the page's: a non-day voids it as before.
     expect(EVENTS_PAGE_QUERY_CODEC.parse({ from: "12.09.2026" }).success).toBe(
       false,
+    );
+  });
+});
+
+describe("the club filter of the feed read (023 EARS-15)", () => {
+  const id = (n: number) =>
+    `00000000-0000-4000-a000-${String(n).padStart(12, "0")}`;
+
+  it("023 EARS-15: an empty list is written and read back as an empty list; only a missing parameter is no filter", () => {
+    for (const ids of [[], [id(1)], [id(1), id(2)]]) {
+      const [key, value] = encodeDoctorEventsFeedClubs(ids);
+      expect(parseDoctorEventsFeedClubs({ [key]: value }).data).toEqual(ids);
+    }
+    expect(parseDoctorEventsFeedClubs({})).toEqual({
+      success: true,
+      data: undefined,
+    });
+  });
+
+  it("023 EARS-15: anything but event ids is refused, and so are more than the maximum", () => {
+    for (const clubs of ["x", `${id(1)},`, [id(1), ""]])
+      expect(parseDoctorEventsFeedClubs({ clubs }).success).toBe(false);
+    const many = (n: number) =>
+      encodeDoctorEventsFeedClubs(Array.from({ length: n }, (_, i) => id(i)))[1];
+    expect(
+      parseDoctorEventsFeedClubs({ clubs: many(DOCTOR_EVENTS_FEED_CLUBS_MAX) }).success,
+    ).toBe(true);
+    expect(
+      parseDoctorEventsFeedClubs({ clubs: many(DOCTOR_EVENTS_FEED_CLUBS_MAX + 1) }).success,
+    ).toBe(false);
+  });
+
+  it("023 EARS-15: the filter is no part of the events page's URL", () => {
+    expect(encodeDoctorEventsFeedQueryEntries({ clubs: id(1) })).toEqual(
+      encodeDoctorEventsFeedQueryEntries({}),
     );
   });
 });

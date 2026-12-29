@@ -15,6 +15,7 @@ import {
 } from "../client/index";
 import { CoursePath } from "./course-path";
 import type { LearningHostConfig } from "./host-config";
+import { SchoolEvents, type SchoolEventsHost } from "./school-events";
 import { readSchoolReviews } from "./school-reviews-read";
 import { isGraduate, SchoolScreen } from "./school-screen";
 import { StepScreen } from "./step-screen";
@@ -71,9 +72,12 @@ async function registeredEvents(
 /** 023 EARS-4 — the school screen; an unknown or unpublished school is the storefront's not-found page. */
 export async function SchoolPage({
   config,
+  events,
   params,
 }: {
   config: LearningHostConfig;
+  /** EARS-15 — the host's events page, whose feed block the school's events are. */
+  events: SchoolEventsHost;
   params: Promise<{ schoolSlug: string }>;
 }) {
   const { schoolSlug } = await params;
@@ -92,7 +96,14 @@ export async function SchoolPage({
           () => null,
         )
       : null;
-  return <SchoolScreen config={config} read={read} reviews={reviews} />;
+  return (
+    <SchoolScreen
+      config={config}
+      read={read}
+      reviews={reviews}
+      events={<SchoolEvents host={events} clubEventIds={read.clubEventIds} />}
+    />
+  );
 }
 
 export async function CoursePathPage({

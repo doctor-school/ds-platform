@@ -373,6 +373,7 @@ export async function FeedBlock({
   retry,
   limit,
   nearest = false,
+  clubs,
 }: {
   config: EventsStorefrontHostConfig;
   query: RawQueryRecord;
@@ -385,6 +386,8 @@ export async function FeedBlock({
   limit?: number;
   /** A home's nearest-events block (017 EARS-9, #4411). */
   nearest?: boolean;
+  /** 023 EARS-15 — the nearest read's club filter: its retry keeps it. */
+  clubs?: readonly string[];
 }) {
   const tense = feedTenseOf(query);
   if (!read.ok) {
@@ -396,6 +399,7 @@ export async function FeedBlock({
           registeredSlugs: [...registeredSlugs],
           ...(limit === undefined ? {} : { limit }),
           ...(nearest ? { nearest: true } : {}),
+          ...(clubs === undefined ? {} : { clubs: [...clubs] }),
         })}
       >
         <BlockError

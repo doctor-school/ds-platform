@@ -270,6 +270,12 @@ export function fakeTransport(
     lesson: vi.fn(async () => lesson()),
     lessonFeedback: vi.fn(async () => feedbackPage([])),
     reviews: vi.fn(async () => ({ data: [], total: 0, page: 1, pageSize: 20 })),
+    mentoringRequests: vi.fn(async () => ({
+      data: [],
+      total: 0,
+      page: 1,
+      pageSize: 20,
+    })),
     publishReview: vi.fn(),
     rejectReview: vi.fn(),
     publishLesson: vi.fn(async () => lesson({ state: "published" })),

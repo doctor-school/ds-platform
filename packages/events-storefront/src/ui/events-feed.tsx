@@ -27,16 +27,22 @@ export async function EventsFeed({
   limit,
   retry,
   heading,
+  clubs,
 }: {
   config: EventsStorefrontHostConfig;
   limit: number;
   retry: EventsBlockRetryAction;
   /** The host's section heading; its {@link NearestEventsTitle} names the tense shown. */
   heading: ReactNode;
+  /**
+   * 023 EARS-15 — a school's club events: the block shows only them, in both
+   * tenses and after a retry; an empty list shows none.
+   */
+  clubs?: readonly string[];
 }) {
   const requestHeaders = await headers();
   const request = readRequestFrom(requestHeaders);
-  const nearest = readNearestEvents(config, request);
+  const nearest = readNearestEvents(config, request, clubs);
   const mine = readMyEvents(
     config.contentSet.myEventsPath,
     forwardedSessionFrom(requestHeaders),
@@ -64,6 +70,7 @@ export async function EventsFeed({
         retry={retry}
         limit={limit}
         heading={heading}
+        {...(clubs === undefined ? {} : { clubs })}
       />
     </Suspense>
   );

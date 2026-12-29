@@ -160,7 +160,7 @@ Feature: 023 — A doctor chooses a school and reads a course before walking its
     Then the reviews section shows an alert with «Повторить»
     And the course cards are shown
 
-  @EARS-16 @school-doctor-journeys
+  @EARS-16 @rule @proof:app-e2e @proof:api @school-doctor-journeys
   Scenario: Mentoring opens after the whole course
     Given the school "ortho" has a mentoring offer and its mentoring eligibility is the platform seed "course-done"
     And a doctor is signed in who has not done any course of "ortho"
@@ -172,14 +172,14 @@ Feature: 023 — A doctor chooses a school and reads a course before walking its
     Then the request is confirmed on the screen
     And the school editor in the admin lists the doctor's mentoring request
 
-  @EARS-16
+  @EARS-16 @rule @proof:app-e2e @proof:api
   Scenario: A school may open mentoring to every doctor
     Given the school "ortho" has a mentoring offer and its mentoring eligibility set to "any-doctor"
     And a doctor is signed in who has not done any course of "ortho"
     When the doctor chooses «Хочу к наставнику»
     Then the request is confirmed on the screen
 
-  @EARS-15 @EARS-17
+  @EARS-15 @EARS-17 @rule @proof:app-e2e
   Scenario: The school shows its club events and its community
     Given the first module of "ortho-basic" has its club on a scheduled event
     And the school "ortho" has a community link
@@ -188,7 +188,13 @@ Feature: 023 — A doctor chooses a school and reads a course before walking its
     And it shows at most four events with the block's «Все события» link
     And the community section links to the community
 
-  @EARS-15
+  @EARS-15 @rule @proof:api @proof:unit
+  Scenario: A school without clubs shows no event of the general feed
+    Given no published module of "ortho" has a club
+    When a doctor opens "/schools/ortho"
+    Then the events section is the events feed block's empty state
+
+  @EARS-15 @rule @proof:unit
   Scenario: The school's events section keeps the events feed block's states
     Given the events feed read for the clubs of "ortho" fails
     When a doctor opens "/schools/ortho"

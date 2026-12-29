@@ -1508,6 +1508,9 @@ export const learningUrl = {
   moduleOrder: (courseId: string) =>
     `${LEARNING_BASE}/courses/${encodeURIComponent(courseId)}/module-order`,
   module: (id: string) => `${LEARNING_BASE}/modules/${encodeURIComponent(id)}`,
+  // 023 EARS-16 (#4022) — who asked the school for a mentor.
+  mentoringRequests: (schoolId: string, page: number) =>
+    `${LEARNING_BASE}/schools/${encodeURIComponent(schoolId)}/mentoring-requests?page=${page}`,
   // 023 EARS-19 (#4021) — the graduate reviews in a state.
   reviews: (state: LearningReviewState, page: number) =>
     `${LEARNING_BASE}/reviews?state=${state}&page=${page}`,

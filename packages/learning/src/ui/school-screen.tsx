@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LearningSchoolRead } from "@ds/schemas";
 import { Button, Link, Skeleton } from "@ds/design-system";
 
@@ -5,8 +6,10 @@ import { EmptyBlock } from "./empty-block";
 import { CourseCards, schoolCourseCard } from "./school-cards";
 import { SchoolCourseList } from "./school-course-list";
 import { SchoolInterest } from "./school-interest";
+import { SchoolMentoring } from "./school-mentoring";
 import { SchoolReviews } from "./school-reviews";
 import type { SchoolReviewsRead } from "./school-reviews-read";
+import { SectionHeading } from "./section-heading";
 import {
   expertHref,
   registerHref,
@@ -24,9 +27,10 @@ import { LEARNING_UI_COPY, SCHOOL_UI_COPY as C } from "./learning-ui-copy";
 // EARS-7: a `soon` school (no published course) shows «Скоро» in the header,
 // «Школа готовится» with its note and the interest capture, and the empty
 // events and reviews sections — empty by construction, as both hang on a
-// published course. EARS-18, EARS-20: an open school ends with its graduate
-// reviews (`SchoolReviews`). Its events, document block, mentoring and
-// community land in their own slices.
+// published course. EARS-15…EARS-20: an open school goes on with its club
+// events (`SchoolEvents`), and with its graduate reviews (`SchoolReviews`); any
+// school shows its mentoring (`SchoolMentoring`) and its community WHILE its
+// data has them. The document block lands in its own slice.
 
 const MAX_FACTS = 4;
 /** 023 EARS-5 — up to six courses are all cards; more switch to the list. */
@@ -37,34 +41,32 @@ export interface SchoolScreenProps {
   read: LearningSchoolRead;
   /** EARS-20 — the open school's reviews, null when their read failed. */
   reviews: SchoolReviewsRead;
+  /** EARS-15 — the open school's events section: a server mount, so the page makes it. */
+  events?: ReactNode;
 }
 
 /** 023 EARS-18 — the doctor has done a course of the school. */
 export const isGraduate = ({ signedIn, courses }: LearningSchoolRead): boolean =>
   signedIn && courses.some((c) => c.state === "done");
 
-type SchoolReadProps = Omit<SchoolScreenProps, "reviews">;
+type SchoolReadProps = Omit<SchoolScreenProps, "reviews" | "events">;
 
-function SectionHeading({ id, children }: { id: string; children: string }) {
-  return (
-    <div className="mb-6 flex items-baseline gap-4">
-      <h2
-        id={id}
-        className="m-0 text-2xl font-extrabold leading-display tracking-tight whitespace-nowrap sm:text-3xl"
-      >
-        {children}
-      </h2>
-      <span
-        aria-hidden="true"
-        className="min-w-10 flex-1 -translate-y-1.5 border-t-2 border-foreground"
-      />
-    </div>
-  );
-}
-
-export function SchoolScreen({ config, read, reviews }: SchoolScreenProps) {
+export function SchoolScreen({
+  config,
+  read,
+  reviews,
+  events,
+}: SchoolScreenProps) {
   const { school, signedIn, courses } = read;
   const facts = school.facts.slice(0, MAX_FACTS);
+  const mentoring = read.mentoring ? (
+    <SchoolMentoring
+      config={config}
+      school={school}
+      expert={read.expert}
+      mentoring={read.mentoring}
+    />
+  ) : null;
   return (
     <div className="bg-background pb-16 text-foreground">
       <SchoolPoster config={config} read={read} />
@@ -94,7 +96,9 @@ export function SchoolScreen({ config, read, reviews }: SchoolScreenProps) {
         </section>
       ) : null}
 
-      {school.status === "soon" ? <SoonSections config={config} read={read} /> : null}
+      {school.status === "soon" ? (
+        <SoonSections config={config} read={read} mentoring={mentoring} />
+      ) : null}
 
       {courses.length > 0 ? (
         <section
@@ -140,24 +144,32 @@ export function SchoolScreen({ config, read, reviews }: SchoolScreenProps) {
       ) : null}
 
       {school.status === "open" ? (
-        <SchoolReviews
-          school={school}
-          graduate={isGraduate(read)}
-          signInHref={signInHref(config, schoolHref(config, school.slug))}
-          initial={reviews}
-        />
+        <>
+          {events}
+          {mentoring}
+          <SchoolReviews
+            school={school}
+            graduate={isGraduate(read)}
+            signInHref={signInHref(config, schoolHref(config, school.slug))}
+            initial={reviews}
+          />
+        </>
+      ) : null}
+
+      {school.communityUrl ? (
+        <SchoolCommunity title={school.title} url={school.communityUrl} />
       ) : null}
     </div>
   );
 }
 
 /** 023 EARS-6, EARS-7 — the soon school's courses state, events and reviews. */
-function SoonSections({ config, read }: SchoolReadProps) {
+function SoonSections({
+  config,
+  read,
+  mentoring,
+}: SchoolReadProps & { mentoring: ReactNode }) {
   const { school, signedIn, interested } = read;
-  const sections = [
-    { id: "school-events", heading: C.soon.eventsHeading, text: C.soon.eventsEmpty },
-    { id: "school-reviews", heading: C.soon.reviewsHeading, text: C.soon.reviewsEmpty },
-  ];
   return (
     <>
       <section aria-labelledby="school-courses" className="px-gutter pt-section">
@@ -182,19 +194,63 @@ function SoonSections({ config, read }: SchoolReadProps) {
           </EmptyBlock>
         </div>
       </section>
-      {sections.map((s) => (
-        <section key={s.id} aria-labelledby={s.id} className="px-gutter pt-section">
-          <div className="mx-auto max-w-content">
-            <SectionHeading id={s.id}>{s.heading}</SectionHeading>
-            <EmptyBlock>
-              <p className="m-0 text-sm font-semibold text-muted-foreground">
-                {s.text}
-              </p>
-            </EmptyBlock>
-          </div>
-        </section>
-      ))}
+      <EmptySection id="school-events" heading={C.eventsHeading}>
+        {C.soon.eventsEmpty}
+      </EmptySection>
+      {mentoring}
+      <EmptySection id="school-reviews" heading={C.soon.reviewsHeading}>
+        {C.soon.reviewsEmpty}
+      </EmptySection>
     </>
+  );
+}
+
+function EmptySection({
+  id,
+  heading,
+  children,
+}: {
+  id: string;
+  heading: string;
+  children: string;
+}) {
+  return (
+    <section aria-labelledby={id} className="px-gutter pt-section">
+      <div className="mx-auto max-w-content">
+        <SectionHeading id={id}>{heading}</SectionHeading>
+        <EmptyBlock>
+          <p className="m-0 text-sm font-semibold text-muted-foreground">
+            {children}
+          </p>
+        </EmptyBlock>
+      </div>
+    </section>
+  );
+}
+
+/** 023 EARS-17 — «Сообщество школы»: a band across a phone, a framed card from `sm` up. */
+function SchoolCommunity({ title, url }: { title: string; url: string }) {
+  return (
+    <section aria-labelledby="school-community" className="pt-section sm:px-gutter">
+      <div className="mx-auto flex max-w-content flex-wrap items-center gap-6 bg-tint px-gutter py-6 text-tint-foreground sm:border-2 sm:border-border sm:p-9 sm:shadow-lg">
+        <div className="min-w-0 flex-1 basis-60">
+          <h2
+            id="school-community"
+            className="m-0 text-xs font-extrabold tracking-eyebrow uppercase"
+          >
+            {C.community.heading}
+          </h2>
+          <p className="m-0 mt-2.5 text-xl leading-tight font-extrabold tracking-tight break-words sm:text-2xl">
+            {C.community.title(title)}
+          </p>
+        </div>
+        <Button asChild variant="outline">
+          <a href={url} target="_blank" rel="noopener">
+            {C.community.action}
+          </a>
+        </Button>
+      </div>
+    </section>
   );
 }
 

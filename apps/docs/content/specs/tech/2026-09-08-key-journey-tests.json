@@ -101,6 +101,10 @@
       "status": "FULL",
       "gap": null
     },
+    "D25": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -2479,6 +2483,18 @@
         [
           "024 V-32 — the events of a lesson",
           "024 EARS-22, EARS-59, EARS-60: a guest opens an event from the path and from a step screen on the phone, with no registration asked"
+        ]
+      ]
+    },
+    {
+      "rows": ["D25"],
+      "leg": "live/doctor/learning",
+      "file": "school-mentoring-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "023 — the school beyond lessons",
+          "023 EARS-15, EARS-16, EARS-17: a graduate asks for a mentor, the confirmation stays after a reload and staff see the request in the school editor; the clubs and the community are the school's own"
         ]
       ]
     },

@@ -39,12 +39,14 @@ export const NEAREST_QUERY: Readonly<Record<FeedTense, RawQueryRecord>> = {
 export async function readNearestEvents(
   config: EventsStorefrontHostConfig,
   request: ReadRequest,
+  /** 023 EARS-15 — read these events only, in both tenses. */
+  clubs?: readonly string[],
 ): Promise<NearestEventsRead> {
-  const upcoming = await fetchEventsFeed(
-    config,
-    NEAREST_QUERY.upcoming,
-    request,
-  );
+  const read = (query: RawQueryRecord) =>
+    clubs === undefined
+      ? fetchEventsFeed(config, query, request)
+      : fetchEventsFeed(config, query, request, undefined, clubs);
+  const upcoming = await read(NEAREST_QUERY.upcoming);
   if (!upcoming.ok) return upcoming;
   const running = upcoming.value.cards.filter(
     (card) => card.state !== "cancelled",
@@ -54,7 +56,7 @@ export async function readNearestEvents(
   ) {
     return { ok: true, value: { tense: "upcoming", page: upcoming.value } };
   }
-  const past = await fetchEventsFeed(config, NEAREST_QUERY.past, request);
+  const past = await read(NEAREST_QUERY.past);
   if (!past.ok) return past;
   return past.value.cards.length > 0
     ? { ok: true, value: { tense: "past", page: past.value } }
@@ -71,6 +73,7 @@ export async function NearestEventsBlock({
   request,
   retry,
   limit,
+  clubs,
 }: {
   config: EventsStorefrontHostConfig;
   read: NearestEventsRead;
@@ -80,6 +83,8 @@ export async function NearestEventsBlock({
   request: ReadRequest;
   retry: EventsBlockRetryAction;
   limit: number;
+  /** The filter of `read`, for its «Повторить» (023 EARS-15). */
+  clubs?: readonly string[];
 }): Promise<ReactNode> {
   const tense: FeedTense = read.ok ? read.value.tense : "upcoming";
   return FeedBlock({
@@ -93,6 +98,7 @@ export async function NearestEventsBlock({
     retry,
     limit,
     nearest: true,
+    ...(clubs === undefined ? {} : { clubs }),
   });
 }
 
@@ -110,6 +116,7 @@ export async function NearestEventsSection({
   retry,
   limit,
   heading,
+  clubs,
 }: {
   config: EventsStorefrontHostConfig;
   nearest: Promise<NearestEventsRead>;
@@ -120,6 +127,7 @@ export async function NearestEventsSection({
   retry: EventsBlockRetryAction;
   limit: number;
   heading: ReactNode;
+  clubs?: readonly string[];
 }) {
   const [read, registered] = await Promise.all([nearest, mine]);
   const block = await NearestEventsBlock({
@@ -134,6 +142,7 @@ export async function NearestEventsSection({
     request,
     retry,
     limit,
+    ...(clubs === undefined ? {} : { clubs }),
   });
   return (
     <NearestEventsScope tense={read.ok ? read.value.tense : "upcoming"}>

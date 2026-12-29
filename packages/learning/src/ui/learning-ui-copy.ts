@@ -51,6 +51,10 @@ const DATE = new Intl.DateTimeFormat("ru-RU", {
   month: "long",
   timeZone: "Europe/Moscow",
 });
+const DAY = new Intl.DateTimeFormat("ru-RU", {
+  dateStyle: "long",
+  timeZone: "Europe/Moscow",
+});
 const DATE_TIME = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "long",
@@ -746,12 +750,35 @@ export const SCHOOL_UI_COPY = {
       register: "Не удалось записать вас в список. Попробуйте ещё раз.",
       withdraw: "Не удалось убрать вас из списка. Попробуйте ещё раз.",
     },
-    eventsHeading: "Вебинары-разборы",
     eventsEmpty:
       "Событий школы пока нет — они появятся вместе с первыми курсами.",
     reviewsHeading: "Отзывы выпускников",
     reviewsEmpty:
       "Отзывов пока нет. Отзыв можно оставить после прохождения курса.",
+  },
+  /** 023 EARS-15 — the heading over upcoming and ended events alike. */
+  eventsHeading: "Вебинары-разборы",
+  /** 023 EARS-16 — the offers themselves are the school's data. */
+  mentoring: {
+    heading: "Наставничество и стажировка",
+    internshipLabel: "Для лучших выпускников",
+    action: "Хочу к наставнику",
+    /** `school.mentoringEligibility` = `course-done`, the one value that holds the button back. */
+    opensAfterCourse: "Наставничество открывается после полного прохождения курса",
+    sent: {
+      title: "Заявка отправлена",
+      at: (iso: string) => `Дата заявки: ${DAY.format(new Date(iso))}`,
+    },
+    sendFailed: "Заявка не отправилась. Попробуйте ещё раз.",
+    signedOut: "Вы вышли из аккаунта. Войдите и отправьте заявку ещё раз.",
+    signIn: "Войти",
+  },
+  /** 023 EARS-17 — the data holds a link and no title: the title is the school's. */
+  community: {
+    heading: "Сообщество школы",
+    title: (school: string) =>
+      `Сообщество «${school}» — стандарты лечения, консенсусы, коллеги по направлению`,
+    action: "Перейти в сообщество →",
   },
   /** 023 EARS-18, EARS-20 — «Отзывы выпускников» (`doctor-school.dc.html`). */
   reviews: {

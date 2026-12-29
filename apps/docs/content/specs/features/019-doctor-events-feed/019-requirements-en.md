@@ -315,7 +315,7 @@ These stay open; each is designed around above rather than resolved here, and ea
 
 > **Status:** the events feed is live in production at `/events`, so this is recorded as an amendment rather than an inline rewrite of the `headerCopy` row (AGENTS.md §6). The RU twin is [`019-requirements-ru.md`](./019-requirements-ru.md) → «Amendment — 2026-10-02». The live behaviour is unchanged until the 004 implementation Issues land.
 
-Every event time the feed and `WebinarCard` render reads under 004 EARS-12 as amended ([004 «Amendment — 2026-10-02»](../004-event-page-listing/004-requirements-en.md)): online and hybrid events in the viewer's timezone with an explicit zone label, offline events in МСК, each event grouped under the day it shows. Because a mixed list has no single zone, the Academy `headerCopy` counts line drops its «МСК» segment and reads «эфиры · школы»; the zone is stated on every card.
+Every event time the feed and `WebinarCard` render reads under 004 EARS-12 ([004 «Amendment — 2026-12-29»](../004-event-page-listing/004-requirements-en.md)), each event grouped under the day it shows. Because a mixed list has no single zone, the Academy `headerCopy` counts line drops its «МСК» segment and reads «эфиры · школы»; the zone is stated on every card.
 
 ## Amendment — 2026-10-05 — the events feed per the approved canvas: tense tabs, the month view on the same page, a sticky facet column, a capped live block, a three-row «Мои события» and Pul-only cost (source: [#2569](https://github.com/doctor-school/ds-platform/issues/2569), owner decisions 2026-10-05)
 
@@ -507,3 +507,16 @@ EARS-3, EARS-6, EARS-7, EARS-16 and LD-9 speak of an event targeted by direction
 - **`targeting` of the response** keeps its shape: it reports directions only.
 
 Seeing the specialty as a filter value, the order of the feed and the card do not change.
+
+## Amendment — 2026-12-29 — in-person events in the time of their city and over several days (source: [#2547](https://github.com/doctor-school/ds-platform/issues/2547), [#4986](https://github.com/doctor-school/ds-platform/issues/4986), owner decisions 2026-12-21 and 2026-12-29)
+
+> **Status:** feature 019 is live in production, so this is recorded as an amendment (AGENTS.md §6). The RU twin is [`019-requirements-ru.md`](./019-requirements-ru.md) → «Amendment — 2026-12-29». Production keeps the old behaviour until the implementation of both Issues ships.
+
+EARS-2…EARS-6, EARS-11 and EARS-16 are read under [004 «Amendment — 2026-12-29»](../004-event-page-listing/004-requirements-en.md); the rules are there and are not restated.
+
+- **The card** shows the range of days of an event over several days (004 EARS-22), and the city in its format mark from the event's own city (007 EARS-26).
+- **«Будущие» and the cut of «Мои события»** keep an event until the moment of 004 EARS-23, under one card.
+- **The strip «Идёт сейчас»** names the end of an in-person event in the zone of its city, with the date for several days.
+- **The month grid, the agenda and the calendar page** show such an event on each of its days (004 EARS-24).
+- **`from` and `to`** of the feed are compared with the day an event shows: the date of the city for an in-person event, the Moscow date for the others.
+- **The city filter** (LD-4) gets no options from this work; it comes with the settlement of [#4952](https://github.com/doctor-school/ds-platform/issues/4952).

@@ -20,7 +20,7 @@ The minimal operator/director tooling that makes the other three features possib
 
 ## User stories
 
-- **US-1** — As an **operator**, I create an event ≥1 month ahead with the fields the public page needs — title, date/time (MSK), description, speakers (text or refs), target specialties, program PDF, sponsor — and keep it in `draft` until it's ready to announce.
+- **US-1** — As an **operator**, I create an event ≥1 month ahead with the fields the public page needs — title, date/time (MSK), description, speakers (text or refs), target specialties, program PDF, sponsor — and keep it in `draft` until it's ready to announce. _(Amended 2026-12-29: an in-person event is entered in the time of its city, with a start and an end. See [`007-requirements-en.md`](./007-requirements-en.md) → «Amendment — 2026-12-29».)_
 - **US-2** — As an **operator**, I edit a published event as details settle (the program PDF "often changes" — I upload the final version), and the public page reflects the edit.
 - **US-3** — As an **operator/director**, on air day I paste the stream link and pick the provider explicitly, so the room knows exactly which player to embed — no URL guessing.
 - **US-4** — As a **director**, I open the live room when the broadcast starts and close it when it ends, and those two actions are what admit viewers and bound the presence capture.
@@ -48,7 +48,7 @@ The minimal operator/director tooling that makes the other three features possib
 
 ## Product acceptance criteria
 
-- An operator can create and edit an event in the `admin` app with: title, date + time explicitly in **МСК**, description, speakers (free text and/or references), target specialties, program **PDF**, sponsor/partner.
+- An operator can create and edit an event in the `admin` app with: title, date + time explicitly in **МСК**, description, speakers (free text and/or references), target specialties, program **PDF**, sponsor/partner. _(Amended 2026-12-29: an in-person event is entered in the time of its city, with a start and an end. See [`007-requirements-en.md`](./007-requirements-en.md) → «Amendment — 2026-12-29».)_
 - Event lifecycle is one field with one closed set of states (`draft → published → live → ended → archived`); the UI offers only valid transitions from the current state — no boolean flags to reconcile. _(Amended 2026-09-02: `archived` is renamed `hidden` — status «Скрыто», command «Скрыть», meaning unchanged; an archival эфир held before the platform existed runs its own two-state lifecycle. See [`007-requirements-en.md`](./007-requirements-en.md) → Amendment — 2026-09-02.)_
 - Stream configuration = URL + **explicit provider choice from a closed enum**; the room (feature 006) consumes exactly this config.
 - «Open room» / «close room» are explicit director actions tied to the `live` / `ended` transitions; closing stops admission and bounds presence capture.

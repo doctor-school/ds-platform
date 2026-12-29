@@ -103,10 +103,10 @@ The page reads its list with `readPublicList` (`@ds/listing/server`) and passes 
 
 **Length of the events pages.** The `limit` extent, its bounds 1–1000 and the stop at 1000 do not apply to them. With `extent: "horizon"` the module draws «Показать ещё» from the `horizon` fields the events reads answer today, and the keys stay those of 019 LD-2:
 
-| Tense       | URL and read                                                                          | Bounds                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| «Будущие»   | `count` events from `from`; a stated `to` is a whole-day extent and wins over it      | 1–100 000; 10 more at a time, and the last step takes everything when 11 or fewer are left |
-| «Прошедшие» | `from` / `to` in whole days МСК; «Показать ещё» moves `from` back; `count` is ignored | the served years; the next 10 events at a time, the day of the last one shown whole        |
+| Tense       | URL and read                                                                                                            | Bounds                                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| «Будущие»   | `count` events from `from`; a stated `to` is a whole-day extent and wins over it                                        | 1–100 000; 10 more at a time, and the last step takes everything when 11 or fewer are left |
+| «Прошедшие» | `from` / `to` in whole days as the events show them (004 EARS-12); «Показать ещё» moves `from` back; `count` is ignored | the served years; the next 10 events at a time, the day of the last one shown whole        |
 
 On `GET /v1/public/events` the parameter `limit` (1–50) stays the page size of the `cursor` mode for other callers; the module never sends it. The doctor feed has no `limit`.
 

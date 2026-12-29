@@ -19,9 +19,9 @@ It is fed by the per-caller `MyEvents` read model — the doctor's registered
 `published`/`live` future events, ordered nearest `startsAt` first. Wave 1 ships
 **only** the **Предстоящие** tab; the `account-my-events.dc.html` canvas also shows Записи /
 Сертификаты tabs and a specialty filter, but recordings and certificates are wave 2+
-(005 Scope → Out of scope). Every date/time renders by the one time-display rule — 004 EARS-12 as amended
-2026-10-02: the viewer's timezone with an explicit zone label for an online or hybrid
-event, МСК for an offline one; each event is grouped under the day it shows (005 EARS-11).
+(005 Scope → Out of scope). Every date/time renders by the one time-display rule — 004 EARS-12, read under
+004 «Amendment — 2026-12-29»; each event is grouped under the day it shows
+(005 EARS-11), and how long it stays upcoming is 004 EARS-23.
 
 **Related terms:** event_registration, event, doctor_guest.
 

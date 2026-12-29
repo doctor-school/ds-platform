@@ -182,7 +182,7 @@ Feature 004 is the **read side** of the webinar aggregate. Event creation and li
 
 **In-person events: the city's time and several days** **[Added 2026-12-29 ([#2547](https://github.com/doctor-school/ds-platform/issues/2547), [#4986](https://github.com/doctor-school/ds-platform/issues/4986)) — see «Amendment — 2026-12-29».]**
 
-- **EARS-22** _(realizes: US-2, US-4)_ — When a surface of either storefront, a letter or an SMS shows the date of an in-person event that is over several days — it ends, in the zone of its city, on a later date than it starts and is longer than 12 hours — the system shall show the range of its days in place of the one date and the number of its days in place of its minutes, with the start time and the one zone label of EARS-12, through the shared event-time formatter; for every other event it shall show the start date and the minutes, as before.
+- **EARS-22** _(realizes: US-2, US-4)_ — When a surface of either storefront, a letter or an SMS shows the date of an in-person event that is over several days — its last minute, in the zone of its city, falls on a later date than its start, and it is longer than 12 hours — the system shall show the range of its days in place of the one date and the number of its days in place of its minutes, with the start time and the one zone label of EARS-12, through the shared event-time formatter; for every other event it shall show the start date and the minutes, as before.
 - **EARS-23** _(realizes: US-4, US-6)_ — While a `published` or `live` event is before the later of its planned end (the start plus the length) and six hours after its start, the system shall keep it in «Будущие» with its counts on both storefronts and in «Предстоящие» of «Мои события»; an event over several days shall be one card under its first day, and under «Сегодня» once that day is before today.
 - **EARS-24** _(realizes: US-8, US-9)_ — When a month grid, a dot grid, a day agenda or the calendar page shows an event over several days, it shall show the event on each of its days, with the start time on the first and the number of the day («2-й день») on every next one; the month read shall return the event for every month it touches, and the per-month counts shall count it once in each. A month cell shall show the time of an in-person event without the zone label.
 
@@ -352,11 +352,11 @@ Feature 004 is the **read side** of the webinar aggregate. Event creation and li
 
 **The canonical rule — EARS-12 as amended** _(realizes: US-2, US-6, US-8)_. «In person» is `participation_format` `offline`; the **zone of the city** is the IANA zone the event itself stores (007 EARS-26).
 
-| Where the time is shown | Online            | Hybrid                                                                           | In person                                                   |
-| ----------------------- | ----------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Both sites              | the viewer's zone | the viewer's zone; the venue block also states the start in the zone of the city | the zone of the city, the same for every viewer             |
-| Letters and SMS         | МСК               | МСК                                                                              | the zone of the city                                        |
-| Admin                   | МСК               | МСК                                                                              | the zone of the city, with the same moment in МСК beside it |
+| Where the time is shown | Online            | Hybrid                                                                                       | In person                                                   |
+| ----------------------- | ----------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Both sites              | the viewer's zone | the viewer's zone; the venue block and the card also state the start in the zone of the city | the zone of the city, the same for every viewer             |
+| Letters and SMS         | МСК               | МСК                                                                                          | the zone of the city                                        |
+| Admin                   | МСК               | МСК                                                                                          | the zone of the city, with the same moment in МСК beside it |
 
 - **Zone label.** The label is always explicit and counts from Moscow time, for every format and every surface: «МСК» when the offset of the shown zone equals Moscow's, otherwise «МСК» with the signed difference — «МСК+7», «МСК−1» (the minus sign U+2212), «МСК+2:30» when the difference is not whole hours. It replaces «GMT±N» everywhere.
 - **Daylight saving.** The difference is taken **at the start of the event**, never as a fixed property of the city: an event in Berlin reads «МСК−1» in July and «МСК−2» in January. An event over several days carries the one label of its start, even when the clocks change between its days.
@@ -367,15 +367,15 @@ Feature 004 is the **read side** of the webinar aggregate. Event creation and li
 - **Every phase.** A past, a live and a cancelled in-person event show the same time of the city, the same label and the same range as an upcoming one, and so does the ticket. A fixed «МСК» or a single date that a canvas still draws in those phases is not a source.
 - **One formatter.** The time, the date, the range of days, their number and the label come from the one shared event-time formatter (registry row «Event time formatter»), on the sites, in the letters and in the admin. No host composes a range or a label itself; the heading of the Congress submissions (046) moves onto it.
 
-**An event over several days (EARS-22).** The stored fact stays the start and the length; there is no end-date column. An in-person event is **over several days** when, in the zone of its city, it ends on a later date than it starts **and** it is longer than 12 hours. The second half keeps an evening meeting that ends after midnight a one-day event. The last day is the date of its last minute, so an event that ends exactly at 00:00 does not get the day that begins then. Online and hybrid events are never over several days (007 EARS-27).
+**An event over several days (EARS-22).** The stored fact stays the start and the length; there is no end-date column. An in-person event is **over several days** when, in the zone of its city, its last minute falls on a later date than its start **and** it is longer than 12 hours. The second half keeps an evening meeting that ends after midnight a one-day event. The last day is the date of that last minute, so an end at exactly 00:00 does not add the day that begins then: 10:00 to 00:00 is a one-day event. Online and hybrid events are never over several days (007 EARS-27).
 
 - **Range.** «23–24 апреля»; «30 апреля – 2 мая» across a month; «30 декабря 2026 – 2 января 2027» across a year. Where a surface shows the year of a one-day event, the range ends with it («23–24 апреля 2027»). The weekdays go as a range too («пт–сб»).
 - **Length.** The number of days («2 дня», «5 дней») stands instead of the minutes. A one-day event keeps its minutes.
-- **Time.** The start time stays the main figure; the time of the end is not shown.
+- **Time.** The start time stays the main figure; the time of the end is not shown. The one exception is the strip «Идёт сейчас» (019 EARS-6), which names the end as before: for an in-person event in the zone of its city, and with the date when the event is over several days («до 24 апреля, 18:00 МСК+7»).
 
 **Until when an event is still to come (EARS-23).** The six-hour window of EARS-7 was set for broadcasts. A two-day event that nobody opens as `live` would leave the feed on its first day. The window therefore ends at the **later** of two moments: the planned end, and six hours after the start.
 
-- **Where it applies.** «Будущие» and its counts on both storefronts, and «Предстоящие» in «Мои события».
+- **Where it applies.** «Будущие» and its counts on both storefronts, and «Предстоящие» in «Мои события», and the upcoming group of the expert page (031 EARS-3) and of the partner page (032 EARS-30).
 - **One card.** An event over several days is one card, under its first day. Once that day is before today, the card stands under «Сегодня».
 - **Unchanged.** A `live` event stays listed until it is ended (EARS-9); a cancelled one leaves «Будущие» at its start (EARS-21); an ended one stands in «Прошедшие» under the month of its first day.
 

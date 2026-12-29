@@ -436,6 +436,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
         | 2027-04-30 10:00       | 2027-05-02 16:00       | 30 апреля – 2 мая                | 3 дня     |
         | 2026-12-30 10:00       | 2027-01-02 15:00       | 30 декабря 2026 – 2 января 2027  | 4 дня     |
         | 2027-04-23 09:00       | 2027-04-25 00:00       | 23–24 апреля                     | 2 дня     |
+        | 2027-04-23 10:00       | 2027-04-24 00:00       | 23 апреля                        | 840 минут |
         | 2027-04-23 19:00       | 2027-04-24 00:30       | 23 апреля                        | 330 минут |
 
     @EARS-23 @rule @happy
@@ -448,6 +449,12 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Then the event is in «Предстоящие»
       When its planned end has passed
       Then it is in neither list
+
+    @EARS-12 @EARS-22 @rule @edge
+    Scenario: The «Идёт сейчас» strip names the end of a live in-person event by its city
+      Given a live in-person event in Владивосток from yesterday 10:00 to 24 April 18:00 of the city's time
+      When a viewer in Moscow opens the events feed
+      Then the strip reads "до 24 апреля, 18:00 МСК+7"
 
     @EARS-23 @rule @edge
     Scenario: A short event keeps its six hours after the start

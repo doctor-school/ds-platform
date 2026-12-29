@@ -395,9 +395,10 @@ Read with 007 requirements «Amendment — 2026-12-29» and EARS-26…EARS-28. F
 **Data model** (`packages/db/src/schema/events.ts`, one additive migration, no back-fill):
 
 - `events.settlement_id uuid null` → `settlements(id)` on delete restrict. This is the column of ADR-0016 design §2.17, delivered here; it was planned with [#4952](https://github.com/doctor-school/ds-platform/issues/4952).
-- `events.venue_city text null` (at most 200 characters, not blank) — the name every surface prints.
+- `events.venue_city text null` (at most 256 characters, the limit of a settlement title, not blank) — the name every surface prints.
 - `events.venue_time_zone text null` — the IANA zone every surface computes with.
 - CHECKs: `venue_city` and `venue_time_zone` are both null or both set; `settlement_id` is null unless `venue_city` is set. That an online event holds none of the three is the command's rule, like the format rule of the event kind.
+- ADR-0016 design §2.17 and §5 name only `settlement_id` and `venue_fias_id`; the PR of this migration adds `venue_city` and `venue_time_zone` there, EN and RU.
 - No column for the end. `duration_min` keeps its meaning; its limit is the request schema's.
 
 **Why the zone is on the event and not derived.** Three places were weighed.
@@ -422,11 +423,11 @@ The third is chosen. The settlement is where the zone comes **from** at the mome
 - online and hybrid: `startsAtMsk` and `durationMin`, as today;
 - the city as `settlementId`, or as `venueCity` with `venueTimeZone`; `venueTimeZone` goes with `settlementId` only where the region has several zones. The server takes the name and the zone of a settlement from the book and the table, never from the client.
 
-The server converts the wall clock, so no browser rule decides an instant. The pair of the other format is refused with 400. `UpdateEvent` that omits the time while the zone changes reads the stored start in the old zone and writes the same hours in the new one, so the rule of EARS-28 does not depend on the form. A zone name is valid when it is in `Intl.supportedValuesOf('timeZone')`; an offset such as «+05:00» is refused, because Postgres reads its sign the other way round.
+The server converts the wall clock, so no browser rule decides an instant. The pair of the other format is refused with 400. `UpdateEvent` that omits the time while the zone changes reads the stored start in the old zone and writes the same hours in the new one, so the rule of EARS-28 does not depend on the form. A zone name is valid when `Intl.DateTimeFormat` resolves it and it is not an offset. `Intl.supportedValuesOf('timeZone')` is not the check: it lists one spelling of each zone (`Asia/Calcutta`) and leaves out the other valid one (`Asia/Kolkata`). An offset such as «+05:00» is refused, because Postgres reads its sign the other way round. The form gets its list from the server and not from the browser, whose spellings can differ.
 
 **Reschedule and letters.** The comparison of `starts_at` under the row lock (EARS-19) is unchanged and is the only condition of the letter. `event.rescheduled` keeps `{ from, to }`; when the zone changed, it also carries `fromZone` and `toZone`. `EventRescheduledContent` gets the previous and the new moment each with its zone, its length and the format, and the cancellation letter gets the same for its one start; both print what the shared formatter gives.
 
-**Copy.** The three columns and the length are copied. The date field of the copy form reads in the zone of the source's city for an in-person source; the body of `CopyEvent` stays an ISO instant.
+**Copy.** The three columns and the length are copied. The date field of the copy form reads in the zone of the source's city for an in-person source; `CopyEvent` takes `startsAtLocal` for such a source, converted by the server under the same refusals, and keeps the ISO `startsAt` for the other formats.
 
 **Admin UI** (`apps/admin/components/event-form.tsx`, `@ds/design-system` primitives, no canvas):
 
@@ -434,6 +435,6 @@ The server converts the wall clock, so no browser rule decides an instant. The p
 - `starts`, `ends`, the city and the zone are part of the form's versioned projection (EARS-25), so a refused save keeps them.
 - The list and `event-facts.tsx` print through the formatter with the format, the zone and the length of the row.
 
-**The published Congress.** It stores 2880 minutes, over today's limit of 1440, so by the code a save of its card is refused now; EARS-27 lifts that. It is also a full 48 hours from a morning start and would end on a third day. After the release the operator sets its city and its real end.
+**The published Congress.** It stores 2880 minutes, over today's limit of 1440, so by the code a save of its card is refused now; EARS-27 lifts that. It is also a full 48 hours from a morning start and would end on a third day. The admin fields are therefore released before the range on the sites: the operator sets the city and the real end in between, so the sites never show the wrong days (004-design §6.2; the action is recorded on [#4986](https://github.com/doctor-school/ds-platform/issues/4986)).
 
 **Tests.** API e2e per clause as in the Verification rows 26…28; a unit table of the wall-clock conversion with a skipped and a repeated hour; the letters in `notice-emails.spec.ts`; one admin journey that creates a two-day event in another city and reads it on the public page.

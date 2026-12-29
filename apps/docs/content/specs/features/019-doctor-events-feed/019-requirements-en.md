@@ -512,10 +512,11 @@ Seeing the specialty as a filter value, the order of the feed and the card do no
 
 > **Status:** feature 019 is live in production, so this is recorded as an amendment (AGENTS.md §6). The RU twin is [`019-requirements-ru.md`](./019-requirements-ru.md) → «Amendment — 2026-12-29». Production keeps the old behaviour until the implementation of both Issues ships.
 
-EARS-2…EARS-5, EARS-11 and EARS-16 are read under [004 «Amendment — 2026-12-29»](../004-event-page-listing/004-requirements-en.md); the rules are there and are not restated.
+EARS-2…EARS-6, EARS-11 and EARS-16 are read under [004 «Amendment — 2026-12-29»](../004-event-page-listing/004-requirements-en.md); the rules are there and are not restated.
 
 - **The card** shows the range of days of an event over several days (004 EARS-22), and the city in its format mark from the event's own city (007 EARS-26).
 - **«Будущие» and the cut of «Мои события»** keep an event until the moment of 004 EARS-23, under one card.
+- **The strip «Идёт сейчас»** names the end of an in-person event in the zone of its city, with the date for several days.
 - **The month grid, the agenda and the calendar page** show such an event on each of its days (004 EARS-24).
 - **`from` and `to`** of the feed are compared with the day an event shows: the date of the city for an in-person event, the Moscow date for the others.
 - **The city filter** (LD-4) gets no options from this work; it comes with the settlement of [#4952](https://github.com/doctor-school/ds-platform/issues/4952).

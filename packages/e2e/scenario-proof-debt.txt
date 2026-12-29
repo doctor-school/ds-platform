@@ -119,6 +119,7 @@
 004 | The page offers exactly one «Участвовать» CTA that enters registration
 004 | The range of days is written by the borders it crosses | #4986
 004 | The zone label counts from Moscow time at the start of the event | #2547
+004 | The «Идёт сейчас» strip names the end of a live in-person event by its city | #2547
 004 | Times render in МСК regardless of the viewer's timezone
 004 | Webinar surfaces use Russian copy from the typed message catalogue
 005 | A doctor cannot read another doctor's registration state or the roster

@@ -34,9 +34,15 @@ import {
   buildGoldenLearningReviews,
   type GoldenLearningReviews,
 } from "./learning-reviews.js";
+import {
+  buildGoldenLearningMentoring,
+  goldenSchoolBeyondLessons,
+  goldenVolumeModuleClub,
+} from "./learning-mentoring.js";
 import type {
   learningCourses,
   learningFacts,
+  learningMentoringRequests,
   learningRuleChanges,
   learningLessons,
   learningModules,
@@ -81,12 +87,16 @@ export const GOLDEN_RULE_CHANGE_COURSE = 1;
 export const GOLDEN_RULE_CHANGE_EARLIER_PASS_MARK = 40;
 /** The change's day after the dataset's creation: after every seeded result (days 45–65). */
 export const GOLDEN_RULE_CHANGE_DAY = 70;
-import { goldenDirectionId, goldenPartnerId } from "./volume.js";
+import {
+  goldenDirectionId,
+  goldenPartnerId,
+  goldenVolumeExpertId,
+} from "./volume.js";
 
-/** A course rule layer with its own values and no preset (`setLayerValues`). */
+/** A course's or a school's rule layer with its own values and no preset (`setLayerValues`). */
 export interface GoldenLearningOwnLayer {
   id: string;
-  scopeKind: "course";
+  scopeKind: "course" | "school";
   scopeId: string;
   values: Record<string, unknown>;
   /** The layer's optimistic version; 1 unless a rule change rewrote it. */
@@ -108,6 +118,8 @@ export const GOLDEN_VOLUME_COURSE_RULES: Readonly<Record<string, unknown>> =
   });
 
 interface VolumeSchoolSpec {
+  /** The published golden expert when absent. */
+  leadExpertId?: string;
   direction: string;
   title: string;
   description: string;
@@ -257,6 +269,8 @@ const VOLUME_SCHOOLS: readonly VolumeSchoolSpec[] = [
   {
     direction: "neurology",
     title: "Школа неврологии",
+    // «Шевелёв», a neurologist whose portrait agrees with the name (#4022).
+    leadExpertId: goldenVolumeExpertId(11),
     description:
       "Головная боль, инсульт, нейродегенеративные болезни и боль в спине — для неврологов и терапевтов.",
     facts: [
@@ -345,6 +359,8 @@ export interface GoldenLearningVolume {
   learningFeedback: GoldenLearningFeedback["learningFeedback"];
   /** 023 EARS-18…EARS-20 (#4021) — the graduate reviews (`learning-reviews.ts`). */
   learningReviews: GoldenLearningReviews["learningReviews"];
+  /** 023 EARS-16 (#4022) — the mentoring requests (`learning-mentoring.ts`). */
+  learningMentoringRequests: (typeof learningMentoringRequests.$inferInsert)[];
 }
 
 /** Builds the volume schools and the golden doctor's facts; `created` is the dataset's creation instant. */
@@ -375,6 +391,7 @@ export function buildGoldenLearningVolume(
     learningLessonRatings: [],
     learningFeedback: [],
     learningReviews: [],
+    learningMentoringRequests: [],
   };
   const doctors = golden.workerPool.verifiedCardiologist;
   const factAt = (day: number) =>
@@ -385,13 +402,14 @@ export function buildGoldenLearningVolume(
     out.learningSchools.push({
       id: school.id,
       directionId: goldenDirectionId(spec.direction),
-      leadExpertId: golden.experts.published.id,
+      leadExpertId: spec.leadExpertId ?? golden.experts.published.id,
       projectId,
       slug: school.slug,
       title: spec.title,
       state: "published",
       description: spec.description,
       facts: spec.facts,
+      ...goldenSchoolBeyondLessons(v),
       ...stamps,
     });
     for (let c = 0; c < school.courseCount; c++) {
@@ -427,6 +445,7 @@ export function buildGoldenLearningVolume(
         courseId,
         position: 1,
         title: title,
+        ...goldenVolumeModuleClub(v, c),
         ...stamps,
       });
       for (let l = 0; l < lessons; l++) {
@@ -634,5 +653,9 @@ export function buildGoldenLearningVolume(
   const reviews = buildGoldenLearningReviews(created, ruleEditorSub);
   out.learningFacts.push(...reviews.learningFacts);
   out.learningReviews.push(...reviews.learningReviews);
+  // #4022 — who may ask for a mentor, and who has asked.
+  const mentoring = buildGoldenLearningMentoring(created);
+  out.learningOwnRuleLayers.push(...mentoring.schoolLayers);
+  out.learningMentoringRequests.push(...mentoring.learningMentoringRequests);
   return out;
 }

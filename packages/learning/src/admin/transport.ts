@@ -11,6 +11,7 @@ import type {
   LearningCourseComposition,
   LearningFeedbackList,
   LearningLessonAdmin,
+  LearningMentoringRequestList,
   LearningModuleAdmin,
   LearningEarnedProgress,
   LearningPreset,
@@ -100,6 +101,11 @@ export interface LearningAdminTransport {
     body: UpdateLearningModuleRequest,
     version: number,
   ): Promise<LearningModuleAdmin>;
+  /** 023 EARS-16, EARS-26 — `GET …/schools/{id}/mentoring-requests`: one page, newest first. */
+  mentoringRequests(
+    schoolId: string,
+    page: number,
+  ): Promise<LearningMentoringRequestList>;
   /** 023 EARS-19 — `GET …/reviews`: one page of the reviews in a state, without the doctors. */
   reviews(state: LearningReviewState, page: number): Promise<LearningReviewList>;
   /** 023 EARS-19 — `POST …/reviews/{id}/publish` · `…/reject` (of a published one too), under the review's version. */

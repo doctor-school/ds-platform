@@ -4,6 +4,7 @@ import {
   EVENTS_PAGE_QUERY_CODEC,
   type ListQueryEntry,
   addDoctorEventsFeedDays,
+  encodeDoctorEventsFeedClubs,
   type RawQueryRecord,
   rawQueryScalar,
 } from "@ds/schemas";
@@ -161,13 +162,19 @@ export function feedReadQuery(
   raw: RawQueryRecord,
   tenseParam: string,
   filterSet: EventsFilterHost,
+  /** 023 EARS-15 — a school's clubs; an empty list is a filter too. No URL of the page carries it. */
+  clubs?: readonly string[],
 ): URLSearchParams {
   const tense = feedTenseOf(raw);
   const entries = onlyKeys(codecEntries(raw), [
     ...HORIZON_KEYS,
     ...FACET_KEYS[filterSet],
   ]);
-  return new URLSearchParams([...entries, [tenseParam, tense]]);
+  return new URLSearchParams([
+    ...entries,
+    [tenseParam, tense],
+    ...(clubs === undefined ? [] : [encodeDoctorEventsFeedClubs(clubs)]),
+  ]);
 }
 
 /**

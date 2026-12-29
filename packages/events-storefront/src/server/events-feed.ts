@@ -69,9 +69,16 @@ export async function fetchEventsFeed(
   raw: RawQueryRecord,
   request: ReadRequest,
   fetchImpl: typeof fetch = fetch,
+  /** 023 EARS-15 — the only events to list ({@link feedReadQuery}). */
+  clubs?: readonly string[],
 ): Promise<BlockRead<EventsFeedPage>> {
   const { contentSet } = config;
-  const query = feedReadQuery(raw, contentSet.tenseParam, config.filterSet);
+  const query = feedReadQuery(
+    raw,
+    contentSet.tenseParam,
+    config.filterSet,
+    clubs,
+  );
   try {
     const res = await fetchImpl(`${API_BASE}${contentSet.feedPath}?${query}`, {
       headers: feedReadHeaders(contentSet, request),

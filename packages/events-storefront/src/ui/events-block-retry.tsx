@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { z } from "zod";
 import {
+  DOCTOR_EVENTS_FEED_CLUBS_MAX,
   MONTH_PARAM,
   SpecialtyCodeSchema,
   forwardedSessionFrom,
@@ -62,6 +63,7 @@ const EventsBlockRetryInputSchema = z.discriminatedUnion("block", [
     registeredSlugs: z.array(z.string()),
     limit: z.number().int().positive().optional(),
     nearest: z.literal(true).optional(),
+    clubs: z.array(z.uuid()).max(DOCTOR_EVENTS_FEED_CLUBS_MAX).optional(),
   }),
   z.object({ block: z.literal("my-events") }),
   // 018 EARS-4 — the specialty feed's nearest-events block. The specialty is a
@@ -93,6 +95,8 @@ export type EventsBlockRetryInput =
       readonly limit?: number;
       /** A home's nearest-events block (#4411): re-runs the nearest read, upcoming else the latest ended. */
       readonly nearest?: true;
+      /** 023 EARS-15 — a school's clubs: the recovered block shows only them, and none for an empty list. */
+      readonly clubs?: string[];
     }
   | { readonly block: "my-events" }
   | {
@@ -163,7 +167,8 @@ export async function renderEventsBlock(
         // A home's nearest events (#4411): the block's own read, re-run.
         return NearestEventsBlock({
           config,
-          read: await readNearestEvents(config, request),
+          read: await readNearestEvents(config, request, parsed.clubs),
+          ...(parsed.clubs === undefined ? {} : { clubs: parsed.clubs }),
           registeredSlugs: parsed.registeredSlugs,
           specialties,
           kinds,

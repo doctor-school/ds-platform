@@ -461,6 +461,76 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
   });
 });
 
+describe("EventsFeed on a school page (023 EARS-15, #4022)", () => {
+  const CLUBS = ["00000000-0000-4000-a000-000000000001"];
+  /** What the read was filtered by, call by call. */
+  const filters = () => mocks.fetchEventsFeed.mock.calls.map((c) => [c[1], c[4]]);
+  async function renderSchoolBlock(clubs: string[], retry = hostAction()) {
+    const mount = (await EventsFeed({
+      config: DOCTOR,
+      limit: 4,
+      retry,
+      clubs,
+      heading: <h2>Вебинары-разборы</h2>,
+    })) as ReactElement<{ children: ReactElement }>;
+    const block = mount.props.children as ReactElement<
+      Parameters<typeof NearestEventsSection>[0]
+    >;
+    render(<>{await NearestEventsSection(block.props)}</>);
+    return retry;
+  }
+
+  it("023 EARS-15: the ended events in place of absent upcoming ones are read under the same club filter", async () => {
+    readsByTense({
+      upcoming: { ok: true, value: EMPTY },
+      past: { ok: true, value: PAST },
+    });
+    await renderSchoolBlock(CLUBS);
+    expect(filters()).toEqual([
+      [{}, CLUBS],
+      [{ tense: "past" }, CLUBS],
+    ]);
+    expect(shownTitles()).toHaveLength(4);
+    expect(screen.getByRole("heading", { name: "Вебинары-разборы" })).toBeInTheDocument();
+  });
+
+  it("023 EARS-15: a school without clubs reads with an empty list, never with no filter, and shows the empty state", async () => {
+    readsByTense({
+      upcoming: { ok: true, value: EMPTY },
+      past: { ok: true, value: EMPTY },
+    });
+    await renderSchoolBlock([]);
+    expect(filters()).toEqual([
+      [{}, []],
+      [{ tense: "past" }, []],
+    ]);
+    expect(screen.getByTestId("events-feed-empty")).toBeInTheDocument();
+  });
+
+  it.each([[CLUBS], [[]]])(
+    "023 EARS-15: «Повторить» keeps the filter %j and the cap",
+    async (clubs) => {
+      readsByTense({ upcoming: { ok: false } });
+      const action = await renderSchoolBlock(clubs);
+      readsByTense({
+        upcoming: { ok: true, value: EMPTY },
+        past: { ok: true, value: PAST },
+      });
+      mocks.fetchEventsFeed.mockClear();
+      await userEvent.click(screen.getByRole("button", { name: "Повторить" }));
+      await screen.findByTestId("events-feed");
+      expect(action).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 4, nearest: true, clubs }),
+      );
+      expect(filters()).toEqual([
+        [{}, clubs],
+        [{ tense: "past" }, clubs],
+      ]);
+      expect(shownTitles()).toHaveLength(4);
+    },
+  );
+});
+
 const ACADEMY: EventsStorefrontHostConfig = {
   filterSet: "academy",
   contentSet: {

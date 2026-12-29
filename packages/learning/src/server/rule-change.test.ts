@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LearningEvaluation } from "../evaluator/evaluator.js";
+import { changedSettings, decidesCompletion } from "../rules/changed.js";
 import { LearningLayers } from "../rules/resolver.js";
 import {
-  changedSettings,
   diffEvaluations,
   finishRuleChange,
   holdForHidden,
@@ -142,6 +142,22 @@ describe("024 rule change — the status reason's «what changed»", () => {
         { "test.threshold": 50, lockedVisibility: "hidden" } as never,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("023 EARS-16 — a change that decides no completion", () => {
+  it("023 EARS-16: who may ask for a mentor and the module's reward decide none; beside any other setting the change does", () => {
+    const before = { "test.threshold": 50 } as const;
+    const own = {
+      ...before,
+      "school.mentoringEligibility": "any-doctor",
+      "module.reward": "both",
+    } as const;
+    expect(decidesCompletion(before, own)).toBe(false);
+    expect(decidesCompletion(own, before)).toBe(false);
+    expect(decidesCompletion(before, { ...own, "test.threshold": 60 })).toBe(
+      true,
+    );
   });
 });
 

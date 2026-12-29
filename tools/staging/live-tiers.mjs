@@ -499,6 +499,20 @@ export const LIVE_TIERS = Object.freeze([
         ],
       },
       {
+        // 023 EARS-15…17 (#4022): a fresh graduate asks for a mentor and the
+        // stage agent admin reads the request in the school editor (D25).
+        file: "e2e/school-mentoring-live.spec.ts",
+        requires: [
+          URL_DOCTOR,
+          "E2E_ADMIN_URL",
+          ...IDP_MAIL,
+          "E2E_LEARNING_VOLUME_SCHOOL_SLUGS",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
+        ],
+      },
+      {
         // 024 EARS-34 (#4272): the exit test in the six question formats,
         // authored by staff on the admin host and answered on the doctor host.
         file: "e2e/learning-question-formats-live.spec.ts",

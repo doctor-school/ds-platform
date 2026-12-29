@@ -51,8 +51,9 @@ describe("024 learning contract", () => {
     // + its participation, the preview of a change and the mark by hand (#4880)
     // + the test-out: its read, start and submit, the staff's PUT and DELETE (#4014)
     // + the graduate reviews: the public list, the own ones and the send, the
-    // staff queue, publish and reject (#4021).
-    expect(operations.length).toBe(70);
+    // staff queue, publish and reject (#4021)
+    // + the mentoring request and the staff's list of them (#4022).
+    expect(operations.length).toBe(72);
     expect(
       operations.some(
         ({ path, method }) =>

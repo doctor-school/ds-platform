@@ -155,6 +155,8 @@ const KEY_LEVELS: Partial<
   order: ["platform", "school", "course", "module"],
   // 023 EARS-2 — the platform holds only the seed; staff set it per course and module.
   "module.reward": ["platform", "course", "module"],
+  // 023 EARS-16 — a school's own rule: nothing inside a school resolves it.
+  "school.mentoringEligibility": ["platform", "school"],
 };
 
 export type LearningValuesValidation =

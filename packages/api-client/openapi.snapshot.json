@@ -7510,7 +7510,8 @@
                                     "course.closingClub",
                                     "course.clubInCompletion",
                                     "club.onlinePresenceShare",
-                                    "module.reward"
+                                    "module.reward",
+                                    "school.mentoringEligibility"
                                   ],
                                   "type": "string"
                                 }
@@ -9902,7 +9903,8 @@
                             "course.closingClub",
                             "course.clubInCompletion",
                             "club.onlinePresenceShare",
-                            "module.reward"
+                            "module.reward",
+                            "school.mentoringEligibility"
                           ],
                           "type": "string"
                         }
@@ -10243,6 +10245,76 @@
         "required": ["course", "lesson", "signedIn", "steps", "events"],
         "type": "object"
       },
+      "LearningMentoringRequestDto": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "schoolId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": ["id", "schoolId", "requestedAt"],
+        "type": "object"
+      },
+      "LearningMentoringRequestListDto": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "email": {
+                  "type": ["string", "null"]
+                },
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "name": {
+                  "type": ["string", "null"]
+                },
+                "requestedAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name", "email", "requestedAt"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "page": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "pageSize": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["data", "total", "page", "pageSize"],
+        "type": "object"
+      },
       "LearningModuleAdminDto": {
         "additionalProperties": false,
         "properties": {
@@ -10489,6 +10561,10 @@
               },
               "repeat.allowed": {
                 "type": "boolean"
+              },
+              "school.mentoringEligibility": {
+                "enum": ["course-done", "any-doctor"],
+                "type": "string"
               },
               "test.attempts": {
                 "anyOf": [
@@ -10797,6 +10873,10 @@
                     },
                     "repeat.allowed": {
                       "type": "boolean"
+                    },
+                    "school.mentoringEligibility": {
+                      "enum": ["course-done", "any-doctor"],
+                      "type": "string"
                     },
                     "test.attempts": {
                       "anyOf": [
@@ -11526,6 +11606,15 @@
       "LearningSchoolReadDto": {
         "additionalProperties": false,
         "properties": {
+          "clubEventIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
           "courses": {
             "items": {
               "additionalProperties": false,
@@ -11687,6 +11776,56 @@
           "interested": {
             "type": ["boolean", "null"]
           },
+          "mentoring": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "eligibility": {
+                    "enum": ["course-done", "any-doctor"],
+                    "type": "string"
+                  },
+                  "eligible": {
+                    "type": ["boolean", "null"]
+                  },
+                  "request": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "requestedAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
+                          },
+                          "schoolId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["id", "schoolId", "requestedAt"],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["eligibility", "eligible", "request"],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "school": {
             "additionalProperties": false,
             "properties": {
@@ -11777,6 +11916,8 @@
           "expert",
           "signedIn",
           "interested",
+          "mentoring",
+          "clubEventIds",
           "courses"
         ],
         "type": "object"
@@ -11874,7 +12015,8 @@
                     "course.closingClub",
                     "course.clubInCompletion",
                     "club.onlinePresenceShare",
-                    "module.reward"
+                    "module.reward",
+                    "school.mentoringEligibility"
                   ],
                   "type": "string"
                 },
@@ -11977,6 +12119,10 @@
               },
               "repeat.allowed": {
                 "type": "boolean"
+              },
+              "school.mentoringEligibility": {
+                "enum": ["course-done", "any-doctor"],
+                "type": "string"
               },
               "test.attempts": {
                 "anyOf": [
@@ -21169,6 +21315,34 @@
         "tags": ["LearningAdmin"]
       }
     },
+    "/v1/admin/learning/schools/{id}/mentoring-requests": {
+      "get": {
+        "operationId": "LearningAdminController_mentoringRequests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningMentoringRequestListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
     "/v1/admin/learning/schools/{id}/publish": {
       "post": {
         "operationId": "LearningAdminController_publishSchool",
@@ -23941,6 +24115,34 @@
         "tags": ["LearningMe"]
       }
     },
+    "/v1/me/learning/schools/{schoolId}/mentoring-requests": {
+      "post": {
+        "operationId": "LearningMeController_requestMentoring",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schoolId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningMentoringRequestDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningMe"]
+      }
+    },
     "/v1/me/learning/schools/{schoolId}/reviews": {
       "get": {
         "operationId": "LearningMeController_ownReviews",
@@ -25591,6 +25793,13 @@
       "get": {
         "operationId": "DoctorEventsPublicController_read",
         "parameters": [
+          {
+            "description": "023 EARS-15: comma-separated event ids, the clubs of a school's modules. Replaces the specialty targeting; an empty value lists no events.",
+            "in": "query",
+            "name": "clubs",
+            "required": false,
+            "schema": {}
+          },
           {
             "in": "query",
             "name": "q",

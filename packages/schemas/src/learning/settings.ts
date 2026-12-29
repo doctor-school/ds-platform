@@ -153,6 +153,8 @@ export const LEARNING_SETTING_SCHEMAS = {
   "club.onlinePresenceShare": percent,
   /** 023 EARS-2 — what a module's done gives: points, a document, or both. */
   "module.reward": z.enum(["points", "document", "both"]),
+  /** 023 EARS-16 — who may ask a school for a mentor: a doctor who has done one of its courses, or any doctor. */
+  "school.mentoringEligibility": z.enum(["course-done", "any-doctor"]),
 } as const;
 
 export type LearningSettingKey = keyof typeof LEARNING_SETTING_SCHEMAS;

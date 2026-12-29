@@ -574,6 +574,13 @@ export const AGENT_RO_VIEWS = {
     created_at: "timestamp",
     updated_at: "timestamp",
   },
+  learning_mentoring_requests: {
+    id: "internal-id",
+    person_id: "internal-id",
+    school_id: "internal-id",
+    requested_at: "timestamp",
+    state: "enum",
+  },
   learning_modules: {
     id: "internal-id",
     course_id: "internal-id",
@@ -1533,6 +1540,13 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     version: "number",
     created_at: "timestamp",
     updated_at: "timestamp",
+  },
+  learning_mentoring_requests: {
+    id: "internal-id",
+    person_id: "internal-id",
+    school_id: "internal-id",
+    requested_at: "timestamp",
+    state: "enum",
   },
   learning_modules: {
     id: "internal-id",

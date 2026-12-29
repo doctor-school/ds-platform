@@ -36,7 +36,9 @@ import type {
   LearningSchoolCourse,
   LearningOwnReview,
   LearningOwnReviews,
+  LearningMentoringRequest,
   LearningSchoolInterest,
+  LearningSchoolMentoring,
   LearningSchoolReviews,
   LearningSchoolRead,
   LearningStepBody,
@@ -133,7 +135,9 @@ import {
   withdrawSchoolInterest,
 } from "./school-interest.js";
 import { ownReviews, schoolReviews, storeReview } from "./reviews.js";
+import { openMentoringRequest, storeMentoringRequest } from "./mentoring.js";
 import {
+  clubEventIdsOfSchool,
   courseById,
   courseBySlug,
   coursePlaces,
@@ -240,6 +244,12 @@ function requirementMarks(
     ];
   });
 }
+
+const isDone = (c: Pick<LearningSchoolCourse, "state">): boolean =>
+  c.state === "done";
+
+const hasMentoringOffer = (s: LearningSchoolRow): boolean =>
+  s.mentoringOffer !== null || s.internshipOffer !== null;
 
 /**
  * 023 EARS-3 / LD-4 — a published school's status and counts from its
@@ -845,8 +855,82 @@ export class LearningDoctorService {
       interested: personId
         ? await hasActiveInterest(db, personId, school.id)
         : null,
+      mentoring: await this.schoolMentoring(db, school, courses, personId),
+      clubEventIds: await clubEventIdsOfSchool(db, school.id),
       courses,
     };
+  }
+
+  // ── Mentoring (023 EARS-16) ───────────────────────────────────────────────
+
+  /** Who may ask the school for a mentor: its resolved `school.mentoringEligibility`. */
+  private async mentoringEligibility(db: Handle, schoolId: string) {
+    const layers = await loadLayersFor(db, [{ kind: "school", id: schoolId }]);
+    return layers.value("school.mentoringEligibility", { school: schoolId });
+  }
+
+  /** EARS-16 — the mentoring section of the school read; none without an offer. */
+  private async schoolMentoring(
+    db: Handle,
+    school: LearningSchoolRow,
+    courses: readonly LearningSchoolCourse[],
+    personId: string | null,
+  ): Promise<LearningSchoolMentoring | null> {
+    if (!hasMentoringOffer(school)) return null;
+    const eligibility = await this.mentoringEligibility(db, school.id);
+    return {
+      eligibility,
+      eligible: personId
+        ? eligibility === "any-doctor" || courses.some(isDone)
+        : null,
+      request: personId
+        ? await openMentoringRequest(db, personId, school.id)
+        : null,
+    };
+  }
+
+  /**
+   * EARS-16 — `POST /v1/me/learning/schools/{schoolId}/mentoring-requests`: the
+   * doctor's one open request, the existing one on a repeat.
+   */
+  async sendMentoringRequest(
+    personId: string,
+    schoolId: string,
+  ): Promise<LearningMentoringRequest> {
+    return this.deps.transaction(async (tx) => {
+      const school = await schoolById(tx, schoolId);
+      if (!school || school.state !== "published") throw notFound("school");
+      const open = await openMentoringRequest(tx, personId, schoolId);
+      if (open) return open;
+      if (!hasMentoringOffer(school))
+        throw new LearningServerError(
+          "INVALID_TRANSITION",
+          "the school offers neither mentoring nor an internship",
+        );
+      if (
+        (await this.mentoringEligibility(tx, schoolId)) !== "any-doctor" &&
+        (await this.doneCourses(tx, personId, schoolId)).length === 0
+      )
+        throw new LearningServerError(
+          "MENTORING_NOT_ELIGIBLE",
+          "mentoring opens after a done course of the school",
+        );
+      return storeMentoringRequest(tx, personId, schoolId, this.now());
+    });
+  }
+
+  /** 023 EARS-16, EARS-18 — the published courses of the school the doctor has done: a graduate has one. */
+  private async doneCourses(
+    db: Handle,
+    personId: string,
+    schoolId: string,
+  ): Promise<LearningSchoolCourse[]> {
+    const courses = await this.courseReads(
+      db,
+      await publishedCoursesOfSchool(db, schoolId),
+      personId,
+    );
+    return courses.filter(isDone);
   }
 
   /**
@@ -950,13 +1034,7 @@ export class LearningDoctorService {
     const db = this.deps.db;
     const school = await schoolById(db, schoolId);
     if (!school || school.state !== "published") throw notFound("school");
-    const done = (
-      await this.courseReads(
-        db,
-        await publishedCoursesOfSchool(db, schoolId),
-        personId,
-      )
-    ).filter((c) => c.state === "done");
+    const done = await this.doneCourses(db, personId, schoolId);
     const reviews = await ownReviews(
       db,
       personId,

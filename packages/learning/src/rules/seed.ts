@@ -41,6 +41,7 @@ export const LEARNING_PLATFORM_SEED: LearningSettings = {
   "course.clubInCompletion": false,
   "club.onlinePresenceShare": 70,
   "module.reward": "points",
+  "school.mentoringEligibility": "course-done",
 };
 
 export const LEARNING_PRESET_NAMES = {

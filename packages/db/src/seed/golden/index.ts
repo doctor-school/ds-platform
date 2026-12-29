@@ -135,6 +135,10 @@ export {
   type GoldenLearningVolume,
 } from "./learning-volume.js";
 export {
+  GOLDEN_SCHOOLS_BEYOND_LESSONS,
+  type GoldenSchoolBeyondLessons,
+} from "./learning-mentoring.js";
+export {
   GOLDEN_REVIEW_SCHOOLS,
   goldenReviewSchoolSlug,
   type GoldenLearningReviews,

@@ -1,5 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import type { EventsStorefrontHostConfig } from "@ds/events-storefront/host-config";
+import type { EventsBlockRetryAction } from "@ds/events-storefront/retry";
 import { fetchMyEvents } from "@ds/events-storefront/server";
 import {
   type LearningCoursePath,
@@ -15,6 +17,7 @@ import {
 } from "../client/index";
 import { CoursePath } from "./course-path";
 import type { LearningHostConfig } from "./host-config";
+import { SchoolEvents } from "./school-events";
 import { readSchoolReviews } from "./school-reviews-read";
 import { isGraduate, SchoolScreen } from "./school-screen";
 import { StepScreen } from "./step-screen";
@@ -71,9 +74,15 @@ async function registeredEvents(
 /** 023 EARS-4 — the school screen; an unknown or unpublished school is the storefront's not-found page. */
 export async function SchoolPage({
   config,
+  events,
+  retryEvents,
   params,
 }: {
   config: LearningHostConfig;
+  /** EARS-15 — the host's events page, whose feed block the school's events are. */
+  events: EventsStorefrontHostConfig;
+  /** … and its block retry, a server action of the host. */
+  retryEvents: EventsBlockRetryAction;
   params: Promise<{ schoolSlug: string }>;
 }) {
   const { schoolSlug } = await params;
@@ -92,7 +101,20 @@ export async function SchoolPage({
           () => null,
         )
       : null;
-  return <SchoolScreen config={config} read={read} reviews={reviews} />;
+  return (
+    <SchoolScreen
+      config={config}
+      read={read}
+      reviews={reviews}
+      events={
+        <SchoolEvents
+          config={events}
+          retry={retryEvents}
+          clubEventIds={read.clubEventIds}
+        />
+      }
+    />
+  );
 }
 
 export async function CoursePathPage({

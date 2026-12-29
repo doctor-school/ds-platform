@@ -40,19 +40,19 @@ erDiagram
 
 - **Columns over 024 rows** (`doctor`): `learning_schools` + `description`, `facts jsonb` (≤4 `{label, text}`), `soon_note NULL`, `community_url NULL`, `mentoring_offer NULL`, `internship_offer NULL`; `learning_courses` + `description`, `academic_hours`, `document_kind: certificate | certificate-nmo | none` (default `certificate`), `document_prerequisites`, `partner_organisation_id NULL`, `position`; `learning_modules` + `club_event_id NULL`. The 024 rows, keys and `school_id` NOT NULL are unchanged.
 - **Reviews** (`doctor`; `state` `admin-only` until published): `learning_reviews (id, person_id, course_id, stars 1..5, text, state: pending | published | rejected, submitted_at, moderated_by_sub NULL, moderated_at NULL, version; U (person_id, course_id))`. A resubmission updates the row back to `pending` under a new `version` (reviews are not facts; 010 audits staff moderation); the same review sent again while it waits changes nothing.
-- **Mentoring requests** (`doctor`): `learning_mentoring_requests (id, person_id, school_id, requested_at, state: open | closed; U (person_id, school_id) WHERE state = open)`.
+- **Mentoring requests** (`doctor`): `learning_mentoring_requests (id, person_id, school_id, requested_at, state: open | closed; U (person_id, school_id) WHERE state = open)`. The row links the doctor and copies nothing of the account; `closed` has no writer until the process after a request is specified.
 - **School interests** (`doctor`): `learning_school_interests (person_id, school_id, state: active | withdrawn, registered_at, withdrawn_at NULL, notified_at NULL; PK (person_id, school_id))` — a register is an upsert to `active` (idempotent), a withdraw sets `withdrawn`; it never touches `person_specialties` or any 017 / 018 row (017's `PUT /v1/me/specialty` replaces the single primary specialty and is not used). The staff count is `count(*) WHERE state = active`.
 - **Document requests** (`doctor`): `learning_document_requests (request_id U, person_id, item_kind: module | course, item_id, requested_at)` — the outbox to 038, `request_id = learning:<kind>-document:<personId>:<itemId>`.
 - **Erasure**: reviews, requests, school interests and document requests follow the platform's personal-data erasure procedure with the 024 facts.
 
 ## 3. Settings (over 024 design §3)
 
-| Key                                                           | Platform seed | Levels         | Read by                                     |
-| ------------------------------------------------------------- | ------------- | -------------- | ------------------------------------------- |
-| `module.reward`                                               | `points`      | course, module | the module-done listener (EARS-14)          |
-| `school.mentoringEligibility` (`course-done` \| `any-doctor`) | `course-done` | school         | the mentoring section and request (EARS-16) |
+| Key                                                           | Platform seed | Levels           | Read by                                     |
+| ------------------------------------------------------------- | ------------- | ---------------- | ------------------------------------------- |
+| `module.reward`                                               | `points`      | course, module   | the module-done listener (EARS-14)          |
+| `school.mentoringEligibility` (`course-done` \| `any-doctor`) | `course-done` | platform, school | the mentoring section and request (EARS-16) |
 
-`course.clubInCompletion` (seed `false`) is a 024 key (024 EARS-6, EARS-8); 023's editor writes it. Both go through 024 `SetRuleLayer`, so on a published course they need `learning_rules_editor` and the change dialog (024 EARS-30, EARS-31).
+`course.clubInCompletion` (seed `false`) is a 024 key (024 EARS-6, EARS-8); 023's editor writes it. Both go through 024 `SetRuleLayer`, so on a published course they need `learning_rules_editor` and the change dialog (024 EARS-30, EARS-31). The two keys of the table decide no completion, so a change of them alone is always saved as «keep» and the dialog asks nothing about earned completions (`packages/learning/src/rules/changed.ts`).
 
 ## 4. School read and screen (EARS-3…EARS-13)
 
@@ -76,7 +76,8 @@ sequenceDiagram
 - **One batched read**: the school read loads every published course's tree, the rule layers of all their items and the doctor's facts once per request, then evaluates each course in memory — no per-course loads.
 - **Over six courses**: the read returns all published cards (bounded by the school); search and «Показать ещё 10» are client-side over that list, built from `@ds/design-system` primitives — no URL edit (unlike `EventList`'s show-more, which pages a server read). **[Amended 2026-12-15 ([#4810](https://github.com/doctor-school/ds-platform/issues/4810)) — the rows are read, searched and paged on the server through the list module; see 023 requirements «Amendment — 2026-12-15».]**
 - **Course header** (`CourseHeader`) reads the existing 024 path read `GET /v1/learning/courses/{courseSlug}/path`, whose `course` carries the EARS-1 columns (description, academic hours, lesson count, document, partner) and the rules summary from the 024 sentence builder for the course scope; for `document_kind: none` the builder leaves the certificate sentence out and the read answers `document: null` in place of the document node; the preset's name is stripped by design — the builder takes resolved values, not the `preset` field of the resolver.
-- **Events section** (EARS-15): the school read returns the club event ids of its published modules; `SchoolScreen` mounts `@ds/events-storefront/feed` with `limit: 4` and those ids as an additive filter of the 019 feed query — the precedent is 018's `SpecialtyEventsBlock`. Cards, «Все события», empty, error and «Повторить» are the block's own; 023 adds no events copy.
+- **Events section** (EARS-15): the school read returns `clubEventIds`, the club events of its published modules, each once and at most 200, the latest by start. `SchoolEvents` mounts `EventsFeed` of `@ds/events-storefront/feed` with `limit: 4` and those ids as `clubs`; the block sends them to `GET /v1/storefront/doctor/events?clubs=<id,id>` in both tenses it reads (scheduled, else ended) and binds them to its «Повторить». The feed read lists only the named events, in place of the specialty targeting and under every other condition of its one predicate. `clubs=` with no value is an empty list and lists nothing; only a missing parameter is no filter. The parameter belongs to the read alone: the events page's URL does not carry it. Cards, «Все события», empty, error and «Повторить» are the block's own; 023 adds the heading.
+- **Mentoring** (EARS-16): the school read returns `mentoring` WHILE the school has an offer: the resolved `eligibility`, whether the signed-in doctor meets it (null for a guest) and the open request. «A course done» is the check of the graduate reviews (`doneCourses`). Two parallel sends meet on the partial unique index, and the second answers the first one's row.
 - **Single module** (EARS-12): `CoursePath` receives `modules.length === 1` and renders lesson segments without section headers; the outline lists lessons.
 
 ## 5. Module and course done → 025 and 038 (EARS-14)
@@ -148,6 +149,7 @@ A publish or a reject carries `If-Match` with the version staff read: a review i
 | Method and path                                                                                                                                                                                           | Who                         | Clause         |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | -------------- |
 | `GET /v1/learning/schools/{schoolSlug}`                                                                                                                                                                   | anyone (states per session) | EARS-3         |
+| `GET /v1/storefront/doctor/events?clubs=` (the 019 feed read with the club filter)                                                                                                                        | anyone                      | EARS-15        |
 | `GET /v1/learning/schools/{schoolSlug}/reviews?cursor=`                                                                                                                                                   | anyone                      | EARS-20        |
 | `GET /v1/me/learning/schools/{schoolId}/reviews` (the done courses with the own reviews)                                                                                                                  | doctor, graduate            | EARS-18        |
 | `PUT /v1/me/learning/courses/{courseId}/review`                                                                                                                                                           | doctor, graduate            | EARS-18        |
@@ -156,7 +158,7 @@ A publish or a reject carries `If-Match` with the version staff read: a review i
 | `PATCH /v1/admin/learning/schools/{id}` · `…/publish` · `…/unpublish` (create is 024's)                                                                                                                   | staff (047 content editing) | EARS-26, 28    |
 | `PATCH /v1/admin/learning/courses/{id}` · `…/publish` · `PUT /v1/admin/learning/schools/{id}/course-order` · `PUT /v1/admin/learning/courses/{id}/module-order` · `PATCH /v1/admin/learning/modules/{id}` | staff                       | EARS-27, 28    |
 | `GET /v1/admin/learning/reviews?state=` · `POST …/{id}/publish` · `POST …/{id}/reject`                                                                                                                    | staff                       | EARS-19        |
-| `GET /v1/admin/learning/schools/{id}/mentoring-requests` · the interest count on `GET /v1/admin/learning/schools/{id}`                                                                                    | staff                       | EARS-7, 16, 26 |
+| `GET /v1/admin/learning/schools/{id}/mentoring-requests?page=` · the interest count on `GET /v1/admin/learning/schools/{id}`                                                                              | staff                       | EARS-7, 16, 26 |
 
 The course header (EARS-11, EARS-13) adds no route: its fields ride the existing 024 path read `GET /v1/learning/courses/{courseSlug}/path` (anyone), whose `course` carries the EARS-1 columns and the rules summary.
 
@@ -164,7 +166,7 @@ Problems are RFC 7807: `REVIEW_NOT_GRADUATE` (403), `MENTORING_NOT_ELIGIBLE` (40
 
 ## 9. UI mapping
 
-- **School screen** — `design-source/doctor-school.dc.html` (Stage A «Го» 2026-11-12): poster header, loading, «О школе» with the verification band, courses (volumes 3 / 22 / 62: cards; «Вы учитесь» + rows + search + «Показать ещё 10»), «Школа готовится», the guest gate, events, document block (default / certificate available / waiting for verification), mentoring, reviews (the graduate's form and own review over ok / empty; error), community.
+- **School screen** — `design-source/doctor-school.dc.html` (Stage A «Го» 2026-11-12): poster header, loading, «О школе» with the verification band, courses (volumes 3 / 22 / 62: cards; «Вы учитесь» + rows + search + «Показать ещё 10»), «Школа готовится», the guest gate, events, document block (default / certificate available / waiting for verification), mentoring, reviews (the graduate's form and own review over ok / empty; error), community. The mentoring confirmation takes the pattern of «Вы в списке» (EARS-7); the community title is built from the school's title in the canvas form.
 - **Course header** — over the 024 `CoursePath` of `design-source/doctor-course.dc.html` v16.
 - **School-opened letter** (EARS-7) — no canvas yet: its copy and look go to the owner's Stage A in slice 3 (AGENTS.md §6, emails).
 - **Admin** — no canvas, no Stage A (lead decision, Issue #1793 comment 6822255430): `build-ui-from-design-system` inventory → whitelist → report recorded in the slice PR.

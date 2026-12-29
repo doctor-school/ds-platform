@@ -104,6 +104,12 @@ another visitor.
   forward that session with its fingerprint surface (`@ds/events-storefront`
   `feedReadHeaders`), exactly as its live strip does, and read uncached.
 
+- **The club filter of the feed** (023 EARS-15, #4022). `clubs=<id,id>` names the
+  only events the feed may list. It takes the place of the targeting and leaves
+  every other condition of `feedWhere` in force; `clubs=` with no value lists
+  nothing, and a value that is no event id is a 400. The month, the counts and
+  the live strip do not take it.
+
 - **`DoctorEventsService.cardsByIds(ids, now)`** gives another module the same
   cards for named events (024 EARS-58, the events of a lesson).
   `DoctorEventsModule` exports it, apart from `StorefrontModule`, which imports

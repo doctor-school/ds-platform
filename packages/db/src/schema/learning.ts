@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -131,6 +132,44 @@ export const learningSchoolInterests = pgTable(
   (t) => [
     primaryKey({ columns: [t.personId, t.schoolId] }),
     index("learning_school_interests_school_idx").on(t.schoolId, t.state),
+  ],
+);
+
+/** 023 EARS-16 — `closed` has no writer yet: the process after a request is a feature of its own. */
+export const learningMentoringRequestState = pgEnum(
+  "learning_mentoring_request_state",
+  ["open", "closed"],
+);
+
+/**
+ * 023 EARS-16 (#4022, 023-design §2) — a doctor's request for a mentor of a
+ * school, at most one open per doctor and school. The doctor is only linked:
+ * staff read the name and the email from the account. Ownership `doctor`.
+ */
+export const learningMentoringRequests = pgTable(
+  "learning_mentoring_requests",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => users.id),
+    schoolId: uuid("school_id")
+      .notNull()
+      .references(() => learningSchools.id),
+    requestedAt: timestamp("requested_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    state: learningMentoringRequestState("state").notNull().default("open"),
+  },
+  (t) => [
+    uniqueIndex("learning_mentoring_requests_open_key")
+      .on(t.personId, t.schoolId)
+      .where(sql`${t.state} = 'open'`),
+    index("learning_mentoring_requests_school_idx").on(
+      t.schoolId,
+      t.state,
+      t.requestedAt,
+    ),
   ],
 );
 
@@ -823,4 +862,6 @@ export type LearningModuleRow = typeof learningModules.$inferSelect;
 export type LearningLessonRow = typeof learningLessons.$inferSelect;
 export type LearningStepRow = typeof learningSteps.$inferSelect;
 export type LearningReviewRow = typeof learningReviews.$inferSelect;
+export type LearningMentoringRequestRow =
+  typeof learningMentoringRequests.$inferSelect;
 export type LearningFactRow = typeof learningFacts.$inferSelect;

@@ -56,6 +56,7 @@ import {
   UpdateLearningStepRequestSchema,
   type LearningEarnedProgress,
   type LearningFeedbackList,
+  type LearningMentoringRequestList,
   type LearningReviewList,
   type LearningScopeKind,
 } from "@ds/schemas";
@@ -100,6 +101,7 @@ import {
   LearningFeedbackListDto,
   LearningLessonAdminDto,
   LearningLessonEventMarkDto,
+  LearningMentoringRequestListDto,
   LearningModuleAdminDto,
   LearningPresetDto,
   LearningPresetListDto,
@@ -292,6 +294,20 @@ export class LearningAdminController {
     );
     void reply.header("etag", etag);
     return body;
+  }
+
+  /** 023 EARS-16, EARS-26 — who asked the school for a mentor, newest first. */
+  @Get("schools/:id/mentoring-requests")
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...READ, tests: ["EARS-16", "EARS-26"] })
+  @ApiOkResponse({ type: LearningMentoringRequestListDto })
+  mentoringRequests(
+    @Param("id") id: string,
+    @Query() query: Record<string, unknown>,
+  ): Promise<LearningMentoringRequestList> {
+    requireUuid(id);
+    const page = parse(LearningFeedbackListQuerySchema, query);
+    return adminCommand(() => this.admin.mentoringRequests(id, page));
   }
 
   /** 023 EARS-26, EARS-28 — the school's EARS-1 data, under the school's `If-Match`. */

@@ -25,6 +25,7 @@ import {
   SETTING_LABEL,
   settingValueInWords,
 } from "./admin-copy";
+import { decidesCompletion } from "../rules/changed";
 import { readOnlyReason } from "./authority";
 import { authorityRefusal, isStale, refusedFieldLines } from "./refusals";
 import { RuleChangeDialog } from "./rule-change-dialog";
@@ -111,6 +112,15 @@ export function PresetPanel({
       ? readOnlyReason(scopeKind, rules.authority, staffRoles)
       : null;
   const locked = readOnly || staffRoles === null || reason !== null;
+
+  const picked = presets?.find((p) => p.id === chosen);
+  const completionStays =
+    !!picked &&
+    !!rules &&
+    !decidesCompletion(settingValues(rules.values), {
+      ...settingValues(rules.values),
+      ...settingValues(picked.values),
+    });
 
   // EARS-31 — on a scope a once-published course resolves through, the apply
   // is a rule change: the preset's values over the layer's own (024-design §3)
@@ -271,6 +281,7 @@ export function PresetPanel({
       </Card>
       <RuleChangeDialog
         preview={preview}
+        {...(completionStays ? { withoutChoice: R.withoutChoice } : {})}
         onCancel={() => setPreview(null)}
         onConfirm={(earned) => void apply(earned)}
       />

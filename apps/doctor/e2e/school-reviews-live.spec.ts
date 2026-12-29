@@ -1,5 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
-import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
 import {
   provisionConfirmedAccount,
@@ -7,9 +5,12 @@ import {
 } from "@ds/e2e/host-sign-in";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { requireLiveStandEnv } from "./support/live-stand-env";
+import {
+  chooseSpecialty,
+  finishOneDownloadCourse,
+  sectionState,
+} from "./support/school-live";
 
 /**
  * 023 EARS-18, EARS-19, EARS-20 (#4021) — «A graduate leaves a review → it is
@@ -59,7 +60,6 @@ test.use({ trace: "off", screenshot: "off", video: "off" });
 const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
 const SLUG = (process.env.E2E_LEARNING_VOLUME_SCHOOL_SLUGS ?? "").split(",")[0]!;
 const SCHOOL_URL = `${DOCTOR_URL}/schools/${SLUG}`;
-const SHOT_DIR = process.env.E2E_SHOT_DIR;
 const DARK = process.env.E2E_THEME === "dark";
 const DARK_INIT = () => {
   try {
@@ -70,98 +70,12 @@ const DARK_INIT = () => {
   document.documentElement.classList.add("dark");
 };
 const DESKTOP = { width: 1280, height: 900 };
-const PHONE = { width: 390, height: 844 };
 const RUN = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const SPECIALTY = "Кардиология";
 
-/** The section at both widths: no horizontal scroll, axe clean, a capture each. */
-async function state(page: Page, name: string, section: string) {
-  for (const [size, tag] of [[PHONE, "390"], [DESKTOP, "1280"]] as const) {
-    await page.setViewportSize(size);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
-    // Contrast is read on settled colours, past the primitives' transitions.
-    await page.evaluate(() =>
-      Promise.all(
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-          .map((a) => a.finished.catch(() => undefined)),
-      ),
-    );
-    const { violations } = await new AxeBuilder({ page })
-      .options({ rules: MAIN_LANDMARK_RULES })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .exclude('[data-testid="shell-topbar"]')
-      .exclude('[data-testid="footer-giant"]')
-      .analyze();
-    expect(
-      violations.map(
-        (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,
-      ),
-    ).toEqual([]);
-    if (SHOT_DIR) {
-      mkdirSync(SHOT_DIR, { recursive: true });
-      await page.locator(section).screenshot({
-        path: join(SHOT_DIR, `${name}-${tag}${DARK ? "-dark" : ""}.png`),
-      });
-    }
-  }
-}
 const REVIEWS = 'section[aria-labelledby="school-reviews"]';
-
-/** The doctor's specialty and the one-download course, through the doctor's own endpoints. */
-async function chooseSpecialty(page: Page) {
-  const status = await page.evaluate(async (name) => {
-    const found = await fetch(
-      `/v1/public/specialties/search?q=${encodeURIComponent(name)}`,
-    );
-    const { entries } = (await found.json()) as {
-      entries: { id: string; name: string }[];
-    };
-    const res = await fetch("/v1/me/specialty", {
-      method: "PUT",
-      credentials: "include",
-      headers: {
-        "content-type": "application/json",
-        "idempotency-key": crypto.randomUUID(),
-      },
-      body: JSON.stringify({
-        specialty: entries.find((e) => e.name === name)!.id,
-      }),
-    });
-    return res.status;
-  }, SPECIALTY);
-  expect(status).toBe(200);
-}
-
-async function finishOneDownloadCourse(page: Page) {
-  const state = await page.evaluate(async (slug) => {
-    const read = async (url: string) =>
-      (await fetch(url, { credentials: "include", cache: "no-store" })).json();
-    const school = () => read(`/v1/learning/schools/${slug}`);
-    const course = (await school()).courses[5];
-    const path = await read(`/v1/learning/courses/${course.slug}/path`);
-    const step = path.modules[0].lessons[0].steps[0];
-    await fetch("/v1/me/learning/facts", {
-      method: "POST",
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        eventId: `e2e-${crypto.randomUUID()}`,
-        stepId: step.id,
-        kind: "opened",
-        data: {},
-        source: "web",
-      }),
-    });
-    return (await school()).courses[5].state;
-  }, SLUG);
-  expect(state).toBe("done");
-}
+const state = (page: Page, name: string, section: string) =>
+  sectionState(page, { [name]: section }, DARK);
 
 test.describe("023 — the graduate reviews of a school", () => {
   test("023 EARS-18, EARS-19, EARS-20: a graduate's review is absent until staff publish it, then stands on the school page with the specialty and without the name; a changed one leaves the page and is refused", async ({
@@ -182,7 +96,7 @@ test.describe("023 — the graduate reviews of a school", () => {
     const guest = await guests.newPage();
     await signInPageThroughHost(page, DOCTOR_URL, doctor);
     await page.goto(SCHOOL_URL);
-    await chooseSpecialty(page);
+    await chooseSpecialty(page, SPECIALTY);
 
     const section = page.locator(REVIEWS);
     const field = section.getByLabel("Что курс дал вам в практике");
@@ -196,7 +110,7 @@ test.describe("023 — the graduate reviews of a school", () => {
     await expect(field).toHaveCount(0);
 
     // The graduate: the form is open at once, over the reviews.
-    await finishOneDownloadCourse(page);
+    await finishOneDownloadCourse(page, SLUG);
     await page.reload();
     await expect(field).toBeVisible();
     await expect(send).toBeEnabled();

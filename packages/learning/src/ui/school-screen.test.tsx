@@ -76,6 +76,8 @@ function school(over: Partial<LearningSchoolRead> = {}): LearningSchoolRead {
     },
     signedIn: true,
     interested: false,
+    mentoring: null,
+    clubEventIds: [],
     courses: [course(1), course(2)],
     ...over,
   };

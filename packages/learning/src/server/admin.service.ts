@@ -46,6 +46,7 @@ import {
   type LearningElementType,
   type LearningFeedbackList,
   type LearningFeedbackListQuery,
+  type LearningMentoringRequestList,
   type LearningReviewAdmin,
   type LearningReviewList,
   type LearningReviewListQuery,
@@ -121,6 +122,7 @@ import {
   LEARNING_PLATFORM_SCOPE_ID,
   type LearningScopePath,
 } from "../model.js";
+import { changedSettings, decidesCompletion } from "../rules/changed.js";
 import { applyPresetValues } from "../rules/resolver.js";
 import {
   activeInterestCount,
@@ -128,6 +130,7 @@ import {
   claimSchoolRepublishedNotices,
 } from "./school-interest.js";
 import { moderateReview, reviewsInState } from "./reviews.js";
+import { mentoringRequestsOfSchool } from "./mentoring.js";
 import {
   EMPTY_RULE_SCOPE,
   publishRequirements,
@@ -159,6 +162,7 @@ import {
   loadLayersFor,
   loadQuestions,
   requirementsInForce,
+  schoolById,
   scopesOf,
   toStepModel,
 } from "./repository.js";
@@ -175,7 +179,6 @@ import {
   type LessonEventRow,
 } from "./required-events.js";
 import {
-  changedSettings,
   keepRepublishedCompletion,
   previewRuleChange,
   governedCoursesUnder,
@@ -1482,6 +1485,15 @@ export class LearningAdminService {
       page,
       pageSize,
     };
+  }
+
+  /** 023 EARS-16, EARS-26 — the school's open mentoring requests, newest first. */
+  async mentoringRequests(
+    schoolId: string,
+    query: LearningFeedbackListQuery,
+  ): Promise<LearningMentoringRequestList> {
+    if (!(await schoolById(this.deps.db, schoolId))) throw notFound("school");
+    return mentoringRequestsOfSchool(this.deps.db, schoolId, query);
   }
 
   /** 023 EARS-19 — the reviews in a state; the moderation queue is `pending`. */
@@ -2887,11 +2899,32 @@ export class LearningAdminService {
       scopeId,
       rawValues,
     );
+    const before = await this.ownValues(this.deps.db, kind, scopeId);
+    if (!decidesCompletion(before, values))
+      return { affectedDoctors: 0, toDone: 0, toNotDone: 0 };
     return previewRuleChange(
       this.deps.db,
       { subject: "settings", kind, scopeId, values },
       this.now(),
     );
+  }
+
+  /** The values a scope's own layer holds; none without a layer. */
+  private async ownValues(
+    db: LearningServerDeps["db"] | LearningTx,
+    kind: LearningScopeKind,
+    scopeId: string,
+  ): Promise<LearningSettingValues> {
+    const [row] = await db
+      .select({ values: learningRuleLayers.values })
+      .from(learningRuleLayers)
+      .where(
+        and(
+          eq(learningRuleLayers.scopeKind, kind),
+          eq(learningRuleLayers.scopeId, scopeId),
+        ),
+      );
+    return (row?.values ?? {}) as LearningSettingValues;
   }
 
   /** EARS-9, EARS-29 — one preset. */
@@ -2993,7 +3026,8 @@ export class LearningAdminService {
    * EARS-31 — on a scope a published course resolves through, a save that
    * changes the values is a rule change: its record and, under «keep», the
    * `completion-kept` facts, in the saving transaction before the layer is
-   * written. Null on a draft scope or an unchanged save.
+   * written. Null on a draft scope or an unchanged save. A change that decides
+   * no completion is always «keep», whatever the request says (023 EARS-16).
    */
   private async recordChange(
     tx: LearningTx,
@@ -3004,22 +3038,15 @@ export class LearningAdminService {
   ): Promise<string | null> {
     const governed = await governedCoursesUnder(tx, kind, scopeId);
     if (governed.length === 0) return null;
-    const [current] = await tx
-      .select({ values: learningRuleLayers.values })
-      .from(learningRuleLayers)
-      .where(
-        and(
-          eq(learningRuleLayers.scopeKind, kind),
-          eq(learningRuleLayers.scopeId, scopeId),
-        ),
-      );
-    const before = (current?.values ?? {}) as LearningSettingValues;
+    const before = await this.ownValues(tx, kind, scopeId);
     if (changedSettings(before, values).length === 0) return null;
     return recordRuleChange(tx, {
       change: { subject: "settings", kind, scopeId, values },
       before,
       after: values,
-      earnedProgress: change.earnedProgress,
+      earnedProgress: decidesCompletion(before, values)
+        ? change.earnedProgress
+        : "keep",
       actorSub: change.actorSub,
       now: this.now(),
     });

@@ -343,6 +343,40 @@ export function encodeDoctorEventsFeedQueryEntries(
   return DOCTOR_EVENTS_FEED_QUERY_CODEC.reencode(raw);
 }
 
+/** The most clubs one feed read takes: the ids travel in the URL, which every server bounds. */
+export const DOCTOR_EVENTS_FEED_CLUBS_MAX = 200;
+
+/** The club filter's parameter — of the READ only, never of the events page's URL. */
+const CLUBS_PARAM = "clubs";
+
+const DoctorEventsFeedClubsSchema = z
+  .array(z.uuid())
+  .max(DOCTOR_EVENTS_FEED_CLUBS_MAX);
+
+/**
+ * 023 EARS-15 — the club filter of the feed read: the events it may list, in
+ * place of the specialty targeting. `clubs=` with no value is an EMPTY list —
+ * no events — and only a missing parameter is no filter; the list codec reads a
+ * blank value as an absent one, so the filter is not a field of it.
+ */
+export function parseDoctorEventsFeedClubs(
+  raw: RawQueryRecord,
+): z.ZodSafeParseResult<string[] | undefined> {
+  const value = raw[CLUBS_PARAM];
+  if (value === undefined) return { success: true, data: undefined };
+  const joined = Array.isArray(value) ? value.join(",") : value;
+  return DoctorEventsFeedClubsSchema.safeParse(
+    joined === "" ? [] : joined.split(","),
+  );
+}
+
+/** The other half: an empty list is written, not left out. */
+export function encodeDoctorEventsFeedClubs(
+  eventIds: readonly string[],
+): ListQueryEntry {
+  return [CLUBS_PARAM, eventIds.join(",")];
+}
+
 /**
  * The МСК calendar day an instant falls on — the grouping key of the feed. The
  * day comes from the one event-time formatter (004 EARS-12), pinned to Moscow.

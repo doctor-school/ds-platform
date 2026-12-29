@@ -5468,6 +5468,98 @@ describe("023 EARS-18…EARS-20 (#4021) golden graduate reviews", () => {
   });
 });
 
+describe("023 EARS-15…EARS-17 (#4022) the golden schools beyond lessons", () => {
+  const dataset = buildGoldenDataset(now, subjects);
+  const eventOf = new Map(dataset.events.map((e) => [e.id, e]));
+  const courseSchool = new Map(
+    dataset.learningCourses.map((c) => [c.id, c.schoolId]),
+  );
+  const V = golden.learning.volumeSchools;
+  const clubsOf = (schoolId: string) =>
+    dataset.learningModules
+      .filter((m) => m.clubEventId && courseSchool.get(m.courseId) === schoolId)
+      .map((m) => eventOf.get(m.clubEventId!)!);
+
+  it("023 EARS-15: the schools hold 1, 4 and more than 4 scheduled clubs, one ended clubs only and the others none, at every pin", () => {
+    for (const pin of [now, new Date("2026-12-29T09:00:00.000Z"), new Date("2027-02-13T20:00:00.000Z")]) {
+      const at = new Map(
+        buildGoldenDataset(pin, subjects).events.map((e) => [e.id, e]),
+      );
+      const listed = V.map((school) => {
+        const clubs = clubsOf(school.id)
+          .map((e) => at.get(e.id)!)
+          .filter((e) => e.audience === "doctors");
+        return {
+          upcoming: clubs.filter((e) => e.state === "published" && e.startsAt > pin).length,
+          ended: clubs.filter((e) => e.state === "ended").length,
+        };
+      });
+      expect(listed, pin.toISOString()).toEqual([
+        { upcoming: 1, ended: 0 },
+        { upcoming: 4, ended: 0 },
+        { upcoming: 6, ended: 1 },
+        { upcoming: 0, ended: 3 },
+      ]);
+    }
+    // A club doctors do not see, and clubs outside the login doctors' specialty.
+    expect(clubsOf(V[0]!.id).map((e) => e.state)).toContain("hidden");
+    const cardiology = new Set(
+      dataset.eventSpecialties
+        .filter((s) => s.specialtyName === "Кардиология")
+        .map((s) => s.eventId),
+    );
+    for (const school of V.slice(0, 3))
+      expect(clubsOf(school.id).some((e) => !cardiology.has(e.id!))).toBe(true);
+    expect(clubsOf(golden.learning.school.id)).toEqual([]);
+  });
+
+  it("023 EARS-16, EARS-17: both offers, one and none; both values of the setting; with and without a community", () => {
+    const rows = dataset.learningSchools;
+    const offers = (s: (typeof rows)[number]) =>
+      Number(Boolean(s.mentoringOffer)) + Number(Boolean(s.internshipOffer));
+    expect(new Set(rows.map(offers))).toEqual(new Set([0, 1, 2]));
+    expect(new Set(rows.map((s) => Boolean(s.communityUrl)))).toEqual(
+      new Set([true, false]),
+    );
+    expect(
+      dataset.learningRuleLayers
+        .filter((l) => l.scopeKind === "school")
+        .map((l) => [l.scopeId, "values" in l ? l.values : null]),
+    ).toEqual(
+      V.slice(2).map((s) => [
+        s.id,
+        { "school.mentoringEligibility": "any-doctor" },
+      ]),
+    );
+  });
+
+  it("023 EARS-16: 3, 26, 0 and 200 open requests, one per doctor, none of a login doctor; under `course-done` only after a done course", () => {
+    const requests = dataset.learningMentoringRequests;
+    expect(
+      V.map((s) => requests.filter((r) => r.schoolId === s.id).length),
+    ).toEqual([3, 26, 0, 200]);
+    expect(
+      new Set(requests.map((r) => `${r.personId} ${r.schoolId}`)).size,
+    ).toBe(requests.length);
+    const pool = new Set(golden.workerPool.verifiedCardiologist.map((d) => d.id));
+    const active = new Set(
+      dataset.users.filter((u) => u.recordStatus === "active").map((u) => u.id),
+    );
+    for (const r of requests) {
+      expect(pool.has(r.personId)).toBe(false);
+      expect(active.has(r.personId)).toBe(true);
+      expect(r.requestedAt! < now).toBe(true);
+    }
+    for (const r of requests.filter((x) => x.schoolId === V[0]!.id || x.schoolId === V[1]!.id)) {
+      const review = dataset.learningReviews.find(
+        (x) =>
+          x.personId === r.personId && courseSchool.get(x.courseId) === r.schoolId,
+      );
+      expect(review && review.submittedAt! < r.requestedAt!, r.id).toBe(true);
+    }
+  });
+});
+
 describe("033 (#4030) golden application queue", () => {
   // The admin «Заявки» queue on a slot: a list that pages, every status,
   // outcome and mark the list and detail render, notes, and tombstones.

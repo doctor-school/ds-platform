@@ -10,6 +10,7 @@ import type {
   LearningFeedbackList,
   LearningLessonAdmin,
   LearningLessonEventMark,
+  LearningMentoringRequestList,
   LearningModuleAdmin,
   LearningPreset,
   LearningPresetList,
@@ -128,6 +129,12 @@ export const learningAdminTransport: LearningAdminTransport = {
     ),
   updateModule: (id, body, version) =>
     call<LearningModuleAdmin>(learningUrl.module(id), "patch", body, version),
+  // 023 EARS-16, EARS-26 (#4022)
+  mentoringRequests: (id, page) =>
+    call<LearningMentoringRequestList>(
+      learningUrl.mentoringRequests(id, page),
+      "get",
+    ),
   // 023 EARS-19 (#4021)
   reviews: (state, page) =>
     call<LearningReviewList>(learningUrl.reviews(state, page), "get"),

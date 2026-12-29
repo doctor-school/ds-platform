@@ -125,6 +125,11 @@ export interface DoctorFeedFilters {
   /** `null` = targeting off (`specialty=all`). */
   targeting: EventTargeting | null;
   /**
+   * 023 EARS-15 — the only events the read may list, under every other
+   * condition of the predicate; an empty list lists none. `undefined` = any event.
+   */
+  onlyEventIds?: readonly string[] | undefined;
+  /**
    * Half-open horizon `[fromInstant, toInstant)` in UTC; `fromInstant: null` =
    * no older bound (the «Прошедшие» archive); `toInstant: null` = no newer
    * bound (the «Идёт сейчас» read, whose only horizon is the `live` state).
@@ -176,6 +181,13 @@ export class DoctorEventsRepository {
     // id, so an event with no managed row is still readable on that view.
     if (filters.targeting !== null) {
       where.push(eventIsTargeted(this.db, filters.targeting));
+    }
+    if (filters.onlyEventIds !== undefined) {
+      where.push(
+        filters.onlyEventIds.length === 0
+          ? sql`false`
+          : inArray(events.id, [...filters.onlyEventIds]),
+      );
     }
     // 019 EARS-17 — the kind facet reads the 012 dictionary: the event's own
     // `kind_id` among the kinds the slugs name (a retired kind is still matched,

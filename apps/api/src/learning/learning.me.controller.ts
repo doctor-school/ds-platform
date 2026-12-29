@@ -22,6 +22,7 @@ import {
   type LearningAttemptResult,
   type LearningFeedbackReceipt,
   type LearningLessonRating,
+  type LearningMentoringRequest,
   type LearningOwnReview,
   type LearningOwnReviews,
   type LearningSchoolInterest,
@@ -45,6 +46,7 @@ import {
   LearningAttemptResultDto,
   LearningFeedbackReceiptDto,
   LearningLessonRatingDto,
+  LearningMentoringRequestDto,
   LearningOwnReviewDto,
   LearningOwnReviewsDto,
   LearningSchoolInterestDto,
@@ -214,6 +216,21 @@ export class LearningMeController {
     const personId = await callerPersonId(this.db, req);
     requireUuid(schoolId, "school");
     return this.learning.withdrawSchoolInterest(personId, schoolId);
+  }
+
+  /** 023 EARS-16 — ask for a mentor of the school; a repeat answers the open request. */
+  @Post("schools/:schoolId/mentoring-requests")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-16"] })
+  @ApiOkResponse({ type: LearningMentoringRequestDto })
+  async requestMentoring(
+    @Param("schoolId") schoolId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningMentoringRequest> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(schoolId, "school");
+    return this.learning.sendMentoringRequest(personId, schoolId);
   }
 
   /** 023 EARS-18 — the done courses of the school with the doctor's own reviews. */

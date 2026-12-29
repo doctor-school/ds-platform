@@ -2004,6 +2004,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/learning/schools/{id}/mentoring-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LearningAdminController_mentoringRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/learning/schools/{id}/publish": {
         parameters: {
             query?: never;
@@ -3599,6 +3615,22 @@ export interface paths {
         put: operations["LearningMeController_registerInterest"];
         post?: never;
         delete: operations["LearningMeController_withdrawInterest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/learning/schools/{schoolId}/mentoring-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningMeController_requestMentoring"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6584,7 +6616,7 @@ export interface components {
                             after: unknown;
                             before: unknown;
                             /** @enum {string} */
-                            key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward";
+                            key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward" | "school.mentoringEligibility";
                         }[];
                         needed: {
                             completionSentence: string;
@@ -7115,7 +7147,7 @@ export interface components {
                         after: unknown;
                         before: unknown;
                         /** @enum {string} */
-                        key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward";
+                        key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward" | "school.mentoringEligibility";
                     }[];
                     needed: {
                         completionSentence: string;
@@ -7194,6 +7226,27 @@ export interface components {
                 type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             }[];
         };
+        LearningMentoringRequestDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: uuid */
+            schoolId: string;
+        };
+        LearningMentoringRequestListDto: {
+            data: {
+                email: string | null;
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+                /** Format: date-time */
+                requestedAt: string;
+            }[];
+            page: number;
+            pageSize: number;
+            total: number;
+        };
         LearningModuleAdminDto: {
             clubEvent: {
                 /** Format: uuid */
@@ -7263,6 +7316,8 @@ export interface components {
                 "progress.maxPlaybackRate"?: number;
                 "progress.slackSec"?: number;
                 "repeat.allowed"?: boolean;
+                /** @enum {string} */
+                "school.mentoringEligibility"?: "course-done" | "any-doctor";
                 "test.attempts"?: number | "unlimited";
                 "test.entryCounts"?: boolean;
                 "test.entryRequired"?: boolean;
@@ -7336,6 +7391,8 @@ export interface components {
                     "progress.maxPlaybackRate"?: number;
                     "progress.slackSec"?: number;
                     "repeat.allowed"?: boolean;
+                    /** @enum {string} */
+                    "school.mentoringEligibility"?: "course-done" | "any-doctor";
                     "test.attempts"?: number | "unlimited";
                     "test.entryCounts"?: boolean;
                     "test.entryRequired"?: boolean;
@@ -7510,6 +7567,7 @@ export interface components {
             }[];
         };
         LearningSchoolReadDto: {
+            clubEventIds: string[];
             courses: {
                 academicHours: number;
                 description: string;
@@ -7542,6 +7600,19 @@ export interface components {
                 slug: string;
             } | null;
             interested: boolean | null;
+            mentoring: {
+                /** @enum {string} */
+                eligibility: "course-done" | "any-doctor";
+                eligible: boolean | null;
+                request: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: date-time */
+                    requestedAt: string;
+                    /** Format: uuid */
+                    schoolId: string;
+                } | null;
+            } | null;
             school: {
                 communityUrl: string | null;
                 courseCount: number;
@@ -7581,7 +7652,7 @@ export interface components {
             authority: "rules-editor" | "course-editor";
             effective: {
                 /** @enum {string} */
-                key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward";
+                key: "completion.step" | "completion.lesson" | "completion.module" | "completion.course" | "viewed.video.percent" | "viewed.podcast.percent" | "unlock" | "order" | "lockedVisibility" | "test.threshold" | "test.attempts" | "test.pauseMin" | "test.questions" | "test.exitRequired" | "test.entryRequired" | "test.entryCounts" | "testOut.allowed" | "testOut.pauseMin" | "repeat.allowed" | "progress.maxPlaybackRate" | "progress.slackSec" | "course.deliveryMode" | "course.moduleSize" | "course.closingClub" | "course.clubInCompletion" | "club.onlinePresenceShare" | "module.reward" | "school.mentoringEligibility";
                 /** @enum {string} */
                 level: "platform" | "school" | "course" | "module" | "lesson" | "step";
                 preset: string | null;
@@ -7611,6 +7682,8 @@ export interface components {
                 "progress.maxPlaybackRate"?: number;
                 "progress.slackSec"?: number;
                 "repeat.allowed"?: boolean;
+                /** @enum {string} */
+                "school.mentoringEligibility"?: "course-done" | "any-doctor";
                 "test.attempts"?: number | "unlimited";
                 "test.entryCounts"?: boolean;
                 "test.entryRequired"?: boolean;
@@ -11973,6 +12046,27 @@ export interface operations {
             };
         };
     };
+    LearningAdminController_mentoringRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningMentoringRequestListDto"];
+                };
+            };
+        };
+    };
     LearningAdminController_publishSchool: {
         parameters: {
             query?: never;
@@ -14451,6 +14545,27 @@ export interface operations {
             };
         };
     };
+    LearningMeController_requestMentoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schoolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningMentoringRequestDto"];
+                };
+            };
+        };
+    };
     LearningMeController_ownReviews: {
         parameters: {
             query?: never;
@@ -15881,6 +15996,8 @@ export interface operations {
         parameters: {
             query?: {
                 city?: string[];
+                /** @description 023 EARS-15: comma-separated event ids, the clubs of a school's modules. Replaces the specialty targeting; an empty value lists no events. */
+                clubs?: unknown;
                 day?: unknown;
                 format?: string[];
                 free?: boolean;

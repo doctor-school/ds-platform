@@ -502,6 +502,15 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, person_id, school_id, requested_at, state) ON public.learning_mentoring_requests TO agent_ro_owner;
+  CREATE VIEW agent_ro.learning_mentoring_requests AS
+    SELECT id, person_id, school_id, requested_at, state
+    FROM public.learning_mentoring_requests;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.learning_mentoring_requests is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, course_id, position, club_event_id, version, created_at, updated_at) ON public.learning_modules TO agent_ro_owner;
   CREATE VIEW agent_ro.learning_modules AS
     SELECT id, course_id, position, club_event_id, version, created_at, updated_at

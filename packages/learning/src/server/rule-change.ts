@@ -10,7 +10,6 @@ import type {
   LearningNodeState,
   LearningRuleChangePreview,
   LearningScopeKind,
-  LearningSettingKey,
   LearningSettingValues,
   LearningStatusReason,
 } from "@ds/schemas";
@@ -22,6 +21,7 @@ import {
 } from "../evaluator/evaluator.js";
 
 import type { LearningFactModel } from "../model.js";
+import { changedSettings } from "../rules/changed.js";
 import type { LearningLayers } from "../rules/resolver.js";
 import {
   earnedOf,
@@ -1120,22 +1120,6 @@ export async function keepRepublishedCompletion(
 
 // ── EARS-24 — the status reason ─────────────────────────────────────────────
 
-/** The settings a change touched on its scope, before → after (null = not set there). */
-export function changedSettings(
-  before: LearningSettingValues,
-  after: LearningSettingValues,
-): LearningStatusReason["changed"] {
-  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-  const out: LearningStatusReason["changed"] = [];
-  for (const key of [...keys].sort()) {
-    const b = (before as Record<string, unknown>)[key] ?? null;
-    const a = (after as Record<string, unknown>)[key] ?? null;
-    if (canonical(b) === canonical(a)) continue;
-    out.push({ key: key as LearningSettingKey, before: b, after: a });
-  }
-  return out;
-}
-
 /**
  * EARS-24 — the reason of each given lesson a rule change anchored
  * (`reason_rule_change_id`, written by the save): a lesson it moved off done
@@ -1193,17 +1177,4 @@ export async function lessonStatusReasons(
     });
   }
   return reasons;
-}
-
-/** A JSON text independent of key order (jsonb stores keys reordered). */
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_key, v: unknown) =>
-    v !== null && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(
-          Object.entries(v as Record<string, unknown>).sort(([x], [y]) =>
-            x < y ? -1 : x > y ? 1 : 0,
-          ),
-        )
-      : v,
-  );
 }

@@ -11,4 +11,5 @@ export * from "./doctor.service.js";
 export * from "./rule-change.js";
 export * from "./school-interest.js";
 export * from "./reviews.js";
+export * from "./mentoring.js";
 export * from "./video.js";

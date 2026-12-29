@@ -442,7 +442,8 @@ jobs:
           curl -sf -X PUT http://localhost:9090/ds-golden
           subs=""
           for key in DOCTOR_UNVERIFIED DOCTOR_VERIFIED DOCTOR_MFA DOCTOR_DELETED ADMIN \
-            DOCTOR_VERIFIED_W1 DOCTOR_VERIFIED_W2 DOCTOR_VERIFIED_W3 DOCTOR_VERIFIED_W4 DOCTOR_VERIFIED_W5; do
+            DOCTOR_VERIFIED_W1 DOCTOR_VERIFIED_W2 DOCTOR_VERIFIED_W3 DOCTOR_VERIFIED_W4 DOCTOR_VERIFIED_W5 \
+            DOCTOR_VERIFIED_W6 DOCTOR_VERIFIED_W7 DOCTOR_VERIFIED_W8 DOCTOR_VERIFIED_W9; do
             subs="$subs -e DS_GOLDEN_SUB_$key=ci-golden-$key"
           done
           docker run --rm --network host $subs \
@@ -454,8 +455,8 @@ jobs:
           seeded="$(docker exec ds-runtime-db psql -U ds -d ds_image -tAc \
             "select count(*) from users where zitadel_sub like 'ci-golden-%'")"
           echo "golden accounts seeded: $seeded" | tee -a readiness.txt
-          if [ "$seeded" != 10 ]; then
-            echo "::error::the golden seed wrote $seeded of the 10 golden accounts from ds-api-migrate — the stage slot/template seed would not seed"
+          if [ "$seeded" != 14 ]; then
+            echo "::error::the golden seed wrote $seeded of the 14 golden accounts from ds-api-migrate — the stage slot/template seed would not seed"
             exit 1
           fi
       - &boot
@@ -560,7 +561,6 @@ jobs:
       # a machine again. Each looks only after its own digests are uploaded, so the last one
       # sees all; the repeats cover a list that is a moment behind.
       - name: Is every image booted?
-        id: all
         if: env.APP != '' && needs.plan.outputs.push == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -573,19 +573,19 @@ jobs:
             done
             if [ -z "$missing" ]; then
               rm -rf digests
-              echo "complete=true" >> "$GITHUB_OUTPUT"
+              echo "ALL_BOOTED=true" >> "$GITHUB_ENV"
               exit 0
             fi
             [ "$attempt" = 3 ] || sleep 5
           done
           echo "the manifest is another job's: not booted yet:$missing"
       - &download-digests
-        if: env.APP == '' || steps.all.outputs.complete == 'true'
+        if: env.APP == '' || env.ALL_BOOTED == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: digest-*, path: digests, merge-multiple: true }
       - &write-manifest
         name: Write images-<sha>.json
-        if: env.APP == '' || steps.all.outputs.complete == 'true'
+        if: env.APP == '' || env.ALL_BOOTED == 'true'
         run: |
           for image in api api-migrate portal admin doctor login; do
             test -s "digests/$image" || { echo "::error::missing digest for $image"; exit 1; }
@@ -610,7 +610,7 @@ jobs:
       # second upload is refused, which is no failure.
       - &upload-manifest
         id: manifest
-        if: env.APP == '' || steps.all.outputs.complete == 'true'
+        if: env.APP == '' || env.ALL_BOOTED == 'true'
         continue-on-error: ${{ env.APP != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -619,7 +619,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: The manifest is recorded
-        if: steps.all.outputs.complete == 'true' && steps.manifest.outcome == 'failure'
+        if: env.ALL_BOOTED == 'true' && steps.manifest.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

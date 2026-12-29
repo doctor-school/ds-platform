@@ -45,6 +45,13 @@ function partProblem({ result, data, refused }, sha) {
   return green && result !== "success" ? `job ${result}` : null;
 }
 
+/** The status when no part gave a report: one reason, or each part's. */
+function notRunDescription(problems) {
+  const [reason, ...others] = new Set(problems.map(({ why }) => why));
+  if (others.length === 0) return `suite not run: ${reason}`;
+  return `suite not run: ${problems.map(({ name, why }) => `${name} (${why})`).join(", ")}`;
+}
+
 /**
  * @param {{ parts: Record<string, { result?: string, data?: object, refused?: string }>,
  *   citations?: object[], sha?: string, grep?: string }} input
@@ -88,7 +95,8 @@ export function mergeParts({ parts, citations, sha, grep }) {
   if (citations !== undefined) {
     const required = keyJourneyVerdict(citations, reports);
     legs.push(required);
-    verdict.keyJourneyRows = required.rows;
+    // The rows a missing part owes follow from the part; the status names the cause.
+    if (problems.length === 0) verdict.keyJourneyRows = required.rows;
     journeyFailures = required.failures;
   }
   const summary = summarizeReport(reports.get("suite"));
@@ -107,11 +115,14 @@ export function mergeParts({ parts, citations, sha, grep }) {
   ];
   return {
     ok: problems.length === 0 && [...legs, ...live].every((leg) => leg.ok === true),
-    description: suiteStatusDescription({
-      suite: reports.get("suite"),
-      live: liveNames.map((name) => ({ name, report: reports.get(name) })),
-      verdict,
-    }),
+    description:
+      ran.length === 0
+        ? notRunDescription(problems)
+        : suiteStatusDescription({
+            suite: reports.get("suite"),
+            live: liveNames.map((name) => ({ name, report: reports.get(name) })),
+            verdict,
+          }),
     block: renderVerdictBlock({
       slot: first?.slot ?? "?",
       healthUrl: first?.healthUrl ?? "?",

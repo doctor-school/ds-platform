@@ -171,6 +171,22 @@ test("5127: a job of CI or of the stage never stands for the images", () => {
     assert.notEqual(imagesPart(candidate(), [job(name)]).conclusion, "success");
 });
 
+test("5178: on main the build jobs record the images; the skipped record job is no failure", () => {
+  const verdictOf = (...jobs) => {
+    const { status, conclusion } = imagesPart(candidate({ status: "in_progress", conclusion: "" }), jobs);
+    return [status, conclusion];
+  };
+  const skipped = [job("images / verify", "skipped"), job("images / images", "skipped")];
+  const built = ["api", "portal"].map((image) => job(`images / build (${image})`));
+  assert.deepEqual(verdictOf(BUILT[0], ...built, ...skipped), ["completed", "success"]);
+  assert.deepEqual(
+    verdictOf(BUILT[0], built[0], job("images / build (portal)", "failure"), ...skipped),
+    ["completed", "failure"],
+  );
+  // Nothing was built: a skipped record alone records nothing.
+  assert.notEqual(verdictOf(BUILT[0], ...skipped)[1], "success");
+});
+
 test("5127: a re-run is judged by its newest attempt that reached the images", () => {
   const second = (name, conclusion) =>
     job(name, conclusion, { run_attempt: 2 });

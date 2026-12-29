@@ -708,13 +708,27 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.deepEqual(readdirSync(logs).sort(), ["main-api.log.gz", "stg-infra-idp-1.log.gz"]);
     assert.equal(statSync(logs).mode & 0o777, 0o700);
     for (const line of log("docker").trimEnd().split("\n"))
-      assert.match(line, /^logs --timestamps --since 130m \S+$/);
+      assert.match(line, /^logs --timestamps --since 85m \S+$/);
     const sudo = log("sudo").split("\n");
     assert.ok(sudo.includes(`install -d -m 0700 -o root -g root ${logs}`), "the dir is root's");
     for (const name of ["main-api", "stg-infra-idp-1"]) {
       assert.ok(sudo.includes(`install -m 0600 -o root -g root /dev/null ${logs}/${name}.log.gz`), "the file is root's");
-      assert.ok(sudo.includes(`timeout 30 docker logs --timestamps --since 130m ${name}`));
+      assert.ok(sudo.includes(`timeout 30 docker logs --timestamps --since 85m ${name}`));
     }
+  });
+
+  it("5178: the parts of one attempt lie beside each other, none overwrites another", () => {
+    setRole("stage");
+    const upload = (attempt) =>
+      run(`upload-report ${SHA} ${attempt}`, { input: tarArchive([{ name: "results.json", body: attempt }]) });
+    const parts = ["staff", "doors", "content"].map((part) => `attempt-1-run-5178-${part}`);
+    for (const attempt of parts) assert.equal(upload(attempt).status, 0);
+    const dir = join(root, "var/lib/ds-platform/e2e-reports", SHA);
+    for (const attempt of parts)
+      assert.equal(readFileSync(join(dir, attempt, "results.json"), "utf8"), attempt);
+    assert.notEqual(upload(parts[0]).status, 0, "a second report of one part is refused");
+    for (const bad of ["attempt-1-run-5178-", "attempt-1-run-5178-a-b", "attempt-1-run-5178-9"])
+      assert.notEqual(upload(bad).status, 0, bad);
   });
 
   it("4883: a log of 150 MB is saved whole, its first line included", () => {

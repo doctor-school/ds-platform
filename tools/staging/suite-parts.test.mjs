@@ -297,6 +297,12 @@ describe("5178: one verdict over all parts", () => {
       assert.match(block, /verdict: {5}FAIL/);
     });
 
+  it("with key journeys lost by a missing part, the status still names the part", () => {
+    const citations = Array.from({ length: 60 }, (_, i) => ({ ...cite(`t${i}`), rows: [`D${i}`] }));
+    const { description } = merge({ staff: { result: "cancelled" } }, { citations });
+    assert.match(description, /no verdict of part staff \(cancelled\)$/);
+  });
+
   it("a red leg makes the suite red and is named as before", () => {
     const { ok, description } = merge({
       doors: {

@@ -7,8 +7,9 @@ import { parse } from "yaml";
  * #5085, #5149 — git has no time limit on a slow download, and actions/checkout retries
  * only a fetch that fails. Both variables are needed: git ignores one alone.
  *
- * The bounds: the downloads that held a job until its limit ran below 370 000 B/s, so a
- * limit under 500 000 lets them through; a time over 60 s makes three tries too long.
+ * The bounds: a download that held a job until its limit averaged below 370 000 B/s
+ * (654 MB not finished in 1798 s), so a limit under 500 000 can let it through; a time
+ * over 60 s makes three tries too long.
  *
  * Only direct uses count: a local action (`uses: ./…`) needs a checkout before it, and
  * a called workflow does not get the caller's env, so it is checked as its own file.

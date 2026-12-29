@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   GOLDEN_AGE_LIMIT_MS,
   goldenAgeVerdict,
+  refusalMessage,
   repeatCommand,
 } from "./golden-age.mjs";
 
@@ -63,10 +64,7 @@ describe("5168: the age of the golden data", () => {
     ["an answer that is not JSON", "ds-deploy-entrypoint: refused"],
     ["no release record", JSON.stringify({ release: null })],
     ["another commit's record", status({ sha: "b".repeat(40) })],
-    [
-      "a release that is not closed as succeeded",
-      status({ state: "superseded" }),
-    ],
+    ["a release that is not closed as succeeded", status({ state: "running" })],
     ["no seed step", status({ steps: [{ name: "migrate" }] })],
     ["a seed step that failed", status({ steps: [{ ...seed, rc: 1 }] })],
     [
@@ -94,5 +92,26 @@ describe("5168: the age of the golden data", () => {
       repeatCommand("52354113204"),
       `gh run rerun --job "$(gh run view 52354113204 --json jobs --jq '.jobs[] | select(.name == "stage / converge") | .databaseId')"`,
     );
+  });
+
+  it("a commit superseded on the slot gets no command: a repeat would put stage back on it", () => {
+    const message = refusalMessage(
+      verdict(status({ state: "superseded" })),
+      "52354113204",
+    );
+    assert.match(message, /superseded: a newer commit holds stage main/);
+    assert.match(message, /the newer Main candidate run decides/);
+    assert.doesNotMatch(message, /gh run|repeat/);
+  });
+
+  it("old data and an unknown age get the command with its condition", () => {
+    for (const refused of [verdict(status(), at(3 * HOUR)), verdict("")]) {
+      const message = refusalMessage(refused, "52354113204");
+      assert.ok(message.endsWith(repeatCommand("52354113204")), message);
+      assert.match(
+        message,
+        /only if no newer Main candidate run waits or runs \(the re-run would replace it\)/,
+      );
+    }
   });
 });

@@ -36,7 +36,7 @@ const duration = (ms) => {
 
 /**
  * @param {{ text: string, sha: string, now?: Date }} input `text`: the answer to `status stage-main <sha>`
- * @returns {{ ok: true, ageMs: number, seededAt: string } | { ok: false, reason: string }}
+ * @returns {{ ok: true, ageMs: number, seededAt: string } | { ok: false, superseded?: true, reason: string }}
  */
 export function goldenAgeVerdict({ text, sha, now = new Date() }) {
   const unknown = (why) => ({
@@ -51,7 +51,12 @@ export function goldenAgeVerdict({ text, sha, now = new Date() }) {
   }
   if (!release || release.sha !== sha)
     return unknown("the stage box has no release record of this commit");
-  // `superseded`: the slot has moved to another commit since.
+  if (release.state === "superseded")
+    return {
+      ok: false,
+      superseded: true,
+      reason: "this commit is superseded: a newer commit holds stage main",
+    };
   if (release.state !== "succeeded")
     return unknown(
       "the release of this commit on the stage box is not closed as succeeded",
@@ -85,6 +90,17 @@ export function repeatCommand(runId) {
   );
 }
 
+/** No command for a superseded commit: a repeated converge would put stage back on it. */
+export function refusalMessage({ reason, superseded }, runId) {
+  if (superseded)
+    return `Suite not run: ${reason}, and the newer Main candidate run decides.`;
+  return (
+    `Suite not run: ${reason}. Once this run has ended, and only if no newer Main ` +
+    `candidate run waits or runs (the re-run would replace it), repeat the converge ` +
+    `(it seeds again) and the suite together: ${repeatCommand(runId)}`
+  );
+}
+
 function main() {
   const { values } = parseArgs({
     options: { sha: { type: "string" }, run: { type: "string" } },
@@ -105,9 +121,7 @@ function main() {
     );
     return;
   }
-  const message =
-    `Suite not run: ${verdict.reason}. Once this run has ended, repeat the converge ` +
-    `(it seeds again) and the suite together: ${repeatCommand(values.run)}`;
+  const message = refusalMessage(verdict, values.run);
   console.log(`::error::${message}`);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\n`);

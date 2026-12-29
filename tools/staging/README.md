@@ -512,7 +512,9 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
    box's release record (`tools/staging/golden-age.mjs`). Too old, or an age it cannot
    read: the suite is not run, `stage-suite` is `failure` with «suite not run: …», and the
    log and the step summary name the command that repeats the converge and the suite
-   together, with neither the images nor the CI. The limit follows from the tightest window
+   together, with neither the images nor the CI, and its condition: no newer Main candidate
+   run waits or runs. When a newer commit holds the slot, they name no command: the newer
+   run decides. The limit follows from the tightest window
    of the data: a live room starts up to 45 minutes before the seed and leaves «Будущие»
    6 hours after its start, and the suite job itself may take 2 hours.
 

@@ -19,7 +19,7 @@ it("audits the entire workspace daily and on demand, independently of releases",
     workflow_dispatch: null,
   });
   assert.deepEqual(permissions, { contents: "read" });
-  const step = jobs.audit.steps.at(-1);
+  const step = jobs.audit.steps.at(-2);
   assert.match(step.run, /^pnpm audit --json > /m);
   assert.match(
     step.run,

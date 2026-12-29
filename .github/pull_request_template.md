@@ -38,8 +38,11 @@ The note is exactly four parts:
 public-shot: <one to three public-<slug>-after.png | public-<slug>-after.png public-<slug>-before.png>
 
 From one post a reader who has never seen the change understands what they can do now,
-where it is and how it looks. So: a picture for each thing the text promises, in the
-order of the reader's steps; the pictures tell one story (same question, same choice,
+where it is and how it looks. So the first picture is the page with the new part in a red
+frame («where is it»), the next one or two show that part close up without a frame («what
+is it»); one picture is enough only when the page shot shows the new part readably or the
+whole page is new. A live room is shot with a running broadcast, not a black player. Each
+thing the text promises has its picture; the pictures tell one story (same question, same choice,
 same data); the headline and the first sentence do not say the same thing twice.
 
 Each note becomes one post of its own. The line that says on which site it works is

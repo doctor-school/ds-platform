@@ -96,9 +96,16 @@ function deps(prs, overrides = {}) {
 
 function runner(
   prs,
-  { env = {}, overrides = {}, channel = config, failAt = {}, ...opts } = {},
+  {
+    env = {},
+    overrides = {},
+    channel = config,
+    failAt = {},
+    methods = {},
+    ...opts
+  } = {},
 ) {
-  const telegram = new FakeTelegram();
+  const telegram = Object.assign(new FakeTelegram(), methods);
   // Set before the run starts: its first call may come synchronously.
   for (const [method, err] of Object.entries(failAt))
     telegram.failAt.set(method, err);
@@ -519,7 +526,7 @@ test("4938: a first send without an answer is not repeated, does not stop the se
   );
   assert.match(r.telegram.calls[1].params.caption, /Второй\./);
   assert.equal(r.notices.length, 1);
-  assert.match(r.notices[0], /#80 — .*мог дойти/);
+  assert.match(r.notices[0], /#80 — .*мог дойти.*перешлите/);
   assert.match(
     r.notices[0],
     new RegExp(
@@ -557,7 +564,27 @@ test("a post that reached the channel in part is forwarded as far as it went and
     ["sendMessage", "sendPhoto", "forwardMessages"],
   );
   assert.deepEqual(r.telegram.calls[2].params.message_ids, res.sent);
-  assert.match(r.notices[0], new RegExp(`#83 — .*частично.*${res.sent[0]}`));
+  assert.match(
+    r.notices[0],
+    new RegExp(`#83 — .*частично.*${res.sent[0]}.*чата команды`),
+  );
+  assert.doesNotMatch(r.notices[0], /могли дойти/);
+});
+
+test("4938: a post whose photos got no answer says that they may be in the channel too", async () => {
+  const a = makePr(89, noteFor("Академия", "a", "x ".repeat(600).trim() + "."));
+  const r = runner([a], {
+    failAt: { sendPhoto: new TelegramError("sendPhoto", 0, "no answer") },
+  });
+  await r.run;
+  assert.match(r.notices[0], /#89 — .*частично.*фото тоже могли дойти/);
+});
+
+test("4938: an unexplained failure of the send is reported as one that may have arrived", async () => {
+  const a = makePr(91, noteFor("Академия", "a", "Первый."));
+  const r = runner([a], { methods: { sendPhoto: async () => null } });
+  await r.run;
+  assert.match(r.notices[0], /#91 — .*мог дойти/);
 });
 
 test("4938: a failed forward is reported without a command that would post twice", async () => {

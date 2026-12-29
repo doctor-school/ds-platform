@@ -5,10 +5,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers";
 
+import { pngText, readPngText } from "./png-text.mjs";
 import {
   MARKS,
   OVERLAY_TOKENS,
   VIEWPORTS,
+  closeUpScale,
   coveredShare,
   drawInPage,
   loadBrowser,
@@ -122,6 +124,18 @@ test("4938 parseArgs: --caption may be left out; whether a frame needs it is kno
   const i = BASE.indexOf("--caption");
   const o = parseArgs([...BASE.slice(0, i), ...BASE.slice(i + 2)]);
   assert.equal(o.caption, null);
+});
+
+test("4938 parseArgs: a close-up has no frame, no pill and no before shot", () => {
+  const i = BASE.indexOf("--caption");
+  const plain = [...BASE.slice(0, i), ...BASE.slice(i + 2)];
+  assert.equal(parseArgs(BASE).closeUp, false);
+  assert.equal(parseArgs([...plain, "--close-up"]).closeUp, true);
+  assert.throws(() => parseArgs([...BASE, "--close-up"]), /--caption/);
+  assert.throws(
+    () => parseArgs([...plain, "--close-up", "--before", "main"]),
+    /--before/,
+  );
 });
 
 test("shotNames: the after shot, and the before shot only with --before (design §5.1 shape)", () => {
@@ -305,22 +319,35 @@ test("overlayModel: no style carries a raw colour (tokens only)", () => {
 
 // --- the run, with a recording fake browser --------------------------------------
 
+/** A real 1 × 1 PNG: the tool writes its shot record into the file. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 function fakeBrowser({
   targetsFound = 1,
   dark = null,
   tokens = true,
   overflow = false,
   rects = null,
+  pageTop = null,
+  scrolled = 0,
   landsOn = [],
 } = {}) {
   const log = [];
   let theme = "light";
+  let height = 800;
   const pageFor = (ctxOpts) => ({
     async goto(url, opts) {
       log.push(["goto", url, opts?.waitUntil]);
     },
     // Where the page is at each origin check: on its stand unless the case moves it.
     url: () => `${landsOn.shift() ?? ctxOpts.origin}/events`,
+    async setViewportSize(size) {
+      height = size.height;
+      log.push(["viewport", size]);
+    },
     async addInitScript() {
       log.push(["initScript"]);
     },
@@ -332,6 +359,13 @@ function fakeBrowser({
           dark: dark ?? theme === "dark",
           missingTokens: tokens ? [] : ["--color-destructive"],
         };
+      // A target at a page offset, seen from the scroll position asked for.
+      if (name === "measure" && pageTop !== null && arg.targets.length) {
+        const { top, ...size } = pageTop;
+        const inFirst = top + size.height <= height - 16;
+        const y = arg.scrollY ?? (inFirst ? 0 : top - height * 0.2);
+        return { missing: [], rects: [{ ...size, top: top - y }], scrollY: y };
+      }
       if (name === "measure")
         return {
           missing: targetsFound ? [] : arg.targets,
@@ -347,14 +381,14 @@ function fakeBrowser({
                     height: 80,
                   }),
                 ),
-          scrollY: arg.scrollY ?? 600,
+          scrollY: arg.scrollY ?? scrolled,
         };
       if (name === "draw") return { overflow };
       return null;
     },
     async screenshot(opts) {
       log.push(["screenshot", opts]);
-      return Buffer.from(`png:${ctxOpts.origin}`);
+      return pngText(PNG, "origin", ctxOpts.origin);
     },
   });
   return {
@@ -403,7 +437,7 @@ function effects(
       },
       async mkdir() {},
       async writeFile(path, bytes) {
-        written.push([path, String(bytes)]);
+        written.push([path, bytes]);
       },
       log() {},
     },
@@ -502,6 +536,79 @@ test("4938: a small target without --caption is refused, nothing written", async
   assert.deepEqual(s.e.written, []);
 });
 
+const at = (top, height = 100, width = 600) => ({
+  pageTop: { left: 100, width, top, height },
+});
+const run = async (page, argv) => {
+  const b = fakeBrowser(page);
+  const e = effects(b);
+  const lines = [];
+  await publicShot(parseArgs(argv), {
+    ...e.effects,
+    log: (l) => lines.push(l),
+  });
+  const last = (name) =>
+    b.log.filter((l) => l[0] === "evaluate" && l[1] === name).at(-1)?.[2];
+  const heights = b.log
+    .filter((l) => l[0] === "viewport")
+    .map((l) => l[1].height);
+  return { b, e, lines, last, heights };
+};
+const CLOSE_UP = [...NO_CAPTION, "--close-up"];
+
+test("4938: a page shot grows downwards until the page's heading and the new part are both in it", async () => {
+  const r = await run(at(1200), BASE);
+  assert.deepEqual(r.heights, [1316]);
+  assert.equal(r.last("measure").scrollY, 0);
+  assert.equal(r.last("draw").model.frames.length, 1);
+  assert.ok(r.lines.some((l) => /page from its top.*1280 × 1316/.test(l)));
+});
+
+test("4938: the before shot takes the grown height too", async () => {
+  const r = await run(at(1200), [...BASE, "--before", "main"]);
+  const views = r.b.log
+    .filter((l) => l[0] === "context")
+    .map((l) => l[1].viewport.height);
+  assert.deepEqual(views, [800, 1316]);
+});
+
+test("4938: a new part too far down is scrolled to, and the tool says the heading is not in the picture", async () => {
+  const r = await run(at(3000), BASE);
+  assert.deepEqual(r.heights, []);
+  assert.ok(r.lines.some((l) => /heading is not in the picture/.test(l)));
+});
+
+test("4938 --close-up: only the element with a small margin, no frame, sharp enough for Telegram", async () => {
+  const r = await run(at(3000, 200, 300), CLOSE_UP);
+  const [, shot] = r.b.log.find((l) => l[0] === "screenshot");
+  assert.deepEqual(
+    [shot.clip.x, shot.clip.width, shot.clip.height],
+    [84, 332, 232],
+  );
+  assert.equal(shot.clip.y, 284, "in the middle, clear of a sticky header");
+  assert.deepEqual(r.last("draw").model.frames, []);
+  assert.equal(r.last("draw").model.pill, null);
+  // 332 px wide: the second pass renders it at four device pixels per pixel.
+  assert.deepEqual(
+    r.b.log
+      .filter((l) => l[0] === "context")
+      .map((l) => l[1].deviceScaleFactor),
+    [2, 4],
+  );
+  assert.equal(readPngText(r.e.written[0][1], "public-shot"), "close-up");
+  assert.ok(r.lines.some((l) => /close-up/.test(l)));
+});
+
+test("4938 --close-up: an element too tall for one picture is refused", async () => {
+  await assert.rejects(run(at(100, 1500), CLOSE_UP), /too tall/);
+});
+
+test("4938: closeUpScale brings the long side to 1280 device pixels, between 2 and 4", () => {
+  assert.equal(closeUpScale({ width: 1200, height: 400 }), 2);
+  assert.equal(closeUpScale({ width: 500, height: 300 }), 3);
+  assert.equal(closeUpScale({ width: 200, height: 100 }), 4);
+});
+
 test("4938: coveredShare counts what the shot shows, and overlapping targets once", () => {
   const view = { width: 1000, height: 100 };
   const r = (left, top, width, height) => ({ left, top, width, height });
@@ -520,7 +627,8 @@ test("4938: coveredShare counts what the shot shows, and overlapping targets onc
 });
 
 test("publicShot --before: the after shot marked «Стало», the before shot at the same scroll, marked «Было», no highlight", async () => {
-  const b = fakeBrowser();
+  // Too far down for one picture with the page's heading: the page is scrolled.
+  const b = fakeBrowser({ scrolled: 2000 });
   const e = effects(b);
   const res = await publicShot(
     parseArgs([...BASE, "--before", "main"]),
@@ -546,7 +654,7 @@ test("publicShot --before: the after shot marked «Стало», the before shot
     .map((l) => l[2]);
   assert.equal(
     measures[1].scrollY,
-    600,
+    2000,
     "the before page scrolls to the after page's position",
   );
   assert.deepEqual(res.files, [
@@ -554,10 +662,13 @@ test("publicShot --before: the after shot marked «Стало», the before shot
     ".github/ui-evidence/4711/public-expert-events-before.png",
   ]);
   assert.deepEqual(
-    e.written.map((w) => w[1]),
+    e.written.map(([, png]) => [
+      readPngText(png, "origin"),
+      readPngText(png, "public-shot"),
+    ]),
     [
-      "png:https://academy-pr-4711.stage.example.test",
-      "png:https://academy-main.stage.example.test",
+      ["https://academy-pr-4711.stage.example.test", "page framed"],
+      ["https://academy-main.stage.example.test", "before"],
     ],
   );
 });

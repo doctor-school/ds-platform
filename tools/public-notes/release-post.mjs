@@ -157,15 +157,18 @@ export function heldNotice({ sha, held }) {
 
 /**
  * How a post failed: `partial` — some of its messages are in the channel;
- * `unanswered` — Telegram gave no definite answer (no reply, a server error or an
- * unreadable reply), so it may be there; `refused` — it is not there.
+ * `unanswered` — Telegram gave no definite answer (no reply, a server error, an
+ * unreadable reply, an unexplained error), so it may be there; `refused` — it is
+ * not there. `mayHaveMore`: the step after the known messages was unanswered.
  */
 function unsentKind(err) {
-  if (err instanceof SendError && err.sent.length) return "partial";
+  const known = err instanceof SendError;
   const status = err?.cause?.status;
-  const definite =
-    typeof status !== "number" || (status >= 400 && status < 500);
-  return definite ? "refused" : "unanswered";
+  const unanswered =
+    !known || (typeof status === "number" && !(status >= 400 && status < 500));
+  if (known && err.sent.length)
+    return { kind: "partial", mayHaveMore: unanswered };
+  return { kind: unanswered ? "unanswered" : "refused" };
 }
 
 /** One line per post that is not (wholly) out: PR, what is known, its command. */
@@ -173,9 +176,9 @@ function unsentLines({ sha, unsent, notForwarded }) {
   const what = {
     refused: () => "не опубликован",
     unanswered: () =>
-      "Telegram не ответил, пост мог дойти: сначала проверьте канал и отправляйте, только если его там нет",
+      "Telegram не ответил, пост мог дойти: проверьте канал. Если он там, перешлите его в чат команды вручную; отправляйте, только если его нет",
     partial: (u) =>
-      `опубликован частично: сначала удалите из канала всё, что дошло (сообщения ${u.messageIds.join(", ")})`,
+      `опубликован частично: сначала удалите сообщения ${u.messageIds.join(", ")} из канала и их копии из чата команды${u.mayHaveMore ? "; фото тоже могли дойти: проверьте канал" : ""}`,
   };
   return [
     ...unsent.map(
@@ -453,10 +456,10 @@ async function sendPosts({ posts, deps, result, log }) {
       log(`#${post.pr} posted: message(s) [${ids.join(",")}].`);
     } catch (err) {
       ids = err instanceof SendError ? err.sent : [];
-      const kind = unsentKind(err);
+      const how = unsentKind(err);
       const reason = err?.message ?? String(err);
-      log(`#${post.pr} not posted (${kind}): ${reason}`);
-      unsent.push({ pr: post.pr, kind, reason, messageIds: ids });
+      log(`#${post.pr} not posted (${how.kind}): ${reason}`);
+      unsent.push({ pr: post.pr, ...how, reason, messageIds: ids });
     }
     result.sent.push(...ids);
     if (!ids.length) continue;

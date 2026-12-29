@@ -2,7 +2,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { pngText } from "./png-text.mjs";
 import { parseArgs, runPreview } from "./preview.mjs";
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+/** A shot as `pnpm public-shot` records it. */
+const shot = (made) => pngText(PNG, "public-shot", made);
 
 const bodyWith = (note) =>
   `## Summary\n\nx\n\n## Public note (RU)\n\n${note}\n\n## Linked\n\nCloses #1\n`;
@@ -24,7 +32,7 @@ async function preview(
     fetchPr: () => ({ body: bodyWith(note), headSha: "a".repeat(40) }),
     readShot: (path, ref) => {
       reads.push([path, ref]);
-      return Buffer.from("png");
+      return shot(path.includes("-before") ? "before" : "page framed");
     },
     readBody: () => bodyWith(NOTE),
     out: (t) => out.push(t),
@@ -40,8 +48,8 @@ test("prints the post of an open PR as the channel shows it: shots in order, the
   assert.equal(
     out,
     [
-      "[фото: public-badge-before.png]",
-      "[фото: public-badge-after.png]",
+      "[фото 1: public-badge-before.png — было, без рамки]",
+      "[фото 2: public-badge-after.png — страница, красная рамка]",
       "Очно & онлайн",
       "",
       "На карточках событий появилась метка.",
@@ -57,17 +65,39 @@ test("prints the post of an open PR as the channel shows it: shots in order, the
   ]);
 });
 
-test("several after shots show in the note's order", async () => {
-  const { out } = await preview(
-    NOTE.replace(
-      /public-shot:.*/,
-      "public-shot: public-vote-after.png public-results-after.png",
-    ),
+const TWO = NOTE.replace(
+  /public-shot:.*/,
+  "public-shot: public-room-after.png public-poll-after.png",
+);
+const made = (byName) => ({
+  readShot: (path) => {
+    const how = Object.entries(byName).find(([name]) => path.includes(name))[1];
+    return how ? shot(how) : PNG;
+  },
+});
+
+test("the pictures show in the note's order, each with what it is and whether it is framed", async () => {
+  const { out, err } = await preview(
+    TWO,
+    made({ room: "page framed", poll: "close-up" }),
   );
   assert.match(
     out,
-    /^\[фото: public-vote-after\.png\]\n\[фото: public-results-after\.png\]\n/,
+    /^\[фото 1: public-room-after\.png — страница, красная рамка\]\n\[фото 2: public-poll-after\.png — крупно, без рамки\]\n/,
   );
+  assert.equal(err, "");
+});
+
+test("a close-up in the first place, or a picture made by hand, is pointed out", async () => {
+  const first = await preview(
+    TWO,
+    made({ room: "close-up", poll: "page unframed" }),
+  );
+  assert.equal(first.code, 0);
+  assert.match(first.err, /first picture is a close-up/);
+  const byHand = await preview(TWO, made({ room: null, poll: "close-up" }));
+  assert.match(byHand.out, /public-room-after\.png — снято не public-shot/);
+  assert.match(byHand.err, /open public-room-after\.png/);
 });
 
 test("a text over the caption limit shows as two messages, the way it is sent", async () => {
@@ -77,7 +107,7 @@ test("a text over the caption limit shows as two messages, the way it is sent", 
   );
   const [first, second] = out.split("--- следующее сообщение ---\n");
   assert.match(first, /^Очно & онлайн\n/);
-  assert.match(second, /^\[фото: public-badge-before\.png\]/);
+  assert.match(second, /^\[фото 1: public-badge-before\.png/);
 });
 
 test("--body-file previews a draft body before it is on the PR", async () => {

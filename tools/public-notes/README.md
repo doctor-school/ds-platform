@@ -12,6 +12,7 @@ One post per changed feature of a production release into the public Telegram ch
 | `release-post.test.mjs` | Synthetic PR bodies, shots and reviews; Telegram is `FakeTelegram` (`tools/team-chat/`).       |
 | `preview.mjs`           | `pnpm public-note:preview`: the post of one PR as the channel will show it (below).            |
 | `preview.test.mjs`      | The printed post, the refusals and the arguments, without GitHub.                              |
+| `png-text.mjs`          | The record inside a shot: how it was made.                                                     |
 | `public-shot.mjs`       | `pnpm public-shot`: the annotated shots a public note names (below).                           |
 | `public-shot.test.mjs`  | Arguments, stand resolution, the overlay, the in-page scroll and clamp, and the run.           |
 | `stand-access.mjs`      | The way through the stage gate and the agent-admin sign-in for `public-shot`.                  |
@@ -48,7 +49,8 @@ public-shot: <one to three public-<slug>-after.png | public-<slug>-after.png pub
 
 How to write it:
 
-- A picture for each thing the text promises: one to three after shots in the order of the reader's steps, or a before/after pair. A text that says «вы увидите, как отвечают коллеги» also shows the results.
+- The first picture answers «where is it»: the whole page or screen with its header and what stands around, and the red frame on the new part. The next one or two answer «what is it»: the new part close up, without a frame. One picture is enough only when the page shot already shows the new part readably, or when the change is the whole page. A page shot of a live room shows a running broadcast, not a black player.
+- A picture for each thing the text promises: one to three after shots in this order and in the order of the reader's steps, or a before/after pair of page shots. A text that says «вы увидите, как отвечают коллеги» also shows the results.
 - The shots of one post tell one story: the same question, the same choice, the same data from picture to picture.
 - The headline and the first sentence do not say the same thing twice.
 
@@ -61,7 +63,7 @@ pnpm public-note:preview <PR>                      # the body and shots of the P
 pnpm public-note:preview <PR> --body-file <file>   # a draft body
 ```
 
-It sends nothing. A note that the composer would hold back for its shape, length or a missing shot prints the reason and exits 1; the review line is not checked here.
+It numbers the pictures in sending order and says what each one is (page or close-up, with or without the red frame), from the record `public-shot` leaves in the PNG file. A close-up in the first place and a picture without such a record are pointed out. It sends nothing. A note that the composer would hold back for its shape, length or a missing shot prints the reason and exits 1; the review line is not checked here.
 
 ## When it runs
 
@@ -111,12 +113,12 @@ A PR number that is not in that release is ignored and logged.
 
 The Mattermost notice names each PR and gives the command for that PR alone. The job repeats a send only when Telegram refused it for its rate limit.
 
-| The notice says        | The channel                         | What to do                                                       |
-| ---------------------- | ----------------------------------- | ---------------------------------------------------------------- |
-| «не опубликован»       | The post is not there.              | Fix the reason, run the command.                                 |
-| «Telegram не ответил»  | The post may be there.              | Look at the channel; run the command only if it is not there.    |
-| «опубликован частично» | The named messages are there.       | Delete them from the channel and the team chat, run the command. |
-| «опубликован в канале» | The post is there, the copy may not | Forward it by hand if the team chat has no copy; do not re-post. |
+| The notice says        | The channel                         | What to do                                                                                                                         |
+| ---------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| «не опубликован»       | The post is not there.              | Fix the reason, run the command.                                                                                                   |
+| «Telegram не ответил»  | The post may be there.              | Look at the channel. There: forward it to the team chat by hand. Not there: run the command.                                       |
+| «опубликован частично» | The named messages are there.       | Delete them from the channel and their copies from the team chat (photos may be there too if the notice says so), run the command. |
+| «опубликован в канале» | The post is there, the copy may not | Forward it by hand if the team chat has no copy; do not re-post.                                                                   |
 
 ## Local run
 
@@ -133,19 +135,24 @@ The shots a `## Public note (RU)` names (design §5.1, §5.3), drawn to the owne
 ```sh
 pnpm public-shot --slug expert-events --site academy --path /experts/<slug> \
   --target "<css selector>" --caption "Новое: ближайшие события" \
-  --at pr-<N> [--before main] [--viewport 390] [--theme dark] --pr <N>
+  --at pr-<N> [--before main] [--viewport 390] [--theme dark] --pr <N>      # 1. where is it
+pnpm public-shot --slug expert-events-card --site academy --path /experts/<slug> \
+  --target "<css selector>" --close-up --at pr-<N> --pr <N>                  # 2. what is it
 ```
 
 - `--at` / `--before`: a stage slot (`main`, `pr-<N>`; its database is cloned from the golden template) or a local stand origin `http(s)://…`. A production host is refused. A slot's `/v1/health` must answer, and the SHA it serves is printed.
 - **The gate.** With nothing exported, the tool reads `STAGE_BASE_DOMAIN` and `STAGE_GATE_TOKEN` (those two lines only) from the stage box over ssh and passes the gate with the `ds_stage_gate` cookie, set for the stage base domain only. A complete exported trio `STAGE_BASE_DOMAIN`, `E2E_HTTP_USER`, `E2E_HTTP_PASS` (`tools/staging/README.md`) wins, and the box is then not read for the gate. The pair is sent only to the shot's own stage origin. Without ssh and without the trio the run is refused.
 - **The admin.** `--site admin` takes a slot only and signs in as the agent admin (`tools/staging/README.md` → «Agent admin sign-in recipe»); its credentials come from the box over ssh, also when the trio is exported. A code already used in the same 30 seconds is refused by the admin, so the tool waits for the next one. The admin has no dark theme.
 - **The red frame only points at a place.** When the targets together cover a third of the shot or more, the new element is the shot itself: no frame, no pill, and `--caption` is not needed. Under a third both are drawn, and a run without `--caption` is refused. The tool prints which it did and why.
+- **The page shot** starts at the top of the page and grows downwards, up to two screens, so that the page's heading and the target are in one picture. A target further down is scrolled to, and the tool says that the heading is not in the picture.
+- **`--close-up`** takes the target alone with a small margin, without a frame, a pill or `--caption`, at two to four device pixels per pixel, so that it stays sharp at Telegram's 1280 px. A target too tall for one picture is refused; so is `--before`.
+- **A page behind a visitor's sign-in**, the live room included, is out of this tool's reach: it signs in to the admin only. Take such a shot in a browser drive of the stand by the same rules and look at it.
 - **Several shots of one note**: one run per shot, each with its own `--slug`.
 - **The target** is the block or section that changed, not its heading: the caption pill sits on the frame's top edge and covers what lies right above the target and its first line.
 - Dates and times the page formats itself render in `ru-RU`, Moscow time, whatever the machine's own settings. A native date input keeps the browser's own placeholder (`yyyy-mm-dd`).
 - `--path` is a route of the stand. A path that names another host is refused, and so is a page that redirects to another origin.
 - A `DEBUG` value is ignored on a run that holds a stage secret: Playwright's protocol log would print it.
-- The page scrolls only when the first target lies below the fold; the before shot takes the after shot's scroll position.
+- The before shot takes the after shot's height and scroll position.
 - It writes `public-<slug>-after.png`, and with `--before` also `public-<slug>-before.png`, into `.github/ui-evidence/<N>/` (`--pr`) or `--out <dir>`. Nothing is written unless every shot rendered: a target that matches no visible element, a theme the page did not take, missing tokens or a caption wider than the viewport fail the run.
 - **A screenshot for a team-chat reply** (design §4.6) goes to a folder outside the repository, and `pnpm team-chat:reply --photo` takes the file. Look at the image before sending it: golden data only.
 

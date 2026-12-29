@@ -21,6 +21,7 @@ import {
 } from "../ci/public-note.mjs";
 import { runIfMain } from "../team-chat/clients.mjs";
 import { planSend } from "../team-chat/telegram-send.mjs";
+import { readPngText } from "./png-text.mjs";
 import { composePosts, orderShots } from "./release-post.mjs";
 
 export function parseArgs(argv) {
@@ -49,14 +50,27 @@ function shownText(html, bold) {
     .replace(/&amp;/gu, "&");
 }
 
+/** What a picture is, from the record `pnpm public-shot` left in the file. */
+const MADE = {
+  "page framed": "страница, красная рамка",
+  "page unframed": "страница, без рамки",
+  "close-up": "крупно, без рамки",
+  before: "было, без рамки",
+};
+const BY_HAND = "снято не public-shot";
+
 /** Every message of a post in sending order: its shots, then its text or caption. */
-export function renderPost(post, { bold = (t) => t } = {}) {
+export function renderPost(post, { made = {}, bold = (t) => t } = {}) {
+  let n = 0;
   return planSend(post)
     .map((step) => {
       const photos = step.photos ?? (step.photo ? [step.photo] : []);
       const text = step.text ?? step.caption;
       return [
-        ...photos.map((name) => `[фото: ${name}]`),
+        ...photos.map(
+          (name) =>
+            `[фото ${(n += 1)}: ${name} — ${MADE[made[name]] ?? BY_HAND}]`,
+        ),
         ...(text ? [shownText(text, bold)] : []),
       ].join("\n");
     })
@@ -69,10 +83,16 @@ export async function runPreview(
 ) {
   const { body: storedBody, headSha } = fetchPr(pr);
   const body = bodyFile ? readBody(bodyFile) : (storedBody ?? "");
+  const made = {};
   const note = computePublicNoteDigest({
     body,
     prNumber: pr,
-    readShot: (path) => readShot(path, headSha),
+    readShot: (path) => {
+      const bytes = readShot(path, headSha);
+      if (bytes)
+        made[path.split("/").at(-1)] = readPngText(bytes, "public-shot");
+      return bytes;
+    },
   });
   if (note.kind === "absent" || note.kind === "none") {
     err(`[public-note] PR #${pr} has no public note — no post.\n`);
@@ -91,7 +111,17 @@ export async function runPreview(
     err(`[public-note] PR #${pr} would not be posted: ${tooLong[0].reason}\n`);
     return 1;
   }
-  out(`${renderPost(posts[0], { bold })}\n`);
+  out(`${renderPost(posts[0], { made, bold })}\n`);
+  const names = photos.map((p) => p.name);
+  const byHand = names.filter((name) => !(made[name] in MADE));
+  if (made[names[0]] === "close-up")
+    err(
+      "[public-note] the first picture is a close-up: it does not show where the change is. Put a page shot first.\n",
+    );
+  if (byHand.length)
+    err(
+      `[public-note] no record how it was made: open ${byHand.join(", ")} and check that the first picture shows the page with the new part framed.\n`,
+    );
   return 0;
 }
 

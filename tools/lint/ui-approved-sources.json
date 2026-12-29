@@ -590,6 +590,36 @@
         "https://github.com/doctor-school/ds-platform/issues/1593#issuecomment-5503886215"
       ]
     },
+    "event-card-versioned-save-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/app/events/[id]/page.tsx",
+        "apps/admin/components/event-experts-panel.tsx",
+        "apps/admin/components/event-facts.tsx",
+        "apps/admin/components/event-form.tsx",
+        "apps/admin/components/event-save-refusal.tsx",
+        "apps/admin/components/lifecycle-actions.tsx",
+        "apps/admin/components/recordings-panel.tsx",
+        "apps/admin/components/stream-config-form.tsx",
+        "apps/admin/messages/ru.json"
+      ],
+      "states": [
+        "event-save-stale-refusal",
+        "event-save-closed-refusal",
+        "event-save-reload-failed",
+        "stream-save-stale-refusal",
+        "stream-save-closed-refusal",
+        "readiness-date-save-refusal",
+        "event-read-only",
+        "stream-read-only",
+        "readiness-date-read-only",
+        "expert-link-position-taken",
+        "expert-link-refused-in-dialog"
+      ],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/1719#issuecomment-8151968998"
+      ]
+    },
     "event-hidden-state-relabel-v1": {
       "evidenceProfiles": ["responsive-web"],
       "surfacePaths": [

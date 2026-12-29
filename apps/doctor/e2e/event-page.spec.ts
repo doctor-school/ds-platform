@@ -1,3 +1,4 @@
+import { openPlayerPage } from "@ds/e2e/page-ready";
 import { withoutPresignNonces } from "@ds/e2e";
 import {
   PLAYER_SIGNAL_BINDING,
@@ -440,7 +441,7 @@ test("032 EARS-34, 020 EARS-17: doctor.school names the partners of an event to 
   ];
   await loginAsDoctor(page);
   for (const { slug, names } of events) {
-    await page.goto(`${BASE}/events/${slug}`);
+    await openPlayerPage(page, `${BASE}/events/${slug}`);
     const plate = page.getByTestId("event-partners");
     await expect(plate.locator("> div").last()).toHaveText(names);
     await expect(plate.getByRole("link")).toHaveCount(0);

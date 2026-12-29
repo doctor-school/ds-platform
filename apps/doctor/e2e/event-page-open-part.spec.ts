@@ -1,3 +1,8 @@
+import {
+  goBackToPlayerPage,
+  openPlayerPage,
+  reloadPlayerPage,
+} from "@ds/e2e/page-ready";
 import AxeBuilder from "@axe-core/playwright";
 import {
   MAIN_LANDMARK_RULES,
@@ -114,9 +119,7 @@ test.describe("020 EARS-2 — the registration-free decision set", () => {
     }
 
     // 031 EARS-16 — each speaker's name leads to the expert page of this site.
-    for (const card of await openPart
-      .getByTestId("event-speaker-card")
-      .all()) {
+    for (const card of await openPart.getByTestId("event-speaker-card").all()) {
       await expect(card.getByRole("link")).toHaveCount(1);
       await expect(card.getByRole("link")).toHaveAttribute(
         "href",
@@ -315,15 +318,10 @@ test.describe("020 EARS-8/9/19 — wave-3 PR 3.3 on the doctor host", () => {
     test.skip(!HYBRID_SLUG, "set E2E_HYBRID_SLUG");
     await context.clearCookies();
     await page.setViewportSize(DESKTOP);
-    await page.goto(`${BASE!}/events/${HYBRID_SLUG}`, {
-      waitUntil: "domcontentloaded",
-    });
     // The tabs are server-rendered Radix triggers: a click that lands before
     // the client chunks hydrate them does nothing (a deployed build over a
-    // long network path loses that race every time). Same wait as
-    // `signInGoldenDoctor` (@ds/e2e/sign-in).
-    await page.waitForLoadState("load");
-    await page.waitForLoadState("networkidle");
+    // long network path loses that race every time).
+    await openPlayerPage(page, `${BASE!}/events/${HYBRID_SLUG}`);
     const tabs = page.getByTestId("event-format-tabs");
     // Seats remain → the policy offers registration → «очно» by default.
     await expect(tabs).toHaveAttribute("data-mode", "offline");
@@ -334,9 +332,8 @@ test.describe("020 EARS-8/9/19 — wave-3 PR 3.3 on the doctor host", () => {
     await expect(tabs).toHaveAttribute("data-mode", "online");
     await shoot(page, "doctor-hybrid-tab-online-desktop-light");
 
-    await page.reload({ waitUntil: "load" });
     // The keyboard step below needs the hydrated tablist too.
-    await page.waitForLoadState("networkidle");
+    await reloadPlayerPage(page);
     await expect(page.getByTestId("event-format-tabs")).toHaveAttribute(
       "data-mode",
       "online",
@@ -359,7 +356,7 @@ test.describe("020 EARS-8/9/19 — wave-3 PR 3.3 on the doctor host", () => {
     await shoot(page, "doctor-hybrid-tab-keyboard-focus-desktop-light");
 
     // Back moves between tabs, not off the page.
-    await page.goBack();
+    await goBackToPlayerPage(page);
     await expect(page).toHaveURL(/[?&]mode=online\b/u);
     await expect(page.getByTestId("event-format-tabs")).toHaveAttribute(
       "data-mode",

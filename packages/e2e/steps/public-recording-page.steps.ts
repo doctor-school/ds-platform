@@ -1,5 +1,9 @@
 ﻿import { golden, isGoldenUuid } from "@ds/db/seed/golden";
-import { waitForClientReady } from "../lib/page-ready.js";
+import {
+  expectPlayerPageUrl,
+  landOnPlayerPage,
+  waitForClientReady,
+} from "../lib/page-ready.js";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
@@ -194,7 +198,7 @@ When(
       redirectsBesidesSilentCheck(response),
       "canonical public route stays in place",
     ).toEqual([]);
-    await expect(page).toHaveURL((url) => url.pathname === path);
+    await expectPlayerPageUrl(page, (url) => url.pathname === path);
     await expect(
       page.getByRole("heading", { level: 1, name: event.title, exact: true }),
     ).toBeVisible();
@@ -321,7 +325,8 @@ Then(
       const response = await request.get(mirror);
       expect(response.status(), "no alternate post-live route").toBe(404);
     }
-    await expect(page).toHaveURL(
+    await expectPlayerPageUrl(
+      page,
       (url) => url.pathname === `${host.eventsPath}/${slug}`,
     );
   },
@@ -465,7 +470,8 @@ When("the visitor opens an entry", async ({ page, host, world }) => {
   await card
     .getByRole("link", { name: "Смотреть запись", exact: true })
     .click();
-  await page.waitForURL(
+  await landOnPlayerPage(
+    page,
     (url) => url.pathname === `${host.eventsPath}/${event.slug}`,
   );
   await expect(

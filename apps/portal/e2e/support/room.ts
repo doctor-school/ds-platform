@@ -1,3 +1,4 @@
+import { waitForPlayerPageReady } from "@ds/e2e/page-ready";
 import { expect, type Page } from "@playwright/test";
 
 /**
@@ -22,14 +23,14 @@ export async function waitForRoomChatLive(page: Page): Promise<void> {
  * self-registered doctor (no name collected at sign-up) meets on first room
  * entry INSTEAD of the room composition. The prompt is a client form: submitted
  * before hydration it is a native GET (`/room?displayName=…`) that saves nothing
- * (#3229 slot trace), hence the `networkidle` wait before filling it.
+ * (#3229 slot trace), hence the hydration wait before filling it.
  */
 export async function answerDisplayNamePrompt(
   page: Page,
   name = "Тест Врачов",
 ): Promise<void> {
   await expect(page.getByTestId("display-name-prompt")).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await waitForPlayerPageReady(page);
   await page.getByTestId("display-name-input").fill(name);
   await page.getByTestId("display-name-submit").click();
   await expect(page.getByTestId("display-name-prompt")).toHaveCount(0);

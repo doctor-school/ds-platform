@@ -1,3 +1,4 @@
+import { landOnPlayerPage } from "@ds/e2e/page-ready";
 import { HOSTS } from "@ds/e2e/hosts";
 import { signInWithPassword } from "@ds/e2e/sign-in";
 import { test, expect, type Page } from "@playwright/test";
@@ -232,7 +233,7 @@ test.describe("006 EARS-12 room-header theme toggle — canvas icon-button flips
     await page.goto(`${BASE}/webinars/${SLUG_LIVE}/room`, {
       waitUntil: "domcontentloaded",
     });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}/room$`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SLUG_LIVE}/room$`));
     // The toggle is server-rendered: a click before hydration does nothing.
     await waitForRoomChatLive(page);
 
@@ -296,7 +297,7 @@ test.describe("006 EARS-12 room-header theme toggle — canvas icon-button flips
     await page.goto(`${BASE}/webinars/${SLUG_LIVE}/room`, {
       waitUntil: "domcontentloaded",
     });
-    await page.waitForURL(new RegExp(`/webinars/${SLUG_LIVE}/room$`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SLUG_LIVE}/room$`));
     expect(await isDark(page)).toBe(false);
     await expect(themeButton(page)).toHaveAttribute("aria-pressed", "false");
     await expectGlyph(page, "☾︎");

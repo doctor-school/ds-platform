@@ -1,3 +1,4 @@
+import { openPlayerPage } from "@ds/e2e/page-ready";
 import { test, expect, type Page } from "@playwright/test";
 import { signInPageThroughHost } from "@ds/e2e/host-sign-in";
 import { provisionDoctorCreds } from "./support/doctor-session";
@@ -378,7 +379,7 @@ test.describe("#2232 a non-doctor session on the Academy webinar page", () => {
       })
       .toBe(403);
 
-    const response = await page.goto(`${BASE}/webinars/${SLUG}`);
+    const response = await openPlayerPage(page, `${BASE}/webinars/${SLUG}`);
     expect(response?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(
@@ -396,7 +397,7 @@ test.describe("#2232 a non-doctor session on the Academy webinar page", () => {
     const doctor = await provisionDoctorCreds(page);
     expect(await signInAndReadRegistration(page, doctor)).toBe(200);
 
-    const response = await page.goto(`${BASE}/webinars/${SLUG}`);
+    const response = await openPlayerPage(page, `${BASE}/webinars/${SLUG}`);
     expect(response?.status()).toBe(200);
     await expect(page.getByTestId("event-register-one-tap")).toBeVisible();
   });

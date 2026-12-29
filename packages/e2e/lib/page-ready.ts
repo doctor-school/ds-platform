@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 
 /**
  * True once React has finished hydrating the document `doc` (the page's
@@ -55,6 +55,74 @@ export function isDocumentHydrated(doc?: object | null): boolean {
 export async function waitForClientReady(page: Page): Promise<void> {
   await page.waitForLoadState("load");
   await page.waitForFunction(isDocumentHydrated, null);
+}
+
+/**
+ * The same readiness on a page that may show a video provider's player: an event
+ * page (a recording), a room (#5116). There the browser's `load` belongs to the
+ * provider: it waits for every request of the player's frame, so one hung script
+ * of a third party (`api.vigo.tech` inside RuTube's player) holds it for minutes
+ * while our page works. The proof is the parsed document and React's hydration
+ * of it. Every helper below ends in this wait; none of them waits for `load`,
+ * which `goto`, `reload`, `goBack`, `waitForURL` and `toHaveURL` with a
+ * predicate all do by default. A test of the playback itself waits for the
+ * provider's own signals.
+ */
+export async function waitForPlayerPageReady(
+  page: Page,
+  options: { timeout?: number } = {},
+): Promise<void> {
+  await page.waitForLoadState("domcontentloaded", options);
+  await page.waitForFunction(isDocumentHydrated, null, options);
+}
+
+/** `page.goto` of a page that may show a player ({@link waitForPlayerPageReady}). */
+export async function openPlayerPage(
+  page: Page,
+  url: string,
+): Promise<Response | null> {
+  const response = await page.goto(url, { waitUntil: "domcontentloaded" });
+  await waitForPlayerPageReady(page);
+  return response;
+}
+
+/** `page.reload` of a page that may show a player ({@link waitForPlayerPageReady}). */
+export async function reloadPlayerPage(page: Page): Promise<void> {
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitForPlayerPageReady(page);
+}
+
+/** `page.goBack` to a page that may show a player ({@link waitForPlayerPageReady}). */
+export async function goBackToPlayerPage(page: Page): Promise<void> {
+  await page.goBack({ waitUntil: "domcontentloaded" });
+  await waitForPlayerPageReady(page);
+}
+
+/**
+ * `page.waitForURL` for a landing on a page that may show a player
+ * ({@link waitForPlayerPageReady}): a sign-in's return, a followed link.
+ */
+export async function landOnPlayerPage(
+  page: Page,
+  url: RegExp | ((url: URL) => boolean),
+  options: { timeout?: number } = {},
+): Promise<void> {
+  await page.waitForURL(url, { ...options, waitUntil: "domcontentloaded" });
+  await waitForPlayerPageReady(page, options);
+}
+
+/**
+ * `expect(page).toHaveURL(predicate)` on a page that may show a player
+ * ({@link waitForPlayerPageReady}), under the same `expect` timeout.
+ */
+export async function expectPlayerPageUrl(
+  page: Page,
+  matches: (url: URL) => boolean,
+): Promise<void> {
+  await expect
+    .poll(() => (matches(new URL(page.url())) ? "expected page" : page.url()))
+    .toBe("expected page");
+  await waitForPlayerPageReady(page);
 }
 
 /**

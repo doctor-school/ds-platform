@@ -1,4 +1,8 @@
-import { settleClientTurn, waitForClientReady } from "../lib/page-ready.js";
+import {
+  landOnPlayerPage,
+  settleClientTurn,
+  waitForClientReady,
+} from "../lib/page-ready.js";
 import {
   expect,
   type Locator,
@@ -149,7 +153,7 @@ async function expectLanding(
   path: string,
   title: string,
 ): Promise<void> {
-  await page.waitForURL((url) => url.pathname === path);
+  await landOnPlayerPage(page, (url) => url.pathname === path);
   await expect(
     page.getByRole("heading", { level: 1, name: title, exact: true }),
   ).toBeVisible();
@@ -476,7 +480,7 @@ Then(
   "the doctor lands in the room of the golden doctors' broadcast",
   async ({ page, host }) => {
     const room = `${eventPathOf(host, LIVE.slug)}/room`;
-    await page.waitForURL((url) => url.pathname === room);
+    await landOnPlayerPage(page, (url) => url.pathname === room);
     // The room names the broadcast and its exit leads back to
     // the event page — the room of THIS broadcast, not a fallback page.
     await expect(page.getByRole("main")).toContainText(LIVE.title);

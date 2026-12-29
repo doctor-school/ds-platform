@@ -4,7 +4,11 @@ import {
   provisionConfirmedAccount,
   signInPageThroughHost,
 } from "@ds/e2e/host-sign-in";
-import { settleClientTurn, waitForClientReady } from "@ds/e2e/page-ready";
+import {
+  landOnPlayerPage,
+  settleClientTurn,
+  waitForClientReady,
+} from "@ds/e2e/page-ready";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import {
   expect,
@@ -171,7 +175,8 @@ const stepBefore = (row: Locator) =>
 async function opensEventPage(page: Page, link: Locator, title: RegExp) {
   const href = (await link.getAttribute("href"))!;
   await link.click();
-  await page.waitForURL(
+  await landOnPlayerPage(
+    page,
     (url) => url.pathname === new URL(href, DOCTOR_URL).pathname,
   );
   await expect(

@@ -1,3 +1,8 @@
+import {
+  expectPlayerPageUrl,
+  goBackToPlayerPage,
+  openPlayerPage,
+} from "@ds/e2e/page-ready";
 import type { EventPartners } from "@ds/schemas";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
@@ -40,7 +45,7 @@ test.describe("032 the links from an event page to its partners over the real AP
     page,
   }) => {
     await provisionLoggedInDoctor(page);
-    await page.goto(EVENT);
+    await openPlayerPage(page, EVENT);
     const link = plate(page).getByRole("link", { name: PARTNER, exact: true });
 
     await link.click();
@@ -49,8 +54,8 @@ test.describe("032 the links from an event page to its partners over the real AP
       page.getByRole("heading", { level: 1, name: PARTNER, exact: true }),
     ).toBeVisible();
 
-    await page.goBack();
-    await expect(page).toHaveURL((url) => url.pathname === EVENT);
+    await goBackToPlayerPage(page);
+    await expectPlayerPageUrl(page, (url) => url.pathname === EVENT);
     await expect(link).toBeVisible();
     expect(await shadow(link), "no ring at rest").toBe("none");
     await link.focus();
@@ -76,7 +81,7 @@ test.describe("032 the links from an event page to its partners over the real AP
     }, `/v1/events/${TWO_PARTNERS}/partners`);
     expect(partners.length).toBeGreaterThan(1);
 
-    await page.goto(`/webinars/${TWO_PARTNERS}`);
+    await openPlayerPage(page, `/webinars/${TWO_PARTNERS}`);
     await expect(names(page)).toHaveText(
       partners.map(({ label }) => label).join(" · "),
     );
@@ -87,7 +92,7 @@ test.describe("032 the links from an event page to its partners over the real AP
     for (const href of hrefs)
       expect((await request.get(href)).status(), href).toBe(200);
 
-    await page.goto(HIDDEN_EVENT);
+    await openPlayerPage(page, HIDDEN_EVENT);
     await expect(names(page)).toHaveText(HIDDEN_NAME);
     await expect(plate(page).getByRole("link")).toHaveCount(0);
     expect(await page.content()).not.toContain("golden-partner-catalogue");
@@ -104,7 +109,7 @@ test.describe("032 the links from an event page to its partners over the real AP
           /golden-partner|event-partners|Партнёрский материал/,
         );
       }
-    await page.goto(EVENT);
+    await openPlayerPage(page, EVENT);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(plate(page)).toHaveCount(0);
   });
@@ -114,7 +119,7 @@ test.describe("032 the links from an event page to its partners over the real AP
   }) => {
     await provisionLoggedInDoctor(page);
     for (const view of VIEWS) {
-      await openIn(page, view, `/webinars/${TWO_PARTNERS}`);
+      await openIn(page, view, `/webinars/${TWO_PARTNERS}`, openPlayerPage);
       await expect(plate(page).getByRole("link")).toHaveCount(2);
       await expectFitsAndPassesAxe(page);
       // No golden event names a long partner; the layout is what is asked.

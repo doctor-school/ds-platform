@@ -1,3 +1,4 @@
+import { expectPlayerPageUrl } from "../lib/page-ready.js";
 import { golden } from "@ds/db/seed/golden";
 import {
   expect,
@@ -215,7 +216,7 @@ async function openPublicEvent({
   expect(redirectsBesidesSilentCheck(response), "no document redirect").toEqual(
     [],
   );
-  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expectPlayerPageUrl(page, (url) => url.pathname === path);
   await expect(
     page.getByRole("heading", {
       level: 1,
@@ -525,7 +526,8 @@ Then(
   async ({ page, host, world }) => {
     if (!world.publicEvent)
       throw new Error("004 hidden event was not selected");
-    await expect(page).toHaveURL(
+    await expectPlayerPageUrl(
+      page,
       (url) => url.pathname === `${host.eventsPath}/${world.publicEvent!.slug}`,
     );
     await expect(

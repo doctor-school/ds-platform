@@ -1,3 +1,4 @@
+import { openPlayerPage } from "@ds/e2e/page-ready";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import {
@@ -42,7 +43,7 @@ test("005 EARS-1: a signed-in doctor registers in one tap and finds the event in
   ).toBeVisible();
   await expect(eventCard).toHaveCount(0);
 
-  await page.goto(eventUrl);
+  await openPlayerPage(page, eventUrl);
   const oneTap = page.getByTestId("event-register-one-tap");
   await expect(oneTap).toBeVisible();
   const registered = page.getByText("Вы записаны", { exact: true });

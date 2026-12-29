@@ -1,3 +1,4 @@
+import { landOnPlayerPage, openPlayerPage } from "@ds/e2e/page-ready";
 import { expect, type Page, type Request } from "@playwright/test";
 import {
   After,
@@ -75,7 +76,7 @@ async function registerForRoom(page: Page, slug: string): Promise<void> {
     { waitUntil: "domcontentloaded" },
   );
   await submitRegisterAndVerify(page);
-  await page.waitForURL(new RegExp(`/webinars/${slug}(?:$|[?#])`));
+  await landOnPlayerPage(page, new RegExp(`/webinars/${slug}(?:$|[?#])`));
   // The REGISTERED state (#1871): «Вы записаны» on an upcoming event, the room-entry
   // CTA on a LIVE one — so the old «Вы записаны» text never matched a live room
   // (#3229, slot run). Keyed off the signup card's `data-cta-action` policy
@@ -175,8 +176,8 @@ function sendButton(page: Page) {
  * in-room scenario, never their subject (`room-display-name.spec.ts` pins it).
  */
 async function enterRoom(page: Page, slug: string): Promise<void> {
-  await page.goto(roomUrl(slug), { waitUntil: "load" });
-  await page.waitForURL(new RegExp(`/webinars/${slug}/room$`));
+  await openPlayerPage(page, roomUrl(slug));
+  await landOnPlayerPage(page, new RegExp(`/webinars/${slug}/room$`));
   await answerDisplayNamePrompt(page);
 }
 
@@ -493,13 +494,19 @@ Then(
     } else if (destination === "the 005 register front door") {
       // 403 → the 004/005 event page carrying `?from=room`, surfacing the access
       // guidance above the register front door.
-      await page.waitForURL(new RegExp(`/webinars/${world.slug}\\?from=room`));
+      await landOnPlayerPage(
+        page,
+        new RegExp(`/webinars/${world.slug}\\?from=room`),
+      );
       await expect(page.getByTestId("room-access-guidance")).toBeVisible();
       await expect(page.getByTestId("event-register-one-tap")).toBeVisible();
     } else {
       // 409 not-live → the truthful 004 lifecycle state on the event page, with NO
       // `?from=room` register banner.
-      await page.waitForURL(new RegExp(`/webinars/${world.slug}(?:$|[?#])`));
+      await landOnPlayerPage(
+        page,
+        new RegExp(`/webinars/${world.slug}(?:$|[?#])`),
+      );
       expect(page.url()).not.toContain("from=room");
     }
     await expectNoRoom(page);
@@ -528,7 +535,10 @@ Then(
     // EARS-7: the gate no longer issues the grant, so the room degrades to the
     // truthful 004 ended lifecycle state on the event page — «Эфир завершён» — and
     // NO room composition renders (it was not soft-walled over a dead player).
-    await page.waitForURL(new RegExp(`/webinars/${world.slug}(?:$|[?#])`));
+    await landOnPlayerPage(
+      page,
+      new RegExp(`/webinars/${world.slug}(?:$|[?#])`),
+    );
     await expect(
       page.getByText("Эфир завершён", { exact: false }).first(),
     ).toBeVisible();

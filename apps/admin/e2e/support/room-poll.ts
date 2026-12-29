@@ -14,6 +14,7 @@ import {
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
 import { signInPageThroughHost } from "@ds/e2e/host-sign-in";
+import { openPlayerPage } from "@ds/e2e/page-ready";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 
 /**
@@ -122,7 +123,7 @@ export async function enterRoom(
 
 /** A signed-in viewer registers for the live event at `event`. */
 export async function registerFor(viewer: Page, event: string): Promise<void> {
-  await viewer.goto(event);
+  await openPlayerPage(viewer, event);
   await viewer.getByTestId("event-register-one-tap").click();
   const card = viewer.getByTestId("event-signup-card");
   await expect(card).toHaveAttribute("data-cta-action", "enter-room");

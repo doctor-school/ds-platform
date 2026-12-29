@@ -1,3 +1,4 @@
+import { landOnPlayerPage } from "@ds/e2e/page-ready";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
@@ -115,7 +116,7 @@ test.describe("005 EARS-13 axe-core a11y scan of the portal webinar surfaces", (
       },
     );
     await submitRegisterAndVerify(page);
-    await page.waitForURL(new RegExp(`/webinars/${SEED}(?:$|[?#])`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SEED}(?:$|[?#])`));
     await expect(
       page.getByText("Вы записаны", { exact: false }).first(),
     ).toBeVisible();
@@ -153,7 +154,7 @@ test.describe("005 EARS-13 axe-core a11y scan of the portal webinar surfaces", (
       { waitUntil: "domcontentloaded" },
     );
     await submitRegisterAndVerify(page);
-    await page.waitForURL(new RegExp(`/webinars/${SEED}(?:$|[?#])`));
+    await landOnPlayerPage(page, new RegExp(`/webinars/${SEED}(?:$|[?#])`));
     await expect(
       page.getByText("Вы записаны", { exact: false }).first(),
     ).toBeVisible();

@@ -1,4 +1,8 @@
-import { waitForClientReady } from "../lib/page-ready.js";
+import {
+  landOnPlayerPage,
+  openPlayerPage,
+  waitForClientReady,
+} from "../lib/page-ready.js";
 import { randomUUID } from "node:crypto";
 
 import { golden } from "@ds/db/seed/golden";
@@ -124,8 +128,7 @@ async function pressSignInFrom(
   returnTo: string | null = null,
 ) {
   watchStorefrontEntries(page, base(id));
-  await page.goto(`${base(id)}${path}`, { waitUntil: "load" });
-  await settled(page);
+  await openPlayerPage(page, `${base(id)}${path}`);
   await page.getByTestId("shell-login").click();
   await onHostLoginForm(page, id, returnTo);
 }
@@ -221,10 +224,10 @@ async function expectBackSignedIn(
   path: string,
   account: OwnedCredentials,
 ) {
-  await page.waitForURL(
+  await landOnPlayerPage(
+    page,
     (url) => url.origin === origin(id) && url.pathname === path,
   );
-  await settled(page);
   await expect(page.getByTestId("shell-avatar")).toBeVisible();
   await expect(page.getByTestId("shell-login")).toHaveCount(0);
   const profile = await page.evaluate(async (expected) => {
@@ -541,8 +544,7 @@ for (const id of STOREFRONTS) {
       const account = await registeredAccount(browser, id);
       const event = LIVE_EVENT[id];
       watchStorefrontEntries(page, base(id));
-      await page.goto(`${base(id)}${event}`, { waitUntil: "load" });
-      await settled(page);
+      await openPlayerPage(page, `${base(id)}${event}`);
       await page.getByTestId("event-signup-cta").click();
       await page.waitForURL((url) => isSignInHostForm(url));
       await settled(page);

@@ -9,6 +9,7 @@ import {
   runLifecycleAction,
 } from "@ds/e2e/admin-events";
 import { signInPageThroughHost } from "@ds/e2e/host-sign-in";
+import { openPlayerPage } from "@ds/e2e/page-ready";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 
 const test = base.extend<{ ownedEvent: { id?: string } }>({
@@ -134,7 +135,7 @@ test("Staff publishes an event on both storefronts and ends its open room", asyn
       new URL(`/webinars/${slug}`, academyOrigin).href,
       doctorUrl,
     ]) {
-      await doctor.goto(url);
+      await openPlayerPage(doctor, url);
       await expect(doctor).toHaveURL(url);
       await expect(
         doctor.getByRole("heading", { name: title, exact: true }),
@@ -148,7 +149,7 @@ test("Staff publishes an event on both storefronts and ends its open room", asyn
         "The stage doctor could not sign in through the sign-in host",
       );
     }
-    await doctor.goto(doctorUrl);
+    await openPlayerPage(doctor, doctorUrl);
     await doctor.getByTestId("event-register-one-tap").click();
     await expect(
       doctor.getByText("Вы записаны", { exact: true }),

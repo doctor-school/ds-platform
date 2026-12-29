@@ -1,5 +1,5 @@
+import { landOnPlayerPage, waitForPlayerPageReady } from "@ds/e2e/page-ready";
 import { expect, type Page, type Response } from "@playwright/test";
-import { waitForClientReady } from "@ds/e2e/page-ready";
 import { reachFeedCard } from "@ds/e2e/feed-card";
 import { Given, Then, When } from "../support/fixtures";
 
@@ -148,7 +148,7 @@ When("the guest activates that listing card", async ({ page, world }) => {
 
 Then("the guest lands on that same event's page", async ({ page, world }) => {
   // EARS-8 → EARS-1: clicking the card navigates to the correct event page.
-  await page.waitForURL(new RegExp(`/webinars/${world.slug}(?:$|[?#])`));
+  await landOnPlayerPage(page, new RegExp(`/webinars/${world.slug}(?:$|[?#])`));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
@@ -291,7 +291,7 @@ async function expectEventTime(page: Page) {
     await response.text(),
   );
   expect(hero).toContain(time(moscow));
-  await waitForClientReady(page);
+  await waitForPlayerPageReady(page);
   const zone = event.format === "offline" ? moscow : "America/New_York";
   await expect(page.getByTestId("event-page-hero")).toContainText(time(zone));
 }

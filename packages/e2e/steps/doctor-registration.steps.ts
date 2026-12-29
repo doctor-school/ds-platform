@@ -22,7 +22,11 @@ import {
   submitOwnedRegistration,
   type OwnedCredentials,
 } from "../lib/owned-registration.js";
-import { waitForClientReady } from "../lib/page-ready.js";
+import {
+  landOnPlayerPage,
+  openPlayerPage,
+  waitForClientReady,
+} from "../lib/page-ready.js";
 import { signInHostApiPath } from "../lib/sign-in-host-api.js";
 import { Given, Then, When } from "./support/fixtures.js";
 
@@ -335,9 +339,7 @@ Given(
   "a guest on the doctor storefront in a browser with no session on either storefront",
   async ({ page }) => {
     await freshGuest(page);
-    await page.goto(`${base("doctor")}${eventPath("doctor")}`, {
-      waitUntil: "load",
-    });
+    await openPlayerPage(page, `${base("doctor")}${eventPath("doctor")}`);
     expect(await hasSession(page, "doctor"), "no doctor session").toBe(false);
     expect(await hasSession(page, "academy"), "no Academy session").toBe(false);
   },
@@ -422,11 +424,9 @@ When(
       false,
     );
     markDocuments(page);
-    const response = await page.goto(
+    const response = await openPlayerPage(
+      page,
       `${base("academy")}${eventPath("academy")}`,
-      {
-        waitUntil: "load",
-      },
     );
     expect(response?.status(), "the Academy page document").toBe(200);
   },
@@ -525,9 +525,7 @@ Given(
   "a guest doctor pressed «Участвовать» on «{}»",
   async ({ page }, title: string) => {
     await freshGuest(page);
-    await page.goto(`${base("doctor")}${eventPath("doctor")}`, {
-      waitUntil: "load",
-    });
+    await openPlayerPage(page, `${base("doctor")}${eventPath("doctor")}`);
     await expect(page.getByRole("main")).toContainText(title);
     journeyOf(page).eventTitle = title;
     markDocuments(page);
@@ -807,11 +805,11 @@ async function fillOwnedAccount(page: Page, password: string): Promise<void> {
 
 /** The doctor is on the эфир page of the doctor storefront and nothing rendered on the way. */
 async function expectLandedOnEvent(page: Page): Promise<void> {
-  await page.waitForURL(
+  await landOnPlayerPage(
+    page,
     (url) =>
       url.origin === origin("doctor") && url.pathname === eventPath("doctor"),
   );
-  await page.waitForLoadState("load");
   expect(await hasSession(page, "doctor"), "a doctor session").toBe(true);
   expect(await sessionStatus(page), "the session is live").toBe(200);
   // Every document between the code and the эфир only redirected.

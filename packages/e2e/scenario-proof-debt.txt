@@ -99,13 +99,24 @@
 003 | With the suppression toggle off, the seam is inert for every recipient
 003 | With the suppression toggle on, a synthetic-tagged send is dropped before the relay
 003 | With the suppression toggle on, an untagged send proceeds normally
+004 | A doctor finds a two-day event of another city in the feed and reads one and the same time everywhere | #4986
 004 | A guest opens a sponsor-distributed link and reads the full page without logging in
+004 | A hybrid event names the local time in its venue block | #2544
 004 | A live event routes toward the room
+004 | A second day without a group of its own opens the feed at the card of the event | #4986
+004 | A short event keeps its six hours after the start | #4986
 004 | A visitor finds a cancelled published event in its feed and calendar slot and reads its cancelled page | #4412
+004 | An event over several days is not among the past ones on its second day | #4986
+004 | An in-person event stands under the date of its city | #2547
+004 | An in-person event without a city shows Moscow time | #2547
+004 | An online event is labelled from Moscow time in the viewer's zone | #2547
 004 | The listing shows an empty-state when nothing is upcoming
 004 | The month read rejects an unknown timezone
+004 | The month shows an event over several days on each of its days | #4986
 004 | The page and card render to the vendored canvas at both breakpoints and themes
 004 | The page offers exactly one «Участвовать» CTA that enters registration
+004 | The range of days is written by the borders it crosses | #4986
+004 | The zone label counts from Moscow time at the start of the event | #2547
 004 | Times render in МСК regardless of the viewer's timezone
 004 | Webinar surfaces use Russian copy from the typed message catalogue
 005 | A doctor cannot read another doctor's registration state or the roster
@@ -118,6 +129,7 @@
 005 | Registering twice yields a single registration
 005 | Registration is not offered for ended or archived events
 005 | The .ics file carries one event with the start, the duration and the page link
+005 | The .ics file of a two-day in-person event is one entry that names the local time | #2541
 005 | The event page never shows the register CTA to an already-registered doctor
 005 | The public event page stays identical for guest and principal
 005 | The registered event page keeps offering add to calendar until the start
@@ -176,23 +188,34 @@
 007 | A caller who may not edit the event cannot change the option
 007 | A caller who may not edit the event cannot change the option [2]
 007 | A cancelled event takes no edit, no stream change, no room and no registration | #4412
+007 | A change of the reference book does not move a stored event | #2547
+007 | A change that keeps the start instant sends no letter | #2547
+007 | A city abroad is typed and its zone is chosen from the list | #2547
+007 | A city in another zone moves a published event and sends the letter | #2547
 007 | A copy carries the authored data and none of the per-occasion data | #4412
 007 | A copy that fails the create validation writes nothing | #4412
 007 | A draft cancelled before it was announced stays non-public and sends no letter | #4412
 007 | A legacy broadcast is born hidden and enters the shown archive by an explicit command
 007 | A legacy эфир is copied into a platform draft | #4412
 007 | A non-admin caller cannot author or transition an event
+007 | A settlement of a region with several zones takes one of them | #2547
+007 | A wrong start or end of an in-person event is refused at its field | #4986
 007 | Absolute admin times render in МСК regardless of the operator's timezone
 007 | Admin state is exactly what the portal surfaces reflect
+007 | An event over several days cannot become an online one | #4986
 007 | An event that existed before the default changed reads hidden
 007 | An event that existed before the option reads it as off
+007 | An in-person event is not saved with an incomplete city | #2547
+007 | An in-person event that never had a city can still be edited | #2547
 007 | An invalid lifecycle jump is refused server-side and never offered in the UI
+007 | An operator announces a two-day event in another city by its local time | #4986
 007 | An operator cancels a published event with a category and a public text, and its registrants get the cancellation letter | #4412
 007 | An operator copies a cancelled event as its replacement and the cancelled page points to it once it is published | #4412
 007 | An operator moves a published event to a new date in place and its registrants get the new date | #4412
 007 | An unknown stream provider is rejected at configuration time
 007 | Archiving is a manual operator action with no scheduler
 007 | Cancelling an event outside draft and published is refused with nothing changed | #4412
+007 | Moving the start keeps the length | #4986
 007 | One operator runs a webinar end to end, from creation to archive
 007 | Opening and closing the room are the live and ended transitions
 007 | Publish is refused unless the event is in draft

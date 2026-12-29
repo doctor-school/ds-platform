@@ -16,7 +16,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Given the golden upcoming broadcast is publicly readable
       When the visitor opens "/webinars"
       Then the public listing is server-rendered with heading "Расписание эфиров"
-      # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
+      # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
       And the golden upcoming card shows its title, school, specialties, speaker and Moscow date and time
       When the visitor activates the golden upcoming card
       Then the visitor lands on the golden event page showing its matching title
@@ -133,9 +133,9 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
     Scenario: The listing shows published upcoming events, nearest first
       Given several published events with future air dates and some past, draft, and archived events
       When a visitor opens the upcoming-broadcasts listing
-      # 004 EARS-7 includes currently airing events within its six-hour air window.
+      # 004 EARS-7 includes currently airing events; when they leave is 004 EARS-23.
       Then only published or live currently-airing or future events are listed, ordered nearest air date first
-      # Amended 2026-10-02 (#2537): online and hybrid events use the viewer zone; offline keeps МСК.
+      # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
       And each card shows its displayed date, time and zone, title, school/series, specialties, and speakers
       And past, draft, and archived events are absent
 
@@ -145,7 +145,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Given the portal serves the public webinar surfaces on its configured origin
       And the public event read endpoints require no authentication
       And the event read model is seeded with events in each lifecycle state
-      # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
+      # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
       And all times are presented in Europe/Moscow labeled МСК
 
     # --- Public event page (US-1, US-2, US-5) ---
@@ -200,7 +200,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Then labels, status badges, participation text, notices and calendar copy are rendered in Russian
       And that interface copy comes from the typed message catalogue without hardcoded component strings
 
-    # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
+    # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
     @EARS-12 @happy
     Scenario: Times render in МСК regardless of the viewer's timezone
       Given a viewer whose browser timezone is not Europe/Moscow
@@ -240,6 +240,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Then the server-rendered hero and signup show the independently expected Moscow date and time
       And after real hydration the hero and signup keep the independently expected Moscow date and time
 
+    # Amended 2026-12-29 (#2547): holds for an offline event that stores no city, which is what this scenario's event is.
     @EARS-12 @happy @public-event-timezones @004-offline-msk
     Scenario: An offline event keeps МСК for every viewer
       Given a real published golden offline event has a valid future start instant
@@ -249,6 +250,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       And after real hydration the hero and signup keep the independently expected Moscow date and time
       And the same offline event's real listing card keeps the independently expected Moscow date and time
 
+    # Amended 2026-12-29 (#2547): the label counts from Moscow time, so the online event reads "23:00 МСК−2" and the offline one stores no city; the step below keeps the live label until the code slice changes both.
     @EARS-12 @happy
     Scenario: A mixed week list groups each event under the day it shows
       Given an online event and an offline event, both starting at 01:00 МСК on 15 October
@@ -290,7 +292,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
     Scenario: The event page carries the complete decision set
       Given a published event with speakers, specialties, partners, and a program PDF
       When a visitor opens the event page
-      # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
+      # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
       # Amended 2026-12-22 (#4985): a guest never sees the partners. Read under 004 «Amendment — 2026-12-22».
       Then the page shows the title, school/series, start date and start time labeled МСК, description, speakers with credentials and target specialty chips, and names no partner to the guest
       And a downloadable program PDF link is present
@@ -348,3 +350,107 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Given two doctor-audience events whose start is inside the counter's window and has passed, one cancelled from published and one cancelled from draft
       When a visitor opens the doctor home
       Then the «событий за год» counter counts neither of them
+
+  Rule: Amendment 2026-12-29 (#2547, #4986) — an in-person event reads in the time of its city, and one over several days shows its range
+
+    @EARS-12 @EARS-22 @journey @happy
+    Scenario: A doctor finds a two-day event of another city in the feed and reads one and the same time everywhere
+      Given a published in-person event in Владивосток from 23 April 10:00 to 24 April 18:00 of the city's time
+      And a viewer whose browser timezone is Europe/Moscow
+      When the viewer opens the events feed
+      Then the event is one card under 23 April reading "23–24 апреля" and "10:00 МСК+7"
+      When the viewer opens the card
+      Then the page reads "23–24 апреля, 10:00 (МСК+7) · 2 дня" and names no minutes
+
+    @EARS-12 @rule @edge
+    Scenario Outline: The zone label counts from Moscow time at the start of the event
+      Given a published in-person event whose city lives by <zone> and that starts on <date>
+      When any viewer opens its page
+      Then the zone label reads "<label>"
+
+      Examples:
+        | zone               | date            | label    |
+        | Europe/Moscow      | 15 January 2027 | МСК      |
+        | Asia/Vladivostok   | 15 January 2027 | МСК+7    |
+        | Europe/Kaliningrad | 15 January 2027 | МСК−1    |
+        | Asia/Kolkata       | 15 January 2027 | МСК+2:30 |
+        | Europe/Berlin      | 15 January 2027 | МСК−2    |
+        | Europe/Berlin      | 15 July 2027    | МСК−1    |
+
+    @EARS-12 @rule @happy
+    Scenario: An online event is labelled from Moscow time in the viewer's zone
+      Given a published online event starting at 19:00 МСК
+      And a viewer whose browser timezone is Asia/Yekaterinburg
+      When the viewer opens its page
+      Then the server-rendered page reads "19:00 МСК"
+      And after hydration it reads "21:00 МСК+2" without a layout shift
+
+    @EARS-12 @rule @happy
+    Scenario: A hybrid event names the local time in its venue block
+      Given a published hybrid event in Екатеринбург starting at 19:00 МСК
+      And a viewer whose browser timezone is Europe/Moscow
+      When the viewer opens its page
+      Then the start reads "19:00 МСК"
+      And the venue block also names the start as "21:00 МСК+2"
+
+    @EARS-12 @rule @edge
+    Scenario: An in-person event without a city shows Moscow time
+      Given a published in-person event that stores no city and starts at 10:00 МСК
+      And a viewer whose browser timezone is Asia/Vladivostok
+      When the viewer opens its page and its card
+      Then both read "10:00 МСК"
+
+    @EARS-12 @rule @edge
+    Scenario: An in-person event stands under the date of its city
+      Given a published in-person event in Петропавловск-Камчатский at 08:00 on 1 May of the city's time
+      And that moment is 23:00 on 30 April in Moscow
+      When a viewer in Moscow opens the feed and the month views of April and May
+      Then the event stands under 1 May in the feed and on 1 May in the month of May
+      And the month of April neither shows nor counts it
+
+    @EARS-22 @rule @edge
+    Scenario Outline: The range of days is written by the borders it crosses
+      Given a published in-person event in Москва from <start> to <end>
+      When a viewer opens its page
+      Then the date reads "<range>" and the length reads "<length>"
+
+      Examples:
+        | start                  | end                    | range                            | length    |
+        | 2027-04-23 09:00       | 2027-04-24 18:00       | 23–24 апреля                     | 2 дня     |
+        | 2027-04-30 10:00       | 2027-05-02 16:00       | 30 апреля – 2 мая                | 3 дня     |
+        | 2026-12-30 10:00       | 2027-01-02 15:00       | 30 декабря 2026 – 2 января 2027  | 4 дня     |
+        | 2027-04-23 09:00       | 2027-04-25 00:00       | 23–24 апреля                     | 2 дня     |
+        | 2027-04-23 19:00       | 2027-04-24 00:30       | 23 апреля                        | 330 минут |
+
+    @EARS-23 @rule @happy
+    Scenario: An event over several days is not among the past ones on its second day
+      Given a published in-person event from yesterday 10:00 to tomorrow 17:00, which nobody has opened as live
+      And a doctor registered for it
+      When a visitor opens «Будущие» on either storefront
+      Then the event is one card under «Сегодня» and the count of the tab includes it
+      When the doctor opens «Мои события»
+      Then the event is in «Предстоящие»
+      When its planned end has passed
+      Then it is in neither list
+
+    @EARS-23 @rule @edge
+    Scenario: A short event keeps its six hours after the start
+      Given a published in-person event of 90 minutes that started five hours ago
+      When a visitor opens «Будущие» on either storefront
+      Then the event is listed
+
+    @EARS-24 @rule @happy
+    Scenario: The month shows an event over several days on each of its days
+      Given a published in-person event in Владивосток from 30 October 09:00 to 1 November 16:00 of the city's time
+      When a visitor opens the month view of October
+      Then the cell of 30 October shows "09:00" without a zone label and the cell of 31 October shows "2-й день"
+      And the agenda of 30 October shows "09:00 МСК+7"
+      When the visitor opens the month view of November
+      Then the cell of 1 November shows "3-й день"
+      And the month counts of October and of November each include the event once
+
+    @EARS-24 @rule @edge
+    Scenario: A second day without a group of its own opens the feed at the card of the event
+      Given a published in-person event on 23 and 24 April and no other event on 24 April
+      When a visitor follows the day 24 April from the month view into the feed
+      Then the feed opens at the group of 23 April, where the event's card stands

@@ -14,7 +14,7 @@ Feature: Webinar registration — a doctor registers, sees the registered state,
     And the auth foundation (feature 003) is available for login and signup
     And the public event page and «Участвовать» CTA (feature 004) are available
     And the event read model is seeded with events in each lifecycle state
-    # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
+    # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
     And all times are presented in Europe/Moscow labeled МСК
 
   # --- Logged-in one-tap registration (US-1, US-3) ---
@@ -35,7 +35,7 @@ Feature: Webinar registration — a doctor registers, sees the registered state,
 
     Examples:
       | state     | signpost                         |
-      # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
+      # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
       | published | start date and time (МСК)        |
       | live      | onward path toward the room      |
 
@@ -91,7 +91,7 @@ Feature: Webinar registration — a doctor registers, sees the registered state,
     Given a doctor registered for several upcoming events and some ended events
     When the doctor opens «мои события» (the Предстоящие tab)
     Then only the registered upcoming events are listed, ordered nearest first
-    # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
+    # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
     And each item shows date and time (МСК), title, school/series, and a link to its event page
     And ended, archived, and other doctors' registrations are absent
 
@@ -146,7 +146,7 @@ Feature: Webinar registration — a doctor registers, sees the registered state,
     Then no other doctor's registration data is returned
     And the registration command and per-user reads require authentication
 
-  # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
+  # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
   @EARS-11 @happy
   Scenario: «Мои события» times render in МСК regardless of the viewer's timezone
     Given a viewer whose browser timezone is not Europe/Moscow
@@ -183,6 +183,13 @@ Feature: Webinar registration — a doctor registers, sees the registered state,
     Then the file holds one VEVENT starting at 16:00 UTC and ending at 17:30 UTC
     And its summary is the event title and its URL and location are the event page URL
     And its UID is the same on every download
+
+  @EARS-14 @rule @edge
+  Scenario: The .ics file of a two-day in-person event is one entry that names the local time
+    Given an upcoming in-person event in Владивосток from 23 April 2027 10:00 to 24 April 2027 18:00 of the city's time
+    When the registered doctor downloads the .ics file
+    Then the file holds one VEVENT starting at 2027-04-23 00:00 UTC and ending at 2027-04-24 08:00 UTC
+    And its description names "23–24 апреля, 10:00 (МСК+7)" and the event page URL
 
   @EARS-14 @happy
   Scenario: The registered event page keeps offering add to calendar until the start

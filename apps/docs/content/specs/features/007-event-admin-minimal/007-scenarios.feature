@@ -235,6 +235,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
 
   # --- Cross-cutting: МСК copy (US-1, US-2, US-3) ---
 
+  # Amended 2026-12-29 (#2547): an in-person event with a city is shown in the time of that city; read under 007 «Amendment — 2026-12-29».
   @EARS-10 @happy
   Scenario: Absolute admin times render in МСК regardless of the operator's timezone
     Given an operator whose browser timezone is not Europe/Moscow
@@ -575,3 +576,104 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     Given a hidden platform event
     When an operator opens it
     Then its data is shown read-only with the reason and no form is offered
+
+  # --- 007 EARS-26…EARS-28 (#2547, #4986): the city, the zone and the days of an in-person event ---
+
+  @EARS-26 @EARS-27 @journey @happy
+  Scenario: An operator announces a two-day event in another city by its local time
+    Given a platform_admin operator on the create form with the format in person
+    When the operator finds "Владивосток" in the settlement book and chooses it
+    And enters the start 23 April 2027 10:00 and the end 24 April 2027 18:00
+    Then the form shows "По Москве: 23 апреля, 03:00", "2 дня" and the line of the site
+    When the operator saves and publishes the event
+    Then its start is stored as 23 April 2027 00:00 UTC and its length as 1920 minutes
+    And its public page reads "23–24 апреля, 10:00 (МСК+7) · 2 дня"
+    When the operator opens its card again
+    Then the form shows the same city, start and end
+
+  @EARS-26 @rule @happy
+  Scenario: A city abroad is typed and its zone is chosen from the list
+    Given a platform_admin operator on the create form with the format in person
+    When the operator types the city "Берлин", chooses the zone "Europe/Berlin" and enters a start and an end
+    Then the event stores that city and that zone and no settlement
+
+  @EARS-26 @rule @edge
+  Scenario: A settlement of a region with several zones takes one of them
+    Given a platform_admin operator who chose a settlement of Yakutia for an in-person event
+    Then the form offers the three zones of the region with the main one chosen
+    When a save carries a zone outside the region
+    Then it is refused at the zone and nothing is written
+
+  @EARS-26 @rule @failure
+  Scenario Outline: An in-person event is not saved with an incomplete city
+    Given a platform_admin operator
+    When the operator saves <change>
+    Then the save is refused with 400 at the <field> field and nothing is written
+
+    Examples:
+      | change                                                        | field |
+      | a new in-person event without a city                          | city  |
+      | an online event switched to in person without a city          | city  |
+      | an in-person event with its stored city removed               | city  |
+      | an in-person event with a typed city and no zone              | zone  |
+      | an in-person event with the zone "Mars/Olympus"               | zone  |
+
+  @EARS-26 @rule @edge
+  Scenario: An in-person event that never had a city can still be edited
+    Given a published in-person event that stores no city
+    When an operator changes its description and saves
+    Then the save is applied and the event still shows its time in МСК
+    And the form says that the time is shown as Moscow time until a city is chosen
+
+  @EARS-26 @rule @edge
+  Scenario: A change of the reference book does not move a stored event
+    Given an in-person event stored with a settlement, its name and its zone
+    When a later load of the book renames and retires that settlement
+    Then the event keeps the name and the zone it was stored with
+
+  @EARS-27 @rule @failure
+  Scenario Outline: A wrong start or end of an in-person event is refused at its field
+    Given a platform_admin operator editing an in-person event in Берлин
+    When the operator saves the start <start> and the end <end>
+    Then the save is refused with 400 at the <field> field and nothing is written
+
+    Examples:
+      | start            | end              | field |
+      | 2027-04-23 10:00 | 2027-04-23 10:00 | end   |
+      | 2027-04-23 10:00 | 2027-04-22 18:00 | end   |
+      | 2027-04-23 10:00 | 2027-05-07 10:01 | end   |
+      | 2027-03-28 02:30 | 2027-03-28 12:00 | start |
+
+  @EARS-27 @rule @edge
+  Scenario: Moving the start keeps the length
+    Given an in-person event from 23 April 10:00 to 24 April 18:00
+    When the operator moves the start to 14 May 10:00 in the form
+    Then the end reads 15 May 18:00
+
+  @EARS-27 @rule @failure
+  Scenario: An event over several days cannot become an online one
+    Given an in-person event of 32 hours
+    When an operator switches it to online and saves
+    Then the save is refused with 400 at the length field and nothing is written
+
+  @EARS-28 @rule @edge
+  Scenario: A city in another zone moves a published event and sends the letter
+    Given a published in-person event in Москва on 23 April 2027 at 10:00 with two active registrations
+    When an operator changes its city to Владивосток and leaves the hours
+    Then the form states that the registrants will get a letter about the new date
+    When the operator saves
+    Then the event starts seven hours earlier than before and still at 10:00 of its city
+    And one event.rescheduled audit row records both starts
+    And each registrant gets one letter with "23 апреля, 10:00 МСК" and "23 апреля, 10:00 МСК+7"
+
+  @EARS-28 @rule @edge
+  Scenario Outline: A change that keeps the start instant sends no letter
+    Given a published in-person event that stores no city and starts on 23 April 2027 at 10:00 МСК with an active registration
+    When an operator saves <change>
+    Then no event.rescheduled row is written and no letter is sent
+
+    Examples:
+      | change                                                      |
+      | the city Казань with the same hours                         |
+      | the city Самара with the start corrected to 11:00           |
+      | another end on the next day                                 |

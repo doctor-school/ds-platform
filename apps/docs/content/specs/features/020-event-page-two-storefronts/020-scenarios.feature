@@ -30,7 +30,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
     Scenario: A guest reads the whole event, participates, returns to the same page and enters the room on the doctor host
       Given a guest with no account opens «#d-event» on doctor.school at "/events/vedenie-osteoartrit?mode=online"
       Then the page renders server-side with no authentication required
-      # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02» and 020 «Amendment — 2026-10-02».
+      # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
       And the open part shows the title, the school kicker, the start date and time labelled «МСК», the duration, «О чём событие», the programme, the teaser, the specialty chips, the НМО badge and both speakers
       And each speaker name links to their expert page and the school kicker links to the school page
       And the right column holds the sticky sign-up card and no other card
@@ -129,7 +129,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
       When a doctor opens the event page at 1440
       Then the right column contains exactly one card and it is the sticky sign-up card
       And the «Ведёт» speaker card is in the left flow and scrolls away with the content
-      # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02» and 020 «Amendment — 2026-10-02».
+      # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
       And the conditions line above the CTA reads the format, the start time labelled «МСК», the duration, the НМО value and the cost in Pul
       And exactly one primary CTA exists in the DOM
       And no «купить», «оставить заявку» or «скачать» affordance exists in any state
@@ -214,7 +214,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
       And НМО appears only as a badge and as a conditions-line value, never as a heading
       # Amended 2026-11-10 (#2534): a zero cost renders no participation-cost row and no wording in its place; a positive cost reads «N Pul». Read under 020 «Amendment — 2026-11-10».
       And a zero cost reads «бесплатно для врача»
-      # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02» and 020 «Amendment — 2026-10-02».
+      # Amended 2026-10-02 (#2537) and 2026-12-29 (#2547): the zone, its label and the range of days follow the one rule, 004 EARS-12 read under 004 «Amendment — 2026-12-29».
       And every date and time renders in Europe/Moscow labelled «МСК»
       And no user-facing string is hardcoded outside the typed message catalog
 
@@ -314,6 +314,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
 
     # --- Amendment 2026-10-02 (#2537): event time in the viewer's timezone and add to calendar on the registered card ---
 
+    # Amended 2026-12-29 (#2547): the label counts from Moscow time — "21:00 МСК+2" — and the offline event of this scenario stores no city; the step below keeps the live label until the code slice changes both.
     @EARS-2 @EARS-19 @happy
     Scenario: An online event's open part and conditions line read in the viewer's zone, an offline event's in МСК
       Given an online event and an offline event, both starting at 19:00 МСК

@@ -191,6 +191,18 @@ This amendment adds one entry to the admin navigation of EARS-20 and EARS-38, wh
 
 - **EARS-20, EARS-38 navigation amended** (`realizes: US-8, US-16`) — THE SYSTEM SHALL show a principal holding only `event-registrar`, bound to an event or not, «Что умеет платформа» (051 EARS-1) as the last navigation entry after the entries of EARS-20, and SHALL serve it `/capabilities`. The entry is never a landing: a principal with no other entry keeps the refusal on the admin landing, with this one entry in the navigation.
 
+## Production amendment — the days and the time of the event's own city (2026-12-29, #2547 / #4986)
+
+This amendment overrides only the zone in which EARS-34 (as amended 2026-12-21) counts the attendance days and the way EARS-13 writes «{дата}»; everything else is unchanged, and the running-production baseline is retained below. An in-person event now has a zone of its own (007 EARS-26) and is shown in it (004 EARS-12). A morning event in Петропавловск-Камчатский begins on the previous evening in Moscow, so a roster counted in Moscow time would offer the wrong day.
+
+- **EARS-34 zone amended** (`realizes: US-16`) — THE SYSTEM SHALL count the attendance days of an in-person event other than the configured congress as calendar days in the zone of the event's city, and in Europe/Moscow when the event stores no city; for every other format they stay Moscow days. The rest of the rule stands: from the day of the start through the day of the last instant, so an event that crosses midnight has both days here even where 004 EARS-22 shows it as a one-day event, because a participant can be marked on either. WHEN a new city changes the days of an event that already has marks, THE SYSTEM SHALL treat a day it no longer has as a former day.
+- **EARS-13 «{дата}» amended** (`realizes: US-4`) — THE SYSTEM SHALL write «{дата}» of the confirmation email in the zone of the event's city with its label, as the range of days when the event is over several days (004 EARS-12, EARS-22). The rest of the approved copy is unchanged.
+- **What stays in Moscow time:** the sign-up window (EARS-28) and every other rule date of 044 and 046.
+
+| ID   | Test type                      | Proves                                                                                                                                                                                                                                                                                                      |
+| ---- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V-43 | Vitest e2e + unit — `apps/api` | An in-person event in Петропавловск-Камчатский at 08:00 of one day has that one day and not the Moscow day before it; the same event without a city has Moscow days; a mark set before the city was chosen stays as a former day; the confirmation email writes the range and the label (EARS-13, EARS-34). |
+
 ## Outcomes
 
 - A congress sign-up submitted on the congress site becomes, in one transaction, a Doctor.School account and a registration on the existing `registrations` table — the participant never registers a second time.

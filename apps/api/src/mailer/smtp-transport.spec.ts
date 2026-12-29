@@ -18,6 +18,7 @@ type Mode =
   | "accept"
   | "reject"
   | "rcpt-unknown"
+  | "pipelined-rcpt-close"
   | "rcpt-stall"
   | "drop-before-data"
   | "drop-after-eod"
@@ -65,7 +66,9 @@ async function smtpServer(mode: Mode) {
           continue;
         }
         commands.push(line.split(" ")[0]!);
-        if (line.startsWith("EHLO"))
+        if (mode === "pipelined-rcpt-close" && line.startsWith("EHLO"))
+          socket.write("250-local\r\n250 PIPELINING\r\n");
+        else if (line.startsWith("EHLO"))
           socket.write("250-local\r\n250 AUTH PLAIN\r\n");
         else if (line.startsWith("AUTH"))
           socket.write(
@@ -79,6 +82,10 @@ async function smtpServer(mode: Mode) {
           socket.write("550 rejected\r\n");
         else if (line.startsWith("RCPT") && mode === "rcpt-unknown")
           socket.write("550 5.1.1 doctor@example.com unknown\r\n");
+        else if (mode === "pipelined-rcpt-close" && line.startsWith("RCPT"))
+          continue;
+        else if (mode === "pipelined-rcpt-close" && line === "DATA")
+          socket.end("550 5.1.1 unknown recipient\r\n");
         else if (line.startsWith("RCPT") && mode === "rcpt-stall") continue;
         else if (line === "DATA") {
           data = true;
@@ -199,6 +206,24 @@ describe("owned SMTP deadline", () => {
       } finally {
         await server.close();
       }
+    }
+  });
+  it("EARS-45: a pipelined RCPT refusal stays permanent when the server closes without answering DATA", async () => {
+    const server = await smtpServer("pipelined-rcpt-close");
+    try {
+      const transport = createBoundedSmtpTransport({
+        host: "127.0.0.1",
+        port: server.port,
+        secure: false,
+      });
+      await expect(transport.sendMail(message)).rejects.toMatchObject({
+        outcome: "recipient-permanent",
+        code: "550 5.1.1",
+      });
+      expect(server.commands.slice(-2)).toEqual(["RCPT", "DATA"]);
+      expect(server.accepted()).toBe(0);
+    } finally {
+      await server.close();
     }
   });
   it("EARS-31: the effective deadline is the lesser of the channel deadline and the remaining budget", async () => {

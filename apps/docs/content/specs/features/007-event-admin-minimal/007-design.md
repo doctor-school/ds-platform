@@ -379,3 +379,11 @@ Feature 007 is live in production, so this is recorded as an amendment. It narro
 - `event_specialties` (ADR-0016 design §2.17) holds the specialties of an event of the audience `doctors`: one row per pair, `position`, `is_primary`, the retained-row lifecycle. No endpoint addresses one row: the event commands replace the whole ordered list under the event's row lock and version, writing only the rows that change.
 - `EventAdminDetail` carries `specialtyLinks: [{ specialtyId, name, isPrimary }]` in the editor's order beside `specialties`, the stored text. A text left on an event for doctors is kept, shown on no public page, and seen again only if the audience becomes `experts`.
 - A refusal is the 400 «invalid event payload» of the other field errors, with `issues[].params.reason`: `duplicate`, `primary`, `unknown`, `other`, `audience`.
+
+## Amendment — 2026-12-28 — the two authoring saves are conditional ([#1719](https://github.com/doctor-school/ds-platform/issues/1719), [#1720](https://github.com/doctor-school/ds-platform/issues/1720))
+
+Read with 007 requirements «Amendment — 2026-12-28» and EARS-25. Feature 007 is live in production, so this is recorded as an amendment.
+
+- `PATCH /v1/admin/events/:id` and `PUT /v1/admin/events/:id/stream` require `If-Match` under the contract of the lifecycle commands: 428 absent, 412 unusable or stale, the 409 of the state first. The write is a compare-and-set on `events.version`; a program PDF uploaded for a write that then fails is deleted.
+- `isEventEditable` and `isStreamConfigurable` (`packages/schemas/src/events/events.schema.ts`) are the one rule for both the server's 409 and the forms the admin offers.
+- `apps/admin/lib/use-event-card.ts`: each form keeps the version it was rendered from and takes a newer one only when it shows exactly the re-read event. The page records its own applied writes as steps from the version sent to the version written, so an own write moves an open edit forward and a foreign one between them stops it.

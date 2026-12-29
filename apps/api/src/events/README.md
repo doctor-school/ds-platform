@@ -204,8 +204,8 @@ replacement carries no field edits, so an absent payload is an empty patch, not 
 program PDF lands under a **fresh, event-scoped key** — the replacement never
 overwrites the superseded object in place, so the aggregate simply points at the
 new key. An edit to an **`hidden`** event is refused with a **409**
-(`EventNotEditableError`, `EVENT_EDITABLE_STATES` being the pre-hide
-complement of the single terminal state); an unknown id is a **404**; a malformed
+(`EventNotEditableError`; `isEventEditable` in `@ds/schemas` is the rule the
+admin form reads too); an unknown id is a **404**; a malformed
 field is a **400**, and on any refusal the aggregate is untouched.
 
 **The program PDF is a file link (ADR-0016 design §2.18, #4610).** `event_programme_files`
@@ -321,7 +321,7 @@ unknown provider. The write is an **idempotent upsert** — one `stream_config` 
 per event (`event_id` PK) — so a wrong reference is **correctable while
 `published`** by replacing the single row, **with no state reversal** (US-3).
 Configuring outside the pre-air window (`draft` / `published` only, design §2 —
-`STREAM_CONFIGURABLE_STATES`) is a **409** (`StreamNotConfigurableError`); the
+`isStreamConfigurable` in `@ds/schemas`) is a **409** (`StreamNotConfigurableError`); the
 config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
 
 - 049 EARS-7; it owes **no** `audit_ledger` row (that obligation attaches to the
@@ -417,10 +417,10 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   refusal (`from`/`to`); the controller maps it to a 409 state conflict.
 - **`EventNotEditableError`** (`events.service.ts`) — EARS-2: `UpdateEvent`
   called on a `hidden` event, outside the pre-hide edit window
-  (`EVENT_EDITABLE_STATES`); the controller maps it to a 409 state conflict.
+  (`isEventEditable`); the controller maps it to a 409 state conflict.
 - **`StreamNotConfigurableError`** (`events.service.ts`) — EARS-3: `ConfigureStream`
   called outside the `draft`/`published` pre-air window; the controller maps it to
-  a 409 state conflict. `STREAM_CONFIGURABLE_STATES` is the closed window set.
+  a 409 state conflict. `isStreamConfigurable` is the closed window.
 - **`EventsRepository`** (`events.repository.ts`) — the transactional insert
   (event + speakers land together or not at all), `updateEvent()` (the
   transactional field-patch + optional wholesale speaker-list replacement behind
@@ -467,23 +467,25 @@ Every admin route above that answers an `EventAdminDetail` — create, the detai
 read, `UpdateEvent`, `ConfigureStream` and all five state-changing commands —
 emits `ETag: W/"<version>"` off the `events.version` column, and the detail body
 carries the same `version`. The five **state-changing** commands (`publish`,
-`open`, `close`, `hide`, bare `transition`) REQUIRE that
+`open`, `close`, `hide`, bare `transition`) and the two **authoring saves**
+(`UpdateEvent`, `ConfigureStream`, 007 EARS-25) REQUIRE that
 validator back: `If-Match` absent or blank → **428** `PRECONDITION_REQUIRED`,
 unparseable (or `*`) → **412** `PRECONDITION_FAILED`, stale → **412** with
 «the event changed since it was read; reload and retry». Both the weak form
 `W/"7"` and a bare `7` are accepted. The check is a pre-read plus a compare-and-set
 clause on the same `UPDATE`, so two operators acting from the same rendered state
-cannot silently overwrite one another.
+cannot silently overwrite one another. Every answer carries the version its own
+transaction wrote, never a later one: the admin counts its own writes by it.
 
-Two boundaries are deliberate. A **domain 409** (`INVALID_TRANSITION`,
-`EVENT_NOT_PAST`) is decided BEFORE the version check — a request illegal at every
-version gets the reason it is illegal, not «reload and retry». And `UpdateEvent` /
-`ConfigureStream` BUMP the version (so a concurrent edit invalidates a validator an
-operator is holding) but do not themselves require `If-Match`; the lost-update
-window on the authoring writes stays open and is a tracked follow-on, not closed
-here — see the #1593 PR body for the recorded rationale. The admin
-UI supplies the validator through the Refine data provider's `meta.version`
-(`apps/admin/lib/lifecycle.ts` → `lifecycleCommandRequest`). The list read carries
+A **domain 409** (`INVALID_TRANSITION`, `EVENT_NOT_PAST`, a state that allows no
+edit or no stream config) is decided BEFORE the version check — a request illegal at
+every version gets the reason it is illegal, not «reload and retry». A programme PDF
+is uploaded after the pre-read; when the compare-and-set then misses, the uploaded
+object is deleted, and the stored file stays. The specialties of an event for doctors
+are written under the same compare-and-set, so a refused save leaves them too. The admin UI supplies the validator of
+the state the operator saw: the lifecycle bar the page's (`apps/admin/lib/lifecycle.ts`
+→ `lifecycleCommandRequest`), a form the one it was rendered from
+(`apps/admin/lib/use-event-card.ts`). The list read carries
 no `version` and emits no `ETag` — a validator belongs to one addressable resource.
 
 ## 020 — `EventPageView` and the participation CTA (#1764)

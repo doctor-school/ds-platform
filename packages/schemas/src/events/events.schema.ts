@@ -165,6 +165,40 @@ export function canTransition(
 }
 
 /**
+ * May the authored fields of an event be edited in `state` (007 EARS-2, 014
+ * EARS-23)? The API refuses the edit and the admin card offers no form from this
+ * one predicate.
+ *
+ * Origin-aware, because `hidden` means different things on the two machines. On
+ * `platform` it is terminal, as is `cancelled` (EARS-17), so editing is a
+ * pre-hide action. On `legacy` it is an ordinary working state: an эфир sits
+ * there between its creation and «Архивировать» and again after «Скрыть», so
+ * both of its states are editable.
+ */
+export function isEventEditable(
+  state: EventLifecycleState,
+  origin: EventOrigin,
+): boolean {
+  const editable: readonly EventLifecycleState[] =
+    origin === "legacy"
+      ? ["hidden", "in_archive"]
+      : ["draft", "published", "live", "ended"];
+  return editable.includes(state);
+}
+
+/**
+ * May the stream config be written in `state` (007 EARS-3)? Only before the
+ * broadcast: once the room is live the config is locked. A `legacy` event never
+ * has one (014 EARS-27).
+ */
+export function isStreamConfigurable(
+  state: EventLifecycleState,
+  origin: EventOrigin,
+): boolean {
+  return origin === "platform" && (state === "draft" || state === "published");
+}
+
+/**
  * The targets the generic `TransitionEvent` body accepts: the closed lifecycle
  * enum MINUS `cancelled` (007 EARS-17, #4427). Cancelling requires a reason
  * category, so it runs only through `CancelEvent`; a bare `{ to: "cancelled" }`

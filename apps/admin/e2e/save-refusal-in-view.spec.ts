@@ -159,7 +159,7 @@ test("#4718 a save refused over an empty picker alone puts the picker in view an
 });
 
 /**
- * #4753 — the refusal of a relationship dialog shows above the list, and the
+ * #4753 — the refusal of a row command shows above the list, and the
  * closed dialog hands the focus back to its trigger a task later. So the check
  * waits for the dialog to be gone and for that task before it looks.
  */
@@ -219,23 +219,20 @@ test("#4753 a save refused in a dialog of a long relationship list puts its reas
       await openExpertsTab(page);
       await expertNamesLoaded(page);
 
+      // #1978: a taken position keeps the dialog, its field in view and focused.
+      const position = page.getByTestId(`${editId}-position`);
       await saveTakenPosition();
-      await expectHeldAfterClose(page, editDialog, refusal);
-      if (viewport.width === 1280) {
-        await evidenceShot(page, "panel-refused", shotOf(refusal));
-      }
-
-      // The banner is still there: the next refusal brings it back all the same.
-      await saveTakenPosition();
-      await expectHeldAfterClose(page, editDialog, refusal);
+      await expect(position).toHaveAttribute("aria-invalid", "true");
+      await expectInViewAndFocused(position);
+      await page.getByTestId(`${editId}-submit`).click();
+      await expectInViewAndFocused(position);
 
       // Walking away gives the focus back to the button that opened the dialog.
-      await edit.click();
-      await expect(editDialog).toBeVisible();
       await page.keyboard.press("Escape");
       await expectHeldAfterClose(page, editDialog, edit);
 
-      // A row command shares the banner: the link was edited elsewhere.
+      // A row command closes its dialog and says the refusal in the banner above
+      // the list: the link was edited elsewhere.
       await retire.click();
       last = await adminWrite(page, {
         path: `/v1/admin/event-experts/${last.id}`,
@@ -243,6 +240,20 @@ test("#4753 a save refused in a dialog of a long relationship list puts its reas
         payload: { role: `Правка ${viewport.width}` },
         version: last.version,
       });
+      await page.getByTestId(`${retireId}-submit`).click();
+      await expectHeldAfterClose(page, retireDialog, refusal);
+      if (viewport.width === 1280) {
+        await evidenceShot(page, "panel-refused", shotOf(refusal));
+      }
+
+      // The banner is still there: the next refusal brings it back all the same.
+      await retire.click();
+      await adminWrite(page, {
+        path: `/v1/admin/event-experts/${last.id}`,
+        method: "PATCH",
+        payload: { role: `Правка ещё раз ${viewport.width}` },
+        version: last.version,
+      }).then((written) => (last = written));
       await page.getByTestId(`${retireId}-submit`).click();
       await expectHeldAfterClose(page, retireDialog, refusal);
     });

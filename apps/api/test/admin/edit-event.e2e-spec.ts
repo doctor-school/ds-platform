@@ -275,7 +275,10 @@ describe.skipIf(
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/admin/events/${id}`,
-      headers: admHeaders(cookie, edit.contentType),
+      headers: {
+        ...admHeaders(cookie, edit.contentType),
+        ...(await ifMatch(id)),
+      },
       payload: edit.body,
     });
     expect(res.statusCode).toBe(200);
@@ -328,7 +331,10 @@ describe.skipIf(
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/admin/events/${created.id as string}`,
-      headers: admHeaders(cookie, edit.contentType),
+      headers: {
+        ...admHeaders(cookie, edit.contentType),
+        ...(await ifMatch(created.id as string)),
+      },
       payload: edit.body,
     });
     expect(res.statusCode).toBe(200);
@@ -358,7 +364,10 @@ describe.skipIf(
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/admin/events/${id}`,
-      headers: admHeaders(cookie, replace.contentType),
+      headers: {
+        ...admHeaders(cookie, replace.contentType),
+        ...(await ifMatch(id)),
+      },
       payload: replace.body,
     });
     expect(res.statusCode).toBe(200);
@@ -406,7 +415,10 @@ describe.skipIf(
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/admin/events/${id}`,
-      headers: admHeaders(cookie, replace.contentType),
+      headers: {
+        ...admHeaders(cookie, replace.contentType),
+        ...(await ifMatch(id)),
+      },
       payload: replace.body,
     });
     expect(res.statusCode).toBe(200);
@@ -450,7 +462,10 @@ describe.skipIf(
       const res = await app.inject({
         method: "PATCH",
         url: `/v1/admin/events/${created.id as string}`,
-        headers: admHeaders(cookie, replace.contentType),
+        headers: {
+          ...admHeaders(cookie, replace.contentType),
+          ...(await ifMatch(created.id as string)),
+        },
         payload: replace.body,
       });
       expect(res.statusCode).toBe(200);
@@ -519,7 +534,10 @@ describe.skipIf(
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/admin/events/${id}`,
-      headers: admHeaders(cookie, replace.contentType),
+      headers: {
+        ...admHeaders(cookie, replace.contentType),
+        ...(await ifMatch(id)),
+      },
       payload: replace.body,
     });
     expect(res.statusCode).toBe(200);
@@ -562,7 +580,10 @@ describe.skipIf(
       const res = await app.inject({
         method: "PATCH",
         url: `/v1/admin/events/${id}`,
-        headers: admHeaders(cookie, edit.contentType),
+        headers: {
+          ...admHeaders(cookie, edit.contentType),
+          ...(await ifMatch(id)),
+        },
         payload: edit.body,
       });
       expect(res.statusCode).toBe(200);
@@ -620,7 +641,10 @@ describe.skipIf(
       const res = await app.inject({
         method: "PATCH",
         url: `/v1/admin/events/${id}`,
-        headers: admHeaders(cookie, edit.contentType),
+        headers: {
+          ...admHeaders(cookie, edit.contentType),
+          ...(await ifMatch(id)),
+        },
         payload: edit.body,
       });
       expect(res.statusCode).toBe(200);
@@ -679,7 +703,10 @@ describe.skipIf(
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/admin/events/${id}`,
-      headers: admHeaders(cookie, edit.contentType),
+      headers: {
+        ...admHeaders(cookie, edit.contentType),
+        ...(await ifMatch(id)),
+      },
       payload: edit.body,
     });
     expect(res.statusCode).toBe(409);
@@ -699,7 +726,10 @@ describe.skipIf(
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/admin/events/00000000-0000-4000-8000-000000000000",
-      headers: admHeaders(cookie, edit.contentType),
+      headers: {
+        ...admHeaders(cookie, edit.contentType),
+        ...(await ifMatch("00000000-0000-4000-8000-000000000000")),
+      },
       payload: edit.body,
     });
     expect(res.statusCode).toBe(404);
@@ -715,7 +745,10 @@ describe.skipIf(
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/admin/events/${id}`,
-      headers: admHeaders(cookie, bad.contentType),
+      headers: {
+        ...admHeaders(cookie, bad.contentType),
+        ...(await ifMatch(id)),
+      },
       payload: bad.body,
     });
     expect(res.statusCode).toBe(400);
@@ -740,7 +773,10 @@ describe.skipIf(
     const accepted = await app.inject({
       method: "PATCH",
       url: `/v1/admin/events/${id}`,
-      headers: admHeaders(cookie, good.contentType),
+      headers: {
+        ...admHeaders(cookie, good.contentType),
+        ...(await ifMatch(id)),
+      },
       payload: good.body,
     });
     expect(accepted.statusCode).toBe(200);
@@ -755,7 +791,10 @@ describe.skipIf(
       const res = await app.inject({
         method: "PATCH",
         url: `/v1/admin/events/${id}`,
-        headers: admHeaders(cookie, bad.contentType),
+        headers: {
+          ...admHeaders(cookie, bad.contentType),
+          ...(await ifMatch(id)),
+        },
         payload: bad.body,
       });
       expect(res.statusCode).toBe(400);

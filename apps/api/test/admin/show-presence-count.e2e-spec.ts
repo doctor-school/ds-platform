@@ -132,6 +132,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return body;
     }
 
+    /** The event's current `If-Match` (007 EARS-25). */
+    async function ifMatch(id: string): Promise<Record<string, string>> {
+      const { rows } = await pool.query<{ version: number }>(
+        "SELECT version FROM events WHERE id = $1",
+        [id],
+      );
+      return { "if-match": `W/"${rows[0]?.version ?? 1}"` };
+    }
+
     async function patch(
       sid: string,
       id: string,
@@ -142,6 +151,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         method: "PATCH",
         url: `/v1/admin/events/${id}`,
         headers: {
+          ...(await ifMatch(id)),
           ...device,
           ...authHeaders(sid),
           "content-type": mp.contentType,

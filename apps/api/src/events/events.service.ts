@@ -1,9 +1,11 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Event, NewEvent } from "@ds/db";
 import {
   type CancelEventRequest,
   canTransition,
+  isEventEditable,
+  isStreamConfigurable,
   type ConfigureStreamRequest,
   type CopyEventRequest,
   type CreateEventRequest,
@@ -63,6 +65,7 @@ import {
   type ProgramPdfUpload,
   type Tx,
 } from "./events.repository.js";
+import { EventClassificationError } from "./event-classification.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
 import { publicSpecialtyNames } from "./event-specialties.js";
@@ -283,20 +286,8 @@ export class EventVersionConflictError extends Error {
 }
 
 /**
- * The lifecycle states in which the stream config may be authored or corrected
- * (design §2 — the config is *authorable* in `draft` and *still correctable* in
- * `published`, i.e. the pre-air window). Once the room is live the broadcast is
- * on air and the config is locked; `ended`/`hidden` are terminal. Kept as a
- * closed set so the window can never silently widen.
- */
-export const STREAM_CONFIGURABLE_STATES: readonly EventLifecycleState[] = [
-  "draft",
-  "published",
-];
-
-/**
  * The EARS-3 refusal: `ConfigureStream` was called on an event outside the
- * configurable window ({@link STREAM_CONFIGURABLE_STATES}). HTTP-agnostic — the
+ * configurable window (`isStreamConfigurable`). HTTP-agnostic — the
  * controller maps it to a 409 state conflict — so the rule stays a pure domain
  * rule. `state` is the offending current state; no config is recorded.
  */
@@ -308,23 +299,8 @@ export class StreamNotConfigurableError extends Error {
 }
 
 /**
- * The lifecycle states in which an event's authored fields may be edited (EARS-2,
- * requirements Scope). Editing is a **pre-hide** action — `draft` / `published`
- * / `live` / `ended` are all editable (the operator corrects a detail without any
- * state reversal — there is no unpublish, EARS-7). A `hidden` event has left
- * every public surface and is terminal, so it is not editable. Kept as the
- * complement of the single terminal state so the window can never silently widen.
- */
-export const EVENT_EDITABLE_STATES: readonly EventLifecycleState[] = [
-  "draft",
-  "published",
-  "live",
-  "ended",
-];
-
-/**
  * The EARS-2 refusal: `UpdateEvent` was called on a `hidden` event, outside
- * the pre-hide edit window ({@link EVENT_EDITABLE_STATES}). HTTP-agnostic —
+ * the edit window (`isEventEditable`). HTTP-agnostic —
  * the controller maps it to a 409 state conflict — so the rule stays a pure
  * domain rule. `state` is the offending current state; the aggregate is untouched
  * and no program PDF is replaced.
@@ -461,6 +437,35 @@ function assertLegacyCommandOrigin(
   }
 }
 
+/** The refusals an event write raises itself; each rolled its transaction back. */
+function isDomainRefusal(err: unknown): boolean {
+  return (
+    err instanceof EventNotEditableError ||
+    err instanceof EventVersionConflictError ||
+    err instanceof EventNotCancelledError ||
+    err instanceof EventClassificationError
+  );
+}
+
+/** 007 EARS-2 / 014 EARS-23 — refuse an edit the event's state does not allow. */
+function assertEditable(event: Event): void {
+  const state = event.state as EventLifecycleState;
+  if (!isEventEditable(state, event.origin))
+    throw new EventNotEditableError(state);
+}
+
+/**
+ * 007 EARS-3 — refuse a stream config outside the pre-air window. The wrong
+ * machine is named first (014 EARS-27): on a `legacy` эфир the command does not
+ * exist at all.
+ */
+function assertStreamConfigurable(event: Event): void {
+  assertBroadcastCommandOrigin(event);
+  const state = event.state as EventLifecycleState;
+  if (!isStreamConfigurable(state, event.origin))
+    throw new StreamNotConfigurableError(state);
+}
+
 /**
  * #1593 — refuse a command whose `If-Match` names a version the aggregate has
  * already moved past. Run LAST among the guards, after the closed-set check, the
@@ -507,26 +512,6 @@ function offeredTransitions(
   return validTransitions(state, event.origin).filter(
     (to) => to !== "in_archive" || hasPublishedRecording,
   );
-}
-
-/**
- * 014 EARS-23 (#1741) — may this event's authored fields be edited right now?
- *
- * Origin-aware because `hidden` means different things on the two machines. On
- * `platform` it is TERMINAL — the event has left every public surface for good —
- * so 007 EARS-2's pre-hide window ({@link EVENT_EDITABLE_STATES}) excludes it.
- * On `legacy` it is an ordinary working state: an эфир sits there between
- * creation and «Архивировать», and again after «Скрыть», and correcting its
- * title or speakers in that window is exactly what the operator needs to do
- * before publishing it to the archive. Both legacy states are therefore
- * editable, which is also what makes «origin is rejected by every update path»
- * a testable claim rather than an untestable one behind a 409.
- */
-function isEditable(event: Event): boolean {
-  const state = event.state as EventLifecycleState;
-  return event.origin === "legacy"
-    ? state === "hidden" || state === "in_archive"
-    : EVENT_EDITABLE_STATES.includes(state);
 }
 
 /**
@@ -834,25 +819,63 @@ export class EventsService {
                 now?.version ?? -1,
               );
       }
-      if (programPdfKey) {
-        try {
-          await this.storage.delete(programPdfKey);
-        } catch (deleteErr) {
-          this.logger.warn(
-            `copied program-PDF delete failed after a refused copy — orphan object left in storage: key=${programPdfKey} sourceEventId=${sourceId} error=${
-              deleteErr instanceof Error ? deleteErr.message : String(deleteErr)
-            }`,
-          );
-        }
-      }
+      if (programPdfKey)
+        await this.deleteUnusedPdf(programPdfKey, "copy", sourceId, err);
       throw err;
     }
     return this.toDetail(aggregate);
   }
 
   /**
+   * Delete the PDF stored for a write that was then refused. Best-effort: a
+   * failure is warn-logged with the orphan key and never replaces the refusal.
+   *
+   * `cause` is the error the write failed with. Only a domain refusal proves that
+   * nothing was written: any other one may be a commit whose answer was lost, so
+   * the object goes only when no `files` row holds its key.
+   */
+  private async deleteUnusedPdf(
+    key: string,
+    write: "copy" | "edit",
+    eventId: string,
+    cause?: unknown,
+  ): Promise<void> {
+    try {
+      if (
+        cause !== undefined &&
+        !isDomainRefusal(cause) &&
+        (await this.repo.holdsFile(key))
+      )
+        return;
+      await this.storage.delete(key);
+    } catch (err) {
+      this.logger.warn(
+        `program-PDF delete failed after a refused ${write} — orphan object left in storage: key=${key} eventId=${eventId} error=${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+
+  /**
+   * 007 EARS-25 — a save whose compare-and-set matched no row: the event is gone
+   * (returns, the caller answers 404) or it moved after the caller's check. The
+   * refusal that now holds is raised, the state's own one first.
+   */
+  private async refuseMissedSave(
+    id: string,
+    expectedVersion: number,
+    assertState: (event: Event) => void,
+  ): Promise<void> {
+    const now = (await this.repo.findById(id))?.event;
+    if (!now) return;
+    assertState(now);
+    throw new EventVersionConflictError(expectedVersion, now.version);
+  }
+
+  /**
    * Upload a program PDF under a fresh, event-scoped key and describe the stored
-   * bytes. A new key per upload (title slug + a timestamp) means a replacement
+   * bytes. A new key per upload (title slug + a random id) means a replacement
    * (EARS-2) never overwrites the superseded object in place: the event points
    * at the new object only once the swap commits.
    */
@@ -860,7 +883,7 @@ export class EventsService {
     slug: string,
     pdf: UploadedPdf,
   ): Promise<ProgramPdfUpload> {
-    const key = `events/programs/${slug}/${Date.now()}-${safeName(pdf.filename)}`;
+    const key = `events/programs/${slug}/${randomUUID()}-${safeName(pdf.filename)}`;
     const stored = await this.storage.put({
       key,
       body: pdf.body,
@@ -897,7 +920,7 @@ export class EventsService {
    * to correct a detail — an edit is not a state reversal (the lifecycle `state`
    * is untouched here; it moves only through the guarded transition commands,
    * EARS-7). An edit to a `hidden` event is refused with
-   * {@link EventNotEditableError} ({@link EVENT_EDITABLE_STATES}) — the aggregate
+   * {@link EventNotEditableError} (`isEventEditable`) — the aggregate
    * is untouched and no PDF is replaced. Only the fields present in `input` are
    * overwritten (an omitted key leaves that field; `venue: null` explicitly
    * clears it). The МСК re-entry is re-folded into one canonical instant, the
@@ -914,11 +937,18 @@ export class EventsService {
    * to `actor` ({@link EventsRepository.updateEvent}); a `draft` or an unchanged
    * start records nothing.
    *
+   * **Version (EARS-25).** The edit is applied only to `expectedVersion` (its
+   * `If-Match`), else {@link EventVersionConflictError}; a state that does not
+   * allow the edit is named first. Both are checked before the upload and again
+   * by the compare-and-set of the write. A replacement PDF uploaded for a write
+   * that then fails is deleted.
+   *
    * @returns the updated `EventAdminDetail`, or `null` when the id does not exist.
    */
   async update(
     id: string,
     input: UpdateEventRequest,
+    expectedVersion: number,
     pdf?: UploadedPdf,
     actor: string | null = null,
   ): Promise<EventAdminDetail | null> {
@@ -929,10 +959,8 @@ export class EventsService {
     // the patch key set below, so no update path can reach the column: an
     // `origin` key on the body is dropped at the I/O boundary and never becomes
     // a patch field. The discriminator is set once at creation, full stop.
-    const state = current.event.state as EventLifecycleState;
-    if (!isEditable(current.event)) {
-      throw new EventNotEditableError(state);
-    }
+    assertEditable(current.event);
+    assertVersion(current.event, expectedVersion);
 
     const patch: Partial<
       Pick<
@@ -982,15 +1010,28 @@ export class EventsService {
       ? await this.storeProgramPdf(current.event.slug, pdf)
       : undefined;
 
-    const updated = await this.repo.updateEvent(
-      id,
-      patch,
-      actor,
-      programPdf,
-      input.specialtyLinks,
-    );
-    // The row existed a moment ago; a concurrent delete is the only null path.
-    if (!updated) return null;
+    let updated: Awaited<ReturnType<EventsRepository["updateEvent"]>>;
+    try {
+      updated = await this.repo.updateEvent(
+        id,
+        patch,
+        expectedVersion,
+        actor,
+        programPdf,
+        input.specialtyLinks,
+      );
+      if (!updated)
+        await this.refuseMissedSave(id, expectedVersion, assertEditable);
+    } catch (err) {
+      if (programPdf)
+        await this.deleteUnusedPdf(programPdf.storageKey, "edit", id, err);
+      throw err;
+    }
+    if (!updated) {
+      if (programPdf)
+        await this.deleteUnusedPdf(programPdf.storageKey, "edit", id);
+      return null;
+    }
 
     // 007 EARS-20 (#4430) — a committed reschedule sends its letter to the
     // registrants claimed in that transaction: after the commit above, off the
@@ -1074,30 +1115,35 @@ export class EventsService {
    * so correcting a wrong reference while `published` replaces the single row
    * with **no state reversal** (US-3). Configuring is refused
    * ({@link StreamNotConfigurableError}) outside the pre-air window (design §2,
-   * {@link STREAM_CONFIGURABLE_STATES}); the 006 room later instantiates the
+   * `isStreamConfigurable`); the 006 room later instantiates the
    * player from exactly this persisted config, switching on `provider` — never
-   * inferring it from the URL string.
+   * inferring it from the URL string. The write applies only to
+   * `expectedVersion` (its `If-Match`, EARS-25).
    *
    * @returns the updated `EventAdminDetail`, or `null` when the id does not exist.
    */
   async configureStream(
     id: string,
     input: ConfigureStreamRequest,
+    expectedVersion: number,
   ): Promise<EventAdminDetail | null> {
     const current = await this.repo.findById(id);
     if (!current) return null;
 
-    // 014 EARS-27 — a `legacy` эфир never acquires a stream config. Checked
-    // BEFORE the window check so the refusal names the real reason (the command
-    // does not exist on this machine), not «not configurable while hidden».
-    assertBroadcastCommandOrigin(current.event);
-    const state = current.event.state as EventLifecycleState;
-    if (!STREAM_CONFIGURABLE_STATES.includes(state)) {
-      throw new StreamNotConfigurableError(state);
-    }
+    assertStreamConfigurable(current.event);
+    assertVersion(current.event, expectedVersion);
 
-    const updated = await this.repo.upsertStreamConfig(id, input);
-    // The row existed a moment ago; a concurrent delete is the only null path.
+    const updated = await this.repo.upsertStreamConfig(
+      id,
+      input,
+      expectedVersion,
+    );
+    if (!updated)
+      await this.refuseMissedSave(
+        id,
+        expectedVersion,
+        assertStreamConfigurable,
+      );
     return updated ? this.toDetail(updated) : null;
   }
 

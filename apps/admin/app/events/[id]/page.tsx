@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Authenticated, useOne, useUpdate } from "@refinedev/core";
+import { Authenticated, useUpdate } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import {
   Alert,
@@ -16,16 +16,17 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  SaveRefusal,
 } from "@ds/design-system";
-import type { EventAdminDetail } from "@ds/schemas";
+import { isEventEditable, type EventAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { EventCancellationPanel } from "@/components/event-cancellation-panel";
 import { EventCopyAction } from "@/components/event-copy-action";
 import { EventExpertsPanel } from "@/components/event-experts-panel";
-import { EventForm } from "@/components/event-form";
+import { EventFacts } from "@/components/event-facts";
+import { EventForm, type EventFormValues } from "@/components/event-form";
 import { EventPollsPanel } from "@/components/event-polls-panel";
+import { EventSaveRefusalNote } from "@/components/event-save-refusal";
 import { StreamConfigForm } from "@/components/stream-config-form";
 import { LifecycleActions } from "@/components/lifecycle-actions";
 import { LifecycleGraph } from "@/components/lifecycle-graph";
@@ -34,13 +35,15 @@ import { EventProjectsPanel } from "@/components/event-projects-panel";
 import { EventDirectionsPanel } from "@/components/event-directions-panel";
 import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { StateBadge } from "@/components/state-badge";
-import {
-  type EventSpecialtyRefused,
-  eventSpecialtyRefusal,
-} from "@/lib/event-specialty-refusal";
+import { eventSpecialtyRefusal } from "@/lib/event-specialty-refusal";
 import { eventUpdateVars } from "@/lib/event-update-vars";
 import { formatMskDateTime } from "@/lib/msk";
 import { useAdminAccess } from "@/lib/use-admin-access";
+import {
+  useEventCard,
+  useEventSave,
+  type EventCard,
+} from "@/lib/use-event-card";
 import { useEventPolls } from "@/lib/use-event-polls";
 
 /**
@@ -65,26 +68,14 @@ export default function EventEditPage() {
   // intake / submissions links, the recordings tab and the legacy commands:
   // those surfaces belong to the platform administrator alone.
   const full = useAdminAccess()?.full === true;
-  const { result: detail, query } = useOne<EventAdminDetail>({
-    resource: "events",
-    id,
-  });
-  const { isLoading, refetch } = query;
-  const { mutate: update, mutation: updateMutation } = useUpdate();
-  const updating = updateMutation.isPending;
-  const [editError, setEditError] = useState<string | null>(null);
-  const [specialtyRefusal, setSpecialtyRefusal] =
-    useState<EventSpecialtyRefused | null>(null);
-  const [editOk, setEditOk] = useState(false);
-  // Bumped on each landed save so the form can re-baseline itself clean (#1593)
-  // — the mutation lives here, so success is this page's fact to report.
-  const [savedAt, setSavedAt] = useState(0);
+  const card = useEventCard(id);
+  const { detail, isLoading } = card;
+  const refetch = () => void card.reload();
   // 007 EARS-17/18 — `cancelled` is terminal: no edit, no stream change. The
-  // page offers neither form on it (the server would refuse both 409) and
-  // shows the cancellation read-only instead.
+  // page shows the cancellation, and no stream card at all.
   const cancelled = detail?.state === "cancelled";
   const [tab, setTab] = useState("main");
-  const polls = useEventPolls(id, detail, () => void refetch());
+  const polls = useEventPolls(id, detail, refetch);
 
   return (
     <Authenticated key="events-edit" redirectOnFail="/login">
@@ -217,7 +208,8 @@ export default function EventEditPage() {
                     <LifecycleGraph detail={detail} />
                     <LifecycleActions
                       detail={detail}
-                      refetch={() => refetch()}
+                      refetch={refetch}
+                      onApplied={card.wrote}
                       legacy={full}
                     />
                   </CardContent>
@@ -244,82 +236,12 @@ export default function EventEditPage() {
                     трансляцию» would put the platform machine's vocabulary on a
                     screen that runs the legacy one, which is exactly what
                     EARS-27 forbids. */}
-                {detail.origin === "legacy" || cancelled ? null : (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>{t("events.sections.stream")}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <StreamConfigForm
-                        detail={detail}
-                        onConfigured={() => refetch()}
-                      />
-                    </CardContent>
-                  </Card>
+                {detail.origin === "legacy" ? null : (
+                  <StreamConfigForm detail={detail} card={card} />
                 )}
 
-                {/* Aggregate edit + program-PDF replace (EARS-2) — not on a
-                    cancelled event (EARS-17: no edit on the terminal state). */}
-                {cancelled ? null : (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>{t("events.editTitle")}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      {editError ? (
-                        <SaveRefusal className="mb-4" data-testid="edit-error">
-                          {editError}
-                        </SaveRefusal>
-                      ) : null}
-                      {editOk ? (
-                        <Alert
-                          variant="success"
-                          className="mb-4"
-                          data-testid="edit-ok"
-                        >
-                          {t("events.toast.updated")}
-                        </Alert>
-                      ) : null}
-                      <EventForm
-                        detail={detail}
-                        submitLabel={t("common.save")}
-                        submitting={updating}
-                        savedAt={savedAt}
-                        specialtyRefusal={specialtyRefusal}
-                        onSubmit={(values) => {
-                          setEditError(null);
-                          setEditOk(false);
-                          // The body is projected by `eventUpdateVars`, which owns
-                          // the one branch that is a contract and not a rename: an
-                          // архивный эфир may legitimately have no «Школа / серия»,
-                          // and `UpdateEventRequest.school` is `.min(1).optional()`
-                          // — so the key is OMITTED rather than sent empty (014
-                          // EARS-24). `origin` is the server's fact, which is why
-                          // it comes from the detail and not from the form.
-                          const vars = eventUpdateVars(values, {
-                            legacy: detail.origin === "legacy",
-                          });
-                          update(
-                            { resource: "events", id, values: vars },
-                            {
-                              onSuccess: () => {
-                                setEditOk(true);
-                                setSavedAt(Date.now());
-                                refetch();
-                              },
-                              onError: (refused) => {
-                                setSpecialtyRefusal(
-                                  eventSpecialtyRefusal(refused),
-                                );
-                                setEditError(t("events.errors.updateFailed"));
-                              },
-                            },
-                          );
-                        }}
-                      />
-                    </CardContent>
-                  </Card>
-                )}
+                {/* Aggregate edit + program-PDF replace (EARS-2). */}
+                <EventEdit detail={detail} card={card} />
               </TabsContent>
 
               {/* «Записи» (014 EARS-1/EARS-2) — the recordings panel and the
@@ -333,10 +255,7 @@ export default function EventEditPage() {
                       <CardTitle>{t("recordings.title")}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <RecordingsPanel
-                        eventId={id}
-                        onEventChanged={() => refetch()}
-                      />
+                      <RecordingsPanel event={detail} card={card} />
                     </CardContent>
                   </Card>
                 </TabsContent>
@@ -418,7 +337,7 @@ export default function EventEditPage() {
                         eventId={id}
                         eventState={detail.state}
                         read={polls}
-                        onEventChanged={() => refetch()}
+                        onEventChanged={refetch}
                       />
                     </CardContent>
                   </Card>
@@ -429,5 +348,86 @@ export default function EventEditPage() {
         )}
       </AppShell>
     </Authenticated>
+  );
+}
+
+/**
+ * The aggregate edit of the card (EARS-2): the form, or the data read-only with
+ * the reason where the state allows no edit (EARS-25).
+ */
+function EventEdit({
+  detail,
+  card,
+}: {
+  detail: EventAdminDetail;
+  card: EventCard;
+}) {
+  const t = useTranslations();
+  const { mutateAsync: update, mutation } = useUpdate<EventAdminDetail>();
+  const [ok, setOk] = useState(false);
+  const save = useEventSave(card, detail, {
+    editable: isEventEditable(detail.state, detail.origin),
+    closed: "events.errors.saveClosed",
+    fallback: "events.errors.updateFailed",
+  });
+
+  // A new object per refusal, so the field is marked again after each one.
+  const specialtyRefusal = useMemo(
+    () => eventSpecialtyRefusal(save.error),
+    [save.error],
+  );
+
+  async function submit(values: EventFormValues, rendered: number) {
+    setOk(false);
+    const applied = await save.save(rendered, (version) =>
+      update({
+        resource: "events",
+        id: detail.id,
+        // The body is projected by `eventUpdateVars`, which owns the one branch
+        // that is a contract and not a rename: an архивный эфир may legitimately
+        // have no «Школа / серия», and `UpdateEventRequest.school` is
+        // `.min(1).optional()` — so the key is OMITTED rather than sent empty
+        // (014 EARS-24). `origin` is the server's fact, which is why it comes
+        // from the detail and not from the form.
+        values: eventUpdateVars(values, {
+          legacy: detail.origin === "legacy",
+          version,
+        }),
+      }),
+    );
+    if (applied !== null) setOk(applied);
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {t(save.open ? "events.editTitle" : "events.readOnly.title")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {save.open ? (
+          <>
+            <EventSaveRefusalNote save={save} testId="edit" className="mb-4" />
+            {ok ? (
+              <Alert variant="success" className="mb-4" data-testid="edit-ok">
+                {t("events.toast.updated")}
+              </Alert>
+            ) : null}
+            <EventForm
+              detail={detail}
+              submitLabel={t("common.save")}
+              submitting={mutation.isPending}
+              loaded={save.loaded}
+              specialtyRefusal={specialtyRefusal}
+              onEdited={save.setEdited}
+              onSubmit={(values, rendered) => void submit(values, rendered)}
+            />
+          </>
+        ) : (
+          <EventFacts detail={detail} />
+        )}
+      </CardContent>
+    </Card>
   );
 }

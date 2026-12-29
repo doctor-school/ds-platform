@@ -531,7 +531,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const patch = await app.inject({
         method: "PATCH",
         url: `/v1/admin/events/${id}`,
-        headers: { ...admin, "content-type": edit.contentType },
+        headers: {
+          ...admin,
+          ...(await ifMatch(id)),
+          "content-type": edit.contentType,
+        },
         payload: edit.body,
       });
       expect(patch.statusCode).toBe(409);
@@ -545,7 +549,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const stream = await app.inject({
         method: "PUT",
         url: `/v1/admin/events/${id}/stream`,
-        headers: { ...admin, "content-type": "application/json" },
+        headers: {
+          ...admin,
+          ...(await ifMatch(id)),
+          "content-type": "application/json",
+        },
         payload: { provider: "youtube", embedRef: "dQw4w9WgXcQ" },
       });
       expect(stream.statusCode).toBe(409);

@@ -160,11 +160,13 @@ class RecordingStorage implements ObjectStorage {
 function repoStub(current: EventAggregate, ops: string[]) {
   return {
     findById: vi.fn(() => Promise.resolve(current)),
+    holdsFile: vi.fn(() => Promise.resolve(false)),
     findKinds: vi.fn(() => Promise.resolve(new Map([[KIND.id, KIND]]))),
     updateEvent: vi.fn(
       (
         _id: string,
         _patch: unknown,
+        _expectedVersion: number,
         _actor: string | null,
         programPdf?: ProgramPdfUpload,
       ): Promise<EventAggregate> => {
@@ -256,9 +258,14 @@ describe("007 EARS-2 — program-PDF replacement (unit)", () => {
     const storage = new RecordingStorage();
     const repo = repoStub(aggregate(baseEvent(), OLD_PDF), storage.ops);
 
-    const detail = await service(storage, repo).update(ID, {}, replacementPdf);
+    const detail = await service(storage, repo).update(
+      ID,
+      {},
+      baseEvent().version,
+      replacementPdf,
+    );
 
-    const upload = repo.updateEvent.mock.calls[0]![3]!;
+    const upload = repo.updateEvent.mock.calls[0]![4]!;
     expect(upload).toEqual({
       storageKey: expect.stringContaining("program-v2.pdf"),
       mimeType: "application/pdf",
@@ -273,11 +280,13 @@ describe("007 EARS-2 — program-PDF replacement (unit)", () => {
     const storage = new RecordingStorage();
     const repo = repoStub(aggregate(baseEvent(), OLD_PDF), storage.ops);
 
-    const detail = await service(storage, repo).update(ID, {
-      title: "Обновлено",
-    });
+    const detail = await service(storage, repo).update(
+      ID,
+      { title: "Обновлено" },
+      baseEvent().version,
+    );
 
-    expect(repo.updateEvent.mock.calls[0]![3]).toBeUndefined();
+    expect(repo.updateEvent.mock.calls[0]![4]).toBeUndefined();
     expect(storage.ops).toEqual(["commit"]);
     expect(detail?.programPdfRef).toBe(OLD_KEY);
   });
@@ -414,6 +423,7 @@ describe("007 EARS-22 — CopyEvent program-PDF copy (unit; #4432)", () => {
   ) {
     return {
       findById: vi.fn(() => Promise.resolve(aggregate(baseEvent(), source))),
+      holdsFile: vi.fn(() => Promise.resolve(false)),
       findKinds: vi.fn(() => Promise.resolve(new Map([[KIND.id, KIND]]))),
       insertCopy: vi.fn((row: Event, programPdf: ProgramPdfUpload | null) => {
         storage.ops.push("insert");

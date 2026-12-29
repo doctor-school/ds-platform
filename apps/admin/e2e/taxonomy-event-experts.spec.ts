@@ -336,9 +336,11 @@ test.describe("012 EARS-7 — event↔expert links in the live admin", () => {
       .selectOption("speaker");
     await page.getByTestId("event-expert-add-position").fill("1");
     await page.getByTestId("event-expert-add-submit").click();
-    await expect(page.getByTestId("event-experts-command-error")).toContainText(
+    // #1978: the refusal is said in the dialog, which stays open.
+    await expect(page.getByTestId("event-expert-add-dialog")).toContainText(
       "Это место в списке спикеров уже занято",
     );
+    await page.getByRole("button", { name: "Отмена" }).click();
     await expect(
       page.getByTestId("event-experts-active").locator("section"),
     ).toHaveCount(1);
@@ -350,9 +352,10 @@ test.describe("012 EARS-7 — event↔expert links in the live admin", () => {
       .selectOption("speaker");
     await page.getByTestId("event-expert-add-position").fill("2");
     await page.getByTestId("event-expert-add-submit").click();
-    await expect(page.getByTestId("event-experts-command-error")).toContainText(
+    await expect(page.getByTestId("event-expert-add-error")).toContainText(
       "Этот эксперт уже привязан к мероприятию",
     );
+    await page.getByRole("button", { name: "Отмена" }).click();
 
     // Докладчик with NO caption: the caption is optional (EARS-31), and the
     // card shows the role with the caption labelled as not set.

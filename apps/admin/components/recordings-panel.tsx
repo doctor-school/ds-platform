@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useCustom, useCustomMutation, useUpdate } from "@refinedev/core";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -41,6 +41,8 @@ import {
 } from "@ds/design-system/form";
 import {
   type AttachRecordingRequest,
+  type EventAdminDetail,
+  isEventEditable,
   RECORDING_KINDS,
   RECORDING_STATUSES,
   type RecordingAdminDetail,
@@ -56,6 +58,7 @@ import {
   AdminDataList,
   type AdminDataListQueryState,
 } from "@/components/admin-data-list";
+import { EventSaveRefusalNote } from "@/components/event-save-refusal";
 import { RecordingSourceFieldSet } from "@/components/recording-source-fields";
 import {
   type RecordingExpectedByFields,
@@ -63,8 +66,14 @@ import {
   RecordingSourceFormSchema,
   type RecordingSourceFields,
 } from "@/lib/form-schemas";
+import { FORM_SYNC_RESET_OPTIONS } from "@/lib/event-form-fields";
 import { formatMskDateTime } from "@/lib/msk";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
+import {
+  useEventSave,
+  useRenderedVersion,
+  type EventCard,
+} from "@/lib/use-event-card";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { recordingsUrl, type UpdateEventVars } from "@/providers/data-provider";
 
@@ -91,12 +100,13 @@ import { recordingsUrl, type UpdateEventVars } from "@/providers/data-provider";
  * destroys anything.
  */
 export function RecordingsPanel({
-  eventId,
-  onEventChanged,
+  event,
+  card,
 }: {
-  eventId: string;
-  onEventChanged: () => void;
+  event: EventAdminDetail;
+  card: EventCard;
 }) {
+  const eventId = event.id;
   const t = useTranslations();
   /**
    * The 014 EARS-22 list query. `kind` rides beside the shared state rather than
@@ -130,6 +140,15 @@ export function RecordingsPanel({
      */
     queryOptions: { placeholderData: keepPreviousData },
   });
+  // The list repeats facts of the event (its state, the commands it allows), so
+  // it is read again whenever the card has a newer event (007 EARS-25).
+  const { refetch } = query;
+  const listedVersion = useRef(event.version);
+  useEffect(() => {
+    if (listedVersion.current === event.version) return;
+    listedVersion.current = event.version;
+    void refetch();
+  }, [event.version, refetch]);
   // An object, so a repeated refusal of the same kind is a new one (#4753).
   const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
@@ -146,7 +165,7 @@ export function RecordingsPanel({
     setRefusal(null);
     setNoticeKey(toastKey);
     void query.refetch();
-    onEventChanged();
+    void card.reload();
   }
 
   function fail(error: unknown, fallbackKey: string) {
@@ -318,12 +337,13 @@ export function RecordingsPanel({
       {list ? (
         <>
           <ExpectedByForm
-            eventId={eventId}
-            value={list.recordingExpectedBy}
+            event={event}
+            card={card}
             onSaved={() => announce("recordings.toast.expectedBySaved")}
-            onError={(error) =>
-              fail(error, "recordings.errors.expectedByFailed")
-            }
+            onRefused={() => {
+              setNoticeKey(null);
+              setRefusal(null);
+            }}
           />
 
           {/* The two named slots come from `slots` — the server's UNFILTERED
@@ -799,6 +819,34 @@ function SourceDialog({
   );
 }
 
+/** The readiness date where the event's state allows no edit (007 EARS-25). */
+function ExpectedByFact({ event }: { event: EventAdminDetail }) {
+  const t = useTranslations();
+  return (
+    <div
+      className="flex flex-col gap-1 text-sm"
+      data-testid="recording-expected-by-read-only"
+    >
+      <p className="text-muted-foreground">
+        {t("recordings.fields.expectedBy")}
+      </p>
+      <p className="font-bold">
+        {event.recordingExpectedBy
+          ? event.recordingExpectedBy.split("-").reverse().join(".")
+          : t("common.notSet")}
+      </p>
+      <p className="text-muted-foreground">
+        {t(`events.readOnly.${event.state}`)}
+      </p>
+    </div>
+  );
+}
+
+/** The readiness date as the event holds it → the form's one field. */
+function expectedByFields(event: EventAdminDetail): RecordingExpectedByFields {
+  return { expectedBy: event.recordingExpectedBy ?? "" };
+}
+
 /**
  * The event-level readiness date («запись ожидается к»), written through feature
  * 007's own `PATCH /v1/admin/events/:id` — it is a fact about the EVENT, not
@@ -808,15 +856,16 @@ function SourceDialog({
  * date-picker runtime for the admin, so the browser's own control is the picker.
  */
 function ExpectedByForm({
-  eventId,
-  value,
+  event,
+  card,
   onSaved,
-  onError,
+  onRefused,
 }: {
-  eventId: string;
-  value: string | null;
+  event: EventAdminDetail;
+  card: EventCard;
   onSaved: () => void;
-  onError: (error: unknown) => void;
+  /** The refusal is said here; the panel drops its own notice. */
+  onRefused: () => void;
 }) {
   const t = useTranslations();
   // A real react-hook-form context, not a bare `FormItem`: the DS `FormControl`
@@ -836,20 +885,37 @@ function ExpectedByForm({
       >,
       "recordings.validation",
     ),
-    defaultValues: { expectedBy: value ?? "" },
+    defaultValues: expectedByFields(event),
+    // The same server-follows rule as the event form (007 EARS-25).
+    values: expectedByFields(event),
+    resetOptions: FORM_SYNC_RESET_OPTIONS,
   });
-  const { mutate: update, mutation } = useUpdate();
+  const { mutateAsync: update, mutation } = useUpdate<EventAdminDetail>();
+  const edit = useEventSave(card, event, {
+    editable: isEventEditable(event.state, event.origin),
+    closed: "events.errors.saveClosed",
+    fallback: "recordings.errors.expectedByFailed",
+  });
+  const renderedVersion = useRenderedVersion(form, event, expectedByFields, {
+    loaded: edit.loaded,
+    onEdited: edit.setEdited,
+  });
 
-  function save(next: string | null) {
-    const vars: UpdateEventVars = { recordingExpectedBy: next };
-    update(
-      { resource: "events", id: eventId, values: vars },
-      { onSuccess: () => onSaved(), onError: (error) => onError(error) },
-    );
+  async function save(next: string | null) {
+    const applied = await edit.save(renderedVersion(), (version) => {
+      const vars: UpdateEventVars = { version, recordingExpectedBy: next };
+      return update({ resource: "events", id: event.id, values: vars });
+    });
+    if (applied === null) return;
+    if (applied) onSaved();
+    else onRefused();
   }
+
+  if (!edit.open) return <ExpectedByFact event={event} />;
 
   return (
     <div className="flex flex-col gap-2" data-testid="recording-expected-by">
+      <EventSaveRefusalNote save={edit} testId="recording-expected-by" />
       <Form {...form}>
         <FormField
           control={form.control}
@@ -882,7 +948,9 @@ function ExpectedByForm({
           // guard the API does, and a refused day has to STOP here rather than
           // travel to the server and come back as a generic failure banner.
           onClick={form.handleSubmit((values) => {
-            save(values.expectedBy.length === 0 ? null : values.expectedBy);
+            void save(
+              values.expectedBy.length === 0 ? null : values.expectedBy,
+            );
           })}
         >
           {t("recordings.action.saveExpectedBy")}
@@ -891,13 +959,15 @@ function ExpectedByForm({
           type="button"
           size="sm"
           variant="outline"
+          // A press during a save would send nothing (007 EARS-25).
+          disabled={mutation.isPending}
           data-testid="recording-expected-by-clear"
           onClick={() => {
             // Clearing is always legal — an empty box IS «no promise» — so it
             // must not stay blocked by a refusal the operator just erased.
             form.clearErrors("expectedBy");
-            form.setValue("expectedBy", "");
-            save(null);
+            form.setValue("expectedBy", "", { shouldDirty: true });
+            void save(null);
           }}
         >
           {t("recordings.action.clearExpectedBy")}

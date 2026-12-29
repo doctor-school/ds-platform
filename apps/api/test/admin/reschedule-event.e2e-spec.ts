@@ -162,6 +162,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return body;
     }
 
+    /** The event's current `If-Match` (007 EARS-25). */
+    async function ifMatch(id: string): Promise<Record<string, string>> {
+      const { rows } = await pool.query<{ version: number }>(
+        "SELECT version FROM events WHERE id = $1",
+        [id],
+      );
+      return { "if-match": `W/"${rows[0]?.version ?? 1}"` };
+    }
+
     async function patch(cookie: string, id: string, fields: object) {
       const mp = multipartBody({ payload: JSON.stringify(fields) });
       return app.inject({
@@ -170,6 +179,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         headers: {
           ...device,
           ...authHeaders(cookie),
+          ...(await ifMatch(id)),
           "content-type": mp.contentType,
         },
         payload: mp.body,

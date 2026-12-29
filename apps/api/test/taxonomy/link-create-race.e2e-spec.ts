@@ -248,6 +248,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       method: "POST" | "PATCH",
       url: string,
       payload: object,
+      headers: Record<string, string> = {},
     ): Promise<Response> {
       const form = new FormData();
       form.set("payload", JSON.stringify(payload));
@@ -259,6 +260,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           ...device,
           ...adminHeaders(adminSid),
           "content-type": encoded.headers.get("content-type")!,
+          ...headers,
         },
         payload: Buffer.from(await encoded.arrayBuffer()),
       });
@@ -311,7 +313,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           ),
         );
     const patchEvent = (id: string, payload: object) =>
-      eventForm("PATCH", `/v1/admin/events/${id}`, payload);
+      eventForm("PATCH", `/v1/admin/events/${id}`, payload, {
+        "if-match": 'W/"1"',
+      });
     const publishExpert = (id: string) =>
       post(`/v1/admin/experts/${id}/publish`, {}, { "if-match": 'W/"1"' });
     const patchSpeaker = (id: string, payload: object) =>
@@ -1482,7 +1486,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const [edited, copied] = await ordered(
         `SELECT 1 FROM events WHERE id = '${sourceId}' FOR UPDATE`,
         () =>
-          app.get(EventsRepository).updateEvent(sourceId, { title: "Позже" }),
+          app
+            .get(EventsRepository)
+            .updateEvent(sourceId, { title: "Позже" }, 1),
         copyEvent(sourceId, { asReplacement: true }, { "if-match": 'W/"1"' }),
       );
       expect(edited?.event.title).toBe("Позже");

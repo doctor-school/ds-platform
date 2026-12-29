@@ -70,9 +70,10 @@ import {
 //
 // `PATCH /v1/admin/events/:id` appears in 014-design §10 because 014 adds the
 // `recordingExpectedBy` FIELD to feature 007's multipart event edit — it is not
-// itself a mutating RECORDING endpoint, so the idempotency/ETag floor is not its
-// contract. It is swept here for the parts of EARS-17 that DO bind it: the admin
-// session requirement and the refusal shape.
+// itself a mutating RECORDING endpoint, so the idempotency floor is not its
+// contract, and its `If-Match` is 007 EARS-25's, proven in
+// `test/admin/optimistic-concurrency.e2e-spec.ts`. It is swept here for the parts
+// of EARS-17 that DO bind it: the admin session requirement and the refusal shape.
 //
 // THE ENVELOPE SPLIT (a real, recorded gap — DEBT.md, 2026-09-05). EARS-17
 // clause 5 asks every refusal to be an RFC 7807 document. That holds on the

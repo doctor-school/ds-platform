@@ -6,13 +6,23 @@ import {
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
 import multipart from "@fastify/multipart";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import type { EventLifecycleState } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { EventsRepository } from "../../src/events/events.repository.js";
+import { OBJECT_STORAGE, type ObjectStorage } from "../../src/storage/index.js";
 import { authHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -46,7 +56,10 @@ import { eventClassification } from "../setup/event-classification.js";
 //     beside their broadcast siblings rather than in the 014 lifecycle suite;
 //  3. the refusal is TOTAL — a refused command leaves the state, the version
 //     and the ledger untouched;
-//  4. a domain refusal is decided BEFORE the validator: a command that is
+//  4. the two authoring saves (`UpdateEvent`, `ConfigureStream`) carry the same
+//     precondition (007 EARS-25, #1719), and a refused save leaves no uploaded
+//     programme file behind;
+//  5. a domain refusal is decided BEFORE the validator: a command that is
 //     illegal at EVERY version answers with the reason it is illegal (409),
 //     never «reload and retry».
 //
@@ -57,6 +70,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
   () => {
     let app: NestFastifyApplication;
     let pool: pg.Pool;
+    let storage: ObjectStorage;
     const fake = new FakeIdpClient();
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -96,7 +110,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     }
 
     /** Build a multipart/form-data body from string fields. */
-    function multipartBody(fields: Record<string, string>): {
+    function multipartBody(
+      fields: Record<string, string>,
+      programPdf?: Buffer,
+    ): {
       body: Buffer;
       contentType: string;
     } {
@@ -107,6 +124,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           Buffer.from(
             `--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`,
           ),
+        );
+      }
+      if (programPdf) {
+        chunks.push(
+          Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="programPdf"; filename="program.pdf"\r\nContent-Type: application/pdf\r\n\r\n`,
+          ),
+          programPdf,
+          Buffer.from("\r\n"),
         );
       }
       chunks.push(Buffer.from(`--${boundary}--\r\n`));
@@ -386,9 +412,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.init();
       await app.getHttpAdapter().getInstance().ready();
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
+      storage = app.get<ObjectStorage>(OBJECT_STORAGE);
     });
 
     afterEach(async () => {
+      vi.restoreAllMocks();
       for (const id of createdEventIds.splice(0))
         await deleteEventFixture(pool, id);
       for (const email of createdEmails.splice(0))
@@ -412,35 +440,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(read.etag).toBe('W/"1"');
       expect(read.body.version).toBe(1);
       expect(await persistedVersion(created.id)).toBe(1);
-    });
-
-    it("EARS-4: the authoring PATCH bumps the version, so a validator held from before the edit is stale even though the state never moved", async () => {
-      const cookie = await adminSession(uniqueEmail("admin"));
-      const { id } = await createDraft(cookie);
-
-      const edit = multipartBody({
-        payload: JSON.stringify({
-          ...eventPayload(FUTURE(), "Актуальная терапия ХСН — обновлено"),
-          durationMin: 120,
-        }),
-      });
-      const patched = await app.inject({
-        method: "PATCH",
-        url: `/v1/admin/events/${id}`,
-        headers: {
-          ...device,
-          ...authHeaders(cookie),
-          "content-type": edit.contentType,
-        },
-        payload: edit.body,
-      });
-      expect(patched.statusCode).toBe(200);
-      // The authoring write is deliberately NOT itself conditional (#1593
-      // scopes the precondition to the six lifecycle commands) — but it MUST
-      // move the validator, or a stale lifecycle command would slip through.
-      expect((patched.json() as { version: number }).version).toBe(2);
-      expect(patched.headers.etag).toBe('W/"2"');
-      expect(await persistedVersion(id)).toBe(2);
     });
 
     it.each(COMMANDS.map((c) => [c.name, c] as const))(
@@ -660,6 +659,266 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       expect(res.statusCode).toBe(401);
       expect(await persistedState(id)).toBe("draft");
+    });
+
+    // ── 007 EARS-25 (#1719): the two authoring saves ─────────────────────────
+
+    /** Everything a refused save must leave as it was. */
+    async function savedFacts(id: string) {
+      const { rows } = await pool.query(
+        `SELECT e.version, e.state, e.title, e.description,
+                s.provider, s.embed_ref AS "embedRef",
+                (SELECT f.storage_key FROM event_programme_files l
+                   JOIN files f ON f.id = l.file_id
+                  WHERE l.event_id = e.id ORDER BY l.position LIMIT 1) AS "pdf"
+           FROM events e LEFT JOIN stream_config s ON s.event_id = e.id
+          WHERE e.id = $1`,
+        [id],
+      );
+      return rows[0] as Record<string, unknown> & { pdf: string | null };
+    }
+
+    async function patchEvent(
+      cookie: string,
+      id: string,
+      ifMatch: string | null,
+      fields: Record<string, unknown>,
+      programPdf?: Buffer,
+    ) {
+      const edit = multipartBody(
+        { payload: JSON.stringify(fields) },
+        programPdf,
+      );
+      return app.inject({
+        method: "PATCH",
+        url: `/v1/admin/events/${id}`,
+        headers: {
+          ...device,
+          ...authHeaders(cookie),
+          "content-type": edit.contentType,
+          ...(ifMatch === null ? {} : { "if-match": ifMatch }),
+        },
+        payload: edit.body,
+      });
+    }
+
+    async function putStream(
+      cookie: string,
+      id: string,
+      ifMatch: string | null,
+      embedRef = "dQw4w9WgXcQ",
+    ) {
+      return app.inject({
+        method: "PUT",
+        url: `/v1/admin/events/${id}/stream`,
+        headers: {
+          ...device,
+          ...authHeaders(cookie),
+          "content-type": "application/json",
+          ...(ifMatch === null ? {} : { "if-match": ifMatch }),
+        },
+        payload: { provider: "youtube", embedRef },
+      });
+    }
+
+    const SAVES = [
+      [
+        "UpdateEvent",
+        (cookie: string, id: string, ifMatch: string | null) =>
+          patchEvent(cookie, id, ifMatch, { title: "Моё название" }),
+      ],
+      ["ConfigureStream", putStream],
+    ] as const;
+
+    const pdf = (text: string) => Buffer.from(`%PDF-1.4\n${text}\n%%EOF`);
+
+    /** The keys uploaded from here on; `during` runs inside each upload. */
+    function recordUploads(during?: () => Promise<void>): string[] {
+      const keys: string[] = [];
+      const put = storage.put.bind(storage);
+      vi.spyOn(storage, "put").mockImplementation(async (input) => {
+        const stored = await put(input);
+        keys.push(stored.key);
+        await during?.();
+        return stored;
+      });
+      return keys;
+    }
+
+    it.each(SAVES)(
+      "007 EARS-25: %s with the current If-Match is applied and answers with the next validator",
+      async (_name, save) => {
+        const cookie = await adminSession(uniqueEmail("admin"));
+        const { id, etag } = await createDraft(cookie);
+
+        const res = await save(cookie, id, etag!);
+        expect(res.statusCode).toBe(200);
+        expect((res.json() as { version: number }).version).toBe(2);
+        expect(res.headers.etag).toBe('W/"2"');
+        expect(await persistedVersion(id)).toBe(2);
+      },
+    );
+
+    it.each(SAVES)(
+      "007 EARS-25: %s without an If-Match is 428, with an unusable or stale one 412, and nothing is written",
+      async (_name, save) => {
+        const cookie = await adminSession(uniqueEmail("admin"));
+        const { id, etag } = await createDraft(cookie);
+        await concurrentWrite(id);
+        const before = await savedFacts(id);
+
+        for (const [ifMatch, status, code] of [
+          [null, 428, "PRECONDITION_REQUIRED"],
+          ["", 428, "PRECONDITION_REQUIRED"],
+          ["*", 412, "PRECONDITION_FAILED"],
+          [etag!, 412, "PRECONDITION_FAILED"],
+        ] as const) {
+          const res = await save(cookie, id, ifMatch);
+          expect(res.statusCode, `If-Match: ${ifMatch}`).toBe(status);
+          expect((res.json() as { code: string }).code).toBe(code);
+        }
+        expect(await savedFacts(id)).toEqual(before);
+      },
+    );
+
+    it.each(SAVES)(
+      "007 EARS-25: %s on an event that no longer allows the edit answers the 409 of its state, also with a stale If-Match",
+      async (_name, save) => {
+        const cookie = await adminSession(uniqueEmail("admin"));
+        const { id, etag } = await createDraft(cookie);
+        await forceState(id, "hidden");
+        await concurrentWrite(id);
+        const before = await savedFacts(id);
+
+        const res = await save(cookie, id, etag!);
+        expect(res.statusCode).toBe(409);
+        expect((res.json() as { state: string }).state).toBe("hidden");
+        expect(await savedFacts(id)).toEqual(before);
+      },
+    );
+
+    it.each(SAVES)(
+      "007 EARS-25: %s of an unknown event is 404",
+      async (_name, save) => {
+        const cookie = await adminSession(uniqueEmail("admin"));
+        const res = await save(
+          cookie,
+          "00000000-0000-4000-8000-000000000000",
+          'W/"1"',
+        );
+        expect(res.statusCode).toBe(404);
+      },
+    );
+
+    it("007 EARS-25: of two concurrent saves from one version exactly one is applied, whichever routes they take", async () => {
+      const cookie = await adminSession(uniqueEmail("admin"));
+      for (const pair of [
+        [SAVES[0][1], SAVES[0][1]],
+        [SAVES[1][1], SAVES[1][1]],
+        [SAVES[0][1], SAVES[1][1]],
+      ]) {
+        const { id, etag } = await createDraft(cookie);
+        const answers = await Promise.all(
+          pair.map((save) => save(cookie, id, etag!)),
+        );
+        expect(answers.map((a) => a.statusCode).sort()).toEqual([200, 412]);
+        const applied = answers.find((a) => a.statusCode === 200)!;
+        expect((applied.json() as { version: number }).version).toBe(2);
+        expect(await persistedVersion(id)).toBe(2);
+      }
+    });
+
+    it("007 EARS-25: a save refused before its upload stores no programme file", async () => {
+      const cookie = await adminSession(uniqueEmail("admin"));
+      const { id, etag } = await createDraft(cookie);
+      const first = await patchEvent(cookie, id, etag!, {}, pdf("stored"));
+      expect(first.statusCode).toBe(200);
+      const before = await savedFacts(id);
+      const uploads = recordUploads();
+
+      const res = await patchEvent(cookie, id, etag!, {}, pdf("refused"));
+      expect(res.statusCode).toBe(412);
+      expect(uploads).toEqual([]);
+      expect(await savedFacts(id)).toEqual(before);
+      expect(await storage.getBytes(before.pdf!)).toEqual(pdf("stored"));
+    });
+
+    it.each([
+      ["another save", 412, async (id: string) => concurrentWrite(id)],
+      [
+        "hiding the event",
+        409,
+        async (id: string) => {
+          await forceState(id, "hidden");
+          await concurrentWrite(id);
+        },
+      ],
+    ] as const)(
+      "007 EARS-25: when %s lands during the upload, the refused save removes the uploaded file and keeps the stored one",
+      async (_name, status, change) => {
+        const cookie = await adminSession(uniqueEmail("admin"));
+        const { id, etag } = await createDraft(cookie);
+        const first = await patchEvent(cookie, id, etag!, {}, pdf("stored"));
+        expect(first.statusCode).toBe(200);
+        const { pdf: storedKey } = await savedFacts(id);
+        const uploads = recordUploads(() => change(id));
+
+        const res = await patchEvent(
+          cookie,
+          id,
+          first.headers.etag as string,
+          { title: "Моё название" },
+          pdf("refused"),
+        );
+        expect(res.statusCode).toBe(status);
+        expect(uploads).toHaveLength(1);
+        expect(await storage.exists(uploads[0]!)).toBe(false);
+        const after = await savedFacts(id);
+        expect(after.pdf).toBe(storedKey);
+        expect(after.title).not.toBe("Моё название");
+        expect(await storage.getBytes(storedKey!)).toEqual(pdf("stored"));
+      },
+    );
+
+    it.each([
+      ["the commit whose answer was lost keeps the saved file", true],
+      ["a failed write removes the uploaded file", false],
+    ] as const)(
+      "007 EARS-25: on an unexpected error of the write, %s",
+      async (_name, committed) => {
+        const cookie = await adminSession(uniqueEmail("admin"));
+        const { id, etag } = await createDraft(cookie);
+        const uploads = recordUploads();
+        const repo = app.get(EventsRepository);
+        const write = repo.updateEvent.bind(repo);
+        vi.spyOn(repo, "updateEvent").mockImplementation(async (...args) => {
+          if (committed) await write(...args);
+          throw new Error("connection terminated");
+        });
+
+        const res = await patchEvent(cookie, id, etag!, {}, pdf("sent"));
+        expect(res.statusCode).toBe(500);
+        expect(uploads).toHaveLength(1);
+        expect(await storage.exists(uploads[0]!)).toBe(committed);
+        expect((await savedFacts(id)).pdf).toBe(committed ? uploads[0] : null);
+      },
+    );
+
+    it("007 EARS-25: two concurrent saves with files of one name keep the applied one's file only", async () => {
+      const cookie = await adminSession(uniqueEmail("admin"));
+      const { id, etag } = await createDraft(cookie);
+      vi.spyOn(Date, "now").mockReturnValue(Date.now());
+      const uploads = recordUploads();
+      const files = [pdf("one"), pdf("two")];
+      const answers = await Promise.all(
+        files.map((file) => patchEvent(cookie, id, etag!, {}, file)),
+      );
+      expect(answers.map((a) => a.statusCode).sort()).toEqual([200, 412]);
+      const winner = answers.findIndex((a) => a.statusCode === 200);
+      const { pdf: storedKey } = await savedFacts(id);
+      expect(await storage.getBytes(storedKey!)).toEqual(files[winner]);
+      for (const key of uploads.filter((k) => k !== storedKey))
+        expect(await storage.exists(key)).toBe(false);
     });
   },
 );

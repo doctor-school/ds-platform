@@ -549,6 +549,16 @@ export class EventsRepository {
       );
   }
 
+  /** Is this stored object recorded as a file, i.e. did its write commit? */
+  async holdsFile(storageKey: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: files.id })
+      .from(files)
+      .where(eq(files.storageKey, storageKey))
+      .limit(1);
+    return row !== undefined;
+  }
+
   /** 014 EARS-12 — the applied Academy facets as `events` predicates. */
   private facetWhere(facets: AcademyEventFacets): SQL[] {
     return academyFacetClauses(this.db, facets);
@@ -896,8 +906,9 @@ export class EventsRepository {
    * are `event_experts` links authored through the shared relationship command
    * (EARS-7/EARS-22), not a free-text list this write replaces. The caller (the
    * service) has already validated the pre-hide edit window and uploaded a
-   * replacement `programPdf`. Returns the updated aggregate, or `null` when the
-   * id does not exist.
+   * replacement `programPdf`. The write is a compare-and-set on `expectedVersion`
+   * (007 EARS-25). Returns the updated aggregate, or `null` when no row matched:
+   * the id does not exist or the event moved, which the service tells apart.
    *
    * 007 EARS-19 — under the same row lock the new `startsAt` is compared with
    * the stored instant: a different value on a `published` event appends one
@@ -927,6 +938,7 @@ export class EventsRepository {
         | "showPresenceCount"
       >
     >,
+    expectedVersion: number,
     subjectId: string | null = null,
     programPdf?: ProgramPdfUpload,
     specialtyLinks?: EventSpecialtyLinksInput,
@@ -944,11 +956,14 @@ export class EventsRepository {
           state: events.state,
           startsAt: events.startsAt,
           audience: events.audience,
+          version: events.version,
         })
         .from(events)
         .where(and(eq(events.id, id), ACTIVE_EVENT))
         .for("update");
-      if (!current) return null;
+      // EARS-25 — a stale save is refused as stale before its pair is judged
+      // against a row it was not authored on.
+      if (!current || current.version !== expectedVersion) return null;
       const kindId = patch.kindId?.toLowerCase() ?? current.kindId;
       assertEventClassification(
         kindId === current.kindId
@@ -976,14 +991,18 @@ export class EventsRepository {
           updatedAt: new Date(),
           // #1593 — an authoring edit moves the aggregate the admin detail read
           // projects, so it must invalidate any validator handed out before it.
-          // No CAS clause here: `If-Match` is required on the six LIFECYCLE
-          // commands only, so this write bumps the counter without asserting one.
           version: sql`${events.version} + 1`,
         })
         // A retired event is not editable — it resolves to `null` (404) exactly
         // as the reads do (#1278 §3.6 rule 3), never a silent write on a removed
         // aggregate.
-        .where(and(eq(events.id, id), ACTIVE_EVENT))
+        .where(
+          and(
+            eq(events.id, id),
+            ACTIVE_EVENT,
+            eq(events.version, expectedVersion),
+          ),
+        )
         .returning();
       if (!row) return null;
       if (programPdf) await this.setFirstProgrammeFile(tx, id, programPdf);
@@ -1054,8 +1073,10 @@ export class EventsRepository {
    * EARS-3 — persist (upsert) the stream config for one event. One config per
    * event: the `event_id` PK makes this an idempotent write, so correcting the
    * config while `published` replaces the single row (no state reversal). The
-   * caller (the service) has already validated the state window. Returns `null`
-   * when the id does not exist.
+   * caller (the service) has already validated the state window. The event's
+   * compare-and-set on `expectedVersion` runs first (007 EARS-25): when no row
+   * matches, nothing is written and the answer is `null`. The aggregate returned
+   * is the one this transaction wrote, so its version never includes a later save.
    *
    * #1278 (§3.6 rule 2): because the PK is the event id there is exactly one
    * retained config row per event, so re-configuring a stream that was retired is
@@ -1065,33 +1086,43 @@ export class EventsRepository {
   async upsertStreamConfig(
     eventId: string,
     input: ConfigureStreamRequest,
+    expectedVersion: number,
   ): Promise<EventAggregate | null> {
     // 010 EARS-3/5 — attribute the stream_config write to the acting admin.
-    await withRequestAuditContext(this.db, async (tx) => {
-      await tx
-        .insert(streamConfig)
-        .values({ eventId, provider: input.provider, embedRef: input.embedRef })
-        .onConflictDoUpdate({
-          target: streamConfig.eventId,
-          set: {
-            provider: input.provider,
-            embedRef: input.embedRef,
-            recordStatus: "active",
-            deletedAt: null,
-          },
-        });
+    return withRequestAuditContext(this.db, async (tx) => {
       // #1593 — the stream config is part of the `EventAdminDetail` BODY, so a
       // config change is a change to the resource the `ETag` validates. Bumping
       // the event's counter in the SAME transaction is what stops a validator
       // read before this write from still passing after it; leaving the counter
       // on the `events` row (rather than versioning the child table) keeps ONE
       // validator for the one aggregate the admin surface actually addresses.
-      await tx
+      const [row] = await tx
         .update(events)
         .set({ version: sql`${events.version} + 1`, updatedAt: new Date() })
-        .where(and(eq(events.id, eventId), ACTIVE_EVENT));
+        .where(
+          and(
+            eq(events.id, eventId),
+            ACTIVE_EVENT,
+            eq(events.version, expectedVersion),
+          ),
+        )
+        .returning();
+      if (!row) return null;
+      const stream = { provider: input.provider, embedRef: input.embedRef };
+      await tx
+        .insert(streamConfig)
+        .values({ eventId, ...stream })
+        .onConflictDoUpdate({
+          target: streamConfig.eventId,
+          set: { ...stream, recordStatus: "active", deletedAt: null },
+        });
+      return {
+        event: row,
+        streamConfig: stream,
+        programPdf: await firstProgrammeFile(tx, eventId),
+        specialtyLinks: await specialtiesOf(tx, eventId),
+      };
     });
-    return this.findById(eventId);
   }
 
   /** Load the stream config for one event, or `null` when unconfigured. */

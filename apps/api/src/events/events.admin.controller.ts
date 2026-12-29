@@ -301,7 +301,8 @@ export class EventsAdminController {
   }
 
   /**
-   * #1593 — the precondition the six lifecycle commands carry, in the contract
+   * #1593 — the precondition the lifecycle commands and the two authoring saves
+   * (007 EARS-25) carry, in the contract
    * 014's recordings surface already established. Absent or blank is 428
    * `PRECONDITION_REQUIRED`; present but not a validator this API issued is 412
    * `PRECONDITION_FAILED`, because a syntactically unusable validator asserts
@@ -324,7 +325,7 @@ export class EventsAdminController {
     if (!raw || raw.trim().length === 0) {
       throw new TaxonomyError(
         "PRECONDITION_REQUIRED",
-        "an event lifecycle command must carry the If-Match of the version it was read at",
+        "a write to an event must carry the If-Match of the version it was read at",
       );
     }
     const version = parseIfMatchVersion(raw);
@@ -394,7 +395,8 @@ export class EventsAdminController {
    * edits); a present payload is validated against the `@ds/schemas` partial SSOT
    * — a bad field (e.g. a non-МСК datetime) is a 400 and nothing is mutated. An
    * edit to a `hidden` event is a 409 ({@link EventNotEditableError}). A
-   * missing event id is a 404. Reach: 007 EARS-8 + 049 EARS-7 (the `@Authz` role
+   * missing event id is a 404. The edit carries the `If-Match` of the version it
+   * was authored on (EARS-25): absent 428, unusable or stale 412. Reach: 007 EARS-8 + 049 EARS-7 (the `@Authz` role
    * set below). Like create it is an authoring write, not a lifecycle transition, so it owes no
    * terminal `audit_ledger` row (that obligation attaches to EARS-4/5/6); a committed start
    * change on a `published` / `live` / `ended` event appends `event.rescheduled` /
@@ -407,7 +409,7 @@ export class EventsAdminController {
     roles: ["platform_admin", "broadcast_director"],
     check: "fast-path",
     audit: "low-stakes",
-    tests: ["EARS-2", "EARS-8", "EARS-7", "EARS-19"],
+    tests: ["EARS-2", "EARS-8", "EARS-7", "EARS-19", "EARS-25"],
   })
   async update(
     @Param("id") id: string,
@@ -426,10 +428,14 @@ export class EventsAdminController {
         issues: parsed.error.issues,
       });
     }
+    const { version } = await withProtocolRefusalShape(async () =>
+      this.requireIfMatch(req),
+    );
     try {
       const updated = await this.events.update(
         id,
         parsed.data,
+        version,
         pdf,
         actorSub(req),
       );
@@ -445,7 +451,7 @@ export class EventsAdminController {
           state: err.state,
         });
       }
-      throw err;
+      throw asTransitionRefusal(err);
     }
   }
 
@@ -538,7 +544,8 @@ export class EventsAdminController {
    * window (design §2) is a 409. Reach: 007 EARS-8 + 049 EARS-7. The 006 room
    * later instantiates the player from exactly this config, never sniffing the
    * URL. `PUT` because the resource is the single stream-config sub-resource of
-   * the event (create-or-replace).
+   * the event (create-or-replace). The write carries the event's `If-Match`
+   * (EARS-25): absent 428, unusable or stale 412.
    */
   @Put(":id/stream")
   @HttpCode(200)
@@ -550,15 +557,19 @@ export class EventsAdminController {
     // terminal `audit_ledger` row is owed (the audit obligation attaches to the
     // transitions, EARS-4/5/6), so it is low-stakes like create.
     audit: "low-stakes",
-    tests: ["EARS-3", "EARS-8", "EARS-7"],
+    tests: ["EARS-3", "EARS-8", "EARS-7", "EARS-25"],
   })
   async configureStream(
     @Param("id") id: string,
     @Body() dto: ConfigureStreamRequestDto,
+    @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<EventAdminDetail> {
+    const { version } = await withProtocolRefusalShape(async () =>
+      this.requireIfMatch(req),
+    );
     try {
-      const updated = await this.events.configureStream(id, dto);
+      const updated = await this.events.configureStream(id, dto, version);
       if (!updated) throw new NotFoundException("event not found");
       return this.withETag(reply, updated);
     } catch (err) {

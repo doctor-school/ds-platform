@@ -48,7 +48,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     type Links = { specialtyId: string; isPrimary: boolean }[];
     const primaryFirst = (...ids: string[]): Links =>
-      ids.map((specialtyId, index) => ({ specialtyId, isPrimary: index === 0 }));
+      ids.map((specialtyId, index) => ({
+        specialtyId,
+        isPrimary: index === 0,
+      }));
 
     const basePayload = {
       title: "Эфир со специальностями",
@@ -88,12 +91,19 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return res.json();
     }
 
-    const patchEvent = (id: string, payload: unknown) =>
-      app.inject({
+    /** `UpdateEvent` at `version`, or at the event's current one (EARS-25). */
+    async function patchEvent(id: string, payload: unknown, version?: number) {
+      const { headers, ...body } = form(payload);
+      return app.inject({
         method: "PATCH",
         url: `/v1/admin/events/${id}`,
-        ...form(payload),
+        headers: {
+          ...headers,
+          "if-match": `W/"${version ?? (await detail(id)).version}"`,
+        },
+        ...body,
       });
+    }
 
     async function detail(id: string): Promise<EventAdminDetail> {
       const res = await app.inject({
@@ -189,7 +199,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       await fake.grantProjectRole(users[0]!.zitadel_sub, "platform_admin");
       cookie = (
-        await establishAdminSession(app, { identifier: email, password, device })
+        await establishAdminSession(app, {
+          identifier: email,
+          password,
+          device,
+        })
       ).sid;
       therapy = (await bookSpecialty(pool, "Терапия")).id;
       surgery = (await bookSpecialty(pool, "Хирургия")).id;
@@ -281,7 +295,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("007 EARS-1/2: a duplicate, no or two primary marks, an unknown id and «Другое» are refused at the field and change nothing", async () => {
-      const event = await createEvent({ specialtyLinks: primaryFirst(therapy) });
+      const event = await createEvent({
+        specialtyLinks: primaryFirst(therapy),
+      });
       const before = await rows(event.id);
       const cases: [Links, string][] = [
         [
@@ -316,9 +332,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("007 EARS-1/2: an event for doctors refuses the text field and an event for experts refuses specialties, on create and on edit", async () => {
-      expect(
-        refusal(await postEvent({ specialties: ["Терапия"] })),
-      ).toEqual([["specialties", "audience"]]);
+      expect(refusal(await postEvent({ specialties: ["Терапия"] }))).toEqual([
+        ["specialties", "audience"],
+      ]);
       expect(
         refusal(
           await postEvent({
@@ -436,27 +452,57 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("007 EARS-7: a save of the specialties alone makes an older validator stale", async () => {
-      const event = await createEvent({ specialtyLinks: primaryFirst(therapy) });
+      const event = await createEvent({
+        specialtyLinks: primaryFirst(therapy),
+      });
       await patchEvent(event.id, { specialtyLinks: primaryFirst(surgery) });
       expect((await publish(event.id, event.version)).statusCode).toBe(412);
       expect((await detail(event.id)).state).toBe("draft");
       expect((await publish(event.id, event.version + 1)).statusCode).toBe(200);
     });
 
-    it("007 EARS-2: two saves at once leave one whole set with one primary", async () => {
+    it("007 EARS-25: of two saves at once one is applied, with its whole set of specialties", async () => {
       const event = await createEvent();
-      const answers = await Promise.all([
-        patchEvent(event.id, {
-          specialtyLinks: primaryFirst(therapy, surgery),
-        }),
-        patchEvent(event.id, {
-          specialtyLinks: primaryFirst(surgery, neurology),
-        }),
-      ]);
-      expect(answers.map((a) => a.statusCode)).toEqual([200, 200]);
-      const active = shape(await detail(event.id));
-      expect(active).toHaveLength(2);
-      expect(active.filter(([, primary]) => primary)).toHaveLength(1);
+      const sets = [
+        primaryFirst(therapy, surgery),
+        primaryFirst(surgery, neurology),
+      ];
+      const answers = await Promise.all(
+        sets.map((specialtyLinks) =>
+          patchEvent(event.id, { specialtyLinks }, event.version),
+        ),
+      );
+      expect(answers.map((a) => a.statusCode).sort()).toEqual([200, 412]);
+      const applied = answers.find((a) => a.statusCode === 200)!;
+      const now = await detail(event.id);
+      expect(now.version).toBe(event.version + 1);
+      expect(shape(now)).toEqual(shape(applied.json()));
+      expect(shape(now)).toHaveLength(2);
+    });
+
+    it("007 EARS-25: a refused save writes no specialty, a change of the audience included", async () => {
+      const event = await createEvent({
+        specialtyLinks: primaryFirst(therapy, surgery),
+      });
+      expect(
+        (await patchEvent(event.id, { title: "Чужая правка" })).statusCode,
+      ).toBe(200);
+      const before = await rows(event.id);
+
+      for (const payload of [
+        { specialtyLinks: primaryFirst(neurology) },
+        { specialtyLinks: [] },
+        { audience: "experts", specialties: ["Подкастеры"] },
+      ]) {
+        const res = await patchEvent(event.id, payload, event.version);
+        expect(res.statusCode, res.body).toBe(412);
+      }
+      expect(await rows(event.id)).toEqual(before);
+      expect(await detail(event.id)).toMatchObject({
+        version: event.version + 1,
+        audience: "doctors",
+        title: "Чужая правка",
+      });
     });
 
     it("014 EARS-24: an archived эфир for doctors is created with its specialties", async () => {

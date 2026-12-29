@@ -75,6 +75,10 @@ test.describe("#2612 — specialties on the event form", () => {
     await panel.getByRole("combobox").fill("Другое");
     await expect(panel.getByText("Другое", { exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
+    // The closed list gives the focus back to its button, and only then may the
+    // test move it on: a late return would send the next key to that button.
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId("event-specialty")).toBeFocused();
 
     // By keyboard: «Неврология» one up, then primary.
     await field.getByRole("button", { name: "Выше: Неврология" }).focus();

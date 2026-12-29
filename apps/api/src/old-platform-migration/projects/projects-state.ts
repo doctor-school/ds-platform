@@ -1,10 +1,13 @@
 import type pg from "pg";
 
+import {
+  readAuthorship,
+  readCarriedTo,
+  type Authorship,
+} from "../authorship.js";
 import { ImportRefusal } from "../import-run.js";
-import { readCarried, type Carried } from "../source-traces.js";
 import type { PartnershipLevelRow } from "./partnership-level.js";
 import type {
-  Authorship,
   DsState,
   OrganisationState,
   ProjectLinkState,
@@ -27,45 +30,6 @@ const FIELDS = {
     note: "note",
   },
 } as const satisfies Record<string, Record<string, string>>;
-
-/**
- * Who wrote the rows of a table. The trigger of the audit ledger records an
- * insert with all its columns and an update with the changed ones, whoever made
- * it; the writes of an import have the source «migration».
- */
-async function authorship(
-  client: pg.ClientBase,
-  table: keyof typeof FIELDS,
-): Promise<(id: string) => Authorship> {
-  const { rows } = await client.query<{
-    id: string;
-    made: boolean;
-    edited: string[];
-  }>(
-    `SELECT l.metadata->'pk'->>'id' AS id,
-            bool_or(l.event_type = $1 AND l.metadata->>'source' = 'migration') AS made,
-            coalesce(array_agg(DISTINCT d.name) FILTER (
-              WHERE l.event_type = $2 AND l.metadata->>'source' <> 'migration'
-                AND d.name IS NOT NULL), '{}') AS edited
-       FROM audit_ledger l
-       LEFT JOIN LATERAL jsonb_object_keys(l.metadata->'diff') AS d(name) ON true
-      WHERE l.event_type IN ($1, $2)
-      GROUP BY 1`,
-    [`data.${table}.insert`, `data.${table}.update`],
-  );
-  const fields: Readonly<Record<string, string>> = FIELDS[table];
-  const byId = new Map(
-    rows.map((r) => [
-      r.id,
-      {
-        made: r.made,
-        edited: new Set(r.edited.flatMap((c) => fields[c] ?? [])),
-      },
-    ]),
-  );
-  const nobody: Authorship = { made: false, edited: new Set() };
-  return (id) => byId.get(id) ?? nobody;
-}
 
 /** The stored rows the plan reads and what earlier runs carried. */
 export async function readDsState(
@@ -105,23 +69,18 @@ export async function readDsState(
   const allLevels = await client.query<{ id: string }>(
     `SELECT id FROM partnership_levels`,
   );
-  const carriedTo = async (
-    table: string,
-    rows: readonly { readonly id: string }[],
-  ): Promise<ReadonlyMap<string, Carried>> => {
-    const known = new Set(rows.map((r) => r.id));
-    const carried = await readCarried(client, table);
-    const lost = [...carried.values()].filter((c) => !known.has(c.targetId));
-    if (lost.length > 0)
-      throw new ImportRefusal(
-        `${lost.length} crosswalk row(s) point at no row of ${table}`,
-      );
-    return carried;
-  };
   const wrote = {
-    organisations: await authorship(client, "organisations"),
-    projects: await authorship(client, "projects"),
-    links: await authorship(client, "project_organisations"),
+    organisations: await readAuthorship(
+      client,
+      "organisations",
+      FIELDS.organisations,
+    ),
+    projects: await readAuthorship(client, "projects", FIELDS.projects),
+    links: await readAuthorship(
+      client,
+      "project_organisations",
+      FIELDS.project_organisations,
+    ),
   };
   return {
     investorRoleId,
@@ -134,10 +93,18 @@ export async function readDsState(
       links: links.rows.map((r) => ({ ...r, ...wrote.links(r.id) })),
       levels: levels.rows,
       carried: {
-        organisations: await carriedTo("organisations", organisations.rows),
-        projects: await carriedTo("projects", projects.rows),
-        links: await carriedTo("project_organisations", links.rows),
-        levels: await carriedTo("partnership_levels", allLevels.rows),
+        organisations: await readCarriedTo(
+          client,
+          "organisations",
+          organisations.rows,
+        ),
+        projects: await readCarriedTo(client, "projects", projects.rows),
+        links: await readCarriedTo(client, "project_organisations", links.rows),
+        levels: await readCarriedTo(
+          client,
+          "partnership_levels",
+          allLevels.rows,
+        ),
       },
     },
   };

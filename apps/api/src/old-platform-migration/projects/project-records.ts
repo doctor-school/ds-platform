@@ -13,19 +13,33 @@ import {
   parseDirectualDate,
 } from "../cleansing/source-dates.js";
 import {
-  caseFold,
   comparisonKey,
   quotesDashes,
   whitespace,
 } from "../cleansing/value-rules.js";
 import { ImportRefusal } from "../import-run.js";
+import { byCodeUnit } from "../people/source-records.js";
 import {
   missingRawColumns,
   readRawTable,
   type RawCells,
   type RawTable,
 } from "../raw-layer.js";
-import { assertDistinctIds, type SourceRecordKey } from "../source-traces.js";
+import {
+  assertDistinctIds,
+  traceKey,
+  type SourceRecordKey,
+} from "../source-traces.js";
+import {
+  archiveFlags,
+  cell,
+  idInstant,
+  idList,
+  titleKey,
+  within,
+  type Dated,
+  type OldValue,
+} from "../source-values.js";
 
 /** #4612 — the raw layer's part of the old partners and projects. */
 export const RAW_PROJECT_TABLES = {
@@ -119,17 +133,6 @@ export async function readRawProjects(
   };
 }
 
-/** A source value as DS can hold it, or why it cannot. */
-export type OldValue =
-  | { readonly value: string }
-  | { readonly value: null; readonly reason: "empty" | "too-long" | "not-url" };
-
-interface Dated {
-  /** Null: the source has no readable date. */
-  readonly createdAt: Date | null;
-  readonly updatedAt: Date | null;
-}
-
 export interface OldPartner extends SourceRecordKey, Dated {
   readonly entity: "partners";
   readonly title: OldValue;
@@ -179,32 +182,12 @@ export interface OldProjects {
   readonly types: readonly OldPartnerType[];
 }
 
-const cell = (r: RawCells, column: string) => (r[column] ?? "").trim();
-
-/** Case does not part two titles, and nothing else is folded (lead decision, 2026-12-29). */
-export const titleKey = (title: string) =>
-  caseFold(whitespace(title).result).result;
-
 /** Titles with one key may name one thing: quotes, dashes, spaces, case and ё/е are folded. For a list, never for a match. */
 export const similarTitleKey = (title: string) =>
   comparisonKey(quotesDashes(whitespace(title).result).result).value.replace(
     /["'\s]/g,
     "",
   );
-
-interface Bound {
-  safeParse(value: string): { success: boolean };
-}
-const within = (
-  bound: Bound,
-  value: string,
-  reason: "too-long" | "not-url",
-): OldValue =>
-  value === ""
-    ? { value: null, reason: "empty" }
-    : bound.safeParse(value).success
-      ? { value }
-      : { value: null, reason };
 
 const website = (text: string) =>
   within(
@@ -218,46 +201,12 @@ const projectDescription = (r: RawCells) =>
   within(
     CreateProjectRequestSchema.shape.description,
     cell(r, "desc") || cell(r, "short_desc"),
-    "too-long",
   );
 const projectTitle = (r: RawCells) =>
   within(
     CreateProjectRequestSchema.shape.title,
     whitespace(cell(r, "title")).result,
-    "too-long",
   );
-
-/** Bubble writes «да» / «нет», Directual `true` / `false`. */
-const STAGE: ReadonlyMap<string, ProjectStage> = new Map([
-  ["", "running"],
-  ["нет", "running"],
-  ["false", "running"],
-  ["да", "completed"],
-  ["true", "completed"],
-]);
-
-function stages(
-  table: string,
-  rows: readonly RawCells[],
-): (r: RawCells) => ProjectStage {
-  const read = (r: RawCells) => STAGE.get(cell(r, "archive").toLowerCase());
-  const unknown = rows.filter((r) => read(r) === undefined).length;
-  if (unknown > 0)
-    throw new ImportRefusal(
-      `${unknown} row(s) of ${table} have an unknown archive flag`,
-    );
-  return (r) => read(r)!;
-}
-
-const idList = (text: string) => [
-  ...new Set(text.split(/[\s,;|"'[\]]+/).filter((id) => id !== "")),
-];
-
-/** The creation instant inside an old id. */
-function idInstant(id: string): Date | null {
-  const m = /^(\d{13})x/.exec(id);
-  return m === null ? null : new Date(Number(m[1]));
-}
 
 /** The raw rows → cleansed records. Pure. */
 export function buildProjects(raw: RawProjects): OldProjects {
@@ -293,16 +242,11 @@ export function buildProjects(raw: RawProjects): OldProjects {
     return {
       ...partnerKey(r),
       entity: "partners",
-      title: within(
-        CreateOrganisationRequestSchema.shape.title,
-        title,
-        "too-long",
-      ),
+      title: within(CreateOrganisationRequestSchema.shape.title, title),
       titleKey: titleKey(title),
       description: within(
         OrganisationDescriptionSchema,
         cell(r, "description"),
-        "too-long",
       ),
       website: website(cell(r, "website")),
     };
@@ -313,6 +257,11 @@ export function buildProjects(raw: RawProjects): OldProjects {
     (r) => !inBubble.has(cell(r, "id")),
   );
   const projectKey = bubble("projects", raw.projects);
+  const stages = (table: string, rows: readonly RawCells[]) => {
+    const archived = archiveFlags(table, rows);
+    return (r: RawCells): ProjectStage =>
+      archived(r) ? "completed" : "running";
+  };
   const bubbleStage = stages("raw_bubble.projects", raw.projects);
   const directualStage = stages("raw_directual.project", onlyDirectual);
   const text = (r: RawCells) => ({
@@ -386,5 +335,38 @@ export function buildProjects(raw: RawProjects): OldProjects {
     ).length,
     links,
     types,
+  };
+}
+
+/** The old partner a link row names. */
+export function partnerFinder(
+  partners: readonly OldPartner[],
+): (link: OldPartnerLink) => OldPartner | undefined {
+  const byId = new Map(partners.map((p) => [p.id, p]));
+  const byTitle = new Map(
+    [...partners]
+      .sort((a, b) => byCodeUnit(traceKey(a), traceKey(b)))
+      .filter((p) => p.titleKey !== "")
+      .map((p) => [p.titleKey, p]),
+  );
+  return ({ partner }) =>
+    "id" in partner ? byId.get(partner.id) : byTitle.get(partner.titleKey);
+}
+
+/** The link row of an id. Bubble's wins; an owner only Directual has may list a row only Directual has. */
+export function linkRowFinder(
+  links: readonly OldPartnerLink[],
+): (
+  owner: Pick<SourceRecordKey, "system">,
+  id: string,
+) => OldPartnerLink | undefined {
+  const rows = new Map(links.map((l) => [traceKey(l), l]));
+  return (owner, id) => {
+    const at = (system: "bubble" | "directual") =>
+      rows.get(traceKey({ system, entity: "partners_projects", id }));
+    return (
+      at("bubble") ??
+      (owner.system === "directual" ? at("directual") : undefined)
+    );
   };
 }

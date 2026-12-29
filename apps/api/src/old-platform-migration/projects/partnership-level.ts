@@ -48,3 +48,37 @@ export function partnershipOf(
       : { kind: "level", level };
   };
 }
+
+/** What an old link row says of its level: the values of the link in DS. */
+export interface LinkPartnership {
+  readonly kind: OldPartnership["kind"] | "type-unknown";
+  readonly values: {
+    readonly partnershipLevelId: string | null;
+    readonly note: string | null;
+  };
+}
+
+export function linkPartnership(
+  partnership: (label: string) => OldPartnership,
+  /** Undefined: the row names a type that does not exist. */
+  { type }: { readonly type: string | undefined },
+): LinkPartnership {
+  const p: OldPartnership | { kind: "type-unknown" } =
+    type === undefined ? { kind: "type-unknown" } : partnership(type);
+  return {
+    kind: p.kind,
+    values: {
+      partnershipLevelId: p.kind === "level" ? p.level.id : null,
+      note: p.kind === "label" ? p.label : null,
+    },
+  };
+}
+
+/** Of several rows of one partner: the one with a level says more than one with a label, and that more than one with none. */
+export const mainLink = <R>(
+  records: readonly R[],
+  kindOf: (r: R) => LinkPartnership["kind"],
+): R =>
+  records.find((r) => kindOf(r) === "level") ??
+  records.find((r) => kindOf(r) === "label") ??
+  records[0]!;

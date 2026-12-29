@@ -165,7 +165,9 @@ describe("023 — the school screen beyond lessons", () => {
     // 21:30 UTC is the next day in Moscow.
     expect(section().getByText(/30 декабря 2026/)).toBeInTheDocument();
     expect(screen.queryByText(ACTION)).toBeNull();
-    expect(screen.getByTestId("school-mentoring-sent")).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByTestId("school-mentoring-sent")).toHaveFocus(),
+    );
     expect(fetch.mock.calls.map(([url, init]) => [init?.method, url])).toEqual([
       ["POST", `/v1/me/learning/schools/${SCHOOL_ID}/mentoring-requests`],
     ]);
@@ -201,7 +203,9 @@ describe("023 — the school screen beyond lessons", () => {
     answers({ status: 403, body: { errorCode: "MENTORING_NOT_ELIGIBLE" } });
     show(read({ eligibility: "any-doctor" }));
     fireEvent.click(section().getByRole("button", { name: ACTION }));
-    expect(await screen.findByText(OPENS)).toHaveFocus();
+    const opens = await screen.findByText(OPENS);
+    // The focus moves in an effect, after the text is on the page.
+    await waitFor(() => expect(opens).toHaveFocus());
     expect(screen.queryByText(ACTION)).toBeNull();
     cleanup();
     // Another refusal says nothing about the course.

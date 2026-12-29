@@ -518,19 +518,34 @@ test("EARS-20: every harmless entry gives a reason and names real files", () => 
 // It cannot see: a path put together at run time from variables or read from a
 // data file; a file only a third-party action or tool opens by its own convention;
 // a pnpm script that package code starts; the paths inside a file a test reads as
-// text (a compose file, a box script); what tools/staging and tools/deploy open —
-// packages/e2e loads those only against the stage box, which no heavy job has.
+// text (a compose file, a box script); a bare name that only a `cd` or a `cwd`
+// ties to its folder in a shell script; a folder beside a script by its bare
+// name, and a script's folder taken from `process.argv[1]`; a unit test that a
+// source starts other than by its path in the package; tools/staging and
+// tools/deploy named as whole folders outside a job's own step; and what
+// packages/e2e opens through those two. It loads them only against the stage box, which no heavy job
+// has — but its api-probes/ and their fixtures run in `api-e2e` without that box,
+// and a use from there would not be seen either (today there is none). A file
+// there that any other reader names is followed: api tests import
+// tools/staging/live-tiers.mjs in `api-e2e`.
 const GUARDED = /^(?:\.github|infra|tools)\//;
 const TESTED = /^(?:\.github|infra|tools\/ci|tools\/scripts)\//;
 const PROGRAM =
   /\.(?:[cm]?[jt]sx?|sh|py)$|(?:^|\/)Dockerfile[^/]*$|^\.github\/actions\//;
-const NOT_FOLLOWED =
-  /^\.github\/workflows\/|^tools\/(?:staging|deploy)\/|^tools\/ci\/affected-areas\.mjs$/;
+const NOT_FOLLOWED = /^\.github\/workflows\/|^tools\/ci\/affected-areas\.mjs$/;
+const STAGE_TOOLS = /^tools\/(?:staging|deploy)\//;
 const TEST_FILE = /\.(?:test|spec|e2e-spec)\.[cm]?[jt]sx?$/;
+const STARTED_TEST = /["'`]([\w./-]+\.(?:test|spec)\.[cm]?tsx?)["'`]/;
 const INSTALL_HOOKS = ["preinstall", "install", "postinstall", "prepare"];
 
-const withoutComments = (text) =>
-  text.replace(/^\s*(?:\/\/|\*|\/\*|#(?!!)).*$/gm, "");
+/** In JavaScript a line that starts with `#` is a private field, not a comment. */
+const withoutComments = (text, from = "") =>
+  text.replace(
+    /\.[cm]?[jt]sx?$/.test(from)
+      ? /^\s*(?:\/\/|\*|\/\*).*$/gm
+      : /^\s*(?:\/\/|\*|\/\*|#(?!!)).*$/gm,
+    "",
+  );
 /** `"a", "b"` → `a<glue>b`: path segments of a join, or the words of an argv. */
 const glued = (text, glue) => text.replace(/["'`]\s*,\s*["'`]/g, glue);
 const strings = (value) =>
@@ -541,7 +556,7 @@ const strings = (value) =>
       : [];
 
 /** @returns {Record<string, Map<string, string>>} job → used file → what uses it */
-function deriveUses({ files, read, workspace }) {
+function deriveUses({ files, read, workspace, jobs = ALL }) {
   const ci = parse(read(".github/workflows/ci.yml"));
   // What the checkout leaves out, no job can read.
   const absent = [
@@ -573,13 +588,20 @@ function deriveUses({ files, read, workspace }) {
       ].find((f) => tracked.has(f));
       if (file) return [file];
       // A folder stands for all its files, except one around the reader itself.
-      return GUARDED.test(`${path}/`) && !from?.startsWith(`${path}/`)
+      // The box tooling does so only in a job's own step: in a source it is a
+      // mention, such as a test title.
+      return GUARDED.test(`${path}/`) &&
+        (!from || !STAGE_TOOLS.test(`${path}/`)) &&
+        !from?.startsWith(`${path}/`)
         ? (folders.get(path) ?? [])
         : [];
     });
   }
   function references(text, from) {
-    const raw = withoutComments(text);
+    let raw = withoutComments(text, from);
+    // `$HERE/x`, `$(dirname "$0")/x` → `/x`, which resolves beside the script,
+    // as `${HERE}/x` does.
+    if (/\.sh$/.test(from ?? "")) raw = raw.replace(/(?:\$\w+|\))(?=\/)/g, " ");
     const joined = glued(raw, "/");
     const found = new Set();
     const scan = (source, pattern) => {
@@ -589,6 +611,16 @@ function deriveUses({ files, read, workspace }) {
     scan(raw, /[\w.@()[\]+-]*(?:\/[\w.@()[\]+-]*)+/g);
     scan(joined, /[\w.@()[\]+-]*(?:\/[\w.@()[\]+-]*)+/g);
     scan(joined, /(?<=["'`])(?:\.github|infra|tools)(?=["'`])/g);
+    // `join(import.meta.dirname, "x.mjs")`: a whole string that is the exact name
+    // of a file beside a script which asks for its own folder.
+    if (GUARDED.test(from ?? "") && /import\.meta|__dirname|__file__/.test(raw))
+      for (const source of [raw, joined])
+        for (const [name] of source.matchAll(
+          /(?<=["'`])\w[\w.@-]*(?:\/[\w.@-]+)*(?=["'`])/g,
+        )) {
+          const file = posix.join(posix.dirname(from), name);
+          if (tracked.has(file)) found.add(file);
+        }
     return found;
   }
 
@@ -614,6 +646,8 @@ function deriveUses({ files, read, workspace }) {
       const id = `${owner.name} script ${name}`;
       if (!scripts?.[name] || scriptsSeen.has(id)) return;
       scriptsSeen.add(id);
+      for (const hook of ["pre", "post"])
+        runScript(owner, scripts, hook + name);
       follow(scripts[name], `${owner.dir}package.json`, id, { owner, scripts });
     };
     const ROOT = { name: "root", dir: "" };
@@ -623,6 +657,7 @@ function deriveUses({ files, read, workspace }) {
         runScript({ name, dir: `${pkg.dir}/` }, pkg.manifest.scripts, script);
     };
     const add = (file, via, command) => {
+      if (STAGE_TOOLS.test(file) && via.startsWith("packages/e2e/")) return;
       if (used.has(file)) return;
       used.set(file, via);
       const program = PROGRAM.test(file) || (command && /\.ya?ml$/.test(file));
@@ -637,7 +672,7 @@ function deriveUses({ files, read, workspace }) {
     function follow(text, from, via, own) {
       const command = !from || own !== undefined || /\.sh$/.test(from);
       for (const file of references(text, from)) add(file, via, command);
-      const argv = glued(withoutComments(text), " ");
+      const argv = glued(withoutComments(text, from), " ");
       if (command)
         for (const [dir] of argv.matchAll(
           /(?<=\s)(?:\.github|infra|tools)(?=\s|$)/g,
@@ -695,26 +730,42 @@ function deriveUses({ files, read, workspace }) {
 
     used.set(".github/workflows/ci.yml", "the workflow itself");
     visitJob(jobName);
+    const sources = [];
+    const unitTests = [];
     for (const name of packages) {
       const { dir } = workspace.byName.get(name);
       for (const file of folders.get(dir) ?? []) {
         if (!/\.(?:[cm]?[jt]sx?|sh)$/.test(file)) continue;
         // Unit tests run only where the job starts the package's vitest.
-        if (
+        const unit =
           TEST_FILE.test(file) &&
           !vitest.has(name) &&
-          !file.slice(dir.length).includes("/e2e/")
-        )
-          continue;
-        const text = read(file);
-        if (!/infra|tools|\.github/.test(text)) continue;
-        for (const ref of references(text, file))
-          if (GUARDED.test(ref)) add(ref, file);
+          !file.slice(dir.length).includes("/e2e/");
+        if (unit) unitTests.push([file, file.slice(dir.length + 1)]);
+        else sources.push(file);
       }
     }
+    const scanSource = (file, text) => {
+      if (!/infra|tools|\.github/.test(text)) return;
+      for (const ref of references(text, file))
+        if (GUARDED.test(ref)) add(ref, file);
+    };
+    // Or where a source starts one by its path in the package.
+    const started = new Set();
+    for (const file of sources) {
+      const text = read(file);
+      scanSource(file, text);
+      if (STARTED_TEST.test(text))
+        for (const [, path] of withoutComments(text, file).matchAll(
+          new RegExp(STARTED_TEST, "g"),
+        ))
+          started.add(path);
+    }
+    for (const [file, path] of unitTests)
+      if (started.has(path)) scanSource(file, read(file));
     return new Map([...used].filter(([file]) => TESTED.test(file)));
   }
-  return Object.fromEntries(ALL.map((job) => [job, usesOf(job)]));
+  return Object.fromEntries(jobs.map((job) => [job, usesOf(job)]));
 }
 
 /** Uses the rule would not start the job for, one line each. */
@@ -754,6 +805,11 @@ test("EARS-21: every file a heavy job uses starts that job", () => {
 test("EARS-22: a new use of a harmless file is found, with its job and file", () => {
   const workspace = readWorkspaceAt("HEAD");
   const files = repoFiles();
+  const texts = new Map();
+  const original = (f) => {
+    if (!texts.has(f)) texts.set(f, readRepo(f));
+    return texts.get(f);
+  };
   const CI = ".github/workflows/ci.yml";
   const inJob = (job, step) => (text) =>
     text.replace(
@@ -761,7 +817,7 @@ test("EARS-22: a new use of a harmless file is found, with its job and file", ()
       `$1      - ${step}\n`,
     );
   const append = (line) => (text) => `${text}\n${line}\n`;
-  for (const [job, file, edited, edit] of [
+  for (const [job, file, edited, edit, others = {}] of [
     [
       "playwright-axe",
       "tools/ci/pnpm-audit.mjs",
@@ -810,11 +866,90 @@ test("EARS-22: a new use of a harmless file is found, with its job and file", ()
       "apps/doctor/playwright.ci.config.ts",
       append('readFileSync("../../infra/deploy/compose/api-prod/Caddyfile");'),
     ],
+    // The box tooling as a folder, in a job's own step.
+    [
+      "standalone-boot",
+      "infra/deploy/compose/api-prod/Caddyfile",
+      CI,
+      inJob("standalone-boot", "run: cd tools/deploy && node prod.mjs"),
+    ],
+    // A stage module that an api test imports.
+    [
+      "api-e2e",
+      "infra/deploy/stage.env.example",
+      "tools/staging/live-tiers.mjs",
+      append(
+        'readFileSync(new URL("../../infra/deploy/stage.env.example", import.meta.url));',
+      ),
+    ],
+    // A file beside the script, by its bare name.
+    [
+      "standalone-boot",
+      "tools/ci/pnpm-audit.mjs",
+      "tools/ci/standalone-boot-check.mjs",
+      append('await import(join(import.meta.dirname, "pnpm-audit.mjs"));'),
+    ],
+    [
+      "admin-e2e",
+      "infra/dev-stand/idp/Caddyfile",
+      "infra/dev-stand/idp/provision.sh",
+      append('cat "$(dirname "$0")/Caddyfile"'),
+    ],
+    [
+      "admin-e2e",
+      "infra/dev-stand/idp/Caddyfile",
+      "infra/dev-stand/idp/provision.sh",
+      append('cat "$(cd "$(dirname "$0")" && pwd)/Caddyfile"'),
+    ],
+    [
+      "api-e2e",
+      "infra/deploy/bin/harden-ssh.sh",
+      "infra/dev-stand/idp/provision.sh",
+      append('bash "$HERE/../../deploy/bin/harden-ssh.sh"'),
+    ],
+    // The hooks of a package script.
+    ...["pre", "post"].map((hook) => [
+      "standalone-boot",
+      "tools/ci/pnpm-audit.mjs",
+      "package.json",
+      (text) =>
+        text.replace(
+          '"scripts": {',
+          `$& "${hook}ci:standalone-boot": "node tools/ci/pnpm-audit.mjs",`,
+        ),
+    ]),
+    // A unit test that packages/e2e/lib/event-authoring-runtime.ts starts.
+    [
+      "admin-e2e",
+      "infra/deploy/api.env.example",
+      "packages/room/src/model/room-player.test.ts",
+      append('readFileSync("../../../../infra/deploy/api.env.example");'),
+    ],
+    // The same for a test in the root of its package.
+    [
+      "playwright-axe-portal",
+      "infra/deploy/api.env.example",
+      "apps/portal/middleware.test.ts",
+      append('readFileSync("../../infra/deploy/api.env.example");'),
+      {
+        "apps/portal/playwright.ci.config.ts": append(
+          'execFileSync("node", [vitest, "run", "middleware.test.ts"]);',
+        ),
+      },
+    ],
+    // A private field is no comment.
+    [
+      "playwright-axe-doctor",
+      "tools/ci/public-note.mjs",
+      "apps/doctor/playwright.ci.config.ts",
+      append('class X {\n  #note = "../../tools/ci/public-note.mjs";\n}'),
+    ],
   ]) {
-    const read = (f) => (f === edited ? edit(readRepo(f)) : readRepo(f));
-    assert.notEqual(read(edited), readRepo(edited), `${edited} not edited`);
+    const edits = { [edited]: edit, ...others };
+    const read = (f) => edits[f]?.(original(f)) ?? original(f);
+    assert.notEqual(read(edited), original(edited), `${edited} not edited`);
     const missed = missedUses(
-      deriveUses({ files, read, workspace }),
+      deriveUses({ files, read, workspace, jobs: [job] }),
       workspace,
     );
     assert.ok(

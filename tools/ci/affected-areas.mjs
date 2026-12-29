@@ -16,6 +16,13 @@
 // package changed whatever its extension; per-job `extraInputs` cover files a
 // job's tests read outside its dependency closure.
 //
+// Under .github/, infra/, tools/ci/ and tools/scripts/ a file starts the jobs
+// that read or run it (#5182): the jobs naming it in `extraInputs`, no job when
+// HARMLESS lists it with its reason, every job otherwise — so a new file there
+// runs the full set until somebody classifies it. affected-areas.test.mjs
+// derives what each job uses from ci.yml and the call chain and fails when one
+// starts to use a file this module would not start it for.
+//
 // Fail-open — every heavy job runs — on: a non-`pull_request` event (`main`
 // always verifies the full set), an empty diff, a change to a shared build/CI
 // input (FULL_RUN_PATHS), a non-docs path no workspace package owns, a
@@ -32,6 +39,14 @@ import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The stand `admin-e2e` and `api-e2e` boot, and the cutter of their test tiers. */
+const API_STAND = [
+  /^infra\/dev-stand\/postgres\//, // docker build context
+  /^infra\/dev-stand\/idp\/(?:provision\.sh|wait-ready\.mjs)$/,
+  /^tools\/ci\/(?:test-parts\.mjs|test-part-seconds\.json)$/,
+];
+const PLAYWRIGHT_INSTALL = /^\.github\/actions\/playwright-install\//;
+
 /**
  * The ONE job → input mapping. `packages` is what the job's steps build or
  * boot (ci.yml): keep it in sync when a job starts booting another app.
@@ -43,6 +58,8 @@ export const HEAVY_JOBS = {
   "admin-e2e": {
     packages: ["@ds/api", "@ds/admin"],
     extraInputs: [
+      ...API_STAND,
+      PLAYWRIGHT_INSTALL,
       // apps/admin/playwright.config.ts `taxonomyTestDir`: bddgen generates the
       // `taxonomy` project from the spec scenarios under featuresRoot.
       /^apps\/docs\/content\/specs\/features\/.*\.feature$/,
@@ -51,6 +68,16 @@ export const HEAVY_JOBS = {
   "api-e2e": {
     packages: ["@ds/api"],
     extraInputs: [
+      ...API_STAND,
+      // Started or mounted by the job's own steps.
+      /^infra\/dev-stand\/sms-sink\/server\.mjs$/,
+      /^infra\/deploy\/compose\/data-prod\/pg-boundary\/agent-ro-boundary\.sql$/,
+      /^tools\/ci\/(?:assert-no-skipped-e2e\.ts|postgres-deadlocks\.mjs)$/,
+      /^tools\/scripts\/(?:api-e2e-diagnostics|otp-delivery-diagnostic)\.mjs$/,
+      // apps/api/test/db/agent-ro.e2e-spec.ts runs the box's READ_SQL_PY.
+      /^infra\/deploy\/bin\/ds-deploy-entrypoint$/,
+      // apps/api/src/config/runtime-env-contract.spec.ts reads the pinned variables.
+      /^infra\/deploy\/compose\/api-prod\/compose\.yml$/,
       // apps/api/test/taxonomy/archived-speakers.e2e-spec.ts scans these sources.
       /^apps\/portal\/app\/webinars\/\[slug\]\/\(event-page\)\/page\.tsx$/,
       /^packages\/design-system\/src\/blocks\/event-page-view\.ts$/,
@@ -64,7 +91,10 @@ export const HEAVY_JOBS = {
       /^apps\/docs\/content\/specs\/features\/002-api-postgres-readiness\/002-scenarios\.feature$/,
     ],
   },
-  "playwright-axe": { packages: ["@ds/showcase"], extraInputs: [] },
+  "playwright-axe": {
+    packages: ["@ds/showcase"],
+    extraInputs: [PLAYWRIGHT_INSTALL],
+  },
   "playwright-axe-doctor": {
     packages: ["@ds/doctor"],
     // apps/doctor/e2e/header-canvas-structure.spec.ts (#3682) reads the canvas;
@@ -80,6 +110,7 @@ export const HEAVY_JOBS = {
     // (feed-canvas-structure.spec.ts) renders the six DS-bundle canvases and
     // every sibling / helmet script they load.
     extraInputs: [
+      PLAYWRIGHT_INSTALL,
       /^design-source\/ds-shell\.dc\.html$/,
       /^design-source\/support\.js$/,
       /^design-source\/doctor-feed\.dc\.html$/,
@@ -106,6 +137,7 @@ export const HEAVY_JOBS = {
     // scenario-coverage lint decides which bindings carry that tag.
     packages: ["@ds/login"],
     extraInputs: [
+      PLAYWRIGHT_INSTALL,
       /^apps\/docs\/content\/specs\/features\/003-user-authentication\/003-scenarios\.feature$/,
       /^tools\/lint\/scenario-coverage-lint\.ts$/,
     ],
@@ -118,6 +150,7 @@ export const HEAVY_JOBS = {
     // Academy documents-list, document page and refusal page canvases (each
     // dc-imports ds-shell; the refusal canvas loads the DS bundle).
     extraInputs: [
+      PLAYWRIGHT_INSTALL,
       /^design-source\/ds-shell\.dc\.html$/,
       /^design-source\/support\.js$/,
       /^design-source\/academy-docs\.dc\.html$/,
@@ -127,9 +160,175 @@ export const HEAVY_JOBS = {
   },
   "standalone-boot": {
     packages: ["@ds/portal", "@ds/admin", "@ds/doctor", "@ds/login"],
-    extraInputs: [],
+    extraInputs: [/^tools\/ci\/standalone-boot-check\.mjs$/],
   },
 };
+
+/** Where an unlisted file starts every heavy job. */
+const CI_AND_INFRA = /^(?:\.github|infra|tools\/ci|tools\/scripts)\//;
+
+/**
+ * Files under CI_AND_INFRA that no heavy job reads or runs. Exact paths; a
+ * pattern only for a kind of file no job can use by its nature. Never a folder:
+ * it would swallow the next file put there.
+ */
+export const HARMLESS = [
+  {
+    why: "prose, templates and repository settings; GitHub or a person reads them",
+    paths: [
+      /^(?:\.github|infra|tools\/ci|tools\/scripts)\/(?:.+\/)?[^/]+\.md$/,
+      ".github/CODEOWNERS",
+      ".github/agents-config.json",
+      ".github/release.yml",
+    ],
+  },
+  {
+    why: "another workflow: on a pull request only ci.yml starts a heavy job",
+    paths: [
+      ".github/workflows/auto-deploy.yml",
+      ".github/workflows/data-secret.yml",
+      ".github/workflows/deploy-prod.yml",
+      ".github/workflows/link-sweep.yml",
+      ".github/workflows/main-candidate.yml",
+      ".github/workflows/material-pages.yml",
+      ".github/workflows/pgbackrest-offsite-proof.yml",
+      ".github/workflows/pnpm-audit.yml",
+      ".github/workflows/postgres-artifact.yml",
+      ".github/workflows/pr-body-guards.yml",
+      ".github/workflows/pr-track-sync.yml",
+      ".github/workflows/prod-observe.yml",
+      ".github/workflows/product-note-mattermost.yml",
+      ".github/workflows/public-feed-entry.yml",
+      ".github/workflows/recovery-custody.yml",
+      ".github/workflows/registry-retention.yml",
+      ".github/workflows/release-digest.yml",
+      ".github/workflows/release-public-post.yml",
+      ".github/workflows/release.yml",
+      ".github/workflows/runtime-images.yml",
+      ".github/workflows/stage.yml",
+      ".github/workflows/zitadel-restore.yml",
+    ],
+  },
+  {
+    why: "unit tests of the tooling, run by `core` (`pnpm test:tools`)",
+    paths: [/^tools\/(?:ci|scripts)\/[^/]+\.test\.mjs$/],
+  },
+  {
+    why: "scripts of the other workflows, of `caddyfile-validate` or run by hand",
+    paths: [
+      "tools/ci/drive-edge-log-masking.mjs",
+      "tools/ci/drive-release-switch.mjs",
+      "tools/ci/pnpm-audit.mjs",
+      "tools/ci/post-product-note.mjs",
+      "tools/ci/post-release-digest.mjs",
+      "tools/ci/public-note.mjs",
+      "tools/ci/validate-caddyfiles.sh",
+      "tools/scripts/image-readiness.mjs",
+    ],
+  },
+  {
+    why: "the local and cloud dev stand; the jobs start their services by `docker run`",
+    paths: [
+      "infra/dev-stand/.gitignore",
+      "infra/dev-stand/centrifugo/config.json",
+      "infra/dev-stand/cerbos/config.yaml",
+      "infra/dev-stand/cerbos/policies/.gitkeep",
+      "infra/dev-stand/cloud/compose.yml",
+      "infra/dev-stand/cloud/minio/Dockerfile",
+      "infra/dev-stand/compose.core.yml",
+      "infra/dev-stand/compose.override.example.yml",
+      "infra/dev-stand/idp/Caddyfile",
+      // Not its package.json: every `pnpm install` reads that one.
+      "infra/dev-stand/sms-aero-adapter/server.mjs",
+      "infra/dev-stand/sms-aero-adapter/server.spec.mjs",
+      "infra/dev-stand/sms-aero-adapter/vitest.config.ts",
+    ],
+  },
+  {
+    why: "production and staging boxes: scripts, services, keys and settings used there",
+    paths: [
+      "infra/deploy/.env.example",
+      "infra/deploy/api.env.example",
+      "infra/deploy/bin/ds-read-entrypoint",
+      "infra/deploy/bin/ds-recovery",
+      "infra/deploy/bin/ds-release",
+      "infra/deploy/bin/harden-ssh.sh",
+      "infra/deploy/bin/install-node.sh",
+      "infra/deploy/bin/rehearse-cleanup",
+      "infra/deploy/bin/rehearse-migration.py",
+      "infra/deploy/bin/release-driver",
+      "infra/deploy/bin/restore-zitadel.py",
+      "infra/deploy/cloud-init/api-prod.yaml",
+      "infra/deploy/cloud-init/data-prod.yaml",
+      "infra/deploy/cloud-init/stage-1.yaml",
+      "infra/deploy/compose/api-prod/Caddyfile",
+      "infra/deploy/compose/api-prod/api-proxy/Caddyfile",
+      "infra/deploy/compose/api-prod/centrifugo/config.json",
+      "infra/deploy/compose/data-prod/compose.yml",
+      "infra/deploy/compose/data-prod/glitchtip/compose.yml",
+      "infra/deploy/compose/data-prod/pg-boundary/agent-ro-active",
+      "infra/deploy/compose/data-prod/pg-boundary/log-without-values.sql",
+      "infra/deploy/compose/data-prod/pg-boundary/pg_hba.conf",
+      "infra/deploy/compose/data-prod/pgbackrest/.gitattributes",
+      "infra/deploy/compose/data-prod/pgbackrest/Dockerfile",
+      "infra/deploy/compose/data-prod/pgbackrest/backup.sh",
+      "infra/deploy/compose/data-prod/pgbackrest/cron-log.sh",
+      "infra/deploy/compose/data-prod/pgbackrest/crontab",
+      "infra/deploy/compose/data-prod/pgbackrest/entrypoint.sh",
+      "infra/deploy/compose/data-prod/pgbackrest/lock-extend.py",
+      "infra/deploy/compose/data-prod/pgbackrest/pgbackrest-offsite.sh",
+      "infra/deploy/compose/data-prod/pgbackrest/pgbackrest-repo.sh",
+      "infra/deploy/compose/data-prod/pgbackrest/pgbackrest.conf",
+      "infra/deploy/compose/data-prod/pgbackrest/repo-check.sh",
+      "infra/deploy/compose/data-prod/pgbackrest/startup-wait.sh",
+      "infra/deploy/compose/data-prod/pgbackrest/wal-offsite-push.sh",
+      "infra/deploy/compose/data-prod/postgres/Dockerfile",
+      "infra/deploy/compose/data-prod/postgres/init.sql",
+      "infra/deploy/compose/data-prod/postgres/pgbackrest-archive.sh",
+      "infra/deploy/compose/data-prod/postgres/postgresql.conf",
+      "infra/deploy/compose/data-prod/repo2-tunnel/known_hosts",
+      "infra/deploy/compose/data-prod/repo2-tunnel/tunnel.sh",
+      "infra/deploy/compose/slot/centrifugo/config.json",
+      "infra/deploy/compose/slot/compose.yml",
+      "infra/deploy/compose/stg-infra/Caddyfile",
+      "infra/deploy/compose/stg-infra/compose.yml",
+      "infra/deploy/compose/stg-infra/postgres/postgresql.conf",
+      "infra/deploy/data.env.example",
+      "infra/deploy/glitchtip.env.example",
+      "infra/deploy/keys/api-secret-recipient.pem",
+      "infra/deploy/keys/data-secret-recipient.pem",
+      "infra/deploy/keys/prod-case-box.pem",
+      "infra/deploy/keys/prod-read-recipient.pem",
+      "infra/deploy/keys/prod-read.pub",
+      "infra/deploy/recovery/custodians.txt",
+      "infra/deploy/stage.env.example",
+      "infra/deploy/tmpfiles.d/ds-rehearsal.conf",
+      "infra/deploy/zitadel.env.example",
+    ],
+  },
+  {
+    why: "terraform input, applied by hand",
+    paths: [
+      /^infra\/deploy\/terraform\/[^/]+\.tf$/,
+      "infra/deploy/terraform/.gitignore",
+      "infra/deploy/terraform/.terraform.lock.hcl",
+    ],
+  },
+  {
+    why: "the PostgreSQL 18 upgrade rehearsal, run by hand",
+    paths: [
+      "infra/rehearsal/pg18/evidence-2026-09-09.json",
+      "infra/rehearsal/pg18/fixture.sql",
+      "infra/rehearsal/pg18/integrity.sql",
+    ],
+  },
+];
+const isHarmless = (path) =>
+  HARMLESS.some(({ paths }) =>
+    paths.some((entry) =>
+      entry instanceof RegExp ? entry.test(path) : entry === path,
+    ),
+  );
 
 /**
  * Docs-class paths: the same set the `code` classifier ignores. Applied ONLY
@@ -140,7 +339,7 @@ const DOCS_CLASS = [/\.md$/, /^apps\/docs\/content\//, /^design-source\//];
 
 /**
  * Shared build/CI inputs every heavy job consumes (install, toolchain, the
- * workflow itself, the scripts the jobs execute, the stand they boot, images).
+ * workflow itself, the `changes` job that gates them, images).
  */
 const FULL_RUN_PATHS = [
   /^package\.json$/,
@@ -150,12 +349,13 @@ const FULL_RUN_PATHS = [
   /^tsconfig[^/]*\.json$/,
   /^\.npmrc$/,
   /^\.nvmrc$/,
-  // `.github/ui-evidence/**` is PR screenshot evidence, read by no job — left
-  // to the unowned-path rule (NO_HEAVY_IMPACT) so every UI PR is not a full run.
-  /^\.github\/(?!ui-evidence\/)/,
-  /^tools\/ci\//,
-  /^tools\/scripts\//,
-  /^infra\//,
+  /^\.github\/workflows\/ci\.yml$/,
+  /^\.github\/actions\/checkout-tree\//,
+  /^tools\/ci\/(?:affected-areas|discipline-changes|scenario-changes)\.mjs$/,
+  // Read by every `pnpm install`.
+  /^infra\/dev-stand\/sms-aero-adapter\/package\.json$/,
+  // Read by an api test and named by the code all browser tiers share (@ds/e2e).
+  /^infra\/dev-stand\/\.env\.example$/,
   /(?:^|\/)Dockerfile[^/]*$/,
   /\.dockerfile$/,
   /(?:^|\/)\.dockerignore$/,
@@ -165,7 +365,7 @@ const FULL_RUN_PATHS = [
 /**
  * Paths outside every workspace package that no heavy job reads: agent
  * configuration, changeset entries, editor settings, and repo tooling other
- * than the tools/ci + tools/scripts the jobs execute (both fail open above).
+ * than tools/ci + tools/scripts (CI_AND_INFRA).
  * Any other unowned path fails open.
  */
 const NO_HEAVY_IMPACT = [
@@ -175,7 +375,6 @@ const NO_HEAVY_IMPACT = [
   /^\.changeset\//,
   /^\.vscode\//,
   /^\.design-sync\//,
-  /^\.github\/ui-evidence\//,
   /^tools\//,
 ];
 
@@ -275,11 +474,18 @@ export function classifyAffectedAreas({ event, paths, workspace }) {
   const changed = new Set();
   const extraHits = new Set();
   for (const path of paths) {
+    // PR screenshot evidence; no job has it in its tree (checkout-tree).
+    if (path.startsWith(".github/ui-evidence/")) continue;
+    const readers = Object.keys(HEAVY_JOBS).filter((job) =>
+      HEAVY_JOBS[job].extraInputs.some((re) => re.test(path)),
+    );
+    for (const job of readers) extraHits.add(job);
+    if (CI_AND_INFRA.test(path) && (readers.length > 0 || isHarmless(path)))
+      continue;
     if (FULL_RUN_PATHS.some((re) => re.test(path)))
       return full(`shared build/CI input changed: ${path}`);
-    for (const [job, { extraInputs }] of Object.entries(HEAVY_JOBS)) {
-      if (extraInputs.some((re) => re.test(path))) extraHits.add(job);
-    }
+    if (CI_AND_INFRA.test(path))
+      return full(`CI or infra file nobody has classified: ${path}`);
     // Owner first: inside a package every extension counts as that package.
     const owner = workspace.byDir.find((pkg) => path.startsWith(`${pkg.dir}/`));
     if (owner) {

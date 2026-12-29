@@ -118,8 +118,12 @@ env:
 #                          `&& needs.changes.outputs.run-<job> == 'true'` — the
 #                          second clause (#2592) runs a heavy job only when a
 #                          workspace package it builds/boots, or a transitive
-#                          dependency of one, changed (tools/ci/affected-areas.mjs;
-#                          fail-open on shared build/CI inputs and non-PR events)
+#                          dependency of one, changed, or a CI, tooling or infra
+#                          file it reads or runs (tools/ci/affected-areas.mjs;
+#                          fail-open on shared build/CI inputs, on a CI, tooling or
+#                          infra file nobody has classified, and on non-PR events).
+#                          A job that starts to use a file listed there as harmless
+#                          fails affected-areas.test.mjs (#5182)
 #   unit                   `needs: changes` + the `code` clause alone
 #   core                   ALWAYS runs (it owns `docs-build`); its CODE steps
 #                          carry the same step-level `if:`, so a docs-only diff
@@ -192,7 +196,8 @@ jobs:
         run: node tools/ci/scenario-changes.mjs
       # Affected workspace packages INCLUDING transitive dependents → which
       # heavy e2e jobs run. Fails open (every job runs) on a non-PR event, a
-      # shared build/CI input, an unowned path, or any classifier error.
+      # shared build/CI input, an unowned path, a CI or infra file nobody has
+      # classified, or any classifier error.
       - name: Select heavy e2e jobs by affected area
         id: areas
         env:

@@ -17,8 +17,7 @@ import { registerSignedInAccount } from "@ds/e2e/host-sign-in";
 import { settleClientTurn, waitForClientReady } from "@ds/e2e/page-ready";
 import {
   expect,
-  test,
-  type Browser,
+  test as base,
   type BrowserContext,
   type Locator,
   type Page,
@@ -62,14 +61,6 @@ requireLiveStandEnv([
   "MAILPIT_URL",
   "IDP_ISSUER",
 ]);
-
-// The slot reports are published: keep the staff sign-in and MFA out of them.
-test.use({
-  actionTimeout: 20_000,
-  trace: "off",
-  screenshot: "off",
-  video: "off",
-});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
@@ -142,39 +133,58 @@ interface Journey {
   events: JourneyEvent[];
 }
 
-/** The staff member and the doctor of one test; what they made goes at its end, on a failure too. */
-async function journey(browser: Browser, steps: (j: Journey) => Promise<void>) {
-  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const contexts: BrowserContext[] = [];
-  const emails: string[] = [];
-  let j: Journey | undefined;
-  try {
-    const staff = await openRulesEditor(browser);
-    const editor = staff.page;
-    contexts.push(editor.context());
-    emails.push(...staff.emails);
-    const account = {
-      email: `e2e-4880-${run}@ds.test`,
-      password: `Doc-${run}-aA1!`,
-    };
-    emails.push(account.email);
-    const doctor = await registerSignedInAccount(
-      browser,
-      "doctor",
-      DOCTOR_URL,
-      account,
-    );
-    contexts.push(doctor.context());
-    if (DARK) await doctor.context().addInitScript(DARK_INIT);
-    await doctor.setViewportSize(DESKTOP);
-    j = { run, editor, doctor, email: account.email, events: [] };
-    await steps(j);
-  } finally {
-    if (j) await retireRequiredEventsCourse(j.editor, j.course, j.events);
-    for (const context of contexts) await context.close();
-    await deleteJourneyAccounts(emails);
-  }
-}
+/**
+ * The staff member and the doctor of one test. A fixture, with a time of its own:
+ * what the test made goes in its teardown, after a timeout of the test too.
+ */
+const test = base.extend<{ journey: Journey }>({
+  journey: [
+    async ({ browser }, use) => {
+      const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const contexts: BrowserContext[] = [];
+      const emails: string[] = [];
+      let j: Journey | undefined;
+      try {
+        const staff = await openRulesEditor(browser);
+        const editor = staff.page;
+        contexts.push(editor.context());
+        emails.push(...staff.emails);
+        const account = {
+          email: `e2e-4880-${run}@ds.test`,
+          password: `Doc-${run}-aA1!`,
+        };
+        emails.push(account.email);
+        const doctor = await registerSignedInAccount(
+          browser,
+          "doctor",
+          DOCTOR_URL,
+          account,
+        );
+        contexts.push(doctor.context());
+        if (DARK) await doctor.context().addInitScript(DARK_INIT);
+        await doctor.setViewportSize(DESKTOP);
+        j = { run, editor, doctor, email: account.email, events: [] };
+        await use(j);
+      } finally {
+        try {
+          if (j) await retireRequiredEventsCourse(j.editor, j.course, j.events);
+        } finally {
+          for (const context of contexts) await context.close();
+          await deleteJourneyAccounts(emails);
+        }
+      }
+    },
+    { timeout: 180_000 },
+  ],
+});
+
+// The slot reports are published: keep the staff sign-in and MFA out of them.
+test.use({
+  actionTimeout: 20_000,
+  trace: "off",
+  screenshot: "off",
+  video: "off",
+});
 
 const eventRow = (page: Page, title: string): Locator =>
   page
@@ -229,200 +239,195 @@ async function takePart(j: Journey, event: JourneyEvent) {
 }
 
 test("024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits for the required events; a replacement and a substitute meet them, and the course and its document turn done", async ({
-  browser,
+  journey: j,
 }) => {
   test.setTimeout(480_000);
-  await journey(browser, async (j) => {
-    const { editor, doctor, run } = j;
-    const event = async (
-      input: Parameters<typeof authorJourneyEvent>[1],
-    ): Promise<JourneyEvent> => {
-      const made = await authorJourneyEvent(editor, input);
-      j.events.push(made);
-      return made;
-    };
-    const missed = await event({
-      title: `Осмотр коленного сустава после травмы: очная отработка диагностических тестов для врачей первичного звена и приёмных отделений ${run}`,
-      startsInMs: -10 * DAY_MS,
-    });
-    const cancelled = await event({
-      title: `Разбор снимков коленного сустава с рентгенологом: повреждения связок и менисков, которые легко пропустить на первом приёме ${run}`,
-    });
-    const live = await event({
-      title: `Эфир о реабилитации после операции на колене: сроки нагрузки, упражнения и ошибки, из-за которых пациент возвращается ${run}`,
-      startsInMs: -5 * 60_000,
-      state: "live",
-    });
-    j.course = await authorJourneyCourse(editor, {
-      run,
-      lessons: ["Осмотр", "Реабилитация"],
-    });
-    const [first, second] = j.course.lessonIds as [string, string];
-    await addJourneyLessonEvent(editor, first, missed);
-    await addJourneyLessonEvent(editor, first, cancelled);
-    await addJourneyLessonEvent(editor, second, live);
-    // It was called off after it had stood in the lesson.
-    await moveJourneyEvent(editor, cancelled.id, ["cancel"]);
-
-    await passLessons(j, 2);
-    await openPath(j);
-    await expect(eventRow(doctor, missed.title)).toContainText(
-      "Участие не отмечено",
-    );
-    await expect(eventRow(doctor, cancelled.title)).toContainText("Отменено");
-    await expect(eventRow(doctor, cancelled.title)).toContainText(
-      "Вместо него назначат другое событие.",
-    );
-    await expect(eventRow(doctor, live.title)).toContainText("Идёт сейчас");
-    await expect(eventRow(doctor, live.title)).toContainText(
-      "Участие обязательно",
-    );
-    // Every lesson is done, the course is not; its document waits for several events.
-    const left = (which: string) =>
-      doctor.getByText(
-        `Все уроки пройдены. Курс завершится после участия в ${which} — тогда документ станет доступен.`,
-        { exact: true },
-      );
-    // The outline row is where the path says the document's state in words.
-    const documentRow = (state: string) =>
-      doctor.getByRole("link", {
-        name: `Документ по итогам. ${state}`,
-        exact: true,
-      });
-    await expect(documentRow("Закрыт")).toBeVisible();
-    await expect(left("обязательных событиях")).toBeVisible();
-    await expect(doctor.getByText(NAMED).first()).toBeVisible();
-    await screen(doctor, "path-several-left");
-    await openLesson(j, 2);
-    await expect(doctor.getByText(MUST, { exact: true })).toBeVisible();
-    await screen(doctor, "step-live");
-
-    // The event on air: taken part in, whatever becomes of it later.
-    await takePart(j, live);
-    // The cancelled one is met by its replacement and gets no participation mark.
-    const replacement = await replaceJourneyEvent(editor, cancelled);
-    j.events.push(replacement);
-    await takePart(j, replacement);
-    await openPath(j);
-    await expect(eventRow(doctor, live.title)).toContainText("Вы участвовали");
-    await expect(eventRow(doctor, cancelled.title)).toContainText("Отменено");
-    await expect(eventRow(doctor, cancelled.title)).not.toContainText(
-      /Вы участвовали|Участие|назначат/,
-    );
-    await expect(left("обязательном событии")).toBeVisible();
-    await screen(doctor, "path-one-left");
-    await openLesson(j, 1);
-    await expect(doctor.getByText(MET, { exact: true })).toBeVisible();
-    await expect(
-      doctor.getByText(
-        "Курс завершится после участия. Урок можно пройти и без него.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await screen(doctor, "step-cancelled-met");
-
-    // The substitute for the missed one, through the dialog of the published lesson.
-    const substitute = await event({
-      title: `Повторная отработка тестов ${run}`,
-    });
-    await editor.goto(`/learning/lessons/${first}`);
-    const section = editor.getByRole("region", { name: "События урока" });
-    await section
-      .getByRole("listitem")
-      .filter({ hasText: missed.title })
-      .getByRole("button", { name: "Назначить другое событие" })
-      .click();
-    // The way out leads to the picker: focus lands on it, the staff member opens it.
-    const picker = editor.locator("#lesson-event");
-    await expect(picker).toBeFocused();
-    await picker.press("Enter");
-    await editor
-      .locator(`[id="${await picker.getAttribute("aria-controls")}"]`)
-      .getByRole("combobox")
-      .fill(substitute.title);
-    await editor
-      .getByRole("option", { name: new RegExp(substitute.title) })
-      .click();
-    await section.getByRole("button", { name: "Добавить событие" }).click();
-    const dialog = editor.getByTestId("rule-change-dialog");
-    await expect(
-      dialog.getByLabel("Сохранить заработанные зачёты"),
-    ).toBeChecked();
-    await dialog.getByRole("button", { name: "Применить изменение" }).click();
-    await expect(section.getByRole("listitem")).toHaveCount(3);
-    await expect(section.getByRole("listitem").nth(2)).toContainText(
-      `Назначено вместо события «${missed.title}»`,
-    );
-
-    await openPath(j);
-    await expect(eventRow(doctor, substitute.title)).toContainText(
-      "Участие обязательно",
-    );
-    await expect(left("обязательном событии")).toBeVisible();
-    await takePart(j, substitute);
-    await openPath(j);
-    await expect(eventRow(doctor, substitute.title)).toContainText(
-      "Вы участвовали",
-    );
-    await expect(eventRow(doctor, missed.title)).not.toContainText(/Участие/);
-    await expect(doctor.getByText(/^Все уроки пройдены\. Курс/)).toHaveCount(0);
-    await expect(documentRow("Пройден")).toBeVisible();
-    await screen(doctor, "path-done");
-    await openLesson(j, 1);
-    await screen(doctor, "step-met-by-substitute");
+  const { editor, doctor, run } = j;
+  const event = async (
+    input: Parameters<typeof authorJourneyEvent>[1],
+  ): Promise<JourneyEvent> => {
+    const made = await authorJourneyEvent(editor, input);
+    j.events.push(made);
+    return made;
+  };
+  const missed = await event({
+    title: `Осмотр коленного сустава после травмы: очная отработка диагностических тестов для врачей первичного звена и приёмных отделений ${run}`,
+    startsInMs: -10 * DAY_MS,
   });
+  const cancelled = await event({
+    title: `Разбор снимков коленного сустава с рентгенологом: повреждения связок и менисков, которые легко пропустить на первом приёме ${run}`,
+  });
+  const live = await event({
+    title: `Эфир о реабилитации после операции на колене: сроки нагрузки, упражнения и ошибки, из-за которых пациент возвращается ${run}`,
+    startsInMs: -5 * 60_000,
+    state: "live",
+  });
+  j.course = await authorJourneyCourse(editor, {
+    run,
+    lessons: ["Осмотр", "Реабилитация"],
+  });
+  const [first, second] = j.course.lessonIds as [string, string];
+  await addJourneyLessonEvent(editor, first, missed);
+  await addJourneyLessonEvent(editor, first, cancelled);
+  await addJourneyLessonEvent(editor, second, live);
+  // It was called off after it had stood in the lesson.
+  await moveJourneyEvent(editor, cancelled.id, ["cancel"]);
+
+  await passLessons(j, 2);
+  await openPath(j);
+  await expect(eventRow(doctor, missed.title)).toContainText(
+    "Участие не отмечено",
+  );
+  await expect(eventRow(doctor, cancelled.title)).toContainText("Отменено");
+  await expect(eventRow(doctor, cancelled.title)).toContainText(
+    "Вместо него назначат другое событие.",
+  );
+  await expect(eventRow(doctor, live.title)).toContainText("Идёт сейчас");
+  await expect(eventRow(doctor, live.title)).toContainText(
+    "Участие обязательно",
+  );
+  // Every lesson is done, the course is not; its document waits for several events.
+  const left = (which: string) =>
+    doctor.getByText(
+      `Все уроки пройдены. Курс завершится после участия в ${which} — тогда документ станет доступен.`,
+      { exact: true },
+    );
+  // The outline row is where the path says the document's state in words.
+  const documentRow = (state: string) =>
+    doctor.getByRole("link", {
+      name: `Документ по итогам. ${state}`,
+      exact: true,
+    });
+  await expect(documentRow("Закрыт")).toBeVisible();
+  await expect(left("обязательных событиях")).toBeVisible();
+  await expect(doctor.getByText(NAMED).first()).toBeVisible();
+  await screen(doctor, "path-several-left");
+  await openLesson(j, 2);
+  await expect(doctor.getByText(MUST, { exact: true })).toBeVisible();
+  await screen(doctor, "step-live");
+
+  // The event on air: taken part in, whatever becomes of it later.
+  await takePart(j, live);
+  // The cancelled one is met by its replacement and gets no participation mark.
+  const replacement = await replaceJourneyEvent(editor, cancelled);
+  j.events.push(replacement);
+  await takePart(j, replacement);
+  await openPath(j);
+  await expect(eventRow(doctor, live.title)).toContainText("Вы участвовали");
+  await expect(eventRow(doctor, cancelled.title)).toContainText("Отменено");
+  await expect(eventRow(doctor, cancelled.title)).not.toContainText(
+    /Вы участвовали|Участие|назначат/,
+  );
+  await expect(left("обязательном событии")).toBeVisible();
+  await screen(doctor, "path-one-left");
+  await openLesson(j, 1);
+  await expect(doctor.getByText(MET, { exact: true })).toBeVisible();
+  await expect(
+    doctor.getByText(
+      "Курс завершится после участия. Урок можно пройти и без него.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await screen(doctor, "step-cancelled-met");
+
+  // The substitute for the missed one, through the dialog of the published lesson.
+  const substitute = await event({
+    title: `Повторная отработка тестов ${run}`,
+  });
+  await editor.goto(`/learning/lessons/${first}`);
+  const section = editor.getByRole("region", { name: "События урока" });
+  await section
+    .getByRole("listitem")
+    .filter({ hasText: missed.title })
+    .getByRole("button", { name: "Назначить другое событие" })
+    .click();
+  // The way out leads to the picker: focus lands on it, the staff member opens it.
+  const picker = editor.locator("#lesson-event");
+  await expect(picker).toBeFocused();
+  await picker.press("Enter");
+  await editor
+    .locator(`[id="${await picker.getAttribute("aria-controls")}"]`)
+    .getByRole("combobox")
+    .fill(substitute.title);
+  await editor
+    .getByRole("option", { name: new RegExp(substitute.title) })
+    .click();
+  await section.getByRole("button", { name: "Добавить событие" }).click();
+  const dialog = editor.getByTestId("rule-change-dialog");
+  await expect(
+    dialog.getByLabel("Сохранить заработанные зачёты"),
+  ).toBeChecked();
+  await dialog.getByRole("button", { name: "Применить изменение" }).click();
+  await expect(section.getByRole("listitem")).toHaveCount(3);
+  await expect(section.getByRole("listitem").nth(2)).toContainText(
+    `Назначено вместо события «${missed.title}»`,
+  );
+
+  await openPath(j);
+  await expect(eventRow(doctor, substitute.title)).toContainText(
+    "Участие обязательно",
+  );
+  await expect(left("обязательном событии")).toBeVisible();
+  await takePart(j, substitute);
+  await openPath(j);
+  await expect(eventRow(doctor, substitute.title)).toContainText(
+    "Вы участвовали",
+  );
+  await expect(eventRow(doctor, missed.title)).not.toContainText(/Участие/);
+  await expect(doctor.getByText(/^Все уроки пройдены\. Курс/)).toHaveCount(0);
+  await expect(documentRow("Пройден")).toBeVisible();
+  await screen(doctor, "path-done");
+  await openLesson(j, 1);
+  await screen(doctor, "step-met-by-substitute");
 });
 
 test("024 V-36 EARS-17, EARS-64: a course names its required events only while it has one, and one that leads to no document waits without a word about it", async ({
-  browser,
+  journey: j,
 }) => {
   test.setTimeout(300_000);
-  await journey(browser, async (j) => {
-    const { editor, doctor, run } = j;
-    const optional = await authorJourneyEvent(editor, {
-      title: `Встреча по желанию ${run}`,
-    });
-    const required = await authorJourneyEvent(editor, {
-      title: `Обязательный семинар ${run}`,
-    });
-    j.events.push(optional, required);
-    j.course = await authorJourneyCourse(editor, {
-      run,
-      lessons: ["Осмотр"],
-      documentKind: "none",
-    });
-    const lesson = j.course.lessonIds[0]!;
-    await addJourneyLessonEvent(editor, lesson, optional, "optional");
-    await openPath(j);
-    await expect(
-      doctor
-        .getByText(/Курс засчитывается, когда пройдены все уроки\./)
-        .first(),
-    ).toBeVisible();
-    await expect(doctor.getByText(/обязательн/i)).toHaveCount(0);
-    await screen(doctor, "path-no-required");
-
-    await addJourneyLessonEvent(editor, lesson, required);
-    await passLessons(j, 1);
-    await openPath(j);
-    await expect(doctor.getByText(NAMED).first()).toBeVisible();
-    await expect(
-      doctor.getByText(
-        "Все уроки пройдены. Курс завершится после участия в обязательном событии.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expect(
-      doctor.getByText(/удостоверени|сертификат|документ станет/i),
-    ).toHaveCount(0);
-    await screen(doctor, "path-no-document");
-
-    await takePart(j, required);
-    await openPath(j);
-    await expect(eventRow(doctor, required.title)).toContainText(
-      "Вы участвовали",
-    );
-    await expect(doctor.getByText(/^Все уроки пройдены\. Курс/)).toHaveCount(0);
-    await screen(doctor, "path-no-document-done");
+  const { editor, doctor, run } = j;
+  const optional = await authorJourneyEvent(editor, {
+    title: `Встреча по желанию ${run}`,
   });
+  j.events.push(optional);
+  const required = await authorJourneyEvent(editor, {
+    title: `Обязательный семинар ${run}`,
+  });
+  j.events.push(required);
+  j.course = await authorJourneyCourse(editor, {
+    run,
+    lessons: ["Осмотр"],
+    documentKind: "none",
+  });
+  const lesson = j.course.lessonIds[0]!;
+  await addJourneyLessonEvent(editor, lesson, optional, "optional");
+  await openPath(j);
+  await expect(
+    doctor.getByText(/Курс засчитывается, когда пройдены все уроки\./).first(),
+  ).toBeVisible();
+  await expect(doctor.getByText(/обязательн/i)).toHaveCount(0);
+  await screen(doctor, "path-no-required");
+
+  await addJourneyLessonEvent(editor, lesson, required);
+  await passLessons(j, 1);
+  await openPath(j);
+  await expect(doctor.getByText(NAMED).first()).toBeVisible();
+  await expect(
+    doctor.getByText(
+      "Все уроки пройдены. Курс завершится после участия в обязательном событии.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    doctor.getByText(/удостоверени|сертификат|документ станет/i),
+  ).toHaveCount(0);
+  await screen(doctor, "path-no-document");
+
+  await takePart(j, required);
+  await openPath(j);
+  await expect(eventRow(doctor, required.title)).toContainText(
+    "Вы участвовали",
+  );
+  await expect(doctor.getByText(/^Все уроки пройдены\. Курс/)).toHaveCount(0);
+  await screen(doctor, "path-no-document-done");
 });

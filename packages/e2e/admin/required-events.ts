@@ -321,27 +321,47 @@ export async function addJourneyLessonEvent(
   });
 }
 
-/** Takes the course and its events off the storefronts: neither has a delete, so both leave by their own lifecycle. */
+/**
+ * Takes the events and the course off the storefronts: neither has a delete, so
+ * both leave by their own lifecycle. The events go first, a live one is on every
+ * doctor's screen; what fails is reported once the rest has been tried.
+ */
 export async function retireRequiredEventsCourse(
   page: Page,
   course: { id: string } | undefined,
   events: readonly JourneyEvent[] = [],
 ): Promise<void> {
+  const errors: unknown[] = [];
+  const attempt = async (step: () => Promise<void>) => {
+    try {
+      await step();
+    } catch (error) {
+      errors.push(error);
+    }
+  };
+  const verbs: Record<string, string[]> = {
+    published: ["open", "close", "hide"],
+    live: ["close", "hide"],
+    ended: ["hide"],
+  };
+  for (const { id } of events)
+    await attempt(async () => {
+      const { state } = await done<{ state: string }>(
+        page,
+        "GET",
+        `${EVENTS}/${id}`,
+      );
+      await moveJourneyEvent(page, id, verbs[state] ?? []);
+    });
   if (course)
-    await command(page, `${LEARNING}/courses/${course.id}`, "unpublish");
-  for (const { id } of events) {
-    const { state } = await done<{ state: string }>(
-      page,
-      "GET",
-      `${EVENTS}/${id}`,
+    await attempt(() =>
+      command(page, `${LEARNING}/courses/${course.id}`, "unpublish"),
     );
-    const verbs: Record<string, string[]> = {
-      published: ["open", "close", "hide"],
-      live: ["close", "hide"],
-      ended: ["hide"],
-    };
-    await moveJourneyEvent(page, id, verbs[state] ?? []);
-  }
+  if (errors.length > 0)
+    throw new AggregateError(
+      errors,
+      `not taken off the storefronts: ${errors.map(String).join("; ")}`,
+    );
 }
 
 /**

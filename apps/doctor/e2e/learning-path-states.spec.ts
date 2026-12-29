@@ -112,6 +112,43 @@ test("024 EARS-25: the Tab walk of the course journeys passes on the path and na
   );
   await still.evaluate((el) => (el as HTMLElement).remove());
 
+  // A ring that paints nothing is no mark either.
+  const clear = await page.addStyleTag({
+    content:
+      '[id^="node-"], [id^="node-"] * { box-shadow: 0 0 0 0 blue, 0 0 0 3px transparent !important; outline: 2px solid transparent !important; border-color: black !important; }',
+  });
+  await expect(expectPhoneKeyboardReach(page, "path")).rejects.toThrow(
+    /Урок 1, шаг 1\..*focused without a visible mark/,
+  );
+  await clear.evaluate((el) => (el as HTMLElement).remove());
+
+  // A control under a fixed layer.
+  await page.evaluate(() => {
+    const layer = document.createElement("div");
+    layer.id = "test-layer";
+    layer.style.cssText =
+      "position: fixed; inset: 0; z-index: 9999; background: white";
+    document.body.append(layer);
+  });
+  await expect(expectPhoneKeyboardReach(page, "path")).rejects.toThrow(
+    /Урок 1, шаг 1\..*focused under another layer/,
+  );
+  await page.evaluate(() => document.getElementById("test-layer")!.remove());
+
+  // Two radio groups of one fieldset are two stops of the Tab key.
+  await page.evaluate(() => {
+    const set = document.createElement("fieldset");
+    set.id = "test-radios";
+    set.innerHTML =
+      '<label><input type="radio" name="one">Первый</label><label><input type="radio" name="two" id="second" tabindex="-1">Второй</label>';
+    document.querySelector("main")!.append(set);
+  });
+  await expect(expectPhoneKeyboardReach(page, "path")).rejects.toThrow(
+    /«second»: Tab does not reach it/,
+  );
+  await page.evaluate(() => document.getElementById("test-radios")!.remove());
+  await expectPhoneKeyboardReach(page, "path");
+
   // And the sideways scroll the phone must not have.
   await page.evaluate(() => {
     const wide = document.createElement("div");

@@ -769,6 +769,11 @@ published one-lesson course under that school and nothing retires it: one course
 unbounded: an operator `reset main` re-clones the slot's rows (the courses go), while the
 videos stay in Kinescope.
 
+The five journeys of #4950 leave on slot `main` per run, all under names of their own: 7
+directions, experts, projects and schools, 7 unpublished courses, 6 hidden events and one
+cancelled event, which the listings keep until its start 7 days ahead. An operator
+`reset main` takes them away.
+
 The doctor's player runs in **Google Chrome**, not Playwright's Chromium: the stage
 project's videos are Widevine-encrypted and the bundled Chromium has no CDM (Shaka 6001
 `ERR-DRM-UNSUPPORTED`, no licence request). Both `stage.yml` suite jobs therefore install

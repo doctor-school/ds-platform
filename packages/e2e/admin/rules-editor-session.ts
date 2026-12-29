@@ -70,16 +70,23 @@ export async function openRulesEditor(
     });
 
   if (stage && stageSession) {
-    const page = await (await open(stageSession)).newPage();
-    await page.goto("/events", { waitUntil: "domcontentloaded" });
-    const live = await page.evaluate(
-      async () =>
-        (await fetch("/v1/admin/auth/session", { credentials: "include" })).ok,
-    );
-    if (live) return { page, emails: [] };
+    const context = await open(stageSession);
+    try {
+      const page = await context.newPage();
+      await page.goto("/events", { waitUntil: "domcontentloaded" });
+      const live = await page.evaluate(
+        async () =>
+          (await fetch("/v1/admin/auth/session", { credentials: "include" }))
+            .ok,
+      );
+      if (live) return { page, emails: [] };
+    } catch (error) {
+      await context.close();
+      throw error;
+    }
     // Ended by the server meanwhile: sign in again.
     stageSession = undefined;
-    await page.context().close();
+    await context.close();
   }
 
   const context = await open();

@@ -21,6 +21,7 @@ interface Stop {
   /** Index of the control in the list taken at the start; −1 for anything else. */
   control: number;
   onScreen: boolean;
+  uncovered: boolean;
   marked: boolean;
   /** Focus is on the page itself: the walk has gone past the last control. */
   end: boolean;
@@ -45,6 +46,12 @@ function prepare(selector: string): string[] {
       !el.closest("[inert], [aria-hidden='true']")
     );
   };
+  /** The radio buttons the arrows move between: their `radiogroup`, or the native group of one `name`. */
+  const groupOf = (el: Element): unknown =>
+    el.closest("[role='radiogroup']") ??
+    (el instanceof HTMLInputElement && el.name
+      ? `${[...document.forms].indexOf(el.form!)}:${el.name}`
+      : el);
   const seenGroups = new Set<unknown>();
   const controls = [...root.querySelectorAll<HTMLElement>(selector)].filter(
     (el) => {
@@ -52,7 +59,7 @@ function prepare(selector: string): string[] {
         return false;
       if (!isShown(el)) return false;
       if (el.matches("input[type='radio'], [role='radio']")) {
-        const group = el.closest("[role='radiogroup'], fieldset") ?? el;
+        const group = groupOf(el);
         if (seenGroups.has(group)) return false;
         seenGroups.add(group);
       }
@@ -60,10 +67,33 @@ function prepare(selector: string): string[] {
     },
   );
 
+  const invisible = (color: string) =>
+    color === "transparent" ||
+    /^rgba\(.*,\s*0\)$/.test(color) ||
+    /\/\s*0(\.0+)?%?\s*\)$/.test(color);
+  /** The layers of a shadow that paint something: a colour and a size. */
+  const shadow = (value: string) =>
+    value
+      .split(/,(?![^(]*\))/)
+      .map((layer) => layer.trim())
+      .filter((layer) => {
+        const color = /[a-z-]+\([^)]*\)/.exec(layer)?.[0] ?? "";
+        const sizes = layer.replace(color, "").match(/-?[\d.]+px/g) ?? [];
+        return (
+          !invisible(color) && sizes.some((size) => parseFloat(size) !== 0)
+        );
+      })
+      .join(", ");
+  const line = (style: string, width: string, color: string) =>
+    style === "none" || parseFloat(width) === 0 || invisible(color)
+      ? ""
+      : `${style} ${width} ${color}`;
+
   /**
    * What a reader can see of the control: itself, its label and what stands
    * beside a hidden input, each with its `::before` / `::after` (a card's title
-   * link draws its ring around the whole card on `::after`).
+   * link draws its ring around the whole card on `::after`). What paints nothing
+   * (a transparent colour, a shadow or a border of no size) is no mark.
    */
   const drawn = (el: HTMLElement) => {
     const label = el.closest("label");
@@ -79,21 +109,41 @@ function prepare(selector: string): string[] {
         getComputedStyle(node, "::before"),
         getComputedStyle(node, "::after"),
       ])
-      .map((s) => {
-        const outline =
-          s.outlineStyle === "none" || parseFloat(s.outlineWidth) === 0
-            ? ""
-            : `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`;
-        return [
-          outline,
-          s.boxShadow,
-          s.borderColor,
-          s.borderWidth,
-          s.backgroundColor,
+      .map((s) =>
+        [
+          line(s.outlineStyle, s.outlineWidth, s.outlineColor),
+          shadow(s.boxShadow),
+          line(s.borderTopStyle, s.borderTopWidth, s.borderTopColor),
+          line(s.borderRightStyle, s.borderRightWidth, s.borderRightColor),
+          line(s.borderBottomStyle, s.borderBottomWidth, s.borderBottomColor),
+          line(s.borderLeftStyle, s.borderLeftWidth, s.borderLeftColor),
+          invisible(s.backgroundColor) ? "" : s.backgroundColor,
           s.textDecorationLine,
-        ].join("|");
-      })
+        ].join("|"),
+      )
       .join("\n");
+  };
+
+  /** Whether a point of the control is on screen and not under another layer. */
+  const uncovered = (at: HTMLElement) => {
+    const seen = [at, at.closest("label"), at.nextElementSibling];
+    const shown = at.closest("label") ?? at;
+    return [...shown.getClientRects()].some((r) => {
+      const left = Math.max(r.left, 0);
+      const right = Math.min(r.right, innerWidth);
+      const top = Math.max(r.top, 0);
+      const bottom = Math.min(r.bottom, innerHeight);
+      if (right <= left || bottom <= top) return false;
+      return [0.5, 0.1, 0.9].some((x) =>
+        [0.5, 0.1, 0.9].some((y) => {
+          const hit = document.elementFromPoint(
+            left + (right - left) * x,
+            top + (bottom - top) * y,
+          );
+          return hit !== null && seen.some((node) => node?.contains(hit));
+        }),
+      );
+    });
   };
 
   // Settled looks only: a transition caught mid-way is not what the reader is left with.
@@ -114,23 +164,33 @@ function prepare(selector: string): string[] {
   if (had === null) start.removeAttribute("tabindex");
   else start.setAttribute("tabindex", had);
 
-  const groupOf = (el: Element) => el.closest("[role='radiogroup'], fieldset");
   (window as unknown as { __keyboardWalk: unknown }).__keyboardWalk = {
     stop(): Stop {
       const at = document.activeElement as HTMLElement | null;
       if (!at || at === document.body || at === document.documentElement)
-        return { control: -1, onScreen: true, marked: true, end: true };
+        return {
+          control: -1,
+          onScreen: true,
+          uncovered: true,
+          marked: true,
+          end: true,
+        };
       const isRadio = at.matches("input[type='radio'], [role='radio']");
       const control = controls.findIndex(
         (el) =>
           el === at ||
           (isRadio &&
             el.matches("input[type='radio'], [role='radio']") &&
-            groupOf(at) !== null &&
             groupOf(el) === groupOf(at)),
       );
       if (control < 0)
-        return { control, onScreen: true, marked: true, end: false };
+        return {
+          control,
+          onScreen: true,
+          uncovered: true,
+          marked: true,
+          end: false,
+        };
       const visible = at.closest("label") ?? at;
       const { top, bottom, left, right } = visible.getBoundingClientRect();
       const now = drawn(at);
@@ -144,6 +204,7 @@ function prepare(selector: string): string[] {
       }
       return {
         control,
+        uncovered: uncovered(at),
         onScreen:
           bottom > 0 && right > 0 && top < innerHeight && left < innerWidth,
         marked,
@@ -218,6 +279,7 @@ export async function expectPhoneKeyboardReach(
     const stop = reached.get(i);
     if (!stop) return [`${control}: Tab does not reach it`];
     if (!stop.onScreen) return [`${control}: focused off the screen`];
+    if (!stop.uncovered) return [`${control}: focused under another layer`];
     if (!stop.marked) return [`${control}: focused without a visible mark`];
     return [];
   });

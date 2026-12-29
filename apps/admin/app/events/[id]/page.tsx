@@ -395,7 +395,7 @@ function EventEdit({
         }),
       }),
     );
-    setOk(applied);
+    if (applied !== null) setOk(applied);
   }
 
   return (

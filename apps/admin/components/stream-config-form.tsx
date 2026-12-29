@@ -110,7 +110,7 @@ export function StreamConfigForm({
         meta: { version },
       }),
     );
-    setOk(applied);
+    if (applied !== null) setOk(applied);
   }
 
   // 007 EARS-17 — a cancelled event has no stream card, unless its edit is held.

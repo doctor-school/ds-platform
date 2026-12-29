@@ -86,11 +86,14 @@ export interface EventSave {
   /** Bumped when the form must take the event as it is ({@link useRenderedVersion}). */
   loaded: number;
   setEdited: (edited: boolean) => void;
-  /** Send a form rendered at `rendered`; `true` when the save was applied. */
+  /**
+   * Send a form rendered at `rendered`; `true` when the save was applied, `null`
+   * when a write of this form was still in flight and nothing was sent.
+   */
   save: (
     rendered: number,
     send: (version: number) => Promise<{ data: unknown }>,
-  ) => Promise<boolean>;
+  ) => Promise<boolean | null>;
   /** Load the current event into the form; `false` when the read failed. */
   reload: () => Promise<boolean>;
 }
@@ -117,6 +120,16 @@ export function useEventSave(
   const [edited, setEdited] = useState(false);
   const [held, setHeld] = useState(false);
   const [loaded, setLoaded] = useState(0);
+  // A ref: two presses can arrive before the button renders as loading, and both
+  // would send one version, so the second would refuse the first one's save.
+  const sending = useRef(false);
+  // After an applied save the next press is let through once this render, with
+  // the version just written, is on the screen: an earlier one would send the
+  // version before it.
+  const [landed, setLanded] = useState(0);
+  useEffect(() => {
+    sending.current = false;
+  }, [landed]);
   if (!editable && edited && !held) setHeld(true);
   const open = editable || edited || held;
 
@@ -142,6 +155,8 @@ export function useEventSave(
     loaded,
     setEdited,
     save: async (rendered, send) => {
+      if (sending.current) return null;
+      sending.current = true;
       setRefusal(null);
       const version = card.versionToSend(rendered);
       let answer: EventAdminDetail;
@@ -152,10 +167,12 @@ export function useEventSave(
         setError(caught);
         setRefusal(refused);
         if (refused.stateKey) setHeld(true);
+        sending.current = false;
         return false;
       }
       card.wrote(version, answer);
       release();
+      setLanded((n) => n + 1);
       void card.reload();
       return true;
     },

@@ -906,6 +906,7 @@ function ExpectedByForm({
       const vars: UpdateEventVars = { version, recordingExpectedBy: next };
       return update({ resource: "events", id: event.id, values: vars });
     });
+    if (applied === null) return;
     if (applied) onSaved();
     else onRefused();
   }

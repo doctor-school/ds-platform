@@ -262,6 +262,96 @@ test.describe("007 EARS-25 — a save never overwrites another administrator's",
     await page.getByTestId("edit-reload").click();
     await expect(page.locator("#title")).not.toHaveValue("Название без версии");
   });
+
+  /** Two presses in one task, before the button can render as loading. */
+  async function pressTwice(page: Page, testId: string): Promise<void> {
+    await page.getByTestId(testId).evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+  }
+
+  /** The writes the page sends to the event from now on, in order. */
+  function writesOf(page: Page, id: string): string[] {
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (
+        ["PATCH", "PUT"].includes(request.method()) &&
+        pathname.startsWith(`/v1/admin/events/${id}`)
+      )
+        writes.push(`${request.method()} ${pathname.split(id)[1]}`);
+    });
+    return writes;
+  }
+
+  test("007 EARS-25: two presses that arrive together send one write in each form and read as saved", async ({
+    page,
+  }) => {
+    const id = await createDraftEvent(page, `Два нажатия ${Date.now()}`);
+    await openEvent(page, id);
+    const writes = writesOf(page, id);
+
+    const title = `Нажали дважды ${Date.now()}`;
+    await page.locator("#title").fill(title);
+    await pressTwice(page, "submit-event");
+    await expect(page.locator("h1")).toHaveText(title);
+    await expect(page.getByTestId("edit-ok")).toBeVisible();
+    await expect(page.getByTestId("edit-error")).toHaveCount(0);
+    expect(writes).toEqual(["PATCH "]);
+
+    await page.getByTestId("provider").selectOption("youtube");
+    await page.getByTestId("embed-ref").fill(STREAM_REF);
+    await pressTwice(page, "save-stream");
+    await expect(page.getByTestId("stream-ok")).toBeVisible();
+    await expect(page.getByTestId("stream-error")).toHaveCount(0);
+    expect(writes).toEqual(["PATCH ", "PUT /stream"]);
+
+    await page.getByTestId("tab-recordings").click();
+    await page.getByTestId("recording-expected-by-input").fill("2030-10-01");
+    await pressTwice(page, "recording-expected-by-save");
+    await expect(page.getByTestId("recordings-notice")).toBeVisible();
+    await expect(page.getByTestId("recording-expected-by-error")).toHaveCount(
+      0,
+    );
+    expect(writes).toEqual(["PATCH ", "PUT /stream", "PATCH "]);
+  });
+
+  test("007 EARS-25: the press after a refusal and after a network error is sent again", async ({
+    page,
+  }) => {
+    const id = await createDraftEvent(page, `Нажать ещё раз ${Date.now()}`);
+    await openEvent(page, id);
+    const title = `После отказа ${Date.now()}`;
+    await page.locator("#title").fill(title);
+    await savedElsewhere(page, id, "description", "Чужая правка");
+    const writes = writesOf(page, id);
+
+    await pressTwice(page, "submit-event");
+    await expect(page.getByTestId("edit-error")).toContainText(STALE);
+    expect(writes).toHaveLength(1);
+    await saveForm(page);
+    await expect.poll(() => writes.length).toBe(2);
+    await expect(page.getByTestId("edit-error")).toContainText(STALE);
+
+    await page.getByTestId("edit-reload").click();
+    await expect(page.locator("#description")).toHaveValue("Чужая правка");
+    await page.locator("#title").fill(title);
+    const failing = `**/v1/admin/events/${id}`;
+    await page.route(failing, (route) =>
+      route.request().method() === "PATCH" ? route.abort() : route.continue(),
+    );
+    await pressTwice(page, "submit-event");
+    await expect(page.getByTestId("edit-error")).toContainText(
+      "Не удалось сохранить изменения",
+    );
+    expect(writes).toHaveLength(3);
+    await page.unroute(failing);
+    await saveForm(page);
+    await expect(page.getByTestId("edit-ok")).toBeVisible();
+    expect(writes).toHaveLength(4);
+    expect((await stored(page, id)).title).toBe(title);
+  });
 });
 
 test.describe("007 EARS-25 — a state that allows no edit", () => {

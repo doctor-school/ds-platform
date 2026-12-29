@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,map,migration_crosswalk.source_id,"1217 rows mirror Bubble events.unique id: Bubble wins. 165 rows Bubble no longer has: 95 without a title (empty drafts), 14 titled drafts without a registration and 1 with a 1970 start → raw; 12 repeat the title and start of one Bubble event → the crosswalk row points at that event's DS row and their registrations follow it, nothing else is carried; the other 43 → new events, origin legacy, slug 'legacy-' + the old id; source_system Directual, source_entity event, target_table events",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+id,map,migration_crosswalk.source_id,"1217 rows mirror Bubble events.unique id: Bubble wins. 165 rows Bubble no longer has: 95 without a title (empty drafts), 14 titled drafts without a registration and 1 with a 1970 start → raw; 12 repeat the title and start of one Bubble event → the crosswalk row points at that event's DS row and their registrations follow it, nothing else is carried; the other 43 → new events, origin legacy, slug 'legacy-' + the old id; of a carried row the crosswalk says which event it repeats, whatever the titles are now; source_system Directual, source_entity event, target_table events",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
 accreditation,park,,,НМО configuration (codes; points; accreditation) is deferred by the owner (#4500); stays raw until that feature
 address,map,events.venue,the 43 carried Directual-only events (see id): trimmed text (12 filled); null when empty; mirrored rows: Bubble wins,
 archive,map,events.state,"the 43 carried Directual-only events (see id): hidden, whatever the flag - the broadcast was removed from the old site and none of them has a recording; mirrored rows: Bubble wins",
@@ -14,7 +14,7 @@ current_to,park,,,0 non-empty rows: never filled; kept in raw
 desc,map,events.description,the 43 carried Directual-only events (see id): text as is (10 filled); empty → ''; mirrored rows: Bubble wins,
 disable_reg,park,,,registration switch; legacy broadcasts take no registrations (014 §3.1 legacy machine)
 draft,park,,,draft flag; read only to leave the 14 titled Directual-only drafts in raw (see id); the legacy machine has no draft state
-duration,map,events.duration_min,the 43 carried Directual-only events (see id): integer minutes (38 filled); mirrored rows: Bubble wins,
+duration,map,events.duration_min,the 43 carried Directual-only events (see id): by the rule of raw_bubble.events.duration (38 filled); mirrored rows: Bubble wins,
 end_date,map,events.duration_min,the 43 carried Directual-only events (see id): fallback for an empty duration: (end_date - start_date) in minutes (40 filled); mirrored rows: Bubble wins,
 event_open,park,,,closed (invite-only) flag; future closed-events feature
 format,map,events.participation_format,the 43 carried Directual-only events (see id): the enum map of raw_bubble.events.format; mirrored rows: Bubble wins,
@@ -36,15 +36,15 @@ price_format,park,,,price option; doctors buy nothing; closed events are covered
 private_name,park,,,0 non-empty rows: never filled; kept in raw
 program_blocks,park,,,0 non-empty rows: never filled; kept in raw
 program_file,model-change,event_programme_files.file_id,"the 43 carried Directual-only events (see id): 1 event, by the rule of raw_bubble.eventprogramfiles.file, position 1; mirrored rows: Bubble wins","ADR-0016 design §2.18, §2.21; owner 2026-12-08 (#4544 comment 7502402219)"
-project,map,event_projects.project_id,the 43 carried Directual-only events (see id): project id = Bubble projects.unique id (39 of 43) or a project carried from raw_directual.project (4) → migration_crosswalk; its title also gives event_directions by the rule of raw_bubble.events.project; mirrored rows: the link comes from raw_bubble.projects.events,
+project,map,event_projects.project_id,the 43 carried Directual-only events (see id): project id = Bubble projects.unique id (39 of 43) or a project carried from raw_directual.project (4) → migration_crosswalk; its title is events.school; event_directions waits as in raw_bubble.events.project; mirrored rows: the link comes from raw_bubble.projects.events,
 qr,park,,,0 non-empty rows: never filled; kept in raw
 rated,park,,,rating-collection flag; ratings wait for 020 EARS-16
 rating_events,park,,,links to event ratings; ratings wait for 020 EARS-16
 rating_partner,park,,,0 non-empty rows: never filled; kept in raw
 report_photos,model-change,event_photos.file_id,"by the rule of raw_bubble.events.report_photos; mirrored rows: Bubble wins","photo report of 9 mirrored offline events; ADR-0016 design §2.21; the files are stored by #4606, the table is #4610, its rows #4612; owner 2026-12-25 (#4606)"
-report_videos,map,event_recordings.embed_ref,"fills 4 mirrored events whose Bubble field is empty (rutube URL → provider rutube + the video id), kind edited, status published, as raw_bubble.events.report_videos; none of the 43 carried events has one; otherwise Bubble wins",
+report_videos,map,event_recordings.embed_ref,"fills 4 mirrored events whose Bubble field is empty (rutube URL → provider rutube + the video id), by the rule of raw_bubble.events.report_videos; none of the 43 carried events has one; otherwise Bubble wins",
 speakers,map,event_experts.expert_id,"the 43 carried Directual-only events (see id): ids of raw_directual.event_people (66 of 66 resolve, 37 events) → its person → speaker → migration_crosswalk (Bubble speakers → experts.id); position = list order; on 3 mirrored events it fills an empty Bubble list",
-start_date,map,events.starts_at,the 43 carried Directual-only events (see id): Directual ISO text (UTC) → timestamptz; mirrored rows: Bubble wins,
+start_date,map,events.starts_at,"the 43 carried Directual-only events (see id): Directual ISO text (UTC) → timestamptz, whole minutes; mirrored rows: Bubble wins",
 time_blocks,model-change,programme_days.event_id,the 43 carried Directual-only events (see id): 2 events → 2 raw_directual.time_blocks rows → 2 sections (raw_bubble.blocks rows) → 9 talks in one of them; mirrored rows: the same ids as Bubble,ADR-0016 design §2.18 (programme model)
 title,map,events.title,the 43 carried Directual-only events (see id): text as is; mirrored rows: Bubble wins (2 titles differ),
 to_answers_counter,park,,,0 non-empty rows: never filled; kept in raw

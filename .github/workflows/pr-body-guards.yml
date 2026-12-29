@@ -53,9 +53,10 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
-  # git has no time limit on a silent connection, and actions/checkout retries only a
-  # fetch that fails (#5085): below 1000 B/s for 60 s the fetch fails.
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  # git has no time limit on a slow download, and actions/checkout retries only a fetch
+  # that fails (#5149): below 1000000 B/s for 60 s the fetch fails. A healthy one runs at
+  # tens of MB/s.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
   GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:

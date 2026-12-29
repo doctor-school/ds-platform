@@ -252,20 +252,20 @@
       "remotePath": "project/email-event-change.dc.html"
     },
     "event-page.dc.html": {
-      "sha256": "cbbdeb5ace9139929c05fc498b4523d9d04925b5ca39727007ea9827209e597b",
-      "pulledSha256": "7ad2449d06cfa70137c56b9bfbb026752bea1da2cad62447ac53576b60d0269a",
-      "pulledAt": "2026-12-02T11:07:38.768Z",
+      "sha256": "7d0db59027a2cd0c0a0588df621647e1f635d33646e1d5ac0f6d5e66625098af",
+      "pulledSha256": "483cff91c5f10816e30d29c29789be1878b12f1282d68297e2a6ead8988dfd43",
+      "pulledAt": "2026-12-29T12:15:14.228Z",
       "remotePath": "project/event-page.dc.html"
     },
     "events-feed-kit.js": {
-      "sha256": "913dd876fddd842222c361d6a5c3decc4a39092dce9d757761f52ab3a62f191e",
-      "pulledAt": "2026-12-17T04:31:53.212Z",
+      "sha256": "730bad7d62a8dda400d39119e82c22857dc4eadde8a4ec16fc7244539bc4adab",
+      "pulledAt": "2026-12-29T12:15:13.391Z",
       "remotePath": "project/events-feed-kit.js"
     },
     "events-feed.dc.html": {
-      "sha256": "95f8faa33c1de77428f71f3321b0cabbe85c0f372813d4cb6574e007db765999",
-      "pulledSha256": "69b9b104ff1a33c776c9b5d48e2671f924337603de0c7e3d924355959549505e",
-      "pulledAt": "2026-12-17T04:31:54.644Z",
+      "sha256": "a3c963e670c9937ddd032545f627c3467220c139b269fac0d314200098bf408c",
+      "pulledSha256": "aeb883f33b25e02e9683b9fc3aadcf475659f72e716fa3cf1cb8512e37f4d4a2",
+      "pulledAt": "2026-12-29T12:15:15.086Z",
       "remotePath": "project/events-feed.dc.html"
     },
     "public-post.dc.html": {

@@ -14,8 +14,24 @@
   function plural(n, f) { var a = n % 10, b = n % 100; return f[(a === 1 && b !== 11) ? 0 : (a >= 2 && a <= 4 && (b < 10 || b >= 20)) ? 1 : 2]; }
   function parseMsk(s) { var p = s.split(' '), d = p[0].split('-').map(Number), t = p[1].split(':').map(Number); return Date.UTC(d[0], d[1] - 1, d[2], t[0], t[1]) - 3 * 36e5; }
   function at(utc, tz) { var x = new Date(utc + tz * 36e5); return { y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), dow: x.getUTCDay(), time: pad(x.getUTCHours()) + ':' + pad(x.getUTCMinutes()) }; }
-  var zl = function (tz) { return tz === 3 ? 'МСК' : 'GMT+' + tz; };
+  // Подпись пояса — от московского времени, одна на все форматы (#2547, решение владельца 2026-12-29).
+  var zl = function (tz) { return tz === 3 ? 'МСК' : 'МСК' + (tz > 3 ? '+' + (tz - 3) : '\u2212' + (3 - tz)); };
+  // Очное событие показывает время города, где оно проходит, всем одинаково (#2547).
+  var venueZone = function (e) { return e.venueTz || 3; };
+  var toMsk = function (local, tz) { var p = at(parseMsk(local) - (tz - 3) * 36e5, 3); return p.y + '-' + pad(p.m + 1) + '-' + pad(p.d) + ' ' + p.time; };
   var dkey = function (p) { return p.y + '-' + pad(p.m + 1) + '-' + pad(p.d); };
+  // Событие на несколько дней (#4986): последний день, диапазон дат и дней недели, номер дня.
+  function tillOf(e, z) { return e.till ? at(parseMsk(e.till), z) : null; }
+  function spanOf(p, q) { return q ? dayNo(q.y, q.m, q.d) - dayNo(p.y, p.m, p.d) + 1 : 1; }
+  function dateRange(p, q) {
+    if (spanOf(p, q) === 1) return p.d + ' ' + MG[p.m] + (p.y !== 2026 ? ' ' + p.y : '');
+    if (p.y !== q.y) return p.d + ' ' + MG[p.m] + ' ' + p.y + ' – ' + q.d + '\u00a0' + MG[q.m] + ' ' + q.y;
+    var y = p.y !== 2026 ? ' ' + p.y : '';
+    return p.m === q.m ? p.d + '–' + q.d + ' ' + MG[p.m] + y : p.d + ' ' + MG[p.m] + ' – ' + q.d + '\u00a0' + MG[q.m] + y;
+  }
+  // Идущее многодневное событие стоит в ленте под «Сегодня», а не под прошедшим первым днём.
+  function feedDay(x) { return spanOf(x.p, x.q) > 1 && dayNo(x.p.y, x.p.m, x.p.d) < TODAY_NO ? { y: TODAY.y, m: TODAY.m, d: TODAY.d, dow: new Date(Date.UTC(TODAY.y, TODAY.m, TODAY.d)).getUTCDay() } : x.p; }
+  function dowRange(p, q) { return DS[p.dow] + (spanOf(p, q) > 1 ? '–' + DS[q.dow] : ''); }
   function dayLabel(p) {
     var i = dayNo(p.y, p.m, p.d) - TODAY_NO;
     var base = p.d + ' ' + MG[p.m] + (p.y !== 2026 ? ' ' + p.y : '') + ', ' + DF[p.dow];
@@ -41,7 +57,7 @@
   var EV = {
     doctor: [
       { id: 'd-l1', msk: '2026-10-02 19:00', end: '20:30', kind: 'Эфир', format: 'онлайн', project: 'Школа ортобиологии', title: 'Вопросы по PRP после артроскопии', speakers: [S.strakhov], live: true, room: 412, spec: 'ortho', registered: true },
-      { id: 'd-t1', msk: '2026-10-02 20:00', kind: 'Встреча клуба', format: 'офлайн', project: 'Doctor Club', title: 'Doctor Club: разбор сложных случаев', speakers: [S.sokolova], city: 'Петропавловск-Камчатский', cid: 'pkc', seats: 9, spec: 'ortho' },
+      { id: 'd-t1', venueTz: 12, msk: '2026-10-03 06:00', kind: 'Встреча клуба', format: 'офлайн', project: 'Doctor Club', title: 'Doctor Club: разбор сложных случаев', speakers: [S.sokolova], city: 'Петропавловск-Камчатский', cid: 'pkc', seats: 9, spec: 'ortho' },
       { id: 'd-l2', msk: '2026-10-02 18:30', end: '20:00', kind: 'Клинический разбор с пациентом', format: 'гибрид', city: 'Александровск-Сахалинский', cid: 'asx', project: 'Школа спортивной медицины', title: 'Боль в плече у пловца: три пациента', speakers: [S.lebedeva], live: true, room: 168, spec: 'sport', nmo: '1 ЗЕТ' },
       { id: 'd-l3', msk: '2026-10-02 19:00', end: '21:00', kind: 'Вебинар', format: 'онлайн', project: 'Школа реабилитации', title: 'Ударно-волновая терапия при эпикондилите', speakers: [S.karimov], live: true, room: 96, spec: 'rehab' },
       { id: 'd-1', msk: '2026-10-06 19:00', kind: 'Вебинар', format: 'онлайн', project: 'Школа ортобиологии', title: 'PRP при гонартрозе', speakers: [S.strakhov, S.ershov], nmo: '2 ЗЕТ', registered: true, spec: 'ortho' },
@@ -51,14 +67,19 @@
       { id: 'd-4', msk: '2026-10-10 12:00', kind: 'Мастер-класс', format: 'гибрид', project: 'Школа артроскопии', title: 'Артроскопия плечевого сустава', speakers: [S.panin], city: 'Новосибирск', cid: 'nsk', venueTz: 7, seats: 8, pul: 120, nmo: '4 ЗЕТ', registered: true, spec: 'ortho' },
       { id: 'd-5', msk: '2026-10-16 18:30', kind: 'Встреча клуба', format: 'офлайн', project: 'Doctor Club', title: 'Doctor Club Казань', speakers: [S.sokolova], city: 'Казань', cid: 'kzn', seats: 12, registered: true, spec: 'ortho' },
       { id: 'd-6', msk: '2026-10-22 19:00', kind: 'Вебинар', format: 'онлайн', project: 'Школа ревматологии', title: 'Остеоартрит кисти: что нового в рекомендациях', speakers: [S.vvedenskaya], nmo: '2 ЗЕТ', spec: 'rheum' },
-      { id: 'd-7', msk: '2027-03-19 10:00', kind: 'Конгресс', format: 'офлайн', project: 'Школа ортобиологии', title: 'VIII Конгресс ОРТОБИОЛОГИЯ 2027', speakers: [S.committee], city: 'Москва', cid: 'msk', seats: 140, pul: 300, nmo: '12 ЗЕТ', spec: 'ortho' },
+      // 004 / 007 (#4986): очные события на несколько дней — идёт второй день, два дня подряд, через границу месяца и года.
+      { id: 'd-m0', msk: '2026-10-01 10:00', till: '2026-10-03 17:00', kind: 'Мастер-класс', format: 'офлайн', project: 'Школа артроскопии', title: 'Артроскопия коленного сустава: практикум', speakers: [S.ershov], city: 'Москва', cid: 'msk', spec: 'ortho', seats: 0 },
+      { id: 'd-m1', msk: '2026-10-23 10:00', till: '2026-10-24 17:00', kind: 'Мастер-класс', format: 'офлайн', project: 'Школа ортобиологии', title: 'PRP-терапия: практический курс', speakers: [S.strakhov], city: 'Казань', cid: 'kzn', spec: 'ortho', seats: 12 },
+      { id: 'd-m2', venueTz: 10, msk: '2026-10-30 02:00', till: '2026-11-01 09:00', kind: 'Мастер-класс', format: 'офлайн', project: 'Школа реабилитации', title: 'Реабилитация после травм колена: выездная школа', speakers: [S.karimov], city: 'Владивосток', cid: 'vvo', spec: 'rehab', seats: 30 },
+      { id: 'd-m3', msk: '2026-12-30 10:00', till: '2027-01-02 15:00', kind: 'Мастер-класс', format: 'офлайн', project: 'Школа спортивной медицины', title: 'Зимняя школа спортивного врача', speakers: [S.lebedeva], city: 'Москва', cid: 'msk', spec: 'sport', seats: 40 },
+      { id: 'd-7', msk: '2027-03-19 10:00', till: '2027-03-20 18:00', kind: 'Конгресс', format: 'офлайн', project: 'Школа ортобиологии', title: 'VIII Конгресс ОРТОБИОЛОГИЯ 2027', speakers: [S.committee], city: 'Москва', cid: 'msk', seats: 140, pul: 300, nmo: '12 ЗЕТ', spec: 'ortho' },
       { id: 'd-p1', msk: '2026-09-24 19:00', past: true, kind: 'Вебинар', format: 'онлайн', project: 'Школа ортобиологии', title: 'Гиалуроновая кислота при гонартрозе: что говорит доказательная база', speakers: [S.strakhov], nmo: '2 ЗЕТ', recording: 'Запись · 54 мин', rec: true, spec: 'ortho' },
       { id: 'd-p2', msk: '2026-09-18 18:30', past: true, kind: 'Встреча клуба', format: 'офлайн', project: 'Doctor Club', title: 'Doctor Club Москва', speakers: [S.sokolova], city: 'Москва', cid: 'msk', recording: 'Без записи', spec: 'ortho' },
       { id: 'd-p3', msk: '2026-09-10 19:00', past: true, kind: 'Клинический разбор с пациентом', format: 'онлайн', project: 'Школа ортобиологии', title: 'Осложнения после PRP: разбор трёх случаев', speakers: [S.ershov], recording: 'Запись · 47 мин', rec: true, spec: 'ortho' },
       { id: 'd-p4', msk: '2026-08-27 19:00', past: true, kind: 'Вебинар', format: 'онлайн', project: 'Школа артроскопии', title: 'Реабилитация после пластики ПКС', speakers: [S.panin, S.karimov], recording: 'Запись · 1 ч 12 мин', rec: true, pul: 30, spec: 'sport' },
       { id: 'd-n1', msk: '2026-11-05 19:00', kind: 'Вебинар', format: 'онлайн', project: 'Школа ортобиологии', title: 'PRP при тендинопатиях: кому и когда', speakers: [S.strakhov], nmo: '2 ЗЕТ', spec: 'ortho' },
       { id: 'd-n2', msk: '2026-11-12 18:00', kind: 'Клинический разбор с пациентом', format: 'онлайн', project: 'Школа спортивной медицины', title: 'Стрессовые переломы у бегунов', speakers: [S.lebedeva], nmo: '1 ЗЕТ', spec: 'sport' },
-      { id: 'd-n3', msk: '2026-11-20 18:30', kind: 'Встреча клуба', format: 'офлайн', project: 'Doctor Club', title: 'Doctor Club Новосибирск', speakers: [S.sokolova], city: 'Новосибирск', cid: 'nsk', seats: 15, spec: 'ortho' },
+      { id: 'd-n3', venueTz: 7, msk: '2026-11-20 14:30', kind: 'Встреча клуба', format: 'офлайн', project: 'Doctor Club', title: 'Doctor Club Новосибирск', speakers: [S.sokolova], city: 'Новосибирск', cid: 'nsk', seats: 15, spec: 'ortho' },
       { id: 'd-n4', msk: '2026-11-26 19:00', kind: 'Вебинар', format: 'онлайн', project: 'Школа лучевой диагностики', title: 'МРТ плечевого сустава: типичные ошибки описания', speakers: [S.orlova], spec: 'rad' },
       { id: 'd-dc1', msk: '2026-12-03 19:00', kind: 'Эфир', format: 'онлайн', project: 'Школа реабилитации', title: 'Реабилитация после эндопротезирования колена', speakers: [S.karimov], spec: 'rehab' },
       { id: 'd-dc2', msk: '2026-12-10 12:00', kind: 'Мастер-класс', format: 'гибрид', project: 'Школа артроскопии', title: 'Шов мениска: техника all-inside', speakers: [S.panin], city: 'Екатеринбург', venueTz: 5, seats: 10, pul: 120, nmo: '4 ЗЕТ', spec: 'ortho' },
@@ -167,7 +188,7 @@
             e = { id: 'g' + (n++), msk: msk, kind: kind, format: fmt, project: kind === 'Встреча клуба' ? 'Doctor Club' : pickR(PROJ[sp]), spec: sp,
               title: kind === 'Встреча клуба' ? 'Doctor Club ' + c[0] : kind === 'Конгресс' ? 'Региональная конференция: ' + pickR(TOP[sp]).toLowerCase() : pickR(TOP[sp]) + pickR(SUF),
               speakers: kind === 'Встреча клуба' ? [S.sokolova] : [pickR(SPK[sp])] };
-            if (c) { e.city = c[0]; e.cid = c[1]; if (fmt === 'гибрид') e.venueTz = c[2]; if (!past) e.seats = 2 + Math.floor(rnd() * 60); }
+            if (c) { e.city = c[0]; e.cid = c[1]; e.venueTz = c[2]; if (fmt === 'офлайн') e.msk = toMsk(msk, c[2]); if (!past) e.seats = 2 + Math.floor(rnd() * 60); }
             if (rnd() < .45) e.nmo = pickR(['1 ЗЕТ', '2 ЗЕТ', '2 ЗЕТ', '4 ЗЕТ']);
             if (fmt !== 'онлайн' && rnd() < .6) e.pul = pickR([50, 120, 200, 300]); else if (rnd() < .12) e.pul = pickR([30, 50]);
           } else {
@@ -243,7 +264,9 @@
     return (CXC[key] = r);
   }
   K.cancelLabel = 'Отменено';
-  function pillTime(x) { var t = x.c.time + ' ' + x.c.tzLabel; return window.EFM ? window.EFM.pillTime(x.e.format, t) : t; }
+  function whenOf(x) { return x.dayN ? x.dayN + '-й день' : x.c.time + ' ' + x.c.tzLabel; }
+  // В клетке месяца очное событие (булавка) — только местное время: пояс вытеснял бы название; он есть в списке дня и на карточке.
+  function pillTime(x) { var t = x.e.format === 'офлайн' && !x.dayN ? x.c.time : whenOf(x); return window.EFM ? window.EFM.pillTime(x.e.format, t) : t; }
   function withMark(school, city, x) { return window.EFM ? window.EFM.rowSchool(x.e.format, city === null ? null : x.e.city, school) : school; }
   // «Идёт сейчас» решает само событие (e.live), а не вид карточки: отменённая карточка рисует плашку
   // «Отменено» через live-пилюлю примитива (ECX), поэтому c.live — не признак эфира.
@@ -251,9 +274,9 @@
   // Переключатель холста «идёт сейчас: нет» убирает из ленты только идущие события.
   function shown(e, o) { return !(o.live === false && onAir(e)); }
   function card(e, o) {
-    var utc = parseMsk(e.msk), z = e.format === 'офлайн' ? 3 : o.tz, p = at(utc, z);
+    var utc = parseMsk(e.msk), z = e.format === 'офлайн' ? venueZone(e) : o.tz, p = at(utc, z), q = tillOf(e, z);
     var c = { variant: e.past ? 'past' : 'upcoming', href: e.past ? 'event-page.dc.html' : 'event-page.dc.html', time: p.time, tzLabel: zl(z),
-      dateLabel: p.d + ' ' + MG[p.m] + (p.y !== 2026 ? ' ' + p.y : '') + ' · ' + DS[p.dow], school: e.project, title: e.title, speakers: e.speakers || [], kindLabel: e.kind, formatLabel: e.format };
+      dateLabel: dateRange(p, q) + ' · ' + dowRange(p, q), school: e.project, title: e.title, speakers: e.speakers || [], kindLabel: e.kind, formatLabel: e.format };
     if (e.nmo) c.nmoLabel = 'НМО · ' + e.nmo;
     if (e.pul) { c.pulCost = e.pul; c.pulCostLabel = e.pul + ' Pul'; }
     if (e.city) c.city = e.city;
@@ -266,7 +289,7 @@
     var cx = !e.past && !!cxIds(o.host, o.cancel)[e.id];
     if (cx && typeof window !== 'undefined' && window.ECX) c = window.ECX.apply(c);
     if (typeof window !== 'undefined' && window.EFM) c = window.EFM.apply(c, e.format, o.city === false ? null : e.city);
-    return { e: e, c: c, p: p, utc: utc, cx: cx };
+    return { e: e, c: c, p: p, q: q, utc: utc, cx: cx };
   }
   function listFor(o) {
     var past = o.tense === 'past';
@@ -279,7 +302,7 @@
     var all = EV[o.host], past = o.tense === 'past';
     var xs = listFor(o);
     var items = xs.map(function (x) {
-      return Object.assign({ id: x.e.id, groupKey: past ? x.p.y + '-' + pad(x.p.m + 1) : dkey(x.p), groupLabel: past ? MN[x.p.m] + ' ' + x.p.y : dayLabel(x.p) }, x.c);
+      return Object.assign({ id: x.e.id, groupKey: past ? x.p.y + '-' + pad(x.p.m + 1) : dkey(feedDay(x)), groupLabel: past ? MN[x.p.m] + ' ' + x.p.y : dayLabel(feedDay(x)) }, x.c);
     });
     var live = all.filter(function (e) { return e.live && !e.past; }).map(function (e) {
       var utc = parseMsk(e.msk), end = parseMsk(e.msk.slice(0, 10) + ' ' + e.end), reg = o.signedIn && e.registered;
@@ -287,7 +310,7 @@
     }).sort(function (a, b) { return a.utc - b.utc; });
     var my = !o.signedIn ? [] : all.filter(function (e) { return e.registered && !e.past && !e.live; }).map(function (e) { return card(e, o); })
       .sort(function (a, b) { return a.utc - b.utc; }).slice(0, 3)
-      .map(function (x) { return { href: 'event-page.dc.html', time: x.c.time + ' ' + x.c.tzLabel, school: withMark(x.p.d + ' ' + MG[x.p.m] + ', ' + DS[x.p.dow] + ' · ' + x.c.school, o.city === false ? null : 0, x), title: x.c.title }; });
+      .map(function (x) { return { href: 'event-page.dc.html', time: x.c.time + ' ' + x.c.tzLabel, school: withMark(dateRange(x.p, x.q) + ', ' + dowRange(x.p, x.q) + ' · ' + x.c.school, o.city === false ? null : 0, x), title: x.c.title }; });
     var up = all.filter(function (e) { return !e.past; });
     var schools = {}; up.forEach(function (e) { schools[e.project] = 1; });
     var ns = Object.keys(schools).length;
@@ -310,7 +333,13 @@
   K.monthOf = function (tense) { return tense === 'past' ? { y: 2026, m: 8 } : { y: 2026, m: 9 }; };
   K.monthLabel = function (ym) { return MN[ym.m] + ' ' + ym.y; };
   K.weekdays = WD;
-  function byDay(xs, y, m) { var r = {}; xs.forEach(function (x) { if (x.p.y === y && x.p.m === m) (r[x.p.d] = r[x.p.d] || []).push(x); }); Object.keys(r).forEach(function (k) { r[k].sort(function (a, b) { return (onAir(b.e) ? 1 : 0) - (onAir(a.e) ? 1 : 0) || a.utc - b.utc; }); }); return r; }
+  function byDay(xs, y, m) { var r = {}; xs.forEach(function (x) {
+    // Многодневное событие стоит в каждом своём дне; со второго дня вместо времени начала — номер дня.
+    for (var i = 0, n = spanOf(x.p, x.q); i < n; i++) {
+      var dt = new Date(Date.UTC(x.p.y, x.p.m, x.p.d + i));
+      if (dt.getUTCFullYear() === y && dt.getUTCMonth() === m) (r[dt.getUTCDate()] = r[dt.getUTCDate()] || []).push(i ? Object.assign({}, x, { dayN: i + 1 }) : x);
+    }
+  }); Object.keys(r).forEach(function (k) { r[k].sort(function (a, b) { return (onAir(b.e) ? 1 : 0) - (onAir(a.e) ? 1 : 0) || a.utc - b.utc; }); }); return r; }
   function eachWeek(y, m, fn) {
     var first = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), weeks = [], i = 1 - first;
     while (i <= dim) { var w = []; for (var k = 0; k < 7; k++, i++) { var dt = new Date(Date.UTC(y, m, i)); w.push(fn(dt.getUTCDate(), dt.getUTCMonth() === m, k, dt.getUTCMonth(), i)); } weeks.push(w); }
@@ -337,7 +366,7 @@
   K.agenda = function (ym, d, xs, o) {
     var bd = byDay(xs, ym.y, ym.m), dow = new Date(Date.UTC(ym.y, ym.m, d)).getUTCDay();
     return { title: d + ' ' + MG[ym.m] + ', ' + DF[dow] + (isToday(ym.y, ym.m, d, true) ? ' · сегодня' : ''), emptyText: 'В этот день событий нет',
-      rows: (bd[d] || []).map(function (x) { return { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, school: withMark(x.c.school, o && o.city === false ? null : 0, x), title: x.cx ? K.cancelLabel + ' · ' + x.c.title : x.c.title, live: onAir(x.e), liveLabel: 'В эфире' }; }) };
+      rows: (bd[d] || []).map(function (x) { return { href: x.c.href, time: whenOf(x), school: withMark(x.c.school, o && o.city === false ? null : 0, x), title: x.cx ? K.cancelLabel + ' · ' + x.c.title : x.c.title, live: onAir(x.e), liveLabel: 'В эфире' }; }) };
   };
   // ---------- state ----------
   K.initState = function (P) {
@@ -360,7 +389,7 @@
     var p = { triggerLabel: K.monthLabel(ym), pickerLabel: 'Выбрать месяц', initialYear: String(ym.y), prevYearLabel: 'Предыдущий год', nextYearLabel: 'Следующий год', prevYearHref: '#', nextYearHref: '#' };
     p.years = ys.map(function (yy) {
       return { year: String(yy), months: MS.map(function (lab, mi) {
-        var n = EV[host].filter(function (e) { var q = at(parseMsk(e.msk), 3); return q.y === yy && q.m === mi; }).length;
+        var n = EV[host].filter(function (e) { var z = e.format === 'офлайн' ? venueZone(e) : 3, a = at(parseMsk(e.msk), z), b = tillOf(e, z) || a, k = yy * 12 + mi; return a.y * 12 + a.m <= k && k <= b.y * 12 + b.m; }).length;
         var pastM = yy * 12 + mi < TODAY.y * 12 + TODAY.m;
         return { label: lab, note: n ? n + ' ' + plural(n, ['событие', 'события', 'событий']) : pastM ? 'архив' : 'нет событий', href: '#month-' + yy + '-' + pad(mi + 1), current: yy === ym.y && mi === ym.m, muted: !n };
       }) };

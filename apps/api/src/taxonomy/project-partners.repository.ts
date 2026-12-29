@@ -81,6 +81,8 @@ export interface ProjectPartnerIncidentRow {
 export interface ProjectPartnerPatch {
   /** 030 EARS-4 */
   roleId?: string;
+  /** ADR-0016 design §2.17; only the old-platform import writes it so far. */
+  partnershipLevelId?: string | null;
   /** 030 EARS-4 — `null` clears the note. */
   note?: string | null;
   isPrimary?: boolean;
@@ -245,6 +247,11 @@ export class ProjectPartnersRepository {
       roleId: string;
       note: string | null;
       isPrimary: boolean;
+      /** ADR-0016 design §2.17; left out — no level. */
+      partnershipLevelId?: string | null;
+      /** The source's own dates (the old-platform import); left out — now. */
+      createdAt?: Date;
+      updatedAt?: Date;
     },
   ): Promise<ProjectOrganisation> {
     return withRelationConflictMapping(async () => {
@@ -254,8 +261,11 @@ export class ProjectPartnersRepository {
           projectId: values.projectId,
           organisationId: values.partnerId,
           roleId: values.roleId,
+          partnershipLevelId: values.partnershipLevelId,
           note: values.note,
           isPrimary: values.isPrimary,
+          createdAt: values.createdAt,
+          updatedAt: values.updatedAt,
         })
         .returning();
       if (!row) throw new Error("project_partner insert returned no row");

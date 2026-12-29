@@ -44,6 +44,9 @@ export interface ProjectInsert {
   coverFileId: string | null;
   /** 012 EARS-30 — prefills the audience of a new event linked to the project. */
   defaultAudience: EventAudience;
+  /** The source's own dates (the old-platform import); left out — now. */
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 /** 030 EARS-5 — one row of the «Порядок показа» list. */

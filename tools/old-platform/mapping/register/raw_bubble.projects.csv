@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
-title,map,projects.title,text as is,
+title,map,projects.title,"whitespace runs -> one space, trim; one old project gives one row: repeated titles (14 groups, 32 rows) are different projects, listed in the report; new row: status draft, default_audience doctors, show_on_home false (lead 2026-12-29, #4612)",
 accreditation_status,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
-archive,map,projects.stage,archive flag set -> completed; otherwise running,
+archive,map,projects.stage,«да» -> completed; «нет» or empty -> running; another value refuses the run,
 city,park,,,0 non-empty rows: never filled
 city_cover,park,,,0 non-empty rows: never filled
 counter,park,,,0 non-empty rows: never filled

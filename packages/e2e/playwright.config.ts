@@ -11,6 +11,7 @@ import {
   publicRecordFormPattern,
   publicProjectRefusalPattern,
   publicSpecialtyMemoryPattern,
+  quarantinedPattern,
   signInHostTags,
 } from "./lib/host-tags.js";
 import { publicLogEnabled, reportersFor } from "./lib/reporters.js";
@@ -174,6 +175,7 @@ export default defineConfig({
       publicSpecialtyMemoryPattern.source,
       publicRecordFormPattern.source,
       publicProjectRefusalPattern.source,
+      quarantinedPattern.source,
       ...(process.env.E2E_GREP_INVERT ? [process.env.E2E_GREP_INVERT] : []),
     ].join("|"),
   ),

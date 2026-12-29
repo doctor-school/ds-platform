@@ -15,6 +15,7 @@ import {
   signInHostTags,
   publicProjectRefusalPattern,
   publicProjectRefusalTitles,
+  quarantinedPattern,
 } from "./host-tags.js";
 
 describe("030 dedicated exact-three selection", () => {
@@ -40,6 +41,30 @@ describe("030 dedicated exact-three selection", () => {
         "A result link outside doctorXschool is refused",
       ),
     ).toBe(false);
+  });
+});
+
+describe("the parked scenarios leave the suite (tech spec §6.5, #5157)", () => {
+  // The string Playwright matches: project, file, titles, then the tags. An
+  // outline's example carries the outline's tags plus its Examples block's own.
+  const example = (...tags: string[]) =>
+    ["academy 053.spec.js Feature Outline Example #1", ...tags].join(" ");
+
+  it.each([
+    ["last", example("@host:academy", "@EARS-12", "@quarantine(#5154)")],
+    ["between other tags", example("@quarantine(#7)", "@EARS-12")],
+    ["without the hash the lint also accepts", example("@quarantine(7)")],
+  ])("leaves out @quarantine(#N) — %s", (_where, title) => {
+    expect(quarantinedPattern.test(title)).toBe(true);
+  });
+
+  it.each([
+    ["an untagged scenario", example("@host:academy", "@EARS-12")],
+    ["a sign-in-host quarantine", example("@quarantine:login(#3771)")],
+    ["a quarantine that names no Issue", example("@quarantine")],
+    ["a longer tag", example("@quarantine(#7)x", "@no@quarantine(#7)")],
+  ])("keeps %s", (_what, title) => {
+    expect(quarantinedPattern.test(title)).toBe(false);
   });
 });
 

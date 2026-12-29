@@ -149,6 +149,13 @@ export function ordinaryStorefrontTagsFor(expression: string): string {
   );
 }
 
+/**
+ * A scenario parked with `@quarantine(#N)` (tech spec §6.5). A pattern, not a tag
+ * expression: an expression needs the exact tag, and the Issue number varies.
+ * `@quarantine:login(#N)` is another rule (the sign-in-host binding) and stays in.
+ */
+export const quarantinedPattern = /(?:^|\s)@quarantine\(#?\d+\)(?=\s|$)/;
+
 export const publicFeedStateTitles = [
   "A content type that is not connected has no block at all",
   "An event whose option hides the sign-up counter shows none",

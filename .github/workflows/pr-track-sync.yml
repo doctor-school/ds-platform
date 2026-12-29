@@ -49,8 +49,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # git has no time limit on a silent fetch; with this it fails and checkout retries it (#5085).
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  # git has no time limit on a slow fetch; with this it fails and checkout retries it (#5149).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
   GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:

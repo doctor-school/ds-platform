@@ -58,6 +58,42 @@ and a table in the Actions run summary. Run `pnpm audit` at the same commit to
 trace dependency paths. A failed run means the check could not complete.
 The audit never edits dependencies or gates a release.
 
+### Component review
+
+The daily summary also lists the locked npm versions (including transitive
+dependencies), Compose images, Docker base images and locked Terraform providers.
+Reproduce it from the same checkout with `node tools/ci/component-review.mjs`.
+The inventory runs independently of the registry result. A missing or failed
+audit still needs a retry.
+
+The engineer on dependency maintenance checks alerts immediately and reviews
+the latest successful summary weekly, even when there are no advisories.
+
+1. Match the commit and each affected version against [Renovate's dashboard](https://github.com/doctor-school/ds-platform/issues/1460),
+   including updates awaiting schedule, [open PRs](https://github.com/doctor-school/ds-platform/pulls)
+   and [existing work](https://github.com/doctor-school/ds-platform/issues?q=is%3Aissue+is%3Aopen+label%3Atrack%3Adependencies).
+   Reuse the existing PR or issue. Leave Zitadel and Login to their separate track.
+2. Read upstream release notes and advisories from the locked version through
+   the candidate. Follow the PR's changelog or find the upstream repository via
+   `pnpm view <package> repository.url`. Trace consumers with `pnpm why -r <package>`.
+   Check fixes for incorrect results, data loss, crashes and regressions even
+   without a security alert. Include build tools and Actions from the dashboard.
+3. For images check the target architecture and compare the software versions
+   inside both digests, including bundled extensions. A digest change can cross
+   a major version. Check [PostgreSQL](https://www.postgresql.org/docs/release/),
+   [pgvector](https://github.com/pgvector/pgvector/blob/master/CHANGELOG.md)
+   and other upstream notes as applicable. Tags alone never establish what is
+   running. Record missing evidence and defer until verified.
+4. Prioritize exposed security fixes and data loss first, then relevant
+   correctness fixes, then routine maintenance. Record the cycle on the related
+   PR or issue using the fields below, including exclusions. Keep the usual
+   major-version decision, testing, review and deployment gates.
+
+```text
+Date and commit | Component and consumer | Current → candidate | Release notes and impact
+Priority | PR or issue | Update and checks, or deferral reason and revisit condition
+```
+
 ## Owners
 
 @sidorovanthon (Phase 0 single owner; CODEOWNERS splits at hire #2).

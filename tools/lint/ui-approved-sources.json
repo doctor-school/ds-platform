@@ -982,6 +982,36 @@
         "https://github.com/doctor-school/ds-platform/issues/4719#issuecomment-7761890339"
       ]
     },
+    "feature-012-event-audience-groups-admin-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/app/audience-groups/page.tsx",
+        "apps/admin/app/audience-groups/create/page.tsx",
+        "apps/admin/app/audience-groups/[id]/page.tsx",
+        "apps/admin/components/audience-group-form.tsx",
+        "apps/admin/components/audience-group-lifecycle-actions.tsx",
+        "apps/admin/app/events/[id]/page.tsx",
+        "apps/admin/app/events/create/page.tsx",
+        "apps/admin/components/event-form.tsx",
+        "apps/admin/components/event-audience-groups-field.tsx",
+        "apps/admin/components/event-specialties-field.tsx",
+        "apps/admin/components/specialty-combobox.tsx",
+        "apps/admin/app/providers.tsx",
+        "apps/admin/messages/ru.json"
+      ],
+      "states": [
+        "audience-groups-list",
+        "audience-group-edit",
+        "audience-group-lifecycle",
+        "event-audience-groups-empty",
+        "event-audience-groups-rows",
+        "event-audience-groups-refused",
+        "event-audience-groups-change"
+      ],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/5130#issuecomment-8153349586"
+      ]
+    },
     "feature-012-event-specialties-admin-v1": {
       "evidenceProfiles": ["responsive-web"],
       "surfacePaths": [

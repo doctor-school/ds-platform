@@ -1089,6 +1089,102 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(read.body.lesson.statusReason).toBeUndefined();
     });
 
+    describe("023 EARS-2, EARS-16 — the settings that decide no completion", () => {
+      const REWARD = "module.reward";
+      const MENTORING = "school.mentoringEligibility";
+
+      /** Every item's projected status; the kept credit holds the step and what it finishes. */
+      const statuses = async (personId: string) =>
+        (
+          await h.pool.query<{ item_id: string; status: string }>(
+            "SELECT item_id, status FROM learning_node_status WHERE person_id = $1 ORDER BY item_id",
+            [personId],
+          )
+        ).rows;
+      const keptCredit = async () => {
+        const { c, d } = await finishedAtHalf();
+        const kept = await setRules(h, "course", c.courseId, {
+          "test.threshold": 80,
+        });
+        expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+        await recomputed((await changesOf(c.courseId)).at(-1)!.id);
+        const before = await statuses(d.personId);
+        for (const id of [c.lessonId, c.moduleId, c.courseId])
+          expect(before).toContainEqual({ item_id: id, status: "done" });
+        expect(before.every((r) => r.status === "done")).toBe(true);
+        return { c, d, before };
+      };
+
+      it("024 EARS-31: «require again» on such a setting alone takes nothing, on its own layer and on the platform's, and the preview counts nobody", async () => {
+        const { c, d, before } = await keptCredit();
+        for (const [key, kind, scopeId] of [
+          [MENTORING, "school", c.schoolId],
+          [REWARD, "course", c.courseId],
+          [MENTORING, "platform", "platform"],
+          [REWARD, "platform", "platform"],
+        ] as const) {
+          const path = `/rules/${kind}/${scopeId}`;
+          const own = await admin<Rules>(h, "GET", path);
+          const values = {
+            ...own.body.values,
+            [key]: key === REWARD ? "both" : "any-doctor",
+          };
+          try {
+            const preview = await admin<Preview>(h, "POST", `${path}/preview`, {
+              payload: { values },
+            });
+            expect(preview.body, `${key} on ${kind}`).toEqual({
+              affectedDoctors: 0,
+              toDone: 0,
+              toNotDone: 0,
+            });
+            const saved = await admin<Rules>(h, "PUT", path, {
+              payload: { values, earnedProgress: "require-again" },
+              ifMatch: own.etag!,
+            });
+            expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+            const change = (await changesOf(scopeId)).at(-1)!;
+            expect(change.earned_progress, `${key} on ${kind}`).toBe("keep");
+            await recomputed(change.id);
+            expect(await statuses(d.personId), `${key} on ${kind}`).toEqual(
+              before,
+            );
+            const read = await lessonRead(c, d.headers);
+            expect(read.body.lesson.state.status).toBe("done");
+            expect(read.body.lesson.statusReason).toBeUndefined();
+          } finally {
+            // Every suite reads the platform layer.
+            if (kind === "platform")
+              expect(
+                (await setRules(h, kind, scopeId, own.body.values)).status,
+              ).toBe(200);
+          }
+        }
+      }, 60_000); // Two changes of the platform recompute every course.
+
+      it("024 EARS-31: saved beside a setting that decides completion, the answer «require again» stands", async () => {
+        const { c, d } = await keptCredit();
+        const saved = await setRules(
+          h,
+          "school",
+          c.schoolId,
+          { [MENTORING]: "any-doctor", "test.attempts": 5 },
+          { earnedProgress: "require-again" },
+        );
+        expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+        const change = (await changesOf(c.schoolId)).at(-1)!;
+        expect(change.earned_progress).toBe("require-again");
+        await recomputed(change.id);
+        expect(
+          (await lessonRead(c, d.headers)).body.lesson.state.status,
+        ).not.toBe("done");
+        expect(await statuses(d.personId)).not.toContainEqual({
+          item_id: c.courseId,
+          status: "done",
+        });
+      });
+    });
+
     // ── EARS-30, EARS-31 — a once-published course stays governed ──────────
 
     const courseState = async (

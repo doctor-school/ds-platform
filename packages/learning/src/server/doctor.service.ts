@@ -245,17 +245,17 @@ function requirementMarks(
   });
 }
 
-/**
- * 023 EARS-3 / LD-4 — a published school's status and counts from its
- * published courses: `open` with at least one, else `soon`; the lesson count
- * is the sum of its courses' (023 D13).
- */
 const isDone = (c: Pick<LearningSchoolCourse, "state">): boolean =>
   c.state === "done";
 
 const hasMentoringOffer = (s: LearningSchoolRow): boolean =>
   s.mentoringOffer !== null || s.internshipOffer !== null;
 
+/**
+ * 023 EARS-3 / LD-4 — a published school's status and counts from its
+ * published courses: `open` with at least one, else `soon`; the lesson count
+ * is the sum of its courses' (023 D13).
+ */
 function schoolStatus(
   courses: readonly LearningSchoolCourse[],
 ): Pick<

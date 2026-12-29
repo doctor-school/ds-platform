@@ -30,6 +30,7 @@ import {
   SETTING_SECTIONS,
   settingValueInWords,
 } from "./admin-copy";
+import { decidesCompletion } from "../rules/changed";
 import { readOnlyReason } from "./authority";
 import { PresetPanel } from "./preset-panel";
 import { authorityRefusal, isStale, rulesRefusalLines } from "./refusals";
@@ -321,6 +322,9 @@ export function ScopeRules({
 
       <RuleChangeDialog
         preview={preview}
+        {...(decidesCompletion(settingValues(current.values), draft)
+          ? {}
+          : { withoutChoice: R.withoutChoice })}
         onCancel={() => setPreview(null)}
         onConfirm={(earned) => void commit(earned)}
       />

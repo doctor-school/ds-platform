@@ -158,7 +158,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "GET",
           `/storefront/doctor/events?${query}`,
           opts.specialty
-            ? { ...DEVICE, cookie: `${SPECIALTY_CHOICE_COOKIE_NAME}=${opts.specialty}` }
+            ? {
+                ...DEVICE,
+                cookie: `${SPECIALTY_CHOICE_COOKIE_NAME}=${opts.specialty}`,
+              }
             : DEVICE,
         );
         return {
@@ -217,7 +220,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           await club(7),
         ];
         const clubs = of(older, latest, ahead);
-        expect((await feed(clubs, { tense: "past" })).ids).toEqual([latest, older]);
+        expect((await feed(clubs, { tense: "past" })).ids).toEqual([
+          latest,
+          older,
+        ]);
         expect((await feed(clubs)).ids).toEqual([ahead]);
       });
 
@@ -242,6 +248,30 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             [moduleId, eventId],
           );
         expect((await school(s)).clubEventIds).toEqual([seen]);
+      });
+
+      it("023 EARS-15: the school read names only the clubs the doctor feed can show", async () => {
+        const s = await open(await buildCourse(h));
+        for (const over of [
+          { state: "draft" },
+          { state: "hidden" },
+          { removed: true },
+          { audience: "experts" as const },
+        ]) {
+          await h.pool.query(
+            "UPDATE learning_modules SET club_event_id = $2 WHERE id = $1",
+            [s.moduleId, await club(8, over)],
+          );
+          expect((await school(s)).clubEventIds, JSON.stringify(over)).toEqual(
+            [],
+          );
+        }
+        const ended = await club(-8, { state: "ended" });
+        await h.pool.query(
+          "UPDATE learning_modules SET club_event_id = $2 WHERE id = $1",
+          [s.moduleId, ended],
+        );
+        expect((await school(s)).clubEventIds).toEqual([ended]);
       });
     });
 
@@ -348,7 +378,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       it("023 EARS-16, EARS-26: the current name and email with the instant, newest first, a page at a time; never a phone", async () => {
         const s = await open(await buildCourse(h, { school: OFFERS }));
         const empty = await list(s);
-        expect(empty.body).toEqual({ data: [], total: 0, page: 1, pageSize: 20 });
+        expect(empty.body).toEqual({
+          data: [],
+          total: 0,
+          page: 1,
+          pageSize: 20,
+        });
         await h.pool.query(
           `WITH people AS (
              INSERT INTO users (zitadel_sub, email, display_name, role)

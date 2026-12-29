@@ -240,7 +240,7 @@ function SchoolCommunity({ title, url }: { title: string; url: string }) {
           >
             {C.community.heading}
           </h2>
-          <p className="m-0 mt-2.5 text-xl leading-tight font-extrabold tracking-tight break-words sm:text-2xl">
+          <p className="m-0 mt-2.5 text-lg leading-tight font-extrabold tracking-tight break-words sm:text-title-lg">
             {C.community.title(title)}
           </p>
         </div>

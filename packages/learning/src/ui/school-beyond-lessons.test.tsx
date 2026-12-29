@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -197,11 +198,20 @@ describe("023 — the school screen beyond lessons", () => {
       within(await screen.findByRole("alert")).getByRole("link", { name: "Войти" }),
     ).toHaveAttribute("href", `/login?returnTo=${encodeURIComponent("/schools/orto")}`);
     unmount();
-    answers({ status: 403 });
+    answers({ status: 403, body: { errorCode: "MENTORING_NOT_ELIGIBLE" } });
     show(read({ eligibility: "any-doctor" }));
     fireEvent.click(section().getByRole("button", { name: ACTION }));
     expect(await screen.findByText(OPENS)).toHaveFocus();
     expect(screen.queryByText(ACTION)).toBeNull();
+    cleanup();
+    // Another refusal says nothing about the course.
+    answers({ status: 403, body: { errorCode: "CSRF_TOKEN_INVALID" } });
+    show(read({}));
+    fireEvent.click(section().getByRole("button", { name: ACTION }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Заявка не отправилась",
+    );
+    expect(screen.queryByText(OPENS)).toBeNull();
   });
 
   it("023 EARS-17: the community is titled by the school and opens in a new tab; without a link there is none", () => {

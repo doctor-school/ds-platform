@@ -84,6 +84,82 @@ describe("the mentoring part of the school editor", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
+  it("023 EARS-16: on a school with a published course the dialog asks nothing about what doctors have done", async () => {
+    const t = mount(
+      fakeTransport({
+        rules: async () => schoolRules({ authority: "rules-editor" }),
+        previewRules: async () => ({
+          affectedDoctors: 0,
+          toDone: 0,
+          toNotDone: 0,
+        }),
+      }),
+    );
+    const row = within(
+      await screen.findByTestId("setting-school.mentoringEligibility"),
+    );
+    fireEvent.click(row.getByRole("button", { name: `Изменить: ${SETTING}` }));
+    fireEvent.change(row.getByLabelText(SETTING), {
+      target: { value: "any-doctor" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить правила" }));
+    const dialog = within(await screen.findByTestId("rule-change-dialog"));
+    expect(dialog.queryByRole("radio")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Применить изменение" }));
+    await waitFor(() =>
+      expect(t.setRules).toHaveBeenCalledWith(
+        "school",
+        AID.school,
+        {
+          values: { order: "free", "school.mentoringEligibility": "any-doctor" },
+          earnedProgress: "keep",
+        },
+        2,
+      ),
+    );
+  });
+
+  it("024 EARS-31: the dialog of a module's reward asks nothing either; beside a setting that decides completion it asks", async () => {
+    render(
+      <RulesEditorScreen
+        scopeKind="course"
+        scopeId={AID.course}
+        transport={fakeTransport({
+          rules: async () =>
+            schoolRules({
+              scopeKind: "course",
+              authority: "rules-editor",
+              values: { "module.reward": "points", "test.threshold": 50 },
+            }),
+          previewRules: async () => ({
+            affectedDoctors: 0,
+            toDone: 0,
+            toNotDone: 0,
+          }),
+        })}
+        staffRoles={["platform_admin", "learning_rules_editor"]}
+      />,
+    );
+    const set = async (key: string, label: string, value: string) => {
+      const row = within(await screen.findByTestId(`setting-${key}`));
+      fireEvent.click(row.getByRole("button", { name: `Изменить: ${label}` }));
+      fireEvent.change(row.getByLabelText(label), { target: { value } });
+    };
+    const dialog = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Сохранить правила" }));
+      return within(await screen.findByTestId("rule-change-dialog"));
+    };
+    await set("module.reward", "Награда за модуль", "both");
+    const alone = await dialog();
+    expect(alone.queryByRole("radio")).toBeNull();
+    fireEvent.click(alone.getByRole("button", { name: "Отмена" }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("rule-change-dialog")).toBeNull(),
+    );
+    await set("test.threshold", "Порог теста", "60");
+    expect((await dialog()).getAllByRole("radio")).toHaveLength(2);
+  });
+
   it("023 EARS-28: a school with a published course takes the rules editor; without the role the setting is read-only", async () => {
     mount(
       fakeTransport({

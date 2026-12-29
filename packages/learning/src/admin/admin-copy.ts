@@ -544,6 +544,8 @@ export const RULES_COPY = {
       : `Изменится статус у ${n} ${doctorsGenitive(n)}.`,
   impactDetail: (toDone: number, toNotDone: number) =>
     `Станут пройденными: ${toDone} · перестанут быть пройденными: ${toNotDone}.`,
+  /** 023 EARS-16 — a change that decides no completion: no question about it. */
+  withoutChoice: "Эта настройка не влияет на прохождение: всё пройденное сохранится.",
   earnedLegend: "Что сделать с уже пройденным",
   keep: "Сохранить заработанные зачёты",
   keepHint: "Врачи, уже прошедшие элемент, сохраняют зачёт.",

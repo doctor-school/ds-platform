@@ -114,12 +114,12 @@ function MentoringRequest({
       answered.current = true;
       setRequest(sent);
     } catch (e) {
-      const status = e instanceof LearningClientError ? e.status : null;
-      if (status === 403) {
+      const problem = e instanceof LearningClientError ? e : null;
+      if (problem?.code === "MENTORING_NOT_ELIGIBLE") {
         // The school's setting changed since the page was served.
         answered.current = true;
         setRefused(true);
-      } else setFailed(status === 401 ? "signed-out" : "send");
+      } else setFailed(problem?.status === 401 ? "signed-out" : "send");
     } finally {
       setSending(false);
     }

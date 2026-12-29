@@ -52,7 +52,7 @@ erDiagram
 | `module.reward`                                               | `points`      | course, module   | the module-done listener (EARS-14)          |
 | `school.mentoringEligibility` (`course-done` \| `any-doctor`) | `course-done` | platform, school | the mentoring section and request (EARS-16) |
 
-`course.clubInCompletion` (seed `false`) is a 024 key (024 EARS-6, EARS-8); 023's editor writes it. Both go through 024 `SetRuleLayer`, so on a published course they need `learning_rules_editor` and the change dialog (024 EARS-30, EARS-31).
+`course.clubInCompletion` (seed `false`) is a 024 key (024 EARS-6, EARS-8); 023's editor writes it. Both go through 024 `SetRuleLayer`, so on a published course they need `learning_rules_editor` and the change dialog (024 EARS-30, EARS-31). The two keys of the table decide no completion, so a change of them alone is always saved as «keep» and the dialog asks nothing about earned completions (`packages/learning/src/rules/changed.ts`).
 
 ## 4. School read and screen (EARS-3…EARS-13)
 

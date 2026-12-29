@@ -87,7 +87,11 @@ export const GOLDEN_RULE_CHANGE_COURSE = 1;
 export const GOLDEN_RULE_CHANGE_EARLIER_PASS_MARK = 40;
 /** The change's day after the dataset's creation: after every seeded result (days 45–65). */
 export const GOLDEN_RULE_CHANGE_DAY = 70;
-import { goldenDirectionId, goldenPartnerId } from "./volume.js";
+import {
+  goldenDirectionId,
+  goldenPartnerId,
+  goldenVolumeExpertId,
+} from "./volume.js";
 
 /** A course's or a school's rule layer with its own values and no preset (`setLayerValues`). */
 export interface GoldenLearningOwnLayer {
@@ -114,6 +118,8 @@ export const GOLDEN_VOLUME_COURSE_RULES: Readonly<Record<string, unknown>> =
   });
 
 interface VolumeSchoolSpec {
+  /** The published golden expert when absent. */
+  leadExpertId?: string;
   direction: string;
   title: string;
   description: string;
@@ -263,6 +269,8 @@ const VOLUME_SCHOOLS: readonly VolumeSchoolSpec[] = [
   {
     direction: "neurology",
     title: "Школа неврологии",
+    // «Шевелёв», a neurologist whose portrait agrees with the name (#4022).
+    leadExpertId: goldenVolumeExpertId(11),
     description:
       "Головная боль, инсульт, нейродегенеративные болезни и боль в спине — для неврологов и терапевтов.",
     facts: [
@@ -394,7 +402,7 @@ export function buildGoldenLearningVolume(
     out.learningSchools.push({
       id: school.id,
       directionId: goldenDirectionId(spec.direction),
-      leadExpertId: golden.experts.published.id,
+      leadExpertId: spec.leadExpertId ?? golden.experts.published.id,
       projectId,
       slug: school.slug,
       title: spec.title,

@@ -360,3 +360,9 @@ stateDiagram-v2
 ## Amendment — 2026-12-25 — where a partner's name leads (source: [#5009](https://github.com/doctor-school/ds-platform/issues/5009), 032 EARS-34)
 
 The read of «Amendment — 2026-12-22» answers `{ partners: { label, slug }[] }`: `slug` is `organisationPageSlug`, the address of the partner page or `null` without one. The host config of `@ds/event-page` says whether the site serves partner pages (`partnerPages`): the Academy does and the name is a link to `partnerPath(slug)`; doctor.school does not and the name stays plain text (032 design, «The link from the event page (S2.4)»).
+
+## Amendment — 2026-12-29 — the «Партнёры» block with logos (source: [#4310](https://github.com/doctor-school/ds-platform/issues/4310))
+
+**Read.** The answer of «Amendment — 2026-12-25» becomes `{ partners: { label, slug, logoUrl }[] }` (`PublicPartnerSchema`). `logoUrl` is the signed, short-lived address of the organisation's logo file, made at read time as in the public organisation reads (032), and `null` without a file or when `public_logo_visible` is off. The answer stays `no-store`, so no cache outlives a signature.
+
+**Block.** The block is one component of `@ds/design-system`, next to the other sections of the event page; `@ds/event-page` renders it on both hosts in place of the plate, last in the main column. A logo stands on a white tile in both themes. `ImageFallback` puts the name in the tile when the picture does not load: a file can be missing from storage while its row exists ([#3578](https://github.com/doctor-school/ds-platform/issues/3578)). Whether a tile is a link stays the host config's `partnerPages`, with the address from `partnerPath(slug)`.

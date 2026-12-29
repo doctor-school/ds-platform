@@ -381,9 +381,10 @@ test("023 EARS-1/2/27/28 — a staff member sets a module's club and the module 
     .selectOption({ label: "Документ" });
   await page.getByRole("button", { name: "Сохранить правила" }).click();
   await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByLabel("Сохранить заработанные зачёты"),
-  ).toBeChecked();
+  // 024 EARS-31 as amended (#4022): the reward decides no completion, so the
+  // dialog asks nothing about what doctors have done.
+  await expect(dialog).toContainText("всё пройденное сохранится");
+  await expect(dialog.getByRole("radio")).toHaveCount(0);
   await shots(page, "rules-reward-change-dialog");
   await dialog.getByRole("button", { name: "Применить изменение" }).click();
   await expect(editor.getByText("Правила сохранены.")).toBeVisible();

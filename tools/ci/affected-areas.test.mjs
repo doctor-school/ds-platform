@@ -519,11 +519,15 @@ test("EARS-20: every harmless entry gives a reason and names real files", () => 
 // data file; a file only a third-party action or tool opens by its own convention;
 // a pnpm script that package code starts; the paths inside a file a test reads as
 // text (a compose file, a box script); a bare name that only a `cd` or a `cwd`
-// ties to its folder in a shell script; a unit test that a source starts other
-// than by its path in the package; what packages/e2e opens through tools/staging
-// and tools/deploy — it loads those only against the stage box, which no heavy
-// job has. A file there that any other reader names is followed:
-// api tests import tools/staging/live-tiers.mjs in `api-e2e`.
+// ties to its folder in a shell script; a folder beside a script by its bare
+// name, and a script's folder taken from `process.argv[1]`; a unit test that a
+// source starts other than by its path in the package; tools/staging and
+// tools/deploy named as whole folders outside a job's own step; and what
+// packages/e2e opens through those two. It loads them only against the stage box, which no heavy job
+// has — but its api-probes/ and their fixtures run in `api-e2e` without that box,
+// and a use from there would not be seen either (today there is none). A file
+// there that any other reader names is followed: api tests import
+// tools/staging/live-tiers.mjs in `api-e2e`.
 const GUARDED = /^(?:\.github|infra|tools)\//;
 const TESTED = /^(?:\.github|infra|tools\/ci|tools\/scripts)\//;
 const PROGRAM =
@@ -531,7 +535,7 @@ const PROGRAM =
 const NOT_FOLLOWED = /^\.github\/workflows\/|^tools\/ci\/affected-areas\.mjs$/;
 const STAGE_TOOLS = /^tools\/(?:staging|deploy)\//;
 const TEST_FILE = /\.(?:test|spec|e2e-spec)\.[cm]?[jt]sx?$/;
-const STARTED_TEST = /["'`]([\w.-]+\/[\w./-]+\.(?:test|spec)\.[cm]?tsx?)["'`]/;
+const STARTED_TEST = /["'`]([\w./-]+\.(?:test|spec)\.[cm]?tsx?)["'`]/;
 const INSTALL_HOOKS = ["preinstall", "install", "postinstall", "prepare"];
 
 /** In JavaScript a line that starts with `#` is a private field, not a comment. */
@@ -583,10 +587,11 @@ function deriveUses({ files, read, workspace, jobs = ALL }) {
         ...[".mjs", ".js", "/index.ts", "/index.mjs"].map((ext) => path + ext),
       ].find((f) => tracked.has(f));
       if (file) return [file];
-      // A folder stands for all its files, except one around the reader itself
-      // and the box tooling, which a test title names as a whole.
+      // A folder stands for all its files, except one around the reader itself.
+      // The box tooling does so only in a job's own step: in a source it is a
+      // mention, such as a test title.
       return GUARDED.test(`${path}/`) &&
-        !STAGE_TOOLS.test(`${path}/`) &&
+        (!from || !STAGE_TOOLS.test(`${path}/`)) &&
         !from?.startsWith(`${path}/`)
         ? (folders.get(path) ?? [])
         : [];
@@ -812,7 +817,7 @@ test("EARS-22: a new use of a harmless file is found, with its job and file", ()
       `$1      - ${step}\n`,
     );
   const append = (line) => (text) => `${text}\n${line}\n`;
-  for (const [job, file, edited, edit] of [
+  for (const [job, file, edited, edit, others = {}] of [
     [
       "playwright-axe",
       "tools/ci/pnpm-audit.mjs",
@@ -860,6 +865,13 @@ test("EARS-22: a new use of a harmless file is found, with its job and file", ()
       "infra/deploy/compose/api-prod/Caddyfile",
       "apps/doctor/playwright.ci.config.ts",
       append('readFileSync("../../infra/deploy/compose/api-prod/Caddyfile");'),
+    ],
+    // The box tooling as a folder, in a job's own step.
+    [
+      "standalone-boot",
+      "infra/deploy/compose/api-prod/Caddyfile",
+      CI,
+      inJob("standalone-boot", "run: cd tools/deploy && node prod.mjs"),
     ],
     // A stage module that an api test imports.
     [
@@ -913,6 +925,18 @@ test("EARS-22: a new use of a harmless file is found, with its job and file", ()
       "packages/room/src/model/room-player.test.ts",
       append('readFileSync("../../../../infra/deploy/api.env.example");'),
     ],
+    // The same for a test in the root of its package.
+    [
+      "playwright-axe-portal",
+      "infra/deploy/api.env.example",
+      "apps/portal/middleware.test.ts",
+      append('readFileSync("../../infra/deploy/api.env.example");'),
+      {
+        "apps/portal/playwright.ci.config.ts": append(
+          'execFileSync("node", [vitest, "run", "middleware.test.ts"]);',
+        ),
+      },
+    ],
     // A private field is no comment.
     [
       "playwright-axe-doctor",
@@ -921,7 +945,8 @@ test("EARS-22: a new use of a harmless file is found, with its job and file", ()
       append('class X {\n  #note = "../../tools/ci/public-note.mjs";\n}'),
     ],
   ]) {
-    const read = (f) => (f === edited ? edit(original(f)) : original(f));
+    const edits = { [edited]: edit, ...others };
+    const read = (f) => edits[f]?.(original(f)) ?? original(f);
     assert.notEqual(read(edited), original(edited), `${edited} not edited`);
     const missed = missedUses(
       deriveUses({ files, read, workspace, jobs: [job] }),

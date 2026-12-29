@@ -23,7 +23,7 @@ import {
 import { PDFDocument } from "pdf-lib";
 import { getTableColumns, getTableName, is, type SQL } from "drizzle-orm";
 import { PgDialect, PgTable } from "drizzle-orm/pg-core";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { RAZDEL_I_NAMES } from "../specialties-minzdrav.data.js";
 import { specialtyCodeFromName } from "../specialty-code.js";
@@ -5283,6 +5283,47 @@ describe("#4172 golden attention-points ledger", () => {
     expect(rows.pointsFacts.map((f) => f.eventId)).not.toContain(
       starter.eventId,
     );
+  });
+
+  it("#5211: an account id follows its doctor, whatever the size or the order of the pool", async () => {
+    const ids = (accounts: GoldenPointsLedger["accounts"]) =>
+      new Map(accounts.map((a) => [a.subjectId!, a.id!]));
+    const pool = golden.workerPool.verifiedCardiologist;
+    const added = {
+      ...pool[1]!,
+      id: goldenUuid(GOLDEN_GROUP.users, 100 + pool.length),
+    };
+    /** The accounts of a ledger built for another worker pool. */
+    const accountsOf = async (verifiedCardiologist: readonly unknown[]) => {
+      vi.resetModules();
+      vi.doMock("./ids.js", async (importActual) => ({
+        ...(await importActual<typeof import("./ids.js")>()),
+        golden: { ...golden, workerPool: { verifiedCardiologist } },
+      }));
+      try {
+        const { buildGoldenPointsLedger } = await import("./points-ledger.js");
+        return ids(
+          buildGoldenPointsLedger({ learning: dataset, starterAt: now })
+            .accounts,
+        );
+      } finally {
+        vi.doUnmock("./ids.js");
+        vi.resetModules();
+      }
+    };
+    const base = ids(ledger.accounts);
+    expect(new Set(base.values()).size).toBe(ledger.accounts.length);
+
+    const grown = await accountsOf([pool[0], added, ...pool.slice(1)]);
+    expect(grown.size).toBe(base.size + 1);
+    expect(new Set(grown.values()).size).toBe(grown.size);
+    for (const [doctor, id] of base) expect(grown.get(doctor)).toBe(id);
+
+    const shrunk = await accountsOf(pool.slice(0, 6));
+    expect(shrunk.size).toBe(base.size - (pool.length - 6));
+    for (const [doctor, id] of shrunk) expect(base.get(doctor)).toBe(id);
+
+    expect(await accountsOf([...pool].reverse())).toEqual(base);
   });
 
   it("refuses a database without the issuance account or the rule book", () => {

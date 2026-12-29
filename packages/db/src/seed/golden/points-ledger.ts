@@ -248,6 +248,25 @@ export function goldenLearningCompletions(
 }
 
 /**
+ * #5211 — above every golden user ordinal and every account ordinal written
+ * before it (`0x3e8`…`0x4b3`, the doctor's position among the holders): the
+ * ledger is append-only, so a long-lived database still holds those ids.
+ */
+const ACCOUNT_ORDINAL_OFFSET = 0x100_0000;
+
+/**
+ * The account id of a golden doctor. It depends on the doctor alone: a doctor
+ * added to the pool must not take an id the database holds for another one.
+ */
+function goldenPointsAccountId(personId: string): string {
+  const doctorOrdinal = Number.parseInt(personId.slice(-12), 16);
+  return goldenUuid(
+    GOLDEN_GROUP.pointsAccounts,
+    ACCOUNT_ORDINAL_OFFSET + doctorOrdinal,
+  );
+}
+
+/**
  * Builds the ledger. `starterAt` is the starter-bonus run's instant (after
  * every golden doctor exists), `opened` the accounts' opening instant.
  */
@@ -301,8 +320,8 @@ export function buildGoldenPointsLedger(input: {
   }
 
   const holders = [...new Set(facts.map((f) => f.personId))];
-  const accounts = holders.map((personId, i) => ({
-    id: goldenUuid(GOLDEN_GROUP.pointsAccounts, GOLDEN_VOLUME_ORDINAL_BASE + i),
+  const accounts = holders.map((personId) => ({
+    id: goldenPointsAccountId(personId),
     subjectKind: "person",
     subjectId: personId,
     unit: "attention_points",

@@ -109,9 +109,7 @@ function factsOf(personId: string, stepIds: Set<string>): LearningFactModel[] {
 const models = GOLDEN_LEARNING_PATH_COURSES.map((c) => courseModel(c.id));
 const stepIdsOf = (model: LearningCourseModel) =>
   new Set(
-    model.modules.flatMap((m) =>
-      m.lessons.flatMap((l) => l.steps.map((s) => s.id)),
-    ),
+    model.modules.flatMap((m) => m.lessons.flatMap((l) => l.steps.map((s) => s.id))),
   );
 
 function statuses(
@@ -239,9 +237,9 @@ describe("024 EARS-24, EARS-29–31 (#4012) — the golden long-path results hol
     for (const p of holders) {
       const under = (values: LearningSettingValues) =>
         new Map(
-          [
-            ...statuses(p.personId, GOLDEN_RULE_CHANGE_COURSE, values).states,
-          ].map(([id, s]) => [id, s.status]),
+          [...statuses(p.personId, GOLDEN_RULE_CHANGE_COURSE, values).states].map(
+            ([id, s]) => [id, s.status],
+          ),
         );
       expect(under(before), p.personId).toEqual(under(after));
     }

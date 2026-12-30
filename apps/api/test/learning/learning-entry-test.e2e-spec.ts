@@ -308,7 +308,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `/me/learning/steps/${entryId}`,
         d.headers,
       );
-      expect(entryRead.body.body).toMatchObject({ kind: "entry", counts: true });
+      expect(entryRead.body.body).toMatchObject({
+        kind: "entry",
+        counts: true,
+      });
       await takeTest(d.headers, entryId, entryQuestions, false);
       // The failed entry test opens the steps; the rest of the lesson is done.
       await doContentSteps(c, d.headers);
@@ -328,6 +331,45 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const passed = await stepsOf(c, d.headers);
       expect(passed.byId[entryId]).toEqual({ status: "done" });
       expect(passed.lesson.state.status).toBe("done");
+    });
+
+    it("EARS-6/8: an exit test the rules do not require carries `counts: false` in the path and in its step, one they require `true`", async () => {
+      const c = await buildCourse(h);
+      const d = await doctor(h);
+      const read = async () => {
+        const { lesson } = await stepsOf(c, d.headers);
+        const step = await call<{ body: { counts: boolean } }>(
+          h,
+          "GET",
+          `/me/learning/steps/${c.testId}`,
+          d.headers,
+        );
+        expect(step.status, JSON.stringify(step.body)).toBe(200);
+        return [
+          lesson.steps.find((s) => s.id === c.testId)!.test,
+          step.body.body,
+        ];
+      };
+      const setExit = async (required: boolean) =>
+        expect(
+          (
+            await setRules(
+              h,
+              "course",
+              c.courseId,
+              {
+                unlock: { kind: "immediate" },
+                "test.exitRequired": required,
+              },
+              { earnedProgress: "keep" },
+            )
+          ).status,
+        ).toBe(200);
+      for (const required of [false, true]) {
+        await setExit(required);
+        for (const test of await read())
+          expect(test).toMatchObject({ kind: "exit", counts: required });
+      }
     });
 
     it("024 EARS-19: a non-counting entry test's result is blind — questions empty, blind true, score present", async () => {

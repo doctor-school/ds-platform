@@ -219,6 +219,8 @@ Each part reads the slot's `/v1/health` before its tests. When there is no answe
 
 There is one verdict, made after all parts ended: green only when every part ran and passed. A part that is missing, cancelled, out of time or without a report makes the suite red and is named. The §6.7 key journeys are judged over the reports of all parts together. The freshness of the golden data is checked once, before any part starts, with room for the wait of a part for a machine and its time limit; a part that starts later than that refuses.
 
+**Not every commit of `main` gets the suite (amendment, #5178, 2026-12-30).** A commit whose changes since the newest green candidate reach neither production nor the suite builds no images and runs no suite; it gets no `stage-suite` status (release-cycle spec §10.12 item 3). Every file the suite uses — its code and configs, the features, the canvases it compares with, the slot and golden-data tooling — still gives the full run.
+
 ### 6.6 The live-stand axe leg runs on every slot
 
 The existing `shell-axe` / live-stand a11y suites (008 EARS-12; today skipped in CI because `E2E_PORTAL_URL` is unset) run inside the operator's suite run against a slot, with the slot URL as `E2E_PORTAL_URL` / `E2E_DOCTOR_URL`, and a violation fails that run. This is the live home #1692 asks for. The a11y defect #1692 reports is a product fix outside this plan and a **prerequisite of §8 step 7**: the suites join the slot run only once the fix is on `main`, so the run never fails against a known-red page (there is no quarantine route for `*.e2e.spec.ts` files by design — §6.5 quarantine is for `.feature` scenarios, and a11y defects are fixed, not parked).

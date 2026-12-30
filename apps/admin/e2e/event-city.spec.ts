@@ -111,7 +111,7 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
       ["Рим", "Europe/Rome"],
       ["Порту", "Europe/Lisbon"],
       ["Томск", "Asia/Tomsk"],
-      ["Сочи", "Europe/Moscow"],
+      ["Сочи ", "Europe/Moscow"],
     ] as const) {
       await search.fill(query);
       await expect(zones.getByRole("option").first()).toContainText(
@@ -121,6 +121,9 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
       await expect(zone).toContainText(`(${name})`);
       await zone.click();
     }
+    // Two cities of one name: both zones are offered.
+    await search.fill("Железногорск");
+    await expect(zones.getByRole("option")).toHaveCount(2);
     await search.fill("Берлин");
     await expect(zones.getByRole("option")).toHaveCount(1);
     await evidenceShot(page, "admin-city-zone-search");

@@ -105,7 +105,7 @@ const startsAWord = (text: string, needle: string): boolean => {
  * or «Омск» would offer the zone of «Костромская область» first.
  */
 const score = (texts: readonly string[], query: string): number => {
-  const needle = query.toLocaleLowerCase();
+  const needle = query.trim().toLocaleLowerCase();
   const [label = "", ...words] = texts.map((text) => text.toLocaleLowerCase());
   if (words.includes(needle)) return 1;
   if (words.some((word) => startsAWord(word, needle))) return 0.75;
@@ -121,6 +121,7 @@ export function comboboxMatches(
   options: readonly ComboboxOption[],
   query: string,
 ): ComboboxOption[] {
+  if (!query.trim()) return [...options];
   return options
     .map((option) => ({ option, rank: score(searchTexts(option), query) }))
     .filter(({ rank }) => rank > 0)

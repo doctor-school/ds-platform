@@ -168,7 +168,7 @@ const REGION_TIME_ZONES: Readonly<Record<string, Region>> = {
   "db9c4f8b-b706-40e2-b2b4-d31b98dcd3d1": {
     title: "Красноярский край",
     centre: "Красноярск",
-    cities: ["Норильск", "Ачинск"],
+    cities: ["Норильск", "Ачинск", "Железногорск"],
     zones: ["Asia/Krasnoyarsk"],
   },
   "43909681-d6e1-432d-b61f-ddac393cb5da": {
@@ -567,9 +567,9 @@ export function regionTimeZones(regionFiasId: string): readonly string[] {
   return REGION_TIME_ZONES[regionFiasId.toLowerCase()]?.zones ?? [];
 }
 
-/** The FIAS codes the table holds. */
+/** The FIAS codes the table holds; marked pure, or every browser bundle keeps the table. */
 export const REGION_TIME_ZONE_FIAS_IDS: readonly string[] =
-  Object.keys(REGION_TIME_ZONES);
+  /* @__PURE__ */ Object.keys(REGION_TIME_ZONES);
 
 const citiesOf = ({
   centre,

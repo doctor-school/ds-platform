@@ -133,8 +133,26 @@ describe("007 EARS-26 — the city in the form and in the request", () => {
       .sort((a, b) => a.label.localeCompare(b.label, "ru"));
     const cities = timeZoneSearchCities();
     expect(cities.length).toBeGreaterThan(300);
-    // A name that belongs to two zones would be listed here; there is none.
+    // One name, two cities in two zones: both zones stand first.
+    const shared: Record<string, string[]> = {
+      Железногорск: ["Asia/Krasnoyarsk", "Europe/Moscow"],
+    };
+    for (const [name, zones] of Object.entries(shared)) {
+      expect(
+        cities
+          .filter(({ city }) => city === name)
+          .map((c) => c.timeZone)
+          .sort(),
+      ).toEqual(zones);
+      expect(
+        comboboxMatches(options, name)
+          .slice(0, zones.length)
+          .map((option) => option.value)
+          .sort(),
+      ).toEqual(zones);
+    }
     const wrong = cities
+      .filter(({ city }) => !(city in shared))
       .flatMap(({ city, timeZone }) =>
         [city, city.replaceAll("ё", "е")].map((typed) => ({
           typed,

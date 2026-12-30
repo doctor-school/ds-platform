@@ -340,6 +340,8 @@ describe("<Combobox>", () => {
       ["омск", ["Омск"]],
       ["порту", ["Португалия", "Азорские о-ва"]],
       ["петербург", ["Европа"]],
+      [" Омск ", ["Омск"]],
+      ["  ", ["Москва", "Азорские о-ва", "Омск", "Португалия", "Европа"]],
     ] as const) {
       // Replaced at once, as a paste does: no option of the last query stays.
       fireEvent.change(query, { target: { value: typed } });

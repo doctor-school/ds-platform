@@ -556,7 +556,7 @@ export const ApiEnvSchema = z.looseObject({
 
   // 006 webinar-room heartbeat cadence N (seconds) — the server-side config the
   // `RoomConfig` grant carries to the client (design §5: "cadence N is server
-  // config, default 60 s"). The presence-minute derivation is parameterized over
+  // config, default 60 s"). The minutes computed at an event's end are parameterized over
   // N, so an operator-confirmed different cadence changes THIS value, not the
   // spec or the code. Read from config here, never a hardcoded constant.
   ROOM_HEARTBEAT_INTERVAL_SECONDS: z.coerce

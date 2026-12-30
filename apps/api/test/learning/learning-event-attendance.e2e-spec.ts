@@ -369,6 +369,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const courses = [await buildCourse(h), await buildCourse(h)];
       const event = await seedEvent();
       const d = await doctor(h);
+      await register(d.personId, event);
       for (const c of courses) {
         await setClub(c, event);
         const rules = await setRules(h, "course", c.courseId, {
@@ -426,6 +427,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const doctors = [await doctor(h), await doctor(h)];
       for (const d of doctors) {
         await finishLesson(h, c, d.headers);
+        await register(d.personId, event);
         await beat(d.personId, event, 60);
       }
       // The end goes doctor by doctor in ascending id; the first one's own 025
@@ -468,6 +470,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const [d, enough] = [await doctor(h), await doctor(h)];
       await finishLesson(h, c, d.headers);
       await finishLesson(h, c, enough.headers);
+      for (const p of [d, enough]) await register(p.personId, event);
       await beat(d.personId, event, 60);
       await beat(enough.personId, event, 70);
       await end(event);

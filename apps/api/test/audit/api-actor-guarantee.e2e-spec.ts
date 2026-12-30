@@ -9,6 +9,7 @@ import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.serv
 import { MediaSlotRegistry } from "../../src/taxonomy/media/media-slot.registry.js";
 import { EventsRepository } from "../../src/events/events.repository.js";
 import { MeRepository } from "../../src/me/me.repository.js";
+import { ParticipationOutcomesService } from "../../src/room/participation-outcomes.service.js";
 import { RegistrationRepository } from "../../src/registration/registration.repository.js";
 import { PointsEngine } from "../../src/points/engine/points-engine.service.js";
 import { PointsEventsPublisher } from "../../src/points/points-events.js";
@@ -59,9 +60,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       meRepo = new MeRepository(handle.db);
       // 025 EARS-14 — the sign-up reports `registration.created` to the engine.
       const ledger = new PointsLedgerService(handle.db);
+      const rules = new RuleBookService(handle.db);
       const points = new PointsEngine(
         handle.db,
-        new RuleBookService(handle.db),
+        rules,
         ledger,
         new PointsEventsPublisher(),
       );
@@ -72,6 +74,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           points: { record: (tx, fact) => points.record(tx, fact) },
           events: new LearningEventBus(),
         }),
+        new ParticipationOutcomesService(handle.db, rules, 60),
       );
     });
 

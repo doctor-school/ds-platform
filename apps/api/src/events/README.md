@@ -166,7 +166,8 @@ now" signal off the same `EventLifecycleState`. `CloseRoom`
 unless the event is in `live`** — and appends one terminal `audit_ledger` row
 (`event_type = event.ended`); it closes the 006 room (admission + heartbeat/chat
 acceptance stop) and **bounds the presence window** (006 EARS-7). The same
-transaction reports every doctor's attendance to 025 (`attendance.confirmed`,
+transaction writes the participation outcome of every registration (ADR-0016
+design §2.19) and reports every doctor's attendance to 025 (`attendance.confirmed`,
 EARS-9, #3845) through the room's `AttendanceFactsProducer` — the generic
 `transition` into `ended` does too — and `PointsCredited` is published only
 after the end commits. The end is ONE transaction: the state change, its audit

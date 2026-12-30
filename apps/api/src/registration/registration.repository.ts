@@ -57,6 +57,10 @@ import {
 } from "../audit/audit-context.tx.js";
 import { PointsEngine } from "../points/engine/points-engine.service.js";
 import { registrationCreatedFact } from "../points/registration-facts.js";
+import {
+  eventIsOver,
+  ParticipationOutcomesService,
+} from "../room/participation-outcomes.service.js";
 import { formerDays } from "./event-days.js";
 
 type Db = DrizzleHandle["db"];
@@ -371,6 +375,8 @@ export class RegistrationRepository {
     @Inject(PointsEngine) private readonly points: PointsEngine,
     @Inject(LearningAttendanceProducer)
     private readonly learning: LearningAttendanceProducer,
+    @Inject(ParticipationOutcomesService)
+    private readonly outcomes: ParticipationOutcomesService,
   ) {}
 
   /**
@@ -1263,6 +1269,12 @@ export class RegistrationRepository {
    * 024 EARS-63 — the same transaction brings the doctor's offline attendance
    * facts into agreement with the marks: the first `present` day writes them,
    * clearing the last one withdraws them.
+   *
+   * ADR-0016 design §2.19 (#4491) — after the event's end the outcome of the
+   * registration follows the mark. The event row is held `FOR SHARE`: a mark
+   * commits before the end, which then reads it, or waits for the end and finds
+   * the event over. The outcome comes after `syncOffline`, whose lock on the
+   * doctor puts concurrent marks in a row.
    */
   async setAttendance(
     eventId: string,
@@ -1274,11 +1286,12 @@ export class RegistrationRepository {
       // #2466 — the registration must be one of this event's AND the event
       // must be active: a retired event's attendance is never written.
       const [owned] = await tx
-        .select({ userId: registrations.userId })
+        .select({ userId: registrations.userId, state: events.state })
         .from(registrations)
         .innerJoin(events, eq(events.id, registrations.eventId))
         .where(and(registrationOfEvent(eventId, registrationId), ACTIVE_EVENT))
-        .limit(1);
+        .limit(1)
+        .for("share", { of: events });
       if (!owned) return null;
 
       if (present) {
@@ -1305,11 +1318,15 @@ export class RegistrationRepository {
             ),
           );
       }
-      return this.learning.syncOffline(tx, {
+      const at = new Date();
+      const publish = await this.learning.syncOffline(tx, {
         eventId,
         personId: owned.userId,
-        at: new Date(),
+        at,
       });
+      if (eventIsOver(owned.state as EventLifecycleState))
+        await this.outcomes.applyMark(tx, { eventId, registrationId, at });
+      return publish;
     });
     if (!publish) return false;
     await publish();

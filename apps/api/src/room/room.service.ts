@@ -282,8 +282,8 @@ export class RoomService {
    * is attributed to the acting doctor resolved from the authenticated `sub`; the
    * `registered` check inside `admit` already proved a 003 mirror row exists, so
    * the resolve succeeds — the `null` guard is fail-closed defence in depth (→
-   * 401), never a silent admission. Concurrent tabs each append a raw beat; the
-   * coalescing into one presence timeline is the EARS-5 read-time derivation, not
+   * 401), never a silent admission. Concurrent tabs each append a raw beat; they
+   * count once when the end of the event computes the minutes (EARS-5), not by
    * a write-time suppression here — presence is server-authoritative and durable,
    * never a client-trusted count.
    */

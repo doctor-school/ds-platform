@@ -518,6 +518,7 @@ describe("#2063 golden dataset", () => {
       // The rows hanging off the dropped registrations go with them (#4172).
       congressSubmissions: [],
       registrationAttendance: [],
+      participationOutcomes: [],
     };
     expect(goldenReferentialIssues(broken)).toHaveLength(1);
   });
@@ -527,6 +528,7 @@ describe("#2063 golden dataset", () => {
       ...dataset,
       events: [{ ...dataset.events[0]!, kindId: goldenUuid(0x0fff, 2) }],
       registrations: [],
+      participationOutcomes: [],
       consentRecords: [],
       eventRecordings: [],
       streamConfig: [],
@@ -4257,8 +4259,6 @@ describe("#4172 golden volume covers the schema", () => {
       "old-platform merge-candidate register (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
     value_crosswalk:
       "old-platform value matching (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
-    participation_outcomes:
-      "what came of a registration (ADR-0016 §2.19), written only by the old-registrations import; no screen reads it until PR 2 of #4491, which loses this exemption",
     event_photos:
       "the photo reports of the old platform's offline events (ADR-0016 §2.21), written only by the old-events import (#4612); no screen reads them",
     event_role_grants:
@@ -4582,6 +4582,36 @@ describe("#4839 golden events inside lessons (024 EARS-56, EARS-58)", () => {
       );
       expect(registration).toHaveLength(1);
       expect(registration[0]!.registeredAt! < event.startsAt).toBe(true);
+    }
+  });
+
+  it("#4491: every active registration on an event that is over has one outcome, and no other registration has any", () => {
+    for (const pin of pins) {
+      const { dataset } = at(pin);
+      const events = new Map(dataset.events.map((e) => [e.id, e]));
+      const over = dataset.registrations.filter(
+        (r) =>
+          r.recordStatus !== "retired" &&
+          ["ended", "hidden", "in_archive"].includes(
+            events.get(r.eventId)!.state!,
+          ),
+      );
+      const outcomes = new Map(
+        dataset.participationOutcomes.map((o) => [o.registrationId, o]),
+      );
+      expect(dataset.participationOutcomes).toHaveLength(outcomes.size);
+      expect([...outcomes.keys()].sort()).toEqual(over.map((r) => r.id).sort());
+      const attended = new Set(
+        dataset.learningFacts
+          .filter((f) => f.kind === "event-attended")
+          .map((f) => `${f.personId}:${f.itemRef}`),
+      );
+      for (const r of over) {
+        // Minutes always come with their fact.
+        expect((outcomes.get(r.id!)!.minutes ?? 0) > 0).toBe(
+          attended.has(`${r.userId}:${r.eventId}`),
+        );
+      }
     }
   });
 

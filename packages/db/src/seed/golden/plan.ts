@@ -230,6 +230,8 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "registrations",
   // #4172 — the desk's day marks on the volume congresses' registrations.
   "registration_attendance",
+  // ADR-0016 design §2.19 (#4491) — after the registrations.
+  "participation_outcomes",
   // 046 EARS-1 (#2432) — the event's congress intake settings, then its kinds.
   "congress_submission_settings",
   "congress_submission_kind_settings",
@@ -553,7 +555,7 @@ export function buildGoldenSeedPlan(
           table: registrationAttendance,
           parentKey: "registrationId",
         },
-        // ADR-0016 design §2.19 (#4491): the seed writes no outcome yet.
+        // ADR-0016 design §2.19 (#4491).
         {
           name: "participation_outcomes",
           table: participationOutcomes,
@@ -573,6 +575,21 @@ export function buildGoldenSeedPlan(
       registrationAttendance,
       dataset.registrationAttendance,
       ["registrationId", "day"],
+    ),
+    // One per registration. The step replaces those of every golden registration:
+    // an end or a mark on a stand may have made its own, and one left on an event
+    // that a re-pin opens again would stand for the next end.
+    step(
+      "participation_outcomes",
+      participationOutcomes,
+      dataset.participationOutcomes,
+      ["registrationId"],
+      {
+        replacesRowsOf: {
+          parentKey: "registrationId",
+          ids: dataset.registrations.map((r) => r.id as string),
+        },
+      },
     ),
     // Keyed by the event (and the kind), like `stream_config`: one settings
     // row per congress, no surrogate id.
@@ -1190,6 +1207,12 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "registrationId",
     registrationIds,
   );
+  check(
+    "participation_outcomes",
+    dataset.participationOutcomes,
+    "registrationId",
+    registrationIds,
+  );
 
   // 024 (#4059) — the learning course hangs together top to bottom.
   check(
@@ -1279,12 +1302,7 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
   const testIds = new Set(
     dataset.learningTests.map((row) => (row.stepId ?? row.scopeItem) as string),
   );
-  check(
-    "learning_questions",
-    dataset.learningQuestions,
-    "testId",
-    testIds,
-  );
+  check("learning_questions", dataset.learningQuestions, "testId", testIds);
   check(
     "learning_options",
     dataset.learningOptions,
@@ -1352,12 +1370,7 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     "personId",
     idSet(dataset.users),
   );
-  check(
-    "learning_attempts",
-    dataset.learningAttempts,
-    "testId",
-    testIds,
-  );
+  check("learning_attempts", dataset.learningAttempts, "testId", testIds);
   check(
     "learning_attempts",
     dataset.learningAttempts,

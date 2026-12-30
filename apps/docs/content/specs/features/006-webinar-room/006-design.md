@@ -11,7 +11,7 @@ lang: en
 
 ## Production amendment — staff accounts on the self-profile and presence (2026-09-30, #2456)
 
-The display-name endpoints and the presence reads are running in production. This amendment changes two statements only. First, the `required_roles: doctor_guest` classification of `PUT`/`GET /v1/me/display-name` (§11) now reads `doctor_guest | platform_admin`; it stays self-only by the session `sub` and `fast-path`. Second, `countLivePresence`, its expiry query and `deriveEventMinutes` apply the shared `isParticipant` predicate (`apps/api/src/auth/staff-role.ts`), so a staff account is never counted in the room population or the presence minutes. Mechanics of the `users.role` staff marker: 003 design, production amendment of the same date.
+The display-name endpoints and the presence reads are running in production. This amendment changes two statements only. First, the `required_roles: doctor_guest` classification of `PUT`/`GET /v1/me/display-name` (§11) now reads `doctor_guest | platform_admin`; it stays self-only by the session `sub` and `fast-path`. Second, `countLivePresence`, its expiry query and the sponsor export (`ParticipationOutcomesService.attendees`) apply the shared `isParticipant` predicate (`apps/api/src/auth/staff-role.ts`), so a staff account is never counted in the room population or the presence minutes. Mechanics of the `users.role` staff marker: 003 design, production amendment of the same date.
 
 ## 1. Architecture overview
 
@@ -514,3 +514,14 @@ A token that came with the page is trusted for the first mount of that page load
 | The live projects on stage and production and their settings                                                                                                                                                                                                                                                                                                            | Created before the release that needs them (007 design, «Environments»)                                                                                                     |
 
 **Tests.** The rows EARS-20…EARS-26 of the requirements verification table. The state machine is driven on a fake clock with a fake player, one test per arrow of the diagram. The browser journey runs against a fake Kinescope factory in CI; real playback under DRM is a check on the stage main slot, because CI has no Kinescope.
+
+## Amendment — 2026-12-30 — the sponsor export reads the outcomes ([#4491](https://github.com/doctor-school/ds-platform/issues/4491))
+
+> **Status:** the manual export of §5 is live in production, so this is an amendment. The requirements-side counterpart is [`006-requirements-en.md`](./006-requirements-en.md) / [`006-requirements-ru.md`](./006-requirements-ru.md) → «Amendment — 2026-12-30 — the sponsor export reads the outcomes» (EARS-5). It replaces the bullets «Minutes formula» and «Wave-1 export is manual» of §5.
+
+- **One place of the rule.** `ParticipationOutcomesService` (`apps/api/src/room/participation-outcomes.service.ts`) holds the rule of ADR-0016 design §2.19 as one SQL select. The end of an event inserts from it for all registrations at once, inside the transaction of the end; a desk mark after the end applies it to its one registration. The minutes are the distinct N-second buckets × N / 60, rounded down.
+- **The end and a mark never miss each other.** The end updates the event row; a mark holds that row `FOR SHARE`. So a mark commits before the end, which then reads it, or waits and finds the event over.
+- **The export.** `PresenceExportService` (`presence:export -- <event-id-or-slug>`) returns `{ eventId, doctors: [{ userId, eventId, minutes, attended, completed, basis }] }` of the participants who attended; `minutes` may be `null`. It has no `intervalSeconds`, neither as an argument nor in the answer.
+- **The facts of the end** (025 EARS-9, 024 EARS-63) are made from the outcomes just written, those with minutes above 0.
+- **The past.** Migration `4491_computed_outcomes` gave the events that ended before their outcomes, at N = 60 and the presence share in force; a test compares its SQL with the service on the same data.
+- **Tests.** `apps/api/test/room/computed-outcomes.e2e-spec.ts`, `presence-minutes.e2e-spec.ts`, `presence-export-consent.e2e-spec.ts`.

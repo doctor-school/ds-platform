@@ -169,7 +169,7 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
     Then the client keeps posting authenticated heartbeats every N seconds
     And the platform does not claim to distinguish physical absence without an interactive confirmation signal
 
-  # --- Presence-minute derivation (US-3, US-4) ---
+  # --- Presence minutes and the sponsor export (US-3, US-4) ---
 
   @EARS-5 @happy
   Scenario: Concurrent tabs do not inflate a doctor's presence minutes
@@ -180,18 +180,24 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
 
   @EARS-5 @happy
   Scenario: The captured data yields per-doctor minutes sufficient for the manual sponsor export
-    Given a live room that captured heartbeats from several doctors
-    When the operator derives presence minutes over the cadence N
-    Then each doctor has browser-observed, heartbeat-covered minutes computed from the accepted beats
+    Given an ended event whose room captured heartbeats from several doctors
+    When the operator runs the sponsor export of the event
+    Then each doctor who attended has browser-observed, heartbeat-covered minutes computed from the accepted beats
     And the live-count freshness grace of 2 × N adds no trailing sponsor minutes after the last beat
     And the data is sufficient to produce the sponsor report by manual export
     And no report UI is required in wave 1
+
+  @EARS-5 @edge @rule @proof:api
+  Scenario: The sponsor export of an event that has not ended is refused
+    Given a live event with doctors in its room
+    When the operator runs the sponsor export of the event
+    Then the export is refused with a message that names the state of the event
 
   @EARS-5 @edge
   Scenario: Changing the heartbeat cadence changes config, not spec or code
     Given the presence minutes computed at the default cadence of 60 seconds
     When an operator confirms a different cadence and updates the server config
-    Then the presence minutes recompute over the new cadence
+    Then the presence minutes of the events that end after it are computed over the new cadence
     And no spec or code change is required
 
   @EARS-5 @happy

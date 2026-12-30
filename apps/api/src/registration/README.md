@@ -247,6 +247,12 @@ never a widening of the one above:
     `LearningAttendanceProducer.syncOffline`: the doctor's first standing mark on
     the event writes `event-attended` (and `club-attended` for the modules whose
     club it is), clearing the last one withdraws them.
+  - **Outcome (ADR-0016 design §2.19).** After the event's end the same transaction
+    brings `attended` of the registration's computed `participation_outcomes` row
+    into agreement with the marks, and makes the row when there is none
+    (`ParticipationOutcomesService.applyMark`, `../room`). Before the end it makes
+    none. The event row is held `FOR SHARE` for the mark, so a mark and the end of
+    the event never miss each other.
   - **Days source.** `CongressAttendanceService.findEventWithDays` is the one
     answer for the list, its presence filter, the card and the mark. The
     configured congress (`CONGRESS_SIGNUP_EVENT_ID`) has the days of

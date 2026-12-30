@@ -1,4 +1,4 @@
-# `room` — webinar room admission gate + embed provider + live chat + heartbeat presence + presence-minute derivation + room-close (006 EARS-1, EARS-2, EARS-3, EARS-4, EARS-5, EARS-7)
+# `room` — webinar room admission gate + embed provider + live chat + heartbeat presence + participation outcomes and sponsor export + room-close (006 EARS-1, EARS-2, EARS-3, EARS-4, EARS-5, EARS-7)
 
 The webinar-room module — the **server-side admission gate** of feature 006
 (Webinar room), the foundation the watch side builds on. It hosts the **first
@@ -83,25 +83,28 @@ the `fast-path` `doctor_guest` writes/reads).
   non-`live` / `ended` room (409) publish **nothing** (EARS-8); a Centrifugo outage
   is a 503, never a phantom post.
 
-**EARS-5** derives the per-doctor sponsor minutes from those same beats (read-time,
-no new write):
+**EARS-5** — the sponsor minutes come from those same beats, as part of the
+**outcome** of a registration (ADR-0016 design §2.19, `participation_outcomes`):
 
-- `PresenceDerivationService.deriveForEvent(eventId, intervalSeconds?)` reads the
-  durable append-only `presence_beats` and yields the `EventPresence` read model —
-  per-doctor `{ userId, eventId, minutes }`. The minutes are **derived**, never
-  stored: `(distinct N-second buckets a doctor emitted a beat in) × N / 60`
-  (`PresenceRepository.deriveEventMinutes`, a `count(DISTINCT floor(epoch/N))`
-  scan on the composite `(event, user, beat_at)` index).
-- **Parameterized over N.** `intervalSeconds` defaults to the server cadence N
-  (`ROOM_HEARTBEAT_INTERVAL_SECONDS`); an operator-confirmed different cadence
-  recomputes the SAME beats with **no code change** (an explicit override does a
-  what-if / re-cadenced export). The returned `intervalSeconds` records which N
-  the minutes were computed at.
-- **Concurrent tabs never inflate.** A doctor's parallel-session beats for the
-  same event land in the same N-second buckets and collapse under `DISTINCT` — two
-  tabs beating in one bucket count once, not twice. The coalescing is this
-  read-time derivation, not a write-time suppression (every raw beat is still
-  durably appended by EARS-4).
+- `ParticipationOutcomesService` is the one place of the rule, version 1:
+  `attended` — a beat, or a standing desk mark (044 EARS-34) on any day; `minutes`
+  — `⌊(distinct N-second buckets with a beat) × N / 60⌋`, 0 without a beat, `NULL`
+  for an event held only in person; `completed` — at least
+  `setting.presence.share` of the scheduled duration.
+- **When.** The transaction that ends the event writes the outcome of every active
+  registration, and of a retired one whose doctor was in the room, in one
+  `INSERT … SELECT`. A mark set or cleared after the end corrects `attended`
+  (`RegistrationRepository.setAttendance`). An outcome that is migrated or
+  corrected manually, and every event with `origin = legacy`, stay as they are.
+- **The same rule in SQL.** Migration `4491_computed_outcomes` gave the events that
+  ended before their outcomes. A change of the rule takes the next
+  `OUTCOME_RULE_VERSION`.
+- **Parameterized over N.** N is the server cadence
+  (`ROOM_HEARTBEAT_INTERVAL_SECONDS`) at the end of the event; another cadence is a
+  change of config, not of code.
+- **Concurrent tabs never inflate.** A doctor's parallel-session beats land in the
+  same N-second buckets and count once; every raw beat is still durably appended
+  by EARS-4.
 - **Live count freshness is separate from sponsor minutes.** A fresh doctor — one
   not already inside `2 × N` — increases the distinct-doctor count and the changed
   aggregate is published within about one second after the accepted beat. If beats
@@ -110,32 +113,29 @@ no new write):
   re-entry/concurrent tabs while already fresh only refresh the same membership.
   The `2 × N` grace belongs only to this live count and adds zero sponsor minutes.
 - **No public surface (EARS-8).** There is **no** report UI and **no** public
-  endpoint in wave 1 — the derivation is never exposed on a public surface, and it
+  endpoint — the export is never exposed on a public surface, and it
   carries no registrant PII (the per-doctor unit is the opaque domain `userId`
   only, never an email / phone / roster identity). It is a standalone ops read.
 
-### Wave-1 manual sponsor export (the operator recipe)
+### Manual sponsor export (the operator recipe)
 
-The first webinar's sponsor report is a **manual export** from this derivation
-(design §5) — run the `presence:export` CLI (an HTTP-less Nest context, mirroring
-the #119 reconcile CLI), with the dev-stand / production env injected:
+The sponsor report is a **manual export** of an ended event (design §5) — run the
+`presence:export` CLI (an HTTP-less Nest context, mirroring the #119 reconcile
+CLI), with the dev-stand / production env injected:
 
 ```sh
 set -a; source ~/.ds-platform/.env.local; set +a
-pnpm --filter @ds/api presence:export -- <event-id-or-slug> [intervalSeconds]
+pnpm --filter @ds/api presence:export -- <event-id-or-slug>
 ```
 
-It prints the `EventPresence` JSON (`{ eventId, intervalSeconds, doctors: [{ userId,
-eventId, minutes }] }`) to stdout — the operator hands the per-doctor minutes to
-the sponsor. `<event-id-or-slug>` resolves by the same `idOrSlug` the room gate
-uses; the optional `[intervalSeconds]` overrides N for a re-cadenced export
-(omitted ⇒ the server-config default). An account migrated from the old platform
-(an `old_platform_people` row) is left out of the export until it holds a
-`partner-data-sharing` consent row (043 EARS-16); every other account is exported
-as before. The wave-2 auto report «Отчёт партнёра V2»
-
-- auto-NMO consume this same derivation; the exact V2 columns/joins are a wave-2
-  owner call.
+It prints the `EventPresence` JSON to stdout: `{ eventId, doctors: [{ userId,
+eventId, minutes, attended, completed, basis }] }`, one entry for each participant
+who attended, read from the stored outcomes alone, computed and migrated alike.
+`minutes` is `null` where nobody measured them. `<event-id-or-slug>` resolves by
+the same `idOrSlug` the room gate uses. An event that has not ended is refused
+(exit 1, the message names its state). Staff accounts are left out, and an account
+migrated from the old platform (an `old_platform_people` row) until it holds a
+`partner-data-sharing` consent row (043 EARS-16).
 
 ## The gate — one policy, evaluated server-side
 
@@ -172,8 +172,9 @@ evaluates the resource-scoped rule and refuses server-side. See
   the poll of a viewer) and `RoomChannelModule` (the Centrifugo gateway).
 - `AttendanceFactsProducer` — 025 EARS-9 (#3845): `recordEventEnd(tx, event)`
   reports one `attendance.confirmed` per doctor with presence when the event
-  ends, inside the end's transaction (`PresenceRepository.attendanceAtEnd` —
-  the same N-bucket minutes as EARS-5 plus the doctor's active registration);
+  ends, inside the end's transaction: it writes the outcomes first and reads those
+  with minutes above 0 (`ParticipationOutcomesService.writeAtEnd`,
+  `attendanceAtEnd`; the registration is null when it was retired);
   share over the scheduled `duration_min`, floored and clamped 0…100; returns
   the after-COMMIT publish. Run by every move into `ended` — 007 `CloseRoom`
   and the generic admin `transition` alike; it reports facts only, the seeded
@@ -194,20 +195,23 @@ evaluates the resource-scoped rule and refuses server-side. See
   writes them.
 - `PresenceRepository` — the EARS-4 durable append-only presence write:
   `appendBeat(userId, eventId)` (INSERT-only, server-stamped instant) +
-  `findUserIdBySub` (the 003 mirror read, read-only) + the EARS-5 read-time
-  `deriveEventMinutes(eventId, intervalSeconds)` (the `count(DISTINCT
-floor(epoch/N))` per-doctor bucket scan), `countLivePresence(eventId,
-windowSeconds)` (the distinct-doctor count inside the `2 × N` count-only
-  freshness window) and `nextPresenceExpiry(eventId, windowSeconds)` (the soonest
+  `findUserIdBySub` (the 003 mirror read, read-only) + the EARS-5
+  `countLivePresence(eventId, windowSeconds)` (the distinct-doctor count inside the
+  `2 × N` count-only freshness window) and `nextPresenceExpiry(eventId,
+windowSeconds)` (the soonest
   instant a latest beat can cease to be fresh — feeds the `PresencePublisher`
   expiry timer). This grace adds no trailing sponsor minutes. No update/delete
   surface — the structural half of the append-only contract.
-- `PresenceDerivationService` — the EARS-5 per-doctor minute derivation:
-  `deriveForEvent(eventId, intervalSeconds?)` → the `EventPresence` read model
-  (parameterized over N from `ROOM_HEARTBEAT_INTERVAL_SECONDS` by default,
-  concurrent-tab-coalesced). Surfaced by the `presence:export` CLI
-  (`presence-export-cli.ts` → `scripts/presence-export.ts`) for the wave-1 manual
-  sponsor export — NOT a public endpoint (EARS-8).
+- `ParticipationOutcomesModule` / `ParticipationOutcomesService` — the outcomes of
+  an event's registrations (above): `writeAtEnd`, `applyMark`, and the two reads
+  `attendanceAtEnd` and `attendees`. A module of its own, because the 005
+  `RegistrationModule`, which this module imports, writes outcomes too; it also
+  binds `ROOM_HEARTBEAT_INTERVAL_SECONDS`.
+- `PresenceExportService` — the EARS-5 sponsor export: `exportEvent(idOrSlug)` →
+  the `EventPresence` read model, or a refusal for an unknown event and for one
+  that has not ended. Surfaced by the `presence:export` CLI
+  (`presence-export-cli.ts` → `scripts/presence-export.ts`) — NOT a public endpoint
+  (EARS-8).
 - `resolveRoomStream` (`provider-enum.ts`) — the pure EARS-2 read: the stream
   config → the grant's `stream`, provider from the closed enum, fail-closed to
   `null` on absent/unknown provider (never URL-sniffed).
@@ -255,8 +259,8 @@ windowSeconds)` (the distinct-doctor count inside the `2 × N` count-only
   command (EARS-4) and `PostChatMessage` (EARS-3) both evaluate the **same** `admit`
   decision before their append / publish, and both extend the `RoomConfig` shape
   **additively** (EARS-4's cadence, EARS-2's `stream`, EARS-3's `chat` credential).
-  EARS-5 (`PresenceDerivationService`) reads those same beats at read time (the
-  sponsor minutes) — it adds no write and no public surface.
+  EARS-5 (`ParticipationOutcomesService`) counts those same beats once, when the
+  event ends, and adds no public surface.
 - **Room-close stops capture (EARS-7).** Once the event leaves `live` (the director
   closes the room, feature 007) the shared `admit` gate's `live` condition fails, so
   the grant read, the heartbeat, and the chat post are each refused server-side with

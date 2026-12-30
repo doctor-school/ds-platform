@@ -1,29 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
-import {
-  PARTNER_DATA_SHARING_PURPOSE,
-  type DoctorPresenceMinutes,
-} from "@ds/schemas";
-import {
-  consentRecords,
-  oldPlatformPeople,
-  presenceBeats,
-  registrations,
-  users,
-} from "@ds/db";
+import { presenceBeats, users } from "@ds/db";
 import { eq, sql } from "drizzle-orm";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { isParticipant } from "../auth/staff-role.js";
 
 type Db = DrizzleHandle["db"];
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-
-/** 025 EARS-9 — one doctor's presence on an event at its end, with the registration it attends under. */
-export interface AttendanceAtEnd {
-  userId: string;
-  minutes: number;
-  registrationId: string | null;
-}
 
 /**
  * Data access for the 006 EARS-4 durable append-only presence capture (design
@@ -83,7 +65,7 @@ export class PresenceRepository {
    * contract (no update path). `beat_at` defaults to the server clock, so the
    * instant is server-authoritative, never client-supplied (requirements
    * Constraints). Every call is a NEW row (never an upsert): concurrent-tab
-   * coalescing is an EARS-5 read-time derivation over the raw beats, not a write
+   * coalescing belongs to the EARS-5 readers of the raw beats, not to a write
    * suppression here.
    */
   async appendBeat(userId: string, eventId: string): Promise<{ beatAt: Date }> {
@@ -101,7 +83,7 @@ export class PresenceRepository {
    * The **live** room-presence count: the number of **distinct** doctors who
    * emitted a beat within the freshness window `[now − windowSeconds, now]` (006
    * EARS-5, the canvas «N врачей в комнате» indicator). Read-only over the same
-   * append-only `presence_beats` the minute derivation reads — no separate presence
+   * append-only `presence_beats` the outcome of a registration is computed from — no separate presence
    * store, no Centrifugo presence dependency (the durable beats already carry it).
    *
    * The caller passes exactly `2 × N` (two heartbeat cadences). A latest beat stays
@@ -170,121 +152,5 @@ export class PresenceRepository {
     );
     const expiresAt = result.rows[0]?.expiresAt ?? null;
     return expiresAt ? new Date(expiresAt) : null;
-  }
-
-  /**
-   * Derive per-doctor presence minutes for one event from the append-only beats
-   * (006 EARS-5; design §5). Read-only — the durable beats are never mutated.
-   *
-   * The derivation is **parameterized over N** (`intervalSeconds`, the server
-   * heartbeat cadence): each beat is bucketed to the N-second grid
-   * (`floor(epoch(beat_at) / N)`) and the minutes are the count of **distinct**
-   * buckets a doctor emitted a beat in, `× N / 60`. Two consequences the design
-   * makes load-bearing fall straight out of the DISTINCT count:
-   *
-   * - **Concurrent tabs never inflate.** A doctor's parallel-session beats for the
-   *   same event land in the same buckets and collapse under `DISTINCT` — two tabs
-   *   beating in the same N-second bucket count once, not twice (the coalescing is
-   *   this read-time derivation, not a write-time suppression — every raw beat is
-   *   still durably appended by {@link appendBeat}).
-   * - **No stored count.** The minutes are computed here at read time; there is no
-   *   client-supplied or client-trusted count column (requirements Constraints).
-   *
-   * Passing a different `intervalSeconds` recomputes the SAME beats with no code
-   * change — an operator-confirmed different cadence changes CONFIG, not this
-   * query. Only doctors with at least one beat appear (a `GROUP BY user_id` over
-   * the event's beats); the composite `(event, user, beat_at)` index serves the
-   * scan. Minutes are rounded to whole seconds' worth of precision (3 dp) so a
-   * fractional cadence — e.g. N=30 ⇒ 0.5-minute buckets — carries no float noise.
-   *
-   * **Migrated people need partner consent (043 EARS-16; 043-design §8).** An
-   * account carried over from the old platform (it has an `old_platform_people`
-   * row) never accepted the `partner-data-sharing` consent at registration, so
-   * the sponsor export leaves it out until such a `consent_records` row exists.
-   * An account without an `old_platform_people` row is derived exactly as
-   * before. `old_platform_people.user_id` is the primary key, so the LEFT JOIN
-   * adds at most one row per beat and never changes a bucket count.
-   */
-  async deriveEventMinutes(
-    eventId: string,
-    intervalSeconds: number,
-  ): Promise<DoctorPresenceMinutes[]> {
-    const result = await this.db.execute<{ userId: string; buckets: string }>(
-      sql`
-        SELECT
-          ${presenceBeats.userId} AS "userId",
-          count(DISTINCT floor(
-            extract(epoch from ${presenceBeats.beatAt}) / ${intervalSeconds}
-          )) AS buckets
-        FROM ${presenceBeats}
-        LEFT JOIN ${oldPlatformPeople}
-          ON ${oldPlatformPeople.userId} = ${presenceBeats.userId}
-        WHERE ${presenceBeats.eventId} = ${eventId}
-          AND ${isParticipant(presenceBeats.userId)}
-          AND (
-            ${oldPlatformPeople.userId} IS NULL
-            OR EXISTS (
-              SELECT 1 FROM ${consentRecords}
-              WHERE ${consentRecords.userId} = ${presenceBeats.userId}
-                AND ${consentRecords.purpose} = ${PARTNER_DATA_SHARING_PURPOSE}
-            )
-          )
-        GROUP BY ${presenceBeats.userId}
-        ORDER BY ${presenceBeats.userId}
-      `,
-    );
-    return result.rows.map((row) => ({
-      userId: row.userId,
-      eventId,
-      minutes:
-        Math.round(((Number(row.buckets) * intervalSeconds) / 60) * 1000) /
-        1000,
-    }));
-  }
-  /**
-   * 025 EARS-9 — the attendance the event's end reports: the SAME distinct
-   * N-bucket minutes as {@link deriveEventMinutes} (participants only), each
-   * row with the doctor's active registration on the event, or `null`. Read
-   * through the transaction that commits the end (`executor`), so the beats it
-   * counts are the ones the closed room stopped accepting.
-   */
-  async attendanceAtEnd(
-    executor: Tx,
-    eventId: string,
-    intervalSeconds: number,
-  ): Promise<AttendanceAtEnd[]> {
-    const result = await executor.execute<{
-      userId: string;
-      buckets: string;
-      registrationId: string | null;
-    }>(
-      sql`
-        SELECT
-          b.user_id AS "userId",
-          b.buckets,
-          (SELECT ${registrations.id} FROM ${registrations}
-            WHERE ${registrations.userId} = b.user_id
-              AND ${registrations.eventId} = ${eventId}
-              AND ${registrations.recordStatus} = 'active'
-            LIMIT 1) AS "registrationId"
-        FROM (
-          SELECT
-            ${presenceBeats.userId} AS user_id,
-            count(DISTINCT floor(
-              extract(epoch from ${presenceBeats.beatAt}) / ${intervalSeconds}
-            )) AS buckets
-          FROM ${presenceBeats}
-          WHERE ${presenceBeats.eventId} = ${eventId}
-            AND ${isParticipant(presenceBeats.userId)}
-          GROUP BY ${presenceBeats.userId}
-        ) b
-        ORDER BY b.user_id
-      `,
-    );
-    return result.rows.map((row) => ({
-      userId: row.userId,
-      minutes: (Number(row.buckets) * intervalSeconds) / 60,
-      registrationId: row.registrationId,
-    }));
   }
 }

@@ -41,8 +41,8 @@ function reportBeatFailure(reason: string, error?: unknown): void {
  * do not count toward the sponsor report — and it RESUMES when the tab becomes
  * visible again (an immediate beat on (re)entry, then every N seconds). A failed
  * post is swallowed: presence capture never surfaces an error to the doctor, and
- * concurrent-tab coalescing is an EARS-5 server-side read-time derivation, so a
- * duplicate beat on rapid re-focus is harmless.
+ * the server counts concurrent tabs once when it computes the minutes at the end
+ * of the event (EARS-5), so a duplicate beat on rapid re-focus is harmless.
  *
  * **Live presence count fallback (EARS-5).** Each accepted beat's ack carries the
  * server-derived distinct-doctor count (never PII). The primary realtime path is

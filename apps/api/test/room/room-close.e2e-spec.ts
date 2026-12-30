@@ -20,7 +20,8 @@ import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
-import { PresenceDerivationService } from "../../src/room/presence-derivation.service.js";
+import { EventsService } from "../../src/events/events.service.js";
+import { PresenceExportService } from "../../src/room/presence-export.service.js";
 import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
@@ -62,7 +63,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
   () => {
     let app: NestFastifyApplication;
     let pool: pg.Pool;
-    let derivation: PresenceDerivationService;
     const fake = new FakeIdpClient();
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -261,7 +261,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.init();
       await app.getHttpAdapter().getInstance().ready();
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
-      derivation = app.get(PresenceDerivationService);
     });
 
     afterEach(async () => {
@@ -343,28 +342,19 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await seedBeat(userId, id, at(120));
       expect(await beatCount(id)).toBe(3);
 
-      // Minutes over the open window: three distinct buckets → 3 × 60 / 60 = 3.
-      const openWindow = await derivation.deriveForEvent(id, 60);
-      const before = openWindow.doctors.find((d) => d.userId === userId);
-      expect(before?.minutes).toBe(3);
-
       // The director closes the room (→ ended). A late heartbeat is refused
       // server-side and appends NOTHING — there is no post-close beat to widen
       // the window.
-      await setState(id, "ended");
+      await app.get(EventsService).closeRoom(id, null);
       const lateBeat = await postHeartbeat(slug, cookieHeader(cookie));
       expect(lateBeat.statusCode).toBe(409);
       expect(await beatCount(id)).toBe(3);
 
-      // The sponsor minutes are unchanged after close: they are computed over the
-      // beats captured while the room was open, and the refused late beat does not
-      // exist. The EventPresence export shape is the SSOT-typed read model.
-      const afterClose = EventPresenceSchema.parse(
-        await derivation.deriveForEvent(id, 60),
+      // Three distinct buckets → 3 × 60 / 60 = 3.
+      const { doctors } = EventPresenceSchema.parse(
+        await app.get(PresenceExportService).exportEvent(id),
       );
-      const after = afterClose.doctors.find((d) => d.userId === userId);
-      expect(after?.minutes).toBe(3);
-      expect(after?.minutes).toBe(before?.minutes);
+      expect(doctors.map((d) => [d.userId, d.minutes])).toEqual([[userId, 3]]);
     });
 
     it("EARS-7.4: the room degrades to the truthful ended state — after close the `RoomConfig` grant is refused server-side (409, state ended), so no watchable room is issued", async () => {

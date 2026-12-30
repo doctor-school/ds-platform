@@ -223,7 +223,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     it("EARS-5: a doctor's concurrent tabs do not inflate the count — DISTINCT user coalesces parallel sessions to one", async () => {
       const { slug, cookie } = await liveRoomFor("presence-tabs");
       // Three beats from the SAME doctor (as three tabs would send) — the count
-      // stays 1, the same non-inflation rule the minutes derivation enforces.
+      // stays 1, the same non-inflation rule the stored minutes follow.
       expect(await heartbeat(slug, cookie)).toBe(1);
       expect(await heartbeat(slug, cookie)).toBe(1);
       expect(await heartbeat(slug, cookie)).toBe(1);

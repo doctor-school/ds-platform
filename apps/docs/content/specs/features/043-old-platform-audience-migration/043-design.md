@@ -22,7 +22,7 @@ lang: en
 | Schema                 | `packages/db/src/schema/users.ts`, new `user-contacts.ts`, new `old-platform-people.ts`, `doctor-specialties.ts`                 | Drizzle SSOT (ADR-0003); profile attributes on `users` per ADR-0016 design §2.1                                                            |
 | Report contract        | successor: `apps/api/src/old-platform-migration/people/people-report.ts`                                                         | The stdout JSON is the operator's machine-readable contract                                                                                |
 | Specialty crosswalk    | successor: the `value_crosswalk` rows of `old-platform:cleanse` (`apps/api/src/old-platform-migration/cleansing/`)               | Dictionary titles only — no personal data                                                                                                  |
-| Presence export filter | `apps/api/src/room/presence-derivation.service.ts`                                                                               | 006 EARS-5's one derivation; the filter is one join, not a second export                                                                   |
+| Presence export filter | `apps/api/src/room/participation-outcomes.service.ts`                                                                            | 006 EARS-5's one export; the filter is one condition, not a second export                                                                  |
 
 The run command and its options: [`people/README.md`](https://github.com/doctor-school/ds-platform/blob/main/apps/api/src/old-platform-migration/people/README.md#run). The successor reads the raw layer in the database, so no export directory is mounted on the API host.
 
@@ -209,7 +209,7 @@ Identity checked by the run itself before printing: `union = bubbleUsers + webUs
 
 ## 8. Sponsor presence export (EARS-16)
 
-The 006 derivation (`PresenceRepository.deriveEventMinutes`) groups an event's `presence_beats` per account; 043 adds `LEFT JOIN old_platform_people` and an `EXISTS` on `consent_records(purpose = 'partner-data-sharing')`, dropping a migrated account with no such row. Accounts without an `old_platform_people` row are unchanged. EARS-16 covers migrated people only; the same gap for the 044 congress accounts, created outside registration without a `partner-data-sharing` consent, is out of scope here and tracked in #4375.
+The 006 export (`ParticipationOutcomesService.attendees`) reads the outcomes of those who attended an event; 043 adds a check for an `old_platform_people` row and an `EXISTS` on `consent_records(purpose = 'partner-data-sharing')`, dropping a migrated account with no such row. Accounts without an `old_platform_people` row are unchanged. EARS-16 covers migrated people only; the same gap for the 044 congress accounts, created outside registration without a `partner-data-sharing` consent, is out of scope here and tracked in #4375.
 
 ## 9. Personal data in the run
 

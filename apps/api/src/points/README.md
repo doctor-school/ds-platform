@@ -79,7 +79,7 @@ Rules are data: a rule or setting is a version of one body schema, and a produce
 
 ## Producers
 
-- `attendance.confirmed` (EARS-9, #3845) — the room, at the event's end: `AttendanceFactsProducer` (`apps/api/src/room/attendance-facts.producer.ts`) runs inside the `live → ended` transaction of `EventsService` (`closeRoom` and the generic `transition`), records one fact per doctor with presence (share = ⌊100 × 006 presence minutes ÷ scheduled `duration_min`⌋, below-threshold shares included; event id `attendance.confirmed:<person>:<event>`), and the transition publishes `PointsCredited` after its COMMIT only.
+- `attendance.confirmed` (EARS-9, #3845) — the room, at the event's end: `AttendanceFactsProducer` (`apps/api/src/room/attendance-facts.producer.ts`) runs inside the `live → ended` transaction of `EventsService` (`closeRoom` and the generic `transition`), writes the outcome of every registration (ADR-0016 design §2.19) and records one fact per doctor whose outcome has minutes above 0 (share = ⌊100 × those minutes ÷ scheduled `duration_min`⌋, below-threshold shares included; no registration, no fact; event id `attendance.confirmed:<person>:<event>`), and the transition publishes `PointsCredited` after its COMMIT only.
 - `event.question-asked` / `event.rated` / `event.interactive-answered` (EARS-10) — pending: no server-side action exists yet (020 EARS-13/16, wave 2); tracked by #3879.
 
 ## Not here yet

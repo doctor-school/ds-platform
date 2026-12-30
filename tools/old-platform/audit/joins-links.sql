@@ -428,6 +428,8 @@ open_user as materialized (
   select sys, sid, tid from cw join users u on u.id = tid
   where tt = 'users' and u.record_status = 'active' and u.deactivated_at is null
 ),
+-- Joined once: beside the moved registrations the planner would pair every one of them with every user.
+key_user as materialized (select p.sys, p.key, u.tid from p join open_user u using (sys, sid)),
 open_event as materialized (
   select sid, min(tid::text)::uuid tid from cw join events e on e.id = tid
   where tt = 'events' and e.record_status = 'active' group by sid
@@ -472,13 +474,12 @@ union all
 select 'I1.51 old registration of a moved event by the old user of an open account, not carried', count(*), '0'
 from v
 join open_event e on e.sid = v.event
-join p on p.sys = v.sys and p.key = case when v.person like '%@%' then lower(v.person) else v.person end
-join open_user u on u.sys = p.sys and u.sid = p.sid
+join key_user u on u.sys = v.sys and u.key = case when v.person like '%@%' then lower(v.person) else v.person end
 where not exists (select 1 from cw where tt = 'registrations' and cw.sys = v.sys and cw.ent = v.ent and cw.sid = v.sid)
 union all
-select 'I1.52 moved registration', count(*), 'track; about 44,271 after the first run' from m
+select 'I1.52 moved registration', count(*), 'track; about 44,372 after the first run' from m
 union all
-select 'I1.53   of them made from several old ones', count(*), 'track; about 980 after the first run' from m where n > 1
+select 'I1.53   of them made from several old ones', count(*), 'track; about 982 after the first run' from m where n > 1
 union all
 select 'I1.54 moved registration, not retired, without an outcome', count(*), '0'
 from m where record_status = 'active' and not exists (select 1 from o where o.registration_id = m.id)
@@ -493,7 +494,7 @@ union all
 select 'I1.57 moved registration dated before 2015 or later than now', count(*), '0'
 from m where registered_at < '2015-01-01' or registered_at > now()
 union all
-select 'I1.58 moved registration dated after the end of its event', count(*), 'track'
+select 'I1.58 moved registration dated after the end of its event', count(*), 'track; 1,757 after the first run'
 from m join events e on e.id = m.event_id where m.registered_at > e.starts_at + make_interval(mins => e.duration_min)
 union all
 select 'I1.59 moved registration of a retired or deactivated account', count(*), '0 until an account is closed'
@@ -516,7 +517,7 @@ select 'I1.63 moved registration of another event than its old row names', count
 from w join open_event e on e.sid = w.event where e.tid <> w.event_id
 union all
 select 'I1.64 moved registration of another account than the old user of its row', count(distinct w.id), '0 until the source changes'
-from w join p on p.sys = w.sys and p.key = w.person join open_user u on u.sys = p.sys and u.sid = p.sid
+from w join key_user u on u.sys = w.sys and u.key = w.person
 where u.tid <> w.user_id
 union all
 select 'I1.65 moved registration dated otherwise than its earliest old row', count(*), '0; more where DS had the registration or an old row is gone from raw'

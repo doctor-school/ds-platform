@@ -41,6 +41,7 @@ type Event = {
   speakers: Speaker[];
   programPdfUrl?: string;
   format: "online" | "offline" | "hybrid";
+  venueTimeZone: string | null;
   recording: Recording;
   links: { school?: { label: string; href: string } };
 };
@@ -230,7 +231,7 @@ async function expectCompleteProjection(
   const instant = new Date(event.startsAt);
   const zone =
     event.format === "offline"
-      ? "Europe/Moscow"
+      ? (event.venueTimeZone ?? "Europe/Moscow")
       : await page.evaluate(
           () => Intl.DateTimeFormat().resolvedOptions().timeZone,
         );

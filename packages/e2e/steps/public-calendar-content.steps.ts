@@ -8,6 +8,8 @@ import {
   noPastYetReason,
   overflowDayFeeds,
   pillClassOf,
+  shownDayOf,
+  shownZoneOf,
 } from "../lib/month-pills.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { Given, Then, When, type StepWorld } from "./support/fixtures.js";
@@ -18,18 +20,10 @@ function calendar(world: StepWorld) {
   if (!world.publicCalendar) throw new Error("004 calendar horizon not read");
   return world.publicCalendar;
 }
-function dayOf(entry: Entry) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Moscow",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(entry.startsAt));
-}
 function byDay(entries: Entry[]) {
   const days = new Map<string, Entry[]>();
   for (const entry of entries) {
-    const day = dayOf(entry);
+    const day = shownDayOf(entry);
     days.set(day, [...(days.get(day) ?? []), entry]);
   }
   return days;
@@ -213,7 +207,7 @@ Given(
     // one cancelled from `published`, which keeps its day (004 EARS-21). The
     // controls the scenario demands must still be real golden fixtures.
     for (const entry of state.entries)
-      expect(dayOf(entry).slice(0, 7)).toBe(state.month);
+      expect(shownDayOf(entry).slice(0, 7)).toBe(state.month);
     // The month's past control is demanded on every day but one: on the
     // month's first МСК day before its first эфир has ended, nothing of the
     // month is past yet (#4372) — the reason names that day, or the control
@@ -258,8 +252,14 @@ Then(
     const pills = grid.locator(`a[href^="${host.eventsPath}/"]`);
     const groups = byDay(state.entries);
     // The pills each day renders, by the product's own rule (`capDayEntries`:
-    // live first, then nearest-first, at most three) — #4349.
-    const plan = monthPillPlan(state.entries, state.today);
+    // live first, then by the time shown, at most three) — #4349.
+    const plan = monthPillPlan(
+      state.entries,
+      state.today,
+      await page.evaluate(
+        () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ),
+    );
     expect(await pills.count()).toBe(
       plan.counts.live + plan.counts.planned + plan.counts.past,
     );
@@ -332,7 +332,7 @@ Then(
           ...new Set(
             state.entries
               .filter((entry) => pillClassOf(entry, state.today) === cls)
-              .map(dayOf),
+              .map(shownDayOf),
           ),
         ],
         `${cls} entries all sit on today`,
@@ -384,10 +384,10 @@ Then(
       state.today,
       new Date(),
     );
-    // The month grid keys its cells by the МСК day (`dayOf`), but the feed
-    // groups a card under its day in the PAGE zone — the viewer's for an
-    // online/hybrid эфир, МСК for an offline one (004 «Amendment —
-    // 2026-10-02», `buildFeedItems`). Between МСК and viewer midnight
+    // The month grid keys its cells by the day the server shows (`shownDayOf`),
+    // but the feed groups a card under its day in the PAGE zone — the viewer's
+    // for an online/hybrid эфир, the city's for an offline one (004 EARS-12,
+    // `buildFeedItems`). Between МСК and viewer midnight
     // (21:00–24:00Z for a UTC browser) an эфир of the overflow day therefore
     // sits under the previous day's feed group (#3637).
     const viewerZone = await page.evaluate(
@@ -395,10 +395,7 @@ Then(
     );
     const feedGroupOf = (entry: Entry, past: boolean) => {
       const day = new Intl.DateTimeFormat("en-CA", {
-        timeZone:
-          entry.participationFormat === "offline"
-            ? "Europe/Moscow"
-            : viewerZone,
+        timeZone: shownZoneOf(entry, viewerZone),
         year: "numeric",
         month: "2-digit",
         day: "2-digit",

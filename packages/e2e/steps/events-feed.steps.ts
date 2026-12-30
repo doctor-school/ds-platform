@@ -26,6 +26,7 @@ import {
   signInAsAdmin,
 } from "../admin/index.js";
 import { baseUrlFor, hostById, type HostConfig } from "../hosts.js";
+import { type PillEntry, shownDayOf, shownZoneOf } from "../lib/month-pills.js";
 import { chooseGuestSpecialty } from "../lib/specialty-choice.js";
 import {
   After,
@@ -865,14 +866,9 @@ async function expectCompactDayMovedToPast(
     .locator(`section[id="day-${day!.slice(0, 7)}"]`);
   await expect(group).toBeInViewport();
   const month = await publicDoctorRead<{
-    entries: { slug: string; startsAt: string }[];
+    entries: PillEntry[];
   }>(page, `/v1/storefront/doctor/events/month?month=${day!.slice(0, 7)}`);
-  const ofDay = month.entries.filter(
-    (entry) =>
-      new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
-        new Date(entry.startsAt),
-      ) === day,
-  );
+  const ofDay = month.entries.filter((entry) => shownDayOf(entry) === day);
   expect(ofDay.length, "the picked day carries events").toBeGreaterThan(0);
   for (const entry of ofDay) {
     await expect(
@@ -3137,7 +3133,21 @@ type DeliveredEvent = PublicDoctorCard & {
   id: string;
   startsAt: string;
   format: string;
+  venueTimeZone: string | null;
 };
+/** The wall clock a delivered card shows in Moscow, or in its city in person (004 EARS-12). */
+function deliveredTime(item: DeliveredEvent): string {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: shownZoneOf({
+      participationFormat: item.format,
+      venueTimeZone: item.venueTimeZone,
+    }),
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(item.startsAt));
+}
+const deliveredDay = (item: DeliveredEvent): string =>
+  deliveredTime(item).slice(0, 10);
 type DeliveredFeed = {
   today: string;
   from: string;
@@ -3266,19 +3276,16 @@ Then("the past events are grouped by month, newest first", async ({ page }) => {
       ...new Set(
         items.map(
           (item) =>
-            `day-${new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit" }).format(new Date(item.startsAt))}`,
+            `day-${deliveredDay(item).slice(0, 7)}`,
         ),
       ),
     ]
       .sort()
       .reverse(),
   );
-  expect(items.map((item) => item.startsAt)).toEqual(
-    items
-      .map((item) => item.startsAt)
-      .sort()
-      .reverse(),
-  );
+  // Newest first by the time each card shows (004 EARS-12).
+  const shown = items.map(deliveredTime);
+  expect(shown).toEqual([...shown].sort().reverse());
 });
 // An explicit range bypasses both count-based boundaries under test (019 LD-2).
 async function onlineArchive(page: Page) {

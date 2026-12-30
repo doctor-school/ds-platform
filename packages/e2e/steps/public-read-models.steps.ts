@@ -24,6 +24,7 @@ type Statistics = {
 type Entry = { id: string; code: string; name: string; isOther: boolean };
 type Book = { entries: Entry[]; total: number };
 type Card = {
+  venueTimeZone: string | null;
   id: string;
   slug: string;
   title: string;
@@ -287,7 +288,10 @@ Then(
         ...card.speakers.map(({ name }) => name),
       ])
         await expect(rendered).toContainText(value);
-      const timeZone = card.format === "offline" ? "Europe/Moscow" : viewerZone;
+      const timeZone =
+        card.format === "offline"
+          ? (card.venueTimeZone ?? "Europe/Moscow")
+          : viewerZone;
       const instant = new Date(card.startsAt);
       await expect(rendered).toContainText(
         new Intl.DateTimeFormat("ru-RU", {

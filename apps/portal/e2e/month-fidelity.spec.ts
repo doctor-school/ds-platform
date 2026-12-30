@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type PillEntry, shownDayOf } from "@ds/e2e/month-pills";
 
 /**
  * 004 EARS-19 — the month-calendar view fidelity pin (`/webinars?view=month`,
@@ -354,12 +355,10 @@ test.describe("004 EARS-19 month-calendar view fidelity", () => {
         await page.request.get(`/v1/public/events?month=${monthKey}`, {
           headers: { accept: "application/json" },
         })
-      ).json()) as { startsAt: string }[];
+      ).json()) as PillEntry[];
       const perDay = new Map<string, number>();
       for (const entry of entries) {
-        const day = new Date(entry.startsAt).toLocaleDateString("en-CA", {
-          timeZone: "Europe/Moscow",
-        });
+        const day = shownDayOf(entry);
         perDay.set(day, (perDay.get(day) ?? 0) + 1);
       }
       const dense = [...perDay].find(([, n]) => n >= 4);

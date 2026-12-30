@@ -1,7 +1,7 @@
 /**
  * #4349 — the pills a desktop month cell renders, predicted with the product's
  * own rule (`capDayEntries`, `@ds/events-storefront/month-grid`: live first,
- * then the backend's nearest-first order, at most three; 004 EARS-19, the
+ * then by the time shown to the viewer (004 EARS-12), at most three; EARS-19, the
  * canvas kit `design-source/events-feed-kit.js` `byDay`).
  *
  * The 004 month-view scenario checks every rendered pill against this plan,
@@ -16,13 +16,16 @@ import { capDayEntries } from "@ds/events-storefront/month-grid";
 export type PillClass = "live" | "planned" | "past";
 
 export interface PillEntry {
+  id: string;
   slug: string;
   startsAt: string;
   state: string;
+  participationFormat: string;
+  venueTimeZone: string | null;
 }
 
 export interface MonthPillPlan<E extends PillEntry> {
-  /** Per МСК day: the visible entries in render order, their classes, the folded rest. */
+  /** Per shown day: the visible entries in render order, their classes, the folded rest. */
   days: Map<string, { visible: E[]; classes: PillClass[]; overflow: number }>;
   counts: Record<PillClass, number>;
   /**
@@ -32,15 +35,30 @@ export interface MonthPillPlan<E extends PillEntry> {
   absent: Record<PillClass, string | null>;
 }
 
-const MSK_DAY = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Europe/Moscow",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
+/**
+ * The zone an entry is shown in — 004 EARS-12: in person the city's, or Moscow's
+ * without a city; otherwise the viewer's (Moscow's on the server, whose dates the
+ * month grid keys its cells by).
+ */
+export function shownZoneOf(
+  entry: Pick<PillEntry, "participationFormat" | "venueTimeZone">,
+  viewerZone = "Europe/Moscow",
+): string {
+  return entry.participationFormat === "offline"
+    ? (entry.venueTimeZone ?? "Europe/Moscow")
+    : viewerZone;
+}
 
-export function mskDayOf(entry: Pick<PillEntry, "startsAt">): string {
-  return MSK_DAY.format(new Date(entry.startsAt));
+/** The day of the month grid an entry stands on. */
+export function shownDayOf(
+  entry: Pick<PillEntry, "startsAt" | "participationFormat" | "venueTimeZone">,
+): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: shownZoneOf(entry),
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(entry.startsAt));
 }
 
 const isEnded = (entry: PillEntry) =>
@@ -52,7 +70,7 @@ const isCancelled = (entry: PillEntry) => entry.state === "cancelled";
 /** The pill class the month cell gives an entry (`gridWeeksOf`: live, else past day, ended or cancelled, else planned). */
 export function pillClassOf(entry: PillEntry, today: string): PillClass {
   if (entry.state === "live") return "live";
-  return mskDayOf(entry) < today || isEnded(entry) || isCancelled(entry)
+  return shownDayOf(entry) < today || isEnded(entry) || isCancelled(entry)
     ? "past"
     : "planned";
 }
@@ -61,10 +79,11 @@ export function pillClassOf(entry: PillEntry, today: string): PillClass {
 export function monthPillPlan<E extends PillEntry>(
   entries: readonly E[],
   today: string,
+  viewerZone = "Europe/Moscow",
 ): MonthPillPlan<E> {
   const byDay = new Map<string, E[]>();
   for (const entry of entries) {
-    const day = mskDayOf(entry);
+    const day = shownDayOf(entry);
     byDay.set(day, [...(byDay.get(day) ?? []), entry]);
   }
   const days: MonthPillPlan<E>["days"] = new Map();
@@ -72,6 +91,7 @@ export function monthPillPlan<E extends PillEntry>(
   for (const [day, dayEntries] of byDay) {
     const { visible, overflow } = capDayEntries(
       dayEntries as unknown as Parameters<typeof capDayEntries>[0],
+      viewerZone,
     ) as unknown as { visible: E[]; overflow: number };
     const classes = visible.map((entry) => pillClassOf(entry, today));
     for (const c of classes) counts[c] += 1;
@@ -85,7 +105,7 @@ export function monthPillPlan<E extends PillEntry>(
       ...new Set(
         entries
           .filter((entry) => pillClassOf(entry, today) === c)
-          .map(mskDayOf),
+          .map(shownDayOf),
       ),
     ];
     return `every ${c} entry sits behind the three-pill cap of ${days.join(", ")}`;

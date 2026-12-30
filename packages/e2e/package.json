@@ -25,6 +25,7 @@
     "./storefront-entry-watch": "./lib/storefront-entry-watch.ts",
     "./admin-events": "./admin/index.ts",
     "./feed-card": "./lib/feed-card.ts",
+    "./month-pills": "./lib/month-pills.ts",
     "./zone-label": "./lib/zone-label.ts",
     "./host-sign-in": "./lib/host-sign-in.ts",
     "./cancelled-event-page": "./lib/cancelled-event-page.ts",

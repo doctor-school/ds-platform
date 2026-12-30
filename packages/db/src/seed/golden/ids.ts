@@ -444,6 +444,29 @@ export const golden = Object.freeze({
       slug: "golden-partner-catalogue-hidden",
     }),
   }),
+  /** 004 EARS-12 (#2547) — in-person events outside Moscow time (`city-events.ts`). */
+  cityEvents: Object.freeze({
+    experts: Object.freeze({
+      east: Object.freeze({
+        id: goldenUuid(GOLDEN_GROUP.events, 130),
+        slug: "golden-city-academy-vladivostok",
+      }),
+      west: Object.freeze({
+        id: goldenUuid(GOLDEN_GROUP.events, 131),
+        slug: "golden-city-academy-kaliningrad",
+      }),
+      abroad: Object.freeze({
+        id: goldenUuid(GOLDEN_GROUP.events, 132),
+        slug: "golden-city-academy-dubai",
+      }),
+    }),
+    doctors: Object.freeze({
+      east: Object.freeze({
+        id: goldenUuid(GOLDEN_GROUP.events, 133),
+        slug: "golden-city-doctor-vladivostok",
+      }),
+    }),
+  }),
   /**
    * 024 EARS-58 (#4839) — the doctors' events whose card in a lesson no other
    * golden event shows (`learning-lesson-events.ts`).

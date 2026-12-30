@@ -73,6 +73,25 @@ A poll read that is refused with the proof that the event is over ends the room,
 refused heartbeat does (`provesRoomClosed`); any other failed read changes nothing
 outside the poll.
 
+## A broadcast on Kinescope
+
+006 EARS-20…EARS-24. The other providers keep the EARS-18 machine
+(`room-player-state.ts`, `use-player-failure-state.ts`); Kinescope has its own:
+
+- `src/model/kinescope-player-state.ts` — the states, one of which, waiting for the
+  studio's signal, is not a failure, and the constants of the design. Every event names
+  the player that says it, so a replaced player is not heard.
+- `src/client/use-kinescope-player.ts` — the timers of that machine and the stream of
+  each new player.
+- `src/client/use-room-stream.ts` — the one place that holds the room's stream. It reads
+  the room again only when a player is about to be created with a token that has under
+  two minutes left, by the page's monotonic clock. A refusal ends the room or loads its
+  address again, where the server's gate names the branch (EARS-6).
+- `src/client/use-room-status-hold.ts` — what replaces a picture (a failure, waiting) is
+  held until the room's status is known, for every provider (EARS-7).
+
+`src/testing/fake-kinescope.ts` is the player factory of the tests.
+
 ## Exports
 
 | Subpath              | Contract                                                                                                                                                                                                                   |
@@ -80,7 +99,7 @@ outside the poll.
 | `.`                  | client barrel — the room parts, hooks and types                                                                                                                                                                            |
 | `./server`           | JSX-free server reads and entry resolution; the reads take the one `ForwardedSession` and send `forwardedHeaders` from `@ds/schemas` (session surface + `x-forwarded-for` relay, #2054)                                    |
 | `./embed`            | the pure `resolveEmbed` provider→embed-URL resolver (also feeds the 014 recording player)                                                                                                                                  |
-| `./kinescope-player` | `KinescopeFrame` — the one Kinescope player (006 EARS-20), built through the IFrame API: the 014/024 recording player mounts it, the live room will (#5233); it reports the events, the owner decides what a failure means |
+| `./kinescope-player` | `KinescopeFrame` — the one Kinescope player (006 EARS-20), built through the IFrame API: the 014/024 recording player and the live room mount it; it reports the events, the owner decides what a failure means            |
 | `./display-name`     | `setDisplayName`, `DisplayNameError`, `initialsFromDisplayName` — no room UI, so a non-room route importing it never pulls the chat transport into its module graph                                                        |
 | `./copy`             | `ROOM_COPY_RU` (the default RU room copy; a host overrides only `brandHome`), `ROOM_FORMATTERS_RU` (the four parameterised values, Academy ICU output), `roomCopyRu` — pure data and functions (#2073, wave-4 gate row 24) |
 | `./route-table`      | `buildRoomRouteTable` — the refusal targets and in-room links built from a host's route values (#2073, wave-4 gate row 22)                                                                                                 |

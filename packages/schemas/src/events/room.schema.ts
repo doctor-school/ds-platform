@@ -68,7 +68,7 @@ export type RoomChatCredential = z.infer<typeof RoomChatCredentialSchema>;
  * `stream` (EARS-2) is the embed player's source, resolved from the event's
  * 007-authored stream config: the **explicit provider enum** (`rutube | youtube`)
  * + the provider-scoped `embedRef`, reusing the {@link StreamConfigSchema} SSOT
- * (never redefined here). The room switches the player on `provider` and NEVER
+ * (never redefined here), and the viewer token of {@link RoomStreamSchema}. The room switches the player on `provider` and NEVER
  * sniffs the URL (the legacy mistake, requirements Constraints). It is
  * **nullable**: a gated caller for a `live` event whose stream config is absent
  * or carries an unknown provider still receives a valid grant (the gate passed)

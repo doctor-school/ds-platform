@@ -71,7 +71,7 @@ export const RAW_BEATS = {
 } as const satisfies RawTable<"supabase">;
 
 /** The beats of one person at one event. */
-export interface BeatSum {
+export interface RawBeats {
   /** Id of a user of Bubble. */
   readonly userId: string;
   readonly eventId: string;
@@ -84,7 +84,7 @@ export interface BeatSum {
 
 export type RawRegistrations = Readonly<
   Record<keyof typeof RAW_REGISTRATION_TABLES, readonly RawCells[]>
-> & { readonly beats: readonly BeatSum[] };
+> & { readonly beats: readonly RawBeats[] };
 
 export async function readRawRegistrations(
   client: pg.ClientBase,
@@ -97,7 +97,7 @@ export async function readRawRegistrations(
   ]);
   if (missing.length > 0)
     throw new ImportRefusal(`missing raw column(s): ${missing.join(", ")}`);
-  const { rows: beats } = await client.query<BeatSum>(
+  const { rows: beats } = await client.query<RawBeats>(
     `SELECT coalesce(btrim(user_id), '') AS "userId", coalesce(btrim(event_id), '') AS "eventId",
             count(*)::int AS beats,
             count(DISTINCT date_trunc('minute', created_at))::int AS minutes,
@@ -126,10 +126,10 @@ export type Verdict = (typeof VERDICTS)[number];
 export type PersonRef =
   | {
       readonly system: "bubble";
-      /** As the cell has it: an address, or the id of a user. */
-      readonly key: string;
-      /** The user of Bubble that it names, when the export has one. */
+      /** The user of Bubble that the cell names, when the export has one. */
       readonly oldUser: string | undefined;
+      /** The address in the cell, or that of the user whose id it holds; "" for an unknown id. */
+      readonly address: string;
     }
   /** Id of a `WebUser`. */
   | { readonly system: "directual"; readonly oldUser: string }
@@ -170,6 +170,10 @@ export interface OldRegistrations {
   /** Bubble events that the events import carries always. */
   readonly expectedEvents: readonly string[];
   readonly beats: readonly BeatSum[];
+}
+
+export interface BeatSum extends Omit<RawBeats, "userId"> {
+  readonly person: PersonRef;
 }
 
 const STATUSES: ReadonlyMap<string, Verdict> = new Map([
@@ -217,6 +221,17 @@ export function buildRegistrations(raw: RawRegistrations): OldRegistrations {
     { idsFromDevice: true },
   );
   const findUser = bubbleUserFinder(raw.bubbleUsers);
+  const addressOf = new Map(
+    raw.bubbleUsers.map((r) => [cell(r, "unique id"), cell(r, "email")]),
+  );
+  const bubblePerson = (key: string): PersonRef =>
+    key === ""
+      ? null
+      : {
+          system: "bubble",
+          oldUser: findUser(key),
+          address: key.includes("@") ? key : (addressOf.get(key) ?? ""),
+        };
   const verdicts = (
     table: string,
     rows: readonly RawCells[],
@@ -257,8 +272,7 @@ export function buildRegistrations(raw: RawRegistrations): OldRegistrations {
         modifiedAt: parseBubbleDate(cell(r, "Modified Date"), zone),
         registeredAt: parseBubbleDate(cell(r, "Creation Date"), zone),
         dateFromId: false,
-        person:
-          key === "" ? null : { system: "bubble", key, oldUser: findUser(key) },
+        person: bubblePerson(key),
         personOnlyInMirror: key === "" && cell(copy, "user") !== "",
         eventId,
         eventFromMirror: ownEvent === "" && eventId !== "",
@@ -306,6 +320,9 @@ export function buildRegistrations(raw: RawRegistrations): OldRegistrations {
     expectedEvents: raw.events
       .filter((r) => isCarriedEvent(r, eventZone))
       .map((r) => cell(r, "unique id")),
-    beats: raw.beats,
+    beats: raw.beats.map(({ userId, ...sum }) => ({
+      ...sum,
+      person: bubblePerson(userId),
+    })),
   };
 }

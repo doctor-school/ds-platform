@@ -205,7 +205,7 @@ function findAccount(
     old.accountId === null &&
     old.reason === "account-unknown" &&
     person.system === "bubble"
-      ? accounts.bubble.byAddress(person.key)
+      ? accounts.bubble.byAddress(person.address)
       : old;
   if (found.accountId !== null) return found;
   return {
@@ -402,14 +402,14 @@ export function planRegistrations(
     touched: touchedRecords(registrations, state.carried.registrations),
     kept,
     moved,
-    beats: checkBeats(old.beats, targets, state.accounts.bubble, findEvent),
+    beats: checkBeats(old.beats, targets, state.accounts, findEvent),
   };
 }
 
 function checkBeats(
   beats: readonly BeatSum[],
   targets: readonly Target[],
-  accounts: AccountMatcher,
+  accounts: DsState["accounts"],
   findEvent: (id: string) => EventFound,
 ): BeatsCheck {
   const targetOf = new Map(
@@ -421,7 +421,7 @@ function checkBeats(
   const pairs = beats.map((b): BeatsCheck["pairs"][number] => {
     from = Math.min(from, b.firstAt.getTime());
     to = Math.max(to, b.lastAt.getTime());
-    const { accountId } = accounts.byOldUser(b.userId);
+    const { accountId } = findAccount(b.person, accounts);
     if (accountId === null) return "account-unknown";
     const { event } = findEvent(b.eventId);
     if (event === null) return "event-unknown";

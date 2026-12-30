@@ -4,7 +4,7 @@ import {
 } from "../../src/old-platform-migration/account-match.js";
 import {
   buildRegistrations,
-  type BeatSum,
+  type RawBeats,
   type RawRegistrations,
 } from "../../src/old-platform-migration/registrations/registration-records.js";
 import {
@@ -63,8 +63,8 @@ export const beats = (
   user: string,
   event: string,
   minutes: number,
-  over: Partial<BeatSum> = {},
-): BeatSum => ({
+  over: Partial<RawBeats> = {},
+): RawBeats => ({
   userId: user,
   eventId: id(event),
   beats: minutes,

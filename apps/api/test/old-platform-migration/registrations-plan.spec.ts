@@ -122,6 +122,8 @@ describe("#4491 old registrations: the person and the event", () => {
         registration("email-user", "", "b", { emailUser: ONE }),
         registration("not-second", "nobody@x.example", "b", { emailUser: ONE }),
         registration("contact", "contact@x.example", "a"),
+        // The id of a user without an account leads to the address of that user.
+        registration("contact-id", "u-new", "b"),
         registration("shared", "shared@x.example", "a"),
         registration("gone", "gone@x.example", "a"),
         registration("no-user", id("nobody"), "a"),
@@ -141,12 +143,13 @@ describe("#4491 old registrations: the person and the event", () => {
       [id("email-user")]: "acc-1 source",
       [id("not-second")]: "account-unknown",
       [id("contact")]: "acc-3 contact",
+      [id("contact-id")]: "acc-3 contact",
       [id("shared")]: "address-shared",
       [id("gone")]: "account-erased",
       [id("no-user")]: "account-unknown",
       [id("nobody")]: "person-empty",
     });
-    expect(p.newRegistrations).toHaveLength(4);
+    expect(p.newRegistrations).toHaveLength(5);
   });
 
   it("#4491: a row only Directual has goes by its own user; a mirror is not carried twice and fills only the event", () => {
@@ -486,8 +489,10 @@ describe("#4491 old registrations: the presence log", () => {
         registration("r1", ONE, "a", { time: "30" }),
         registration("r2", "u2", "a", { статус: "Присутствовал", time: "50" }),
         registration("r3", ONE, "b", { статус: "Прошел", time: "60" }),
+        registration("r4", "contact@x.example", "a"),
       ],
       beats: [
+        beats("u-new", "a", 9),
         beats("u1", "a", 40),
         beats("u2", "a", 50),
         beats("u1", "x", 5),
@@ -499,15 +504,15 @@ describe("#4491 old registrations: the presence log", () => {
       outcomes(plan({ ...over, beats: [] })),
     );
     expect(report(over).beats).toEqual({
-      read: 105,
+      read: 114,
       pairs: {
-        "with-registration": 2,
+        "with-registration": 3,
         "account-unknown": 1,
         "event-unknown": 1,
         "no-registration": 1,
       },
       withBeats: {
-        registered: { same: 0, beatsMore: 1, minutesMore: 0, minutesEmpty: 0 },
+        registered: { same: 0, beatsMore: 1, minutesMore: 0, minutesEmpty: 1 },
         attended: { same: 1, beatsMore: 0, minutesMore: 0, minutesEmpty: 0 },
         completed: { same: 0, beatsMore: 0, minutesMore: 0, minutesEmpty: 0 },
       },

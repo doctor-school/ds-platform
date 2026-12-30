@@ -360,17 +360,17 @@ export function CoursePath({
           <div className="mx-auto flex max-w-content flex-wrap items-center gap-x-6 gap-y-4 border-2 border-border bg-card px-6 py-4 shadow-lg">
             <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
               <div className="text-base font-extrabold">
-                {C.progress(view.doneLessons, view.lessonCount, view.single ? undefined : view.current.modulePosition)}
+                {C.progress(view.doneSteps, view.stepCount, view.single ? undefined : view.current.modulePosition)}
               </div>
               <div
                 role="img"
-                aria-label={C.progress(view.doneLessons, view.lessonCount, view.single ? undefined : view.current.modulePosition)}
+                aria-label={C.progress(view.doneSteps, view.stepCount, view.single ? undefined : view.current.modulePosition)}
                 className="h-2 border border-border bg-muted"
               >
                 <div
                   className="h-full bg-primary-action"
                   style={{
-                    width: `${view.lessonCount ? (view.doneLessons / view.lessonCount) * 100 : 0}%`,
+                    width: `${view.stepCount ? (view.doneSteps / view.stepCount) * 100 : 0}%`,
                   }}
                 />
               </div>

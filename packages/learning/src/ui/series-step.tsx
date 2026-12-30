@@ -666,7 +666,7 @@ function SeriesPlayer({
       provider={part.provider}
       embedRef={part.embedRef}
       title={title}
-      kindLabel={C.videoKind}
+      kindLabel={S.playerKind}
       unavailableTitle={C.videoUnavailable.title}
       unavailableBody={C.videoUnavailable.body}
       retryLabel={C.videoUnavailable.retry}

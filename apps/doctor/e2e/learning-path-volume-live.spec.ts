@@ -257,7 +257,7 @@ test.describe("024 — the course path at volume", () => {
     await signInPageThroughHost(page, DOCTOR_URL, doctor);
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
     const count = await page.getByRole("heading", { level: 3, name: /^Модуль \d+\. / }).count();
-    const first = page.getByRole("button", { name: /^Урок 1, шаг 1\. Серия\. .*Открыт$/ });
+    const first = page.getByRole("button", { name: /^Урок 1, шаг 1\. Микролекция\. .*Открыт$/ });
     await expect(first).toBeVisible();
     // Not started: the lock note under the first locked step.
     console.log(`not-started rows grown at 1280: ${await labelsNeverOverlap(page)}`);

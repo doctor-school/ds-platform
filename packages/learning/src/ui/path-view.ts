@@ -139,7 +139,9 @@ export interface PathView {
   /** The canvas's exception: one module — no module plates, no module rows. */
   single: boolean;
   lessonCount: number;
-  doneLessons: number;
+  /** The progress band: the steps of the shown lessons (`stepCount`, so a locked step the path hides counts), and those done. */
+  stepCount: number;
+  doneSteps: number;
   phase: PathPhase;
   /** «Вы здесь» — only while the doctor is in progress (canvas `hereG`). */
   current: { stepId: string; lessonNumber: number; modulePosition: number } | null;
@@ -191,7 +193,8 @@ export function buildPathView(path: LearningCoursePath): PathView {
   const hereStep = phase === "in-progress" ? (path.current?.stepId ?? null) : null;
   const several = path.modules.length > 1;
   let lessonCount = 0;
-  let doneLessons = 0;
+  let stepCount = 0;
+  let doneSteps = 0;
   let current: PathView["current"] = null;
   let lockNoted = false;
   let places = 0;
@@ -206,11 +209,10 @@ export function buildPathView(path: LearningCoursePath): PathView {
     let modMin = 0;
     for (const lesson of mod.lessons) {
       lessonCount += 1;
+      stepCount += lesson.stepCount;
+      doneSteps += lesson.steps.filter((s) => s.state.status === "done").length;
       modMin += lesson.durationMin;
-      if (lesson.state.status === "done") {
-        doneLessons += 1;
-        modDone += 1;
-      }
+      if (lesson.state.status === "done") modDone += 1;
       const ruleText = !guest && lesson.statusReason ? statusReasonText(lesson.statusReason, lesson.steps) : null;
       const undone = lesson.steps.filter((s) => s.state.status !== "done");
       const reopened = new Set((undone.length > 0 ? undone : lesson.steps.slice(-1)).map((s) => s.id));
@@ -394,7 +396,8 @@ export function buildPathView(path: LearningCoursePath): PathView {
       : null,
     single: path.modules.length === 1,
     lessonCount,
-    doneLessons,
+    stepCount,
+    doneSteps,
     phase,
     current,
     goesOn: goesOnAt && goesOnLesson ? { stepId: goesOnAt.stepId, lessonNumber: goesOnLesson.number } : null,

@@ -137,7 +137,7 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
   it("024 EARS-39: the series renders inside the lesson step — the intro labelled «Вступление», «Части серии» with each part's state, no «Пропустить»", () => {
     stubFetch({});
     renderSeries(seriesStep());
-    expect(screen.getByText(/^Шаг 1 из 2 · Интерактивная серия/)).toBeTruthy();
+    expect(screen.getByText(/^Шаг 1 из 2 · Серия/)).toBeTruthy();
     const region = screen.getByRole("region", { name: "Видео серии" });
     expect(within(region).getByText("Вступление")).toBeTruthy();
     // canvas parity: the part label is overlaid on the 9:16 frame and never takes
@@ -387,7 +387,7 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     for (const n of [2, 3, 4] as const) {
       const options = keys.slice(0, n).map((k, i) => option(k, i === 3 ? { partId: "00000000-0000-4000-a000-000000000005" } : {}));
       const { unmount } = renderSeries(seriesStep(seriesBody({ options })));
-      expect(screen.getByText(`Шаг 1 из 2 · Интерактивная серия · вступление и ${words[n]} мнения`)).toBeTruthy();
+      expect(screen.getByText(`Шаг 1 из 2 · Серия · вступление и ${words[n]} мнения`)).toBeTruthy();
       expect(screen.queryByText(/интерактивная серия · интерактивная серия/i)).toBeNull();
       unmount();
     }
@@ -440,7 +440,7 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     const frame = player();
     fireEvent.click(screen.getByRole("button", { name: "На весь экран" }));
     const stage = screen.getByTestId("series-immersive");
-    expect(within(stage).getByText("Урок 2 · шаг 1 из 2 · Интерактивная серия")).toBeTruthy();
+    expect(within(stage).getByText("Урок 2 · шаг 1 из 2 · Серия")).toBeTruthy();
     const collapse = within(stage).getByRole("button", { name: "Свернуть — вернуться к шагу урока" });
     expect(document.activeElement).toBe(collapse);
     expect(player()).toBe(frame);

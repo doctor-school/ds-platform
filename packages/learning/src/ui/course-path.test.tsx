@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CoursePath } from "./course-path";
 import { NodeSummary, summaryAction } from "./node-summary";
+import { STEP_TYPE_LABEL } from "./learning-ui-copy";
 import { buildPathView, sectionCurves, snakeGeometry } from "./path-view";
 import { LEARNING_COPY_RU as R } from "../copy/learning-copy-ru";
 import { CONFIG, ID, coursePath, lessonRead, multiModulePath, stubFetch, stubMatchMedia } from "./__tests__/fixtures";
@@ -24,17 +25,17 @@ describe("024 EARS-14 — the course path", () => {
 
   it("EARS-14: every node names its state — done, «Вы здесь», open and the first locked one with the canvas line", () => {
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
-    expect(node(/Урок 1, шаг 1\. Серия\. Сбор анамнеза\. Пройден/)).toBeInTheDocument();
-    expect(node(/Урок 2, шаг 1\. Серия\. Чтение ЭКГ\. Вы здесь/)).toBeInTheDocument();
+    expect(node(/Урок 1, шаг 1\. Микролекция\. Сбор анамнеза\. Пройден/)).toBeInTheDocument();
+    expect(node(/Урок 2, шаг 1\. Микролекция\. Чтение ЭКГ\. Вы здесь/)).toBeInTheDocument();
     expect(node(/Урок 2, шаг 2\. Материал для скачивания\. Памятка по ЭКГ\. Открыт/)).toBeInTheDocument();
     expect(node(/Урок 3, шаг 1\. Тест\. Итоговый тест\. Закрыт/)).toBeInTheDocument();
     expect(screen.getAllByText("Вы здесь", { selector: "span,div" }).length).toBeGreaterThan(0);
     expect(screen.getByText("Откроется после предыдущего шага")).toBeInTheDocument();
   });
 
-  it("EARS-14: the progress band counts done lessons from the read and continues at the «Вы здесь» step on the path", () => {
+  it("EARS-14: the progress band counts done steps from the read and continues at the «Вы здесь» step on the path", () => {
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
-    expect(screen.getAllByText("Пройдено 1 урок из 3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Пройден 1 шаг из 4").length).toBeGreaterThan(0);
     // Canvas `goHere`: the band brings the «Вы здесь» node into view; its summary opens the step.
     expect(screen.getByRole("link", { name: "Продолжить — урок 2" })).toHaveAttribute("href", `#node-${ID.s2}`);
   });
@@ -106,7 +107,7 @@ describe("024 EARS-14 — the course path", () => {
     const summary = within(screen.getByTestId("node-summary"));
     expect(summary.getByText("Урок 2 · шаг 1 из 2 · Вы здесь")).toBeInTheDocument();
     expect(summary.getByRole("heading", { name: "Чтение ЭКГ" })).toBeInTheDocument();
-    expect(summary.getByText("Серия · видео · 15 минут")).toBeInTheDocument();
+    expect(summary.getByText("Микролекция · видео · 15 минут")).toBeInTheDocument();
     // The lesson's step list is the Sheet's (canvas `materials`), not the aside's.
     expect(summary.queryByRole("list", { name: "Шаги урока" })).toBeNull();
     fireEvent.click(node(/Памятка по ЭКГ\. Открыт/));
@@ -126,7 +127,7 @@ describe("024 EARS-14 — the course path", () => {
     expect(sheet.getByText("Урок 8 · модуль 3 · шаг 2 из 3")).toBeInTheDocument();
     const steps = within(sheet.getByRole("list", { name: "Шаги урока" })).getAllByRole("listitem");
     expect(steps.map((li) => li.textContent)).toEqual([
-      "1Серия · Серия урока 8",
+      "1Микролекция · Микролекция урока 8",
       "2Материал для скачивания · Памятка урока 8",
       "3Тест · Тест урока 8",
     ]);
@@ -250,7 +251,7 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
 
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={freshPath(false)} />);
     expect(hereBadges()).toHaveLength(0);
-    expect(node(/^Урок 1, шаг 1\. Серия\. Сбор анамнеза$/)).toBeInTheDocument();
+    expect(node(/^Урок 1, шаг 1\. Микролекция\. Сбор анамнеза$/)).toBeInTheDocument();
     expect(node(/^Урок 3, шаг 1\. Тест\. Итоговый тест$/)).toBeInTheDocument();
     expect(screen.queryByText("Шаг откроется, когда будут пройдены предыдущие.")).toBeNull();
     expect(screen.queryByRole("link", { name: /Продолжить/ })).toBeNull();
@@ -267,8 +268,8 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
 
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={freshPath(true)} />);
     expect(hereBadges()).toHaveLength(0);
-    expect(node(/^Урок 1, шаг 1\. Серия\. Сбор анамнеза\. Открыт$/)).toBeInTheDocument();
-    expect(node(/^Урок 2, шаг 1\. Серия\. Чтение ЭКГ\. Закрыт$/)).toBeInTheDocument();
+    expect(node(/^Урок 1, шаг 1\. Микролекция\. Сбор анамнеза\. Открыт$/)).toBeInTheDocument();
+    expect(node(/^Урок 2, шаг 1\. Микролекция\. Чтение ЭКГ\. Закрыт$/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Продолжить/ })).toBeNull();
     expect(screen.getByText("3 урока")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Начать курс" })).toHaveAttribute("href", `/courses/kardio/steps/${ID.s1}`);
@@ -345,11 +346,11 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
     expect(summary.queryByRole("link")).toBeNull();
   });
 
-  it("EARS-14: the kicker names the step's medium as the canvas metas do — video «Серия · видео · N минут»", () => {
+  it("EARS-14: the kicker names the step's medium as the canvas metas do — video «Микролекция · видео · N минут»", () => {
     const nodes = buildPathView(coursePath()).sections[0]!.nodes;
     const kicker = (id: string) => nodes.find((n) => n.id === id)!.kicker;
-    expect(kicker(ID.s1)).toBe("Серия · видео · 12 минут");
-    expect(nodes.find((n) => n.id === ID.s1)!.kickerParts).toEqual(["Серия", "видео", "12 минут"]);
+    expect(kicker(ID.s1)).toBe("Микролекция · видео · 12 минут");
+    expect(nodes.find((n) => n.id === ID.s1)!.kickerParts).toEqual(["Микролекция", "видео", "12 минут"]);
   });
 
   it("EARS-14: the kicker carries the canvas metas — a test «Тест · N вопросов · порог P %», a download «Материал для скачивания · PDF · 1,2 МБ»", () => {
@@ -477,5 +478,113 @@ describe("024 EARS-17 — the document and the club say what they are (#4954)", 
         }
         unmount();
       }
+  });
+});
+
+// Owner decision of 2026-12-30 (#5256): the band counts the steps of the path, not its lessons.
+describe("024 EARS-14 — the progress band counts steps", () => {
+  beforeEach(() => {
+    stubMatchMedia(false);
+    stubFetch({});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const DONE = { status: "done" } as const;
+  const LOCKED = { status: "locked", reason: { kind: "previous" } } as const;
+  /** One module; every lesson as the states of its steps, the first undone one «Вы здесь». */
+  function stepsPath(lessons: boolean[][], over: Partial<LearningCoursePath> = {}): LearningCoursePath {
+    const base = coursePath();
+    const id = (l: number, s: number) => `00000000-0000-4000-a000-0000000${l + 10}0${s + 10}`;
+    let current: LearningCoursePath["current"] = null;
+    const built = lessons.map((steps, li) => {
+      const lessonId = id(li, 80);
+      return {
+        ...base.modules[0]!.lessons[0]!,
+        id: lessonId,
+        number: li + 1,
+        stepCount: steps.length,
+        state: steps.every(Boolean) ? DONE : LOCKED,
+        steps: steps.map((done, si) => {
+          const step = { ...base.modules[0]!.lessons[0]!.steps[0]!, id: id(li, si), state: done ? DONE : LOCKED };
+          if (done || current) return step;
+          current = { stepId: step.id, lessonId };
+          return { ...step, state: { status: "current" } as const };
+        }),
+      };
+    });
+    return coursePath({ modules: [{ ...base.modules[0]!, lessons: built }], current, ...over });
+  }
+  const many = (done: number, total: number) => Array.from({ length: total }, (_, i) => i < done);
+  const band = () => screen.queryByRole("img", { name: /^Пройден/ });
+  const show = (initial: LearningCoursePath) =>
+    render(<CoursePath courseSlug="kardio" config={CONFIG} initial={initial} />);
+
+  it.each([
+    ["5 of 20 steps, no lesson done", [many(5, 8), many(0, 12)], "Пройдено 5 шагов из 20", "25%"],
+    ["one step", [many(1, 4)], "Пройден 1 шаг из 4", "25%"],
+    ["a lesson done and a part of the next", [many(3, 3), many(1, 5)], "Пройдено 4 шага из 8", "50%"],
+    ["21 steps", [many(21, 42)], "Пройден 21 шаг из 42", "50%"],
+  ])("EARS-14: %s — the text, the accessible name and the bar agree", (_case, lessons, text, width) => {
+    show(stepsPath(lessons));
+    expect(band()).toHaveAccessibleName(text);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(band()!.firstElementChild).toHaveStyle({ width });
+  });
+
+  it("EARS-14: 0 of N — with no step done the band offers the start and counts nothing", () => {
+    const view = buildPathView(stepsPath([many(0, 3)]));
+    expect(view).toMatchObject({ doneSteps: 0, stepCount: 3, phase: "not-started" });
+    show(stepsPath([many(0, 3)]));
+    expect(band()).toBeNull();
+  });
+
+  it("EARS-14: after the last step the band is the finished one, with no counter", () => {
+    const path = stepsPath([many(2, 2), many(3, 3)], { document: null });
+    expect(buildPathView(path)).toMatchObject({ doneSteps: 5, stepCount: 5, phase: "completed" });
+    show(path);
+    expect(screen.getByText("Все уроки пройдены")).toBeInTheDocument();
+    expect(band()).toBeNull();
+  });
+
+  it("EARS-14: a guest sees no progress", () => {
+    show(stepsPath([many(0, 4)], { signedIn: false }));
+    expect(band()).toBeNull();
+    expect(screen.queryByText(/^Пройден/)).toBeNull();
+  });
+
+  it("EARS-14, EARS-19: an entry test that does not count toward the lesson is still a step of the path", () => {
+    const path = stepsPath([many(1, 4)]);
+    const entry = path.modules[0]!.lessons[0]!.steps[0]!;
+    entry.type = "test";
+    entry.test = { kind: "entry", questionCount: 5, threshold: 80, counts: false };
+    show(path);
+    expect(band()).toHaveAccessibleName("Пройден 1 шаг из 4");
+  });
+
+  it("EARS-14: the club and the document are no steps, and one module names no module", () => {
+    const path = stepsPath([many(1, 2)]);
+    path.modules[0]!.club = { state: LOCKED };
+    show(path);
+    expect(band()).toHaveAccessibleName("Пройден 1 шаг из 2");
+  });
+
+  it("EARS-13, EARS-14: locked steps the path hides still count in the total of their lesson", () => {
+    const path = stepsPath([many(1, 5)]);
+    const lesson = path.modules[0]!.lessons[0]!;
+    lesson.steps = lesson.steps.slice(0, 2);
+    show(path);
+    expect(band()).toHaveAccessibleName("Пройден 1 шаг из 5");
+    expect(band()!.firstElementChild).toHaveStyle({ width: "20%" });
+  });
+});
+
+describe("024 EARS-2 — the types of a step are named by the dictionary (#5256)", () => {
+  it("EARS-2: a video is «Микролекция», an interactive series «Серия»; the other types keep their names", () => {
+    expect(STEP_TYPE_LABEL).toMatchObject({
+      video: "Микролекция",
+      "interactive-series": "Серия",
+      microlearning: "Микрообучение",
+      "clinical-case": "Клинический случай",
+    });
   });
 });

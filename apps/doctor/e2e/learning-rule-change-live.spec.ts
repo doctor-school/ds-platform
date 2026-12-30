@@ -31,7 +31,7 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *    «Условия урока изменились», the node summary and the lesson show the info
  *    Alert — what changed (70 → 80 is built from the rule change, here 50 → 80)
  *    and what to do now — the last attempt reads against the new mark, and the
- *    progress counts no done lesson; lesson 2, locked again, keeps its unlock
+ *    progress counts lesson 1's video alone; lesson 2, locked again, keeps its unlock
  *    line on the path; its summary names what changed beside the lock Alert;
  *  - one doctor fails the test at 0 % — «не сдан», also after a reload — then
  *    re-passes it at 100 %: the reason leaves the lesson in
@@ -319,7 +319,7 @@ async function doctorPassesAtHalf(browser: Browser, n: number): Promise<Page> {
   await takeTest(page, 1);
   await expect(page.getByText("Тест сдан: 50 % при пороге 50 %")).toBeVisible();
   await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
-  await expect(page.getByText(/^Пройдено 1 урок из 6/).first()).toBeVisible();
+  await expect(page.getByText(/^Пройдено 2 шага из 7/).first()).toBeVisible();
   await expect(page.getByText(TITLE)).toHaveCount(0);
   return page;
 }
@@ -355,7 +355,7 @@ test("024 EARS-24, EARS-21 — a rule change reopens a finished lesson and the d
   const third = doctors[2]!;
   await takeFromPath(third, lessonTwoNode, 1, "Тест сдан: 50 % при пороге 50 %");
   await third.goto(`${DOCTOR_URL}/courses/${SLUG}`);
-  await expect(third.getByText(/^Пройдено 2 урока из 6/).first()).toBeVisible();
+  await expect(third.getByText(/^Пройдено 3 шага из 7/).first()).toBeVisible();
 
   // The editor raises the pass mark 50 → 80 and lets the new rules decide.
   await staff.goto(`/learning/rules/course/${courseId}`);
@@ -371,18 +371,18 @@ test("024 EARS-24, EARS-21 — a rule change reopens a finished lesson and the d
   await dialog.getByRole("button", { name: "Применить изменение" }).click();
   await expect(staff.getByTestId("rules-editor").getByText("Правила сохранены.")).toBeVisible();
 
-  // Every doctor: lesson 1 is open again with the reason; the progress leaves it out.
+  // Every doctor: lesson 1 is open again with the reason; the progress counts its video alone.
   for (const page of doctors) {
     await page.setViewportSize(DESKTOP);
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
     await expect(testNode(page)).toHaveAccessibleName(/(Открыт|Вы здесь)$/);
-    await expect(page.getByRole("button", { name: /^Урок 1, шаг 1\. Серия\. .*Пройден$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Урок 1, шаг 1\. Микролекция\. .*Пройден$/ })).toBeVisible();
     // Lesson 1's test, reopened, names the change; lesson 2's test, locked again
     // behind it, keeps what opens it on the path (its reason is in the summary).
     await expect(page.getByRole("button", { name: /^Урок 2, шаг 1\. Тест\. .*Закрыт$/ })).toBeVisible();
     await expect(reasonLine(page)).toHaveCount(1);
     await expect(page.locator("span", { hasText: new RegExp(`^${UNLOCK_LINE}$`) })).toHaveCount(1);
-    await expect(page.getByText(/^Пройдено 0 уроков из 6/).first()).toBeVisible();
+    await expect(page.getByText(/^Пройден 1 шаг из 7/).first()).toBeVisible();
   }
 
   const [first, second] = doctors as [Page, Page, Page];
@@ -444,7 +444,7 @@ test("024 EARS-24, EARS-21 — a rule change reopens a finished lesson and the d
   // opens without the reason: it held only while the lesson was locked.
   await expect(lessonTwoNode(first)).toHaveAccessibleName(/(Открыт|Вы здесь)$/);
   await expect(first.getByText(TITLE)).toHaveCount(0);
-  await expect(first.getByText(/^Пройдено 1 урок из 6/).first()).toBeVisible();
+  await expect(first.getByText(/^Пройдено 2 шага из 7/).first()).toBeVisible();
   await axeClean(first);
   await shoot(first, "doctor-path-rule-change-cleared-1280");
 
@@ -473,13 +473,13 @@ test("024 EARS-24, EARS-21 — a rule change reopens a finished lesson and the d
   await takeFromPath(third, lessonTwoNode, 2, "Тест сдан: 100 % при пороге 80 %");
   await third.goto(`${DOCTOR_URL}/courses/${SLUG}`);
   await expect(third.getByText(TITLE)).toHaveCount(0);
-  await expect(third.getByText(/^Пройдено 2 урока из 6/).first()).toBeVisible();
+  await expect(third.getByText(/^Пройдено 3 шага из 7/).first()).toBeVisible();
 
   // EARS-21 — repeat is allowed: each done step of the done lesson offers it.
   await first.goto(`${DOCTOR_URL}/courses/${SLUG}`);
   const offers = (action: string) =>
     expect(first.getByTestId("node-summary").getByRole("link")).toHaveText([action]);
-  const videoNode = first.getByRole("button", { name: /^Урок 1, шаг 1\. Серия\. .*Пройден$/ });
+  const videoNode = first.getByRole("button", { name: /^Урок 1, шаг 1\. Микролекция\. .*Пройден$/ });
   await videoNode.click();
   await offers("Повторить");
   await testNode(first).click();
@@ -497,7 +497,7 @@ test("024 EARS-24, EARS-21 — a rule change reopens a finished lesson and the d
     "repeat off",
   );
   await first.goto(`${DOCTOR_URL}/courses/${SLUG}`);
-  await expect(first.getByText(/^Пройдено 1 урок из 6/).first()).toBeVisible();
+  await expect(first.getByText(/^Пройдено 2 шага из 7/).first()).toBeVisible();
   await videoNode.click();
   await offers("Открыть");
   await testNode(first).click();

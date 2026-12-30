@@ -164,7 +164,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
       page.getByRole("navigation", { name: "Вы здесь" }).getByRole("link"),
     ).toHaveAttribute("href", `/schools/${SCHOOL_SLUG}`);
     await expect(page.getByText(/Сертификат выдаётся за весь курс/)).toBeVisible();
-    await expect(page.getByRole("button", { name: /Урок 1, шаг 1\. Серия/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Урок 1, шаг 1\. Микролекция/ })).toBeVisible();
     await axeClean(page);
     await shoot(page, "guest-course-header-1280");
   });
@@ -202,15 +202,15 @@ test.describe("024 — the doctor's course path and step screens", () => {
       const res = await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
       expect(res?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(page.getByRole("button", { name: /Урок 1, шаг 1\. Серия/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /Урок 1, шаг 1\. Микролекция/ })).toBeVisible();
       // Canvas guest: every lesson step `plain` — no state word, no «Вы здесь», no locked reason.
       await expect(page.getByRole("button", { name: /\. (Вы здесь|Открыт|Закрыт|Пройден)$/ })).toHaveCount(0);
       await expect(page.getByText("Вы здесь", { exact: true })).toHaveCount(0);
       await expect(page.getByText(/^Шаг откроется/)).toHaveCount(0);
       await expect(page.getByRole("link", { name: /^Продолжить/ })).toHaveCount(0);
-      // The kicker carries the canvas metas: «Серия · видео · N минут», the
+      // The kicker carries the canvas metas: «Микролекция · видео · N минут», the
       // download's file «PDF · <size>», the test's «2 вопроса · порог P %».
-      await expect(page.getByText(/Серия · видео · \d+ минут/).first()).toBeVisible();
+      await expect(page.getByText(/Микролекция · видео · \d+ минут/).first()).toBeVisible();
       await expect(page.getByText(/^Материал для скачивания · PDF · \d+(,\d)? [КМ]Б$/).first()).toBeVisible();
       await expect(page.getByText(/^Тест · 2 вопроса · порог \d+\s%$/).first()).toBeVisible();
       await expect(page.getByText("Автор курса")).toBeVisible();
@@ -226,11 +226,11 @@ test.describe("024 — the doctor's course path and step screens", () => {
       await shoot(page, `guest-path-${tag}`);
     }
     await page.setViewportSize(DESKTOP);
-    await page.getByRole("button", { name: /Урок 1, шаг 1\. Серия/ }).click();
+    await page.getByRole("button", { name: /Урок 1, шаг 1\. Микролекция/ }).click();
     const open = page.getByTestId("node-summary").getByRole("link", { name: "Открыть" });
     await expect(open).toHaveAttribute("href", /\/register\?returnTo=/);
     // The step route itself answers a guest with the registration gate.
-    const firstStep = (await page.getByRole("button", { name: /Урок 1, шаг 1\. Серия/ }).getAttribute("id"))!.replace(/^node-/, "");
+    const firstStep = (await page.getByRole("button", { name: /Урок 1, шаг 1\. Микролекция/ }).getAttribute("id"))!.replace(/^node-/, "");
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}/steps/${firstStep}`);
     await expect(page.getByRole("link", { name: "Зарегистрироваться" })).toHaveAttribute("href", /\/register\?returnTo=%2Fcourses%2F/);
     await axeClean(page);
@@ -248,7 +248,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     if (DARK) await context.addInitScript(DARK_INIT);
     const page = await context.newPage();
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
-    const firstStep = (await page.getByRole("button", { name: /Урок 1, шаг 1\. Серия/ }).getAttribute("id"))!.replace(/^node-/, "");
+    const firstStep = (await page.getByRole("button", { name: /Урок 1, шаг 1\. Микролекция/ }).getAttribute("id"))!.replace(/^node-/, "");
     const stepPath = `/courses/${SLUG}/steps/${firstStep}`;
     // The gate «… Вернём вас сюда.» names this step as the return target.
     await page.goto(`${DOCTOR_URL}${stepPath}`);
@@ -266,7 +266,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     if (DARK) await second.addInitScript(DARK_INIT);
     const guest = await second.newPage();
     await guest.goto(`${DOCTOR_URL}/courses/${SLUG}`);
-    await guest.getByRole("button", { name: /Урок 1, шаг 1\. Серия/ }).click();
+    await guest.getByRole("button", { name: /Урок 1, шаг 1\. Микролекция/ }).click();
     const openHref = (await guest.getByTestId("node-summary").getByRole("link", { name: "Открыть" }).getAttribute("href"))!;
     const courseReturn = new URL(openHref, DOCTOR_URL).searchParams.get("returnTo")!;
     expect(courseReturn).toMatch(new RegExp(`^/courses/${SLUG}(/|$)`));
@@ -286,7 +286,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     if (DARK) await context.addInitScript(DARK_INIT);
     const page = await context.newPage();
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
-    const firstStep = (await page.getByRole("button", { name: /Урок 1, шаг 1\. Серия/ }).getAttribute("id"))!.replace(/^node-/, "");
+    const firstStep = (await page.getByRole("button", { name: /Урок 1, шаг 1\. Микролекция/ }).getAttribute("id"))!.replace(/^node-/, "");
     const stepPath = `/courses/${SLUG}/steps/${firstStep}`;
     await page.goto(`${DOCTOR_URL}${stepPath}`);
     await expect(page.getByText("Чтобы пройти урок, нужна регистрация. Вернём вас сюда.")).toBeVisible();
@@ -323,7 +323,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     // The path, not started: lesson 1's video is open (no «Вы здесь» yet —
     // canvas `notStarted`), lesson 2 is locked with its reason.
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
-    await expect(page.getByRole("button", { name: /Урок 1, шаг 1\. Серия\. .*Открыт$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Урок 1, шаг 1\. Микролекция\. .*Открыт$/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Урок 2, шаг 1\. .*Закрыт/ })).toBeVisible();
     await expect(page.getByText("Вы здесь", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /^Продолжить/ })).toHaveCount(0);
@@ -365,7 +365,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     // 024-design §8 — the step screen carries the same plate.
     await expect(page.getByTestId("points-plate").getByTestId("points-plate-value").first()).toHaveText(/^\d/);
     // The step kicker as `doctor-lesson.dc.html` draws it: «Шаг N из M · type · meta».
-    await expect(page.getByText(/^Шаг 1 из 3 · Серия · видео · \d+ минут/)).toBeVisible();
+    await expect(page.getByText(/^Шаг 1 из 3 · Микролекция · видео · \d+ минут/)).toBeVisible();
     await axeClean(page);
     await shoot(page, "step-video-1280");
     const strip = page.getByRole("list", { name: "Шаги урока" });
@@ -554,7 +554,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
     await expect(doneTest).toBeVisible();
     await expect(page.getByRole("button", { name: /Урок 2, шаг 1\. .*Вы здесь/ })).toBeVisible();
-    await expect(page.getByText("Пройдено 1 урок из 2").first()).toBeVisible();
+    await expect(page.getByText("Пройдено 3 шага из 5").first()).toBeVisible();
     await expect(page.getByText("Откроется после предыдущего шага", { exact: true })).toHaveCount(1);
     await axeClean(page);
     await shoot(page, "doctor-path-next-lesson-1280");

@@ -336,7 +336,7 @@ test.describe("024 V-19 — the interactive series on the doctor storefront", ()
 
     // EARS-39 — the series inside the lesson step: the intro first, no «Пропустить».
     await page.goto(stepUrl);
-    await expect(page.getByText("Шаг 1 из 2 · Интерактивная серия · вступление и два мнения", { exact: true })).toBeVisible();
+    await expect(page.getByText("Шаг 1 из 2 · Серия · вступление и два мнения", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: SERIES.title })).toBeVisible();
     await expect(region.getByText("Вступление", { exact: true })).toBeVisible();
     await expect(page.getByRole("list", { name: "Части серии" }).getByRole("listitem")).toHaveCount(3);
@@ -418,7 +418,7 @@ test.describe("024 V-19 — the interactive series on the doctor storefront", ()
     await frame.evaluate((el) => el.setAttribute("data-e2e-mark", "kept"));
     await page.getByRole("button", { name: "На весь экран" }).click();
     const stage = page.getByTestId("series-immersive");
-    await expect(stage.getByText("Урок 1 · шаг 1 из 2 · Интерактивная серия")).toBeVisible();
+    await expect(stage.getByText("Урок 1 · шаг 1 из 2 · Серия")).toBeVisible();
     const collapse = stage.getByRole("button", { name: "Свернуть — вернуться к шагу урока" });
     await expect(collapse).toBeFocused();
     await expect(frame).toHaveAttribute("data-e2e-mark", "kept");

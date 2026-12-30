@@ -81,6 +81,7 @@ export const SPLIT_LEGS = Object.freeze({
         "sign-in-host/doctor-landing.spec.ts",
         "sign-in-host/healthz.spec.ts",
         "sign-in-host/storefront-journeys.spec.ts",
+        "derived/links.walk.spec.ts",
         "derived/navigation.walk.spec.ts",
         "derived/routes.walk.spec.ts",
       ],

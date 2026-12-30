@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import type { BrowserContext } from "@playwright/test";
 
 import {
   HOSTS,
@@ -9,19 +8,10 @@ import {
   type HostConfig,
 } from "../hosts.js";
 import { itemsFor } from "../navigation-model.js";
-import { signInGoldenDoctor, signInOnHostForm } from "../lib/sign-in.js";
+import { signInOnHostForm } from "../lib/sign-in.js";
 import { isSignInHostForm } from "../lib/sign-in-host-api.js";
 import { assertLanding } from "../lib/landing-evidence.js";
-
-/**
- * #2805 — the signed-in doctor's cookies per host, for THIS worker process only
- * (module state lives in one worker), so a worker reuses its own pool account's
- * session and never another worker's.
- */
-const workerSessions = new Map<
-  string,
-  Awaited<ReturnType<BrowserContext["storageState"]>>["cookies"]
->();
+import { WALK_DOCTOR, signInWalkDoctor } from "../lib/walk-session.js";
 
 /**
  * The DERIVED NAVIGATION WALK — staging/regression-contour tech spec §6.3, first
@@ -61,9 +51,6 @@ const workerSessions = new Map<
  * configured and an unset `E2E_*_URL` fails one named test instead of hanging or
  * silently driving localhost.
  */
-
-/** The golden doctor the walk signs in as — the ordinary verified audience. */
-const WALK_DOCTOR = "verified-cardiologist";
 
 // Top-level await: the navigation model is a MODULE the walk loads across the
 // package→app boundary, so the item list only exists after an async import. This
@@ -126,18 +113,7 @@ for (const hostId of HOST_IDS) {
         // account, so no other worker can revoke this session. A session that
         // stopped working sends the item to the login surface, which the
         // pathname assertion below reports as red — reuse never hides a failure.
-        test.beforeEach(async ({ page }) => {
-          const cookies = workerSessions.get(hostId);
-          if (cookies) {
-            await page.context().addCookies(cookies);
-            return;
-          }
-          await signInGoldenDoctor(page, host, WALK_DOCTOR, baseUrlFor(host));
-          workerSessions.set(
-            hostId,
-            (await page.context().storageState()).cookies,
-          );
-        });
+        test.beforeEach(({ page }) => signInWalkDoctor(page, host));
 
         for (const item of doctorItems) {
           test(`${hostId} as doctor → ${item.href}`, async ({ page }) => {

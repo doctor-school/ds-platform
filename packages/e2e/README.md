@@ -260,7 +260,7 @@ retained. This coverage-only change has no render surface or owner Stage-B slot.
 | `navigation-model.ts`  | The model TYPE (`NavigationItem`, `NavigationModel`, `Audience`) plus the pure projections `itemsFor` / `landingEvidence` / `byId`.                                                                  |
 | `hosts.ts`             | The `HostConfig` registry: one entry per storefront (`academy` = `apps/portal`, `doctor` = `apps/doctor`) with its base-URL env var, its login surface, and the PATH of its navigation-model module. |
 | `route-params.ts`      | Dynamic-segment resolution for the route walk (§6.3): route pattern → the golden entity that renders it, keyed per host.                                                                             |
-| `derived/`             | The two derived walks (§6.3): `navigation.walk.spec.ts` and `routes.walk.spec.ts`. Plain Playwright specs, run by the `walks` project.                                                               |
+| `derived/`             | The three derived walks (§6.3): `navigation.walk.spec.ts`, `routes.walk.spec.ts` and `links.walk.spec.ts`. Plain Playwright specs, run by the `walks` project.                                       |
 | `steps/`               | The shared Gherkin vocabulary: `support/fixtures.ts` (the `host` fixture), `golden.steps.ts`, `navigation.steps.ts`.                                                                                 |
 | `lib/`                 | The pure, unit-tested seams (`golden.ts`: seed name → `@ds/db` golden account; `routes.ts`: route-manifest → visitable addresses) plus `sign-in.ts`, the package's one login path.                   |
 | `admin/`               | The admin-side writers (export `@ds/e2e/admin-events`): `platform_admin` bootstrap, browser sign-in with TOTP, and the event writers over the real 007 screens.                                      |
@@ -476,9 +476,9 @@ from "@ds/e2e/navigation-model"` + `satisfies`.
 
 ## Derived walks
 
-Two specs under `derived/`, both of which contain **no list of destinations** —
+Three specs under `derived/`, all of which contain **no list of destinations** —
 they read the host's own artifacts, which is what «ten new links in a release
-enter both walks with zero edits to any list» (§6.3) means in practice.
+enter the walks with zero edits to any list» (§6.3) means in practice.
 
 **`navigation.walk.spec.ts`** loads each host's navigation model and visits every
 item twice: as a guest (`itemsFor(model, "guest")`) and as the golden signed-in
@@ -509,6 +509,34 @@ deterministic pick, which is why `/documents/[slug]` — the exact route whose
 runtime files went missing from the standalone image in #2012 — walks green on
 both hosts instead of standing permanently red.
 
+**`links.walk.spec.ts`** opens the pages the two other walks open
+(`lib/link-sources.ts`), as a guest and as the golden signed-in doctor, reads
+every `a[href]` once the page is hydrated and its own data requests are silent,
+and asks every internal address: both storefronts and the sign-in host.
+
+- **Which links** (`lib/page-links.ts`): other sites, `mailto:` and `tel:` are out;
+  a fragment is no part of an address; a production address of ours in a stored
+  text is asked on the stand under test. `EXCLUDED_ADDRESSES` holds the only
+  addresses that are never requested — those that change state — each with its
+  reason, and the run prints every link it left out. A broken link is repaired,
+  never added there.
+- **What an answer proves**: a status outside 2xx is broken; a file passes when it
+  answers; a page is judged by its body too, because a route with a `loading.tsx`
+  answers 200 before its not-found or error screen. The browser opens an address
+  only when the markup has no `h1` text or a part of it threw on the server; there
+  the screen is known by the Next boundary that caught the failure, so a new error
+  screen needs no edit. A guest may end on the sign-in form; the doctor's link to
+  the storefront they are signed in on may not.
+- **A link that vanished meanwhile** (`reportLinks` in `lib/link-check.ts`): only an
+  address that is gone gets a second look. The page is read again: no longer shows
+  the link — printed, not red; still shows it — the address is asked again, and a
+  second failure is red. A server error or a lost session is red at once.
+- **What it does not see**: a screen that fails only in the browser after a good
+  answer, a button that navigates by script, whether a fragment exists.
+
+One test per page, host and visitor. Those of one host and visitor share a worker
+(`mode: "default"`), so an address that many pages show is asked once.
+
 ### The route manifest is published by the image
 
 The walk reads `.next/server/app-paths-manifest.json`, which every image's
@@ -528,7 +556,7 @@ Production therefore answers 404 at `/__contour/*`. Reading it from the SLOT rat
 point: the repo says what the source declares, the slot says what the image
 actually serves.
 
-Both hosts run inside ONE Playwright project (`walks`). The Gherkin projects are
+Every walk runs inside ONE Playwright project (`walks`). The Gherkin projects are
 per host because `bddgen` writes a different generated directory per host tag
 filter; the walks have no such artifact — the host is data, read from `HOSTS`,
 and each test title names the host it walked.

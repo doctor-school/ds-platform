@@ -1,32 +1,21 @@
 import { expect, test } from "@playwright/test";
 
-import {
-  HOSTS,
-  HOST_IDS,
-  HostConfigError,
-  MANIFEST_PATH,
-  baseUrlFor,
-  loadNavigationModel,
-  type HostConfig,
-} from "../hosts.js";
+import { HOSTS, HOST_IDS, baseUrlFor, loadNavigationModel } from "../hosts.js";
 import { assertLanding } from "../lib/landing-evidence.js";
 import { redirectingItemFor } from "../navigation-model.js";
-import { isDynamic, pageRoutesFrom } from "../lib/routes.js";
-import type { AppPathsManifest } from "../lib/routes.js";
+import { isDynamic } from "../lib/routes.js";
 import { directVisitAnswer, resolveRoute } from "../route-params.js";
 import { signInOnHostForm } from "../lib/sign-in.js";
 import { isSignInHostForm } from "../lib/sign-in-host-api.js";
-
-/** The golden pool account a gated address is signed in with (#3172), as in
- *  the navigation walk. */
-const WALK_DOCTOR = "verified-cardiologist";
+import { routesFor } from "../lib/slot-routes.js";
+import { WALK_DOCTOR } from "../lib/walk-session.js";
 
 /**
  * The DERIVED ROUTE WALK — staging/regression-contour tech spec §6.3, second
  * bullet (Issue #2067).
  *
  * It contains no list of routes either. Each SLOT image publishes its own Next
- * route manifest at {@link MANIFEST_PATH} (every image carries
+ * route manifest at `MANIFEST_PATH` (`hosts.ts`) (every image carries
  * `.next/server/app-paths-manifest.json`; the route handler serves it only when
  * the RUNTIME env sets `CONTOUR_MANIFEST=1` — slot compose only, so production
  * answers 404 at `/__contour/*`, #2981), and this walk fetches that file FROM THE SLOT, filters it to
@@ -53,66 +42,6 @@ const WALK_DOCTOR = "verified-cardiologist";
  * Both hosts run inside one Playwright project, parameterised by data; see the
  * note in `navigation.walk.spec.ts`.
  */
-
-/** What collection produced for a host: its routes, or the reason there are none. */
-type HostRoutes =
-  | {
-      readonly kind: "routes";
-      readonly base: string;
-      readonly routes: string[];
-    }
-  | { readonly kind: "unavailable"; readonly reason: string };
-
-const FETCH_TIMEOUT_MS = 30_000;
-
-/**
- * Basic auth for the staging hostnames. Playwright's `httpCredentials` covers
- * the BROWSER; this manifest fetch happens at collection time in Node, before any
- * browser exists, so it carries the same pair as an explicit header.
- */
-function authHeaders(): Record<string, string> {
-  const user = process.env.E2E_HTTP_USER;
-  const pass = process.env.E2E_HTTP_PASS;
-  if (!user || !pass) return {};
-  const token = Buffer.from(`${user}:${pass}`).toString("base64");
-  return { authorization: `Basic ${token}` };
-}
-
-async function routesFor(host: HostConfig): Promise<HostRoutes> {
-  let base: string;
-  try {
-    base = baseUrlFor(host);
-  } catch (error) {
-    if (error instanceof HostConfigError) {
-      return { kind: "unavailable", reason: error.message };
-    }
-    throw error;
-  }
-
-  const url = `${base}${MANIFEST_PATH}`;
-  try {
-    const response = await fetch(url, {
-      headers: authHeaders(),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      return {
-        kind: "unavailable",
-        reason:
-          `${url} answered ${response.status}. The image serves no route manifest, ` +
-          `so the route walk cannot know what this slot mounts — rebuild the slot ` +
-          `from a branch whose Dockerfile exports ${MANIFEST_PATH}.`,
-      };
-    }
-    const manifest = (await response.json()) as AppPathsManifest;
-    return { kind: "routes", base, routes: pageRoutesFrom(manifest) };
-  } catch (error) {
-    return {
-      kind: "unavailable",
-      reason: `${url} could not be read: ${(error as Error).message}`,
-    };
-  }
-}
 
 // Top-level await: the route list exists only after the slot answers. This
 // package is ESM, so the spec can await the manifest at collection time and

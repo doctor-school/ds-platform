@@ -217,7 +217,7 @@ export default defineConfig({
         baseURL: process.env[HOSTS.doctor.baseUrlEnv],
       },
     },
-    // ── The two derived walks (§6.3) ──────────────────────────────────────────
+    // ── The three derived walks (§6.3) ────────────────────────────────────────
     // One project, not one per host. The Gherkin projects above exist per host
     // because `bddgen` writes a different generated DIRECTORY per host tag
     // filter; the walks have no such artifact — they read the host from `HOSTS`

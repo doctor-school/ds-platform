@@ -74,7 +74,7 @@ describe("5178: the parts together are the whole suite", () => {
       }
   });
 
-  it("the whole sign-in host and both walks are in `doors`, which holds the wrong passwords", () => {
+  it("the whole sign-in host and every walk are in `doors`, which holds the wrong passwords", () => {
     for (const dir of ["sign-in-host", "derived"])
       for (const file of readdirSync(path.join(ROOT, "packages/e2e", dir)).filter((f) => f.endsWith(".spec.ts")))
         assert.ok(selects(legSelection("doors", "suite"), `${dir}/${file}`), file);

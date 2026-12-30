@@ -12,9 +12,11 @@ import {
   askAll,
   askTarget,
   idpOriginOf,
+  noAnswer,
   readSource,
   reportLinks,
   secondLook,
+  within,
   type Asker,
 } from "../lib/link-check.js";
 import { linkSources, type LinkSource } from "../lib/link-sources.js";
@@ -48,6 +50,15 @@ const VISITORS: readonly Visitor[] = ["guest", "doctor"];
 
 /** The answers this worker already has, per host and visitor. */
 const answered = new Map<string, Map<string, Judgement>>();
+
+/**
+ * What is left of a test's time for its own message. Two slow readings and the
+ * questions between them can take longer than a test may. The walk stops by itself
+ * before that, so its report never depends on what Playwright's own end cuts off.
+ */
+const REPORT_MS = 5_000;
+let startedAt = 0;
+const timeLeft = () => startedAt + test.info().timeout - REPORT_MS - Date.now();
 
 /** The one IdP of both storefronts, read once by each worker. */
 let idpOrigin: string | undefined;
@@ -103,7 +114,9 @@ async function walkLinks(
   const known = answered.get(group) ?? new Map<string, Judgement>();
   answered.set(group, known);
   const ask = async (target: LinkTarget) => {
-    const answer = await askTarget(target, asker);
+    const answer = await within(timeLeft(), () =>
+      askTarget(target, asker),
+    ).catch(noAnswer);
     if (answer.verdict === "broken" && answer.unanswered)
       known.delete(target.key);
     else known.set(target.key, answer);
@@ -116,7 +129,7 @@ async function walkLinks(
     answers,
     shown.targets,
     {
-      readAgain: async () => secondLook(shown, await read()),
+      readAgain: async () => secondLook(shown, await within(timeLeft(), read)),
       askAgain: ask,
     },
   );
@@ -175,6 +188,7 @@ for (const hostId of HOST_IDS) {
     for (const visitor of VISITORS) {
       test.describe(`as ${visitor}`, () => {
         test.describe.configure({ mode: "default" });
+        test.beforeEach(() => void (startedAt = Date.now()));
         if (visitor === "doctor")
           test.beforeEach(({ page }) => signInWalkDoctor(page, host));
 

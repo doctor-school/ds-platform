@@ -106,6 +106,9 @@ describe("routesFor (#5239)", () => {
     ["a complete body that is no JSON", answer(200, "<html>"), "HTTP 200"],
     ["a complete JSON that is no manifest", answer(200, '["/x"]'), "HTTP 200"],
     ["JSON null", answer(200, "null"), "HTTP 200"],
+    ["an empty list", answer(200, "{}"), "HTTP 200"],
+    ["an object with no page", answer(200, '{"error":"x"}'), "HTTP 200"],
+    ["a list of handlers only", answer(200, '{"/a/route":"x"}'), "HTTP 200"],
   ])("%s decides at once, with one request", async (_name, only, named) => {
     const r = await ask([only, list]);
     expect(r.served).toMatchObject({

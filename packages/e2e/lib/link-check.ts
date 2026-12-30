@@ -86,6 +86,31 @@ export async function settledLinks({
   return { links, quiet: false };
 }
 
+class OutOfTime extends Error {
+  constructor() {
+    super("out of time");
+  }
+}
+
+/** The result of `work`, or an error once `ms` have passed. */
+export async function within<T>(
+  ms: number,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (ms <= 0) throw new OutOfTime();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new OutOfTime()), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** A page to read links from, or why it is none. */
 export type SourceReading =
   | { readonly page: ReadPage; readonly failure?: undefined }
@@ -139,9 +164,13 @@ export async function readSource(
     const wrong = statusFailure(response.status(), declaredStatus);
     if (wrong !== undefined) return { failure: wrong };
     try {
-      await waitForPlayerPageReady(page, { timeout: HYDRATION_LIMIT_MS });
+      // Its two waits would each take the whole limit.
+      await within(HYDRATION_LIMIT_MS, () =>
+        waitForPlayerPageReady(page, { timeout: HYDRATION_LIMIT_MS }),
+      );
     } catch (error) {
-      if (!(error instanceof errors.TimeoutError)) throw error;
+      if (!(error instanceof OutOfTime || error instanceof errors.TimeoutError))
+        throw error;
       return {
         failure: `HTTP ${response.status()}, but it did not hydrate within ${HYDRATION_LIMIT_MS / 1000} s`,
       };
@@ -333,7 +362,7 @@ export async function askTarget(
     : judgement;
 }
 
-const noAnswer = (error: unknown): Judgement => ({
+export const noAnswer = (error: unknown): Judgement => ({
   verdict: "broken",
   answer: `no answer (${firstLine(error)})`,
   gone: false,

@@ -44,7 +44,7 @@ const REAL: RouteListEffects = {
 type Attempt =
   | { readonly kind: "lost"; readonly why: string }
   | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "list"; readonly manifest: AppPathsManifest };
+  | { readonly kind: "list"; readonly routes: string[] };
 
 /**
  * What happened to a request, in words that are safe in the public log: undici
@@ -97,10 +97,11 @@ async function askOnce(
   } catch (error) {
     return { kind: "lost", why: lostBecause(error) };
   }
-  const manifest = manifestOf(body);
-  return manifest
-    ? { kind: "list", manifest }
-    : { kind: "refused", why: `HTTP ${status} with no route manifest in it` };
+  // A list with no page in it would define no test, and nothing would be red.
+  const routes = pageRoutesFrom(manifestOf(body) ?? {});
+  return routes.length > 0
+    ? { kind: "list", routes }
+    : { kind: "refused", why: `HTTP ${status} with no page route in it` };
 }
 
 async function collect(
@@ -112,7 +113,7 @@ async function collect(
   for (let attempt = 1; ; attempt += 1) {
     const got = await askOnce(`${base}${MANIFEST_PATH}`, request);
     if (got.kind === "list")
-      return { kind: "routes", base, routes: pageRoutesFrom(got.manifest) };
+      return { kind: "routes", base, routes: got.routes };
 
     const pause = LOST_REQUEST_PAUSES_MS[attempt - 1];
     if (got.kind === "lost" && pause !== undefined) {

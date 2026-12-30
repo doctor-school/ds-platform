@@ -9,6 +9,7 @@ import {
   secondLook,
   settledLinks,
   sourceFailure,
+  within,
 } from "./link-check.js";
 import type {
   Judgement,
@@ -301,11 +302,13 @@ describe("readSource (#5239)", () => {
   function fakePage({
     status = 200,
     hydrates = true,
+    parsedAfter = 0,
     lands = URL_,
     goto,
   }: {
     status?: number;
     hydrates?: boolean;
+    parsedAfter?: number;
     lands?: string;
     goto?: () => Promise<never>;
   }) {
@@ -322,7 +325,10 @@ describe("readSource (#5239)", () => {
           request: () => ({ allHeaders: async () => ({ accept: "x" }) }),
         };
       },
-      waitForLoadState: async () => void calls.push("load state"),
+      waitForLoadState: async () => {
+        calls.push("load state");
+        if (parsedAfter) await new Promise((r) => setTimeout(r, parsedAfter));
+      },
       waitForFunction: (
         _: unknown,
         __: unknown,
@@ -378,6 +384,18 @@ describe("readSource (#5239)", () => {
     });
   });
 
+  it("the 30 s are one limit for the document and its hydration together", async () => {
+    const { page } = fakePage({ parsedAfter: 20_000, hydrates: false });
+    const settled = vi.fn();
+    void read(page).then(settled);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledWith({
+      failure: "HTTP 200, but it did not hydrate within 30 s",
+    });
+  });
+
   it("a page that gives no answer at all fails and says so", async () => {
     const { page } = fakePage({
       goto: () => Promise.reject(new Error("page.goto: Timeout\nCall log")),
@@ -403,6 +421,38 @@ describe("readSource (#5239)", () => {
     const reading = read(fakePage({ lands: "https://d.test/feed" }).page);
     await vi.advanceTimersByTimeAsync(1_000);
     expect((await reading).page?.landed).toBe("doctor /feed");
+  });
+});
+
+describe("within (#5239)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const never = () => new Promise<never>(() => undefined);
+
+  it("gives the result of work that ends in time, and its error", async () => {
+    expect(await within(10, async () => "done")).toBe("done");
+    await expect(
+      within(10, () => Promise.reject(new Error("own"))),
+    ).rejects.toThrow("own");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts nothing when no time is left", async () => {
+    const work = vi.fn(never);
+    await expect(within(0, work)).rejects.toThrow("out of time");
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it("a second reading that never ends leaves the broken links named", async () => {
+    const link = target("/gone");
+    const report = reportLinks(new Map([[link.key, GONE]]), [link], {
+      readAgain: () => within(5_000, never),
+      askAgain: async () => OK,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await report).broken).toEqual([
+      "academy /gone → HTTP 404 (the page could not be read again: out of time)",
+    ]);
   });
 });
 

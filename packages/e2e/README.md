@@ -574,7 +574,7 @@ actually serves.
 leaves the answer to the workers in their environment (`DS_E2E_ROUTE_LIST_<HOST>`), so
 one run asks each host once. A lost request is asked again (`lib/lost-request.ts`, the
 rule of the health read in `tools/staging/e2e-stage.mjs`); any other answer decides at
-once. The console names each lost attempt and the final reason by status or error code,
+once, and a list with no page in it counts as no list. The console names each lost attempt and the final reason by status or error code,
 never by address: at collection it is the public log.
 
 Every walk runs inside ONE Playwright project (`walks`). The Gherkin projects are

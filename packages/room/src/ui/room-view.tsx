@@ -352,7 +352,7 @@ function KinescopeRoomPlayer({
   probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
 }) {
   const granted = useCallback(() => Promise.resolve(stream), [stream]);
-  const { state, source, dispatch, restart } = useKinescopePlayer({
+  const { state, source, heardSource, dispatch, restart } = useKinescopePlayer({
     streamForNewPlayer: streamForNewPlayer ?? granted,
     createBudgetMs: KINESCOPE_PLAYER_LOAD_TIMEOUT_MS,
   });
@@ -398,12 +398,14 @@ function KinescopeRoomPlayer({
             startSec={0}
             onAnswered={() => dispatch({ type: "answered", player })}
             onFailed={() => dispatch({ type: "failed", player })}
-            onReady={(live) =>
-              dispatch({ type: "ready", player, live: live?.live ?? null })
-            }
-            onLoaded={(live) =>
-              dispatch({ type: "loaded", player, live: live?.live ?? null })
-            }
+            onReady={(live, masterSource) => {
+              heardSource(player, masterSource);
+              dispatch({ type: "ready", player, live: live?.live ?? null });
+            }}
+            onLoaded={(live, masterSource) => {
+              heardSource(player, masterSource);
+              dispatch({ type: "loaded", player, live: live?.live ?? null });
+            }}
             onPlaying={() => dispatch({ type: "playing", player })}
             onPause={() => dispatch({ type: "pause", player })}
             clockRef={NO_CLOCK}

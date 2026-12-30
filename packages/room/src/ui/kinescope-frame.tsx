@@ -63,10 +63,16 @@ export interface KinescopeFrameProps {
    * After it: `Error` of a player that was up. What each means is the owner's.
    */
   onFailed: () => void;
-  /** `Ready` with its `liveState`. */
-  onReady?: (live: KinescopeLiveState | null) => void;
-  /** `Loaded` with its `liveState`. */
-  onLoaded?: (live: KinescopeLiveState | null) => void;
+  /** `Ready` with its `liveState` and the HLS address of the media. */
+  onReady?: (
+    live: KinescopeLiveState | null,
+    masterSource: string | null,
+  ) => void;
+  /** `Loaded`, with the same. */
+  onLoaded?: (
+    live: KinescopeLiveState | null,
+    masterSource: string | null,
+  ) => void;
   /** `Playing`. */
   onPlaying?: () => void;
   /** `Pause`. */
@@ -152,10 +158,10 @@ export function KinescopeFrame(props: KinescopeFrameProps) {
           };
         listenToKinescope(created, {
           onReady: onReady && heard(onReady),
-          onLoaded: heard((live) => {
+          onLoaded: heard((live, masterSource) => {
             // 024 EARS-40 — a series branch resumes at its saved second.
             if (startSec > 0) void created.seekTo(Math.floor(startSec));
-            onLoaded?.(live);
+            onLoaded?.(live, masterSource);
           }),
           onPlaying: onPlaying && heard(onPlaying),
           onPause: onPause && heard(onPause),

@@ -91,10 +91,21 @@ describe("006 EARS-20 — the events of the shared Kinescope player", () => {
       listenToKinescope(player, listeners);
       emit("ready", data);
       emit("loaded", data);
-      expect(listeners.onReady.mock.calls).toEqual([[expected]]);
-      expect(listeners.onLoaded.mock.calls).toEqual([[expected]]);
+      expect(listeners.onReady.mock.calls).toEqual([[expected, null]]);
+      expect(listeners.onLoaded.mock.calls).toEqual([[expected, null]]);
     },
   );
+
+  it("006 EARS-24: Ready and Loaded hand over the HLS address of the media, and nothing that is not one", () => {
+    const { player, emit } = fakePlayer();
+    const listeners = { ...required(), onReady: vi.fn() };
+    listenToKinescope(player, listeners);
+    const masterSource = "https://cdn.example/master.m3u8";
+    emit("ready", { masterSource });
+    emit("loaded", { masterSource: { hls: masterSource } });
+    expect(listeners.onReady).toHaveBeenCalledWith(null, masterSource);
+    expect(listeners.onLoaded).toHaveBeenCalledWith(null, null);
+  });
 
   it("006 EARS-20: an owner that does not ask for Ready, Playing and Pause (a lesson) has nothing bound to them", () => {
     const { player, bound } = fakePlayer();

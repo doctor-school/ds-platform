@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { RoomStream } from "@ds/schemas";
 
 import {
@@ -14,12 +14,15 @@ import {
   type KinescopePlayerState,
 } from "../model/kinescope-player-state";
 import { PLAYER_RETRY_DELAY_MS } from "../model/room-player-state";
+import { streamIsOver } from "./hls-playlist";
 import type { StreamForNewPlayer } from "./use-room-stream";
 
 export interface KinescopePlayerControl {
   readonly state: KinescopePlayerState;
   /** What the current player is created from; null while there is no player. */
   readonly source: RoomStream | null;
+  /** The current player named the HLS address of its media. */
+  readonly heardSource: (player: number, masterSource: string | null) => void;
   readonly dispatch: (action: KinescopeAction) => void;
   readonly restart: () => void;
 }
@@ -40,7 +43,8 @@ export function useKinescopePlayer({
     kinescopeReducer,
     INITIAL_KINESCOPE_STATE,
   );
-  const { status, player, phase, playing, attempt, waitFrom, fresh } = state;
+  const { status, player, phase, playing, paused, attempt, waitFrom, fresh } =
+    state;
   const [mounted, setMounted] = useState<{
     player: number;
     stream: RoomStream;
@@ -105,6 +109,45 @@ export function useKinescopePlayer({
     return () => clearTimeout(timer);
   }, [playing, player]);
 
+  // EARS-24 — a finished stream looks like a viewer's pause, so its playlist is
+  // read: at the pause and then again and again while nothing plays.
+  const media = useRef<{ player: number; masterSource: string } | null>(null);
+  const heardSource = useCallback(
+    (from: number, masterSource: string | null) => {
+      if (masterSource) media.current = { player: from, masterSource };
+    },
+    [],
+  );
+  const still = status === "playing" && !playing;
+  useEffect(() => {
+    if (!still) return;
+    const gone = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const look = async (): Promise<void> => {
+      const source = media.current;
+      const over =
+        source?.player === player &&
+        (await streamIsOver(source.masterSource, gone.signal));
+      if (gone.signal.aborted) return;
+      if (over) dispatch({ type: "ended", player });
+      else lookLater();
+    };
+    const lookLater = (): void => {
+      timer = setTimeout(
+        () => void look(),
+        KINESCOPE_WAITING_RECREATE_MS +
+          Math.random() * KINESCOPE_WAITING_RECREATE_SPREAD_MS,
+      );
+    };
+    // A start is still for a moment too: only a pause is looked at at once.
+    if (paused) void look();
+    else lookLater();
+    return () => {
+      gone.abort();
+      clearTimeout(timer);
+    };
+  }, [still, paused, player]);
+
   useEffect(() => {
     if (status !== "retrying") return;
     const timer = setTimeout(
@@ -115,5 +158,5 @@ export function useKinescopePlayer({
   }, [status, attempt]);
 
   const restart = useCallback(() => dispatch({ type: "restart" }), []);
-  return { state, source, dispatch, restart };
+  return { state, source, heardSource, dispatch, restart };
 }

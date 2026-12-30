@@ -135,11 +135,25 @@ function liveState(
   return typeof live === "boolean" ? { live } : null;
 }
 
+/**
+ * `masterSource` of `Ready` and `Loaded`: the HLS address of the media. The
+ * published types of the API do not name it; seen on a live broadcast (#4987).
+ */
+function masterSource(event: KinescopeEvent | undefined): string | null {
+  const source = record(event?.data)?.masterSource;
+  return typeof source === "string" ? source : null;
+}
+
+type OnMediaUp = (
+  live: KinescopeLiveState | null,
+  masterSource: string | null,
+) => void;
+
 export interface KinescopeListeners {
   /** `Ready`. Bound only for an owner that asks for it, as `Playing` and `Pause` are. */
-  onReady?: ((live: KinescopeLiveState | null) => void) | undefined;
+  onReady?: OnMediaUp | undefined;
   /** `Loaded` — the media is up (under DRM, after the licence round trip). */
-  onLoaded: (live: KinescopeLiveState | null) => void;
+  onLoaded: OnMediaUp;
   /** `Playing`. */
   onPlaying?: (() => void) | undefined;
   /** `Pause`. */
@@ -159,10 +173,15 @@ export function listenToKinescope(
 ) {
   const E = player.Events;
   const { onReady, onPlaying, onPause } = listeners;
-  if (onReady) player.on(E.Ready, (event) => onReady(liveState(event)));
+  if (onReady)
+    player.on(E.Ready, (event) =>
+      onReady(liveState(event), masterSource(event)),
+    );
   if (onPlaying) player.on(E.Playing, () => onPlaying());
   if (onPause) player.on(E.Pause, () => onPause());
-  player.on(E.Loaded, (event) => listeners.onLoaded(liveState(event)));
+  player.on(E.Loaded, (event) =>
+    listeners.onLoaded(liveState(event), masterSource(event)),
+  );
   player.on(E.TimeUpdate, (event) => {
     const sec = seconds(record(event.data)?.currentTime);
     if (sec !== null) listeners.onClock(sec);

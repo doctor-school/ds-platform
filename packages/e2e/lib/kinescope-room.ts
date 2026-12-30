@@ -36,6 +36,9 @@ const FRESH_GRANT = {
   chat: null,
 };
 
+/** The provider's CDN: one playlist address for each player of the page. */
+const CDN = "https://cdn.kinescope.double";
+
 interface FakeKinescope {
   /** One entry per `create`, in order. */
   tokens: (string | null)[];
@@ -47,6 +50,8 @@ export class KinescopeRoom {
   private ended = false;
   /** What a repeated read of the room meets. */
   private readStatus = 200;
+  /** Players whose stream Kinescope has finished, by the order of creation. */
+  private readonly finished = new Set<number>();
   readonly plate: Locator;
   readonly picture: Locator;
   readonly failure: Locator;
@@ -123,6 +128,19 @@ export class KinescopeRoom {
         },
       };
     });
+    await page.route(`${CDN}/**`, (route) => {
+      const [, player, file] = new URL(route.request().url()).pathname.split(
+        "/",
+      );
+      return route.fulfill({
+        contentType: "application/vnd.apple.mpegurl",
+        headers: { "access-control-allow-origin": "*" },
+        body:
+          file === "master.m3u8"
+            ? "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nmedia.m3u8\n"
+            : `#EXTM3U\n#EXTINF:4,\n1.ts\n${this.finished.has(Number(player)) ? "#EXT-X-ENDLIST\n" : ""}`,
+      });
+    });
     const refused = {
       json: { message: "the room is not open", state: "ended" },
     };
@@ -194,10 +212,25 @@ export class KinescopeRoom {
 
   /** The signal of the studio reaches the player. */
   async picturesUp(): Promise<void> {
-    await this.says("Loaded", { liveState: { live: true } });
+    const player = (await this.tokens()).length;
+    await this.says("Loaded", {
+      liveState: { live: true },
+      masterSource: `${CDN}/${player}/master.m3u8`,
+    });
     await this.says("Playing");
     await expect(this.plate).toHaveCount(0);
     await expect(this.picture).toBeVisible();
+  }
+
+  /**
+   * The signal is lost for longer than the reconnect window: Kinescope finishes
+   * the stream, and its player only pauses (measured 2026-12-30, #4987).
+   */
+  async streamFinishes(): Promise<void> {
+    this.finished.add((await this.tokens()).length);
+    for (const type of ["Seeking", "Waiting", "Seeked", "Playing"])
+      await this.says(type);
+    await this.says("Pause", { suspended: false, ended: false });
   }
 
   passes(ms: number): Promise<void> {
@@ -253,7 +286,13 @@ async function expectPictureAppears(room: KinescopeRoom) {
 /** The signal lost for longer than the reconnect window, and back. */
 export async function expectSurvivesALostSignal(room: KinescopeRoom) {
   await room.picturesUp();
-  await room.says("Ended");
+  // The viewer's own pause stays theirs, also when the room looks again.
+  await room.says("Pause", { suspended: false, ended: false });
+  await room.passes(NEXT_PLAYER_MS);
+  await expect(room.plate).toHaveCount(0);
+  await expect(room.picture).toBeVisible();
+  await room.says("Playing");
+  await room.streamFinishes();
   await expect(room.plate).toContainText("Ждём сигнал из студии");
   await expectNoFailure(room);
   // The player under the plate takes no focus.
@@ -310,7 +349,7 @@ export async function expectEndCardAfterThePicture(room: KinescopeRoom) {
     }).observe(document.body, { childList: true, subtree: true });
   });
   room.closes();
-  await room.says("Ended");
+  await room.streamFinishes();
   await expect(page.getByTestId("room-player-ended")).toBeVisible();
   expect(
     await page.evaluate(

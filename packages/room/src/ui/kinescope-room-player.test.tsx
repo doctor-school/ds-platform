@@ -50,7 +50,13 @@ const pass = (ms = 0) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
-const say = (event: string, data?: unknown) =>
+/** Kinescope finished the stream; the room has read the playlist. */
+const finish = () =>
+  act(async () => {
+    kinescope.last().finish();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+const say = (event: string, data?: object) =>
   act(async () => {
     kinescope.last().say(event, data);
     await vi.advanceTimersByTimeAsync(0);
@@ -77,6 +83,10 @@ beforeEach(() => {
   hidden = false;
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
   kinescope = installFakeKinescope();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => kinescope.cdn.answer(url)),
+  );
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -199,7 +209,7 @@ describe("006 EARS-23 the room waits for the signal", () => {
     await say("Loaded", LIVE);
     await say("Playing");
     expect(probeRoomClosed).not.toHaveBeenCalled();
-    await say("Ended");
+    await finish();
     expect(probeRoomClosed).not.toHaveBeenCalled();
     await pass(ROOM_QUESTION_SPREAD_MS);
     expect(probeRoomClosed).toHaveBeenCalledTimes(1);
@@ -217,7 +227,7 @@ describe("006 EARS-23 the room waits for the signal", () => {
     const view = await open({ probeRoomClosed });
     await say("Loaded", LIVE);
     await say("Playing");
-    await say("Ended");
+    await finish();
     expect(plate()).toBeNull();
     view.rerender(frame({ probeRoomClosed, ended: true }));
     expect(screen.getByTestId("room-player-ended")).toBeInTheDocument();
@@ -241,7 +251,7 @@ describe("006 EARS-23 the room waits for the signal", () => {
     await open({ probeRoomClosed });
     await say("Loaded", LIVE);
     hidden = true;
-    await say("Ended");
+    await finish();
     await pass(5_000);
     expect(probeRoomClosed).not.toHaveBeenCalled();
     expect(plate()).toBeNull();
@@ -268,7 +278,7 @@ describe("006 EARS-23 the room waits for the signal", () => {
       await pass(PLAYER_RETRY_DELAY_MS);
     }
     await say("Loaded", LIVE);
-    await say("Ended");
+    await finish();
     await pass(ROOM_QUESTION_SPREAD_MS);
     expect(plate()).toBeInTheDocument();
     hidden = true;
@@ -287,6 +297,93 @@ describe("006 EARS-23 the room waits for the signal", () => {
     await pass(PLAYER_WATCHDOG_MS + INTERVAL * 2);
     expect(plate()).toBeInTheDocument();
     expect(probeRoomClosed).not.toHaveBeenCalled();
+  });
+});
+
+describe("006 EARS-24 the end of a stream is read from its playlist", () => {
+  const watching = async () => {
+    await open();
+    await say("Loaded", LIVE);
+    await say("Playing");
+  };
+
+  it("006 EARS-24: a pause of a finished stream leads to waiting, and the next player brings the new stream", async () => {
+    await watching();
+    await finish();
+    expect(plate()).toBeInTheDocument();
+    expectNoFailure();
+    expect(kinescope.cdn.reads).toEqual([
+      "https://cdn.kinescope.test/0/master.m3u8",
+      "https://cdn.kinescope.test/0/360p/media.m3u8",
+    ]);
+    await pass(INTERVAL);
+    await say("Loaded", LIVE);
+    await say("Playing");
+    expect(plate()).toBeNull();
+    // The address is of the player that named it.
+    await say("Pause");
+    expect(kinescope.cdn.reads.slice(2)).toEqual([
+      "https://cdn.kinescope.test/1/master.m3u8",
+      "https://cdn.kinescope.test/1/360p/media.m3u8",
+    ]);
+    expect(plate()).toBeNull();
+  });
+
+  it("006 EARS-24: `Ended` leads to waiting too", async () => {
+    await watching();
+    await say("Ended");
+    expect(plate()).toBeInTheDocument();
+  });
+
+  it("006 EARS-24: a viewer's pause of a running stream stays a pause; the stream that ends meanwhile is noticed", async () => {
+    await watching();
+    await say("Pause");
+    for (let i = 0; i < 5; i += 1) await pass(INTERVAL);
+    expect(plate()).toBeNull();
+    expectNoFailure();
+    expect(kinescope.players).toHaveLength(1);
+    expect(kinescope.cdn.reads).toHaveLength(12);
+    kinescope.last().finish();
+    await pass(INTERVAL);
+    expect(plate()).toBeInTheDocument();
+  });
+
+  it("006 EARS-24: a stream that ends behind a blocked start is noticed too, with no read at a healthy start", async () => {
+    await open();
+    await say("Loaded", LIVE);
+    await pass(INTERVAL - 1);
+    expect(kinescope.cdn.reads).toEqual([]);
+    kinescope.last().finish();
+    await pass();
+    expect(plate()).toBeInTheDocument();
+  });
+
+  it("006 EARS-24: a playlist that cannot be read changes nothing", async () => {
+    await watching();
+    kinescope.cdn.down = true;
+    await finish();
+    await pass(INTERVAL);
+    expect(plate()).toBeNull();
+    expectNoFailure();
+    kinescope.cdn.down = false;
+    await pass(INTERVAL);
+    expect(plate()).toBeInTheDocument();
+  });
+
+  it("006 EARS-24: an answer that comes after the viewer plays again is not heard", async () => {
+    await watching();
+    let answer!: () => void;
+    vi.mocked(fetch).mockImplementationOnce(async (url) => {
+      await new Promise<void>((done) => (answer = done));
+      return kinescope.cdn.answer(String(url))!;
+    });
+    await say("Pause");
+    await say("Playing");
+    await act(async () => {
+      answer();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(plate()).toBeNull();
   });
 });
 

@@ -82,7 +82,9 @@ outside the poll.
   studio's signal, is not a failure, and the constants of the design. Every event names
   the player that says it, so a replaced player is not heard.
 - `src/client/use-kinescope-player.ts` — the timers of that machine and the stream of
-  each new player.
+  each new player. While nothing plays it reads the playlist of the player
+  (`src/client/hls-playlist.ts`): Kinescope reports the end of a stream only as a pause,
+  and the end mark of the playlist tells it from the viewer's own.
 - `src/client/use-room-stream.ts` — the one place that holds the room's stream. It reads
   the room again to ask whether it is still open, after a lost picture and after a
   failure, and before it creates a player: with a token that has under two minutes left

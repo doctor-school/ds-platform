@@ -67,6 +67,8 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit = {}) => {
+      const playlist = kinescope.cdn.answer(url);
+      if (playlist) return playlist;
       const path = url.split("/").pop()!;
       calls.push({
         path,
@@ -97,7 +99,13 @@ const pass = (ms = 0) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
-const say = async (event: string, data?: unknown) => {
+const finish = async () => {
+  act(() => kinescope.last().finish());
+  // The playlist first, then the question about the room.
+  await pass();
+  await pass();
+};
+const say = async (event: string, data?: object) => {
   act(() => kinescope.last().say(event, data));
   await pass();
 };
@@ -138,7 +146,9 @@ describe("006 EARS-23 the waiting room as a whole", () => {
     await say("Loaded", LIVE);
     await say("Playing");
     closed = true;
-    act(() => kinescope.last().say("Ended"));
+    act(() => kinescope.last().finish());
+    expect(plate()).toBeNull();
+    await pass();
     expect(plate()).toBeNull();
     await pass();
     const card = screen.getByTestId("room-player-ended");
@@ -160,7 +170,7 @@ describe("006 EARS-23 the question of every room after the picture", () => {
         answer = () => done(reply(200, grant("T2")));
       });
     const questions = () => calls.filter((c) => c.path === "room").length;
-    await say("Ended");
+    await finish();
     await pass(2_699);
     expect(questions()).toBe(0);
     await pass(1);
@@ -176,7 +186,7 @@ describe("006 EARS-23 the question of every room after the picture", () => {
     await enter();
     await say("Loaded", LIVE);
     roomAnswer = () => reply(503, {});
-    await say("Ended");
+    await finish();
     await pass();
     expect(plate()).toBeInTheDocument();
     expect(screen.queryByTestId("room-player-failure")).toBeNull();
@@ -249,7 +259,7 @@ describe("006 EARS-26 attendance does not know of the player", () => {
       await say("Loaded", LIVE);
       await say("Playing");
       await pass(130_000);
-      await say("Ended");
+      await finish();
       await pass(100_000);
       await say("Loaded", LIVE);
       await pass(370_000 - 1);
@@ -276,15 +286,18 @@ describe("006 EARS-26 attendance does not know of the player", () => {
     },
   );
 
-  it.each(["Ended", "Error"])(
+  it.each([
+    ["the end of the stream", finish],
+    ["an Error", () => say("Error")],
+  ])(
     "006 EARS-26: a viewer who came late in a minute and leaves right after %s gets no minute from the room's question",
-    async (event) => {
+    async (_, happens) => {
       await pass(50_000);
       const view = await enter();
       await say("Loaded", LIVE);
       await say("Playing");
       await pass(19 * 60_000 + 20_000);
-      await say(event);
+      await happens();
       expect(calls.filter((c) => c.path === "room")).toHaveLength(1);
       await pass(20_000);
       view.unmount();

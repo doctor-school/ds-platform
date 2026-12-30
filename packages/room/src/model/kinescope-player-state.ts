@@ -43,6 +43,8 @@ export interface KinescopePlayerState {
   readonly attempt: number;
   /** Between `Playing` and whatever interrupts it. */
   readonly playing: boolean;
+  /** The player said `Pause`: the viewer's, or the end of the stream (EARS-24). */
+  readonly paused: boolean;
   /** The room waits in place of a picture, so it asks for its status first (EARS-23). */
   readonly lostPicture: boolean;
   /** Changes whenever the interval of the next waiting attempt starts anew. */
@@ -56,6 +58,7 @@ export const INITIAL_KINESCOPE_STATE: KinescopePlayerState = {
   fresh: false,
   attempt: 0,
   playing: false,
+  paused: false,
   lostPicture: false,
   waitFrom: 0,
 };
@@ -102,7 +105,13 @@ function present(
   playing: boolean,
 ): KinescopePlayerState {
   if (state.status === "playing" && state.playing === playing) return state;
-  return { ...state, status: "playing", playing, lostPicture: false };
+  return {
+    ...state,
+    status: "playing",
+    playing,
+    paused: state.paused && !playing,
+    lostPicture: false,
+  };
 }
 
 function create(
@@ -116,6 +125,7 @@ function create(
     phase: "creating",
     fresh: false,
     playing: false,
+    paused: false,
   };
 }
 
@@ -147,7 +157,7 @@ export function kinescopeReducer(
     case "playing":
       return present(state, true);
     case "pause":
-      return state.playing ? { ...state, playing: false } : state;
+      return state.paused ? state : { ...state, playing: false, paused: true };
     case "ended":
       return inFailure || state.status === "waiting" ? state : wait(state);
     case "failed":

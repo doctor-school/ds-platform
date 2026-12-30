@@ -429,7 +429,7 @@ stateDiagram-v2
   Waiting --> Playing: Loaded, live true
   Waiting --> Waiting: re-created at the interval, failed or not, no retry spent
   Waiting --> Confirmed: Error
-  Playing --> Waiting: Ended, and the room is not closed
+  Playing --> Waiting: Ended or the end of the playlist, and the room is not closed
   Playing --> Confirmed: Error
   Confirmed --> Loading: automatic retry (bounded) or «Перезапустить плеер»
   note right of Playing
@@ -445,14 +445,16 @@ stateDiagram-v2
 
 `live: false` in `Ready` or `Loaded`, from any state, removes the player and leads to `Waiting`. A short loss of signal is not in the diagram because the player keeps reporting `Playing`.
 
-| Constant                           | Default                    | Why                                                                                                                                                                                                            |
-| ---------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `KINESCOPE_PLAYER_LOAD_TIMEOUT_MS` | 45 s (as for lessons)      | The whole budget of `create`. The 20 s of `PLAYER_WATCHDOG_MS` do not fit: the answer was measured at up to 13.8 s on healthy pages of the stage slot, and later where the page itself was slow (#4631, #4658) |
-| `KINESCOPE_WAITING_AFTER_MS`       | 8 s after the answer       | Under DRM `Loaded` comes seconds after the answer. Without the pause every healthy start would flash «waiting»                                                                                                 |
-| `KINESCOPE_WAITING_RECREATE_MS`    | 30 s, plus a random 0–10 s | The next attempt, counted from the answer; after `Ended`, a recording or an attempt that failed, from that moment. The random part keeps a full room from creating its players at the same moment              |
-| `KINESCOPE_TOKEN_MIN_LEFT_MS`      | 2 minutes                  | Longer than the 45 s budget plus the licence request, so a token does not expire while its player is being created                                                                                             |
+| Constant                           | Default                    | Why                                                                                                                                                                                                             |
+| ---------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KINESCOPE_PLAYER_LOAD_TIMEOUT_MS` | 45 s (as for lessons)      | The whole budget of `create`. The 20 s of `PLAYER_WATCHDOG_MS` do not fit: the answer was measured at up to 13.8 s on healthy pages of the stage slot, and later where the page itself was slow (#4631, #4658)  |
+| `KINESCOPE_WAITING_AFTER_MS`       | 8 s after the answer       | Under DRM `Loaded` comes seconds after the answer. Without the pause every healthy start would flash «waiting»                                                                                                  |
+| `KINESCOPE_WAITING_RECREATE_MS`    | 30 s, plus a random 0–10 s | The next attempt, counted from the answer; after the end of the stream, a recording or an attempt that failed, from that moment. The random part keeps a full room from creating its players at the same moment |
+| the same interval                  | as above                   | Between two looks at the playlist while nothing plays                                                                                                                                                           |
+| `KINESCOPE_TOKEN_MIN_LEFT_MS`      | 2 minutes                  | Longer than the 45 s budget plus the licence request, so a token does not expire while its player is being created                                                                                              |
 
-- **Why the player is created again.** After `Ended` a player that was already open did not come back by itself within the 18 seconds it was watched, although the same link was live again. Whether a player opened before the first signal starts by itself was not measured. Creating it again works in both cases. If the trial shows that it starts by itself, the interval before the first signal can grow; the requirement stays.
+- **How the room learns that a stream is over.** Measured on 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)): when Kinescope finishes a stream, its player says `Pause {ended: false}`, the same as for a viewer's pause, and no `Ended`. The sure sign is `#EXT-X-ENDLIST` in the media playlist. Its address is `masterSource` of `Ready` and `Loaded`: an HLS master playlist, of which the room reads the first variant. `masterSource` is not in the published types of the IFrame API. The room looks at `Pause` and then every 30–40 s while nothing plays, also behind a start blocked by the browser. The address belongs to the player that named it. A playlist that cannot be read says nothing. `Ended` keeps its path. The reads go from the browser to the CDN of Kinescope; the platform hears nothing of them, and lessons do not read playlists.
+- **Why the player is created again.** After the end of the stream a player that was already open did not come back by itself within the 18 seconds it was watched, although the same link was live again. Whether a player opened before the first signal starts by itself was not measured. Creating it again works in both cases. If the trial shows that it starts by itself, the interval before the first signal can grow; the requirement stays.
 - **Why the room does not ask the platform whether there is a signal.** With `auto_start` the status of the stream in the Kinescope API read `on-air` before anything was sent, so it proves nothing. The player is the only one that knows.
 - **Waiting does not blink.** The settle time of 8 s belongs to the first player only. While the room waits, a new player is created under the same plate, which leaves the screen only for a live picture, a confirmed failure (`Error`) or the end card. An attempt that fails to create a player, for example because the network is down for a moment, keeps the room waiting until the next one.
 - **The retry budget comes back.** `playerReducer` keeps `attempt` after `playing`, so the third break of a long broadcast would end in «Перезапустить плеер». For `kinescope` 60 seconds of uninterrupted `Playing` set it to 0; not at once, so that a player that starts and fails at once does not retry for ever. The other providers keep their rule.
@@ -476,7 +478,7 @@ sequenceDiagram
   K->>A: drm-auth (live, id, T1)
   A->>A: T1 valid, and the event is live with this stream
   A-->>K: 200
-  K-->>R: Ended (signal lost beyond the window)
+  K-->>R: Pause, and the playlist has ended (signal lost beyond the window)
   R->>A: GET /room after 0–3 s: is the room still open?
   A-->>R: open, token T2
   R->>K: create the player with T2, again at the interval
@@ -493,7 +495,7 @@ A token that came with the page is trusted for the first mount of that page load
 - `packages/room` holds the current stream in one place (`use-room-stream`): it hears the version, repeats the read after a random 0–3 s, and hands `PlayerFrame` the new stream. The player is keyed by provider and reference, so the same config does not restart a playing video.
 - A page opened before this release ignores a message type it does not know and keeps its player until it is reloaded.
 
-**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets no repeated read, because the token lasts. When the signal appears, about 30 `drm-auth` questions a second arrive; the signature is checked for each, and the state of the event is read about once in 5 s per API process. When the encryption key changes, all 1 000 questions come close together and share that read, which matters because Kinescope repeats none of them. A picture that ends or a player that fails makes the room ask whether it is still open. A Kinescope room asks by reading itself, not by a beat, which could add a minute of attendance (EARS-26). A signal ends for all viewers at once, so after `Ended` each room asks after a random 0–3 s: 1 000 viewers make about 330 reads a second, like a change of the stream. Nothing covers the player until the answer or a failed read.
+**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets no repeated read, because the token lasts. When the signal appears, about 30 `drm-auth` questions a second arrive; the signature is checked for each, and the state of the event is read about once in 5 s per API process. When the encryption key changes, all 1 000 questions come close together and share that read, which matters because Kinescope repeats none of them. A picture that ends or a player that fails makes the room ask whether it is still open. A Kinescope room asks by reading itself, not by a beat, which could add a minute of attendance (EARS-26). A signal ends for all viewers at once, so after a lost picture each room asks after a random 0–3 s: 1 000 viewers make about 330 reads a second, like a change of the stream. Nothing covers the player until the answer or a failed read.
 
 ### Seams
 

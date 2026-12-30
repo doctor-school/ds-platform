@@ -83,6 +83,9 @@ const PHONE_TOKEN = 12;
 /** The canvas title letter-spacing token (no utility class carries it). */
 const TITLE_TRACKING = { letterSpacing: "var(--font-letter-spacing-title)" } as const;
 
+/** On a phone only a word that may be wider than the label is hyphenated; the canvas breaks no other. */
+const LONG_WORDS = { ...TITLE_TRACKING, hyphenateLimitChars: "15" } as const;
+
 const MARK_TONE: Record<OutlineLesson["tone"], string> = {
   done: "bg-primary-action border-primary-action",
   here: "bg-tint border-border",
@@ -479,7 +482,7 @@ export function CoursePath({
                         className="relative flex scroll-mt-6 flex-wrap items-center gap-x-4 gap-y-2 border-2 border-border bg-primary-surface px-6 py-4 text-primary-surface-foreground shadow-btn"
                       >
                         <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-                          <h3 className="m-0 text-lg font-extrabold leading-tight max-lg:wrap-anywhere" style={TITLE_TRACKING}>{sec.title}</h3>
+                          <h3 className="m-0 text-lg font-extrabold leading-tight max-lg:wrap-anywhere max-lg:hyphens-auto" style={LONG_WORDS}>{sec.title}</h3>
                           <span className="text-caption font-semibold text-primary-surface-soft">{sec.meta}</span>
                         </div>
                         {sec.progress ? (
@@ -768,9 +771,10 @@ function RequiredEventsLeft({ left, document }: { left: number; document: boolea
 /**
  * The rows of one section and the snake drawn through them. A row is one
  * pitch (the canvas) and grows with a taller label (a wrapped kicker, a
- * two-line title, «Вы здесь», a note), so no label runs into the next row;
- * the rows are measured after layout and again on resize, a font load or a
- * label change, and the line is drawn through their middles, unbroken.
+ * two-line title, «Вы здесь», a note), so no label runs into the next row.
+ * The desktop's line is drawn through the middles of the rows, measured after
+ * layout and again on resize, a font load or a label change; on a phone each row
+ * draws its own part at any height (`PhoneLine`).
  */
 function SnakeTrack({
   nodes,
@@ -939,11 +943,11 @@ function SnakeNode({
           ref={titleRef}
           title={node.title}
           className={cn(
-            "shrink-0 text-body-compact font-extrabold leading-tight max-lg:max-w-full max-lg:wrap-anywhere lg:line-clamp-2",
+            "shrink-0 text-body-compact font-extrabold leading-tight max-lg:max-w-full max-lg:wrap-anywhere max-lg:hyphens-auto lg:line-clamp-2",
             clamped && "lg:text-left",
             node.tone === "closed" ? "text-muted-foreground" : "text-foreground",
           )}
-          style={TITLE_TRACKING}
+          style={LONG_WORDS}
         >
           {keepTokensWhole(node.title).map((run, i) =>
             run.nowrap ? (

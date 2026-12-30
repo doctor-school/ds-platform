@@ -54,6 +54,26 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
     expect(leaf).toHaveAttribute("tabindex", "-1");
   });
 
+  it("024 EARS-25: on a phone a title in a right-aligned label is left-aligned by CSS alone, cut or not, so its «…» shows and its lines never move", () => {
+    const cut = "Осмотр коленного сустава при острой травме: практический семинар с отработкой тестов Лахмана";
+    // jsdom has no layout: this title is cut to its three lines.
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("title") === cut ? 80 : 60;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 60);
+    // After the third step, on the right: the label is on the left, right-aligned.
+    show(pathWith([lessonEvent({ title: cut }), lessonEvent({ slug: "b", title: "Конгресс" })]));
+    for (const row of events()) {
+      expect(row.lastElementChild).toHaveClass("text-right", "lg:text-left");
+      const title = within(row).getByRole("link").parentElement!;
+      expect(title).toHaveClass("max-lg:text-left");
+      // Nothing measured in the browser changes it.
+      expect(title).not.toHaveClass("lg:text-left");
+      expect(title).not.toHaveClass("text-left");
+    }
+    vi.restoreAllMocks();
+  });
+
   it("024 EARS-25: on a phone the time has a line of its own, so the viewer's zone added after hydration grows no row", () => {
     show(pathWith([lessonEvent({ city: "Москва" })]));
     const time = within(events()[0]!).getByText("сб, 10:00 МСК");

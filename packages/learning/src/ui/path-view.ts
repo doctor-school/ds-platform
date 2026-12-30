@@ -581,9 +581,9 @@ export interface PhoneRow {
 export function phoneLine(nodes: PathNode[], prevLine: LineState | null, nextLine: LineState | null): PhoneRow[] {
   const rows = nodes.flatMap((n, i) => {
     const before = i > 0 ? nodes[i - 1]!.line : prevLine;
-    const after = nodes[i + 1]?.line ?? nextLine;
+    const nextStep = nodes[i + 1]?.line ?? nextLine;
     // The colour is the one the steps around give the line: an event changes nothing.
-    const onward = pair(n.line, after ?? n.line);
+    const onward = pair(n.line, nextStep ?? n.line);
     return [
       { side: sideOf(n.place), round: false, into: before ? pair(before, n.line) : null, onward },
       ...n.events.map(({ place, after }) => ({

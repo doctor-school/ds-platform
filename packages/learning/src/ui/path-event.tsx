@@ -94,7 +94,9 @@ export function PathEvent({
   const dim = ev.state === "cancelled" || (!done && (ev.state === "past" || ev.state === "recorded"));
   const titleRef = useRef<HTMLAnchorElement>(null);
   // As on a step: Chrome draws the «…» of a right-aligned clamped line outside its box.
-  const clamped = useClamped(titleRef, sides.phone > 0 || sides.wide < 0, ev.title);
+  // A desktop measures the cut title; a phone, laid out before any script, left-aligns
+  // every title (`max-lg:text-left`), a one-line one still standing at its label's edge.
+  const clamped = useClamped(titleRef, sides.wide < 0, ev.title);
   return (
     <div
       data-snake-row=""
@@ -151,7 +153,7 @@ export function PathEvent({
           <KickerParts parts={ev.kickerParts} lastApart />
         </span>
         <div
-          className={cn("min-w-0 text-body-compact leading-snug wrap-anywhere hyphens-auto", clamped && "text-left")}
+          className={cn("min-w-0 text-body-compact leading-snug wrap-anywhere max-lg:text-left hyphens-auto", clamped && "lg:text-left")}
           style={{ letterSpacing: "var(--font-letter-spacing-title)" }}
         >
           <Link asChild variant="title" tone={dim ? "muted" : "neutral"} weight="strong">

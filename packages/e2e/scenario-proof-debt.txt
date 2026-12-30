@@ -103,19 +103,19 @@
 004 | A guest opens a sponsor-distributed link and reads the full page without logging in
 004 | A hybrid event names the local time in its venue block | #2544
 004 | A live event routes toward the room
-004 | A past in-person event keeps the time of its city | #2547
+004 | A past in-person event keeps the time of its city | #4986
 004 | A second day without a group of its own opens the feed at the card of the event | #4986
 004 | A short event keeps its six hours after the start | #4986
 004 | A visitor finds a cancelled published event in its feed and calendar slot and reads its cancelled page | #4412
 004 | An event over several days is not among the past ones on its second day | #4986
-004 | Events of one day are ordered by the time they show | #2547
+004 | Events of one day are ordered by the time they show | #4986
 004 | The listing shows an empty-state when nothing is upcoming
 004 | The month read rejects an unknown timezone
 004 | The month shows an event over several days on each of its days | #4986
 004 | The page and card render to the vendored canvas at both breakpoints and themes
 004 | The page offers exactly one «Участвовать» CTA that enters registration
 004 | The range of days is written by the borders it crosses | #4986
-004 | The «Идёт сейчас» strip names the end of a live in-person event by its city | #2547
+004 | The «Идёт сейчас» strip names the end of a live in-person event by its city | #4986
 004 | Times render in МСК regardless of the viewer's timezone
 004 | Webinar surfaces use Russian copy from the typed message catalogue
 005 | A doctor cannot read another doctor's registration state or the roster
@@ -215,7 +215,7 @@
 007 | A caller who may not edit the event cannot change the option [2]
 007 | A cancelled confirmation changes nothing | #4987
 007 | A cancelled event takes no edit, no stream change, no room and no registration | #4412
-007 | A city abroad is typed and its zone is chosen from the list | #2547
+007 | A city abroad is typed and its zone is chosen from the list | #5207
 007 | A copied event has no broadcast | #4987
 007 | A copy carries the authored data and none of the per-occasion data | #4412
 007 | A copy that fails the create validation writes nothing | #4412

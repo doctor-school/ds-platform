@@ -60,4 +60,4 @@ sudo docker compose run --rm --no-deps api \
 pnpm --filter @ds/api old-platform:registrations -- --raw-prefix <prefix> --dry-run
 ```
 
-Exit 0 with the report on stdout; 1 with a reason on stderr when nothing was written. The report holds counts, reasons and ids, never a name or an address; a sum that does not close refuses the run. 49,063 rows, 2.67 million beats and a ledger of 4.6 million rows take about 7 seconds dry and 26 seconds writing.
+Exit 0 with the report on stdout; 1 with a reason on stderr when nothing was written. The report holds counts, reasons and ids, never a name or an address; a sum that does not close refuses the run. 49,063 rows, 2.67 million beats and a ledger of 4.6 million rows take about 40 seconds dry and 3 minutes writing on stage, where the audit trigger reads the unique indexes of the ledger from disk.

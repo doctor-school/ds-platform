@@ -407,7 +407,7 @@ sequenceDiagram
 - The token's lifetime is `KINESCOPE_LIVE_DRM_TOKEN_TTL_SEC`, 43 200 (12 hours) by default; `KINESCOPE_DRM_TOKEN_TTL_SEC` stays for lessons. The answer gives the seconds left, not an instant: the room counts them on its own monotonic clock from the moment of the read, so a wrong clock on the viewer's device changes nothing.
 - The token is the one of 024 §10.4: HS256 with `KINESCOPE_DRM_JWT_KEY`, `vid` = the Kinescope event id, a random `pid`, `iat`, `exp`. The same signer signs it (`apps/api/src/integrations/kinescope/drm-token.ts`), after `RoomService.admit` has let the caller in. No new claim is needed: Kinescope events, their recordings and lesson videos have different ids, so `vid` alone separates them.
 - The event id is in no public read: `StreamConfig` leaves the API only through `RoomConfig` and the admin reads.
-- `drm-auth` gains one condition for `type: live`: after the checks of 024 §10.4 it reads whether an event in `live` has an active stream config `kinescope` with this id. It is one indexed read (an index on `stream_config.embed_ref`), with no cache; a read that fails or takes longer than 2 s is `403`, inside Kinescope's 5 s. So a 12-hour token stops working when the room is closed, the stream is switched or the event is cancelled. For lessons the route stays a pure function of the request. A registration withdrawn during the broadcast is not checked here; the gate refuses the next room read.
+- `drm-auth` gains one condition for `type: live`: after the checks of 024 §10.4 it reads whether an event in `live` has an active stream config `kinescope` with this id. It is one indexed read (an index on `stream_config.embed_ref`), by the Kinescope event id. A «yes» is held in the memory of the process for 5 s (`KINESCOPE_LIVE_STATE_HOLD_MS`), and questions that arrive together share one read; a «no» is not held, so a room that has just opened plays at once. When the 5 s are over and the read fails or takes longer than 2 s, the answer is `403`, inside the 5 s Kinescope waits: an expired copy is never used. Only the state of the event is held. The credentials, the signature, the expiry and the event id of the token are checked on every question. So a 12-hour token stops working at most 5 s after the room is closed, the stream is switched or the event is cancelled. For lessons the route stays a pure function of the request. A registration withdrawn during the broadcast is not checked here; the gate refuses the next room read.
 - **Stage.** Kinescope calls the main slot only, and the read goes to that slot's database, so on stage a broadcast plays under DRM only in the main slot. A PR slot proves the contract of the route through API e2e. This differs from lessons, where a token of any slot is accepted.
 - Kinescope asks about a live broadcast with `type: live` and the event id, and about its recording with `type: vod` and the recording's own video id, so the token of a broadcast never opens its recording.
 - No new route. The room repeats `GET /v1/events/:idOrSlug/room`, as the chat already does to renew its token.
@@ -474,7 +474,8 @@ sequenceDiagram
   A-->>K: 200
   Note over R,K: the encryption key changes during the broadcast
   K->>A: drm-auth (live, id, T1)
-  A-->>K: 200, T1 is still valid
+  A->>A: T1 valid, and the event is live with this stream
+  A-->>K: 200
   K-->>R: Ended (signal lost beyond the window)
   R->>A: GET /room (only if T1 has less than 2 min left)
   A-->>R: token T2
@@ -492,7 +493,7 @@ The room keeps no timer for the token: it looks at the time left only when it is
 - `packages/room` holds the current stream in one place (`use-room-stream`): it hears the version, repeats the read after a random 0–3 s, and hands `PlayerFrame` the new stream. The player is keyed by provider and reference, so the same config does not restart a playing video.
 - A page opened before this release ignores a message type it does not know and keeps its player until it is reloaded.
 
-**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets no repeated read, because the token lasts. When the signal appears, about 30 `drm-auth` questions a second arrive; each costs one indexed read. When the encryption key changes, the viewers ask close together: 1 000 questions, each with the same single read, and Kinescope repeats none of them.
+**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets no repeated read, because the token lasts. When the signal appears, about 30 `drm-auth` questions a second arrive; the signature is checked for each, and the state of the event is read about once in 5 s per API process. When the encryption key changes, all 1 000 questions come close together and share that read, which matters because Kinescope repeats none of them.
 
 ### Seams
 

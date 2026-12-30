@@ -476,14 +476,14 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
   @EARS-21 @rule @failure
   Scenario Outline: A valid token stops working when the broadcast is no longer on
     Given a valid viewer token of a Kinescope broadcast
-    When <change> and Kinescope asks drm-auth with type "live" and that token
+    When <change> and more than 5 seconds later Kinescope asks drm-auth with type "live" and that token
     Then the answer is 403
 
     Examples:
       | change                                             |
       | the director has closed the room                   |
       | the operator has switched to another provider      |
-      | the database cannot be read                        |
+      | the state of the event can no longer be read       |
 
   @EARS-21 @rule @failure
   Scenario: The token of a broadcast does not open its recording

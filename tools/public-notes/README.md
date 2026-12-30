@@ -20,18 +20,18 @@ One post per changed feature of a production release into the public Telegram ch
 
 It reuses, never copies:
 
-- the released PR set of the Mattermost digest: `tools/ci/post-release-digest.mjs` (previous release tag) and `releasedPrNumbers` in `tools/deploy/release-notes.mjs` (the patch-id range);
+- the released PR set of the Mattermost digest: `resolveReleaseRange` in `tools/ci/post-release-digest.mjs` (from the SHA production ran before the release, read from the production Deployments) and `releasedPrNumbers` in `tools/deploy/release-notes.mjs` (the patch-id range);
 - the public note and its digest: `tools/ci/public-note.mjs`;
 - the merge gate's PASS-line rule with the pure-rebase carry: `classifyPublicNoteGate` and `checkRebaseEquivalence` in `tools/gh/mode-a-verdict.mjs`;
 - the send path and chat allowlist: `planSend`, `sendPlan` and `forwardSent` in `tools/team-chat/telegram-send.mjs`.
 
 ## What it does
 
-1. It resolves the released PRs of the SHA, exactly as the release digest does.
+1. It resolves the released PRs of the SHA, exactly as the release digest does (`tools/deploy/README.md` → «Release digest»). After a rollback the next release starts from the SHA production was rolled back to, so the posts of the rolled-back changes go out with it.
 2. For every PR whose `## Public note (RU)` is not `none` or `none — <reason>` (absent counts as `none`), it runs the composer check (§5.2): the digest recomputed from the PR body as it is now and the shots at the merge SHA must equal the latest `public-note: PASS sha256:<hex>` line of the latest Mode (a) APPROVE, pinned to the merged head or carried to it by a pure rebase. Anything else holds back that item alone, with its reason: no review, a stale line, a malformed note, a missing shot, an unmerged PR or a read failure.
 3. It composes one post per note, in the order in which the PRs were merged: the headline in bold, the text once, a closing line composed from `Сайт:` («Работает в Академии.», «Работает на сайте для врачей.» or «Работает и в Академии, и на сайте для врачей.»), and the note's shots (after shots in the note's order; a before shot right ahead of its after shot). A note over Telegram's 4096 characters is held back, never truncated.
 4. It sends each post into `PUBLIC_CHANNEL_ID` and forwards its messages into `TEAM_CHAT_ID` (`forwardMessages`) before the next one. A failed post does not stop the next.
-5. The team Mattermost gets at most two notices, with PR numbers, reasons and commands, no note text: the held-back items, and the posts that did not go out (below).
+5. The team Mattermost gets at most two notices, with PR numbers, reasons and commands, no note text: the held-back items, and the posts that did not go out (below). A run that cannot resolve its range sends one notice instead (below).
 6. The job summary also lists every released PR without a note under «Without a public note»: its number and the reason from its `none — <reason>`, or that it gave none.
 
 A PR that changes what a storefront user sees or receives needs the note or `none — <why users will not notice this or need not be told>`; the `product-note` guard (`tools/lint/product-note-lint.ts`) refuses a missing section, a bare `none` and an empty reason there. For the composer, the digest and the merge gate `none — <reason>` is no note.
@@ -87,7 +87,7 @@ When the change also has a side for the staff (a new tab, button or setting in t
 | `TEAM_BOT_TOKEN`         | repository secret   | The team bot (`tools/team-chat/README.md`); an admin of the public channel. |
 | `PUBLIC_CHANNEL_ID`      | repository secret   | Bot API id of the public channel (`-100…`).                                 |
 | `TEAM_CHAT_ID`           | repository secret   | Bot API id of the team chat; the forward target.                            |
-| `MATTERMOST_WEBHOOK_URL` | repository secret   | Both notices (the release digest's webhook). Unset → summary only.          |
+| `MATTERMOST_WEBHOOK_URL` | repository secret   | The notices (the release digest's webhook). Unset → summary only.           |
 
 The workflow's `GITHUB_TOKEN` (read-only) serves `gh`.
 
@@ -124,13 +124,19 @@ The Mattermost notice names each PR and gives the command for that PR alone. The
 | «опубликован частично» | The named messages are there.       | Delete them from the channel and their copies from the team chat (photos may be there too if the notice says so), run the command. |
 | «опубликован в канале» | The post is there, the copy may not | Forward it by hand if the team chat has no copy; do not re-post.                                                                   |
 
+## When the range is unknown
+
+If the production Deployments cannot be read after the retries, or a commit of the range is not in the local history, nothing is sent: a guessed range would publish a post twice or lose it. The notice «ничего не отправлено» gives the reason and the command that posts this release later (`gh workflow run release-public-post.yml -f sha=<sha>`); a later release does not change its range. After an unread break-glass check it asks to make sure first that the release is live and not yet announced, because a run by hand skips that check.
+
+The Actions log names the message ids of each post and of its copies in the team chat, so a wrong post can be found and deleted in both.
+
 ## Local run
 
 ```sh
 node tools/public-notes/release-post.mjs --sha <sha> --dry-run
 ```
 
-It needs `gh` auth, the release tags fetched (`git fetch --tags`) and the SHA in the local history. A dry run needs no Telegram configuration.
+It needs `gh` auth and the full local history with the SHA in it (a shallow clone gives a wrong range). A dry run needs no Telegram configuration.
 
 ## Annotated shots: `pnpm public-shot`
 

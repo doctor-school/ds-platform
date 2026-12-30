@@ -10,9 +10,9 @@ name: Release digest → Mattermost
 # Mirrors product-note-mattermost.yml (the per-PR delivery): the secret is injected
 # via `env:` (never interpolated into a shell `run:`), and the resolver skips green
 # when the webhook is unset. The prev/new SHA range is resolved by
-# tools/ci/post-release-digest.mjs, which anchors prev-sha on the previous RELEASE
-# TAG (#975) and delegates the render+POST to tools/deploy/release-notes.mjs — the
-# ONE digest seam (#847).
+# tools/ci/post-release-digest.mjs, which starts from the SHA production ran before
+# this release (the production Deployments, #5266) and delegates the render+POST to
+# tools/deploy/release-notes.mjs — the ONE digest seam (#847).
 #
 # `workflow_call` (#3158): the release workflow `deploy-prod.yml` — the normal
 # production release — calls it after a successful release with the released `sha`
@@ -45,7 +45,7 @@ on:
         required: false
         type: string
 
-# `gh api …/deployments` (read) + the checked-out tree for `git tag --merged` /
+# `gh api …/deployments` and their statuses (read) + the checked-out history for
 # `git cherry <prev> <new>`; `pull-requests: read` for release-notes.mjs' per-range
 # `gh pr view <N>` (the Issue-#10 auth pattern).
 permissions:
@@ -74,8 +74,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # release-notes.mjs runs `git cherry -v <prevSha> <newSha>` over the range and
-          # post-release-digest.mjs runs `git tag --merged` / `git rev-list`, so the
-          # full history + tags must be present (a shallow clone fails the range).
+          # post-release-digest.mjs looks both commits up, so the full history must be
+          # present (a shallow clone fails the range).
           fetch-depth: 0
           filter: blob:limit=16k
           sparse-checkout: .github/actions/

@@ -61,9 +61,9 @@ on:
         type: boolean
         default: false
 
-# `git tag` / `git cherry` over the checkout; `gh pr view` + the reviews API for the
-# composer check; the contents API for the shots; the Deployments API for the
-# break-glass check.
+# `git cherry` over the checkout; `gh pr view` + the reviews API for the composer
+# check; the contents API for the shots; the Deployments API for the start of the
+# range and the break-glass check.
 permissions:
   contents: read
   deployments: read
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         continue-on-error: true
         with:
-          # The range needs the full history and the release tags.
+          # The range needs the full history.
           fetch-depth: 0
           persist-credentials: false
           filter: blob:limit=16k

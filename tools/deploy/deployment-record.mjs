@@ -77,6 +77,25 @@ export function deploymentEverSucceeded(statuses) {
 }
 
 /**
+ * The kind of a Deployment as GitHub returns it, from its payload: `rollback`,
+ * `redeploy`, or `release` for a record without a kind.
+ *
+ * @param {{payload?: object | string | null}} deployment
+ * @returns {string}
+ */
+export function deploymentKind({ payload }) {
+  let parsed = payload;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      parsed = null;
+    }
+  }
+  return parsed?.kind ?? "release";
+}
+
+/**
  * Assemble the two `gh api` request bodies for recording a deploy — PURE, no I/O.
  *
  * The `deployment` body creates the GitHub Deployment (recorded intent); its

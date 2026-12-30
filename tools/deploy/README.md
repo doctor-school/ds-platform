@@ -592,8 +592,8 @@ fetch, 30s ssh) — the probe itself can never hang; exit 0 for every verdict
 The **previous prod SHA** the Deployment-record digest ranges from is read from the
 running `ds-api-prod-api-1` container's image tag (`ds-api:<sha>`) **before** the
 pull/up swap — the deploy record is the running image itself, no separate state
-file. (The CI digest resolves its own prev-sha from the previous `release-*` tag —
-see "Release digest → Mattermost" below, #975.)
+file. (The CI digest resolves its own prev-sha from the production Deployments —
+see "Release digest → Mattermost" below, #5266.)
 
 The **deployed SHA is queryable over HTTP**: `GET /v1/health` → `{"version":…}`
 (from the api's `DEPLOY_SHA` env). `--rollback` `up -d`s a prior image tag with
@@ -1432,17 +1432,30 @@ workflow also carries a manual **`workflow_dispatch`** trigger (optional `sha`
 input; empty → the current prod deployed SHA, else HEAD) to re-fire a missed
 digest. `--dry-run` renders offline for a local sanity check (no webhook needed).
 
-**prev-sha is anchored on the previous RELEASE TAG (#975).** `post-release-digest.mjs`
-resolves `prev-sha` to the commit of the latest `release-*` tag that is a **strict
-ancestor** of `new-sha` (a tag AT `new-sha` is excluded), ordered by the tag's
-`release-YYYY.MM.DD-<n>` date + same-day ordinal (`git tag --list 'release-*'
---merged <new-sha>`). With **no prior release tag**, the baseline is the repo-root
-first commit (`git rev-list --max-parents=0`) so the range is the full history —
-matching the GitHub Release's `--generate-notes`. This is the fix for the inaugural
-empty digest: anchoring on the previous _Deployment_ instead made the first
-release's range tooling-only (the prior deploy already carried all the product
-work), so the digest wrongly said "no user-facing changes" while the Release notes
-listed the full history. The digest a release announces must describe that release.
+**prev-sha is what production ran before this release (#5266).**
+`resolveReleaseRange` in `post-release-digest.mjs`, the one resolver of the digest and
+the public posts, reads the `production` Deployments and nothing else:
+
+- The start is the newest Deployment older than this release's own record that ever
+  reached `success`, of any kind (release, rollback, redeploy), with another SHA. A
+  success that GitHub later turned `inactive` counts; a record that only holds
+  `failure` or `error` does not.
+- The own record is the newest release record of `new-sha` that ever succeeded, so a
+  re-run by hand for an older release gives the range that release had.
+- `new-sha` without such a record (a dry run before the release) starts from the
+  newest Deployment that ever succeeded. With no earlier success the start is the
+  repo-root first commit.
+- After a rollback the next release starts from the SHA production was rolled back
+  to, so the digest names the rolled-back changes again: they do ship again.
+- Tags are never used: a release whose tag GitHub refused would be announced twice.
+  #975 had moved the start to the tags because the first digest was empty (an earlier
+  deployment had shipped the product work without a digest); that no longer applies,
+  since every release records a Deployment and posts a digest.
+- When the Deployments cannot be read after the retries, or a commit of the range is
+  not in the local history, nothing is posted. The digest job prints a warning with
+  the command for later: `gh workflow run release-digest.yml -f sha=<sha>`. A commit
+  that no branch holds, such as a deleted hotfix branch, is fetched by the workflow's
+  partial clone on demand; in a full local clone run `git fetch origin <sha>` first.
 
 The message lists the `## Product note (RU)` section of every PR in the
 `<prev-sha>..<new-sha>` range that carries a **REAL** note, carrying the same
@@ -1524,7 +1537,7 @@ so a `gh`/webhook hiccup prints a warning and the deploy exit code stays 0.
 | --------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **GitHub Deployment** | end of a release: `release-runner.mjs record` in `deploy-prod.yml`, or break-glass `deploy:prod` (#942) | `deployment-record.mjs` posts a `Deployment(production, sha)` + its status carrying the release-notes digest (and, on the Actions path, the owner quote); `log_url` = `/v1/health`.                                                                                                                                                                                                                                                                                                                                                                              |
 | **Git tag + Release** | release success, before the Deployment record (#996/§10.5)                                              | The release is the release **initiator** (Option A): it cuts `release-YYYY.MM.DD-n` + a GitHub Release with auto-generated notes (since the base release) at the **deployed SHA** via `cut-release.mjs` → `cutDeployRelease`, through `gh api -i` (`releases/generate-notes`, then `releases`). Skipped quietly on a redeploy of an already-released SHA (non-empty-range guard). The `Version Packages` merge no longer cuts a repo-level release — it maintains per-package version + `CHANGELOG.md` only. A **failed cut** (below) does not fail the release. |
-| **Mattermost digest** | `deploy-prod.yml` `digest` job; break-glass: CI `deployment_status: success` (#868/#968)                | `release-digest.yml`, called by `deploy-prod.yml` (`workflow_call`) on a newly recorded success, or fired by the break-glass Deployment's `success` status (or a manual `workflow_dispatch`); `tools/ci/post-release-digest.mjs` anchors `<prev>` on the previous `release-*` tag (repo-root baseline if none, #975) and posts via `release-notes.mjs`. Webhook = `secrets.MATTERMOST_WEBHOOK_URL` (CI only).                                                                                                                                                    |
+| **Mattermost digest** | `deploy-prod.yml` `digest` job; break-glass: CI `deployment_status: success` (#868/#968)                | `release-digest.yml`, called by `deploy-prod.yml` (`workflow_call`) on a newly recorded success, or fired by the break-glass Deployment's `success` status (or a manual `workflow_dispatch`); `tools/ci/post-release-digest.mjs` starts `<prev>` at what production ran before the release, read from the Deployments (repo-root baseline if none, #5266) and posts via `release-notes.mjs`. Webhook = `secrets.MATTERMOST_WEBHOOK_URL` (CI only).                                                                                                               |
 
 **Release not cut (#3656).** When the cut itself fails — GitHub refuses the
 `releases/generate-notes` or `releases` call, `git tag -l` fails, or an

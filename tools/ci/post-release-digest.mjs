@@ -1,21 +1,15 @@
 #!/usr/bin/env node
 // tools/ci/post-release-digest.mjs — fire the aggregated PROD release digest from
-// CI on a successful production Deployment (Issue #968), anchored on the previous
-// RELEASE TAG (Issue #975).
+// CI on a successful production Deployment (Issue #968), and resolve the range of a
+// release for the digest and the public posts (Issue #5266).
 //
 // Why this exists: the aggregated digest (#868) is a DEPLOY event. `deploy:prod`
 // ships from the operator's workstation over SSH, not from CI, where
-// `secrets.MATTERMOST_WEBHOOK_URL` does not exist, so the digest had NEVER fired
-// (the #950 `.env.local` fallback was a crutch, now retired). But `deploy:prod`
-// records a GitHub Deployment + `success` status (#942/#954), and THAT event fires
-// a CI workflow (`.github/workflows/release-digest.yml`) where the secret already
-// lives. This script is that workflow's thin resolver: it turns the
-// `deployment_status` (or a manual `workflow_dispatch`) into the
-// `<prev-sha>..<new-sha>` range and delegates the render+POST to
-// `tools/deploy/release-notes.mjs` — the ONE digest seam (#847), never duplicated.
-// This script resolves only the ANCHORS; `release-notes.mjs` then narrows the range
-// by PATCH ID (`git cherry -v`, #2241), so commits a `--ref` hotfix already shipped
-// and `main` merely replays as cherry-picks are not announced a second time.
+// `secrets.MATTERMOST_WEBHOOK_URL` does not exist. But every release records a
+// GitHub Deployment + status (#942/#954), and `.github/workflows/release-digest.yml`
+// runs where the secret lives. This script is that workflow's thin resolver: it turns
+// the released SHA into the `<prev-sha>..<new-sha>` range and delegates the
+// render+POST to `tools/deploy/release-notes.mjs` — the ONE digest seam (#847).
 //
 // Inputs (from the workflow `env:`, sourced from the event payload / dispatch):
 //   - STATE        `github.event.deployment_status.state`   (guard: only `success`)
@@ -24,37 +18,40 @@
 //   - DELIVERY_ENV `prod` (mandatory footer marker, passed straight through)
 //   - MATTERMOST_WEBHOOK_URL / GH_TOKEN / GH_REPO           (release-notes.mjs + gh)
 //
-// The prev-sha is the commit of the LATEST `release-*` tag by
-// `release-YYYY.MM.DD-<n>` date + same-day ordinal (`parseReleaseTag`, reused from
-// cut-release.mjs), REGARDLESS OF ANCESTRY (a tag AT `new-sha` is still excluded).
-// Ancestry is deliberately not required: a `deploy:prod --ref <sha>` hotfix release
-// is tagged on a SIDE BRANCH, so its tag is never an ancestor of `main`, and the
-// old `git tag --merged <new-sha>` filter silently skipped every hotfix release and
-// anchored on the last plain main release instead — which is exactly how the
-// 2026-09-16 digest repeated nine already-live notes (#2241). A non-ancestor anchor
-// is safe because `release-notes.mjs` ranges by PATCH ID (`git cherry`), which
-// handles divergent histories and de-duplicates whatever the hotfix already shipped.
-// A tag that is a DESCENDANT of `new-sha` is still dropped (a rollback or a
-// dispatch backfill of an older release must not anchor on a FUTURE release).
-// This makes the digest describe exactly the RELEASE it announces
-// — the same range the GitHub Release notes (auto-generated "since the previous
-// release") cover. When NO prior release tag exists, the baseline is the repo-root
-// first commit (`git rev-list --max-parents=0`), so the range is the full history —
-// matching `--generate-notes` on the inaugural Release (the #975 empty-digest bug:
-// anchoring on the previous DEPLOYMENT instead made the inaugural range tooling-only
-// because the prior deploy already carried all the product work).
+// The prev-sha is what production ran before this release (`previousProductionSha`),
+// read from the production Deployments and from nothing else. A `release-*` tag is
+// no substitute: a release whose tag GitHub refused would be announced twice, and
+// the posts of a rolled-back release would be lost (#5266). #975 had moved the start
+// from the Deployments to the tags because the first digest was empty (the deployment
+// before it had shipped the product work without a digest); that was a one-time start
+// condition, since every release now writes a Deployment and posts a digest.
+// The start may sit on a side branch (a `--ref` hotfix): `release-notes.mjs` ranges
+// by PATCH ID (`git cherry`, #2241), so what the hotfix shipped is not repeated.
 //
-// NON-FATAL by contract: a release digest must never fail the workflow. Every
-// error path logs a warning and exits 0 — the pure resolver below is unit-tested,
-// so a real regression is caught by the spec, not by a red CI notification job.
+// NON-FATAL by contract: a release digest must never fail the workflow. When the
+// range cannot be resolved nothing is posted, and a warning names the command that
+// posts this digest later; every path exits 0.
 
 import { spawn, spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { parseReleaseTag } from "../release/cut-release.mjs";
+import {
+  deploymentEverSucceeded,
+  deploymentKind,
+} from "../deploy/deployment-record.mjs";
+import { isMain } from "../deploy/lib/is-main.mjs";
+import { withRetry } from "../team-chat/clients.mjs";
 
 const HEX_RE = /^[0-9a-f]{7,40}$/i;
+const SHORT = 12;
+const PAGE = 100;
+
+/** Reads of the Deployments: four attempts, 2 + 4 + 8 seconds apart. */
+export const DEPLOYMENT_READ_RETRY = Object.freeze({
+  attempts: 4,
+  baseMs: 2000,
+  retryable: () => true,
+});
 
 /**
  * The deployment_status guard, in JS (mirrors the workflow `if:`). Only a
@@ -69,137 +66,149 @@ export function shouldPost({ state, environment } = {}) {
   return state === "success" && environment === "production";
 }
 
-/**
- * Resolve the previous-release prev-sha from the candidate `release-*` tags and an
- * injected repo-root sha. PURE — no I/O (the git gathering lives in
- * `fetchPrevShaInputs`, the same pure/seam split the old deployment-list resolver
- * used, and `nextReleaseTag` in cut-release.mjs).
- *
- * The winner is the release tag with the latest `release-YYYY.MM.DD-<n>` date, then
- * the highest same-day ordinal, WITHOUT any ancestry requirement (#2241 — hotfix
- * releases are tagged on side branches, so requiring ancestry skipped them). A tag
- * AT `newSha` is excluded (its sha equals `newSha`), so re-running the digest for an
- * already-tagged release still ranges from the PRIOR release. With no qualifying
- * tag, the repo-root sha is the baseline (full-history range); with neither
- * (git unavailable), `null` → release-notes.mjs green-skips the `none` range.
- *
- * @param {Array<{ tag?: string, sha?: string }>} candidateTags
- * @param {string}                                newSha
- * @param {string|null}                           repoRootSha
- * @returns {string|null}
- */
-export function resolvePrevSha(candidateTags, newSha, repoRootSha = null) {
-  const candidates = Array.isArray(candidateTags) ? candidateTags : [];
-  let best = null; // { date, ordinal, sha }
-  for (const c of candidates) {
-    if (!c || typeof c !== "object") continue;
-    const { tag, sha } = c;
-    if (typeof sha !== "string" || !sha) continue;
-    // A tag AT the deployed sha describes THIS release, not the previous one.
-    if (sha === newSha) continue;
-    const parsed = parseReleaseTag(tag);
-    if (!parsed) continue;
-    if (
-      best === null ||
-      parsed.date > best.date ||
-      (parsed.date === best.date && parsed.ordinal > best.ordinal)
-    ) {
-      best = { date: parsed.date, ordinal: parsed.ordinal, sha };
-    }
+/** `gh api <path>` as JSON; throws with GitHub's one-line reason. */
+function ghApi(path) {
+  const r = spawnSync("gh", ["api", path], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 60_000,
+  });
+  if (r.error || r.status !== 0)
+    throw new Error(
+      r.error?.message ||
+        (r.stderr ?? "").trim().split(/\r?\n/)[0] ||
+        `gh api exited ${r.status}`,
+    );
+  return JSON.parse(r.stdout);
+}
+
+/** The production Deployments, newest first, a page read only when it is needed. */
+async function* productionDeployments(api) {
+  for (let page = 1; ; page += 1) {
+    const items = await api(
+      `repos/{owner}/{repo}/deployments?environment=production&per_page=${PAGE}&page=${page}`,
+    );
+    yield* items;
+    if (items.length < PAGE) return;
   }
-  if (best) return best.sha;
-  return typeof repoRootSha === "string" && repoRootSha ? repoRootSha : null;
 }
 
 /**
- * Build the argv for `release-notes.mjs` from a resolved range. A null/absent
- * prevSha becomes the literal `none` (release-notes.mjs green-skips a range with no
- * baseline). PURE.
+ * The SHA production ran before the release of `newSha` (a full SHA): the newest
+ * production Deployment older than this release's own record that ever succeeded, of
+ * any kind (release, rollback, redeploy), with another SHA. The own record is the
+ * newest `release` record of `newSha` that ever succeeded: a later rollback or
+ * redeploy to the same SHA is not it. Later records may exist already: the public
+ * post runs after the bake, and a digest may be re-run by hand.
  *
- * @param {string|null} prevSha
- * @param {string}      newSha
+ * Without an own record (a dry run before the release) it is the newest Deployment
+ * that ever succeeded. Null when no earlier Deployment ever succeeded.
+ *
+ * @param {{ newSha: string, api: (path: string) => any }} args
+ * @returns {Promise<string|null>}
+ */
+export async function previousProductionSha({ newSha, api }) {
+  const succeeded = async (d) =>
+    deploymentEverSucceeded(
+      await api(
+        `repos/{owner}/{repo}/deployments/${d.id}/statuses?per_page=100`,
+      ),
+    );
+  let ownFound = false;
+  let newest = null;
+  for await (const d of productionDeployments(api)) {
+    const same = d.sha === newSha;
+    if (ownFound) {
+      if (!same && (await succeeded(d))) return d.sha;
+      continue;
+    }
+    const maybeOwn = same && deploymentKind(d) === "release";
+    if (!maybeOwn && newest !== null) continue;
+    if (!(await succeeded(d))) continue;
+    if (maybeOwn) ownFound = true;
+    else newest = d.sha;
+  }
+  return ownFound ? null : newest;
+}
+
+/** The full SHA of a commit of the local history; throws when it is not there. */
+function commitInHistory(sha, cwd) {
+  const r = spawnSync(
+    "git",
+    ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`],
+    { encoding: "utf8", cwd },
+  );
+  const full = (r.stdout ?? "").trim();
+  if (r.status !== 0 || !full)
+    throw new Error(
+      `the commit ${sha.slice(0, SHORT)} is not in the local history`,
+    );
+  return full;
+}
+
+/** The first commit of the history: the start when nothing was released before. */
+function repositoryRoot(newSha, cwd) {
+  const r = spawnSync("git", ["rev-list", "--max-parents=0", newSha], {
+    encoding: "utf8",
+    cwd,
+  });
+  // Several roots are possible (grafted histories); the last line is the earliest.
+  const root = (r.stdout ?? "").trim().split(/\r?\n/).at(-1);
+  if (r.status !== 0 || !root)
+    throw new Error("the repository root could not be read");
+  return root;
+}
+
+/**
+ * The range of the release of `sha`, for the Mattermost digest and the public posts
+ * alike: `prevSha` is what production ran before it, or the repository root when
+ * nothing was released before. Both SHAs are full and in the local history, as
+ * `git cherry` needs them. Throws when the Deployments cannot be read after the
+ * retries or a commit is missing: the caller then sends nothing and reports it.
+ *
+ * @returns {Promise<{ prevSha: string, newSha: string }>}
+ */
+export async function resolveReleaseRange({
+  sha,
+  cwd = process.cwd(),
+  api = ghApi,
+  sleep,
+}) {
+  const newSha = commitInHistory(sha, cwd);
+  let prevSha;
+  try {
+    prevSha = await previousProductionSha({
+      newSha,
+      api: (path) =>
+        withRetry(async () => api(path), { ...DEPLOYMENT_READ_RETRY, sleep }),
+    });
+  } catch (err) {
+    throw new Error(
+      `the production Deployments could not be read: ${err?.message ?? err}`,
+      { cause: err },
+    );
+  }
+  return {
+    prevSha: prevSha
+      ? commitInHistory(prevSha, cwd)
+      : repositoryRoot(newSha, cwd),
+    newSha,
+  };
+}
+
+/**
+ * Build the argv for `release-notes.mjs` from a resolved range. PURE.
+ *
+ * @param {string} prevSha
+ * @param {string} newSha
  * @returns {string[]}
  */
 export function buildReleaseNotesArgs(prevSha, newSha) {
-  return ["--prev-sha", prevSha || "none", "--new-sha", newSha];
+  return ["--prev-sha", prevSha, "--new-sha", newSha];
 }
 
 function log(msg) {
   process.stdout.write(`[release-digest] ${msg}\n`);
-}
-
-/**
- * Gather the pure resolver's inputs from git: EVERY `release-*` tag (each peeled to
- * its commit sha), plus the repo-root first commit for the no-prior-tag baseline.
- * Returns `{ candidateTags, repoRootSha }` or throws (caught by the non-fatal main).
- * I/O seam. The list is deliberately NOT filtered by `--merged <newSha>`: a
- * `--ref` hotfix release is tagged on a side branch and is therefore not an
- * ancestor of the deployed main sha, so `--merged` dropped exactly the releases the
- * digest must anchor on (#2241). Ordering, not reachability, picks the winner in
- * `resolvePrevSha`, and the patch-id range in release-notes.mjs tolerates the
- * divergence. What IS still filtered out here is a tag that is a descendant of
- * `newSha` (`git merge-base --is-ancestor <newSha> <tagSha>`): on a rollback or a
- * `workflow_dispatch` backfill of an older release a FUTURE release tag would
- * otherwise win and reverse the range.
- */
-export function fetchPrevShaInputs(cwd, newSha) {
-  const tagList = spawnSync("git", ["tag", "--list", "release-*"], {
-    encoding: "utf8",
-    cwd,
-  });
-  if (tagList.status !== 0) {
-    throw new Error(
-      `git tag --list exited ${tagList.status}: ${(tagList.stderr || "")
-        .trim()
-        .slice(0, 200)}`,
-    );
-  }
-  const tags = (tagList.stdout || "")
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const candidateTags = [];
-  for (const tag of tags) {
-    // Peel to the commit sha (dereferences an annotated tag object).
-    const r = spawnSync("git", ["rev-list", "-n", "1", tag], {
-      encoding: "utf8",
-      cwd,
-    });
-    if (r.status !== 0) continue;
-    const sha = (r.stdout || "").trim();
-    if (!sha) continue;
-    // Drop a tag that is a DESCENDANT of the deployed sha. Dropping `--merged`
-    // makes side-branch hotfix tags eligible, but it also makes a tag from the
-    // FUTURE of `newSha` eligible - which happens on a rollback
-    // (`deploy:prod --ref <older sha>`) or a `workflow_dispatch` backfill of an
-    // older release. Such an anchor reverses the range and the digest would
-    // announce an empty/bogus release. A tag AT `newSha` is not caught here
-    // (`--is-ancestor` is reflexive) - `resolvePrevSha` still excludes it by sha.
-    const desc = spawnSync(
-      "git",
-      ["merge-base", "--is-ancestor", newSha, sha],
-      { encoding: "utf8", cwd },
-    );
-    if (desc.status === 0 && sha !== newSha) continue;
-    candidateTags.push({ tag, sha });
-  }
-
-  let repoRootSha = null;
-  const root = spawnSync("git", ["rev-list", "--max-parents=0", newSha], {
-    encoding: "utf8",
-    cwd,
-  });
-  if (root.status === 0) {
-    const roots = (root.stdout || "")
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    // Multiple roots are possible (grafted histories); the last line is the
-    // earliest root — the widest full-history baseline.
-    repoRootSha = roots.length ? roots[roots.length - 1] : null;
-  }
-
-  return { candidateTags, repoRootSha };
 }
 
 /** Spawn release-notes.mjs (the ONE render+POST seam) with the resolved range and
@@ -220,6 +229,37 @@ function postDigest(args) {
     });
     child.on("close", (code) => resolve(code ?? 1));
   });
+}
+
+/**
+ * Post the digest of the release of `newSha`. Without a range nothing is posted: a
+ * guessed start would announce changes twice or lose them.
+ */
+export async function runDigest({
+  newSha,
+  resolveRange = resolveReleaseRange,
+  post = postDigest,
+  write = (line) => process.stdout.write(`${line}\n`),
+}) {
+  let range;
+  try {
+    range = await resolveRange({ sha: newSha });
+  } catch (err) {
+    write(
+      `::warning::release digest of ${newSha.slice(0, SHORT)} not posted: ${err?.message ?? err}. Post it later: gh workflow run release-digest.yml -f sha=${newSha}`,
+    );
+    return;
+  }
+  write(
+    `[release-digest] posting the aggregated release digest for ${range.prevSha.slice(0, SHORT)}..${range.newSha.slice(0, SHORT)} …`,
+  );
+  const code = await post(buildReleaseNotesArgs(range.prevSha, range.newSha));
+  if (code !== 0) {
+    // Non-fatal: a digest post must never fail the workflow (#968).
+    write(
+      `[release-digest] ⚠ release-notes.mjs exited ${code} — the digest did not post, but this notification job stays green.`,
+    );
+  }
 }
 
 async function main() {
@@ -248,38 +288,12 @@ async function main() {
     return;
   }
 
-  const cwd = process.cwd();
-  // Defaults to null (`none` range) when the prior release can't be resolved —
-  // release-notes.mjs green-skips a `none` prev rather than failing.
-  let prevSha = null;
-  try {
-    const { candidateTags, repoRootSha } = fetchPrevShaInputs(cwd, newSha);
-    prevSha = resolvePrevSha(candidateTags, newSha, repoRootSha);
-  } catch (e) {
-    log(
-      `⚠ could not resolve the previous release tag (${e.message}) — treating as no baseline (green).`,
-    );
-  }
-
-  const args = buildReleaseNotesArgs(prevSha, newSha);
-  log(
-    `posting the aggregated release digest for ${
-      prevSha ? `${prevSha.slice(0, 12)}..` : "(no baseline) "
-    }${newSha.slice(0, 12)} …`,
-  );
-  const code = await postDigest(args);
-  if (code !== 0) {
-    // Non-fatal: a digest post must never fail the workflow (#968).
-    log(
-      `⚠ release-notes.mjs exited ${code} — the digest did not post, but this notification job stays green.`,
-    );
-  }
+  await runDigest({ newSha });
 }
 
 // Run only as the entry point — keep the pure seams importable without any I/O,
 // the same guard release-notes.mjs / deployment-record.mjs use.
-const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   // NON-FATAL: catch everything and exit 0 — a notification job must never turn a
   // successful deploy's post-event red.
   main()

@@ -1,10 +1,9 @@
-// tools/ci/post-release-digest.test.mjs — tests for the PROD release-digest ANCHOR
-// resolver (Issue #2241: the digest anchored on the last release tag that was an
-// ancestor of the deployed sha, which skipped every `--ref` hotfix release and made
-// the 2026-09-16 post repeat nine already-live notes). `node --test`
+// tools/ci/post-release-digest.test.mjs — tests for the release range of the digest
+// and the public posts (Issue #5266: the range starts from the SHA production ran
+// before the release, read from the production Deployments). `node --test`
 // (pnpm test:tools).
 //
-// There is NO feature-spec behind these ids: #2241 is an engineering-task
+// There is NO feature-spec behind these ids: #5266 is an engineering-task
 // (AGENTS.md §3.8), so the `EARS-N` titles follow the tools/** house convention
 // (ADR-0006 §4 numbering style) and reference no spec clause.
 
@@ -15,11 +14,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { releasedPrNumbers } from "../deploy/release-notes.mjs";
 import {
-  fetchPrevShaInputs,
-  resolvePrevSha,
-  shouldPost,
   buildReleaseNotesArgs,
+  previousProductionSha,
+  resolveReleaseRange,
+  runDigest,
+  shouldPost,
 } from "./post-release-digest.mjs";
 
 // Every git call is isolated from the developer's global config: a global
@@ -45,131 +46,282 @@ function git(cwd, ...args) {
   return (r.stdout || "").trim();
 }
 
-test("EARS-1: the latest release tag wins even when it is a non-ancestor hotfix tag", () => {
-  // release-2026.09.09-3 is on main (ancestor of the deployed sha);
-  // release-2026.09.15-1 is a `--ref` hotfix release tagged on a side branch.
-  const candidates = [
-    { tag: "release-2026.09.09-3", sha: "c946a94357fb" },
-    { tag: "release-2026.09.15-1", sha: "96c2a41a0000" },
-  ];
-  assert.equal(
-    resolvePrevSha(candidates, "1db3741e1286", "r00t"),
-    "96c2a41a0000",
-  );
+const LIVE = ["success"];
+const SUPERSEDED = ["inactive", "success"];
+
+/** Records newest first: `[sha, kind, statuses newest first]`. */
+const recordsOf = (rows) =>
+  rows.map(([sha, kind, states], i) => ({
+    id: 1000 - i,
+    sha,
+    payload: kind === "release" ? { releaseTag: null } : { kind },
+    states,
+  }));
+
+/** The Deployments API over `records`; `calls` lists the paths asked for. */
+function fakeApi(records) {
+  const calls = [];
+  const api = (apiPath) => {
+    calls.push(apiPath);
+    const one = /\/deployments\/(\d+)\/statuses\?/.exec(apiPath);
+    if (one)
+      return records
+        .find((r) => r.id === Number(one[1]))
+        .states.map((state) => ({ state }));
+    assert.match(apiPath, /\/deployments\?environment=production&/);
+    const page = Number(/[?&]page=(\d+)/.exec(apiPath)[1]);
+    return records
+      .slice((page - 1) * 100, page * 100)
+      .map(({ id, sha, payload }) => ({ id, sha, payload }));
+  };
+  return { api, calls };
+}
+
+const anchor = (rows, newSha) =>
+  previousProductionSha({ newSha, api: fakeApi(recordsOf(rows)).api });
+
+// The production records of 2026-12-30, newest first; 2eba4974e has no tag.
+const DAY = [
+  ["5edb1b37e", "rollback", LIVE],
+  ["980241fd9", "release", SUPERSEDED],
+  ["5edb1b37e", "release", SUPERSEDED],
+  ["2eba4974e", "release", SUPERSEDED],
+  ["974546f8f", "release", SUPERSEDED],
+  ["543e7a74e", "release", SUPERSEDED],
+];
+
+test("EARS-1: the records of 2026-12-30 give every release the SHA production ran before it", async () => {
+  assert.equal(await anchor(DAY, "2eba4974e"), "974546f8f");
+  assert.equal(await anchor(DAY, "5edb1b37e"), "2eba4974e");
+  assert.equal(await anchor(DAY, "980241fd9"), "5edb1b37e");
 });
 
-test("EARS-1.1: same-day ordinal breaks the tie, order of input is irrelevant", () => {
-  const candidates = [
-    { tag: "release-2026.09.15-2", sha: "bbb" },
-    { tag: "release-2026.09.15-1", sha: "aaa" },
-  ];
-  assert.equal(resolvePrevSha(candidates, "new", null), "bbb");
+test("EARS-1.1: the release after the rollback starts from the SHA rolled back to", async () => {
+  const next = [["aaaaaaaaa", "release", LIVE], ...DAY];
+  assert.equal(await anchor(next, "aaaaaaaaa"), "5edb1b37e");
 });
 
-test("EARS-2: a tag AT the deployed sha is excluded; the prior release anchors", () => {
-  const candidates = [
-    { tag: "release-2026.09.16-1", sha: "1db3741e1286" },
-    { tag: "release-2026.09.15-1", sha: "96c2a41a0000" },
-  ];
-  assert.equal(
-    resolvePrevSha(candidates, "1db3741e1286", "r00t"),
-    "96c2a41a0000",
-  );
+test("EARS-1.2: a re-run gives the same start while the release is the newest record and after later ones", async () => {
+  assert.equal(await anchor(DAY.slice(2), "5edb1b37e"), "2eba4974e");
+  assert.equal(await anchor(DAY, "5edb1b37e"), "2eba4974e");
 });
 
-test("EARS-2.1: with no qualifying tag the repo-root sha is the baseline, else null", () => {
-  assert.equal(resolvePrevSha([], "new", "r00t"), "r00t");
-  assert.equal(resolvePrevSha([{ tag: "v1", sha: "x" }], "new", null), null);
-  assert.deepEqual(buildReleaseNotesArgs(null, "new"), [
-    "--prev-sha",
-    "none",
-    "--new-sha",
-    "new",
+test("EARS-2: a record that never succeeded is no start; a success turned inactive is", async () => {
+  const rows = [
+    ["new", "release", LIVE],
+    ["failed", "release", ["failure"]],
+    ["unknown", "release", ["error"]],
+    ["pending", "release", []],
+    ["was-live", "release", SUPERSEDED],
+  ];
+  assert.equal(await anchor(rows, "new"), "was-live");
+});
+
+test("EARS-2.1: a redeploy counts as what production ran", async () => {
+  const rows = [
+    ["new", "release", LIVE],
+    ["live", "redeploy", SUPERSEDED],
+    ["live", "release", SUPERSEDED],
+    ["older", "release", SUPERSEDED],
+  ];
+  assert.equal(await anchor(rows, "new"), "live");
+});
+
+test("EARS-2.2: earlier records of the same SHA are passed over", async () => {
+  const rows = [
+    ["new", "release", LIVE],
+    ["new", "redeploy", SUPERSEDED],
+    ["new", "release", ["failure"]],
+    ["live", "release", SUPERSEDED],
+  ];
+  assert.equal(await anchor(rows, "new"), "live");
+});
+
+test("EARS-2.3: a SHA released again after its rollback starts from the rollback's SHA", async () => {
+  const rows = [
+    ["new", "release", LIVE],
+    ["base", "rollback", SUPERSEDED],
+    ["new", "release", SUPERSEDED],
+    ["base", "release", SUPERSEDED],
+  ];
+  assert.equal(await anchor(rows, "new"), "base");
+});
+
+test("EARS-3: a SHA without a successful release record starts from the newest success", async () => {
+  assert.equal(await anchor(DAY, "candidate"), "5edb1b37e");
+  const failed = [["candidate", "release", ["failure"]], ...DAY];
+  assert.equal(await anchor(failed, "candidate"), "5edb1b37e");
+});
+
+test("EARS-3.1: no earlier success → null", async () => {
+  assert.equal(await anchor([["new", "release", LIVE]], "new"), null);
+  assert.equal(await anchor([], "new"), null);
+});
+
+test("EARS-4: statuses are read newest first and only as far as the first match", async () => {
+  const older = Array.from({ length: 250 }, (_, i) => [
+    `old${i}`,
+    "release",
+    SUPERSEDED,
   ]);
+  const { api, calls } = fakeApi(
+    recordsOf([["new", "release", LIVE], ...older]),
+  );
+  assert.equal(await previousProductionSha({ newSha: "new", api }), "old0");
+  assert.equal(calls.length, 3, calls.join("\n"));
 });
 
-test("EARS-3: fetchPrevShaInputs lists a release tag that lives on a side branch", () => {
+test("EARS-4.1: a release beyond the first page of records is still found", async () => {
+  const newer = Array.from({ length: 150 }, (_, i) => [
+    `newer${i}`,
+    "release",
+    SUPERSEDED,
+  ]);
+  const rows = [
+    ...newer,
+    ["new", "release", SUPERSEDED],
+    ["live", "release", SUPERSEDED],
+  ];
+  assert.equal(await anchor(rows, "new"), "live");
+});
+
+/** A temporary repository: `commit(file, subject)` commits and returns the SHA. */
+function withRepo(run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ds-reldigest-"));
-  try {
-    git(dir, "init", "-q", "-b", "main");
-    fs.writeFileSync(path.join(dir, "base.txt"), "base\n");
-    git(dir, "add", "base.txt");
-    git(dir, "commit", "-q", "-m", "chore: base (#1)");
-    git(dir, "tag", "release-2026.09.09-3");
-    const mainRelease = git(dir, "rev-parse", "HEAD");
+  const commit = (file, subject) => {
+    fs.writeFileSync(path.join(dir, file), `${file}\n`);
+    git(dir, "add", file);
+    git(dir, "commit", "-q", "-m", subject);
+    return git(dir, "rev-parse", "HEAD");
+  };
+  git(dir, "init", "-q", "-b", "main");
+  return Promise.resolve(run({ dir, commit })).finally(() =>
+    fs.rmSync(dir, { recursive: true, force: true }),
+  );
+}
+const noSleep = async () => {};
 
-    // A `deploy:prod --ref <sha>` hotfix: tagged on a SIDE branch, never an
-    // ancestor of the main sha that is deployed next.
+test("EARS-5: a hotfix released from a side branch announces nothing twice, without any tag", () =>
+  withRepo(async ({ dir, commit }) => {
+    const base = commit("base.txt", "chore: base (#1)");
     git(dir, "checkout", "-q", "-b", "hotfix");
-    fs.writeFileSync(path.join(dir, "fix.txt"), "fix\n");
-    git(dir, "add", "fix.txt");
-    git(dir, "commit", "-q", "-m", "fix(7): hotfix (#77)");
-    git(dir, "tag", "release-2026.09.15-1");
-    const hotfixTag = git(dir, "rev-parse", "HEAD");
-
-    // main replays the same patch as a squash (alongside one genuinely new file, so
-    // the replay is a DIFFERENT commit object) and is deployed. The hotfix tag stays
-    // a NON-ANCESTOR of the deployed sha - the whole point of #2241.
+    const hotfix = commit("fix.txt", "fix: hotfix (#77)");
     git(dir, "checkout", "-q", "main");
-    fs.writeFileSync(path.join(dir, "fix.txt"), "fix\n");
-    fs.writeFileSync(path.join(dir, "new.txt"), "new\n");
-    git(dir, "add", "fix.txt", "new.txt");
-    git(dir, "commit", "-q", "-m", "fix(7): hotfix replay + new (#78)");
-    const newSha = git(dir, "rev-parse", "HEAD");
-    assert.notEqual(newSha, hotfixTag);
-    assert.notEqual(
-      spawnSync("git", ["merge-base", "--is-ancestor", hotfixTag, newSha], {
-        cwd: dir,
-      }).status,
-      0,
-      "the hotfix tag must NOT be an ancestor of the deployed sha",
+    commit("other.txt", "feat: other (#76)");
+    commit("fix.txt", "fix: hotfix (#77)");
+    const newSha = commit("new.txt", "feat: new (#78)");
+    const { api } = fakeApi(
+      recordsOf([
+        [newSha, "release", LIVE],
+        [hotfix, "release", SUPERSEDED],
+        [base, "release", SUPERSEDED],
+      ]),
     );
+    const range = await resolveReleaseRange({
+      sha: newSha.slice(0, 12),
+      cwd: dir,
+      api,
+    });
+    assert.deepEqual(range, { prevSha: hotfix, newSha });
+    assert.deepEqual(releasedPrNumbers({ ...range, cwd: dir }), [76, 78]);
+  }));
 
-    const { candidateTags, repoRootSha } = fetchPrevShaInputs(dir, newSha);
-    const tags = candidateTags.map((c) => c.tag).sort();
-    assert.deepEqual(tags, ["release-2026.09.09-3", "release-2026.09.15-1"]);
-    assert.ok(repoRootSha);
+test("EARS-5.1: no earlier successful record → the repository root", () =>
+  withRepo(async ({ dir, commit }) => {
+    const root = commit("a.txt", "chore: one (#1)");
+    const newSha = commit("b.txt", "feat: two (#2)");
+    const { api } = fakeApi(recordsOf([[newSha, "release", LIVE]]));
+    assert.deepEqual(
+      await resolveReleaseRange({ sha: newSha, cwd: dir, api }),
+      {
+        prevSha: root,
+        newSha,
+      },
+    );
+  }));
 
-    // …and the resolver anchors on the hotfix release, not on the main one.
-    const prev = resolvePrevSha(candidateTags, newSha, repoRootSha);
-    assert.equal(prev, hotfixTag);
-    assert.notEqual(prev, mainRelease);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+test("EARS-6: a failed read is repeated; a lasting one refuses, whatever the tags say", () =>
+  withRepo(async ({ dir, commit }) => {
+    const live = commit("a.txt", "chore: one (#1)");
+    git(dir, "tag", "release-2026.12.30-1");
+    const newSha = commit("b.txt", "feat: two (#2)");
+    const { api } = fakeApi(
+      recordsOf([
+        [newSha, "release", LIVE],
+        [live, "release", SUPERSEDED],
+      ]),
+    );
+    let failures = 2;
+    const flaky = (p) => {
+      if (failures-- > 0) throw new Error("HTTP 502");
+      return api(p);
+    };
+    const args = { sha: newSha, cwd: dir, sleep: noSleep };
+    assert.equal(
+      (await resolveReleaseRange({ ...args, api: flaky })).prevSha,
+      live,
+    );
+    let tries = 0;
+    const down = () => {
+      tries += 1;
+      throw new Error("HTTP 502");
+    };
+    await assert.rejects(
+      resolveReleaseRange({ ...args, api: down }),
+      /production Deployments.*HTTP 502/,
+    );
+    assert.equal(tries, 4);
+  }));
+
+test("EARS-6.1: a start or a release that is not in the local history refuses and names the SHA", () =>
+  withRepo(async ({ dir, commit }) => {
+    const newSha = commit("a.txt", "chore: one (#1)");
+    const gone = "d".repeat(40);
+    const { api } = fakeApi(
+      recordsOf([
+        [newSha, "release", LIVE],
+        [gone, "release", SUPERSEDED],
+      ]),
+    );
+    await assert.rejects(
+      resolveReleaseRange({ sha: newSha, cwd: dir, api }),
+      /dddddddddddd is not in the local history/,
+    );
+    await assert.rejects(
+      resolveReleaseRange({ sha: gone, cwd: dir, api }),
+      /dddddddddddd is not in the local history/,
+    );
+  }));
+
+test("EARS-7: the digest posts the resolved range, and without one posts nothing and prints its command", async () => {
+  const sha = "a".repeat(40);
+  const run = async (resolveRange) => {
+    const posted = [];
+    const lines = [];
+    await runDigest({
+      newSha: sha,
+      resolveRange,
+      post: async (args) => {
+        posted.push(args);
+        return 0;
+      },
+      write: (line) => lines.push(line),
+    });
+    return { posted, out: lines.join("\n") };
+  };
+  const ok = await run(async () => ({ prevSha: "b".repeat(40), newSha: sha }));
+  assert.deepEqual(ok.posted, [buildReleaseNotesArgs("b".repeat(40), sha)]);
+  const bad = await run(async () => {
+    throw new Error("the production Deployments could not be read: HTTP 502");
+  });
+  assert.deepEqual(bad.posted, []);
+  assert.match(bad.out, /^::warning::.*HTTP 502/m);
+  assert.ok(
+    bad.out.includes(`gh workflow run release-digest.yml -f sha=${sha}`),
+  );
 });
 
-test("EARS-3.1: a release tag AHEAD of the deployed sha is not an anchor candidate", () => {
-  // Rollback (`deploy:prod --ref <older sha>`) or a `workflow_dispatch` backfill:
-  // the deployed sha is BEHIND the newest release tag. That newer tag must not
-  // anchor the range, or the digest would run backwards over an empty range.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ds-reldigest-back-"));
-  try {
-    git(dir, "init", "-q", "-b", "main");
-    fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
-    git(dir, "add", "a.txt");
-    git(dir, "commit", "-q", "-m", "chore: one (#1)");
-    git(dir, "tag", "release-2026.09.09-3"); // T1, behind the deployed sha
-
-    fs.writeFileSync(path.join(dir, "b.txt"), "b\n");
-    git(dir, "add", "b.txt");
-    git(dir, "commit", "-q", "-m", "feat: two (#2)");
-    const newSha = git(dir, "rev-parse", "HEAD"); // the sha being re-deployed
-
-    fs.writeFileSync(path.join(dir, "c.txt"), "c\n");
-    git(dir, "add", "c.txt");
-    git(dir, "commit", "-q", "-m", "feat: three (#3)");
-    git(dir, "tag", "release-2026.09.15-1"); // T2, AHEAD of the deployed sha
-
-    const { candidateTags } = fetchPrevShaInputs(dir, newSha);
-    const tags = candidateTags.map((c) => c.tag);
-    assert.deepEqual(tags, ["release-2026.09.09-3"]);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("EARS-4: the deployment guard only fires on a successful production deploy", () => {
+test("EARS-8: the deployment guard only fires on a successful production deploy", () => {
   assert.equal(
     shouldPost({ state: "success", environment: "production" }),
     true,

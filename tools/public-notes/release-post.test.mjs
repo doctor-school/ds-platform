@@ -498,6 +498,76 @@ test("no range resolved: nothing posted, green", async () => {
   assert.deepEqual(r.telegram.calls, []);
 });
 
+test("5266: a range that cannot be resolved posts nothing and names the command for later", async () => {
+  const overrides = {
+    resolvePrNumbers: async () => {
+      throw new Error("the production Deployments could not be read: HTTP 502");
+    },
+  };
+  const r = runner([], { overrides });
+  const res = await r.run;
+  assert.equal(res.status, "failed");
+  assert.match(res.error, /HTTP 502/);
+  assert.deepEqual(r.telegram.calls, []);
+  assert.equal(r.notices.length, 1);
+  assert.match(r.notices[0], /HTTP 502/);
+  assert.ok(
+    r.notices[0].includes(
+      `\`gh workflow run release-public-post.yml -f sha=${SHA}\``,
+    ),
+  );
+  assert.match(r.summaries.join(""), /HTTP 502/);
+
+  // A dry run and the kill switch send no notice either.
+  for (const quiet of [
+    runner([], { overrides, dryRun: true }),
+    runner([], { overrides, env: { PUBLIC_POSTS_ENABLED: "" } }),
+  ]) {
+    assert.equal((await quiet.run).status, "failed");
+    assert.deepEqual(quiet.notices, []);
+    assert.match(quiet.summaries.join(""), /HTTP 502/);
+  }
+});
+
+test("5266: --prs of a run whose range cannot be resolved stay in the command", async () => {
+  const r = runner([], {
+    prs: [71, 72],
+    overrides: {
+      resolvePrNumbers: () => {
+        throw new Error("HTTP 502");
+      },
+    },
+  });
+  await r.run;
+  assert.match(r.notices[0], /-f prs=71,72`/);
+});
+
+test("5266: a break-glass check that cannot read the Deployments posts nothing and says so", async () => {
+  const r = runner([], {
+    deploymentId: 5,
+    overrides: {
+      breakGlass: async () => {
+        throw new Error("HTTP 502");
+      },
+    },
+  });
+  assert.equal((await r.run).status, "failed");
+  assert.deepEqual(r.telegram.calls, []);
+  assert.equal(r.notices.length, 1);
+  assert.match(r.notices[0], /HTTP 502/);
+  assert.match(r.notices[0], /ещё не объявлен/);
+});
+
+test("5266: the log names the message ids of the forwarded copies", async () => {
+  const a = makePr(56, noteFor("оба", "a", "Пункт."));
+  const r = runner([a]);
+  const res = await r.run;
+  assert.ok(res.forwarded.length);
+  const line = r.logs.find((l) => l.startsWith("#56 forwarded"));
+  assert.ok(line?.includes(`[${res.forwarded.join(",")}]`), r.logs.join("\n"));
+  assert.ok(!r.logs.join("\n").includes(config.chatId));
+});
+
 test("--prs re-posts only the named items of the release", async () => {
   const a = makePr(70, noteFor("Академия", "a", "Уже опубликован."));
   const b = makePr(71, noteFor("Академия", "b", "Исправлен и опубликован."));

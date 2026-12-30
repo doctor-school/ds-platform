@@ -353,9 +353,9 @@
       "note": "public channel Stage A approved by the owner 2026-12-11 on board v1796979298-4f5e (#4679)"
     },
     "unit-room-frame.dc.html": {
-      "sha256": "1b3099cd04f256aec9c66d2a295fca534710851cb188cd337736cad3db63eeff",
-      "pulledSha256": "9d25a09bd31cae35cf5971d906e212271ba59646a9ff4ffa1b689b9365921322",
-      "pulledAt": "2026-12-28T06:37:32.825Z",
+      "sha256": "2de03b39b78dc412834aeb498b896ec6c9f2f6d59746a6dd094e5e362c2e9918",
+      "pulledSha256": "d8645c2aafe5b2555aef4a54adc64c034f74a6163abcaebd992921fcd219572f",
+      "pulledAt": "2026-12-30T06:58:12.628Z",
       "remotePath": "project/unit-room-frame.dc.html"
     },
     "unit-room-poll.dc.html": {

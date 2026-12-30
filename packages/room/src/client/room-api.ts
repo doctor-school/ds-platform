@@ -5,7 +5,9 @@ import {
   EventPollVoteAckSchema,
   EventPollVoteRefusalSchema,
   IDEMPOTENCY_KEY_HEADER,
+  RoomConfigSchema,
   type CurrentEventPoll,
+  type RoomConfig,
 } from "@ds/schemas";
 
 import type { RoomPollVoteOutcome } from "../model/room-poll-model";
@@ -72,8 +74,8 @@ export function provesRoomClosed(error: unknown): boolean {
   );
 }
 
-/** How long the poll waits for an answer: a request that hangs is not one. */
-const POLL_ANSWER_MS = 15_000;
+/** How long a read or a vote waits for an answer: a request that hangs is not one. */
+const ANSWER_MS = 15_000;
 
 /**
  * 052 EARS-6 — the answer to a vote. Only the two refusals the design names are
@@ -119,6 +121,8 @@ export interface BrowserRoomApiOptions {
 export interface BrowserRoomApi {
   /** EARS-3 — post one chat message to the room. */
   postChatMessage(text: string): Promise<void>;
+  /** EARS-22 — the room's grant once more, behind the same gate. Not a beat. */
+  readRoom(): Promise<RoomConfig>;
   /** EARS-4 — one presence beat; resolves with the ack body for the caller to parse. */
   sendHeartbeat(): Promise<unknown>;
   /** EARS-2 — a fresh gate-scoped chat connection token (centrifuge `getToken`). */
@@ -156,6 +160,17 @@ export function createBrowserRoomApi({
       if (!res.ok) throw new RoomApiError(res.status, "chat", await readRefusalState(res));
     },
 
+    async readRoom(): Promise<RoomConfig> {
+      const res = await doFetch(`${event}/room`, {
+        credentials: "include",
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(ANSWER_MS),
+      });
+      if (!res.ok) throw new RoomApiError(res.status, "room", await readRefusalState(res));
+      return RoomConfigSchema.parse(await res.json());
+    },
+
     async sendHeartbeat(): Promise<unknown> {
       const res = await doFetch(`${event}/heartbeat`, {
         method: "POST",
@@ -183,7 +198,7 @@ export function createBrowserRoomApi({
       const res = await doFetch(`${event}/poll`, {
         credentials: "include",
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(POLL_ANSWER_MS),
+        signal: AbortSignal.timeout(ANSWER_MS),
       });
       if (!res.ok) throw new RoomApiError(res.status, "poll", await readRefusalState(res));
       return CurrentEventPollSchema.parse(await res.json());
@@ -202,7 +217,7 @@ export function createBrowserRoomApi({
               [IDEMPOTENCY_KEY_HEADER]: key,
             },
             body: JSON.stringify({ optionIds }),
-            signal: AbortSignal.timeout(POLL_ANSWER_MS),
+            signal: AbortSignal.timeout(ANSWER_MS),
           },
         );
         return await readVoteAnswer(res);

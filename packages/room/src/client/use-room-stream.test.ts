@@ -1,0 +1,158 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RoomConfig, RoomStream } from "@ds/schemas";
+
+import { RoomApiError } from "./room-api";
+import { useRoomStream } from "./use-room-stream";
+
+const HOUR = 3_600;
+const TTL = 12 * HOUR;
+
+const kinescope = (token: string, expiresInSec = TTL): RoomStream => ({
+  provider: "kinescope",
+  embedRef: "live-1",
+  viewerToken: { value: token, expiresInSec },
+});
+const config = (stream: RoomStream | null) =>
+  ({ stream }) as unknown as RoomConfig;
+
+function setup(stream: RoomStream = kinescope("T1")) {
+  const readRoom = vi.fn<() => Promise<RoomConfig>>();
+  const onRoomClosed = vi.fn();
+  const onAccessRefused = vi.fn();
+  const view = renderHook(() =>
+    useRoomStream({ stream, readRoom, onRoomClosed, onAccessRefused }),
+  );
+  return {
+    ...view,
+    readRoom,
+    onRoomClosed,
+    onAccessRefused,
+    next: () => view.result.current.streamForNewPlayer(),
+  };
+}
+
+describe("006 EARS-22 the token every new player of the room is created with", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("006 EARS-22: a token with two minutes left is used without a read, with less the room is read first", async () => {
+    const room = setup();
+    expect(await room.next()).toEqual(kinescope("T1"));
+    vi.advanceTimersByTime((TTL - 120) * 1000);
+    expect(await room.next()).toEqual(kinescope("T1"));
+    expect(room.readRoom).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    room.readRoom.mockResolvedValue(config(kinescope("T2")));
+    expect(await room.next()).toEqual(kinescope("T2"));
+    expect(await room.next()).toEqual(kinescope("T2"));
+    expect(room.readRoom).toHaveBeenCalledTimes(1);
+  });
+
+  it("006 EARS-22: a wrong or a changed clock of the viewer changes nothing", async () => {
+    const room = setup();
+    await room.next();
+    vi.setSystemTime(new Date("2031-01-01T00:00:00Z"));
+    expect(await room.next()).toEqual(kinescope("T1"));
+    vi.setSystemTime(new Date("2001-01-01T00:00:00Z"));
+    vi.advanceTimersByTime(TTL * 1000);
+    room.readRoom.mockResolvedValue(config(kinescope("T2")));
+    expect(await room.next()).toEqual(kinescope("T2"));
+  });
+
+  it("006 EARS-22: a token just read is used as it is, however short, and only once", async () => {
+    const room = setup(kinescope("T1", 60));
+    expect(await room.next()).toEqual(kinescope("T1", 60));
+    room.readRoom.mockResolvedValueOnce(config(kinescope("T2", 60)));
+    expect(await room.next()).toEqual(kinescope("T2", 60));
+    room.readRoom.mockResolvedValueOnce(config(kinescope("T3", 60)));
+    expect(await room.next()).toEqual(kinescope("T3", 60));
+    expect(room.readRoom).toHaveBeenCalledTimes(2);
+  });
+
+  it("006 EARS-22: a stream without a token has nothing to renew", async () => {
+    const stream: RoomStream = { ...kinescope("T1"), viewerToken: null };
+    const room = setup(stream);
+    await room.next();
+    vi.advanceTimersByTime(TTL * 2000);
+    expect(await room.next()).toEqual(stream);
+    expect(room.readRoom).not.toHaveBeenCalled();
+  });
+
+  it("006 EARS-22: a new token alone changes no stream of the room", async () => {
+    const room = setup(kinescope("T1", 60));
+    await room.next();
+    const before = room.result.current.stream;
+    room.readRoom.mockResolvedValue(config(kinescope("T2")));
+    await room.next();
+    room.rerender();
+    expect(room.result.current.stream).toBe(before);
+  });
+
+  it("006 EARS-22: a refusal that names the end of the event ends the room and gives no player", async () => {
+    const room = setup(kinescope("T1", 60));
+    await room.next();
+    room.readRoom.mockRejectedValue(new RoomApiError(409, "room", "ended"));
+    expect(await room.next()).toBe("none");
+    expect(room.onRoomClosed).toHaveBeenCalledTimes(1);
+    expect(room.onAccessRefused).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403, 404])(
+    "006 EARS-22: a refusal %i leads to the access branch and gives no player",
+    async (status) => {
+      const room = setup(kinescope("T1", 60));
+      await room.next();
+      room.readRoom.mockRejectedValue(new RoomApiError(status, "room"));
+      expect(await room.next()).toBe("none");
+      expect(room.onAccessRefused).toHaveBeenCalledTimes(1);
+      expect(room.onRoomClosed).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["the network", new TypeError("Failed to fetch")],
+    ["the server", new RoomApiError(503, "room")],
+    ["a conflict that names no end", new RoomApiError(409, "room")],
+  ])(
+    "006 EARS-22: a read that %s failed is only a failed attempt; the next one reads again",
+    async (_, error) => {
+      const room = setup(kinescope("T1", 60));
+      await room.next();
+      room.readRoom.mockRejectedValueOnce(error);
+      expect(await room.next()).toBe("failed");
+      expect(room.onRoomClosed).not.toHaveBeenCalled();
+      expect(room.onAccessRefused).not.toHaveBeenCalled();
+      room.readRoom.mockResolvedValueOnce(config(kinescope("T2")));
+      expect(await room.next()).toEqual(kinescope("T2"));
+    },
+  );
+
+  it("006 EARS-22: a read that names another stream gives the room that stream, never its token to the old player", async () => {
+    const room = setup(kinescope("T1", 60));
+    await room.next();
+    const other: RoomStream = { ...kinescope("T2", 60), embedRef: "live-2" };
+    room.readRoom.mockResolvedValue(config(other));
+    await act(async () => {
+      expect(await room.next()).toBe("none");
+    });
+    expect(room.result.current.stream).toBe(other);
+    expect(await room.next()).toEqual(other);
+    expect(room.readRoom).toHaveBeenCalledTimes(1);
+  });
+
+  it("006 EARS-22: a room left while it was being read is sent nowhere", async () => {
+    const room = setup(kinescope("T1", 60));
+    await room.next();
+    room.readRoom.mockRejectedValue(new RoomApiError(401, "room"));
+    const asked = room.next();
+    room.unmount();
+    expect(await asked).toBe("none");
+    expect(room.onAccessRefused).not.toHaveBeenCalled();
+  });
+});

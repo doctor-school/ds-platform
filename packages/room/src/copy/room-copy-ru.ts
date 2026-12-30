@@ -47,6 +47,9 @@ export const ROOM_COPY_RU = {
   playerRestart: "Перезапустить плеер",
   programNow:
     "Эфир идёт. Плеер и чат обновляются автоматически — обновлять страницу не нужно.",
+  waitingBeforeTitle: "Эфир ещё не начался",
+  waitingSignalTitle: "Ждём сигнал из студии",
+  waitingSignalBody: "Видео появится само, обновлять страницу не нужно.",
   endedTitle: "Эфир завершён",
   endedBody: "Запись появится в разделе «Мои события»",
   endedBodyLink: "Мои события",
@@ -152,6 +155,8 @@ export const ROOM_FORMATTERS_RU = {
   startsAtShort: (time: string): string => `В ${time}`,
   programBefore: (time: string): string =>
     `Эфир начнётся в ${time}. Плеер и чат обновляются автоматически — обновлять страницу не нужно.`,
+  waitingBeforeBody: (time: string): string =>
+    `Начало в ${time}. Видео появится само, обновлять страницу не нужно.`,
   avatarLabel: (name: string): string => `Ваш профиль: ${name}`,
   chatUnread: (count: number): string =>
     ruPlural(count, {
@@ -173,6 +178,7 @@ export const ROOM_FORMATTERS_RU = {
   | "startsAt"
   | "startsAtShort"
   | "programBefore"
+  | "waitingBeforeBody"
   | "avatarLabel"
   | "chatUnread"
   | "pollVoters"

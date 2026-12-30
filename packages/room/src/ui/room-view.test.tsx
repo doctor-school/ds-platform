@@ -44,6 +44,10 @@ const copy = {
   endedTitle: "Эфир завершён",
   endedBody: "Запись появится в разделе «Мои события»",
   endedBodyLink: "Мои события",
+  waitingBeforeTitle: "Эфир ещё не начался",
+  waitingBeforeBody: (time: string) => `Начало в ${time}`,
+  waitingSignalTitle: "Ждём сигнал из студии",
+  waitingSignalBody: "Видео появится само",
 };
 
 /** The host's «Мои события» route (its `routes.accountEvents`), as the shell hands it down. */

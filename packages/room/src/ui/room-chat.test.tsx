@@ -37,6 +37,7 @@ const copy: RoomChatCopy = {
 // The room's ONE browser transport, injected (#1722) — the chat pane no longer
 // reaches `fetch` itself, and the token refresh the SDK calls is `api.refreshChatToken`.
 const api: BrowserRoomApi = {
+  readRoom: vi.fn(),
   postChatMessage: vi.fn(async () => {}),
   sendHeartbeat: vi.fn(async () => ({})),
   refreshChatToken: vi.fn(async () => "token"),

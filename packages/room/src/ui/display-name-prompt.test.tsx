@@ -36,6 +36,7 @@ const copy: Pick<RoomCopyStrings, "displayNamePrompt" | "errors"> = {
 
 function makeApi(overrides: Partial<BrowserRoomApi> = {}): BrowserRoomApi {
   return {
+    readRoom: vi.fn(),
     postChatMessage: vi.fn(async () => {}),
     sendHeartbeat: vi.fn(async () => ({})),
     refreshChatToken: vi.fn(async () => "token"),

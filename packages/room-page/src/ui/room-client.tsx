@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -116,6 +117,8 @@ export function RoomClient({
         routes={routes}
         displayName={displayName}
         linkComponent={Link}
+        // Both storefronts serve their logo mark at `/icon.svg` (`app/icon.svg`).
+        brandMark={<Image src="/icon.svg" alt="" width={64} height={64} />}
         userCluster={
           // 006 EARS-12 / EARS-15 — the storefront chrome: the theme toggle plus
           // the doctor's initials chip, the SAME `HeaderUserCluster` the shell

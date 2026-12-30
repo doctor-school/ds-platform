@@ -62,6 +62,18 @@ export const PLAYER_RETRY_DELAY_MS = 4_000;
 export const ROOM_STATUS_PROBE_WAIT_MS = PLAYER_RETRY_DELAY_MS / 2;
 
 /**
+ * 006 EARS-7 (#1974) — what an out-of-cadence status probe learned:
+ * - `closed` — the answer PROVED the event left `live` (already reported through
+ *   `onRoomClosed`);
+ * - `not-closed` — a beat was sent and its outcome proves nothing about a close
+ *   (accepted, refused otherwise, network/transport failure);
+ * - `unknown` — nothing was sent: the tab is hidden (EARS-4 sends no beat while
+ *   backgrounded), so the room's status is simply not known yet. The visible
+ *   resume beat is the next probe.
+ */
+export type RoomStatusProbeAnswer = "closed" | "not-closed" | "unknown";
+
+/**
  * The runtime player state (design §3.1 state machine). `loading` covers the mount
  * window before the first playing signal (the provider renders its own spinner);
  * `retrying`/`failed` carry a {@link PlayerGrade} that decides covering-overlay

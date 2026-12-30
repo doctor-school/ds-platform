@@ -58,7 +58,10 @@ export interface KinescopeFrameProps {
   startSec: number;
   /** The IFrame API handshake — the player in the frame connected (`create` resolved). */
   onAnswered: () => void;
-  /** `Error`, or `create` rejected (a script that never loads included). What it means is the owner's. */
+  /**
+   * Before `onAnswered`: `create` failed (a script that never loads included).
+   * After it: `Error` of a player that was up. What each means is the owner's.
+   */
   onFailed: () => void;
   /** `Ready` with its `liveState`. */
   onReady?: (live: KinescopeLiveState | null) => void;
@@ -137,18 +140,25 @@ export function KinescopeFrame(props: KinescopeFrameProps) {
         player = created;
         playerRef.current = created;
         onAnswered();
+        // A destroyed player may still have events on their way, and the owner
+        // would take them for its successor's.
+        const heard =
+          <A extends unknown[]>(listener: (...args: A) => void) =>
+          (...args: A) => {
+            if (!gone) listener(...args);
+          };
         listenToKinescope(created, {
-          onReady,
-          onLoaded: (live) => {
+          onReady: onReady && heard(onReady),
+          onLoaded: heard((live) => {
             // 024 EARS-40 — a series branch resumes at its saved second.
             if (startSec > 0) void created.seekTo(Math.floor(startSec));
             onLoaded?.(live);
-          },
-          onPlaying,
-          onPause,
-          onClock: (sec) => clockRef.current(sec),
-          onMedia: (media) => mediaRef.current?.(media),
-          onError: onFailed,
+          }),
+          onPlaying: onPlaying && heard(onPlaying),
+          onPause: onPause && heard(onPause),
+          onClock: heard((sec) => clockRef.current(sec)),
+          onMedia: heard((media) => mediaRef.current?.(media)),
+          onError: heard(onFailed),
         });
       })
       .catch(() => {

@@ -3,10 +3,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { createBrowserRoomApi } from "./client/room-api";
 import type { RoomCopy, RoomShellProps } from "./types";
-import {
-  PresenceHeartbeat,
-  type RoomStatusProbeAnswer,
-} from "./ui/presence-heartbeat";
+import type { RoomStatusProbeAnswer } from "./model/room-player-state";
+import { PresenceHeartbeat } from "./ui/presence-heartbeat";
 import { RoomHeaderBar } from "./ui/room-header-bar";
 import { RoomPollAnnouncer } from "./ui/room-poll";
 import { RoomPollProvider, useRoomPoll } from "./ui/room-poll-provider";
@@ -51,6 +49,7 @@ export function RoomShell({
   copy,
   routes,
   linkComponent,
+  brandMark,
   userCluster,
 }: RoomShellProps) {
   const api = useMemo(() => createBrowserRoomApi({ slug }), [slug]);
@@ -106,6 +105,9 @@ export function RoomShell({
             copy={copy}
             accountEventsHref={routes.accountEvents}
             linkComponent={linkComponent}
+            brandMark={brandMark}
+            onRoomClosed={onRoomClosed}
+            onAccessRefused={enterAgain}
             pendingStart={minutes === null ? startTime : undefined}
             ended={ended}
             probeRoomClosed={probeRoomClosed}
@@ -115,6 +117,12 @@ export function RoomShell({
     </main>
   );
 }
+
+/**
+ * 006 EARS-22 — this caller is admitted no more. The server page of this very
+ * address knows the branch that the refusal names (EARS-6), so it is asked.
+ */
+const enterAgain = () => window.location.reload();
 
 function RoomPollVoice({ copy }: { copy: RoomCopy }) {
   const { poll, lateVote } = useRoomPoll();

@@ -48,6 +48,9 @@ const copy: RoomCopy = {
   playerSuspectedBody: "Похоже, трансляция не загружается.",
   playerRestart: "Перезапустить плеер",
   programNow: "Эфир идёт",
+  waitingBeforeTitle: "Эфир ещё не начался",
+  waitingSignalTitle: "Ждём сигнал",
+  waitingSignalBody: "Видео появится само",
   moderatorPin: "Модератор",
   chatLoading: "Загружаем сообщения",
   chatEmpty: "Пока нет сообщений",
@@ -88,6 +91,7 @@ const copy: RoomCopy = {
   startsAt: (time) => `Начало в ${time}`,
   startsAtShort: (time) => `В ${time}`,
   programBefore: (time) => `Эфир начнётся в ${time}`,
+  waitingBeforeBody: (time) => `Начало в ${time}`,
   avatarLabel: (name) => `Ваш профиль: ${name}`,
   chatUnread: (count) => `${count} новых сообщений`,
 };

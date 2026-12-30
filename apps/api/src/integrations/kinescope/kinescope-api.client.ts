@@ -5,6 +5,10 @@ import {
   KinescopeVideoSchema,
   KinescopeWebhookSchema,
   type KinescopeApi,
+  type KinescopeLiveCreateInput,
+  type KinescopeLiveCreateOutcome,
+  type KinescopeLiveEvent,
+  type KinescopeLiveIngest,
   type KinescopeUploadOutcome,
   type KinescopeVideo,
   type KinescopeWebhook,
@@ -21,6 +25,10 @@ import {
 // a `KinescopeApiError` with the operation, the outcome and the HTTP status.
 // Audit: one structured line per call (operation, HTTP status, duration,
 // outcome).
+//
+// Every answer about a live event carries `streamkey` and `srt_passphrase`
+// (007 EARS-31): the live calls parse named fields only, and a refusal keeps the
+// provider's numeric code, never its text.
 
 const API_ORIGIN = "https://api.kinescope.io";
 const UPLOADER_ORIGIN = "https://uploader.kinescope.io";
@@ -28,6 +36,11 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const UPLOAD_TIMEOUT_MS = 30_000;
 const LIST_PAGE_SIZE = 100;
 const LIST_MAX_PAGES = 20;
+/** A live lookup must see every page: past this it fails instead of answering short. */
+const LIVE_LIST_MAX_PAGES = 200;
+const LIVE_NAME_MAX = 140;
+/** «live stream not started» — HTTP 400 or 409 (#4987, «Measured on Kinescope»). */
+const NOTHING_TO_END = 400223;
 
 export type KinescopeFetchLike = (
   url: string,
@@ -49,6 +62,8 @@ export interface KinescopeApiClientOptions {
   fetchImpl?: KinescopeFetchLike;
   logger?: KinescopeCallLogger;
   timeoutMs?: number;
+  /** The environment's live project; without it every live call is refused here. */
+  liveProjectId?: string | null;
 }
 
 const DataEnvelope = <T extends z.ZodType>(data: T) => z.object({ data });
@@ -81,12 +96,36 @@ function nestLogger(): KinescopeCallLogger {
   };
 }
 
+/** The provider's numeric error code, in either place an answer may hold it. */
+const ErrorCodeBody = z.object({
+  error: z
+    .object({ code: z.coerce.number().int() })
+    .optional()
+    .catch(undefined),
+  code: z.coerce.number().int().optional().catch(undefined),
+});
+
+/** What the client reads of a live event; the secrets of the answer are dropped here. */
+const LiveEventAnswer = z.object({
+  id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
+  name: z.string(),
+  created_at: z.string(),
+  // The parent of an event is the live project it was created in.
+  parent_id: z.string().nullish(),
+});
+
+const LiveIngestAnswer = z.object({
+  rtmp_link: z.string().min(1),
+  streamkey: z.string().min(1),
+});
+
 const VIDEO_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 export class KinescopeApiClient implements KinescopeApi {
   private readonly fetchImpl: KinescopeFetchLike;
   private readonly logger: KinescopeCallLogger;
   private readonly timeoutMs: number;
+  private readonly liveProjectId: string | null;
 
   constructor(
     private readonly apiToken: string,
@@ -97,6 +136,7 @@ export class KinescopeApiClient implements KinescopeApi {
       options.fetchImpl ?? (globalThis.fetch as KinescopeFetchLike);
     this.logger = options.logger ?? nestLogger();
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.liveProjectId = options.liveProjectId ?? null;
   }
 
   async uploadByUrl(input: {
@@ -224,19 +264,161 @@ export class KinescopeApiClient implements KinescopeApi {
     username: string;
     password: string;
   }): Promise<void> {
-    await this.call(
-      "drm.project-auth.put",
+    await this.putDrmAuth("drm.project-auth.put", this.projectId, input);
+  }
+
+  async createLiveEvent(
+    input: KinescopeLiveCreateInput,
+  ): Promise<KinescopeLiveCreateOutcome> {
+    const operation = "live.event.create";
+    const parentId = this.requireLiveProject(operation);
+    const { creationId } = input;
+    const started = Date.now();
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`${API_ORIGIN}/v2/live/events`, {
+        method: "POST",
+        headers: { ...this.auth(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: liveEventName(input.eventTitle, creationId),
+          parent_id: parentId,
+          type: "recurring",
+          auto_start: true,
+          latency_mode: "standard",
+          protected: input.protected,
+          record: { parent_id: this.projectId },
+        }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      const reason = transportOutcome(error);
+      this.record(operation, null, started, reason, { creationId });
+      return { kind: "unknown", reason };
+    }
+    const payload: unknown = await res.json().catch(() => undefined);
+    if (res.ok) {
+      const parsed = DataEnvelope(LiveEventAnswer.pick({ id: true })).safeParse(
+        payload,
+      );
+      const outcome = parsed.success ? "ok" : "invalid_response";
+      this.record(operation, res.status, started, outcome, { creationId });
+      // A 2xx without a readable id: the event may exist — the lookup decides.
+      return parsed.success
+        ? { kind: "accepted", eventId: parsed.data.data.id }
+        : { kind: "unknown", reason: "invalid_response" };
+    }
+    if (res.status >= 500 || res.status === 429 || res.status === 408) {
+      this.record(operation, res.status, started, "http_error", { creationId });
+      return { kind: "unknown", reason: `http_${res.status}` };
+    }
+    this.record(operation, res.status, started, "refused", { creationId });
+    const code = errorCode(payload);
+    return {
+      kind: "refused",
+      httpStatus: res.status,
+      detail: `HTTP ${res.status}${code === null ? "" : ` (${code})`}`,
+    };
+  }
+
+  async getLiveEvent(eventId: string): Promise<KinescopeLiveEvent | null> {
+    const read = await this.readLive("live.event.get", eventId);
+    return typeof read === "string" ? null : read.event;
+  }
+
+  async getLiveIngest(eventId: string): Promise<KinescopeLiveIngest | null> {
+    const operation = "live.event.ingest";
+    const read = await this.readLive(operation, eventId);
+    if (typeof read === "string") return null;
+    const parsed = DataEnvelope(LiveIngestAnswer).safeParse(read.answer);
+    if (!parsed.success) {
+      throw new KinescopeApiError(operation, "invalid_response", 200);
+    }
+    return {
+      server: parsed.data.data.rtmp_link,
+      streamKey: parsed.data.data.streamkey,
+    };
+  }
+
+  async listLiveEventsByCreationId(
+    creationId: string,
+  ): Promise<KinescopeLiveEvent[]> {
+    const operation = "live.event.list";
+    const projectId = this.requireLiveProject(operation);
+    const found = new Map<string, KinescopeLiveEvent>();
+    let seen = 0;
+    for (let page = 1; page <= LIVE_LIST_MAX_PAGES; page += 1) {
+      const query = new URLSearchParams({
+        project_id: projectId,
+        page: String(page),
+        per_page: String(LIST_PAGE_SIZE),
+        order: "created_at.asc",
+      });
+      const res = await this.call(
+        operation,
+        "GET",
+        `${API_ORIGIN}/v2/live/events?${query.toString()}`,
+        { logged: { creationId } },
+      );
+      const parsed = ListEnvelope.extend({
+        data: z.array(LiveEventAnswer),
+      }).safeParse(res);
+      // One unreadable event could be the one looked for: «not found» would
+      // let a second be created.
+      if (!parsed.success) {
+        throw new KinescopeApiError(operation, "invalid_response", 200);
+      }
+      const { data, meta } = parsed.data;
+      for (const item of data) {
+        if (
+          item.parent_id === projectId &&
+          item.name.endsWith(`[${creationId}]`)
+        ) {
+          found.set(item.id, liveEventOf(item));
+        }
+      }
+      seen += data.length;
+      const total = meta?.pagination?.total;
+      if (data.length === 0 || (total !== undefined && seen >= total)) {
+        return [...found.values()];
+      }
+    }
+    throw new KinescopeApiError(operation, "too_many_pages", null);
+  }
+
+  async endLiveStream(
+    eventId: string,
+  ): Promise<"ended" | "nothing-to-end" | "gone"> {
+    const operation = "live.stream.complete";
+    if (!(await this.ownLive(operation, eventId))) return "gone";
+    const res = await this.call(
+      operation,
       "PUT",
-      `${API_ORIGIN}/v1/drm/auth/${encodeURIComponent(this.projectId)}`,
-      {
-        body: {
-          url: input.url,
-          username: input.username,
-          password: input.password,
-          strict: true,
-        },
-      },
+      `${API_ORIGIN}/v2/live/events/${encodeURIComponent(eventId)}/complete`,
+      { allowNotFound: true, allowCode: NOTHING_TO_END },
     );
+    if (res === ALLOWED_CODE) return "nothing-to-end";
+    return res === null ? "gone" : "ended";
+  }
+
+  async deleteLiveEvent(eventId: string): Promise<"deleted" | "gone"> {
+    const operation = "live.event.delete";
+    if (!(await this.ownLive(operation, eventId))) return "gone";
+    const res = await this.call(
+      operation,
+      "DELETE",
+      `${API_ORIGIN}/v2/live/events/${encodeURIComponent(eventId)}`,
+      { allowNotFound: true },
+    );
+    return res === null ? "gone" : "deleted";
+  }
+
+  async putLiveProjectDrmAuth(input: {
+    url: string;
+    username: string;
+    password: string;
+  }): Promise<void> {
+    const operation = "drm.live-project-auth.put";
+    await this.putDrmAuth(operation, this.requireLiveProject(operation), input);
   }
 
   async listWebhooks(): Promise<KinescopeWebhook[]> {
@@ -274,6 +456,70 @@ export class KinescopeApiClient implements KinescopeApi {
     return video.project_id === this.projectId;
   }
 
+  private requireLiveProject(operation: string): string {
+    if (this.liveProjectId === null) {
+      throw new KinescopeApiError(operation, "not_configured", null);
+    }
+    return this.liveProjectId;
+  }
+
+  /** `answer` holds the secrets of the event: only {@link getLiveIngest} opens it. */
+  private async readLive(
+    operation: string,
+    eventId: string,
+  ): Promise<
+    { event: KinescopeLiveEvent; answer: unknown } | "gone" | "foreign"
+  > {
+    const projectId = this.requireLiveProject(operation);
+    if (!VIDEO_ID.test(eventId)) return "gone";
+    const answer = await this.call(
+      operation,
+      "GET",
+      `${API_ORIGIN}/v2/live/events/${encodeURIComponent(eventId)}`,
+      { allowNotFound: true },
+    );
+    if (answer === null) return "gone";
+    const parsed = DataEnvelope(LiveEventAnswer).safeParse(answer);
+    if (!parsed.success || parsed.data.data.id !== eventId) {
+      throw new KinescopeApiError(operation, "invalid_response", 200);
+    }
+    // Fail closed, as ownProject: an event that names no project is not ours.
+    if (parsed.data.data.parent_id !== projectId) return "foreign";
+    return { event: liveEventOf(parsed.data.data), answer };
+  }
+
+  /**
+   * Before an event is ended or deleted. One of another project is an error,
+   * not «gone»: a caller must not record it as finished.
+   */
+  private async ownLive(operation: string, eventId: string): Promise<boolean> {
+    const read = await this.readLive(operation, eventId);
+    if (read === "foreign") {
+      throw new KinescopeApiError(operation, "foreign_project", null);
+    }
+    return read !== "gone";
+  }
+
+  private async putDrmAuth(
+    operation: string,
+    projectId: string,
+    input: { url: string; username: string; password: string },
+  ): Promise<void> {
+    await this.call(
+      operation,
+      "PUT",
+      `${API_ORIGIN}/v1/drm/auth/${encodeURIComponent(projectId)}`,
+      {
+        body: {
+          url: input.url,
+          username: input.username,
+          password: input.password,
+          strict: true,
+        },
+      },
+    );
+  }
+
   private auth(): Record<string, string> {
     return { Authorization: `Bearer ${this.apiToken}` };
   }
@@ -282,7 +528,13 @@ export class KinescopeApiClient implements KinescopeApi {
     operation: string,
     method: string,
     url: string,
-    options: { body?: unknown; allowNotFound?: boolean } = {},
+    options: {
+      body?: unknown;
+      allowNotFound?: boolean;
+      /** A provider error code that is an answer: resolves to {@link ALLOWED_CODE}. */
+      allowCode?: number;
+      logged?: { creationId: string };
+    } = {},
   ): Promise<unknown> {
     const started = Date.now();
     let res: Response;
@@ -302,7 +554,7 @@ export class KinescopeApiClient implements KinescopeApi {
       });
     } catch (error) {
       const outcome = transportOutcome(error);
-      this.record(operation, null, started, outcome);
+      this.record(operation, null, started, outcome, options.logged);
       throw new KinescopeApiError(operation, outcome, null);
     }
     if (options.allowNotFound && res.status === 404) {
@@ -310,11 +562,19 @@ export class KinescopeApiClient implements KinescopeApi {
       return null;
     }
     if (!res.ok) {
-      this.record(operation, res.status, started, "http_error");
+      if (
+        options.allowCode !== undefined &&
+        (res.status === 400 || res.status === 409) &&
+        errorCode(await res.json().catch(() => undefined)) === options.allowCode
+      ) {
+        this.record(operation, res.status, started, "ok", options.logged);
+        return ALLOWED_CODE;
+      }
+      this.record(operation, res.status, started, "http_error", options.logged);
       throw new KinescopeApiError(operation, "http_error", res.status);
     }
     const payload: unknown = await res.json().catch(() => undefined);
-    this.record(operation, res.status, started, "ok");
+    this.record(operation, res.status, started, "ok", options.logged);
     return payload;
   }
 
@@ -323,6 +583,7 @@ export class KinescopeApiClient implements KinescopeApi {
     httpStatus: number | null,
     started: number,
     outcome: string,
+    logged: { creationId?: string } = {},
   ): void {
     const line = {
       event: "kinescope_api_call",
@@ -330,10 +591,43 @@ export class KinescopeApiClient implements KinescopeApi {
       httpStatus,
       durationMs: Date.now() - started,
       outcome,
+      ...logged,
     };
     if (outcome === "ok" || outcome === "not_found") this.logger.log(line);
     else this.logger.warn(line);
   }
+}
+
+/** Marks an error answer whose code the caller allowed. */
+const ALLOWED_CODE = Symbol("ALLOWED_CODE");
+
+function errorCode(payload: unknown): number | null {
+  const parsed = ErrorCodeBody.safeParse(payload);
+  if (!parsed.success) return null;
+  return parsed.data.error?.code ?? parsed.data.code ?? null;
+}
+
+function liveEventOf(
+  answer: z.infer<typeof LiveEventAnswer>,
+): KinescopeLiveEvent {
+  return { id: answer.id, name: answer.name, createdAt: answer.created_at };
+}
+
+/**
+ * 007 design «Creating» — `<event title> [<creation id>]` within Kinescope's
+ * 140 characters. Counted in UTF-16 units, never fewer than what Kinescope
+ * counts; the title is cut between code points.
+ */
+export function liveEventName(eventTitle: string, creationId: string): string {
+  const mark = ` [${creationId}]`;
+  const room = LIVE_NAME_MAX - mark.length;
+  if (eventTitle.length <= room) return `${eventTitle}${mark}`;
+  let title = "";
+  for (const char of eventTitle) {
+    if (title.length + char.length > room - 1) break;
+    title += char;
+  }
+  return `${title.trimEnd()}…${mark}`;
 }
 
 function transportOutcome(error: unknown): "timeout" | "network_error" {

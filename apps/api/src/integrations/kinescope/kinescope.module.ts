@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { loadEnv } from "../../config/env.schema.js";
 import { KinescopeApiClient } from "./kinescope-api.client.js";
 import { kinescopeConfigFromEnv } from "./kinescope.config.js";
+import { KinescopeLiveState } from "./kinescope-live-state.js";
 import { KinescopeSettings } from "./kinescope-settings.js";
 import {
   KINESCOPE_API,
@@ -27,11 +28,14 @@ import {
       inject: [KINESCOPE_CONFIG],
       useFactory: (config: KinescopeConfig | null): KinescopeApi | null =>
         config
-          ? new KinescopeApiClient(config.apiToken, config.projectId)
+          ? new KinescopeApiClient(config.apiToken, config.projectId, {
+              liveProjectId: config.liveProjectId,
+            })
           : null,
     },
     KinescopeSettings,
+    KinescopeLiveState,
   ],
-  exports: [KINESCOPE_CONFIG, KINESCOPE_API],
+  exports: [KINESCOPE_CONFIG, KINESCOPE_API, KinescopeLiveState],
 })
 export class KinescopeModule {}

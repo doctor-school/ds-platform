@@ -1,0 +1,1 @@
+CREATE INDEX "stream_config_embed_ref_idx" ON "stream_config" USING btree ("embed_ref");

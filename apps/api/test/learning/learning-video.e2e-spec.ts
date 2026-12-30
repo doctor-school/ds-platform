@@ -122,10 +122,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const config: KinescopeConfig = {
         apiToken: "test-token-never-sent",
         projectId: kinescope.projectId,
+        liveProjectId: null,
         drmCallback: null,
         drmAuthCredentials: DRM_AUTH,
         drmJwtKey: DRM_KEY,
         drmTokenTtlSec: 3600,
+        liveDrmTokenTtlSec: 43_200,
+        liveStateHoldMs: 5_000,
         webhookCredentials: WEBHOOK,
         applyAccountSettings: false,
         webhookUrl: null,
@@ -1046,13 +1049,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         const ua = `Kinescope-probe-${randomUUID()}`;
         const token = signDrmToken(DRM_KEY, first, 3600);
         const ask = async (auth: string | null, body: unknown) =>
-          (await drmAuth(auth, body, ua)).statusCode;
+          (await drmAuth(auth, { type: "vod", ...(body as object) }, ua))
+            .statusCode;
         expect(
           await ask(basic(DRM_AUTH), {
             id: first,
             token,
             ip: "203.0.113.9",
-            type: "widevine",
+            type: "vod",
             user_agent: ua,
           }),
         ).toBe(200);

@@ -215,6 +215,10 @@ export const BOXES = Object.freeze({
         shape: "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
         hint: "this environment's Kinescope project id (a lowercase uuid)",
       }),
+      KINESCOPE_LIVE_PROJECT_ID: inApiEnv({
+        shape: "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+        hint: "this environment's Kinescope live project id (a lowercase uuid; 007-design «Environments»)",
+      }),
       KINESCOPE_WEBHOOK_LOGIN: inApiEnv(KINESCOPE_LOGIN),
       KINESCOPE_WEBHOOK_PASSWORD: inApiEnv(HEX64),
       KINESCOPE_DRM_CALLBACK_URL: inApiEnv({

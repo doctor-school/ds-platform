@@ -26,6 +26,7 @@ export function kinescopeConfigFromEnv(env: ApiEnv): KinescopeConfig | null {
   return {
     apiToken: env.KINESCOPE_API_TOKEN,
     projectId: env.KINESCOPE_PROJECT_ID,
+    liveProjectId: env.KINESCOPE_LIVE_PROJECT_ID ?? null,
     drmCallback:
       callbackUrl && drmAuthCredentials
         ? { url: callbackUrl, ...drmAuthCredentials }
@@ -35,6 +36,8 @@ export function kinescopeConfigFromEnv(env: ApiEnv): KinescopeConfig | null {
       ? Buffer.from(env.KINESCOPE_DRM_JWT_KEY, "hex")
       : null,
     drmTokenTtlSec: env.KINESCOPE_DRM_TOKEN_TTL_SEC,
+    liveDrmTokenTtlSec: env.KINESCOPE_LIVE_DRM_TOKEN_TTL_SEC,
+    liveStateHoldMs: env.KINESCOPE_LIVE_STATE_HOLD_MS,
     webhookCredentials,
     // `loadEnv` already refused `apply` outside an explicit production.
     applyAccountSettings: env.KINESCOPE_ACCOUNT_SETTINGS === "apply",

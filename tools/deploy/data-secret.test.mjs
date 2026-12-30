@@ -545,6 +545,7 @@ describe("4523: the api box takes the api's uploads-bucket S3_* lines", () => {
     for (const name of [
       "KINESCOPE_API_TOKEN",
       "KINESCOPE_PROJECT_ID",
+      "KINESCOPE_LIVE_PROJECT_ID",
       "KINESCOPE_WEBHOOK_LOGIN",
       "KINESCOPE_WEBHOOK_PASSWORD",
       "KINESCOPE_DRM_CALLBACK_URL",
@@ -562,6 +563,7 @@ describe("4523: the api box takes the api's uploads-bucket S3_* lines", () => {
     const callback = new RegExp(`^(?:${api.KINESCOPE_DRM_CALLBACK_URL.shape})$`);
     assert.ok(callback.test("https://api.doctor.school/v1/integrations/kinescope/drm-auth"));
     assert.ok(!callback.test("https://api.doctor.school/v1/integrations/kinescope/webhook"));
+    assert.equal(api.KINESCOPE_LIVE_PROJECT_ID.shape, api.KINESCOPE_PROJECT_ID.shape);
     const settings = new RegExp(`^(?:${api.KINESCOPE_ACCOUNT_SETTINGS.shape})$`);
     assert.ok(settings.test("apply") && settings.test("") && !settings.test("yes"));
   });

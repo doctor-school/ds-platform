@@ -226,10 +226,10 @@ See **ADR-0009 §2.7 + design spec §8** for PD lifecycle. Common principles:
 
 **Context.** Channel #13 runs in production for lesson video. The owner decided on 2026-12-22 to move the broadcasts to Kinescope as well (ADR-0017 A1).
 
-**Decision.** The same typed client, host `api.kinescope.io` and token gain the operations of a live event: creating it in the environment's live project, reading it with its server address and stream key, listing the live project to find an event by its creation id, finishing it, deleting a duplicate, and configuring the DRM callback of the live project.
+**Decision.** The same typed client, host `api.kinescope.io` and token gain the operations of a live event: creating it in the environment's live project, reading it with its server address and stream key, listing the live project to find an event by its creation id, finishing it (ending its stream, then deleting the event; ADR-0017 A1), deleting a duplicate, and configuring the DRM callback of the live project.
 
 - **What goes out in addition:** the id of the live project, the id of the video project that takes the recording, the title of the event with the creation id, the ids of Kinescope events. **No PD**, no doctor data: a viewer is known to Kinescope only by the opaque token of ADR-0017 §5.
-- **What comes in and is a secret:** the stream key. The client redacts it, with the server address, from every log line, error and trace, as it does the API token; nothing stores it (007 EARS-31).
+- **What comes in and is a secret:** the stream key and the SRT passphrase, which every answer about an event carries. The client redacts them, with the server addresses, from every log line, error and trace, as it does the API token; nothing stores them (007 EARS-31).
 - **Ingress.** `drm-auth` receives `type: live` with the id of a Kinescope event and decides by the same rule plus one read of its own database: the event must be `live` with this stream (006 EARS-21). No route is added, and no `live.*` webhook is registered.
 - **The video itself** goes from the studio to Kinescope and from Kinescope to the viewer. It never passes through the platform, so it is not traffic of this channel.
 

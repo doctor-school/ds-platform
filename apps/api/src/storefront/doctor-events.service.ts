@@ -136,7 +136,7 @@ export class DoctorEventsService {
     // The feed predicate AND the card facets the window obeys — what the
     // default «Прошедшие» screen counts (LD-2) and, #1803 + gate rows 30, 32,
     // what the next bound and the remainder are asked of.
-    const listStartsIn = async (range: EventHorizonReach) => {
+    const listShownIn = async (range: EventHorizonReach) => {
       const rangeRows = await this.repository.findFeedRows({
         ...tenseRead,
         targeting: targeted,
@@ -148,15 +148,15 @@ export class DoctorEventsService {
       return applyCardFacets(
         rangeRows.map((row) => ({
           ...cardFacetsOf(row),
-          startsAt: row.startsAt,
+          shownAt: row.shownAt,
         })),
         query,
-      ).map((row) => row.startsAt);
+      ).map((row) => row.shownAt);
     };
     const requested = await resolveEventHorizonFromData(
       query,
       today,
-      listStartsIn,
+      listShownIn,
     );
     const read = await this.repository.findFeedRows({
       ...tenseRead,
@@ -188,7 +188,7 @@ export class DoctorEventsService {
     const beyond = await resolveEventHorizonBeyond(
       bounded.horizon,
       query.tense,
-      listStartsIn,
+      listShownIn,
       { count: filtered.length, heldBack: requested.heldBack },
       today,
     );
@@ -287,7 +287,7 @@ export class DoctorEventsService {
 
     const counts = new Map<string, { count: number; hasLive: boolean }>();
     for (const row of rows) {
-      const day = doctorEventsFeedDayOf(row.startsAt);
+      const day = doctorEventsFeedDayOf(row.shownAt);
       const cell = counts.get(day) ?? { count: 0, hasLive: false };
       cell.count += 1;
       if (row.state === "live") cell.hasLive = true;
@@ -312,6 +312,8 @@ export class DoctorEventsService {
         startsAt: row.startsAt.toISOString(),
         state: row.state,
         participationFormat: row.participationFormat,
+        venueCity: row.venueCity,
+        venueTimeZone: row.venueTimeZone,
       })),
       targeting,
     };
@@ -346,7 +348,7 @@ export class DoctorEventsService {
     return denseMonthlyCounts(
       tallyMonths(
         rows.map((row) =>
-          Number(doctorEventsFeedDayOf(row.startsAt).slice(5, 7)),
+          Number(doctorEventsFeedDayOf(row.shownAt).slice(5, 7)),
         ),
       ),
     );
@@ -590,9 +592,8 @@ export class DoctorEventsService {
    * option rule over the feed's own predicate (014-design §9): counted under
    * the `format` facet in SQL, and under the constant card facts
    * (`nmo` / `free` / `city`) — which hold for every event or for none, so a
-   * selection they reject zeroes every count. `city` has no source: 007
-   * authors no city on an event (DEBT.md «PR for #1518»), so the panel
-   * receives no city option.
+   * selection they reject zeroes every count. `city` gets no option here:
+   * the facet comes with the settlement of #4952 (019 LD-4).
    */
   private async facetOptions(
     query: DoctorEventsFeedQuery,
@@ -670,6 +671,9 @@ export class DoctorEventsService {
       // and its 012 kind (`{ id, slug, title }`; the slug is the `?kind=` facet
       // vocabulary).
       ...cardFacetsOf(row),
+      // 019 EARS-2 — the event's own city, in the format mark of the card.
+      ...(row.venueCity === null ? {} : { city: row.venueCity }),
+      venueTimeZone: row.venueTimeZone,
       kind: row.kind,
       title: row.title,
       speaker: speakers.get(row.id) ?? "",
@@ -733,7 +737,7 @@ function isEnded(state: DoctorFeedRow["state"]): boolean {
 /** The card fields the facets read — ONE projection for a card and for a row beyond the window. */
 type CardFacetFields = Pick<
   DoctorEventCard,
-  "format" | "nmo" | "pulCost" | "city"
+  "format" | "nmo" | "pulCost"
 >;
 
 function cardFacetsOf(row: DoctorFeedRow): CardFacetFields {
@@ -755,10 +759,9 @@ function applyCardFacets<T extends CardFacetFields>(
   return cards.filter((card) => {
     if (facets.nmo === true && !card.nmo) return false;
     if (facets.free === true && card.pulCost !== 0) return false;
-    if (facets.city.length > 0) {
-      return card.city !== undefined && facets.city.includes(card.city);
-    }
-    return true;
+    // The city facet has no source yet (019 LD-4): it will compare the
+    // settlement, not the name on the card, because names repeat (#4952).
+    return facets.city.length === 0;
   });
 }
 
@@ -779,11 +782,11 @@ function groupByDay(
   rows: DoctorFeedRow[],
   cards: DoctorEventCard[],
 ): DoctorEventDayGroup[] {
-  const startsAt = new Map(rows.map((row) => [row.id, row.startsAt]));
+  const shownAt = new Map(rows.map((row) => [row.id, row.shownAt]));
   const groups: DoctorEventDayGroup[] = [];
 
   for (const card of cards) {
-    const instant = startsAt.get(card.id);
+    const instant = shownAt.get(card.id);
     if (instant === undefined) continue;
     const day = doctorEventsFeedDayOf(instant);
     const last = groups.at(-1);

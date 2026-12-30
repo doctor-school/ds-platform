@@ -132,6 +132,9 @@ export class EventsLiveService {
       title: row.title,
       school: row.school,
       href,
+      startsAt: row.startsAt.toISOString(),
+      format: row.participationFormat,
+      venueTimeZone: row.venueTimeZone,
       // Rendered as «до HH:MM МСК» and nothing else — no host branches on it.
       endsAt: new Date(
         row.startsAt.getTime() + row.durationMin * 60_000,

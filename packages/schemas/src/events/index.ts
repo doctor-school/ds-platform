@@ -6,6 +6,7 @@ export * from "./event-facet-option.schema.js";
 export * from "./events-page-query.schema.js";
 export * from "./participation.schema.js";
 export * from "./event-time.js";
+export * from "./event-venue.schema.js";
 export * from "./event-wall-clock.js";
 export * from "./region-time-zones.js";
 export * from "./events.schema.js";

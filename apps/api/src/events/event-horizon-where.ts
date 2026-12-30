@@ -1,5 +1,6 @@
-import { and, eq, gte, lt, or, type SQL } from "drizzle-orm";
+import { and, eq, gte, or, type SQL } from "drizzle-orm";
 import { events } from "@ds/db";
+import { shownBefore, shownFrom } from "./event-shown-time.js";
 import { airWindowStart } from "./still-to-come.js";
 
 /**
@@ -8,7 +9,9 @@ import { airWindowStart } from "./still-to-come.js";
  * SQL, shared by the Academy listing and the doctor feed so the two reads of
  * the one horizon codec cannot disagree about which эфиры a range holds.
  *
- * Half-open `[fromInstant, toInstant)` on `starts_at`; a `null` bound is open.
+ * Half-open `[fromInstant, toInstant)` on the time an event SHOWS
+ * ({@link shownBefore}, 004 EARS-12): an in-person event belongs to a day by the
+ * date of its city. A `null` bound is open.
  * A `running` range (it holds today) also holds the эфиры of before
  * `fromInstant` that are current at `now`: every `live` one (004 EARS-9, #3639)
  * and a `published` one inside its air window (004 EARS-7, #4557), which the
@@ -27,22 +30,25 @@ export function eventStartsInRange(
 ): SQL[] {
   const bounds: SQL[] = [];
   if (range.fromInstant !== null) {
-    bounds.push(gte(events.startsAt, range.fromInstant));
+    bounds.push(shownFrom(range.fromInstant));
   }
   if (range.toInstant !== null) {
-    bounds.push(lt(events.startsAt, range.toInstant));
+    bounds.push(shownBefore(range.toInstant));
   }
   if (!range.running || range.fromInstant === null || now === null) {
     return bounds;
   }
   const current = or(
     eq(events.state, "live"),
+    // An event cancelled in a city west of Moscow can show yesterday's date
+    // before its start; the state set of the read admits it until that start.
+    eq(events.state, "cancelled"),
     and(
       eq(events.state, "published"),
       gte(events.startsAt, airWindowStart(now)),
     ),
   );
   return [
-    or(and(...bounds), and(current, lt(events.startsAt, range.fromInstant)))!,
+    or(and(...bounds), and(current, shownBefore(range.fromInstant)))!,
   ];
 }

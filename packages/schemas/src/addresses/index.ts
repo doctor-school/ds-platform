@@ -6,9 +6,11 @@ export {
   SETTLEMENT_SEARCH_QUERY_MAX_LENGTH,
   SettlementRefSchema,
   SettlementSearchQuerySchema,
+  SettlementSearchItemSchema,
   SettlementSearchResultSchema,
   type RegionRef,
   type SettlementRef,
   type SettlementSearchQuery,
+  type SettlementSearchItem,
   type SettlementSearchResult,
 } from "./addresses.schema.js";

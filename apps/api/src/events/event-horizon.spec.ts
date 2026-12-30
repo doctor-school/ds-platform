@@ -22,7 +22,7 @@ import {
 /** A row starting at noon МСК of `day` (`YYYY-MM-DD`). */
 const at = (day: string, n = 0) => ({
   id: `${day}-${n}`,
-  startsAt: new Date(`${day}T12:00:00+03:00`),
+  shownAt: new Date(`${day}T12:00:00+03:00`),
 });
 
 /** `count` rows per day for each listed day, in the given (read) order. */
@@ -214,31 +214,31 @@ describe("boundEventHorizonRows — one horizon response stays bounded (wave-2 g
  * resolve -> read the CAP + 1 rows from the moving edge -> bound -> beyond -> clamp.
  */
 async function readHorizon(
-  archive: readonly { id: string; startsAt: Date }[],
+  archive: readonly { id: string; shownAt: Date }[],
   tense: "upcoming" | "past",
   today: string,
   query: { from?: string; to?: string; count?: number },
 ) {
-  const listStartsIn = async (range: EventHorizonReach) =>
+  const listShownIn = async (range: EventHorizonReach) =>
     archive
       .filter(
         (row) =>
-          (range.fromInstant === null || row.startsAt >= range.fromInstant) &&
-          row.startsAt < range.toInstant,
+          (range.fromInstant === null || row.shownAt >= range.fromInstant) &&
+          row.shownAt < range.toInstant,
       )
-      .map((row) => row.startsAt);
+      .map((row) => row.shownAt);
   const requested = await resolveEventHorizonFromData(
     { tense, ...query },
     today,
-    listStartsIn,
+    listShownIn,
   );
   const { fromInstant, toInstant } = eventHorizonInstants(requested);
   const inside = archive
-    .filter((row) => row.startsAt >= fromInstant && row.startsAt < toInstant)
-    // `(startsAt, id)` in the read's direction, as both repositories order.
+    .filter((row) => row.shownAt >= fromInstant && row.shownAt < toInstant)
+    // `(shownAt, id)` in the read's direction, as both repositories order.
     .sort((a, b) => {
       const ascending =
-        a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id);
+        a.shownAt.getTime() - b.shownAt.getTime() || a.id.localeCompare(b.id);
       return EVENT_HORIZON_READ_ORDER[tense] === "asc" ? ascending : -ascending;
     })
     .slice(0, EVENT_HORIZON_ROW_CAP + 1);
@@ -247,7 +247,7 @@ async function readHorizon(
   const beyond = await resolveEventHorizonBeyond(
     bounded.horizon,
     tense,
-    listStartsIn,
+    listShownIn,
     { count: shown.length, heldBack: requested.heldBack },
     today,
   );
@@ -488,7 +488,7 @@ describe("019 LD-2 both tenses page by a count step of 10 events, not by days (#
 
   /** Walks «Будущие» from the default screen to the end, step by step. */
   const walkUpcoming = async (
-    archive: readonly { id: string; startsAt: Date }[],
+    archive: readonly { id: string; shownAt: Date }[],
   ) => {
     let page = await readHorizon(archive, "upcoming", today, {});
     const pages = [page];

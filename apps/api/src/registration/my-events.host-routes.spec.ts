@@ -28,6 +28,8 @@ const ROWS: Record<MyEventsTab, MyEventRow[]> = {
       startsAt: "2026-10-07T09:00:00.000Z",
       state: "live",
       participationFormat: "online",
+      venueCity: null,
+      venueTimeZone: null,
     },
     {
       eventId: "00000000-0000-4000-8000-000000000002",
@@ -37,6 +39,8 @@ const ROWS: Record<MyEventsTab, MyEventRow[]> = {
       startsAt: "2026-10-08T09:00:00.000Z",
       state: "published",
       participationFormat: "offline",
+      venueCity: null,
+      venueTimeZone: null,
     },
   ],
   recordings: [
@@ -48,6 +52,8 @@ const ROWS: Record<MyEventsTab, MyEventRow[]> = {
       startsAt: "2026-10-01T09:00:00.000Z",
       state: "ended",
       participationFormat: "hybrid",
+      venueCity: null,
+      venueTimeZone: null,
     },
   ],
 };

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { RecordingProjectionSchema } from "../recordings/recordings.schema.js";
 import { EventKindRefSchema } from "./events.schema.js";
+import { EventVenueTimeZoneSchema } from "./event-venue.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
 /**
@@ -75,7 +76,10 @@ export const DoctorEventCardSchema = z
      * (019 EARS-19): the card then renders no count line at all.
      */
     signUpCount: z.number().int().nonnegative().nullable(),
+    /** The event's own city (`venue_city`, 007 EARS-26). */
     city: z.string().optional(),
+    /** The zone of that city — what an in-person card states its time in (004 EARS-12). */
+    venueTimeZone: EventVenueTimeZoneSchema,
     seatsLeft: z.number().int().nonnegative().optional(),
     state: DoctorEventCardStateSchema,
     /**

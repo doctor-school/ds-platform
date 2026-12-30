@@ -77,6 +77,12 @@ import {
   reachesNoEvent,
 } from "./event-targeting.js";
 import { listedStateWhere } from "./listed-cancelled.js";
+import {
+  shownBefore,
+  shownFrom,
+  shownOrder,
+  shownStartsAt,
+} from "./event-shown-time.js";
 import { stillToComeWhere } from "./still-to-come.js";
 import {
   activeEventOrganisationLink,
@@ -332,6 +338,20 @@ function listingWhere(
   return where;
 }
 
+/**
+ * A horizon page is grouped by day, so it reads in the order of the days
+ * ({@link shownOrder}). A keyset page has no days: it stays on the
+ * `(starts_at, id)` tuple its cursor carries.
+ */
+function listingOrder(
+  order: "asc" | "desc",
+  window: EventListingWindow | undefined,
+): SQL[] {
+  if (window !== undefined) return shownOrder(order);
+  const direction = order === "asc" ? asc : desc;
+  return [direction(events.startsAt), direction(events.id)];
+}
+
 /** One running эфир of the shared live resolution (019 EARS-6, wave-2 gate D5). */
 export interface LiveEventRow {
   id: string;
@@ -339,6 +359,8 @@ export interface LiveEventRow {
   title: string;
   school: string;
   startsAt: Date;
+  participationFormat: Event["participationFormat"];
+  venueTimeZone: string | null;
   durationMin: number;
   /** 019 EARS-30 / 006 EARS-19 — «Показывать зрителям число участников». */
   showPresenceCount: boolean;
@@ -461,7 +483,12 @@ async function firstProgrammeFile(
 export type EventListingCursor = { startsAt: string; id: string };
 
 /** One listing aggregate plus the exact cursor token of its position. */
-export type EventListingRow = { event: Event; startsAtCursor: string };
+export type EventListingRow = {
+  event: Event;
+  startsAtCursor: string;
+  /** What places the event on a day of the horizon ({@link shownStartsAt}). */
+  shownAt: Date;
+};
 
 /**
  * Drizzle data access for the 007 event aggregate (design §3). Every write is
@@ -1156,9 +1183,9 @@ export class EventsRepository {
    * - search: a case-insensitive «contains» over the title, the slug or the
    *   school;
    * - state: equality on the one lifecycle state;
-   * - period: an inclusive range of Moscow calendar days over `starts_at`,
-   *   `startsTo` covering its whole day (up to 00:00 Moscow of the next day,
-   *   exclusive) — Moscow midnights, never UTC ones.
+   * - period: an inclusive range of calendar days over the date the list SHOWS
+   *   (007 EARS-14 as amended 2026-12-29): the date of the city for an in-person
+   *   event, the Moscow date for the others; `startsTo` covers its whole day.
    */
   async listAdminPage(
     query: EventAdminListQuery,
@@ -1179,12 +1206,12 @@ export class EventsRepository {
     }
     if (query.startsFrom !== undefined) {
       predicates.push(
-        gte(events.startsAt, mskDayStartInstant(query.startsFrom)),
+        shownFrom(mskDayStartInstant(query.startsFrom)),
       );
     }
     if (query.startsTo !== undefined) {
       predicates.push(
-        lt(events.startsAt, mskClosingInstantAfterLastDay(query.startsTo)),
+        shownBefore(mskClosingInstantAfterLastDay(query.startsTo)),
       );
     }
     const where = and(...predicates);
@@ -1227,9 +1254,12 @@ export class EventsRepository {
     facets: AcademyEventFacets = NO_ACADEMY_FACETS,
   ): Promise<EventListingRow[]> {
     const cursor = after ? afterEventCursor(after) : undefined;
-    const direction = order === "asc" ? asc : desc;
     const query = this.db
-      .select({ event: events, startsAtCursor: eventCursorInstant })
+      .select({
+        event: events,
+        startsAtCursor: eventCursorInstant,
+        shownAt: shownStartsAt,
+      })
       .from(events)
       .where(
         and(
@@ -1241,13 +1271,10 @@ export class EventsRepository {
           cursor,
         ),
       )
-      .orderBy(direction(events.startsAt), direction(events.id));
+      .orderBy(...listingOrder(order, window));
     const selected =
       limit === undefined ? await query : await query.limit(limit);
-    return selected.map(({ event, startsAtCursor }) => ({
-      event,
-      startsAtCursor,
-    }));
+    return selected;
   }
 
   /**
@@ -1266,9 +1293,12 @@ export class EventsRepository {
     facets: AcademyEventFacets = NO_ACADEMY_FACETS,
   ): Promise<EventListingRow[]> {
     const cursor = after ? beforeEventCursor(after) : undefined;
-    const direction = order === "asc" ? asc : desc;
     const query = this.db
-      .select({ event: events, startsAtCursor: eventCursorInstant })
+      .select({
+        event: events,
+        startsAtCursor: eventCursorInstant,
+        shownAt: shownStartsAt,
+      })
       .from(events)
       .where(
         and(
@@ -1280,13 +1310,10 @@ export class EventsRepository {
           cursor,
         ),
       )
-      .orderBy(direction(events.startsAt), direction(events.id));
+      .orderBy(...listingOrder(order, window));
     const selected =
       limit === undefined ? await query : await query.limit(limit);
-    return selected.map(({ event, startsAtCursor }) => ({
-      event,
-      startsAtCursor,
-    }));
+    return selected;
   }
 
   /**
@@ -1320,17 +1347,21 @@ export class EventsRepository {
     );
     const groups = broadcastGroups(now);
     const past = and(own, groups.past);
-    const group = (where: SQL | undefined, limit: number, direction = asc) =>
+    const group = (
+      where: SQL | undefined,
+      limit: number,
+      direction: "asc" | "desc" = "asc",
+    ) =>
       this.db
         .select()
         .from(events)
         .where(where)
-        .orderBy(direction(events.startsAt), direction(events.id))
+        .orderBy(...shownOrder(direction))
         .limit(limit);
     const [liveRows, upcomingRows, pastRows, totals] = await Promise.all([
       group(and(own, groups.live), limits.current),
       group(and(own, groups.upcoming), limits.current),
-      group(past, limits.past, desc),
+      group(past, limits.past, "desc"),
       this.db.select({ value: count() }).from(events).where(past),
     ]);
     const listed = (rows: Event[]): ListedEvent[] =>
@@ -1413,13 +1444,13 @@ export class EventsRepository {
   }
 
   /**
-   * Wave-2 entry gate §4.3 D2 (rows 30, 32) — the start instant of every
+   * Wave-2 entry gate §4.3 D2 (rows 30, 32) — the shown start of every
    * listing-eligible event inside `range`, under the SAME predicate
    * {@link listUpcoming} / {@link listPast} select with: what lies beyond the
    * rendered horizon, for the next «Показать ещё» bound and the remainder
    * (019 LD-2, #1803). Empty means the control is not offered.
    */
-  async listListingStartsIn(
+  async listListingShownIn(
     timeframe: "upcoming" | "past",
     now: Date,
     range: EventListingWindow,
@@ -1432,7 +1463,7 @@ export class EventsRepository {
       return [];
     }
     const rows = await this.db
-      .select({ startsAt: events.startsAt })
+      .select({ shownAt: shownStartsAt })
       .from(events)
       .where(
         and(
@@ -1443,7 +1474,7 @@ export class EventsRepository {
           ),
         ),
       );
-    return rows.map((row) => row.startsAt);
+    return rows.map((row) => row.shownAt);
   }
 
   /**
@@ -1490,6 +1521,8 @@ export class EventsRepository {
         school: events.school,
         startsAt: events.startsAt,
         durationMin: events.durationMin,
+        participationFormat: events.participationFormat,
+        venueTimeZone: events.venueTimeZone,
         showPresenceCount: events.showPresenceCount,
       })
       .from(events)
@@ -1501,10 +1534,11 @@ export class EventsRepository {
    * 004 EARS-15 — the month-range read. Every publish-visible event
    * (the {@link MONTH_BROADCAST_STATES} SSOT), plus the event cancelled from
    * `published` on its day (004 EARS-21, {@link listedStateWhere}), whose
-   * `starts_at` falls in the half-open UTC range `[start, end)` — the МСК month
-   * boundaries computed by the caller ({@link import("@ds/schemas").mskMonthRange})
-   * — ordered NEAREST air date first (`starts_at ASC`, then `id` so rooms that
-   * start at one instant keep one order across reads, #4372). The month's already-past
+   * shown start ({@link shownStartsAt}) falls in the half-open range `[start, end)`
+   * — the МСК month boundaries computed by the caller
+   * ({@link import("@ds/schemas").mskMonthRange}), so an in-person event stands in
+   * the month of its city's date — in the order of the shown days
+   * ({@link shownOrder}, which ends on the `id`, #4372). The month's already-past
    * `ended` events are INCLUDED by design (§3); `draft`/`hidden` drop by STATE,
    * never by time. The month-grid entry carries no speaker/commercial field, so
    * this returns the bare event rows (the service projects the thin allow-list).
@@ -1525,20 +1559,19 @@ export class EventsRepository {
           ...this.facetWhere(facets),
           // 004 EARS-21 — plus the event cancelled from `published`, on its day.
           listedStateWhere(MONTH_BROADCAST_STATES),
-          gte(events.startsAt, start),
-          lt(events.startsAt, end),
+          shownFrom(start),
+          shownBefore(end),
         ),
       )
-      .orderBy(asc(events.startsAt), asc(events.id));
+      .orderBy(...shownOrder("asc"));
   }
 
   /**
    * 004 EARS-16 — per-month counts of the month read's events across one МСК
    * year: the {@link MONTH_BROADCAST_STATES} set plus the event cancelled from
    * `published` (004 EARS-21), in the half-open year range `[start, end)`.
-   * Groups by the 1-based МСК calendar month — `starts_at` (a `timestamptz`) is
-   * folded to Moscow wall-clock with `AT TIME ZONE 'Europe/Moscow'` (a fixed +3,
-   * DST-free), so the grouping month matches the month read's МСК boundaries.
+   * Groups by the 1-based calendar month of the shown start
+   * ({@link shownStartsAt}), so the grouping month is the month read's own.
    * Returns a `month → count` map for the months that HAVE events only; the
    * service fills the zero months so the response is always 12 rows.
    */
@@ -1547,7 +1580,7 @@ export class EventsRepository {
     end: Date,
     facets: AcademyEventFacets = NO_ACADEMY_FACETS,
   ): Promise<Map<number, number>> {
-    const monthExpr = sql<number>`extract(month from (${events.startsAt} at time zone 'Europe/Moscow'))::int`;
+    const monthExpr = sql<number>`extract(month from (${shownStartsAt} at time zone 'Europe/Moscow'))::int`;
     const rows = await this.db
       .select({ month: monthExpr, count: sql<number>`count(*)::int` })
       .from(events)
@@ -1558,8 +1591,8 @@ export class EventsRepository {
           ...this.facetWhere(facets),
           // 004 EARS-21 — plus the event cancelled from `published`, on its day.
           listedStateWhere(MONTH_BROADCAST_STATES),
-          gte(events.startsAt, start),
-          lt(events.startsAt, end),
+          shownFrom(start),
+          shownBefore(end),
         ),
       )
       .groupBy(monthExpr);
@@ -1760,7 +1793,8 @@ function adminListOrderBy(query: EventAdminListQuery): SQL[] {
   const dir = query.dir === "desc" ? sql.raw("desc") : sql.raw("asc");
   const russian = (column: typeof events.title | typeof events.school): SQL =>
     sql`${column} collate "ru-x-icu" ${dir}`;
-  const startsAt = sql`${events.startsAt} ${dir}`;
+  // The list shows the time of the city, so the date column sorts by it.
+  const startsAt = sql`${shownStartsAt} ${dir}, ${events.startsAt} ${dir}`;
   const id = sql`${events.id} ${dir}`;
   switch (query.sort ?? "title") {
     case "startsAt":

@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { OffsetInstantInputSchema } from "../instant-input.js";
 
+import {
+  EVENT_VENUE_SHAPE,
+  EventVenueTimeZoneSchema,
+} from "./event-venue.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
 // 007 — Event-admin aggregate contracts (API SSOT, ADR-0002 §3, ADR-0006 §6.2).
@@ -834,6 +838,17 @@ export const EventAdminDetailSchema = z.object({
   specialtyLinks: z.array(EventSpecialtyLinkSchema),
   /** Where the event takes place (#2517); `null` when unset. */
   venue: z.string().nullable(),
+  /**
+   * 007 EARS-26 (#2547) — the city and the zone the event stores, and the
+   * settlement of the reference book it was chosen from, if any. `zones` are
+   * the zones the settlement's region lives by now, the main one first: the
+   * form offers them when there are several, and the whole list when there are
+   * none.
+   */
+  ...EVENT_VENUE_SHAPE,
+  settlement: z
+    .object({ id: z.uuid(), region: z.string(), zones: z.array(z.string()) })
+    .nullable(),
   programPdfRef: z.string().nullable(),
   programPdfUrl: z.string().nullable(),
   /** The stream config the 006 room consumes (EARS-3); `null` until configured. */
@@ -899,6 +914,8 @@ export const EventAdminListItemSchema = EventAdminDetailSchema.pick({
   kind: true,
   participationFormat: true,
   audience: true,
+  venueCity: true,
+  venueTimeZone: true,
 });
 export type EventAdminListItem = z.infer<typeof EventAdminListItemSchema>;
 
@@ -1281,9 +1298,8 @@ export type UpcomingBroadcastSpeaker = z.infer<
  * internal column stays invisible on the card until explicitly added here.
  *
  * `startsAt` is the canonical UTC instant (ISO-8601); every surface renders it by
- * the one time-display rule, 004 EARS-12 as amended 2026-10-02 (the viewer's zone
- * with an explicit label for an online or hybrid event, МСК for an offline one);
- * until #2539–#2543 land, every surface still renders it in Europe/Moscow labelled МСК.
+ * the one time-display rule, 004 EARS-12 as amended 2026-12-29 (the viewer's zone
+ * for an online or hybrid event, the zone of its city for an in-person one).
  * Cards are returned ordered nearest air date first (`starts_at ASC`); an empty result is a valid `[]` (EARS-11).
  */
 export const UpcomingBroadcastCardSchema = z.object({
@@ -1303,6 +1319,7 @@ export const UpcomingBroadcastCardSchema = z.object({
    */
   kind: EventKindRefSchema,
   format: EventParticipationFormatSchema,
+  ...EVENT_VENUE_SHAPE,
   /**
    * Wave-2 entry gate §4.2 (owner decision A2) — the colleagues' sign-up count:
    * active participant registrations, the same count the doctor card carries.
@@ -1371,10 +1388,9 @@ export type MonthBroadcastEntryState = z.infer<
  * until explicitly added here.
  *
  * `startsAt` is the canonical UTC instant (ISO-8601); every surface renders it by
- * the one time-display rule, 004 EARS-12 as amended 2026-10-02 (the viewer's zone
- * with an explicit label for an online or hybrid event, МСК for an offline one);
- * until #2539–#2543 land, every surface still renders it in Europe/Moscow labelled МСК.
- * Entries are returned ordered nearest air date first (`starts_at ASC`); an empty month is a valid `200 []`.
+ * the one time-display rule, 004 EARS-12 as amended 2026-12-29 (the viewer's zone
+ * for an online or hybrid event, the zone of its city for an in-person one).
+ * Entries are returned ordered nearest air date first by the time they show; an empty month is a valid `200 []`.
  */
 export const MonthBroadcastEntrySchema = z.object({
   id: z.uuid(),
@@ -1383,8 +1399,9 @@ export const MonthBroadcastEntrySchema = z.object({
   school: z.string(),
   startsAt: z.iso.datetime({ offset: true }),
   state: MonthBroadcastEntryStateSchema,
-  /** Picks the pill's time zone like the feed card: offline = МСК, else the viewer's (004). */
+  /** With `venueTimeZone`, picks the zone of the pill like the feed card (004 EARS-12). */
   participationFormat: EventParticipationFormatSchema,
+  ...EVENT_VENUE_SHAPE,
 });
 export type MonthBroadcastEntry = z.infer<typeof MonthBroadcastEntrySchema>;
 
@@ -1397,7 +1414,7 @@ export type MonthBroadcastList = z.infer<typeof MonthBroadcastListSchema>;
  * `GET /v1/public/events/month-counts?year=YYYY` (004 design §3, EARS-16).
  * `month` is the 1-based calendar month (1..12); `count` is the number of
  * publish-visible (`published`/`live`/`ended`) events, plus the event cancelled
- * from `published` (004 EARS-21), whose start instant (МСК) falls in that
+ * from `published` (004 EARS-21), whose shown date falls in that
  * month. Months with no events carry `count: 0` — the response is
  * always exactly 12 rows ({@link MonthlyEventCountsSchema}), so the picker never
  * has to fill gaps.

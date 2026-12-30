@@ -1,7 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { sql } from "drizzle-orm";
-import type { DrizzleHandle } from "@ds/db";
-import type { SettlementRef, SettlementSearchQuery } from "@ds/schemas";
+import { eq, sql } from "drizzle-orm";
+import { type DrizzleHandle, regions, settlements } from "@ds/db";
+import {
+  regionTimeZones,
+  type SettlementSearchItem,
+  type SettlementSearchQuery,
+} from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { SearchSlots } from "../reference-book/search-slots.js";
 
@@ -43,6 +47,17 @@ type Row = {
   region_title: string;
 };
 
+/** 007 EARS-26 — a settlement as an event refers to it. */
+export interface EventSettlement {
+  id: string;
+  title: string;
+  retired: boolean;
+  /** The region's display title. */
+  region: string;
+  /** The IANA zones of the region, the main one first; empty when unknown. */
+  zones: string[];
+}
+
 @Injectable()
 export class SettlementsRepository {
   // Explicit @Inject token — the API boots under `tsx`, which emits no
@@ -52,7 +67,34 @@ export class SettlementsRepository {
     @Inject(SearchSlots) private readonly slots: SearchSlots,
   ) {}
 
-  search({ q, limit }: SettlementSearchQuery): Promise<SettlementRef[]> {
+  /**
+   * 007 EARS-26 — one settlement as an event refers to it: its name, its region
+   * and the zones the region lives by. A retired one is returned too, with
+   * `retired` set: an event that already names it keeps it.
+   */
+  async findForEvent(id: string): Promise<EventSettlement | null> {
+    const [row] = await this.db
+      .select({
+        id: settlements.id,
+        title: settlements.title,
+        retiredAt: settlements.retiredAt,
+        regionTitle: regions.title,
+        regionFiasId: regions.fiasId,
+      })
+      .from(settlements)
+      .innerJoin(regions, eq(regions.id, settlements.regionId))
+      .where(eq(settlements.id, id));
+    if (!row) return null;
+    return {
+      id: row.id,
+      title: row.title,
+      retired: row.retiredAt !== null,
+      region: row.regionTitle,
+      zones: [...regionTimeZones(row.regionFiasId)],
+    };
+  }
+
+  search({ q, limit }: SettlementSearchQuery): Promise<SettlementSearchItem[]> {
     const like = escapeLike(q);
     const startsWith = `${like}%`;
     const wordStart = `% ${like}%`;
@@ -98,6 +140,7 @@ export class SettlementsRepository {
             fiasId: row.region_fias_id,
             title: row.region_title,
           },
+          timeZones: [...regionTimeZones(row.region_fias_id)],
         }));
       }),
     );

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { EventVenueTimeZoneSchema } from "./event-venue.schema.js";
+import { EventParticipationFormatSchema } from "./participation.schema.js";
 
 /**
  * 019 EARS-6 (#1521) — the «Идёт сейчас» contract of BOTH hosts' live reads:
@@ -8,11 +10,10 @@ import { z } from "zod";
  *
  * Three invariants are expressed as types rather than as review etiquette:
  *
- * 1. **The client never derives liveness.** There is no `startsAt` and no
- *    `durationMin` in this contract — nothing a host could compare against its
- *    own clock to decide «this эфир must be running by now». Liveness is 006's
- *    lifecycle `state`, resolved on the server; `endsAt` is present only as the
- *    «до HH:MM МСК» line the canvas asks for, and no code branches on it.
+ * 1. **The client never derives liveness.** Liveness is 006's lifecycle `state`,
+ *    resolved on the server. `endsAt` is present only as the «до HH:MM МСК» line
+ *    the canvas asks for, `startsAt` only because the label of that line is taken
+ *    at the start of the event (004 EARS-12), and no code branches on either.
  * 2. **Nothing live ⇒ an empty list, never an empty strip.** The read is
  *    `LiveStrip[]` ({@link EventsLiveReadSchema}), every running эфир the
  *    viewer may see, earliest start first; the block shows at most two strips
@@ -44,8 +45,13 @@ export const EventLiveStripSchema = z
      * same event-page target — an impossible affordance is ABSENT, never dead.
      */
     href: z.string().min(1),
+    /** ISO instant of the scheduled start — the instant the zone label is taken at, never compared. */
+    startsAt: z.iso.datetime({ offset: true }),
     /** ISO instant the эфир is scheduled to end — rendered as «до HH:MM МСК», never compared. */
     endsAt: z.iso.datetime({ offset: true }),
+    /** With `venueTimeZone`, picks the zone of that line (004 EARS-12). */
+    format: EventParticipationFormatSchema,
+    venueTimeZone: EventVenueTimeZoneSchema,
     /**
      * Distinct doctors currently in the room over the live heartbeat window
      * (006 EARS-5); `null` when the event hides the count from this reader

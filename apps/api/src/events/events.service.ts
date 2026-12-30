@@ -65,6 +65,7 @@ import {
   type ProgramPdfUpload,
   type Tx,
 } from "./events.repository.js";
+import { SettlementsRepository } from "../addresses/settlements.repository.js";
 import { EventClassificationError } from "./event-classification.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
@@ -612,6 +613,9 @@ export class EventsService {
     // 052 EARS-1, EARS-4 — the polls end with the event and are copied with it.
     @Inject(EventPollsService)
     private readonly polls: EventPollsService,
+      // 007 EARS-26 (#2547): the settlement an event is held in, by the book.
+    @Inject(SettlementsRepository)
+    private readonly settlements: SettlementsRepository,
   ) {}
 
   /**
@@ -1755,6 +1759,7 @@ export class EventsService {
               title: replacement.title,
               startsAt: replacement.startsAt.toISOString(),
               format: replacement.participationFormat,
+              venueTimeZone: replacement.venueTimeZone,
             }
           : null,
     };
@@ -1806,8 +1811,8 @@ export class EventsService {
       const today = doctorEventsFeedDayOf(now);
       // The listing predicate, every facet applied — what the default
       // «Прошедшие» screen counts (LD-2) and «what lies beyond» is asked of.
-      const listStartsIn = (range: EventHorizonReach) =>
-        this.repo.listListingStartsIn(query.timeframe, now, range, facets);
+      const listShownIn = (range: EventHorizonReach) =>
+        this.repo.listListingShownIn(query.timeframe, now, range, facets);
       const requested = await resolveEventHorizonFromData(
         {
           tense: query.timeframe,
@@ -1816,7 +1821,7 @@ export class EventsService {
           count: query.count,
         },
         today,
-        listStartsIn,
+        listShownIn,
       );
       const window = eventHorizonWindow(requested, query.timeframe, today);
       // Read from the moving edge, so the cap keeps the batch just asked for.
@@ -1842,7 +1847,7 @@ export class EventsService {
       const bounded = boundEventHorizonRows(
         requested,
         query.timeframe,
-        read.map((row) => ({ row, startsAt: row.event.startsAt })),
+        read.map((row) => ({ row, shownAt: row.shownAt })),
       );
       // «Будущие» counts exactly (019 LD-2): the latest events of the
       // extent's last day past its `count` wait for the next step.
@@ -1854,7 +1859,7 @@ export class EventsService {
       const beyond = await resolveEventHorizonBeyond(
         bounded.horizon,
         query.timeframe,
-        listStartsIn,
+        listShownIn,
         { count: rows.length, heldBack: requested.heldBack },
         today,
       );
@@ -2042,8 +2047,8 @@ export class EventsService {
    * 004 EARS-15 — the month-range read. Returns the thin
    * {@link MonthBroadcastEntry} projection for every publish-visible
    * (`published`/`live`/`ended`) event, plus the event cancelled from `published`
-   * (004 EARS-21), whose start instant falls in the requested
-   * МСК month, ordered nearest air date first — the month's already-past `ended`
+   * (004 EARS-21), whose shown date falls in the requested
+   * month, in the order of the shown days — the month's already-past `ended`
    * events INCLUDED by design (§3). The МСК month boundaries are the single SSOT
    * {@link mskMonthRange} half-open `[start, end)` range; the caller (controller)
    * has already validated the `YYYY-MM` shape (a malformed month is a 400 before
@@ -2085,6 +2090,7 @@ export class EventsService {
       school: e.school,
       startsAt: e.startsAt.toISOString(),
       participationFormat: e.participationFormat,
+      ...venueOf(e),
       // The repo filters to published/live/ended and the event cancelled from
       // `published` (EARS-21), so the residual is the month entry subset
       // (draft/hidden have no month projection — EARS-15).
@@ -2118,6 +2124,7 @@ export class EventsService {
       // Wave-2 gate D3 — the event's own kind and attendance mode.
       kind: { id: kind.id, slug: kind.slug, title: kind.title },
       format: e.participationFormat,
+      ...venueOf(e),
       signUpCount,
     };
   }
@@ -2163,6 +2170,7 @@ export class EventsService {
       // both storefront hosts — `seatsLeft: null` means «no seat limit», which
       // is a different answer from `0` («мест нет»).
       format: e.participationFormat,
+      ...venueOf(e),
       seatsLeft: e.seatsLeft,
       // 020 EARS-3 (#1767): a fact of the event, so one answer for a guest and
       // a signed-in reader on both hosts — the 019 card's own count, split.
@@ -2219,6 +2227,8 @@ export class EventsService {
       specialties: e.specialties,
       specialtyLinks: a.specialtyLinks,
       venue: e.venue,
+      ...venueOf(e),
+      settlement: await this.settlementOf(e),
       programPdfRef: a.programPdf?.storageKey ?? null,
       programPdfUrl: a.programPdf
         ? await this.storage.urlFor(a.programPdf.storageKey)
@@ -2246,6 +2256,16 @@ export class EventsService {
     };
   }
 
+  /** 007 EARS-26 — the settlement the event was given, for the form; `null` without one. */
+  private async settlementOf(
+    e: Event,
+  ): Promise<EventAdminDetail["settlement"]> {
+    const found = e.settlementId
+      ? await this.settlements.findForEvent(e.settlementId)
+      : null;
+    return found && { id: found.id, region: found.region, zones: found.zones };
+  }
+
   private toListItem(
     e: Event,
     hasPublishedRecording: boolean,
@@ -2262,6 +2282,7 @@ export class EventsService {
       state: e.state as EventLifecycleState,
       origin: e.origin,
       validTransitions: offeredTransitions(e, hasPublishedRecording),
+      ...venueOf(e),
     };
   }
 
@@ -2278,6 +2299,11 @@ export class EventsService {
       await this.recordingsProjection.resolveRecordingProjection(e.id);
     return projection.state !== "preparing";
   }
+}
+
+/** 007 EARS-26 — the event's own city and zone, as every projection carries them. */
+function venueOf(e: Event): Pick<Event, "venueCity" | "venueTimeZone"> {
+  return { venueCity: e.venueCity, venueTimeZone: e.venueTimeZone };
 }
 
 /**

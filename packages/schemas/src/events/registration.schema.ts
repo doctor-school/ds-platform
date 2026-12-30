@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EVENT_VENUE_SHAPE } from "./event-venue.schema.js";
 import { RecordingProjectionSchema } from "../recordings/recordings.schema.js";
 import { EventLifecycleStateSchema } from "./events.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
@@ -129,10 +130,11 @@ export const MyEventItemSchema = z.object({
   recording: RecordingProjectionSchema.nullable(),
   /**
    * The event's attendance mode (020 EARS-1) — the input the viewer-zone time
-   * rule reads (004 «Amendment — 2026-10-02», `formatEventTime`): an online or
-   * hybrid row renders in the viewer's zone, an offline row stays МСК.
+   * rule reads (004 EARS-12, `formatEventTime`): an online or hybrid row
+   * renders in the viewer's zone, an offline row in the zone of its city.
    */
   participationFormat: EventParticipationFormatSchema,
+  ...EVENT_VENUE_SHAPE,
   /**
    * The CALLING host's room path when the caller may enter the room now — a
    * registered row (every row here is one) on a `live` event, the participation

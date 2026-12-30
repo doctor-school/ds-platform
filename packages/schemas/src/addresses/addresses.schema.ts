@@ -72,8 +72,18 @@ export const SettlementRefSchema = z.object({
 });
 export type SettlementRef = z.infer<typeof SettlementRefSchema>;
 
+/**
+ * A suggestion of the type-ahead: the settlement and the IANA zones its region
+ * lives by, the main one first (007 EARS-26) — several for Yakutia, none for a
+ * region the zone table does not hold.
+ */
+export const SettlementSearchItemSchema = SettlementRefSchema.extend({
+  timeZones: z.array(z.string().min(1)),
+});
+export type SettlementSearchItem = z.infer<typeof SettlementSearchItemSchema>;
+
 export const SettlementSearchResultSchema = z.object({
-  items: z.array(SettlementRefSchema),
+  items: z.array(SettlementSearchItemSchema),
 });
 export type SettlementSearchResult = z.infer<
   typeof SettlementSearchResultSchema

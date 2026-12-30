@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { EventVenueTimeZoneSchema } from "../events/event-venue.schema.js";
+import { EventParticipationFormatSchema } from "../events/participation.schema.js";
 
 import {
   CongressSubmissionKindSchema,
@@ -230,6 +232,9 @@ export const CongressSubmissionAdminEventSchema = z.object({
   slug: z.string(),
   title: z.string(),
   startsAt: z.iso.datetime({ offset: true }),
+  /** With `venueTimeZone`, the zone the start is shown in (004 EARS-12). */
+  format: EventParticipationFormatSchema,
+  venueTimeZone: EventVenueTimeZoneSchema,
 });
 
 export const CongressSubmissionRegistrySchema = z.object({

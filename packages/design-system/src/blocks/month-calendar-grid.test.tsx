@@ -474,6 +474,7 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
               pills: [
                 pill("/city", "10:00"),
                 pill("/kolkata", "21:30 МСК+2:30"),
+                pill("/phoenix", "09:30 МСК\u221210"),
                 pill("/cancelled", "10:00", true),
                 pill("/cancelled-east", "02:30 МСК+7", true),
               ],
@@ -487,6 +488,7 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     expect(run("/city")).toHaveTextContent("10:00 · Шов мениска");
     expect(run("/city")).toHaveClass("line-clamp-2");
     expect(run("/kolkata")).toHaveClass("line-clamp-3");
+    expect(run("/phoenix")).toHaveClass("line-clamp-3");
     expect(run("/cancelled")).toHaveClass("line-clamp-3");
     expect(run("/cancelled-east")).toHaveClass("line-clamp-4");
   });

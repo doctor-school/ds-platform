@@ -134,10 +134,12 @@ const NBSP = "\u00a0";
  *   `time zone ·`, so the run is plain text.
  * - A pin or the live dot narrows line 1, and a zone of five characters
  *   («МСК+7») fills it: «·» is tied to the title.
- * - Where the zone itself can wrap — any difference beside a pin or the dot,
- *   «МСК» beside both, «МСК−10» always — it is tied to the title as well.
- * - A cancelled pill and a difference that is not whole hours («МСК+2:30») have
- *   a line more for it ({@link pillLines}), so only «·» is tied.
+ * - Where the zone itself can wrap — a difference beside a pin or the dot,
+ *   «МСК» beside both — it is tied to the title as well.
+ * - A cancelled pill and a zone of six characters or more («МСК−10»,
+ *   «МСК+2:30») have a line more ({@link pillLines}), so only «·» is tied: such a
+ *   zone leaves its line no room for the title, and how much is left of it
+ *   differs between browser versions.
  *
  * The label itself never breaks: neither «+» nor the minus sign U+2212 opens a
  * line break, as a hyphen would.
@@ -154,16 +156,14 @@ function pillRun({
   const [, zone = ""] = time.split(" ");
   const longZone = zone.length > "МСК".length;
   if (zone === "" || (!longZone && !pin)) return `${time} · ${title}`;
-  if (cancelled || isPartHourZone(zone)) return `${time} ·${NBSP}${title}`;
-  const zoneCanWrap = longZone
-    ? Boolean(pin) || live === true || zone.length > "МСК+7".length
-    : live === true;
+  if (cancelled || fillsLine(zone)) return `${time} ·${NBSP}${title}`;
+  const zoneCanWrap = longZone ? Boolean(pin) || live === true : live === true;
   return `${time}${zoneCanWrap ? NBSP : " "}·${NBSP}${title}`;
 }
 
-/** «МСК+2:30» — a difference from Moscow time that is not whole hours. */
-function isPartHourZone(zone: string): boolean {
-  return zone.includes(":");
+/** «МСК−10», «МСК+2:30» — a zone that takes a line of a narrow pill by itself. */
+function fillsLine(zone: string): boolean {
+  return zone.length > "МСК+7".length;
 }
 
 /**
@@ -177,7 +177,7 @@ function pillLines({ time, cancelled }: MonthGridPill): string {
   if (cancelled) {
     return zone.length > "МСК".length ? "line-clamp-4" : "line-clamp-3";
   }
-  return isPartHourZone(zone) ? "line-clamp-3" : "line-clamp-2";
+  return fillsLine(zone) ? "line-clamp-3" : "line-clamp-2";
 }
 
 function LegendSwatch({ className }: { className?: string }) {

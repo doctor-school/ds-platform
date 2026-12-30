@@ -125,9 +125,9 @@ async function calendarCard(
   ).not.toContainText(other);
 }
 Then(
-  'the online event is grouped under 14 October and reads "23:00 GMT+1"',
+  'the online event is grouped under 14 October and reads "23:00 МСК−2"',
   async ({ page }) => {
-    await calendarCard(page, "online", "14 октября", "23:00", "GMT+1");
+    await calendarCard(page, "online", "14 октября", "23:00", "МСК−2");
   },
 );
 Then(

@@ -2,13 +2,14 @@ import type { EventParticipationFormat } from "./participation.schema.js";
 
 /**
  * The one event-time formatter of the platform — 004 EARS-12 as amended
- * 2026-10-02 (mechanism: 004-design §6.1; registry row «Event time formatter»).
+ * 2026-12-29 (mechanism: 004-design §6.1, §6.2; registry row «Event time
+ * formatter»).
  *
  * The read model stores one canonical UTC instant. An `online` or `hybrid`
  * event is presented in the viewer's IANA zone; an `offline` event in
- * `Europe/Moscow` for every viewer. The zone label is always explicit: «МСК»
- * when the shown offset is +03:00, otherwise «GMT±N» / «GMT±N:MM» («GMT+0» at
- * zero). Grouping keys (`groupDay`, `groupMonth`) are the day and month of the
+ * `Europe/Moscow` for every viewer. The zone label is always explicit and counts
+ * from Moscow time at the start of the event: «МСК», «МСК+7», «МСК−1»,
+ * «МСК+2:30». Grouping keys (`groupDay`, `groupMonth`) are the day and month of the
  * time SHOWN, so a mixed list groups each event under the day its card reads.
  *
  * Pure and React-free on purpose: `apps/api` (emails) and `apps/admin` cannot
@@ -46,7 +47,7 @@ export interface EventTime {
   weekdayShort: string;
   /** «Июль 2026» — a month-group header. */
   monthLabel: string;
-  /** «МСК», «GMT+5», «GMT+5:30», «GMT-4», «GMT+0». */
+  /** «МСК», «МСК+7», «МСК−1» (U+2212), «МСК+2:30». */
   zoneLabel: string;
   /** `YYYY-MM-DD` of the shown time — the day-grouping key. */
   groupDay: string;
@@ -115,19 +116,32 @@ function formatsFor(timeZone: string): ZoneFormats {
   return formats;
 }
 
-/** «GMT+05:30» → «GMT+5:30»; «+03:00» → «МСК»; «GMT» (zero) → «GMT+0». */
-function zoneLabelOf(offsetFormat: Intl.DateTimeFormat, instant: Date): string {
-  const name =
-    offsetFormat
-      .formatToParts(instant)
-      .find((part) => part.type === "timeZoneName")?.value ?? "GMT";
-  const match = /^GMT([+-])(\d{2}):(\d{2})$/u.exec(name);
-  if (!match) return "GMT+0";
-  const [, sign, hh, mm] = match as unknown as [string, string, string, string];
-  if (sign === "+" && hh === "03" && mm === "00") return "МСК";
-  const hours = Number(hh);
-  if (hours === 0 && mm === "00") return "GMT+0";
-  return mm === "00" ? `GMT${sign}${hours}` : `GMT${sign}${hours}:${mm}`;
+/** The offset from UTC at `instant`, in minutes («GMT+05:30» → 330, «GMT» → 0). */
+function offsetMinutesOf(timeZone: string, instant: Date): number {
+  const name = formatsFor(timeZone)
+    .offset.formatToParts(instant)
+    .find((part) => part.type === "timeZoneName")?.value;
+  const match = /^GMT([+-])(\d{2}):(\d{2})/u.exec(name ?? "");
+  if (!match) return 0;
+  const minutes = Number(match[2]) * 60 + Number(match[3]);
+  return match[1] === "-" ? -minutes : minutes;
+}
+
+/**
+ * The shown zone's difference from Moscow time at `instant`: «МСК», «МСК+7»,
+ * «МСК−1» (U+2212), «МСК+2:30». Moscow's own offset is read at that instant too,
+ * because it was not always +3 (004-design §6.2).
+ */
+function zoneLabelOf(timeZone: string, instant: Date): string {
+  const difference =
+    offsetMinutesOf(timeZone, instant) -
+    offsetMinutesOf(MOSCOW_TIME_ZONE, instant);
+  if (difference === 0) return "МСК";
+  const sign = difference > 0 ? "+" : "\u2212";
+  const hours = Math.floor(Math.abs(difference) / 60);
+  const minutes = Math.abs(difference) % 60;
+  const rest = minutes === 0 ? "" : `:${String(minutes).padStart(2, "0")}`;
+  return `МСК${sign}${hours}${rest}`;
 }
 
 export function formatEventTime(input: EventTimeInput): EventTime {
@@ -148,7 +162,7 @@ export function formatEventTime(input: EventTimeInput): EventTime {
     // Some ICU builds emit the ru-RU short weekday with a trailing period.
     weekdayShort: f.weekdayShort.format(instant).replace(/\.$/u, ""),
     monthLabel: monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1),
-    zoneLabel: zoneLabelOf(f.offset, instant),
+    zoneLabel: zoneLabelOf(timeZone, instant),
     groupDay,
     groupMonth: groupDay.slice(0, 7),
   };

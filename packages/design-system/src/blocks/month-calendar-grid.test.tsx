@@ -396,14 +396,14 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
               dateLabel: "8",
               pills: [
                 pill("/msk", "19:00 МСК", "offline"),
-                pill("/gmt", "23:00 GMT+7", "hybrid"),
+                pill("/east", "23:00 МСК+4", "hybrid"),
                 pill("/live", "19:00 МСК", "offline", true),
-                pill("/online", "23:00 GMT+7", "online"),
-                pill("/online-live", "16:28 GMT+7", "online", true),
+                pill("/online", "23:00 МСК+4", "online"),
+                pill("/online-live", "16:28 МСК+4", "online", true),
                 pill("/online-live-msk", "16:28 МСК", "online", true),
-                pill("/online-live-west", "16:28 GMT-5", "online", true),
-                pill("/live-west", "16:28 GMT-5", "hybrid", true),
-                pill("/west", "16:28 GMT-5", "hybrid"),
+                pill("/online-live-west", "16:28 МСК\u22128", "online", true),
+                pill("/live-west", "16:28 МСК\u22128", "hybrid", true),
+                pill("/west", "16:28 МСК\u22128", "hybrid"),
               ],
             },
           ]),
@@ -421,37 +421,32 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
       "19:00 МСК ·\u00a0Нейрохирургия позвоночника",
     );
     // A zone that itself wraps to line 2 is bonded to the title as well.
-    expect(visibleText("/gmt")).toBe(
-      "23:00 GMT+7\u00a0·\u00a0Нейрохирургия позвоночника",
+    expect(visibleText("/east")).toBe(
+      "23:00 МСК+4\u00a0·\u00a0Нейрохирургия позвоночника",
     );
     expect(visibleText("/live")).toBe(
       "19:00 МСК\u00a0·\u00a0Нейрохирургия позвоночника",
     );
     expect(visibleText("/online")).toBe(
-      "23:00 GMT+7 · Нейрохирургия позвоночника",
+      "23:00 МСК+4 · Нейрохирургия позвоночника",
     );
-    // The live dot alone pushes a «GMT±N» zone to line 2, but not «МСК».
+    // The live dot alone pushes a «МСК±N» zone to line 2, but not «МСК».
     expect(visibleText("/online-live")).toBe(
-      "16:28 GMT+7\u00a0·\u00a0Нейрохирургия позвоночника",
+      "16:28 МСК+4\u00a0·\u00a0Нейрохирургия позвоночника",
     );
     expect(visibleText("/online-live-msk")).toBe(
       "16:28 МСК · Нейрохирургия позвоночника",
     );
-    // A live pill keeps «GMT-5» whole: a break after its hyphen would send the
-    // bonded title to line 3. The characters, and so the name, stay as given.
-    for (const href of ["/online-live-west", "/live-west"]) {
+    // West of Moscow the sign is U+2212, which opens no line break, so the label
+    // needs no wrapper of its own; the name stays as given.
+    for (const href of ["/online-live-west", "/live-west", "/west"]) {
       expect(visibleText(href)).toBe(
-        "16:28 GMT-5\u00a0·\u00a0Нейрохирургия позвоночника",
+        "16:28 МСК\u22128\u00a0·\u00a0Нейрохирургия позвоночника",
       );
-      const link = document.querySelector(`a[href="${href}"]`)!;
-      expect(link.querySelector(".whitespace-nowrap")).toHaveTextContent(
-        /^GMT-5$/,
+      expect(document.querySelector(`a[href="${href}"]`)).toHaveAccessibleName(
+        /Формат, 16:28 МСК\u22128\s·\sНейро/,
       );
-      expect(link).toHaveAccessibleName(/Формат, 16:28 GMT-5\s·\sНейро/);
     }
-    expect(document.querySelector('a[href="/west"] .whitespace-nowrap')).toBe(
-      null,
-    );
     // A text space between the pin and the time would widen the pin's own gap;
     // the words for screen readers stay parted from the time all the same.
     const live = document.querySelector('a[href="/live"]')!;

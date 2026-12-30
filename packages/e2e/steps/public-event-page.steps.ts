@@ -27,6 +27,7 @@ import {
   When,
   type StepWorld,
 } from "./support/fixtures.js";
+import { wholeZoneLabel } from "../lib/zone-label.js";
 
 type PublicLifecycle = "published" | "live" | "ended";
 interface LifecycleJourney {
@@ -275,7 +276,7 @@ Then(
       .first();
     await expect(plate).toContainText(time);
     await expect(plate).toContainText(date);
-    await expect(plate).toContainText("МСК");
+    await expect(plate).toContainText(wholeZoneLabel("МСК"));
     if (state === "ended") {
       await expect(card).toHaveAttribute("data-cta-action", "unavailable");
       await expect(card.getByTestId("event-signup-statement")).toHaveText(

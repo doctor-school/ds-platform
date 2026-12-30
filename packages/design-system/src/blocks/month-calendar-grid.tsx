@@ -126,32 +126,22 @@ const NBSP = "\u00a0";
  * of the narrowest pill (the grid's `min-w`), so a plain «·» can open line 2 by
  * itself and push a long first word of the title to the clamped line 3. A
  * no-break space ties «·» to that word: the pair opens line 2 and `break-words`
- * splits it there. Where the zone can wrap too («GMT±N» beside a pin or the
- * dot, «МСК» beside both), it is tied to the title as well; a live pill also
- * keeps «GMT-N» whole, as a break after its hyphen would send the tied title to
- * line 3. With neither pin nor dot, or with the dot and «МСК» alone, the run is
- * plain text. Not covered: a half-hour zone («GMT+5:30»)
- * can fill line 2 by itself, and a wide «GMT±NN» can leave a planned online
- * pill's plain «·» alone there.
+ * splits it there. Where the zone can wrap too («МСК±N» beside a pin or the
+ * dot, «МСК» beside both), it is tied to the title as well. The label itself
+ * never breaks: neither «+» nor the minus sign U+2212 opens a line break, as a
+ * hyphen would. With neither pin nor dot, or with the dot and «МСК» alone, the
+ * run is plain text. Not covered: a half-hour zone («МСК+2:30») can fill line 2
+ * by itself, and a wide «МСК±NN» can leave a planned online pill's plain «·»
+ * alone there.
  */
 function pillRun({ time, title, live, format, formatLabel }: MonthGridPill) {
   const pin = format && formatLabel && format !== "online";
-  const [clock, zone = ""] = time.split(" ");
+  const [, zone = ""] = time.split(" ");
   const longZone = zone.length > "МСК".length;
   if (!pin && !(live && longZone)) {
     return `${time} · ${title}`;
   }
-  const tail = `${live || longZone ? NBSP : " "}·${NBSP}${title}`;
-  if (live && zone.includes("-")) {
-    return (
-      <>
-        {`${clock} `}
-        <span className="whitespace-nowrap">{zone}</span>
-        {tail}
-      </>
-    );
-  }
-  return `${time}${tail}`;
+  return `${time}${live || longZone ? NBSP : " "}·${NBSP}${title}`;
 }
 
 function LegendSwatch({ className }: { className?: string }) {

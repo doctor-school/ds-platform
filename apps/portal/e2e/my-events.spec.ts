@@ -85,13 +85,13 @@ test("EARS-6: the Предстоящие list shows the registered event with it
 
   // The «мои события» heading + an explicitly zone-labelled time (EARS-11 as
   // carried by 004 EARS-12 amended 2026-10-02, `formatEventTime`): an online
-  // event reads in the viewer's zone — «МСК» at +03:00, «GMT±N» elsewhere — so
+  // event reads in the viewer's zone — «МСК» at +03:00, «МСК±N» elsewhere — so
   // the label is asserted by shape, whatever zone the stand browser runs in.
   await expect(
     page.getByRole("heading", { name: "Мои события" }),
   ).toBeVisible();
   await expect(page.locator("main")).toContainText(
-    /\d{2}:\d{2}\s*(?:МСК|GMT[+-]\d{1,2}(?::\d{2})?)/,
+    /\d{2}:\d{2}\s*МСК(?:[+−]\d{1,2}(?::\d{2})?)?/u,
   );
 
   // The registered event is a card linking to its event page (EARS-6). The title

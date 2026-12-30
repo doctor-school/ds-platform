@@ -152,9 +152,9 @@ Then(
   async ({ page }) => {
     // EARS-11 as amended 2026-10-02 (#2537, 005-requirements-en.md:142 → 004
     // EARS-12): an ONLINE event on «мои события» reads in the viewer's zone with
-    // an explicit label — under the `bdd` project's America/New_York «GMT-4» /
-    // «GMT-5» — never МСК (that stays for offline events, emails, admin).
-    await expect(page.locator("body")).toContainText(/GMT-[45]/);
+    // an explicit label — under the `bdd` project's America/New_York «МСК−7» /
+    // «МСК−8» — never plain МСК (that stays for offline events, emails, admin).
+    await expect(page.locator("body")).toContainText(/МСК−[78]/u);
   },
 );
 

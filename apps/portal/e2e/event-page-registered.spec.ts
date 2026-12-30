@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { signInPageThroughHost } from "@ds/e2e/host-sign-in";
 import { provisionDoctorCreds } from "./support/doctor-session";
 import { narrowGrantToPlatformAdmin } from "./support/zitadel-admin";
+import { wholeZoneLabel } from "@ds/e2e/zone-label";
 
 /**
  * 005 EARS-4 — the event page reflects the AUTHENTICATED doctor's true
@@ -156,9 +157,11 @@ test.describe("005 EARS-5 registered join signposting on the event page (e2e)", 
     // reads in the Asia/Tokyo viewer zone, an offline one stays МСК…
     const kicker =
       (await page.getByTestId("event-page-kicker").textContent()) ?? "";
-    const zoneLabel = /Очно/u.test(kicker) ? "МСК" : "GMT+9";
+    const zoneLabel = /Очно/u.test(kicker) ? "МСК" : "МСК+6";
     await expect(
-      page.getByText(`· ${zoneLabel}`, { exact: false }).first(),
+      page
+        .getByText(new RegExp(`· ${wholeZoneLabel(zoneLabel).source}`, "u"))
+        .first(),
     ).toBeVisible();
     // …and no register CTA is re-offered.
     await expect(

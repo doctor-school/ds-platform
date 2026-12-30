@@ -92,12 +92,12 @@ test.describe("021 EARS-2: the return context on the wide layout", () => {
       "Школа ортобиологии",
     );
     // The double's event is online: it reads in the viewer's zone with its
-    // label (004 EARS-12) — 16:00Z is 23:00 in Asia/Bangkok (GMT+7), not МСК.
+    // label (004 EARS-12) — 16:00Z is 23:00 in Asia/Bangkok (МСК+4), not plain МСК.
     // The fixture offers no offline event, whose МСК clock the unit tier pins.
     const card = panel.locator("[data-webinar-card]");
     await expect(card).toContainText("23:00");
-    await expect(card).toContainText("GMT+7");
-    await expect(card).not.toContainText("МСК");
+    await expect(card).toContainText("МСК+4");
+    await expect(card).not.toContainText(/МСК(?!\+4)/u);
 
     // The panel is genuinely to the LEFT of the form column (#237 column order).
     const panelBox = await panel.boundingBox();

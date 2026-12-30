@@ -22,6 +22,7 @@ import {
   When,
   type StepWorld,
 } from "./support/fixtures.js";
+import { wholeZoneLabel } from "../lib/zone-label.js";
 
 type Event = {
   id: string;
@@ -327,7 +328,9 @@ async function completeProjection(world: StepWorld): Promise<void> {
   }).format(instant);
   await expect(state.page.getByTestId("event-page-hero")).toContainText(time);
   await expect(state.page.getByTestId("event-page-hero")).toContainText(date);
-  await expect(state.page.getByTestId("event-page-hero")).toContainText("МСК");
+  await expect(state.page.getByTestId("event-page-hero")).toContainText(
+    wholeZoneLabel("МСК"),
+  );
 }
 async function downloadPdf(world: StepWorld): Promise<void> {
   const page = journey(world).page;

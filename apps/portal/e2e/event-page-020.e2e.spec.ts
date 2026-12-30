@@ -7,6 +7,7 @@ import { eventPageHonestyFindings, offlineSoldOutFindings } from "@ds/e2e";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { wholeZoneLabel } from "@ds/e2e/zone-label";
 
 /**
  * 020 EARS-1 (#1764, slice 3) — the academy storefront's mount of the ONE shared
@@ -44,7 +45,7 @@ test.use({ timezoneId: "Asia/Yekaterinburg" });
 async function expectedZoneLabel(page: Page): Promise<string> {
   const kicker =
     (await page.getByTestId("event-page-kicker").textContent()) ?? "";
-  return /Очно/u.test(kicker) ? "МСК" : "GMT+5";
+  return /Очно/u.test(kicker) ? "МСК" : "МСК+2";
 }
 
 test("020 EARS-1: a guest reads the whole event server-side, composed from the shared blocks", async ({
@@ -115,7 +116,7 @@ test("020 EARS-1: the page is complete HTML from the server — the CTA is in th
   const res = await request.get(`${BASE}/webinars/${SLUG}`);
   expect(res.status()).toBe(200);
   const html = await res.text();
-  expect(html).toContain("МСК");
+  expect(html).toMatch(wholeZoneLabel("МСК"));
   expect(html).toContain("Участвовать");
   // The «О чём событие» heading the owner asked for at Stage B (#1779): both
   // hosts now default to it. Copy defaults stay per-host overridable — that is

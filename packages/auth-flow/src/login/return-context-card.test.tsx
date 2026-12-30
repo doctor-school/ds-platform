@@ -52,7 +52,7 @@ function renderToStaticMarkup(node: ReactNode): string {
 const EVENT: ReturnContextEvent = {
   title: "Ортобиология в практике травматолога",
   school: "Школа ортобиологии",
-  // 16:00Z — 19:00 МСК, 23:00 in Bangkok (GMT+7).
+  // 16:00Z — 19:00 МСК, 23:00 in Bangkok (МСК+4).
   startsAt: "2026-10-12T16:00:00.000Z",
   format: "online",
   specialties: ["Травматология"],
@@ -85,8 +85,8 @@ describe("004 EARS-12 (amended): the card's time, as the event page states it", 
     for (const format of ["online", "hybrid"] as const) {
       const card = cardOf({ ...EVENT, format });
       expect(card.textContent).toContain("23:00");
-      expect(card.textContent).toContain("GMT+7");
-      expect(card.textContent).not.toContain("МСК");
+      expect(card.textContent).toContain("МСК+4");
+      expect(card.textContent).not.toMatch(/МСК(?!\+4)/u);
       cleanup();
     }
   });
@@ -94,7 +94,7 @@ describe("004 EARS-12 (amended): the card's time, as the event page states it", 
   it("004 EARS-12: an offline event stays on МСК whatever the viewer's zone", () => {
     const card = cardOf({ ...EVENT, format: "offline" });
     expect(card.textContent).toContain("19:00");
-    expect(card.textContent).toContain("МСК");
+    expect(card.textContent).toMatch(/МСК(?![+−])/u);
     expect(card.textContent).toContain("12 октября · пн");
   });
 });

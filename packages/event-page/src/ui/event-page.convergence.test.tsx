@@ -331,7 +331,7 @@ describe("020 Amendment 2026-10-02 (gate row 30, D9): the client island re-forma
       <ViewerZoneTime moment={ENDED} part="dateLine" />,
     );
     expect(
-      screen.getByText("28 августа, 21:00 (GMT+5) · 90 минут"),
+      screen.getByText("28 августа, 21:00 (МСК+2) · 90 минут"),
     ).toBeInTheDocument();
     rerender(
       <ViewerZoneTime
@@ -339,7 +339,7 @@ describe("020 Amendment 2026-10-02 (gate row 30, D9): the client island re-forma
         part="weekdayLabel"
       />,
     );
-    expect(screen.getByText("пятница · GMT+5")).toBeInTheDocument();
+    expect(screen.getByText("пятница · МСК+2")).toBeInTheDocument();
     rerender(
       <ViewerZoneTime
         moment={{ ...ENDED, format: "offline" }}

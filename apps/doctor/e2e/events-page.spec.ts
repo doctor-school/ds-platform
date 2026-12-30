@@ -53,7 +53,7 @@ test.describe("at 1440 px", () => {
     const grid = page.getByTestId("month-grid-desktop");
     // evt-3 starts 2026-09-04T15:00Z: 18:00 МСК, 20:00 in Yekaterinburg.
     await expect(
-      grid.getByRole("link", { name: "20:00 GMT+5 · Событие evt-3" }),
+      grid.getByRole("link", { name: "20:00 МСК+2 · Событие evt-3" }),
     ).toBeVisible();
     await context.close();
   });

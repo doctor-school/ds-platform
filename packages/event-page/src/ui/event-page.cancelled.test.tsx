@@ -178,7 +178,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     expect(screen.queryByTestId("event-cancelled-replacement")).toBeNull();
   });
 
-  // 22:00 МСК on 28 August (a Friday) is 02:00 of 29 August in GMT+7, so the
+  // 22:00 МСК on 28 August (a Friday) is 02:00 of 29 August in Krasnoyarsk (МСК+4), so the
   // date and the weekday change with the zone, not only the hour.
   const LATE = "2026-08-28T19:00:00.000Z";
   const LATE_REPLACEMENT = "2026-10-02T19:00:00.000Z";
@@ -207,7 +207,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
       for (const host of [ACADEMY, DOCTOR]) {
         await mount(host, lateView(format, format));
         expect(screen.getByTestId("event-page-hero")).toHaveTextContent(
-          "29 августа, 02:00 (GMT+7)",
+          "29 августа, 02:00 (МСК+4)",
         );
         const card = screen.getByTestId("event-cancelled-card");
         expect(
@@ -217,12 +217,12 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
           within(card).getByTestId("event-cancelled-scheduled-desktop"),
         ).toHaveTextContent(/^было назначено на 29 августа$/u);
         expect(card).toHaveTextContent(
-          "Оно не состоится 29 августа в 02:00 GMT+7. Всем, кто записался, мы отправили письмо.",
+          "Оно не состоится 29 августа в 02:00 МСК+4. Всем, кто записался, мы отправили письмо.",
         );
         expect(
           within(card).getByTestId("event-cancelled-replacement"),
-        ).toHaveTextContent("3 октября, суббота, 02:00 GMT+7");
-        expect(document.body.textContent).not.toContain("МСК");
+        ).toHaveTextContent("3 октября, суббота, 02:00 МСК+4");
+        expect(document.body.textContent).not.toMatch(/МСК(?!\+4)/u);
         cleanup();
       }
     },
@@ -242,14 +242,14 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     expect(
       within(card).getByTestId("event-cancelled-replacement"),
     ).toHaveTextContent("2 октября, пятница, 22:00 МСК");
-    expect(document.body.textContent).not.toContain("GMT");
+    expect(document.body.textContent).not.toMatch(/МСК[+−]/u);
   });
 
   it("EARS-30: the replacement start follows the replacement's own format, not the cancelled event's (#4560)", async () => {
     viewerZone.current = "Asia/Krasnoyarsk";
     await mount(ACADEMY, lateView("online", "offline"));
     expect(screen.getByTestId("event-cancelled-card")).toHaveTextContent(
-      "Оно не состоится 29 августа в 02:00 GMT+7.",
+      "Оно не состоится 29 августа в 02:00 МСК+4.",
     );
     expect(screen.getByTestId("event-cancelled-replacement")).toHaveTextContent(
       "2 октября, пятница, 22:00 МСК",
@@ -257,7 +257,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     cleanup();
     await mount(ACADEMY, lateView("offline", "online"));
     expect(screen.getByTestId("event-cancelled-replacement")).toHaveTextContent(
-      "3 октября, суббота, 02:00 GMT+7",
+      "3 октября, суббота, 02:00 МСК+4",
     );
   });
 

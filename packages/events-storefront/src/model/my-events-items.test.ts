@@ -207,10 +207,10 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
     });
     expect([online!.time, online!.tzLabel, online!.dateLabel]).toEqual([
       "23:00",
-      "GMT+7",
+      "МСК+4",
       "16 июля · чт",
     ]);
-    expect([hybrid!.time, hybrid!.tzLabel]).toEqual(["23:00", "GMT+7"]);
+    expect([hybrid!.time, hybrid!.tzLabel]).toEqual(["23:00", "МСК+4"]);
     expect([offline!.time, offline!.tzLabel, offline!.dateLabel]).toEqual([
       "19:00",
       "МСК",

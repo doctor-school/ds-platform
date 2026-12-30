@@ -11,6 +11,7 @@ import { submitSignInHostForm } from "@ds/e2e/sign-in";
 import { expect, test, type Page } from "@playwright/test";
 
 import { loginAsDoctor } from "./support/doctor-session";
+import { wholeZoneLabel } from "@ds/e2e/zone-label";
 
 /**
  * 020 EARS-1 / EARS-18 (#1764, slice 3) — `doctor.school/events/:slug`.
@@ -38,7 +39,7 @@ const SLUG = process.env.E2E_WEBINAR_SLUG;
 async function expectedZoneLabel(page: Page): Promise<string> {
   const kicker =
     (await page.getByTestId("event-page-kicker").textContent()) ?? "";
-  return /Очно/u.test(kicker) ? "МСК" : "GMT+5";
+  return /Очно/u.test(kicker) ? "МСК" : "МСК+2";
 }
 
 test.describe("020 EARS-1 — the doctor storefront event page", () => {
@@ -142,7 +143,7 @@ test.describe("020 EARS-1 — the doctor storefront event page", () => {
     const res = await request.get(`${BASE}/events/${SLUG}`);
     expect(res.status()).toBe(200);
     const html = await res.text();
-    expect(html).toContain("МСК");
+    expect(html).toMatch(wholeZoneLabel("МСК"));
     expect(html).toContain("О чём событие");
   });
 });

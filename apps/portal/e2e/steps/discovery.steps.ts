@@ -1,6 +1,7 @@
 import { landOnPlayerPage, waitForPlayerPageReady } from "@ds/e2e/page-ready";
 import { expect, type Page, type Response } from "@playwright/test";
 import { reachFeedCard } from "@ds/e2e/feed-card";
+import { expectedZoneLabel, wholeZoneLabel } from "@ds/e2e/zone-label";
 import { Given, Then, When } from "../support/fixtures";
 
 /**
@@ -44,10 +45,10 @@ const documents = new WeakMap<Page, Response>();
 
 /**
  * The `bdd` project's viewer zone, America/New_York, as `formatEventTime` labels
- * it: «GMT-4» under daylight time, «GMT-5» under standard time — whichever the
+ * it: «МСК−7» under daylight time, «МСК−8» under standard time — whichever the
  * card's own instant falls in.
  */
-const VIEWER_ZONE_LABEL = /GMT-[45]/;
+const VIEWER_ZONE_LABEL = /МСК−[78]/u;
 
 /** Map an EARS-4 outline `state` token to its seeded slug. */
 function slugForState(state: string): string {
@@ -271,16 +272,7 @@ async function expectEventTime(page: Page) {
       minute: "2-digit",
       hourCycle: "h23",
     }).format(instant);
-    const zone =
-      timeZone === moscow
-        ? "МСК"
-        : new Intl.DateTimeFormat("en-US", {
-            timeZone,
-            timeZoneName: "shortOffset",
-          })
-            .formatToParts(instant)
-            .find((part) => part.type === "timeZoneName")!.value;
-    return `${clock} (${zone})`;
+    return `${clock} (${expectedZoneLabel(instant, timeZone)})`;
   };
   // Read the original navigation without running Next's hydration scripts.
   const hero = await page.evaluate(
@@ -319,12 +311,12 @@ Then(
       const plate = card.locator("[data-time-plate]");
       if (format === "Очно") {
         // An offline event is attended at the venue: its time stays Moscow time.
-        await expect(plate).toContainText("МСК");
+        await expect(plate).toContainText(wholeZoneLabel("МСК"));
       } else {
         // Online and hybrid re-format to the viewer's zone after hydration.
         expect(["Онлайн", "Очно и онлайн"]).toContain(format);
         await expect(plate).toContainText(VIEWER_ZONE_LABEL);
-        await expect(plate).not.toContainText("МСК");
+        await expect(plate).not.toContainText(wholeZoneLabel("МСК"));
       }
     }
   },

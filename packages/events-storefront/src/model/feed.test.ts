@@ -249,8 +249,8 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
     expect(items.map((i) => i.groupKey)).toEqual(["2026-09", "2026-08"]);
   });
 
-  it("NEW: an online event at 23:30 МСК groups under the next day for a GMT+5 viewer; an offline event keeps its Moscow day", () => {
-    const at = "2026-10-20T20:30:00.000Z"; // 23:30 МСК, 01:30 GMT+5 next day
+  it("NEW: an online event at 23:30 МСК groups under the next day for a МСК+2 viewer; an offline event keeps its Moscow day", () => {
+    const at = "2026-10-20T20:30:00.000Z"; // 23:30 МСК, 01:30 МСК+2 next day
     const [online, offline] = build(
       [
         card({ id: "on", startsAt: at, format: "online" }),
@@ -260,7 +260,7 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
     );
     expect(online?.groupKey).toBe("2026-10-21");
     expect(online?.time).toBe("01:30");
-    expect(online?.tzLabel).toBe("GMT+5");
+    expect(online?.tzLabel).toBe("МСК+2");
     expect(offline?.groupKey).toBe("2026-10-20");
     expect(offline?.time).toBe("23:30");
     expect(offline?.tzLabel).toBe("МСК");
@@ -271,7 +271,7 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
       card({ id: "a", format: "hybrid", venueZone: "Asia/Yekaterinburg" }),
       card({ id: "b", format: "hybrid" }),
     ]);
-    expect(withZone?.venueTimeLabel).toBe("На площадке 21:00 GMT+5");
+    expect(withZone?.venueTimeLabel).toBe("На площадке 21:00 МСК+2");
     expect(without?.venueTimeLabel).toBeUndefined();
   });
 });

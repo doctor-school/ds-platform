@@ -2699,14 +2699,14 @@ const KIND_FORMAT_CARDS = [
   },
   {
     label:
-      "hybrid upcoming — mark «Очно и онлайн · Новосибирск» + venueTimeLabel «На площадке 16:00 GMT+7»",
+      "hybrid upcoming — mark «Очно и онлайн · Новосибирск» + venueTimeLabel «На площадке 16:00 МСК+4»",
     title: "Мастер-класс: артроскопия плечевого сустава",
     time: "12:00",
-    tzLabel: "GMT+3",
+    tzLabel: "МСК",
     dateLabel: "14 ноября · пт",
     props: {
       kindLabel: "Мастер-класс",
-      venueTimeLabel: "На площадке 16:00 GMT+7",
+      venueTimeLabel: "На площадке 16:00 МСК+4",
       format: "hybrid",
       formatLabel: "Очно и онлайн",
       city: "Новосибирск",
@@ -2719,12 +2719,12 @@ const KIND_FORMAT_CARDS = [
       'hybrid past — variant="past": venue line + recordingLabel «Есть запись»',
     title: "Мастер-класс: артроскопия плечевого сустава",
     time: "12:00",
-    tzLabel: "GMT+3",
+    tzLabel: "МСК",
     dateLabel: "14 мая · ср",
     props: {
       variant: "past",
       kindLabel: "Мастер-класс",
-      venueTimeLabel: "На площадке 16:00 GMT+7",
+      venueTimeLabel: "На площадке 16:00 МСК+4",
       recordingLabel: "Есть запись",
       format: "hybrid",
       formatLabel: "Очно и онлайн",

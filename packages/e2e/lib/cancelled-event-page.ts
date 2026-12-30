@@ -108,7 +108,7 @@ export async function expectCancelledPage(
   // hero settles on after hydration, whatever zone the browser runs in.
   await expect(async () => {
     const hero = await page.getByTestId("event-page-hero").innerText();
-    const zone = /\((МСК|GMT[+-]\d+(?::\d{2})?)\)/u.exec(hero)?.[1];
+    const zone = /\((МСК(?:[+−]\d+(?::\d{2})?)?)\)/u.exec(hero)?.[1];
     expect(zone, "the hero's zone label").toBeDefined();
     expect(await card.innerText()).toContain(` ${zone}. Всем, кто записался`);
   }).toPass();

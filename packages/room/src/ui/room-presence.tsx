@@ -166,7 +166,7 @@ export function BroadcastPill({
       data-testid="room-pill"
       variant={live ? "live" : "label"}
       role={ended ? undefined : "status"}
-      // «В 21:30 GMT+5:30» is wider than a 390px header leaves: on a narrow header
+      // «В 21:30 МСК+2:30» is wider than a 390px header leaves: on a narrow header
       // the zone label drops to a second line instead of being clipped.
       className={
         ended || live ? "whitespace-nowrap" : "layout:whitespace-nowrap"

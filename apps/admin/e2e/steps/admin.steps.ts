@@ -16,6 +16,7 @@ import {
 } from "@ds/e2e/admin-events";
 import { eventListRow } from "../support/events-list";
 import { idpSubOf } from "../support/staff-access";
+import { wholeZoneLabel } from "@ds/e2e/zone-label";
 
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n%%EOF");
 const DEFAULT_MSK = "2026-07-17T19:00";
@@ -299,7 +300,7 @@ Then(
     // is reached by narrowing the list to this event.
     const row = await eventListRow(page, world.eventId!);
     await expect(row).toContainText(time);
-    await expect(row).toContainText("МСК");
+    await expect(row).toContainText(wholeZoneLabel("МСК"));
   },
 );
 

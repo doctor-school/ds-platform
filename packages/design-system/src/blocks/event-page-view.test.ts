@@ -99,11 +99,11 @@ describe("020 EARS-1 — shared event-page view projection", () => {
   it("020 EARS-2: an online event's hero time reads in the viewer's zone with its label; an offline event stays МСК (gate row 30, Amendment 2026-10-02)", () => {
     const zone = "Asia/Yekaterinburg";
     expect(eventPageDateLine(VIEW, undefined, zone)).toBe(
-      "28 августа, 21:00 (GMT+5) · 90 минут",
+      "28 августа, 21:00 (МСК+2) · 90 минут",
     );
     expect(
       eventPageDateLine({ ...VIEW, format: "hybrid" }, undefined, zone),
-    ).toBe("28 августа, 21:00 (GMT+5) · 90 минут");
+    ).toBe("28 августа, 21:00 (МСК+2) · 90 минут");
     expect(
       eventPageDateLine({ ...VIEW, format: "offline" }, undefined, zone),
     ).toBe("28 августа, 19:00 (МСК) · 90 минут");
@@ -112,7 +112,7 @@ describe("020 EARS-1 — shared event-page view projection", () => {
       date: "28 августа",
       dateWithYear: "28 августа 2026",
       weekday: "пятница",
-      zoneLabel: "GMT+5",
+      zoneLabel: "МСК+2",
     });
   });
 
@@ -135,7 +135,10 @@ describe("020 EARS-1 — shared event-page view projection", () => {
     const rows =
       eventSignupCardProps(VIEW, REGISTER_CTA, GUEST).conditions ?? [];
     expect(rows.some((row) => row.label === "НМО")).toBe(false);
-    expect(rows[0]).toEqual({ label: "Формат", value: "Онлайн · комната эфира" });
+    expect(rows[0]).toEqual({
+      label: "Формат",
+      value: "Онлайн · комната эфира",
+    });
   });
 
   it("020 EARS-4.5: an accredited event carries the НМО chip LAST, after the specialties", () => {

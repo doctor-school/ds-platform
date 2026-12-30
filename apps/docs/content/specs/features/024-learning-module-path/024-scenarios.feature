@@ -39,6 +39,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the doctor opens "/courses/ortho-basic"
     Then lesson 1 is done on the path
     And the step "Разрыв ПКС у бегуньи" is the only step marked «Вы здесь»
+    And the progress band reads «Пройдено 3 шага из 5» with its bar at 60 %
     And exactly one step on the path carries «Откроется после предыдущего шага», the first locked step
     When the doctor chooses «Продолжить — урок 2»
     Then the step "Разрыв ПКС у бегуньи" is selected and its summary offers «Продолжить»
@@ -88,7 +89,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When a doctor submits the entry test
     Then the result reads «Ответы приняты» and «Входной тест: N %.» with no pass mark
     And the result shows no verdict, no answer, no correct answer, no explanation and no corrective step, and the server returns none
-    And the result reads «Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.»
+    And the result reads «Урок открыт — дальше по шагам, начиная с микролекции. Результат входного теста не влияет на зачёт урока.»
 
   @EARS-33 @EARS-18 @rule
   Scenario Outline: A question is right only as a whole, by its format
@@ -396,7 +397,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
     And a doctor is signed in on the doctor storefront and is watching the branch «Стандартный подход» at 01:10
     When the doctor activates «На весь экран»
-    Then the same branch shows full screen at 01:10 with «Свернуть» and the kicker «Урок 1 · шаг 2 из 4 · Интерактивная серия»
+    Then the same branch shows full screen at 01:10 with «Свернуть» and the kicker «Урок 1 · шаг 2 из 4 · Серия»
     And the address of the page is unchanged
     When the doctor activates «Свернуть»
     Then the lesson step shows the same branch still playing from the moment it was collapsed

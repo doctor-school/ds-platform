@@ -392,7 +392,9 @@ describe("classifiedMigrationsViaGit", () => {
         "safe",
       ),
     );
-    assert.deepEqual(r.migrations, [{ file: "0091_drop.sql", hold: null }]);
+    assert.deepEqual(r.migrations, [
+      { file: "0091_drop.sql", hold: null, safe: "x is unread since 0080" },
+    ]);
     assert.equal(r.d.action, "rollback");
     // rollback-unsafe and destroys-data: hold, the verdict named.
     for (const entry of [
@@ -493,7 +495,9 @@ describe("classifiedMigrationsViaGit", () => {
 
   it("5161: a register that differs from main's is downloaded again after a lost connection: the decision of a local file", async () => {
     const r = await partialClone({ drops: 1 });
-    assert.deepEqual(r.local, [{ file: "0091_drop.sql", hold: null }]);
+    assert.deepEqual(r.local, [
+      { file: "0091_drop.sql", hold: null, safe: "x is unread since 0080" },
+    ]);
     assert.deepEqual(r.migrations, r.local);
     assert.equal(r.d.action, "rollback");
     assert.equal(r.downloads(), 2);

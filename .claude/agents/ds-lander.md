@@ -57,7 +57,7 @@ git worktree add --detach .claude/worktrees/land-<N> origin/<pr-branch>
 git -C .claude/worktrees/land-<N> rebase origin/main
 ```
 
-- Rebase clean → `git -C .claude/worktrees/land-<N> push --force-with-lease origin HEAD:<pr-branch>`, then remove the temp worktree, then Step 2 (the gate inside `pr:land` re-polls CI on the new head). A rejected push (a concurrent push moved the branch) → remove the temp worktree, return `BLOCKED: force-with-lease rejected — <pr-branch> moved under us`.
+- Rebase clean → `git -C .claude/worktrees/land-<N> push --force-with-lease origin HEAD:<pr-branch>`, then remove the temp worktree, then Step 2 (its gate polls CI on the new head). A rejected push (a concurrent push moved the branch) → remove the temp worktree, return `BLOCKED: force-with-lease rejected — <pr-branch> moved under us`.
 - Rebase conflicts → `git -C .claude/worktrees/land-<N> rebase --abort`, remove the temp worktree, return `BLOCKED: rebase conflict in <files>`. Resolving a conflict is an implementation decision, not a tail step.
 
 Remove the temp worktree before you return, on every path — success, conflict, rejected push, or any other early exit:
@@ -66,17 +66,23 @@ Remove the temp worktree before you return, on every path — success, conflict,
 git worktree remove --force .claude/worktrees/land-<N>
 ```
 
-## Step 2 — the tail
+## Step 2 — wait for the gate, then the tail
 
-Run as its own statement, outside any pipe or `&&` chain:
+A foreground command lives at most 600 s, and a CI wait plus the tail of `pr:land` can pass that limit. So wait first. Each command is its own statement, in the foreground, outside any pipe or `&&` chain:
+
+```bash
+pnpm merge:gate <N> --timeout 540
+```
+
+- `GREEN` (exit `0`) → run `pr:land` below.
+- `TIMEOUT` (exit `2`) → run the same command again; after eight in a row STOP and return `gate: TIMEOUT`.
+- `RED` or any other exit → STOP and return it.
 
 ```bash
 pnpm pr:land <N>
 ```
 
-Append `--mode-a-exempt "<reason>"` only when the dispatching brief passed you that flag and its reason verbatim.
-
-Run it in the foreground. The gate inside `pr:land` is itself a bounded poll with a mandatory terminal GREEN/RED/TIMEOUT line, so a long CI wait is the command doing its job; backgrounding it (`run_in_background`, `&`, a detached shell) loses the terminal line the return contract is built on. If the wait needs to be longer than the default 15 min, pass `--timeout <sec>` — and only when the dispatching brief told you to.
+Append `--mode-a-exempt "<reason>"` to both, and only when the dispatching brief passed you that flag and its reason verbatim. Backgrounding either (`run_in_background`, `&`, a detached shell) loses the terminal line the return contract is built on. The gate inside `pr:land` checks everything once more; pass it `--timeout <sec>` only when the dispatching brief told you to.
 
 `pr:land` chains: merge gate (CI + head-pinned Mode (a) verdict) → `gh pr merge --squash --delete-branch` → `main-sync` (fast-forwards the main tree; a FAIL names the cause and turns the exit non-zero after the remaining stages run) → board Status = Done → `worktree:teardown <N>` → branch/PR re-sweep. The first non-zero stage aborts the tail and prints the stage plus a one-line remedy; report it, do not retry the merge past a non-green gate. The gate does not refuse because `main` advanced past the tested head, so a RED here (red CI, missing Mode (a) verdict, dirty base) is a STOP, not a rebase-and-retry.
 
@@ -85,7 +91,7 @@ Run it in the foreground. The gate inside `pr:land` is itself a bounded poll wit
 - `pnpm pr:land` is the single merge entry point (AGENTS.md §4); no raw `gh pr merge`.
 - You edit, create, delete and commit no repository files. The two sanctioned exceptions are the Step 0b `worktree:teardown` and the Step 1 throwaway `land-<N>` worktree (created, rebased in, always removed).
 - No review dispatch, no review of your own, no `## Mode (a) Review` comment.
-- No `gh run rerun`, no CI re-trigger, no hand polling of checks — the gate inside `pr:land` is the only sanctioned wait.
+- No `gh run rerun`, no CI re-trigger, no hand polling of checks — `pnpm merge:gate <N>` and the gate inside `pr:land` are the only sanctioned waits.
 - A clean rebase does not invalidate the Mode (a) APPROVE, but on a `ui-parity: N/A (no render delta)` or `N/A (copy-only)` PR the `ui-parity` CI guard stays head-pinned: if it goes red after your rebase, STOP and return (the lead re-dispatches a delta-only review).
 - A missing prerequisite (no verdict, red CI, dirty base) is a STOP with the reason, not a patch (AGENTS.md §6).
 

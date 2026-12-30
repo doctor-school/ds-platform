@@ -58,6 +58,13 @@ name: Deploy prod
 #               last successful release under a release that failed after its swap
 #               (#4650) — with its `images-<sha>.json` recorded. The box driver's
 #               `check_behind_live` compares with the RUNNING SHA and stays strict.
+#               No migration production may have applied since the target was first
+#               released may be one the target cannot run on (`migrations`, #5088: the
+#               automatic rollback's rule over every release recorded since, failed,
+#               unknown and rolled-off ones included). Such a one, or a range that cannot
+#               be read, refuses; the owner's word in `owner_quote` releases this check
+#               alone and is kept in the Deployment record. The SQL parser is installed
+#               only for a range that carries a migration file, within a bounded time.
 #               No stage-suite, release gate or live-broadcast check.
 #   deploy    — the same Environment and key: `rollback prod <sha>` with the manifest
 #               on stdin, polls `rollback-status prod <sha>` (status lines only; the
@@ -87,8 +94,9 @@ name: Deploy prod
 #               a new Deployment record `redeploy @ <sha12> — «<quote>»`. No digest.
 #
 # Continuous deployment (#4761; release-cycle spec §10.12 item 3):
-#   refusal-notice   — the pre-flight refused the trigger's own release: one Mattermost
-#                      notice naming the gate.
+#   refusal-notice   — the pre-flight refused the trigger's own release, or a rollback
+#                      the automatic rollback dispatched: one Mattermost notice naming
+#                      the gate.
 #   wake-auto-deploy — a release run ended, whatever its outcome: `auto-deploy.yml`
 #                      decides again.
 #
@@ -120,7 +128,7 @@ on:
           - rollback
           - redeploy
       owner_quote:
-        description: "Release and redeploy mode, verbatim: the owner's word in chat for a release or an env-change redeploy; for an incident redeploy of the live SHA, the standing authorization in the form of spec §10 «Incident redeploy of the live SHA needs no fresh owner word»."
+        description: "Release and redeploy mode, verbatim: the owner's word in chat for a release or an env-change redeploy; for an incident redeploy of the live SHA, the standing authorization in the form of spec §10 «Incident redeploy of the live SHA needs no fresh owner word». Rollback mode: leave empty, unless its pre-flight refused on `migrations` and the owner then agreed: those words."
         required: false
         type: string
       reason:
@@ -182,7 +190,7 @@ jobs:
       postgres-artifact-id: ${{ steps.postgres-artifact.outputs.artifact-id }}
       postgres-artifact-digest: ${{ steps.postgres-artifact.outputs.digest }}
       # #4761: the one-line refusal `refusal-notice` reports.
-      refusal: ${{ steps.preflight.outputs.refusal || steps.postgres-artifact.outputs.refusal }}
+      refusal: ${{ steps.preflight.outputs.refusal || steps.postgres-artifact.outputs.refusal || steps.rollback-preflight.outputs.refusal }}
     steps:
       - name: Refuse an empty owner quote or rollback reason, and the trigger's release while AUTO_DEPLOY is off
         env:
@@ -238,7 +246,8 @@ jobs:
       - uses: ./.github/actions/checkout-tree
       # The migration guard parses SQL with @libpg-query/parser, a root devDependency:
       # a release installs the workspace root only (no app, no build, no lifecycle
-      # script). Every other mode runs release-runner.mjs on node alone.
+      # script). A rollback does so only for a range with a migration (below), a
+      # redeploy never: release-runner.mjs runs on node alone.
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
         if: inputs.mode == 'release'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -274,6 +283,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node tools/deploy/postgres-artifact-release.mjs --sha "$SHA"
 
+      # #5088: production is down during a rollback, so an app-only range waits for no
+      # install, and a failed or hung one never stops the run: the migration then reads
+      # as unread and the pre-flight holds it. Bounded as in the auto-rollback job.
+      - name: Does the rollback range carry a migration
+        id: rollback-migrations
+        if: inputs.mode == 'rollback'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/deploy/release-runner.mjs rollback-migrations --sha "$SHA"
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        if: inputs.mode == 'rollback' && steps.rollback-migrations.outputs.parser != 'false'
+        continue-on-error: true
+        timeout-minutes: 2
+      - name: Install the migration classifier's SQL parser (workspace root only)
+        if: inputs.mode == 'rollback' && steps.rollback-migrations.outputs.parser != 'false'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: pnpm install --frozen-lockfile --filter . --ignore-scripts
+
       - name: Rollback pre-flight
         id: rollback-preflight
         if: inputs.mode == 'rollback'
@@ -282,6 +313,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
           REASON: ${{ inputs.reason }}
+          OWNER_QUOTE: ${{ inputs.owner_quote }}
         run: node tools/deploy/release-runner.mjs rollback-preflight --sha "$SHA"
 
       - name: Redeploy pre-flight
@@ -297,14 +329,19 @@ jobs:
   # #4761: the trigger's own release refused by the pre-flight — any step, a lost runner
   # or a time-out included — has no operator watching it: one Mattermost notice names
   # the gate. An operator's release reports in its own chat. Silent while AUTO_DEPLOY is
-  # off: that refusal (#4740) is the owner's own switch. It touches nothing and sets no
+  # off: that refusal (#4740) is the owner's own switch. A refused rollback that the
+  # automatic rollback dispatched (#5088; its reason starts with a prefix of
+  # auto-rollback.mjs) is reported the same way, whatever the switch: the owner has read
+  # «запущен откат», and no «откат прода» notice follows. It touches nothing and sets no
   # hold: `releaseRunEvent` (auto-deploy.mjs) reads only deploy, bake and auto-rollback.
   refusal-notice:
     needs: preflight
     if: >-
       !cancelled() && needs.preflight.result != 'success' &&
-      inputs.mode == 'release' && vars.AUTO_DEPLOY == 'on' &&
+      (inputs.mode == 'release' && vars.AUTO_DEPLOY == 'on' &&
       inputs.owner_quote == 'continuous deployment — release-cycle spec §10.12 (AUTO_DEPLOY=on)'
+      || inputs.mode == 'rollback' &&
+      (startsWith(inputs.reason, 'автооткат:') || startsWith(inputs.reason, 'репетиция автоотката:')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -324,11 +361,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - name: The refused automatic release notice to Mattermost
+      - name: The refused automatic release or rollback notice to Mattermost
         env:
           GH_TOKEN: ${{ github.token }}
           MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
           REFUSAL: ${{ needs.preflight.outputs.refusal }}
+          MODE: ${{ inputs.mode }}
         run: node tools/deploy/auto-deploy.mjs refusal-notice --sha "$SHA"
 
   deploy:
@@ -807,6 +845,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REASON: ${{ inputs.reason }}
+          OWNER_QUOTE: ${{ inputs.owner_quote }}
           TERMINAL: ${{ steps.rollback-poll.outputs.terminal }}
           WHY: ${{ steps.rollback-poll.outputs.reason }}
           START: ${{ steps.rollback-poll.outputs.start }}

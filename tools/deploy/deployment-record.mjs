@@ -100,7 +100,8 @@ export function deploymentEverSucceeded(statuses) {
  *   recovered?: boolean}|null} [args.rollback] a rollback
  *   record (#2987, spec 2026-10-16-release-pipeline-off-workstation §3 item 3
  *   «Rollback mode»): described `rollback to <sha12> — <reason>`, its payload
- *   carries the reason and the rolled-off SHA instead of release notes.
+ *   carries the reason, the rolled-off SHA and the owner's word that released a held
+ *   migration (#5088) instead of release notes.
  * @param {boolean} [args.redeploy] a redeploy record (#3354, same spec §3 item 3
  *   «Redeploy mode»): the live SHA run again, described `redeploy @ <sha12> —
  *   «<quote>»`, no release tag and no notes (it ships no new code).
@@ -126,7 +127,7 @@ export function buildDeploymentPayload({
     );
   }
   const shortSha = typeof sha === "string" ? sha.slice(0, SHORT) : "";
-  if (rollback) return buildRollbackPayload({ sha, shortSha, healthUrl, nowIso, state, rollback });
+  if (rollback) return buildRollbackPayload({ sha, shortSha, healthUrl, nowIso, state, ownerQuote, rollback });
   const failedAt = state === "failure" ? failureSuffix(failure) : "";
   if (redeploy) return buildRedeployPayload({ sha, shortSha, healthUrl, nowIso, state, ownerQuote, failedAt, failure });
   const tagLabel = releaseTag ?? "(untagged)";
@@ -191,7 +192,7 @@ const ROLLBACK_UNKNOWN = Object.freeze({
     `rollback verdict unknown @ ${s}: the start call was lost and no rollback of this run appeared within 6 min`,
 });
 
-function buildRollbackPayload({ sha, shortSha, healthUrl, nowIso, state, rollback }) {
+function buildRollbackPayload({ sha, shortSha, healthUrl, nowIso, state, ownerQuote, rollback }) {
   const reason = String(rollback.reason ?? "");
   const unknown = ROLLBACK_UNKNOWN[rollback.unknownReason] ?? ROLLBACK_UNKNOWN["lost-contact"];
   const statusSummary =
@@ -218,7 +219,7 @@ function buildRollbackPayload({ sha, shortSha, healthUrl, nowIso, state, rollbac
         notes: "",
         deployedAt: nowIso,
         state,
-        ownerQuote: null,
+        ownerQuote: ownerQuote ? String(ownerQuote) : null,
         reason,
         from: rollback.from ?? null,
       },

@@ -34,9 +34,15 @@
 //       compare `<live>...<sha>` = `behind`) or that live SHA itself (`identical`:
 //       the last successful release under a release that failed after its swap,
 //       #4650 — the box driver's `check_behind_live` compares with the RUNNING SHA
-//       and stays strict), and its `images-<sha>.json` is
-//       recorded and served by the registry. No stage-suite, release-gate or live-broadcast check: the target
+//       and stays strict), no migration production may have applied since the target
+//       was released is one the target cannot run on (#5088: `migrations`; only the
+//       owner's word in $OWNER_QUOTE — env only — releases it), and its
+//       `images-<sha>.json` is recorded and served by the registry. No stage-suite, release-gate or live-broadcast check: the target
 //       passed them when it shipped. Writes `images-run-id=<id>` to $GITHUB_OUTPUT.
+//   rollback-migrations --sha <sha>
+//       Whether the pre-flight's `migrations` check needs the SQL parser: writes
+//       `parser=true|false` to $GITHUB_OUTPUT. `false` = no migration file in the
+//       range; a range it cannot read is `true`. Decides nothing, always exits 0.
 //   rollback-verdict --sha <sha> [--since <epoch-s>]
 //       Reads one `rollback-status prod <sha>` reply on stdin and prints one line:
 //       `<running|succeeded|recovered|failed|absent|unreadable> <from-sha|-> <line>`;
@@ -46,8 +52,9 @@
 //                   [--why lost-contact|timeout|not-started] [--start <outcome>]
 //       The ONE Deployment record of the rollback, `rollback to <sha12> — <reason>`;
 //       no release cut; its status names why an `unknown` has no verdict and a
-//       success read after an `already-succeeded` re-run. Exits 1 when it could not
-//       be written.
+//       success read after an `already-succeeded` re-run; the owner's word
+//       ($OWNER_QUOTE), when one was given, is kept in its payload. Exits 1 when it
+//       could not be written.
 //   rollback-notice --sha <sha> --state succeeded|failed|unknown [--why <cause>]
 //       The Mattermost notice «откат прода на <sha12>: <reason>» with the outcome,
 //       through the digest's poster ($MATTERMOST_WEBHOOK_URL; unset skips green).
@@ -104,9 +111,10 @@ import {
   probeReleaseGate,
 } from "./release-gate.mjs";
 import { POLICY_QUOTE } from "./auto-deploy.mjs";
-import { oneLine } from "./auto-rollback.mjs";
+import { classifiedMigrationsViaGit, oneLine } from "./auto-rollback.mjs";
 import { postToMattermost } from "./release-notes.mjs";
 import {
+  classifyMigration,
   migrationChanges,
   migrationGuard,
   readRegisterAt,
@@ -166,6 +174,7 @@ const COMMAND_FLAGS = Object.freeze({
   ],
   "release-status": ["--sha"],
   "rollback-preflight": ["--sha"],
+  "rollback-migrations": ["--sha"],
   "rollback-verdict": ["--sha", "--since"],
   "rollback-record": ["--sha", "--state", "--from-sha", "--why", "--start"],
   "rollback-notice": ["--sha", "--state", "--why"],
@@ -718,6 +727,7 @@ export const ROLLBACK_PREFLIGHT_ORDER = Object.freeze([
   "reason",
   "recent-release",
   "behind-live",
+  "migrations",
   "recorded-images",
   "registry-images",
 ]);
@@ -774,13 +784,102 @@ export async function liveProdShaViaGh({ repo, gh }) {
   return null;
 }
 
+/**
+ * The owner's word of a rollback, or null: a blank input is none, and the trigger's
+ * policy quote is not the owner's.
+ */
+function rollbackOwnerWord(ownerQuote) {
+  const word = String(ownerQuote ?? "").trim();
+  return word === "" || word === POLICY_QUOTE ? null : word;
+}
+
+/** `git merge-base --is-ancestor`; throws when git cannot tell (an absent commit). */
+function isAncestorViaGit(cwd) {
+  return (a, b) => {
+    const r = spawnSync("git", ["merge-base", "--is-ancestor", a, b], {
+      cwd,
+      encoding: "utf8",
+    });
+    if (r.status === 0 || r.status === 1) return r.status === 0;
+    throw new Error(
+      `git cannot compare ${a.slice(0, 12)} with ${b.slice(0, 12)}: ${oneLine(r.stderr, 120) || `exit ${r.status}`}`,
+    );
+  };
+}
+
+/**
+ * The SHAs whose migrations production may have applied since the rollback target was
+ * first released (#5088), oldest first: every production Deployment record newer than
+ * the target's oldest one, whatever its state — a release that failed past its swap, or
+ * was rolled off since, left its migrations in the database while the recorded live SHA
+ * is an older one — and the SHA a rollback record names as rolled off. A SHA the target
+ * descends from adds nothing. `before` = the SHA of the newest success when that one
+ * shipped. Throws when the range cannot be read.
+ *
+ * @returns {Array<{sha: string, before: string}>}
+ */
+export function releasedSinceViaGh({ sha, repo, gh, isAncestor }) {
+  const deployments = JSON.parse(
+    gh([
+      "api",
+      `repos/${repo}/deployments?environment=production&per_page=100`,
+    ]) || "[]",
+  );
+  const first = deployments.findLastIndex((d) => d.sha === sha);
+  if (first === -1) {
+    throw new Error(
+      `no production Deployment record of ${sha.slice(0, 12)} among the newest ${deployments.length}`,
+    );
+  }
+  const released = new Map();
+  let live = sha;
+  for (const d of deployments.slice(0, first).reverse()) {
+    for (const s of [d.payload?.from, d.sha]) {
+      if (FULL_SHA.test(s ?? "") && s !== sha && !released.has(s))
+        released.set(s, live);
+    }
+    // Only a success was live, and only what was live is the basis of a verdict.
+    if (!["failure", "error"].includes(d.payload?.state)) live = d.sha;
+  }
+  return [...released]
+    .filter(([s]) => !isAncestor(s, sha))
+    .map(([s, before]) => ({ sha: s, before }));
+}
+
+/**
+ * Whether the range of a rollback to `sha` carries a migration file, so that the
+ * `migrations` check needs the SQL parser. An unreadable range says yes: the check
+ * reads it again and decides.
+ */
+export async function rollbackNeedsParser({
+  sha,
+  repo,
+  cwd = process.cwd(),
+  gh = (args) => capture("gh", args, cwd),
+  isAncestor = isAncestorViaGit(cwd),
+}) {
+  try {
+    const git = (args) => capture("git", args, cwd);
+    return releasedSinceViaGh({ sha, repo, gh, isAncestor }).some(
+      (r) => migrationChanges({ basis: sha, target: r.sha, git }).length > 0,
+    );
+  } catch {
+    return true;
+  }
+}
+
 /** The rollback pre-flight checks, wired to `gh` and the recorded-images reader. */
 export function rollbackPreflightChecks({
   sha,
   repo,
   reason,
+  ownerQuote,
   cwd = process.cwd(),
   gh = (args) => capture("gh", args, cwd),
+  isAncestor = isAncestorViaGit(cwd),
+  classify = classifyMigration,
+  classified = (range) =>
+    classifiedMigrationsViaGit({ ...range, cwd, classify }),
   resolveImages = (args) => resolveRecordedImagesViaGh(args),
   unserved = unservedViaRegistry,
 }) {
@@ -834,6 +933,59 @@ export function rollbackPreflightChecks({
       return {
         line: `${short} is behind the live prod SHA ${live.slice(0, 12)}`,
       };
+    },
+    // #5088: the automatic rollback's own rule (`classifiedMigrationsViaGit`) over every
+    // SHA production may have migrated to; the owner's word releases this check alone.
+    // A `safe` entry speaks for the release live when the migration first shipped: a
+    // target farther back holds on it.
+    migrations: async () => {
+      const shippedOver = new Map(); // migration file → the SHA live before it
+      const held = new Set();
+      try {
+        for (const { sha: to, before } of releasedSinceViaGh({
+          sha,
+          repo,
+          gh,
+          isAncestor,
+        })) {
+          const migrations = await classified({ from: sha, to });
+          if (migrations === null) {
+            throw new Error(`git cannot read ${short}..${to.slice(0, 12)}`);
+          }
+          for (const m of migrations) {
+            if (!shippedOver.has(m.file)) shippedOver.set(m.file, before);
+            if (m.safe && shippedOver.get(m.file) !== sha) {
+              held.add(
+                `${m.file} (\`safe\` was judged for the release directly before it, not for this older target — ${oneLine(m.safe)})`,
+              );
+            }
+            if (m.hold === null) continue;
+            const cause = m.unread ? `${m.hold}; ${m.unread}` : m.hold;
+            held.add(`${m.file} (${oneLine(cause)})`);
+          }
+        }
+      } catch (e) {
+        held.add(
+          `the migrations applied since ${short} are not readable (${oneLine(e?.message ?? e)})`,
+        );
+      }
+      if (held.size === 0) {
+        return {
+          line: shippedOver.size
+            ? `${shippedOver.size} migration(s) in the recorded releases since ${short}, none holds the rollback`
+            : `no migration in the recorded releases since ${short}`,
+        };
+      }
+      const what = [...held].join("; ");
+      if (rollbackOwnerWord(ownerQuote) !== null) {
+        return {
+          line: `released by the owner's word in owner_quote — ${what}`,
+        };
+      }
+      throw new Error(
+        `${short} is not proven to run on production's database: ${what} — ` +
+          "ask the owner, then dispatch the same rollback again with the owner's word, verbatim, in owner_quote",
+      );
     },
     ...imagesChecks({ sha, resolveImages, unserved }),
   };
@@ -927,6 +1079,7 @@ export async function runRollbackRecord({
   reason,
   why = null,
   start = null,
+  ownerQuote = null,
   create = (args) => createDeploymentRecord(args),
   log = (l) => console.log(l),
 }) {
@@ -940,6 +1093,7 @@ export async function runRollbackRecord({
     notesText: "",
     healthUrl: PROD_HEALTH_URL,
     state: deploymentState,
+    ownerQuote: rollbackOwnerWord(ownerQuote),
     rollback: {
       reason,
       from: fromSha,
@@ -1150,6 +1304,7 @@ async function main() {
         reason: process.env.REASON,
         why: args.why,
         start: args.start,
+        ownerQuote: process.env.OWNER_QUOTE,
       }),
     );
     if (verdict.message) console.error(verdict.message);
@@ -1179,6 +1334,19 @@ async function main() {
     });
     return;
   }
+  if (args.command === "rollback-migrations") {
+    const parser = await rollbackNeedsParser({
+      sha: args.sha,
+      repo: repoName(),
+    });
+    writeOutput(`parser=${parser}\n`);
+    console.log(
+      parser
+        ? "the range carries a migration, or could not be read: the SQL parser is needed"
+        : "no migration in the range: no SQL parser needed",
+    );
+    return;
+  }
   if (
     args.command === "preflight" ||
     args.command === "rollback-preflight" ||
@@ -1192,6 +1360,7 @@ async function main() {
           sha: args.sha,
           repo,
           reason: process.env.REASON,
+          ownerQuote: process.env.OWNER_QUOTE,
         }),
       "redeploy-preflight": () =>
         redeployPreflightChecks({

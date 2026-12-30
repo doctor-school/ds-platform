@@ -124,7 +124,7 @@ Values for the steps: `case-1` … `case-11`; for the people: `doctor`, `expert`
 
 ## 5. The WebGL library
 
-`three` 0.160.0 (MIT) becomes a dependency of `packages/product-model` with an exact version, `@types/three` 0.160.0 beside it. The model was approved on this version, and its materials rely on how it handles light and colour; a later version is a visual change and needs a comparison with the approved look. A React wrapper for `three` is not taken: the scene is one object with its own frame loop, and a wrapper would add a second one. The scene and `three` sit behind a dynamic import that runs only on the open page, so the prefetch of a link to it does not load them.
+`packages/product-model` pins `three` (MIT) and `@types/three` to 0.188.0. The model was approved on 0.160.0. Its materials depend on how `three` handles light and colour, so each upgrade requires a visual comparison with that approved look. A React wrapper for `three` is not taken: the scene is one object with its own frame loop, and a wrapper would add a second one. The scene and `three` sit behind a dynamic import that runs only on the open page, so the prefetch of a link to it does not load them.
 
 The blue of the scene is one constant of the package, used for the scene and for the ground of the poster. It is not a design token because it does not follow the theme. The names on it are white.
 

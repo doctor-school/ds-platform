@@ -38,5 +38,5 @@ the name in `src/assets.ts` and delete the old file in the same change.
 `src/assets.test.ts` fails on a name that does not match. The format of the file
 is described by `src/scene/unpack.ts`.
 
-`three` and `@types/three` stay at 0.160.0: the look was approved on it, and
-another version needs a comparison with that look (design §5).
+`three` and `@types/three` are pinned to 0.188.0. Compare any upgrade with the
+look approved on 0.160.0 (design §5).

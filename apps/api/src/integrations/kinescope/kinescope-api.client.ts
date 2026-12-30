@@ -345,7 +345,10 @@ export class KinescopeApiClient implements KinescopeApi {
     const operation = "live.event.list";
     const projectId = this.requireLiveProject(operation);
     const found = new Map<string, KinescopeLiveEvent>();
-    let seen = 0;
+    // Pages move when an event is deleted meanwhile, and a row can then be
+    // missed: the ids read must reach the largest total any page named.
+    const seen = new Set<string>();
+    let expected: number | null = null;
     for (let page = 1; page <= LIVE_LIST_MAX_PAGES; page += 1) {
       const query = new URLSearchParams({
         project_id: projectId,
@@ -369,6 +372,7 @@ export class KinescopeApiClient implements KinescopeApi {
       }
       const { data, meta } = parsed.data;
       for (const item of data) {
+        seen.add(item.id);
         if (!item.name.endsWith(`[${creationId}]`)) continue;
         // Skipping it would read as «not found» too.
         if (item.parent_id !== projectId) {
@@ -376,10 +380,14 @@ export class KinescopeApiClient implements KinescopeApi {
         }
         found.set(item.id, liveEventOf(item));
       }
-      seen += data.length;
       const total = meta?.pagination?.total;
-      if (data.length === 0 || (total !== undefined && seen >= total)) {
+      if (total !== undefined) expected = Math.max(expected ?? 0, total);
+      if (expected !== null && seen.size >= expected) {
         return [...found.values()];
+      }
+      if (data.length === 0) {
+        if (expected === null) return [...found.values()];
+        throw new KinescopeApiError(operation, "incomplete_list", null);
       }
     }
     throw new KinescopeApiError(operation, "too_many_pages", null);
@@ -394,7 +402,11 @@ export class KinescopeApiClient implements KinescopeApi {
       operation,
       "PUT",
       `${API_ORIGIN}/v2/live/events/${encodeURIComponent(eventId)}/complete`,
-      { allowNotFound: true, allowCode: NOTHING_TO_END },
+      {
+        allowNotFound: true,
+        allowCode: NOTHING_TO_END,
+        logged: { kinescopeEventId: eventId },
+      },
     );
     if (res === ALLOWED_CODE) return "nothing-to-end";
     return res === null ? "gone" : "ended";
@@ -407,7 +419,7 @@ export class KinescopeApiClient implements KinescopeApi {
       operation,
       "DELETE",
       `${API_ORIGIN}/v2/live/events/${encodeURIComponent(eventId)}`,
-      { allowNotFound: true },
+      { allowNotFound: true, logged: { kinescopeEventId: eventId } },
     );
     return res === null ? "gone" : "deleted";
   }
@@ -476,7 +488,7 @@ export class KinescopeApiClient implements KinescopeApi {
       operation,
       "GET",
       `${API_ORIGIN}/v2/live/events/${encodeURIComponent(eventId)}`,
-      { allowNotFound: true },
+      { allowNotFound: true, logged: { kinescopeEventId: eventId } },
     );
     if (answer === null) return "gone";
     const parsed = DataEnvelope(LiveEventAnswer).safeParse(answer);
@@ -533,7 +545,7 @@ export class KinescopeApiClient implements KinescopeApi {
       allowNotFound?: boolean;
       /** A provider error code that is an answer: resolves to {@link ALLOWED_CODE}. */
       allowCode?: number;
-      logged?: { creationId: string };
+      logged?: LiveCallSubject;
     } = {},
   ): Promise<unknown> {
     const started = Date.now();
@@ -558,7 +570,7 @@ export class KinescopeApiClient implements KinescopeApi {
       throw new KinescopeApiError(operation, outcome, null);
     }
     if (options.allowNotFound && res.status === 404) {
-      this.record(operation, 404, started, "not_found");
+      this.record(operation, 404, started, "not_found", options.logged);
       return null;
     }
     if (!res.ok) {
@@ -583,7 +595,7 @@ export class KinescopeApiClient implements KinescopeApi {
     httpStatus: number | null,
     started: number,
     outcome: string,
-    logged: { creationId?: string } = {},
+    logged: LiveCallSubject = {},
   ): void {
     const line = {
       event: "kinescope_api_call",
@@ -596,6 +608,12 @@ export class KinescopeApiClient implements KinescopeApi {
     if (outcome === "ok" || outcome === "not_found") this.logger.log(line);
     else this.logger.warn(line);
   }
+}
+
+/** Which broadcast a line of the audit is about; ids only (ADR-0011 A3). */
+interface LiveCallSubject {
+  creationId?: string;
+  kinescopeEventId?: string;
 }
 
 /** Marks an error answer whose code the caller allowed. */

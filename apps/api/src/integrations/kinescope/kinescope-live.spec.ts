@@ -242,6 +242,40 @@ describe("the live-event calls of the Kinescope client", () => {
     expectNoSecret(printed(error) + broken.lines.join("\n"));
   });
 
+  it("007 EARS-30: a lookup that missed a row, because an event was deleted between two pages or a row came twice, is a failure", async () => {
+    const first = Array.from({ length: 100 }, () => liveEvent());
+    const wanted = liveEvent({ name: `Эфир [${creationId}]` });
+    const paged = (second: unknown[], secondTotal: number) =>
+      setup((req) => {
+        const page = Number(new URL(req.url).searchParams.get("page"));
+        return json(200, {
+          data: page === 1 ? first : page === 2 ? second : [],
+          meta: { pagination: { total: page === 1 ? 101 : secondTotal } },
+        });
+      }).client.listLiveEventsByCreationId(creationId);
+    expect(await caught(paged([], 100))).toMatchObject({
+      outcome: "incomplete_list",
+    });
+    expect(await caught(paged([first[99]], 101))).toMatchObject({
+      outcome: "incomplete_list",
+    });
+    expect((await paged([wanted], 101)).map((e) => e.id)).toEqual([wanted.id]);
+  });
+
+  it("007 EARS-33: the log line of a call about one event names that event", async () => {
+    const e = liveEvent();
+    const { client, lines } = setup(() => json(200, { data: e }));
+    await client.getLiveEvent(e.id);
+    await client.getLiveIngest(e.id);
+    await client.endLiveStream(e.id);
+    await client.deleteLiveEvent(e.id);
+    expect(lines).toHaveLength(6);
+    for (const line of lines) {
+      expect(JSON.parse(line)).toMatchObject({ kinescopeEventId: e.id });
+    }
+    expectNoSecret(lines.join("\n"));
+  });
+
   it("007 EARS-31: a read passes on named fields only; the server and the key come from one method alone", async () => {
     const e = liveEvent();
     const { client, lines } = setup(() => json(200, { data: e }));

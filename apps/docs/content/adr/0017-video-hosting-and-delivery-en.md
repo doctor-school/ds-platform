@@ -138,7 +138,7 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 
 **Why now.** The owner's decision of 2026-12-22; the mechanics are the lead's call (AGENTS.md §7).
 
-**Open follow-up.** DRM on a live broadcast is not proven: the first implementation step proves it on the stage main slot. The trial broadcast from the studio comes before the first real one. The live projects on stage and production, with their encryption, are created before the release that needs them.
+**Open follow-up.** Measured on 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)): Kinescope asks with `type: live`, and a refusal gives no licence. A change of the encryption key is not measured yet; it is watched on the stage main slot. The trial broadcast from the studio comes before the first real one. The live projects on stage and production, with their encryption, are created before the release that needs them.
 
 **Affects.** §1, §4, §5, §7; ADR-0011 §2.2 channel #13 and its ingress (A3 there); [006](../specs/features/006-webinar-room/006-design.md) and [007](../specs/features/007-event-admin-minimal/007-design.md), amendments of the same date; [024 design](../specs/features/024-learning-module-path/024-design.md) §10.1, where the player code moves to a shared home.
 

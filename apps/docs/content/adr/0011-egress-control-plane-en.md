@@ -233,7 +233,7 @@ See **ADR-0009 §2.7 + design spec §8** for PD lifecycle. Common principles:
 - **Ingress.** `drm-auth` receives `type: live` with the id of a Kinescope event and decides by the same rule plus one read of its own database: the event must be `live` with this stream (006 EARS-21). No route is added, and no `live.*` webhook is registered.
 - **The video itself** goes from the studio to Kinescope and from Kinescope to the viewer. It never passes through the platform, so it is not traffic of this channel.
 
-**Consequences.** The audit line of the channel names the creation id where a lesson names the handoff id. Kill switch (§2.4): without `KINESCOPE_LIVE_PROJECT_ID` no live operation is called, and lesson video goes on.
+**Consequences.** The audit line of the channel names the creation id where a lesson names the handoff id; a call about one Kinescope event names the id of that event. Kill switch (§2.4): without `KINESCOPE_LIVE_PROJECT_ID` no live operation is called, and lesson video goes on.
 
 **Affects.** §2.2 (row 13 and its ingress); ADR-0017 A1; [007-design](../specs/features/007-event-admin-minimal/007-design.md) and [006-design](../specs/features/006-webinar-room/006-design.md), amendments of the same date.
 

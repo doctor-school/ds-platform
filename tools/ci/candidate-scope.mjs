@@ -19,7 +19,7 @@
 //     `needed=` to $GITHUB_OUTPUT and one line to $GITHUB_STEP_SUMMARY.
 //   node tools/ci/candidate-scope.mjs --sha <40-hex sha>
 //     The same decision for any commit of `main`, on a full clone with `gh`.
-//   node tools/ci/candidate-scope.mjs --replay <ISO date>
+//   node tools/ci/candidate-scope.mjs --replay <UTC time, 2026-12-14T00:00:00Z>
 //     Every commit of origin/main since then that has a verdict: which would be skipped.
 
 import { execFile } from "node:child_process";
@@ -227,22 +227,22 @@ export async function decideScope({ timeoutMs = TIMEOUT_MS, ...facts }) {
 
 /** The rule over the past: the range of each commit with a verdict. */
 async function replay(repo, since, gh) {
-  const { stdout } = await promisify(execFile)(
-    "git",
-    [
-      "log",
-      "--first-parent",
-      `--since=${since}`,
-      "--format=%H %s",
-      "origin/main",
-    ],
-    { maxBuffer: 64 * 1024 * 1024 },
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(since))
+    // git reads a bare date as that day at the present time of day.
+    throw new Error("--replay needs a UTC time, as 2026-12-14T00:00:00Z");
+  const log = async (...args) => {
+    const { stdout } = await promisify(execFile)(
+      "git",
+      ["log", "--first-parent", ...args, "origin/main"],
+      { maxBuffer: 64 * 1024 * 1024 },
+    );
+    return stdout.split("\n").filter(Boolean);
+  };
+  const inWindow = (await log(`--since=${since}`, "--format=%H")).length;
+  // The commits before the window hold the bases of its first ranges.
+  const list = (await log(`-${inWindow + 60}`, "--format=%H %s")).map(
+    (line) => ({ sha: line.slice(0, 40), title: line.slice(41) }),
   );
-  const commits = stdout.trim().split("\n").filter(Boolean);
-  const list = commits.map((line) => ({
-    sha: line.slice(0, 40),
-    title: line.slice(41),
-  }));
   const each = async (items, work) => {
     const queue = [...items];
     const worker = async () => {
@@ -253,7 +253,9 @@ async function replay(repo, since, gh) {
   await each(list, async (c) => {
     c.state = await stageSuiteState(repo, c.sha, gh);
   });
-  const judged = list.filter((c) => ["success", "failure"].includes(c.state));
+  const judged = list
+    .slice(0, inWindow)
+    .filter((c) => ["success", "failure"].includes(c.state));
   await each(judged, async (c) => {
     c.base = list
       .slice(list.indexOf(c) + 1)
@@ -262,7 +264,7 @@ async function replay(repo, since, gh) {
   });
   const skipped = judged.filter((c) => c.scope?.needed === false);
   console.log(
-    `${list.length} commits since ${since}, ${judged.length} with a verdict, ${judged.filter((c) => !c.base).length} of them without an earlier green one in this window; skipped: ${skipped.length}`,
+    `${inWindow} commits since ${since}, ${judged.length} with a verdict, ${judged.filter((c) => !c.base).length} of them without a base; skipped: ${skipped.length}`,
   );
   for (const c of skipped)
     console.log(`${short(c.sha)} (since ${short(c.base)}) ${c.title}`);
@@ -284,7 +286,8 @@ async function main() {
     sha: byHand ?? process.env.SHA,
     attempt: byHand ? 1 : process.env.GITHUB_RUN_ATTEMPT,
     gh,
-    diff: byHand ? changedFiles : fetchAndDiff,
+    // Only in Actions: a shallow fetch would cut the history of a person's clone.
+    diff: process.env.GITHUB_ACTIONS === "true" ? fetchAndDiff : changedFiles,
   });
   console.log(line);
   if (process.env.GITHUB_STEP_SUMMARY)

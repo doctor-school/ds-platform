@@ -1,0 +1,160 @@
+import { waitForClientReady } from "@ds/e2e/page-ready";
+import { expectPhoneKeyboardReach } from "@ds/e2e/keyboard-walk";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+// #5245 — the phone path measured in the browser on the seed of `drive-5245-seed`.
+const DIR = process.env.DRIVE_DIR!;
+const HEAD = process.env.E2E_DOCTOR_URL!;
+const SEED = JSON.parse(readFileSync(`${DIR}/seed.json`, "utf8")) as { rich: string; live: string };
+const ROLES = ["guest", "mid", "end"] as const;
+const COURSES = ["rich", "live"] as const;
+const THEMES = ["light", "dark"] as const;
+
+const open = async (browser: Browser, role: string, theme: string, o: { js?: boolean; dpr?: number; width?: number; touch?: boolean } = {}) => {
+  const context = await browser.newContext({
+    locale: "ru-RU", viewport: { width: o.width ?? 390, height: 844 }, deviceScaleFactor: o.dpr ?? 1, javaScriptEnabled: o.js ?? true, hasTouch: o.touch ?? false,
+    reducedMotion: "reduce", ...(role === "guest" ? {} : { storageState: `${DIR}/${role}.json` }),
+  });
+  await context.addInitScript((t) => localStorage.setItem("ds-theme", t), theme);
+  return context.newPage();
+};
+
+/** What is wrong on the path as it is drawn now. */
+const measure = (page: Page) =>
+  page.evaluate(() => {
+    type B = { x0: number; x1: number; y0: number; y1: number; what: string; row: number };
+    const out: string[] = [];
+    const W = window.innerWidth;
+    if (document.documentElement.scrollWidth > W) out.push(`sideways: ${document.documentElement.scrollWidth} > ${W}`);
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-snake-row]")];
+    const labels: B[] = [], nodes: B[] = [];
+    const box = (r: DOMRect, what: string, row: number): B => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom, what, row });
+    const heights: number[] = [];
+    rows.forEach((row, i) => {
+      const label = row.lastElementChild as HTMLElement;
+      heights.push(row.getBoundingClientRect().height);
+      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+        const el = t.parentElement!;
+        if (!t.textContent!.trim() || !el.checkVisibility()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        const clip = el.closest<HTMLElement>(".line-clamp-3")?.getBoundingClientRect();
+        for (const r of range.getClientRects()) if (r.width > 0.5 && !(clip && r.top >= clip.bottom - 3)) labels.push(box(r, t.textContent!.slice(0, 40), i));
+      }
+      for (const el of label.querySelectorAll<HTMLElement>("span, div"))
+        if (getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)") labels.push(box(el.getBoundingClientRect(), `plate ${el.textContent}`, i));
+      const n = row.querySelector<HTMLElement>("button[id^='node-'], a[aria-hidden]")!;
+      nodes.push(box(n.getBoundingClientRect(), `node ${i}`, i));
+    });
+    for (const b of [...labels, ...nodes]) if (b.x0 < 0 || b.x1 > W) out.push(`past the edge: ${b.what} ${b.x0.toFixed(1)}..${b.x1.toFixed(1)}`);
+    const hit = (a: B, b: B) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.5 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.5;
+    labels.forEach((a, i) => {
+      labels.slice(i + 1).forEach((b) => a.row !== b.row && hit(a, b) && out.push(`label over label: ${a.what} / ${b.what}`));
+      nodes.forEach((b) => hit(a, b) && out.push(`label over node: ${a.what} / ${b.what}`));
+    });
+    nodes.forEach((a, i) => nodes.slice(i + 1).forEach((b) => hit(a, b) && out.push(`node over node ${a.what} ${b.what}`)));
+    // The line, point by point, 4 px wide. It may pass under a node of its own row only.
+    let points = 0;
+    rows.forEach((row, i) => {
+      for (const g of row.querySelectorAll<SVGGeometryElement>(":scope > svg path, :scope > svg line")) {
+        if (!g.checkVisibility()) continue;
+        const m = g.getScreenCTM()!, len = g.getTotalLength();
+        for (let l = 0; l <= len; l += 2) {
+          const p = g.getPointAtLength(l).matrixTransform(m);
+          points += 1;
+          const dot: B = { x0: p.x - 2, x1: p.x + 2, y0: p.y - 2, y1: p.y + 2, what: "line", row: i };
+          for (const b of labels) if (hit(dot, b)) out.push(`line over label: ${b.what} (row ${i})`);
+          for (const b of nodes) if (b.row !== i && hit(dot, b)) out.push(`line over ${b.what} (row ${i})`);
+        }
+      }
+    });
+    // The parts of neighbours meet at the edge between their rows.
+    const ends = rows.map((row) => {
+      const at = [...row.querySelectorAll<SVGGeometryElement>(":scope > svg path, :scope > svg line")].filter((g) => g.checkVisibility() && g.getAttribute("class") !== "stroke-border");
+      const pts = at.flatMap((g) => [0, g.getTotalLength()].map((l) => g.getPointAtLength(l).matrixTransform(g.getScreenCTM()!)));
+      return { top: pts.reduce((a, b) => (b.y < a.y ? b : a), pts[0]!), bottom: pts.reduce((a, b) => (b.y > a.y ? b : a), pts[0]!) };
+    });
+    if (W < 1024)
+      rows.forEach((row, i) => {
+        if (i && row.previousElementSibling?.hasAttribute("data-snake-row")) {
+          const a = ends[i - 1]!.bottom, b = ends[i]!.top;
+          if (Math.hypot(a.x - b.x, a.y - b.y) > 0.6) out.push(`the line breaks before row ${i}: ${a.x},${a.y} → ${b.x},${b.y}`);
+        }
+      });
+    const narrow = Math.min(...rows.map((r) => (r.lastElementChild as HTMLElement).getBoundingClientRect().width));
+    return { out: [...new Set(out)], rows: rows.length, points, labels: labels.length, tall: Math.max(...heights), narrow, geometry: nodes.map((n) => [n.x0, n.y0]).flat().map((v) => Math.round(v * 10) / 10) };
+  });
+
+const settle = async (page: Page) => {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForTimeout(150);
+};
+
+for (const role of ROLES) {
+  test(`geometry ${role}`, async ({ browser }) => {
+    const bad: string[] = [];
+    for (const theme of THEMES) {
+      const page = await open(browser, role, theme);
+      for (const course of COURSES) {
+        await page.goto(`${HEAD}/courses/${SEED[course]}`);
+        await waitForClientReady(page);
+        for (const width of [320, 390, 768, 1023]) {
+          await page.setViewportSize({ width, height: 844 });
+          await settle(page);
+          const m = await measure(page);
+          console.log(`${role} ${theme} ${course} ${width}: rows ${m.rows}, texts ${m.labels}, line points ${m.points}, label ${m.narrow}px, tallest row ${Math.round(m.tall)}, faults ${m.out.length}`);
+          bad.push(...m.out.map((x) => `${role} ${theme} ${course} ${width}: ${x}`));
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+      await page.context().close();
+    }
+    expect(bad).toEqual([]);
+  });
+
+  test(`first paint ${role}`, async ({ browser }) => {
+    for (const course of COURSES)
+      for (const width of [320, 390]) {
+        const got = [];
+        for (const js of [false, true]) {
+          const page = await open(browser, role, "light", { js, width });
+          await page.goto(`${HEAD}/courses/${SEED[course]}`);
+          if (js) await waitForClientReady(page);
+          await page.waitForTimeout(400);
+          const m = await measure(page);
+          expect(m.out).toEqual([]);
+          got.push({ g: m.geometry, line: await page.locator("[data-snake-row] > svg").evaluateAll((s) => s.map((x) => x.outerHTML)) });
+          await page.context().close();
+        }
+        expect(got[1]).toEqual(got[0]);
+      }
+  });
+
+  test(`open by touch and keyboard ${role}`, async ({ browser }) => {
+    for (const course of COURSES) {
+      const page = await open(browser, role, "light", { touch: true });
+      await page.goto(`${HEAD}/courses/${SEED[course]}`);
+      await waitForClientReady(page);
+      await expectPhoneKeyboardReach(page, `${role}-${course}`);
+      const nodes = page.locator('#path button[id^="node-"]');
+      const n = await nodes.count();
+      for (let i = 0; i < n; i++)
+        for (const how of ["touch", "keyboard"] as const) {
+          const node = nodes.nth(i);
+          if (how === "touch") await node.tap();
+          else { await node.focus(); await page.keyboard.press("Enter"); }
+          await expect(page.getByRole("dialog").getByTestId("node-summary")).toHaveText(/\S/);
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog")).toHaveCount(0);
+        }
+      // An event's leaf and title are links to its page; the finger hits them, not the line.
+      const hits = await page.locator("[data-course-event] a").evaluateAll((links) => links.map((a) => { a.scrollIntoView({ block: "center" }); const r = a.getBoundingClientRect(); return a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + Math.min(r.height / 2, 28))); }));
+      expect(hits.every(Boolean)).toBe(true);
+      console.log(`${role} ${course}: ${n} nodes opened by touch and by keyboard, ${hits.length} event links hit`);
+      await page.context().close();
+    }
+  });
+}
+

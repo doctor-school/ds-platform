@@ -16,11 +16,13 @@
  *   result depends on WHICH rows a listing, a calendar, a catalogue or a home page shows
  *   runs here too, never beside them. One that only opens such a page may run elsewhere:
  *   `live/doctor/shell` searches for a word of the first card, `feed-live` reads its own
- *   block, the axe legs check accessibility. In doubt it belongs here.
+ *   block, the axe legs check accessibility, and the Academy's shell specs check the
+ *   header and footer around the listing. In doubt it belongs here.
  * - `doors` is the sign-in host and the scenarios that type a wrong password: the api
  *   counts failures per IP address and one machine's lock (`login-failure-gate.ts`)
  *   keeps at most one outstanding.
- * - `content` reads its own golden rows by slug, signed in as the golden doctor pair.
+ * - `content` reads golden rows by slug, as a guest, as the golden doctor pair or as
+ *   doctors it registers itself.
  *
  * ── Nothing can fall out ─────────────────────────────────────────────────────
  * A split leg names files for some parts and gives ALL THE REST to one: that part runs
@@ -28,7 +30,10 @@
  * being named here. The rest goes to the part where an unknown file does no harm: a new
  * reader of a listing belongs in `staff`. A leg named nowhere stops every part.
  *
- * Files are relative to the package (`packages/e2e`, or the tier's app).
+ * Files are relative to the package (`packages/e2e`, or the tier's app). Playwright
+ * loads the files of a list and then selects a test by the file that defines it. So a spec
+ * whose tests a helper defines (`header-canvas-structure*.spec.ts`) cannot be named: under
+ * its own name its tests stay in the rest, under the helper's they run nowhere.
  */
 
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -86,6 +91,11 @@ export const SPLIT_LEGS = Object.freeze({
         "derived/routes.walk.spec.ts",
       ],
       content: [
+        feature("academy", "008-portal-shell"),
+        // Compares two reads of an event whose body counts its sign-ups: here with the
+        // tests of this part that sign up for the same events.
+        feature("academy", "020-event-page-two-storefronts"),
+        feature("doctor", "020-event-page-two-storefronts"),
         feature("academy", "028-legal-pages"),
         feature("doctor", "028-legal-pages"),
         feature("academy", "045-education-index-demo"),
@@ -98,12 +108,14 @@ export const SPLIT_LEGS = Object.freeze({
     files: {
       content: [
         "e2e/account-canvas-structure-live.spec.ts",
+        "e2e/apply.e2e.spec.ts",
         "e2e/documents-canvas-structure.e2e.spec.ts",
         "e2e/documents.spec.ts",
         "e2e/education-index-demo.spec.ts",
         "e2e/event-partner-links.e2e.spec.ts",
         "e2e/identifier-validation.e2e.spec.ts",
         "e2e/material-canvas-structure.spec.ts",
+        "e2e/not-found.e2e.spec.ts",
         "e2e/partner-page.e2e.spec.ts",
         "e2e/partners-catalog.e2e.spec.ts",
         "e2e/project-partner-links.e2e.spec.ts",
@@ -113,8 +125,18 @@ export const SPLIT_LEGS = Object.freeze({
         "e2e/room-chat.spec.ts",
         "e2e/room-close.spec.ts",
         "e2e/room-display-name.spec.ts",
+        "e2e/shell/chrome-matrix.spec.ts",
+        "e2e/shell/doctor-header.spec.ts",
+        "e2e/shell/guest-header.spec.ts",
+        "e2e/shell/header-present.spec.ts",
+        "e2e/shell/mobile-nav.spec.ts",
+        "e2e/shell/nav-routes.spec.ts",
+        "e2e/shell/post-login-landing.spec.ts",
+        "e2e/storefront-entry-refusal-live.spec.ts",
         "e2e/theme.e2e.spec.ts",
+        ".features-gen/e2e/features/registration-journey.feature.spec.js",
         ".features-gen/e2e/features/room-journey.feature.spec.js",
+        ".features-gen/e2e/features/shell-journey.feature.spec.js",
       ],
     },
   },

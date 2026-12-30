@@ -134,7 +134,7 @@ const KINESCOPE_IFRAME_API_SRC =
 /**
  * Handoff budget, ONE for both uploads (they are sent one after the other and
  * Kinescope processes them side by side): Kinescope's processing plus at most
- * one 5 min sweep period (EARS-49), with slack. One shared deadline keeps a slow
+ * one sweep period (EARS-49; a minute on a slot, #5178), with slack. One shared deadline keeps a slow
  * handoff a named D16 failure well inside the `stage-suite` job budget.
  */
 const HANDOFF_DONE_MS = 15 * 60_000;

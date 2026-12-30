@@ -414,6 +414,17 @@ test("4165: only the slot api mounts the optional per-slot Telegram env; no rend
   assert.doesNotMatch(text, /TELEGRAM_/);
 });
 
+test("5178: the slot api reconciles Kinescope every minute, and production keeps the default", () => {
+  const compose = (name) => readFileSync(new URL(`../../infra/deploy/compose/${name}/compose.yml`, import.meta.url), "utf8");
+  const slot = compose("slot");
+  const setting = [...slot.matchAll(/^ {6}KINESCOPE_RECONCILE_EVERY_MIN: (.*)$/gm)];
+  assert.deepEqual(setting.map((m) => m[1]), ['"1"']);
+  const apiStart = slot.search(/^ {2}api:$/m);
+  const nextService = slot.slice(apiStart + 1).search(/^ {2}[a-z][a-z0-9-]*:$/m) + apiStart + 1;
+  assert.ok(setting[0].index > apiStart && setting[0].index < nextService, "the api gets it");
+  assert.doesNotMatch(compose("api-prod"), /KINESCOPE_RECONCILE_EVERY_MIN/);
+});
+
 test("3171: up converges the slot's storefront clients and writes the sign-in env BEFORE the api starts", () => {
   const plan = planSlotUp({
     slot: "pr-7",

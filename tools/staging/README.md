@@ -789,7 +789,8 @@ Kinescope project's callback (the slots share one signing key and `drm-auth` is 
 so a PR slot's play would prove `main`'s `drm-auth`, not its own); the spec runs only when
 the leg's `E2E_API_URL` is the `api-main.` host. It builds its own one-lesson course, uploads
 a 25 s video (`@ds/e2e/lesson-video`, ~240 KB) into each of two `video` steps, waits for
-the sweep to report `done` (up to 15 min: stage receives no webhook), publishes, and has a
+the sweep to report `done` (every minute on a slot, `KINESCOPE_RECONCILE_EVERY_MIN` in the
+slot compose; the test allows 15 min: stage receives no webhook), publishes, and has a
 fresh doctor play step 1, then step 2 with step 1's token (refused) and with its own. The
 courses go under one test-owned school (`e2e-v27-lesson-video`, found by slug or created
 on the first run). Each run leaves its two videos in the stage Kinescope project — today

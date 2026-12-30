@@ -5,9 +5,10 @@ import {
   type StreamProvider,
 } from "@ds/schemas";
 
-import { sourceChanges, type Authorship } from "../authorship.js";
+import { sourceChanges, type Authorship } from "../row-history.js";
 import { domainKey } from "../cleansing/reference-level.js";
 import { comparisonKey } from "../cleansing/value-rules.js";
+import { groupBy, isEmpty } from "../count-by.js";
 import { ImportRefusal } from "../import-run.js";
 import { byCodeUnit } from "../people/source-records.js";
 import {
@@ -348,17 +349,6 @@ const time = (d: Date | null) => d?.getTime() ?? 0;
 const byId = (a: SourceRecordKey, b: SourceRecordKey) =>
   byCodeUnit(traceKey(a), traceKey(b));
 const from1970 = (d: Date) => d.getUTCFullYear() <= 1970;
-const isEmpty = (o: object) => Object.keys(o).length === 0;
-function groupBy<K, V>(rows: Iterable<V>, key: (row: V) => K): Map<K, V[]> {
-  const groups = new Map<K, V[]>();
-  for (const row of rows) {
-    const k = key(row);
-    const group = groups.get(k);
-    if (group) group.push(row);
-    else groups.set(k, [row]);
-  }
-  return groups;
-}
 const formatOf = (e: OldEvent) => e.format ?? "online";
 
 /** Decision 2 of the lead, 2026-12-29: the first that applies. */
@@ -461,7 +451,19 @@ export function planEvents(
   for (const record of carriedEvents) {
     const held = heldOf(record);
     const known = knownRecording(record, tables);
-    const length = oldLength(record, known?.durationSec ?? null);
+    const recording = planRecording({
+      record,
+      held,
+      playable: known?.playable,
+      durationSec: known?.durationSec ?? null,
+      stored: held === null ? [] : (recordingsOf.get(held.id) ?? []),
+      touched: isTouched.has(record),
+      kept,
+    });
+    const length = oldLength(
+      record,
+      known?.durationSec ?? recording.keptSec ?? null,
+    );
     lengths.set(record, length.source);
     const settled = tables.starts.get(record.id);
     if (settled !== undefined) startsFromTable.add(record);
@@ -481,15 +483,6 @@ export function planEvents(
       values.startsAt.getTime() + values.durationMin * MINUTE,
     );
 
-    const recording = planRecording({
-      record,
-      held,
-      playable: known?.playable,
-      durationSec: known?.durationSec ?? null,
-      stored: held === null ? [] : (recordingsOf.get(held.id) ?? []),
-      touched: isTouched.has(record),
-      kept,
-    });
     if (record.recording !== null)
       recordingUses.push({
         system: record.system,
@@ -1151,6 +1144,8 @@ function planRecording({
   readonly moved: boolean;
   /** The event has a published recording after the run. */
   readonly published: boolean;
+  /** The length of the stored video, when the run leaves that video as it is. */
+  readonly keptSec: number | null;
 } {
   const old = record.recording;
   const mine = stored.find((r) => r.made && r.kind === "edited");
@@ -1162,6 +1157,7 @@ function planRecording({
     outcome,
     moved: false,
     published: others || mine?.status === "published",
+    keptSec: mine?.active === true ? mine.durationSec : null,
   });
   if (held?.retired) return none(old === null ? null : "event-retired");
   if (old === null || "refused" in old) {
@@ -1188,6 +1184,7 @@ function planRecording({
       outcome: "created",
       moved: true,
       published: others || values.status === "published",
+      keptSec: null,
     };
   }
   if (!mine.active) return none("carried");
@@ -1209,6 +1206,10 @@ function planRecording({
     if (replaced && !fields.includes("embedRef")) fields.push("embedRef");
     for (const f of [...video, "status"] as const)
       delete (patch as Record<string, unknown>)[f];
+  } else if (replaced && fields.includes("durationSec")) {
+    // The length an editor gave belongs to the video that goes.
+    Object.assign(patch, { durationSec });
+    fields.splice(fields.indexOf("durationSec"), 1);
   }
   if (touched && fields.length > 0)
     kept.push({ target: "event_recordings", id: mine.id, fields });
@@ -1217,5 +1218,8 @@ function planRecording({
     outcome: "carried",
     moved: patch.status !== undefined,
     published: others || (patch.status ?? mine.status) === "published",
+    keptSec: video.some((f) => patch[f] !== undefined)
+      ? null
+      : mine.durationSec,
   };
 }

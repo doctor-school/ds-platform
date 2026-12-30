@@ -64,6 +64,48 @@ function bubbleClock(value: string): Date | null {
   return utc(Number(m[3]), MONTHS[m[1]!], Number(m[2]), hour, Number(m[5]), 0);
 }
 
+const DAY = 24 * 60;
+/**
+ * The time of day of a Bubble date text, in minutes from midnight UTC. It is
+ * read from the text: old fields that hold a time alone stand on a placeholder
+ * day of the year 1, where `Date` means 1901 and zones have other offsets.
+ */
+export function bubbleTimeOfDay(
+  value: string,
+  { offsetMinutes }: BubbleExport,
+): number | null {
+  const m = BUBBLE.exec(value.trim());
+  if (!m || offsetMinutes === null) return null;
+  const [h12, minute] = [Number(m[4]), Number(m[5])];
+  if (h12 < 1 || h12 > 12 || minute > 59) return null;
+  const hour = (h12 % 12) + (m[6]!.toLowerCase() === "pm" ? 12 : 0);
+  return (((hour * 60 + minute - offsetMinutes) % DAY) + DAY) % DAY;
+}
+
+const ISO =
+  /^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+/** A date an old Directual form wrote: ISO text, UTC when it names no zone. */
+export function parseIsoDate(value: string): Date | null {
+  const m = ISO.exec(value.trim());
+  if (m === null) return null;
+  const at = Date.parse(m[3] === undefined ? `${value.trim()}Z` : value.trim());
+  return Number.isNaN(at) ? null : new Date(at);
+}
+
+/** The time of day of such a text, in minutes from midnight UTC (`bubbleTimeOfDay`). */
+export function isoTimeOfDay(value: string): number | null {
+  const m = ISO.exec(value.trim());
+  if (m === null) return null;
+  const [hour, minute] = [Number(m[1]), Number(m[2])];
+  if (hour > 23 || minute > 59) return null;
+  const zone = /^([+-])(\d{2}):?(\d{2})$/.exec(m[3] ?? "");
+  const offset =
+    zone === null
+      ? 0
+      : (zone[1] === "-" ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3]));
+  return (((hour * 60 + minute - offset) % DAY) + DAY) % DAY;
+}
+
 /** The zone one Bubble export file is written in; the file itself does not name it. */
 export interface BubbleExport {
   /** `null`: no row of the export has a `Creation Date`; its dates cannot be read. */

@@ -1,6 +1,6 @@
 import { ProjectOrganisationNoteSchema, type ProjectStage } from "@ds/schemas";
 
-import { sourceChanges, type Authorship } from "../authorship.js";
+import { sourceChanges, type Authorship } from "../row-history.js";
 import { byCodeUnit } from "../people/source-records.js";
 import {
   touchedRecords,

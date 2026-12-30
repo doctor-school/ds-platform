@@ -213,6 +213,7 @@ describe("#4612 the values of an old event", () => {
         event("a", "Один", { duration: "2000" }),
         event("b", "Два", { duration: "", end_date: "скоро" }),
         event("c", "Три", { duration: "0" }),
+        event("e", "Конец раньше", { end_date: "Oct 7, 2025 8:29 pm" }),
       ],
       directualEvents: [
         directualEvent("d", "Лекция", {
@@ -222,7 +223,7 @@ describe("#4612 the values of an old event", () => {
       ],
     });
     expect(report.events).toMatchObject({
-      lengthsUnread: [id("a"), id("b")],
+      lengthsUnread: [id("a"), id("b"), id("e")],
       citiesUnknown: [id("d")],
       citiesNotLinked: 0,
     });
@@ -1271,6 +1272,72 @@ describe("#4612 a later run", () => {
     ]);
   });
 
+  it("#4612: a measured length of an event stays while its stored recording stays", () => {
+    const measured = (over: Parameters<typeof dsRecording>[2] = {}) =>
+      ran({
+        events: [dsEvent("e", { state: "in_archive", durationMin: 60 })],
+        recordings: [dsRecording("r", "e", over)],
+      });
+    const none = { duration: "", ...changed };
+    // The source lost the link, and an editor published another state of it.
+    for (const [cells, state] of [
+      [{ report_videos: "" }, measured()],
+      [
+        { report_videos: RUTUBE },
+        measured({ edited: new Set(["status"]) }),
+      ],
+    ] as const) {
+      const { plan, report } = again({ ...none, ...cells }, state);
+      expect(plan.recordings).toEqual([]);
+      expect(plan.events).toEqual([]);
+      expect(report.bySource.lengths).toMatchObject({
+        recording: 1,
+        usual: [],
+      });
+    }
+    // The recording goes: its length goes with it.
+    expect(
+      again({ ...none, report_videos: RUTUBE }, measured()).plan.events[0]!
+        .patch,
+    ).toEqual({ state: "hidden", durationMin: 90 });
+    // Nobody measured the stored one.
+    expect(
+      again(
+        { ...none, report_videos: "" },
+        measured({ durationSec: null }),
+      ).plan.events[0]!.patch,
+    ).toEqual({ durationMin: 90 });
+  });
+
+  it("#4612: a new video does not keep the length an editor gave the old one", () => {
+    const edited = () =>
+      ran({
+        recordings: [
+          dsRecording("r", "e", {
+            durationSec: 1234,
+            edited: new Set(["durationSec"]),
+          }),
+        ],
+      });
+    const { plan, report } = again(
+      { report_videos: RUTUBE, ...changed },
+      edited(),
+      tables({ a: [5400, true, RUTUBE_VIDEO] }),
+    );
+    expect(plan.recordings[0]!.patch).toEqual({
+      provider: "rutube",
+      embedRef: HEX,
+      durationSec: 5400,
+    });
+    expect(report.kept).toEqual([]);
+    // The same video keeps it.
+    const same = again(changed, edited());
+    expect(same.plan.recordings).toEqual([]);
+    expect(same.report.kept).toEqual([
+      { target: "event_recordings", id: "r", fields: ["durationSec"] },
+    ]);
+  });
+
   it("#4612: a level an editor set stays and is named", () => {
     const edited = ran({
       organisationLinks: [
@@ -1312,6 +1379,16 @@ describe("#4612 a later run", () => {
             specialtyId: "s-cardio",
             isPrimary: true,
             position: 0,
+            active: true,
+            made: false,
+            edited: new Set(),
+          },
+        ],
+        projectLinks: [
+          {
+            id: "own",
+            eventId: "e",
+            projectId: "p-p1",
             active: true,
             made: false,
             edited: new Set(),

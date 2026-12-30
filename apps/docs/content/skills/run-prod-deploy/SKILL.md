@@ -9,7 +9,7 @@ mode: inline
 
 **Execution contract:** Read [portable agent discipline](../../agent-discipline.md) before first use; map tools/models to the active harness and preserve its authorization, context and memory rules. **Kind:** procedural · **Mode:** inline. **`/deploy`** means: read this skill and execute it.
 
-**Every green `main` ships by itself.** While the repository variable `AUTO_DEPLOY` is `on`, `auto-deploy.yml` dispatches `deploy-prod.yml` for the current release candidate. Readiness is decided at merge (Mode (a), Stage-B, `Release-requires`): not ready → not merged; merged → nothing more to do. You act when a release was refused, failed or rolled back, production is broken, the switch is off, or the owner asks. The owner runs nothing.
+**Every green `main` ships by itself.** While the variable `AUTO_DEPLOY` is `on`, `auto-deploy.yml` dispatches `deploy-prod.yml` for the current release candidate. Readiness is decided at merge (Mode (a), Stage-B, `Release-requires`): not ready → not merged; merged → nothing more to do. You act when a release was refused, failed or rolled back, production is broken, the switch is off, or the owner asks. The owner runs nothing.
 
 Inside: `tools/deploy/README.md` (tooling), `infra/deploy/README.md` (boxes), [release-cycle spec](../../specs/tech/2026-07-15-release-cycle-context-freshness-design-en.md) §10 («spec»: policy), [release-pipeline spec](../../specs/tech/2026-10-16-release-pipeline-off-workstation-en.md).
 
@@ -123,17 +123,13 @@ Report the deployed SHA, the evidence and the PRs; only then is it finished. A g
 A release visibly broke production (smoke, site or login down): roll it off at once without a word, then tell the owner. First check for an automatic one: `gh run list --workflow deploy-prod.yml --limit 5`.
 
 ```bash
-gh release list --limit 4 # the tags
-git fetch origin --tags && git rev-parse "<release tag>^{commit}" # its SHA
+git fetch origin --tags && git rev-parse "<release tag>^{commit}" # tags: gh release list --limit 4
 gh workflow run deploy-prod.yml --ref main -f mode=rollback -f sha=<target sha> -f reason="<why>"
 ```
 
-The target is one of the latest 3 `release-*` Releases, behind the live SHA; after a release that failed past its swap, the last successful one. Older → refused: roll forward with a fixed `main`. A rollback waits for no gate or broadcast and undoes neither data nor a Zitadel upgrade. Verify the record and `/v1/health` as in §3.
+The target is one of the latest 3 `release-*` Releases, behind the live SHA; after a release that failed past its swap, the last successful one. Older → refused: roll forward with a fixed `main`. A rollback waits for no gate or broadcast and undoes neither data nor a Zitadel upgrade. Verify the record and `/v1/health` as in §3. Dispatch at once; **it starts when the bad release's run ends**, health watch included: 11 to 17 minutes after its success, sooner on red health (the watch is cut at 20).
 
-Dispatch at once; **it starts when the bad release's run ends**, health watch included: 11 to 17 minutes after its success, sooner on red health (the watch is cut at 20).
-
-**Refused on `migrations`** → production may carry a migration the target cannot run on: `rollback-unsafe`, `destroys-data`, `safe` but the target is not the release before it, no valid entry, edited, deleted or unreadable. Ask the owner, with that line. On their word repeat the command with `-f owner_quote="<their words, verbatim>"`; it releases this check alone.
-
+- **Refused on `migrations`** → production may carry a migration the target cannot run on: `rollback-unsafe`, `destroys-data`, `safe` but the target is not the release before it, no valid entry, edited, deleted or unreadable. Ask the owner, with that line. On their word repeat the command with `-f owner_quote="<their words, verbatim>"`; it releases this check alone.
 - Status `error` (lost contact, time-out, `not-started`) → dispatch the same SHA and reason again.
 - A **bad migration**, not app code → database restore (`infra/deploy/README.md` → Rollback), on the owner's word.
 - **Automatic rollback.** A release that fails after its swap, or whose health turns red within 10 minutes of its success, rolls itself back: «автооткат прода …». It only notifies («автооткат прода не выполняется») over such a migration, on an unknown outcome or previous SHA, or after a green smoke. A failed one is not retried; one refused on `migrations` sends no «откат прода» notice. After any such notice read the rollback run and the records, and decide.

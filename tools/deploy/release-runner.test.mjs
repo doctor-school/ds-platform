@@ -1404,7 +1404,11 @@ describe("rollback pre-flight — migrations (#5088)", () => {
     const deployments = records.map((r, i) => ({
       id: i + 1,
       sha: r.sha,
-      payload: r.from ? { kind: "rollback", from: r.from } : {},
+      payload: {
+        state: r.state,
+        ...(r.from ? { kind: "rollback", from: r.from } : {}),
+        ...(r.phase ? { failure: { phase: r.phase, reason: "x" } } : {}),
+      },
     }));
     const live = records.find((r) => r.state === "success")?.sha;
     return {
@@ -1483,6 +1487,77 @@ describe("rollback pre-flight — migrations (#5088)", () => {
       world({ dir, sha: shas[0], records: [ok(shas[1]), ok(shas[0])] }),
     );
     assert.equal(res.ok, true, res.reason);
+  });
+
+  // `safe` is judged against the release live when the migration shipped, no older one.
+  describe("a `safe` entry two releases back", () => {
+    const steps = [
+      {},
+      {},
+      {
+        [mig("0001_drop")]: DROP,
+        [REGISTER]: { "0001_drop.sql": entry("safe") },
+      },
+      {},
+    ];
+    const FAR = [/0001_drop\.sql \(safe only for the release before it/];
+
+    it("holds for the target two back and passes for the release directly before", async (t) => {
+      const { dir, shas } = history(t, ...steps);
+      const [far, before, carrier, newer] = shas;
+      const records = [ok(newer), ok(carrier), ok(before), ok(far)];
+      held(await preflight(world({ dir, sha: far, records })), ...FAR);
+      const near = await preflight(world({ dir, sha: before, records }));
+      assert.equal(near.ok, true, near.reason);
+      const word = await preflight(
+        world({ dir, sha: far, records, ownerQuote: "откатывай" }),
+      );
+      assert.equal(word.ok, true, word.reason);
+    });
+
+    it("a release between them that failed before its swap was never live; one that may have been live counts", async (t) => {
+      const { dir, shas } = history(t, ...steps);
+      const [target, between, carrier] = shas;
+      const run = (record) =>
+        preflight(
+          world({
+            dir,
+            sha: target,
+            records: [
+              { sha: carrier, state: "failure", phase: "smoke" },
+              { sha: between, ...record },
+              ok(target),
+            ],
+          }),
+        );
+      const pre = await run({ state: "failure", phase: "rehearse" });
+      assert.equal(pre.ok, true, pre.reason);
+      held(await run({ state: "failure", phase: "smoke" }), ...FAR);
+      held(await run({ state: "failure" }), ...FAR);
+      held(await run({ state: "error" }), ...FAR);
+    });
+
+    it("a rollback to the target makes it live again; a failed one proves nothing", async (t) => {
+      const { dir, shas } = history(t, ...steps);
+      const [target, between, carrier] = shas;
+      const run = (state) =>
+        preflight(
+          world({
+            dir,
+            sha: target,
+            records: [
+              ok(carrier),
+              { sha: target, state, from: between },
+              ok(between),
+              ok(target),
+            ],
+          }),
+        );
+      const back = await run("success");
+      assert.equal(back.ok, true, back.reason);
+      held(await run("failure"), ...FAR);
+      held(await run("error"), ...FAR);
+    });
   });
 
   for (const verdict of ["rollback-unsafe", "destroys-data"]) {
@@ -1665,7 +1740,7 @@ describe("rollback pre-flight — migrations (#5088)", () => {
     const appOnly = world({ dir, sha: target, records: [ok(app), ok(target)] });
     const res = await preflight({ ...appOnly, classify });
     assert.equal(res.ok, true, res.reason);
-    assert.match(res.line, /no migration/);
+    assert.match(res.line, /no migration in the releases recorded since/);
     assert.equal(await rollbackNeedsParser(appOnly), false);
 
     const migrated = world({

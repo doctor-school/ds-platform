@@ -212,9 +212,11 @@ export async function runBake({
  * the hold with its verdict and reason. Null when git cannot tell (the previous SHA is not in the
  * checkout). The classifier loads its SQL parser on the first added migration only,
  * so an app-only range needs no parser, and a failed `deploy-prod.yml` install of it
- * reads each added migration «не прочитана» (#4651).
+ * reads each added migration «не прочитана» (#4651). `safe` = the reason of the `safe`
+ * entry that released a hold: it is judged against the release live before `to`, which
+ * is `from` here and may not be in a rollback started by hand (#5088).
  *
- * @returns {Promise<Array<{file: string, hold: string|null, unread?: string}>|null>}
+ * @returns {Promise<Array<{file: string, hold: string|null, unread?: string, safe?: string}>|null>}
  */
 export async function classifiedMigrationsViaGit({
   from,
@@ -274,16 +276,18 @@ export async function classifiedMigrationsViaGit({
         ? register[c.file]
         : undefined;
       let hold = holds.length > 0 ? holds[0].reason : null;
+      let safe;
       if (hold !== null && registerEntryProblem(entry) === null) {
-        hold =
-          entry.verdict === "safe"
-            ? null
-            : `${entry.verdict} — ${entry.reason.trim()}`;
+        if (entry.verdict === "safe") {
+          hold = null;
+          safe = entry.reason.trim();
+        } else hold = `${entry.verdict} — ${entry.reason.trim()}`;
       }
       out.push({
         file: c.file,
         hold,
         ...(hold !== null && unread ? { unread } : {}),
+        ...(safe ? { safe } : {}),
       });
     } catch (e) {
       out.push({

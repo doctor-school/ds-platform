@@ -247,14 +247,17 @@ gh workflow run deploy-prod.yml --ref main -f mode=rollback -f sha=<target sha> 
   record names as rolled off (a release that failed past its swap, or was rolled off
   since, left its migrations behind while the recorded live SHA is an older one), and
   judges each range `<target>..<SHA>` by the automatic rollback's rule
-  (`classifiedMigrationsViaGit`, below). A held migration, or a range that cannot be
+  (`classifiedMigrationsViaGit`, below). A `safe` entry is judged against the release
+  live before the migration first shipped, so it passes only that target; one farther
+  back holds on it. A held migration, or a range that cannot be
   read, refuses with the file and the verdict or cause. The way through is the owner's
   word: dispatch again with `-f owner_quote="<the words, verbatim>"`. It releases this
   check alone, the line says so, and the record's payload keeps it; the trigger's policy
   quote is no such word. `rollback-migrations` runs first and looks only for migration
   files: without one no parser is installed; with one a failed or hung install (limits of
   2 and 4 min) leaves the migration unread, which holds. Not seen: a release that wrote
-  no Deployment record, such as a break-glass release that failed. From a checkout,
+  no Deployment record, such as a break-glass release that failed: compare `<target>..<its SHA>` by hand. The
+  classifier's own «additive» is also judged against the previous release. From a checkout,
   read-only, the line `migrations` of:
   `REASON=check node tools/deploy/release-runner.mjs rollback-preflight --sha <sha>`
   (its last check needs a token only CI has and fails here).

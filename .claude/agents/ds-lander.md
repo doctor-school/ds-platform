@@ -75,7 +75,7 @@ pnpm merge:gate <N> --timeout 540
 ```
 
 - `GREEN` (exit `0`) → run `pr:land` below.
-- `TIMEOUT` (exit `2`) → run the same command again; after four in a row STOP and return `gate: TIMEOUT`.
+- `TIMEOUT` (exit `2`) → run the same command again; after eight in a row STOP and return `gate: TIMEOUT`.
 - `RED` or any other exit → STOP and return it.
 
 ```bash

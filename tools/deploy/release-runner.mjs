@@ -111,7 +111,11 @@ import {
   probeReleaseGate,
 } from "./release-gate.mjs";
 import { POLICY_QUOTE } from "./auto-deploy.mjs";
-import { classifiedMigrationsViaGit, oneLine } from "./auto-rollback.mjs";
+import {
+  PRE_SWAP_PHASES,
+  classifiedMigrationsViaGit,
+  oneLine,
+} from "./auto-rollback.mjs";
 import { postToMattermost } from "./release-notes.mjs";
 import {
   classifyMigration,
@@ -808,14 +812,30 @@ function isAncestorViaGit(cwd) {
 }
 
 /**
- * The SHAs whose migrations production may have applied since the rollback target was
- * first released (#5088): every production Deployment record newer than the target's
- * oldest one, whatever its state — a release that failed past its swap, or was rolled
- * off since, left its migrations in the database while the recorded live SHA is an
- * older one — and the SHA a rollback record names as rolled off. A SHA the target
- * descends from adds nothing. Throws when the range cannot be read.
+ * The SHA production may run after one Deployment record (#5088): the record's own;
+ * `before` when the release failed before its swap; null when nobody can tell (a
+ * rollback that failed or has no verdict).
  */
-export function shasReleasedSinceViaGh({ sha, repo, gh, isAncestor }) {
+function liveAfter({ sha, payload }, before) {
+  const state = payload?.state;
+  if (payload?.kind === "rollback" && state !== "success") return null;
+  const preSwap =
+    state === "failure" && PRE_SWAP_PHASES.includes(payload?.failure?.phase);
+  return preSwap ? before : sha;
+}
+
+/**
+ * The SHAs whose migrations production may have applied since the rollback target was
+ * first released (#5088), oldest first: every production Deployment record newer than
+ * the target's oldest one, whatever its state — a release that failed past its swap, or
+ * was rolled off since, left its migrations in the database while the recorded live SHA
+ * is an older one — and the SHA a rollback record names as rolled off. A SHA the target
+ * descends from adds nothing. `before` = the SHA live when that one shipped, null when
+ * unknown. Throws when the range cannot be read.
+ *
+ * @returns {Array<{sha: string, before: string|null}>}
+ */
+export function releasedSinceViaGh({ sha, repo, gh, isAncestor }) {
   const deployments = JSON.parse(
     gh([
       "api",
@@ -828,11 +848,18 @@ export function shasReleasedSinceViaGh({ sha, repo, gh, isAncestor }) {
       `no production Deployment record of ${sha.slice(0, 12)} among the newest ${deployments.length}`,
     );
   }
-  const since = deployments
-    .slice(0, first)
-    .flatMap((d) => [d.sha, d.payload?.from])
-    .filter((s) => FULL_SHA.test(s ?? "") && s !== sha);
-  return [...new Set(since)].filter((s) => !isAncestor(s, sha));
+  const released = new Map();
+  let live = sha;
+  for (const d of deployments.slice(0, first).reverse()) {
+    for (const s of [d.payload?.from, d.sha]) {
+      if (FULL_SHA.test(s ?? "") && s !== sha && !released.has(s))
+        released.set(s, live);
+    }
+    live = liveAfter(d, live);
+  }
+  return [...released]
+    .filter(([s]) => !isAncestor(s, sha))
+    .map(([s, before]) => ({ sha: s, before }));
 }
 
 /**
@@ -849,8 +876,8 @@ export async function rollbackNeedsParser({
 }) {
   try {
     const git = (args) => capture("git", args, cwd);
-    return shasReleasedSinceViaGh({ sha, repo, gh, isAncestor }).some(
-      (to) => migrationChanges({ basis: sha, target: to, git }).length > 0,
+    return releasedSinceViaGh({ sha, repo, gh, isAncestor }).some(
+      (r) => migrationChanges({ basis: sha, target: r.sha, git }).length > 0,
     );
   } catch {
     return true;
@@ -925,11 +952,13 @@ export function rollbackPreflightChecks({
     },
     // #5088: the automatic rollback's own rule (`classifiedMigrationsViaGit`) over every
     // SHA production may have migrated to; the owner's word releases this check alone.
+    // A `safe` entry speaks for the release live when the migration first shipped: a
+    // target farther back holds on it.
     migrations: async () => {
-      const files = new Set();
+      const shippedOver = new Map(); // migration file → the SHA live before it
       const held = new Set();
       try {
-        for (const to of shasReleasedSinceViaGh({
+        for (const { sha: to, before } of releasedSinceViaGh({
           sha,
           repo,
           gh,
@@ -940,7 +969,12 @@ export function rollbackPreflightChecks({
             throw new Error(`git cannot read ${short}..${to.slice(0, 12)}`);
           }
           for (const m of migrations) {
-            files.add(m.file);
+            if (!shippedOver.has(m.file)) shippedOver.set(m.file, before);
+            if (m.safe && shippedOver.get(m.file) !== sha) {
+              held.add(
+                `${m.file} (safe only for the release before it — ${oneLine(m.safe)})`,
+              );
+            }
             if (m.hold === null) continue;
             const cause = m.unread ? `${m.hold}; ${m.unread}` : m.hold;
             held.add(`${m.file} (${oneLine(cause)})`);
@@ -953,9 +987,9 @@ export function rollbackPreflightChecks({
       }
       if (held.size === 0) {
         return {
-          line: files.size
-            ? `${files.size} migration(s) applied since ${short}, none holds the rollback`
-            : `no migration applied since ${short}`,
+          line: shippedOver.size
+            ? `${shippedOver.size} migration(s) in the releases recorded since ${short}, none holds the rollback`
+            : `no migration in the releases recorded since ${short}`,
         };
       }
       const what = [...held].join("; ");

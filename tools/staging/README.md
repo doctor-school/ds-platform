@@ -473,7 +473,9 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
 
 1. **`converge`** (environment `stage`) sets the commit status `stage-suite` to
    `pending`, downloads `images-<sha>.json` that its own run recorded and sends it over
-   ssh to the box's forced command, `release stage-main <sha>`. The release driver on
+   ssh to the box's forced command, `release stage-main <sha>`. While no connection to the
+   box was made the call is sent again, 4 attempts in all (#5242, the rule of the
+   production release: `tools/deploy/lib/prod-ssh.sh`). The release driver on
    the box runs the converge in its own `systemd-run` unit, so the job dying never
    kills it; the job then polls `status stage-main <sha>` every 15 s (45 min limit),
    printing one line per poll: driver state, exit code, release step, release state.

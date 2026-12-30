@@ -161,3 +161,45 @@ test("section rows: newest state with age and the newest green", async () => {
     "- newest green: c1x00000 (3h ago)",
   ]);
 });
+
+test("5178: a commit that needed no suite raises no warning; one that lost its verdict still does", async () => {
+  const probe = (readNoSuite) =>
+    probeStageSuite({
+      listCommits: async () => commits([3, 4]),
+      readState: reader([null, "success"]).readState,
+      readNoSuite,
+      now: NOW,
+    });
+  const asked = [];
+  const skipped = await probe(async (sha) => {
+    asked.push(sha);
+    return true;
+  });
+  assert.deepEqual(asked, [skipped.newest.sha]);
+  assert.deepEqual(stageSuiteWarnings(skipped), []);
+  assert.match(
+    renderStageSuiteSection(skipped)[0],
+    /not needed: nothing production or the suite uses changed/,
+  );
+  for (const read of [
+    async () => false,
+    async () => {
+      throw new Error("HTTP 502");
+    },
+  ]) {
+    const s = await probe(read);
+    assert.equal(s.error, null);
+    assert.match(stageSuiteWarnings(s)[0].message, /no status \(not posted\)/);
+  }
+});
+
+test("5178: a red candidate under a commit that needed no suite stays red", async () => {
+  const s = await probeStageSuite({
+    listCommits: async () => commits([3, 4, 5]),
+    readState: reader([null, "failure", "success"]).readState,
+    readNoSuite: async () => true,
+    now: NOW,
+  });
+  assert.match(stageSuiteWarnings(s)[0].message, /^RED since/);
+  assert.match(stageSuiteLandWarning(s), /RED since/);
+});

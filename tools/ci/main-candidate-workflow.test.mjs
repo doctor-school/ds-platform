@@ -51,6 +51,21 @@ const lockOf = (workflow, github) => ({
   cancel: expr(workflow.concurrency["cancel-in-progress"], github),
 });
 
+/** Whether a job of the caller starts, given the results of the jobs before it. */
+const starts = (job, needs, cancelled = false) => {
+  const { if: condition, needs: before } = caller.jobs[job];
+  const all = [before ?? []].flat();
+  assert.deepEqual(Object.keys(needs).sort(), [...all].sort(), job);
+  // GitHub adds `success() &&` to a condition that names no status function.
+  if (!/\b(?:success|failure|cancelled|always)\(/.test(condition ?? ""))
+    return !cancelled && all.every((n) => needs[n].result === "success");
+  return new Function(
+    "needs",
+    "cancelled",
+    `return ${condition.replace(/^\$\{\{|\}\}$/g, "")}`,
+  )(needs, () => cancelled);
+};
+
 describe("main-candidate.yml — one run per main commit", () => {
   it("starts on a push to main only and names the SHA under test", () => {
     assert.equal(caller.name, "Main candidate");
@@ -79,16 +94,17 @@ describe("main-candidate.yml — one run per main commit", () => {
     assert.deepEqual(Object.keys(caller.jobs).sort(), [
       "ci",
       "images",
+      "scope",
       "stage",
     ]);
     for (const [job, file] of Object.entries(CALLED)) {
       assert.equal(caller.jobs[job].uses, `./.github/workflows/${file}`);
-      assert.equal(caller.jobs[job].if, undefined, job);
       assert.equal(caller.jobs[job].concurrency, undefined, job);
       assert.equal(caller.jobs[job].with, undefined, job);
     }
-    assert.equal(caller.jobs.images.needs, undefined);
+    assert.equal(caller.jobs.images.needs, "scope");
     assert.equal(caller.jobs.ci.needs, undefined);
+    assert.equal(caller.jobs.ci.if, undefined);
     assert.equal(caller.jobs.stage.needs, "images");
     // Each part tests the SHA of the run, never a ref that can move on.
     assert.equal(callee.images.jobs.plan.steps[0].env.SHA, "${{ github.sha }}");
@@ -122,6 +138,66 @@ describe("main-candidate.yml — one run per main commit", () => {
     };
     [A, B, C, D].forEach(arrive);
     assert.deepEqual(slot, { running: A, waiting: D, replaced: [B, C] });
+  });
+});
+
+describe("main-candidate.yml — a range that production cannot see (#5178)", () => {
+  const scope = (result, needed) => ({
+    scope: { result, outputs: needed === undefined ? {} : { needed } },
+  });
+
+  it("skips the images and the stage only on the answer `false` of a job that succeeded", () => {
+    assert.equal(starts("images", scope("success", "false")), false);
+    assert.equal(starts("images", scope("success", "true")), true);
+    assert.equal(starts("stage", { images: { result: "skipped" } }), false);
+  });
+
+  it("runs the images, and after them the stage, when the decision failed, was cancelled or gave no answer", () => {
+    for (const [result, needed] of [
+      ["failure"],
+      ["failure", "false"],
+      ["cancelled"],
+      ["cancelled", "false"],
+      ["skipped"],
+      ["success"],
+      ["success", ""],
+      ["success", "False"],
+    ])
+      assert.equal(
+        starts("images", scope(result, needed)),
+        true,
+        `${result} ${needed}`,
+      );
+    // GitHub's implied `success()` would also look at the job before the images.
+    assert.match(caller.jobs.stage.if, /!cancelled\(\)/);
+    assert.equal(starts("stage", { images: { result: "success" } }), true);
+  });
+
+  it("runs no stage after failed images, and nothing in a run somebody cancelled", () => {
+    for (const result of ["failure", "cancelled", "skipped"])
+      assert.equal(starts("stage", { images: { result } }), false, result);
+    assert.equal(starts("images", scope("success", "true"), true), false);
+    assert.equal(
+      starts("stage", { images: { result: "success" } }, true),
+      false,
+    );
+  });
+
+  it("a broken step leaves the decision job green without an answer, so CI is not red for it", () => {
+    const job = caller.jobs.scope;
+    for (const step of job.steps) assert.equal(step["continue-on-error"], true);
+    assert.ok(job["timeout-minutes"] <= 10);
+    assert.equal(job.outputs.needed, "${{ steps.scope.outputs.needed }}");
+    const step = job.steps.find((s) => s.id === "scope");
+    assert.equal(step.run, "node tools/ci/candidate-scope.mjs");
+    assert.equal(step.env.SHA, "${{ github.sha }}");
+    assert.deepEqual(job.permissions, { contents: "read", statuses: "read" });
+    assert.equal(job.environment, undefined);
+  });
+
+  it("a run dispatched by hand never asks it", () => {
+    for (const [part, workflow] of Object.entries(callee))
+      assert.doesNotMatch(JSON.stringify(workflow), /candidate-scope/, part);
   });
 });
 

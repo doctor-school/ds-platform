@@ -93,7 +93,9 @@ describe("auto-deploy.yml", () => {
     assert.deepEqual(shared.map(file), ["main-candidate.yml"]);
     // Its CI and its stage suite cannot keep different commits (main-candidate-workflow.test.mjs).
     assert.deepEqual(
-      Object.values(shared[0].jobs).map((j) => j.uses),
+      Object.values(shared[0].jobs)
+        .map((j) => j.uses)
+        .filter(Boolean),
       ["runtime-images", "ci", "stage"].map(
         (f) => `./.github/workflows/${f}.yml`,
       ),

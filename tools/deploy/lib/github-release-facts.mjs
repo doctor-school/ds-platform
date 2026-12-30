@@ -62,20 +62,26 @@ export async function stageSuiteState(repo, sha, gh = ghLines) {
 
 /**
  * First-parent `main` history, newest first, read from the GitHub commits API — the
- * remote's current `main`, whatever the local clone holds. Each page starts at the
+ * remote's current `main`, whatever the local clone holds, or from the commit `from`. Each page starts at the
  * first-parent commit the previous page did not reach. The walk stops once it holds
  * at least `minimum` commits and has passed `through` (when given), at the root, or
  * at `limit` commits.
  */
 export async function mainHistoryFromApi(
   repo,
-  { minimum = 0, through = null, limit = 1000, gh = ghLines } = {},
+  {
+    from = "main",
+    minimum = 0,
+    through = null,
+    limit = 1000,
+    gh = ghLines,
+  } = {},
 ) {
   const history = [];
   let reachedThrough = through == null;
   const done = () =>
     history.length >= limit || (reachedThrough && history.length >= minimum);
-  let next = "main";
+  let next = from;
   while (next && !done()) {
     const page = (
       await gh([

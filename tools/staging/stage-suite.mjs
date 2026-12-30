@@ -20,6 +20,9 @@
  * not a verdict: the red streak is the run of red verdicts from the newest
  * verdict back to the newest green, skipping commits without one.
  *
+ * A commit whose range reaches neither production nor the suite gets no suite (#5178):
+ * its Main candidate run ends green without a status, and that raises no warning.
+ *
  * Never throws: a failed fetch is carried as `error` and rendered as a warning.
  */
 import { execFile } from "node:child_process";
@@ -35,6 +38,7 @@ const GH_MAX_BUFFER = 16 * 1024 * 1024;
  * @typedef {{
  *   newest: WalkedCommit | null,
  *   newestGreen: WalkedCommit | null,
+ *   noSuiteNeeded: boolean,
  *   redStreak: { first: WalkedCommit, count: number, truncated: boolean } | null,
  *   walked: number,
  *   limit: number,
@@ -83,10 +87,23 @@ export async function ghReadStageSuiteState(sha) {
 }
 
 /**
+ * Whether the Main candidate run of `sha` ended green. With no `stage-suite` on the commit
+ * that means the run decided it needs none (tools/ci/candidate-scope.mjs).
+ */
+export async function ghReadNoSuite(sha) {
+  const out = await gh([
+    "api",
+    `repos/{owner}/{repo}/actions/workflows/main-candidate.yml/runs?head_sha=${sha}&per_page=20`,
+  ]);
+  return JSON.parse(out).workflow_runs.some((r) => r.conclusion === "success");
+}
+
+/**
  * Walk main newest-first until the first green (bounded by `limit`).
  * @param {{
  *   listCommits?: (limit: number) => Promise<MainCommit[]>,
  *   readState?: (sha: string) => Promise<string | null>,
+ *   readNoSuite?: (sha: string) => Promise<boolean>,
  *   now?: number,
  *   limit?: number,
  * }} [io]
@@ -95,12 +112,14 @@ export async function ghReadStageSuiteState(sha) {
 export async function probeStageSuite(io = {}) {
   const listCommits = io.listCommits ?? ghListMainCommits;
   const readState = io.readState ?? ghReadStageSuiteState;
+  const readNoSuite = io.readNoSuite ?? ghReadNoSuite;
   const now = io.now ?? Date.now();
   const limit = io.limit ?? DEFAULT_LIMIT;
   /** @type {StageSuiteSummary} */
   const summary = {
     newest: null,
     newestGreen: null,
+    noSuiteNeeded: false,
     redStreak: null,
     walked: 0,
     limit,
@@ -126,11 +145,18 @@ export async function probeStageSuite(io = {}) {
         count: reds.length,
         truncated: summary.newestGreen === null,
       };
+    // Asked only when a missing verdict would be reported; unread, it is reported.
+    if (summary.newest?.state === null && isStale(summary.newest, now))
+      summary.noSuiteNeeded = await readNoSuite(summary.newest.sha).catch(
+        () => false,
+      );
   } catch (e) {
     summary.error = firstLine(e);
   }
   return summary;
 }
+
+const isStale = (commit, now) => now - Date.parse(commit.date) > STALE_MS;
 
 const short = (sha) => sha.slice(0, 8);
 
@@ -157,8 +183,11 @@ function redSince(s) {
 /** `## Stage suite (main)` section body. @param {StageSuiteSummary} s */
 export function renderStageSuiteSection(s) {
   if (s.error || !s.newest) return ["(unknown — see Warnings)"];
+  const state = s.noSuiteNeeded
+    ? "not needed: nothing production or the suite uses changed"
+    : (s.newest.state ?? "not posted");
   return [
-    `- newest main ${short(s.newest.sha)} (${age(s.newest.date, s.now)}): ${s.newest.state ?? "not posted"}`,
+    `- newest main ${short(s.newest.sha)} (${age(s.newest.date, s.now)}): ${state}`,
     s.newestGreen
       ? `- newest green: ${short(s.newestGreen.sha)} (${age(s.newestGreen.date, s.now)})`
       : `- newest green: none in the last ${s.walked} main commits`,
@@ -181,7 +210,8 @@ export function stageSuiteWarnings(s) {
   if (
     state !== "success" &&
     !RED.has(state ?? "") &&
-    s.now - Date.parse(date) > STALE_MS
+    !s.noSuiteNeeded &&
+    isStale(s.newest, s.now)
   )
     rows.push({
       source,

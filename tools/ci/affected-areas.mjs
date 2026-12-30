@@ -164,6 +164,32 @@ export const HEAVY_JOBS = {
   },
 };
 
+/** Unit tests of the tooling, run by `core` (`pnpm test:tools`). */
+export const TOOLING_UNIT_TESTS = [/^tools\/(?:ci|scripts)\/[^/]+\.test\.mjs$/];
+
+/**
+ * The part of the dev stand that runs on a workstation or a cloud VM only. The rest of
+ * infra/dev-stand is mounted, built or run on the stage or production boxes too.
+ */
+export const LOCAL_DEV_STAND = [
+  "infra/dev-stand/.gitignore",
+  "infra/dev-stand/centrifugo/config.json",
+  "infra/dev-stand/cloud/compose.yml",
+  "infra/dev-stand/cloud/minio/Dockerfile",
+  "infra/dev-stand/compose.core.yml",
+  "infra/dev-stand/compose.override.example.yml",
+  "infra/dev-stand/idp/Caddyfile",
+];
+
+/** Settings of the agents, the editor and the design sync. */
+export const AGENT_AND_EDITOR = [
+  /^\.claude\//,
+  /^\.codex\//,
+  /^\.agents\//,
+  /^\.vscode\//,
+  /^\.design-sync\//,
+];
+
 /** Where an unlisted file starts every heavy job. */
 const CI_AND_INFRA = /^(?:\.github|infra|tools\/ci|tools\/scripts)\//;
 
@@ -211,7 +237,7 @@ export const HARMLESS = [
   },
   {
     why: "unit tests of the tooling, run by `core` (`pnpm test:tools`)",
-    paths: [/^tools\/(?:ci|scripts)\/[^/]+\.test\.mjs$/],
+    paths: TOOLING_UNIT_TESTS,
   },
   {
     why: "scripts of the other workflows, of `caddyfile-validate` or run by hand",
@@ -229,15 +255,9 @@ export const HARMLESS = [
   {
     why: "the local and cloud dev stand; the jobs start their services by `docker run`",
     paths: [
-      "infra/dev-stand/.gitignore",
-      "infra/dev-stand/centrifugo/config.json",
+      ...LOCAL_DEV_STAND,
       "infra/dev-stand/cerbos/config.yaml",
       "infra/dev-stand/cerbos/policies/.gitkeep",
-      "infra/dev-stand/cloud/compose.yml",
-      "infra/dev-stand/cloud/minio/Dockerfile",
-      "infra/dev-stand/compose.core.yml",
-      "infra/dev-stand/compose.override.example.yml",
-      "infra/dev-stand/idp/Caddyfile",
       // Not its package.json: every `pnpm install` reads that one.
       "infra/dev-stand/sms-aero-adapter/server.mjs",
       "infra/dev-stand/sms-aero-adapter/server.spec.mjs",
@@ -368,15 +388,7 @@ const FULL_RUN_PATHS = [
  * than tools/ci + tools/scripts (CI_AND_INFRA).
  * Any other unowned path fails open.
  */
-const NO_HEAVY_IMPACT = [
-  /^\.claude\//,
-  /^\.codex\//,
-  /^\.agents\//,
-  /^\.changeset\//,
-  /^\.vscode\//,
-  /^\.design-sync\//,
-  /^tools\//,
-];
+const NO_HEAVY_IMPACT = [...AGENT_AND_EDITOR, /^\.changeset\//, /^tools\//];
 
 /** `packages:` entries of pnpm-workspace.yaml; refuses globs it cannot expand exactly. */
 export function parseWorkspacePatterns(yaml) {

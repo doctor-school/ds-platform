@@ -364,7 +364,7 @@ from pd join programme_sections s on s.day_id = pd.id left join programme_talks 
 where abs((s.starts_at at time zone 'Europe/Moscow')::date - pd.date) > 1
   or abs((t.starts_at at time zone 'Europe/Moscow')::date - pd.date) > 1
 union all
-select 'I1.42 person of an old programme without an old speaker card', count(*), '7: a draft for each; fewer when an expert was linked'
+select 'I1.42 person of an old programme without an old speaker card', count(*), '9: a draft for each; 7 of them named in Bubble, 2 in Directual alone'
 from ref where expert_id not in (select tid from cw where tt = 'experts')
 union all
 select 'I1.43   of them without an account', count(*), '0 until an editor takes one away'

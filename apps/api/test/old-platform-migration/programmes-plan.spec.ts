@@ -493,6 +493,32 @@ describe("#4612 the people of projects", () => {
     });
   });
 
+  it("#4612: a person whom another list took is named on every run, though the row did not change", () => {
+    const { report } = run(
+      {
+        projects: [
+          j1(),
+          { ...j1({ title: "Другая" }), "unique id": id("j2") },
+        ].map((p, i) => (i === 1 ? { ...p, speakers: list("p1") } : p)),
+        people: [row("p1", "s1")],
+      },
+      projects({
+        projectExperts: [link("m1", "x1", "member")],
+        carried: {
+          projects: held({
+            "bubble:projects:j1": "pr1",
+            "bubble:projects:j2": "pr2",
+          }),
+          projectExperts: held({ "bubble:event_people:p1": "m1" }),
+        },
+      }),
+    );
+    zero(report.writes);
+    expect(report.kept).toEqual([
+      { target: "project_experts", id: "m1", fields: ["projectId"] },
+    ]);
+  });
+
   it("#4612: a curator an earlier run set and an editor confirmed stays", () => {
     const { plan } = derived({
       projectExperts: [link("l1", "x1", "curator", editedBy("role"))],
@@ -1524,6 +1550,123 @@ describe("#4612 a later run of the programmes", () => {
       fields: ["startsAt"],
     });
   });
+
+  it("#4612: a person whom the list of another event took is named, though the row did not change", () => {
+    const state = stored({ events: [dsEvent("ea"), dsEvent("eb")] });
+    const { report } = run(
+      {
+        ...raw(),
+        events: [
+          oldEvent("a", { time_blocks: list("d1") }),
+          oldEvent("b", { speakers: list("p1") }),
+        ],
+        people: [person("p1", "s1", { event: "" })],
+      },
+      {
+        ...state,
+        carried: {
+          ...state.carried,
+          events: held({ "bubble:events:a": "ea", "bubble:events:b": "eb" }),
+        },
+      },
+    );
+    zero(report.writes);
+    expect(report.kept).toEqual([
+      { target: "event_experts", id: "l1", fields: ["eventId"] },
+    ]);
+  });
+
+  it("#4612: a start an editor moved past the end of the source keeps the stored end, on every run", () => {
+    const base = stored();
+    for (const endsAt of [at("2025-10-07T10:00:00Z"), null]) {
+      const { plan, report } = run(
+        raw({ talk: { end: "Jan 1, 2024 2:30 pm" } }),
+        stored({
+          talks: first(base.talks, {
+            startsAt: at("2025-10-07T09:00:00Z"),
+            endsAt,
+            ...editedBy("startsAt"),
+          }),
+        }),
+      );
+      expect(plan.talkChanges).toEqual([]);
+      expect(report.kept).toEqual([
+        { target: "programme_talks", id: "T", fields: ["endsAt"] },
+      ]);
+    }
+  });
+
+  it.each([
+    [
+      "a day without a date",
+      { day: { date: "" } },
+      "programme_days",
+      "D",
+      "date",
+    ],
+    [
+      "a section without a title",
+      { section: { title: "" } },
+      "programme_sections",
+      "S",
+      "title",
+    ],
+    [
+      "a talk without a topic",
+      { talk: { theme: "" } },
+      "programme_talks",
+      "T",
+      "topic",
+    ],
+    [
+      "a talk without a start",
+      { talk: { start: "" } },
+      "programme_talks",
+      "T",
+      "startsAt",
+    ],
+  ])(
+    "#4612: %s stays as it is with all below it, takes nothing new, and is named once",
+    (_, cells, target, key, field) => {
+      const [level] = Object.keys(cells) as (keyof typeof cells)[];
+      const input = (extra: object) => ({
+        ...raw({
+          section: {
+            programs: list("t1", "t2"),
+            ...(cells as { section?: object }).section,
+          },
+          ...(level === "section"
+            ? {}
+            : {
+                [level!]: {
+                  ...(cells as Record<string, object>)[level!],
+                  ...extra,
+                },
+              }),
+        }),
+      });
+      const build = (extra: object): RawOver => {
+        const r = input(extra);
+        const s = level === "section" ? extra : {};
+        return {
+          ...r,
+          sections: r.sections!.map((x) => ({ ...x, ...s })),
+          talks: level === "talk" ? r.talks! : [...r.talks!, talk("t2")],
+        };
+      };
+      const { report } = run(build(changed), stored());
+      zero({ ...report.writes, crosswalkTouched: 0 });
+      expect(report.kept).toEqual([{ target, id: key, fields: [field] }]);
+      expect(report.noLongerNamed).toEqual([]);
+      if (level !== "talk")
+        expect(report.programme.talks.bubble.notCarried).toEqual({
+          "parent-not-carried": [id("t2")],
+        });
+      const again = run(build({}), stored()).report;
+      zero(again.writes);
+      expect(again.kept).toEqual([]);
+    },
+  );
 
   it("#4612: a day, a section or a talk that moved to another parent stays, is named, and changes nothing below", () => {
     const base = stored();

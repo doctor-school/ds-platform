@@ -1321,6 +1321,25 @@ describe("#4612 a later run", () => {
     expect(plan.events).toEqual([]);
   });
 
+  it("#4612: another video that stays without a length leaves the length of the event alone", () => {
+    const { plan, report } = again(
+      { duration: "", report_videos: RUTUBE, ...changed },
+      ran({
+        events: [dsEvent("e", { state: "in_archive", durationMin: 60 })],
+        recordings: [
+          dsRecording("r", "e", {
+            embedRef: "zzzzzzzzzzz",
+            durationSec: null,
+            edited: new Set(["embedRef", "durationSec"]),
+          }),
+        ],
+      }),
+      tables({ a: [7200, true, RUTUBE_VIDEO] }),
+    );
+    expect(plan.events).toEqual([]);
+    expect(report.bySource.lengths.recording).toBe(0);
+  });
+
   it("#4612: a new video does not keep the length an editor gave the old one", () => {
     const edited = () =>
       ran({

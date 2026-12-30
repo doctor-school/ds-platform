@@ -462,7 +462,8 @@ export function planEvents(
     });
     const length = oldLength(
       record,
-      recording.keptSec ?? known?.durationSec ?? null,
+      recording.keptSec ??
+        (recording.ownVideo ? null : (known?.durationSec ?? null)),
     );
     lengths.set(record, length.source);
     const settled = tables.starts.get(record.id);
@@ -519,7 +520,10 @@ export function planEvents(
         {
           // Both follow the committed tables as well as the export.
           startsAt: values.startsAt,
-          durationMin: values.durationMin,
+          // Nothing says how long the video is that an editor put there.
+          ...(recording.ownVideo && length.source === "usual"
+            ? {}
+            : { durationMin: values.durationMin }),
           ...(touched
             ? {
                 ...(record.title.value === null ? {} : { title: values.title }),
@@ -1146,10 +1150,18 @@ function planRecording({
   readonly published: boolean;
   /** The length of the stored video, when the run leaves that video as it is. */
   readonly keptSec: number | null;
+  /** The stored video stays, and it is not that of the source. */
+  readonly ownVideo: boolean;
 } {
   const old = record.recording;
   const mine = stored.find((r) => r.made && r.kind === "edited");
   const others = stored.some((r) => r !== mine && r.status === "published");
+  /** The recording of this kind the event shows now, an editor's too. */
+  const shown = stored.find((r) => r.kind === "edited" && r.active);
+  const isOther =
+    shown !== undefined &&
+    old?.embedRef !== undefined &&
+    (shown.provider !== old.provider || shown.embedRef !== old.embedRef);
   const none = (
     outcome: EventsPlan["recordingUses"][number]["outcome"] | null,
   ) => ({
@@ -1157,7 +1169,8 @@ function planRecording({
     outcome,
     moved: false,
     published: others || mine?.status === "published",
-    keptSec: mine?.active === true ? mine.durationSec : null,
+    keptSec: shown?.durationSec ?? null,
+    ownVideo: isOther,
   });
   if (held?.retired) return none(old === null ? null : "event-retired");
   if (old === null || "refused" in old) {
@@ -1185,6 +1198,7 @@ function planRecording({
       moved: true,
       published: others || values.status === "published",
       keptSec: null,
+      ownVideo: false,
     };
   }
   if (!mine.active) return none("carried");
@@ -1221,5 +1235,7 @@ function planRecording({
     keptSec: video.some((f) => patch[f] !== undefined)
       ? null
       : mine.durationSec,
+    ownVideo:
+      isOther && patch.embedRef === undefined && patch.provider === undefined,
   };
 }

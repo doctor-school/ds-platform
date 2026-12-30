@@ -621,7 +621,7 @@ function planPeople(ctx: Context) {
         );
         if (ofProject !== undefined) {
           projectWanted.add(ofProject.id);
-          if (ofProject.active && ctx.isTouched(r))
+          if (ofProject.active)
             kept.push({
               target: "project_experts",
               id: ofProject.id,
@@ -638,7 +638,12 @@ function planPeople(ctx: Context) {
           wanted.add(led.id);
           if (led.eventId === event?.id && led.expertId === expertId)
             groups.set(expertId, [...(groups.get(expertId) ?? []), r]);
-          else if (event !== null && led.active && ctx.isTouched(r))
+          else if (
+            event !== null &&
+            led.active &&
+            // A list may have moved it, and then its own date says nothing.
+            (led.eventId !== event.id || ctx.isTouched(r))
+          )
             kept.push({
               target: "event_experts",
               id: led.id,
@@ -800,7 +805,7 @@ function planProjectPeople(
         state.carried.eventExperts.get(traceKey(r))?.targetId ?? "",
       );
       if (ofEvent !== undefined) {
-        if (ofEvent.active && ctx.isTouched(r))
+        if (ofEvent.active)
           kept.push({
             target: "event_experts",
             id: ofEvent.id,
@@ -828,7 +833,11 @@ function planProjectPeople(
             curator: r.roles.leadsProject,
             scoped: true,
           });
-        else if ("row" in project && led.active && ctx.isTouched(r))
+        else if (
+          "row" in project &&
+          led.active &&
+          (led.projectId !== project.row.id || ctx.isTouched(r))
+        )
           kept.push({
             target: "project_experts",
             id: led.id,
@@ -1192,6 +1201,17 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
             return end === null || end > (patch.startsAt ?? stored.startsAt);
           };
           if (passes()) return;
+          if (patch.endsAt && stored.edited.has("startsAt")) {
+            // The start of an editor stands, and the end of the source is not
+            // after it: the stored end stays.
+            delete patch.endsAt;
+            ctx.kept.push({
+              target: "programme_talks",
+              id: stored.id,
+              fields: ["endsAt"],
+            });
+            return;
+          }
           if (stored.made && !stored.edited.has("endsAt")) {
             patch.endsAt = null;
             return;

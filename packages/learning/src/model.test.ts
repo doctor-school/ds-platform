@@ -437,8 +437,34 @@ describe("023 course rules summary", () => {
     // Nothing on the course, every module free of its own.
     const free = COURSE_MODEL.modules.map((m) => at("module", m.id, { unlock: { kind: "immediate" }, order: "free" }));
     expect(opens(...free)).toBe(ALL);
-    // The course opens at once, one module does not: not «all».
-    expect(opens(at("course", COURSE, { unlock: { kind: "immediate" } }), at("module", M1, { unlock: { kind: "after-previous" } }))).toBe(ORDER);
+    // One module, its own order free: the first item has no previous, so nothing is held.
+    const single = { ...COURSE_MODEL, modules: [COURSE_MODEL.modules[0]!] };
+    const singleRun = evaluateCourse({ course: single, layers: layers(at("module", M1, { order: "free" })), facts: [], now: new Date("2026-12-01T00:00:00Z") });
+    expect(singleRun.evaluation.states.get(L2)?.status).toBe("open");
+    expect(splitRulesSummary(singleRun.evaluator.rulesSummary(course, "certificate")).opens).toBe(ALL);
+    // Only the first lesson, or the first module, is `after-previous`: it holds nothing either.
+    const atOnce = at("course", COURSE, { unlock: { kind: "immediate" } });
+    expect(opens(atOnce, at("lesson", L1, { unlock: { kind: "after-previous" } }))).toBe(ALL);
+    // Every module and lesson is after the previous of its own.
+    const ordered = [M1, M2].map((m) => at("module", m, { unlock: { kind: "after-previous" } }));
+    expect(opens(atOnce, ...ordered)).toBe(ORDER);
+  });
+
+  it("023 EARS-11: the rule of one lesson is never told as the course's — a date, a condition or an order on a part of an open course leaves the opening unsaid", () => {
+    const course = { kind: "course", id: COURSE } as const;
+    const DATE = { kind: "from-date", instant: "2027-02-01T09:00:00Z" } as const;
+    const layer = (scopeKind: LearningLayer["scopeKind"], scopeId: string, values: LearningLayer["values"]): LearningLayer => ({ scopeKind, scopeId, values, preset: null });
+    const summary = (...own: LearningLayer[]) => run([], layers(...own)).evaluator.rulesSummary(course, "certificate");
+    for (const free of [{ unlock: { kind: "immediate" } }, { order: "free" }] as LearningLayer["values"][])
+      for (const unlock of [DATE, { kind: "expression", rule: { condition: "manual-mark" } }] as const) {
+        const said = summary(layer("course", COURSE, free), layer("lesson", L2, { unlock }));
+        expect(said).toMatch(/^Курс засчитывается, когда /);
+        expect(splitRulesSummary(said).opens).toBe("");
+      }
+    expect(summary(layer("course", COURSE, { unlock: { kind: "immediate" } }), layer("lesson", L2, { unlock: { kind: "after-previous" } }))).toMatch(/^Курс /);
+    // The course's order still stands beside one dated lesson; a date of the course is the course's.
+    expect(summary(layer("lesson", L2, { unlock: DATE }))).toMatch(/^Следующий урок открывается/);
+    expect(summary(layer("course", COURSE, { unlock: DATE }))).toMatch(/^Уроки открываются с 1 февраля 2027\./);
   });
 
   it("023 EARS-11: the summary reads back into what opens when and what the course and its document need", () => {
@@ -449,6 +475,7 @@ describe("023 course rules summary", () => {
       opens: "Уроки открываются с 1 декабря 2026.",
       needs: "Курс засчитывается, когда пройдены все уроки.",
     });
+    expect(splitRulesSummary(joinRulesSummary({ ...parts, opens: null }))).toEqual({ opens: "", needs });
   });
 
   it("024 EARS-5: the order is a setting of a course and a module, never of a lesson or a step (024-design §3)", () => {

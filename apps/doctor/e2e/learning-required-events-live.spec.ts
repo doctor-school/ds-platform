@@ -94,6 +94,10 @@ async function screen(page: Page, name: string) {
     await page.setViewportSize(size);
     await waitForClientReady(page);
     await settleClientTurn(page);
+    // The outline comes back by script once the width is a desktop's; the phone
+    // is measured at once, so an overflow of its first drawing shows.
+    if (size === DESKTOP && (await page.locator("#path").count()) > 0)
+      await expect(page.locator("#path aside")).toBeVisible();
     await page.evaluate(() =>
       Promise.all(
         document

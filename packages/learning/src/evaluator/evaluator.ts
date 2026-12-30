@@ -174,13 +174,15 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     const U = LEARNING_COPY_RU.unlockSentence;
     const unlock = this.summaryUnlock(ref);
     const opens =
-      unlock.kind === "immediate"
-        ? U.immediate
-        : unlock.kind === "after-previous"
-          ? U.afterPrevious
-          : unlock.kind === "from-date"
-            ? U.fromDate(formatSummaryDate(unlock.instant))
-            : U.expression(this.clause(unlock.rule, this.unlockScope(ref)) ?? LEARNING_COPY_RU.phrase.always);
+      unlock === null
+        ? null
+        : unlock.kind === "immediate"
+          ? U.immediate
+          : unlock.kind === "after-previous"
+            ? U.afterPrevious
+            : unlock.kind === "from-date"
+              ? U.fromDate(formatSummaryDate(unlock.instant))
+              : U.expression(this.clause(unlock.rule, this.unlockScope(ref)) ?? LEARNING_COPY_RU.phrase.always);
     return joinRulesSummary({
       opens,
       testOut: this.offersTestOut() ? U.testOut : null,
@@ -192,20 +194,33 @@ export class LearningCourseEvaluator implements LearningEvalContext {
   }
 
   /**
-   * What the summary says of the opening: `immediate` WHILE nothing holds any
-   * module or lesson — by its own unlock, or by the order being free —, else
-   * the course's own unlock, or the first one that holds where the course's
-   * holds nothing.
+   * The one opening rule the summary may say of the whole course: `immediate`
+   * WHILE no lesson is held; the course's own unlock WHILE some lesson is held
+   * by it; another one only WHILE it holds every lesson. Else null: the rule of
+   * one lesson or module is never told as the course's.
    */
-  private summaryUnlock(ref: LearningItemRef): LearningUnlock {
-    const items = this.index.course.modules.flatMap((m): LearningItemRef[] => [
-      { kind: "module", id: m.id },
-      ...m.lessons.map((l) => ({ kind: "lesson" as const, id: l.id })),
-    ]);
-    const holding = items.find((item) => this.effectiveUnlock(item).kind !== "immediate");
+  private summaryUnlock(ref: LearningItemRef): LearningUnlock | null {
+    const FREE: LearningUnlock = { kind: "immediate" };
+    // EARS-7 — `after-previous` holds nothing where there is no previous item.
+    const holdOf = (item: LearningItemRef, first: boolean): LearningUnlock => {
+      const unlock = this.effectiveUnlock(item);
+      return first && unlock.kind === "after-previous" ? FREE : unlock;
+    };
+    const same = (a: LearningUnlock) => (b: LearningUnlock) => JSON.stringify(a) === JSON.stringify(b);
+    const holds = this.index.course.modules.flatMap((m, mi) => {
+      const module = holdOf({ kind: "module", id: m.id }, mi === 0);
+      return m.lessons.map((l, li) =>
+        module.kind === "immediate" ? holdOf({ kind: "lesson", id: l.id }, li === 0) : module,
+      );
+    });
     const own = this.effectiveUnlock(ref);
-    if (items.length > 0 && !holding) return { kind: "immediate" };
-    return holding && own.kind === "immediate" ? this.effectiveUnlock(holding) : own;
+    if (holds.length === 0) return own;
+    if (holds.every(same(FREE))) return FREE;
+    if (own.kind !== "immediate" && holds.some(same(own))) return own;
+    const last = holds.at(-1)!;
+    // The course's first lesson has no previous one, so an order leaves it open.
+    const held = last.kind === "after-previous" ? holds.slice(1) : holds;
+    return held.every(same(last)) && last.kind !== "immediate" ? last : null;
   }
 
   /** EARS-7 — an item's unlock; `after-previous` holds nothing WHILE the order around the item is free. */

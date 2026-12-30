@@ -160,8 +160,7 @@ export function NodeSummary({
   /** The server's render instant (ms), see `usePause`. */
   now?: number | undefined;
 }) {
-  const lessonSentence = useLessonSentence(node.kind === "step" ? node.lessonId : null);
-  const sentence = lessonSentence ?? node.about;
+  const sentence = useLessonSentence(node.kind === "step" ? node.lessonId : null);
   return (
     <div data-testid="node-summary" className="flex flex-col gap-3">
       {showTitle ? (
@@ -193,6 +192,7 @@ export function NodeSummary({
           {sentence}
         </p>
       ) : null}
+      {node.about ? <p className="m-0 text-sm leading-prose text-muted-foreground">{node.about}</p> : null}
       {node.reason ? <Alert variant="info">{node.reason}</Alert> : null}
       {node.ruleChange ? <StatusReasonAlert text={node.ruleChange} /> : null}
       {action ? (

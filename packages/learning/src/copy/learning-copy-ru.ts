@@ -75,8 +75,8 @@ export const LEARNING_COPY_RU = {
 
 /** The parts of a course's rules summary, in the order a reader meets them. */
 export interface RulesSummaryParts {
-  /** What opens when. */
-  opens: string;
+  /** What opens when; null WHILE no one rule holds for the whole course. */
+  opens: string | null;
   testOut: string | null;
   /** «Курс засчитывается, когда …». */
   completion: string;
@@ -98,7 +98,7 @@ export const joinRulesSummary = (p: RulesSummaryParts): string =>
 export function splitRulesSummary(summary: string): { opens: string; needs: string } {
   const at = summary.indexOf(LEARNING_COPY_RU.sentencePrefix.course);
   const before = at < 0 ? summary : summary.slice(0, at);
-  const testOut = before.indexOf(` ${LEARNING_COPY_RU.unlockSentence.testOut}`);
+  const testOut = before.indexOf(LEARNING_COPY_RU.unlockSentence.testOut);
   return {
     opens: (testOut < 0 ? before : before.slice(0, testOut)).trim(),
     needs: at < 0 ? "" : summary.slice(at),

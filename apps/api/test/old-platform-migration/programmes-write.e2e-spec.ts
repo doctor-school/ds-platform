@@ -9,6 +9,7 @@ import {
   ProjectExpertAdminDetailSchema,
   ProjectAdminDetailSchema,
   RecordingAdminListSchema,
+  UpdateEventExpertRequestSchema,
   UpdateEventRequestSchema,
 } from "@ds/schemas";
 import { Test, type TestingModule } from "@nestjs/testing";
@@ -679,7 +680,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const get = <T>(service: new (...args: never[]) => T) =>
         app.get<T>(service, { strict: false });
 
-      it("#4612: every written row passes the admin and the public reads, and an editor saves the event, its people and its project unchanged", async () => {
+      it("#4612: every written row passes the admin and the public reads, and an editor can save the event, its people and its project unchanged", async () => {
         await prepare();
         await run();
         const own = await contents();
@@ -729,7 +730,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const people = get(EventExpertsService);
         for (const l of own.people) {
           const { detail } = await people.detail(l.id);
-          EventExpertAdminDetailSchema.strict().parse(detail);
+          const d = EventExpertAdminDetailSchema.strict().parse(detail);
+          UpdateEventExpertRequestSchema.parse({
+            programRole: d.programRole,
+            role: d.role,
+            position: d.position,
+          });
         }
         const projectPeople = get(ProjectExpertsService);
         for (const l of own.projectPeople)

@@ -207,7 +207,10 @@ export function buildFeedItems<Card extends EventsFeedCard>(
   const past = tense === "past";
   const direction = past ? -1 : 1;
   const compare = compareEventsAsShown(viewerZone);
-  const factsOf = (card: Card) => ({ ...card, participationFormat: card.format });
+  const factsOf = (card: Card) => ({
+    ...card,
+    participationFormat: card.format,
+  });
   const ordered = [...cards].sort(
     (a, b) => direction * compare(factsOf(a), factsOf(b)),
   );

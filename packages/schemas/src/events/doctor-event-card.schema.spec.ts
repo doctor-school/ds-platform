@@ -18,6 +18,7 @@ const BASE = {
   startsAt: "2026-09-14T16:00:00.000Z",
   endsAt: null,
   format: "online" as const,
+  venueTimeZone: null,
   kind: {
     id: "3f1c7d2e-8a5b-4a1e-9c33-1d0f6b2a7e41",
     slug: "klinicheskiy-razbor-s-patsientom",

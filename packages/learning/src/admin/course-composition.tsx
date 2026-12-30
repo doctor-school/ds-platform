@@ -589,9 +589,7 @@ function ModuleClubForm({
 function ClubNow({ clubEvent }: { clubEvent: LearningModuleClubEvent | null }) {
   return (
     <p className="text-sm text-muted-foreground" data-testid="module-club-now">
-      {clubEvent
-        ? S.moduleClubEvent(clubEvent)
-        : S.moduleClubNone}
+      {clubEvent ? S.moduleClubEvent(clubEvent) : S.moduleClubNone}
     </p>
   );
 }

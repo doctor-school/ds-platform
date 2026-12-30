@@ -53,7 +53,9 @@ for (const width of [1024, 1280]) {
       const cells = await grid.locator('a[href*="/pill-"]').evaluateAll(
         (links, { title, letters }) =>
           links.map((link) => {
-            const run = link.querySelector<HTMLElement>('[class*="line-clamp"]')!;
+            const run = link.querySelector<HTMLElement>(
+              '[class*="line-clamp"]',
+            )!;
             const walker = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
             let node = walker.nextNode();
             while (node && !node.textContent!.includes(title))

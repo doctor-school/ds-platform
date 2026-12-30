@@ -3272,14 +3272,7 @@ Then("the past events are grouped by month, newest first", async ({ page }) => {
     .locator('section[id^="day-"]')
     .evaluateAll((nodes) => nodes.map((node) => node.id));
   expect(ids).toEqual(
-    [
-      ...new Set(
-        items.map(
-          (item) =>
-            `day-${deliveredDay(item).slice(0, 7)}`,
-        ),
-      ),
-    ]
+    [...new Set(items.map((item) => `day-${deliveredDay(item).slice(0, 7)}`))]
       .sort()
       .reverse(),
   );

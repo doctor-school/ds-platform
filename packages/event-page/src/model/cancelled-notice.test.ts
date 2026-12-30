@@ -88,7 +88,11 @@ describe("020 EARS-30 cancelledNotice — the cancelled render's facts", () => {
       eyebrow: "Перенесено",
       href: "/webinars/prp-2026-10",
       title: "PRP при гонартрозе",
-      moment: { startsAt: "2026-10-02T16:00:00.000Z", format: "offline", venueTimeZone: null },
+      moment: {
+        startsAt: "2026-10-02T16:00:00.000Z",
+        format: "offline",
+        venueTimeZone: null,
+      },
     });
     expect(cancelledNotice(CANCELLED, "/events")?.replacement?.href).toBe(
       "/events/prp-2026-10",

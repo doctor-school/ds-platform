@@ -35,7 +35,8 @@ describe("044 EARS-34 — the Moscow calendar days of an ordinary event", () => 
       ["2027-05-30", "2027-05-31", "2027-06-01", "2027-06-02"],
     ],
   ])("044 EARS-34: %s", (_name, startsAt, durationMin, days) => {
-    expect(eventCalendarDays({
+    expect(
+      eventCalendarDays({
         startsAt: new Date(startsAt),
         durationMin,
         participationFormat: "online",
@@ -87,7 +88,12 @@ describe("044 EARS-34 (V-43) — whose calendar the days are", () => {
   it("044 EARS-34: a day of 25 or 23 hours abroad is still one day", () => {
     // Berlin's clocks go back on 31 October and forward on 28 March 2027.
     expect(
-      event("2027-10-30T08:00:00.000Z", 3 * 24 * 60, "offline", "Europe/Berlin"),
+      event(
+        "2027-10-30T08:00:00.000Z",
+        3 * 24 * 60,
+        "offline",
+        "Europe/Berlin",
+      ),
     ).toEqual(["2027-10-30", "2027-10-31", "2027-11-01", "2027-11-02"]);
     expect(
       event("2027-03-27T22:30:00.000Z", 25 * 60, "offline", "Europe/Berlin"),

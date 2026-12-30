@@ -735,10 +735,7 @@ function isEnded(state: DoctorFeedRow["state"]): boolean {
 }
 
 /** The card fields the facets read — ONE projection for a card and for a row beyond the window. */
-type CardFacetFields = Pick<
-  DoctorEventCard,
-  "format" | "nmo" | "pulCost"
->;
+type CardFacetFields = Pick<DoctorEventCard, "format" | "nmo" | "pulCost">;
 
 function cardFacetsOf(row: DoctorFeedRow): CardFacetFields {
   return { format: row.participationFormat, ...eventEconomyFacts() };

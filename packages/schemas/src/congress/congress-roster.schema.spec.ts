@@ -143,6 +143,8 @@ describe("CongressRosterListSchema", () => {
         slug: "congress-2027",
         title: "Конгресс-2027",
         startsAt: "2026-11-20T09:00:00.000Z",
+        format: "offline",
+        venueTimeZone: null,
       },
       congressDays: ["2027-04-23", "2027-04-24"],
     };
@@ -160,6 +162,8 @@ describe("CongressRosterListSchema", () => {
         slug: "congress-2027",
         title: "Конгресс-2027",
         startsAt: "2026-11-20T09:00:00.000Z",
+        format: "offline",
+        venueTimeZone: null,
       },
       congressDays: ["2027-04-23", "2027-04-24"],
     });
@@ -179,6 +183,8 @@ describe("CongressRosterListSchema", () => {
           slug: "congress-2027",
           title: "Конгресс-2027",
           startsAt: "2026-11-20T09:00:00.000Z",
+          format: "offline",
+          venueTimeZone: null,
         },
         congressDays: [],
       }).success,

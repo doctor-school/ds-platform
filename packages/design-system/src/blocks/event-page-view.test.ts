@@ -705,19 +705,20 @@ describe("an in-person event in the time of its city (004 EARS-12, #2547)", () =
     venueTimeZone: "Asia/Vladivostok",
   };
 
-  it.each([
-    "Europe/Moscow",
-    "Asia/Vladivostok",
-    "America/New_York",
-  ])("004 EARS-12: the hero line is the same for a viewer in %s", (zone) => {
-    expect(eventPageDateLine(inVladivostok, undefined, zone)).toBe(
-      "28 августа, 10:00 (МСК+7) · 90 минут",
-    );
-  });
+  it.each(["Europe/Moscow", "Asia/Vladivostok", "America/New_York"])(
+    "004 EARS-12: the hero line is the same for a viewer in %s",
+    (zone) => {
+      expect(eventPageDateLine(inVladivostok, undefined, zone)).toBe(
+        "28 августа, 10:00 (МСК+7) · 90 минут",
+      );
+    },
+  );
 
   it("004 EARS-12: a past event keeps the time of its city", () => {
     const past: EventPageView = { ...inVladivostok, state: "ended" };
-    expect(eventPageDateLine(past)).toBe("28 августа, 10:00 (МСК+7) · 90 минут");
+    expect(eventPageDateLine(past)).toBe(
+      "28 августа, 10:00 (МСК+7) · 90 минут",
+    );
   });
 
   it("020 EARS-2: the city follows the format word in person and hybrid, never online", () => {

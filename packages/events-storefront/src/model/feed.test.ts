@@ -801,7 +801,15 @@ describe("in-person events in the time of their city (004 EARS-12, #2547)", () =
     startsAt: string,
     venueTimeZone: string | null,
     patch: Partial<EventsFeedCard> = {},
-  ) => card({ id, slug: id, startsAt, format: "offline", venueTimeZone, ...patch });
+  ) =>
+    card({
+      id,
+      slug: id,
+      startsAt,
+      format: "offline",
+      venueTimeZone,
+      ...patch,
+    });
   const itemsOf = (
     cards: readonly EventsFeedCard[],
     viewerZone: string,

@@ -162,6 +162,8 @@ describe("019 EARS-4 doctor month entries and per-month counts (wave-2 gate §4.
       startsAt: "2026-09-01T09:00:00.000Z",
       state: "ended",
       participationFormat: "online",
+      venueCity: null,
+      venueTimeZone: null,
     };
     expect(
       DoctorEventsMonthGridSchema.safeParse({ ...base, entries: [entry] })

@@ -31,7 +31,11 @@ export function reportTests(report) {
         });
     for (const child of suite?.suites ?? []) walk(child, titles, loaded);
   };
-  for (const suite of report?.suites ?? []) walk(suite, [], suite?.title);
+  // On Windows the title of a file's suite has backslashes, its `file` never does.
+  for (const suite of report?.suites ?? []) {
+    const loaded = suite?.title?.replaceAll("\\", "/");
+    walk({ ...suite, title: loaded }, [], loaded);
+  }
   return tests;
 }
 

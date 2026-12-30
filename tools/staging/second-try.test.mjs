@@ -397,6 +397,18 @@ describe("5158: what is asked for and what is believed", () => {
     assert.equal(secondTryPlan({ ...R(T("a", "failed")), errors: [{}] }), null);
   });
 
+  it("reads a report written on Windows, where only the title of a file's suite has backslashes", () => {
+    const report = (status) => {
+      const spec = { ...T("a", status), file: "sign-in-host/f.spec.ts" };
+      return { suites: [{ title: "sign-in-host\\f.spec.ts", file: "sign-in-host/f.spec.ts", specs: [spec] }] };
+    };
+    const plan = secondTryPlan(report("failed"));
+    assert.deepEqual(plan.lines, ["[p] › sign-in-host/f.spec.ts › a"]);
+    const { ok, recovered } = foldSecondTry({ first: report("failed"), plan, second: report("passed"), status: 0 });
+    assert.equal(ok, true);
+    assert.deepEqual(recovered, [{ project: "p", file: "sign-in-host/f.spec.ts", title: ["a"] }]);
+  });
+
   it("does not ask for a test skipped on purpose", () => {
     const plan = secondTryPlan(R(T("a", "failed"), T("b", "skipped"), T("c", "unrun")));
     assert.deepEqual(plan.lines, ["[p] › f.spec.ts › a", "[p] › f.spec.ts › c"]);

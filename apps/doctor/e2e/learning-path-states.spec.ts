@@ -112,10 +112,11 @@ test("024 EARS-25: the Tab walk of the course journeys passes on the path and na
   );
   await still.evaluate((el) => (el as HTMLElement).remove());
 
-  // A ring that paints nothing is no mark either.
+  // A ring that paints nothing is no mark either, though the focus alone brings it.
   const clear = await page.addStyleTag({
-    content:
-      '[id^="node-"], [id^="node-"] * { box-shadow: 0 0 0 0 blue, 0 0 0 3px transparent !important; outline: 2px solid transparent !important; border-color: black !important; }',
+    content: `
+      [id^="node-"], [id^="node-"] * { box-shadow: none !important; outline: none !important; border-color: black !important; }
+      [id^="node-"]:focus-within, [id^="node-"]:focus-within * { box-shadow: 0 0 0 0 blue, 0 0 0 3px transparent !important; outline: 2px solid transparent !important; }`,
   });
   await expect(expectPhoneKeyboardReach(page, "path")).rejects.toThrow(
     /Урок 1, шаг 1\..*focused without a visible mark/,

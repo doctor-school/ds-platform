@@ -54,6 +54,13 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
     expect(leaf).toHaveAttribute("tabindex", "-1");
   });
 
+  it("024 EARS-25: on a phone the time has a line of its own, so the viewer's zone added after hydration grows no row", () => {
+    show(pathWith([lessonEvent({ city: "Москва" })]));
+    const time = within(events()[0]!).getByText("сб, 10:00 МСК");
+    expect(time.previousElementSibling).toHaveProperty("tagName", "BR");
+    expect(time.previousElementSibling).toHaveClass("lg:hidden");
+  });
+
   it("EARS-59: a title takes at most three lines, hyphenated; the link keeps all of it in its tooltip and name", () => {
     const title = "Осмотр коленного сустава при острой травме: практический семинар с отработкой тестов Лахмана";
     show(pathWith([lessonEvent({ title })]));

@@ -467,6 +467,13 @@ export function snakePlace(sides: SnakeSides): Record<`--${string}`, string> {
   };
 }
 
+/** The least height of an event's row at both widths, picked by {@link SNAKE_EVENT_ROW}. */
+export const snakeEventRow = (beside: boolean): Record<`--${string}`, string> => ({
+  "--snake-row-phone": `${beside ? SNAKE.roundPitch : SNAKE.pitch}px`,
+  "--snake-row-wide": `${beside ? SNAKE.eventPitch : SNAKE.requiredPitch}px`,
+});
+export const SNAKE_EVENT_ROW = "min-h-(--snake-row-phone) lg:min-h-(--snake-row-wide)";
+
 /** A node's place across its row (`snakePlace`). */
 export const SNAKE_NODE_AT = "left-(--snake-node-phone) lg:left-(--snake-node-wide)";
 

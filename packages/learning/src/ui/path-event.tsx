@@ -11,7 +11,7 @@ import { Badge, Link, cn } from "@ds/design-system";
 import type { LearningHostConfig } from "./host-config";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
 import { KickerParts } from "./kicker-parts";
-import { type PhoneRow, SNAKE, SNAKE_NODE_AT, sideOf, snakeLabelAt, snakePlace } from "./path-view";
+import { type PhoneRow, SNAKE, SNAKE_EVENT_ROW, SNAKE_NODE_AT, sideOf, snakeEventRow, snakeLabelAt, snakePlace } from "./path-view";
 import { PhoneLine } from "./phone-line";
 import { EventMark, requiredEventView } from "./required-event";
 import { useClamped } from "./use-clamped";
@@ -90,7 +90,6 @@ export function PathEvent({
   const ev = pathEventView(event, context);
   const S = SNAKE.side;
   const sides = { phone: line.side, wide: place === null ? 1 : sideOf(place) } as const;
-  const beside = place === null;
   const done = ev.mark === "done";
   const dim = ev.state === "cancelled" || (!done && (ev.state === "past" || ev.state === "recorded"));
   const titleRef = useRef<HTMLAnchorElement>(null);
@@ -100,12 +99,8 @@ export function PathEvent({
     <div
       data-snake-row=""
       data-course-event=""
-      className="relative flex min-h-(--snake-row-phone) flex-col justify-center py-2.5 lg:min-h-(--snake-row-wide) lg:py-2"
-      style={{
-        "--snake-row-phone": `${beside ? SNAKE.roundPitch : SNAKE.pitch}px`,
-        "--snake-row-wide": `${beside ? SNAKE.eventPitch : SNAKE.requiredPitch}px`,
-        ...snakePlace(sides),
-      }}
+      className={cn("relative flex flex-col justify-center py-2.5 lg:py-2", SNAKE_EVENT_ROW)}
+      style={{ ...snakeEventRow(place === null), ...snakePlace(sides) }}
     >
       <PhoneLine row={line} />
       <div
@@ -153,7 +148,7 @@ export function PathEvent({
         className={cn("flex min-w-0 flex-col gap-1", snakeLabelAt(sides))}
       >
         <span className="text-xs font-bold tabular-nums text-muted-foreground">
-          <KickerParts parts={ev.kickerParts} />
+          <KickerParts parts={ev.kickerParts} lastApart />
         </span>
         <div
           className={cn("min-w-0 text-body-compact leading-snug wrap-anywhere hyphens-auto", clamped && "text-left")}

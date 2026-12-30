@@ -60,9 +60,13 @@ describe("024 EARS-14 — node labels wrap at word and separator boundaries", ()
     stubFetch({});
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
     const part = screen.getByText("1,2 МБ", { selector: "span" });
-    expect(part).toHaveClass("lg:whitespace-nowrap");
+    expect(part).toHaveClass("lg:whitespace-nowrap", "max-lg:whitespace-nowrap");
     // On a phone the «·» stays with the part before it: the line breaks after it.
-    expect(part.parentElement).toHaveClass("max-lg:whitespace-nowrap");
+    const [dot, breaks] = [part.previousElementSibling!.previousElementSibling, part.previousElementSibling];
+    expect(dot).toHaveTextContent("·");
+    expect(dot).toHaveClass("max-lg:whitespace-nowrap");
+    expect(breaks).toHaveProperty("tagName", "WBR");
+    expect(breaks).toHaveClass("lg:hidden");
     vi.unstubAllGlobals();
   });
 

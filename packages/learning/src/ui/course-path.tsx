@@ -31,7 +31,7 @@ import {
 import { CourseHeader } from "./course-header";
 import { NodeSummary, summaryAction, type TestOutLinks } from "./node-summary";
 import { LEARNING_UI_COPY as C, TEST_OUT_COPY as T, openingText } from "./learning-ui-copy";
-import { KickerParts } from "./kicker-parts";
+import { KickerDot, KickerParts } from "./kicker-parts";
 import { PathEvent } from "./path-event";
 import {
   type NodeTone,
@@ -479,7 +479,7 @@ export function CoursePath({
                         className="relative flex scroll-mt-6 flex-wrap items-center gap-x-4 gap-y-2 border-2 border-border bg-primary-surface px-6 py-4 text-primary-surface-foreground shadow-btn"
                       >
                         <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-                          <h3 className="m-0 text-lg font-extrabold leading-tight" style={TITLE_TRACKING}>{sec.title}</h3>
+                          <h3 className="m-0 text-lg font-extrabold leading-tight max-lg:wrap-anywhere max-lg:hyphens-auto" style={TITLE_TRACKING}>{sec.title}</h3>
                           <span className="text-caption font-semibold text-primary-surface-soft">{sec.meta}</span>
                         </div>
                         {sec.progress ? (
@@ -929,10 +929,8 @@ function SnakeNode({
         <span className="shrink-0 text-xs font-bold tabular-nums text-faint">
           {node.firstOfLesson && node.lessonNumber ? (
             <span className="lg:hidden">
-              <span className="whitespace-nowrap">
-                <span>{C.lessonLabel(node.lessonNumber)}</span>
-                {" ·"}
-              </span>{" "}
+              <span className="whitespace-nowrap">{C.lessonLabel(node.lessonNumber)}</span>
+              <KickerDot />
             </span>
           ) : null}
           <KickerParts parts={node.kickerParts} whole />

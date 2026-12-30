@@ -408,6 +408,35 @@ describe("#4612 the people of projects", () => {
     zero({ ...report.writes, eventExperts: 0, crosswalk: 0 });
   });
 
+  it("#4612: a curator an earlier run set and an editor confirmed stays", () => {
+    const { plan } = derived({
+      projectExperts: [link("l1", "x1", "curator", editedBy("role"))],
+    });
+    expect(plan.projectPeopleChanges).toEqual([]);
+    expect(plan.projectPeople.map((l) => l.role)).toEqual(["member", "member"]);
+  });
+
+  it("#4612: a person an editor took from the event does not curate its project", () => {
+    const { plan } = derived({
+      eventExperts: [
+        {
+          ...ours,
+          id: "e2",
+          eventId: "ea",
+          expertId: "x2",
+          position: 0,
+          programRole: "speaker",
+          role: null,
+          active: false,
+        },
+      ],
+    });
+    expect(plan.projectPeople.map((l) => [l.expertId, l.role])).toEqual([
+      ["x3", "member"],
+      ["x1", "curator"],
+    ]);
+  });
+
   it("#4612: a retired project and a retired expert take no new person", () => {
     const { report } = derived({
       projects: [{ id: "pr1", status: "retired" }],
@@ -917,6 +946,22 @@ describe("#4612 the people of a programme", () => {
     expect(report.draftExperts).toEqual([]);
   });
 
+  it("#4612: the closed account of an old user leads to nobody else who has the address now", () => {
+    const { report } = run(
+      raw({ talks: [] }),
+      people({
+        accounts: {
+          [id("u1")]: "acc1",
+          [id("u3")]: { accountId: null, reason: "account-erased" },
+          "u3@example.test": "acc2",
+        },
+      }),
+    );
+    expect(report.programme.moderators.notCarried).toEqual({
+      "account-erased": [{ owner: id("s1"), entry: "2" }],
+    });
+  });
+
   it("#4612: Directual fills the speakers of a talk Bubble leaves empty, and only then", () => {
     const mirror = directualRow("t1", { speakers: "u2@example.test" });
     const only = (cells: Record<string, string>) =>
@@ -1081,6 +1126,28 @@ describe("#4612 programme files, photos and posters", () => {
     expect(report.posters.notCarried).toEqual({
       [reason]: [{ owner: id("a"), entry: "1" }],
     });
+  });
+
+  it("#4612: the older cell of a file an editor replaced adds nothing", () => {
+    const { report } = run(
+      {
+        events: [oldEvent("a", { program_file: "//cdn.test/f1.pdf" })],
+        files: [
+          programmeFile("r1", { event: id("a"), file: "//cdn.test/f1.pdf" }),
+        ],
+      },
+      base({
+        files,
+        programmeFiles: [
+          { id: "l1", eventId: "ea", fileId: "own", position: 1 },
+        ],
+        carried: {
+          programmeFiles: held({ "bubble:eventprogramfiles:r1": "l1" }),
+        },
+      }),
+    );
+    zero(report.writes);
+    expect(report.files.olderCell).toMatchObject({ sameLink: 1 });
   });
 
   it("#4612: a link that an editor took away or replaced is not made again", () => {
@@ -1279,6 +1346,60 @@ describe("#4612 a later run of the programmes", () => {
     expect(report.programme.talks.bubble.notCarried).toEqual({
       "parent-retired": [id("t2")],
     });
+  });
+
+  it("#4612: nothing is added to a retired day, and a day an editor moved gives its sections the date", () => {
+    const base = stored();
+    const more = {
+      ...raw(),
+      days: [day("d1", DAY, "s1", "s2")],
+      sections: [
+        ...raw().sections!,
+        section("s2", { date: "Jan 1, 0001 2:00 pm" }),
+      ],
+    };
+    const retired = run(
+      more,
+      stored({ days: first(base.days, { active: false }) }),
+    );
+    zero(retired.report.writes);
+    expect(retired.report.programme.sections.bubble.notCarried).toEqual({
+      "parent-retired": [id("s2")],
+    });
+    const moved = run(
+      more,
+      stored({
+        days: first(base.days, { date: "2025-10-08", ...editedBy("date") }),
+      }),
+    );
+    expect(moved.plan.sections).toMatchObject([
+      { startsAt: at("2025-10-08T07:00:00Z") },
+    ]);
+  });
+
+  it("#4612: what an editor added is not named as lost", () => {
+    const base = stored();
+    const own = { made: false };
+    const { report } = run(
+      raw(),
+      stored({
+        eventExperts: [
+          ...base.eventExperts!,
+          {
+            ...base.eventExperts![0]!,
+            id: "own",
+            expertId: "x3",
+            position: 1,
+            ...own,
+          },
+        ],
+        talks: [
+          ...base.talks!,
+          { ...base.talks![0]!, id: "own", position: 1, ...own },
+        ],
+      }),
+    );
+    expect(report.noLongerNamed).toEqual([]);
   });
 
   it("#4612: a new row goes after the stored ones, and a row the source lost is named", () => {

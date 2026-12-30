@@ -46,7 +46,8 @@ export function coursePath(over: Partial<LearningCoursePath> = {}): LearningCour
       lessonCount: 2,
       document: { kind: "certificate", prerequisites: "" },
       partner: null,
-      rulesSummary: "Курс засчитывается, когда пройдены все модули",
+      rulesSummary:
+        "Следующий урок открывается, когда пройден предыдущий. Курс засчитывается, когда пройдены все уроки. Сертификат выдаётся за весь курс.",
     },
     direction: { slug: "cardio", title: "Кардиология" },
     school: { slug: "school-a", title: "Школа сердца" },

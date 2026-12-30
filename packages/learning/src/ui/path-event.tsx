@@ -10,7 +10,7 @@ import { Badge, Link, cn } from "@ds/design-system";
 
 import type { LearningHostConfig } from "./host-config";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
-import { SNAKE, sideOf, snakeGeometry } from "./path-view";
+import { SNAKE, SNAKE_NODE_AT, sideOf, snakeLabelAt, snakePlace } from "./path-view";
 import { EventMark, requiredEventView } from "./required-event";
 import { useClamped } from "./use-clamped";
 
@@ -75,20 +75,17 @@ export interface PathEventContext {
 export function PathEvent({
   event,
   place,
-  narrow,
   ...context
 }: PathEventContext & {
   event: LearningLessonEvent;
   /** Its place on the line; null = on its branch, always to the right (`PathEventAt`). */
   place: number | null;
-  narrow: boolean;
 }) {
   const ev = pathEventView(event, context);
-  const g = snakeGeometry(narrow);
   const S = SNAKE.side;
-  const edge = S / 2 + 16;
-  const off = (place === null ? 1 : sideOf(place)) * g.offset;
-  const right = narrow || off > 0;
+  const side = place === null ? 1 : sideOf(place);
+  /** Right of the line on a desktop; on a phone every label is. */
+  const right = side > 0;
   const done = ev.mark === "done";
   const dim = ev.state === "cancelled" || (!done && (ev.state === "past" || ev.state === "recorded"));
   const titleRef = useRef<HTMLAnchorElement>(null);
@@ -99,14 +96,11 @@ export function PathEvent({
       data-snake-row=""
       data-course-event=""
       className="relative flex flex-col justify-center py-2"
-      style={{ minHeight: place === null ? SNAKE.eventPitch : SNAKE.requiredPitch }}
+      style={{ minHeight: place === null ? SNAKE.eventPitch : SNAKE.requiredPitch, ...snakePlace(side) }}
     >
       <div
-        className="absolute"
-        style={{
-          top: `calc(50% - ${S / 2}px)`,
-          left: narrow ? g.axis + off - S / 2 : `calc(50% + ${off - S / 2}px)`,
-        }}
+        className={cn("absolute", SNAKE_NODE_AT)}
+        style={{ top: `calc(50% - ${S / 2}px)` }}
       >
         {/* The leaf repeats the title's link: hidden from assistive technology, out of the tab order. */}
         <Link asChild variant="wrapper" tone="neutral">
@@ -146,14 +140,7 @@ export function PathEvent({
         </Link>
       </div>
       <div
-        className={cn("flex min-w-0 flex-col gap-1", right ? "items-start text-left" : "items-end text-right")}
-        style={
-          narrow
-            ? { marginLeft: g.axis + g.offset + edge }
-            : right
-              ? { marginLeft: `calc(50% + ${off + edge}px)` }
-              : { marginRight: `calc(50% + ${-off + edge}px)` }
-        }
+        className={cn("flex min-w-0 flex-col gap-1", snakeLabelAt(right))}
       >
         <span className="text-xs font-bold tabular-nums text-muted-foreground">{ev.kicker}</span>
         <div
@@ -167,7 +154,7 @@ export function PathEvent({
           </Link>
         </div>
         {ev.mark || ev.state === "live" || ev.state === "cancelled" || ev.state === "recorded" ? (
-          <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", !right && "justify-end")}>
+          <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", !right && "lg:justify-end")}>
             {ev.state === "live" ? <Badge variant="live">{C.event.live}</Badge> : null}
             {ev.state === "cancelled" ? (
               <span className="bg-foreground px-2 py-1 text-eyebrow font-extrabold uppercase tracking-micro text-background">

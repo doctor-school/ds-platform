@@ -328,3 +328,8 @@ export function entryTestCounts(
 ): boolean {
   return ctx.setting("test.entryRequired", at) && ctx.setting("test.entryCounts", at);
 }
+
+/** EARS-6, EARS-8 — whether a lesson's test counts toward the lesson by the rules resolved now. */
+export function testCounts(step: LearningStepModel, ctx: LearningEvalContext): boolean {
+  return isEntryTest(step) ? entryTestCounts(step, ctx) : ctx.setting("test.exitRequired", step);
+}

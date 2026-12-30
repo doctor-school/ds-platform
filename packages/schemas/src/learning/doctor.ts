@@ -91,9 +91,11 @@ export const LearningPathTestFactsSchema = z.strictObject({
   questionCount: z.number().int().min(0),
   threshold: z.number().int().min(0).max(100),
   /**
-   * EARS-8 / EARS-19 — whether the score counts toward the lesson: always for
-   * an exit test; for an entry test only WHILE it counts. One that does not
-   * names no pass mark in its kicker.
+   * EARS-8 / EARS-19 — whether the test counts toward the lesson: an exit test
+   * WHILE `test.exitRequired` is on; an entry test WHILE `test.entryRequired`
+   * and `test.entryCounts` are both on. An entry test that does not names no
+   * pass mark in its kicker; an exit test always names it, its step being done
+   * at that mark either way.
    */
   counts: z.boolean(),
 });
@@ -521,9 +523,10 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
     questionCount: z.number().int(),
     threshold: z.number().int(),
     /**
-     * EARS-8 / EARS-18 — whether the score counts toward the lesson: always for
-     * the exit test; for the entry test only WHILE `test.entryRequired` and
-     * `test.entryCounts` are both on (then it must be passed).
+     * EARS-8 / EARS-18 — whether the test counts toward the lesson: the exit
+     * test WHILE `test.exitRequired` is on; the entry test only WHILE
+     * `test.entryRequired` and `test.entryCounts` are both on (then it must be
+     * passed).
      */
     counts: z.boolean(),
     /** The resolved `test.attempts` (null = unlimited) and `test.pauseMin` between them. */

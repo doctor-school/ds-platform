@@ -6,10 +6,11 @@ import type {
   LearningRuleNode,
   LearningSettingKey,
   LearningSettings,
+  LearningUnlock,
 } from "@ds/schemas";
 import { conditionType, moduleClubAttended, requiredEventMet } from "../catalog/condition-types.js";
 import { isEntryTest } from "../catalog/element-types.js";
-import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
+import { LEARNING_COPY_RU, joinRulesSummary } from "../copy/learning-copy-ru.js";
 import type {
   LearningCourseModel,
   LearningFactModel,
@@ -171,26 +172,73 @@ export class LearningCourseEvaluator implements LearningEvalContext {
    */
   rulesSummary(ref: LearningItemRef, documentKind: LearningDocumentKind): string {
     const U = LEARNING_COPY_RU.unlockSentence;
-    const unlock = this.setting("unlock", ref);
+    const unlock = this.summaryUnlock(ref);
     const opens =
-      unlock.kind === "immediate"
-        ? U.immediate
-        : unlock.kind === "after-previous"
-          ? U.afterPrevious
-          : unlock.kind === "from-date"
-            ? U.fromDate(formatSummaryDate(unlock.instant))
-            : U.expression(this.clause(unlock.rule, this.unlockScope(ref)) ?? LEARNING_COPY_RU.phrase.always);
-    return [
+      unlock === null
+        ? null
+        : unlock.kind === "immediate"
+          ? U.immediate
+          : unlock.kind === "after-previous"
+            ? U.afterPrevious
+            : unlock.kind === "from-date"
+              ? U.fromDate(formatSummaryDate(unlock.instant))
+              : U.expression(this.clause(unlock.rule, this.unlockScope(ref)) ?? LEARNING_COPY_RU.phrase.always);
+    return joinRulesSummary({
       opens,
-      this.offersTestOut() ? U.testOut : null,
+      testOut: this.offersTestOut() ? U.testOut : null,
       // The done sentence carries the completion clause; the certificate
       // sentence does not repeat it.
-      this.sentence(ref),
-      documentKind === "none" ? null : LEARNING_COPY_RU.certificateSentence,
-    ]
-      .filter((s): s is string => s !== null)
-      .map((s) => `${s}.`)
-      .join(" ");
+      completion: this.sentence(ref),
+      certificate: documentKind === "none" ? null : LEARNING_COPY_RU.certificateSentence,
+    });
+  }
+
+  /**
+   * The one opening rule that is true of every lesson (EARS-7): `immediate`
+   * WHILE none is held, another WHILE it holds them all. Else null, and the
+   * summary says nothing of the opening. A course without lessons has its own.
+   */
+  private summaryUnlock(ref: LearningItemRef): LearningUnlock | null {
+    const FREE: LearningUnlock = { kind: "immediate" };
+    const same = (a: LearningUnlock) => (b: LearningUnlock | null) => JSON.stringify(a) === JSON.stringify(b);
+    // `after-previous` holds nothing where there is no previous item.
+    const holdOf = (item: LearningItemRef, first: boolean): LearningUnlock => {
+      const unlock = this.effectiveUnlock(item);
+      return first && unlock.kind === "after-previous" ? FREE : unlock;
+    };
+    const rules = this.index.course.modules.flatMap((m, mi) => {
+      const module = holdOf({ kind: "module", id: m.id }, mi === 0);
+      return m.lessons.map((l, li): LearningUnlock | null => {
+        const lesson = holdOf({ kind: "lesson", id: l.id }, li === 0);
+        if (module.kind === "immediate" || same(module)(lesson)) return lesson;
+        if (lesson.kind !== "immediate") return null;
+        // Its module's order alone opens a lesson together with the one before it.
+        return module.kind === "after-previous" && li > 0 ? null : module;
+      });
+    });
+    if (rules.length === 0) return this.effectiveUnlock(ref);
+    if (rules.every(same(FREE))) return FREE;
+    const last = rules.at(-1);
+    // The first lesson of the course has none before it: an order leaves it open.
+    const held = last?.kind === "after-previous" && same(FREE)(rules[0]!) ? rules.slice(1) : rules;
+    return last && last.kind !== "immediate" && held.every(same(last)) ? last : null;
+  }
+
+  /** EARS-7 — an item's unlock; `after-previous` holds nothing WHILE the order around the item is free. */
+  private effectiveUnlock(ref: LearningItemRef): LearningUnlock {
+    const unlock = this.setting("unlock", ref);
+    return unlock.kind === "after-previous" && this.freeAround(ref) ? { kind: "immediate" } : unlock;
+  }
+
+  /** Whether the order an item stands in is free: a step's and a lesson's is their module's, a module's the course's. */
+  private freeAround(ref: LearningItemRef): boolean {
+    const inModule = ref.kind === "step" || ref.kind === "lesson";
+    const moduleId = inModule ? this.index.pathOf(ref).module : undefined;
+    if (inModule && !moduleId) return false;
+    const at: LearningItemRef = moduleId
+      ? { kind: "module", id: moduleId }
+      : { kind: "course", id: this.index.course.id };
+    return this.setting("order", at) === "free";
   }
 
   /**
@@ -229,22 +277,12 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     containerLock: LearningLockReason | null,
   ): LearningLockReason | null {
     if (containerLock) return containerLock;
-    const unlock = this.setting("unlock", ref);
+    const unlock = this.effectiveUnlock(ref);
     switch (unlock.kind) {
       case "immediate":
         return null;
-      case "after-previous": {
-        if (ref.kind === "step" || ref.kind === "lesson") {
-          const moduleId = this.index.pathOf(ref).module;
-          if (moduleId && this.setting("order", { kind: "module", id: moduleId }) === "free") {
-            return null;
-          }
-        }
-        if (ref.kind === "module" && this.setting("order", { kind: "course", id: this.index.course.id }) === "free") {
-          return null;
-        }
+      case "after-previous":
         return previousDone === undefined || previousDone ? null : { kind: "previous" };
-      }
       case "from-date":
         return this.now.getTime() >= Date.parse(unlock.instant)
           ? null

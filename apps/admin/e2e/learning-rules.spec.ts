@@ -418,6 +418,26 @@ test("024 EARS-29/30/31 — a rules editor changes a published course's rules; s
   await expect(page.getByTestId("setting-order")).toContainText(
     "Унаследовано от: модуль",
   );
+  // The order is a setting of a course and a module: a lesson is offered no
+  // change of it (#4478), and the write refuses one; what a lesson may hold stays.
+  await expect(
+    page.getByTestId("setting-order").getByRole("button"),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Изменить: Порог теста" }),
+  ).toBeEnabled();
+  const lessonRules = await ok(
+    api(page, "GET", `/v1/admin/learning/rules/lesson/${lessonOfModule}`),
+    "lesson rules",
+  );
+  const refusedOrder = await api(
+    page,
+    "PUT",
+    `/v1/admin/learning/rules/lesson/${lessonOfModule}`,
+    { values: { ...lessonRules.json.values, order: "free" } },
+    lessonRules.etag,
+  );
+  expect(refusedOrder.status).toBe(400);
   await shots(page, "rules-lesson-inherited");
 
   // EARS-30: a staff member without the role — read-only, and the API refuses.

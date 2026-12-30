@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import {
   addJourneyLessonEvent,
+  adminCall,
   authorJourneyCourse,
   authorJourneyEvent,
   deleteJourneyAccounts,
@@ -37,6 +38,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *  - a `learning_rules_editor` attaches a substitute for the missed event
  *    through the change dialog of the published lesson; the doctor's
  *    participation in it completes the course and opens its document;
+ *  - on a phone the path is laid out as a phone's before any script runs, and
+ *    the document says why it is not available, with and without a required event;
+ *    a course whose lessons all open at once never says they open in order;
  *  - a course that leads to no document waits without a word about one, and the
  *    course sentences name required events only WHILE there is one.
  *
@@ -90,13 +94,10 @@ async function screen(page: Page, name: string) {
     await page.setViewportSize(size);
     await waitForClientReady(page);
     await settleClientTurn(page);
-    // The path redraws itself in script once `matchMedia` reports the new width;
-    // its outline column is there in the desktop drawing alone. Until then the
-    // phone still holds the desktop path, whose event marks reach past 390 px.
-    const onPath = (await page.locator("#path").count()) > 0;
-    await expect(page.locator("#path aside")).toHaveCount(
-      onPath && size === DESKTOP ? 1 : 0,
-    );
+    // The outline comes back by script once the width is a desktop's; the phone
+    // is measured at once, so an overflow of its first drawing shows.
+    if (size === DESKTOP && (await page.locator("#path").count()) > 0)
+      await expect(page.locator("#path aside")).toBeVisible();
     await page.evaluate(() =>
       Promise.all(
         document
@@ -289,11 +290,14 @@ test("024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits
     "Участие обязательно",
   );
   // Every lesson is done, the course is not; its document waits for several events.
+  // The block's own words: the summary of the document's node repeats them.
   const left = (which: string) =>
-    doctor.getByText(
-      `Все уроки пройдены. Курс завершится после участия в ${which} — тогда документ станет доступен.`,
-      { exact: true },
-    );
+    doctor
+      .getByRole("region", { name: "Документ по итогам" })
+      .getByText(
+        `Все уроки пройдены. Курс завершится после участия в ${which} — тогда документ станет доступен.`,
+        { exact: true },
+      );
   // The outline row is where the path says the document's state in words.
   const documentRow = (state: string) =>
     doctor.getByRole("link", {
@@ -433,4 +437,209 @@ test("024 V-36 EARS-17, EARS-64: a course names its required events only while i
   );
   await expect(doctor.getByText(/^Все уроки пройдены\. Курс/)).toHaveCount(0);
   await screen(doctor, "path-no-document-done");
+});
+
+/** The path as the browser paints it with JavaScript off, for the signed-in doctor. */
+async function withoutScript(
+  j: Journey,
+  size: typeof PHONE,
+  check: (page: Page) => Promise<void>,
+) {
+  const context = await j.doctor
+    .context()
+    .browser()!
+    .newContext({
+      javaScriptEnabled: false,
+      viewport: size,
+      locale: "ru-RU",
+      storageState: await j.doctor.context().storageState(),
+      ...(DARK ? { colorScheme: "dark" as const } : {}),
+    });
+  try {
+    const page = await context.newPage();
+    await page.goto(courseUrl(j));
+    await check(page);
+  } finally {
+    await context.close();
+  }
+}
+
+const documentNode = (page: Page) =>
+  page.getByRole("button", {
+    name: "Документ. Документ по итогам",
+    exact: true,
+  });
+
+/** On a phone: the document's Sheet holds the sentence, axe is clean, the Sheet closes. */
+async function documentSheetSays(page: Page, text: string, name: string) {
+  await page.setViewportSize(PHONE);
+  await waitForClientReady(page);
+  await documentNode(page).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByText(text, { exact: true })).toBeVisible();
+  await screenshotOf(page, name);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+}
+
+async function screenshotOf(page: Page, name: string) {
+  if (!SHOT_DIR) return;
+  mkdirSync(SHOT_DIR, { recursive: true });
+  await page.screenshot({
+    path: join(SHOT_DIR, `v36-${name}-${DARK ? "dark" : "light"}.png`),
+    fullPage: name.startsWith("no-script"),
+  });
+}
+
+test("024 V-36 EARS-25: with JavaScript off a phone already gets the phone path of a course with required events, and a desktop its own", async ({
+  journey: j,
+}) => {
+  test.setTimeout(240_000);
+  const { editor, run } = j;
+  const missed = await authorJourneyEvent(
+    editor,
+    {
+      title: `Осмотр коленного сустава после травмы: очная отработка диагностических тестов для врачей первичного звена и приёмных отделений ${run}`,
+      startsInMs: -10 * DAY_MS,
+    },
+    j.events,
+  );
+  const cancelled = await authorJourneyEvent(
+    editor,
+    {
+      title: `Разбор снимков коленного сустава с рентгенологом: повреждения связок и менисков ${run}`,
+    },
+    j.events,
+  );
+  j.course = await authorJourneyCourse(editor, {
+    run,
+    lessons: ["Осмотр", "Реабилитация"],
+  });
+  const first = j.course.lessonIds[0]!;
+  await addJourneyLessonEvent(editor, first, missed);
+  await addJourneyLessonEvent(editor, first, cancelled);
+  await moveJourneyEvent(editor, cancelled.id, ["cancel"]);
+
+  const outline = (page: Page) => page.locator("#path aside");
+  const step = (page: Page, n: number) =>
+    page.getByRole("button", { name: new RegExp(`^Урок ${n}, шаг 1\\. `) });
+  const middle = async (l: Locator) => {
+    const b = (await l.boundingBox())!;
+    return b.x + b.width / 2;
+  };
+
+  await withoutScript(j, PHONE, async (page) => {
+    await expect(eventRow(page, missed.title)).toContainText(
+      "Участие не отмечено",
+    );
+    await screenshotOf(page, "no-script-390");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(PHONE.width);
+    // Nothing on the path reaches past the screen, clipped or not.
+    const right = await page.evaluate(() =>
+      Math.max(
+        ...[...document.querySelectorAll("#path *")].map(
+          (e) => e.getBoundingClientRect().right,
+        ),
+      ),
+    );
+    expect(right).toBeLessThanOrEqual(PHONE.width);
+    await expect(outline(page)).toBeHidden();
+    // The phone's line stands at the left: 64 px from the path's edge, ±24.
+    const edge = (await page.locator("[data-snake-row]").first().boundingBox())!
+      .x;
+    expect(await middle(step(page, 1))).toBeCloseTo(edge + 88, 0);
+    // The lesson is named once: in the kicker, not on the desktop's chip.
+    await expect(
+      page.locator("#path").getByText("Урок 1", { exact: true }).filter({
+        visible: true,
+      }),
+    ).toHaveCount(1);
+  });
+  await withoutScript(j, DESKTOP, async (page) => {
+    await screenshotOf(page, "no-script-1280");
+    await expect(outline(page)).toBeVisible();
+    const row = (await page.locator("[data-snake-row]").first().boundingBox())!;
+    expect(await middle(step(page, 1))).toBeCloseTo(
+      row.x + row.width / 2 + 56,
+      0,
+    );
+  });
+
+  // With the script the phone looks the same: the layout is not redrawn.
+  await openPath(j);
+  await j.doctor.setViewportSize(PHONE);
+  await documentSheetSays(
+    j.doctor,
+    "Курс засчитывается, когда пройдены все уроки и вы участвовали во всех обязательных событиях. Сертификат выдаётся за весь курс.",
+    "document-required-390",
+  );
+  await passLessons(j, 2);
+  await openPath(j);
+  await documentSheetSays(
+    j.doctor,
+    "Все уроки пройдены. Курс завершится после участия в обязательных событиях — тогда документ станет доступен.",
+    "document-events-left-390",
+  );
+});
+
+test("024 V-36 EARS-14, EARS-17: a course without events says one thing of its order, the document says what it waits for, and no node opens a sheet with a title only", async ({
+  journey: j,
+}) => {
+  test.setTimeout(240_000);
+  const { editor, doctor, run } = j;
+  j.course = await authorJourneyCourse(editor, {
+    run,
+    lessons: ["Осмотр", "Реабилитация"],
+  });
+  const IN_ORDER = doctor.getByText("Уроки открываются по порядку.", {
+    exact: true,
+  });
+  const AT_ONCE = doctor.getByText(/Все уроки открыты сразу/);
+  await openPath(j);
+  await expect(IN_ORDER).toHaveCount(1);
+  await expect(AT_ONCE).toHaveCount(0);
+  await documentSheetSays(
+    doctor,
+    "Курс засчитывается, когда пройдены все уроки. Сертификат выдаётся за весь курс.",
+    "document-no-events-390",
+  );
+  const nodes = doctor.locator('#path button[id^="node-"]');
+  // Two steps, the module's club and the document.
+  await expect(nodes).toHaveCount(4);
+  for (const node of await nodes.all()) {
+    await node.click();
+    await expect(
+      doctor.getByRole("dialog").getByTestId("node-summary"),
+    ).toHaveText(/\S/);
+    if ((await node.getAttribute("id"))?.startsWith("node-club-"))
+      await screenshotOf(doctor, "club-390");
+    await doctor.keyboard.press("Escape");
+    await expect(doctor.getByRole("dialog")).toHaveCount(0);
+  }
+
+  // The staff open every lesson at once.
+  const path = `/v1/admin/learning/rules/course/${j.course.id}`;
+  const rules = await adminCall<{
+    values: Record<string, unknown>;
+    layerVersion: number;
+  }>(editor, "GET", path);
+  const saved = await adminCall(editor, "PUT", path, {
+    version: rules.json.layerVersion,
+    body: {
+      values: {
+        ...rules.json.values,
+        order: "free",
+        unlock: { kind: "immediate" },
+      },
+      earnedProgress: "keep",
+    },
+  });
+  expect(saved.status, JSON.stringify(saved.json)).toBe(200);
+  await openPath(j);
+  // The header and the path say the same, and nothing speaks of an order.
+  await expect(AT_ONCE).toHaveCount(2);
+  await expect(doctor.getByText(/по порядку/)).toHaveCount(0);
+  await screen(doctor, "path-all-open");
 });

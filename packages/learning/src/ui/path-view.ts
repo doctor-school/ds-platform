@@ -10,6 +10,7 @@ import type {
 import {
   LEARNING_UI_COPY as C,
   STEP_TYPE_LABEL,
+  documentSentence,
   lockReasonText,
   statusReasonText,
   stepMetaParts,
@@ -57,8 +58,13 @@ export interface PathNode {
   title: string;
   /** The accessible name: «Урок N, шаг K. Тип. Название. Статус». */
   label: string;
-  /** The summary's reason: every locked step of a signed-in doctor (canvas `sum.hasReason`). */
+  /**
+   * The summary's reason: every locked step of a signed-in doctor (canvas
+   * `sum.hasReason`), and the document WHILE it is not available, to a guest too.
+   */
   reason: string | null;
+  /** What the summary says of a node that is no step and has no reason: the club, an available document. */
+  about: string | null;
   /**
    * The line under the node on the path: only the first locked step — the one
    * right after the doctor's next step (canvas `g === doneSteps + 2`).
@@ -250,6 +256,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
               : ruleChange
                 ? ruleChange.title
                 : null,
+          about: null,
           ruleChange,
           testOut: si === 0 ? (lesson.testOut ?? null) : null,
           testedOut: si === 0 ? (lesson.testedOut ?? null) : null,
@@ -278,6 +285,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         title: C.club.title,
         label: `${C.club.kicker}. ${C.club.title}`,
         reason: null,
+        about: C.club.summary,
         lockNote: null,
         ruleChange: null,
         testOut: null,
@@ -305,7 +313,8 @@ export function buildPathView(path: LearningCoursePath): PathView {
         kickerParts: [C.document.kicker],
         title: C.document.title,
         label: `${C.document.kicker}. ${C.document.title}`,
-        reason: null,
+        reason: path.document.state.status === "done" ? null : documentSentence(path),
+        about: path.document.state.status === "done" ? documentSentence(path) : null,
         lockNote: null,
         ruleChange: null,
         testOut: null,
@@ -417,6 +426,37 @@ export interface SnakeGeometry {
 
 export const snakeGeometry = (mobile: boolean): SnakeGeometry =>
   mobile ? { axis: 64, offset: 24, width: 128 } : { axis: 120, offset: 56, width: 240 };
+
+/** From a node's middle to its label. */
+export const SNAKE_EDGE = SNAKE.side / 2 + 16;
+
+/**
+ * EARS-25 — where a node and its label stand on `side` of the line, on both
+ * axes at once: the phone's (`-phone`) and the desktop's (`-wide`) go out as
+ * custom properties, and the classes below pick one by the viewport, so the
+ * first paint is already the right one, before any script.
+ */
+export function snakePlace(side: 1 | -1): Record<`--${string}`, string> {
+  const phone = snakeGeometry(true);
+  const wide = snakeGeometry(false);
+  const half = SNAKE.side / 2;
+  return {
+    "--snake-node-phone": `${phone.axis + side * phone.offset - half}px`,
+    "--snake-node-wide": `calc(50% + ${side * wide.offset - half}px)`,
+    "--snake-label-phone": `${phone.axis + phone.offset + SNAKE_EDGE}px`,
+    // On either side the label is as far from the axis: the margin is on the line's side.
+    "--snake-label-wide": `calc(50% + ${wide.offset + SNAKE_EDGE}px)`,
+  };
+}
+
+/** A node's place across its row (`snakePlace`). */
+export const SNAKE_NODE_AT = "left-(--snake-node-phone) lg:left-(--snake-node-wide)";
+
+/** The label's column: on a phone always right of the line, on a desktop on the node's side (`snakePlace`). */
+export const snakeLabelAt = (right: boolean): string =>
+  right
+    ? "ml-(--snake-label-phone) items-start text-left lg:ml-(--snake-label-wide)"
+    : "ml-(--snake-label-phone) items-start text-left lg:ml-0 lg:mr-(--snake-label-wide) lg:items-end lg:text-right";
 
 /**
  * The S-curves of one section, split by the canvas's line states. Each node

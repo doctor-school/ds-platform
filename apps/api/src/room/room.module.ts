@@ -1,5 +1,4 @@
 import { Module } from "@nestjs/common";
-import { loadEnv } from "../config/env.schema.js";
 import { KinescopeModule } from "../integrations/kinescope/kinescope.module.js";
 import { RegistrationModule } from "../registration/registration.module.js";
 import { EventPollsModule } from "../event-polls/event-polls.module.js";
@@ -8,14 +7,14 @@ import { LearningAttendanceModule } from "../learning/learning-attendance.module
 import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
 import { PointsModule } from "../points/points.module.js";
 import { AttendanceFactsProducer } from "./attendance-facts.producer.js";
-import { PresenceDerivationService } from "./presence-derivation.service.js";
+import { ParticipationOutcomesModule } from "./participation-outcomes.module.js";
+import { PresenceExportService } from "./presence-export.service.js";
 import { PresencePublisher } from "./presence-publisher.service.js";
 import { PresenceRepository } from "./presence.repository.js";
 import { RoomController } from "./room.controller.js";
 import { RoomPollsController } from "./room-polls.controller.js";
 import { RoomRepository } from "./room.repository.js";
 import { RoomService } from "./room.service.js";
-import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
 
 /**
  * 006 room module (EARS-1) — the server-side admission gate + the `RoomConfig`
@@ -39,11 +38,9 @@ import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
  * Centrifugo-less runtime binds `null` and chat degrades to the truthful
  * unavailable state (grant carries `chat: null`).
  *
- * EARS-5 adds the read-time {@link PresenceDerivationService}: it derives the
- * per-doctor `EventPresence` minutes from the SAME append-only beats (parameterized
- * over N, concurrent-tab-coalesced) for the wave-1 manual sponsor export. It is a
- * standalone ops read (the `presence:export` CLI), NOT a public endpoint — the
- * derivation is never exposed on a public surface (EARS-8).
+ * EARS-5 — {@link PresenceExportService} is the manual sponsor export: the stored
+ * outcomes of those who attended an ended event. It is a standalone ops read (the
+ * `presence:export` CLI), NOT a public endpoint (EARS-8).
  *
  * EARS-5 also adds the {@link PresencePublisher}: the realtime side of the live
  * in-room count. On an accepted beat that CHANGES the distinct-doctor count — or
@@ -60,8 +57,11 @@ import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
   // 052 (#5026): the viewer's poll read and vote pass this module's one gate;
   // `TaxonomyModule` brings the shared `Idempotency-Key` record of the vote.
   // 006 EARS-20 (#5233): `KinescopeModule` holds the signing key of the viewer token.
+  // ADR-0016 design §2.19 (#4491): the outcomes of the event's registrations, and
+  // the heartbeat cadence N they share with the room.
   imports: [
     RegistrationModule,
+    ParticipationOutcomesModule,
     PointsModule,
     LearningAttendanceModule,
     RoomChannelModule,
@@ -74,13 +74,9 @@ import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
     RoomService,
     RoomRepository,
     PresenceRepository,
-    PresenceDerivationService,
+    PresenceExportService,
     PresencePublisher,
     AttendanceFactsProducer,
-    {
-      provide: ROOM_HEARTBEAT_INTERVAL_SECONDS,
-      useFactory: (): number => loadEnv().ROOM_HEARTBEAT_INTERVAL_SECONDS,
-    },
   ],
   // 020 EARS-7 (#1770): the participation CTA reads the live presence aggregate
   // through the SAME repository and the SAME configured cadence the room grant
@@ -94,7 +90,7 @@ import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
     PresenceRepository,
     PresencePublisher,
     AttendanceFactsProducer,
-    ROOM_HEARTBEAT_INTERVAL_SECONDS,
+    ParticipationOutcomesModule,
   ],
 })
 export class RoomModule {}

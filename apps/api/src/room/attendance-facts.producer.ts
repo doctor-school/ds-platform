@@ -2,8 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
 import { LearningAttendanceProducer } from "@ds/learning/server";
 import { PointsEngine } from "../points/engine/points-engine.service.js";
-import { PresenceRepository } from "./presence.repository.js";
-import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
+import { ParticipationOutcomesService } from "./participation-outcomes.service.js";
 
 type Db = DrizzleHandle["db"];
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -41,12 +40,13 @@ export function presenceSharePercent(
 }
 
 /**
- * 025 EARS-9 — the room reports attendance when the event ends. For every
- * doctor with presence on the event it records one `attendance.confirmed`
+ * 025 EARS-9 — the room reports attendance when the event ends. It writes the
+ * outcome of every registration (ADR-0016 design §2.19), and from the outcomes
+ * with minutes, for every doctor, it records one `attendance.confirmed`
  * through {@link PointsEngine.record}, inside the transaction that commits the
  * end: `ref` = the event, `presenceSharePercent` = the server-side share of
- * the scheduled duration, `registrationId` = the doctor's registration or
- * null, `occurredAt` = the end. It reports facts only — no amount, rule or
+ * the scheduled duration, `registrationId` = the doctor's active registration
+ * or null, `occurredAt` = the end. It reports facts only — no amount, rule or
  * denomination (EARS-33); a share below `setting.presence.share` is recorded
  * too, and the seeded rule's condition decides it does not count.
  *
@@ -61,24 +61,19 @@ export function presenceSharePercent(
 @Injectable()
 export class AttendanceFactsProducer {
   constructor(
-    @Inject(PresenceRepository)
-    private readonly presence: PresenceRepository,
+    @Inject(ParticipationOutcomesService)
+    private readonly outcomes: ParticipationOutcomesService,
     @Inject(PointsEngine) private readonly points: PointsEngine,
     @Inject(LearningAttendanceProducer)
     private readonly learning: LearningAttendanceProducer,
-    @Inject(ROOM_HEARTBEAT_INTERVAL_SECONDS)
-    private readonly heartbeatIntervalSeconds: number,
   ) {}
 
   async recordEventEnd(
     tx: Tx,
     event: EndedEvent,
   ): Promise<() => Promise<void>> {
-    const attendance = await this.presence.attendanceAtEnd(
-      tx,
-      event.id,
-      this.heartbeatIntervalSeconds,
-    );
+    await this.outcomes.writeAtEnd(tx, event);
+    const attendance = await this.outcomes.attendanceAtEnd(tx, event.id);
     const learningEvent = await this.learning.attendedEvent(
       tx,
       event.id,

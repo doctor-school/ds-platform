@@ -8,6 +8,7 @@ import type { LearningAttendanceProducer } from "@ds/learning/server";
 import { CongressSubmissionsAdminService } from "../../src/congress/congress-submissions.admin.service.js";
 import { FakeMailer } from "../../src/mailer/mailer.fake.js";
 import type { PointsEngine } from "../../src/points/engine/points-engine.service.js";
+import type { ParticipationOutcomesService } from "../../src/room/participation-outcomes.service.js";
 import { RegistrationRepository } from "../../src/registration/registration.repository.js";
 import { StaffAccessRepository } from "../../src/staff-access/staff-access.repository.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
@@ -192,6 +193,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         db,
         {} as PointsEngine,
         {} as LearningAttendanceProducer,
+        {} as ParticipationOutcomesService,
       );
       const card = await repository.findParticipantCard(
         eventId,

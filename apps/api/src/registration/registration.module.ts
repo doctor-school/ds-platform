@@ -3,6 +3,7 @@ import { CongressModule } from "../congress/congress.module.js";
 import { LearningAttendanceModule } from "../learning/learning-attendance.module.js";
 import { PointsModule } from "../points/points.module.js";
 import { RecordingsModule } from "../recordings/recordings.module.js";
+import { ParticipationOutcomesModule } from "../room/participation-outcomes.module.js";
 import { AttendanceAdminController } from "./attendance.admin.controller.js";
 import { CongressAttendanceService } from "./congress-attendance.service.js";
 import { DeskRegistrationAdminController } from "./desk-registration.admin.controller.js";
@@ -31,12 +32,14 @@ import { RegistrationService } from "./registration.service.js";
   // use-case itself (`CongressSignUpService`), never through a copy of it.
   // 025 EARS-14 — a sign-up reports `registration.created` to the points
   // engine inside the registration's transaction (`PointsEngine.record`).
-  // 024 EARS-63 — an attendance mark writes the learning attendance facts.
+  // 024 EARS-63 — an attendance mark writes the learning attendance facts,
+  // and after the event's end the outcome (ADR-0016 design §2.19).
   imports: [
     RecordingsModule,
     CongressModule,
     PointsModule,
     LearningAttendanceModule,
+    ParticipationOutcomesModule,
   ],
   // 044 EARS-18: the registrar's roster route is the third controller of this
   // module — the read model it serves is owned here, so the route lives beside

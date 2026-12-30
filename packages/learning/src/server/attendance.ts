@@ -54,6 +54,10 @@ import {
 // neither misses the other), the doctor on the event (concurrent marks), then
 // per doctor every course concerned, in ascending course id, and only after all
 // of them the 025 accounts (the projector's points fact).
+//
+// The API holds the event ROW before any of them, exclusive at the event's end
+// and shared at a mark, and writes the participation outcomes (ADR-0016 design
+// §2.19) under it: at the end first of all, at a mark after `syncOffline`.
 
 /** Run after COMMIT: the 025 publications and the in-process events. */
 export type LearningAfterCommit = () => Promise<void>;

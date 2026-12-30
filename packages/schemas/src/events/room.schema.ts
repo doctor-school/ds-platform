@@ -280,51 +280,32 @@ export const PresenceHeartbeatAckSchema = z.object({
 export type PresenceHeartbeatAck = z.infer<typeof PresenceHeartbeatAckSchema>;
 
 /**
- * `DoctorPresenceMinutes` — one doctor's derived presence for an event (EARS-5;
- * design §5). The per-doctor `{ doctor, event, minutes }` unit the sponsor
- * report draws from:
+ * `EventPresenceDoctor` — one doctor of the sponsor export (006 EARS-5): the
+ * stored outcome of their registration on the event (ADR-0016 design §2.19).
  *
- * - `userId` is the doctor's opaque domain id (the 003 `users` mirror row the
- *   beats attribute to) — **never** a registrant's email / phone / roster
- *   identity, so the derivation carries no PII onto any surface (EARS-8).
- * - `eventId` is the event the minutes were captured for.
- * - `minutes` are **derived**, not stored: `(distinct N-second buckets the doctor
- *   emitted a beat in) × N / 60` over durable append-only `presence_beats` (design
- *   §5). Concurrent tabs coalesce into one timeline. The separate `2 × N` live-count
- *   freshness grace awards **zero** extra minutes after the last accepted beat; it
- *   is `nonnegative` (a doctor with no beats does not appear at all).
- *
- * There is no minute count in the durable table — the value is a server-side
- * read-time derivation, never a client-supplied or client-trusted number
- * (requirements Constraints "server-authoritative and durable").
+ * - `userId` is the opaque domain id — **never** an email, a phone or a roster
+ *   identity (EARS-8).
+ * - `minutes` are whole minutes of presence, `null` when nobody measured them
+ *   (an event held only in person).
+ * - `basis` says where the outcome comes from.
  */
-export const DoctorPresenceMinutesSchema = z.object({
+export const EventPresenceDoctorSchema = z.object({
   userId: z.uuid(),
   eventId: z.uuid(),
-  minutes: z.number().nonnegative(),
+  minutes: z.number().int().nonnegative().nullable(),
+  attended: z.boolean(),
+  completed: z.boolean(),
+  basis: z.enum(["computed", "migrated", "corrected-manually"]),
 });
-export type DoctorPresenceMinutes = z.infer<typeof DoctorPresenceMinutesSchema>;
+export type EventPresenceDoctor = z.infer<typeof EventPresenceDoctorSchema>;
 
 /**
- * `EventPresence` — the per-event presence read model (EARS-5; design §5, read
- * models). The set of per-doctor minutes derived from the append-only beats,
- * **parameterized over N**: `intervalSeconds` is the heartbeat cadence the
- * minutes were computed at (the server config `ROOM_HEARTBEAT_INTERVAL_SECONDS`
- * by default), so an operator-confirmed different cadence recomputes the SAME
- * beats with no code change (owner decision 2026-07-06). `doctors` carries only
- * doctors who emitted at least one beat; the live counter's separate `2 × N`
- * freshness window never extends these sponsor minutes.
- *
- * This is the shape the **wave-1 manual sponsor export** reads — there is **no**
- * report UI and **no** public endpoint in wave 1 (EARS-5); the derivation is
- * produced by a standalone ops read (`RoomModule` `PresenceDerivationService`,
- * surfaced by the `presence:export` CLI) and is **never** exposed on a public
- * surface (EARS-8). The wave-2 auto report «Отчёт партнёра V2» + auto-NMO consume
- * this same derivation; the exact V2 columns/joins are a wave-2 owner call.
+ * `EventPresence` — the manual sponsor export of one ended event (006 EARS-5):
+ * the doctors who attended it. The `presence:export` CLI prints it; there is
+ * **no** report UI and it is **never** exposed on a public surface (EARS-8).
  */
 export const EventPresenceSchema = z.object({
   eventId: z.uuid(),
-  intervalSeconds: z.number().int().positive(),
-  doctors: z.array(DoctorPresenceMinutesSchema),
+  doctors: z.array(EventPresenceDoctorSchema),
 });
 export type EventPresence = z.infer<typeof EventPresenceSchema>;

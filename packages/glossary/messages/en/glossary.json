@@ -81,7 +81,7 @@
   },
   "presence_minutes": {
     "title": "presence minutes",
-    "description": "Per-doctor heartbeat-covered minutes derived from append-only beats — the sponsor deliverable, concurrent-tab-coalesced and parameterized over N."
+    "description": "Per-doctor heartbeat-covered minutes, computed from append-only beats when the event ends and stored in the outcome of the registration — concurrent tabs count once, parameterized over N."
   },
   "series": {
     "title": "серия (series)",
@@ -93,7 +93,7 @@
   },
   "sponsor_report": {
     "title": "sponsor report",
-    "description": "The attendance report a sponsor receives after a webinar — in wave 1 a manual export of the per-doctor presence minutes; the automated «Отчёт партнёра V2» is wave 2."
+    "description": "The attendance report a sponsor receives after a webinar — in wave 1 a manual export of the outcomes of the doctors who attended; the automated «Отчёт партнёра V2» is wave 2."
   },
   "stream_config": {
     "title": "stream config",

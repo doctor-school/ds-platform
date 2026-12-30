@@ -5,16 +5,16 @@ import { users } from "./users.js";
 // 006 EARS-4 — the durable append-only presence table (design §5; ADR-0003 §3
 // Data Layer). One immutable row per accepted server-authoritative heartbeat:
 // `(doctor, event, instant)`. It is the durable basis for the per-doctor sponsor
-// minutes — EARS-5 derives them from the beat timestamps (parameterized over the
-// server cadence N, concurrent-tab-coalesced); 006 EARS-4 only captures them.
+// minutes — the end of the event computes them from the beat timestamps (EARS-5)
+// into `participation_outcomes`; 006 EARS-4 only captures the beats.
 //
 // **Append-only, server-authoritative (requirements Constraints).** Each beat is
 // one immutable row — there is no mutable column, so there is nothing to update
-// in place: the derivation reads the timestamps, it never mutates them. The
+// in place: the readers read the timestamps, they never mutate them. The
 // `beat_at` instant is **server-stamped** (`defaultNow()`), never client-supplied,
 // so a client can neither backdate a beat nor inflate a minute count (there is no
-// count column — the count/minutes are a server-side read over these rows, never
-// a client-trusted value, and no exposed service key writes here: the row is
+// count column — the count and the minutes are computed by the server from these
+// rows, never a client-trusted value, and no exposed service key writes here: the row is
 // appended only behind the room gate, RoomService.recordHeartbeat). Beats join to
 // the `users` mirror (003) at read/export time; no registrant PII is denormalized
 // onto the row (EARS-8).
@@ -55,9 +55,8 @@ export const presenceBeats = pgTable(
     beatAt: timestamp("beat_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    // The EARS-5 derivation reads every beat for one `(event, doctor)` timeline
-    // ordered by instant; this composite index serves that read (and the
-    // per-event roster-minutes scan) without a full-table sort.
+    // Serves the two EARS-5 reads of one event's beats per doctor: the live count,
+    // and the minutes computed when the event ends.
     index("presence_beats_event_user_beat_idx").on(
       table.eventId,
       table.userId,

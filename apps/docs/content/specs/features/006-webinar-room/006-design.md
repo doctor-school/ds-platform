@@ -11,7 +11,7 @@ lang: en
 
 ## Production amendment — staff accounts on the self-profile and presence (2026-09-30, #2456)
 
-The display-name endpoints and the presence reads are running in production. This amendment changes two statements only. First, the `required_roles: doctor_guest` classification of `PUT`/`GET /v1/me/display-name` (§11) now reads `doctor_guest | platform_admin`; it stays self-only by the session `sub` and `fast-path`. Second, `countLivePresence`, its expiry query and `deriveEventMinutes` apply the shared `isParticipant` predicate (`apps/api/src/auth/staff-role.ts`), so a staff account is never counted in the room population or the presence minutes. Mechanics of the `users.role` staff marker: 003 design, production amendment of the same date.
+The display-name endpoints and the presence reads are running in production. This amendment changes two statements only. First, the `required_roles: doctor_guest` classification of `PUT`/`GET /v1/me/display-name` (§11) now reads `doctor_guest | platform_admin`; it stays self-only by the session `sub` and `fast-path`. Second, `countLivePresence`, its expiry query and the sponsor export (`ParticipationOutcomesService.attendees`) apply the shared `isParticipant` predicate (`apps/api/src/auth/staff-role.ts`), so a staff account is never counted in the room population or the presence minutes. Mechanics of the `users.role` staff marker: 003 design, production amendment of the same date.
 
 ## 1. Architecture overview
 

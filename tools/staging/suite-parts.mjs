@@ -48,7 +48,10 @@ export const SUITE_PARTS = Object.freeze([
 ]);
 export const PART_NAMES = Object.freeze(SUITE_PARTS.map((part) => part.name));
 
-/** `timeout-minutes` of a part's job (stage.yml), with room for two provider repeats. */
+/**
+ * `timeout-minutes` of a part's job (stage.yml), with room for two provider repeats or for
+ * the second try of up to SECOND_TRY_MAX tests; a part that needs more is cancelled = red.
+ */
 export const PART_LIMIT_MINUTES = 75;
 
 /** The longest wait of a part for a machine that the golden data must outlast (#5178: 80 min seen). */
@@ -191,6 +194,7 @@ export function slimReport(report) {
         status: test.status,
         expectedStatus: test.expectedStatus,
         results: (test.results ?? []).map(({ status }) => ({ status })),
+        ...(test.secondTry === true ? { secondTry: true } : {}),
       })),
     })),
     suites: (s.suites ?? []).map(suite),

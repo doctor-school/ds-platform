@@ -25,7 +25,6 @@ import {
   PROJECTS,
   planLiveLeg,
   preflightVerdict,
-  publicAxeLeg,
   realEffects,
   releaseCheckExclusion,
   renderVerdictBlock,
@@ -713,6 +712,7 @@ function harness(overrides = {}) {
     readKeyJourneys: () => [],
     boxObservingTests: () => BOX_TESTS,
     removeReport: () => {},
+    keepAttempt: () => {},
     readBoxEnv: async () => BOX_ENV,
     fetchHealth: async () => ({
       status: 200,
@@ -2095,12 +2095,7 @@ describe("E2E_PUBLIC_LOG=1 — the run's console is a public Actions log", () =>
     assertNoLeak(lines);
   });
 
-  it("without the flag the axe legs keep their own reporter", async () => {
-    assert.deepEqual(publicAxeLeg({}, "/r", "doctor"), { args: [], env: {} });
-    assert.deepEqual(publicAxeLeg({ E2E_PUBLIC_LOG: "0" }, "/r", "doctor"), {
-      args: [],
-      env: {},
-    });
+  it("without the flag the axe legs print with `list`, and still write the report the second try reads", async () => {
     const { calls, effects } = harness({ issueState: () => "CLOSED" });
     await runE2eStage(["main"], {
       env: { STAGE_BASIC_AUTH_PASS: "s3cret" },
@@ -2108,10 +2103,8 @@ describe("E2E_PUBLIC_LOG=1 — the run's console is a public Actions log", () =>
     });
     assert.equal(calls[0].env.E2E_PUBLIC_LOG, undefined);
     for (const axe of calls.filter(isAxe)) {
-      assert.equal(
-        axe.argv.some((t) => t.startsWith("--reporter")),
-        false,
-      );
+      assert.ok(axe.argv.includes("--reporter=list,json"));
+      assert.match(axe.env.PLAYWRIGHT_JSON_OUTPUT_FILE, /\/axe-(academy|doctor)\/results\.json$/);
     }
   });
 });
@@ -3097,6 +3090,7 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
         axeBlocking: ["axe/academy"],
         suiteExited: false,
         providers: [],
+        unstable: [],
       },
     );
   });
@@ -3136,6 +3130,12 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
       assert.ok(outage.length <= 140, `${outage.length}: ${outage}`);
       for (const marker of [/\(5 tiers\)/, /4 died/, /5 exited/, /KJ 2 rows/, /1 axe/, /suite exited/, /Kinescope down x2/, /RuTube down x2/])
         assert.match(outage, marker, outage);
+      // #5158: and so do the tests that passed on their second try, 10 of each part.
+      const unstable = Array.from({ length: 30 }, () => ({}));
+      const all = suiteStatusDescription({ suite, live, verdict: { ...verdict, providers, unstable } });
+      assert.ok(all.length <= 140, `${all.length}: ${all}`);
+      for (const marker of [/\(5 tiers\)/, /4 died/, /1 axe/, /RuTube down x2/, /; 30 2nd try$/])
+        assert.match(all, marker, all);
     }
     function big() {
       return report(...Array(1130).fill("expected"), ...Array(12).fill("unexpected"), ...Array(838).fill("skipped"));
@@ -3188,8 +3188,20 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
   const leg = (...tests) => ({
     suites: [
       {
-        specs: tests.map(([status, ...annotations]) => ({
-          tests: [{ projectName: "chromium", status, annotations }],
+        title: "f.spec.ts",
+        file: "f.spec.ts",
+        specs: tests.map(([status, ...annotations], n) => ({
+          title: `t${n}`,
+          file: "f.spec.ts",
+          tests: [
+            {
+              projectName: "chromium",
+              status,
+              expectedStatus: "passed",
+              annotations,
+              results: [{ status: status === "expected" ? "passed" : "failed" }],
+            },
+          ],
         })),
       },
     ],
@@ -3198,12 +3210,14 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
   const OUTAGE = leg(["expected"], ["unexpected", evidence("RuTube")]);
   const OURS = leg(["unexpected"]);
   const MIXED = leg(["unexpected", evidence("RuTube")], ["unexpected"]);
+  const BOTH = leg(["expected"], ["expected"]);
 
   /** Runs slot `main` with the event-page leg answering `attempts` in order. */
   async function run(attempts) {
     const tier = LIVE_TIERS.find((t) => t.name === LEG);
     let n = -1;
     const kept = [];
+    const launched = [];
     const h = harness({
       keepAttempt: (dir, to) =>
         kept.push([path.basename(dir), path.basename(to)]),
@@ -3211,7 +3225,8 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
       run: (argv) => {
         if (!argv.some((t) => t.startsWith("--config="))) return { status: 0 };
         n += 1;
-        return { status: attempts[n] === PASSED ? 0 : 1 };
+        launched.push(argv.some((t) => t.includes("second-try")));
+        return { status: [PASSED, BOTH].includes(attempts[n]) ? 0 : 1 };
       },
     });
     const code = await runE2eStage(["main", "--no-axe"], {
@@ -3226,6 +3241,7 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
     return {
       code,
       launches: n + 1,
+      secondTries: launched.map((on, i) => (on ? i + 1 : 0)).filter(Boolean),
       kept,
       out: h.lines.join("\n"),
       status: suiteStatusDescription({
@@ -3258,17 +3274,38 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
     assert.match(r.status, /; RuTube still down: 2 repeats$/);
   });
 
-  it("a failure of ours is red at once, also beside an outage and on a repeat", async () => {
-    for (const first of [OURS, MIXED, undefined, { ...OUTAGE, errors: [{}] }]) {
+  it("5158: a failure without the evidence gets the one second try instead, also beside an outage and on a repeat", async () => {
+    for (const [attempts, code, secondTries] of [
+      [[OURS, PASSED], 0, [2]],
+      [[OURS, OURS, PASSED], 1, [2]],
+      [[MIXED, BOTH], 0, [2]],
+      // The one second try of a failure of ours is not repeated over an outage.
+      [[OURS, leg(["unexpected", evidence("RuTube")]), PASSED], 1, [2]],
+      [[OUTAGE, OURS, PASSED], 0, [3]],
+    ]) {
+      const r = await run(attempts);
+      assert.equal(r.code, code, r.out);
+      assert.deepEqual(r.secondTries, secondTries);
+      assert.equal(r.launches, secondTries[0]);
+      assert.equal(r.kept.length, r.launches - 1, "every replaced attempt is kept");
+    }
+  });
+
+  it("5158: a test repeated over an outage gets no second try when it fails on the outage again", async () => {
+    const down = await run([OUTAGE, OUTAGE, OUTAGE, BOTH]);
+    assert.deepEqual([down.launches, down.secondTries], [3, []]);
+    const beside = await run([OUTAGE, leg(["unexpected"], ["unexpected", evidence("RuTube")]), BOTH]);
+    assert.equal(beside.code, 1);
+    assert.deepEqual([beside.launches, beside.secondTries], [2, []]);
+  });
+
+  it("a leg that died, and an error outside the tests, are red at once", async () => {
+    for (const first of [undefined, { ...OUTAGE, errors: [{}] }]) {
       const r = await run([first, PASSED]);
       assert.equal(r.code, 1);
       assert.equal(r.launches, 1);
       assert.doesNotMatch(r.status, /RuTube/);
     }
-    const later = await run([OUTAGE, OURS, PASSED]);
-    assert.equal(later.code, 1);
-    assert.equal(later.launches, 2);
-    assert.match(later.status, /; RuTube outage: 1 repeat$/);
   });
 
   it("takes only a well-formed annotation of a known provider as evidence", () => {

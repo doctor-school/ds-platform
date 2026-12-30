@@ -298,6 +298,56 @@ describe("stage.yml", () => {
     assert.match(sent, /KJ \d+ rows|key-journey/);
   });
 
+  // --- #5158: the Issue of a test that passed on its second try ---
+  const unstableJob = stage.jobs["unstable-issues"];
+
+  it("5158: the Issues are a job of their own after the verdict, for a push to main only", () => {
+    assert.equal(unstableJob.needs, "verdict");
+    assert.equal(
+      unstableJob.if,
+      "always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.verdict.outputs.unstable != ''",
+    );
+    assert.deepEqual(unstableJob.permissions, { contents: "read", issues: "write", "pull-requests": "read" });
+    assert.equal(environmentOf(unstableJob), undefined);
+    assert.doesNotMatch(JSON.stringify(unstableJob), /secrets\./);
+    const writers = Object.entries(stage.jobs).filter(([, job]) => job.permissions?.issues === "write");
+    assert.deepEqual(writers.map(([name]) => name), ["unstable-issues"]);
+    for (const step of unstableJob.steps) assert.doesNotMatch(String(step.run ?? ""), /\$\{\{/);
+  });
+
+  it("5158: no failure of that job can redden a check-run of the commit, which the release gate reads", () => {
+    for (const step of unstableJob.steps) {
+      assert.equal(step["continue-on-error"], true, step.name ?? step.uses);
+      assert.ok(step["timeout-minutes"] > 0, "a hung step fails by itself, before the job is cancelled");
+    }
+    const sum = unstableJob.steps.reduce((n, step) => n + step["timeout-minutes"], 0);
+    assert.ok(sum < unstableJob["timeout-minutes"]);
+  });
+
+  it("5158: the verdict hands over the names of such tests, in a red run too, and nothing without them", () => {
+    const step = stage.jobs.verdict.steps.find((s) => s.id === "unstable");
+    assert.equal(stage.jobs.verdict.outputs.unstable, "${{ steps.unstable.outputs.unstable }}");
+    assert.equal(step.if, "always()");
+    assert.equal(step["continue-on-error"], true);
+    const steps = stage.jobs.verdict.steps;
+    assert.ok(steps.indexOf(step) > steps.findIndex((s) => s.name === "Commit status — the suite verdict"));
+    const out = (verdict) => {
+      const dir = mkdtempSync(path.join(tmpdir(), "stage-unstable-"));
+      const file = path.join(dir, "output");
+      writeFileSync(file, "");
+      if (verdict) writeFileSync(path.join(dir, "verdict.json"), JSON.stringify(verdict));
+      const r = spawnSync("bash", ["-e", "-c", step.run], {
+        env: { ...process.env, RUNNER_TEMP: dir, GITHUB_OUTPUT: file },
+      });
+      assert.equal(r.status, 0);
+      return readFileSync(file, "utf8");
+    };
+    const unstable = [{ leg: "suite", project: "p", file: "f", title: ["a\nb"] }];
+    assert.equal(out({ ok: false, unstable }), `unstable=${JSON.stringify(unstable)}\n`);
+    assert.equal(out({ ok: true, unstable: [] }), "");
+    assert.equal(out(undefined), "");
+  });
+
   // #4259 B2: a converge the box refused (an operator `e2e:stage main` hold) names its
   // reason in the Actions log and the step summary, from the driver's failure note —
   // the poll step runs for real against a stand-in `ssh` that answers `status`.

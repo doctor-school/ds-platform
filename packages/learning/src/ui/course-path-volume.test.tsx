@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CoursePath } from "./course-path";
-import { buildPathView, keepTokensWhole, lessonInView, sectionCurves, snakeGeometry } from "./path-view";
+import { buildPathView, keepTokensWhole, lessonInView, phoneLine, sectionCurves, snakeGeometry } from "./path-view";
 import type { LearningCoursePath } from "@ds/schemas";
 import { CONFIG, coursePath, lessonEvent, multiModulePath, stubFetch, stubMatchMedia } from "./__tests__/fixtures";
 
@@ -60,11 +60,13 @@ describe("024 EARS-14 — node labels wrap at word and separator boundaries", ()
     stubFetch({});
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
     const part = screen.getByText("1,2 МБ", { selector: "span" });
-    expect(part).toHaveClass("whitespace-nowrap");
+    expect(part).toHaveClass("lg:whitespace-nowrap");
+    // On a phone the «·» stays with the part before it: the line breaks after it.
+    expect(part.parentElement).toHaveClass("max-lg:whitespace-nowrap");
     vi.unstubAllGlobals();
   });
 
-  it("EARS-14: a long title is clamped to two lines inside the 96 px row and keeps its full text as a hint", () => {
+  it("EARS-14: a long title is clamped to two lines on a desktop only, shows whole on a phone and keeps its full text as a hint", () => {
     stubMatchMedia(false);
     stubFetch({});
     const long = "Фибрилляция предсердий: ЭКГ-диагностика, шкала CHA₂DS₂-VA и выбор антикоагулянтной терапии";
@@ -73,7 +75,8 @@ describe("024 EARS-14 — node labels wrap at word and separator boundaries", ()
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={path} />);
     const title = document.querySelector(`[title="${long}"]`);
     expect(title).not.toBeNull();
-    expect(title).toHaveClass("line-clamp-2");
+    expect(title).toHaveClass("lg:line-clamp-2");
+    expect(title).not.toHaveClass("line-clamp-2");
     // The label column never squeezes the title below its lines (a wrapped
     // kicker + a reason must not clip the clamp's second line).
     for (const part of title!.parentElement!.children) expect(part).toHaveClass("shrink-0");
@@ -98,22 +101,22 @@ describe("024 EARS-14 — node labels wrap at word and separator boundaries", ()
     const right = document.querySelector<HTMLElement>('[title="Сбор анамнеза"]')!;
     const left = document.querySelector<HTMLElement>('[title="Чтение ЭКГ"]')!;
     expect(left.parentElement).toHaveClass("text-left", "lg:text-right");
-    expect(left).toHaveClass("line-clamp-2", "text-left");
+    expect(left).toHaveClass("lg:line-clamp-2", "lg:text-left");
     expect(left).not.toHaveClass("pe-3");
-    expect(right.parentElement).toHaveClass("text-left");
-    expect(right).toHaveClass("line-clamp-2");
+    expect(right.parentElement).toHaveClass("text-right", "lg:text-left");
+    expect(right).toHaveClass("lg:line-clamp-2");
     // A left title that fits keeps the column's right alignment; the flag
     // follows the measurement on resize.
     clamped.delete("Чтение ЭКГ");
     act(() => {
       window.dispatchEvent(new Event("resize"));
     });
-    expect(left).not.toHaveClass("text-left");
+    expect(left).not.toHaveClass("lg:text-left");
     clamped.add("Чтение ЭКГ");
     act(() => {
       window.dispatchEvent(new Event("resize"));
     });
-    expect(left).toHaveClass("text-left");
+    expect(left).toHaveClass("lg:text-left");
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -449,32 +452,63 @@ describe("024 EARS-25 — the first paint is laid out by CSS, one set of nodes f
     const rows = [...serverHtml(path).querySelectorAll<HTMLElement>("[data-snake-row]")];
     // Four steps, the club, the document and the required event between them.
     expect(rows.length).toBeGreaterThanOrEqual(6);
-    const sides = rows.map((row, i) => {
+    rows.forEach((row, i) => {
+      const right = i % 2 === 0;
       const [label, node] = [row.lastElementChild!, row.querySelector(".absolute.left-\\(--snake-node-phone\\)")!];
       expect(node).toHaveClass("lg:left-(--snake-node-wide)");
-      expect(label).toHaveClass("ml-(--snake-label-phone)", "text-left");
-      // The phone: axis 64 ± 24, less half a node; the label right of the line on both sides.
-      expect(at(row, "--snake-node-phone")).toEqual([0, i % 2 === 0 ? 60 : 12]);
-      expect(at(row, "--snake-label-phone")).toEqual([0, 132]);
-      // The desktop: the middle ± 56.
-      expect(at(row, "--snake-node-wide")).toEqual([50, i % 2 === 0 ? 28 : -84]);
+      // The phone: the middle ± 32, less half a node; the label on the free side, opposite its node.
+      expect(at(row, "--snake-node-phone")).toEqual([50, right ? 4 : -60]);
+      expect(at(row, "--snake-label-phone")).toEqual([50, 8]);
+      expect(label).toHaveClass(...(right ? ["mr-(--snake-label-phone)", "text-right"] : ["ml-(--snake-label-phone)", "text-left"]));
+      // The desktop: the middle ± 56, the label on the node's own side.
+      expect(at(row, "--snake-node-wide")).toEqual([50, right ? 28 : -84]);
       expect(at(row, "--snake-label-wide")).toEqual([50, 100]);
-      return label.classList.contains("lg:text-right");
+      expect(label).toHaveClass(
+        ...(right ? ["lg:mr-0", "lg:ml-(--snake-label-wide)", "lg:text-left"] : ["lg:ml-0", "lg:mr-(--snake-label-wide)", "lg:text-right"]),
+      );
     });
-    expect(sides).toEqual(rows.map((_, i) => i % 2 === 1));
   });
 
-  it("024 EARS-25: both lines are in the HTML, each shown at one width; the lesson's chip is the desktop's, its name in the kicker the phone's", () => {
+  it("024 EARS-25: on a phone an optional event stands on the side of the node before it, on a desktop on the right", () => {
+    const path = coursePath();
+    path.modules[0]!.lessons[0]!.events = [lessonEvent({ slug: "after-right" })];
+    path.modules[0]!.lessons[1]!.events = [
+      lessonEvent({ slug: "after-right-2" }),
+      { ...lessonEvent({ slug: "must" }), participation: "required", attendance: "not-recorded" },
+      lessonEvent({ slug: "after-left" }),
+    ];
+    const events = [...serverHtml(path).querySelectorAll<HTMLElement>("[data-course-event]")];
+    expect(events.map((e) => at(e, "--snake-node-phone")[1])).toEqual([4, 4, -60, -60]);
+    expect(events.map((e) => at(e, "--snake-node-wide")[1])).toEqual([28, 28, -84, 28]);
+    expect(events.map((e) => e.lastElementChild!.classList.contains("text-right"))).toEqual([true, true, false, false]);
+  });
+
+  it("024 EARS-25: the phone's line is drawn by the rows themselves, the desktop's by the section, each shown at one width; the lesson's chip is the desktop's, its name in the kicker the phone's", () => {
     const html = serverHtml(coursePath());
-    const [phone, wide, ...more] = [...html.querySelectorAll("[data-snake-row]")][0]!.parentElement!.querySelectorAll(":scope > svg");
-    expect(more).toHaveLength(0);
-    expect(phone).toHaveClass("lg:hidden");
-    expect(wide).toHaveClass("hidden", "lg:block");
-    for (const svg of [phone!, wide!]) expect(svg).toHaveAttribute("aria-hidden", "true");
+    const rows = [...html.querySelectorAll("[data-snake-row]")];
+    const wide = [...rows[0]!.parentElement!.querySelectorAll(":scope > svg")];
+    expect(wide).toHaveLength(1);
+    expect(wide[0]).toHaveClass("hidden", "lg:block");
+    expect(wide[0]).toHaveAttribute("aria-hidden", "true");
+    for (const row of rows) {
+      const phone = row.querySelectorAll(":scope > svg");
+      expect(phone).toHaveLength(1);
+      expect(phone[0]).toHaveClass("lg:hidden", "h-full", "pointer-events-none");
+      expect(phone[0]).toHaveAttribute("aria-hidden", "true");
+    }
     const named = [...html.querySelectorAll<HTMLElement>("#path span")].filter((s) => s.textContent === "Урок 1" && !s.children.length);
-    expect(named.map((s) => s.parentElement!.className)).toEqual([
-      expect.stringMatching(/\bhidden\b.*\blg:flex\b/),
-      "lg:hidden",
+    expect(named).toHaveLength(2);
+    expect(named[0]!.parentElement!.className).toMatch(/\bhidden\b.*\blg:flex\b/);
+    expect(named[1]!.closest(".lg\\:hidden")).not.toBeNull();
+  });
+
+  it("024 EARS-25: with no script a row's height is the label's: no phone line depends on a measured number", () => {
+    const row = serverHtml(coursePath()).querySelectorAll("[data-snake-row]")[1]!;
+    const lines = [...row.querySelectorAll("line")];
+    // From the turn at each edge of the row to its middle, whatever its height.
+    expect(lines.map((l) => [l.getAttribute("y1"), l.getAttribute("y2")])).toEqual([
+      ["48", "50%"],
+      ["-48", "-50%"],
     ]);
   });
 
@@ -518,5 +552,61 @@ describe("024 EARS-14 — one module is the canvas's exception", () => {
     expect(screen.queryByRole("heading", { level: 3, name: /^Модуль 1\. / })).toBeNull();
     expect(outline().queryByRole("button", { name: /^Модуль 1\. / })).toBeNull();
     expect(outline().getByRole("link", { name: /^Урок 3\. / })).toBeVisible();
+  });
+});
+
+describe("024 EARS-14 — the line of the phone's path", () => {
+  const rowsOf = (path: LearningCoursePath, prev: "done" | null = null, next: "closed" | null = null) =>
+    phoneLine(buildPathView(path).sections[0]!.nodes, prev, next);
+  const required = (slug: string) =>
+    ({ ...lessonEvent({ slug }), participation: "required", attendance: "not-recorded" }) as const;
+
+  it("EARS-14: the line turns across the axis between neighbours on two sides, coloured by the two steps it joins", () => {
+    const rows = rowsOf(coursePath());
+    expect(rows.map((r) => r.side)).toEqual([1, -1, 1, -1, 1]);
+    expect(rows[0]!.up).toBeNull();
+    expect(rows.at(-1)!.down).toBeNull();
+    rows.slice(1).forEach((r, i) => expect(r.up).toEqual(rows[i]!.down));
+    // done → here, here → open, open → locked, locked → the document.
+    expect(rows.slice(1).map((r) => r.up)).toEqual([
+      { line: "open", turn: 48 },
+      { line: "open", turn: 48 },
+      { line: "locked", turn: 48 },
+      { line: "locked", turn: 48 },
+    ]);
+  });
+
+  it("EARS-14: at a module's edge the line meets the axis, where the next module takes it up", () => {
+    const rows = rowsOf(coursePath(), "done", "closed");
+    expect(rows[0]!.up).toEqual({ line: "done", turn: 48 });
+    expect(rows.at(-1)!.down).toEqual({ line: "locked", turn: 48 });
+  });
+
+  it("EARS-59: the line goes round an optional event on the side of the node before it, straight on from that node", () => {
+    const path = coursePath();
+    path.modules[0]!.lessons[1]!.events = [lessonEvent()];
+    const rows = rowsOf(path);
+    expect(rows.map((r) => [r.side, r.round])).toEqual([[1, false], [-1, false], [1, false], [1, true], [-1, false], [1, false]]);
+    expect(rows[2]!.down).toEqual({ line: "locked", turn: 0 });
+    expect(rows[3]!.up).toEqual({ line: "locked", turn: 0 });
+    expect(rows[3]!.down).toEqual({ line: "locked", turn: 24 });
+    expect(rows[4]!.up).toEqual({ line: "locked", turn: 24 });
+  });
+
+  it("EARS-64: a required event is a point of the line and turns it as a step does", () => {
+    const path = coursePath();
+    path.modules[0]!.lessons[1]!.events = [required("a"), lessonEvent({ slug: "b" })];
+    const rows = rowsOf(path);
+    expect(rows.map((r) => [r.side, r.round])).toEqual([
+      [1, false], [-1, false], [1, false], [-1, false], [-1, true], [1, false], [-1, false],
+    ]);
+    expect(rows[3]!.up).toEqual({ line: "locked", turn: 48 });
+  });
+
+  it("EARS-59: with nothing after it the line ends at the last event", () => {
+    const path = coursePath({ document: null });
+    path.modules[0]!.lessons[2]!.events = [lessonEvent()];
+    const rows = rowsOf(path);
+    expect(rows.at(-1)).toEqual({ side: -1, round: true, up: { line: "locked", turn: 0 }, down: null });
   });
 });

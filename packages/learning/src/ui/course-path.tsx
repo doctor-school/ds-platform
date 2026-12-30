@@ -31,24 +31,28 @@ import {
 import { CourseHeader } from "./course-header";
 import { NodeSummary, summaryAction, type TestOutLinks } from "./node-summary";
 import { LEARNING_UI_COPY as C, TEST_OUT_COPY as T, openingText } from "./learning-ui-copy";
+import { KickerParts } from "./kicker-parts";
 import { PathEvent } from "./path-event";
 import {
   type NodeTone,
   type OutlineLesson,
   type PathNode,
   type PathView,
+  type PhoneRow,
   SNAKE,
   SNAKE_EDGE,
   SNAKE_NODE_AT,
   buildPathView,
   keepTokensWhole,
   lessonInView,
+  phoneLine,
   sectionCurves,
   sideOf,
   snakeGeometry,
   snakeLabelAt,
   snakePlace,
 } from "./path-view";
+import { PhoneLine } from "./phone-line";
 import { StepIcon } from "./step-icon";
 import { useClamped } from "./use-clamped";
 import { usePause } from "./use-pause";
@@ -72,6 +76,9 @@ const NODE_TONE: Record<NodeTone, string> = {
   club: "bg-tint text-tint-foreground border-border",
   doc: "bg-background text-faint border-dashed border-faint",
 };
+
+/** The longest hyphenated token that fits a phone's label on one line. */
+const PHONE_TOKEN = 12;
 
 /** The canvas title letter-spacing token (no utility class carries it). */
 const TITLE_TRACKING = { letterSpacing: "var(--font-letter-spacing-title)" } as const;
@@ -437,8 +444,8 @@ export function CoursePath({
                 <Skeleton className="h-full w-full" />
               </div>
               {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div key={i} className={cn("flex justify-start", i % 2 === 1 && "lg:justify-end")}>
-                  <div className="h-18 w-full lg:w-5/12">
+                <div key={i} className={cn("flex justify-start", i % 2 === 1 && "justify-end")}>
+                  <div className="h-18 w-5/12">
                     <Skeleton className="h-full w-full" />
                   </div>
                 </div>
@@ -462,6 +469,8 @@ export function CoursePath({
                 {view.sections.map((sec, si) => {
                   const prev = view.sections[si - 1]?.nodes.at(-1)?.line ?? null;
                   const next = view.sections[si + 1]?.nodes[0]?.line ?? null;
+                  // The phone's line, a part per row: rows and events in one order.
+                  const rows = phoneLine(sec.nodes, prev, next).values();
                   return (
                     <div key={sec.id}>
                       {view.single ? null : (
@@ -485,6 +494,8 @@ export function CoursePath({
                           <Fragment key={n.id}>
                             <SnakeNode
                               node={n}
+                              line={rows.next().value!}
+                              first={n === sec.nodes[0]}
                               selected={selected?.id === n.id}
                               flash={flash && selected?.id === n.id}
                               now={now}
@@ -495,6 +506,7 @@ export function CoursePath({
                                 key={event.id}
                                 event={event}
                                 place={place}
+                                line={rows.next().value!}
                                 signedIn={path?.signedIn ?? false}
                                 config={config}
                                 viewerZone={viewerZone}
@@ -773,32 +785,24 @@ function SnakeTrack({
 }) {
   const track = useRef<HTMLDivElement>(null);
   const heights = useRowHeights(track, nodes);
-  const line = (phone: boolean) => {
-    const g = snakeGeometry(phone);
-    const curves = sectionCurves(nodes, g, prev, next, heights);
-    return (
+  const g = snakeGeometry(false);
+  const curves = sectionCurves(nodes, g, prev, next, heights);
+  return (
+    // On a phone the first row stands off the module plate; its line starts at the plate.
+    <div ref={track} className="relative pt-4 lg:pt-0">
+      {/* The desktop's line; on a phone each row draws its own part (`PhoneLine`). */}
       <svg
         aria-hidden="true"
         width={g.width}
         height={curves.height}
-        className={cn(
-          "pointer-events-none absolute top-0 overflow-visible",
-          phone ? "left-0 lg:hidden" : "hidden lg:block",
-        )}
-        style={phone ? undefined : { left: `calc(50% - ${g.width / 2}px)` }}
+        className="pointer-events-none absolute top-0 hidden overflow-visible lg:block"
+        style={{ left: `calc(50% - ${g.width / 2}px)` }}
       >
         <path d={curves.locked} fill="none" strokeWidth={4} strokeLinecap="square" strokeDasharray="8 8" className="stroke-muted-2" />
         <path d={curves.open} fill="none" strokeWidth={4} strokeLinecap="square" strokeDasharray="8 8" className="stroke-primary-action" />
         <path d={curves.done} fill="none" strokeWidth={4} strokeLinecap="square" className="stroke-primary-action" />
         <path d={curves.branch} fill="none" strokeWidth={2} strokeLinecap="square" className="stroke-border" />
       </svg>
-    );
-  };
-  return (
-    <div ref={track} className="relative">
-      {/* The line alone is drawn for both axes, CSS showing one: a path has no responsive geometry. */}
-      {line(true)}
-      {line(false)}
       {children}
     </div>
   );
@@ -834,12 +838,18 @@ function useRowHeights(track: React.RefObject<HTMLElement | null>, key: unknown)
 
 function SnakeNode({
   node,
+  line,
+  first,
   selected,
   flash,
   now,
   onSelect,
 }: {
   node: PathNode;
+  /** The phone's line through its row. */
+  line: PhoneRow;
+  /** The first row of its section: the line comes from the module plate. */
+  first: boolean;
   selected: boolean;
   /** «Продолжить» just jumped here: the ring stands off further (canvas `flash`). */
   flash: boolean;
@@ -850,9 +860,10 @@ function SnakeNode({
   const paused = usePause(node.testOut?.nextAt, now);
   const S = SNAKE.side;
   const side = sideOf(node.place);
-  /** Right of the line on a desktop; on a phone every label is. */
+  const sides = { phone: side, wide: side } as const;
   const right = side > 0;
   const titleRef = useRef<HTMLSpanElement>(null);
+  // Only a desktop clamps a step's title.
   const clamped = useClamped(titleRef, !right, node.title);
   const box = cn(
     "inline-flex size-full items-center justify-center border-2 [button:hover>&]:shadow-btn [button:focus-visible>&]:shadow-focus",
@@ -870,13 +881,14 @@ function SnakeNode({
   };
   const glyph = node.kind === "step" && node.stepType ? node.stepType : node.kind === "club" ? "club" : "doc";
   return (
-    // The row is one pitch and grows with its label (`py-2` keeps a taller
+    // The row is one pitch and grows with its label (the padding keeps a taller
     // label off its neighbours); the node and the lesson chip stay centred.
     <div
       data-snake-row=""
-      className="relative flex flex-col justify-center py-2"
-      style={{ minHeight: SNAKE.pitch, ...snakePlace(side) }}
+      className="relative flex flex-col justify-center py-2.5 lg:py-2"
+      style={{ minHeight: SNAKE.pitch, ...snakePlace(sides) }}
     >
+      <PhoneLine row={line} first={first} />
       {/* The chip across the line is the desktop's; on a phone the kicker names the lesson. */}
       {node.firstOfLesson && node.lessonNumber ? (
         <div
@@ -905,11 +917,11 @@ function SnakeNode({
         </span>
       </button>
       <div
-        className={cn("flex min-w-0 flex-col gap-1", snakeLabelAt(right))}
+        className={cn("flex min-w-0 flex-col gap-1", snakeLabelAt(sides))}
       >
         {/* The label column is narrow (canvas geometry): the kicker breaks only
-            after «·», a short hyphenated token never splits, and the title
-            clamps to two lines; no part shrinks, so a wrapped kicker plus a
+            after «·», a short hyphenated token never splits, and on a desktop
+            the title clamps to two lines (whole on a phone); no part shrinks, so a wrapped kicker plus a
             reason never clips the title's second line. Chrome right-aligns a
             clamped line without its «…» and draws the «…» past the line's end,
             so a left-side title that is actually clamped (measured) is
@@ -917,30 +929,28 @@ function SnakeNode({
         <span className="shrink-0 text-xs font-bold tabular-nums text-faint">
           {node.firstOfLesson && node.lessonNumber ? (
             <span className="lg:hidden">
-              <span className="whitespace-nowrap">{C.lessonLabel(node.lessonNumber)}</span>
-              {" · "}
+              <span className="whitespace-nowrap">
+                <span>{C.lessonLabel(node.lessonNumber)}</span>
+                {" ·"}
+              </span>{" "}
             </span>
           ) : null}
-          {node.kickerParts.map((part, i) => (
-            <Fragment key={i}>
-              {i > 0 ? " · " : null}
-              <span className="whitespace-nowrap">{part}</span>
-            </Fragment>
-          ))}
+          <KickerParts parts={node.kickerParts} whole />
         </span>
         <span
           ref={titleRef}
           title={node.title}
           className={cn(
-            "line-clamp-2 shrink-0 text-body-compact font-extrabold leading-tight",
-            clamped && "text-left",
+            "shrink-0 text-body-compact font-extrabold leading-tight max-lg:max-w-full max-lg:wrap-anywhere max-lg:hyphens-auto lg:line-clamp-2",
+            clamped && "lg:text-left",
             node.tone === "closed" ? "text-muted-foreground" : "text-foreground",
           )}
           style={TITLE_TRACKING}
         >
           {keepTokensWhole(node.title).map((run, i) =>
             run.nowrap ? (
-              <span key={i} className="whitespace-nowrap">
+              // A phone's label is narrower: a longer token may break there.
+              <span key={i} className={run.text.length <= PHONE_TOKEN ? "whitespace-nowrap" : "lg:whitespace-nowrap"}>
                 {run.text}
               </span>
             ) : (
@@ -964,7 +974,7 @@ function SnakeNode({
         ) : node.testOut ? (
           <span className="shrink-0 text-xs">
             <Link asChild variant="inline" weight="strong">
-              <button type="button" onClick={onSelect} className={right ? "text-left" : "text-left lg:text-right"}>
+              <button type="button" onClick={onSelect} className={right ? "text-right lg:text-left" : "text-left lg:text-right"}>
                 {T.nodeLink}
               </button>
             </Link>

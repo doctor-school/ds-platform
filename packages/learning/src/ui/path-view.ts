@@ -97,10 +97,15 @@ export interface PathNode {
   events: readonly PathEventAt[];
 }
 
-/** An event on the path: `place` WHILE it is required and so stands on the line, null beside it. */
+/**
+ * An event on the path: `place` WHILE it is required and so stands on the line,
+ * null beside it; `after` is the place on the line right before it, whose side
+ * an event beside the line takes on a phone.
+ */
 export interface PathEventAt {
   event: LearningLessonEvent;
   place: number | null;
+  after: number;
 }
 
 export interface PathSection {
@@ -200,6 +205,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
   let places = 0;
   const eventAt = (event: LearningLessonEvent): PathEventAt => ({
     event,
+    after: places - 1,
     place: event.participation === "required" ? places++ : null,
   });
 
@@ -414,9 +420,10 @@ export function buildPathView(path: LearningCoursePath): PathView {
 /**
  * `eventPitch` — an optional event's row; `requiredPitch` — a required one's,
  * which holds more marks; `pass` — how far left of the axis the line passes an
- * optional one (canvas `evH`, `ax`).
+ * optional one (canvas `evH`, `ax`). On a phone the line goes round an optional
+ * event, in a row of at least `roundPitch`.
  */
-export const SNAKE = { pitch: 96, side: 56, eventPitch: 136, requiredPitch: 160, pass: 24 } as const;
+export const SNAKE = { pitch: 96, side: 56, eventPitch: 136, requiredPitch: 160, pass: 24, roundPitch: 176 } as const;
 
 /** The side of the axis a place on the line is on: 1 right, -1 left. */
 export const sideOf = (place: number): 1 | -1 => (place % 2 === 0 ? 1 : -1);
@@ -428,26 +435,34 @@ export interface SnakeGeometry {
 }
 
 export const snakeGeometry = (mobile: boolean): SnakeGeometry =>
-  mobile ? { axis: 64, offset: 24, width: 128 } : { axis: 120, offset: 56, width: 240 };
+  ({ axis: 120, offset: mobile ? 32 : 56, width: 240 });
 
-/** From a node's middle to its label. */
+/** From a node's middle to its label on a desktop. */
 export const SNAKE_EDGE = SNAKE.side / 2 + 16;
 
+/** From the axis to a label on a phone, where it has the free side to itself. */
+const PHONE_LABEL_GAP = 8;
+
+/** The side of the axis a node stands on, by the width: they differ for an event beside the line. */
+export interface SnakeSides {
+  phone: 1 | -1;
+  wide: 1 | -1;
+}
+
 /**
- * EARS-25 — where a node and its label stand on `side` of the line, on both
- * axes at once: the phone's (`-phone`) and the desktop's (`-wide`) go out as
- * custom properties, and the classes below pick one by the viewport, so the
- * first paint is already the right one, before any script.
+ * EARS-25 — where a node and its label stand, on both widths at once: the
+ * phone's (`-phone`) and the desktop's (`-wide`) go out as custom properties,
+ * and the classes below pick one by the viewport, so the first paint is already
+ * the right one, before any script.
  */
-export function snakePlace(side: 1 | -1): Record<`--${string}`, string> {
-  const phone = snakeGeometry(true);
+export function snakePlace(sides: SnakeSides): Record<`--${string}`, string> {
+  const node = (side: 1 | -1, g: SnakeGeometry) => `calc(50% + ${side * g.offset - SNAKE.side / 2}px)`;
   const wide = snakeGeometry(false);
-  const half = SNAKE.side / 2;
   return {
-    "--snake-node-phone": `${phone.axis + side * phone.offset - half}px`,
-    "--snake-node-wide": `calc(50% + ${side * wide.offset - half}px)`,
-    "--snake-label-phone": `${phone.axis + phone.offset + SNAKE_EDGE}px`,
+    "--snake-node-phone": node(sides.phone, snakeGeometry(true)),
+    "--snake-node-wide": node(sides.wide, wide),
     // On either side the label is as far from the axis: the margin is on the line's side.
+    "--snake-label-phone": `calc(50% + ${PHONE_LABEL_GAP}px)`,
     "--snake-label-wide": `calc(50% + ${wide.offset + SNAKE_EDGE}px)`,
   };
 }
@@ -455,14 +470,24 @@ export function snakePlace(side: 1 | -1): Record<`--${string}`, string> {
 /** A node's place across its row (`snakePlace`). */
 export const SNAKE_NODE_AT = "left-(--snake-node-phone) lg:left-(--snake-node-wide)";
 
-/** The label's column: on a phone always right of the line, on a desktop on the node's side (`snakePlace`). */
-export const snakeLabelAt = (right: boolean): string =>
-  right
-    ? "ml-(--snake-label-phone) items-start text-left lg:ml-(--snake-label-wide)"
-    : "ml-(--snake-label-phone) items-start text-left lg:ml-0 lg:mr-(--snake-label-wide) lg:items-end lg:text-right";
+/** The label's column: on a phone the free side, opposite its node; on a desktop the node's own (`snakePlace`). */
+export const snakeLabelAt = ({ phone, wide }: SnakeSides): string =>
+  [
+    phone > 0
+      ? "mr-(--snake-label-phone) items-end text-right"
+      : "ml-(--snake-label-phone) items-start text-left",
+    wide > 0
+      ? "lg:mr-0 lg:ml-(--snake-label-wide) lg:items-start lg:text-left"
+      : "lg:ml-0 lg:mr-(--snake-label-wide) lg:items-end lg:text-right",
+  ].join(" ");
+
+/** The colour of the line between two steps. */
+type LineTone = "done" | "open" | "locked";
+const pair = (a: LineState, b: LineState): LineTone =>
+  a === "done" && b === "done" ? "done" : a === "closed" || b === "closed" ? "locked" : "open";
 
 /**
- * The S-curves of one section, split by the canvas's line states. Each node
+ * The desktop's S-curves of one section, split by the canvas's line states. Each node
  * sits at the middle of its row; a row is one pitch (the canvas) unless its
  * measured height (`heights`, by node) is given — a label taller than the
  * pitch grows its row, and the line runs through the grown rows unbroken.
@@ -501,13 +526,7 @@ export function sectionCurves(
     return { ...pt, pass };
   });
   const height = y;
-  const d = { done: "", open: "", locked: "" };
-  const pair = (a: LineState, b: LineState): keyof typeof d =>
-    a === "done" && b === "done"
-      ? "done"
-      : a === "closed" || b === "closed"
-        ? "locked"
-        : "open";
+  const d: Record<LineTone, string> = { done: "", open: "", locked: "" };
   const curve = (a: { x: number; y: number }, b: { x: number; y: number }) => {
     const my = (a.y + b.y) / 2;
     return `M ${a.x} ${a.y} C ${a.x} ${my}, ${b.x} ${my}, ${b.x} ${b.y} `;
@@ -526,6 +545,56 @@ export function sectionCurves(
   // Nothing follows: the line still reaches the last lesson's events.
   else if (last) d[pair(last.ls, last.ls)] += leave(last, []);
   return { ...d, branch, height };
+}
+
+/**
+ * Half of a phone row's line, from the row's middle to its edge. `turn` — how
+ * far from the edge the line leaves its side to meet the axis at the edge; 0 —
+ * the neighbour stands on the same side and the line runs straight on.
+ */
+export interface PhoneHalf {
+  line: LineTone;
+  turn: 0 | 24 | 48;
+}
+
+/** The line of one row on a phone; `round` — it goes round an event beside it. */
+export interface PhoneRow {
+  side: 1 | -1;
+  round: boolean;
+  up: PhoneHalf | null;
+  down: PhoneHalf | null;
+}
+
+/**
+ * EARS-14, EARS-25 — the phone's line of one section, row by row, the events
+ * included. Neighbours meet at the edge between their rows at a fixed point, so
+ * each row draws its own part at whatever height its label gives it: nothing is
+ * measured, and the first paint is already the right one.
+ */
+export function phoneLine(nodes: PathNode[], prevLine: LineState | null, nextLine: LineState | null): PhoneRow[] {
+  const rows = nodes.flatMap((n, i) => {
+    const before = i > 0 ? nodes[i - 1]!.line : prevLine;
+    const after = nodes[i + 1]?.line ?? nextLine;
+    // The colour is the one the steps around give the line: an event changes nothing.
+    const onward = pair(n.line, after ?? n.line);
+    return [
+      { side: sideOf(n.place), round: false, into: before ? pair(before, n.line) : null, onward },
+      ...n.events.map(({ place, after }) => ({
+        side: sideOf(place ?? after),
+        round: place === null,
+        into: onward,
+        onward,
+      })),
+    ];
+  });
+  const turn = (a: { side: 1 | -1; round: boolean }, b?: { side: 1 | -1; round: boolean }): PhoneHalf["turn"] =>
+    b && a.side === b.side ? 0 : a.round || b?.round ? 24 : 48;
+  return rows.map((r, i) => ({
+    side: r.side,
+    round: r.round,
+    up: r.into && { line: r.into, turn: turn(r, rows[i - 1]) },
+    down: i < rows.length - 1 || nextLine ? { line: r.onward, turn: turn(r, rows[i + 1]) } : null,
+  }));
 }
 
 // ── Label wrapping on the narrow label column of the snake ──────────────────

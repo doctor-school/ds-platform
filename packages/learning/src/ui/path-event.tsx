@@ -10,7 +10,9 @@ import { Badge, Link, cn } from "@ds/design-system";
 
 import type { LearningHostConfig } from "./host-config";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
-import { SNAKE, SNAKE_NODE_AT, sideOf, snakeLabelAt, snakePlace } from "./path-view";
+import { KickerParts } from "./kicker-parts";
+import { type PhoneRow, SNAKE, SNAKE_NODE_AT, sideOf, snakeLabelAt, snakePlace } from "./path-view";
+import { PhoneLine } from "./phone-line";
 import { EventMark, requiredEventView } from "./required-event";
 import { useClamped } from "./use-clamped";
 
@@ -33,7 +35,8 @@ function pathEventView(
   const state: PathEventState =
     card.state === "past" ? (isRecordingPlayable(card.recording) ? "recorded" : "past") : card.state;
   const registered = (state === "upcoming" || state === "live") && registeredSlugs.includes(card.slug);
-  const what = [card.kindTitle, card.city].filter(Boolean).join(" · ");
+  const whatParts = [card.kindTitle, card.city].filter((p): p is string => Boolean(p));
+  const what = whatParts.join(" · ");
   const at = `${time.time} ${time.zoneLabel}`;
   const { mark, note } = requiredEventView(event, signedIn);
   // The path is short of room: only the notes that say what happens next.
@@ -48,7 +51,7 @@ function pathEventView(
     registered,
     mark,
     note: pathNote,
-    kicker: `${what} · ${time.weekdayShort}, ${at}`,
+    kickerParts: [...whatParts, `${time.weekdayShort}, ${at}`],
     label: [
       what,
       card.title,
@@ -75,29 +78,36 @@ export interface PathEventContext {
 export function PathEvent({
   event,
   place,
+  line,
   ...context
 }: PathEventContext & {
   event: LearningLessonEvent;
-  /** Its place on the line; null = on its branch, always to the right (`PathEventAt`). */
+  /** Its place on the line; null = on its branch, on a desktop always to the right (`PathEventAt`). */
   place: number | null;
+  /** The phone's line through its row. */
+  line: PhoneRow;
 }) {
   const ev = pathEventView(event, context);
   const S = SNAKE.side;
-  const side = place === null ? 1 : sideOf(place);
-  /** Right of the line on a desktop; on a phone every label is. */
-  const right = side > 0;
+  const sides = { phone: line.side, wide: place === null ? 1 : sideOf(place) } as const;
+  const beside = place === null;
   const done = ev.mark === "done";
   const dim = ev.state === "cancelled" || (!done && (ev.state === "past" || ev.state === "recorded"));
   const titleRef = useRef<HTMLAnchorElement>(null);
   // As on a step: Chrome draws the «…» of a right-aligned clamped line outside its box.
-  const clamped = useClamped(titleRef, !right, ev.title);
+  const clamped = useClamped(titleRef, sides.phone > 0 || sides.wide < 0, ev.title);
   return (
     <div
       data-snake-row=""
       data-course-event=""
-      className="relative flex flex-col justify-center py-2"
-      style={{ minHeight: place === null ? SNAKE.eventPitch : SNAKE.requiredPitch, ...snakePlace(side) }}
+      className="relative flex min-h-(--snake-row-phone) flex-col justify-center py-2.5 lg:min-h-(--snake-row-wide) lg:py-2"
+      style={{
+        "--snake-row-phone": `${beside ? SNAKE.roundPitch : SNAKE.pitch}px`,
+        "--snake-row-wide": `${beside ? SNAKE.eventPitch : SNAKE.requiredPitch}px`,
+        ...snakePlace(sides),
+      }}
     >
+      <PhoneLine row={line} />
       <div
         className={cn("absolute", SNAKE_NODE_AT)}
         style={{ top: `calc(50% - ${S / 2}px)` }}
@@ -140,9 +150,11 @@ export function PathEvent({
         </Link>
       </div>
       <div
-        className={cn("flex min-w-0 flex-col gap-1", snakeLabelAt(right))}
+        className={cn("flex min-w-0 flex-col gap-1", snakeLabelAt(sides))}
       >
-        <span className="text-xs font-bold tabular-nums text-muted-foreground">{ev.kicker}</span>
+        <span className="text-xs font-bold tabular-nums text-muted-foreground">
+          <KickerParts parts={ev.kickerParts} />
+        </span>
         <div
           className={cn("min-w-0 text-body-compact leading-snug wrap-anywhere hyphens-auto", clamped && "text-left")}
           style={{ letterSpacing: "var(--font-letter-spacing-title)" }}
@@ -154,7 +166,7 @@ export function PathEvent({
           </Link>
         </div>
         {ev.mark || ev.state === "live" || ev.state === "cancelled" || ev.state === "recorded" ? (
-          <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", !right && "lg:justify-end")}>
+          <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", sides.phone > 0 && "justify-end", sides.wide > 0 ? "lg:justify-start" : "lg:justify-end")}>
             {ev.state === "live" ? <Badge variant="live">{C.event.live}</Badge> : null}
             {ev.state === "cancelled" ? (
               <span className="bg-foreground px-2 py-1 text-eyebrow font-extrabold uppercase tracking-micro text-background">

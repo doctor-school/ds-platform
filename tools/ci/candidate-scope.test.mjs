@@ -330,6 +330,8 @@ describe("candidate scope — the allowlist", () => {
     !/^packages\/e2e\/.*\.test\.ts$/.test(f);
   /** A path in a text that names a document and reads nothing. */
   const MENTIONS = [
+    // The two files that hold the lists.
+    [/^tools\/ci\/(?:candidate-scope|affected-areas)\.mjs$/, /./],
     // The text of an Issue, the reason of a skipped test, a constant, a string.
     [/^tools\/staging\/unstable-issues\.mjs$/, /-contour-en\.md$/],
     [/^tools\/staging\/live-tiers\.mjs$/, /^DEBT\.md$/],

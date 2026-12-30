@@ -242,6 +242,7 @@ export const HARMLESS = [
   {
     why: "scripts of the other workflows, of `caddyfile-validate` or run by hand",
     paths: [
+      "tools/ci/candidate-scope.mjs",
       "tools/ci/drive-edge-log-masking.mjs",
       "tools/ci/drive-release-switch.mjs",
       "tools/ci/pnpm-audit.mjs",

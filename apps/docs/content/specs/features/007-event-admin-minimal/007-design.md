@@ -474,8 +474,8 @@ stateDiagram-v2
   creating --> finishing: room closed or event cancelled
   ready --> finishing: room closed or event cancelled
   failed --> finishing: the same, and the outcome is unknown
-  failed --> finished: the same, and nothing was created
-  finishing --> finished: Kinescope confirmed the finish, or nothing found for 24 hours
+  finishing --> finished: Kinescope confirmed the finish
+  finishing --> failed: nothing found for 24 hours
   finished --> [*]
 ```
 
@@ -488,7 +488,7 @@ sequenceDiagram
   participant K as Kinescope
   O->>A: POST /v1/admin/events/:id/kinescope-broadcast (If-Match)
   A->>A: roles, state, environment, then insert the record (creating) and COMMIT
-  A->>K: apply the strict DRM callback of the live project
+  A->>K: first creation in this process: apply the strict DRM callback of the live project
   Note over A,K: not confirmed: failed, nothing is created
   A->>A: outcome_unknown := true, COMMIT
   A->>K: create event in the live project, title «… [creation id]»
@@ -542,7 +542,7 @@ sequenceDiagram
 - On a `live` event the save and «Показывать в комнате» enter the inline confirm of EARS-16, with the text «Все, кто сейчас в комнате, увидят новый плеер. Картинка прервётся на несколько секунд.» and «Сменить стрим» / «Отмена».
 - `StreamFacts`, the read-only card of the closed states, names the provider and never the key.
 
-**After the close and the cancellation (EARS-33).** The step hangs on `endOfEvent` and on the cancellation, not on `CloseRoom` alone, because the generic transition route also performs `live → ended`. In the same transaction the record becomes `finishing`; a `failed` one with a known outcome becomes `finished`, since nothing was created. A `finishing` record with no Kinescope id is only looked up, never sent again: an event found is finished, and after 24 hours without one the record is `finished`. The call to Kinescope goes out after the commit, off the response path, and the sweep repeats it. So a silent Kinescope never holds the director.
+**After the close and the cancellation (EARS-33).** The step hangs on `endOfEvent` and on the cancellation, not on `CloseRoom` alone, because the generic transition route also performs `live → ended`. In the same transaction the record becomes `finishing`; a `failed` one with a known outcome stays as it is, since nothing was created. A `finishing` record with no Kinescope id is only looked up, never sent again: an event found is finished, and after 24 hours without one the record ends as `failed`. The call to Kinescope goes out after the commit, off the response path, and the sweep repeats it. So a silent Kinescope never holds the director.
 
 **Environments (EARS-34).**
 
@@ -551,15 +551,15 @@ sequenceDiagram
 | `KINESCOPE_LIVE_PROJECT_ID` | This environment's live project, created with `catalog_type: "live"`. Unset: Kinescope is not offered for events. A video project cannot serve here |
 
 - Everything else is the configuration of 024 §10.5: the token, the callback URL and its credentials, the signing key. The lifetime of a broadcast token is its own setting (006 design).
-- At boot an environment with a callback URL sends `PUT /v1/drm/auth/{KINESCOPE_LIVE_PROJECT_ID}` beside the one for its video project, with the same URL and credentials. The two calls do not depend on each other: a failure of one does not skip the other. Boot only logs a failure, so the creation does not rely on it and applies the callback again itself (the `PUT` is idempotent).
-- The stage slots share one live project, as they share the video project. Each slot works only on the records of its own database, so slots do not touch each other's events. The callback is the one of the main slot; it needs no change, because the check reads nothing but the request.
+- At boot an environment with a callback URL sends `PUT /v1/drm/auth/{KINESCOPE_LIVE_PROJECT_ID}` beside the one for its video project, with the same URL and credentials. The two calls do not depend on each other: a failure of one does not skip the other. Boot only logs a failure, so the creation does not rely on it: before the first creation in a process, the API applies the callback again itself (the `PUT` is idempotent) and remembers a confirmed one until the process ends.
+- The stage slots share one live project, as they share the video project. Each slot works only on the records of its own database, so slots do not touch each other's events. The callback is the one of the main slot; for a broadcast it reads the database of the main slot (006 design), so a broadcast plays under DRM on the main slot only.
 - **No `live.*` webhook.** They are unsigned, and no requirement needs them: the room learns about the picture from the player, and the platform learns the outcome of its own calls from the answers and the sweep.
 
 **What is still open.**
 
 | Open                                                                                                                               | The step that closes it                                                                                                                                                         |
 | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| DRM on a live broadcast                                                                                                            | The first implementation step, on a staging slot (006 design)                                                                                                                   |
+| DRM on a live broadcast                                                                                                            | The first implementation step, on the stage main slot (006 design)                                                                                                              |
 | The exact calls that list, finish and delete a Kinescope event; that a finished recurring event refuses its key; the longest title | The same step, before the client is written. If a recurring event cannot be finished so that its key stops working, EARS-33 comes back to the spec, not to a workaround in code |
 | The reconnect window                                                                                                               | Kinescope's default at first; set explicitly after the trial broadcast if the default does not suit the studio                                                                  |
 | The studio's encoder sends RTMP or RTMPS                                                                                           | The trial broadcast from the studio: a computer, a phone and a slow connection, before the first real broadcast                                                                 |

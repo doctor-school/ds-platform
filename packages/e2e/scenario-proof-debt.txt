@@ -171,6 +171,7 @@
 006 | A still-visible foreground tab keeps beating when the person physically walks away
 006 | A stream changed during the broadcast reaches everyone in the room | #4987
 006 | A structurally silent cdnvideo stream is never graded and the room shows nothing of its own
+006 | A valid token stops working when the broadcast is no longer on | #4987
 006 | A viewer sees no participant count while the event's setting is off
 006 | A viewer sees the live count while the event's setting is on
 006 | A vk embed is parent-observable through its js_api handshake
@@ -227,6 +228,7 @@
 007 | A copy that fails the create validation writes nothing | #4412
 007 | A created broadcast becomes the stream before the event is on air | #4987
 007 | A creation found after the event was cancelled does not become its stream | #4987
+007 | A creation never found after the close ends as failed | #4987
 007 | A creation without an answer is looked up before it is repeated | #4987
 007 | A draft cancelled before it was announced stays non-public and sends no letter | #4412
 007 | A form opened before the broadcast does not change a live room | #4987

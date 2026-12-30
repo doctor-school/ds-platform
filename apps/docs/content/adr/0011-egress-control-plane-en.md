@@ -230,7 +230,7 @@ See **ADR-0009 §2.7 + design spec §8** for PD lifecycle. Common principles:
 
 - **What goes out in addition:** the id of the live project, the id of the video project that takes the recording, the title of the event with the creation id, the ids of Kinescope events. **No PD**, no doctor data: a viewer is known to Kinescope only by the opaque token of ADR-0017 §5.
 - **What comes in and is a secret:** the stream key. The client redacts it, with the server address, from every log line, error and trace, as it does the API token; nothing stores it (007 EARS-31).
-- **Ingress.** `drm-auth` receives `type: live` with the id of a Kinescope event and decides by the same rule. No route is added, and no `live.*` webhook is registered.
+- **Ingress.** `drm-auth` receives `type: live` with the id of a Kinescope event and decides by the same rule plus one read of its own database: the event must be `live` with this stream (006 EARS-21). No route is added, and no `live.*` webhook is registered.
 - **The video itself** goes from the studio to Kinescope and from Kinescope to the viewer. It never passes through the platform, so it is not traffic of this channel.
 
 **Consequences.** The audit line of the channel names the creation id where a lesson names the handoff id. Kill switch (§2.4): without `KINESCOPE_LIVE_PROJECT_ID` no live operation is called, and lesson video goes on.

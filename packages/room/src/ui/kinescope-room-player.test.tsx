@@ -377,13 +377,27 @@ describe("006 EARS-24 the end of a stream is read from its playlist", () => {
       await new Promise<void>((done) => (answer = done));
       return kinescope.cdn.answer(String(url))!;
     });
-    await say("Pause");
+    // The stream is over, and the viewer plays its tail before the answer comes.
+    await finish();
     await say("Playing");
     await act(async () => {
       answer();
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(plate()).toBeNull();
+  });
+
+  it("006 EARS-24: the ended playlist of an earlier player says nothing of one that named no address", async () => {
+    await watching();
+    await finish();
+    await pass(INTERVAL);
+    await say("Loaded", { ...LIVE, masterSource: undefined });
+    await say("Playing");
+    const reads = kinescope.cdn.reads.length;
+    await say("Pause");
+    await pass(INTERVAL);
+    expect(plate()).toBeNull();
+    expect(kinescope.cdn.reads).toHaveLength(reads);
   });
 });
 

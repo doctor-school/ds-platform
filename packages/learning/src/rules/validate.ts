@@ -16,6 +16,7 @@ import {
 } from "../catalog/element-types.js";
 import type { LearningItemKind } from "../evaluator/context.js";
 import type { LearningLessonModel } from "../model.js";
+import { settingAllowedAt } from "./levels.js";
 import type { LearningLayers } from "./resolver.js";
 
 // 024 EARS-2, EARS-3, EARS-4, EARS-6 — write-time validation. A refused rule or
@@ -142,23 +143,6 @@ export function validateRuleTree(
   return issues;
 }
 
-/** Which layers may hold a key (024-design §3 «Levels»). */
-const KEY_LEVELS: Partial<
-  Record<LearningSettingKey, readonly LearningScopeKind[]>
-> = {
-  "course.deliveryMode": ["platform", "school", "course"],
-  "course.moduleSize": ["platform", "school", "course"],
-  "course.closingClub": ["platform", "school", "course"],
-  "course.clubInCompletion": ["platform", "school", "course"],
-  // 024 EARS-3 — the platform holds only the seed; staff set it per course and module.
-  "club.onlinePresenceShare": ["platform", "course", "module"],
-  order: ["platform", "school", "course", "module"],
-  // 023 EARS-2 — the platform holds only the seed; staff set it per course and module.
-  "module.reward": ["platform", "course", "module"],
-  // 023 EARS-16 — a school's own rule: nothing inside a school resolves it.
-  "school.mentoringEligibility": ["platform", "school"],
-};
-
 export type LearningValuesValidation =
   | { ok: true; values: LearningSettingValues }
   | { ok: false; issues: LearningFieldIssue[] };
@@ -183,8 +167,7 @@ export function validateSettingValues(
       continue;
     }
     const k = key as LearningSettingKey;
-    const levels = KEY_LEVELS[k];
-    if (levels && !levels.includes(level)) {
+    if (!settingAllowedAt(k, level)) {
       issues.push({
         path: `values.${key}`,
         message: `not a setting of the ${level} level`,

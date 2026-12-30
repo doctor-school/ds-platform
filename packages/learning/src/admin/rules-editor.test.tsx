@@ -118,6 +118,49 @@ describe("RulesEditorScreen", () => {
     );
   });
 
+  it.each([
+    ["lesson", "order", "Порядок шагов"],
+    ["step", "order", "Порядок шагов"],
+    ["school", "module.reward", "Награда за модуль"],
+    ["module", "course.clubInCompletion", "Клуб входит в прохождение"],
+  ] as const)(
+    "EARS-29: on a %s page «%s», which that scope may not hold, shows its value and source with no way to change it",
+    async (scopeKind, key, label) => {
+      const value = key === "order" ? "strict" : key === "module.reward" ? "points" : false;
+      mount(
+        fakeTransport({
+          rules: async () =>
+            moduleRules({
+              scopeKind,
+              values: {},
+              effective: [
+                { key, value, level: "platform", preset: null },
+                { key: "test.threshold", value: 80, level: "platform", preset: null },
+              ],
+            }),
+        }),
+        { scopeKind },
+      );
+      const setting = await row(key);
+      expect(setting).toHaveTextContent(label);
+      expect(setting).toHaveTextContent("Унаследовано от: платформа");
+      expect(within(setting).queryByRole("button")).toBeNull();
+      // What the scope may hold is changed as before.
+      expect(
+        within(await row("test.threshold")).getByRole("button", { name: "Изменить: Порог теста" }),
+      ).toBeEnabled();
+    },
+  );
+
+  it("EARS-29: on a course and a module page the order is still changed", async () => {
+    for (const scopeKind of ["course", "module"] as const) {
+      const t = fakeTransport({ rules: async () => moduleRules({ scopeKind, values: {} }) });
+      const { unmount } = render(<RulesEditorScreen scopeKind={scopeKind} scopeId={AID.module} transport={t} staffRoles={EDITOR} />);
+      expect(within(await row("order")).getByRole("button", { name: "Изменить: Порядок шагов" })).toBeEnabled();
+      unmount();
+    }
+  });
+
   it("EARS-29: the completion-rule builder writes «N из M» over catalog conditions", async () => {
     const t = mount(fakeTransport({ rules: async () => moduleRules() }));
     const lessonRule = await row("completion.lesson");

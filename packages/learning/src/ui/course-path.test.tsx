@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoursePath } from "./course-path";
 import { NodeSummary, summaryAction } from "./node-summary";
 import { buildPathView, sectionCurves, snakeGeometry } from "./path-view";
+import { LEARNING_COPY_RU as R } from "../copy/learning-copy-ru";
 import { CONFIG, ID, coursePath, lessonRead, multiModulePath, stubFetch, stubMatchMedia } from "./__tests__/fixtures";
 import type { LearningCoursePath } from "@ds/schemas";
 
@@ -375,5 +376,106 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
     expect(kickers({ questionCount: 3, threshold: 100 })[1]).toBe("Тест · 3 вопроса · порог 100\u00a0%");
     expect(kickers({ questionCount: 21, threshold: 80 })[1]).toBe("Тест · 21 вопрос · порог 80\u00a0%");
     expect(kickers({ questionCount: 12, threshold: 80 })[1]).toBe("Тест · 12 вопросов · порог 80\u00a0%");
+  });
+
+  it("EARS-14: an exit test the rules do not require still names its pass mark — its step is done at it; an entry test that does not count names none", () => {
+    const kicker = (kind: "exit" | "entry") => {
+      const path = coursePath();
+      path.modules[0]!.lessons[2]!.steps[0]!.test = { kind, counts: false, questionCount: 10, threshold: 80 };
+      return buildPathView(path).sections[0]!.nodes.find((n) => n.id === ID.s4)!.kicker;
+    };
+    expect(kicker("exit")).toBe("Тест · 10 вопросов · порог 80\u00a0%");
+    expect(kicker("entry")).toMatch(/10 вопросов$/);
+  });
+});
+
+describe("024 EARS-14 — one sentence says what opens when", () => {
+  beforeEach(() => {
+    stubMatchMedia(false);
+    stubFetch({});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const REST = "Курс засчитывается, когда пройдены все уроки. Сертификат выдаётся за весь курс.";
+  const show = (summary: string) => {
+    const base = coursePath();
+    render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath({ course: { ...base.course, rulesSummary: summary } })} />);
+    return document.querySelector("#path")!.textContent!;
+  };
+  const IN_ORDER = /по порядку/;
+
+  it("EARS-14: a course that opens in order keeps «Уроки открываются по порядку.»", () => {
+    expect(show(`${R.unlockSentence.afterPrevious}. ${REST}`)).toMatch(IN_ORDER);
+  });
+
+  it("EARS-14: a course whose lessons all open at once says so on the path as in its header, and nowhere speaks of an order (#4479)", () => {
+    expect(show(`${R.unlockSentence.immediate}. ${R.unlockSentence.testOut}. ${REST}`)).toMatch(/^Путь курсаВсе уроки открыты сразу\.(?! Урок)/);
+    expect(document.body).not.toHaveTextContent(IN_ORDER);
+  });
+
+  it("EARS-14: a date or a condition stands on the path in the header's words", () => {
+    expect(show(`${R.unlockSentence.fromDate("1 декабря 2026")}. ${REST}`)).toContain("Уроки открываются с 1 декабря 2026.");
+    expect(document.body).not.toHaveTextContent(IN_ORDER);
+  });
+
+  it("EARS-14: WHILE the read has failed nothing is said of the rules nobody has read", () => {
+    render(<CoursePath courseSlug="kardio" config={CONFIG} initial={null} />);
+    expect(document.body).not.toHaveTextContent(IN_ORDER);
+  });
+});
+
+describe("024 EARS-17 — the document and the club say what they are (#4954)", () => {
+  beforeEach(() => {
+    stubMatchMedia(true);
+    stubFetch({});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const NEEDS = "Курс засчитывается, когда пройдены все уроки. Сертификат выдаётся за весь курс.";
+  const sheetOf = (name: RegExp, path: LearningCoursePath) => {
+    render(<CoursePath courseSlug="kardio" config={CONFIG} initial={path} />);
+    fireEvent.click(node(name));
+    return within(screen.getByRole("dialog"));
+  };
+  const withSummary = (rulesSummary: string, over: Partial<LearningCoursePath> = {}) =>
+    coursePath({ course: { ...coursePath().course, rulesSummary }, ...over });
+
+  it.each([["a doctor", true], ["a guest", false]])(
+    "EARS-17: %s taps the unavailable document — the Sheet says what the course needs, in the header's sentences",
+    (_who, signedIn) => {
+      const sheet = sheetOf(/^Документ\. Документ по итогам$/, coursePath({ signedIn }));
+      expect(sheet.getByText(NEEDS)).toBeInTheDocument();
+    },
+  );
+
+  it("EARS-17, EARS-62: with a required event ahead the sentence names it", () => {
+    const needs = "Курс засчитывается, когда пройдены все уроки и вы участвовали в обязательном событии. Сертификат выдаётся за весь курс.";
+    const sheet = sheetOf(/^Документ\. /, withSummary(`Следующий урок открывается, когда пройден предыдущий. ${needs}`));
+    expect(sheet.getByText(needs)).toBeInTheDocument();
+  });
+
+  it("EARS-64: WHILE only a required event is left the Sheet repeats the document block", () => {
+    const sheet = sheetOf(/^Документ\. /, coursePath({ requiredEventsLeft: 1, current: null }));
+    expect(
+      sheet.getByText("Все уроки пройдены. Курс завершится после участия в обязательном событии — тогда документ станет доступен."),
+    ).toBeInTheDocument();
+  });
+
+  it("EARS-17: no node opens a Sheet with a title only, in any state of the club and the document", () => {
+    const states = [{ status: "locked", reason: { kind: "previous" } }, { status: "open" }, { status: "done" }] as const;
+    for (const state of states)
+      for (const signedIn of [true, false]) {
+        const base = coursePath();
+        const path = coursePath({ signedIn, document: { state }, modules: [{ ...base.modules[0]!, club: { state } }] });
+        const { unmount } = render(<CoursePath courseSlug="kardio" config={CONFIG} initial={path} />);
+        const nodes = document.querySelectorAll<HTMLElement>('button[id^="node-"]');
+        expect(nodes.length).toBe(6);
+        for (const n of nodes) {
+          fireEvent.click(n);
+          expect(within(screen.getByRole("dialog")).getByTestId("node-summary"), n.id).not.toBeEmptyDOMElement();
+          fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        }
+        unmount();
+      }
   });
 });

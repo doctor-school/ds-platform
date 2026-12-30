@@ -8,6 +8,7 @@ import {
   LEARNING_PLATFORM_SEED,
   LearningLayers,
   publishRequirements,
+  testCounts,
   type LearningCourseModel,
   type LearningFactModel,
   type LearningSettingValues,
@@ -139,6 +140,17 @@ describe("024 entry test", () => {
     const { evaluation } = run([], { unlock: { kind: "immediate" } });
     expect(evaluation.states.get(S_VIDEO)?.status).toBe("open");
     expect(evaluation.states.get(S_EXIT)?.status).toBe("open");
+  });
+
+  it("EARS-6, EARS-8: a test counts toward the lesson by the rules resolved now — the exit test WHILE it is required, the entry test WHILE it is required and counts", () => {
+    const counts = (values: Partial<LearningSettingValues>) => {
+      const { evaluator } = run([], values);
+      return [S_ENTRY, S_EXIT].map((s) => testCounts(evaluator.index.steps.get(s)!.step, evaluator));
+    };
+    expect(counts({})).toEqual([false, true]);
+    expect(counts({ "test.exitRequired": false })).toEqual([false, false]);
+    expect(counts({ "test.entryRequired": true })).toEqual([false, true]);
+    expect(counts({ "test.exitRequired": false, "test.entryRequired": true, "test.entryCounts": true })).toEqual([true, false]);
   });
 
   it("EARS-6: `test-passed { test: entry }` counts only WHILE the entry test is required and counts toward completion", () => {

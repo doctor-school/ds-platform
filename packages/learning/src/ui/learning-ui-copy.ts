@@ -1,4 +1,5 @@
 import type {
+  LearningCoursePath,
   LearningElementType,
   LearningLockReason,
   LearningPathStep,
@@ -6,6 +7,7 @@ import type {
   LearningStatusReason,
 } from "@ds/schemas";
 
+import { LEARNING_COPY_RU, splitRulesSummary } from "../copy/learning-copy-ru";
 import { reviewAuthorLine } from "../copy/review-author";
 
 // 024 EARS-14…18, EARS-26 — the RU copy of the doctor's course path and step
@@ -180,10 +182,10 @@ export function fileSizeText(bytes: number): string {
 }
 
 /** «10 вопросов · порог 80 %» — a test's meta as the canvas writes it. */
-export const testMetaParts = (questions: number, threshold: number, counts = true): string[] => [
+export const testMetaParts = (questions: number, threshold: number, passMark = true): string[] => [
   `${questions} ${plural(questions, "вопрос", "вопроса", "вопросов")}`,
   // EARS-19 — an entry test that does not count names no pass mark.
-  ...(counts ? [`порог ${threshold}\u00a0%`] : []),
+  ...(passMark ? [`порог ${threshold}\u00a0%`] : []),
 ];
 
 /**
@@ -201,7 +203,7 @@ export function stepMetaParts(
       return ["видео", durationText(step.durationMin)];
     case "test":
       return step.test
-        ? testMetaParts(step.test.questionCount, step.test.threshold, step.test.counts)
+        ? testMetaParts(step.test.questionCount, step.test.threshold, step.test.counts || step.test.kind === "exit")
         : [durationText(step.durationMin)];
     case "download":
       return step.file
@@ -242,6 +244,26 @@ export function lockReasonText(reason: LearningLockReason): string {
     case "entry-test":
       return "Шаг откроется после входного теста";
   }
+}
+
+/**
+ * EARS-14 — what opens when, under «Путь курса»: the path's own words for the
+ * order, else the sentence of the course header, so the two never disagree.
+ */
+export function openingText(rulesSummary: string): string | null {
+  const { opens } = splitRulesSummary(rulesSummary);
+  return opens === `${LEARNING_COPY_RU.unlockSentence.afterPrevious}.` ? LEARNING_UI_COPY.sequential : opens || null;
+}
+
+/**
+ * EARS-17 — what the course document waits for: the block of EARS-64 WHILE only
+ * required events are left, else the course's own sentences from the header,
+ * which name the required events WHILE there are any.
+ */
+export function documentSentence(path: Pick<LearningCoursePath, "course" | "requiredEventsLeft">): string {
+  return path.requiredEventsLeft
+    ? LEARNING_UI_COPY.event.left(path.requiredEventsLeft, true)
+    : splitRulesSummary(path.course.rulesSummary).needs || `${LEARNING_COPY_RU.certificateSentence}.`;
 }
 
 // ── 024 EARS-24 — why a lesson's status changed under the doctor ────────────
@@ -395,7 +417,13 @@ export const LEARNING_UI_COPY = {
     // EARS-20 — its steps stay closed; only its test is open.
     "test-out-reachable": "Закрыт",
   },
-  club: { kicker: "Клуб модуля", title: "Живой эфир", outline: "Клуб модуля · живой эфир" },
+  club: {
+    kicker: "Клуб модуля",
+    title: "Живой эфир",
+    outline: "Клуб модуля · живой эфир",
+    /** Canvas `sum.isClub`. */
+    summary: "Клуб закрывает модуль: живой эфир с разбором клинических случаев.",
+  },
   document: {
     kicker: "Документ",
     title: "Документ по итогам",

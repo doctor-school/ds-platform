@@ -30,7 +30,7 @@ import {
 } from "./host-config";
 import { CourseHeader } from "./course-header";
 import { NodeSummary, summaryAction, type TestOutLinks } from "./node-summary";
-import { LEARNING_UI_COPY as C, TEST_OUT_COPY as T } from "./learning-ui-copy";
+import { LEARNING_UI_COPY as C, TEST_OUT_COPY as T, openingText } from "./learning-ui-copy";
 import { PathEvent } from "./path-event";
 import {
   type NodeTone,
@@ -38,12 +38,16 @@ import {
   type PathNode,
   type PathView,
   SNAKE,
+  SNAKE_EDGE,
+  SNAKE_NODE_AT,
   buildPathView,
   keepTokensWhole,
   lessonInView,
   sectionCurves,
   sideOf,
   snakeGeometry,
+  snakeLabelAt,
+  snakePlace,
 } from "./path-view";
 import { StepIcon } from "./step-icon";
 import { useClamped } from "./use-clamped";
@@ -206,7 +210,11 @@ function useOutlineFollow(aside: React.RefObject<HTMLElement | null>, openModule
   }, [aside, openModule, request]);
 }
 
-/** The canvas switches the path to its narrow axis below the desktop grid. */
+/**
+ * Whether the viewport is below the desktop grid. Behaviour only — the Sheet a
+ * tap opens, the scroll-spy and the outline of a desktop: CSS alone picks the
+ * layout (EARS-25), because the server cannot know the width.
+ */
 function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
@@ -265,6 +273,7 @@ export function CoursePath({
 
   const view = useMemo(() => (path ? buildPathView(path) : null), [path]);
   const documentRow = view?.documentRow ?? null;
+  const opening = path ? openingText(path.course.rulesSummary) : null;
   const href = (id: string) => stepHref(config, courseSlug, id);
   const nodes = view ? view.sections.flatMap((sec) => sec.nodes) : [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -412,15 +421,15 @@ export function CoursePath({
 
       <section id="path" className="px-gutter pt-section">
         <div className="mx-auto max-w-content">
-          <div className="mb-3 flex items-baseline gap-4">
+          <div className={cn("flex items-baseline gap-4", opening ? "mb-3" : "mb-8")}>
             <h2 className="m-0 whitespace-nowrap text-2xl font-extrabold leading-display tracking-tight">
               {C.pathHeading}
             </h2>
             <span aria-hidden="true" className="flex-1 border-t-2 border-border" />
           </div>
-          <p className="mb-8 mt-0 text-sm font-semibold leading-prose text-muted-foreground">
-            {C.sequential}
-          </p>
+          {opening ? (
+            <p className="mb-8 mt-0 text-sm font-semibold leading-prose text-muted-foreground">{opening}</p>
+          ) : null}
 
           {state === "loading" ? (
             <div aria-busy="true" aria-label={C.loadingPath} className="flex flex-col gap-6">
@@ -428,8 +437,8 @@ export function CoursePath({
                 <Skeleton className="h-full w-full" />
               </div>
               {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div key={i} className={cn("flex", !narrow && i % 2 === 1 ? "justify-end" : "justify-start")}>
-                  <div className={cn("h-18", narrow ? "w-full" : "w-5/12")}>
+                <div key={i} className={cn("flex justify-start", i % 2 === 1 && "lg:justify-end")}>
+                  <div className="h-18 w-full lg:w-5/12">
                     <Skeleton className="h-full w-full" />
                   </div>
                 </div>
@@ -446,11 +455,8 @@ export function CoursePath({
             <EmptyState variant="no-records" title={C.emptyPath.title} description={C.emptyPath.description} />
           ) : view ? (
             <div
-              // Server HTML does not know the width yet: the desktop grid and the
-              // outline column apply from the desktop breakpoint by CSS, so a phone
-              // never scrolls sideways before the narrow switch hydrates.
-              className={narrow ? "block" : "block items-start gap-10 lg:grid"}
-              style={narrow ? undefined : { gridTemplateColumns: "minmax(0, 1fr) 22.5rem" }}
+              className="block items-start gap-10 lg:grid"
+              style={{ gridTemplateColumns: "minmax(0, 1fr) 22.5rem" }}
             >
               <div className="relative mx-auto flex w-full max-w-160 flex-col">
                 {view.sections.map((sec, si) => {
@@ -474,12 +480,11 @@ export function CoursePath({
                         ) : null}
                       </div>
                       )}
-                      <SnakeTrack nodes={sec.nodes} prev={prev} next={next} narrow={narrow}>
+                      <SnakeTrack nodes={sec.nodes} prev={prev} next={next}>
                         {sec.nodes.map((n) => (
                           <Fragment key={n.id}>
                             <SnakeNode
                               node={n}
-                              narrow={narrow}
                               selected={selected?.id === n.id}
                               flash={flash && selected?.id === n.id}
                               now={now}
@@ -491,7 +496,6 @@ export function CoursePath({
                                 event={event}
                                 place={place}
                                 signedIn={path?.signedIn ?? false}
-                                narrow={narrow}
                                 config={config}
                                 viewerZone={viewerZone}
                                 registeredSlugs={registeredSlugs}
@@ -505,6 +509,8 @@ export function CoursePath({
                 })}
               </div>
 
+              {/* Hidden on a phone by CSS from the first paint; dropped there once the width is known,
+                  so its summary reads no lesson nobody sees. */}
               {narrow ? null : (
                 <aside
                   ref={asideRef}
@@ -758,33 +764,41 @@ function SnakeTrack({
   nodes,
   prev,
   next,
-  narrow,
   children,
 }: {
   nodes: PathNode[];
   prev: PathNode["line"] | null;
   next: PathNode["line"] | null;
-  narrow: boolean;
   children: React.ReactNode;
 }) {
-  const g = snakeGeometry(narrow);
   const track = useRef<HTMLDivElement>(null);
   const heights = useRowHeights(track, nodes);
-  const curves = sectionCurves(nodes, g, prev, next, heights);
-  return (
-    <div ref={track} className="relative">
+  const line = (phone: boolean) => {
+    const g = snakeGeometry(phone);
+    const curves = sectionCurves(nodes, g, prev, next, heights);
+    return (
       <svg
         aria-hidden="true"
         width={g.width}
         height={curves.height}
-        className="pointer-events-none absolute top-0 overflow-visible"
-        style={{ left: narrow ? 0 : `calc(50% - ${g.width / 2}px)` }}
+        className={cn(
+          "pointer-events-none absolute top-0 overflow-visible",
+          phone ? "left-0 lg:hidden" : "hidden lg:block",
+        )}
+        style={phone ? undefined : { left: `calc(50% - ${g.width / 2}px)` }}
       >
         <path d={curves.locked} fill="none" strokeWidth={4} strokeLinecap="square" strokeDasharray="8 8" className="stroke-muted-2" />
         <path d={curves.open} fill="none" strokeWidth={4} strokeLinecap="square" strokeDasharray="8 8" className="stroke-primary-action" />
         <path d={curves.done} fill="none" strokeWidth={4} strokeLinecap="square" className="stroke-primary-action" />
         <path d={curves.branch} fill="none" strokeWidth={2} strokeLinecap="square" className="stroke-border" />
       </svg>
+    );
+  };
+  return (
+    <div ref={track} className="relative">
+      {/* The line alone is drawn for both axes, CSS showing one: a path has no responsive geometry. */}
+      {line(true)}
+      {line(false)}
       {children}
     </div>
   );
@@ -820,14 +834,12 @@ function useRowHeights(track: React.RefObject<HTMLElement | null>, key: unknown)
 
 function SnakeNode({
   node,
-  narrow,
   selected,
   flash,
   now,
   onSelect,
 }: {
   node: PathNode;
-  narrow: boolean;
   selected: boolean;
   /** «Продолжить» just jumped here: the ring stands off further (canvas `flash`). */
   flash: boolean;
@@ -836,11 +848,10 @@ function SnakeNode({
   onSelect: () => void;
 }) {
   const paused = usePause(node.testOut?.nextAt, now);
-  const g = snakeGeometry(narrow);
   const S = SNAKE.side;
-  const off = sideOf(node.place) * g.offset;
-  const right = narrow || off > 0;
-  const edge = S / 2 + 16;
+  const side = sideOf(node.place);
+  /** Right of the line on a desktop; on a phone every label is. */
+  const right = side > 0;
   const titleRef = useRef<HTMLSpanElement>(null);
   const clamped = useClamped(titleRef, !right, node.title);
   const box = cn(
@@ -856,17 +867,21 @@ function SnakeNode({
     top: `calc(50% - ${S / 2}px)`,
     width: S,
     height: S,
-    left: narrow ? g.axis + off - S / 2 : `calc(50% + ${off - S / 2}px)`,
   };
   const glyph = node.kind === "step" && node.stepType ? node.stepType : node.kind === "club" ? "club" : "doc";
   return (
     // The row is one pitch and grows with its label (`py-2` keeps a taller
     // label off its neighbours); the node and the lesson chip stay centred.
-    <div data-snake-row="" className="relative flex flex-col justify-center py-2" style={{ minHeight: SNAKE.pitch }}>
-      {!narrow && node.firstOfLesson && node.lessonNumber ? (
+    <div
+      data-snake-row=""
+      className="relative flex flex-col justify-center py-2"
+      style={{ minHeight: SNAKE.pitch, ...snakePlace(side) }}
+    >
+      {/* The chip across the line is the desktop's; on a phone the kicker names the lesson. */}
+      {node.firstOfLesson && node.lessonNumber ? (
         <div
-          className="absolute inset-y-0 flex items-center"
-          style={right ? { right: `calc(50% + ${-off + edge + 8}px)` } : { left: `calc(50% + ${off + edge + 8}px)` }}
+          className="absolute inset-y-0 hidden items-center lg:flex"
+          style={{ [right ? "right" : "left"]: `calc(50% + ${SNAKE_EDGE + 8 - snakeGeometry(false).offset}px)` }}
         >
           <span className="border-2 border-border bg-background px-3 py-1 text-eyebrow font-extrabold uppercase tracking-eyebrow">
             {C.lessonLabel(node.lessonNumber)}
@@ -882,7 +897,7 @@ function SnakeNode({
         aria-label={node.label}
         aria-pressed={selected}
         onClick={onSelect}
-        className="absolute"
+        className={cn("absolute", SNAKE_NODE_AT)}
         style={boxStyle}
       >
         <span className={box}>
@@ -890,14 +905,7 @@ function SnakeNode({
         </span>
       </button>
       <div
-        className={cn("flex min-w-0 flex-col gap-1", right ? "items-start text-left" : "items-end text-right")}
-        style={
-          narrow
-            ? { marginLeft: g.axis + g.offset + edge }
-            : right
-              ? { marginLeft: `calc(50% + ${off + edge}px)` }
-              : { marginRight: `calc(50% + ${-off + edge}px)` }
-        }
+        className={cn("flex min-w-0 flex-col gap-1", snakeLabelAt(right))}
       >
         {/* The label column is narrow (canvas geometry): the kicker breaks only
             after «·», a short hyphenated token never splits, and the title
@@ -907,10 +915,13 @@ function SnakeNode({
             so a left-side title that is actually clamped (measured) is
             left-aligned and its «…» lands inside the box. */}
         <span className="shrink-0 text-xs font-bold tabular-nums text-faint">
-          {(narrow && node.firstOfLesson && node.lessonNumber
-            ? [C.lessonLabel(node.lessonNumber), ...node.kickerParts]
-            : node.kickerParts
-          ).map((part, i) => (
+          {node.firstOfLesson && node.lessonNumber ? (
+            <span className="lg:hidden">
+              <span className="whitespace-nowrap">{C.lessonLabel(node.lessonNumber)}</span>
+              {" · "}
+            </span>
+          ) : null}
+          {node.kickerParts.map((part, i) => (
             <Fragment key={i}>
               {i > 0 ? " · " : null}
               <span className="whitespace-nowrap">{part}</span>
@@ -953,7 +964,7 @@ function SnakeNode({
         ) : node.testOut ? (
           <span className="shrink-0 text-xs">
             <Link asChild variant="inline" weight="strong">
-              <button type="button" onClick={onSelect} className={right ? "text-left" : "text-right"}>
+              <button type="button" onClick={onSelect} className={right ? "text-left" : "text-left lg:text-right"}>
                 {T.nodeLink}
               </button>
             </Link>

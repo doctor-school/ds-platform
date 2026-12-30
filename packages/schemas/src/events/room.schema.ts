@@ -51,6 +51,26 @@ export const RoomChatCredentialSchema = z.object({
 export type RoomChatCredential = z.infer<typeof RoomChatCredentialSchema>;
 
 /**
+ * 006 EARS-20, EARS-22 — the viewer token of a Kinescope broadcast (ADR-0017
+ * §5). `expiresInSec` is the seconds left at the moment of the answer, never an
+ * instant: the room counts them on its own monotonic clock.
+ */
+export const RoomViewerTokenSchema = z.object({
+  value: z.string().min(1),
+  expiresInSec: z.number().int().positive(),
+});
+export type RoomViewerToken = z.infer<typeof RoomViewerTokenSchema>;
+
+/**
+ * The stream as the room reads it: the config plus the viewer token — `null` for
+ * every provider but `kinescope`, and where the environment has no signing key.
+ */
+export const RoomStreamSchema = StreamConfigSchema.extend({
+  viewerToken: RoomViewerTokenSchema.nullable(),
+});
+export type RoomStream = z.infer<typeof RoomStreamSchema>;
+
+/**
  * `RoomConfig` — the server-issued `RoomAccess` grant payload (design §2, §7).
  * Served by `GET /v1/events/:idOrSlug/room` **only** to a caller the server-side
  * gate admits — authenticated AND registered for the event (005 `EventRoster`)
@@ -84,26 +104,6 @@ export type RoomChatCredential = z.infer<typeof RoomChatCredentialSchema>;
  * On the dev-stand and in production Centrifugo is configured, so `chat` is
  * present for every live room.
  */
-/**
- * 006 EARS-20, EARS-22 — the viewer token of a Kinescope broadcast (ADR-0017
- * §5). `expiresInSec` is the seconds left at the moment of the answer, never an
- * instant: the room counts them on its own monotonic clock.
- */
-export const RoomViewerTokenSchema = z.object({
-  value: z.string().min(1),
-  expiresInSec: z.number().int().positive(),
-});
-export type RoomViewerToken = z.infer<typeof RoomViewerTokenSchema>;
-
-/**
- * The stream as the room reads it: the config plus the viewer token — `null` for
- * every provider but `kinescope`, and where the environment has no signing key.
- */
-export const RoomStreamSchema = StreamConfigSchema.extend({
-  viewerToken: RoomViewerTokenSchema.nullable(),
-});
-export type RoomStream = z.infer<typeof RoomStreamSchema>;
-
 /**
  * `liveAt` (EARS-10 live-elapsed indicator) is the **actual go-live instant** the
  * director opened the room at (007 `OpenRoom`, the `published → live` transition),

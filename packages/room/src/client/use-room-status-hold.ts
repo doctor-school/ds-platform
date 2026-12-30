@@ -16,7 +16,7 @@ export type PlayerEpisode = "failure" | "waiting";
  * closed room shows the end card. `closed` keeps it held into the end card,
  * `not-closed` or the bounded wait releases it. While the tab is hidden the status
  * cannot be asked (`unknown`), so it stays held with no bounded wait running, and
- * the visible resume beat is the probe. Without a probe nothing is held.
+ * the visible resume asks. Without a probe nothing is held.
  *
  * Derived during render, never set from an effect, so the FIRST frame of an
  * episode is already held and nothing flashes for one probe round trip.
@@ -39,8 +39,12 @@ export function useRoomStatusHold({
   }, [probeRoomClosed]);
   const holds = probeRoomClosed !== undefined;
   // The episode whose status is known. A hidden tab never releases one: there is
-  // nobody to show it to and no beat to ask with, so the resume beat decides.
+  // nobody to show it to and no beat to ask with, so the resume decides.
   const [released, setReleased] = useState<PlayerEpisode | null>(null);
+  const releasedRef = useRef(released);
+  useEffect(() => {
+    releasedRef.current = released;
+  }, [released]);
   const [resumes, setResumes] = useState(0);
   useEffect(() => {
     if (!holds) return;
@@ -48,8 +52,8 @@ export function useRoomStatusHold({
     // failure. A waiting plate stays: it never blinks (EARS-23), and the resume
     // beat brings the end card by itself.
     const onVisibilityChange = (): void => {
-      if (document.hidden) return;
-      setReleased((now) => (now === "waiting" ? now : null));
+      if (document.hidden || releasedRef.current === "waiting") return;
+      setReleased(null);
       setResumes((n) => n + 1);
     };
     document.addEventListener("visibilitychange", onVisibilityChange);

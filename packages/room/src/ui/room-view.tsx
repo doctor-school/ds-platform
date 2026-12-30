@@ -722,7 +722,7 @@ export function RoomView({
   /** … or this caller is admitted no more (EARS-6). */
   onAccessRefused: () => void;
 }) {
-  const { stream, streamForNewPlayer } = useRoomStream({
+  const { stream, streamForNewPlayer, askRoomStatus } = useRoomStream({
     stream: config.stream,
     readRoom: api.readRoom,
     onRoomClosed,
@@ -773,7 +773,9 @@ export function RoomView({
           brandMark={brandMark}
           pendingStart={pendingStart}
           ended={ended}
-          probeRoomClosed={probeRoomClosed}
+          probeRoomClosed={
+            stream?.provider === "kinescope" ? askRoomStatus : probeRoomClosed
+          }
           streamForNewPlayer={streamForNewPlayer}
         />
       }

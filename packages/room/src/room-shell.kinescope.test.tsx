@@ -212,15 +212,32 @@ describe("006 EARS-26 attendance does not know of the player", () => {
     async (_, scenario) => {
       await enter();
       await scenario();
-      // The grid itself: neither stopped nor started anew.
-      const instants = beats().map((b) => (b.at - START) / 1000);
-      for (let i = 0; i < 10; i += 1) expect(instants).toContain(i * N);
-      // The minutes: the distinct buckets of N (EARS-5).
-      expect(new Set(instants.map((s) => Math.floor(s / N))).size).toBe(10);
+      // The grid itself: no beat stopped, added or started anew.
+      expect(beats().map((b) => (b.at - START) / 1000)).toEqual(
+        Array.from({ length: 10 }, (_, i) => i * N),
+      );
       for (const call of calls) expect(call.body).toBeUndefined();
       expect(
-        calls.filter((c) => !["heartbeat", "poll"].includes(c.path)),
+        calls.filter((c) => !["heartbeat", "poll", "room"].includes(c.path)),
       ).toEqual([]);
+    },
+  );
+
+  it.each(["Ended", "Error"])(
+    "006 EARS-26: a viewer who came late in a minute and leaves right after %s gets no minute from the room's question",
+    async (event) => {
+      await pass(50_000);
+      const view = await enter();
+      await say("Loaded", LIVE);
+      await say("Playing");
+      await pass(19 * 60_000 + 20_000);
+      await say(event);
+      expect(calls.filter((c) => c.path === "room")).toHaveLength(1);
+      await pass(20_000);
+      view.unmount();
+      const minutes = beats().map((b) => Math.floor(b.at / 60_000));
+      expect(new Set(minutes).size).toBe(20);
+      expect(minutes).toHaveLength(20);
     },
   );
 });

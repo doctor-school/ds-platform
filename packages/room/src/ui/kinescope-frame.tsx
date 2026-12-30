@@ -117,8 +117,10 @@ export function KinescopeFrame(props: KinescopeFrameProps) {
     let gone = false;
     let player: KinescopePlayer | null = null;
     loadKinescopeFactory()
-      .then((factory) =>
-        factory.create(elementId, {
+      .then((factory) => {
+        // Gone while the script was loading: there is nothing to create.
+        if (gone) return null;
+        return factory.create(elementId, {
           url: kinescopeVideoUrl(videoId),
           timeout: KINESCOPE_PLAYER_LOAD_TIMEOUT_MS,
           attemptTimeout: KINESCOPE_ATTEMPT_TIMEOUT_MS,
@@ -130,9 +132,10 @@ export function KinescopeFrame(props: KinescopeFrameProps) {
               ? { title, drm: { auth: { token: drmAuthToken } } }
               : { title },
           ],
-        }),
-      )
+        });
+      })
       .then((created) => {
+        if (!created) return;
         if (gone) {
           void created.destroy();
           return;

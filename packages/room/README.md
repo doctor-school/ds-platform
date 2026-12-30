@@ -88,7 +88,9 @@ outside the poll.
   two minutes left, by the page's monotonic clock. A refusal ends the room or loads its
   address again, where the server's gate names the branch (EARS-6).
 - `src/client/use-room-status-hold.ts` — what replaces a picture (a failure, waiting) is
-  held until the room's status is known, for every provider (EARS-7).
+  held until the room's status is known, for every provider (EARS-7). Four providers ask
+  by a heartbeat; Kinescope asks by a read of the room (`askRoomStatus`), because a beat
+  could add a minute of attendance (EARS-26).
 
 `src/testing/fake-kinescope.ts` is the player factory of the tests.
 

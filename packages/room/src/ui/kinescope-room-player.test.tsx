@@ -15,7 +15,11 @@ import {
   ROOM_STATUS_PROBE_WAIT_MS,
   type RoomStatusProbeAnswer,
 } from "../model/room-player-state";
-import { installFakeKinescope, LIVE, RECORDING } from "../testing/fake-kinescope";
+import {
+  installFakeKinescope,
+  LIVE,
+  RECORDING,
+} from "../testing/fake-kinescope";
 import { KINESCOPE_PLAYER_LOAD_TIMEOUT_MS } from "./kinescope-frame";
 import { PlayerFrame } from "./room-view";
 
@@ -245,7 +249,9 @@ describe("006 EARS-23 the room waits for the signal", () => {
     const shown = plate();
     expect(shown).toBeInTheDocument();
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await pass();
     expect(plate()).toBe(shown);
+    expect(probeRoomClosed).toHaveBeenCalledTimes(1);
   });
 
   it("006 EARS-23: waiting that never had a picture asks nothing", async () => {
@@ -380,7 +386,9 @@ describe("006 EARS-22 every new player asks for its stream", () => {
   });
 
   it("006 EARS-22: a read that failed while waiting is repeated at the next interval", async () => {
-    const streamForNewPlayer = vi.fn(async (): Promise<StreamForNewPlayer> => stream);
+    const streamForNewPlayer = vi.fn(
+      async (): Promise<StreamForNewPlayer> => stream,
+    );
     await open({ streamForNewPlayer });
     streamForNewPlayer.mockResolvedValueOnce("failed");
     await pass(INTERVAL);
@@ -392,7 +400,9 @@ describe("006 EARS-22 every new player asks for its stream", () => {
   });
 
   it("006 EARS-22: a refused read creates no player and shows no failure", async () => {
-    const streamForNewPlayer = vi.fn(async (): Promise<StreamForNewPlayer> => stream);
+    const streamForNewPlayer = vi.fn(
+      async (): Promise<StreamForNewPlayer> => stream,
+    );
     await open({ streamForNewPlayer });
     streamForNewPlayer.mockResolvedValue("none");
     await pass(INTERVAL * 4);

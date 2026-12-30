@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -49,6 +50,7 @@ export class RoomController {
   constructor(private readonly room: RoomService) {}
 
   @Get(":idOrSlug/room")
+  @Header("Cache-Control", "no-store")
   @Authz({
     access: "authenticated",
     roles: ["doctor_guest"],

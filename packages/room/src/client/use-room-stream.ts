@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomConfig, RoomStream } from "@ds/schemas";
 
 import { KINESCOPE_TOKEN_MIN_LEFT_MS } from "../model/kinescope-player-state";
+import type { RoomStatusProbeAnswer } from "../model/room-player-state";
 import { provesRoomClosed, RoomApiError } from "./room-api";
 
 /**
@@ -17,6 +18,11 @@ export interface RoomStreamState {
   /** The stream the room plays. Its token may be an old one: ask for a new player's. */
   readonly stream: RoomStream | null;
   readonly streamForNewPlayer: () => Promise<StreamForNewPlayer>;
+  /**
+   * 006 EARS-26 — is the room still open? Asked by a read of it, not by a beat: a
+   * beat sent for the player's sake may add a minute of attendance.
+   */
+  readonly askRoomStatus: () => Promise<RoomStatusProbeAnswer>;
 }
 
 interface HeldStream {
@@ -73,6 +79,19 @@ export function useRoomStream({
     };
   }, []);
 
+  /** Reads the room once more and holds what it brings; throws a refusal. */
+  const read = useCallback(async (): Promise<HeldStream> => {
+    const before = held.current.stream;
+    const { stream: now } = await inputs.current.readRoom();
+    held.current = hold(now);
+    if (
+      now?.provider !== before?.provider ||
+      now?.embedRef !== before?.embedRef
+    )
+      setStream(now);
+    return held.current;
+  }, []);
+
   const streamForNewPlayer =
     useCallback(async (): Promise<StreamForNewPlayer> => {
       const now = held.current;
@@ -81,19 +100,15 @@ export function useRoomStream({
         return now.stream;
       }
       try {
-        const { stream: read } = await inputs.current.readRoom();
-        const fresh = hold(read);
-        held.current = fresh;
+        const fresh = await read();
         if (
-          !read ||
-          read.provider !== now.stream?.provider ||
-          read.embedRef !== now.stream.embedRef
-        ) {
-          setStream(read);
+          !fresh.stream ||
+          fresh.stream.provider !== now.stream?.provider ||
+          fresh.stream.embedRef !== now.stream.embedRef
+        )
           return "none";
-        }
         fresh.used = true;
-        return read;
+        return fresh.stream;
       } catch (error) {
         if (provesRoomClosed(error)) {
           if (mounted.current) inputs.current.onRoomClosed();
@@ -108,7 +123,20 @@ export function useRoomStream({
         }
         return "failed";
       }
-    }, []);
+    }, [read]);
 
-  return { stream, streamForNewPlayer };
+  const askRoomStatus =
+    useCallback(async (): Promise<RoomStatusProbeAnswer> => {
+      if (document.hidden) return "unknown";
+      try {
+        await read();
+        return "not-closed";
+      } catch (error) {
+        if (!provesRoomClosed(error)) return "not-closed";
+        if (mounted.current) inputs.current.onRoomClosed();
+        return "closed";
+      }
+    }, [read]);
+
+  return { stream, streamForNewPlayer, askRoomStatus };
 }

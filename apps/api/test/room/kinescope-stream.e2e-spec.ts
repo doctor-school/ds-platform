@@ -20,7 +20,12 @@ import {
   KINESCOPE_CONFIG,
   type KinescopeConfig,
 } from "../../src/integrations/kinescope/kinescope.types.js";
-import { bootHarness, DEVICE, doctor, type Harness } from "../learning/harness.js";
+import {
+  bootHarness,
+  DEVICE,
+  doctor,
+  type Harness,
+} from "../learning/harness.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 
@@ -209,6 +214,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const b = await watched();
       const res = await readRoom(b.slug, b.viewer.headers);
       expect(res.statusCode, res.payload).toBe(200);
+      expect(res.headers["cache-control"]).toBe("no-store");
       const { stream } = RoomConfigSchema.parse(res.json());
       expect(stream).toMatchObject({ provider: "kinescope", embedRef: b.ref });
       const { value, expiresInSec } = stream!.viewerToken!;

@@ -150,10 +150,12 @@ export class KinescopeRoom {
       }),
     );
     await page.route("**/v1/events/*/room", (route) =>
-      route.fulfill({
-        status: this.readStatus,
-        json: this.readStatus === 200 ? FRESH_GRANT : {},
-      }),
+      this.ended
+        ? route.fulfill({ status: 409, ...refused })
+        : route.fulfill({
+            status: this.readStatus,
+            json: this.readStatus === 200 ? FRESH_GRANT : {},
+          }),
     );
   }
 

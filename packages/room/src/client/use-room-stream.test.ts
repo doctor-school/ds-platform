@@ -146,6 +146,30 @@ describe("006 EARS-22 the token every new player of the room is created with", (
     expect(room.readRoom).toHaveBeenCalledTimes(1);
   });
 
+  it("006 EARS-26: the question whether the room is open is a read of it, and its fresh token serves the next player", async () => {
+    const room = setup();
+    await room.next();
+    const ask = () => room.result.current.askRoomStatus();
+    room.readRoom.mockResolvedValueOnce(config(kinescope("T2")));
+    expect(await ask()).toBe("not-closed");
+    expect(await room.next()).toEqual(kinescope("T2"));
+    expect(room.readRoom).toHaveBeenCalledTimes(1);
+
+    room.readRoom.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await ask()).toBe("not-closed");
+    room.readRoom.mockRejectedValueOnce(new RoomApiError(409, "room", "ended"));
+    expect(await ask()).toBe("closed");
+    expect(room.onRoomClosed).toHaveBeenCalledTimes(1);
+  });
+
+  it("006 EARS-23: a hidden tab asks nothing", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const room = setup();
+    expect(await room.result.current.askRoomStatus()).toBe("unknown");
+    expect(room.readRoom).not.toHaveBeenCalled();
+    hidden.mockRestore();
+  });
+
   it("006 EARS-22: a room left while it was being read is sent nowhere", async () => {
     const room = setup(kinescope("T1", 60));
     await room.next();

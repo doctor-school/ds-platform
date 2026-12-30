@@ -331,7 +331,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(doc.minutes).toBe(1);
     });
 
-    it("006 EARS-26: reading the room again for a new player adds no beat, and a status question between two beats adds no minute", async () => {
+    it("006 EARS-26: reading the room again, for a new player or to ask whether it is still open, adds no beat and no minute", async () => {
       const { eventId, slug, cookie, userId } =
         await liveRoomWithDoctor("doc-kinescope");
       await pool.query(
@@ -359,8 +359,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(rows).toHaveLength(3);
 
-      // The question the room asks when a picture gives way (EARS-7) is a beat.
-      await seedBeat(userId, eventId, at(75));
       expect(await minutes()).toBe(3);
     });
 

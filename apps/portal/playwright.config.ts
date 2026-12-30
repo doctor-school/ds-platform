@@ -127,6 +127,8 @@ const OWN_CONFIG_SPECS = [
   /refusal-canvas-structure\.e2e\.spec\.ts/,
   // 052 V-11: the live room over the CI tier's session double.
   /[\\/]room-poll\.e2e\.spec\.ts$/,
+  // 006 EARS-23 (#5287): the rooms on Kinescope, served by the same double.
+  /[\\/]room-kinescope\.e2e\.spec\.ts$/,
   // #1652: a read made to fail by that double, and a second broken server.
   /[\\/]server-error\.e2e\.spec\.ts$/,
   /webinar-archive\.spec\.ts/,

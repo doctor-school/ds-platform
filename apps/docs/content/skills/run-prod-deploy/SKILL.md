@@ -24,7 +24,7 @@ gh run list --workflow auto-deploy.yml --limit 5 # decisions; a skipped run deci
 gh run view <run-id> --log # why the newest one released nothing
 ```
 
-A merge gets one `main-candidate.yml` run: images, full CI, stage suite. One runs, one waits; a newer merge replaces the waiting one (`cancelled`, no job). **Do not re-run it** (its commit ships in the next), unless your re-run replaced the newest commit's. The candidate is the newest `main` SHA with a green `stage-suite`. A release usually starts 1.5–4 hours after the merge. Nothing red and less time gone, or the log waits for CI or a release → do nothing; bootstrap's merged-not-live list is no task. Otherwise, by log or notice:
+A merge gets one `main-candidate.yml` run: images, full CI, stage suite. One runs, one waits; a newer merge replaces the waiting one (`cancelled`, no job). **Do not re-run it** (its commit ships in the next), unless your re-run replaced the newest commit's. A commit that changes nothing production or the suite uses gets only the CI: green run, no `stage-suite`, no release, nothing to do (its summary says why; spec §10.12 item 3). The candidate is the newest `main` SHA with a green `stage-suite`. A release usually starts 1.5–4 hours after the merge. Nothing red and less time gone, or the log waits for CI or a release → do nothing; bootstrap's merged-not-live list is no task. Otherwise, by log or notice:
 
 - **`stage-suite` red, no new candidate** → fix the cause of the red `stage / …` job: `gh run view <run-id> --log-failed`; for `stage / converge` its `::error::` line. `slot-hold: slot main is held by …` = a workstation suite run has the stage: wait for its end (2 h at most), then converge again. A flake or old golden data → converge and suite again (rule below): `gh run rerun --job "$(gh run view <run-id> --json jobs --jq '.jobs[] | select(.name == "stage / converge") | .databaseId')"`. `--failed` repeats only the failed parts of the suite and the verdict, without a new seed.
 - **«CI … красный»** → fix on `main`, or re-run a flake: `gh run rerun <run-id> --failed`. **Re-run rule:** the run has ended, no newer Main candidate waits or runs, a `DEBT.md` line (repo-conventions → «CI rerun ≠ free»). The green re-run releases by itself. **«CI … отменён»** → no newer run waits or runs: `gh run rerun <run-id>`.
@@ -36,7 +36,7 @@ A merge gets one `main-candidate.yml` run: images, full CI, stage suite. One run
 - **«не стоит впереди прода»**: production runs a hotfix off `main` → §5 «After a hotfix», once the rest of `main` is ready; `release:lane` says «older than production» → wait for a newer candidate.
 - **«CI … не прочитан», «stage-suite … не прочитан», «факты GitHub не прочитаны»** → `gh workflow run auto-deploy.yml` decides again.
 - **«не запустился», «прогон deploy-prod не появился»**, no such run → release by hand (§2).
-- **Release it again**: nothing retries a SHA that already had a release run, `gh workflow run auto-deploy.yml` included, until a new CI or stage run of it ends. Release it by hand (§2), or let the next green `main` carry it.
+- **Release it again**: nothing retries a SHA that already had a release run, `gh workflow run auto-deploy.yml` included, until a new CI or stage run of it ends. Release it by hand (§2), or let the next candidate carry it.
 
 ## What needs the owner's word
 
@@ -171,7 +171,7 @@ git push origin --delete hotfix/<N>-<slug> && git branch -D hotfix/<N>-<slug> # 
 
 It refuses a target not cut from the live SHA, or with a commit not on `main`; a release went live meanwhile → cut the branch again. A conflicted cherry-pick means another order: never resolve it by hand. No automatic rollback watches a break-glass release.
 
-**After a hotfix** production is off `main`: the trigger holds, and the box refuses `main` through `deploy-prod.yml` as a downgrade (until #5131 is fixed). Once the rest of `main` is ready, the way back is `pnpm deploy:prod` without `--ref`, on the owner's word: it ships the head of `origin/main` under the same gates.
+**After a hotfix** production is off `main`: the trigger holds, and the box refuses `main` through `deploy-prod.yml` as a downgrade (until #5131 is fixed). Once the rest of `main` is ready, the way back is `pnpm deploy:prod` without `--ref`, on the owner's word: it ships the head of `origin/main` under the same gates. That head has no images because its run skipped them → `gh run rerun <run-id>` of its Main candidate runs everything.
 
 **GitHub Actions is down.** A fix without recorded images cannot ship: only an Actions run builds them. Possible, on the owner's word:
 

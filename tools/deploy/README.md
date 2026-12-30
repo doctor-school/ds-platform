@@ -69,7 +69,8 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
   `release-public-post.yml`, `auto-deploy.yml` (#4761), and the independent dependency
   audit `pnpm-audit.yml` (#3374). Every other repo workflow keeps gating, above all
   `main-candidate.yml`: the images, the full CI and the stage suite of the commit are
-  jobs of one run, attached to the commit they test (#5127). The `stage-suite` status on
+  jobs of one run, attached to the commit they test (#5127); images and stage that the run
+  skipped (#5178) count as passed here. The `stage-suite` status on
   that commit is required apart from it. Check-runs of a run started by `workflow_run`
   are dropped, by that event: they attach to the `main` head of their moment, so they
   can be another commit's red (#4761; the stage runs from before #5127).

@@ -74,7 +74,8 @@ describe("stage.yml", () => {
     assert.equal(caller.jobs.images.uses, "./.github/workflows/runtime-images.yml");
     assert.equal(caller.jobs.stage.uses, "./.github/workflows/stage.yml");
     assert.equal(caller.jobs.stage.needs, "images");
-    assert.equal(caller.jobs.stage.if, undefined, "no status function: needs must succeed");
+    // No status function: the images must succeed. #5178: and be needed.
+    assert.equal(caller.jobs.stage.if, "needs.images.outputs.needed != 'false'");
     assert.deepEqual(Object.keys(stage.on).sort(), ["workflow_call", "workflow_dispatch"]);
     const main = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
     assert.equal(stage.jobs.converge.if, main);

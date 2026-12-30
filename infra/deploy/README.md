@@ -1359,7 +1359,8 @@ http://api:3000`. A portal image built before this fix must be REBUILT.
    but on a fresh or rebuilt box it cannot run before this step and
    step 9, so do it by hand once. This is the same pull `tools/deploy/lib/registry.mjs`
    performs: the SHA step 5 shipped, the `main` manifest its `main-candidate.yml` run
-   recorded, pulled by digest. Prerequisite: the pull token is on the box («Container registry»).
+   recorded, pulled by digest (a commit whose run skipped the images has none, #5178: re-run
+   that whole run first). Prerequisite: the pull token is on the box («Container registry»).
 
    ```bash
    # Workstation, repo root, authenticated gh. SHA = the commit step 5 shipped.

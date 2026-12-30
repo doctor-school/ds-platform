@@ -467,9 +467,11 @@ it is not regenerated from whichever tests happen to run today. Focused runs wit
 A push to `main` starts one `main-candidate.yml` run (#5127), which calls
 `.github/workflows/stage.yml` as soon as the images of that commit are recorded, beside
 its CI (one at a time, group `stage-main`, never cancelled). A commit whose run was
-replaced by a newer push while it waited gets no `stage-suite` at all.
+replaced by a newer push while it waited gets no `stage-suite` at all, and neither does one
+whose changes since the newest green candidate reach neither production nor this suite
+(`tools/ci/candidate-scope.mjs`, #5178); a re-run of the whole run gives it one.
 `pnpm bootstrap` shows the newest main commit's `stage-suite` and the newest green SHA (a
-`## Warnings` row when main is red, or the newest commit has no verdict > 1 h after it), and
+`## Warnings` row when main is red, or the newest commit has no verdict > 1 h after it and its run did not end green without one), and
 `pnpm pr:land` prints a WARNING naming the first red commit of a red streak
 (`tools/staging/stage-suite.mjs`, #3269). The run:
 

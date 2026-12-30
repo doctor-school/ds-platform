@@ -51,6 +51,24 @@ const lockOf = (workflow, github) => ({
   cancel: expr(workflow.concurrency["cancel-in-progress"], github),
 });
 
+/**
+ * Whether a job starts, given the jobs before it. GitHub adds `success() &&` to a
+ * condition that names no status function; none of these does.
+ */
+const starts = ({ if: condition, needs: before }, needs, github = push(A)) => {
+  const all = [before ?? []].flat();
+  assert.deepEqual(Object.keys(needs).sort(), [...all].sort());
+  assert.doesNotMatch(
+    condition ?? "",
+    /\b(?:success|failure|cancelled|always)\(/,
+  );
+  return (
+    all.every((n) => needs[n].result === "success") &&
+    (!condition ||
+      new Function("needs", "github", `return ${condition}`)(needs, github))
+  );
+};
+
 describe("main-candidate.yml — one run per main commit", () => {
   it("starts on a push to main only and names the SHA under test", () => {
     assert.equal(caller.name, "Main candidate");
@@ -83,12 +101,13 @@ describe("main-candidate.yml — one run per main commit", () => {
     ]);
     for (const [job, file] of Object.entries(CALLED)) {
       assert.equal(caller.jobs[job].uses, `./.github/workflows/${file}`);
-      assert.equal(caller.jobs[job].if, undefined, job);
       assert.equal(caller.jobs[job].concurrency, undefined, job);
       assert.equal(caller.jobs[job].with, undefined, job);
     }
     assert.equal(caller.jobs.images.needs, undefined);
+    assert.equal(caller.jobs.images.if, undefined);
     assert.equal(caller.jobs.ci.needs, undefined);
+    assert.equal(caller.jobs.ci.if, undefined);
     assert.equal(caller.jobs.stage.needs, "images");
     // Each part tests the SHA of the run, never a ref that can move on.
     assert.equal(callee.images.jobs.plan.steps[0].env.SHA, "${{ github.sha }}");
@@ -122,6 +141,111 @@ describe("main-candidate.yml — one run per main commit", () => {
     };
     [A, B, C, D].forEach(arrive);
     assert.deepEqual(slot, { running: A, waiting: D, replaced: [B, C] });
+  });
+});
+
+describe("main-candidate.yml — a range that production cannot see (#5178)", () => {
+  const { plan, build, verify, images } = callee.images.jobs;
+  const ofMain = { push: "true", "boot-in-build": "true" };
+  const planned = (needed, result = "success") => ({
+    result,
+    outputs: needed === undefined ? ofMain : { ...ofMain, needed },
+  });
+  const NO_ANSWER = [undefined, "", "true", "False"];
+
+  it("a proven «no» builds nothing, leaves the images part green and starts no stage", () => {
+    const skipped = { result: "skipped", outputs: {} };
+    assert.equal(starts(build, { plan: planned("false") }), false);
+    assert.equal(
+      starts(verify, { plan: planned("false"), build: skipped }),
+      false,
+    );
+    assert.equal(
+      starts(images, {
+        plan: planned("false"),
+        build: skipped,
+        verify: skipped,
+      }),
+      false,
+    );
+    // A called workflow whose jobs passed or were skipped is a success.
+    assert.equal(
+      starts(caller.jobs.stage, {
+        images: { result: "success", outputs: { needed: "false" } },
+      }),
+      false,
+    );
+  });
+
+  it("no answer builds the images, and the stage follows them", () => {
+    for (const needed of NO_ANSWER) {
+      assert.equal(starts(build, { plan: planned(needed) }), true, needed);
+      assert.equal(
+        starts(caller.jobs.stage, {
+          images: { result: "success", outputs: { needed } },
+        }),
+        true,
+        needed,
+      );
+    }
+  });
+
+  it("a failed `plan` or image is red as before and starts no stage; it is never a skip", () => {
+    for (const result of ["failure", "cancelled"]) {
+      assert.equal(starts(build, { plan: planned(undefined, result) }), false);
+      assert.equal(
+        starts(caller.jobs.stage, { images: { result, outputs: {} } }),
+        false,
+      );
+    }
+    assert.equal(plan["continue-on-error"], undefined);
+    assert.equal(
+      plan.steps.find((s) => s.id === "plan")["continue-on-error"],
+      undefined,
+    );
+  });
+
+  const asking = plan.steps.filter((s) => s.id !== "plan");
+
+  it("a broken or slow step of the decision leaves `plan` green without an answer", () => {
+    assert.equal(asking.at(-1).id, "scope");
+    assert.equal(asking.at(-1).run, "node tools/ci/candidate-scope.mjs");
+    assert.equal(asking.at(-1).env.SHA, "${{ github.sha }}");
+    let minutes = 0;
+    for (const step of asking) {
+      assert.equal(step["continue-on-error"], true, step.uses ?? step.id);
+      minutes += step["timeout-minutes"];
+    }
+    assert.ok(minutes < plan["timeout-minutes"], `${minutes}`);
+    assert.equal(plan.outputs.needed, "${{ steps.scope.outputs.needed }}");
+    assert.equal(
+      callee.images.on.workflow_call.outputs.needed.value,
+      "${{ jobs.plan.outputs.needed }}",
+    );
+    // The `stage-suite` statuses, and the CI verdict of the base (ci-gate.mjs).
+    assert.deepEqual(plan.permissions, {
+      actions: "read",
+      checks: "read",
+      contents: "read",
+      statuses: "read",
+    });
+    assert.equal(plan.environment, undefined);
+  });
+
+  it("only a run called for a push to main asks", () => {
+    for (const step of asking) {
+      assert.equal(evaluate(step.if, push(A)), true);
+      for (const over of [
+        { event_name: "workflow_dispatch" },
+        { event_name: "pull_request", ref: "refs/pull/7/merge" },
+        { ref: "refs/heads/hotfix/1-x" },
+      ])
+        assert.equal(evaluate(step.if, { ...push(A), ...over }), false);
+    }
+    // Its own `push` trigger names hotfix branches only, so main comes from the caller.
+    assert.deepEqual(callee.images.on.push, { branches: ["hotfix/**"] });
+    for (const part of ["ci", "stage"])
+      assert.doesNotMatch(JSON.stringify(callee[part]), /candidate-scope/);
   });
 });
 

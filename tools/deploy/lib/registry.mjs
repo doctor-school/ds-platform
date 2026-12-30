@@ -232,7 +232,11 @@ export function imagesPart(run, jobs) {
   const record = current.find((job) => job.name === RECORD_JOB);
   // #5178: on `main` the build jobs write the manifest and the record job is skipped.
   const built = current.filter((job) => job.name.startsWith(BUILD_JOBS));
-  if (record?.conclusion === "skipped" && built.length > 0) {
+  if (record?.conclusion === "skipped" && built.every((job) => job.conclusion === "skipped")) {
+    // `plan` found that production and the stage suite use none of the changed files.
+    return { ...run, status: "completed", conclusion: "without images, none were needed" };
+  }
+  if (record?.conclusion === "skipped") {
     const done = built.every((job) => job.conclusion === "success");
     return done ? { ...run, status: "completed", conclusion: "success" } : run;
   }

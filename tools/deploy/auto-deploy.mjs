@@ -413,7 +413,7 @@ export async function decideAutoDeploy({
     );
     if (deploy && !SETTLED.has(deploy.conclusion))
       return hold(
-        `релиз ${short} не дошёл до замены контейнеров, прод не тронут: ${ended.html_url ?? ""} — сам он не повторится: выпустите вручную, иначе уйдёт со следующим зелёным main`,
+        `релиз ${short} не дошёл до замены контейнеров, прод не тронут: ${ended.html_url ?? ""} — сам он не повторится: выпустите вручную, иначе уйдёт со следующим кандидатом релиза`,
         true,
       );
   }
@@ -583,7 +583,7 @@ export function buildRefusalNotice({ mode, sha, step, refusal, url }) {
   const gate = [step, oneLine(refusal, 300)].filter(Boolean).join(": ");
   if (mode === "rollback")
     return `автооткат прода не начался: pre-flight отклонил откат на ${String(sha).slice(0, 12)} — ${gate || "шаг не определён"}\nпрод остался как был после упавшего релиза; решение за владельцем\n${url}`;
-  return `автодеплой: pre-flight отклонил релиз ${String(sha).slice(0, 12)} — ${gate || "шаг не определён"}\nпрод не тронут; этот коммит повторится только после нового прогона его CI или стейджа, иначе — следующий зелёный main или ручной релиз\n${url}`;
+  return `автодеплой: pre-flight отклонил релиз ${String(sha).slice(0, 12)} — ${gate || "шаг не определён"}\nпрод не тронут; этот коммит повторится только после нового прогона его CI или стейджа, иначе — следующий кандидат релиза или ручной релиз\n${url}`;
 }
 
 /** The first failed step of the pre-flight job, else its conclusion; null = unread. */

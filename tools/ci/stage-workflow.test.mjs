@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -346,6 +346,107 @@ describe("stage.yml", () => {
     assert.equal(out({ ok: false, unstable }), `unstable=${JSON.stringify(unstable)}\n`);
     assert.equal(out({ ok: true, unstable: [] }), "");
     assert.equal(out(undefined), "");
+  });
+
+  // #5242: the step runs for real against stand-ins for `ssh` and `sleep`. `ssh` answers
+  // with the next [rc, stdout, stderr]; the last one repeats.
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+  const TIMED_OUT = [255, "", "ssh: connect to host box port 22: Connection timed out\r"];
+  const STARTED = [0, "ds-release-driver: started ds-stage-main-x-driver\nsecond line", ""];
+  const runStart = (...replies) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "stage-start-"));
+    const file = (name) => path.join(dir, name);
+    for (const name of ["bin", "manifest", "temp"]) mkdirSync(file(name));
+    const lib = "tools/deploy/lib/prod-ssh.sh";
+    cpSync(fileURLToPath(new URL(`../../${lib}`, import.meta.url)), file(lib));
+    writeFileSync(file(`manifest/images-${SHA}.json`), "MANIFEST");
+    writeFileSync(file("sleep.log"), "");
+    replies.forEach(([rc, out, err], i) => {
+      writeFileSync(file(`rc-${i}`), String(rc));
+      writeFileSync(file(`out-${i}`), out && `${out}\n`);
+      writeFileSync(file(`err-${i}`), err && `${err}\n`);
+    });
+    const stub = (name, body) =>
+      writeFileSync(file(`bin/${name}`), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+    stub("ssh", `n=$(cat n 2>/dev/null || echo 0); echo $((n + 1)) > n
+[ -f "rc-$n" ] || n=${replies.length - 1}
+echo "$* < $(cat)" >> ssh.log
+cat "out-$n"; cat "err-$n" >&2; exit "$(cat "rc-$n")"`);
+    stub("sleep", 'echo "$1" >> sleep.log');
+    const step = stage.jobs.converge.steps.find((s) => s.name === "Start the release driver");
+    const r = spawnSync("bash", ["-e", "-c", step.run], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 60_000,
+      env: {
+        ...process.env,
+        PATH: `${file("bin")}${path.delimiter}${process.env.PATH}`,
+        SHA,
+        STAGE_SSH_USER: "deploy",
+        STAGE_SSH_HOST: "192.0.2.1",
+        RUNNER_TEMP: "temp",
+      },
+    });
+    const lines = (name) => readFileSync(file(name), "utf8").trim().split("\n").filter(Boolean);
+    return { status: r.status, out: r.stdout + r.stderr, calls: lines("ssh.log"), sleeps: lines("sleep.log").map(Number) };
+  };
+
+  it("5242: two connection time-outs, then an answer: the converge starts", () => {
+    const { status, out, calls } = runStart(TIMED_OUT, TIMED_OUT, STARTED);
+    assert.equal(status, 0, out);
+    assert.equal(calls.length, 3);
+    // Every attempt: the stage box, its own key, the whole manifest.
+    assert.equal(new Set(calls).size, 1);
+    assert.match(calls[0], /^-i temp\/stage-ssh\/key -o UserKnownHostsFile=temp\/stage-ssh\/known_hosts /);
+    assert.match(calls[0], / -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 /);
+    assert.ok(calls[0].endsWith(` deploy@192.0.2.1 release stage-main ${SHA} < MANIFEST`), calls[0]);
+    assert.match(out, /^release: rc=0 ds-release-driver: started ds-stage-main-x-driver$/m);
+    assert.match(out, /attempt 2 of /);
+    assert.doesNotMatch(out, /second line|::error/);
+  });
+
+  it("5242: a connection that broke after it was made is not sent again", () => {
+    for (const err of ["client_loop: send disconnect: Broken pipe\r", "Connection to 192.0.2.1 closed by remote host.", ""]) {
+      const { status, out, calls } = runStart([255, "", err], STARTED);
+      assert.equal(status, 1, out);
+      assert.equal(calls.length, 1, err);
+      assert.match(out, /^::error::release failed \(rc=255\)/m);
+    }
+  });
+
+  it("5242: a refusal of the box fails at once, with its first line only", () => {
+    const { status, out, calls } = runStart([3, "", "ds-release-driver: refused: not on main\nsecond line"], STARTED);
+    assert.equal(status, 1);
+    assert.equal(calls.length, 1);
+    assert.match(out, /^::error::release refused: ds-release-driver: refused: not on main$/m);
+    assert.doesNotMatch(out, /second line/);
+  });
+
+  it("5242: a refusal after a lost connection is shown, not the time-out before it", () => {
+    const { status, out } = runStart(TIMED_OUT, [3, "", "ds-release-driver: refused: not on main"]);
+    assert.equal(status, 1);
+    assert.match(out, /^::error::release refused: ds-release-driver: refused: not on main$/m);
+  });
+
+  it("5242: a box that never answers ends the step within three minutes, with the reason", () => {
+    const { status, out, calls, sleeps } = runStart(TIMED_OUT);
+    assert.equal(status, 1);
+    assert.ok(calls.length >= 3, out);
+    const connectLimit = Number(/ConnectTimeout=(\d+)/.exec(calls[0])[1]);
+    const seconds = calls.length * connectLimit + sleeps.reduce((a, b) => a + b, 0);
+    assert.ok(seconds <= 180, `${seconds} s`);
+    assert.equal(out.match(/::error/g).length, 1, out);
+    assert.match(out, /^::error::.*no connection to the stage box.*: ssh: connect to host box port 22: Connection timed out$/m);
+  });
+
+  it("5242: the checkout comes before the manifest, which it would remove", () => {
+    const { steps } = stage.jobs.converge;
+    const at = (test) => steps.flatMap((s, i) => (test(s) ? [i] : []));
+    const checkouts = at((s) => s.uses?.startsWith("actions/checkout@"));
+    const [manifest] = at((s) => s.uses?.startsWith("actions/download-artifact@"));
+    const [start] = at((s) => s.name === "Start the release driver");
+    assert.equal(checkouts.length, 1);
+    assert.ok(checkouts[0] < manifest && manifest < start);
   });
 
   // #4259 B2: a converge the box refused (an operator `e2e:stage main` hold) names its

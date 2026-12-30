@@ -14,7 +14,8 @@ import { usePause } from "./use-pause";
 // («Урок N · модуль M · шаг s из S · статус»), the title, the step's type and
 // meta; in the Sheet (its header names the step and where it sits): the
 // lesson's steps (canvas `materials`). Then the lesson's completion sentence
-// (EARS-17, from the lesson read), a locked node's reason, a rule change's
+// (EARS-17, from the lesson read) or what the club or the document is, a locked
+// node's reason, a rule change's
 // reason (EARS-24) and the one action
 // the node's state allows.
 
@@ -159,7 +160,8 @@ export function NodeSummary({
   /** The server's render instant (ms), see `usePause`. */
   now?: number | undefined;
 }) {
-  const sentence = useLessonSentence(node.kind === "step" ? node.lessonId : null);
+  const lessonSentence = useLessonSentence(node.kind === "step" ? node.lessonId : null);
+  const sentence = lessonSentence ?? node.about;
   return (
     <div data-testid="node-summary" className="flex flex-col gap-3">
       {showTitle ? (

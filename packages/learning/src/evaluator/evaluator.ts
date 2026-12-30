@@ -6,10 +6,11 @@ import type {
   LearningRuleNode,
   LearningSettingKey,
   LearningSettings,
+  LearningUnlock,
 } from "@ds/schemas";
 import { conditionType, moduleClubAttended, requiredEventMet } from "../catalog/condition-types.js";
 import { isEntryTest } from "../catalog/element-types.js";
-import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
+import { LEARNING_COPY_RU, joinRulesSummary } from "../copy/learning-copy-ru.js";
 import type {
   LearningCourseModel,
   LearningFactModel,
@@ -171,7 +172,7 @@ export class LearningCourseEvaluator implements LearningEvalContext {
    */
   rulesSummary(ref: LearningItemRef, documentKind: LearningDocumentKind): string {
     const U = LEARNING_COPY_RU.unlockSentence;
-    const unlock = this.setting("unlock", ref);
+    const unlock = this.summaryUnlock(ref);
     const opens =
       unlock.kind === "immediate"
         ? U.immediate
@@ -180,17 +181,48 @@ export class LearningCourseEvaluator implements LearningEvalContext {
           : unlock.kind === "from-date"
             ? U.fromDate(formatSummaryDate(unlock.instant))
             : U.expression(this.clause(unlock.rule, this.unlockScope(ref)) ?? LEARNING_COPY_RU.phrase.always);
-    return [
+    return joinRulesSummary({
       opens,
-      this.offersTestOut() ? U.testOut : null,
+      testOut: this.offersTestOut() ? U.testOut : null,
       // The done sentence carries the completion clause; the certificate
       // sentence does not repeat it.
-      this.sentence(ref),
-      documentKind === "none" ? null : LEARNING_COPY_RU.certificateSentence,
-    ]
-      .filter((s): s is string => s !== null)
-      .map((s) => `${s}.`)
-      .join(" ");
+      completion: this.sentence(ref),
+      certificate: documentKind === "none" ? null : LEARNING_COPY_RU.certificateSentence,
+    });
+  }
+
+  /**
+   * What the summary says of the opening: `immediate` WHILE nothing holds any
+   * module or lesson — by its own unlock, or by the order being free —, else
+   * the course's own unlock, or the first one that holds where the course's
+   * holds nothing.
+   */
+  private summaryUnlock(ref: LearningItemRef): LearningUnlock {
+    const items = this.index.course.modules.flatMap((m): LearningItemRef[] => [
+      { kind: "module", id: m.id },
+      ...m.lessons.map((l) => ({ kind: "lesson" as const, id: l.id })),
+    ]);
+    const holding = items.find((item) => this.effectiveUnlock(item).kind !== "immediate");
+    const own = this.effectiveUnlock(ref);
+    if (items.length > 0 && !holding) return { kind: "immediate" };
+    return holding && own.kind === "immediate" ? this.effectiveUnlock(holding) : own;
+  }
+
+  /** EARS-7 — an item's unlock; `after-previous` holds nothing WHILE the order around the item is free. */
+  private effectiveUnlock(ref: LearningItemRef): LearningUnlock {
+    const unlock = this.setting("unlock", ref);
+    return unlock.kind === "after-previous" && this.freeAround(ref) ? { kind: "immediate" } : unlock;
+  }
+
+  /** Whether the order an item stands in is free: a step's and a lesson's is their module's, a module's the course's. */
+  private freeAround(ref: LearningItemRef): boolean {
+    const inModule = ref.kind === "step" || ref.kind === "lesson";
+    const moduleId = inModule ? this.index.pathOf(ref).module : undefined;
+    if (inModule && !moduleId) return false;
+    const at: LearningItemRef = moduleId
+      ? { kind: "module", id: moduleId }
+      : { kind: "course", id: this.index.course.id };
+    return this.setting("order", at) === "free";
   }
 
   /**
@@ -229,22 +261,12 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     containerLock: LearningLockReason | null,
   ): LearningLockReason | null {
     if (containerLock) return containerLock;
-    const unlock = this.setting("unlock", ref);
+    const unlock = this.effectiveUnlock(ref);
     switch (unlock.kind) {
       case "immediate":
         return null;
-      case "after-previous": {
-        if (ref.kind === "step" || ref.kind === "lesson") {
-          const moduleId = this.index.pathOf(ref).module;
-          if (moduleId && this.setting("order", { kind: "module", id: moduleId }) === "free") {
-            return null;
-          }
-        }
-        if (ref.kind === "module" && this.setting("order", { kind: "course", id: this.index.course.id }) === "free") {
-          return null;
-        }
+      case "after-previous":
         return previousDone === undefined || previousDone ? null : { kind: "previous" };
-      }
       case "from-date":
         return this.now.getTime() >= Date.parse(unlock.instant)
           ? null

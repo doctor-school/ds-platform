@@ -72,3 +72,35 @@ export const LEARNING_COPY_RU = {
     entryTest: "Шаг откроется после входного теста",
   },
 } as const;
+
+/** The parts of a course's rules summary, in the order a reader meets them. */
+export interface RulesSummaryParts {
+  /** What opens when. */
+  opens: string;
+  testOut: string | null;
+  /** «Курс засчитывается, когда …». */
+  completion: string;
+  certificate: string | null;
+}
+
+/** 023 EARS-11, EARS-13 — the course's rules summary as the path read carries it, one text. */
+export const joinRulesSummary = (p: RulesSummaryParts): string =>
+  [p.opens, p.testOut, p.completion, p.certificate]
+    .filter((s): s is string => s !== null)
+    .map((s) => `${s}.`)
+    .join(" ");
+
+/**
+ * The summary read back, for a place that needs one part of it: what opens
+ * when, and what the course and its document need. Kept beside
+ * {@link joinRulesSummary}, so the two change together.
+ */
+export function splitRulesSummary(summary: string): { opens: string; needs: string } {
+  const at = summary.indexOf(LEARNING_COPY_RU.sentencePrefix.course);
+  const before = at < 0 ? summary : summary.slice(0, at);
+  const testOut = before.indexOf(` ${LEARNING_COPY_RU.unlockSentence.testOut}`);
+  return {
+    opens: (testOut < 0 ? before : before.slice(0, testOut)).trim(),
+    needs: at < 0 ? "" : summary.slice(at),
+  };
+}

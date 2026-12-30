@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CoursePath } from "./course-path";
 import { buildPathView, keepTokensWhole, lessonInView, sectionCurves, snakeGeometry } from "./path-view";
-import { CONFIG, coursePath, multiModulePath, stubFetch, stubMatchMedia } from "./__tests__/fixtures";
+import type { LearningCoursePath } from "@ds/schemas";
+import { CONFIG, coursePath, lessonEvent, multiModulePath, stubFetch, stubMatchMedia } from "./__tests__/fixtures";
 
 // 024 EARS-14 — the course path at the volume of `design-source/doctor-course.dc.html`
 // v16 (multi-module by default; one module is the exception): module plates,
@@ -96,7 +97,7 @@ describe("024 EARS-14 — node labels wrap at word and separator boundaries", ()
     // Desktop: node 0 sits right of the axis (its text on the right), node 1 left.
     const right = document.querySelector<HTMLElement>('[title="Сбор анамнеза"]')!;
     const left = document.querySelector<HTMLElement>('[title="Чтение ЭКГ"]')!;
-    expect(left.parentElement).toHaveClass("text-right");
+    expect(left.parentElement).toHaveClass("text-left", "lg:text-right");
     expect(left).toHaveClass("line-clamp-2", "text-left");
     expect(left).not.toHaveClass("pe-3");
     expect(right.parentElement).toHaveClass("text-left");
@@ -422,6 +423,70 @@ describe("024 EARS-14 — the course path at 6 and 26 modules", () => {
     unmount();
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
     expect(screen.getAllByText("Пройдено 1 урок из 3").length).toBeGreaterThan(0);
+  });
+});
+
+/** The server's HTML of a path: what a browser paints before, or without, any script. */
+function serverHtml(path: LearningCoursePath): HTMLElement {
+  const host = document.createElement("div");
+  host.innerHTML = renderToString(<CoursePath courseSlug="k" config={CONFIG} initial={path} />);
+  return host;
+}
+
+describe("024 EARS-25 — the first paint is laid out by CSS, one set of nodes for both widths", () => {
+  beforeEach(() => vi.stubGlobal("matchMedia", undefined));
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** `calc(50% + Npx)` / `Npx` of a custom property, as [percent, px]. */
+  const at = (el: HTMLElement, name: string): [number, number] => {
+    const m = /^(?:calc\((\d+)% \+ (-?\d+)px\)|(-?\d+)px)$/.exec(el.style.getPropertyValue(name))!;
+    return m[3] === undefined ? [Number(m[1]), Number(m[2])] : [0, Number(m[3])];
+  };
+
+  it("024 EARS-25: with no matchMedia every node and label carries its phone place, the desktop one only from `lg`", () => {
+    const path = coursePath();
+    path.modules[0]!.lessons[1]!.events = [{ ...lessonEvent(), participation: "required", attendance: "not-recorded" }];
+    const rows = [...serverHtml(path).querySelectorAll<HTMLElement>("[data-snake-row]")];
+    // Four steps, the club, the document and the required event between them.
+    expect(rows.length).toBeGreaterThanOrEqual(6);
+    const sides = rows.map((row, i) => {
+      const [label, node] = [row.lastElementChild!, row.querySelector(".absolute.left-\\(--snake-node-phone\\)")!];
+      expect(node).toHaveClass("lg:left-(--snake-node-wide)");
+      expect(label).toHaveClass("ml-(--snake-label-phone)", "text-left");
+      // The phone: axis 64 ± 24, less half a node; the label right of the line on both sides.
+      expect(at(row, "--snake-node-phone")).toEqual([0, i % 2 === 0 ? 60 : 12]);
+      expect(at(row, "--snake-label-phone")).toEqual([0, 132]);
+      // The desktop: the middle ± 56.
+      expect(at(row, "--snake-node-wide")).toEqual([50, i % 2 === 0 ? 28 : -84]);
+      expect(at(row, "--snake-label-wide")).toEqual([50, 100]);
+      return label.classList.contains("lg:text-right");
+    });
+    expect(sides).toEqual(rows.map((_, i) => i % 2 === 1));
+  });
+
+  it("024 EARS-25: both lines are in the HTML, each shown at one width; the lesson's chip is the desktop's, its name in the kicker the phone's", () => {
+    const html = serverHtml(coursePath());
+    const [phone, wide, ...more] = [...html.querySelectorAll("[data-snake-row]")][0]!.parentElement!.querySelectorAll(":scope > svg");
+    expect(more).toHaveLength(0);
+    expect(phone).toHaveClass("lg:hidden");
+    expect(wide).toHaveClass("hidden", "lg:block");
+    for (const svg of [phone!, wide!]) expect(svg).toHaveAttribute("aria-hidden", "true");
+    const named = [...html.querySelectorAll<HTMLElement>("#path span")].filter((s) => s.textContent === "Урок 1" && !s.children.length);
+    expect(named.map((s) => s.parentElement!.className)).toEqual([
+      expect.stringMatching(/\bhidden\b.*\blg:flex\b/),
+      "lg:hidden",
+    ]);
+  });
+
+  it("024 EARS-25: no id, no path control and no link of an event stands twice in the HTML", () => {
+    const path = multiModulePath(3, 3, 4);
+    path.modules[0]!.lessons[0]!.events = [lessonEvent()];
+    const html = serverHtml(path);
+    const ids = [...html.querySelectorAll("[id]")].map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const steps = path.modules.flatMap((m) => m.lessons.flatMap((l) => l.steps));
+    expect(html.querySelectorAll('[data-snake-row] button[id^="node-"][aria-label^="Урок"]')).toHaveLength(steps.length);
+    expect(html.querySelectorAll('[data-course-event] a:not([tabindex="-1"])')).toHaveLength(1);
   });
 });
 

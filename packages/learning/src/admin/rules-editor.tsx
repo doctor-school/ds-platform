@@ -31,6 +31,7 @@ import {
   settingValueInWords,
 } from "./admin-copy";
 import { decidesCompletion } from "../rules/changed";
+import { settingAllowedAt } from "../rules/levels";
 import { readOnlyReason } from "./authority";
 import { PresetPanel } from "./preset-panel";
 import { authorityRefusal, isStale, rulesRefusalLines } from "./refusals";
@@ -41,7 +42,8 @@ import type { LearningAdminTransport } from "./transport";
 
 // 024 EARS-29 — the rules editor of one scope (platform, school, course,
 // module, lesson, step): every setting of EARS-6…8 with its effective value and
-// where it comes from, an override and «Вернуть унаследованное» per setting,
+// where it comes from, an override and «Вернуть унаследованное» per setting
+// (no override where the scope's layer may not hold the setting),
 // the completion-rule builder, «Применить пресет» at a school or course, and
 // the presets' contents on the platform scope. EARS-30 — the read names the
 // scope's authority; a staff member without it sees the rules read-only with
@@ -382,7 +384,7 @@ function SettingRow({
         </div>
         {canEdit ? (
           <div className="flex flex-wrap gap-2">
-            {!editing ? (
+            {!editing && settingAllowedAt(key, scopeKind) ? (
               <Button
                 type="button"
                 variant="outline"

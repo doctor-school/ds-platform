@@ -142,8 +142,9 @@ describe("024 EARS-64 — a required event on the path", () => {
   it("024 EARS-64: a left-side event is laid out on the left of the line, a right-side one on the right", () => {
     showPath(pathWith([required({}, { slug: "l" }), required({}, { slug: "r" })]));
     const [left, right] = rows().map((r) => r.lastElementChild!);
-    expect(left).toHaveClass("text-right");
+    expect(left).toHaveClass("lg:text-right");
     expect(right).toHaveClass("text-left");
+    expect(right).not.toHaveClass("lg:text-right");
   });
 });
 

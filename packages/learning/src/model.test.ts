@@ -13,7 +13,9 @@ import {
   type LearningCourseModel,
   type LearningFactModel,
   type LearningLayer,
+  joinRulesSummary,
   publishRequirements,
+  splitRulesSummary,
   validateRuleTree,
   validateSettingValues,
   validateStepPayload,
@@ -415,6 +417,49 @@ describe("023 course rules summary", () => {
   const course = { kind: "course", id: COURSE } as const;
   const atCourse = (values: Partial<LearningSettingValues>, preset: string | null = null) =>
     run([], layers({ scopeKind: "course", scopeId: COURSE, values, preset })).evaluator;
+
+  it("023 EARS-11, 024 EARS-7: the summary says all lessons open at once WHILE nothing holds them, whichever setting frees them — and never then speaks of an order", () => {
+    const course = { kind: "course", id: COURSE } as const;
+    const opens = (...own: LearningLayer[]) =>
+      splitRulesSummary(run([], layers(...own)).evaluator.rulesSummary(course, "certificate")).opens;
+    const at = (scopeKind: LearningLayer["scopeKind"], scopeId: string, values: LearningLayer["values"]): LearningLayer => ({
+      scopeKind,
+      scopeId,
+      values,
+      preset: null,
+    });
+    const ALL = "Все уроки открыты сразу.";
+    const ORDER = "Следующий урок открывается, когда пройден предыдущий.";
+    expect(opens()).toBe(ORDER);
+    expect(opens(at("course", COURSE, { unlock: { kind: "immediate" } }))).toBe(ALL);
+    // `after-previous` under a free order holds nothing (EARS-7).
+    expect(opens(at("course", COURSE, { order: "free" }))).toBe(ALL);
+    // Nothing on the course, every module free of its own.
+    const free = COURSE_MODEL.modules.map((m) => at("module", m.id, { unlock: { kind: "immediate" }, order: "free" }));
+    expect(opens(...free)).toBe(ALL);
+    // The course opens at once, one module does not: not «all».
+    expect(opens(at("course", COURSE, { unlock: { kind: "immediate" } }), at("module", M1, { unlock: { kind: "after-previous" } }))).toBe(ORDER);
+  });
+
+  it("023 EARS-11: the summary reads back into what opens when and what the course and its document need", () => {
+    const parts = { opens: "Уроки открываются с 1 декабря 2026", testOut: "Урок можно засчитать досрочно, сдав его тест", completion: "Курс засчитывается, когда пройдены все уроки", certificate: "Сертификат выдаётся за весь курс" };
+    const needs = "Курс засчитывается, когда пройдены все уроки. Сертификат выдаётся за весь курс.";
+    expect(splitRulesSummary(joinRulesSummary(parts))).toEqual({ opens: "Уроки открываются с 1 декабря 2026.", needs });
+    expect(splitRulesSummary(joinRulesSummary({ ...parts, testOut: null, certificate: null }))).toEqual({
+      opens: "Уроки открываются с 1 декабря 2026.",
+      needs: "Курс засчитывается, когда пройдены все уроки.",
+    });
+  });
+
+  it("024 EARS-5: the order is a setting of a course and a module, never of a lesson or a step (024-design §3)", () => {
+    for (const level of ["platform", "school", "course", "module"] as const)
+      expect(validateSettingValues({ order: "free" }, level, EMPTY_RULE_SCOPE), level).toMatchObject({ ok: true });
+    for (const level of ["lesson", "step"] as const)
+      expect(validateSettingValues({ order: "free" }, level, EMPTY_RULE_SCOPE), level).toMatchObject({
+        ok: false,
+        issues: [{ path: "values.order" }],
+      });
+  });
 
   it("023 EARS-11: the course rules summary says what opens when — one sentence per unlock rule — and what counts as done", () => {
     expect(run([]).evaluator.rulesSummary(course, "certificate")).toBe(

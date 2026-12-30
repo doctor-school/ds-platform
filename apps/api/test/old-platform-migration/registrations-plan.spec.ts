@@ -126,6 +126,7 @@ describe("#4491 old registrations: the person and the event", () => {
         registration("contact-id", "u-new", "b"),
         registration("shared", "shared@x.example", "a"),
         registration("gone", "gone@x.example", "a"),
+        registration("closed", "three@x.example", "a"),
         registration("no-user", id("nobody"), "a"),
         registration("nobody", "", "a"),
       ],
@@ -146,6 +147,7 @@ describe("#4491 old registrations: the person and the event", () => {
       [id("contact-id")]: "acc-3 contact",
       [id("shared")]: "address-shared",
       [id("gone")]: "account-erased",
+      [id("closed")]: "account-erased",
       [id("no-user")]: "account-unknown",
       [id("nobody")]: "person-empty",
     });
@@ -413,6 +415,7 @@ describe("#4491 old registrations: a registration DS has, and a later run", () =
     const by = (field: string) => new Set([field]);
     for (const outcome of [
       dsOutcome("reg", { basis: "corrected-manually", edited: by("basis") }),
+      dsOutcome("reg", { basis: "corrected-manually" }),
       dsOutcome("reg", { edited: by("minutes") }),
     ])
       expect(

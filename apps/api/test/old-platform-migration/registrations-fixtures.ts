@@ -83,6 +83,8 @@ export const raw = (
     { "unique id": "u1", email: "One@x.example" },
     { "unique id": "u2", email: "two@x.example" },
     { "unique id": "u-gone", email: "gone@x.example" },
+    // The account of this user is closed; another person has the address now.
+    { "unique id": "u-closed", email: "three@x.example" },
     { "unique id": "u-new", email: "contact@x.example" },
   ],
   events: [oldEvent("a"), oldEvent("b")],
@@ -160,6 +162,7 @@ export const state = (over: Partial<DsState> = {}): DsState => ({
         ["u1", "acc-merged"],
         ["u2", "acc-2"],
         ["u-gone", "acc-gone"],
+        ["u-closed", "acc-gone"],
       ]),
     }),
     directual: accountMatcher({

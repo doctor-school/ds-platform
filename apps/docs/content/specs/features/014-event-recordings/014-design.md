@@ -538,8 +538,11 @@ The admin field `VideoUploadField` stays the one component; its port takes a tar
 
 - `event_recordings.provider` and `embed_ref` become nullable, both or neither (`CHECK`); a `published` row has both (`CHECK`). New `source_set_at timestamptz`: when a source was last set or a link saved.
 - `learning_video_masters.step_id` becomes nullable; new `recording_id uuid` → `event_recordings`, on delete restrict; exactly one target per row (`CHECK`). `origin`: `upload` (default) or `copy` (part D).
+- `learning_video_handoffs.applied_at timestamptz`: when the video became the source of a recording.
 
-**The latest act wins.** An upload applies its video only if it is the newest master of the recording and was created after `source_set_at`. Uploading, saving a link and choosing a broadcast recording take the lock of the recording first, so two of them never interleave. A video that comes too late stays in Kinescope and its master stays in storage; nothing points at them.
+**A rollback of slice 1.** The schema is additive, the behaviour is not: the sweep of the earlier version takes the handoff of a recording too, finds no step for it and closes it as `done` without a source. So the sweep also takes the `done` handoffs of recordings that have no `applied_at` and are still the latest act, reads the length again and applies them; nobody uploads the file twice. The migration's register entry names this case.
+
+**The latest act wins.** An upload applies its video only if it is the newest master of the recording and its latest handoff was created after `source_set_at`, so a resend counts as an act. Uploading, saving a link and choosing a broadcast recording lock the event first and then the recording, the order of `recordings.service.ts`, so two of them never interleave. A video that comes too late stays in Kinescope and its master stays in storage; nothing points at them.
 
 **The size ceiling.** 8 GiB is about 7 Mbit/s over 160 minutes, the longest recording today. 32 GiB is about 28 Mbit/s over the same time, enough for an edited 1080p file.
 
@@ -566,7 +569,7 @@ A recurring Kinescope event leaves a recording of its own for a rehearsal and fo
 
 **Data** (additive, after the broadcast record of 007 exists):
 
-- `event_kinescope_broadcasts` gains `room_opened_at`, `room_closed_at` (both written in the transaction that closes the room), `recordings_state` (`collecting`, `complete`, `failed`), `recordings_error`, `raw_attached_at`.
+- `event_kinescope_broadcasts` gains `room_opened_at`, `room_closed_at` (both written in the transaction that closes the room), `recordings_state` (`collecting`, `complete`, `failed`), `recordings_error`, `raw_decision` (`attached`, `slot_occupied`; null until it is taken, never changed after).
 - `event_broadcast_recordings`: `id`, `event_id`, `kinescope_video_id` (unique), `recorded_from`, `recorded_to` (nullable), `status`, `duration_sec`, `in_broadcast boolean`, `created_at`.
 
 ```mermaid
@@ -578,24 +581,26 @@ sequenceDiagram
   A->>A: one transaction: ended, broadcast finishing, times kept, collecting
   A-->>D: closed (nothing below holds the director)
   A->>K: end the stream (007 EARS-33)
-  loop by the sweep, until a recording of the broadcast is seen, 30 minutes at most
+  loop by the sweep, until the recording of the last stream is listed, 30 minutes at most
     A->>K: GET /v2/live/events/{id}/videos
     A->>A: record each: id, time, length, broadcast or rehearsal
   end
-  A->>K: delete the Kinescope event (007 EARS-33)
-  A->>A: list complete, pick the longest overlap
+  A->>K: end the stream once more, then delete the Kinescope event (007 EARS-33)
+  A->>A: pick the longest overlap
   loop by the sweep, 24 hours at most
-    A->>K: GET /v1/videos/{id}
+    A->>K: GET /v1/videos/{id}, and look for more videos with this event id
   end
   A->>A: done: attach as raw draft, start the copy
 ```
 
-- **Why the list comes before the deletion.** The list is read by the event, and the event is about to go. Measured: the list showed the recording 1 s after the end of a 35 s signal; a long one is not measured, hence the wait.
-- **What the wait costs.** The key stays valid up to 30 minutes longer. Whoever sends a signal then reaches no viewer, because `drm-auth` refuses a broadcast whose event is not `live` (006 EARS-21); at worst one more recording appears, made after the close and so marked as a rehearsal.
-- **If the list was never read.** Every video keeps `meta.event_id` after the deletion (measured), so the videos of the project created since the opening are read one by one and matched by it.
+- **Why the list comes before the deletion, and what ends the wait.** The list is read by the event, and the event is about to go. A piece from before a loss of signal is listed long before the close, so it proves nothing about the last one. The wait ends on a recording whose time reaches the close; when `complete` answered that no stream was running, one successful read is enough. If the times cannot be read, the full 30 minutes pass. Measured: the list showed the recording 1 s after the end of a 35 s signal; a long one is not measured, hence the wait.
+- **What the wait costs.** The key stays valid up to 30 minutes longer. Whoever sends a signal then reaches no viewer, because `drm-auth` refuses a broadcast whose event is not `live` (006 EARS-21); at worst one more recording appears, made after the close and so marked as a rehearsal. For that the stream is ended once more right before the deletion, because a deletion without an end loses the recording (measured, [#4987](https://github.com/doctor-school/ds-platform/issues/4987)).
+- **The search after the deletion** runs for 24 hours in every case, whatever the list has shown. Every video keeps `meta.event_id` after the deletion (measured), so the videos of the project created since the broadcast record was created are read one by one, each once, and matched by it. Not since the opening: a studio starts the signal earlier.
+- **A longer piece found late** is listed and copied like the others. It takes the place of the attached one while `event_recordings.version` is still the one the attachment wrote and the row is a draft; otherwise the row only says that it exists.
+- **Broadcasts finished before slice 4 is released** have no list, and their 24 hours are over. The first run of the slice takes each of them once: the search by `meta.event_id`, the opening from `events.live_at`, the close from the `finished_at` of the broadcast record, then the rules above.
 - **A signal that began before the opening** and went on is one recording and belongs to the broadcast, its beginning included. Cutting it is the editor's work, in the edited version.
 - **Several pieces** are not joined. The longest is attached, the others stand in the list and are copied too, so the editor has all of them.
-- **The slot rule.** The attachment takes the lock of the event, as `AttachRecording` does, and leaves an occupied `raw` slot alone. It writes the audit as the system, with no person named.
+- **The slot rule.** The attachment takes the lock of the event, as `AttachRecording` does, leaves an occupied `raw` slot alone, and writes the decision in either case; a slot that becomes free later is not filled. It writes the audit as the system, with no person named.
 - **Another provider in the room.** Only the time decides. If a Kinescope broadcast was receiving a signal while the room was open, its recording is a fair draft whatever the room showed; an operator who does not want it retires it.
 
 ### C. Playing (EARS-41, EARS-42)
@@ -616,50 +621,52 @@ sequenceDiagram
 - A pass takes the lease of the row, reads the video from the Kinescope API for a **fresh** download address, and for each missing part asks for that range (`Range`, answered 206 in the measurement) and sends it to storage. One part of 16 MiB is in memory at a time; the lease is renewed and the part recorded after each. One copy runs at a time in a process.
 - A restart, a lapsed lease or a refused address ends the pass; the next one goes on after the last recorded part. A different size or `ETag` at Kinescope drops the parts and starts again. The multipart upload of a copy is not touched by the 24-hour abandonment of browser uploads.
 - The client fetches only `https` addresses on hosts named in the configuration, follows no redirect to another host and never sends the API token there (ADR-0011 A4).
-- A stored copy is a master like any other: «Отправить заново» or a move to another host starts from it.
+- A stored copy is what a move to another host would send. Nothing sends it anywhere today.
 
 ### E. Who watched and how much (EARS-43…EARS-47)
 
 **The reporter.** The clock, the 10-second cadence, the repeats after an outage and the stop for another person move out of `packages/learning/src/ui/position-reporter.ts` into a shared hook beside the player in `packages/event-page`. Lessons pass it what they send today, a position; their wire format, their tests and their counting stay. Recordings pass it stretches: between two ticks of the clock the player has **played** when the position moved forward by no more than twice the time that passed plus one second; anything else is a jump and closes the stretch. The last stretch goes out when the page is hidden, by a request that outlives the page.
 
-`POST /v1/events/:idOrSlug/recordings/progress` — `authenticated`, as the playback read: `{ reader, recordingId, embedRef, stretches: [[from, to], …] }`, whole seconds, answered `204`. A `reader` of another person gets 409 `READER_CHANGED`, the answer lessons know as `LEARNING_READER_CHANGED`.
+`POST /v1/events/:idOrSlug/recordings/progress` — `authenticated`, as the playback read: `{ reader, recordingId, embedRef, stretches: [[from, to], …] }`, whole seconds, answered `{ notCounted: [[from, to], …] }`, which the page adds to its next report. A `reader` of another person gets 409 `READER_CHANGED`, the answer lessons know as `LEARNING_READER_CHANGED`.
 
-**The table** `recording_views`, one row per person, recording and source:
+**The files a recording has had** are kept in `recording_sources` (`id`, `recording_id`, `provider`, `embed_ref`, `duration_sec`; one row per recording, provider and reference): every change of the source finds or adds a row, a corrected length is written to the row of the current source only, and the migration fills it from the present sources. Without it the length of an earlier file would be lost.
 
-| Column                          | Meaning                                                               |
-| ------------------------------- | --------------------------------------------------------------------- |
-| `user_id`, `recording_id`       | → `users`, → `event_recordings`, both on delete restrict              |
-| `provider`, `embed_ref`         | the source that was played; unique together with the two above        |
-| `watched int4multirange`        | the counted seconds as ranges; Postgres joins overlapping ones itself |
-| `watched_sec integer`           | their sum, kept beside for sorting and filters                        |
-| `allowance_sec`, `allowance_at` | the reserve of EARS-44 and the server time it was computed at         |
-| `first_seen_at`, `last_seen_at` | the first and the last report, server time                            |
+**The table** `recording_views`, one row per person and file:
+
+| Column                          | Meaning                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| `user_id`, `recording_id`       | → `users`, → `event_recordings`, both on delete restrict                        |
+| `source_id`                     | → `recording_sources`, the file that was played; unique together with `user_id` |
+| `watched int4multirange`        | the counted seconds as ranges; Postgres joins overlapping ones itself           |
+| `watched_sec integer`           | their sum, kept beside for sorting and filters                                  |
+| `allowance_sec`, `allowance_at` | the reserve of EARS-44 and the server time it was computed at                   |
+| `first_seen_at`, `last_seen_at` | the first and the last report, server time                                      |
 
 - **Compact.** Somebody who watches through has one range; every jump adds one. A report every 10 seconds rewrites one small row and adds none, so the size follows the viewers, not the minutes.
-- **The count.** Under the lock of the row: the reserve grows by twice the time since `allowance_at`, up to 1,200 seconds; the stretches are cut to the length of the recording and what is counted already is taken out; the new seconds are added in order until the reserve is spent. Only new seconds spend it, so a repeat of a lost answer costs nothing.
+- **The count.** Under the lock of the row: the reserve grows by twice the time since `allowance_at`, up to 1,200 seconds; the stretches are cut to the length of the file (24 hours, `RECORDING_DURATION_SEC_MAX`, where it is not known) and what is counted already is taken out; the new seconds are added in order until the reserve is spent. Only new seconds spend it, so a repeat of a lost answer costs nothing. What did not fit goes back in the answer: after an outage of 5 minutes at the start, 300 played seconds arrive with a reserve of 30, and the rest is counted within the next minutes.
 - **What a forged client can reach.** 30 seconds at the first report, then twice real time, and 20 minutes at once after a long pause. Leaving the player running reaches a full share as well, so the number says what was played, not that somebody looked.
 - **No audit trigger**, as for `presence_beats`: a measurement, not an act.
 - **A source changed during a viewing.** The page that is still playing the earlier file gets 409 `RECORDING_SOURCE_CHANGED` and stops reporting; the picture goes on.
 
-**The list.** `GET /v1/admin/events/:id/recording-views` — `platform_admin`, the role that already opens this tab; `page`, `pageSize`, `q`, `kind`, `share`, `file`, `sort`, `dir`. It is `AdminDataList` with its server paging: 050 keeps the admin lists on that module and does not move them. The share is computed from `watched_sec` and the present length, so a corrected length corrects every share.
+**The list.** `GET /v1/admin/events/:id/recording-views` — `platform_admin`, the role that already opens this tab; `page`, `pageSize`, `q`, `kind`, `share`, `file`, `sort`, `dir`. It is `AdminDataList` with its server paging: 050 keeps the admin lists on that module and does not move them. The share is computed from `watched_sec` and the length of the line's own file, so it never exceeds 100 %, and a person who watched two files has two lines.
 
-**Personal data.** The row says what a person watched, so it is personal data by its link to the account. The table of ADR-0009 design §3 has `webinar_attendance` (3 years, NMO) and the learning tables, and none of them covers the viewing of a recording: this delta sets no term and no legal basis. The line has to be added there before the migration of slice 3, which its CI gate demands anyway. Two things follow from the rules that exist: a removed account keeps its rows, and its erasure goes by the platform procedure ([#816](https://github.com/doctor-school/ds-platform/issues/816)), which this table joins.
+**Personal data.** The row says what a person watched, so it is personal data by its link to the account. The table of ADR-0009 design §3 has `webinar_attendance` (3 years, NMO) and the learning tables, and none of them covers the viewing of a recording: this delta sets no term and no legal basis. The line has to be added there before the migration of slice 3. ADR-0009 describes a CI gate for this, but it is not built, so nothing stops the migration by itself: the lead opens an Issue for the line, and slice 3 is blocked by it. Two things follow from the rules that exist: a removed account keeps its rows, and its erasure goes by the platform procedure ([#816](https://github.com/doctor-school/ds-platform/issues/816)), which this table joins.
 
 ### F. Endpoints and errors
 
-| Method | Path                                                             | Access           |
-| ------ | ---------------------------------------------------------------- | ---------------- |
-| POST   | `/v1/admin/events/:id/recordings/uploads` (`kind`, file facts)   | `platform_admin` |
-| POST   | `/v1/admin/events/:id/recordings/uploads/:uploadId/complete`     | `platform_admin` |
-| POST   | `/v1/admin/events/:id/recordings/uploads/:uploadId/resend`       | `platform_admin` |
-| GET    | `/v1/admin/events/:id/broadcast-recordings`                      | `platform_admin` |
-| POST   | `/v1/admin/events/:id/broadcast-recordings/check`                | `platform_admin` |
-| POST   | `/v1/admin/events/:id/broadcast-recordings/:recordingRef/choose` | `platform_admin` |
-| POST   | `/v1/admin/events/:id/broadcast-recordings/:recordingRef/copy`   | `platform_admin` |
-| GET    | `/v1/admin/events/:id/recording-views`                           | `platform_admin` |
-| POST   | `/v1/events/:idOrSlug/recordings/progress`                       | `authenticated`  |
+| Method | Path                                                                            | Access           |
+| ------ | ------------------------------------------------------------------------------- | ---------------- |
+| POST   | `/v1/admin/events/:id/recordings/uploads` (`recordingId` or `kind`, file facts) | `platform_admin` |
+| POST   | `/v1/admin/events/:id/recordings/uploads/:uploadId/complete`                    | `platform_admin` |
+| POST   | `/v1/admin/events/:id/recordings/uploads/:uploadId/resend`                      | `platform_admin` |
+| GET    | `/v1/admin/events/:id/broadcast-recordings`                                     | `platform_admin` |
+| POST   | `/v1/admin/events/:id/broadcast-recordings/check`                               | `platform_admin` |
+| POST   | `/v1/admin/events/:id/broadcast-recordings/:recordingRef/choose`                | `platform_admin` |
+| POST   | `/v1/admin/events/:id/broadcast-recordings/:recordingRef/copy`                  | `platform_admin` |
+| GET    | `/v1/admin/events/:id/recording-views`                                          | `platform_admin` |
+| POST   | `/v1/events/:idOrSlug/recordings/progress`                                      | `authenticated`  |
 
-The protocol of EARS-17 holds for the admin mutations. New codes, all 409: `RECORDING_SOURCE_NOT_READY`, `RECORDING_SOURCE_CHANGED`, `READER_CHANGED`. The upload routes answer 503 where Kinescope is not configured, as for lessons. The browser code of a storefront never calls Kinescope or our storage for any of this.
+An upload or a choice names either the recording it is for (`recordingId`), and a retired one is refused, or the `kind` of an empty slot, and an occupied slot is refused with `RECORDING_KIND_OCCUPIED`. The protocol of EARS-17 holds for the admin mutations. New codes, all 409: `RECORDING_SOURCE_NOT_READY`, `RECORDING_SOURCE_CHANGED`, `READER_CHANGED`. The upload routes answer 503 where Kinescope is not configured, as for lessons. The browser code of a storefront never calls Kinescope or our storage for any of this.
 
 ### G. Still open
 
@@ -675,13 +682,13 @@ The protocol of EARS-17 holds for the admin mutations. New codes, all 409: `RECO
 
 In the order of delivery. Each is a working whole. The migrations come after those of [#2547](https://github.com/doctor-school/ds-platform/issues/2547) and [#5236](https://github.com/doctor-school/ds-platform/issues/5236) and one at a time; that is an order, not a dependency.
 
-| #   | Slice                                                                                                       | EARS               | Migration                                                            | Blocked by, technically                                                                                                                      |
-| --- | ----------------------------------------------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | An editor uploads a recording in the admin and it plays, protected, on both sites                           | 32, 33, 34, 35, 41 | yes: nullable source, the target of a master                         | —                                                                                                                                            |
-| 2   | An archived event is created with a file instead of a link                                                  | 36                 | no                                                                   | 1: the recording without a source and its upload                                                                                             |
-| 3   | Staff see who watched a recording and what share of it                                                      | 43, 44, 45, 46, 47 | yes: `recording_views`                                               | the line in ADR-0009 design §3. Not 1: it works for today's RuTube recordings                                                                |
-| 4   | The recording of a Kinescope broadcast waits as a draft of the original, and an editor can pick another one | 37, 38, 39         | yes: the times on the broadcast record, `event_broadcast_recordings` | 1: a Kinescope recording has to play; [#5234](https://github.com/doctor-school/ds-platform/issues/5234): the broadcast record and its finish |
-| 5   | The recording of a broadcast is copied to our storage                                                       | 40                 | yes: the target and the progress of a copy                           | 4: the list of what to copy                                                                                                                  |
-| 6   | The videos of recordings lie in a folder of their own in Kinescope, with readable titles                    | 42                 | no                                                                   | 1; [#4591](https://github.com/doctor-school/ds-platform/issues/4591): the folder tree                                                        |
+| #   | Slice                                                                                                       | EARS               | Migration                                                            | Blocked by, technically                                                                                                                                |
+| --- | ----------------------------------------------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | An editor uploads a recording in the admin and it plays, protected, on both sites                           | 32, 33, 34, 35, 41 | yes: nullable source, the target of a master                         | —                                                                                                                                                      |
+| 2   | An archived event is created with a file instead of a link                                                  | 36                 | no                                                                   | 1: the recording without a source and its upload                                                                                                       |
+| 3   | Staff see who watched a recording and what share of it                                                      | 43, 44, 45, 46, 47 | yes: `recording_sources`, `recording_views`                          | the line in ADR-0009 design §3. Not 1: it works for today's RuTube recordings, and brings `recordingId` and `reader` of part C itself if it goes first |
+| 4   | The recording of a Kinescope broadcast waits as a draft of the original, and an editor can pick another one | 37, 38, 39         | yes: the times on the broadcast record, `event_broadcast_recordings` | 1: a Kinescope recording has to play; [#5234](https://github.com/doctor-school/ds-platform/issues/5234): the broadcast record and its finish           |
+| 5   | The recording of a broadcast is copied to our storage                                                       | 40                 | yes: the target and the progress of a copy                           | 4: the list of what to copy                                                                                                                            |
+| 6   | The videos of recordings lie in a folder of their own in Kinescope, with readable titles                    | 42                 | no                                                                   | 1; [#4591](https://github.com/doctor-school/ds-platform/issues/4591): the folder tree                                                                  |
 
 Slices 1, 3, 4 and 5 also change the functional map (`packages/capabilities/content/event-recordings.json`), where `recording-upload-file` says today that a file cannot be uploaded. Upload and playback under DRM need stage and real credentials, so the last check of slices 1, 4 and 5 runs on the stage main slot.

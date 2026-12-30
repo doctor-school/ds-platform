@@ -433,6 +433,7 @@
 014 | An ineligible facet id is indistinguishable from an unknown one
 014 | An interrupted copy goes on from the last part | #4988
 014 | An invalid chapter list is refused with no mutation
+014 | An outage at the start of a viewing loses nothing | #4988
 014 | An upload is refused before anything is stored | #4988
 014 | Any account may watch any published recording
 014 | Canvas defaults are treated as decisions
@@ -455,6 +456,7 @@
 014 | The earlier file plays until the new one is ready | #4988
 014 | The filter capability lands inside the shared unit
 014 | The guest gate is an honest invitation, not a paywall
+014 | The last piece of a broadcast is listed late | #4988
 014 | The list unit is controlled and fetch-free
 014 | The listing selection is linkable and survives navigation
 014 | The mutation protocol floor holds on every recording endpoint

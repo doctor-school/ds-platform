@@ -821,6 +821,13 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
       Then it asks Kinescope for a new address and fetches from part 41
       But if the file at Kinescope has changed, it starts from part 1
 
+    @EARS-37 @EARS-38 @rule @unhappy
+    Scenario: The last piece of a broadcast is listed late
+      Given a broadcast whose piece of 20 minutes is listed at the close and whose piece of 95 minutes is not
+      When the Kinescope event has been deleted and the piece of 95 minutes is found after it
+      Then both pieces are listed and copied
+      And the attached draft plays the piece of 95 minutes if nobody has changed it
+
   Rule: Only signed-in users play a recording
 
     @EARS-41 @journey @happy @academy-recording-playback-journey
@@ -875,6 +882,12 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
       When a report claims all of it at once
       Then 30 seconds are counted
 
+    @EARS-44 @rule @unhappy
+    Scenario: An outage at the start of a viewing loses nothing
+      Given a doctor who has played 5 minutes while the platform did not answer
+      When the platform answers again and the doctor keeps watching
+      Then the 5 minutes are counted within the next minutes
+
     @EARS-44 @rule @happy
     Scenario Outline: Each second counts once
       Given a doctor who has played the first 10 minutes of a recording
@@ -892,7 +905,7 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
       Given a doctor who has watched 80 % of a recording
       When a platform_admin replaces its file
       Then a report from the page that still plays the earlier file is refused with 409 RECORDING_SOURCE_CHANGED
-      And the 80 % is listed under the earlier files only
+      And the 80 % is listed under the earlier files only, whatever the length of the new file
 
     @EARS-45 @rule @unhappy
     Scenario Outline: What cannot be measured is not shown as zero

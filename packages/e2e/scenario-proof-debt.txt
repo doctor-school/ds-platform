@@ -143,20 +143,34 @@
 005 | «Мои события» lists the doctor's registered upcoming events, nearest first
 005 | «Мои события» shows an empty-state when nothing is registered
 005 | «Мои события» times render in МСК regardless of the viewer's timezone
+006 | A Kinescope player that fails is a confirmed failure | #4987
 006 | A YouTube embed whose handshake never arrives is treated as suspected, not a false confirmed failure
 006 | A YouTube error is a confirmed failure that distinguishes embedding-disabled from unavailable
 006 | A backgrounded tab pauses the heartbeat and resumes when visible again
+006 | A broadcast goes on after the viewer token has expired | #4987
 006 | A chat message carries the poster's own display name to every participant
 006 | A client cannot publish to the room channel without the gated command
+006 | A closed room gets no new player | #4987
 006 | A confirmed failure covers the frame with a truthful status, not a black frame
 006 | A doctor cannot read another doctor's room data or the roster
 006 | A doctor whose beats stop ages out after the two-cadence freshness window
+006 | A failed message does not undo the operator's change | #4987
+006 | A long wait is never graded as a failure | #4987
 006 | A player failure does not interrupt presence capture
+006 | A player is created again only with a fresh token | #4987
+006 | A player refused after its token expired comes back with a fresh one | #4987
 006 | A posted chat message reaches other participants in real time
 006 | A poster with no display name falls back to the non-PII participant tag
+006 | A recording is never shown in a live room | #4987
 006 | A registered doctor enters a live room and sees the player and chat
+006 | A registered doctor watches a Kinescope broadcast from before the signal until after a break | #4987
+006 | A room that missed the message catches up with its next heartbeat | #4987
+006 | A room that was closed shows the end card, not the waiting state | #4987
+006 | A short loss of signal changes nothing in the room | #4987
 006 | A staff account sees the count whatever the setting
+006 | A start blocked by the browser is not a failure | #4987
 006 | A still-visible foreground tab keeps beating when the person physically walks away
+006 | A stream changed during the broadcast reaches everyone in the room | #4987
 006 | A structurally silent cdnvideo stream is never graded and the room shows nothing of its own
 006 | A viewer sees no participant count while the event's setting is off
 006 | A viewer sees the live count while the event's setting is on
@@ -166,9 +180,12 @@
 006 | An empty or whitespace-only name is rejected
 006 | An unadmissible caller is routed truthfully, never shown a soft wall
 006 | An unknown or absent provider yields a truthful stream-unavailable state
+006 | Attendance does not depend on the Kinescope player | #4987
 006 | Changing the heartbeat cadence changes config, not spec or code
 006 | Closing the room stops heartbeat and chat acceptance
 006 | Concurrent tabs do not inflate a doctor's presence minutes
+006 | Kinescope is allowed to play the broadcast for a valid token | #4987
+006 | Kinescope is refused for every other token | #4987
 006 | On a confirmed failure the room retries in-room and offers a restart, never a page reload or off-platform link
 006 | Presence is captured immediately on entry or visible resume, then every N seconds while visible
 006 | Recovery clears the truthful status
@@ -183,25 +200,41 @@
 006 | The presence data is never exposed on a public surface
 006 | The room embeds the stream as a frame only
 006 | The room header avatar shows the initials of the real saved name
+006 | The room read gives no token to a caller who may not watch | #4987
 006 | The room renders to the vendored canvas at both breakpoints and themes
+006 | The room sends no player event to the platform | #4987
 006 | The self-profile display-name read is served only to its owner
+006 | The token of a broadcast does not open its recording | #4987
+006 | The viewer token names no person | #4987
+006 | The waiting text changes at the scheduled start | #4987
 006 | Turning the setting off during the broadcast removes the count from an open room
 006 | Turning the setting on during the broadcast shows the count in an open room at once
 006 | With no stored choice the theme follows the system preference, and an explicit choice wins
+007 | A broadcast is created only while the stream can be set | #4987
 007 | A caller who may not edit the event cannot change the option
 007 | A caller who may not edit the event cannot change the option [2]
+007 | A cancelled confirmation changes nothing | #4987
 007 | A cancelled event takes no edit, no stream change, no room and no registration | #4412
 007 | A change of the reference book does not move a stored event | #2547
 007 | A change that keeps the start instant sends no letter | #2547
 007 | A city abroad is typed and its zone is chosen from the list | #2547
 007 | A city in another zone moves a published event and sends the letter | #2547
+007 | A copied event has no broadcast | #4987
 007 | A copy carries the authored data and none of the per-occasion data | #4412
 007 | A copy that fails the create validation writes nothing | #4412
+007 | A created broadcast becomes the stream before the event is on air | #4987
+007 | A creation found after the event was cancelled does not become its stream | #4987
+007 | A creation without an answer is looked up before it is repeated | #4987
 007 | A draft cancelled before it was announced stays non-public and sends no letter | #4412
+007 | A form opened before the broadcast does not change a live room | #4987
 007 | A legacy broadcast is born hidden and enters the shown archive by an explicit command
 007 | A legacy эфир is copied into a platform draft | #4412
 007 | A non-admin caller cannot author or transition an event
+007 | A refused creation can be repeated | #4987
+007 | A second press creates no second broadcast | #4987
 007 | A settlement of a region with several zones takes one of them | #2547
+007 | A silent Kinescope does not hold the close of the room | #4987
+007 | A typed Kinescope reference is refused | #4987
 007 | A wrong start or end of an in-person event is refused at its field | #4986
 007 | Absolute admin times render in МСК regardless of the operator's timezone
 007 | Admin state is exactly what the portal surfaces reflect
@@ -214,20 +247,30 @@
 007 | An operator announces a two-day event in another city by its local time | #4986
 007 | An operator cancels a published event with a category and a public text, and its registrants get the cancellation letter | #4412
 007 | An operator copies a cancelled event as its replacement and the cancelled page points to it once it is published | #4412
+007 | An operator goes back to the earlier provider during the broadcast | #4987
 007 | An operator moves a published event to a new date in place and its registrants get the new date | #4412
+007 | An operator sets up a Kinescope broadcast and moves a live event to it | #4987
 007 | An unknown stream provider is rejected at configuration time
 007 | Archiving is a manual operator action with no scheduler
 007 | Cancelling an event outside draft and published is refused with nothing changed | #4412
+007 | Kinescope cannot be chosen before its broadcast is ready | #4987
+007 | Kinescope is not offered where there is no live project | #4987
 007 | Moving the start keeps the length | #4986
 007 | One operator runs a webinar end to end, from creation to archive
 007 | Opening and closing the room are the live and ended transitions
+007 | Other changes leave the Kinescope event as it is | #4987
+007 | Production creates no broadcast that anyone could watch | #4987
 007 | Publish is refused unless the event is in draft
 007 | Replacing the program PDF after publish serves the current file on the public page
 007 | Speakers are stored as an ordered list of free-text entries in wave 1
+007 | The Kinescope event is finished with the event | #4987
 007 | The admin surface is built on stock Refine with no canvas-fidelity gate
 007 | The cancel command refuses a missing category, an unknown one and an over-long public text | #4412
 007 | The generic transition route does not move an event to cancelled | #4412
+007 | The key is not shown when Kinescope does not answer | #4987
 007 | The produced public projection stays publicly readable
+007 | The server and the key are refused to everyone who may not edit the stream | #4987
+007 | The stream key is left nowhere | #4987
 007 | The two lifecycles are disjoint - a command of the other machine is refused
 007 | There is no unpublish transition
 008 | A doctor logs in, lands on the discovery front-door, and navigates the shell

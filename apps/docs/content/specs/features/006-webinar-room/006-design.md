@@ -87,7 +87,7 @@ sequenceDiagram
 
 ## 3. The embed player — explicit provider enum, never URL-sniffing
 
-`RoomConfig.provider` is a **closed enum** authored in the event stream config (007): `rutube | youtube | vk | cdnvideo` — the RU-reachable, embeddable providers. The shared enum (`StreamProviderSchema` / the `stream_provider` DB enum) also carries **`kinescope`** (ADR-0017 §1), the video host of recorded lesson video: its `embedRef` is the opaque Kinescope video id, and a Kinescope source enters only through 024's upload-and-handoff (024 EARS-44, EARS-47), never by hand. **024 is its first consumer** — the `video` step and the `interactive-series` parts; live rooms keep the four live providers above, and neither the 007 stream config nor the 014 recording form offers `kinescope` until their own specs choose it (ADR-0017 §1).
+`RoomConfig.provider` is a **closed enum** authored in the event stream config (007): `rutube | youtube | vk | cdnvideo` — the RU-reachable, embeddable providers. The shared enum (`StreamProviderSchema` / the `stream_provider` DB enum) also carries **`kinescope`** (ADR-0017 §1), the video host of recorded lesson video: its `embedRef` is the opaque Kinescope video id, and a Kinescope source enters only through 024's upload-and-handoff (024 EARS-44, EARS-47), never by hand. **024 is its first consumer** — the `video` step and the `interactive-series` parts; live rooms keep the four live providers above, and neither the 007 stream config nor the 014 recording form offers `kinescope` until their own specs choose it (ADR-0017 §1). **[Amended 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)) — a live room also plays `kinescope`; its source is the Kinescope event that 007 creates, still never typed by hand. See «Amendment — 2026-12-30».]**
 
 ```mermaid
 erDiagram
@@ -102,7 +102,7 @@ erDiagram
 - The portal instantiates the embed by **switching on `provider`**, using `embedRef` as the provider-scoped stream reference — an iframe to each provider's own published embed endpoint. It **never** parses the URL string to guess the provider (the legacy mistake, recon §5). The per-provider `embedRef` shape is validated at the 007 SSOT boundary (`@ds/schemas` `EMBED_REF_SHAPES`):
   - `rutube` / `youtube` — an opaque provider id (`rutube.ru/play/embed/<id>`, `youtube.com/embed/<id>`).
   - `vk` — `oid_id` with an **optional** `_hash` suffix. VK's current «Встроить» dialog for a **public** video emits `video_ext.php?oid&id&hd` with **no hash** and the player renders from oid+id alone (live-verified 2026-07-24), so a bare `oid_id` is valid; **private/unlisted** embeds carry the extra server-minted `hash`. Either way the reference stays an opaque id (not a link), so the no-URL-sniffing invariant holds unchanged: the portal re-composes `vk.com/video_ext.php?oid&id` and appends `&hash` only when the ref carried one. Live broadcasts use the same shape.
-  - `kinescope` — an opaque Kinescope video id (024 EARS-44); the player is built through the Kinescope IFrame API with the step read's `drmAuthToken` (024 EARS-50, EARS-52), never from a URL.
+  - `kinescope` — an opaque Kinescope video id (024 EARS-44); the player is built through the Kinescope IFrame API with the step read's `drmAuthToken` (024 EARS-50, EARS-52), never from a URL. **[Amended 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)) — in a live room the reference is the id of a Kinescope event and the token comes from the room read. See «Amendment — 2026-12-30».]**
   - `cdnvideo` — the **stored-URL exception**. CDNVideo provisions a whole hosted Aloha-player page per stream and hands the customer that URL; there is no bare stream id, so `embedRef` **is** the full player URL and the room embeds it verbatim. Because that value flows straight into the `<iframe src>`, its `EMBED_REF_SHAPES` entry is a strict **https + host + path allowlist** pinned to `playercdn.cdnvideo.ru/aloha/players/` — the **SSRF guard** that keeps a mis-authored 007 config from pointing the frame at an arbitrary origin. This is the one provider whose reference is a URL; the id-style providers still reject a URL-shaped paste.
 - **No off-platform / direct link in the room.** The room renders the embed **only** — there is deliberately no "watch on the provider's site" affordance. The platform must not invite viewers off-platform: heartbeat-covered in-room time is the sponsor value — a browser-observed record, not proof of physical attention; an off-platform link moves viewing outside that evidence and directs the audience away (owner decision 2026-07-24). A refused embed degrades to the truthful "stream unavailable" state, not an escape hatch.
 - **Operational default — RU audience → RU-reachable, embedding-enabled provider (Rutube the standing default).** RU-audience events broadcast on a **RU-reachable provider with embedding enabled**, and **Rutube is the standing default**; the provider per event stays an **owner call** authored in 007. This is an operational broadcasting default (which provider a given эфир uses), **not** a code constraint — the enum and the embed switch are provider-neutral. The four enum values (`rutube | youtube | vk | cdnvideo`) are exactly the RU-reachable, embeddable providers vetted for the audience (#1154); the admin surface (007) warns when a chosen provider risks embedding restrictions for the RU audience (#1135).
@@ -160,7 +160,7 @@ stateDiagram-v2
   end note
 ```
 
-- **Watchdog is the detection floor (parent-observable providers only).** A named portal design constant `PLAYER_WATCHDOG_MS` (default **~20 s**) bounds the time from embed mount to the first observed playing signal; elapsing with no signal grades to `Suspected` (no handshake) or `Confirmed` (post-handshake stall) (EARS-18.1). It is armed **only for a parent-observable provider**: on a structurally silent one an elapsed watchdog proves nothing, so it never runs there (see `Unverified` below). Where it does run it is the detection floor an opaque cross-origin iframe otherwise denies — but on its own it can only ever raise the SUSPECTED grade (it cannot prove a failure it cannot observe).
+- **Watchdog is the detection floor (parent-observable providers only).** A named portal design constant `PLAYER_WATCHDOG_MS` (default **~20 s**) bounds the time from embed mount to the first observed playing signal; elapsing with no signal grades to `Suspected` (no handshake) or `Confirmed` (post-handshake stall) (EARS-18.1). It is armed **only for a parent-observable provider**: on a structurally silent one an elapsed watchdog proves nothing, so it never runs there (see `Unverified` below). Where it does run it is the detection floor an opaque cross-origin iframe otherwise denies — but on its own it can only ever raise the SUSPECTED grade (it cannot prove a failure it cannot observe). **[Amended 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)) — `kinescope` has its own budget and no SUSPECTED grade. See «Amendment — 2026-12-30».]**
 - **Provider events layer on top where they exist (EARS-18.2).** A `ready`/`buffering`/`playing` signal establishes the handshake (`everReady`); an `onError`/`player:error` is a CONFIRMED failure. Observed from official provider docs (design facts, cited):
 
   | Provider      | Parent-observable API                                          | ready / playing / buffering                                                                                                                                                                                                                               | Errors (codes)                                                                                  | In-place reload (no iframe re-create)                                                                |
@@ -171,7 +171,7 @@ stateDiagram-v2
   | **kinescope** | Kinescope IFrame API (024 recorded lesson video only)          | yes (the IFrame API handshake — `create` resolving; `Loaded` follows once the media and its DRM licence are up) / yes (`Play`, `Playing`; **`TimeUpdate {currentTime, percent}` — it has a clock**; `DurationChange`; `Pause`; `Ended`) / yes (`Waiting`) | yes (`Error {error}`) — **payload shape undocumented → generic CONFIRMED copy**                 | no — no reload or load-media method (`switchTo` is documented only for playlists) → iframe re-create |
   | **cdnvideo**  | none — the served bundles emit **no** parent-directed message  | nothing from a cross-origin iframe                                                                                                                                                                                                                        | nothing (its error UI renders inside the iframe only)                                           | no (in iframe mode)                                                                                  |
 
-  **kinescope** is parent-observable and has a playback clock: its `TimeUpdate` drives the position the 024 `video` step reports (024 EARS-10, EARS-52) and its reported duration the media length, so it follows the observable-provider path of this machine (the handshake when the IFrame API's `create` resolves — the player inside the frame connected — then `Loaded` and `Playing`; `Error` → `Confirmed`; a retry re-creates the iframe). It is used by 024 for recorded lesson video, not in the live room.
+  **kinescope** is parent-observable and has a playback clock: its `TimeUpdate` drives the position the 024 `video` step reports (024 EARS-10, EARS-52) and its reported duration the media length, so it follows the observable-provider path of this machine (the handshake when the IFrame API's `create` resolves — the player inside the frame connected — then `Loaded` and `Playing`; `Error` → `Confirmed`; a retry re-creates the iframe). It is used by 024 for recorded lesson video, not in the live room. **[Amended 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)) — the live room uses it too, with a waiting state between the handshake and `Loaded` and a time budget of its own. See «Amendment — 2026-12-30».]**
 
   So for **youtube** the room establishes the handshake on `onReady`/`onStateChange`, clears the watchdog on `PLAYING`, and maps `onError` to distinct CONFIRMED copy — **101/150 → «встраивание запрещено владельцем трансляции»** vs **100 → «видео недоступно»**; for **rutube** it establishes on `player:ready`, clears on `player:changeState(playing)`, and shows a generic CONFIRMED failure on `player:error` (no code to distinguish).
 
@@ -269,9 +269,9 @@ stateDiagram-v2
 
 Three endpoints, all classified **`access: authenticated`, `required_roles: doctor_guest`, `auth_check: policy`** in the endpoint-authz matrix (ADR-0001 §2) — the registration-and-live gate is a policy eval (§2). DTOs are Zod schemas in `packages/schemas/` (ADR-0002 SSOT), shared by the API and the portal via the generated SDK.
 
-- **`GET /v1/events/:idOrSlug/room`** → `RoomConfig` for the gated caller: `{ provider ∈ {rutube, youtube, vk, cdnvideo}, embedRef, chatToken, heartbeatIntervalSeconds }`. `200` only when authenticated ∧ registered ∧ live; `401`/`403`/`409` respectively drive the three EARS-6 branches. Per-caller (the `chatToken` is caller-scoped) ⇒ not a shared-cacheable resource.
+- **`GET /v1/events/:idOrSlug/room`** → `RoomConfig` for the gated caller: `{ provider ∈ {rutube, youtube, vk, cdnvideo}, embedRef, chatToken, heartbeatIntervalSeconds }`. `200` only when authenticated ∧ registered ∧ live; `401`/`403`/`409` respectively drive the three EARS-6 branches. Per-caller (the `chatToken` is caller-scoped) ⇒ not a shared-cacheable resource. **[Amended 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)) — the read also carries the viewer token and the stream version. See «Amendment — 2026-12-30».]**
 - **`POST /v1/events/:idOrSlug/chat`** → `PostChatMessage`. Gate → publish to Centrifugo `room:event:<id>`; refused if the room is not open or the caller is ungated (EARS-3, EARS-7). Emits `ChatMessagePosted` (transient, not the presence record).
-- **`POST /v1/events/:idOrSlug/heartbeat`** → `RecordPresenceHeartbeat`. Gate → append one immutable raw `presence_beat` row for every accepted call; refused once the room is closed (EARS-4, EARS-7). Concurrent tabs are not suppressed at write time. Only the EARS-5 derivations coalesce: the live count by distinct doctor within the freshness window, and sponsor minutes by distinct doctor/N bucket (§5). Emits `PresenceHeartbeatRecorded`. **[Amended 2026-12-23 ([#4995](https://github.com/doctor-school/ds-platform/issues/4995)) — the answer also carries `pollVersion`; polls and their two room endpoints: [052](../052-room-polls/052-design.md). In force with the third slice of 052.]**
+- **`POST /v1/events/:idOrSlug/heartbeat`** → `RecordPresenceHeartbeat`. Gate → append one immutable raw `presence_beat` row for every accepted call; refused once the room is closed (EARS-4, EARS-7). Concurrent tabs are not suppressed at write time. Only the EARS-5 derivations coalesce: the live count by distinct doctor within the freshness window, and sponsor minutes by distinct doctor/N bucket (§5). Emits `PresenceHeartbeatRecorded`. **[Amended 2026-12-23 ([#4995](https://github.com/doctor-school/ds-platform/issues/4995)) — the answer also carries `pollVersion`; polls and their two room endpoints: [052](../052-room-polls/052-design.md). In force with the third slice of 052.]** **[Amended 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)) — the answer also carries `streamVersion`. See «Amendment — 2026-12-30».]**
 
 ## 8. Portal surface (canvas-faithful)
 
@@ -390,3 +390,118 @@ sequenceDiagram
 - **Clients (shared owners, no host fork).** `packages/room` renders the count only when a number is present: `null` from `RoomConfig` or an ack means «hidden» — the header « · N» and every placeholder are absent, and `RoomPresenceProvider` drops any count already shown rather than holding it (this is not the EARS-5 channel-down degradation, which still refreshes from acks). `packages/design-system/src/blocks/event-signup-card.tsx` renders no count line on a `null` CTA count; `packages/events-storefront/src/model/feed.ts` renders the «Идёт сейчас» block without a count. Both storefront hosts mount these units unchanged.
 - **Staff.** Staff see the participants' count — the 2026-09-30 population rule still excludes staff accounts from it. No admin-app surface gains a count (lead decision: the 2026-10-28 owner decision names the room).
 - **Tests.** `apps/api/test/room/presence-count-visibility.e2e-spec.ts` (both settings × viewer and staff sessions, all three room paths — the realtime path read from the publisher's channel and each caller's token `channels` claim — the mid-live toggle in both directions, unchanged minutes), `apps/api/src/room/presence-publisher.service.spec.ts` (channel per setting, the toggle refresh), the `packages/room` component test for the absent slot, and the portal browser spec (requirements verification row 19).
+
+## Amendment — 2026-12-30 — broadcasts run on Kinescope ([#4987](https://github.com/doctor-school/ds-platform/issues/4987))
+
+> **Status:** feature 006 is live in production; this is recorded as an amendment rather than an inline rewrite of §2, §3, §3.1 and §7 (AGENTS.md §6). The requirements side is [`006-requirements-en.md`](./006-requirements-en.md) / [`006-requirements-ru.md`](./006-requirements-ru.md) → «Amendment — 2026-12-30» (EARS-20…EARS-26). How the Kinescope event comes to be is [`007-design.md`](../007-event-admin-minimal/007-design.md) → «Amendment — 2026-12-30».
+
+### What the room reads (EARS-20)
+
+`RoomConfig` gains two things (`packages/schemas/src/events/room.schema.ts`):
+
+| Field                | Value                                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `stream.viewerToken` | `{ value, expiresAt }` for `kinescope`, `null` for every other provider and where the environment has no signing key |
+| `streamVersion`      | a whole number; `0` for an event whose stream was never set                                                          |
+
+- The token is the one of 024 §10.4: HS256 with `KINESCOPE_DRM_JWT_KEY`, `vid` = the Kinescope event id, a random `pid`, `iat`, `exp`. The same signer signs it (`apps/api/src/integrations/kinescope/drm-token.ts`), after `RoomService.admit` has let the caller in. No new claim is needed: Kinescope events, their recordings and lesson videos have different ids, so `vid` alone separates them.
+- The event id is in no public read: `StreamConfig` leaves the API only through `RoomConfig` and the admin reads.
+- `drm-auth` does not change. Kinescope asks about a live broadcast with `type: live` and the event id, and about its recording with `type: vod` and the recording's own video id, so the token of a broadcast never opens its recording.
+- No new route. The room repeats `GET /v1/events/:idOrSlug/room`, as the chat already does to renew its token.
+
+### One player (EARS-20)
+
+The Kinescope code of the lesson player, `kinescope-iframe-api.ts` and `KinescopeFrame` in `packages/event-page`, moves to `packages/room`, beside `./embed` and `./player-signals`, which `packages/event-page` already imports from there. `RecordingPlayer` and the room's `PlayerFrame` mount the same component. The dependency keeps its direction (`event-page` → `room`), and the behaviour of lessons (024 EARS-52) does not change. The shared part gains the events the room needs: `Ready`, `Playing`, `Pause`, and `liveState` in `Ready` and `Loaded`. What a failure means stays with each owner: a recording keeps its single failed state with a manual retry, the room keeps the machine of §3.1.
+
+### The states of a Kinescope player (EARS-23, EARS-24)
+
+```mermaid
+stateDiagram-v2
+  [*] --> Loading: player is being created
+  Loading --> Answered: create resolved (the handshake)
+  Loading --> Confirmed: create refused, or its budget ran out
+  Answered --> Playing: Loaded, live true
+  Answered --> Waiting: no Loaded within the settle time
+  Answered --> Confirmed: Error
+  Waiting --> Playing: Loaded, live true
+  Waiting --> Loading: re-created at the interval, no retry spent
+  Waiting --> Confirmed: Error
+  Playing --> Waiting: Ended, and the room is not closed
+  Playing --> Confirmed: Error
+  Confirmed --> Loading: automatic retry (bounded) or «Перезапустить плеер»
+  note right of Playing
+    The stream is there. A pause, or a
+    start blocked by the browser, stays
+    here: the room draws nothing.
+  end note
+  note right of Waiting
+    Not a failure: no overlay, no
+    banner, no restart control.
+  end note
+```
+
+`live: false` in `Ready` or `Loaded`, from any state, removes the player and leads to `Waiting`. A short loss of signal is not in the diagram because the player keeps reporting `Playing`.
+
+| Constant                           | Default                    | Why                                                                                                                                                                                                            |
+| ---------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KINESCOPE_PLAYER_LOAD_TIMEOUT_MS` | 45 s (as for lessons)      | The whole budget of `create`. The 20 s of `PLAYER_WATCHDOG_MS` do not fit: the answer was measured at up to 13.8 s on healthy pages of the stage slot, and later where the page itself was slow (#4631, #4658) |
+| `KINESCOPE_WAITING_AFTER_MS`       | 8 s after the answer       | Under DRM `Loaded` comes seconds after the answer. Without the pause every healthy start would flash «waiting»                                                                                                 |
+| `KINESCOPE_WAITING_RECREATE_MS`    | 30 s, plus a random 0–10 s | The next attempt, counted from the answer. The random part keeps a full room from creating its players at the same moment                                                                                      |
+| `KINESCOPE_TOKEN_MIN_LEFT_MS`      | 2 minutes                  | Longer than the 45 s budget plus the licence request, so a token does not expire while its player is being created                                                                                             |
+
+- **Why the player is created again.** After `Ended` a player that was already open did not come back by itself within the 18 seconds it was watched, although the same link was live again. Whether a player opened before the first signal starts by itself was not measured. Creating it again works in both cases. If the trial shows that it starts by itself, the interval before the first signal can grow; the requirement stays.
+- **Why the room does not ask the platform whether there is a signal.** With `auto_start` the status of the stream in the Kinescope API read `on-air` before anything was sent, so it proves nothing. The player is the only one that knows.
+- **SUSPECTED does not arise.** That grade is for an embed that is silent and may still be healthy. Here `create` always ends within its budget, with a player or with a refusal, so a silent player and a missing one are told apart.
+- **Automatic start.** The room asks for it, so that a picture that appears after waiting plays by itself. A browser that forbids it leaves the player loaded with its own start button; that is `Playing` in this machine, and nothing covers the button.
+- **The end of a broadcast.** The studio usually stops the encoder a little before the director closes the room. In between the room waits, which is true: the room is open and there is no signal. The close then brings the end card through the status question of EARS-7.
+
+### A broadcast longer than the token (EARS-22)
+
+```mermaid
+sequenceDiagram
+  participant R as Room
+  participant A as API
+  participant K as Kinescope
+  R->>A: GET /room
+  A-->>R: event id, token T1 (15 min)
+  R->>K: create the player with T1
+  K->>A: drm-auth (live, id, T1)
+  A-->>K: 200
+  Note over R,K: the broadcast plays, T1 expires, nobody notices
+  K-->>R: Ended (signal lost beyond the window)
+  R->>A: GET /room (T1 has less than 2 min left)
+  A-->>R: token T2
+  R->>K: create the player with T2, again at the interval
+  K-->>R: Loaded, live true
+```
+
+The room keeps no timer for the token: it looks at the expiry only when it is about to create a player. A read that fails for network reasons is repeated at the next interval.
+
+### A change of the stream (EARS-25)
+
+- `stream_config.version integer not null default 0` rises by one in the transaction of every change of the stream: a typed config, a switch to Kinescope, a new Kinescope event becoming the stream. `events.version` does not serve here, because it also rises when somebody corrects the title.
+- After the commit the API publishes `{ type: "stream-changed", streamVersion }` to `room:event:<id>` through the existing gateway, with `skip_history`, only while the event is `live`. The heartbeat answer gains `streamVersion`, as it has `pollVersion` (052).
+- Everybody in the channel is an admitted caller, but a token belongs to one read, so the message carries neither the reference nor a token.
+- `packages/room` holds the current stream in one place (`use-room-stream`): it hears the version, repeats the read after a random 0–3 s, and hands `PlayerFrame` the new stream. The player is keyed by provider and reference, so the same config does not restart a playing video.
+- A page opened before this release ignores a message type it does not know and keeps its player until it is reloaded.
+
+**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets a repeated read from each viewer about once in 13 minutes. When the signal appears, about 30 `drm-auth` questions a second arrive; each is answered from the request alone.
+
+### Seams
+
+| Seam                           | Owner                                                             | «Done» means                                                          |
+| ------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
+| The Kinescope event and its id | 007                                                               | the room plays an event created from the stream card, not a seeded id |
+| Viewer token and `drm-auth`    | 024                                                               | the signer and the route of lessons serve a broadcast without a copy  |
+| The recording after the close  | [#4988](https://github.com/doctor-school/ds-platform/issues/4988) | outside this amendment; the room never shows a recording              |
+
+### What is still open
+
+| Open                                                                                                                                              | The step that closes it                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DRM on a live broadcast: that Kinescope asks `drm-auth` with `type: live`, that a refusal stops playback, and whether it asks again mid-broadcast | The first implementation step, on a staging slot, with a broadcast longer than the token. If it asks again with the old token, live tokens get a lifetime of their own that covers a broadcast, so that EARS-22 needs no break |
+| The look and the words of the waiting state, before and after the scheduled start                                                                 | Drawn on the canvas (`unit-room-frame`, values `before-start` and `no-signal`); the owner picks it before the build, then it is vendored                                                                                       |
+| Whether 8 s and 30 s hold on a slow connection, and whether a player opened before the signal starts by itself                                    | The trial broadcast from the studio, watched on a computer, on a phone and on a slow connection, before the first real broadcast                                                                                               |
+| The live projects on stage and production and their settings                                                                                      | Created before the release that needs them (007 design, «Environments»)                                                                                                                                                        |
+
+**Tests.** The rows EARS-20…EARS-26 of the requirements verification table. The state machine is driven on a fake clock with a fake player, one test per arrow of the diagram. The browser journey runs against a fake Kinescope factory in CI; real playback under DRM is a check on the staging slot, because CI has no Kinescope.

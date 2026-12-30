@@ -39,6 +39,9 @@ const AUDITED_TABLES = [
   // 044 EARS-34 (#2381) — a per-day attendance mark; who marked the participant
   // present, and when, is the ledger's answer (the table has no author column).
   "registration_attendance",
+  // ADR-0016 §2.19 (#4491) — what came of a registration; a correction by hand
+  // is told from the rule by the ledger.
+  "participation_outcomes",
   // 046 EARS-2 (#2432) — congress intake settings; the ledger answers «who
   // moved the deadline» (046-design «Settings in platform data»).
   "congress_submission_settings",

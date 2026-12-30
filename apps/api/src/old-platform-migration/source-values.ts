@@ -58,19 +58,22 @@ const FLAGS: ReadonlyMap<string, boolean> = new Map([
   ["true", true],
 ]);
 
-/** The archive flag of the rows of a table; a value it does not know refuses the run. */
-export function archiveFlags(
+/** A flag column of the rows of a table, empty for «no»; a value it does not know refuses the run. */
+export function flagColumn(
   table: string,
   rows: readonly RawCells[],
+  column: string,
 ): (r: RawCells) => boolean {
-  const read = (r: RawCells) => FLAGS.get(cell(r, "archive").toLowerCase());
+  const read = (r: RawCells) => FLAGS.get(cell(r, column).toLowerCase());
   const unknown = rows.filter((r) => read(r) === undefined).length;
   if (unknown > 0)
     throw new ImportRefusal(
-      `${unknown} row(s) of ${table} have an unknown archive flag`,
+      `${unknown} row(s) of ${table} have an unknown ${column} flag`,
     );
   return (r) => read(r)!;
 }
+export const archiveFlags = (table: string, rows: readonly RawCells[]) =>
+  flagColumn(table, rows, "archive");
 
 /** The ids of a list cell, each once, in the order of the source. */
 export const idList = (text: string) => [

@@ -585,8 +585,9 @@ those children are deleted first, in plan order, for the replaced range alone
 (retained children reference their parent `ON DELETE RESTRICT`, #1278). Today
 the declared children are under two steps. Under `event_polls`: the votes'
 options, the votes, then the options. Under `registrations`: `registration_attendance`
-— the 044 per-day attendance marks (#2381) — and `congress_submissions` — the
-046 submissions a registration holds (#2433); each is meaningless without the
+— the 044 per-day attendance marks (#2381) —, `participation_outcomes` — the
+outcome of a registration (#4491) — and `congress_submissions` — the 046
+submissions a registration holds (#2433); each is meaningless without the
 registration the re-pin replaces, and rows on product-created registrations are
 untouched. An
 undeclared child FK would turn the replacement into a cascade or a `restrict`

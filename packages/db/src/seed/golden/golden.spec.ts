@@ -762,6 +762,8 @@ describe("#2063 golden seed plan", () => {
       ]),
     ).toEqual([
       ["registration_attendance", "registrationId"],
+      // ADR-0016 design §2.19 (#4491) — and so is an outcome.
+      ["participation_outcomes", "registrationId"],
       // 046 EARS-6 (#2433) — a submission is held by its registration.
       ["congress_submissions", "registrationId"],
     ]);
@@ -4255,6 +4257,8 @@ describe("#4172 golden volume covers the schema", () => {
       "old-platform merge-candidate register (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
     value_crosswalk:
       "old-platform value matching (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
+    participation_outcomes:
+      "what came of a registration (ADR-0016 §2.19), written only by the old-registrations import; no screen reads it until PR 2 of #4491, which loses this exemption",
     event_photos:
       "the photo reports of the old platform's offline events (ADR-0016 §2.21), written only by the old-events import (#4612); no screen reads them",
     event_role_grants:

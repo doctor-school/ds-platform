@@ -3,7 +3,10 @@ import type pg from "pg";
 import { listDictionary } from "../../src/old-platform-migration/cleansing/reference-level.js";
 import type { AccountRow } from "../../src/old-platform-migration/people/people-plan.js";
 import { RAW_PEOPLE_TABLES } from "../../src/old-platform-migration/people/raw-people.js";
-import type { RawTable } from "../../src/old-platform-migration/raw-layer.js";
+import type {
+  RawSchema,
+  RawTable,
+} from "../../src/old-platform-migration/raw-layer.js";
 import type {
   RawPeople,
   ReferenceLinks,
@@ -116,7 +119,7 @@ export type RawLayer = Readonly<
 >;
 
 export async function dropRawLayer(pool: pg.Pool, prefix: string) {
-  for (const s of ["bubble", "directual"])
+  for (const s of ["bubble", "directual", "supabase"])
     await pool.query(`DROP SCHEMA IF EXISTS "${prefix}${s}" CASCADE`);
 }
 
@@ -126,16 +129,17 @@ export async function loadRawLayer(
   prefix: string,
   raw: Readonly<Record<string, readonly Record<string, string>[]>>,
   reverse = false,
-  tables: Readonly<Record<string, RawTable>> = RAW_PEOPLE_TABLES,
+  tables: Readonly<Record<string, RawTable<RawSchema>>> = RAW_PEOPLE_TABLES,
 ) {
   await dropRawLayer(pool, prefix);
-  for (const s of ["bubble", "directual"])
+  for (const s of ["bubble", "directual", "supabase"])
     await pool.query(`CREATE SCHEMA "${prefix}${s}"`);
   for (const [key, t] of Object.entries(tables)) {
     const name = `"${prefix}${t.schema}"."${t.table}"`;
     const columns = [...t.columns, ...(t.json ? [t.json.column] : [])];
     await pool.query(
-      `CREATE TABLE ${name} (${columns.map((c) => `"${c}" text`).join(", ")})`,
+      // The dump of Supabase has its own column types.
+      `CREATE TABLE ${name} (${columns.map((c) => `"${c}" ${c === "created_at" ? "timestamptz" : "text"}`).join(", ")})`,
     );
     const rows = [...(raw[key] ?? [])];
     for (const row of reverse ? rows.reverse() : rows)

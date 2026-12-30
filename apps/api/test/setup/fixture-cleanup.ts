@@ -100,6 +100,12 @@ export async function deleteEventFixture(
        (SELECT id FROM registrations WHERE event_id = $1)`,
     [eventId],
   );
+  // ADR-0016 design §2.19 (#4491) — and so does the outcome of a registration.
+  await pool.query(
+    `DELETE FROM participation_outcomes WHERE registration_id IN
+       (SELECT id FROM registrations WHERE event_id = $1)`,
+    [eventId],
+  );
   const ofEvent = "poll_id IN (SELECT id FROM event_polls WHERE event_id = $1)";
   await deletePollVotes(pool, ofEvent, eventId);
   await pool.query(`DELETE FROM event_poll_options WHERE ${ofEvent}`, [
@@ -164,6 +170,11 @@ export async function deleteUserFixture(
     // 044 EARS-34 — a registration's attendance marks go before it does.
     await pool.query(
       `DELETE FROM registration_attendance WHERE registration_id IN
+         (SELECT id FROM registrations WHERE user_id = $1)`,
+      [row.id],
+    );
+    await pool.query(
+      `DELETE FROM participation_outcomes WHERE registration_id IN
          (SELECT id FROM registrations WHERE user_id = $1)`,
       [row.id],
     );

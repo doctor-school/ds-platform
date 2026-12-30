@@ -21,10 +21,11 @@ import { waitForPlayerPageReady } from "./page-ready.js";
 /** Links asked at the same time by one worker; the stand has other visitors. */
 const PARALLEL_REQUESTS = 6;
 const ANSWER_TIMEOUT_MS = 30_000;
-/** How long our own data requests must be silent before the links are read. */
+/** How long nothing may change before the links of a page are read. */
 const QUIET_MS = 300;
 /** A page that polls is never silent: its links are read after this long. */
 const QUIET_LIMIT_MS = 5_000;
+const LOOK_EVERY_MS = 50;
 /** How long the browser may take to show anything of a page it opened. */
 const SCREEN_TIMEOUT_MS = 10_000;
 
@@ -32,6 +33,35 @@ export interface ReadPage extends CollectedLinks {
   readonly status: number;
   /** The headers the browser itself opened the page with. */
   readonly headers: Readonly<Record<string, string>>;
+}
+
+/**
+ * The links of a page once they have settled: at least one, the same ones for
+ * {@link QUIET_MS}, and no data request of ours open. Hydration alone is not
+ * that signal: a 404 document has nothing to hydrate and is drawn afterwards.
+ */
+export async function settledLinks({
+  read,
+  busy,
+  now,
+  wait,
+}: {
+  readonly read: () => Promise<readonly string[]>;
+  readonly busy: () => boolean;
+  readonly now: () => number;
+  readonly wait: (ms: number) => Promise<void>;
+}): Promise<readonly string[]> {
+  const limit = now() + QUIET_LIMIT_MS;
+  let links = await read();
+  let since = now();
+  while (now() < limit) {
+    if (links.length > 0 && now() - since >= QUIET_MS) break;
+    await wait(LOOK_EVERY_MS);
+    const next = await read();
+    if (busy() || next.join("\n") !== links.join("\n")) since = now();
+    links = next;
+  }
+  return links;
 }
 
 /**
@@ -44,17 +74,12 @@ export async function readLinks(
   origins: LinkOrigins,
 ): Promise<ReadPage> {
   const ours = new Set(Object.values(origins).map((o) => new URL(o).origin));
-  const inFlight = new Set<Request>();
-  let lastChange = Date.now();
+  const open = new Set<Request>();
   const started = (request: Request) => {
     if (!["fetch", "xhr"].includes(request.resourceType())) return;
-    if (!ours.has(new URL(request.url()).origin)) return;
-    inFlight.add(request);
-    lastChange = Date.now();
+    if (ours.has(new URL(request.url()).origin)) open.add(request);
   };
-  const ended = (request: Request) => {
-    if (inFlight.delete(request)) lastChange = Date.now();
-  };
+  const ended = (request: Request) => void open.delete(request);
   page.on("request", started);
   page.on("requestfinished", ended);
   page.on("requestfailed", ended);
@@ -62,19 +87,17 @@ export async function readLinks(
     const response = await page.goto(url, { waitUntil: "domcontentloaded" });
     if (!response) throw new Error(`no response for ${url}`);
     await waitForPlayerPageReady(page);
-    lastChange = Date.now();
-    const limit = Date.now() + QUIET_LIMIT_MS;
-    while (
-      Date.now() < limit &&
-      (inFlight.size > 0 || Date.now() - lastChange < QUIET_MS)
-    )
-      await page.waitForTimeout(50);
-
-    const hrefs = await page
-      .locator("a[href], area[href]")
-      .evaluateAll((links) =>
-        links.map((link) => link.getAttribute("href") ?? ""),
-      );
+    const hrefs = await settledLinks({
+      read: () =>
+        page
+          .locator("a[href], area[href]")
+          .evaluateAll((links) =>
+            links.map((link) => link.getAttribute("href") ?? ""),
+          ),
+      busy: () => open.size > 0,
+      now: Date.now,
+      wait: (ms) => page.waitForTimeout(ms),
+    });
     return {
       ...collectTargets(hrefs, page.url(), origins),
       status: response.status(),

@@ -511,7 +511,8 @@ both hosts instead of standing permanently red.
 
 **`links.walk.spec.ts`** opens the pages the two other walks open
 (`lib/link-sources.ts`), as a guest and as the golden signed-in doctor, reads
-every `a[href]` once the page is hydrated and its own data requests are silent,
+every `a[href]` once the page is hydrated, its data requests are done and its
+links have stopped changing,
 and asks every internal address: both storefronts and the sign-in host.
 
 - **Which links** (`lib/page-links.ts`): other sites, `mailto:` and `tel:` are out;
@@ -531,8 +532,9 @@ and asks every internal address: both storefronts and the sign-in host.
   address that is gone gets a second look. The page is read again: no longer shows
   the link — printed, not red; still shows it — the address is asked again, and a
   second failure is red. A server error or a lost session is red at once.
-- **What it does not see**: a screen that fails only in the browser after a good
-  answer, a button that navigates by script, whether a fragment exists.
+- **What it does not see**: one failed section of a page whose heading stands, a
+  screen that fails only in the browser after a good answer, a button that navigates
+  by script, whether a fragment exists.
 
 One test per page, host and visitor. Those of one host and visitor share a worker
 (`mode: "default"`), so an address that many pages show is asked once.

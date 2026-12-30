@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { reportLinks } from "./link-check.js";
+import { reportLinks, settledLinks } from "./link-check.js";
 import type { Judgement, LinkTarget } from "./page-links.js";
 
 const target = (path: string): LinkTarget => ({
@@ -81,5 +81,41 @@ describe("reportLinks", () => {
         askAgain: async () => OK,
       }),
     ).rejects.toThrow("academy /x was never asked");
+  });
+});
+
+describe("settledLinks", () => {
+  /** A page whose links are `steps[n]` at the n-th look, one look per 100 ms. */
+  const watch = (steps: string[][], busyLooks = 0) => {
+    let now = 0;
+    let look = 0;
+    return settledLinks({
+      read: async () => steps[Math.min(look++, steps.length - 1)]!,
+      busy: () => look < busyLooks,
+      now: () => now,
+      wait: async (ms) => void (now += ms),
+    }).then((links) => ({ links, now }));
+  };
+
+  it("waits for the first link of a page the client draws after hydration", async () => {
+    expect((await watch([[], [], [], [], [], [], ["/"]])).links).toEqual(["/"]);
+  });
+
+  it("waits until the links stop changing", async () => {
+    expect((await watch([["/"], ["/"], ["/", "/a"]])).links).toEqual([
+      "/",
+      "/a",
+    ]);
+  });
+
+  it("waits for the data requests of the page", async () => {
+    const steps = [...Array<string[]>(9).fill(["/"]), ["/", "/late"]];
+    expect((await watch(steps, 10)).links).toEqual(["/", "/late"]);
+  });
+
+  it("reads a page that is never silent once its time is up", async () => {
+    const { links, now } = await watch([["/"]], Infinity);
+    expect(links).toEqual(["/"]);
+    expect(now).toBeLessThan(6_000);
   });
 });

@@ -119,6 +119,11 @@ services:
       # defaults; EARS-14 itself is proven by the apps/api unit and api-e2e suites.
       SMS_BUDGET_PER_IP_1H: "100000"
       SMS_BUDGET_PER_ASN_1H: "1000000"
+      # The Kinescope reconciliation sweep (024 EARS-49), every minute instead of the
+      # default 5: stage receives no webhook (024 EARS-53), so V-27 of the stage suite
+      # waits for the sweep, and its part is the longest of the suite (#5178). A sweep
+      # works one handoff after another, far below Kinescope's 50 requests per second per IP.
+      KINESCOPE_RECONCILE_EVERY_MIN: "1"
     networks:
       - default
       - stg-infra

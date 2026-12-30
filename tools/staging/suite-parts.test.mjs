@@ -74,6 +74,18 @@ describe("5178: the parts together are the whole suite", () => {
       }
   });
 
+  it("every named file is a spec that defines its tests itself: the tests of a helper cannot move", () => {
+    const dirs = {
+      suite: "packages/e2e",
+      ...Object.fromEntries(LIVE_TIERS.map((tier) => [tier.name, tier.app])),
+    };
+    for (const [leg, { files }] of Object.entries(SPLIT_LEGS))
+      for (const file of Object.values(files).flat().filter((f) => !f.startsWith(".features-gen/"))) {
+        assert.match(file, /^(?!\.\.).+\.spec\.ts$/, `${leg}: ${file}`);
+        assert.match(readFileSync(path.join(ROOT, dirs[leg], file), "utf8"), /^\s*test\(/m, `${leg}: ${file}`);
+      }
+  });
+
   it("the whole sign-in host and every walk are in `doors`, which holds the wrong passwords", () => {
     for (const dir of ["sign-in-host", "derived"])
       for (const file of readdirSync(path.join(ROOT, "packages/e2e", dir)).filter((f) => f.endsWith(".spec.ts")))

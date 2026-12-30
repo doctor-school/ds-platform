@@ -8,6 +8,7 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { Given, Then, When, type StepWorld } from "./support/fixtures.js";
+import { wholeZoneLabel } from "../lib/zone-label.js";
 
 type Speaker = {
   source: string;
@@ -291,7 +292,6 @@ async function expectCompleteProjection(
     ...event.speakers.flatMap((speaker) => [speaker.name, speaker.credentials]),
     moscowDate,
     moscowTime,
-    "МСК",
     `${event.durationMin} минут`,
     "Запись доступна",
   ]) {
@@ -300,6 +300,7 @@ async function expectCompleteProjection(
       "field is real server markup, not serialized page data",
     ).toContain(value.replace(/\s+/gu, " "));
   }
+  expect(htmlText).toMatch(wholeZoneLabel("МСК"));
   await expect(body.getByText("О чём событие", { exact: true })).toBeVisible();
 }
 

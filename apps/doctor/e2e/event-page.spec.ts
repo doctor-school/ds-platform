@@ -10,6 +10,7 @@ import { submitSignInHostForm } from "@ds/e2e/sign-in";
 import { expect, test, type Page } from "@playwright/test";
 
 import { loginAsDoctor } from "./support/doctor-session";
+import { wholeZoneLabel } from "@ds/e2e/zone-label";
 
 /**
  * 020 EARS-1 / EARS-18 (#1764, slice 3) — `doctor.school/events/:slug`.
@@ -141,7 +142,7 @@ test.describe("020 EARS-1 — the doctor storefront event page", () => {
     const res = await request.get(`${BASE}/events/${SLUG}`);
     expect(res.status()).toBe(200);
     const html = await res.text();
-    expect(html).toContain("МСК");
+    expect(html).toMatch(wholeZoneLabel("МСК"));
     expect(html).toContain("О чём событие");
   });
 });

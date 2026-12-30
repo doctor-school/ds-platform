@@ -348,6 +348,8 @@ stateDiagram-v2
 
 ### 10.4 Viewer check (DRM)
 
+This section holds for lesson video, which Kinescope asks about with `type: vod`. For a live broadcast, and for any other `type` or none, the route also reads whether that broadcast is on, and the token has its own lifetime: 006 EARS-21, EARS-22.
+
 ```mermaid
 sequenceDiagram
   participant D as Doctor's browser
@@ -366,6 +368,8 @@ sequenceDiagram
 - The endpoint first compares the request's HTTP Basic credentials with `KINESCOPE_DRM_AUTH_LOGIN` / `KINESCOPE_DRM_AUTH_PASSWORD` in constant time (the `username` / `password` its project's DRM callback was configured with, EARS-53) — a noise filter, `403` on a mismatch; the token is the decision. It is a pure function of the request: no DB read, no session, no cache, so it answers well inside Kinescope's 5 s. Any exception answers `403` (strict mode: only `200` plays — ADR-0017 §5 forbids a fail-open path). `ip` and `user_agent` are neither stored nor logged.
 
 ### 10.5 Environments and configuration
+
+This section holds for lesson video. The settings of a live broadcast are in 006 design and 007 design, «Amendment — 2026-12-30»; its viewer check reads the database of the environment (006 EARS-21), so what is said here about a stateless check is not true for it.
 
 | Name                                                       | Meaning                                                                                                                                                                                                             | Where set                                                                                                                                                |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |

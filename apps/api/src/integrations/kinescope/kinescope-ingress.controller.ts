@@ -13,6 +13,7 @@ import { Authz, Public } from "../../authz/index.js";
 import { VideoHandoffService } from "../../learning/video/video-handoff.service.js";
 import { VK_CALLBACK_UNPARSABLE } from "../../materials/vk/vk-callback-body.js";
 import { basicCredentialsMatch, verifyDrmToken } from "./drm-token.js";
+import { KinescopeLiveState } from "./kinescope-live-state.js";
 import { KINESCOPE_CONFIG, type KinescopeConfig } from "./kinescope.types.js";
 
 // 024 EARS-48, EARS-51 (024-design §10.3, §10.4; ADR-0011 channel #13
@@ -35,6 +36,7 @@ const WebhookVideoId = z.union([
 const DrmAuthBody = z.object({
   id: z.string().min(1).max(64),
   token: z.string().min(1).max(2048),
+  type: z.unknown().optional(),
 });
 
 function videoIdOf(body: unknown): string | null {
@@ -55,6 +57,7 @@ export class KinescopeIngressController {
   constructor(
     @Inject(KINESCOPE_CONFIG) private readonly config: KinescopeConfig | null,
     @Inject(VideoHandoffService) private readonly handoffs: VideoHandoffService,
+    @Inject(KinescopeLiveState) private readonly liveState: KinescopeLiveState,
   ) {}
 
   /**
@@ -107,7 +110,9 @@ export class KinescopeIngressController {
    * EARS-51 — the viewer check. `200` only for the environment's callback
    * credentials and a token signed with the platform key under HS256, not
    * expired, bound to this video id; `403` for anything else, an exception
-   * included (strict: never fail open). A pure function of the request.
+   * included (strict: never fail open). For `type: vod` that is all, a pure
+   * function of the request; every other type, or none, also needs a broadcast
+   * that is on (006 EARS-21).
    */
   @Post("drm-auth")
   @HttpCode(200)
@@ -116,7 +121,7 @@ export class KinescopeIngressController {
     access: "public",
     check: "none",
     audit: "none",
-    tests: ["EARS-51"],
+    tests: ["EARS-51", "EARS-21"],
   })
   async drmAuth(
     @Req() req: FastifyRequest,
@@ -135,7 +140,9 @@ export class KinescopeIngressController {
         const body = DrmAuthBody.safeParse(req.body);
         allowed =
           body.success &&
-          verifyDrmToken(config.drmJwtKey, body.data.token, body.data.id).ok;
+          verifyDrmToken(config.drmJwtKey, body.data.token, body.data.id).ok &&
+          (body.data.type === "vod" ||
+            (await this.liveState.isOn(body.data.id)));
       }
     } catch {
       allowed = false;

@@ -176,6 +176,8 @@ export const ApiEnvSchema = z.looseObject({
       .optional(),
   ),
   KINESCOPE_PROJECT_ID: blankIsUnset(z.uuid().optional()),
+  // 007 design «Environments» — unset: no live call, drm-auth refuses broadcasts.
+  KINESCOPE_LIVE_PROJECT_ID: blankIsUnset(z.uuid().optional()),
   KINESCOPE_WEBHOOK_LOGIN: blankIsUnset(
     z
       .string()
@@ -223,6 +225,20 @@ export const ApiEnvSchema = z.looseObject({
     .min(60)
     .max(86_400)
     .default(900),
+  // 006 EARS-22 — a broadcast's viewer token outlives the broadcast.
+  KINESCOPE_LIVE_DRM_TOKEN_TTL_SEC: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(86_400)
+    .default(43_200),
+  // 006 EARS-21 allows at most 5 seconds.
+  KINESCOPE_LIVE_STATE_HOLD_MS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(5_000)
+    .default(5_000),
   KINESCOPE_ACCOUNT_SETTINGS: blankIsUnset(z.string().optional()),
   KINESCOPE_RECONCILE_EVERY_MIN: z.coerce
     .number()

@@ -814,7 +814,9 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
   Scenario Outline: The Kinescope event is finished with the event
     Given <event> with a ready Kinescope broadcast
     When <action>
-    Then the Kinescope event is finished and its key takes no signal any more
+    Then its current stream is ended and the Kinescope event is deleted
+    And its key takes no signal any more
+    And its recordings stay
 
     Examples:
       | event                                              | action                          |
@@ -833,7 +835,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
   Scenario: A creation found after the event was cancelled does not become its stream
     Given a creation that Kinescope did not answer and an event that has been cancelled since
     When the system finds the created Kinescope event
-    Then it finishes that Kinescope event
+    Then it ends the stream of that Kinescope event and deletes it
     And the stream of the cancelled event does not change
 
   @EARS-33 @rule @edge

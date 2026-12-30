@@ -364,6 +364,8 @@ export const streamConfig = pgTable(
       "stream_config_retired_iff_deleted",
       sql`(${t.recordStatus} = 'retired') = (${t.deletedAt} IS NOT NULL)`,
     ),
+    // 006 EARS-21 — `drm-auth` finds the event of a broadcast by this id.
+    index("stream_config_embed_ref_idx").on(t.embedRef),
   ],
 );
 

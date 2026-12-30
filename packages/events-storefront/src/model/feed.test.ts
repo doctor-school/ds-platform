@@ -252,7 +252,7 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
     expect(items.map((i) => i.groupKey)).toEqual(["2026-09", "2026-08"]);
   });
 
-  it("NEW: an online event at 23:30 МСК groups under the next day for a МСК+2 viewer; an offline event keeps its Moscow day", () => {
+  it("NEW: an online event at 23:30 МСК groups under the next day for a МСК+2 viewer; an in-person event without a city keeps its Moscow day", () => {
     const at = "2026-10-20T20:30:00.000Z"; // 23:30 МСК, 01:30 МСК+2 next day
     const [offline, online] = build(
       [

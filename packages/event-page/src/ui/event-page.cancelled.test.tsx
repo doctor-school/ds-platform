@@ -232,7 +232,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     },
   );
 
-  it("EARS-30: a cancelled offline event states every time in МСК for every viewer (#4560)", async () => {
+  it("EARS-30: a cancelled in-person event without a city states every time in МСК for every viewer (#4560)", async () => {
     viewerZone.current = "Asia/Krasnoyarsk";
     await mount(ACADEMY, lateView("offline", "offline"));
     expect(screen.getByTestId("event-page-hero")).toHaveTextContent(

@@ -235,7 +235,7 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
     expect(live!.dateLabel).toBe("16 июля · чт");
   });
 
-  it("004 EARS-12: an online row groups by the viewer-zone day; an offline row by the МСК day", () => {
+  it("004 EARS-12: an online row groups by the viewer-zone day; an in-person row without a city by the МСК day", () => {
     // 22:30Z on 16 July is 17 July in Novosibirsk and still 17 July 01:30 in Moscow;
     // 19:30Z is 17 July 02:30 in Novosibirsk but 16 July 22:30 in Moscow.
     const rows: MyEventItem[] = [

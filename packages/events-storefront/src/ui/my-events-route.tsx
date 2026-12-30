@@ -80,7 +80,8 @@ export async function MyEventsRoute({
       <header className="bg-header text-header-foreground">
         <Container className="py-10 layout:py-16">
           {/* No page-level time zone line: each time carries its own zone label
-              (online/hybrid in the viewer zone, offline in МСК) — owner
+              (online/hybrid in the viewer zone, in person in the zone of the
+              city) — owner
               2026-10-07, gate §2.3 row 26. */}
           <h1 className="text-3xl font-extrabold tracking-tight text-balance layout:text-5xl">
             {COPY.title}

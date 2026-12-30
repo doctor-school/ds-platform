@@ -92,7 +92,7 @@ describe("004 EARS-12 (amended): the card's time, as the event page states it", 
     }
   });
 
-  it("004 EARS-12: an offline event stays on МСК whatever the viewer's zone", () => {
+  it("004 EARS-12: an in-person event without a city stays on МСК whatever the viewer's zone", () => {
     const card = cardOf({ ...EVENT, format: "offline" });
     expect(card.textContent).toContain("19:00");
     expect(card.textContent).toMatch(/МСК(?![+−])/u);

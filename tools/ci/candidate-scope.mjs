@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // tools/ci/candidate-scope.mjs — does this commit of `main` need images and a stage run
-// (#5178; release-cycle spec §10.12 item 3)? The job `scope` of main-candidate.yml asks it.
+// (#5178; release-cycle spec §10.12 item 3)? The job `plan` of runtime-images.yml asks it
+// in a Main candidate run.
 //
 // The base is the newest first-parent ancestor with a green `stage-suite`, found by the
 // walk of `pnpm release:lane`. The files are those that differ between the two trees, both

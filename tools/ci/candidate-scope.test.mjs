@@ -94,6 +94,23 @@ describe("candidate scope — the base", () => {
 });
 
 describe("candidate scope — the CI of the base", () => {
+  it("A has a green suite and a red CI, B repairs it in listed files only: B runs in full, and no older base is tried", async () => {
+    const asked = [];
+    const scope = await decide(
+      { 49: "success", 40: "success" },
+      ["tools/lint/ears-test-lint.ts", "tools/ci/affected-areas.test.mjs"],
+      {
+        readCi: async (base) => {
+          asked.push(Number(base));
+          return { state: Number(base) === 49 ? "red" : "green" };
+        },
+      },
+    );
+    assert.deepEqual(asked, [49]);
+    assert.deepEqual(scope.ranges, [[49, 50]]);
+    assert.equal(scope.needed, true);
+  });
+
   // A release needs the stage suite and the CI of one commit. A commit that repairs the
   // CI of a candidate has to become the candidate itself, or the change waits unseen.
   for (const state of ["red", "pending", "empty", undefined])

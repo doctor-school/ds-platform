@@ -3,20 +3,20 @@ name: Main candidate
 # One run per push to `main` (#5127; release-cycle spec §10.12 item 3): the commit's
 # production images, its full CI and its stage suite are jobs of ONE run on ONE SHA.
 #
-#   scope  — tools/ci/candidate-scope.mjs (#5178): do the files changed since the newest
-#            green candidate reach production or the stage suite? Only a proven «no» skips
-#            `images` and `stage`, and only when the CI of that candidate is green too. Any
-#            doubt runs them; a decision job that failed as a whole gives the full run or a
-#            red run, never a release. The run's summary says in one line what was decided and why.
-#   images — runtime-images.yml: builds, pushes and records the six images.
+#   images — runtime-images.yml: builds, pushes and records the six images. Its job `plan`
+#            first decides whether the commit needs them (#5178,
+#            tools/ci/candidate-scope.mjs): when no file changed since the newest green
+#            candidate reaches production or the stage suite, and the CI of that candidate
+#            is green, nothing is built and `stage` does not start. No answer is the full
+#            run. The summary says in one line what was decided and why.
 #   ci     — ci.yml: the full CI.
 #   stage  — stage.yml: converges stage `main` to those images and runs the stage suite.
 #            It waits for the images, not for CI: a slow or red CI never delays it.
 #
-# A commit that needed no images gets no `stage-suite`: it has no verdict, so the release
-# candidate stays the older one, and its files are in the range of the next commit too. To
-# give it images and a verdict all the same, re-run the whole run: attempt 2 and later
-# always run everything. `ci` always runs in full.
+# Only a real run of the suite writes a green `stage-suite`. A commit that needed no images has
+# none, so it is no release candidate and its files are in the range of the next commit
+# too. To give it images and a verdict all the same, re-run the whole run: attempt 2 and
+# later always run everything. `ci` always runs in full.
 #
 # At most one run is under way and one waits; a newer push replaces the waiting one. So a
 # superseded commit holds no machine and builds no image, an urgent fix waits for one run
@@ -51,56 +51,15 @@ concurrency:
   group: main-candidate
   cancel-in-progress: false
 
-env:
-  # git has no time limit on a slow fetch; with this it fails and checkout retries it (#5149).
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
-  GIT_HTTP_LOW_SPEED_TIME: 60
-
 jobs:
-  # Every step may fail without failing the job: no answer means the full run, and a red
-  # decision job would hold the release of a healthy commit (ci-gate.mjs).
-  scope:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      # The CI verdict of the base; its `stage-suite` status.
-      actions: read
-      checks: read
-      contents: read
-      statuses: read
-    outputs:
-      needed: ${{ steps.scope.outputs.needed }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        continue-on-error: true
-        with:
-          persist-credentials: false
-          filter: blob:limit=16k
-          sparse-checkout: .github/actions/
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/checkout-tree
-        continue-on-error: true
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        continue-on-error: true
-        with: { node-version-file: .nvmrc }
-      - name: Do the images and the stage suite have to run
-        id: scope
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.sha }}
-        run: node tools/ci/candidate-scope.mjs
-
   images:
-    needs: scope
-    # `!cancelled()` replaces the implied `success()`, which would skip this job after a
-    # failed decision. Only «false» from a job that succeeded skips it.
-    if: ${{ !cancelled() && !(needs.scope.result == 'success' && needs.scope.outputs.needed == 'false') }}
     uses: ./.github/workflows/runtime-images.yml
     permissions:
       actions: read
+      checks: read
       contents: read
       pull-requests: read
+      statuses: read
     secrets:
       REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
       REGISTRY_PUSH_TOKEN: ${{ secrets.REGISTRY_PUSH_TOKEN }}
@@ -114,8 +73,8 @@ jobs:
 
   stage:
     needs: images
-    # The implied `success()` would also look at `scope`, behind the images.
-    if: ${{ !cancelled() && needs.images.result == 'success' }}
+    # No status function: the images must have succeeded, as without a condition.
+    if: needs.images.outputs.needed != 'false'
     uses: ./.github/workflows/stage.yml
     # GitHub refuses the whole run when a called job, a skipped one included, asks for
     # more than this; each job there narrows it to its own block. `pull-requests: write`

@@ -9,7 +9,8 @@ name: Runtime images
 # secret a job names until the job ends.
 #   - push to `main`: main-candidate.yml calls this workflow (#5127, no paths filter), so
 #     every commit the stage tests has digests; pushed as `<registry>/<image>:<sha>`. A
-#     commit replaced while its run waited builds nothing and is never released itself.
+#     commit replaced while its run waited builds nothing and is never released itself, and
+#     neither does one that production and the stage suite cannot see (#5178, job `plan`).
 #   - push to `hotfix/<N>-<slug>` (the `pnpm deploy:prod --ref` target, cut from the
 #     live prod SHA): pushed like `main`, manifest ref `hotfix/<N>-<slug>`. Any other
 #     `hotfix/` branch name fails the plan — production refuses it anyway.
@@ -32,6 +33,10 @@ on:
   # The images of a `main` commit. The secrets are of Environment `build`: a called run
   # gets an empty string for one that is not declared here and passed by the caller.
   workflow_call:
+    outputs:
+      needed:
+        description: "false: the commit needs no images and no stage run; anything else: it does"
+        value: ${{ jobs.plan.outputs.needed }}
     secrets:
       REGISTRY_PULL_TOKEN:
         required: true
@@ -118,13 +123,20 @@ jobs:
   plan:
     if: github.event.action != 'labeled' || github.event.label.name == 'stage-slot'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      # The last step reads the CI verdict and the `stage-suite` of the newest candidate.
+      actions: read
+      checks: read
+      contents: read
+      statuses: read
     outputs:
       push: ${{ steps.plan.outputs.push }}
       sha: ${{ steps.plan.outputs.sha }}
       ref: ${{ steps.plan.outputs.ref }}
       prefix: ${{ steps.plan.outputs.prefix }}
       boot-in-build: ${{ steps.plan.outputs.boot-in-build }}
+      needed: ${{ steps.scope.outputs.needed }}
     steps:
       - id: plan
         env:
@@ -165,8 +177,44 @@ jobs:
             echo "boot-in-build=$boot"
           } | tee -a "$GITHUB_OUTPUT"
 
+      # Does this commit of `main` need images and a stage run at all (#5178)? Only a run
+      # that main-candidate.yml called asks: a dispatch, a hotfix and a pull request always
+      # build. It lives here and not in a job of its own, which would wait for a machine
+      # once more. A step that fails or takes too long fails nothing: no answer builds.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          ref: "${{ github.sha }}"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        with: { node-version-file: .nvmrc }
+      - name: Do the images and the stage suite have to run
+        id: scope
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: node tools/ci/candidate-scope.mjs
+
   build:
     needs: plan
+    # No status function: a failed `plan` skips the builds and leaves the run red.
+    if: needs.plan.outputs.needed != 'false'
     runs-on: ubuntu-latest
     # Two tries of a build and the checks of the booted image (30 min in `verify`).
     timeout-minutes: 70

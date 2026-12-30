@@ -343,7 +343,9 @@ function KinescopeRoomPlayer({
   probeRoomClosed,
 }: {
   stream: RoomStream;
-  streamForNewPlayer?: (() => Promise<StreamForNewPlayer>) | undefined;
+  streamForNewPlayer?:
+    | ((fresh?: boolean) => Promise<StreamForNewPlayer>)
+    | undefined;
   copy: PlayerCopy;
   brandMark: ReactNode;
   pendingStart: string | undefined;
@@ -460,7 +462,9 @@ export function PlayerFrame({
    * 006 EARS-22 — the stream each new Kinescope player is created with
    * ({@link useRoomStream}). Absent, the one of `config`.
    */
-  streamForNewPlayer?: (() => Promise<StreamForNewPlayer>) | undefined;
+  streamForNewPlayer?:
+    | ((fresh?: boolean) => Promise<StreamForNewPlayer>)
+    | undefined;
 }) {
   const embed = resolveEmbed(config.stream);
   // 006 EARS-18 — the runtime player-failure state machine. Hooks run unconditionally

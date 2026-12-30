@@ -7,6 +7,7 @@ import { ROOM_COPY_RU, ROOM_FORMATTERS_RU } from "../copy/room-copy-ru";
 import {
   KINESCOPE_RETRIES_BACK_MS,
   KINESCOPE_WAITING_AFTER_MS,
+  ROOM_QUESTION_SPREAD_MS,
 } from "../model/kinescope-player-state";
 import {
   PLAYER_MAX_AUTO_RETRIES,
@@ -199,6 +200,8 @@ describe("006 EARS-23 the room waits for the signal", () => {
     await say("Playing");
     expect(probeRoomClosed).not.toHaveBeenCalled();
     await say("Ended");
+    expect(probeRoomClosed).not.toHaveBeenCalled();
+    await pass(ROOM_QUESTION_SPREAD_MS);
     expect(probeRoomClosed).toHaveBeenCalledTimes(1);
     expect(plate()).toBeNull();
     await act(async () => answer("not-closed"));
@@ -221,14 +224,14 @@ describe("006 EARS-23 the room waits for the signal", () => {
     expect(plate()).toBeNull();
   });
 
-  it("006 EARS-23: a status that does not come holds the plate no longer than its bound", async () => {
+  it("006 EARS-24: a status that does not come holds a failure no longer than its bound", async () => {
     await open({ probeRoomClosed: () => new Promise(() => undefined) });
     await say("Loaded", LIVE);
-    await say("Ended");
+    await say("Error");
     await pass(ROOM_STATUS_PROBE_WAIT_MS - 1);
-    expect(plate()).toBeNull();
+    expect(overlay()).toBeNull();
     await pass(1);
-    expect(plate()).toBeInTheDocument();
+    expect(overlay()).toBeInTheDocument();
   });
 
   it("006 EARS-23: a signal lost in a hidden tab is asked about on return; a plate already shown does not blink then", async () => {
@@ -244,7 +247,7 @@ describe("006 EARS-23 the room waits for the signal", () => {
     expect(plate()).toBeNull();
     hidden = false;
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
-    await pass();
+    await pass(ROOM_QUESTION_SPREAD_MS);
     expect(probeRoomClosed).toHaveBeenCalledTimes(1);
     const shown = plate();
     expect(shown).toBeInTheDocument();

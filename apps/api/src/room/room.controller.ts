@@ -50,7 +50,7 @@ export class RoomController {
   constructor(private readonly room: RoomService) {}
 
   @Get(":idOrSlug/room")
-  @Header("Cache-Control", "no-store")
+  @Header("Cache-Control", "private, no-store")
   @Authz({
     access: "authenticated",
     roles: ["doctor_guest"],

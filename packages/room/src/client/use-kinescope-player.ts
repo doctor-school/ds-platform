@@ -33,14 +33,14 @@ export function useKinescopePlayer({
   streamForNewPlayer,
   createBudgetMs,
 }: {
-  streamForNewPlayer: () => Promise<StreamForNewPlayer>;
+  streamForNewPlayer: (fresh: boolean) => Promise<StreamForNewPlayer>;
   createBudgetMs: number;
 }): KinescopePlayerControl {
   const [state, dispatch] = useReducer(
     kinescopeReducer,
     INITIAL_KINESCOPE_STATE,
   );
-  const { status, player, phase, playing, attempt, waitFrom } = state;
+  const { status, player, phase, playing, attempt, waitFrom, fresh } = state;
   const [mounted, setMounted] = useState<{
     player: number;
     stream: RoomStream;
@@ -50,7 +50,7 @@ export function useKinescopePlayer({
   useEffect(() => {
     if (!creating) return;
     let gone = false;
-    void streamForNewPlayer().then((stream) => {
+    void streamForNewPlayer(fresh).then((stream) => {
       // `none`: the room itself is changing, and this player with it.
       if (gone || stream === "none") return;
       if (stream === "failed") dispatch({ type: "failed", player });
@@ -59,7 +59,7 @@ export function useKinescopePlayer({
     return () => {
       gone = true;
     };
-  }, [creating, player, streamForNewPlayer]);
+  }, [creating, player, fresh, streamForNewPlayer]);
 
   const source =
     phase !== "none" && mounted?.player === player ? mounted.stream : null;

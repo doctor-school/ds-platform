@@ -18,6 +18,9 @@ export const KINESCOPE_TOKEN_MIN_LEFT_MS = 120_000;
 /** Uninterrupted `Playing` that gives the automatic retries back (EARS-24). */
 export const KINESCOPE_RETRIES_BACK_MS = 60_000;
 
+/** A signal ends for everybody at once; the question about the room does not (EARS-23). */
+export const ROOM_QUESTION_SPREAD_MS = 3_000;
+
 export type KinescopeStatus =
   | "loading"
   | "answered"
@@ -34,6 +37,8 @@ export interface KinescopePlayerState {
   readonly player: number;
   /** `none` — the player failed to be created or was removed. */
   readonly phase: "creating" | "up" | "none";
+  /** The viewer asked for this player: it gets a fresh stream (EARS-22). */
+  readonly fresh: boolean;
   /** Automatic retries spent. */
   readonly attempt: number;
   /** Between `Playing` and whatever interrupts it. */
@@ -48,6 +53,7 @@ export const INITIAL_KINESCOPE_STATE: KinescopePlayerState = {
   status: "loading",
   player: 0,
   phase: "creating",
+  fresh: false,
   attempt: 0,
   playing: false,
   lostPicture: false,
@@ -108,6 +114,7 @@ function create(
     status,
     player: state.player + 1,
     phase: "creating",
+    fresh: false,
     playing: false,
   };
 }
@@ -165,7 +172,7 @@ export function kinescopeReducer(
       return state.status === "retrying" ? create(state, "loading") : state;
     case "restart":
       return state.status === "failed"
-        ? { ...create(state, "loading"), attempt: 0 }
+        ? { ...create(state, "loading"), fresh: true, attempt: 0 }
         : state;
   }
 }

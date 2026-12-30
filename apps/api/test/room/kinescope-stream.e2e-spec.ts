@@ -214,7 +214,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const b = await watched();
       const res = await readRoom(b.slug, b.viewer.headers);
       expect(res.statusCode, res.payload).toBe(200);
-      expect(res.headers["cache-control"]).toBe("no-store");
+      expect(res.headers["cache-control"]).toBe("private, no-store");
       const { stream } = RoomConfigSchema.parse(res.json());
       expect(stream).toMatchObject({ provider: "kinescope", embedRef: b.ref });
       const { value, expiresInSec } = stream!.viewerToken!;

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomConfig, RoomStream } from "@ds/schemas";
 
 import { RoomApiError } from "./room-api";
-import { useRoomStream } from "./use-room-stream";
+import { forgetPageTokens, useRoomStream } from "./use-room-stream";
 
 const HOUR = 3_600;
 const TTL = 12 * HOUR;
@@ -34,6 +34,7 @@ function setup(stream: RoomStream = kinescope("T1")) {
 
 describe("006 EARS-22 the token every new player of the room is created with", () => {
   beforeEach(() => {
+    forgetPageTokens();
     vi.useFakeTimers();
   });
   afterEach(() => {
@@ -160,6 +161,33 @@ describe("006 EARS-22 the token every new player of the room is created with", (
     room.readRoom.mockRejectedValueOnce(new RoomApiError(409, "room", "ended"));
     expect(await ask()).toBe("closed");
     expect(room.onRoomClosed).toHaveBeenCalledTimes(1);
+  });
+
+  it("006 EARS-23: a question that the gate refuses leads to the access branch and leaves the status unknown", async () => {
+    const room = setup();
+    room.readRoom.mockRejectedValue(new RoomApiError(403, "room"));
+    expect(await room.result.current.askRoomStatus()).toBe("unknown");
+    expect(room.onAccessRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it("006 EARS-22: a room mounted again with the props of its first mount reads the room before its player", async () => {
+    const stream = kinescope("T-of-the-page");
+    const first = setup(stream);
+    expect(await first.next()).toEqual(stream);
+    first.unmount();
+    const again = setup(structuredClone(stream));
+    again.readRoom.mockResolvedValue(config(kinescope("T2")));
+    expect(await again.next()).toEqual(kinescope("T2"));
+    expect(again.readRoom).toHaveBeenCalledTimes(1);
+  });
+
+  it("006 EARS-22: a player that must have a fresh token is not given the held one", async () => {
+    const room = setup();
+    await room.next();
+    room.readRoom.mockResolvedValue(config(kinescope("T2")));
+    expect(await room.result.current.streamForNewPlayer(true)).toEqual(
+      kinescope("T2"),
+    );
   });
 
   it("006 EARS-23: a hidden tab asks nothing", async () => {

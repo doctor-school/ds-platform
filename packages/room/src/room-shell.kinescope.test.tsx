@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomConfig } from "@ds/schemas";
 
 import { ROOM_COPY_RU, ROOM_FORMATTERS_RU } from "./copy/room-copy-ru";
+import { forgetPageTokens } from "./client/use-room-stream";
 import { RoomShell } from "./room-shell";
 import {
   installFakeKinescope,
@@ -44,9 +45,10 @@ let calls: { path: string; method: string; body: unknown; at: number }[] = [];
 let closed = false;
 /** The layout: a phone draws the eyebrow, a desktop does not mount twice. */
 let desktop = false;
-let roomAnswer = () => reply(200, grant("T2"));
+let roomAnswer: () => Response | Promise<Response>;
 
 beforeEach(() => {
+  forgetPageTokens();
   vi.useFakeTimers({ now: START });
   vi.spyOn(Math, "random").mockReturnValue(0);
   kinescope = installFakeKinescope();
@@ -146,6 +148,41 @@ describe("006 EARS-23 the waiting room as a whole", () => {
   });
 });
 
+describe("006 EARS-23 the question of every room after the picture", () => {
+  it("006 EARS-23: the rooms do not ask at once, and nothing covers the player until the answer, however late", async () => {
+    await enter();
+    await say("Loaded", LIVE);
+    await say("Playing");
+    vi.mocked(Math.random).mockReturnValue(0.9);
+    let answer!: () => void;
+    roomAnswer = () =>
+      new Promise((done) => {
+        answer = () => done(reply(200, grant("T2")));
+      });
+    const questions = () => calls.filter((c) => c.path === "room").length;
+    await say("Ended");
+    await pass(2_699);
+    expect(questions()).toBe(0);
+    await pass(1);
+    expect(questions()).toBe(1);
+    await pass(10_000);
+    expect(plate()).toBeNull();
+    answer();
+    await pass();
+    expect(plate()).toBeInTheDocument();
+  });
+
+  it("006 EARS-23: a question that fails leaves the room waiting", async () => {
+    await enter();
+    await say("Loaded", LIVE);
+    roomAnswer = () => reply(503, {});
+    await say("Ended");
+    await pass();
+    expect(plate()).toBeInTheDocument();
+    expect(screen.queryByTestId("room-player-failure")).toBeNull();
+  });
+});
+
 describe("006 EARS-22 a broadcast longer than its token", () => {
   it("006 EARS-22: an Error after the expiry reads the room once and retries with the new token", async () => {
     await enter();
@@ -161,6 +198,22 @@ describe("006 EARS-22 a broadcast longer than its token", () => {
     expect(kinescope.last().options.playlist[0]!.drm!.auth.token).toBe("T2");
     await say("Loaded", LIVE);
     expect(screen.queryByTestId("room-player-failure")).toBeNull();
+  });
+
+  it("006 EARS-22: «Перезапустить плеер» reads the room before it creates a player", async () => {
+    await enter();
+    kinescope.next.create = "refuse";
+    await say("Error");
+    await pass(4_000);
+    await pass(4_000);
+    await pass();
+    const reads = () => calls.filter((c) => c.path === "room").length;
+    const before = reads();
+    kinescope.next.create = "answer";
+    act(() => screen.getByTestId("room-player-restart").click());
+    await pass();
+    expect(reads()).toBe(before + 1);
+    expect(kinescope.last().options.playlist[0]!.drm!.auth.token).toBe("T2");
   });
 
   it("006 EARS-22: a repeated read refused because the event is over ends the room and creates no player", async () => {

@@ -17,7 +17,8 @@ export type StreamForNewPlayer = RoomStream | "failed" | "none";
 export interface RoomStreamState {
   /** The stream the room plays. Its token may be an old one: ask for a new player's. */
   readonly stream: RoomStream | null;
-  readonly streamForNewPlayer: () => Promise<StreamForNewPlayer>;
+  /** `fresh` — read the room whatever token is held. */
+  readonly streamForNewPlayer: (fresh?: boolean) => Promise<StreamForNewPlayer>;
   /**
    * 006 EARS-26 — is the room still open? Asked by a read of it, not by a beat: a
    * beat sent for the player's sake may add a minute of attendance.
@@ -47,6 +48,23 @@ function hold(stream: RoomStream | null): HeldStream {
 }
 
 /**
+ * The tokens that came with this page load and have had their room. A room
+ * mounted again with the same props (Back inside the site) got its token nobody
+ * knows how long ago, so it is not trusted.
+ */
+const pageTokens = new Set<string>();
+
+/** For tests: each is a page load of its own. */
+export const forgetPageTokens = () => pageTokens.clear();
+
+function holdGranted(stream: RoomStream | null): HeldStream {
+  const token = stream?.viewerToken?.value;
+  return token !== undefined && pageTokens.has(token)
+    ? { stream, usableUntil: -Infinity, used: true }
+    : hold(stream);
+}
+
+/**
  * 006 EARS-22 — the stream of the room and the token its next player is created
  * with. There is no timer: the time left is looked at only when a player is about
  * to be created, so a token that ends never touches a player that plays.
@@ -64,7 +82,7 @@ export function useRoomStream({
   /** Any other refusal of the gate (EARS-6). */
   onAccessRefused: () => void;
 }): RoomStreamState {
-  const [first] = useState(() => hold(granted));
+  const [first] = useState(() => holdGranted(granted));
   const held = useRef(first);
   const [stream, setStream] = useState(granted);
   const inputs = useRef({ readRoom, onRoomClosed, onAccessRefused });
@@ -74,10 +92,12 @@ export function useRoomStream({
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
+    const token = first.stream?.viewerToken?.value;
+    if (token !== undefined) pageTokens.add(token);
     return () => {
       mounted.current = false;
     };
-  }, []);
+  }, [first]);
 
   /** Reads the room once more and holds what it brings; throws a refusal. */
   const read = useCallback(async (): Promise<HeldStream> => {
@@ -92,10 +112,30 @@ export function useRoomStream({
     return held.current;
   }, []);
 
-  const streamForNewPlayer =
-    useCallback(async (): Promise<StreamForNewPlayer> => {
+  /** What a refusal does to the room; `null` when it was none. */
+  const refused = useCallback((error: unknown): "closed" | "leaving" | null => {
+    if (provesRoomClosed(error)) {
+      if (mounted.current) inputs.current.onRoomClosed();
+      return "closed";
+    }
+    if (
+      error instanceof RoomApiError &&
+      [401, 403, 404].includes(error.status)
+    ) {
+      if (mounted.current) inputs.current.onAccessRefused();
+      return "leaving";
+    }
+    return null;
+  }, []);
+
+  const streamForNewPlayer = useCallback(
+    async (mustBeFresh = false): Promise<StreamForNewPlayer> => {
       const now = held.current;
-      if (now.stream && (!now.used || performance.now() <= now.usableUntil)) {
+      if (
+        !mustBeFresh &&
+        now.stream &&
+        (!now.used || performance.now() <= now.usableUntil)
+      ) {
         now.used = true;
         return now.stream;
       }
@@ -110,20 +150,11 @@ export function useRoomStream({
         fresh.used = true;
         return fresh.stream;
       } catch (error) {
-        if (provesRoomClosed(error)) {
-          if (mounted.current) inputs.current.onRoomClosed();
-          return "none";
-        }
-        if (
-          error instanceof RoomApiError &&
-          [401, 403, 404].includes(error.status)
-        ) {
-          if (mounted.current) inputs.current.onAccessRefused();
-          return "none";
-        }
-        return "failed";
+        return refused(error) ? "none" : "failed";
       }
-    }, [read]);
+    },
+    [read, refused],
+  );
 
   const askRoomStatus =
     useCallback(async (): Promise<RoomStatusProbeAnswer> => {
@@ -132,11 +163,12 @@ export function useRoomStream({
         await read();
         return "not-closed";
       } catch (error) {
-        if (!provesRoomClosed(error)) return "not-closed";
-        if (mounted.current) inputs.current.onRoomClosed();
-        return "closed";
+        const why = refused(error);
+        if (why === "closed") return "closed";
+        // Leaving: nothing may take the picture's place meanwhile.
+        return why === "leaving" ? "unknown" : "not-closed";
       }
-    }, [read]);
+    }, [read, refused]);
 
   return { stream, streamForNewPlayer, askRoomStatus };
 }

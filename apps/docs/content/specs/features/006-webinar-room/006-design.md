@@ -483,7 +483,7 @@ sequenceDiagram
   K-->>R: Loaded, live true
 ```
 
-The room keeps no timer for the token: it looks at the time left only when it is about to create a player. A read that fails for network reasons is repeated at the next interval. After any other refusal than the end of the event (`401`, `403`, `404`) the room loads its own address again, and the server page sends the viewer to the branch of EARS-6.
+A token that came with the page is trusted for the first mount of that page load only: a room mounted again with the same data (Back inside the site) reads itself before it creates a player, and so does «Перезапустить плеер». The room keeps no timer for the token: it looks at the time left only when it is about to create a player. A read that fails for network reasons is repeated at the next interval. After any other refusal than the end of the event (`401`, `403`, `404`) the room loads its own address again, and the server page sends the viewer to the branch of EARS-6.
 
 ### A change of the stream (EARS-25)
 
@@ -493,7 +493,7 @@ The room keeps no timer for the token: it looks at the time left only when it is
 - `packages/room` holds the current stream in one place (`use-room-stream`): it hears the version, repeats the read after a random 0–3 s, and hands `PlayerFrame` the new stream. The player is keyed by provider and reference, so the same config does not restart a playing video.
 - A page opened before this release ignores a message type it does not know and keeps its player until it is reloaded.
 
-**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets no repeated read, because the token lasts. When the signal appears, about 30 `drm-auth` questions a second arrive; the signature is checked for each, and the state of the event is read about once in 5 s per API process. When the encryption key changes, all 1 000 questions come close together and share that read, which matters because Kinescope repeats none of them. A picture that ends or a player that fails makes the room ask whether it is still open. A Kinescope room asks by reading itself, not by a beat, which could add a minute of attendance (EARS-26). After `Ended` these reads come close together, one from each viewer: about 1 000 for 1 000 viewers, as heavy each as the read at the entry and with no spread. They have not been measured.
+**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets no repeated read, because the token lasts. When the signal appears, about 30 `drm-auth` questions a second arrive; the signature is checked for each, and the state of the event is read about once in 5 s per API process. When the encryption key changes, all 1 000 questions come close together and share that read, which matters because Kinescope repeats none of them. A picture that ends or a player that fails makes the room ask whether it is still open. A Kinescope room asks by reading itself, not by a beat, which could add a minute of attendance (EARS-26). A signal ends for all viewers at once, so after `Ended` each room asks after a random 0–3 s: 1 000 viewers make about 330 reads a second, like a change of the stream. Nothing covers the player until the answer or a failed read.
 
 ### Seams
 

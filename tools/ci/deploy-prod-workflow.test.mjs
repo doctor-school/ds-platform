@@ -382,7 +382,7 @@ describe("deploy-prod.yml", () => {
     for (const i of [pnpm, node, install, preflight]) assert.ok(i >= 0);
     assert.equal(
       steps[pnpm].uses,
-      "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86",
+      "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
     );
     assert.equal(steps[pnpm].if, "inputs.mode == 'release'");
     assert.equal(

@@ -5,12 +5,14 @@
 // The base is the newest first-parent ancestor with a green `stage-suite`, found by the
 // walk of `pnpm release:lane`. The files are those that differ between the two trees, both
 // sides of a rename included. A change whose own candidate was red, cancelled or replaced
-// is therefore still in the range.
+// is therefore still in the range. The CI of the base has to be green as well, by the
+// verdict of the release pre-flight: otherwise the base cannot be released, and a commit
+// that repairs its CI must become the candidate itself.
 //
 // `needed=false` only when INERT holds every file of the range. INERT lists paths proven
 // to reach neither production nor the stage suite; candidate-scope.test.mjs repeats that
 // proof over the tree. Every other path, and every doubt, is `needed=true`: no base, a
-// failed or late read, an empty list, any error. A run started again as a whole (attempt 2
+// base whose CI is not green, a failed or late read, an empty list, any error. A run started again as a whole (attempt 2
 // and later) is also full: that is how a person gets images and a verdict for a commit
 // that was skipped.
 //
@@ -22,10 +24,15 @@
 //   node tools/ci/candidate-scope.mjs --replay <UTC time, 2026-12-14T00:00:00Z>
 //     Every commit of origin/main since then that has a verdict: which would be skipped.
 
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { promisify } from "node:util";
 
+import {
+  NON_CI_WORKFLOW_PATHS,
+  classifyDeployCheckRuns,
+  fetchDeployCiBoard,
+} from "../deploy/ci-gate.mjs";
 import {
   execSpawn,
   ghVia,
@@ -168,12 +175,30 @@ async function fetchAndDiff(base, commit) {
   return changedFiles(base, commit);
 }
 
+/** The CI verdict of a commit, the one its release would get. */
+export function ciOf(repo, sha, fetchBoard = fetchDeployCiBoard) {
+  const { checkRuns, workflowRuns } = fetchBoard({
+    repo,
+    sha,
+    // A synchronous call: the time limit of the whole decision cannot stop it.
+    run: (cmd, args) =>
+      execFileSync(cmd, args, {
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 60_000,
+      }),
+  });
+  return classifyDeployCheckRuns(checkRuns, workflowRuns, {
+    ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS,
+  });
+}
+
 const short = (sha) => sha.slice(0, 9);
 /** A file name inside one line of Markdown. */
 const quoted = (file) =>
   `\`${file.replace(/[\p{Cc}`]/gu, "?").slice(0, 200)}\``;
 
-async function judge({ repo, sha, gh, diff, attempt }) {
+async function judge({ repo, sha, gh, diff, readCi, attempt }) {
   const full = (why) => ({ needed: true, line: `Full run: ${why}` });
   if (!FULL_SHA.test(String(sha ?? ""))) return full("no full commit SHA");
   if (Number(attempt) > 1) return full("the run was started again by hand");
@@ -203,6 +228,11 @@ async function judge({ repo, sha, gh, diff, attempt }) {
       `since the green candidate ${base} these files can reach production or the stage suite: ${forcing.slice(0, 5).map(quoted).join(", ")}${rest}`,
     );
   }
+  const ci = await readCi(walk.greenSha);
+  if (ci.state !== "green")
+    return full(
+      `the CI of the candidate ${base} is ${ci.state ?? "unread"}, so it cannot be released`,
+    );
   return {
     needed: false,
     line: `No images, no stage suite: none of the ${files.length} files changed since the green candidate ${base} reaches production or the stage suite. This commit is no release candidate.`,
@@ -262,12 +292,18 @@ async function replay(repo, since, gh) {
       .find((b) => b.state === "success")?.sha;
     if (c.base) c.scope = scopeOfFiles(await changedFiles(c.base, c.sha));
   });
-  const skipped = judged.filter((c) => c.scope?.needed === false);
+  const inert = judged.filter((c) => c.scope?.needed === false);
+  for (const c of inert) c.ci = ciOf(repo, c.base).state;
+  const skipped = inert.filter((c) => c.ci === "green");
   console.log(
     `${inWindow} commits since ${since}, ${judged.length} with a verdict, ${judged.filter((c) => !c.base).length} of them without a base; skipped: ${skipped.length}`,
   );
   for (const c of skipped)
     console.log(`${short(c.sha)} (since ${short(c.base)}) ${c.title}`);
+  for (const c of inert.filter((c) => c.ci !== "green"))
+    console.log(
+      `full run, the CI of ${short(c.base)} is ${c.ci}: ${short(c.sha)} ${c.title}`,
+    );
 }
 
 async function main() {
@@ -286,6 +322,7 @@ async function main() {
     sha: byHand ?? process.env.SHA,
     attempt: byHand ? 1 : process.env.GITHUB_RUN_ATTEMPT,
     gh,
+    readCi: async (base) => ciOf(repo, base),
     // Only in Actions: a shallow fetch would cut the history of a person's clone.
     diff: process.env.GITHUB_ACTIONS === "true" ? fetchAndDiff : changedFiles,
   });

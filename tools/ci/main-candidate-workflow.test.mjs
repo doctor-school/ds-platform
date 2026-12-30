@@ -191,7 +191,13 @@ describe("main-candidate.yml — a range that production cannot see (#5178)", ()
     const step = job.steps.find((s) => s.id === "scope");
     assert.equal(step.run, "node tools/ci/candidate-scope.mjs");
     assert.equal(step.env.SHA, "${{ github.sha }}");
-    assert.deepEqual(job.permissions, { contents: "read", statuses: "read" });
+    // The `stage-suite` statuses, and the CI verdict of the base (ci-gate.mjs).
+    assert.deepEqual(job.permissions, {
+      actions: "read",
+      checks: "read",
+      contents: "read",
+      statuses: "read",
+    });
     assert.equal(job.environment, undefined);
   });
 

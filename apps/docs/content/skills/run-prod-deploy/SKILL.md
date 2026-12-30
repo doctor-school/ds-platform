@@ -36,7 +36,7 @@ A merge gets one `main-candidate.yml` run: images, full CI, stage suite. One run
 - **«не стоит впереди прода»**: production runs a hotfix off `main` → §5 «After a hotfix», once the rest of `main` is ready; `release:lane` says «older than production» → wait for a newer candidate.
 - **«CI … не прочитан», «stage-suite … не прочитан», «факты GitHub не прочитаны»** → `gh workflow run auto-deploy.yml` decides again.
 - **«не запустился», «прогон deploy-prod не появился»**, no such run → release by hand (§2).
-- **Release it again**: nothing retries a SHA that already had a release run, `gh workflow run auto-deploy.yml` included, until a new CI or stage run of it ends. Release it by hand (§2), or let the next green `main` carry it.
+- **Release it again**: nothing retries a SHA that already had a release run, `gh workflow run auto-deploy.yml` included, until a new CI or stage run of it ends. Release it by hand (§2), or let the next candidate carry it.
 
 ## What needs the owner's word
 

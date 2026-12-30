@@ -13,6 +13,7 @@ import { ghVia } from "../deploy/lib/github-release-facts.mjs";
 import {
   INERT,
   changedFiles,
+  ciOf,
   decideScope,
   isInert,
   scopeOfFiles,
@@ -49,6 +50,7 @@ const decide = (states, files, over = {}) => {
     repo: "o/r",
     sha: sha(50),
     gh: fakeGh(states, over).gh,
+    readCi: async () => ({ state: "green", red: [], pending: [] }),
     diff: async (base, commit) => {
       ranges.push([Number(base), Number(commit)]);
       if (files instanceof Error) throw files;
@@ -88,6 +90,64 @@ describe("candidate scope — the base", () => {
   it("is never the commit itself, whatever an earlier attempt left on it", async () => {
     const scope = await decide({ 50: "success", 44: "success" }, [DOC]);
     assert.deepEqual(scope.ranges, [[44, 50]]);
+  });
+});
+
+describe("candidate scope — the CI of the base", () => {
+  // A release needs the stage suite and the CI of one commit. A commit that repairs the
+  // CI of a candidate has to become the candidate itself, or the change waits unseen.
+  for (const state of ["red", "pending", "empty", undefined])
+    it(`${state}: the commit after it is a full run`, async () => {
+      const asked = [];
+      const scope = await decide({ 49: "failure", 48: "success" }, [DOC], {
+        readCi: async (base) => {
+          asked.push(Number(base));
+          return { state, red: ["core=failure"], pending: [] };
+        },
+      });
+      assert.deepEqual(asked, [48]);
+      assert.equal(scope.needed, true);
+      assert.match(scope.line, /^Full run: the CI of the candidate/);
+    });
+
+  it("unread: the full run", async () => {
+    const scope = await decide({ 49: "success" }, [DOC], {
+      readCi: async () => {
+        throw new Error("HTTP 502");
+      },
+    });
+    assert.equal(scope.needed, true);
+  });
+
+  it("is judged as the release judges it: a red `core` is red, the red of a workflow that is no CI is not", () => {
+    const board = (rows) => () => ({
+      checkRuns: rows.map(([name, conclusion], i) => ({
+        name,
+        status: "completed",
+        conclusion,
+        check_suite_id: i,
+      })),
+      workflowRuns: rows.map(([, conclusion, path], i) => ({
+        id: i,
+        name: path,
+        path: `.github/workflows/${path}`,
+        event: "push",
+        status: "completed",
+        conclusion,
+        check_suite_id: i,
+      })),
+    });
+    const candidate = "main-candidate.yml";
+    const verdict = (rows) => ciOf("o/r", sha(1), board(rows)).state;
+    assert.equal(verdict([["ci / core", "failure", candidate]]), "red");
+    assert.equal(
+      verdict([
+        ["ci / core", "success", candidate],
+        ["audit", "failure", "pnpm-audit.yml"],
+      ]),
+      "green",
+    );
+    assert.equal(verdict([]), "empty");
   });
 });
 

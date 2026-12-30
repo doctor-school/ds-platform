@@ -5,8 +5,9 @@ name: Main candidate
 #
 #   scope  — tools/ci/candidate-scope.mjs (#5178): do the files changed since the newest
 #            green candidate reach production or the stage suite? Only a proven «no» skips
-#            `images` and `stage`. Any doubt, a failed or cancelled decision included, runs
-#            them. The run's summary says in one line what was decided and why.
+#            `images` and `stage`, and only when the CI of that candidate is green too. Any
+#            doubt runs them; a decision job that failed as a whole gives the full run or a
+#            red run, never a release. The run's summary says in one line what was decided and why.
 #   images — runtime-images.yml: builds, pushes and records the six images.
 #   ci     — ci.yml: the full CI.
 #   stage  — stage.yml: converges stage `main` to those images and runs the stage suite.
@@ -62,6 +63,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      # The CI verdict of the base; its `stage-suite` status.
+      actions: read
+      checks: read
       contents: read
       statuses: read
     outputs:

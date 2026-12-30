@@ -14,7 +14,8 @@ import { useViewerZone } from "./use-viewer-zone";
  * component because the times follow the viewer zone (004 EARS-12 as amended
  * 2026-10-02): the server and the first client render read МСК, so hydration
  * matches and nothing shifts; after mount an online or hybrid row re-formats to
- * the viewer's zone, an offline row stays МСК.
+ * the viewer's zone; an in-person row reads in the time of its city from the first
+ * render (004 EARS-12, «Amendment — 2026-12-29»).
  *
  * `MyEvents` returns a whole tab at once — no paging.
  */

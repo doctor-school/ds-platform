@@ -2,6 +2,7 @@ import type { Event } from "@ds/db";
 import {
   type EventParticipationFormat,
   type EventTimeRefusal,
+  type EventTimeZones,
   instantToWallClock,
   MOSCOW_TIME_ZONE,
   shownTimeZoneOf,
@@ -158,7 +159,7 @@ async function settlementCity(
 }
 
 /** «ОАЭ» for `Asia/Dubai`: the Russian name of the place that lives by a zone. */
-export function timeZonePlace(timeZone: string): string {
+function timeZonePlace(timeZone: string): string {
   const name = new Intl.DateTimeFormat("ru", {
     timeZone,
     timeZoneName: "shortGeneric",
@@ -166,6 +167,19 @@ export function timeZonePlace(timeZone: string): string {
     .formatToParts(new Date())
     .find((part) => part.type === "timeZoneName")?.value;
   return name ?? timeZone;
+}
+
+let timeZones: EventTimeZones | undefined;
+
+/** The zones a typed city may take; built once, a formatter per zone is slow. */
+export function eventTimeZones(): EventTimeZones {
+  timeZones ??= {
+    items: Intl.supportedValuesOf("timeZone").map((timeZone) => ({
+      timeZone,
+      place: timeZonePlace(timeZone),
+    })),
+  };
+  return timeZones;
 }
 
 /** The zone the start of an event is typed in: the city's in person, МСК otherwise. */

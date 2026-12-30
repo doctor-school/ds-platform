@@ -126,6 +126,7 @@ const SUPERADMIN_ONLY_ROUTES: Record<string, string[]> = Object.fromEntries(
  */
 const DIRECTOR_REACH = [
   "GET /v1/admin/events",
+  "GET /v1/admin/events/time-zones",
   "GET /v1/admin/events/:id",
   "POST /v1/admin/events",
   "PATCH /v1/admin/events/:id",
@@ -344,6 +345,11 @@ const FLOOR_ROUTES: {
     payload: { code: "000000" },
   },
   { endpoint: "GET /v1/admin/events", method: "GET", url: "/v1/admin/events" },
+  {
+    endpoint: "GET /v1/admin/events/time-zones",
+    method: "GET",
+    url: "/v1/admin/events/time-zones",
+  },
   {
     endpoint: "GET /v1/admin/events/:id",
     method: "GET",
@@ -2090,7 +2096,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // 007 EARS-22 (#4432) added `CopyEvent` (`:id/copy`). Both are outside
       // 049 EARS-7's «Director reach», so they stay `platform_admin` alone and
       // fall to the default expectation below.
-      expect(events.length).toBe(14);
+      expect(events.length).toBe(15);
       for (const row of events) {
         // 007 EARS-8's classification, unchanged: only the floor beneath it rose.
         expect(row.meta.access, row.endpoint).toBe("authenticated");

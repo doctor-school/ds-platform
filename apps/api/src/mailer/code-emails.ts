@@ -103,11 +103,7 @@ export function codeLifetimeLine(seconds: number): string {
   return `Код действует ${minutes} ${pluralRu(minutes, "минуту", "минуты", "минут")}.`;
 }
 
-function compose(
-  code: string,
-  copy: CodeEmailCopy,
-  expiry: string,
-): CodeEmailMessage {
+function compose(code: string, copy: CodeEmailCopy, expiry: string): CodeEmailMessage {
   return composeEmail({
     subject: `${code} — ${copy.subjectTail}`,
     preheader: copy.preheader,
@@ -183,7 +179,8 @@ export function reRegistrationCodeEmail(
   return composeEmail({
     subject: `${code} — ${CODE_EMAIL_SUBJECT_TAILS.login}`,
     preheader: "Этот адрес уже зарегистрирован в Doctor.School",
-    intro: "Этот адрес уже зарегистрирован в Doctor.School. Ваш код для входа:",
+    intro:
+      "Этот адрес уже зарегистрирован в Doctor.School. Ваш код для входа:",
     code: { value: code, expiry: expiryLine(input.lifetime) },
     paragraphs: [
       input.passwordKept

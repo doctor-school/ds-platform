@@ -352,11 +352,11 @@ Feature 004 is the **read side** of the webinar aggregate. Event creation and li
 
 **The canonical rule — EARS-12 as amended** _(realizes: US-2, US-6, US-8)_. «In person» is `participation_format` `offline`; the **zone of the city** is the IANA zone the event itself stores (007 EARS-26).
 
-| Where the time is shown | Online            | Hybrid                                                                                       | In person                                                   |
-| ----------------------- | ----------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Both sites              | the viewer's zone | the viewer's zone; the venue block and the card also state the start in the zone of the city | the zone of the city, the same for every viewer             |
-| Letters and SMS         | МСК               | МСК                                                                                          | the zone of the city                                        |
-| Admin                   | МСК               | МСК                                                                                          | the zone of the city, with the same moment in МСК beside it |
+| Where the time is shown | Online            | Hybrid                                                                                       | In person                                                        |
+| ----------------------- | ----------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Both sites              | the viewer's zone | the viewer's zone; the venue block and the card also state the start in the zone of the city | the zone of the city, the same for every viewer                  |
+| Letters and SMS         | МСК               | МСК                                                                                          | the zone of the city                                             |
+| Admin                   | МСК               | МСК                                                                                          | the zone of the city; the form also shows the same moment in МСК |
 
 - **Zone label.** The label is always explicit and counts from Moscow time, for every format and every surface: «МСК» when the offset of the shown zone equals Moscow's, otherwise «МСК» with the signed difference — «МСК+7», «МСК−1» (the minus sign U+2212), «МСК+2:30» when the difference is not whole hours. It replaces «GMT±N» everywhere.
 - **Daylight saving.** The difference is taken **at the start of the event**, never as a fixed property of the city: an event in Berlin reads «МСК−1» in July and «МСК−2» in January. An event over several days carries the one label of its start, even when the clocks change between its days.

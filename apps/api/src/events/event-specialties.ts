@@ -150,13 +150,15 @@ export async function replaceEventSpecialties(
   }
 
   if (wanted.size > 0) {
-    await tx.insert(eventSpecialties).values(
-      [...wanted].map(([specialtyId, next]) => ({
-        eventId,
-        specialtyId,
-        ...next,
-      })),
-    );
+    await tx
+      .insert(eventSpecialties)
+      .values(
+        [...wanted].map(([specialtyId, next]) => ({
+          eventId,
+          specialtyId,
+          ...next,
+        })),
+      );
   }
 }
 

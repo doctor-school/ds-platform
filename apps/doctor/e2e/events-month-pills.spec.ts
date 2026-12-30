@@ -50,45 +50,58 @@ for (const width of [1024, 1280]) {
         expect(narrowest).toBe(840);
       }
 
-      const cells = await grid.locator('a[href*="/pill-"]').evaluateAll(
-        (links, { title, letters }) =>
-          links.map((link) => {
-            const run = link.querySelector<HTMLElement>(
-              '[class*="line-clamp"]',
-            )!;
-            const walker = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
-            let node = walker.nextNode();
-            while (node && !node.textContent!.includes(title))
-              node = walker.nextNode();
-            const from = node!.textContent!.indexOf(title);
-            const range = document.createRange();
-            range.setStart(node!, from);
-            range.setEnd(node!, from + letters);
-            const box = run.getBoundingClientRect();
-            const rects = [...range.getClientRects()];
-            const style = getComputedStyle(run);
-            const canvas = document.createElement("canvas").getContext("2d")!;
-            canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-            const ellipsis = canvas.measureText("…").width;
-            const lineHeight = Number.parseFloat(style.lineHeight);
-            const clipped = run.scrollHeight > run.clientHeight + 1;
-            return {
-              cell: link.getAttribute("href")!.replace(/^.*\/pill-/u, ""),
-              text: run.innerText,
-              visible: rects.every((rect) => {
-                const onLastLine = rect.bottom > box.bottom - lineHeight / 2;
-                return (
-                  rect.bottom <= box.bottom + 1 &&
-                  (!(clipped && onLastLine) ||
-                    rect.right + ellipsis <= box.right + 0.5)
-                );
-              }),
-            };
-          }),
-        { title: TITLE, letters: LETTERS },
-      );
-      expect(cells).toHaveLength(12);
-      expect(cells.filter((cell) => !cell.visible)).toEqual([]);
+      // Another browser build measures the same text a pixel or two wider, so the
+      // title must not depend on a line that only just fits.
+      for (const narrower of [0, 2, 4]) {
+        await page.addStyleTag({
+          content: `[data-testid="month-grid-desktop"] a[href*="/pill-"] [class*="line-clamp"] { width: calc(100% - ${narrower}px); }`,
+        });
+        const cells = await grid.locator('a[href*="/pill-"]').evaluateAll(
+          (links, { title, letters }) =>
+            links.map((link) => {
+              const run = link.querySelector<HTMLElement>(
+                '[class*="line-clamp"]',
+              )!;
+              const walker = document.createTreeWalker(
+                run,
+                NodeFilter.SHOW_TEXT,
+              );
+              let node = walker.nextNode();
+              while (node && !node.textContent!.includes(title))
+                node = walker.nextNode();
+              const from = node!.textContent!.indexOf(title);
+              const range = document.createRange();
+              range.setStart(node!, from);
+              range.setEnd(node!, from + letters);
+              const box = run.getBoundingClientRect();
+              const rects = [...range.getClientRects()];
+              const style = getComputedStyle(run);
+              const canvas = document.createElement("canvas").getContext("2d")!;
+              canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+              const ellipsis = canvas.measureText("…").width;
+              const lineHeight = Number.parseFloat(style.lineHeight);
+              const clipped = run.scrollHeight > run.clientHeight + 1;
+              return {
+                cell: link.getAttribute("href")!.replace(/^.*\/pill-/u, ""),
+                text: run.innerText,
+                visible: rects.every((rect) => {
+                  const onLastLine = rect.bottom > box.bottom - lineHeight / 2;
+                  return (
+                    rect.bottom <= box.bottom + 1 &&
+                    (!(clipped && onLastLine) ||
+                      rect.right + ellipsis <= box.right + 0.5)
+                  );
+                }),
+              };
+            }),
+          { title: TITLE, letters: LETTERS },
+        );
+        expect(cells).toHaveLength(12);
+        expect(
+          cells.filter((cell) => !cell.visible),
+          `a cell ${narrower} px narrower`,
+        ).toEqual([]);
+      }
       await context.close();
     });
   }

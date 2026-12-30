@@ -154,7 +154,8 @@ test.describe("005 EARS-5 registered join signposting on the event page (e2e)", 
     ).toBeVisible();
     // …the start is signposted with its zone label on the sign-up card. Gate
     // row 30 (D9, 004 «Amendment — 2026-10-02»): an online or hybrid event
-    // reads in the Asia/Tokyo viewer zone, an offline one stays МСК…
+    // reads in the Asia/Tokyo viewer zone, the seeded in-person
+    // one stores no city and stays МСК (004 EARS-12)…
     const kicker =
       (await page.getByTestId("event-page-kicker").textContent()) ?? "";
     const zoneLabel = /Очно/u.test(kicker) ? "МСК" : "МСК+6";

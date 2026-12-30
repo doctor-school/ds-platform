@@ -779,7 +779,7 @@ export class EventsService {
     const inPerson = e.participationFormat === "offline";
     if (inPerson !== (input.startsAtLocal !== undefined)) {
       throw new EventClassificationError(
-        inPerson ? "startsAtLocal" : "startsAtMsk",
+        inPerson ? "startsAtLocal" : "startsAt",
         "the start of a copy follows the format of its source",
         "format",
       );

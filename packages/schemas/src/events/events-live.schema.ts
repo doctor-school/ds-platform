@@ -11,7 +11,7 @@ import { EventParticipationFormatSchema } from "./participation.schema.js";
  * Three invariants are expressed as types rather than as review etiquette:
  *
  * 1. **The client never derives liveness.** Liveness is 006's lifecycle `state`,
- *    resolved on the server. `endsAt` is present only as the «до HH:MM МСК» line
+ *    resolved on the server. `endsAt` is present only as the «до HH:MM» line
  *    the canvas asks for, `startsAt` only because the label of that line is taken
  *    at the start of the event (004 EARS-12), and no code branches on either.
  * 2. **Nothing live ⇒ an empty list, never an empty strip.** The read is
@@ -47,7 +47,7 @@ export const EventLiveStripSchema = z
     href: z.string().min(1),
     /** ISO instant of the scheduled start — the instant the zone label is taken at, never compared. */
     startsAt: z.iso.datetime({ offset: true }),
-    /** ISO instant the эфир is scheduled to end — rendered as «до HH:MM МСК», never compared. */
+    /** ISO instant the эфир is scheduled to end — rendered as «до HH:MM» with its zone label, never compared. */
     endsAt: z.iso.datetime({ offset: true }),
     /** With `venueTimeZone`, picks the zone of that line (004 EARS-12). */
     format: EventParticipationFormatSchema,

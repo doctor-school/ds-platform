@@ -191,10 +191,7 @@ function resolveRealTransport(env: ApiEnv): SmtpTransportConfig | undefined {
         const env = loadEnv();
         const pepper = resolvePepper();
         if (env.REDIS_URL) {
-          const redis = openRedisClient(
-            env.REDIS_URL,
-            "RegisterNoticeThrottle",
-          );
+          const redis = openRedisClient(env.REDIS_URL, "RegisterNoticeThrottle");
           return new RedisRegisterNoticeThrottle(
             redis as unknown as ThrottleRedisLike,
             pepper,

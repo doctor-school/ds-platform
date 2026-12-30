@@ -20,6 +20,7 @@ export type EventClassificationField =
   | "settlementId"
   | "venueCity"
   | "venueTimeZone"
+  | "startsAt"
   | "startsAtMsk"
   | "startsAtLocal";
 

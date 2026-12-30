@@ -22,8 +22,7 @@ export const DEFAULT_SYNTHETIC_MSISDN_PREFIX = "+999";
  * Prometheus slice. Unlike EARS-30 there is nothing to scrub — a suppressed send
  * carries only the synthetic recipient, never a one-time code.
  */
-export const MAILER_SYNTHETIC_SUPPRESSED_METRIC =
-  "mailer_synthetic_suppressed_total";
+export const MAILER_SYNTHETIC_SUPPRESSED_METRIC = "mailer_synthetic_suppressed_total";
 
 type SuppressedLabel = "channel";
 
@@ -81,8 +80,7 @@ export function isSyntheticRecipient(
 /** Sink override for the unit specs; production uses the prom counter + Logger. */
 export interface SyntheticSuppressionSinks {
   /** Called once per suppressed send (after the counter + log). Test spy hook. */
-  onSuppressed?:
-    ((channel: SuppressChannel, recipient: string) => void) | undefined;
+  onSuppressed?: ((channel: SuppressChannel, recipient: string) => void) | undefined;
   /** Structured-log sink; defaults to a WARN line naming channel + synthetic recipient. */
   log?: ((line: string) => void) | undefined;
 }
@@ -121,7 +119,8 @@ export class SyntheticSuppression {
   private readonly enabled: () => boolean;
   private readonly tags: SyntheticTags;
   private readonly onSuppressed:
-    ((channel: SuppressChannel, recipient: string) => void) | undefined;
+    | ((channel: SuppressChannel, recipient: string) => void)
+    | undefined;
   private readonly log: (line: string) => void;
 
   constructor(config: SyntheticSuppressionConfig) {

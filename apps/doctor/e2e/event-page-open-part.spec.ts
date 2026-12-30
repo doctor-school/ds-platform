@@ -58,7 +58,8 @@ async function shoot(page: Page, name: string) {
 
 // Gate row 30 (D9, 004 «Amendment — 2026-10-02»): the browser runs in Asia/Yekaterinburg.
 // After hydration an online or hybrid event states its time in that zone with
-// its label; an offline event stays МСК. The server bytes stay МСК.
+// its label. The seeded in-person events store no city, so they stay МСК (004
+// EARS-12); the server bytes are МСК.
 async function expectedZoneLabel(page: Page): Promise<string> {
   const kicker =
     (await page.getByTestId("event-page-kicker").textContent()) ?? "";

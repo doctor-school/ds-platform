@@ -638,6 +638,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(
         refusals(await copyOf(event.id, { startsAt: TEN_IN_MOSCOW })),
       ).toEqual(["startsAtLocal: format"]);
+      const online = await patch(cookie, event.id, {
+        participationFormat: "online",
+      });
+      expect(online.statusCode).toBe(200);
+      expect(refusals(await copyOf(event.id, { startsAtLocal: TEN }))).toEqual([
+        "startsAt: format",
+      ]);
     });
 
     it("007 EARS-28: a city in another zone keeps the hours, moves the instant, writes one row and sends one letter with two zones", async () => {

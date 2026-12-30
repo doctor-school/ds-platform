@@ -253,8 +253,7 @@ export class EventsPublicController {
     @Query("year") year?: string,
   ): Promise<MonthlyEventCount[]> {
     const facets = parseFacets(raw);
-    const parsed =
-      DoctorEventsMonthCountsQuerySchema.shape.year.safeParse(year);
+    const parsed = DoctorEventsMonthCountsQuerySchema.shape.year.safeParse(year);
     if (!parsed.success) {
       throw new BadRequestException("invalid calendar year (YYYY)");
     }

@@ -29,7 +29,7 @@ function pathEventView(
   { config, viewerZone, registeredSlugs, signedIn }: PathEventContext,
 ) {
   const card = adaptDoctorEventCard(event.card);
-  const time = formatEventTime({ startsAt: card.startsAt, participationFormat: card.format, viewerZone });
+  const time = formatEventTime({ startsAt: card.startsAt, participationFormat: card.format, venueTimeZone: card.venueTimeZone, viewerZone });
   const state: PathEventState =
     card.state === "past" ? (isRecordingPlayable(card.recording) ? "recorded" : "past") : card.state;
   const registered = (state === "upcoming" || state === "live") && registeredSlugs.includes(card.slug);

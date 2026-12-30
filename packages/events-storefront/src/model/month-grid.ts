@@ -1,4 +1,9 @@
-import type { MonthBroadcastEntry } from "@ds/schemas";
+import {
+  compareEventsInDay,
+  formatEventTime,
+  type MonthBroadcastEntry,
+  MOSCOW_TIME_ZONE,
+} from "@ds/schemas";
 
 import { formatMskDayLabel } from "./msk";
 
@@ -111,7 +116,7 @@ export interface MonthDayCell {
   isPast: boolean;
   /** `true` for Sat/Sun (a faint cell background in the canvas). */
   isWeekend: boolean;
-  /** The publish-visible events on this МСК day, nearest-first (backend order preserved). */
+  /** The publish-visible events of this day, in the read's order ({@link orderDayEntries} orders them for a viewer). */
   entries: MonthBroadcastEntry[];
 }
 
@@ -145,10 +150,18 @@ export function buildMonthGrid(params: {
   const year = Number(month.slice(0, 4));
   const monthIndex = Number(month.slice(5, 7));
 
-  // Bucket entries by their МСК day-of-month (backend scopes to this month).
+  // Bucket entries by the day they show on the server (004 EARS-12): the date of
+  // the city for an in-person event, the МСК date for the others. The read
+  // scopes to this month by the same rule.
   const byDay = new Map<number, MonthBroadcastEntry[]>();
   for (const entry of entries) {
-    const { day } = mskDateParts(new Date(entry.startsAt));
+    const { groupDay } = formatEventTime({
+      startsAt: entry.startsAt,
+      participationFormat: entry.participationFormat,
+      venueTimeZone: entry.venueTimeZone,
+      viewerZone: MOSCOW_TIME_ZONE,
+    });
+    const day = Number(groupDay.slice(8, 10));
     const bucket = byDay.get(day);
     if (bucket) bucket.push(entry);
     else byDay.set(day, [entry]);
@@ -291,21 +304,27 @@ export function formatAgendaDayTitle(isoDay: string): string {
   return formatMskDayLabel(`${isoDay}T12:00:00+03:00`);
 }
 
-/** The МСК start time of an entry, e.g. `19:00` (EARS-12). */
 /** The desktop day-cell pill cap (canvas update 2026-07-17, #1065 item 10). */
 export const DAY_PILL_CAP = 3;
 
+/** One day's entries in the order of 004 EARS-12: live first, then by the time each SHOWS this viewer. */
+export function orderDayEntries(
+  entries: readonly MonthBroadcastEntry[],
+  viewerZone: string,
+): MonthBroadcastEntry[] {
+  return [...entries].sort(compareEventsInDay(viewerZone));
+}
+
 /**
- * Cap a day's entries for the desktop grid: at most `max` pills, LIVE events
- * sorted first (stable — backend nearest-first order preserved otherwise); the
- * folded remainder count drives the «+N ещё» overflow link.
+ * Cap a day's entries for the desktop grid: at most `max` pills of
+ * {@link orderDayEntries}; the folded remainder count drives the «+N ещё»
+ * overflow link.
  */
 export function capDayEntries(
   entries: readonly MonthBroadcastEntry[],
+  viewerZone: string,
   max: number = DAY_PILL_CAP,
 ): { visible: MonthBroadcastEntry[]; overflow: number } {
-  const sorted = [...entries].sort(
-    (a, b) => Number(b.state === "live") - Number(a.state === "live"),
-  );
+  const sorted = orderDayEntries(entries, viewerZone);
   return { visible: sorted.slice(0, max), overflow: Math.max(0, sorted.length - max) };
 }

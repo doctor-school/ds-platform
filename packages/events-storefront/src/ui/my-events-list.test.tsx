@@ -40,6 +40,8 @@ const row = (over: Partial<MyEventItem>): MyEventItem => ({
   state: "published",
   recording: null,
   participationFormat: "online",
+  venueCity: null,
+  venueTimeZone: null,
   roomHref: null,
   ...over,
 });

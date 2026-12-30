@@ -484,6 +484,8 @@ describe("CourseCompositionScreen", () => {
             id: EVENT,
             title: "Клуб по ритму",
             startsAt: "2026-12-03T15:00:00.000Z",
+            format: "online" as const,
+            venueTimeZone: null,
             removed,
           },
         },

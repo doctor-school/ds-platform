@@ -28,6 +28,8 @@ const EVENT = {
   title: "Хирургия стопы: разбор случаев",
   startsAt: LIVE_AT,
   format: "online",
+  venueCity: null,
+  venueTimeZone: null,
   speakers: [{ name: "Гущин Пётр" }],
 };
 

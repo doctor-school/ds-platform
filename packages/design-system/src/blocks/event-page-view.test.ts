@@ -70,6 +70,8 @@ const VIEW: EventPageView = {
     durationSec: null,
   },
   format: "online",
+  venueCity: null,
+  venueTimeZone: null,
   seatsLeft: null,
   signUps: null,
   viewers: null,
@@ -689,5 +691,52 @@ describe("020 wave-3 PR 3.3 — format, seats, social proof, viewers", () => {
       );
       expect(JSON.stringify(card)).not.toMatch(/бесплатн|Pul/iu);
     }
+  });
+});
+
+describe("an in-person event in the time of its city (004 EARS-12, #2547)", () => {
+  const inVladivostok: EventPageView = {
+    ...VIEW,
+    // 10:00 on 28 August in Владивосток, 03:00 in Moscow.
+    startsAt: "2026-08-28T00:00:00.000Z",
+    state: "published",
+    format: "offline",
+    venueCity: "Владивосток",
+    venueTimeZone: "Asia/Vladivostok",
+  };
+
+  it.each([
+    "Europe/Moscow",
+    "Asia/Vladivostok",
+    "America/New_York",
+  ])("004 EARS-12: the hero line is the same for a viewer in %s", (zone) => {
+    expect(eventPageDateLine(inVladivostok, undefined, zone)).toBe(
+      "28 августа, 10:00 (МСК+7) · 90 минут",
+    );
+  });
+
+  it("004 EARS-12: a past event keeps the time of its city", () => {
+    const past: EventPageView = { ...inVladivostok, state: "ended" };
+    expect(eventPageDateLine(past)).toBe("28 августа, 10:00 (МСК+7) · 90 минут");
+  });
+
+  it("020 EARS-2: the city follows the format word in person and hybrid, never online", () => {
+    const word = (patch: Partial<EventPageView>) =>
+      eventPageKickerParts({ ...inVladivostok, ...patch }).formatLabel;
+    expect(word({})).toBe("Очно · Владивосток");
+    expect(word({ format: "hybrid" })).toBe("Очно и онлайн · Владивосток");
+    expect(word({ format: "online" })).toBe("Онлайн");
+    expect(word({ venueCity: null, venueTimeZone: null })).toBe("Очно");
+  });
+
+  it("020: the countdown counts the calendar days of the city", () => {
+    // 01:00 on 28 August in Владивосток: 18:00 on the 27th in Moscow.
+    const night = { ...inVladivostok, startsAt: "2026-08-27T15:00:00.000Z" };
+    // Now it is 23:00 on 27 August in Владивосток.
+    const now = new Date("2026-08-27T13:00:00.000Z");
+    expect(eventLifecycleCountdown(night, undefined, now)).toBe("через 1 день");
+    expect(
+      eventLifecycleCountdown({ ...night, format: "online" }, undefined, now),
+    ).toBeNull();
   });
 });

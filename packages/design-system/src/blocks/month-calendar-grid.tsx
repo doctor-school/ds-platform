@@ -28,7 +28,7 @@ import { Link } from "../primitives/link";
 /** One event pill in a day cell — links to the event page (`/webinars/:slug`, EARS-8). */
 export interface MonthGridPill {
   href: string;
-  /** МСК start time, e.g. `19:00`. */
+  /** Start time with its zone, e.g. `19:00 МСК`; an in-person event's has no zone. */
   time: string;
   /** Event title. */
   title: string;
@@ -36,6 +36,8 @@ export interface MonthGridPill {
   live?: boolean;
   /** Whether the event has ended; keeps its title and link in a muted pill. */
   past?: boolean;
+  /** The event was cancelled: `title` opens with that word, so the pill shows one line more. */
+  cancelled?: boolean;
   /**
    * 019 EARS-2 (Amendment 2026-12-17) — the participation format: an outline
    * pin before the time in person, a filled pin hybrid, no icon online.
@@ -122,26 +124,60 @@ function LiveDot() {
 const NBSP = "\u00a0";
 
 /**
- * The pill's visible run, `time · title`. A pin or the live dot narrows line 1
- * of the narrowest pill (the grid's `min-w`), so a plain «·» can open line 2 by
- * itself and push a long first word of the title to the clamped line 3. A
- * no-break space ties «·» to that word: the pair opens line 2 and `break-words`
- * splits it there. Where the zone can wrap too («МСК±N» beside a pin or the
- * dot, «МСК» beside both), it is tied to the title as well. The label itself
- * never breaks: neither «+» nor the minus sign U+2212 opens a line break, as a
- * hyphen would. With neither pin nor dot, or with the dot and «МСК» alone, the
- * run is plain text. Not covered: a half-hour zone («МСК+2:30») can fill line 2
- * by itself, and a wide «МСК±NN» can leave a planned online pill's plain «·»
- * alone there.
+ * The pill's visible run, `time zone · title`. The first letters of the title
+ * must stand on a line the clamp shows, at the narrowest pill too (the grid's
+ * `min-w`), so each part of the run is tied to the next one exactly where it
+ * could otherwise break away and push the title down. A no-break space ties;
+ * a tied word that does not fit its line is split there by `break-words`.
+ *
+ * - No zone (in person), or «МСК» with nothing before the time: line 1 holds
+ *   `time zone ·`, so the run is plain text.
+ * - A pin or the live dot narrows line 1, and a zone of five characters
+ *   («МСК+7») fills it: «·» is tied to the title.
+ * - Where the zone itself can wrap — any difference beside a pin or the dot,
+ *   «МСК» beside both, «МСК−10» always — it is tied to the title as well.
+ * - A cancelled pill and a difference that is not whole hours («МСК+2:30») have
+ *   a line more for it ({@link pillLines}), so only «·» is tied.
+ *
+ * The label itself never breaks: neither «+» nor the minus sign U+2212 opens a
+ * line break, as a hyphen would.
  */
-function pillRun({ time, title, live, format, formatLabel }: MonthGridPill) {
+function pillRun({
+  time,
+  title,
+  live,
+  cancelled,
+  format,
+  formatLabel,
+}: MonthGridPill) {
   const pin = format && formatLabel && format !== "online";
   const [, zone = ""] = time.split(" ");
   const longZone = zone.length > "МСК".length;
-  if (!pin && !(live && longZone)) {
-    return `${time} · ${title}`;
+  if (zone === "" || (!longZone && !pin)) return `${time} · ${title}`;
+  if (cancelled || isPartHourZone(zone)) return `${time} ·${NBSP}${title}`;
+  const zoneCanWrap = longZone
+    ? Boolean(pin) || live === true || zone.length > "МСК+7".length
+    : live === true;
+  return `${time}${zoneCanWrap ? NBSP : " "}·${NBSP}${title}`;
+}
+
+/** «МСК+2:30» — a difference from Moscow time that is not whole hours. */
+function isPartHourZone(zone: string): boolean {
+  return zone.includes(":");
+}
+
+/**
+ * The most lines the pill shows: two, plus one for a zone that fills a line by
+ * itself, plus the ones the word «Отменено» before the title takes — so the
+ * title is readable in every cell, not only its marks. A shorter run takes
+ * fewer.
+ */
+function pillLines({ time, cancelled }: MonthGridPill): string {
+  const [, zone = ""] = time.split(" ");
+  if (cancelled) {
+    return zone.length > "МСК".length ? "line-clamp-4" : "line-clamp-3";
   }
-  return `${time}${live || longZone ? NBSP : " "}·${NBSP}${title}`;
+  return isPartHourZone(zone) ? "line-clamp-3" : "line-clamp-2";
 }
 
 function LegendSwatch({ className }: { className?: string }) {
@@ -242,10 +278,10 @@ const MonthCalendarGrid = React.forwardRef<
                         )}
                       >
                         {/* Canvas `clamp2`: the pill's whole inline run clamps at
-                          two lines inside an inner span (the `<a>` keeps its
+                          two lines ({@link pillLines}) inside an inner span (the `<a>` keeps its
                           padding/bg); the live dot + sr-only label stay IN the
                           run so wrapped text flows around the glyph. */}
-                        <span className="line-clamp-2 break-words">
+                        <span className={cn(pillLines(pill), "break-words")}>
                           {/* The hidden words come first: the spaces that part
                             them for a screen reader then stand at the line's
                             start, where they collapse and widen no gap. */}

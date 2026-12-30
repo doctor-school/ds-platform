@@ -200,33 +200,38 @@ export type EventDayOrderFacts = EventZoneFacts & {
   state: string;
 };
 
+type EventComparator = (a: EventDayOrderFacts, b: EventDayOrderFacts) => number;
+
 /**
- * 004 EARS-12 «Order inside a day»: live events first, then the others by the
- * time they SHOW, equal times by the instant and then by the id. Days stay in
- * calendar order, so the comparator orders a whole list. The SQL twin is
- * `apps/api/src/events/event-shown-time.ts`.
+ * 004 EARS-12 «Order inside a day» — for the events of ONE day: live events
+ * first, then the others by the time they SHOW, equal times by the instant and
+ * then by the id. The SQL twin is `apps/api/src/events/event-shown-time.ts`.
  */
-export function compareEventsAsShown(
-  viewerZone: string,
-): (a: EventDayOrderFacts, b: EventDayOrderFacts) => number {
-  const shown = (event: EventDayOrderFacts) =>
-    formatEventTime({
-      startsAt: event.startsAt,
-      participationFormat: event.participationFormat,
-      venueTimeZone: event.venueTimeZone,
-      viewerZone,
-    });
-  return (a, b) => {
-    const left = shown(a);
-    const right = shown(b);
-    return (
-      compareText(left.groupDay, right.groupDay) ||
-      Number(b.state === "live") - Number(a.state === "live") ||
-      compareText(left.time, right.time) ||
-      Date.parse(a.startsAt) - Date.parse(b.startsAt) ||
-      compareText(a.id, b.id)
-    );
-  };
+export function compareEventsInDay(viewerZone: string): EventComparator {
+  return (a, b) =>
+    Number(b.state === "live") - Number(a.state === "live") ||
+    compareText(shownOf(a, viewerZone).time, shownOf(b, viewerZone).time) ||
+    Date.parse(a.startsAt) - Date.parse(b.startsAt) ||
+    compareText(a.id, b.id);
+}
+
+/** The order of a list over many days: the shown days in calendar order, each by {@link compareEventsInDay}. */
+export function compareEventsAsShown(viewerZone: string): EventComparator {
+  const inDay = compareEventsInDay(viewerZone);
+  return (a, b) =>
+    compareText(
+      shownOf(a, viewerZone).groupDay,
+      shownOf(b, viewerZone).groupDay,
+    ) || inDay(a, b);
+}
+
+function shownOf(event: EventDayOrderFacts, viewerZone: string): EventTime {
+  return formatEventTime({
+    startsAt: event.startsAt,
+    participationFormat: event.participationFormat,
+    venueTimeZone: event.venueTimeZone,
+    viewerZone,
+  });
 }
 
 function compareText(a: string, b: string): number {

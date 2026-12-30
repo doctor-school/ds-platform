@@ -38,6 +38,8 @@ export const EXPERT_READS = {
             title: "Эфир",
           },
           format: "online",
+          venueCity: null,
+          venueTimeZone: null,
           signUpCount: null,
           recording: {
             state: "montage",

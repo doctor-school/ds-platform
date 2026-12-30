@@ -55,6 +55,7 @@ const EVENT: ReturnContextEvent = {
   // 16:00Z — 19:00 МСК, 23:00 in Bangkok (МСК+4).
   startsAt: "2026-10-12T16:00:00.000Z",
   format: "online",
+  venueTimeZone: null,
   specialties: ["Травматология"],
   speakers: [{ name: "Иванов И. И." }],
 };

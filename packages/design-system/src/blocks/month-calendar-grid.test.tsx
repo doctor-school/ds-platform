@@ -427,8 +427,9 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     expect(visibleText("/live")).toBe(
       "19:00 МСК\u00a0·\u00a0Нейрохирургия позвоночника",
     );
+    // Five characters fill line 1, so only «·» would be left to open line 2.
     expect(visibleText("/online")).toBe(
-      "23:00 МСК+4 · Нейрохирургия позвоночника",
+      "23:00 МСК+4 ·\u00a0Нейрохирургия позвоночника",
     );
     // The live dot alone pushes a «МСК±N» zone to line 2, but not «МСК».
     expect(visibleText("/online-live")).toBe(
@@ -452,6 +453,42 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     const live = document.querySelector('a[href="/live"]')!;
     expect(live.querySelector("svg")!.nextSibling!.textContent).toMatch(/^19/);
     expect(live).toHaveAccessibleName(/^В эфире Формат, 19:00 МСК\s·/);
+  });
+
+  it("004 EARS-24: an in-person pill has no zone and a cancelled one or a part-hour zone has lines more", () => {
+    const pill = (href: string, time: string, cancelled = false) => ({
+      href,
+      time,
+      title: cancelled ? "Отменено · Шов мениска" : "Шов мениска",
+      cancelled,
+    });
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={LEGEND}
+        weeks={[
+          week([
+            {
+              dateLabel: "8",
+              pills: [
+                pill("/city", "10:00"),
+                pill("/kolkata", "21:30 МСК+2:30"),
+                pill("/cancelled", "10:00", true),
+                pill("/cancelled-east", "02:30 МСК+7", true),
+              ],
+            },
+          ]),
+        ]}
+      />,
+    );
+    const run = (href: string) =>
+      document.querySelector(`a[href="${href}"] > span`)!;
+    expect(run("/city")).toHaveTextContent("10:00 · Шов мениска");
+    expect(run("/city")).toHaveClass("line-clamp-2");
+    expect(run("/kolkata")).toHaveClass("line-clamp-3");
+    expect(run("/cancelled")).toHaveClass("line-clamp-3");
+    expect(run("/cancelled-east")).toHaveClass("line-clamp-4");
   });
 
   it("019 EARS-2: the legend adds the in-person and hybrid icons after the past entry", () => {

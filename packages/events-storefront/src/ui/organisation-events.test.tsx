@@ -40,6 +40,8 @@ const past = (n: number): ExpertPastBroadcast => ({
   state: "ended",
   kind: { id: uuid(99), slug: "efir", title: "Эфир" },
   format: "online",
+  venueCity: null,
+  venueTimeZone: null,
   signUpCount: null,
   recording: {
     state: "preparing",

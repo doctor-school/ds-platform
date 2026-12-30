@@ -23,6 +23,7 @@ const entry = (
   startsAt: string,
   state: MonthBroadcastEntry["state"] = "published",
   participationFormat: MonthBroadcastEntry["participationFormat"] = "online",
+  venue: { city: string; zone: string } | null = null,
 ): MonthBroadcastEntry => ({
   id: `00000000-0000-4000-8000-00000000000${i}`,
   slug: `e${i}`,
@@ -31,6 +32,8 @@ const entry = (
   startsAt,
   state,
   participationFormat,
+  venueCity: venue?.city ?? null,
+  venueTimeZone: venue?.zone ?? null,
 });
 const MSK = "Europe/Moscow";
 
@@ -82,13 +85,14 @@ describe("the month view (rows 53–55)", () => {
     const day20 = gridWeeksOf(grid, links, zone)
       .flat()
       .find((cell) => cell.dateLabel === "20")!;
-    // Online follows the viewer; offline keeps МСК — the feed card rule (004).
+    // Online follows the viewer; in person without a city keeps МСК — the feed
+    // card rule (004), the cell without its label — in the order of the times shown.
     expect(day20.pills!.map((pill) => pill.time)).toEqual([
+      "13:00",
       "14:00 МСК+2",
-      "13:00 МСК",
     ]);
     const rows = agendaDaysOf(grid, links, EVENT, zone)[20]!.rows;
-    expect(rows.map((row) => row.time)).toEqual(["14:00 МСК+2", "13:00 МСК"]);
+    expect(rows.map((row) => row.time)).toEqual(["13:00 МСК", "14:00 МСК+2"]);
   });
 
   it("NEW: below 1024 — dots per day and the agenda of the tapped day, its aria label in the host noun (row 55)", () => {
@@ -255,9 +259,78 @@ describe("019 EARS-2 — the format on the month grid and the agenda", () => {
         (row) => row.formatMark,
       ),
     ).toEqual([
-      { format: "offline", label: "Очно" },
-      { format: "hybrid", label: "Очно и онлайн" },
-      { format: "online", label: "Онлайн" },
+      { format: "offline", label: "Очно", city: null },
+      { format: "hybrid", label: "Очно и онлайн", city: null },
+      { format: "online", label: "Онлайн", city: null },
     ]);
+  });
+});
+
+describe("in-person events in the month (004 EARS-12, EARS-24, #2547)", () => {
+  const novosibirsk = { city: "Новосибирск", zone: "Asia/Novosibirsk" };
+  const moscow = { city: "Москва", zone: "Europe/Moscow" };
+  const kamchatka = { city: "Елизово", zone: "Asia/Kamchatka" };
+  const grid = buildMonthGrid({
+    month: "2026-10",
+    entries: [
+      // 12:30 in Новосибирск, an earlier instant than 10:00 in Москва.
+      entry(1, "2026-10-20T05:30:00.000Z", "published", "offline", novosibirsk),
+      entry(2, "2026-10-20T07:00:00.000Z", "published", "offline", moscow),
+      entry(3, "2026-10-20T15:00:00.000Z", "live"),
+      // 08:00 on the 22nd in Камчатка, 23:00 on the 21st in Moscow.
+      entry(4, "2026-10-21T20:00:00.000Z", "published", "offline", kamchatka),
+    ],
+    today,
+  });
+
+  it("004 EARS-24: the cell shows an in-person time without the zone label, ordered live first and then by the time shown", () => {
+    const cells = gridWeeksOf(grid, links, MSK).flat();
+    const pills = cells.find((cell) => cell.dateLabel === "20")!.pills!;
+    expect(pills.map((pill) => pill.time)).toEqual([
+      "18:00 МСК",
+      "10:00",
+      "12:30",
+    ]);
+  });
+
+  it("004 EARS-12: the agenda keeps the label and names the city, the same for every viewer", () => {
+    for (const zone of [MSK, "Asia/Vladivostok", "America/New_York"]) {
+      const rows = agendaDaysOf(grid, links, EVENT, zone)[20]!.rows;
+      expect(rows.slice(1).map((row) => row.time)).toEqual([
+        "10:00 МСК",
+        "12:30 МСК+4",
+      ]);
+      expect(rows[2]!.formatMark).toMatchObject({ city: "Новосибирск" });
+    }
+  });
+
+  it("004 EARS-12: an in-person event stands on the date of its city", () => {
+    const byDay = Object.fromEntries(
+      grid.weeks
+        .flat()
+        .filter((cell) => cell.inMonth)
+        .map((cell) => [cell.day, cell.entries.map((item) => item.slug)]),
+    );
+    expect(byDay[21]).toEqual([]);
+    expect(byDay[22]).toEqual(["e4"]);
+  });
+
+  it("004 EARS-12: an online pill moves inside its day when the viewer's time changes", () => {
+    // 09:00 МСК is 16:00 in Владивосток: after 10:00 there, before it in Moscow.
+    const mixed = buildMonthGrid({
+      month: "2026-10",
+      entries: [
+        entry(1, "2026-10-20T06:00:00.000Z"),
+        entry(2, "2026-10-20T07:00:00.000Z", "published", "offline", moscow),
+      ],
+      today,
+    });
+    const slugs = (zone: string) =>
+      gridWeeksOf(mixed, links, zone)
+        .flat()
+        .find((cell) => cell.dateLabel === "20")!
+        .pills!.map((pill) => pill.href);
+    expect(slugs(MSK)).toEqual(["/events/e1", "/events/e2"]);
+    expect(slugs("Asia/Vladivostok")).toEqual(["/events/e2", "/events/e1"]);
   });
 });

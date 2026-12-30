@@ -89,6 +89,8 @@ const EVENT: EventPageView = {
     durationSec: null,
   },
   format: "online",
+  venueCity: null,
+  venueTimeZone: null,
   seatsLeft: null,
   signUps: null,
   viewers: null,

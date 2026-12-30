@@ -292,7 +292,7 @@ function LessonEventRow({
             <div className="flex min-w-0 flex-col items-start gap-1">
               <p className="min-w-0 break-words font-bold text-foreground">{C.line(no, event.title)}</p>
               <p className="text-sm text-muted-foreground">
-                {C.facts(event.startsAt, event.kind.title, field.formatLabels[event.format])}
+                {C.facts(event, event.kind.title, field.formatLabels[event.format])}
               </p>
               <Badge>{field.stateLabels[event.state]}</Badge>
               <p className="text-sm text-foreground">

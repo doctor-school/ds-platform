@@ -75,6 +75,7 @@ describe("DOCTOR_AUTH_FLOW.routes", () => {
 const RETURN_EVENT = {
   startsAt: "2026-08-28T16:00:00.000Z",
   format: "online" as const,
+  venueTimeZone: null,
   school: "Школа ортобиологии",
   title: "PRP при гонартрозе: показания, протоколы, ошибки",
   specialties: ["Травматология"],

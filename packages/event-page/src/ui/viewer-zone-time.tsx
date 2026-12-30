@@ -34,8 +34,8 @@ type ViewerZoneTimeProps =
  * event page's one client island for time. The server render and the hydration
  * pass both read `Europe/Moscow` (`useViewerZone` starts there), so they agree;
  * after mount an online or hybrid event re-formats into the viewer's zone with
- * its explicit label, the way the feed does since wave 2. An offline event
- * stays МСК — `formatEventTime` pins it whatever the zone.
+ * its explicit label, the way the feed does since wave 2. An in-person
+ * event reads in the zone of its city whatever the viewer's is.
  */
 export function ViewerZoneTime({ moment, part }: ViewerZoneTimeProps) {
   const zone = useViewerZone();

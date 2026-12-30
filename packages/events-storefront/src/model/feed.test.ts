@@ -23,6 +23,7 @@ function card(patch: Partial<EventsFeedCard> = {}): EventsFeedCard {
     slug: "slug-1",
     startsAt: "2026-10-20T16:00:00.000Z",
     format: "online",
+    venueTimeZone: null,
     kindTitle: "Вебинар",
     title: "Сердечная недостаточность",
     school: "Школа кардиологии",
@@ -89,7 +90,8 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
   });
 
   it("NEW: the card renders «Коллег записались: N» on upcoming and live cards, none on a past card", () => {
-    const [upcoming, live] = build([
+    // The live card leads the day (004 EARS-12).
+    const [live, upcoming] = build([
       card({ id: "a", signUpCount: 128 }),
       card({ id: "b", state: "live", signUpCount: 3 }),
     ]);
@@ -183,7 +185,8 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
         expectedBy: null,
         durationSec,
       }) as EventsFeedCard["recording"];
-    const [short, long, padded, unknown, none, preparing, offline] = build(
+    // One start for all: the newest-first list is the reverse of the id order.
+    const [offline, preparing, none, unknown, padded, long, short] = build(
       [
         card({ id: "a", state: "past", recording: published(54 * 60) }),
         card({ id: "b", state: "past", recording: published(72 * 60) }),
@@ -251,7 +254,7 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
 
   it("NEW: an online event at 23:30 МСК groups under the next day for a МСК+2 viewer; an offline event keeps its Moscow day", () => {
     const at = "2026-10-20T20:30:00.000Z"; // 23:30 МСК, 01:30 МСК+2 next day
-    const [online, offline] = build(
+    const [offline, online] = build(
       [
         card({ id: "on", startsAt: at, format: "online" }),
         card({ id: "off", startsAt: at, format: "offline" }),
@@ -305,6 +308,9 @@ describe("liveStripView — 019 EARS-6 «Идёт сейчас»", () => {
     school: "Школа",
     href: registered ? `/events/live-${n}/room` : `/events/live-${n}`,
     endsAt: "2026-10-20T17:00:00.000Z",
+    startsAt: "2026-07-16T16:00:00.000Z",
+    format: "online" as const,
+    venueTimeZone: null,
     presenceCount: 12,
     viewerIsRegistered: registered,
   });
@@ -785,5 +791,92 @@ describe("feedReadsEmpty — no empty state while matches lie beyond (#1973)", (
 
   it("an extent holding cards is never empty", () => {
     expect(feedReadsEmpty({ cards: [card()], remaining: 0 })).toBe(false);
+  });
+});
+
+describe("in-person events in the time of their city (004 EARS-12, #2547)", () => {
+  const zones = ["Europe/Moscow", "Asia/Vladivostok", "America/New_York"];
+  const inPerson = (
+    id: string,
+    startsAt: string,
+    venueTimeZone: string | null,
+    patch: Partial<EventsFeedCard> = {},
+  ) => card({ id, slug: id, startsAt, format: "offline", venueTimeZone, ...patch });
+  const itemsOf = (
+    cards: readonly EventsFeedCard[],
+    viewerZone: string,
+    tense: "upcoming" | "past" = "upcoming",
+  ) =>
+    buildFeedItems(cards, {
+      tense,
+      viewerZone,
+      registeredSlugs: new Set(),
+      routes: { eventPage: "/events" },
+      copy: FEED_COPY,
+    });
+
+  it.each(zones)(
+    "004 EARS-12: the card reads 10:00 МСК+7 on the city's day for a viewer in %s, and names the city",
+    (zone) => {
+      expect(
+        itemsOf(
+          [
+            inPerson("vvo", "2027-04-23T00:00:00.000Z", "Asia/Vladivostok", {
+              city: "Владивосток",
+            }),
+          ],
+          zone,
+        )[0],
+      ).toMatchObject({
+        time: "10:00",
+        tzLabel: "МСК+7",
+        groupKey: "2027-04-23",
+        city: "Владивосток",
+      });
+    },
+  );
+
+  it("004 EARS-12: a day is ordered live first, then by the time shown; the past list is the reverse", () => {
+    const novosibirsk = inPerson(
+      "nsk",
+      "2027-04-24T05:30:00.000Z",
+      "Asia/Novosibirsk",
+    );
+    const moscow = inPerson("msk", "2027-04-24T07:00:00.000Z", "Europe/Moscow");
+    const live = inPerson("live", "2027-04-24T15:00:00.000Z", null, {
+      state: "live",
+    });
+    const ids = (tense: "upcoming" | "past", cards: EventsFeedCard[]) =>
+      itemsOf(cards, "Europe/Moscow", tense).map((item) => item.id);
+    expect(ids("upcoming", [novosibirsk, moscow, live])).toEqual([
+      "live",
+      "msk",
+      "nsk",
+    ]);
+    expect(ids("past", [moscow, novosibirsk])).toEqual(["nsk", "msk"]);
+  });
+
+  it("004 EARS-12: the strip names the end in the zone of the city with the label of the start", () => {
+    const meta = (viewerZone: string) =>
+      liveStripView(
+        [
+          {
+            eventId: "e",
+            slug: "berlin",
+            title: "Берлин",
+            school: "Школа",
+            href: "/events/berlin",
+            // Berlin's clocks go forward between the start and the end.
+            startsAt: "2027-03-27T22:00:00.000Z",
+            endsAt: "2027-03-28T07:00:00.000Z",
+            format: "offline",
+            venueTimeZone: "Europe/Berlin",
+            presenceCount: null,
+            viewerIsRegistered: false,
+          },
+        ],
+        { viewerZone, routes: { eventPage: "/events" }, copy: FEED_COPY },
+      ).strips[0]!.meta;
+    for (const zone of zones) expect(meta(zone)).toContain("09:00 МСК−2");
   });
 });

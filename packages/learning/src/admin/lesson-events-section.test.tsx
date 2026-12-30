@@ -43,6 +43,7 @@ function eventRow(
       startsAt: "2026-09-13T07:00:00.000Z",
       durationMin: 60,
       format: "offline",
+      venueTimeZone: null,
       kind: { id: "k", slug: "seminar", title: "Семинар" },
       state: "published",
       ...event,

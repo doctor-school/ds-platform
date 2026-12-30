@@ -98,6 +98,8 @@ const ENDED: EventPageView = {
     durationSec: 5400,
   },
   format: "online",
+  venueCity: null,
+  venueTimeZone: null,
   seatsLeft: null,
   signUps: null,
   viewers: null,

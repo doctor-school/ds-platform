@@ -331,7 +331,7 @@ describe("the page on each site", () => {
     slug: string,
     audience: ExpertPastBroadcast["audience"],
   ): ExpertPastBroadcast => ({
-    id: uuid(audience === "doctors" ? 21 : 22),
+    id: uuid(audience === "doctors" ? 22 : 21),
     slug,
     title: `Эфир ${slug}`,
     school: "Doctor.School",
@@ -341,6 +341,8 @@ describe("the page on each site", () => {
     state: "ended",
     kind: { id: uuid(99), slug: "efir", title: "Эфир" },
     format: "online",
+    venueCity: null,
+    venueTimeZone: null,
     signUpCount: null,
     recording: {
       state: "preparing",

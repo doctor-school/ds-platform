@@ -47,6 +47,8 @@ const upcoming: MyEventItem[] = [
     state: "live",
     recording: null,
     participationFormat: "online",
+    venueCity: null,
+    venueTimeZone: null,
     roomHref: "/webinars/ortho-live/room",
   },
   {
@@ -59,6 +61,8 @@ const upcoming: MyEventItem[] = [
     state: "published",
     recording: null,
     participationFormat: "online",
+    venueCity: null,
+    venueTimeZone: null,
     roomHref: null,
   },
   {
@@ -71,6 +75,8 @@ const upcoming: MyEventItem[] = [
     state: "published",
     recording: null,
     participationFormat: "online",
+    venueCity: null,
+    venueTimeZone: null,
     roomHref: null,
   },
 ];
@@ -186,7 +192,7 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
     expect(items.every((i) => i.ctaHref !== undefined)).toBe(true);
   });
 
-  it("004 EARS-12: an online row shows the viewer zone with its label; an offline row stays МСК (gate row 26)", () => {
+  it("004 EARS-12: an online row shows the viewer zone with its label; an offline row without a city stays МСК (gate row 26)", () => {
     // 16:00Z is 23:00 in Novosibirsk (UTC+7), 19:00 in Moscow, 12:00 in New York.
     const rows: MyEventItem[] = [
       { ...upcoming[0]!, participationFormat: "online" },
@@ -194,14 +200,18 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
         ...upcoming[0]!,
         eventId: "55555555-5555-4555-8555-555555555555",
         participationFormat: "hybrid",
+        venueCity: null,
+        venueTimeZone: null,
       },
       {
         ...upcoming[0]!,
         eventId: "66666666-6666-4666-8666-666666666666",
         participationFormat: "offline",
+        venueCity: null,
+        venueTimeZone: null,
       },
     ];
-    const [online, hybrid, offline] = buildMyEventListItems(rows, "upcoming", {
+    const [offline, online, hybrid] = buildMyEventListItems(rows, "upcoming", {
       ...CTX,
       viewerZone: "Asia/Novosibirsk",
     });
@@ -233,19 +243,47 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
         ...upcoming[0]!,
         startsAt: "2026-07-16T19:30:00.000Z",
         participationFormat: "online",
+        venueCity: null,
+        venueTimeZone: null,
       },
       {
         ...upcoming[1]!,
         startsAt: "2026-07-16T19:30:00.000Z",
         participationFormat: "offline",
+        venueCity: null,
+        venueTimeZone: null,
       },
     ];
-    const [online, offline] = buildMyEventListItems(rows, "upcoming", {
+    const [offline, online] = buildMyEventListItems(rows, "upcoming", {
       ...CTX,
       viewerZone: "Asia/Novosibirsk",
     });
     expect(online!.groupKey).toBe("2026-07-17");
     expect(offline!.groupKey).toBe("2026-07-16");
+  });
+
+  it("004 EARS-12: an in-person row reads in the time of its city and names it, for any viewer", () => {
+    for (const viewerZone of ["Europe/Moscow", "America/New_York"]) {
+      const [row] = buildMyEventListItems(
+        [
+          {
+            ...upcoming[1]!,
+            startsAt: "2026-07-16T00:00:00.000Z",
+            participationFormat: "offline",
+            venueCity: "Владивосток",
+            venueTimeZone: "Asia/Vladivostok",
+          },
+        ],
+        "upcoming",
+        { ...CTX, viewerZone },
+      );
+      expect(row).toMatchObject({
+        time: "10:00",
+        tzLabel: "МСК+7",
+        groupKey: "2026-07-16",
+        city: "Владивосток",
+      });
+    }
   });
 
   it("014 EARS-9.7: every row links to its event page on the host's event-page route", () => {

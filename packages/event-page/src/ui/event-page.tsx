@@ -247,11 +247,13 @@ export async function EventPage({
     ) : undefined;
 
   // 020 «Amendment — 2026-10-02» (gate row 30, D9): the server states every
-  // time in МСК; the island re-formats online/hybrid times into the viewer's
-  // zone after mount. Only the three facts it needs cross to the client.
+  // online or hybrid time in МСК; the island re-formats it into the viewer's zone
+  // after mount. An in-person time is the city's from the first byte. Only the
+  // facts it needs cross to the client.
   const moment = {
     startsAt: event.startsAt,
     format: event.format,
+    venueTimeZone: event.venueTimeZone,
     durationMin: event.durationMin,
   };
   const socialProof = cancelled ? null : eventSocialProof(event);

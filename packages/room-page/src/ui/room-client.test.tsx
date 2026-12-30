@@ -65,6 +65,7 @@ const PROPS: Omit<RoomClientProps, "displayName"> = {
   context: { school: "Школа", title: "Эфир", speakers: "А. Иванов" },
   startsAt: "2026-12-24T16:00:00.000Z",
   participationFormat: "online",
+  venueTimeZone: null,
   renderedAt: "2026-12-24T15:20:00.000Z",
   copy: { ...ROOM_COPY_RU, brandHome: "На страницу эфиров" },
   routes: {

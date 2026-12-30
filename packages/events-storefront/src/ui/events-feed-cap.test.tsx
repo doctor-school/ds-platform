@@ -75,6 +75,7 @@ function card(n: number): EventsFeedCard {
     slug: `e-${n}`,
     startsAt: `2026-10-${10 + n}T16:00:00.000Z`,
     format: "online",
+    venueTimeZone: null,
     kindTitle: "Вебинар",
     title: `Разбор ${n}`,
     school: "Школа",

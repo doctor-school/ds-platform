@@ -69,8 +69,9 @@ export {
 export interface ReturnContextEvent {
   /** The canonical start instant (ISO UTC). */
   startsAt: string;
-  /** Online / hybrid read in the viewer's zone, offline in МСК. */
+  /** Online / hybrid read in the viewer's zone, in person in the zone of the city. */
   format: PublicEventPage["format"];
+  venueTimeZone: PublicEventPage["venueTimeZone"];
   school: string;
   title: string;
   specialties: readonly string[];
@@ -84,6 +85,7 @@ export function toReturnContextEvent(
   return {
     startsAt: page.startsAt,
     format: page.format,
+    venueTimeZone: page.venueTimeZone,
     school: page.school,
     title: page.title,
     specialties: page.specialties,

@@ -100,7 +100,7 @@ export interface WebinarCardProps extends Omit<
   /**
    * 004 EARS-12 (Amendment 2026-10-02) — the hybrid event's start in the
    * VENUE's local time, already formatted and zone-labelled by the host, e.g.
-   * «На площадке 16:00 GMT+7». The main {@link time} stays in the viewer's
+   * «На площадке 16:00 МСК+4». The main {@link time} stays in the viewer's
    * zone; this is its own line under the date, rendered only when given (a
    * hybrid event whose venue carries a zone), in both variants.
    */

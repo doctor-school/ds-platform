@@ -303,19 +303,9 @@ Then(
           hourCycle: "h23",
         }).format(instant),
       );
-      const offset = new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        timeZoneName: "longOffset",
-      })
-        .formatToParts(instant)
-        .find((part) => part.type === "timeZoneName")!.value;
-      const zone =
-        offset === "GMT+03:00"
-          ? "МСК"
-          : offset
-              .replace(/GMT([+-])0?(\d+):00$/u, "GMT$1$2")
-              .replace(/^GMT$/u, "GMT+0");
-      await expect(rendered).toContainText(zone);
+      await expect(rendered).toContainText(
+        wholeZoneLabel(expectedZoneLabel(instant, timeZone)),
+      );
     }
   },
 );

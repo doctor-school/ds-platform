@@ -225,7 +225,7 @@ export interface EventPageTimeParts {
   dateWithYear: string;
   /** «пятница» */
   weekday: string;
-  /** «МСК», «GMT+5» — the zone the time is stated in (004 EARS-12). */
+  /** «МСК», «МСК+2» — the zone the time is stated in (004 EARS-12). */
   zoneLabel: string;
 }
 

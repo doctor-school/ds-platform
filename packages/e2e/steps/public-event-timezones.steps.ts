@@ -11,6 +11,7 @@ import { baseUrlFor } from "../hosts.js";
 import { reachFeedCard } from "../lib/feed-card.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { standHttpCredentials } from "../lib/stand-http-credentials.js";
+import { expectedZoneLabel, wholeZoneLabel } from "../lib/zone-label.js";
 import {
   After,
   Given,
@@ -85,15 +86,7 @@ function expected(event: PublicEvent, zone: string) {
     ...options,
     weekday: "long",
   }).format(instant);
-  const label =
-    zone === MOSCOW
-      ? "МСК"
-      : new Intl.DateTimeFormat("en-US", {
-          ...options,
-          timeZoneName: "shortOffset",
-        })
-          .formatToParts(instant)
-          .find((part) => part.type === "timeZoneName")!.value;
+  const label = expectedZoneLabel(instant, zone);
   return { time, date, weekday, label };
 }
 
@@ -109,6 +102,7 @@ async function assertPageTime(page: Page, event: PublicEvent, zone: string) {
   await expect(signup.locator(":scope > span").first()).toHaveText(value.time);
   await expect(signup).toContainText(value.date);
   await expect(signup).toContainText(`${value.weekday} · ${value.label}`);
+  await expect(signup).toContainText(wholeZoneLabel(value.label));
 }
 
 async function snapshot(page: Page): Promise<Snapshot> {
@@ -377,8 +371,10 @@ Then(
     const value = expected(s.event, MOSCOW);
     await expect(card.locator("[data-time-plate]")).toContainText(value.time);
     await expect(card.locator("[data-time-plate]")).toContainText(value.date);
-    await expect(card.locator("[data-time-plate]")).toContainText("МСК");
-    await expect(card.locator("[data-time-plate]")).not.toContainText("GMT+5");
+    await expect(card.locator("[data-time-plate]")).toContainText(
+      wholeZoneLabel("МСК"),
+    );
+    await expect(card.locator("[data-time-plate]")).not.toContainText("МСК+");
     await expect(card.locator("[data-event-format-label]")).toHaveText("Очно");
     await expect(link).toHaveAttribute(
       "href",

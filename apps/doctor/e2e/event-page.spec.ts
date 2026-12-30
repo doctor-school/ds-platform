@@ -37,7 +37,7 @@ const SLUG = process.env.E2E_WEBINAR_SLUG;
 async function expectedZoneLabel(page: Page): Promise<string> {
   const kicker =
     (await page.getByTestId("event-page-kicker").textContent()) ?? "";
-  return /Очно/u.test(kicker) ? "МСК" : "GMT+5";
+  return /Очно/u.test(kicker) ? "МСК" : "МСК+2";
 }
 
 test.describe("020 EARS-1 — the doctor storefront event page", () => {

@@ -4,6 +4,7 @@ import { golden } from "@ds/db/seed/golden";
 
 import type { HostConfig } from "../hosts.js";
 import { reachFeedCard } from "../lib/feed-card.js";
+import { expectedZoneLabel, wholeZoneLabel } from "../lib/zone-label.js";
 import { Given, Then, When } from "./support/fixtures.js";
 
 // Fixed golden content is asserted independently of the UI. Only the date is
@@ -24,26 +25,8 @@ async function viewerZoneOf(page: Page): Promise<string> {
 }
 
 /**
- * The explicit zone label of an online card (004 «Amendment — 2026-10-02»):
- * «МСК» at +03:00, otherwise «GMT±N» / «GMT±N:MM», «GMT+0» at zero.
- */
-function zoneLabel(instant: Date, timeZone: string): string {
-  const name =
-    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
-      .formatToParts(instant)
-      .find((part) => part.type === "timeZoneName")?.value ?? "GMT";
-  const match = /^GMT([+-])(\d{2}):(\d{2})$/u.exec(name);
-  if (!match) return "GMT+0";
-  const [, sign, hh, mm] = match;
-  if (sign === "+" && hh === "03" && mm === "00") return "МСК";
-  const hours = Number(hh);
-  if (hours === 0 && mm === "00") return "GMT+0";
-  return mm === "00" ? `GMT${sign}${hours}` : `GMT${sign}${hours}:${mm}`;
-}
-
-/**
  * The golden events are online, so their cards show the start in the viewer's
- * zone with its explicit label (004 «Amendment — 2026-10-02», read by the 004
+ * zone with its explicit label (004 «Amendment — 2026-12-29», read by the 004
  * and 014 scenarios); a viewer in Moscow reads the Moscow date, time and «МСК».
  */
 async function expectShownDateTime(
@@ -66,7 +49,9 @@ async function expectShownDateTime(
   }).format(instant);
   await expect(card).toContainText(date);
   await expect(card).toContainText(time);
-  await expect(card).toContainText(zoneLabel(instant, timeZone));
+  await expect(card).toContainText(
+    wholeZoneLabel(expectedZoneLabel(instant, timeZone)),
+  );
 }
 
 function recordedPath(host: HostConfig): string {

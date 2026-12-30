@@ -44,7 +44,7 @@ test.use({ timezoneId: "Asia/Yekaterinburg" });
 async function expectedZoneLabel(page: Page): Promise<string> {
   const kicker =
     (await page.getByTestId("event-page-kicker").textContent()) ?? "";
-  return /Очно/u.test(kicker) ? "МСК" : "GMT+5";
+  return /Очно/u.test(kicker) ? "МСК" : "МСК+2";
 }
 
 test("020 EARS-1: a guest reads the whole event server-side, composed from the shared blocks", async ({

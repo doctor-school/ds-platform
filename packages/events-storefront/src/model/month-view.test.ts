@@ -84,11 +84,11 @@ describe("the month view (rows 53–55)", () => {
       .find((cell) => cell.dateLabel === "20")!;
     // Online follows the viewer; offline keeps МСК — the feed card rule (004).
     expect(day20.pills!.map((pill) => pill.time)).toEqual([
-      "14:00 GMT+5",
+      "14:00 МСК+2",
       "13:00 МСК",
     ]);
     const rows = agendaDaysOf(grid, links, EVENT, zone)[20]!.rows;
-    expect(rows.map((row) => row.time)).toEqual(["14:00 GMT+5", "13:00 МСК"]);
+    expect(rows.map((row) => row.time)).toEqual(["14:00 МСК+2", "13:00 МСК"]);
   });
 
   it("NEW: below 1024 — dots per day and the agenda of the tapped day, its aria label in the host noun (row 55)", () => {

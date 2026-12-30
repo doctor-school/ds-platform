@@ -526,11 +526,11 @@ describe("019 EARS-2 WebinarCard — cost, sign-ups, offline city and seats", ()
  * to past events only.
  */
 describe("004 EARS-12 WebinarCard — hybrid venue-local time slot", () => {
-  const VENUE = "На площадке 16:00 GMT+7";
+  const VENUE = "На площадке 16:00 МСК+4";
 
   it("004 EARS-12.1: a hybrid card renders the venue-local time in its own slot under the date", () => {
     const { container } = render(
-      <WebinarCard {...BASE} tzLabel="GMT+3" venueTimeLabel={VENUE} />,
+      <WebinarCard {...BASE} venueTimeLabel={VENUE} />,
     );
     const slot = container.querySelector("[data-event-venue-time]");
     expect(slot).not.toBeNull();

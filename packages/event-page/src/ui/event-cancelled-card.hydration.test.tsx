@@ -44,11 +44,11 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("020 EARS-30 EventCancelledCard — server render and hydration", () => {
   it.each([
-    ["online", "Оно не состоится 29 августа в 02:00 GMT+7."],
-    ["hybrid", "Оно не состоится 29 августа в 02:00 GMT+7."],
+    ["online", "Оно не состоится 29 августа в 02:00 МСК+4."],
+    ["hybrid", "Оно не состоится 29 августа в 02:00 МСК+4."],
     ["offline", "Оно не состоится 28 августа в 22:00 МСК."],
   ] as const)(
-    "EARS-30: a cancelled %s event hydrates from МСК with no mismatch, then states «%s» to a GMT+7 viewer",
+    "EARS-30: a cancelled %s event hydrates from МСК with no mismatch, then states «%s» to a МСК+4 viewer",
     async (format, sentence) => {
       const resolved = Intl.DateTimeFormat().resolvedOptions();
       vi.spyOn(
@@ -66,13 +66,13 @@ describe("020 EARS-30 EventCancelledCard — server render and hydration", () =>
         "Оно не состоится 28 августа в 22:00 МСК.",
       );
       expect(host.textContent).toContain("2 октября, пятница, 22:00 МСК");
-      expect(host.textContent).not.toContain("GMT");
+      expect(host.textContent).not.toMatch(/МСК[+−]/u);
 
       const root = await act(async () =>
         hydrateRoot(host, card(format), { onRecoverableError: recoverable }),
       );
       expect(host.textContent).toContain(sentence);
-      expect(host.textContent).toContain("3 октября, суббота, 02:00 GMT+7");
+      expect(host.textContent).toContain("3 октября, суббота, 02:00 МСК+4");
       expect(recoverable).not.toHaveBeenCalled();
       expect(consoleError).not.toHaveBeenCalled();
       await act(async () => root.unmount());

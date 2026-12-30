@@ -314,14 +314,14 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
 
     # --- Amendment 2026-10-02 (#2537): event time in the viewer's timezone and add to calendar on the registered card ---
 
-    # Amended 2026-12-29 (#2547): the label counts from Moscow time — "21:00 МСК+2" — and the offline event of this scenario stores no city; the step below keeps the live label until the code slice changes both.
+    # Amended 2026-12-29 (#2547): the label counts from Moscow time — "21:00 МСК+2" — and the offline event of this scenario stores no city.
     @EARS-2 @EARS-19 @happy
     Scenario: An online event's open part and conditions line read in the viewer's zone, an offline event's in МСК
       Given an online event and an offline event, both starting at 19:00 МСК
       And a viewer whose browser timezone is Asia/Yekaterinburg
       When the viewer opens each event page on doctor.school
       Then the server-rendered page shows each start as "19:00 МСК"
-      And after hydration the online event's open part and conditions line read "21:00 GMT+5" without a layout shift
+      And after hydration the online event's open part and conditions line read "21:00 МСК+2" without a layout shift
       And the offline event's open part and conditions line still read "19:00 МСК"
 
     @EARS-6 @happy

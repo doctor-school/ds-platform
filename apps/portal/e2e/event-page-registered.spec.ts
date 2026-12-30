@@ -156,7 +156,7 @@ test.describe("005 EARS-5 registered join signposting on the event page (e2e)", 
     // reads in the Asia/Tokyo viewer zone, an offline one stays МСК…
     const kicker =
       (await page.getByTestId("event-page-kicker").textContent()) ?? "";
-    const zoneLabel = /Очно/u.test(kicker) ? "МСК" : "GMT+9";
+    const zoneLabel = /Очно/u.test(kicker) ? "МСК" : "МСК+6";
     await expect(
       page.getByText(`· ${zoneLabel}`, { exact: false }).first(),
     ).toBeVisible();

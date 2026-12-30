@@ -140,8 +140,8 @@ describe("006 EARS-10: the start time the pill names before the broadcast", () =
   });
 
   it.each([
-    ["online", "Asia/Kolkata", "21:30 GMT+5:30"],
-    ["hybrid", "Asia/Kolkata", "21:30 GMT+5:30"],
+    ["online", "Asia/Kolkata", "21:30 МСК+2:30"],
+    ["hybrid", "Asia/Kolkata", "21:30 МСК+2:30"],
     ["offline", "Asia/Kolkata", "19:00 МСК"],
     ["online", "Europe/Moscow", "19:00 МСК"],
   ] as const)(

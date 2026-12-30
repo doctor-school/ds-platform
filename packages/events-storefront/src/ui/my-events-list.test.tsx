@@ -65,7 +65,7 @@ describe("004 EARS-12 «Мои события» times (gate row 26)", () => {
     const html = renderToString(createElement(MyEventsList, PROPS));
     expect(html).toContain("19:00");
     expect(html).not.toContain("23:00");
-    expect(html).not.toContain("GMT+7");
+    expect(html).not.toMatch(/МСК[+−]/u);
   });
 
   it("004 EARS-12: an online row re-formats to the viewer zone after hydration; an offline row stays МСК", () => {
@@ -76,8 +76,8 @@ describe("004 EARS-12 «Мои события» times (gate row 26)", () => {
     expect(screen.getByText("Онлайн-разбор")).toBeTruthy();
     const text = container.textContent ?? "";
     expect(text).toContain("23:00");
-    expect(text).toContain("GMT+7");
+    expect(text).toContain("МСК+4");
     expect(text).toContain("19:00");
-    expect(text).toContain("МСК");
+    expect(text).toMatch(/МСК(?![+−])/u);
   });
 });

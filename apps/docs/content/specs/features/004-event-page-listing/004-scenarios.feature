@@ -250,13 +250,13 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       And after real hydration the hero and signup keep the independently expected Moscow date and time
       And the same offline event's real listing card keeps the independently expected Moscow date and time
 
-    # Amended 2026-12-29 (#2547): the label counts from Moscow time, so the online event reads "23:00 МСК−2" and the offline one stores no city; the step below keeps the live label until the code slice changes both.
+    # Amended 2026-12-29 (#2547): the label counts from Moscow time, so the online event reads "23:00 МСК−2"; the offline one stores no city.
     @EARS-12 @happy
     Scenario: A mixed week list groups each event under the day it shows
       Given an online event and an offline event, both starting at 01:00 МСК on 15 October
       And a viewer whose browser timezone is Europe/London
       When the viewer opens the week list
-      Then the online event is grouped under 14 October and reads "23:00 GMT+1"
+      Then the online event is grouped under 14 October and reads "23:00 МСК−2"
       And the offline event is grouped under 15 October and reads "01:00 МСК"
 
     @EARS-12 @failure

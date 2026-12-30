@@ -200,12 +200,7 @@ function navigationHeaders(
  * on an error screen and on the sign-in form too, so having some proves nothing.
  */
 export function sourceFailure(
-  {
-    status,
-    url,
-    screen,
-    targets,
-  }: Omit<ReadPage, "landed">,
+  { status, url, screen, targets }: Omit<ReadPage, "landed">,
   declaredStatus: number,
   options: JudgeOptions,
 ): string | undefined {
@@ -450,7 +445,8 @@ export function renderedScreen(): Screen {
  * Asks every address, several at a time, but not where one could get the answer
  * of another. A storefront's silent sign-in check (003 EARS-63) keeps its state in
  * one cookie, so one address of each host goes first, alone, and settles it: an
- * ordinary page where there is one, because the check skips the others. An address that landed on another page is asked once more, alone, for its own answer.
+ * ordinary page where there is one, because the check skips the others. An address
+ * that landed on another page is asked once more, alone, for its own answer.
  */
 export async function askAll(
   targets: readonly LinkTarget[],

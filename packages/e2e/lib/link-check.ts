@@ -3,7 +3,12 @@
  * spec §6.3): it opens a page, reads the links it shows and asks each address.
  * What a link and an answer mean is decided in `page-links.ts`.
  */
-import type { APIRequestContext, Page, Request } from "@playwright/test";
+import {
+  request as playwrightRequest,
+  type APIResponse,
+  type Page,
+  type Request,
+} from "@playwright/test";
 
 import {
   collectTargets,
@@ -18,9 +23,11 @@ import {
   type Screen,
 } from "./page-links.js";
 import { waitForPlayerPageReady } from "./page-ready.js";
+import { standHttpCredentials } from "./stand-http-credentials.js";
 
 /** Links asked at the same time by one worker; the stand has other visitors. */
 const PARALLEL_REQUESTS = 6;
+const MAX_REDIRECTS = 20;
 const ANSWER_TIMEOUT_MS = 30_000;
 /** How long nothing may change before the links of a page are read. */
 const QUIET_MS = 300;
@@ -157,34 +164,111 @@ export function sourceFailure(
 export interface Asker {
   readonly page: Page;
   readonly origins: LinkOrigins;
+  /** The only origins a request may go to: our hosts and their IdP. */
+  readonly mayAsk: ReadonlySet<string>;
   readonly headers: Readonly<Record<string, string>>;
   readonly signInFormAllowed: (target: LinkTarget) => boolean;
+}
+
+/**
+ * The end of a redirect chain. Followed by hand, so that no request, and no basic
+ * auth or cookie with it, ever leaves `mayAsk`: a hop outside is named, not made.
+ */
+export async function followRedirects<T>(
+  get: (url: string) => Promise<{
+    readonly status: number;
+    readonly location: string | undefined;
+    readonly response: T;
+  }>,
+  start: string,
+  mayAsk: ReadonlySet<string>,
+): Promise<
+  { readonly url: string; readonly response: T } | { readonly outside: string }
+> {
+  let url = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    const { origin } = new URL(url);
+    if (!mayAsk.has(origin)) return { outside: origin };
+    const { status, location, response } = await get(url);
+    if (status < 300 || status >= 400 || !location) return { url, response };
+    url = new URL(location, url).href;
+  }
+  throw new Error(`more than ${MAX_REDIRECTS} redirects`);
+}
+
+const leavesOurHosts = (origin: string): Judgement => ({
+  verdict: "broken",
+  answer: `a redirect to ${origin}, outside our hosts (not requested)`,
+  gone: false,
+});
+
+/**
+ * The origin of the IdP behind a storefront: where its sign-in door sends a
+ * visitor with no cookies. Every sign-in chain passes through it, and no run is
+ * told its address.
+ */
+export async function idpOriginOf(
+  signInDoor: string,
+  headers: Readonly<Record<string, string>>,
+): Promise<string> {
+  const httpCredentials = standHttpCredentials();
+  const visitor = await playwrightRequest.newContext({
+    extraHTTPHeaders: { ...headers },
+    ...(httpCredentials ? { httpCredentials } : {}),
+  });
+  try {
+    const response: APIResponse = await visitor.get(signInDoor, {
+      maxRedirects: 0,
+      timeout: ANSWER_TIMEOUT_MS,
+    });
+    const location = response.headers()["location"];
+    if (!location)
+      throw new Error(
+        `the sign-in door answered HTTP ${response.status()} and named no IdP`,
+      );
+    return new URL(location, signInDoor).origin;
+  } finally {
+    await visitor.dispose();
+  }
 }
 
 /** Asks one address: by HTTP, and in the browser only where HTTP cannot say. */
 export async function askTarget(
   target: LinkTarget,
-  { page, origins, headers, signInFormAllowed }: Asker,
+  { page, origins, mayAsk, headers, signInFormAllowed }: Asker,
 ): Promise<Judgement> {
   const options: JudgeOptions = {
     signInFormAllowed: signInFormAllowed(target),
     askedUrl: target.url,
     origins,
   };
-  const request: APIRequestContext = page.context().request;
   let judgement: Judgement;
   try {
-    const response = await request.get(target.url, {
-      headers: { ...headers },
-      timeout: ANSWER_TIMEOUT_MS,
-      maxRetries: 2, // a reset connection only, never an answer
-    });
+    const end = await followRedirects(
+      async (url) => {
+        const response = await page.context().request.get(url, {
+          headers: { ...headers },
+          timeout: ANSWER_TIMEOUT_MS,
+          maxRedirects: 0,
+          maxRetries: 1, // a reset connection only, never an answer
+        });
+        return {
+          status: response.status(),
+          location: response.headers()["location"],
+          response,
+        };
+      },
+      target.url,
+      mayAsk,
+    );
+    if ("outside" in end) return leavesOurHosts(end.outside);
+    const { response, url: finalUrl } = end;
     const contentType = response.headers()["content-type"] ?? "";
     judgement = judgeAnswer(
       {
         status: response.status(),
         contentType,
-        finalUrl: response.url(),
+        finalUrl,
         body: /^text\/html\b/i.test(contentType) ? await response.text() : "",
       },
       options,
@@ -194,7 +278,7 @@ export async function askTarget(
     return noAnswer(error);
   }
   return judgement.verdict === "open"
-    ? openTarget(target, page, judgement.why, options)
+    ? openTarget(target, page, judgement.why, options, mayAsk)
     : judgement;
 }
 
@@ -210,9 +294,24 @@ async function openTarget(
   from: Page,
   why: string,
   options: JudgeOptions,
+  mayAsk: ReadonlySet<string>,
 ): Promise<Judgement> {
   const page = await from.context().newPage();
+  let outside: string | undefined;
   try {
+    // A streamed redirect reaches only the browser: it stops there as well.
+    await page.route(
+      (url) => !mayAsk.has(url.origin),
+      (route, request) => {
+        if (
+          !request.isNavigationRequest() ||
+          request.frame() !== page.mainFrame()
+        )
+          return route.continue();
+        outside = new URL(request.url()).origin;
+        return route.abort();
+      },
+    );
     await page.goto(target.url, {
       waitUntil: "domcontentloaded",
       timeout: ANSWER_TIMEOUT_MS,
@@ -224,9 +323,11 @@ async function openTarget(
       await page.waitForTimeout(100);
       screen = await page.evaluate(renderedScreen);
     }
-    return judgeScreen(screen, page.url(), why, options);
+    return outside
+      ? leavesOurHosts(outside)
+      : judgeScreen(screen, page.url(), why, options);
   } catch (error) {
-    return noAnswer(error);
+    return outside ? leavesOurHosts(outside) : noAnswer(error);
   } finally {
     await page.close();
   }

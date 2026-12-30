@@ -539,7 +539,8 @@ and asks every internal address: both storefronts and the sign-in host.
 - **Whose answer it is**: the first address of each host is asked alone, because the
   storefront's silent sign-in check (003 EARS-63) keeps its state in one cookie. An
   address that landed on another page is asked once more, alone; a redirect that
-  stays is printed, and one that ends outside our hosts is red.
+  stays is printed. Redirects are followed by hand, and one that
+  leaves our hosts and their IdP is red without a request to that site.
 - **What it does not see**: one failed section of a page whose heading stands, a
   screen that fails only in the browser after a good answer, a button that navigates
   by script, whether a fragment exists.

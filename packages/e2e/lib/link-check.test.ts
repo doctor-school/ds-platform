@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   askAll,
+  followRedirects,
   reportLinks,
   settledLinks,
   sourceFailure,
@@ -239,5 +240,51 @@ describe("sourceFailure", () => {
     const form = [{ heading: "Вход" }, { url: FORM }] as const;
     expect(read(...form)).toContain("sign-in form");
     expect(read(...form, { signInFormAllowed: true })).toBeUndefined();
+  });
+});
+
+describe("followRedirects", () => {
+  const OURS = new Set(["https://a.test", "https://idp.test"]);
+  const follow = (hops: Record<string, string>, start: string) => {
+    const requested: string[] = [];
+    return followRedirects(
+      async (url) => {
+        requested.push(url);
+        const location = hops[url];
+        return { status: location ? 303 : 200, location, response: url };
+      },
+      start,
+      OURS,
+    ).then((end) => ({ end, requested }));
+  };
+
+  it("ends on the address that answered, relative hops and the IdP included", async () => {
+    const { end } = await follow(
+      {
+        "https://a.test/x": "https://idp.test/authorize",
+        "https://idp.test/authorize": "https://a.test/callback",
+        "https://a.test/callback": "/y#",
+      },
+      "https://a.test/x",
+    );
+    expect(end).toEqual({
+      url: "https://a.test/y#",
+      response: "https://a.test/y#",
+    });
+  });
+
+  it("stops before it requests another site, and names it", async () => {
+    const { end, requested } = await follow(
+      { "https://a.test/x": "https://else.test/y" },
+      "https://a.test/x",
+    );
+    expect(end).toEqual({ outside: "https://else.test" });
+    expect(requested).toEqual(["https://a.test/x"]);
+  });
+
+  it("does not follow a loop for ever", async () => {
+    await expect(
+      follow({ "https://a.test/x": "/x" }, "https://a.test/x"),
+    ).rejects.toThrow("redirects");
   });
 });

@@ -11,6 +11,7 @@ import {
 import {
   askAll,
   askTarget,
+  idpOriginOf,
   readLinks,
   reportLinks,
   sourceFailure,
@@ -47,6 +48,9 @@ const VISITORS: readonly Visitor[] = ["guest", "doctor"];
 
 /** The answers this worker already has, per host and visitor. */
 const answered = new Map<string, Map<string, Judgement>>();
+
+/** The one IdP of both storefronts, read once by each worker. */
+let idpOrigin: string | undefined;
 
 function originsOfRun(): LinkOrigins {
   return {
@@ -85,9 +89,17 @@ async function walkLinks(
       `${host.id} ${source.address}, opened as a ${visitor}, is no page to read links from: ${shown.failure}`,
     );
 
+  idpOrigin ??= await idpOriginOf(
+    `${baseUrlFor(host)}${host.loginPath}`,
+    shown.headers,
+  );
   const asker: Asker = {
     page,
     origins,
+    mayAsk: new Set([
+      ...Object.values(origins).map((origin) => new URL(origin).origin),
+      idpOrigin,
+    ]),
     headers: shown.headers,
     signInFormAllowed,
   };

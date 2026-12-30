@@ -97,7 +97,7 @@
   },
   "stream_config": {
     "title": "stream config",
-    "description": "An event's player configuration — an explicit provider from the closed enum rutube | youtube plus an embed reference — from which the room instantiates the player, never by URL-sniffing."
+    "description": "An event's player configuration — an explicit provider from the closed enum rutube | youtube | vk | cdnvideo | kinescope plus an embed reference — from which the room instantiates the player, never by URL-sniffing."
   },
   "user_mirror": {
     "title": "domain user mirror",

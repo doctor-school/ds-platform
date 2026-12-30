@@ -49,7 +49,7 @@ The name is the title: surname, given name, the rest. When the account holds the
 | `several-accounts`         | The speakers of one expert name different accounts.           |
 | `surname-differs`          | The account has another surname. An empty one is no conflict. |
 
-Roles in events and projects (`event_experts`, `project_experts`) are #4612, photos #4606; contacts are written by the people import.
+Roles in events and projects (`event_experts`, `project_experts`) are `../programmes/`, photos `../files/`; contacts are written by the people import.
 
 ## Running
 

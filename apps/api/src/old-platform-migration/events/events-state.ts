@@ -1,10 +1,10 @@
 import type pg from "pg";
 
 import {
-  readAuthorship,
+  readAuthorships,
   readCarriedTo,
   type Authorship,
-} from "../authorship.js";
+} from "../row-history.js";
 import { ImportRefusal } from "../import-run.js";
 import type { PartnershipLevelRow } from "../projects/partnership-level.js";
 import { readCarried } from "../source-traces.js";
@@ -70,6 +70,7 @@ export async function readDsState(client: pg.ClientBase): Promise<{
 }> {
   const rowsOf = async <R>(text: string, values: unknown[] = []) =>
     (await client.query(text, values)).rows as R[];
+  const wrote = await readAuthorships(client, FIELDS);
   /** With who wrote each row. */
   const own = async <R extends Authorship & { readonly id: string }>(
     table: keyof typeof FIELDS,
@@ -80,8 +81,7 @@ export async function readDsState(client: pg.ClientBase): Promise<{
       text,
       values,
     );
-    const wrote = await readAuthorship(client, table, FIELDS[table]);
-    return rows.map((r) => ({ ...r, ...wrote(r.id) }) as unknown as R);
+    return rows.map((r) => ({ ...r, ...wrote(table, r.id) }) as unknown as R);
   };
 
   const roles = await rowsOf<{ slug: Role; id: string }>(

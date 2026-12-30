@@ -6,7 +6,7 @@ description,park,,,0 non-empty rows: never filled; kept in raw
 end,model-change,programme_talks.ends_at,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks, as start; empty → null",ADR-0016 design §2.18 (programme model)
 partners,model-change,programme_talks.organisation_id,mirrored rows: Bubble wins; Directual-only rows: those 9 talks: partner id = Bubble partners.unique id → migration_crosswalk (Bubble partners → organisations.id),ADR-0016 design §2.18 (programme model)
 speakers,model-change,programme_talks.speakers,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks, by the rule of raw_bubble.programms.speakers (account e-mails); on 10 mirrored rows it fills a talk whose Bubble speakers and userSpeakers are both empty",ADR-0016 design §2.18 (programme model)
-start,model-change,programme_talks.starts_at,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks: ISO (UTC) → Moscow time of day, joined to the section's day (the date is a placeholder)",ADR-0016 design §2.18 (programme model)
+start,model-change,programme_talks.starts_at,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks: ISO (UTC) → Moscow time of day, joined to the section's day (the date is a placeholder), by the rule of raw_bubble.programms.start",ADR-0016 design §2.18 (programme model)
 theme,model-change,programme_talks.topic,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks, trim",ADR-0016 design §2.18 (programme model)
 delete,park,,,0 non-empty rows: never filled; kept in raw
 @dateCreated,park,,,sync time; ADR-0016 design §2.18 keeps no authoring time of a talk

@@ -11,45 +11,65 @@ export interface Authorship {
   readonly edited: ReadonlySet<string>;
 }
 
+/** The columns the plan compares, by their field names in it. */
+export type ComparedFields = Readonly<Record<string, string>>;
+
+const nobody: Authorship = { made: false, edited: new Set() };
+
 /**
- * Who wrote the rows of a table; `fields` names the columns the plan compares.
- * The trigger of the audit ledger records an insert with all its columns and an
- * update with the changed ones, whoever made it; the writes of an import have
- * the source «migration».
+ * Who wrote the rows of several tables, in one scan of the ledger: it has no
+ * index for this, and on stage it holds millions of rows. The trigger of the
+ * audit ledger records an insert with all its columns and an update with the
+ * changed ones, whoever made it; the writes of an import have the source
+ * «migration».
  */
-export async function readAuthorship(
+export async function readAuthorships<T extends string>(
   client: pg.ClientBase,
-  table: string,
-  fields: Readonly<Record<string, string>>,
-): Promise<(id: string) => Authorship> {
+  tables: Readonly<Record<T, ComparedFields>>,
+): Promise<(table: T, id: string) => Authorship> {
+  const names = Object.keys(tables) as T[];
   const { rows } = await client.query<{
+    table: T;
     id: string;
     made: boolean;
     edited: string[];
   }>(
-    `SELECT l.metadata->'pk'->>'id' AS id,
-            bool_or(l.event_type = $1 AND l.metadata->>'source' = 'migration') AS made,
+    `SELECT split_part(l.event_type, '.', 2) AS "table",
+            l.metadata->'pk'->>'id' AS id,
+            bool_or(l.event_type = ANY($1::text[]) AND l.metadata->>'source' = 'migration') AS made,
             coalesce(array_agg(DISTINCT d.name) FILTER (
-              WHERE l.event_type = $2 AND l.metadata->>'source' <> 'migration'
+              WHERE l.event_type = ANY($2::text[]) AND l.metadata->>'source' <> 'migration'
                 AND d.name IS NOT NULL), '{}') AS edited
        FROM audit_ledger l
        LEFT JOIN LATERAL jsonb_object_keys(l.metadata->'diff') AS d(name)
-         ON l.event_type = $2
-      WHERE l.event_type IN ($1, $2)
-      GROUP BY 1`,
-    [`data.${table}.insert`, `data.${table}.update`],
+         ON l.event_type = ANY($2::text[])
+      WHERE l.event_type = ANY($1::text[] || $2::text[])
+      GROUP BY 1, 2`,
+    [
+      names.map((t) => `data.${t}.insert`),
+      names.map((t) => `data.${t}.update`),
+    ],
   );
-  const byId = new Map(
+  const known = new Map(
     rows.map((r) => [
-      r.id,
+      `${r.table} ${r.id}`,
       {
         made: r.made,
-        edited: new Set(r.edited.flatMap((c) => fields[c] ?? [])),
+        edited: new Set(r.edited.flatMap((c) => tables[r.table][c] ?? [])),
       },
     ]),
   );
-  const nobody: Authorship = { made: false, edited: new Set() };
-  return (id) => byId.get(id) ?? nobody;
+  return (table, id) => known.get(`${table} ${id}`) ?? nobody;
+}
+
+/** Who wrote the rows of one table. */
+export async function readAuthorship(
+  client: pg.ClientBase,
+  table: string,
+  fields: ComparedFields,
+): Promise<(id: string) => Authorship> {
+  const wrote = await readAuthorships(client, { [table]: fields });
+  return (id) => wrote(table, id);
 }
 
 /** What earlier runs carried into `table`; refuses a crosswalk row that points at none of `rows`. */

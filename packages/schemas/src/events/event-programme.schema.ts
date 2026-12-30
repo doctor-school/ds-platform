@@ -33,7 +33,7 @@ export type ProgrammeSectionView = z.infer<typeof ProgrammeSectionSchema>;
 
 export const ProgrammeDaySchema = z.object({
   id: z.uuid(),
-  /** The Moscow calendar day. */
+  /** The calendar day at the place of the event. */
   date: z.iso.date(),
   title: z.string().nullable(),
   sections: z.array(ProgrammeSectionSchema),

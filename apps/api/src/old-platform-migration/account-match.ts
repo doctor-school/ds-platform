@@ -103,13 +103,9 @@ export function accountMatcher(rows: AccountRows): AccountMatcher {
 }
 
 /** Whole-table reads; the join is made in memory. */
-export async function readAccountMatcher(
+export async function readAccountRows(
   client: pg.ClientBase,
-  oldUsers: {
-    readonly system: "bubble" | "directual";
-    readonly entity: string;
-  },
-): Promise<AccountMatcher> {
+): Promise<Omit<AccountRows, "sources">> {
   const survivor = await mergeSurvivors(client, "person");
   const users = await client.query<AccountRows["users"][number]>(
     `SELECT id, email::text AS email,
@@ -119,16 +115,32 @@ export async function readAccountMatcher(
   const contacts = await client.query<AccountRows["contacts"][number]>(
     `SELECT user_id AS "userId", value FROM user_contacts WHERE kind = 'email'`,
   );
-  const sources = await client.query<{ source: string; target: string }>(
+  return { users: users.rows, contacts: contacts.rows, survivor };
+}
+
+/** The old users of one table → the accounts the people import made of them. */
+export async function readOldUsers(
+  client: pg.ClientBase,
+  oldUsers: {
+    readonly system: "bubble" | "directual";
+    readonly entity: string;
+  },
+): Promise<AccountRows["sources"]> {
+  const { rows } = await client.query<{ source: string; target: string }>(
     `SELECT source_id AS source, target_id AS target
        FROM migration_crosswalk
       WHERE source_system = $1 AND source_entity = $2 AND target_table = 'users'`,
     [oldUsers.system, oldUsers.entity],
   );
+  return new Map(rows.map((r) => [r.source, r.target]));
+}
+
+export async function readAccountMatcher(
+  client: pg.ClientBase,
+  oldUsers: Parameters<typeof readOldUsers>[1],
+): Promise<AccountMatcher> {
   return accountMatcher({
-    users: users.rows,
-    contacts: contacts.rows,
-    sources: new Map(sources.rows.map((r) => [r.source, r.target])),
-    survivor,
+    ...(await readAccountRows(client)),
+    sources: await readOldUsers(client, oldUsers),
   });
 }

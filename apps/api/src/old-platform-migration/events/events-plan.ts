@@ -462,7 +462,7 @@ export function planEvents(
     });
     const length = oldLength(
       record,
-      known?.durationSec ?? recording.keptSec ?? null,
+      recording.keptSec ?? known?.durationSec ?? null,
     );
     lengths.set(record, length.source);
     const settled = tables.starts.get(record.id);

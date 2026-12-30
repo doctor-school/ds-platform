@@ -1304,6 +1304,23 @@ describe("#4612 a later run", () => {
     ).toEqual({ durationMin: 90 });
   });
 
+  it("#4612: the length is that of the stored recording, not of a video the event does not show", () => {
+    const { plan } = again(
+      { duration: "", report_videos: RUTUBE, ...changed },
+      ran({
+        events: [dsEvent("e", { state: "in_archive", durationMin: 60 })],
+        recordings: [
+          dsRecording("r", "e", {
+            embedRef: "zzzzzzzzzzz",
+            edited: new Set(["embedRef"]),
+          }),
+        ],
+      }),
+      tables({ a: [7200, true, RUTUBE_VIDEO] }),
+    );
+    expect(plan.events).toEqual([]);
+  });
+
   it("#4612: a new video does not keep the length an editor gave the old one", () => {
     const edited = () =>
       ran({

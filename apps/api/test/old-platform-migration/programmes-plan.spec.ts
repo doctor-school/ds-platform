@@ -115,7 +115,7 @@ describe("#4612 the people of events", () => {
       notCarried: {},
     });
     expect(report.listedMissing).toEqual([
-      { list: "people", owner: id("a"), entry: id("gone") },
+      { list: "people", owner: id("a"), entry: "2" },
     ]);
     // The repeat leads to the link of the first row.
     const traces = new Map(
@@ -406,6 +406,91 @@ describe("#4612 the people of projects", () => {
     ];
     const { report } = derived({ projectExperts: edited });
     zero({ ...report.writes, eventExperts: 0, crosswalk: 0 });
+  });
+
+  it("#4612: the curator stays when the stored row of a later one cannot take the role", () => {
+    for (const over of [{ made: false }, { active: false }, editedBy("role")]) {
+      const { plan } = derived({
+        projectExperts: [
+          link("l1", "x1", "curator"),
+          link("l2", "x2", "member", over),
+          link("l3", "x3", "member"),
+        ],
+      });
+      expect(plan.projectPeopleChanges).toEqual([]);
+    }
+  });
+
+  it("#4612: a role change names its project, so that the project is locked", () => {
+    const { plan } = derived({
+      projectExperts: [link("l1", "x1", "curator")],
+    });
+    expect(plan.projectPeopleChanges).toEqual([
+      { id: "l1", eventId: null, projectId: "pr1", patch: { role: "member" } },
+    ]);
+  });
+
+  it("#4612: a curator's label without a project of the event is counted", () => {
+    expect(
+      derived({ eventProjects: [] }).report.people.curators.notCarried,
+    ).toEqual({
+      "no-project": [
+        { owner: id("p1"), entry: "" },
+        { owner: expect.stringContaining("xp2"), entry: "" },
+      ],
+    });
+  });
+
+  it("#4612: a row that moved between an event and a project keeps its one link and is named", () => {
+    const toProject = run(
+      {
+        events: [oldEvent("a")],
+        projects: [j1({ speakers: list("p1") })],
+        people: [row("p1", "s1", changed)],
+      },
+      projects({
+        eventExperts: [
+          {
+            ...ours,
+            id: "l1",
+            eventId: "ea",
+            expertId: "x1",
+            position: 0,
+            programRole: "speaker",
+            role: null,
+          },
+        ],
+        carried: {
+          eventExperts: held({ "bubble:event_people:p1": "l1" }),
+        },
+      }),
+    ).report;
+    expect(toProject).toMatchObject({
+      kept: [{ target: "event_experts", id: "l1", fields: ["eventId"] }],
+      noLongerNamed: [],
+      writes: { projectExperts: 0, crosswalk: 0 },
+      people: { bubble: { ofProjects: { carried: 1 } } },
+    });
+    const toEvent = run(
+      {
+        events: [oldEvent("a")],
+        projects: [j1()],
+        people: [person("p1", "s1", { role: LEAD, ...changed })],
+      },
+      projects({
+        eventProjects: [{ eventId: "ea", projectId: "pr1" }],
+        projectExperts: [link("m1", "x1", "member")],
+        carried: {
+          projectExperts: held({ "bubble:event_people:p1": "m1" }),
+        },
+      }),
+    ).report;
+    expect(toEvent).toMatchObject({
+      kept: [{ target: "project_experts", id: "m1", fields: ["projectId"] }],
+      noLongerNamed: [],
+      writes: { eventExperts: 0, crosswalk: 0 },
+      people: { bubble: { ofEvents: { carried: 1 } } },
+    });
   });
 
   it("#4612: a curator an earlier run set and an editor confirmed stays", () => {
@@ -702,9 +787,9 @@ describe("#4612 a programme", () => {
       partnersUnknown: [id("t4")],
     });
     expect(report.listedMissing).toEqual([
-      { list: "days", owner: id("a"), entry: id("gone") },
-      { list: "sections", owner: id("d1"), entry: id("nobody") },
-      { list: "talks", owner: id("s1"), entry: id("none") },
+      { list: "days", owner: id("a"), entry: "3" },
+      { list: "sections", owner: id("d1"), entry: "4" },
+      { list: "talks", owner: id("s1"), entry: "5" },
     ]);
   });
 
@@ -1343,6 +1428,8 @@ describe("#4612 a later run of the programmes", () => {
       }),
     );
     zero(report.writes);
+    // The active talk under it is still in the source.
+    expect(report.noLongerNamed).toEqual([]);
     expect(report.programme.talks.bubble.notCarried).toEqual({
       "parent-retired": [id("t2")],
     });
@@ -1402,6 +1489,101 @@ describe("#4612 a later run of the programmes", () => {
     expect(report.noLongerNamed).toEqual([]);
   });
 
+  it("#4612: a partner or an end that can no longer be read clears nothing, unless the end would lie before the start", () => {
+    const base = stored();
+    const held = stored({
+      talks: first(base.talks, {
+        endsAt: at("2025-10-07T07:30:00Z"),
+        organisationId: "org",
+      }),
+    });
+    const unread = { partners: "Никто", end: "скоро", ...changed };
+    expect(run(raw({ talk: unread }), held).plan.talkChanges).toEqual([]);
+    expect(
+      run(raw({ talk: { ...unread, start: "Jan 1, 2024 3:00 pm" } }), held).plan
+        .talkChanges[0]!.patch,
+    ).toEqual({ startsAt: at("2025-10-07T08:00:00Z"), endsAt: null });
+    // An empty cell does clear them.
+    expect(
+      run(raw({ talk: changed }), held).plan.talkChanges[0]!.patch,
+    ).toEqual({ endsAt: null, organisationId: null });
+    // The end of an editor stands, so the start cannot pass it.
+    const { plan, report } = run(
+      raw({ talk: { start: "Jan 1, 2024 3:00 pm", ...changed } }),
+      stored({
+        talks: first(base.talks, {
+          endsAt: at("2025-10-07T07:30:00Z"),
+          ...editedBy("endsAt"),
+        }),
+      }),
+    );
+    expect(plan.talkChanges).toEqual([]);
+    expect(report.kept).toContainEqual({
+      target: "programme_talks",
+      id: "T",
+      fields: ["startsAt"],
+    });
+  });
+
+  it("#4612: a day, a section or a talk that moved to another parent stays, is named, and changes nothing below", () => {
+    const base = stored();
+    const two = {
+      ...raw(),
+      events: [oldEvent("a"), oldEvent("b", { time_blocks: list("d1") })],
+      people: [],
+    };
+    const both = stored({
+      events: [
+        dsEvent("ea"),
+        dsEvent("eb", { startsAt: at("2026-01-01T07:00:00Z") }),
+      ],
+      eventExperts: [],
+    });
+    const day2 = run(two, {
+      ...both,
+      carried: {
+        ...both.carried,
+        eventExperts: new Map(),
+        events: held({ "bubble:events:a": "ea", "bubble:events:b": "eb" }),
+      },
+    }).report;
+    expect(day2.kept).toEqual([
+      { target: "programme_days", id: "D", fields: ["parentId"] },
+    ]);
+    zero(day2.writes);
+    expect(day2).toMatchObject({
+      noLongerNamed: [],
+      programme: { moved: [] },
+    });
+    const talk2 = run(
+      raw(),
+      stored({ talks: first(base.talks, { parentId: "S2" }) }),
+    ).report;
+    expect(talk2.kept).toEqual([
+      { target: "programme_talks", id: "T", fields: ["parentId"] },
+    ]);
+    zero(talk2.writes);
+    expect(talk2.noLongerNamed).toEqual([]);
+  });
+
+  it("#4612: a stored moderator whose account was closed since is not named as lost", () => {
+    const state = stored();
+    const { report } = run(raw(), {
+      ...state,
+      people: {
+        ...state.people,
+        accounts: {
+          "x@example.test": { accountId: null, reason: "account-erased" },
+        },
+      },
+    });
+    zero(report.writes);
+    expect(report.programme.moderators.notCarried).toHaveProperty(
+      "account-erased",
+    );
+    expect(report.noLongerNamed).toEqual([]);
+  });
+
   it("#4612: a new row goes after the stored ones, and a row the source lost is named", () => {
     const { plan, report } = run(
       {
@@ -1440,10 +1622,10 @@ describe("#4612 a later run of the programmes", () => {
 
   it("#4612: a row whose person changed in the source keeps its link and is named", () => {
     const { report } = run(
-      raw({ person: { "speaker (suppler)": id("s3") } }),
+      raw({ person: { "speaker (suppler)": id("s3"), ...changed } }),
       stored(),
     );
-    zero(report.writes);
+    zero({ ...report.writes, crosswalkTouched: 0 });
     expect(report.kept).toEqual([
       { target: "event_experts", id: "l1", fields: ["expertId"] },
     ]);

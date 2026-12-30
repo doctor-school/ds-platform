@@ -190,7 +190,12 @@ export const PERSON_REFUSED = [
   ...NO_EXPERT,
   "expert-retired",
 ] as const;
-export const CURATOR_REFUSED = ["project-retired", "expert-retired"] as const;
+export const CURATOR_REFUSED = [
+  /** The event has no project. */
+  "no-project",
+  "project-retired",
+  "expert-retired",
+] as const;
 export const PROGRAMME_REFUSED = [
   /** No list of an event, a day or a section names the row. */
   "listed-nowhere",
@@ -204,11 +209,14 @@ export const PROGRAMME_REFUSED = [
   /** The day or the section above it is not carried. */
   "parent-not-carried",
   "parent-retired",
+  /** The row above it hangs under another parent in DS. */
+  "parent-moved",
 ] as const;
 export type ProgrammeRefused = (typeof PROGRAMME_REFUSED)[number];
 export const REFERENCE_REFUSED = [
   "parent-not-carried",
   "parent-retired",
+  "parent-moved",
   ...NO_EXPERT,
 ] as const;
 export const FILE_REFUSED = [
@@ -281,7 +289,9 @@ export interface ProgrammesPlan {
   readonly people: readonly NewPersonLink[];
   readonly peopleChanges: readonly Change<PersonValues>[];
   readonly projectPeople: readonly NewProjectPersonLink[];
-  readonly projectPeopleChanges: readonly Change<{ role: ProjectRole }>[];
+  readonly projectPeopleChanges: readonly (Change<{ role: ProjectRole }> & {
+    readonly projectId: string;
+  })[];
   readonly days: readonly (NewChild & DayValues)[];
   readonly dayChanges: readonly Change<DayValues>[];
   readonly sections: readonly (NewChild & SectionValues)[];
@@ -315,6 +325,7 @@ export interface ProgrammesPlan {
   readonly listedMissing: readonly {
     readonly list: "people" | "days" | "sections" | "talks" | "files";
     readonly owner: string;
+    /** The place in the list: what stands there may be no id. */
     readonly entry: string;
   }[];
   readonly dayOutcomes: ReadonlyMap<OldDay, ProgrammeOutcome>;
@@ -358,6 +369,11 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const byId = (a: SourceRecordKey, b: SourceRecordKey) =>
   byCodeUnit(traceKey(a), traceKey(b));
+const missing = (
+  list: ProgrammesPlan["listedMissing"][number]["list"],
+  owner: string,
+  place: number,
+) => ({ list, owner, entry: String(place + 1) });
 const time = (d: Date | null) => d?.getTime() ?? 0;
 const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`);
 const dateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -366,6 +382,13 @@ const nextPosition = (
   rows: readonly { readonly position: number }[],
   first: number,
 ) => Math.max(first - 1, ...rows.map((r) => r.position)) + 1;
+
+const titleRefused = (text: string) =>
+  text === ""
+    ? ("title-missing" as const)
+    : [...text].length > PROGRAMME_TITLE_MAX
+      ? ("title-too-long" as const)
+      : null;
 
 /** The run needs the rows of three imports before it. */
 function assertCarried(old: OldProgrammes, { carried, files }: DsState): void {
@@ -496,6 +519,7 @@ function context(old: OldProgrammes, state: DsState, newId: () => string) {
       if (!carried[target].has(traceKey(record)))
         traces[target].push({ record, targetId });
     },
+    isTouched: (r: SourceRecordKey) => isTouched.has(r),
     /** The changes of a stored row; what an editor holds is named while the source moves. */
     changes: <V extends object>(
       target: Target,
@@ -531,7 +555,7 @@ function planPeople(ctx: Context) {
   for (const e of ctx.events)
     e.people.forEach((entry, place) => {
       if (!known.has(entry))
-        ctx.listedMissing.push({ list: "people", owner: e.id, entry });
+        ctx.listedMissing.push(missing("people", e.id, place));
       if (!listedBy.has(entry)) listedBy.set(entry, e.id);
       places.set(pair(e.id, entry), place);
     });
@@ -565,6 +589,14 @@ function planPeople(ctx: Context) {
   const curators: { row: OldPerson; expertId: string; eventId: string }[] = [];
   const wanted = new Set<string>();
   const inSource = new Set<string>();
+  const projectLinks = new Map(state.projectExperts.map((l) => [l.id, l]));
+  const projectWanted = new Set<string>();
+  for (const r of ofProject) {
+    const led = links.get(
+      state.carried.eventExperts.get(traceKey(r))?.targetId ?? "",
+    );
+    if (led !== undefined) wanted.add(led.id);
+  }
 
   for (const [eventId, own] of ofEvent) {
     const found = eventOf(eventId);
@@ -583,6 +615,20 @@ function planPeople(ctx: Context) {
     });
     for (const r of own) {
       const outcome = ((): PersonOutcome => {
+        // One source record has one crosswalk row, so the link it made stays.
+        const ofProject = projectLinks.get(
+          state.carried.projectExperts.get(traceKey(r))?.targetId ?? "",
+        );
+        if (ofProject !== undefined) {
+          projectWanted.add(ofProject.id);
+          if (ofProject.active && ctx.isTouched(r))
+            kept.push({
+              target: "project_experts",
+              id: ofProject.id,
+              fields: ["projectId"],
+            });
+          return "carried";
+        }
         const led = links.get(
           state.carried.eventExperts.get(traceKey(r))?.targetId ?? "",
         );
@@ -592,7 +638,7 @@ function planPeople(ctx: Context) {
           wanted.add(led.id);
           if (led.eventId === event?.id && led.expertId === expertId)
             groups.set(expertId, [...(groups.get(expertId) ?? []), r]);
-          else if (event !== null && led.active)
+          else if (event !== null && led.active && ctx.isTouched(r))
             kept.push({
               target: "event_experts",
               id: led.id,
@@ -667,7 +713,14 @@ function planPeople(ctx: Context) {
   return {
     people,
     peopleChanges,
-    ...planProjectPeople(ctx, ofProject, ownerProject, curators, outcomes),
+    ...planProjectPeople(
+      ctx,
+      ofProject,
+      ownerProject,
+      curators,
+      projectWanted,
+      outcomes,
+    ),
     personOutcomes: outcomes as ProgrammesPlan["personOutcomes"],
   };
 }
@@ -685,6 +738,8 @@ function planProjectPeople(
   scoped: readonly OldPerson[],
   ownerProject: ReadonlyMap<string, OldProgrammes["projects"][number]>,
   curators: readonly { row: OldPerson; expertId: string; eventId: string }[],
+  /** Links the source still names. */
+  wanted: Set<string>,
   outcomes: Map<
     OldPerson,
     { scope: "event" | "project" | null; outcome: PersonOutcome }
@@ -722,7 +777,6 @@ function planProjectPeople(
   const byPair = new Map(
     state.projectExperts.map((l) => [pair(l.projectId, l.expertId), l]),
   );
-  const wanted = new Set<string>();
   const inSource = new Set<string>();
   const candidates = new Map<string, Candidate[]>();
   /** Whether the pair is new, stored, or already asked for by another entry. */
@@ -739,8 +793,21 @@ function planProjectPeople(
   const refusedExpert = (projectId: string, expertId: string) =>
     experts.retired(expertId) && !byPair.has(pair(projectId, expertId));
 
+  const eventLinks = new Map(state.eventExperts.map((l) => [l.id, l]));
   for (const r of scoped) {
     const outcome = ((): PersonOutcome => {
+      const ofEvent = eventLinks.get(
+        state.carried.eventExperts.get(traceKey(r))?.targetId ?? "",
+      );
+      if (ofEvent !== undefined) {
+        if (ofEvent.active && ctx.isTouched(r))
+          kept.push({
+            target: "event_experts",
+            id: ofEvent.id,
+            fields: ["eventId"],
+          });
+        return "carried";
+      }
       const led = links.get(
         state.carried.projectExperts.get(traceKey(r))?.targetId ?? "",
       );
@@ -761,7 +828,7 @@ function planProjectPeople(
             curator: r.roles.leadsProject,
             scoped: true,
           });
-        else if ("row" in project && led.active)
+        else if ("row" in project && led.active && ctx.isTouched(r))
           kept.push({
             target: "project_experts",
             id: led.id,
@@ -787,8 +854,16 @@ function planProjectPeople(
 
   const projectsOf = groupBy(state.eventProjects, (l) => l.eventId);
   const curatorUses: ProgrammesPlan["curatorUses"][number][] = [];
-  for (const { row, expertId, eventId } of curators)
-    for (const { projectId } of projectsOf.get(eventId) ?? []) {
+  for (const { row, expertId, eventId } of curators) {
+    const own = projectsOf.get(eventId) ?? [];
+    if (own.length === 0)
+      curatorUses.push({
+        system: row.system,
+        owner: row.id,
+        entry: "",
+        outcome: "no-project",
+      });
+    for (const { projectId } of own) {
       inSource.add(projectId);
       curatorUses.push({
         system: row.system,
@@ -802,9 +877,11 @@ function planProjectPeople(
               : add(projectId, { row, expertId, curator: true, scoped: false }),
       });
     }
+  }
 
   const projectPeople: NewProjectPersonLink[] = [];
-  const projectPeopleChanges: Change<{ role: ProjectRole }>[] = [];
+  const projectPeopleChanges: ProgrammesPlan["projectPeopleChanges"][number][] =
+    [];
   const storedOf = groupBy(state.projectExperts, (l) => l.projectId);
   for (const [projectId, list] of [...candidates].sort(([a], [b]) =>
     byCodeUnit(a, b),
@@ -812,20 +889,27 @@ function planProjectPeople(
     const stored = storedOf.get(projectId) ?? [];
     const published = rows.get(projectId)!.status === "published";
     const holder = stored.find((l) => l.active && l.role === "curator");
-    // A curator an editor chose stays, and so does that of a public project:
-    // it has to have a published one at every moment.
-    const fixed =
-      holder !== undefined &&
-      (published ||
-        !holder.made ||
-        holder.edited.has("role") ||
-        !list.some((c) => c.expertId === holder.expertId));
     const latest = list
       .filter((c) => c.curator)
       .sort(
         (a, b) =>
           time(b.row.createdAt) - time(a.row.createdAt) || byId(a.row, b.row),
       )[0];
+    const winner =
+      latest === undefined
+        ? undefined
+        : byPair.get(pair(projectId, latest.expertId));
+    // A curator an editor chose stays, and so does that of a public project:
+    // it has to have a published one at every moment. So does the one whose
+    // place the latest cannot take, because its stored row is an editor's.
+    const fixed =
+      holder !== undefined &&
+      (published ||
+        !holder.made ||
+        holder.edited.has("role") ||
+        !list.some((c) => c.expertId === holder.expertId) ||
+        (winner !== undefined &&
+          (!winner.active || !winner.made || winner.edited.has("role"))));
     const curator = fixed ? holder.expertId : latest?.expertId;
     for (const [expertId, own] of groupBy(list, (c) => c.expertId)) {
       const role: ProjectRole =
@@ -855,7 +939,7 @@ function planProjectPeople(
               { role },
             );
         if (!isEmpty(patch))
-          projectPeopleChanges.push({ id, eventId: null, patch });
+          projectPeopleChanges.push({ id, eventId: null, projectId, patch });
       }
       for (const c of own) if (c.scoped) ctx.trace("projectExperts", c.row, id);
     }
@@ -864,6 +948,14 @@ function planProjectPeople(
     if (inSource.has(l.projectId) && l.active && l.made && !wanted.has(l.id))
       noLongerNamed.push({ target: "project_experts", link: l.id });
   return { projectPeople, projectPeopleChanges, curatorUses };
+}
+
+/** Why nothing is written under a stored row. */
+type Closed = "parent-not-carried" | "parent-retired" | "parent-moved";
+interface Parent {
+  readonly id: string;
+  readonly closed: Closed | null;
+  readonly eventId: string;
 }
 
 /** Days, sections and talks with their moderators and speakers. */
@@ -926,21 +1018,28 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
         eventId: string,
         parentId: string,
         values: V,
-      ) => {
+        /** What a stored row takes of them, when that is less. */
+        readable: Partial<V> = values,
+        settle?: (
+          held: Child & V,
+          patch: { -readonly [K in keyof V]?: V[K] },
+        ) => void,
+      ): Omit<Parent, "eventId"> & { outcome: "created" | "carried" } => {
         const held = rows.get(
           state.carried[name].get(traceKey(record))?.targetId ?? "",
         );
         if (held !== undefined) {
           wanted.add(held.id);
-          const patch = ctx.changes<V>(target, held, [record], values);
+          const patch = ctx.changes<V>(target, held, [record], readable);
+          settle?.(held, patch);
           if (!isEmpty(patch)) {
             changes.push({ id: held.id, eventId, patch });
             eventIds.add(eventId);
           }
           return {
             id: held.id,
-            open: held.active,
-            outcome: "carried" as const,
+            closed: held.active ? null : "parent-retired",
+            outcome: "carried",
           };
         }
         const position =
@@ -950,7 +1049,26 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
         made.push({ ...values, id, parentId, position });
         eventIds.add(eventId);
         ctx.trace(name, record, id);
-        return { id, open: true, outcome: "created" as const };
+        return { id, closed: null, outcome: "created" };
+      },
+      /** A stored row the run does not touch, nor what hangs under it. */
+      leave: (
+        record: SourceRecordKey,
+        eventId: string,
+        closed: Closed,
+        field?: string,
+      ): Parent => {
+        const id = state.carried[name].get(traceKey(record))!.targetId;
+        const held = rows.get(id)!;
+        wanted.add(id);
+        // Another list moved it, so the date of its own record says nothing.
+        if (
+          field !== undefined &&
+          held.active &&
+          (field === "parentId" || ctx.isTouched(record))
+        )
+          ctx.kept.push({ target, id, fields: [field] });
+        return { id, closed, eventId };
       },
     };
   };
@@ -968,7 +1086,7 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
   const refer = (
     owner: OldSection | OldTalk,
     refs: OldTalk["speakers"],
-    parent: { id: string; open: boolean; eventId: string } | null,
+    parent: Parent | null,
     stored: ReadonlyMap<string, readonly ReferenceRow[]>,
     into: NewReference[],
     uses: Use<(typeof REFERENCE_REFUSED)[number]>[],
@@ -979,13 +1097,19 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
       held.filter((r) => r.active),
       0,
     );
+    if (parent !== null && parent.closed !== null)
+      for (const r of held) wanted.add(r.id);
     const seen = new Set<string>();
     refs.forEach((ref, place) => {
       const outcome = ((): Outcome<(typeof REFERENCE_REFUSED)[number]> => {
         if (parent === null) return "parent-not-carried";
-        if (!parent.open) return "parent-retired";
+        if (parent.closed !== null) return parent.closed;
         const person = experts.findOrDraft(ref);
-        if ("refused" in person) return person.refused;
+        if ("refused" in person) {
+          // Any of the stored people may be the one the entry means.
+          for (const r of held) wanted.add(r.id);
+          return person.refused;
+        }
         const before = byExpert.get(person.expertId);
         if (before !== undefined) wanted.add(before.id);
         if (seen.has(person.expertId)) return "same-link";
@@ -1012,19 +1136,32 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
 
   const planTalk = (
     talk: OldTalk,
-    section: { id: string; open: boolean } | null,
+    section: Parent | null,
     eventId: string,
     at: (minutes: number) => Date,
   ) => {
-    let parent: { id: string; open: boolean; eventId: string } | null = null;
+    let parent: Parent | null = null;
     const outcome = ((): ProgrammeOutcome => {
       const held = talks.heldOf(talk);
       if (section === null) return held ? "carried" : "parent-not-carried";
-      if (!section.open) return held ? "carried" : "parent-retired";
-      if (talk.topic === "" && talk.startsAt === null) return "empty";
-      if (talk.topic === "") return "title-missing";
-      if ([...talk.topic].length > PROGRAMME_TITLE_MAX) return "title-too-long";
-      if (talk.startsAt === null) return "start-unreadable";
+      const leave = (closed: Closed, field?: string) => {
+        parent = talks.leave(talk, eventId, closed, field);
+        return "carried" as const;
+      };
+      if (section.closed !== null)
+        return held ? leave(section.closed) : section.closed;
+      if (held && held.parentId !== section.id)
+        return leave("parent-moved", "parentId");
+      const refused =
+        talk.topic === "" && talk.startsAt === null
+          ? "empty"
+          : titleRefused(talk.topic);
+      if (refused !== null)
+        return held ? leave("parent-not-carried", "topic") : refused;
+      if (talk.startsAt === null)
+        return held
+          ? leave("parent-not-carried", "startsAt")
+          : "start-unreadable";
       const startsAt = at(talk.startsAt);
       const end = talk.endsAt === null ? null : at(talk.endsAt);
       const endsAt = end !== null && end > startsAt ? end : null;
@@ -1033,12 +1170,42 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
         talk.partner === "" ? null : (partner(talk.partner) ?? null);
       if (talk.partner !== "" && organisationId === null)
         partnersUnknown.push(talk.id);
-      const put = talks.put(talk, eventId, section.id, {
-        startsAt,
-        endsAt,
-        topic: talk.topic,
-        organisationId,
-      });
+      const values = { startsAt, endsAt, topic: talk.topic, organisationId };
+      const put = talks.put(
+        talk,
+        eventId,
+        section.id,
+        values,
+        // A cell nobody can read clears nothing.
+        {
+          startsAt,
+          topic: talk.topic,
+          ...(talk.hasEnd && endsAt === null ? {} : { endsAt }),
+          ...(talk.partner !== "" && organisationId === null
+            ? {}
+            : { organisationId }),
+        },
+        (stored, patch) => {
+          const passes = () => {
+            const end =
+              patch.endsAt === undefined ? stored.endsAt : patch.endsAt;
+            return end === null || end > (patch.startsAt ?? stored.startsAt);
+          };
+          if (passes()) return;
+          if (stored.made && !stored.edited.has("endsAt")) {
+            patch.endsAt = null;
+            return;
+          }
+          // The end of an editor stands, and a talk cannot start after it.
+          delete patch.startsAt;
+          if (ctx.isTouched(talk))
+            ctx.kept.push({
+              target: "programme_talks",
+              id: stored.id,
+              fields: ["startsAt"],
+            });
+        },
+      );
       parent = { ...put, eventId };
       return put.outcome;
     })();
@@ -1048,28 +1215,34 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
 
   const planSection = (
     section: OldSection,
-    day: { id: string; open: boolean; date: string } | null,
+    day: (Parent & { readonly date: string }) | null,
     event: { row: EventRow; localStart: number } | null,
     offset: number,
   ) => {
     const list = section.talks.length > 0 ? section.talks : section.mirrorTalks;
-    const own = list.flatMap((entry) => {
+    const own = list.flatMap((entry, place) => {
       const talk = talkRow(entry);
       if (talk === undefined)
-        ctx.listedMissing.push({ list: "talks", owner: section.id, entry });
+        ctx.listedMissing.push(missing("talks", section.id, place));
       return talk === undefined || talkOutcomes.has(talk) ? [] : [talk];
     });
     const at = (minutes: number) =>
       new Date(dayOf(day!.date) + (minutes - offset) * MINUTE);
-    let parent: { id: string; open: boolean; eventId: string } | null = null;
+    let parent: Parent | null = null;
     const outcome = ((): ProgrammeOutcome => {
       const held = sections.heldOf(section);
       if (day === null || event === null)
         return held ? "carried" : "parent-not-carried";
-      if (!day.open) return held ? "carried" : "parent-retired";
-      if (section.title === "") return "title-missing";
-      if ([...section.title].length > PROGRAMME_TITLE_MAX)
-        return "title-too-long";
+      const leave = (closed: Closed, field?: string) => {
+        parent = sections.leave(section, event.row.id, closed, field);
+        return "carried" as const;
+      };
+      if (day.closed !== null) return held ? leave(day.closed) : day.closed;
+      if (held && held.parentId !== day.id)
+        return leave("parent-moved", "parentId");
+      const refused = titleRefused(section.title);
+      if (refused !== null)
+        return held ? leave("parent-not-carried", "title") : refused;
       let minutes = section.startsAt;
       if (minutes === null) {
         const first = own.find((t) => t.startsAt !== null)?.startsAt ?? null;
@@ -1099,10 +1272,10 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
   };
 
   for (const e of ctx.events) {
-    const own = e.days.flatMap((entry) => {
+    const own = e.days.flatMap((entry, place) => {
       const day = dayRow(entry);
       if (day === undefined)
-        ctx.listedMissing.push({ list: "days", owner: e.id, entry });
+        ctx.listedMissing.push(missing("days", e.id, place));
       return day === undefined || dayOutcomes.has(day) ? [] : [day];
     });
     if (own.length === 0) continue;
@@ -1111,7 +1284,14 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
     const offset = offsets.get(e.id) ?? MOSCOW;
     const local = row === null ? 0 : row.startsAt.getTime() + offset * MINUTE;
     const start = dateOf(local);
-    const dates = own.flatMap((d) => d.date ?? []).sort(byCodeUnit);
+    /** The day stands in another event of DS. */
+    const elsewhere = (d: OldDay) => {
+      const held = days.heldOf(d);
+      return held !== undefined && held.parentId !== row?.id;
+    };
+    const dates = own
+      .flatMap((d) => (d.date === null || elsewhere(d) ? [] : d.date))
+      .sort(byCodeUnit);
     // Decision 2 of the lead, 2026-12-30.
     const shift =
       row === null || dates.length === 0 || dates.includes(start)
@@ -1119,19 +1299,31 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
         : dayOf(start) - dayOf(dates[0]!);
     if (shift !== 0) moved.push({ event: e.id, from: dates[0]!, to: start });
     for (const day of own) {
-      let parent: { id: string; open: boolean; date: string } | null = null;
+      let parent: (Parent & { date: string }) | null = null;
       const outcome = ((): ProgrammeOutcome => {
         if (row === null)
           return days.heldOf(day)
             ? "carried"
             : (found as { refused: NoEvent }).refused;
-        if (day.date === null) return "date-unreadable";
+        const stored = days.heldOf(day);
+        const leave = (closed: Closed, field: string) => {
+          parent = {
+            ...days.leave(day, row.id, closed, field),
+            date: stored!.date,
+          };
+          return "carried" as const;
+        };
+        if (elsewhere(day)) return leave("parent-moved", "parentId");
+        if (day.date === null)
+          return stored
+            ? leave("parent-not-carried", "date")
+            : "date-unreadable";
         const date = dateOf(dayOf(day.date) + shift);
-        const held = days.heldOf(day);
         const put = days.put(day, row.id, row.id, { date });
         parent = {
           ...put,
-          date: held?.edited.has("date") ? held.date : date,
+          eventId: row.id,
+          date: stored?.edited.has("date") ? stored.date : date,
         };
         return put.outcome;
       })();
@@ -1140,7 +1332,7 @@ function planProgramme(ctx: Context, offsets: PlaceOffsets) {
         .flatMap((entry, place) => {
           const section = sectionRow(entry);
           if (section === undefined)
-            ctx.listedMissing.push({ list: "sections", owner: day.id, entry });
+            ctx.listedMissing.push(missing("sections", day.id, place));
           return section === undefined || sectionOutcomes.has(section)
             ? []
             : [{ section, place }];
@@ -1315,7 +1507,7 @@ function planFiles(ctx: Context) {
   for (const e of ctx.events)
     e.files.forEach((entry, place) => {
       if (!known.has(entry))
-        ctx.listedMissing.push({ list: "files", owner: e.id, entry });
+        ctx.listedMissing.push(missing("files", e.id, place));
       if (!listing.has(entry)) listing.set(entry, { eventId: e.id, place });
     });
   const eventIdOf = (f: OldProgrammes["files"][number]) =>

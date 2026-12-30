@@ -24,7 +24,7 @@ Not here: a programme editor or a programme on the event page, how a draft exper
 - A row with an event is a person of that event, one without is a person of its project. The project is the one whose list names the row; its title or id is asked only when no list does.
 - **Order:** the list `speakers` of the event, then the rows it does not name by age. Several rows of one person are one link; the first gives the role. New links go after the ones DS has.
 - **Role:** a moderator or a chair is `moderator`, everybody else `speaker`. A label that says more than that is the caption of the link. A label no rule knows is such a caption too and is named (`labelsUnknown`); a caption over 80 characters stays raw (`captionsTooLong`).
-- **Curators:** «Научный руководитель проекта» on a row of a project makes the person its curator. That label or «Куратор школы» on a row of an event does so in every project of the event. A project has one curator: the person of the latest such row; the others are members. A curator an editor chose stays, and so does the one of a published project.
+- **Curators:** «Научный руководитель проекта» on a row of a project makes the person its curator. That label or «Куратор школы» on a row of an event does so in every project of the event. A project has one curator: the person of the latest such row; the others are members. A curator an editor chose stays, and so does the one of a published project and the one whose place the latest cannot take, because an editor added, changed or retired that person's row.
 - An event of Directual that repeats an event of Bubble has Bubble's people and programme; its own stay raw (`event-repeats`).
 
 ## Whom a cell names
@@ -53,7 +53,7 @@ A moderator or a speaker of a programme without a card gets a **draft expert lin
 
 A value of a stored row follows the source, the committed offsets and the start of its event while nobody else changed that field (the audit ledger). Otherwise it stays, and `kept` names the row in the run that sees the source change. Positions are set once: a new row goes after the stored ones.
 
-A row an editor retired is not made again, and nothing is added under it. A file, a photo or a poster an editor took away is not linked again (`taken-away`). A link whose person or file changed in the source keeps what it has and is named. The import takes nothing away: `noLongerNamed` lists the active rows the source no longer names.
+A row an editor retired is not made again, and nothing is added under it. A file, a photo or a poster an editor took away is not linked again (`taken-away`). A link whose person or file changed in the source keeps what it has and is named, and so does a row of `event_people` that moved between an event and a project. A day, a section or a talk that moved to another parent stays where it is with all that hangs under it; `kept` names it on every run (`parentId`). A partner or an end that can no longer be read clears nothing. The import takes nothing away: `noLongerNamed` lists the active rows the source no longer names. The people of a section or a talk are not listed while an entry of its list leads to nobody, for example to an account closed since: the entry may mean one of them.
 
 The locks follow `link-parent-claim.ts`: experts, events, projects, organisations, and the child rows last.
 

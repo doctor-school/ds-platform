@@ -111,7 +111,9 @@ export class OldPlatformProgrammes {
     await claimEvents(tx, plan.eventIds);
     await claimProjects(
       tx,
-      plan.projectPeople.map((l) => l.projectId),
+      [...plan.projectPeople, ...plan.projectPeopleChanges].map(
+        (l) => l.projectId,
+      ),
     );
     await claimOrganisations(
       tx,

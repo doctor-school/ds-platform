@@ -1,6 +1,6 @@
 // tools/ci/post-release-digest.test.mjs — tests for the release range of the digest
-// and the public posts (Issue #5266: the range starts from the SHA production ran
-// before the release, read from the production Deployments). `node --test`
+// and the public posts (Issue #5266: the range starts from the previous release that
+// was announced, read from the production Deployments). `node --test`
 // (pnpm test:tools).
 //
 // There is NO feature-spec behind these ids: #5266 is an engineering-task
@@ -14,10 +14,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import {
+  AUTO_ROLLBACK_PREFIX,
+  REHEARSAL_PREFIX,
+} from "../deploy/auto-rollback.mjs";
 import { releasedPrNumbers } from "../deploy/release-notes.mjs";
 import {
   buildReleaseNotesArgs,
-  previousProductionSha,
+  previousAnnouncedSha,
   resolveReleaseRange,
   runDigest,
   shouldPost,
@@ -49,14 +53,17 @@ function git(cwd, ...args) {
 const LIVE = ["success"];
 const SUPERSEDED = ["inactive", "success"];
 
-/** Records newest first: `[sha, kind, statuses newest first]`. */
+/** Records newest first: `[sha, kind, statuses newest first, rollback payload]`. */
 const recordsOf = (rows) =>
-  rows.map(([sha, kind, states], i) => ({
+  rows.map(([sha, kind, states, rollback], i) => ({
     id: 1000 - i,
     sha,
-    payload: kind === "release" ? { releaseTag: null } : { kind },
+    payload:
+      kind === "release" ? { releaseTag: null } : { kind, ...(rollback ?? {}) },
     states,
   }));
+const auto = (from) => ({ reason: `${AUTO_ROLLBACK_PREFIX} красный`, from });
+const byHand = (from) => ({ reason: "нашли ошибку", from });
 
 /** The Deployments API over `records`; `calls` lists the paths asked for. */
 function fakeApi(records) {
@@ -78,11 +85,11 @@ function fakeApi(records) {
 }
 
 const anchor = (rows, newSha) =>
-  previousProductionSha({ newSha, api: fakeApi(recordsOf(rows)).api });
+  previousAnnouncedSha({ newSha, api: fakeApi(recordsOf(rows)).api });
 
 // The production records of 2026-12-30, newest first; 2eba4974e has no tag.
 const DAY = [
-  ["5edb1b37e", "rollback", LIVE],
+  ["5edb1b37e", "rollback", LIVE, auto("980241fd9")],
   ["980241fd9", "release", SUPERSEDED],
   ["5edb1b37e", "release", SUPERSEDED],
   ["2eba4974e", "release", SUPERSEDED],
@@ -90,13 +97,13 @@ const DAY = [
   ["543e7a74e", "release", SUPERSEDED],
 ];
 
-test("EARS-1: the records of 2026-12-30 give every release the SHA production ran before it", async () => {
+test("EARS-1: the records of 2026-12-30 give every release its start", async () => {
   assert.equal(await anchor(DAY, "2eba4974e"), "974546f8f");
   assert.equal(await anchor(DAY, "5edb1b37e"), "2eba4974e");
   assert.equal(await anchor(DAY, "980241fd9"), "5edb1b37e");
 });
 
-test("EARS-1.1: the release after the rollback starts from the SHA rolled back to", async () => {
+test("EARS-1.1: the release after the automatic rollback starts before the rolled-back one", async () => {
   const next = [["aaaaaaaaa", "release", LIVE], ...DAY];
   assert.equal(await anchor(next, "aaaaaaaaa"), "5edb1b37e");
 });
@@ -117,14 +124,78 @@ test("EARS-2: a record that never succeeded is no start; a success turned inacti
   assert.equal(await anchor(rows, "new"), "was-live");
 });
 
-test("EARS-2.1: a redeploy counts as what production ran", async () => {
+for (const [name, between, start] of [
+  ["an automatic rollback", [["A", "rollback", LIVE, auto("B")]], "A"],
+  [
+    "a rehearsed rollback",
+    [["A", "rollback", LIVE, { reason: `${REHEARSAL_PREFIX} B`, from: "B" }]],
+    "A",
+  ],
+  [
+    "an automatic rollback recorded as error",
+    [["A", "rollback", ["error"], auto("B")]],
+    "A",
+  ],
+  [
+    "an automatic rollback recorded as failure, then sent again",
+    [
+      ["A", "rollback", LIVE, auto("B")],
+      ["A", "rollback", ["failure"], auto("B")],
+    ],
+    "A",
+  ],
+  ["a rollback by hand", [["A", "rollback", LIVE, byHand("B")]], "B"],
+  [
+    "an automatic rollback that does not know what it left",
+    [["A", "rollback", LIVE, auto(null)]],
+    "B",
+  ],
+  [
+    "an automatic rollback and B released again",
+    [
+      ["B", "release", SUPERSEDED],
+      ["A", "rollback", SUPERSEDED, auto("B")],
+    ],
+    "B",
+  ],
+  ["a redeploy of B", [["B", "redeploy", SUPERSEDED]], "B"],
+])
+  test(`EARS-2.1: A, B, ${name}, C → C starts from ${start}, before its record too`, async () => {
+    const earlier = [
+      ...between,
+      ["B", "release", SUPERSEDED],
+      ["A", "release", SUPERSEDED],
+      ["older", "release", SUPERSEDED],
+    ];
+    assert.equal(
+      await anchor([["C", "release", LIVE], ...earlier], "C"),
+      start,
+    );
+    assert.equal(await anchor(earlier, "C"), start);
+  });
+
+test("EARS-2.4: an automatic rollback takes off one record: a failed re-release, not the good release before it", async () => {
   const rows = [
-    ["new", "release", LIVE],
-    ["live", "redeploy", SUPERSEDED],
-    ["live", "release", SUPERSEDED],
-    ["older", "release", SUPERSEDED],
+    ["C", "release", LIVE],
+    ["A", "rollback", SUPERSEDED, auto("B")],
+    ["B", "release", ["failure"]],
+    ["B", "release", SUPERSEDED],
+    ["A", "release", SUPERSEDED],
   ];
-  assert.equal(await anchor(rows, "new"), "live");
+  assert.equal(await anchor(rows, "C"), "B");
+});
+
+test("EARS-2.5: a record listed twice, as a page that moved shows it, counts once", async () => {
+  const records = recordsOf([
+    ["C", "release", LIVE],
+    ["A", "rollback", SUPERSEDED, auto("B")],
+    ["B", "release", SUPERSEDED],
+    ["B", "release", SUPERSEDED],
+    ["A", "release", SUPERSEDED],
+  ]);
+  records.splice(3, 0, records[1]);
+  const { api } = fakeApi(records);
+  assert.equal(await previousAnnouncedSha({ newSha: "C", api }), "B");
 });
 
 test("EARS-2.2: earlier records of the same SHA are passed over", async () => {
@@ -137,17 +208,17 @@ test("EARS-2.2: earlier records of the same SHA are passed over", async () => {
   assert.equal(await anchor(rows, "new"), "live");
 });
 
-test("EARS-2.3: a SHA released again after its rollback starts from the rollback's SHA", async () => {
+test("EARS-2.3: a SHA released again after its automatic rollback starts from the release before it", async () => {
   const rows = [
     ["new", "release", LIVE],
-    ["base", "rollback", SUPERSEDED],
+    ["base", "rollback", SUPERSEDED, auto("new")],
     ["new", "release", SUPERSEDED],
     ["base", "release", SUPERSEDED],
   ];
   assert.equal(await anchor(rows, "new"), "base");
 });
 
-test("EARS-3: a SHA without a successful release record starts from the newest success", async () => {
+test("EARS-3: a SHA without a successful release record starts by the same rule from the newest record on", async () => {
   assert.equal(await anchor(DAY, "candidate"), "5edb1b37e");
   const failed = [["candidate", "release", ["failure"]], ...DAY];
   assert.equal(await anchor(failed, "candidate"), "5edb1b37e");
@@ -167,7 +238,7 @@ test("EARS-4: statuses are read newest first and only as far as the first match"
   const { api, calls } = fakeApi(
     recordsOf([["new", "release", LIVE], ...older]),
   );
-  assert.equal(await previousProductionSha({ newSha: "new", api }), "old0");
+  assert.equal(await previousAnnouncedSha({ newSha: "new", api }), "old0");
   assert.equal(calls.length, 3, calls.join("\n"));
 });
 

@@ -20,14 +20,14 @@ One post per changed feature of a production release into the public Telegram ch
 
 It reuses, never copies:
 
-- the released PR set of the Mattermost digest: `resolveReleaseRange` in `tools/ci/post-release-digest.mjs` (from the SHA production ran before the release, read from the production Deployments) and `releasedPrNumbers` in `tools/deploy/release-notes.mjs` (the patch-id range);
+- the released PR set of the Mattermost digest: `resolveReleaseRange` in `tools/ci/post-release-digest.mjs` (from the previous release that was announced, read from the production Deployments) and `releasedPrNumbers` in `tools/deploy/release-notes.mjs` (the patch-id range);
 - the public note and its digest: `tools/ci/public-note.mjs`;
 - the merge gate's PASS-line rule with the pure-rebase carry: `classifyPublicNoteGate` and `checkRebaseEquivalence` in `tools/gh/mode-a-verdict.mjs`;
 - the send path and chat allowlist: `planSend`, `sendPlan` and `forwardSent` in `tools/team-chat/telegram-send.mjs`.
 
 ## What it does
 
-1. It resolves the released PRs of the SHA, exactly as the release digest does (`tools/deploy/README.md` → «Release digest»). After a rollback the next release starts from the SHA production was rolled back to, so the posts of the rolled-back changes go out with it.
+1. It resolves the released PRs of the SHA, exactly as the release digest does (`tools/deploy/README.md` → «Release digest»). After an automatic rollback the posts of the rolled-back release, which its red bake skipped, go out with the next release. After a rollback by hand they do not: they are in the channel already.
 2. For every PR whose `## Public note (RU)` is not `none` or `none — <reason>` (absent counts as `none`), it runs the composer check (§5.2): the digest recomputed from the PR body as it is now and the shots at the merge SHA must equal the latest `public-note: PASS sha256:<hex>` line of the latest Mode (a) APPROVE, pinned to the merged head or carried to it by a pure rebase. Anything else holds back that item alone, with its reason: no review, a stale line, a malformed note, a missing shot, an unmerged PR or a read failure.
 3. It composes one post per note, in the order in which the PRs were merged: the headline in bold, the text once, a closing line composed from `Сайт:` («Работает в Академии.», «Работает на сайте для врачей.» or «Работает и в Академии, и на сайте для врачей.»), and the note's shots (after shots in the note's order; a before shot right ahead of its after shot). A note over Telegram's 4096 characters is held back, never truncated.
 4. It sends each post into `PUBLIC_CHANNEL_ID` and forwards its messages into `TEAM_CHAT_ID` (`forwardMessages`) before the next one. A failed post does not stop the next.

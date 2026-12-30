@@ -77,22 +77,20 @@ export function deploymentEverSucceeded(statuses) {
 }
 
 /**
- * The kind of a Deployment as GitHub returns it, from its payload: `rollback`,
- * `redeploy`, or `release` for a record without a kind.
+ * The payload of a Deployment as GitHub returns it (an object or its JSON text); an
+ * empty object when there is none. A release record has no `kind`; a rollback or
+ * redeploy record names it.
  *
  * @param {{payload?: object | string | null}} deployment
- * @returns {string}
+ * @returns {{kind?: string, reason?: string, from?: string | null}}
  */
-export function deploymentKind({ payload }) {
-  let parsed = payload;
-  if (typeof parsed === "string") {
-    try {
-      parsed = JSON.parse(parsed);
-    } catch {
-      parsed = null;
-    }
+export function deploymentPayload({ payload }) {
+  if (typeof payload !== "string") return payload ?? {};
+  try {
+    return JSON.parse(payload) ?? {};
+  } catch {
+    return {};
   }
-  return parsed?.kind ?? "release";
 }
 
 /**

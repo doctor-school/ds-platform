@@ -18,13 +18,10 @@
 //   - DELIVERY_ENV `prod` (mandatory footer marker, passed straight through)
 //   - MATTERMOST_WEBHOOK_URL / GH_TOKEN / GH_REPO           (release-notes.mjs + gh)
 //
-// The prev-sha is what production ran before this release (`previousProductionSha`),
+// The prev-sha is the previous release that was announced (`previousAnnouncedSha`),
 // read from the production Deployments and from nothing else. A `release-*` tag is
 // no substitute: a release whose tag GitHub refused would be announced twice, and
-// the posts of a rolled-back release would be lost (#5266). #975 had moved the start
-// from the Deployments to the tags because the first digest was empty (the deployment
-// before it had shipped the product work without a digest); that was a one-time start
-// condition, since every release now writes a Deployment and posts a digest.
+// the posts of an automatically rolled-back release would be lost (#5266).
 // The start may sit on a side branch (a `--ref` hotfix): `release-notes.mjs` ranges
 // by PATCH ID (`git cherry`, #2241), so what the hotfix shipped is not repeated.
 //
@@ -36,8 +33,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import {
+  AUTO_ROLLBACK_PREFIX,
+  REHEARSAL_PREFIX,
+} from "../deploy/auto-rollback.mjs";
+import {
   deploymentEverSucceeded,
-  deploymentKind,
+  deploymentPayload,
 } from "../deploy/deployment-record.mjs";
 import { isMain } from "../deploy/lib/is-main.mjs";
 import { withRetry } from "../team-chat/clients.mjs";
@@ -93,40 +94,58 @@ async function* productionDeployments(api) {
   }
 }
 
+/** Whether a rollback record was written by the bake (or its rehearsal), not by hand. */
+const isAutomaticRollback = ({ reason }) =>
+  [AUTO_ROLLBACK_PREFIX, REHEARSAL_PREFIX].some((prefix) =>
+    String(reason ?? "").startsWith(prefix),
+  );
+
 /**
- * The SHA production ran before the release of `newSha` (a full SHA): the newest
- * production Deployment older than this release's own record that ever succeeded, of
- * any kind (release, rollback, redeploy), with another SHA. The own record is the
- * newest `release` record of `newSha` that ever succeeded: a later rollback or
- * redeploy to the same SHA is not it. Later records may exist already: the public
- * post runs after the bake, and a digest may be re-run by hand.
+ * The previous release that was announced before the release of `newSha` (a full SHA):
+ * the newest production release record older than this release's own record that ever
+ * succeeded, with another SHA, and that no automatic rollback took off production.
  *
- * Without an own record (a dry run before the release) it is the newest Deployment
- * that ever succeeded. Null when no earlier Deployment ever succeeded.
+ * An automatic rollback, whatever its own status, takes off the newest earlier release
+ * record of the SHA it left (`payload.from`): the bake of that release was red, so its
+ * public posts never went out. A rollback by hand takes nothing off: the posts are out
+ * by then, and a start before them would send them again.
+ *
+ * The own record is the newest release record of `newSha` that ever succeeded. Later
+ * records may exist already: the public post runs after the bake, and a digest may be
+ * re-run by hand. Without an own record (a dry run before the release) the same rule
+ * holds from the newest record on. Null when there is no such release.
  *
  * @param {{ newSha: string, api: (path: string) => any }} args
  * @returns {Promise<string|null>}
  */
-export async function previousProductionSha({ newSha, api }) {
+export async function previousAnnouncedSha({ newSha, api }) {
   const succeeded = async (d) =>
     deploymentEverSucceeded(
       await api(
         `repos/{owner}/{repo}/deployments/${d.id}/statuses?per_page=100`,
       ),
     );
+  // A record written while the pages are read moves the list: one may come twice.
+  const seen = new Set();
+  const takenOff = new Set();
   let ownFound = false;
   let newest = null;
   for await (const d of productionDeployments(api)) {
-    const same = d.sha === newSha;
-    if (ownFound) {
-      if (!same && (await succeeded(d))) return d.sha;
+    if (seen.has(d.id)) continue;
+    seen.add(d.id);
+    const payload = deploymentPayload(d);
+    if (payload.kind === "rollback" && isAutomaticRollback(payload))
+      takenOff.add(payload.from);
+    if (payload.kind) continue; // a rollback or a redeploy ships no new release
+    const rolledBack = takenOff.delete(d.sha);
+    if (d.sha === newSha) {
+      ownFound ||= await succeeded(d);
       continue;
     }
-    const maybeOwn = same && deploymentKind(d) === "release";
-    if (!maybeOwn && newest !== null) continue;
+    if (rolledBack || (!ownFound && newest !== null)) continue;
     if (!(await succeeded(d))) continue;
-    if (maybeOwn) ownFound = true;
-    else newest = d.sha;
+    if (ownFound) return d.sha;
+    newest = d.sha;
   }
   return ownFound ? null : newest;
 }
@@ -161,8 +180,8 @@ function repositoryRoot(newSha, cwd) {
 
 /**
  * The range of the release of `sha`, for the Mattermost digest and the public posts
- * alike: `prevSha` is what production ran before it, or the repository root when
- * nothing was released before. Both SHAs are full and in the local history, as
+ * alike: `prevSha` is the previous release that was announced, or the repository root
+ * when there is none. Both SHAs are full and in the local history, as
  * `git cherry` needs them. Throws when the Deployments cannot be read after the
  * retries or a commit is missing: the caller then sends nothing and reports it.
  *
@@ -177,7 +196,7 @@ export async function resolveReleaseRange({
   const newSha = commitInHistory(sha, cwd);
   let prevSha;
   try {
-    prevSha = await previousProductionSha({
+    prevSha = await previousAnnouncedSha({
       newSha,
       api: (path) =>
         withRetry(async () => api(path), { ...DEPLOYMENT_READ_RETRY, sleep }),

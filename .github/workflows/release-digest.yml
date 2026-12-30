@@ -10,8 +10,8 @@ name: Release digest → Mattermost
 # Mirrors product-note-mattermost.yml (the per-PR delivery): the secret is injected
 # via `env:` (never interpolated into a shell `run:`), and the resolver skips green
 # when the webhook is unset. The prev/new SHA range is resolved by
-# tools/ci/post-release-digest.mjs, which starts from the SHA production ran before
-# this release (the production Deployments, #5266) and delegates the render+POST to
+# tools/ci/post-release-digest.mjs, which starts from the previous release that was
+# announced (the production Deployments, #5266) and delegates the render+POST to
 # tools/deploy/release-notes.mjs — the ONE digest seam (#847).
 #
 # `workflow_call` (#3158): the release workflow `deploy-prod.yml` — the normal
@@ -98,7 +98,7 @@ jobs:
           if [ -n "$INPUT_SHA" ]; then
             sha="$INPUT_SHA"
           else
-            sha="$(gh api repos/{owner}/{repo}/deployments -f environment=production -F per_page=1 --jq '.[0].sha' 2>/dev/null || true)"
+            sha="$(gh api -X GET repos/{owner}/{repo}/deployments -f environment=production -F per_page=1 --jq '.[0].sha' 2>/dev/null || true)"
             if [ -z "$sha" ] || [ "$sha" = "null" ]; then
               sha="$(git rev-parse HEAD)"
             fi

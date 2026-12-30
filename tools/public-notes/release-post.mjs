@@ -4,8 +4,8 @@
 // §5.2 «Composer check», §5.4, §5.5). Run by `.github/workflows/release-public-post.yml`.
 //
 // For a released SHA: the released PR set exactly as the Mattermost digest
-// resolves it (`post-release-digest.mjs` `resolveReleaseRange`: from the SHA
-// production ran before; + `release-notes.mjs` `releasedPrNumbers`); per PR whose
+// resolves it (`post-release-digest.mjs` `resolveReleaseRange`: from the previous
+// announced release; + `release-notes.mjs` `releasedPrNumbers`); per PR whose
 // public note is not `none`, the digest recomputed from the body now and the shots
 // at the merge SHA must match the latest `public-note: PASS` line on the merged
 // head or carried to it by a pure rebase (`mode-a-verdict.mjs`, the merge gate's
@@ -45,7 +45,7 @@ import {
 } from "../deploy/release-notes.mjs";
 import {
   deploymentEverSucceeded,
-  deploymentKind,
+  deploymentPayload,
 } from "../deploy/deployment-record.mjs";
 import {
   GH_MAX_BUFFER,
@@ -245,8 +245,8 @@ export function breakGlassVerdict({ deploymentId, deployments, statuses }) {
     return no(
       `a newer production Deployment (${deployments[0]?.id}) exists — this one is no longer live`,
     );
-  const kind = deploymentKind(self);
-  if (kind !== "release") return no(`a ${kind} record ships no new release`);
+  const { kind } = deploymentPayload(self);
+  if (kind) return no(`a ${kind} record ships no new release`);
   const latest = statuses[deploymentId]?.[0]?.state;
   if (latest !== "success")
     return no(`its latest status is ${latest ?? "unknown"}, not success`);
@@ -550,7 +550,7 @@ export async function runReleasePost({
     }
     if (all === null) {
       log(
-        `production already ran ${sha.slice(0, 12)} — nothing to post (green).`,
+        `the range of ${sha.slice(0, 12)} is empty — nothing to post (green).`,
       );
       return result;
     }
@@ -621,21 +621,27 @@ export async function runReleasePost({
 // --- I/O seams -----------------------------------------------------------------
 
 function gh(args) {
-  return spawnSync("gh", args, { encoding: "utf8", maxBuffer: GH_MAX_BUFFER });
+  return spawnSync("gh", args, {
+    encoding: "utf8",
+    maxBuffer: GH_MAX_BUFFER,
+    timeout: 60_000,
+  });
 }
+
+/** Why a `gh` call failed, in one line: the notices and the log carry it. */
+const failure = (res) =>
+  res.error?.message ?? (res.stderr ?? "").trim().split(/\r?\n/)[0];
 
 function ghJson(args, what) {
   const res = gh(args);
   if (res.error || res.status !== 0)
-    throw new Error(
-      `gh ${what} failed: ${res.error?.message ?? (res.stderr ?? "").trim()}`,
-    );
+    throw new Error(`gh ${what} failed: ${failure(res)}`);
   return JSON.parse(res.stdout);
 }
 
 /**
- * The released PRs of `sha`, as the Mattermost digest resolves them. Null when
- * production already ran this SHA, so that nothing is new. Throws without a range.
+ * The released PRs of `sha`, as the Mattermost digest resolves them. Null when the
+ * range is empty (the first commit itself). Throws without a range.
  */
 async function resolvePrNumbers(sha) {
   const { prevSha, newSha } = await resolveReleaseRange({ sha });
@@ -670,9 +676,7 @@ function realDeps(env) {
       // Any other failure holds the item back with its reason, never silently.
       if (/Could not resolve to a PullRequest/i.test(res.stderr ?? ""))
         return null;
-      throw new Error(
-        `gh pr view ${n} failed: ${res.error?.message ?? (res.stderr ?? "").trim()}`,
-      );
+      throw new Error(`gh pr view ${n} failed: ${failure(res)}`);
     },
     fetchReviews: (n) =>
       flattenApiPages(

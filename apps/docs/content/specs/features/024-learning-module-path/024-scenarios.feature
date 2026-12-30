@@ -22,7 +22,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Given a doctor is signed in on the doctor storefront
     And the doctor has done no step of the course
     When the doctor opens "/courses/ortho-basic"
-    Then the path shows the section "Суставы и хрящ" with lesson 1 of 3 steps and lesson 2 of 2 steps, a club node and the document node
+    Then the path shows the module "Суставы и хрящ" with lesson 1 of 3 steps and lesson 2 of 2 steps, a club node and the document node
     And no step is marked «Вы здесь»
     And the band reads «2 урока и клуб» with «Начать курс» opening the step "Тест Лахмана"
     And the step "Тест Лахмана" is open

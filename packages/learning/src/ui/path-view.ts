@@ -9,7 +9,7 @@ import type {
 
 import {
   LEARNING_UI_COPY as C,
-  STEP_TYPE_LABEL,
+  stepTypeLabel,
   documentSentence,
   lockReasonText,
   statusReasonText,
@@ -222,7 +222,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         if (here) current = { stepId: step.id, lessonNumber: lesson.number, modulePosition: mod.position };
         const t = guest ? "plain" : tone(step.state, here);
         const word = guest ? "" : wordOf(step.state.status, here);
-        const typeLabel = STEP_TYPE_LABEL[step.type];
+        const typeLabel = stepTypeLabel(step);
         const kickerParts = [typeLabel, ...stepMetaParts(step)];
         const firstLocked = !guest && !lockNoted && step.state.status === "locked";
         if (firstLocked) lockNoted = true;

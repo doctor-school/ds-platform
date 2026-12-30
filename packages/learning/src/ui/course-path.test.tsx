@@ -559,6 +559,9 @@ describe("024 EARS-14 — the progress band counts steps", () => {
     entry.test = { kind: "entry", questionCount: 5, threshold: 80, counts: false };
     show(path);
     expect(band()).toHaveAccessibleName("Пройден 1 шаг из 4");
+    // EARS-18 — named on the path as on its own screen.
+    expect(node(/^Урок 1, шаг 1\. Входной тест\. /)).toBeInTheDocument();
+    expect(buildPathView(path).sections[0]!.nodes[0]!.kickerParts).toEqual(["Входной тест", "5 вопросов"]);
   });
 
   it("EARS-14: the club and the document are no steps, and one module names no module", () => {

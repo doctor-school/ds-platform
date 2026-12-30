@@ -258,7 +258,7 @@ export function buildGoldenLearning(created: Date): GoldenLearning {
         description:
           "Школа о диагностике и лечении сердечно-сосудистых заболеваний для практикующих врачей.",
         facts: [
-          { label: "Формат", text: "Видеоуроки, памятки и тесты" },
+          { label: "Формат", text: "Микролекции, памятки и тесты" },
           { label: "Ведущий эксперт", text: "Практикующий кардиолог" },
         ],
         ...stamps,

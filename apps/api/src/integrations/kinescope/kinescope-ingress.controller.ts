@@ -36,7 +36,7 @@ const WebhookVideoId = z.union([
 const DrmAuthBody = z.object({
   id: z.string().min(1).max(64),
   token: z.string().min(1).max(2048),
-  type: z.unknown(),
+  type: z.unknown().optional(),
 });
 
 function videoIdOf(body: unknown): string | null {

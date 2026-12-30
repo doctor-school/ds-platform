@@ -1010,7 +1010,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(claims).toMatchObject({ vid: first });
         expect(JSON.stringify(claims)).not.toContain(d.personId);
         expect(
-          (await drmAuth(basic(DRM_AUTH), { id: first, token })).statusCode,
+          (await drmAuth(basic(DRM_AUTH), { id: first, token, type: "vod" }))
+            .statusCode,
         ).toBe(200);
       });
 

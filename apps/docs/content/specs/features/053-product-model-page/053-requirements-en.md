@@ -66,7 +66,7 @@ The decisions of the frontmatter, ADR-0004, ADR-0006, ADR-0013, ADR-0014 and ADR
 - **LD-3 — the page never traps scrolling.** This replaces the wheel and touch behaviour of the approved model, which filled a whole window.
 - **LD-4 — the model is a separate static file** with a content hash in its name, never part of the HTML or of a script.
 - **LD-5 — text first.** The poster and the story are in the HTML, and the model replaces them when it is ready to be shown. There is no error state to design.
-- **LD-6 — one new package, `packages/product-model`.** The WebGL library `three` is pinned at 0.160.0, the version the look was approved on, and is loaded on this page only.
+- **LD-6 — one new package, `packages/product-model`.** The WebGL library `three` loads only on this page. Both `three` and `@types/three` are pinned to 0.188.0. The look approved on 0.160.0 remains the reference.
 - **LD-7 — cards and controls follow the theme; the scene does not.** It keeps its approved blue in both.
 - **LD-8 — no item in the header navigation.**
 

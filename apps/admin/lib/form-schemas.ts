@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   ConfigureStreamRequestSchema,
   CreateEventExpertRequestSchema,
-  CreateEventRequestSchema,
+  CreateEventFieldsSchema,
   CreateExpertRequestSchema,
   CreateOrganisationRequestSchema,
   CreateOrganisationRoleRequestSchema,
@@ -49,9 +49,11 @@ import {
   MATERIAL_TITLE_MAX,
   MaterialKindSchema,
   type EventAudience,
+  EVENT_CITY_MAX_LENGTH,
   type EventParticipationFormat,
   EventParticipationFormatSchema,
   type EventSpecialtyLink,
+  MSK_LOCAL_DATETIME,
   EventSpecialtyLinkSchema,
 } from "@ds/schemas";
 import {
@@ -59,10 +61,13 @@ import {
   EmailFieldSchema,
 } from "@ds/design-system/fields";
 
+import type { EventCityFields } from "@/lib/event-city";
+import { typedInstant } from "@/lib/event-time";
+
 /**
  * Admin-form client validation schemas (#665), DERIVED from the `@ds/schemas` SSOT
  * (ADR-0002) — never a hand-duplicated second copy of the bounds. Each field reuses
- * the exact create-schema field validator (`CreateEventRequestSchema.shape.*`), so
+ * the exact create-schema field validator (`CreateEventFieldsSchema.shape.*`), so
  * the client and the api can never drift; these schemas are applied ONLY as the RHF
  * resolver (the submitted body still passes the api's Zod DTO — the server stays the
  * authority). The RU rendering of these structured issues is owned by
@@ -71,7 +76,7 @@ import {
  * The create schema is the source for BOTH the create and the edit form: they author
  * the same aggregate (edit only pre-fills), so a single form schema validates both.
  */
-const create = CreateEventRequestSchema.shape;
+const create = CreateEventFieldsSchema.shape;
 /** The 014 EARS-24 «архивный эфир» body — the legacy half of the same form. */
 const legacyCreate = LegacyBroadcastCreateBodySchema.shape;
 
@@ -104,12 +109,15 @@ function parseSpecialties(text: string): string[] {
  */
 export function eventFormSchema({
   requireRecording,
+  cityOptional = false,
 }: {
   /**
    * Whether the «Запись» block is part of THIS form — true on create with «Это
    * архивный эфир» checked, false on the edit form of an existing эфир.
    */
   requireRecording: boolean;
+  /** An in-person event that never had a city is saved without one (007 EARS-26). */
+  cityOptional?: boolean;
 }) {
   // One of the two fields exists at a time, chosen by the audience (#2612): the
   // other is not on the screen, so what was typed there is neither checked nor
@@ -131,7 +139,13 @@ export function eventFormSchema({
         // predates the platform routinely predates the series taxonomy too. Both
         // rules are the SSOT's own — the branch picks which one applies.
         school: z.string(),
-        startsAtMsk: create.startsAtMsk,
+        // The hours as typed; the zone they are read in is the city's in person
+        // and МСК otherwise, so the moment itself is checked below.
+        startsAt: z.string().regex(MSK_LOCAL_DATETIME),
+        cityTyped: z.boolean(),
+        settlementId: z.string(),
+        venueCity: z.string().trim().max(EVENT_CITY_MAX_LENGTH),
+        venueTimeZone: z.string(),
         durationMin: create.durationMin,
         description: create.description,
         // «Место проведения» (#2517) — validated in the refinement below, not
@@ -207,6 +221,36 @@ export function eventFormSchema({
           }
         }
 
+        const legacyCreating = values.legacy && requireRecording;
+        const format = values.participationFormat;
+        if (!legacyCreating && format && format !== "online") {
+          if (values.venueCity === "") {
+            if (format === "offline" && !cityOptional) {
+              ctx.addIssue({ code: "custom", path: ["venueCity"] });
+            } else if (values.venueTimeZone !== "") {
+              ctx.addIssue({ code: "custom", path: ["venueCity"] });
+            }
+          } else if (values.venueTimeZone === "") {
+            ctx.addIssue({ code: "custom", path: ["venueTimeZone"] });
+          }
+        }
+        // The clocks of a city can skip an hour, and no moment has that name.
+        if (
+          !legacyCreating &&
+          MSK_LOCAL_DATETIME.test(values.startsAt) &&
+          typedInstant({
+            startsAt: values.startsAt,
+            participationFormat: format as EventParticipationFormat | "",
+            venueTimeZone: values.venueTimeZone,
+          }) === null
+        ) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["startsAt"],
+            params: { reason: "skipped" },
+          });
+        }
+
         if (!values.legacy) {
           const venue = create.venue.safeParse(values.venue);
           if (!venue.success) {
@@ -246,16 +290,23 @@ export const EventFormSchema = eventFormSchema({ requireRecording: true });
 /** The EDIT form's schema — recordings live in the «Записи» tab by then. */
 export const EventEditFormSchema = eventFormSchema({ requireRecording: false });
 
+/** The EDIT form of an in-person event that never had a city (007 EARS-26). */
+export const EventEditWithoutCityFormSchema = eventFormSchema({
+  requireRecording: false,
+  cityOptional: true,
+});
+
 export interface EventRecordingFields {
   kind: RecordingKind;
   provider: TypedStreamProvider;
   embedRef: string;
 }
 
-export interface EventFormFields {
+export interface EventFormFields extends EventCityFields {
   title: string;
   school: string;
-  startsAtMsk: string;
+  /** `YYYY-MM-DDTHH:mm` by the clock of the city in person, МСК otherwise. */
+  startsAt: string;
   durationMin: number;
   description: string;
   /** «Место проведения» (#2517) — "" when unset. */

@@ -37,7 +37,8 @@ import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { StateBadge } from "@/components/state-badge";
 import { eventSpecialtyRefusal } from "@/lib/event-specialty-refusal";
 import { eventUpdateVars } from "@/lib/event-update-vars";
-import { formatMskDateTime } from "@/lib/msk";
+import { formatAdminEventTime } from "@/lib/event-time";
+import { eventTimeRefusal } from "@/lib/event-time-refusal";
 import { useAdminAccess } from "@/lib/use-admin-access";
 import {
   useEventCard,
@@ -99,7 +100,7 @@ export default function EventEditPage() {
                   {detail.title}
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                  {formatMskDateTime(detail.startsAt)} {t("events.mskSuffix")}
+                  {formatAdminEventTime(detail)}
                 </p>
                 {/* 044 EARS-21 — the platform administrator's way into the
                     event's registrations; view-only, like the roster itself. */}
@@ -146,11 +147,7 @@ export default function EventEditPage() {
               <div className="flex flex-col items-start gap-3 sm:items-end">
                 <StateBadge state={detail.state} />
                 {full ? (
-                  <EventCopyAction
-                    sourceId={id}
-                    sourceState={detail.state}
-                    sourceVersion={detail.version}
-                  />
+                  <EventCopyAction sourceId={id} source={detail} />
                 ) : null}
               </div>
             </div>
@@ -376,6 +373,7 @@ function EventEdit({
     () => eventSpecialtyRefusal(save.error),
     [save.error],
   );
+  const timeRefusal = useMemo(() => eventTimeRefusal(save.error), [save.error]);
 
   async function submit(values: EventFormValues, rendered: number) {
     setOk(false);
@@ -420,6 +418,7 @@ function EventEdit({
               submitting={mutation.isPending}
               loaded={save.loaded}
               specialtyRefusal={specialtyRefusal}
+              timeRefusal={timeRefusal}
               onEdited={save.setEdited}
               onSubmit={(values, rendered) => void submit(values, rendered)}
             />

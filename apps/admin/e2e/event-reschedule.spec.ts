@@ -39,7 +39,7 @@ function weekLater(stored: string): string {
 }
 
 async function startField(page: Page) {
-  const field = page.locator("#startsAtMsk");
+  const field = page.locator("#startsAt");
   await expect(field).toBeVisible();
   return field;
 }
@@ -92,7 +92,7 @@ test.describe("007 EARS-19 — the reschedule hint in the live admin", () => {
       await expect(page.getByText(HINT)).toHaveCount(0);
       await evidenceShot(page, "event-reschedule-saved", {
         prepare: async () => {
-          await page.locator("#startsAtMsk").scrollIntoViewIfNeeded();
+          await page.locator("#startsAt").scrollIntoViewIfNeeded();
         },
       });
     } finally {

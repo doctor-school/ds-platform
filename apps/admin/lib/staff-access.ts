@@ -12,7 +12,7 @@ import {
   type StaffAccessRevokeRequest,
   type StaffAccessRow,
 } from "@ds/schemas";
-import { formatMskDateTime } from "./msk";
+import { formatAdminEventTime } from "./event-time";
 import { isStepUpRequired } from "./step-up";
 
 /**
@@ -283,7 +283,7 @@ export function revokeRefusal(error: unknown): RevokeRefusal {
 export interface StaffAccessEventOption {
   id: string;
   title: string;
-  /** «<название> · <дата МСК>» — two events of one title stay apart. */
+  /** «<название> · <дата с меткой времени>» — two events of one title stay apart. */
   label: string;
 }
 
@@ -300,7 +300,13 @@ const EventPickerPageSchema = EventAdminListSchema.pick({
   page: true,
 }).extend({
   data: z.array(
-    EventAdminListItemSchema.pick({ id: true, title: true, startsAt: true }),
+    EventAdminListItemSchema.pick({
+      id: true,
+      title: true,
+      startsAt: true,
+      participationFormat: true,
+      venueTimeZone: true,
+    }),
   ),
 });
 
@@ -323,7 +329,7 @@ export async function fetchStaffAccessEventPage(
     data: answer.data.map((event) => ({
       id: event.id,
       title: event.title,
-      label: `${event.title} · ${formatMskDateTime(event.startsAt)}`,
+      label: `${event.title} · ${formatAdminEventTime(event)}`,
     })),
     total: answer.total,
     page: answer.page,

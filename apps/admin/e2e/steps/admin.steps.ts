@@ -139,7 +139,7 @@ async function createEvent(page: Page, world: AdminWorld, msk: string) {
   await page.goto("/events/create");
   await page.locator("#title").fill("Актуальная терапия ХСН");
   await page.locator("#school").fill("Кардиология сегодня");
-  await page.locator("#startsAtMsk").fill(msk);
+  await page.locator("#startsAt").fill(msk);
   await page.locator("#durationMin").fill("90");
   await page.locator("#description").fill("Разбор клинических рекомендаций.");
   await page.getByTestId("program-pdf").setInputFiles({

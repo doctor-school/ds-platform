@@ -269,7 +269,7 @@ describe("047 EARS-3/4/5/6 grant answers", () => {
 });
 
 describe("047 EARS-3 «Мероприятие» — the event selector's server page", () => {
-  it("047 EARS-3: events are searched on the admin list, labelled by title and МСК date", async () => {
+  it("047 EARS-3: events are searched on the admin list, labelled by title and the date by its clock", async () => {
     const fetchImpl = vi.fn(
       async (_url: string, _init?: RequestInit) =>
         new Response(
@@ -280,6 +280,8 @@ describe("047 EARS-3 «Мероприятие» — the event selector's server 
                 slug: "congress-2027",
                 title: "Конгресс 2027",
                 startsAt: "2027-04-23T07:00:00.000Z",
+                participationFormat: "offline",
+                venueTimeZone: "Asia/Vladivostok",
               },
             ],
             total: 30,
@@ -304,7 +306,9 @@ describe("047 EARS-3 «Мероприятие» — the event selector's server 
       id: EVENT_ID,
       title: "Конгресс 2027",
     });
-    expect(page.data[0]!.label).toMatch(/^Конгресс 2027 · 23 апреля 2027/);
+    expect(page.data[0]!.label).toMatch(
+      /^Конгресс 2027 · 23 апреля 2027 г\., 17:00 МСК\+7$/,
+    );
   });
 
   it("047 EARS-3: a refused event read fails the selector", async () => {

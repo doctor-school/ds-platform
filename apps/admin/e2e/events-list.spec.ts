@@ -60,16 +60,16 @@ test.describe("007 EARS-14 — the admin event list sorts by date and filters", 
       expect(address(page)).toBe(narrowed);
       await expect(filters(page).getByRole("searchbox")).toHaveValue(RUN);
       await expect(
-        page.getByRole("columnheader", { name: "Дата и время (МСК)" }),
+        page.getByRole("columnheader", { name: "Дата и время" }),
       ).toHaveAttribute("aria-sort", "descending");
       await evidenceShot(page, "events-list-seeded");
     });
 
     await test.step("the date header toggles ascending and back to the default", async () => {
-      await sortHeader(page, "Дата и время (МСК)").click();
+      await sortHeader(page, "Дата и время").click();
       await expect(page).toHaveURL(/sort=startsAt&dir=asc/);
       await expectRows(page, ["af", "back", "dm", "migraine", "htn"]);
-      await sortHeader(page, "Дата и время (МСК)").click();
+      await sortHeader(page, "Дата и время").click();
       await expect.poll(() => address(page)).toBe(narrowed);
       await expectRows(page, ["htn", "migraine", "dm", "back", "af"]);
     });

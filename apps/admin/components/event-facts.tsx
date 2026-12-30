@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Alert, Link } from "@ds/design-system";
 import type { EventAdminDetail } from "@ds/schemas";
-import { formatMskDateTime } from "@/lib/msk";
+import { formatAdminEventTime } from "@/lib/event-time";
 
 /**
  * The event's data where its state allows no edit (007 EARS-25, #1720): the
@@ -24,8 +24,8 @@ export function EventFacts({ detail }: { detail: EventAdminDetail }) {
           {detail.title}
         </Fact>
         <Fact label={t("events.fields.school")}>{detail.school}</Fact>
-        <Fact label={t("events.fields.startsAtMsk")}>
-          {formatMskDateTime(detail.startsAt)}
+        <Fact label={t("events.columns.startsAt")}>
+          {formatAdminEventTime(detail)}
         </Fact>
         <Fact label={t("events.fields.durationMin")}>
           {String(detail.durationMin)}
@@ -34,6 +34,9 @@ export function EventFacts({ detail }: { detail: EventAdminDetail }) {
         <Fact label={t("events.fields.participationFormat")}>
           {t(`events.participationFormats.${detail.participationFormat}`)}
         </Fact>
+        {detail.participationFormat === "online" ? null : (
+          <Fact label={t("events.city.label")}>{detail.venueCity}</Fact>
+        )}
         <Fact label={t("events.fields.audience")}>
           {t(`events.audiences.${detail.audience}`)}
         </Fact>

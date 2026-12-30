@@ -4,7 +4,8 @@ import {
   type EventAdminDetail,
 } from "@ds/schemas";
 import type { EventFormFields, StreamConfigFields } from "@/lib/form-schemas";
-import { instantToMskInput } from "@/lib/msk";
+import { eventCityFields } from "@/lib/event-city";
+import { startFieldValue } from "@/lib/event-time";
 
 /**
  * The server aggregate → form fields projection for the event detail surface
@@ -27,7 +28,9 @@ export function eventFormFields(detail?: EventAdminDetail): EventFormFields {
   return {
     title: detail?.title ?? "",
     school: detail?.school ?? "",
-    startsAtMsk: detail ? instantToMskInput(detail.startsAt) : "",
+    // 007 EARS-26 — the hours on the wall of the hall in person, МСК otherwise.
+    startsAt: detail ? startFieldValue(detail) : "",
+    ...eventCityFields(detail),
     durationMin: detail?.durationMin ?? 60,
     description: detail?.description ?? "",
     venue: detail?.venue ?? "",

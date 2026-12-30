@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Link as DsLink } from "@ds/design-system";
 import type { EventAdminCancellation } from "@ds/schemas";
 import { cancellationReasonKey, stateLabelKey } from "@/lib/lifecycle";
-import { formatMskDateTime } from "@/lib/msk";
+import { formatAdminEventTime } from "@/lib/event-time";
 
 /**
  * 007 EARS-18 — the cancellation of a cancelled event, read-only on its admin
@@ -53,8 +53,8 @@ export function EventCancellationPanel({
           {replacement ? (
             <DsLink asChild variant="standalone" size="sm">
               <Link href={`/events/${replacement.id}`}>
-                {replacement.title} · {formatMskDateTime(replacement.startsAt)}{" "}
-                {t("events.mskSuffix")} · {t(stateLabelKey(replacement.state))}
+                {replacement.title} · {formatAdminEventTime(replacement)} ·{" "}
+                {t(stateLabelKey(replacement.state))}
               </Link>
             </DsLink>
           ) : (

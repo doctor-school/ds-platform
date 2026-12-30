@@ -10,7 +10,13 @@ import { eventCreateVars } from "./event-create-vars";
 const base: EventFormValues = {
   title: "Эфир",
   school: "Кардиошкола",
-  startsAtMsk: "2026-11-03T10:00",
+  startsAt: "2026-11-03T10:00",
+  city: {
+    cityTyped: false,
+    settlementId: "",
+    venueCity: "",
+    venueTimeZone: "",
+  },
   durationMin: 60,
   description: "Описание",
   specialties: ["cardiology"],
@@ -72,5 +78,24 @@ describe("eventCreateVars", () => {
   it("#4609: the event body never carries the free-text partner — an event's partners are links edited on its «Партнёры» tab", () => {
     const vars = eventCreateVars(base);
     expect("partnerRef" in vars).toBe(false);
+  });
+
+  it("007 EARS-26: an in-person event sends the hours of its city and the city", () => {
+    const vars = eventCreateVars({
+      ...base,
+      participationFormat: "offline",
+      city: {
+        cityTyped: true,
+        settlementId: "",
+        venueCity: "Дубай",
+        venueTimeZone: "Asia/Dubai",
+      },
+    });
+    expect(vars).toMatchObject({
+      startsAtLocal: "2026-11-03T10:00",
+      venueCity: "Дубай",
+      venueTimeZone: "Asia/Dubai",
+    });
+    expect(vars).not.toHaveProperty("startsAtMsk");
   });
 });

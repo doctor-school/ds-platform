@@ -35,6 +35,7 @@ import {
   type ProjectAdminDetail,
   RECORDING_KINDS,
 } from "@ds/schemas";
+import { EventCityField } from "@/components/event-city-field";
 import { EventSpecialtiesField } from "@/components/event-specialties-field";
 import { TokenSelect, TokenTextarea } from "@/components/fields";
 import { RecordingSourceFieldSet } from "@/components/recording-source-fields";
@@ -42,31 +43,37 @@ import {
   RelationshipEndpointPicker,
   relationshipEndpointPickerId,
 } from "@/components/relationship-endpoint-picker";
+import { cityIsOptional, type EventCityFields } from "@/lib/event-city";
 import {
   FORM_SYNC_RESET_OPTIONS,
   eventFormFields,
 } from "@/lib/event-form-fields";
 import {
   EventEditFormSchema,
+  EventEditWithoutCityFormSchema,
   EventFormSchema,
   type EventFormFields,
 } from "@/lib/form-schemas";
 import type { EventSpecialtyRefused } from "@/lib/event-specialty-refusal";
 import { showsRescheduleHint } from "@/lib/event-reschedule-hint";
+import type { EventTimeRefused } from "@/lib/event-time-refusal";
+import { moscowTimeOf, typingZone } from "@/lib/event-time";
 import { useRenderedVersion } from "@/lib/use-event-card";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 
 /**
- * The authored payload the form emits (007 EARS-1/2). The МСК wall-clock is the
- * raw `datetime-local` value (`YYYY-MM-DDTHH:mm`) the api folds into one canonical
- * instant; `specialties` is the parsed comma list of labels; `programPdf` is the optional
+ * The authored payload the form emits (007 EARS-1/2). The start is the raw
+ * `datetime-local` value (`YYYY-MM-DDTHH:mm`) the api folds into one canonical
+ * instant, read by the clock of the city in person and as МСК otherwise; `specialties` is the parsed comma list of labels; `programPdf` is the optional
  * file part (a create upload or an edit replacement).
  */
 export interface EventFormValues {
   title: string;
   school: string;
-  startsAtMsk: string;
+  startsAt: string;
+  /** 007 EARS-26 — the city as the form holds it. */
+  city: EventCityFields;
   durationMin: number;
   description: string;
   /** «Для кого» of an event for `experts`; empty for `doctors`. */
@@ -168,6 +175,7 @@ export function EventForm({
   submitting,
   loaded = 0,
   specialtyRefusal = null,
+  timeRefusal = null,
   onEdited,
   offerLegacy = false,
 }: {
@@ -192,6 +200,8 @@ export function EventForm({
   loaded?: number;
   /** The specialty choice the last save was refused for, marked at its field. */
   specialtyRefusal?: EventSpecialtyRefused | null;
+  /** The city, zone or start the last save was refused for. */
+  timeRefusal?: EventTimeRefused | null;
   /** Told whether the form holds an unsaved edit (007 EARS-25). */
   onEdited?: (edited: boolean) => void;
 }) {
@@ -203,7 +213,11 @@ export function EventForm({
     // BLOCKER: the edit form of an архивный эфир refused to save against a
     // recording it does not render).
     resolver: useLocalizedResolver(
-      (detail ? EventEditFormSchema : EventFormSchema) as unknown as z.ZodType<
+      (!detail
+        ? EventFormSchema
+        : cityIsOptional(detail)
+          ? EventEditWithoutCityFormSchema
+          : EventEditFormSchema) as unknown as z.ZodType<
         EventFormFields,
         EventFormFields
       >,
@@ -241,7 +255,26 @@ export function EventForm({
   const isCreateLegacy = !detail && legacyChecked;
   // 007 EARS-19 — a changed start on a published event is a reschedule, and
   // its registrants get a letter about the new date (EARS-20).
-  const rescheduleHint = showsRescheduleHint(detail, form.watch("startsAtMsk"));
+  const typedStart = {
+    startsAt: form.watch("startsAt"),
+    // An архивный эфир is authored in МСК whatever its format (014 EARS-24).
+    participationFormat: isCreateLegacy
+      ? ("" as const)
+      : form.watch("participationFormat"),
+    venueTimeZone: form.watch("venueTimeZone"),
+  };
+  const rescheduleHint = showsRescheduleHint(detail, typedStart);
+  const inPerson = typedStart.participationFormat === "offline";
+  const localStart = inPerson && typedStart.venueTimeZone !== "";
+  const moscowTime = moscowTimeOf(typedStart);
+  // 007 EARS-28 — another zone keeps the hours and moves the moment.
+  const hoursKept =
+    detail !== undefined &&
+    typingZone(typedStart) !==
+      typingZone({
+        participationFormat: detail.participationFormat,
+        venueTimeZone: detail.venueTimeZone ?? "",
+      });
 
   const audience = form.watch("audience");
   const losesSpecialties =
@@ -263,11 +296,25 @@ export function EventForm({
     });
   }, [specialtyRefusal, form, t]);
 
+  useEffect(() => {
+    if (!timeRefusal) return;
+    form.setError(timeRefusal.field, {
+      type: "server",
+      message: t(`events.city.refused.${timeRefusal.reason}`),
+    });
+  }, [timeRefusal, form, t]);
+
   function submit(fieldsValue: EventFormFields) {
     const values: EventFormValues = {
       title: fieldsValue.title,
       school: fieldsValue.school,
-      startsAtMsk: fieldsValue.startsAtMsk,
+      startsAt: fieldsValue.startsAt,
+      city: {
+        cityTyped: fieldsValue.cityTyped,
+        settlementId: fieldsValue.settlementId,
+        venueCity: fieldsValue.venueCity,
+        venueTimeZone: fieldsValue.venueTimeZone,
+      },
       durationMin: Number(fieldsValue.durationMin),
       description: fieldsValue.description,
       specialties: fieldsValue.specialtiesText
@@ -384,7 +431,11 @@ export function EventForm({
           )}
         />
 
-        <EventClassificationFields form={form} detail={detail} />
+        <EventClassificationFields
+          form={form}
+          detail={detail}
+          offerCity={!isCreateLegacy}
+        />
 
         {/* 007 EARS-12 (#2913) — a public-display option, beside the audience.
             Same design-system checkbox as «Это архивный эфир». Not offered while
@@ -450,21 +501,35 @@ export function EventForm({
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <FormField
             control={form.control}
-            name="startsAtMsk"
+            name="startsAt"
             render={({ field }) => (
               <FormItem>
-                <FormLabel htmlFor="startsAtMsk">
-                  {legacyVariant
-                    ? t("events.fields.heldAtMsk")
-                    : t("events.fields.startsAtMsk")}
+                <FormLabel htmlFor="startsAt">
+                  {localStart
+                    ? t("events.fields.startsAtLocal")
+                    : legacyVariant
+                      ? t("events.fields.heldAtMsk")
+                      : t("events.fields.startsAtMsk")}
                 </FormLabel>
                 <FormControl>
-                  <Input id="startsAtMsk" type="datetime-local" {...field} />
+                  <Input id="startsAt" type="datetime-local" {...field} />
                 </FormControl>
                 {/* One helper element per field (one description id): the
                     EARS-19 reschedule line joins the МСК helper. */}
                 <FormMessage>
-                  {t("events.fields.startsAtHint")}
+                  {localStart
+                    ? t("events.fields.startsAtLocalHint")
+                    : t("events.fields.startsAtHint")}
+                  {moscowTime && (
+                    <span className="block" data-testid="event-moscow-time">
+                      {t("events.fields.moscowTime", { time: moscowTime })}
+                    </span>
+                  )}
+                  {hoursKept && (
+                    <span className="block" data-testid="event-hours-kept">
+                      {t("events.fields.hoursKept")}
+                    </span>
+                  )}
                   {rescheduleHint && (
                     <span className="block">
                       {t("events.fields.rescheduleHint")}
@@ -708,9 +773,12 @@ export function EventForm({
 function EventClassificationFields({
   form,
   detail,
+  offerCity,
 }: {
   form: UseFormReturn<EventFormFields>;
   detail?: EventAdminDetail;
+  /** The body of a new архивный эфир has no city (014 EARS-24). */
+  offerCity: boolean;
 }) {
   const t = useTranslations();
   const { result: kindPage, query: kindQuery } =
@@ -729,6 +797,7 @@ function EventClassificationFields({
   );
 
   const kindId = form.watch("kindId");
+  const format = form.watch("participationFormat");
   const allowedFormats =
     kinds.find((kind) => kind.id === kindId)?.allowedFormats ?? [];
   const allowedKey = allowedFormats.join(",");
@@ -833,6 +902,10 @@ function EventClassificationFields({
           )}
         />
       </div>
+
+      {offerCity && (format === "offline" || format === "hybrid") ? (
+        <EventCityField form={form} detail={detail} />
+      ) : null}
 
       {detail ? null : (
         <FormField

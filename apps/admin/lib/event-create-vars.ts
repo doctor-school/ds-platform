@@ -1,5 +1,19 @@
 import type { EventFormValues } from "@/components/event-form";
+import { eventCityVars } from "@/lib/event-city";
 import type { CreateEventVars } from "@/providers/data-provider";
+
+/**
+ * The start in the one field of the format, and the city (007 EARS-26): the
+ * server reads the typed hours in the zone of the city, or in МСК.
+ */
+export function eventStartVars(values: EventFormValues) {
+  return {
+    ...(values.participationFormat === "offline"
+      ? { startsAtLocal: values.startsAt.slice(0, 16) }
+      : { startsAtMsk: values.startsAt }),
+    ...eventCityVars(values.city, values.participationFormat),
+  };
+}
 
 /**
  * The create form's values → multipart `POST /v1/admin/events` variables
@@ -13,7 +27,7 @@ export function eventCreateVars(values: EventFormValues): CreateEventVars {
   return {
     title: values.title,
     school: values.school,
-    startsAtMsk: values.startsAtMsk,
+    ...eventStartVars(values),
     durationMin: values.durationMin,
     description: values.description,
     specialties: values.specialties,

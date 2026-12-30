@@ -216,8 +216,18 @@ export function translateIssue(issue: ZodIssueLike, t: Translator): string {
     return issue.code === "too_big" ? t("durationMax") : t("duration");
   }
 
-  // МСК wall-clock — an empty or malformed datetime both surface here (regex).
-  if (has("startsAtMsk")) return t("dateTime");
+  // The start — an empty or malformed datetime (regex), or a time the clocks of
+  // the city skip (007 EARS-28).
+  if (has("startsAt")) {
+    return issue.params?.reason === "skipped"
+      ? t("startSkipped")
+      : t("dateTime");
+  }
+  // 007 EARS-26 — the city of an event and the zone of a typed one.
+  if (has("venueCity")) {
+    return issue.code === "too_big" ? t("maxLength") : t("venueCity");
+  }
+  if (has("venueTimeZone")) return t("venueTimeZone");
 
   // 012 EARS-24 (#1607): the event form carries no free-text speaker list any
   // more — speakers are `event_experts` links — so no `speakers.*` issue path

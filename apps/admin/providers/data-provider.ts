@@ -24,6 +24,7 @@ import type {
   EventAdminDetail,
   EventAdminListItem,
   EventLifecycleState,
+  EventParticipationFormat,
   EventExpertAdminList,
   ExpertAdminDetail,
   ExpertAdminListItem,
@@ -390,6 +391,8 @@ export interface RelationshipEndpointOption {
   status?: string;
   /** An event's start and lifecycle state. */
   startsAt?: string;
+  participationFormat?: EventParticipationFormat;
+  venueTimeZone?: string | null;
   state?: EventLifecycleState;
 }
 

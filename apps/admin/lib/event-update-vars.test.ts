@@ -17,7 +17,13 @@ import { eventUpdateVars } from "./event-update-vars";
 const base: EventFormValues = {
   title: "Эфир",
   school: "",
-  startsAtMsk: "2026-09-03T10:00",
+  startsAt: "2026-09-03T10:00",
+  city: {
+    cityTyped: false,
+    settlementId: "",
+    venueCity: "",
+    venueTimeZone: "",
+  },
   durationMin: 60,
   description: "",
   specialties: [],

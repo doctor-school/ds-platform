@@ -177,7 +177,7 @@ export async function seedListEvent(
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(seed.title);
   await page.locator("#school").fill(seed.school);
-  await page.locator("#startsAtMsk").fill(seed.startsAtMsk);
+  await page.locator("#startsAt").fill(seed.startsAtMsk);
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",

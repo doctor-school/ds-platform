@@ -165,7 +165,7 @@ async function fillShared(
 ): Promise<void> {
   await page.locator("#title").fill(title);
   await page.locator("#school").fill(school);
-  await page.locator("#startsAtMsk").fill("2024-03-14T18:00");
+  await page.locator("#startsAt").fill("2024-03-14T18:00");
   await page.locator("#durationMin").fill("75");
   // 012 EARS-24 (#1607): the create form no longer carries a speaker section —
   // speakers are authored as `event_experts` links on the saved эфир.

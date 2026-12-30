@@ -8,7 +8,7 @@ import type { CongressIntakeSettings, EventAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { CongressIntakeSettingsForm } from "@/components/congress-intake-settings-form";
-import { formatMskDateTime } from "@/lib/msk";
+import { formatAdminEventTime } from "@/lib/event-time";
 import {
   congressIntakeSettingsUrl,
   type TaxonomyHttpError,
@@ -51,7 +51,7 @@ export default function CongressIntakeSettingsPage() {
               {event
                 ? t("description", {
                     title: event.title,
-                    date: formatMskDateTime(event.startsAt),
+                    date: formatAdminEventTime(event),
                   })
                 : t("loadingDescription")}
             </p>

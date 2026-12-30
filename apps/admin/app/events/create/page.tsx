@@ -15,6 +15,10 @@ import {
   type EventSpecialtyRefused,
   eventSpecialtyRefusal,
 } from "@/lib/event-specialty-refusal";
+import {
+  type EventTimeRefused,
+  eventTimeRefusal,
+} from "@/lib/event-time-refusal";
 import { useAdminAccess } from "@/lib/use-admin-access";
 import {
   type CreateLegacyBroadcastVars,
@@ -47,6 +51,7 @@ export default function CreateEventPage() {
   const [error, setError] = useState<string | null>(null);
   const [specialtyRefusal, setSpecialtyRefusal] =
     useState<EventSpecialtyRefused | null>(null);
+  const [timeRefusal, setTimeRefusal] = useState<EventTimeRefused | null>(null);
   const [unlinked, setUnlinked] = useState<string | null>(null);
 
   return (
@@ -76,6 +81,7 @@ export default function CreateEventPage() {
         <EventForm
           submitLabel={t("common.save")}
           specialtyRefusal={specialtyRefusal}
+          timeRefusal={timeRefusal}
           offerLegacy={access?.full === true}
           submitting={mutation.isPending || linking.isPending}
           onSubmit={(values) => {
@@ -107,7 +113,7 @@ export default function CreateEventPage() {
               const legacyVars: CreateLegacyBroadcastVars = {
                 title: values.title,
                 school: values.school,
-                heldAtMsk: values.startsAtMsk,
+                heldAtMsk: values.startsAt,
                 durationMin: values.durationMin,
                 description: values.description,
                 specialties: values.specialties,
@@ -133,6 +139,7 @@ export default function CreateEventPage() {
                 onSuccess,
                 onError: (refused) => {
                   setSpecialtyRefusal(eventSpecialtyRefusal(refused));
+                  setTimeRefusal(eventTimeRefusal(refused));
                   setError(t("events.errors.createFailed"));
                 },
               },

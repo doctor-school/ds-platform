@@ -11,6 +11,7 @@ import {
   judgeAnswer,
   judgeScreen,
   type CollectedLinks,
+  type JudgeOptions,
   type Judgement,
   type LinkOrigins,
   type LinkTarget,
@@ -31,6 +32,11 @@ const SCREEN_TIMEOUT_MS = 10_000;
 
 export interface ReadPage extends CollectedLinks {
   readonly status: number;
+  /** Where the page settled, and what it shows there. */
+  readonly url: string;
+  readonly screen: Screen;
+  /** False when the time limit, not silence, ended the wait for its links. */
+  readonly quiet: boolean;
   /** The headers the browser itself opened the page with. */
   readonly headers: Readonly<Record<string, string>>;
 }
@@ -50,18 +56,19 @@ export async function settledLinks({
   readonly busy: () => boolean;
   readonly now: () => number;
   readonly wait: (ms: number) => Promise<void>;
-}): Promise<readonly string[]> {
+}): Promise<{ readonly links: readonly string[]; readonly quiet: boolean }> {
   const limit = now() + QUIET_LIMIT_MS;
   let links = await read();
   let since = now();
   while (now() < limit) {
-    if (links.length > 0 && now() - since >= QUIET_MS) break;
+    if (links.length > 0 && now() - since >= QUIET_MS)
+      return { links, quiet: true };
     await wait(LOOK_EVERY_MS);
     const next = await read();
     if (busy() || next.join("\n") !== links.join("\n")) since = now();
     links = next;
   }
-  return links;
+  return { links, quiet: false };
 }
 
 /**
@@ -87,20 +94,23 @@ export async function readLinks(
     const response = await page.goto(url, { waitUntil: "domcontentloaded" });
     if (!response) throw new Error(`no response for ${url}`);
     await waitForPlayerPageReady(page);
-    const hrefs = await settledLinks({
+    const { links, quiet } = await settledLinks({
       read: () =>
         page
           .locator("a[href], area[href]")
-          .evaluateAll((links) =>
-            links.map((link) => link.getAttribute("href") ?? ""),
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.getAttribute("href") ?? ""),
           ),
       busy: () => open.size > 0,
       now: Date.now,
       wait: (ms) => page.waitForTimeout(ms),
     });
     return {
-      ...collectTargets(hrefs, page.url(), origins),
+      ...collectTargets(links, page.url(), origins),
       status: response.status(),
+      url: page.url(),
+      screen: await page.evaluate(renderedScreen),
+      quiet,
       headers: navigationHeaders(await response.request().allHeaders()),
     };
   } finally {
@@ -127,8 +137,26 @@ function navigationHeaders(
   );
 }
 
+/**
+ * Why a page may not stand for its links, if it may not. The chrome shows links
+ * on an error screen and on the sign-in form too, so having some proves nothing.
+ */
+export function sourceFailure(
+  { status, url, screen, targets }: ReadPage,
+  declaredStatus: number,
+  options: JudgeOptions,
+): string | undefined {
+  if (status !== declaredStatus)
+    return `HTTP ${status} instead of ${declaredStatus}`;
+  if (targets.length === 0) return "it shows no internal link";
+  if (declaredStatus !== 200) return undefined; // a not-found screen by design
+  const judged = judgeScreen(screen, url, "the page itself", options);
+  return judged.verdict === "broken" ? judged.answer : undefined;
+}
+
 export interface Asker {
   readonly page: Page;
+  readonly origins: LinkOrigins;
   readonly headers: Readonly<Record<string, string>>;
   readonly signInFormAllowed: (target: LinkTarget) => boolean;
 }
@@ -136,14 +164,20 @@ export interface Asker {
 /** Asks one address: by HTTP, and in the browser only where HTTP cannot say. */
 export async function askTarget(
   target: LinkTarget,
-  { page, headers, signInFormAllowed }: Asker,
+  { page, origins, headers, signInFormAllowed }: Asker,
 ): Promise<Judgement> {
+  const options: JudgeOptions = {
+    signInFormAllowed: signInFormAllowed(target),
+    askedUrl: target.url,
+    origins,
+  };
   const request: APIRequestContext = page.context().request;
   let judgement: Judgement;
   try {
     const response = await request.get(target.url, {
       headers: { ...headers },
       timeout: ANSWER_TIMEOUT_MS,
+      maxRetries: 2, // a reset connection only, never an answer
     });
     const contentType = response.headers()["content-type"] ?? "";
     judgement = judgeAnswer(
@@ -153,14 +187,14 @@ export async function askTarget(
         finalUrl: response.url(),
         body: /^text\/html\b/i.test(contentType) ? await response.text() : "",
       },
-      { signInFormAllowed: signInFormAllowed(target) },
+      options,
     );
     await response.dispose();
   } catch (error) {
     return noAnswer(error);
   }
   return judgement.verdict === "open"
-    ? openTarget(target, page, judgement.why, signInFormAllowed(target))
+    ? openTarget(target, page, judgement.why, options)
     : judgement;
 }
 
@@ -168,13 +202,14 @@ const noAnswer = (error: unknown): Judgement => ({
   verdict: "broken",
   answer: `no answer (${(error as Error).message.split("\n")[0]})`,
   gone: false,
+  unanswered: true,
 });
 
 async function openTarget(
   target: LinkTarget,
   from: Page,
   why: string,
-  signInFormAllowed: boolean,
+  options: JudgeOptions,
 ): Promise<Judgement> {
   const page = await from.context().newPage();
   try {
@@ -189,7 +224,7 @@ async function openTarget(
       await page.waitForTimeout(100);
       screen = await page.evaluate(renderedScreen);
     }
-    return judgeScreen(screen, page.url(), why, { signInFormAllowed });
+    return judgeScreen(screen, page.url(), why, options);
   } catch (error) {
     return noAnswer(error);
   } finally {
@@ -252,18 +287,36 @@ export function renderedScreen(): Screen {
   };
 }
 
+/**
+ * Asks every address, several at a time, but not where one could get the answer
+ * of another. A storefront's silent sign-in check (003 EARS-63) keeps its state in
+ * one cookie, so the first address of each host goes alone and settles it; an
+ * address that landed on another page is asked once more, alone, for its own answer.
+ */
 export async function askAll(
   targets: readonly LinkTarget[],
   ask: (target: LinkTarget) => Promise<Judgement>,
 ): Promise<Map<string, Judgement>> {
   const answers = new Map<string, Judgement>();
-  const queue = [...targets];
+  const put = async (target: LinkTarget) =>
+    void answers.set(target.key, await ask(target));
+
+  const firsts = targets.filter(
+    (target, at) => targets.findIndex((t) => t.host === target.host) === at,
+  );
+  for (const target of firsts) await put(target);
+
+  const queue = targets.filter((target) => !firsts.includes(target));
   await Promise.all(
     Array.from({ length: PARALLEL_REQUESTS }, async () => {
-      for (let t = queue.shift(); t; t = queue.shift())
-        answers.set(t.key, await ask(t));
+      for (let t = queue.shift(); t; t = queue.shift()) await put(t);
     }),
   );
+
+  for (const target of targets) {
+    const answer = answers.get(target.key)!;
+    if (answer.verdict === "ok" && answer.landed) await put(target);
+  }
   return answers;
 }
 
@@ -276,12 +329,19 @@ export interface LinkReport {
   readonly returned: readonly string[];
 }
 
+/** The second reading of the page; `failure` when it proves nothing. */
+export interface SecondLook {
+  readonly targets: readonly LinkTarget[];
+  readonly failure?: string | undefined;
+}
+
 /**
  * Tells a broken link from one that vanished between reading and asking: the
  * other parts of the suite publish and take back events meanwhile. For every
  * address that is gone the page is read AGAIN, later than the failed answer. A
  * page that no longer shows the link was right both times. A page that still
  * shows it links to nothing: the address is asked once more, and that is red.
+ * A page that failed on the second look proves nothing, so the link stays red.
  * Any other failure (a server error, a lost session) is red at once.
  */
 export async function reportLinks(
@@ -291,7 +351,7 @@ export async function reportLinks(
     readAgain,
     askAgain,
   }: {
-    readonly readAgain: () => Promise<readonly LinkTarget[]>;
+    readonly readAgain: () => Promise<SecondLook>;
     readonly askAgain: (target: LinkTarget) => Promise<Judgement>;
   },
 ): Promise<LinkReport> {
@@ -301,7 +361,7 @@ export async function reportLinks(
   const line = (target: LinkTarget, judgement: Judgement) =>
     `${target.label} → ${judgement.verdict === "broken" ? judgement.answer : judgement.verdict}`;
 
-  let shownNow: Map<string, LinkTarget> | undefined;
+  let look: SecondLook | undefined;
   for (const target of targets) {
     const first = answers.get(target.key);
     if (!first) throw new Error(`${target.label} was never asked`);
@@ -310,8 +370,14 @@ export async function reportLinks(
       broken.push(line(target, first));
       continue;
     }
-    shownNow ??= new Map((await readAgain()).map((t) => [t.key, t]));
-    const shown = shownNow.get(target.key);
+    look ??= await readAgain();
+    if (look.failure !== undefined) {
+      broken.push(
+        `${line(target, first)} (the page could not be read again: ${look.failure})`,
+      );
+      continue;
+    }
+    const shown = look.targets.find(({ key }) => key === target.key);
     if (!shown) {
       vanished.push(line(target, first));
       continue;

@@ -16,14 +16,14 @@ export type LinkHostId = HostId | "login";
 export type LinkOrigins = Readonly<Record<LinkHostId, string>>;
 
 /**
- * The production origins a stored text names (an editor pastes the address from
+ * The production host names a stored text names (an editor pastes the address from
  * the browser). On a slot such a link is the same page of the slot: production
  * is never requested, and the link is not lost as «another site».
  */
-const PRODUCTION_ORIGINS: Readonly<Record<string, LinkHostId>> = Object.freeze({
-  "https://academy.doctor.school": "academy",
-  "https://doctor.school": "doctor",
-  "https://login.doctor.school": "login",
+const PRODUCTION_HOSTS: Readonly<Record<string, LinkHostId>> = Object.freeze({
+  "academy.doctor.school": "academy",
+  "doctor.school": "doctor",
+  "login.doctor.school": "login",
 });
 
 /**
@@ -73,6 +73,28 @@ function resolveHref(href: string, sourceUrl: string): URL | undefined {
   }
 }
 
+const hostsByOrigin = (origins: LinkOrigins): Map<string, LinkHostId> =>
+  new Map(
+    (Object.keys(origins) as LinkHostId[]).map((id) => [
+      new URL(origins[id]).origin,
+      id,
+    ]),
+  );
+
+/** An address without what does not belong to it: fragment and transaction. */
+function identityOf(
+  url: string,
+  host: LinkHostId,
+): { readonly key: string; readonly label: string } {
+  const identity = new URL(url);
+  identity.hash = "";
+  identity.searchParams.delete(AUTH_REQUEST_PARAM);
+  return {
+    key: identity.href,
+    label: `${host} ${identity.pathname}${identity.search}`,
+  };
+}
+
 /**
  * The internal links among `hrefs`, as the page at `sourceUrl` means them, one
  * per address. The fragment is no part of an address, and neither is the
@@ -83,12 +105,7 @@ export function collectTargets(
   sourceUrl: string,
   origins: LinkOrigins,
 ): CollectedLinks {
-  const hostOf = new Map(
-    (Object.keys(origins) as LinkHostId[]).map((id) => [
-      new URL(origins[id]).origin,
-      id,
-    ]),
-  );
+  const hostOf = hostsByOrigin(origins);
   const targets = new Map<string, LinkTarget>();
   const excluded = new Map<string, { label: string; reason: string }>();
 
@@ -96,15 +113,15 @@ export function collectTargets(
     const resolved = resolveHref(href, sourceUrl);
     if (!resolved) continue;
     const host =
-      hostOf.get(resolved.origin) ?? PRODUCTION_ORIGINS[resolved.origin];
+      hostOf.get(resolved.origin) ??
+      (/^https?:$/.test(resolved.protocol)
+        ? PRODUCTION_HOSTS[resolved.hostname.replace(/^www\./, "")]
+        : undefined);
     if (host === undefined) continue; // another site, `mailto:`, `tel:`
 
     const path = `${resolved.pathname}${resolved.search}`;
     const url = `${new URL(origins[host]).origin}${path}`;
-    const identity = new URL(url);
-    identity.searchParams.delete(AUTH_REQUEST_PARAM);
-    const key = identity.href;
-    const label = `${host} ${identity.pathname}${identity.search}`;
+    const { key, label } = identityOf(url, host);
 
     const rule = EXCLUDED_ADDRESSES.find(({ pattern }) =>
       pattern.test(resolved.pathname),
@@ -127,14 +144,17 @@ export interface Answer {
  * `ok` — the link lands on a page or a file. `broken` — it does not; `gone` when
  * the address is not there, which is the only failure a link that vanished
  * between reading and asking can produce. `open` — the answer alone cannot say:
- * only a browser that renders it can.
+ * only a browser that renders it can. `landed` names the page a good link was
+ * redirected to: lawful, but the run prints it. `unanswered` is a request that
+ * brought nothing back, so it says nothing to the next page with this link.
  */
 export type Judgement =
-  | { readonly verdict: "ok" }
+  | { readonly verdict: "ok"; readonly landed?: string }
   | {
       readonly verdict: "broken";
       readonly answer: string;
       readonly gone: boolean;
+      readonly unanswered?: boolean;
     }
   | { readonly verdict: "open"; readonly why: string };
 
@@ -200,6 +220,26 @@ function headingsOf(body: string): string[] {
 
 export interface JudgeOptions {
   readonly signInFormAllowed: boolean;
+  readonly askedUrl: string;
+  readonly origins: LinkOrigins;
+}
+
+/**
+ * A good answer, of the asked address or of another one. The sign-in host's form
+ * is no «other page»: it is where a guest's gated link ends.
+ */
+function landedAt(
+  finalUrl: string,
+  { askedUrl, origins }: JudgeOptions,
+): Judgement {
+  const host = hostsByOrigin(origins).get(new URL(finalUrl).origin);
+  if (host === undefined)
+    return broken(`it ends outside our hosts, on ${new URL(finalUrl).origin}`);
+  if (isSignInHostForm(finalUrl)) return { verdict: "ok" };
+  const { key, label } = identityOf(finalUrl, host);
+  return key === identityOf(askedUrl, host).key
+    ? { verdict: "ok" }
+    : { verdict: "ok", landed: label };
 }
 
 /**
@@ -209,11 +249,11 @@ export interface JudgeOptions {
  */
 export function judgeAnswer(
   { status, contentType, finalUrl, body }: Answer,
-  { signInFormAllowed }: JudgeOptions,
+  options: JudgeOptions,
 ): Judgement {
   if (status < 200 || status >= 300)
     return broken(`HTTP ${status}`, status === 404 || status === 410);
-  if (!/^text\/html\b/i.test(contentType)) return { verdict: "ok" };
+  if (!/^text\/html\b/i.test(contentType)) return landedAt(finalUrl, options);
 
   const digests = thrownDigests(body);
   const headings = headingsOf(body);
@@ -222,13 +262,13 @@ export function judgeAnswer(
     headings.some(isNotFoundTitle)
   )
     return broken(`HTTP ${status} with the not-found screen`, true);
-  if (!signInFormAllowed && isSignInForm(finalUrl, headings))
+  if (!options.signInFormAllowed && isSignInForm(finalUrl, headings))
     return broken(`HTTP ${status}, ${LOST_SESSION}`);
   if (digests.length > 0)
     return { verdict: "open", why: "a part of the page threw on the server" };
   if (headings.length === 0)
     return { verdict: "open", why: "the markup carries no h1 text" };
-  return { verdict: "ok" };
+  return landedAt(finalUrl, options);
 }
 
 /** What a hydrated page shows, read by `renderedScreen` in the browser. */
@@ -249,16 +289,16 @@ export function judgeScreen(
   { caught, heading, failed, text }: Screen,
   url: string,
   why: string,
-  { signInFormAllowed }: JudgeOptions,
+  options: JudgeOptions,
 ): Judgement {
   const shows = (what: string, gone = false) =>
     broken(`HTTP 200 with ${what} in the browser (${why})`, gone);
   if (caught === "not-found" || isNotFoundTitle(heading))
     return shows("the not-found screen", true);
   if (caught === "error") return shows("an error screen");
-  if (!signInFormAllowed && isSignInForm(url, [heading]))
+  if (!options.signInFormAllowed && isSignInForm(url, [heading]))
     return broken(`HTTP 200, ${LOST_SESSION}`);
   if (heading === "" && failed) return shows("a failed read");
   if (!text) return shows("an empty page");
-  return { verdict: "ok" };
+  return landedAt(url, options);
 }

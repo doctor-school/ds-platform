@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { test, type Page } from "@playwright/test";
 
 import {
   HOSTS,
@@ -13,6 +13,7 @@ import {
   askTarget,
   readLinks,
   reportLinks,
+  sourceFailure,
   type Asker,
 } from "../lib/link-check.js";
 import { linkSources, type LinkSource } from "../lib/link-sources.js";
@@ -45,7 +46,7 @@ import type { Visitor } from "../navigation-model.js";
 const VISITORS: readonly Visitor[] = ["guest", "doctor"];
 
 /** The answers this worker already has, per host and visitor. */
-const answered = new Map<string, Map<string, Promise<Judgement>>>();
+const answered = new Map<string, Map<string, Judgement>>();
 
 function originsOfRun(): LinkOrigins {
   return {
@@ -62,44 +63,51 @@ async function walkLinks(
   source: LinkSource,
 ): Promise<void> {
   const origins = originsOfRun();
-  const read = () =>
-    readLinks(page, `${baseUrlFor(host)}${source.address}`, origins);
+  const url = `${baseUrlFor(host)}${source.address}`;
+  // The doctor is signed in on this storefront only, and may open its door.
+  const signInFormAllowed = (target: Pick<LinkTarget, "host" | "url">) =>
+    visitor === "guest" ||
+    target.host !== host.id ||
+    new URL(target.url).pathname === host.loginPath;
+  const read = async () => {
+    const seen = await readLinks(page, url, origins);
+    const failure = sourceFailure(seen, source.status, {
+      signInFormAllowed: signInFormAllowed({ host: host.id, url }),
+      askedUrl: url,
+      origins,
+    });
+    return { ...seen, failure };
+  };
 
   const shown = await read();
-  expect(shown.status, `status of ${source.address}`).toBe(source.status);
-  expect(
-    shown.targets.length,
-    `internal links on ${source.address}: a page with none was not read`,
-  ).toBeGreaterThan(0);
+  if (shown.failure !== undefined)
+    throw new Error(
+      `${host.id} ${source.address}, opened as a ${visitor}, is no page to read links from: ${shown.failure}`,
+    );
 
   const asker: Asker = {
     page,
+    origins,
     headers: shown.headers,
-    // The doctor is signed in on this storefront only, and may open its door.
-    signInFormAllowed: (target) =>
-      visitor === "guest" ||
-      target.host !== host.id ||
-      new URL(target.url).pathname === host.loginPath,
+    signInFormAllowed,
   };
   const group = `${host.id} ${visitor}`;
-  const known = answered.get(group) ?? new Map<string, Promise<Judgement>>();
+  const known = answered.get(group) ?? new Map<string, Judgement>();
   answered.set(group, known);
-  let asked = 0;
-  const ask = (target: LinkTarget) => {
-    const answer = askTarget(target, asker);
-    known.set(target.key, answer);
-    asked += 1;
+  const ask = async (target: LinkTarget) => {
+    const answer = await askTarget(target, asker);
+    if (answer.verdict === "broken" && answer.unanswered)
+      known.delete(target.key);
+    else known.set(target.key, answer);
     return answer;
   };
 
-  const answers = await askAll(
-    shown.targets,
-    (target) => known.get(target.key) ?? ask(target),
-  );
+  const fresh = shown.targets.filter(({ key }) => !known.has(key));
+  const answers = new Map([...known, ...(await askAll(fresh, ask))]);
   const { broken, vanished, returned } = await reportLinks(
     answers,
     shown.targets,
-    { readAgain: async () => (await read()).targets, askAgain: ask },
+    { readAgain: read, askAgain: ask },
   );
 
   const note = (type: string, lines: readonly string[]) => {
@@ -109,11 +117,22 @@ async function walkLinks(
     }
   };
   note("links", [
-    `${shown.targets.length} shown, ${asked} asked here, ${shown.excluded.length} not requested`,
+    `${shown.targets.length} shown, ${fresh.length} asked here, ${shown.excluded.length} not requested`,
   ]);
   note(
     "not requested",
     shown.excluded.map(({ label, reason }) => `${label} (${reason})`),
+  );
+  if (!shown.quiet)
+    note("not quiet", ["its links were read before the page fell silent"]);
+  note(
+    "landed on another page",
+    fresh.flatMap(({ key, label }) => {
+      const answer = answers.get(key);
+      return answer?.verdict === "ok" && answer.landed
+        ? [`${label} → ${answer.landed}`]
+        : [];
+    }),
   );
   note("vanished while asked", vanished);
   note("came back when asked again", returned);

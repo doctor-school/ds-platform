@@ -48,7 +48,7 @@ export async function routesFor(host: HostConfig): Promise<HostRoutes> {
         kind: "unavailable",
         reason:
           `${url} answered ${response.status}. The image serves no route manifest, ` +
-          `so the route walk cannot know what this slot mounts — rebuild the slot ` +
+          `so no walk can know what this slot mounts — rebuild the slot ` +
           `from a branch whose Dockerfile exports ${MANIFEST_PATH}.`,
       };
     }

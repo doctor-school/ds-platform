@@ -521,6 +521,9 @@ and asks every internal address: both storefronts and the sign-in host.
   addresses that are never requested — those that change state — each with its
   reason, and the run prints every link it left out. A broken link is repaired,
   never added there.
+- **The page itself is judged first**, on every reading: its declared status, no
+  not-found or error screen, no sign-in form in place of a doctor's page. The chrome
+  shows links on all of those, so having links proves nothing.
 - **What an answer proves**: a status outside 2xx is broken; a file passes when it
   answers; a page is judged by its body too, because a route with a `loading.tsx`
   answers 200 before its not-found or error screen. The browser opens an address
@@ -531,7 +534,12 @@ and asks every internal address: both storefronts and the sign-in host.
 - **A link that vanished meanwhile** (`reportLinks` in `lib/link-check.ts`): only an
   address that is gone gets a second look. The page is read again: no longer shows
   the link — printed, not red; still shows it — the address is asked again, and a
-  second failure is red. A server error or a lost session is red at once.
+  second failure is red. A page that itself failed on that reading leaves the link
+  red. A server error or a lost session is red at once.
+- **Whose answer it is**: the first address of each host is asked alone, because the
+  storefront's silent sign-in check (003 EARS-63) keeps its state in one cookie. An
+  address that landed on another page is asked once more, alone; a redirect that
+  stays is printed, and one that ends outside our hosts is red.
 - **What it does not see**: one failed section of a page whose heading stands, a
   screen that fails only in the browser after a good answer, a button that navigates
   by script, whether a fragment exists.

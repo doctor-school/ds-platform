@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { reportLinks, settledLinks } from "./link-check.js";
-import type { Judgement, LinkTarget } from "./page-links.js";
+import {
+  askAll,
+  reportLinks,
+  settledLinks,
+  sourceFailure,
+} from "./link-check.js";
+import type {
+  Judgement,
+  LinkOrigins,
+  LinkTarget,
+  Screen,
+} from "./page-links.js";
 
 const target = (path: string): LinkTarget => ({
   key: `https://a.test${path}`,
@@ -22,10 +32,14 @@ const report = (
   {
     shownAgain = true,
     second = first,
-  }: { shownAgain?: boolean; second?: Judgement } = {},
+    failure,
+  }: { shownAgain?: boolean; second?: Judgement; failure?: string } = {},
 ) => {
   const link = target("/webinars/x");
-  const readAgain = vi.fn(async () => (shownAgain ? [link] : []));
+  const readAgain = vi.fn(async () => ({
+    targets: shownAgain ? [link] : [],
+    ...(failure ? { failure } : {}),
+  }));
   const askAgain = vi.fn(async () => second);
   return {
     readAgain,
@@ -74,10 +88,23 @@ describe("reportLinks", () => {
     expect(readAgain).not.toHaveBeenCalled();
   });
 
+  it("is red when the page itself failed on the second look: that proves nothing", async () => {
+    const { result } = report(GONE, {
+      shownAgain: false,
+      failure: "HTTP 500",
+    });
+    expect(await result).toEqual({
+      ...NONE,
+      broken: [
+        "academy /webinars/x → HTTP 404 (the page could not be read again: HTTP 500)",
+      ],
+    });
+  });
+
   it("refuses a link that nobody asked", async () => {
     await expect(
       reportLinks(new Map(), [target("/x")], {
-        readAgain: async () => [],
+        readAgain: async () => ({ targets: [] }),
         askAgain: async () => OK,
       }),
     ).rejects.toThrow("academy /x was never asked");
@@ -94,7 +121,7 @@ describe("settledLinks", () => {
       busy: () => look < busyLooks,
       now: () => now,
       wait: async (ms) => void (now += ms),
-    }).then((links) => ({ links, now }));
+    }).then((settled) => ({ ...settled, now }));
   };
 
   it("waits for the first link of a page the client draws after hydration", async () => {
@@ -114,8 +141,103 @@ describe("settledLinks", () => {
   });
 
   it("reads a page that is never silent once its time is up", async () => {
-    const { links, now } = await watch([["/"]], Infinity);
+    const { links, now, quiet } = await watch([["/"]], Infinity);
+    expect(quiet).toBe(false);
     expect(links).toEqual(["/"]);
     expect(now).toBeLessThan(6_000);
+  });
+});
+
+describe("askAll", () => {
+  const on = (host: LinkTarget["host"], path: string): LinkTarget => ({
+    ...target(path),
+    key: `${host}${path}`,
+    host,
+  });
+
+  it("asks the first address of each host alone: it settles the silent sign-in check", async () => {
+    const open = new Set<string>();
+    const alone: string[] = [];
+    const targets = ["/a", "/b", "/c"].flatMap((p) => [
+      on("academy", p),
+      on("doctor", p),
+    ]);
+    const answers = await askAll(targets, async (t) => {
+      if (open.size === 0) alone.push(t.key);
+      else expect([...open]).not.toContain("doctor/a");
+      open.add(t.key);
+      await new Promise((r) => setTimeout(r, 5));
+      open.delete(t.key);
+      return OK;
+    });
+    expect(alone.slice(0, 2)).toEqual(["academy/a", "doctor/a"]);
+    expect(answers.size).toBe(6);
+  });
+
+  it("asks an address that landed elsewhere once more, alone, and believes that answer", async () => {
+    const asked: string[] = [];
+    const targets = [on("academy", "/a"), on("doctor", "/dead")];
+    const answers = await askAll(targets, async (t) => {
+      const again = asked.includes(t.key);
+      asked.push(t.key);
+      if (t.key !== "doctor/dead") return OK;
+      return again ? GONE : { verdict: "ok", landed: "doctor /" };
+    });
+    expect(answers.get("doctor/dead")).toEqual(GONE);
+    expect(asked).toEqual(["academy/a", "doctor/dead", "doctor/dead"]);
+  });
+});
+
+describe("sourceFailure", () => {
+  const origins: LinkOrigins = {
+    academy: "https://a.test",
+    doctor: "https://d.test",
+    login: "https://l.test",
+  };
+  const read = (
+    screen: Partial<Screen> = {},
+    over: { status?: number; url?: string; targets?: LinkTarget[] } = {},
+    { declared = 200, signInFormAllowed = false } = {},
+  ) =>
+    sourceFailure(
+      {
+        status: 200,
+        url: "https://a.test/page",
+        targets: [target("/")],
+        excluded: [],
+        headers: {},
+        quiet: true,
+        screen: {
+          caught: null,
+          heading: "Страница",
+          failed: false,
+          text: true,
+          ...screen,
+        },
+        ...over,
+      },
+      declared,
+      { signInFormAllowed, askedUrl: "https://a.test/page", origins },
+    );
+  const FORM = "https://l.test/login?authRequest=V2_1";
+
+  it("accepts a page that shows itself, and a not-found page the route declares", () => {
+    expect(read()).toBeUndefined();
+    expect(
+      read({ caught: "not-found" }, { status: 404 }, { declared: 404 }),
+    ).toBeUndefined();
+  });
+
+  it("refuses a wrong status, no links, and a 200 whose chrome frames a failure", () => {
+    expect(read({}, { status: 500 })).toBe("HTTP 500 instead of 200");
+    expect(read({}, { targets: [] })).toBeDefined();
+    expect(read({ caught: "not-found" })).toContain("not-found screen");
+    expect(read({ caught: "error" })).toContain("error screen");
+  });
+
+  it("refuses the sign-in form in place of a doctor's page, not of a guest's", () => {
+    const form = [{ heading: "Вход" }, { url: FORM }] as const;
+    expect(read(...form)).toContain("sign-in form");
+    expect(read(...form, { signInFormAllowed: true })).toBeUndefined();
   });
 });

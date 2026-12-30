@@ -56,6 +56,12 @@ describe("collectTargets", () => {
     ]);
   });
 
+  it("knows a production address of ours without https and with www", () => {
+    expect(
+      urls("http://doctor.school/events", "https://www.doctor.school/feed"),
+    ).toEqual([`${ORIGINS.doctor}/events`, `${ORIGINS.doctor}/feed`]);
+  });
+
   it("leaves out other sites, mail, phone and scripts", () => {
     const { targets, excluded } = collect(
       "https://yandex.ru/legal",
@@ -119,8 +125,13 @@ const answer = (over: Partial<Answer> = {}): Answer => ({
   body: page('<main><h1 class="x"><span>Проекты</span></h1></main>'),
   ...over,
 });
+const ASKED = `${ORIGINS.academy}/projects`;
 const judge = (over: Partial<Answer> = {}, signInFormAllowed = true) =>
-  judgeAnswer(answer(over), { signInFormAllowed });
+  judgeAnswer(answer(over), {
+    signInFormAllowed,
+    askedUrl: ASKED,
+    origins: ORIGINS,
+  });
 
 describe("judgeScreen", () => {
   const FORM = `${ORIGINS.login}/login?authRequest=V2_1`;
@@ -130,7 +141,7 @@ describe("judgeScreen", () => {
       { caught: null, heading: "", failed: false, text: true, ...over },
       url,
       "why",
-      { signInFormAllowed },
+      { signInFormAllowed, askedUrl: PAGE, origins: ORIGINS },
     );
 
   it("passes a page that shows content, a room without an h1 included", () => {
@@ -262,5 +273,26 @@ describe("judgeAnswer", () => {
     expect(isGone(judge({ status: 410 }))).toBe(true);
     expect(isGone(judge({ status: 500 }))).toBe(false);
     expect(isGone(judge())).toBe(false);
+  });
+
+  it("names the page a link landed on when it is not the asked one", () => {
+    expect(judge()).toEqual({ verdict: "ok" });
+    expect(judge({ finalUrl: `${ASKED}#top` })).toEqual({ verdict: "ok" });
+    expect(judge({ finalUrl: `${ORIGINS.academy}/` })).toEqual({
+      verdict: "ok",
+      landed: "academy /",
+    });
+    expect(judge({ finalUrl: `${ORIGINS.doctor}/projects` })).toEqual({
+      verdict: "ok",
+      landed: "doctor /projects",
+    });
+  });
+
+  it("refuses a link of ours that ends outside our hosts", () => {
+    expect(judge({ finalUrl: "https://elsewhere.test/x" })).toMatchObject({
+      verdict: "broken",
+      answer: expect.stringContaining("https://elsewhere.test"),
+      gone: false,
+    });
   });
 });

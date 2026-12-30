@@ -3387,7 +3387,7 @@
                           "posterUrl": {
                             "anyOf": [
                               {
-                                "maxLength": 500,
+                                "maxLength": 2048,
                                 "minLength": 1,
                                 "type": "string"
                               },
@@ -4199,7 +4199,7 @@
               "posterUrl": {
                 "anyOf": [
                   {
-                    "maxLength": 500,
+                    "maxLength": 2048,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -5120,7 +5120,7 @@
                     "posterUrl": {
                       "anyOf": [
                         {
-                          "maxLength": 500,
+                          "maxLength": 2048,
                           "minLength": 1,
                           "type": "string"
                         },
@@ -7203,7 +7203,7 @@
                                     "posterUrl": {
                                       "anyOf": [
                                         {
-                                          "maxLength": 500,
+                                          "maxLength": 2048,
                                           "minLength": 1,
                                           "type": "string"
                                         },
@@ -9574,7 +9574,7 @@
                         "posterUrl": {
                           "anyOf": [
                             {
-                              "maxLength": 500,
+                              "maxLength": 2048,
                               "minLength": 1,
                               "type": "string"
                             },
@@ -15694,7 +15694,7 @@
                         "posterUrl": {
                           "anyOf": [
                             {
-                              "maxLength": 500,
+                              "maxLength": 2048,
                               "minLength": 1,
                               "type": "string"
                             },

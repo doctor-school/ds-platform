@@ -53,7 +53,8 @@ kind)` slot and leaves the row addressable forever; `restore` is its inverse
    or lifecycle state — event visibility is 012's caller-side default-deny, so the
    caller decides which ids it may ask about; (b) `posterUrl` is the signed
    URL of the linked poster file (`../files/README.md`) or, without one, the
-   reference the editor typed.
+   reference the editor typed. A signed URL is longer than a typed reference, so
+   the read contracts take 2,048 characters and `posterRef` in a write takes 500.
 6. **Explicit `@Inject` on every ctor dep.** The `endpoint-authz` gate boots this
    graph under `tsx`, which emits no `design:paramtypes` — a type-inferred
    injection resolves to `undefined` there. Same rule as `src/taxonomy`.

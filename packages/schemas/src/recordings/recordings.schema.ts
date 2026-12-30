@@ -13,6 +13,7 @@ import { EventParticipationFormatSchema } from "../events/participation.schema.j
 import {
   ADMIN_LIST_PAGE_SIZE_DEFAULT,
   ADMIN_LIST_PAGE_SIZE_MAX,
+  MediaActionSchema,
   TaxonomyErrorCodeSchema,
 } from "../taxonomy/taxonomy.schema.js";
 
@@ -62,6 +63,14 @@ export const RECORDING_DURATION_SEC_MAX = 24 * 60 * 60;
 
 /** Optional poster reference; an empty string is not a synonym for «none». */
 export const PosterRefSchema = z.string().trim().min(1).max(POSTER_REF_MAX);
+
+/**
+ * The poster address a read answers with: a signed URL of the linked file or the
+ * typed `posterRef`. A signed URL carries its signature in the query, so it needs
+ * more room than what an editor types.
+ */
+export const POSTER_URL_MAX = 2048;
+export const PosterUrlSchema = z.string().trim().min(1).max(POSTER_URL_MAX);
 export const DurationSecSchema = z.coerce
   .number()
   .int()
@@ -175,12 +184,17 @@ export type LegacyBroadcastCreateBody = z.infer<
  * explicit `null` clears the nullable ones. `kind` is absent on purpose — moving
  * a row between kind slots is not an edit, it is a retire plus a fresh attach,
  * and letting a PATCH do it would slip past the occupied-slot refusal.
+ *
+ * `posterAction: "clear"` removes the LINKED poster file (EARS-20) and leaves
+ * `posterRef` as this request writes it. Without it only a changed `posterRef`
+ * unlinks the file.
  */
 export const UpdateRecordingRequestSchema = z
   .object({
     provider: TypedStreamProviderSchema.optional(),
     embedRef: EmbedRefSchema.optional(),
     posterRef: PosterRefSchema.nullish(),
+    posterAction: MediaActionSchema.optional(),
     durationSec: DurationSecSchema.nullish(),
   })
   .strict()
@@ -241,10 +255,10 @@ export const RecordingProjectionSchema = z.object({
    * signed URL of the linked poster file (`event_recordings.poster_file_id`) or,
    * without a linked file, `event_recordings.poster_ref` exactly as the editor
    * typed it. A signed URL expires, so a consumer never stores it. The typed value
-   * is checked for length only, not that it is a URL. `PosterRefSchema` rules out
+   * is checked for length only, not that it is a URL. `PosterUrlSchema` rules out
    * an empty string.
    */
-  posterUrl: PosterRefSchema.nullable(),
+  posterUrl: PosterUrlSchema.nullable(),
   /**
    * `events.recording_expected_by` — the DAY the plaque promises, as `YYYY-MM-DD`.
    * Carried only while `preparing`: once something is published the promise has
@@ -281,7 +295,8 @@ export const PlayableRecordingSchema = z.object({
   kind: RecordingKindSchema,
   provider: StreamProviderSchema,
   embedRef: z.string(),
-  posterRef: PosterRefSchema.nullable(),
+  /** The same address as `RecordingProjection.posterUrl`, so the same limit. */
+  posterRef: PosterUrlSchema.nullable(),
   durationSec: z.number().int().nullable(),
 });
 export type PlayableRecording = z.infer<typeof PlayableRecordingSchema>;
@@ -315,6 +330,8 @@ export const RecordingAdminDetailSchema = z.object({
   provider: StreamProviderSchema,
   embedRef: z.string(),
   posterRef: z.string().nullable(),
+  /** The signed URL of the linked poster file, which wins over `posterRef`; `null` without one. */
+  posterFileUrl: PosterUrlSchema.nullable(),
   durationSec: z.number().int().nullable(),
   status: RecordingStatusSchema,
   firstPublishedAt: z.iso.datetime({ offset: true }).nullable(),

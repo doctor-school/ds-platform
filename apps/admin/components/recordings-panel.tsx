@@ -50,8 +50,6 @@ import {
   type RecordingCommand,
   type RecordingKind,
   type RecordingStatus,
-  TYPED_STREAM_PROVIDERS,
-  type UpdateRecordingRequest,
 } from "@ds/schemas";
 import {
   ADMIN_DATA_LIST_INITIAL_QUERY,
@@ -68,6 +66,11 @@ import {
 } from "@/lib/form-schemas";
 import { FORM_SYNC_RESET_OPTIONS } from "@/lib/event-form-fields";
 import { formatMskDateTime } from "@/lib/msk";
+import {
+  recordingOptionalValues,
+  recordingSourceFields,
+  recordingUpdate,
+} from "@/lib/recording-source";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import {
   useEventSave,
@@ -473,7 +476,11 @@ function KindSlot({
               </span>
             </Fact>
             <Fact label={t("recordings.fields.posterRef")}>
-              {row.posterRef ?? t("common.notSet")}
+              {row.posterFileUrl ? (
+                <LinkedPoster url={row.posterFileUrl} />
+              ) : (
+                (row.posterRef ?? t("common.notSet"))
+              )}
             </Fact>
             <Fact label={t("recordings.fields.durationSec")}>
               {row.durationSec === null
@@ -556,6 +563,19 @@ function Fact({
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-sm text-foreground">{children}</dd>
     </div>
+  );
+}
+
+/** The picture of a linked poster file (014 EARS-20). */
+function LinkedPoster({ url }: { url: string }) {
+  const t = useTranslations();
+  return (
+    // A plain <img>, not next/image: the address is a short-lived signed URL.
+    <img
+      src={url}
+      alt={t("recordings.poster.alt")}
+      className="aspect-video w-40 border-2 border-hairline object-cover"
+    />
   );
 }
 
@@ -673,38 +693,17 @@ function SourceDialog({
       >,
       "recordings.validation",
     ),
-    defaultValues: {
-      // A recording is never written with `kinescope` (024 EARS-44), so a
-      // stored provider is always one the form offers.
-      provider:
-        TYPED_STREAM_PROVIDERS.find((p) => p === row?.provider) ??
-        TYPED_STREAM_PROVIDERS[0]!,
-      embedRef: row?.embedRef ?? "",
-      posterRef: row?.posterRef ?? "",
-      durationSecText:
-        row?.durationSec === undefined || row?.durationSec === null
-          ? ""
-          : String(row.durationSec),
-    },
+    defaultValues: recordingSourceFields(row),
   });
+  const [removePoster, setRemovePoster] = useState(false);
 
   function submit(values: RecordingSourceFields) {
-    const posterRef = values.posterRef.trim();
-    const durationText = values.durationSecText.trim();
-    const durationSec = durationText.length === 0 ? null : Number(durationText);
-
     if (row) {
-      const body: UpdateRecordingRequest = {
-        provider: values.provider,
-        embedRef: values.embedRef.trim(),
-        posterRef: posterRef.length === 0 ? null : posterRef,
-        durationSec,
-      };
       mutate(
         {
           url: recordingsUrl.row(eventId, row.id),
           method: "patch",
-          values: body,
+          values: recordingUpdate(values, removePoster),
           meta: { version: row.version },
         },
         {
@@ -721,11 +720,12 @@ function SourceDialog({
       return;
     }
 
+    const { posterRef, durationSec } = recordingOptionalValues(values);
     const body: AttachRecordingRequest = {
       kind,
       provider: values.provider,
       embedRef: values.embedRef.trim(),
-      ...(posterRef.length === 0 ? {} : { posterRef }),
+      ...(posterRef === null ? {} : { posterRef }),
       ...(durationSec === null ? {} : { durationSec }),
     };
     mutate(
@@ -752,7 +752,14 @@ function SourceDialog({
   const testId = row ? `recording-edit-${kind}` : `recording-attach-${kind}`;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        // A removal asked for and then cancelled must not ride a later save.
+        if (next) setRemovePoster(false);
+        setOpen(next);
+      }}
+    >
       <DialogTrigger asChild>
         <Button
           variant={row ? "outline" : "default"}
@@ -795,7 +802,42 @@ function SourceDialog({
               fields="full"
               provider={form.watch("provider")}
               idPrefix={testId}
+              posterRefHint={
+                row?.posterFileUrl && !removePoster
+                  ? t("recordings.fields.posterRefHintLinked")
+                  : undefined
+              }
             />
+            {row?.posterFileUrl ? (
+              <div
+                className="flex flex-col gap-2.5"
+                data-testid={`${testId}-poster-file`}
+              >
+                <p className="text-sm font-semibold text-foreground">
+                  {t("recordings.poster.title")}
+                </p>
+                {removePoster ? (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {t("recordings.poster.removePending")}
+                  </p>
+                ) : (
+                  <LinkedPoster url={row.posterFileUrl} />
+                )}
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid={`${testId}-poster-remove`}
+                    onClick={() => setRemovePoster(!removePoster)}
+                  >
+                    {removePoster
+                      ? t("recordings.poster.keep")
+                      : t("recordings.poster.remove")}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             <div className="flex justify-end gap-2">
               <Button
                 type="button"

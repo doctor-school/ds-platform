@@ -60,6 +60,7 @@ one of two things:
 ## The recording poster
 
 `event_recordings.poster_ref` is a value the editor types, not a storage key. A
-linked poster file wins over it on every read; an edit that changes the typed
-value unlinks the file. The typed field goes when the poster becomes an upload
-(014 EARS-20, #1611).
+linked poster file wins over it on every read. An edit that changes the typed
+value or carries `posterAction: "clear"` unlinks the file; any other edit keeps
+the link. The admin read gives the signed URL of the file as `posterFileUrl`. The
+typed field goes when the poster becomes an upload (014 EARS-20, #1611).

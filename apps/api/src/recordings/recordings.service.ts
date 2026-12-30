@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { EventRecording } from "@ds/db";
+import type { Event, EventRecording } from "@ds/db";
 import {
   type EventOrigin,
   type AttachRecordingRequest,
@@ -13,7 +13,7 @@ import {
   type UpdateRecordingRequest,
   validRecordingCommands,
 } from "@ds/schemas";
-import { FilesService } from "../files/index.js";
+import { FilesService, type FilesTx } from "../files/index.js";
 import {
   type IdempotencyLease,
   IdempotencyService,
@@ -99,12 +99,17 @@ export class RecordingsService {
       this.repo.listByEvent(eventId, query),
       this.repo.listSlots(eventId),
     ]);
+    const posters = await this.files.urlsOf(
+      [...rows, ...slots].map((row) => row.posterFileId),
+    );
+    const detailOf = (row: EventRecording) =>
+      toDetail(row, publishable, posters.get(row.posterFileId) ?? null);
     return {
-      data: rows.map((row) => toDetail(row, publishable)),
+      data: rows.map(detailOf),
       total,
       page: query.page,
       pageSize: query.pageSize,
-      slots: slots.map((row) => toDetail(row, publishable)),
+      slots: slots.map(detailOf),
       eventState: event.state,
       recordingExpectedBy: event.recordingExpectedBy,
     };
@@ -157,7 +162,7 @@ export class RecordingsService {
     );
     if (occupying) throw kindOccupied(occupying);
 
-    const row = await this.repo.transaction(async (tx) => {
+    const detail = await this.repo.transaction(async (tx) => {
       // Re-check under the event row lock: everything above was optimistic.
       const lockedEvent = await this.repo.lockEvent(tx, input.eventId);
       if (!lockedEvent) throw new TaxonomyError("RESOURCE_NOT_FOUND");
@@ -176,19 +181,17 @@ export class RecordingsService {
         posterRef: input.payload.posterRef ?? null,
         durationSec: input.payload.durationSec ?? null,
       });
+      const detail = await this.detailOf(tx, created, lockedEvent);
       await this.idempotency.complete(tx, input.lease, {
         status: 201,
-        body: toDetail(created, recordingPublishable(lockedEvent)),
+        body: detail,
         etag: taxonomyETag(created.version),
         location: `/v1/admin/events/${input.eventId}/recordings/${created.id}`,
       });
-      return { created, publishable: recordingPublishable(lockedEvent) };
+      return detail;
     });
 
-    return {
-      detail: toDetail(row.created, row.publishable),
-      etag: taxonomyETag(row.created.version),
-    };
+    return { detail, etag: taxonomyETag(detail.version) };
   }
 
   private async updateCommand(
@@ -197,7 +200,7 @@ export class RecordingsService {
     const current = await this.loadOwned(input.eventId, input.recordingId);
     if (current.version !== input.expectedVersion) throw stalePrecondition();
 
-    const row = await this.repo.transaction(async (tx) => {
+    const detail = await this.repo.transaction(async (tx) => {
       const lockedEvent = await this.repo.lockEvent(tx, input.eventId);
       if (!lockedEvent) throw new TaxonomyError("RESOURCE_NOT_FOUND");
       const locked = await this.repo.lockById(tx, input.recordingId);
@@ -217,7 +220,8 @@ export class RecordingsService {
       }
 
       // The linked file wins on every read, so an editor who changes the typed
-      // poster unlinks it. A form that sends the stored value back does not.
+      // poster unlinks it. A form that sends the stored value back does not; an
+      // explicit removal does, whatever the typed value (EARS-20).
       const posterChanged =
         input.payload.posterRef !== undefined &&
         (input.payload.posterRef ?? null) !== locked.posterRef;
@@ -236,7 +240,9 @@ export class RecordingsService {
           ...(input.payload.posterRef !== undefined
             ? { posterRef: input.payload.posterRef ?? null }
             : {}),
-          ...(posterChanged ? { posterFileId: null } : {}),
+          ...(posterChanged || input.payload.posterAction === "clear"
+            ? { posterFileId: null }
+            : {}),
           ...(input.payload.durationSec !== undefined
             ? { durationSec: input.payload.durationSec ?? null }
             : {}),
@@ -250,25 +256,24 @@ export class RecordingsService {
       );
       if (freedKey) {
         await this.cleanup.enqueue(tx, {
-          cleanupKind: updated.posterRef === null ? "clear" : "replace",
+          cleanupKind:
+            posterChanged && updated.posterRef !== null ? "replace" : "clear",
           entityKind: "event_recording",
           entityId: updated.id,
           slot: "poster",
           objectKey: freedKey,
         });
       }
+      const detail = await this.detailOf(tx, updated, lockedEvent);
       await this.idempotency.complete(tx, input.lease, {
         status: 200,
-        body: toDetail(updated, recordingPublishable(lockedEvent)),
+        body: detail,
         etag: taxonomyETag(updated.version),
       });
-      return { updated, publishable: recordingPublishable(lockedEvent) };
+      return detail;
     });
 
-    return {
-      detail: toDetail(row.updated, row.publishable),
-      etag: taxonomyETag(row.updated.version),
-    };
+    return { detail, etag: taxonomyETag(detail.version) };
   }
 
   private async transitionCommand(
@@ -277,7 +282,7 @@ export class RecordingsService {
     const current = await this.loadOwned(input.eventId, input.recordingId);
     if (current.version !== input.expectedVersion) throw stalePrecondition();
 
-    const row = await this.repo.transaction(async (tx) => {
+    const detail = await this.repo.transaction(async (tx) => {
       // The event lock is taken FIRST and always, in the same order everywhere
       // in this file — two commands racing on one event can then only queue,
       // never deadlock against each other.
@@ -340,18 +345,29 @@ export class RecordingsService {
         patch,
       );
       if (!updated) throw stalePrecondition();
+      const detail = await this.detailOf(tx, updated, lockedEvent);
       await this.idempotency.complete(tx, input.lease, {
         status: 200,
-        body: toDetail(updated, recordingPublishable(lockedEvent)),
+        body: detail,
         etag: taxonomyETag(updated.version),
       });
-      return { updated, publishable: recordingPublishable(lockedEvent) };
+      return detail;
     });
 
-    return {
-      detail: toDetail(row.updated, row.publishable),
-      etag: taxonomyETag(row.updated.version),
-    };
+    return { detail, etag: taxonomyETag(detail.version) };
+  }
+
+  /** {@link toDetail} of a row this transaction has just written. */
+  private async detailOf(
+    tx: FilesTx,
+    row: EventRecording,
+    event: Event,
+  ): Promise<RecordingAdminDetail> {
+    return toDetail(
+      row,
+      recordingPublishable(event),
+      await this.files.urlOf(row.posterFileId, tx),
+    );
   }
 
   /**
@@ -428,6 +444,7 @@ function recordingPublishable(event: {
 function toDetail(
   row: EventRecording,
   publishable: boolean,
+  posterFileUrl: string | null,
 ): RecordingAdminDetail {
   const commands = validRecordingCommands(row.status as RecordingStatus).filter(
     (command) => command !== "publish" || publishable,
@@ -439,6 +456,7 @@ function toDetail(
     provider: row.provider,
     embedRef: row.embedRef,
     posterRef: row.posterRef,
+    posterFileUrl,
     durationSec: row.durationSec,
     status: row.status,
     firstPublishedAt: row.firstPublishedAt?.toISOString() ?? null,

@@ -16,7 +16,7 @@
  *
  * ── What this command is NOT ─────────────────────────────────────────────────
  * It never raises, syncs or tears down a slot. «A converged slot» is its
- * PRECONDITION, asserted with one `/v1/health` read and refused with exit 2 when it
+ * PRECONDITION, asserted with a `/v1/health` read (`readHealth`) and refused with exit 2 when it
  * does not hold, because a suite pointed at a half-raised slot reports product
  * regressions that are really topology. Raising belongs to `pnpm stage:slot up`.
  *
@@ -62,7 +62,6 @@ import {
   SlotError,
   STAGE_1,
   STAGE_ENV_FILE,
-  HEALTH_TIMEOUT_MS,
   assertBaseDomain,
   assertSlotName,
   basicAuthHeader,
@@ -109,6 +108,7 @@ import {
   takeHoldScript,
 } from "./slot-hold.mjs";
 import { boxSpawnArgs, remoteBash, sshCapture } from "../deploy/lib/remote.mjs";
+import { ATTEMPT_TIMEOUT_MS, causeOf, RETRY_DELAYS_MS } from "../deploy/lib/retrying-fetch.mjs";
 
 function isStageStaffEnv(name) {
   return /^DS_STAGE_AGENT_(ADMIN|COMMITTEE)_/i.test(name);
@@ -1251,21 +1251,17 @@ export const realEffects = {
   boxObservingTests: () => boxObservingTests(),
   readBoxEnv: () => readBoxEnvFile(STAGE_ENV_FILE),
   fetchHealth: async (url, headers) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
     try {
-      const res = await fetch(url, { headers, signal: controller.signal });
+      const res = await fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+      });
       return { status: res.status, body: await res.text() };
     } catch (e) {
-      return {
-        status: 0,
-        body: "",
-        error: e instanceof Error ? e.message : String(e),
-      };
-    } finally {
-      clearTimeout(timer);
+      return { status: 0, body: "", error: causeOf(e) };
     }
   },
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   run: (argv, { env }) => {
     const inherited = { ...process.env };
     for (const name of Object.keys(inherited).filter(isStageStaffEnv)) delete inherited[name];
@@ -1624,7 +1620,7 @@ export function renderPrVerdictComment({
  */
 export const realDispatchEffects = {
   gh: (args) => spawnSync("gh", args, { cwd: REPO_ROOT, encoding: "utf8" }),
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  sleep: realEffects.sleep,
   now: () => Date.now(),
   log: (line) => console.log(line),
   boxObservingTests: () => boxObservingTests(),
@@ -2030,6 +2026,30 @@ function runLeg({ name, dir, entries, launch, effects, tally, outages = false })
   });
 }
 
+/** No answer, or the edge's own word that the api behind it gave none. */
+const NO_ANSWER_STATUSES = Object.freeze([0, 502, 503, 504]);
+
+const healthError = (health) => (health.error ? ` (${health.error})` : "");
+
+/**
+ * The health read before the tests (#5251). Only a missing answer is asked again, at the
+ * pauses of the release pre-flight's reads. `retryingFetch` itself does not fit: it also
+ * repeats 429 and 500, which are answers here.
+ */
+async function readHealth({ effects, url, headers }) {
+  const most = RETRY_DELAYS_MS.length + 1;
+  for (let attempt = 1; ; attempt += 1) {
+    const health = await effects.fetchHealth(url, headers);
+    if (!NO_ANSWER_STATUSES.includes(health.status) || attempt === most)
+      return { health, attempts: attempt };
+    const pause = RETRY_DELAYS_MS[attempt - 1];
+    effects.log(
+      `health: ${url} — HTTP ${health.status}${healthError(health)}, attempt ${attempt} of ${most}; again in ${pause / 1000} s`,
+    );
+    await effects.sleep(pause);
+  }
+}
+
 /** The run against the slot itself, once it is this run's (see `withSlotHold`). */
 async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, recordPart }) {
   const { slot, part } = options;
@@ -2048,9 +2068,13 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   const password = env.E2E_HTTP_PASS || requiredOperatorPassword(env);
 
   const healthUrl = slotHealthUrl(slot, baseDomain);
-  const health = await effects.fetchHealth(healthUrl, {
-    authorization: basicAuthHeader(user, password),
-    accept: "application/json",
+  const { health, attempts } = await readHealth({
+    effects,
+    url: healthUrl,
+    headers: {
+      authorization: basicAuthHeader(user, password),
+      accept: "application/json",
+    },
   });
   const preflight = preflightVerdict(health);
   const reportDir =
@@ -2059,7 +2083,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
 
   if (!preflight.ok) {
     const refusal =
-      `e2e:stage refuses: ${healthUrl} — ${preflight.reason}${health.error ? ` (${health.error})` : ""}. ` +
+      `e2e:stage refuses: ${healthUrl} — ${preflight.reason}${healthError(health)}, ${plural(attempts, "attempt", "attempts")}. ` +
       "This command runs against a CONVERGED slot; raise it with `pnpm stage:slot up " +
       `${slot}` +
       "` first.";

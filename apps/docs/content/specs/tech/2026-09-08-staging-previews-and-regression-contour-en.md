@@ -213,6 +213,8 @@ The last attempt's report stands for the counts and the §6.7 key journeys; each
 
 **The suite runs in parts at the same time (#5178).** In Actions each part of `tools/staging/suite-parts.mjs` is a job on a machine of its own; without a part the command is the whole suite in one process. Two legs run at the same time only when neither changes what the other reads: every leg that signs staff in is in one part, because the IdP accepts a one-time code once, and so is every test whose result depends on which rows a listing or a home page shows, because those legs publish live events there. Every part signs in as golden accounts of its own. A split leg gives all files that no part names to one part, so no test can fall out of the suite; a leg that no part names stops the run. The second try and the repeat over a provider outage stay inside the part of their leg.
 
+Each part reads the slot's `/v1/health` before its tests. When there is no answer, or the edge answers 502, 503 or 504, it asks again, 4 attempts within about a minute (#5251); a slot that still gives no answer makes the part red, and the refusal names the cause and the number of attempts. Every other answer decides at once: a 401, a 404 or another SHA is never asked again.
+
 There is one verdict, made after all parts ended: green only when every part ran and passed. A part that is missing, cancelled, out of time or without a report makes the suite red and is named. The §6.7 key journeys are judged over the reports of all parts together. The freshness of the golden data is checked once, before any part starts, with room for the wait of a part for a machine and its time limit; a part that starts later than that refuses.
 
 ### 6.6 The live-stand axe leg runs on every slot

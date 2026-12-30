@@ -3043,7 +3043,7 @@ echo "build cache after prune:"; sudo docker system df --format '  {{.Type}}: {{
 /** How long the converge waits for the slot's api to serve the converged SHA. */
 export const HEALTH_DEADLINE_MS = 120_000;
 export const HEALTH_POLL_MS = 5_000;
-export const HEALTH_TIMEOUT_MS = 15_000;
+const HEALTH_TIMEOUT_MS = 15_000;
 
 /**
  * The external health verdict: what the slot's PUBLIC api hostname actually serves.

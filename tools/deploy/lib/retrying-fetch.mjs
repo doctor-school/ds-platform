@@ -8,13 +8,14 @@
 /** The waits before the 2nd, 3rd and 4th attempt. */
 export const RETRY_DELAYS_MS = Object.freeze([2_000, 5_000, 15_000]);
 
-const ATTEMPT_TIMEOUT_MS = 10_000;
+/** The time limit of one attempt. */
+export const ATTEMPT_TIMEOUT_MS = 10_000;
 
 /** A server that cannot answer now; every other status is its answer. */
 const isTransient = (status) => status === 429 || status >= 500;
 
 /** undici says only «fetch failed»; what happened is in `cause`. */
-function causeOf(err) {
+export function causeOf(err) {
   if (err?.name === "TimeoutError") return "no answer in time";
   const cause = err?.cause;
   const detail = cause?.code ?? cause?.message;

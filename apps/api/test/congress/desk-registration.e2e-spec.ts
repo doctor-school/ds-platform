@@ -356,7 +356,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(dispatched!.eventVenue).toBe(DESK_EVENT_VENUE);
       const message = congressConfirmationMessage({
         eventTitle: dispatched!.eventTitle,
-        eventDate: formatCongressEventDate(dispatched!.eventStartsAt),
+        eventDate: formatCongressEventDate(dispatched!.eventStart),
         eventVenue: dispatched!.eventVenue,
       });
       expect(message.html).not.toMatch(/href=/);

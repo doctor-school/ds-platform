@@ -1,4 +1,5 @@
 import {
+  type EventTime,
   MOSCOW_TIME_ZONE,
   formatEventTime,
   lastDayOfClosingInstant,
@@ -6,6 +7,7 @@ import {
 } from "@ds/schemas";
 
 import { composeEmail, type EmailMessage } from "./email-layout.js";
+import type { EventLetterStart } from "./mailer.types.js";
 
 /** 011 EARS-7: preserve recovery/reporting without secrets, counts or lock time. */
 export function adminLockoutMessage(): EmailMessage {
@@ -102,23 +104,12 @@ export interface CongressConfirmationContent {
 }
 
 /**
- * 044 EARS-13 — «{дата}» as the participant reads it: Moscow wall-clock.
- *
- * `events.starts_at` is a `timestamptz`, i.e. an instant; the mail must name the
- * moment the congress actually begins for the people attending it, and the
- * congress, the organiser and the audience are all in Moscow. Rendering the
- * instant in the server's local zone would silently shift a date the owner
- * approved whenever the API runs anywhere but `Europe/Moscow`, so the zone is
- * pinned to Moscow through the one event-time formatter.
+ * 044 EARS-13 (amended 2026-12-29) — «{дата}» as the participant reads it:
+ * «12 марта 2027 г. в 10:00 МСК», in the time of the event's city with its label.
  */
-export function formatCongressEventDate(startsAt: Date): string {
-  // Emails keep МСК (004 EARS-12 as amended): the one event-time formatter,
-  // pinned to Moscow — «12 марта 2027 г. в 10:00».
-  const { dateWithYear, time } = formatEventTime({
-    startsAt,
-    viewerZone: MOSCOW_TIME_ZONE,
-  });
-  return `${dateWithYear} в ${time}`;
+export function formatCongressEventDate(start: EventLetterStart): string {
+  const { dateWithYear, time, zoneLabel } = letterTime(start);
+  return `${dateWithYear} в ${time} ${zoneLabel}`;
 }
 
 /**
@@ -398,15 +389,24 @@ export function applicationReceiptMessage(projectsUrl: string): EmailMessage {
 }
 
 /**
- * 007 EARS-20 — one start as the reschedule letter names it: «28 августа,
- * пятница, 19:00 МСК». Emails keep МСК (004 EARS-12 as amended): the one
- * event-time formatter, pinned to Moscow, with its explicit zone label.
+ * 004 EARS-12 — how a letter states a start: in person in the time of the
+ * event's city, otherwise in МСК, whoever reads it.
  */
-export function formatEventChangeStart(startsAt: Date): string {
-  const { date, weekday, time, zoneLabel } = formatEventTime({
-    startsAt,
+function letterTime(start: EventLetterStart): EventTime {
+  return formatEventTime({
+    startsAt: start.startsAt,
+    participationFormat: start.participationFormat,
+    venueTimeZone: start.venueTimeZone,
     viewerZone: MOSCOW_TIME_ZONE,
   });
+}
+
+/**
+ * 007 EARS-20 — one start as the reschedule letter names it: «28 августа,
+ * пятница, 19:00 МСК», each start in its own zone with its own label (EARS-28).
+ */
+export function formatEventChangeStart(start: EventLetterStart): string {
+  const { date, weekday, time, zoneLabel } = letterTime(start);
   return `${date}, ${weekday}, ${time} ${zoneLabel}`;
 }
 
@@ -418,7 +418,7 @@ export interface EventCancelledContent {
   /** `events.title`. */
   eventTitle: string;
   /** The start that will not take place. */
-  startsAt: Date;
+  start: EventLetterStart;
   /** The operator's public text (EARS-17), or `null` when none was given. */
   publicText: string | null;
   /** The cancelled event page on the event's storefront (by audience). */
@@ -437,7 +437,7 @@ export interface EventCancelledContent {
 export function eventCancelledMessage(
   content: EventCancelledContent,
 ): EmailMessage {
-  const was = formatEventChangeStart(content.startsAt);
+  const was = formatEventChangeStart(content.start);
   const organisers = content.publicText
     ? ["Сообщение организаторов:", ...content.publicText.split("\n\n")]
     : [];
@@ -462,9 +462,9 @@ export interface EventRescheduledContent {
   /** `events.title`. */
   eventTitle: string;
   /** The start the event had before the committed reschedule. */
-  previousStartsAt: Date;
+  previousStart: EventLetterStart;
   /** The committed new start. */
-  startsAt: Date;
+  start: EventLetterStart;
   /** The event page on the event's storefront (by audience). */
   eventUrl: string;
 }
@@ -480,12 +480,9 @@ export interface EventRescheduledContent {
 export function eventRescheduledMessage(
   content: EventRescheduledContent,
 ): EmailMessage {
-  const was = formatEventChangeStart(content.previousStartsAt);
-  const now = formatEventChangeStart(content.startsAt);
-  const { date } = formatEventTime({
-    startsAt: content.startsAt,
-    viewerZone: MOSCOW_TIME_ZONE,
-  });
+  const was = formatEventChangeStart(content.previousStart);
+  const now = formatEventChangeStart(content.start);
+  const { date } = letterTime(content.start);
   return composeEmail({
     subject: `Doctor.School — «${content.eventTitle}» переносится на ${date}`,
     preheader: `Новая дата: ${now}. Ваша запись сохранена.`,

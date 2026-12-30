@@ -1,3 +1,4 @@
+import type { EventZoneFacts } from "@ds/schemas";
 import type { CodeLifetime, ReRegistrationCopyInput } from "./code-emails.js";
 import type { MessageAccount } from "./message-log.js";
 
@@ -10,6 +11,12 @@ export interface MailRecipient {
   email: string;
   account: MessageAccount;
 }
+
+/**
+ * One start of an event as a letter needs it (004 EARS-12): the instant and what
+ * decides the zone it is shown in. Rendering it is the mail layer's.
+ */
+export type EventLetterStart = { startsAt: Date } & EventZoneFacts;
 
 /**
  * The BFF's own transactional-email channel (003 EARS-23/29, design §4, §14).
@@ -30,16 +37,16 @@ export interface MailRecipient {
  * 044 EARS-13 — everything the confirmation email needs that the CALLER knows.
  *
  * The letter carries no portal link and no account fact (044 EARS-13
- * production amendment, #2369), so the request names only the event. The event
- * instant arrives as a `Date` rather than a pre-rendered string: the Moscow
- * wall-clock rendering is presentation, and presentation belongs to the mail
+ * production amendment, #2369), so the request names only the event. The start
+ * arrives as facts rather than a pre-rendered string: its wall-clock rendering
+ * is presentation, and presentation belongs to the mail
  * layer, not to the intake.
  */
 export interface CongressConfirmationRequest extends MailRecipient {
   /** `events.title` of the congress the participant just signed up for. */
   eventTitle: string;
-  /** `events.starts_at` as the instant it is; rendered in `Europe/Moscow`. */
-  eventStartsAt: Date;
+  /** The event's start; a letter names it by 004 EARS-12. */
+  eventStart: EventLetterStart;
   /** `events.venue` of the registered event (044 EARS-13, amendment 2026-10-19). */
   eventVenue: string;
 }
@@ -60,7 +67,7 @@ export interface EventCancelledNoticeRequest extends MailRecipient {
   /** `events.title`. */
   eventTitle: string;
   /** The start that will not take place. */
-  startsAt: Date;
+  start: EventLetterStart;
   /** The operator's public text, or `null` when none was given. */
   publicText: string | null;
   /** The cancelled event page on the event's storefront (by audience). */
@@ -71,9 +78,9 @@ export interface EventRescheduledNoticeRequest extends MailRecipient {
   /** `events.title`. */
   eventTitle: string;
   /** The start before the committed reschedule. */
-  previousStartsAt: Date;
+  previousStart: EventLetterStart;
   /** The committed new start. */
-  startsAt: Date;
+  start: EventLetterStart;
   /** The event page on the event's storefront (by audience). */
   eventUrl: string;
 }

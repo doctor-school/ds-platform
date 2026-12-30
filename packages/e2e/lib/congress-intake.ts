@@ -11,7 +11,7 @@ type Dispatch = {
   to: string;
   eventTitle: string;
   eventVenue: string;
-  eventStartsAt: Date;
+  eventStart: { startsAt: Date };
 };
 interface IntakeContext {
   pool: DrizzleHandle["pool"];
@@ -46,7 +46,7 @@ interface IntakeContext {
       eventDate: string;
       eventVenue: string;
     }) => { text: string; html: string };
-    formatCongressEventDate: (date: Date) => string;
+    formatCongressEventDate: (start: Dispatch["eventStart"]) => string;
   }>;
   operation: (command: string) => void;
 }
@@ -199,7 +199,7 @@ export function createCongressIntake(c: IntakeContext) {
         eventTitle: "Конгресс-2027",
         eventVenue: "Москва, тестовая площадка",
       });
-      expect(dispatch.eventStartsAt.toISOString()).toBe(
+      expect(dispatch.eventStart.startsAt.toISOString()).toBe(
         "2027-04-23T06:00:00.000Z",
       );
       expect(c.mails().verificationCodeEmails).toBe(
@@ -209,7 +209,7 @@ export function createCongressIntake(c: IntakeContext) {
         await c.load("mailer/notice-emails.js");
       const message = congressConfirmationMessage({
         eventTitle: dispatch.eventTitle,
-        eventDate: formatCongressEventDate(dispatch.eventStartsAt),
+        eventDate: formatCongressEventDate(dispatch.eventStart),
         eventVenue: dispatch.eventVenue,
       });
       for (const part of [message.text, message.html]) {

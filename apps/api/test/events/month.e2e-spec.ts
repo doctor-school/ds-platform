@@ -273,6 +273,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           "startsAt",
           "state",
           "title",
+          // 007 EARS-26 (#2547) — the city and its zone: publish-safe facts.
+          "venueCity",
+          "venueTimeZone",
         ].sort(),
       );
       for (const forbidden of [

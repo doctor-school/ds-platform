@@ -40,12 +40,15 @@ import {
   type EventAdminListQuery,
   type EventSpecialtyLink,
   type EventSpecialtyLinksInput,
+  type EventZoneFacts,
   MONTH_BROADCAST_STATES,
+  MOSCOW_TIME_ZONE,
   mskClosingInstantAfterLastDay,
   mskDayStartInstant,
   PAST_BROADCAST_STATES,
   type PublicEventFacetOptions,
   type PublicPartner,
+  shownTimeZoneOf,
   type StreamConfig,
 } from "@ds/schemas";
 import {
@@ -177,6 +180,9 @@ export class EventReplacementSourceMovedError extends Error {
 export const EVENT_RESCHEDULED_AUDIT_TYPE = "event.rescheduled";
 export const EVENT_DATE_CORRECTED_AUDIT_TYPE = "event.date_corrected";
 
+/** The SQLSTATE of `AT TIME ZONE` with a name Postgres does not know. */
+const INVALID_PARAMETER_VALUE = "22023";
+
 /** One public partner before its logo address is signed (020 EARS-17). */
 export type PublicPartnerRow = Omit<PublicPartner, "logoUrl"> & {
   logoKey: string | null;
@@ -193,12 +199,24 @@ export interface EventStartChange {
     | typeof EVENT_DATE_CORRECTED_AUDIT_TYPE;
   from: Date;
   to: Date;
+  /** 007 EARS-28 — what decides the zone each of the two is shown in. */
+  fromZone: EventZoneFacts;
+  toZone: EventZoneFacts;
   /**
    * 007 EARS-20 — the active registrations (feature 005) on the event at the
    * commit, read under the same row lock: the reschedule letter's recipients.
    * Empty for `event.date_corrected` — a correction sends no letter.
    */
   registrants: Array<{ registrationId: string; userId: string }>;
+}
+
+/** The zones of a start change for its audit row: both, and only when they differ. */
+function changedZones(
+  change: EventStartChange,
+): { fromZone: string; toZone: string } | undefined {
+  const fromZone = shownTimeZoneOf(change.fromZone, MOSCOW_TIME_ZONE);
+  const toZone = shownTimeZoneOf(change.toZone, MOSCOW_TIME_ZONE);
+  return fromZone === toZone ? undefined : { fromZone, toZone };
 }
 
 /** The start-change audit type per lifecycle state; an absent state records none. */
@@ -968,6 +986,9 @@ export class EventsRepository {
         | "description"
         | "specialties"
         | "venue"
+        | "settlementId"
+        | "venueCity"
+        | "venueTimeZone"
         | "recordingExpectedBy"
         | "kindId"
         | "participationFormat"
@@ -993,6 +1014,7 @@ export class EventsRepository {
           format: events.participationFormat,
           state: events.state,
           startsAt: events.startsAt,
+          venueTimeZone: events.venueTimeZone,
           audience: events.audience,
           version: events.version,
         })
@@ -1060,6 +1082,14 @@ export class EventsRepository {
           kind: startChangeKind,
           from: current.startsAt,
           to: patch.startsAt,
+          fromZone: {
+            participationFormat: current.format,
+            venueTimeZone: current.venueTimeZone,
+          },
+          toZone: {
+            participationFormat: row.participationFormat,
+            venueTimeZone: row.venueTimeZone,
+          },
           // 007 EARS-20 — recipients claimed at the commit: the event's active
           // registrations (a withdrawn row is `retired`, excluded).
           registrants:
@@ -1082,11 +1112,13 @@ export class EventsRepository {
           eventId: randomUUID(),
           eventType: startChangeKind,
           subjectId,
-          // No PD — the aggregate id and the two instants only (ADR-0003 §6).
+          // No PD — the aggregate id, the two instants and, when the start moved
+          // with the zone (EARS-28), the two zones (ADR-0003 §6).
           metadata: {
             aggregateId: id,
             from: startChange.from.toISOString(),
             to: startChange.to.toISOString(),
+            ...changedZones(startChange),
           },
         });
       }
@@ -1105,6 +1137,23 @@ export class EventsRepository {
         startChange,
       };
     });
+  }
+
+  /**
+   * 007 EARS-26 — whether this Postgres knows a zone. Its zone data can be older
+   * than the runtime's, and `AT TIME ZONE` with an unknown name raises.
+   */
+  async knowsTimeZone(zone: string): Promise<boolean> {
+    try {
+      await this.db.execute(sql`SELECT now() AT TIME ZONE ${zone}`);
+      return true;
+    } catch (err) {
+      const state =
+        (err as { code?: string }).code ??
+        (err as { cause?: { code?: string } }).cause?.code;
+      if (state === INVALID_PARAMETER_VALUE) return false;
+      throw err;
+    }
   }
 
   /**
@@ -1205,9 +1254,7 @@ export class EventsRepository {
       predicates.push(eq(events.state, query.state));
     }
     if (query.startsFrom !== undefined) {
-      predicates.push(
-        shownFrom(mskDayStartInstant(query.startsFrom)),
-      );
+      predicates.push(shownFrom(mskDayStartInstant(query.startsFrom)));
     }
     if (query.startsTo !== undefined) {
       predicates.push(

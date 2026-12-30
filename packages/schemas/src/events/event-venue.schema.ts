@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTimeZoneName } from "./event-wall-clock.js";
 
 /**
  * 007 EARS-26 (#2547) — the city and the zone the event itself stores, as every
@@ -13,3 +14,55 @@ export const EVENT_VENUE_SHAPE = {
   venueCity: z.string().min(1).nullable(),
   venueTimeZone: EventVenueTimeZoneSchema,
 };
+
+/** The longest city name: the limit of a settlement title (`events.venue_city`). */
+export const EVENT_CITY_MAX_LENGTH = 256;
+
+/**
+ * Why a city, a zone or a start of an event is refused (007 EARS-26, EARS-28),
+ * as `params.reason` of the 400 issue: the form names each at its field in its
+ * own words.
+ */
+export const EVENT_TIME_REFUSALS = [
+  /** An in-person event needs a city, a city needs a zone, an event needs a start. */
+  "required",
+  /** No such settlement, or no such zone. */
+  "unknown",
+  /** The settlement has left the reference book and is newly chosen. */
+  "retired",
+  /** The region of the settlement does not live by this zone. */
+  "region",
+  /** The field belongs to an event of another participation format. */
+  "format",
+  /** The clocks of the city skip this time, or the date does not exist. */
+  "skipped",
+] as const;
+export type EventTimeRefusal = (typeof EVENT_TIME_REFUSALS)[number];
+
+/** A start typed on the wall of the hall, `YYYY-MM-DDTHH:mm`, in the zone of the city. */
+export const LocalStartSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u);
+
+/**
+ * The city of an event as a command names it: a settlement of the reference
+ * book, whose name and zone the SERVER takes from the book, or a typed city with
+ * a zone. `venueTimeZone` goes with a settlement only to choose among the zones
+ * of a region with several. `null` clears; an omitted key leaves.
+ */
+export const EVENT_CITY_INPUT_SHAPE = {
+  settlementId: z.uuid().toLowerCase().nullish(),
+  venueCity: z.string().trim().max(EVENT_CITY_MAX_LENGTH).nullish(),
+  venueTimeZone: z
+    .string()
+    .trim()
+    .max(64)
+    .refine(isTimeZoneName, {
+      params: { reason: "unknown" satisfies EventTimeRefusal },
+    })
+    .nullish(),
+};
+
+/** `GET /v1/admin/events/time-zones` — the zones a typed city may take. */
+export const EventTimeZonesSchema = z.object({ items: z.array(z.string()) });
+export type EventTimeZones = z.infer<typeof EventTimeZonesSchema>;

@@ -23,6 +23,7 @@ import {
   EVENT_ADMIN_LIST_SORT_KEYS,
   EVENT_LIFECYCLE_STATES,
   type EventAdminDetail,
+  type EventTimeZones,
   type EventAdminList,
   EventAdminListQuerySchema,
   IDEMPOTENCY_KEY_HEADER,
@@ -453,6 +454,23 @@ export class EventsAdminController {
       }
       throw asTransitionRefusal(err);
     }
+  }
+
+  /**
+   * 007 EARS-26 (#2547) — the IANA zones a typed city may take. The form gets
+   * its list here and not from the browser, whose spellings can differ from the
+   * ones this server and its database resolve.
+   */
+  @Get("time-zones")
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin", "broadcast_director"],
+    check: "fast-path",
+    audit: "low-stakes",
+    tests: ["EARS-26", "EARS-8"],
+  })
+  timeZones(): EventTimeZones {
+    return { items: Intl.supportedValuesOf("timeZone") };
   }
 
   @Get()

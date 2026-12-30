@@ -94,9 +94,7 @@ describe("SyntheticSuppression — three-state matrix (003 EARS-33)", () => {
     expect(log.mock.calls[0]?.[0]).toContain("email");
 
     // The dedicated counter is incremented once per channel.
-    const metric = register.getSingleMetric(
-      MAILER_SYNTHETIC_SUPPRESSED_METRIC,
-    );
+    const metric = register.getSingleMetric(MAILER_SYNTHETIC_SUPPRESSED_METRIC);
     expect(metric).toBeTruthy();
   });
 

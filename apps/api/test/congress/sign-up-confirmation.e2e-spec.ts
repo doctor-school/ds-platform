@@ -21,7 +21,10 @@ import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { FakeMailer } from "../../src/mailer/mailer.fake.js";
-import { MAILER } from "../../src/mailer/mailer.types.js";
+import {
+  type EventLetterStart,
+  MAILER,
+} from "../../src/mailer/mailer.types.js";
 import {
   congressConfirmationMessage,
   formatCongressEventDate,
@@ -304,7 +307,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         eventTitle: EVENT_TITLE,
         eventVenue: EVENT_VENUE,
       });
-      expect(resent!.eventStartsAt.toISOString()).toBe(EVENT_STARTS_AT);
+      expect(resent!.eventStart.startsAt.toISOString()).toBe(EVENT_STARTS_AT);
       expectSingleCopy(resent!);
     });
 
@@ -336,12 +339,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
      */
     function expectSingleCopy(dispatched: {
       eventTitle: string;
-      eventStartsAt: Date;
+      eventStart: EventLetterStart;
       eventVenue: string;
     }): string {
       const message = congressConfirmationMessage({
         eventTitle: dispatched.eventTitle,
-        eventDate: formatCongressEventDate(dispatched.eventStartsAt),
+        eventDate: formatCongressEventDate(dispatched.eventStart),
         eventVenue: dispatched.eventVenue,
       });
       expect(message.subject).toBe(
@@ -372,7 +375,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         eventTitle: EVENT_TITLE,
         eventVenue: EVENT_VENUE,
       });
-      expect(dispatched!.eventStartsAt.toISOString()).toBe(EVENT_STARTS_AT);
+      expect(dispatched!.eventStart.startsAt.toISOString()).toBe(
+        EVENT_STARTS_AT,
+      );
       expectSingleCopy(dispatched!);
     });
 
@@ -394,7 +399,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(expectSingleCopy(dispatched!)).toBe(
         expectSingleCopy({
           eventTitle: EVENT_TITLE,
-          eventStartsAt: new Date(EVENT_STARTS_AT),
+          eventStart: {
+            startsAt: new Date(EVENT_STARTS_AT),
+            participationFormat: "online",
+            venueTimeZone: null,
+          },
           eventVenue: EVENT_VENUE,
         }),
       );
@@ -425,7 +434,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(
         congressConfirmationMessage({
           eventTitle: dispatched!.eventTitle,
-          eventDate: formatCongressEventDate(dispatched!.eventStartsAt),
+          eventDate: formatCongressEventDate(dispatched!.eventStart),
           eventVenue: dispatched!.eventVenue,
         }).text,
       ).toContain(`12 марта 2027 г. в 10:00, ${moved}.`);
@@ -465,7 +474,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(dispatched).not.toHaveProperty("cabinetUrl");
       const message = congressConfirmationMessage({
         eventTitle: dispatched!.eventTitle,
-        eventDate: formatCongressEventDate(dispatched!.eventStartsAt),
+        eventDate: formatCongressEventDate(dispatched!.eventStart),
         eventVenue: dispatched!.eventVenue,
       });
       expect(message.html).not.toMatch(/href=/);

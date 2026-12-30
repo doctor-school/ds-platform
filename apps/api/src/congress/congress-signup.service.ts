@@ -24,7 +24,11 @@ import {
   type EventLifecycleState,
 } from "@ds/schemas";
 import { PasswordlessAccounts } from "../auth/passwordless-accounts.js";
-import { MAILER, type Mailer } from "../mailer/mailer.types.js";
+import {
+  type EventLetterStart,
+  MAILER,
+  type Mailer,
+} from "../mailer/mailer.types.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import {
   resolveCongressSignUpSettings,
@@ -86,7 +90,7 @@ const UUID_RE =
 interface RegistrableCongressEvent {
   id: string;
   title: string;
-  startsAt: Date;
+  start: EventLetterStart;
   /** The event's own venue, trimmed and non-blank (#2517). */
   venue: string;
 }
@@ -287,7 +291,7 @@ export class CongressSignUpService {
       eventId: event.id,
       email: request.email,
       eventTitle: event.title,
-      eventStartsAt: event.startsAt,
+      eventStart: event.start,
       eventVenue: event.venue,
     });
 
@@ -352,7 +356,7 @@ export class CongressSignUpService {
     eventId: string;
     email: string;
     eventTitle: string;
-    eventStartsAt: Date;
+    eventStart: EventLetterStart;
     eventVenue: string;
   }): void {
     const registrationRow = and(
@@ -381,7 +385,7 @@ export class CongressSignUpService {
             email: input.email,
             account: { userId: input.userId },
             eventTitle: input.eventTitle,
-            eventStartsAt: input.eventStartsAt,
+            eventStart: input.eventStart,
             eventVenue: input.eventVenue,
           });
         } catch {
@@ -553,6 +557,8 @@ export class CongressSignUpService {
         state: events.state,
         title: events.title,
         startsAt: events.startsAt,
+        participationFormat: events.participationFormat,
+        venueTimeZone: events.venueTimeZone,
         venue: events.venue,
       })
       .from(events)
@@ -602,7 +608,11 @@ export class CongressSignUpService {
     return {
       id: event.id,
       title: event.title,
-      startsAt: event.startsAt,
+      start: {
+        startsAt: event.startsAt,
+        participationFormat: event.participationFormat,
+        venueTimeZone: event.venueTimeZone,
+      },
       venue,
     };
   }

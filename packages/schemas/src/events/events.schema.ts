@@ -2,8 +2,11 @@ import { z } from "zod";
 import { OffsetInstantInputSchema } from "../instant-input.js";
 
 import {
+  EVENT_CITY_INPUT_SHAPE,
   EVENT_VENUE_SHAPE,
   EventVenueTimeZoneSchema,
+  type EventTimeRefusal,
+  LocalStartSchema,
 } from "./event-venue.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
@@ -290,6 +293,8 @@ export const EventAdminCancellationSchema = z
         id: z.uuid(),
         title: z.string(),
         startsAt: z.iso.datetime({ offset: true }),
+        participationFormat: EventParticipationFormatSchema,
+        venueTimeZone: EventVenueTimeZoneSchema,
         state: EventLifecycleStateSchema,
       })
       .strict()
@@ -628,14 +633,18 @@ export type EventSpecialtyLink = z.infer<typeof EventSpecialtyLinkSchema>;
  * new event is always created in `draft` (the state is server-assigned, never
  * client-supplied).
  */
-export const CreateEventRequestSchema = z.object({
+export const CreateEventFieldsSchema = z.object({
   title: z.string().trim().min(1).max(300),
   /** School / series kicker. */
   school: z.string().trim().min(1).max(200),
-  /** Date + time entered as МСК wall-clock (`YYYY-MM-DDTHH:mm`); stored as one
-   * canonical instant. NO baked `message` — it would outrank a consumer's
+  /** Online and hybrid: date + time entered as МСК wall-clock (`YYYY-MM-DDTHH:mm`);
+   * stored as one canonical instant. NO baked `message` — it would outrank a consumer's
    * per-parse error map and leak English into the admin RU rendering (#200). */
-  startsAtMsk: z.string().regex(MSK_LOCAL_DATETIME),
+  startsAtMsk: z.string().regex(MSK_LOCAL_DATETIME).optional(),
+  /** In person: the same wall-clock value in the zone of the city (007 EARS-26). */
+  startsAtLocal: LocalStartSchema.optional(),
+  /** 007 EARS-26 — the city: required in person, optional for a hybrid event. */
+  ...EVENT_CITY_INPUT_SHAPE,
   durationMin: z.coerce
     .number()
     .int()
@@ -687,13 +696,42 @@ export const CreateEventRequestSchema = z.object({
    */
   showPresenceCount: z.boolean().default(false),
 });
+
+/**
+ * {@link CreateEventFieldsSchema} with the start in the one field of the format
+ * (007 EARS-26): `startsAtLocal` in person, `startsAtMsk` otherwise.
+ */
+export const CreateEventRequestSchema = CreateEventFieldsSchema.superRefine(
+  (event, ctx) => {
+    const inPerson = event.participationFormat === "offline";
+    const [own, foreign] = inPerson
+      ? (["startsAtLocal", "startsAtMsk"] as const)
+      : (["startsAtMsk", "startsAtLocal"] as const);
+    if (event[own] === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: [own],
+        params: { reason: "required" satisfies EventTimeRefusal },
+      });
+    }
+    if (event[foreign] !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: [foreign],
+        params: { reason: "format" satisfies EventTimeRefusal },
+      });
+    }
+  },
+);
 export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
 
 /**
  * `CopyEvent` request (007 EARS-22, `POST /v1/admin/events/:id/copy`). The only
  * input is the copy's start — required, never carried over from the source: the
- * admin form takes a МСК date and time and sends the instant. Everything else
- * comes from the source on the server. Strict: an unknown key is a 400.
+ * instant of an online or hybrid source, or the wall-clock time of the source's
+ * city in person (`startsAtLocal`), which the server converts. Exactly one of the
+ * two; the server refuses the one of the other format. Everything else comes from
+ * the source on the server. Strict: an unknown key is a 400.
  *
  * `asReplacement` (007 EARS-23, «Это замена отменённого мероприятия») marks the
  * copy as the replacement of a `cancelled` source in the same transaction; it
@@ -702,10 +740,20 @@ export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
  */
 export const CopyEventRequestSchema = z
   .object({
-    startsAt: OffsetInstantInputSchema,
+    startsAt: OffsetInstantInputSchema.optional(),
+    startsAtLocal: LocalStartSchema.optional(),
     asReplacement: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((copy, ctx) => {
+    if ((copy.startsAt === undefined) === (copy.startsAtLocal === undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["startsAt"],
+        params: { reason: "required" satisfies EventTimeRefusal },
+      });
+    }
+  });
 export type CopyEventRequest = z.infer<typeof CopyEventRequestSchema>;
 
 /**
@@ -768,6 +816,13 @@ export const UpdateEventRequestSchema = z.object({
   /** Date + time re-entered as МСК wall-clock (`YYYY-MM-DDTHH:mm`); re-folded
    * into one canonical instant. NO baked `message` (see create schema note). */
   startsAtMsk: z.string().regex(MSK_LOCAL_DATETIME).optional(),
+  /**
+   * The same in the zone of the city, for an event this edit leaves in person.
+   * With neither key a new zone keeps the stored hours (007 EARS-28).
+   */
+  startsAtLocal: LocalStartSchema.optional(),
+  /** 007 EARS-26 — the city; omitted leaves it, `null` clears it. */
+  ...EVENT_CITY_INPUT_SHAPE,
   durationMin: z.coerce
     .number()
     .int()

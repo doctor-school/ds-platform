@@ -1726,6 +1726,10 @@
           },
           "event": {
             "properties": {
+              "format": {
+                "enum": ["online", "offline", "hybrid"],
+                "type": "string"
+              },
               "id": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -1741,9 +1745,27 @@
               },
               "title": {
                 "type": "string"
+              },
+              "venueTimeZone": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
-            "required": ["id", "slug", "title", "startsAt"],
+            "required": [
+              "id",
+              "slug",
+              "title",
+              "startsAt",
+              "format",
+              "venueTimeZone"
+            ],
             "type": "object"
           },
           "items": {
@@ -2006,6 +2028,10 @@
           },
           "event": {
             "properties": {
+              "format": {
+                "enum": ["online", "offline", "hybrid"],
+                "type": "string"
+              },
               "id": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -2021,9 +2047,27 @@
               },
               "title": {
                 "type": "string"
+              },
+              "venueTimeZone": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
-            "required": ["id", "slug", "title", "startsAt"],
+            "required": [
+              "id",
+              "slug",
+              "title",
+              "startsAt",
+              "format",
+              "venueTimeZone"
+            ],
             "type": "object"
           },
           "history": {
@@ -2511,6 +2555,10 @@
         "properties": {
           "event": {
             "properties": {
+              "format": {
+                "enum": ["online", "offline", "hybrid"],
+                "type": "string"
+              },
               "id": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -2526,9 +2574,27 @@
               },
               "title": {
                 "type": "string"
+              },
+              "venueTimeZone": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
-            "required": ["id", "slug", "title", "startsAt"],
+            "required": [
+              "id",
+              "slug",
+              "title",
+              "startsAt",
+              "format",
+              "venueTimeZone"
+            ],
             "type": "object"
           },
           "page": {
@@ -3475,6 +3541,17 @@
                       },
                       "title": {
                         "type": "string"
+                      },
+                      "venueTimeZone": {
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -3491,6 +3568,7 @@
                       "nmo",
                       "pulCost",
                       "signUpCount",
+                      "venueTimeZone",
                       "state"
                     ],
                     "type": "object"
@@ -3729,6 +3807,28 @@
                 },
                 "title": {
                   "type": "string"
+                },
+                "venueCity": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "venueTimeZone": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -3738,7 +3838,9 @@
                 "school",
                 "startsAt",
                 "state",
-                "participationFormat"
+                "participationFormat",
+                "venueCity",
+                "venueTimeZone"
               ],
               "type": "object"
             },
@@ -3960,6 +4062,28 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "venueCity": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "venueTimeZone": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -3974,7 +4098,9 @@
                 "validTransitions",
                 "kind",
                 "participationFormat",
-                "audience"
+                "audience",
+                "venueCity",
+                "venueTimeZone"
               ],
               "type": "object"
             },
@@ -4011,6 +4137,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "format": {
+            "enum": ["online", "offline", "hybrid"],
+            "type": "string"
+          },
           "href": {
             "minLength": 1,
             "type": "string"
@@ -4034,9 +4164,25 @@
             "minLength": 1,
             "type": "string"
           },
+          "startsAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
           "title": {
             "minLength": 1,
             "type": "string"
+          },
+          "venueTimeZone": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "viewerIsRegistered": {
             "type": "boolean"
@@ -4048,7 +4194,10 @@
           "title",
           "school",
           "href",
+          "startsAt",
           "endsAt",
+          "format",
+          "venueTimeZone",
           "presenceCount",
           "viewerIsRegistered"
         ],
@@ -4083,9 +4232,26 @@
                           },
                           "title": {
                             "type": "string"
+                          },
+                          "venueTimeZone": {
+                            "anyOf": [
+                              {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
-                        "required": ["slug", "title", "startsAt", "format"],
+                        "required": [
+                          "slug",
+                          "title",
+                          "startsAt",
+                          "format",
+                          "venueTimeZone"
+                        ],
                         "type": "object"
                       },
                       {
@@ -4361,6 +4527,28 @@
           "title": {
             "type": "string"
           },
+          "venueCity": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "venueTimeZone": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "viewers": {
             "anyOf": [
               {
@@ -4390,6 +4578,8 @@
           "cancellation",
           "recording",
           "format",
+          "venueCity",
+          "venueTimeZone",
           "seatsLeft",
           "signUps",
           "viewers",
@@ -5208,6 +5398,17 @@
                 },
                 "title": {
                   "type": "string"
+                },
+                "venueTimeZone": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -5224,6 +5425,7 @@
                 "nmo",
                 "pulCost",
                 "signUpCount",
+                "venueTimeZone",
                 "state"
               ],
               "type": "object"
@@ -6232,6 +6434,10 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "format": {
+                          "enum": ["online", "offline", "hybrid"],
+                          "type": "string"
+                        },
                         "id": {
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -6247,9 +6453,27 @@
                         },
                         "title": {
                           "type": "string"
+                        },
+                        "venueTimeZone": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
-                      "required": ["id", "title", "startsAt", "removed"],
+                      "required": [
+                        "id",
+                        "title",
+                        "startsAt",
+                        "format",
+                        "venueTimeZone",
+                        "removed"
+                      ],
                       "type": "object"
                     },
                     {
@@ -7295,6 +7519,17 @@
                                 },
                                 "title": {
                                   "type": "string"
+                                },
+                                "venueTimeZone": {
+                                  "anyOf": [
+                                    {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -7311,6 +7546,7 @@
                                 "nmo",
                                 "pulCost",
                                 "signUpCount",
+                                "venueTimeZone",
                                 "state"
                               ],
                               "type": "object"
@@ -8300,6 +8536,17 @@
                     },
                     "title": {
                       "type": "string"
+                    },
+                    "venueTimeZone": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -8309,6 +8556,7 @@
                     "startsAt",
                     "durationMin",
                     "format",
+                    "venueTimeZone",
                     "kind",
                     "state"
                   ],
@@ -9662,6 +9910,17 @@
                     },
                     "title": {
                       "type": "string"
+                    },
+                    "venueTimeZone": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -9678,6 +9937,7 @@
                     "nmo",
                     "pulCost",
                     "signUpCount",
+                    "venueTimeZone",
                     "state"
                   ],
                   "type": "object"
@@ -10326,6 +10586,10 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "format": {
+                    "enum": ["online", "offline", "hybrid"],
+                    "type": "string"
+                  },
                   "id": {
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -10341,9 +10605,27 @@
                   },
                   "title": {
                     "type": "string"
+                  },
+                  "venueTimeZone": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
-                "required": ["id", "title", "startsAt", "removed"],
+                "required": [
+                  "id",
+                  "title",
+                  "startsAt",
+                  "format",
+                  "venueTimeZone",
+                  "removed"
+                ],
                 "type": "object"
               },
               {
@@ -14687,6 +14969,28 @@
             },
             "title": {
               "type": "string"
+            },
+            "venueCity": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "venueTimeZone": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -14696,7 +15000,9 @@
             "school",
             "startsAt",
             "state",
-            "participationFormat"
+            "participationFormat",
+            "venueCity",
+            "venueTimeZone"
           ],
           "type": "object"
         },
@@ -15621,6 +15927,28 @@
                     },
                     "title": {
                       "type": "string"
+                    },
+                    "venueCity": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "venueTimeZone": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -15634,6 +15962,8 @@
                     "state",
                     "kind",
                     "format",
+                    "venueCity",
+                    "venueTimeZone",
                     "signUpCount"
                   ],
                   "type": "object"
@@ -15787,6 +16117,28 @@
                     },
                     "title": {
                       "type": "string"
+                    },
+                    "venueCity": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "venueTimeZone": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -15799,6 +16151,8 @@
                     "speakers",
                     "kind",
                     "format",
+                    "venueCity",
+                    "venueTimeZone",
                     "signUpCount",
                     "state",
                     "recording"
@@ -17037,6 +17391,28 @@
             },
             "title": {
               "type": "string"
+            },
+            "venueCity": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "venueTimeZone": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -17050,6 +17426,8 @@
             "state",
             "kind",
             "format",
+            "venueCity",
+            "venueTimeZone",
             "signUpCount"
           ],
           "type": "object"
@@ -19839,6 +20217,18 @@
           }
         },
         "tags": ["EventRosterAdmin"]
+      }
+    },
+    "/v1/admin/events/time-zones": {
+      "get": {
+        "operationId": "EventsAdminController_timeZones",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["EventsAdmin"]
       }
     },
     "/v1/admin/experts": {

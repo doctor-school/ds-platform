@@ -18,6 +18,13 @@ import {
   eventRescheduledMessage,
 } from "./notice-emails.js";
 
+/** A start in МСК, as an online event's letter states it. */
+const mskStart = (iso: string) => ({
+  startsAt: new Date(iso),
+  participationFormat: "online" as const,
+  venueTimeZone: null,
+});
+
 // Contract parity (a test fake must be no more permissive than the real
 // dependency, #202 precedent): FakeMailer and the real SmtpMailer must reject the
 // SAME invalid input. Both run `assertSendableEmail` before any transport
@@ -45,8 +52,8 @@ describe("transactional HTML/plain-text content parity", () => {
       "event-rescheduled",
       eventRescheduledMessage({
         eventTitle: "PRP при гонартрозе",
-        previousStartsAt: new Date("2026-08-28T16:00:00.000Z"),
-        startsAt: new Date("2026-09-11T16:00:00.000Z"),
+        previousStart: mskStart("2026-08-28T16:00:00.000Z"),
+        start: mskStart("2026-09-11T16:00:00.000Z"),
         eventUrl: "https://doctor.example.test/events/prp",
       }),
     ],
@@ -54,7 +61,7 @@ describe("transactional HTML/plain-text content parity", () => {
       "event-cancelled",
       eventCancelledMessage({
         eventTitle: "PRP при гонартрозе",
-        startsAt: new Date("2026-08-28T16:00:00.000Z"),
+        start: mskStart("2026-08-28T16:00:00.000Z"),
         publicText: "Лектор заболел.\n\nЭфир проведём в другой день.",
         eventUrl: "https://doctor.example.test/events/prp",
       }),
@@ -242,7 +249,7 @@ describe("003 EARS-29: code-email FakeMailer ↔ SmtpMailer contract parity", ()
 describe("044 EARS-13: congress-confirmation FakeMailer ↔ SmtpMailer contract parity", () => {
   const CONFIRMATION = {
     eventTitle: "Конгресс-2027",
-    eventStartsAt: new Date("2027-03-12T07:00:00.000Z"),
+    eventStart: mskStart("2027-03-12T07:00:00.000Z"),
     eventVenue: "Москва, Крокус Экспо",
   } as const;
 
@@ -419,8 +426,8 @@ describe("046 EARS-33: deadline-reminder FakeMailer ↔ SmtpMailer contract pari
 describe("007 EARS-20: event-rescheduled FakeMailer ↔ SmtpMailer contract parity", () => {
   const NOTICE = {
     eventTitle: "PRP при гонартрозе",
-    previousStartsAt: new Date("2026-08-28T16:00:00.000Z"),
-    startsAt: new Date("2026-09-11T16:00:00.000Z"),
+    previousStart: mskStart("2026-08-28T16:00:00.000Z"),
+    start: mskStart("2026-09-11T16:00:00.000Z"),
     eventUrl: "https://doctor.example.test/events/prp",
   };
 
@@ -457,7 +464,7 @@ describe("007 EARS-20: event-rescheduled FakeMailer ↔ SmtpMailer contract pari
 describe("007 EARS-21: event-cancelled FakeMailer ↔ SmtpMailer contract parity", () => {
   const NOTICE = {
     eventTitle: "PRP при гонартрозе",
-    startsAt: new Date("2026-08-28T16:00:00.000Z"),
+    start: mskStart("2026-08-28T16:00:00.000Z"),
     publicText: "Лектор заболел.",
     eventUrl: "https://doctor.example.test/events/prp",
   };

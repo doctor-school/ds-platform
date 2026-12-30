@@ -364,6 +364,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           // Wave-3 gate H2 (row 43): «Смотрели N коллег» — one aggregate
           // integer over the durable room presence, never the roster.
           "viewers",
+          // 007 EARS-26 (#2547) — the city and its zone: publish-safe facts.
+          "venueCity",
+          "venueTimeZone",
         ].sort(),
       );
     });

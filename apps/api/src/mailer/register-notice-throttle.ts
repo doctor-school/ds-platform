@@ -85,9 +85,7 @@ export class RedisRegisterNoticeThrottle implements RegisterNoticeThrottle {
  * behaviour matches the Redis adapter (first send within the window allowed,
  * later ones suppressed, the marker self-expires).
  */
-export class InMemoryRegisterNoticeThrottle
-  implements RegisterNoticeThrottle
-{
+export class InMemoryRegisterNoticeThrottle implements RegisterNoticeThrottle {
   private readonly seen = new Map<string, number>();
 
   constructor(

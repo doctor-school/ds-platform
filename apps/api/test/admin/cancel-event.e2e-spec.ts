@@ -703,7 +703,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(letters.map((l) => l.to)).not.toContain(withdrawn.email);
       for (const letter of letters) {
         expect(letter.eventTitle).toBe("ХСН: отмена мероприятия");
-        expect(letter.startsAt.toISOString()).toBe(start);
+        expect(letter.start.startsAt.toISOString()).toBe(start);
         expect(letter.publicText).toBe("Спикер заболел, эфир не состоится.");
         expect(letter.eventUrl).toBe(
           `${DOCTOR_ORIGIN}/events/${encodeURIComponent(slug)}`,

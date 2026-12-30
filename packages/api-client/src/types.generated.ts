@@ -1284,6 +1284,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/events/time-zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EventsAdminController_timeZones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/experts": {
         parameters: {
             query?: never;
@@ -5318,12 +5334,15 @@ export interface components {
         CongressRosterListDto: {
             congressDays: string[];
             event: {
+                /** @enum {string} */
+                format: "online" | "offline" | "hybrid";
                 /** Format: uuid */
                 id: string;
                 slug: string;
                 /** Format: date-time */
                 startsAt: string;
                 title: string;
+                venueTimeZone: string | null;
             };
             items: {
                 attendance: {
@@ -5389,12 +5408,15 @@ export interface components {
                 title: string;
             } | null;
             event: {
+                /** @enum {string} */
+                format: "online" | "offline" | "hybrid";
                 /** Format: uuid */
                 id: string;
                 slug: string;
                 /** Format: date-time */
                 startsAt: string;
                 title: string;
+                venueTimeZone: string | null;
             };
             history: {
                 actor: string | null;
@@ -5503,12 +5525,15 @@ export interface components {
         };
         CongressSubmissionRegistryDto: {
             event: {
+                /** @enum {string} */
+                format: "online" | "offline" | "hybrid";
                 /** Format: uuid */
                 id: string;
                 slug: string;
                 /** Format: date-time */
                 startsAt: string;
                 title: string;
+                venueTimeZone: string | null;
             };
             page: number;
             pageSize: number;
@@ -5703,6 +5728,7 @@ export interface components {
                     /** @enum {string} */
                     state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                     title: string;
+                    venueTimeZone: string | null;
                 }[];
                 label: string;
             }[];
@@ -5756,6 +5782,8 @@ export interface components {
                 /** @enum {string} */
                 state: "published" | "live" | "ended" | "in_archive" | "cancelled";
                 title: string;
+                venueCity: string | null;
+                venueTimeZone: string | null;
             }[];
             month: string;
             targeting: {
@@ -5817,6 +5845,8 @@ export interface components {
                 state: "draft" | "published" | "live" | "ended" | "hidden" | "cancelled" | "in_archive";
                 title: string;
                 validTransitions: ("draft" | "published" | "live" | "ended" | "hidden" | "cancelled" | "in_archive")[];
+                venueCity: string | null;
+                venueTimeZone: string | null;
             }[];
             page: number;
             pageSize: number;
@@ -5826,11 +5856,16 @@ export interface components {
             /** Format: date-time */
             endsAt: string;
             eventId: string;
+            /** @enum {string} */
+            format: "online" | "offline" | "hybrid";
             href: string;
             presenceCount: number | null;
             school: string;
             slug: string;
+            /** Format: date-time */
+            startsAt: string;
             title: string;
+            venueTimeZone: string | null;
             viewerIsRegistered: boolean;
         };
         EventPageViewDto: {
@@ -5843,6 +5878,7 @@ export interface components {
                     /** Format: date-time */
                     startsAt: string;
                     title: string;
+                    venueTimeZone: string | null;
                 } | null;
             } | null;
             description: string;
@@ -5899,6 +5935,8 @@ export interface components {
             /** @enum {string} */
             state: "published" | "live" | "ended" | "hidden" | "in_archive" | "cancelled";
             title: string;
+            venueCity: string | null;
+            venueTimeZone: string | null;
             viewers: number | null;
         };
         EventPartnersDto: {
@@ -6072,6 +6110,7 @@ export interface components {
                 /** @enum {string} */
                 state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                 title: string;
+                venueTimeZone: string | null;
             }[];
         };
         FeedLessonsDto: {
@@ -6308,12 +6347,15 @@ export interface components {
             id: string;
             modules: {
                 clubEvent: {
+                    /** @enum {string} */
+                    format: "online" | "offline" | "hybrid";
                     /** Format: uuid */
                     id: string;
                     removed: boolean;
                     /** Format: date-time */
                     startsAt: string;
                     title: string;
+                    venueTimeZone: string | null;
                 } | null;
                 clubEventId: string | null;
                 /** Format: uuid */
@@ -6564,6 +6606,7 @@ export interface components {
                             /** @enum {string} */
                             state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                             title: string;
+                            venueTimeZone: string | null;
                         };
                         hasSubstitute?: boolean;
                         /** Format: uuid */
@@ -6809,6 +6852,7 @@ export interface components {
                     /** @enum {string} */
                     state: "draft" | "published" | "live" | "ended" | "hidden" | "cancelled" | "in_archive";
                     title: string;
+                    venueTimeZone: string | null;
                 };
                 hiddenReason: ("draft" | "hidden" | "cancelled-before-publication" | "removed" | "experts-only") | null;
                 /** Format: uuid */
@@ -7090,6 +7134,7 @@ export interface components {
                     /** @enum {string} */
                     state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                     title: string;
+                    venueTimeZone: string | null;
                 };
                 hasSubstitute?: boolean;
                 /** Format: uuid */
@@ -7250,12 +7295,15 @@ export interface components {
         };
         LearningModuleAdminDto: {
             clubEvent: {
+                /** @enum {string} */
+                format: "online" | "offline" | "hybrid";
                 /** Format: uuid */
                 id: string;
                 removed: boolean;
                 /** Format: date-time */
                 startsAt: string;
                 title: string;
+                venueTimeZone: string | null;
             } | null;
             clubEventId: string | null;
             /** Format: uuid */
@@ -8248,6 +8296,8 @@ export interface components {
             /** @enum {string} */
             state: "published" | "live" | "ended" | "in_archive" | "cancelled";
             title: string;
+            venueCity: string | null;
+            venueTimeZone: string | null;
         }[];
         MonthlyEventCountsDto: {
             count: number;
@@ -8476,6 +8526,8 @@ export interface components {
                 /** @enum {string} */
                 state: "published" | "live" | "cancelled";
                 title: string;
+                venueCity: string | null;
+                venueTimeZone: string | null;
             } | {
                 /** @enum {string} */
                 format: "online" | "offline" | "hybrid";
@@ -8507,6 +8559,8 @@ export interface components {
                 /** @constant */
                 state: "ended";
                 title: string;
+                venueCity: string | null;
+                venueTimeZone: string | null;
             })[];
             facets?: {
                 expert: {
@@ -8817,6 +8871,8 @@ export interface components {
             /** @enum {string} */
             state: "published" | "live" | "cancelled";
             title: string;
+            venueCity: string | null;
+            venueTimeZone: string | null;
         }[];
         UpdateEventPollRequestDto: {
             /** @enum {string} */
@@ -10878,6 +10934,23 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CongressRosterListDto"];
                 };
+            };
+        };
+    };
+    EventsAdminController_timeZones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

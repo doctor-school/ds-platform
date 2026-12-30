@@ -404,8 +404,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(letters.map((l) => l.to)).not.toContain(withdrawn.email);
       for (const letter of letters) {
         expect(letter.eventTitle).toBe("ХСН: разбор рекомендаций");
-        expect(letter.previousStartsAt.toISOString()).toBe(before);
-        expect(letter.startsAt.toISOString()).toBe(after);
+        expect(letter.previousStart.startsAt.toISOString()).toBe(before);
+        expect(letter.start.startsAt.toISOString()).toBe(after);
         expect(letter.eventUrl).toBe(
           `${DOCTOR_ORIGIN}/events/${encodeURIComponent(event.slug)}`,
         );

@@ -48,7 +48,5 @@ export function eventStartsInRange(
       gte(events.startsAt, airWindowStart(now)),
     ),
   );
-  return [
-    or(and(...bounds), and(current, shownBefore(range.fromInstant)))!,
-  ];
+  return [or(and(...bounds), and(current, shownBefore(range.fromInstant)))!];
 }

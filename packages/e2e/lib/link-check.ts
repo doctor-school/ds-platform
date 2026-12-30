@@ -4,10 +4,12 @@
  * What a link and an answer mean is decided in `page-links.ts`.
  */
 import {
+  errors,
   request as playwrightRequest,
   type APIResponse,
   type Page,
   type Request,
+  type Response,
 } from "@playwright/test";
 
 import {
@@ -15,6 +17,8 @@ import {
   isGone,
   judgeAnswer,
   judgeScreen,
+  mayRunSilentCheck,
+  settledElsewhere,
   type CollectedLinks,
   type JudgeOptions,
   type Judgement,
@@ -34,6 +38,8 @@ const QUIET_MS = 300;
 /** A page that polls is never silent: its links are read after this long. */
 const QUIET_LIMIT_MS = 5_000;
 const LOOK_EVERY_MS = 50;
+/** How long a page that answered well may take to hydrate. */
+const HYDRATION_LIMIT_MS = 30_000;
 /** How long the browser may take to show anything of a page it opened. */
 const SCREEN_TIMEOUT_MS = 10_000;
 
@@ -42,6 +48,8 @@ export interface ReadPage extends CollectedLinks {
   /** Where the page settled, and what it shows there. */
   readonly url: string;
   readonly screen: Screen;
+  /** The place the page settled on, when it is not the address it was opened by. */
+  readonly landed: string | undefined;
   /** False when the time limit, not silence, ended the wait for its links. */
   readonly quiet: boolean;
   /** The headers the browser itself opened the page with. */
@@ -78,15 +86,60 @@ export async function settledLinks({
   return { links, quiet: false };
 }
 
+class OutOfTime extends Error {
+  constructor() {
+    super("out of time");
+  }
+}
+
+/** The result of `work`, or an error once `ms` have passed. */
+export async function within<T>(
+  ms: number,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (ms <= 0) throw new OutOfTime();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new OutOfTime()), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A page to read links from, or why it is none. */
+export type SourceReading =
+  | { readonly page: ReadPage; readonly failure?: undefined }
+  | { readonly page?: undefined; readonly failure: string };
+
+const firstLine = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).split("\n")[0]!;
+
+const statusFailure = (
+  status: number,
+  declaredStatus: number,
+): string | undefined =>
+  status === declaredStatus
+    ? undefined
+    : `HTTP ${status} instead of ${declaredStatus}`;
+
 /**
  * The links of the page as a visitor gets it: hydrated, and with the data the
  * page asks our hosts for after hydration, because some links appear only then.
+ * The status is judged as soon as the page answers: an error page may never
+ * hydrate, and waiting for it would only hide the status behind a time limit.
  */
-export async function readLinks(
+export async function readSource(
   page: Page,
   url: string,
-  origins: LinkOrigins,
-): Promise<ReadPage> {
+  declaredStatus: number,
+  options: Omit<JudgeOptions, "askedUrl">,
+): Promise<SourceReading> {
+  const { origins } = options;
   const ours = new Set(Object.values(origins).map((o) => new URL(o).origin));
   const open = new Set<Request>();
   const started = (request: Request) => {
@@ -98,9 +151,30 @@ export async function readLinks(
   page.on("requestfinished", ended);
   page.on("requestfailed", ended);
   try {
-    const response = await page.goto(url, { waitUntil: "domcontentloaded" });
-    if (!response) throw new Error(`no response for ${url}`);
-    await waitForPlayerPageReady(page);
+    let response: Response | null;
+    try {
+      response = await page.goto(url, {
+        waitUntil: "commit",
+        timeout: ANSWER_TIMEOUT_MS,
+      });
+    } catch (error) {
+      return { failure: `no answer (${firstLine(error)})` };
+    }
+    if (!response) return { failure: "no answer" };
+    const wrong = statusFailure(response.status(), declaredStatus);
+    if (wrong !== undefined) return { failure: wrong };
+    try {
+      // Its two waits would each take the whole limit.
+      await within(HYDRATION_LIMIT_MS, () =>
+        waitForPlayerPageReady(page, { timeout: HYDRATION_LIMIT_MS }),
+      );
+    } catch (error) {
+      if (!(error instanceof OutOfTime || error instanceof errors.TimeoutError))
+        throw error;
+      return {
+        failure: `HTTP ${response.status()}, but it did not hydrate within ${HYDRATION_LIMIT_MS / 1000} s`,
+      };
+    }
     const { links, quiet } = await settledLinks({
       read: () =>
         page
@@ -112,14 +186,20 @@ export async function readLinks(
       now: Date.now,
       wait: (ms) => page.waitForTimeout(ms),
     });
-    return {
+    const seen: ReadPage = {
       ...collectTargets(links, page.url(), origins),
       status: response.status(),
       url: page.url(),
       screen: await page.evaluate(renderedScreen),
+      landed: settledElsewhere(page.url(), { askedUrl: url, origins }),
       quiet,
       headers: navigationHeaders(await response.request().allHeaders()),
     };
+    const failure = sourceFailure(seen, declaredStatus, {
+      ...options,
+      askedUrl: url,
+    });
+    return failure === undefined ? { page: seen } : { failure };
   } finally {
     page.off("request", started);
     page.off("requestfinished", ended);
@@ -149,12 +229,12 @@ function navigationHeaders(
  * on an error screen and on the sign-in form too, so having some proves nothing.
  */
 export function sourceFailure(
-  { status, url, screen, targets }: ReadPage,
+  { status, url, screen, targets }: Omit<ReadPage, "landed">,
   declaredStatus: number,
   options: JudgeOptions,
 ): string | undefined {
-  if (status !== declaredStatus)
-    return `HTTP ${status} instead of ${declaredStatus}`;
+  const wrong = statusFailure(status, declaredStatus);
+  if (wrong !== undefined) return wrong;
   if (targets.length === 0) return "it shows no internal link";
   if (declaredStatus !== 200) return undefined; // a not-found screen by design
   const judged = judgeScreen(screen, url, "the page itself", options);
@@ -282,9 +362,9 @@ export async function askTarget(
     : judgement;
 }
 
-const noAnswer = (error: unknown): Judgement => ({
+export const noAnswer = (error: unknown): Judgement => ({
   verdict: "broken",
-  answer: `no answer (${(error as Error).message.split("\n")[0]})`,
+  answer: `no answer (${firstLine(error)})`,
   gone: false,
   unanswered: true,
 });
@@ -299,7 +379,9 @@ async function openTarget(
   const page = await from.context().newPage();
   let outside: string | undefined;
   try {
-    // A streamed redirect reaches only the browser: it stops there as well.
+    // A streamed redirect reaches only the browser: its own target is stopped here.
+    // Playwright does not route the hops a server answers after that; `landedAt`
+    // makes a page that ended outside red.
     await page.route(
       (url) => !mayAsk.has(url.origin),
       (route, request) => {
@@ -391,8 +473,9 @@ export function renderedScreen(): Screen {
 /**
  * Asks every address, several at a time, but not where one could get the answer
  * of another. A storefront's silent sign-in check (003 EARS-63) keeps its state in
- * one cookie, so the first address of each host goes alone and settles it; an
- * address that landed on another page is asked once more, alone, for its own answer.
+ * one cookie, so one address of each host goes first, alone, and settles it: an
+ * ordinary page where there is one, because the check skips the others. An address
+ * that landed on another page is asked once more, alone, for its own answer.
  */
 export async function askAll(
   targets: readonly LinkTarget[],
@@ -402,9 +485,10 @@ export async function askAll(
   const put = async (target: LinkTarget) =>
     void answers.set(target.key, await ask(target));
 
-  const firsts = targets.filter(
-    (target, at) => targets.findIndex((t) => t.host === target.host) === at,
-  );
+  const firsts = [...new Set(targets.map(({ host }) => host))].map((host) => {
+    const own = targets.filter((target) => target.host === host);
+    return own.find(mayRunSilentCheck) ?? own[0]!;
+  });
   for (const target of firsts) await put(target);
 
   const queue = targets.filter((target) => !firsts.includes(target));
@@ -434,6 +518,24 @@ export interface LinkReport {
 export interface SecondLook {
   readonly targets: readonly LinkTarget[];
   readonly failure?: string | undefined;
+}
+
+/**
+ * What a second reading of a page is worth beside the first. One that settled on
+ * another address shows the links of another page, so a link missing there proves
+ * nothing.
+ */
+export function secondLook(
+  first: Pick<ReadPage, "landed">,
+  { page, failure }: SourceReading,
+): SecondLook {
+  if (failure !== undefined) return { targets: [], failure };
+  if (page.landed === first.landed) return { targets: page.targets };
+  const place = (landed: string | undefined) => landed ?? "the page itself";
+  return {
+    targets: [],
+    failure: `it settled on ${place(page.landed)}, not on ${place(first.landed)} as before`,
+  };
 }
 
 /**
@@ -471,7 +573,10 @@ export async function reportLinks(
       broken.push(line(target, first));
       continue;
     }
-    look ??= await readAgain();
+    look ??= await readAgain().catch((error: unknown) => ({
+      targets: [],
+      failure: firstLine(error),
+    }));
     if (look.failure !== undefined) {
       broken.push(
         `${line(target, first)} (the page could not be read again: ${look.failure})`,

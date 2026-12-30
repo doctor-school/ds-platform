@@ -132,6 +132,19 @@ export function collectTargets(
   return { targets: [...targets.values()], excluded: [...excluded.values()] };
 }
 
+/**
+ * True for an address on which a storefront may run its silent sign-in check: an
+ * ordinary page, no file, no auth route (003 EARS-63 (d)).
+ */
+export const mayRunSilentCheck = ({ url }: LinkTarget): boolean => {
+  const { pathname } = new URL(url);
+  return !(
+    /^\/(?:v1|_next|\.well-known|auth|healthz)(?:\/|$)/.test(pathname) ||
+    /^\/(?:login|register|verify|reset)$/.test(pathname) ||
+    /\.[^/]*$/.test(pathname)
+  );
+};
+
 /** What a plain HTTP request brought back, redirects followed. */
 export interface Answer {
   readonly status: number;
@@ -240,6 +253,21 @@ function landedAt(
   return key === identityOf(askedUrl, host).key
     ? { verdict: "ok" }
     : { verdict: "ok", landed: label };
+}
+
+/**
+ * Where a page settled, when that is not the asked address. The sign-in host
+ * renames its forms' addresses, so all of them are one place.
+ */
+export function settledElsewhere(
+  url: string,
+  { askedUrl, origins }: Pick<JudgeOptions, "askedUrl" | "origins">,
+): string | undefined {
+  if (isSignInHostForm(url)) return "a form of the sign-in host";
+  const host = hostsByOrigin(origins).get(new URL(url).origin);
+  if (host === undefined) return new URL(url).origin;
+  const { key, label } = identityOf(url, host);
+  return key === identityOf(askedUrl, host).key ? undefined : label;
 }
 
 /**

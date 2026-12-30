@@ -12,9 +12,11 @@ import {
   askAll,
   askTarget,
   idpOriginOf,
-  readLinks,
+  noAnswer,
+  readSource,
   reportLinks,
-  sourceFailure,
+  secondLook,
+  within,
   type Asker,
 } from "../lib/link-check.js";
 import { linkSources, type LinkSource } from "../lib/link-sources.js";
@@ -49,6 +51,15 @@ const VISITORS: readonly Visitor[] = ["guest", "doctor"];
 /** The answers this worker already has, per host and visitor. */
 const answered = new Map<string, Map<string, Judgement>>();
 
+/**
+ * What is left of a test's time for its own message. Two slow readings and the
+ * questions between them can take longer than a test may. The walk stops by itself
+ * before that, so its report never depends on what Playwright's own end cuts off.
+ */
+const REPORT_MS = 5_000;
+let startedAt = 0;
+const timeLeft = () => startedAt + test.info().timeout - REPORT_MS - Date.now();
+
 /** The one IdP of both storefronts, read once by each worker. */
 let idpOrigin: string | undefined;
 
@@ -73,20 +84,16 @@ async function walkLinks(
     visitor === "guest" ||
     target.host !== host.id ||
     new URL(target.url).pathname === host.loginPath;
-  const read = async () => {
-    const seen = await readLinks(page, url, origins);
-    const failure = sourceFailure(seen, source.status, {
+  const read = () =>
+    readSource(page, url, source.status, {
       signInFormAllowed: signInFormAllowed({ host: host.id, url }),
-      askedUrl: url,
       origins,
     });
-    return { ...seen, failure };
-  };
 
-  const shown = await read();
-  if (shown.failure !== undefined)
+  const { page: shown, failure } = await read();
+  if (failure !== undefined)
     throw new Error(
-      `${host.id} ${source.address}, opened as a ${visitor}, is no page to read links from: ${shown.failure}`,
+      `${host.id} ${source.address}, opened as a ${visitor}, is no page to read links from: ${failure}`,
     );
 
   idpOrigin ??= await idpOriginOf(
@@ -107,7 +114,9 @@ async function walkLinks(
   const known = answered.get(group) ?? new Map<string, Judgement>();
   answered.set(group, known);
   const ask = async (target: LinkTarget) => {
-    const answer = await askTarget(target, asker);
+    const answer = await within(timeLeft(), () =>
+      askTarget(target, asker),
+    ).catch(noAnswer);
     if (answer.verdict === "broken" && answer.unanswered)
       known.delete(target.key);
     else known.set(target.key, answer);
@@ -119,7 +128,10 @@ async function walkLinks(
   const { broken, vanished, returned } = await reportLinks(
     answers,
     shown.targets,
-    { readAgain: read, askAgain: ask },
+    {
+      readAgain: async () => secondLook(shown, await within(timeLeft(), read)),
+      askAgain: ask,
+    },
   );
 
   const note = (type: string, lines: readonly string[]) => {
@@ -135,6 +147,10 @@ async function walkLinks(
     "not requested",
     shown.excluded.map(({ label, reason }) => `${label} (${reason})`),
   );
+  if (shown.landed)
+    note("its links are those of another page", [
+      `it settled on ${shown.landed}`,
+    ]);
   if (!shown.quiet)
     note("not quiet", ["its links were read before the page fell silent"]);
   note(
@@ -172,6 +188,7 @@ for (const hostId of HOST_IDS) {
     for (const visitor of VISITORS) {
       test.describe(`as ${visitor}`, () => {
         test.describe.configure({ mode: "default" });
+        test.beforeEach(() => void (startedAt = Date.now()));
         if (visitor === "doctor")
           test.beforeEach(({ page }) => signInWalkDoctor(page, host));
 

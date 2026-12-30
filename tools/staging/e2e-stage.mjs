@@ -2027,7 +2027,7 @@ function runLeg({ name, dir, entries, launch, effects, tally, outages = false })
 }
 
 /** No answer, or the edge's own word that the api behind it gave none. */
-const NO_ANSWER_STATUSES = Object.freeze([0, 502, 503, 504]);
+export const NO_ANSWER_STATUSES = Object.freeze([0, 502, 503, 504]);
 
 const healthError = (health) => (health.error ? ` (${health.error})` : "");
 

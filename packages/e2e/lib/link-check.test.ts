@@ -1,11 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { errors, type Page } from "@playwright/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   askAll,
   followRedirects,
+  readSource,
   reportLinks,
+  secondLook,
   settledLinks,
   sourceFailure,
+  within,
 } from "./link-check.js";
 import type {
   Judgement,
@@ -102,6 +106,26 @@ describe("reportLinks", () => {
     });
   });
 
+  it("names the broken links when the second reading throws", async () => {
+    const links = [target("/gone"), target("/failed")];
+    const { broken } = await reportLinks(
+      new Map([
+        [links[0]!.key, GONE],
+        [links[1]!.key, FAILED],
+      ]),
+      links,
+      {
+        readAgain: () =>
+          Promise.reject(new Error("page.goto: Timeout\nCall log: x")),
+        askAgain: async () => OK,
+      },
+    );
+    expect(broken).toEqual([
+      "academy /gone → HTTP 404 (the page could not be read again: page.goto: Timeout)",
+      "academy /failed → HTTP 500",
+    ]);
+  });
+
   it("refuses a link that nobody asked", async () => {
     await expect(
       reportLinks(new Map(), [target("/x")], {
@@ -175,6 +199,27 @@ describe("askAll", () => {
     expect(answers.size).toBe(6);
   });
 
+  it("takes an ordinary page for that first address: the check skips files and sign-in doors", async () => {
+    const skipped = ["/login", "/reset", "/auth/x", "/a.pdf", "/v1/files/1"];
+    const targets = [...skipped, "/b", "/c"].map((p) => on("academy", p));
+    const asked: string[] = [];
+    await askAll(targets, async (t) => {
+      asked.push(t.key);
+      return OK;
+    });
+    expect(asked[0]).toBe("academy/b");
+    expect([...asked].sort()).toEqual(targets.map(({ key }) => key).sort());
+  });
+
+  it("starts with what there is when a host has no ordinary page", async () => {
+    const asked: string[] = [];
+    await askAll([on("doctor", "/login")], async (t) => {
+      asked.push(t.key);
+      return OK;
+    });
+    expect(asked).toEqual(["doctor/login"]);
+  });
+
   it("asks an address that landed elsewhere once more, alone, and believes that answer", async () => {
     const asked: string[] = [];
     const targets = [on("academy", "/a"), on("doctor", "/dead")];
@@ -240,6 +285,208 @@ describe("sourceFailure", () => {
     const form = [{ heading: "Вход" }, { url: FORM }] as const;
     expect(read(...form)).toContain("sign-in form");
     expect(read(...form, { signInFormAllowed: true })).toBeUndefined();
+  });
+});
+
+describe("readSource (#5239)", () => {
+  const origins: LinkOrigins = {
+    academy: "https://a.test",
+    doctor: "https://d.test",
+    login: "https://l.test",
+  };
+  const URL_ = "https://a.test/page";
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** A page that answered `status`; `hydrates: false` never becomes ready. */
+  function fakePage({
+    status = 200,
+    hydrates = true,
+    parsedAfter = 0,
+    lands = URL_,
+    goto,
+  }: {
+    status?: number;
+    hydrates?: boolean;
+    parsedAfter?: number;
+    lands?: string;
+    goto?: () => Promise<never>;
+  }) {
+    const calls: string[] = [];
+    const page = {
+      on: () => undefined,
+      off: () => undefined,
+      url: () => lands,
+      goto: async (_: string, options: { waitUntil?: string }) => {
+        calls.push(`goto ${options.waitUntil}`);
+        if (goto) return goto();
+        return {
+          status: () => status,
+          request: () => ({ allHeaders: async () => ({ accept: "x" }) }),
+        };
+      },
+      waitForLoadState: async () => {
+        calls.push("load state");
+        if (parsedAfter) await new Promise((r) => setTimeout(r, parsedAfter));
+      },
+      waitForFunction: (
+        _: unknown,
+        __: unknown,
+        { timeout }: { timeout?: number } = {},
+      ) => {
+        calls.push("hydration");
+        if (hydrates) return Promise.resolve(null);
+        return new Promise((_resolve, reject) => {
+          if (timeout)
+            setTimeout(
+              () => reject(new errors.TimeoutError("Timeout")),
+              timeout,
+            );
+        });
+      },
+      waitForTimeout: (ms: number) => new Promise((r) => setTimeout(r, ms)),
+      locator: () => ({ evaluateAll: async () => ["/x"] }),
+      evaluate: async (): Promise<Screen> => ({
+        caught: null,
+        heading: "Страница",
+        failed: false,
+        text: true,
+      }),
+    };
+    return { page: page as unknown as Page, calls };
+  }
+  const read = (page: Page, declaredStatus = 200) =>
+    readSource(page, URL_, declaredStatus, {
+      origins,
+      signInFormAllowed: false,
+    });
+
+  it("a page that answers 503 fails by its status, with no wait for hydration", async () => {
+    const { page, calls } = fakePage({ status: 503, hydrates: false });
+    // No timer runs here: a wait of any length would hang the test.
+    expect(await read(page)).toEqual({ failure: "HTTP 503 instead of 200" });
+    expect(calls).toEqual(["goto commit"]);
+  });
+
+  it("a page with the right status that never hydrates fails at the 30 s limit and says so", async () => {
+    const { page } = fakePage({ hydrates: false });
+    const settled = vi.fn();
+    const reading = read(page).then((seen) => {
+      settled();
+      return seen;
+    });
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalled();
+    expect(await reading).toEqual({
+      failure: "HTTP 200, but it did not hydrate within 30 s",
+    });
+  });
+
+  it("the 30 s are one limit for the document and its hydration together", async () => {
+    const { page } = fakePage({ parsedAfter: 20_000, hydrates: false });
+    const settled = vi.fn();
+    void read(page).then(settled);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledWith({
+      failure: "HTTP 200, but it did not hydrate within 30 s",
+    });
+  });
+
+  it("a page that gives no answer at all fails and says so", async () => {
+    const { page } = fakePage({
+      goto: () => Promise.reject(new Error("page.goto: Timeout\nCall log")),
+    });
+    expect(await read(page)).toEqual({
+      failure: "no answer (page.goto: Timeout)",
+    });
+  });
+
+  it.each([200, 404])(
+    "a page that answers its declared %i is read",
+    async (status) => {
+      const reading = read(fakePage({ status }).page, status);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const { page, failure } = await reading;
+      expect(failure).toBeUndefined();
+      expect(page?.targets.map(({ label }) => label)).toEqual(["academy /x"]);
+      expect(page?.landed).toBeUndefined();
+    },
+  );
+
+  it("names the page an address settled on, when it is another one", async () => {
+    const reading = read(fakePage({ lands: "https://d.test/feed" }).page);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await reading).page?.landed).toBe("doctor /feed");
+  });
+});
+
+describe("within (#5239)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const never = () => new Promise<never>(() => undefined);
+
+  it("gives the result of work that ends in time, and its error", async () => {
+    expect(await within(10, async () => "done")).toBe("done");
+    await expect(
+      within(10, () => Promise.reject(new Error("own"))),
+    ).rejects.toThrow("own");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts nothing when no time is left", async () => {
+    const work = vi.fn(never);
+    await expect(within(0, work)).rejects.toThrow("out of time");
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it("a second reading that never ends leaves the broken links named", async () => {
+    const link = target("/gone");
+    const report = reportLinks(new Map([[link.key, GONE]]), [link], {
+      readAgain: () => within(5_000, never),
+      askAgain: async () => OK,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await report).broken).toEqual([
+      "academy /gone → HTTP 404 (the page could not be read again: out of time)",
+    ]);
+  });
+});
+
+describe("secondLook (#5239)", () => {
+  const seen = (landed?: string) => ({
+    targets: [target("/x")],
+    excluded: [],
+    status: 200,
+    url: "https://a.test/page",
+    screen: { caught: null, heading: "x", failed: false, text: true },
+    quiet: true,
+    headers: {},
+    landed,
+  });
+
+  it("is the links of the page when it settled where it did before", () => {
+    expect(secondLook(seen(), { page: seen() })).toEqual({
+      targets: [target("/x")],
+    });
+    expect(
+      secondLook(seen("doctor /"), { page: seen("doctor /") }).failure,
+    ).toBeUndefined();
+  });
+
+  it("proves nothing when the page failed or settled on another address", () => {
+    expect(secondLook(seen(), { failure: "HTTP 500" }).failure).toBe(
+      "HTTP 500",
+    );
+    expect(secondLook(seen(), { page: seen("doctor /") }).failure).toBe(
+      "it settled on doctor /, not on the page itself as before",
+    );
+    expect(secondLook(seen("doctor /"), { page: seen() }).failure).toBe(
+      "it settled on the page itself, not on doctor / as before",
+    );
   });
 });
 

@@ -546,10 +546,28 @@ test("024 V-36 EARS-25: with JavaScript off a phone already gets the phone path 
     );
     expect(right).toBeLessThanOrEqual(PHONE.width);
     await expect(outline(page)).toBeHidden();
-    // The phone's line stands at the left: 64 px from the path's edge, ±24.
-    const edge = (await page.locator("[data-snake-row]").first().boundingBox())!
-      .x;
-    expect(await middle(step(page, 1))).toBeCloseTo(edge + 88, 0);
+    // The path stands in the middle: a node 32 px to a side of it, its label on
+    // the free side, 8 px past the middle, whatever the row.
+    const rows = await page.locator("[data-snake-row]").evaluateAll((els) =>
+      els.map((row) => {
+        const { x, width } = row.getBoundingClientRect();
+        const node = row
+          .querySelector("button[id^='node-'], a[aria-hidden]")!
+          .getBoundingClientRect();
+        const label = row.lastElementChild!.getBoundingClientRect();
+        const mid = x + width / 2;
+        return {
+          node: Math.round(node.x + node.width / 2 - mid),
+          label: [Math.round(label.left - mid), Math.round(label.right - mid)],
+          half: Math.round(width / 2),
+        };
+      }),
+    );
+    expect(rows[0]!.node).toBe(32);
+    for (const { node, label, half } of rows) {
+      expect(Math.abs(node)).toBe(32);
+      expect(label).toEqual(node > 0 ? [-half, -8] : [8, half]);
+    }
     // The lesson is named once: in the kicker, not on the desktop's chip.
     await expect(
       page.locator("#path").getByText("Урок 1", { exact: true }).filter({

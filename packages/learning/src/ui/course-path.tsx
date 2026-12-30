@@ -479,7 +479,7 @@ export function CoursePath({
                         className="relative flex scroll-mt-6 flex-wrap items-center gap-x-4 gap-y-2 border-2 border-border bg-primary-surface px-6 py-4 text-primary-surface-foreground shadow-btn"
                       >
                         <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-                          <h3 className="m-0 text-lg font-extrabold leading-tight max-lg:wrap-anywhere max-lg:hyphens-auto" style={TITLE_TRACKING}>{sec.title}</h3>
+                          <h3 className="m-0 text-lg font-extrabold leading-tight max-lg:wrap-anywhere" style={TITLE_TRACKING}>{sec.title}</h3>
                           <span className="text-caption font-semibold text-primary-surface-soft">{sec.meta}</span>
                         </div>
                         {sec.progress ? (
@@ -939,7 +939,7 @@ function SnakeNode({
           ref={titleRef}
           title={node.title}
           className={cn(
-            "shrink-0 text-body-compact font-extrabold leading-tight max-lg:max-w-full max-lg:wrap-anywhere max-lg:hyphens-auto lg:line-clamp-2",
+            "shrink-0 text-body-compact font-extrabold leading-tight max-lg:max-w-full max-lg:wrap-anywhere lg:line-clamp-2",
             clamped && "lg:text-left",
             node.tone === "closed" ? "text-muted-foreground" : "text-foreground",
           )}
